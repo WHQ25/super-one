@@ -1,5 +1,6 @@
 import { extractModelsFromAgentModelsField } from './config-map'
-import type { AgentEvent, EffortLevel } from '@superone/shared/agent-types'
+import { asEffortLevel } from './xai-config'
+import type { AgentEvent } from '@superone/shared/agent-types'
 import { normalizeAcpGoalStatus, sessionGoalFromAcp, type AcpGoal } from '@superone/shared/acp-goal'
 import { mapGrokToolCallDeltaChunk } from '@superone/shared/grok-tool-delta'
 import {
@@ -28,13 +29,21 @@ import {
   type XaiCorrelationState,
 } from './xai-state'
 
-const log = { debug: (..._args: unknown[]) => undefined }
-
 // ── Public mappers ──────────────────────────────────────────────────────────
 
 export interface MapXaiNotifyContext {
   /** Active or last prompt message id (for message_usage). */
   messageId?: string | null
+  /**
+   * The host applies `x.ai/models/update` itself (desktop refreshes its model
+   * cache in the runtime), so the mapper emits nothing for it.
+   */
+  hostHandlesModelsUpdate?: boolean
+  /**
+   * The host echoes `x.ai/session/interjection` into the transcript itself
+   * (desktop does it in the backend), so the mapper emits nothing for it.
+   */
+  hostHandlesInterjections?: boolean
 }
 
 /**
@@ -48,7 +57,7 @@ export function mapXaiSessionUpdate(
 ): AgentEvent[] {
   const kind = strField(update, 'sessionUpdate', 'session_update')
   if (!kind) {
-    log.debug('[acp-xai] session update missing sessionUpdate tag')
+    state.debug?.('[acp-xai] session update missing sessionUpdate tag')
     return []
   }
 
@@ -114,7 +123,7 @@ export function mapXaiSessionUpdate(
     case 'unknown':
       return []
     default:
-      log.debug('[acp-xai] ignore unknown sessionUpdate=%s', kind)
+      state.debug?.('[acp-xai] ignore unknown sessionUpdate=%s', kind)
       return []
   }
 }
@@ -134,7 +143,7 @@ export function mapXaiStandaloneNotification(
     case XAI_SESSION_UPDATE: {
       const env = parseXaiSessionNotificationEnvelope(params)
       if (!env) {
-        log.debug('[acp-xai] bad session_notification envelope')
+        state.debug?.('[acp-xai] bad session_notification envelope')
         return []
       }
       // Child sessions stream tool_call_delta_chunk on their own sessionId.
@@ -151,7 +160,7 @@ export function mapXaiStandaloneNotification(
       const kind = strField(env.update, 'sessionUpdate', 'session_update')
       if (!skipEventSeqDedup(kind) && env.eventSeq != null) {
         if (state.lastEventSeq != null && env.eventSeq <= state.lastEventSeq) {
-          log.debug('[acp-xai] drop stale eventSeq=%s last=%s', env.eventSeq, state.lastEventSeq)
+          state.debug?.('[acp-xai] drop stale eventSeq=%s last=%s', env.eventSeq, state.lastEventSeq)
           return []
         }
       }
@@ -162,6 +171,7 @@ export function mapXaiStandaloneNotification(
       return events
     }
     case 'x.ai/models/update': {
+      if (ctx.hostHandlesModelsUpdate) return []
       const catalog = extractModelsFromAgentModelsField(params)
       if (!catalog) return []
       const selected = catalog.models.find(model => model.id === catalog.selectedModelId)
@@ -186,6 +196,7 @@ export function mapXaiStandaloneNotification(
     case XAI_MCP_ELICIT_COMPLETE:
       return []
     case XAI_SESSION_INTERJECTION: {
+      if (ctx.hostHandlesInterjections) return []
       const text = strField(params, 'text', 'text')
       if (!text) return []
       const id = strField(params, 'interjectionId', 'interjection_id')
@@ -203,7 +214,7 @@ export function mapXaiStandaloneNotification(
       }]
     }
     default:
-      log.debug('[acp-xai] ignore standalone method=%s', method)
+      state.debug?.('[acp-xai] ignore standalone method=%s', method)
       return []
   }
 }
@@ -228,7 +239,7 @@ function mapWorkflowUpdated(u: Record<string, unknown>, state: XaiCorrelationSta
   const lastRev = state.workflowRevision.get(runId)
   // revision 0 is a full snapshot — always accept; otherwise require strictly greater.
   if (revision > 0 && lastRev != null && revision <= lastRev) {
-    log.debug('[acp-xai] drop stale workflow revision run=%s rev=%s last=%s', runId, revision, lastRev)
+    state.debug?.('[acp-xai] drop stale workflow revision run=%s rev=%s last=%s', runId, revision, lastRev)
     return []
   }
   if (revision > 0 || lastRev == null) {
@@ -406,6 +417,23 @@ function takeDeferredSubagentFinish(
   return mapSubagentFinished(deferred, state)
 }
 
+/**
+ * A subagent the goal driver launched on its own. Workflow children are
+ * mirrored by workflow_updated, and a tool-bound spawn has a real tool_use
+ * to render into; the main session runs no model call while a goal is live,
+ * so an unbound spawn then can only be the goal's.
+ */
+function isGoalDrivenSpawn(
+  state: XaiCorrelationState,
+  subagentId: string,
+  workflowRunId: string | undefined,
+): boolean {
+  return state.liveGoalId != null
+    && !workflowRunId
+    && !state.workflowOwnedSubagents.has(subagentId)
+    && !state.subagentToolById.has(subagentId)
+}
+
 function mapSubagentSpawned(u: Record<string, unknown>, state: XaiCorrelationState): AgentEvent[] {
   const id = strField(u, 'subagent_id', 'subagentId')
   if (!id) return []
@@ -442,6 +470,7 @@ function mapSubagentSpawned(u: Record<string, unknown>, state: XaiCorrelationSta
       description,
       ...(subagentType ? { taskType: subagentType } : {}),
       ...(outputFile ? { outputFile } : {}),
+      ...(isGoalDrivenSpawn(state, id, workflowRunId) ? { hostSpawned: true } : {}),
     })
   } else if (learnedLaunchTool && toolUseId) {
     events.push({
@@ -474,6 +503,7 @@ function mapSubagentProgress(u: Record<string, unknown>, state: XaiCorrelationSt
       ...(state.subagentToolById.get(id) ? { toolUseId: state.subagentToolById.get(id)! } : {}),
       description: id,
       ...(outputFile ? { outputFile } : {}),
+      ...(isGoalDrivenSpawn(state, id, undefined) ? { hostSpawned: true } : {}),
     })
     const flushed = takeDeferredSubagentFinish(state, id)
     events.push(...flushed)
@@ -796,11 +826,15 @@ function mapMonitorEvent(u: Record<string, unknown>, state: XaiCorrelationState)
 
 // ── Goal / scheduler ────────────────────────────────────────────────────────
 
+const GOAL_TERMINAL = new Set(['complete', 'completed', 'cleared', 'budget_limited'])
+
 function mapGoalUpdated(u: Record<string, unknown>, state: XaiCorrelationState): AgentEvent[] {
   const goalId = strField(u, 'goal_id', 'goalId')
+  const status = (strField(u, 'status') ?? 'active').toLowerCase()
+  // `/goal clear` reports an empty goal_id, so settle the live marker first.
+  state.liveGoalId = goalId && !GOAL_TERMINAL.has(status) ? goalId : null
   if (!goalId) return []
   const objective = strField(u, 'objective') ?? goalId
-  const status = (strField(u, 'status') ?? 'active').toLowerCase()
   const phase = strField(u, 'phase') ?? ''
   const tokensUsed = numField(u, 'tokens_used', 'tokensUsed') ?? 0
   const elapsedMs = numField(u, 'elapsed_ms', 'elapsedMs') ?? 0
@@ -1242,7 +1276,7 @@ function mapModelChanged(u: Record<string, unknown>): AgentEvent[] {
   const modelId = strField(u, 'model_id', 'modelId')
   if (!modelId) return []
   const effort = strField(u, 'reasoning_effort', 'reasoningEffort')
-  const selectedEffort = toEffortLevel(effort)
+  const selectedEffort = asEffortLevel(effort)
   return [{
     type: 'agent_setting_change',
     selectedModel: modelId,
@@ -1365,13 +1399,4 @@ function mapFollowUps(u: Record<string, unknown>): AgentEvent[] {
   }
   if (labels.length === 0) return []
   return [{ type: 'prompt_suggestion', suggestion: labels[0]!, suggestions: labels }]
-}
-
-function toEffortLevel(v: string | undefined): EffortLevel | undefined {
-  if (!v) return undefined
-  const lower = v.toLowerCase()
-  if (lower === 'low' || lower === 'medium' || lower === 'high' || lower === 'xhigh' || lower === 'max') {
-    return lower
-  }
-  return undefined
 }

@@ -10,7 +10,7 @@ import { projectAntigravityModels } from '../../renderer/src/harness-ui/acp/mode
 import { mapSessionUpdate } from '@superone/acp/agent-event-mapper'
 import { mapPermissionRequest } from './acp-permission-map'
 import { decideAcpPermission, shouldAutoAllowAcpPermission } from './acp-permission-preapprove'
-import { createXaiCorrelationState } from './acp-xai-session-notify'
+import { createXaiCorrelationState } from '@superone/acp/xai-state'
 import { ensureAntigravityAutoBootstrap } from './antigravity-auto-bootstrap'
 import { closeAntigravityThinkingStep, finalizeAntigravityTurnThinking, openAntigravityThinkingStep, stampAntigravityThoughtDeltas, type AntigravityTurnThinkingScope } from './antigravity-runtime-bridge'
 import { ANTIGRAVITY_SYSTEM_PROMPT_APPEND, antigravitySystemPromptAppend } from '../agent/superone-system-prompt'

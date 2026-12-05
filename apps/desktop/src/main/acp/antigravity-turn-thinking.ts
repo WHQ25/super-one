@@ -1,5 +1,6 @@
 import type { AgentEvent } from '@superone/shared/agent-types'
-import { noteContextWindow, type XaiCorrelationState } from './acp-xai-session-notify'
+import { noteContextWindow } from '@superone/acp/xai-event-map'
+import type { XaiCorrelationState } from '@superone/acp/xai-state'
 import {
   extractAntigravityTurnUsageAndThinking,
   mergeWireTurnUsage,

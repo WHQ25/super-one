@@ -106,17 +106,19 @@ import {
   parseGrokSessionUsage,
 } from './acp-xai-mcp-status'
 import {
+  mapXaiStandaloneNotification,
+  noteContextTokensFromMeta,
+  noteContextWindow,
+} from '@superone/acp/xai-event-map'
+import {
   XAI_EXT_NOTIFICATION_METHODS,
   XAI_SESSION_NOTIFICATION,
   XAI_SESSION_UPDATE,
   createXaiCorrelationState,
-  mapXaiStandaloneNotification,
-  noteContextTokensFromMeta,
-  noteContextWindow,
   noteToolCorrelationFromAgentEvents,
   parseXaiExtParams,
   type XaiCorrelationState,
-} from './acp-xai-session-notify'
+} from '@superone/acp/xai-state'
 import {
   GROK_ACP_CLIENT_IDENTIFIER,
   grokSessionPermissionMeta,
@@ -582,6 +584,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
   // xAI progressive bus — handlers bind before session is ready; deliver is wired later.
   const xaiCorrelation: XaiCorrelationState = createXaiCorrelationState({
     cwd: launch.cwd,
+    debug: (message, ...args) => log.debug(message, ...args),
   })
   // Spans turn and wake scopes: a call opened in one can complete in the other.
   const knownToolCalls = new AcpKnownToolCalls()
@@ -657,7 +660,12 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
         method,
         ctx.params,
         xaiCorrelation,
-        { messageId: xaiMessageId?.() ?? null },
+        {
+          messageId: xaiMessageId?.() ?? null,
+          // The runtime refreshes the model cache and the backend echoes interjections.
+          hostHandlesModelsUpdate: true,
+          hostHandlesInterjections: true,
+        },
       )
       log.debug(
         '[acp-runtime] x.ai ext method=%s events=%d',

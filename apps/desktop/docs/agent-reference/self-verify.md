@@ -65,7 +65,7 @@ bunx vitest run \
 | `session/load` | load success + fallback to new |
 | Plan enter | setPermissionMode(plan) → set_mode, no yolo |
 | allow-always-mcp | auto-allow selects allow-always-mcp for builtins |
-| ExtNotification bus | `acp-xai-session-notify` / `xai-event-map` parse + map workflow/subagent/usage |
+| ExtNotification bus | `@superone/acp` `xai-event-map` parse + map workflow/subagent/usage |
 | Node reverse RPCs | `packages/acp` `run-turn` elicit; ask/exit after parity PR4 |
 | Permission card Always | ACP + `allowAlwaysAllow` uses the four-button row |
 | clientInfo.version | non-placeholder version string |

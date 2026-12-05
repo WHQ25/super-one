@@ -10,9 +10,8 @@ that state.
 | Layer | Source |
 |---|---|
 | Desktop method registration and active/wake scopes | `apps/desktop/src/main/acp/acp-runtime.ts` |
-| Desktop notification mapping/correlation | `apps/desktop/src/main/acp/acp-xai-session-notify.ts` |
 | Desktop interaction/settings/MCP callbacks | `apps/desktop/src/main/session/backends/acp-backend.ts` |
-| Shared/node correlation and mapping | `packages/acp/src/xai-state.ts`, `xai-event-map.ts` |
+| Correlation and mapping (desktop and node) | `packages/acp/src/xai-state.ts`, `xai-event-map.ts` |
 | Transcript reduction and workflow card synthesis | `packages/chat-core/src/host-workflow-card.ts` and reducers |
 
 Desktop and shared mappers are separate implementations. Update and test both
@@ -68,9 +67,12 @@ bus and is still mapped if the agent pushes chips.
 | `tool_call_delta_chunk` | Streaming tool identity/arguments before settled ACP output |
 
 Settings, MCP catalog changes, scheduler prompt injection and interjection
-handling can be driver callbacks instead of direct transcript events. Desktop
-suppresses its own interjection echo; the shared mapper currently emits a user
-message for it. This distinction is in [backlog](backlog.md).
+handling can be driver callbacks instead of direct transcript events. The
+mapper turns `x.ai/models/update` into `acp_models` and echoes an interjection
+as a user message unless the host passes `hostHandlesModelsUpdate` /
+`hostHandlesInterjections`. Desktop passes both: its runtime refreshes the
+model cache and its backend suppresses its own interjection echo. Node keeps
+the mapper's events; see [backlog](backlog.md).
 
 ## Correlation and ordering
 
@@ -98,8 +100,8 @@ from a workflow launch acknowledgement.
 
 ## Verification and unsupported extensions
 
-`acp-xai-session-notify.test.ts` and the shared `xai-event-map.test.ts` cover
-mapping, revisions and correlation. ACP runtime tests cover active and idle
+`packages/acp/src/xai-event-map.test.ts` covers mapping, revisions and
+correlation. ACP runtime tests cover active and idle
 turn routing. Workflow reducers and ToolBlock stories cover rendering separately.
 
 `x.ai/session/prompt_complete`, `x.ai/hooks/run`, `x.ai/queue/*` and

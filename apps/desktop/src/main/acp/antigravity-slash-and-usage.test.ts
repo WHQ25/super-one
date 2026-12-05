@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import type { SessionUpdate } from '@agentclientprotocol/sdk'
 import type { AgentEvent } from '@superone/shared/agent-types'
 import { mapSessionUpdate } from '@superone/acp/agent-event-mapper'
-import { createXaiCorrelationState } from './acp-xai-session-notify'
+import { createXaiCorrelationState } from '@superone/acp/xai-state'
 import { ANTIGRAVITY_SITE_CUSTOMIZE_SOURCE } from './antigravity-auto-bootstrap'
 import {
   extractAllAntigravityUsageRecords,

@@ -181,4 +181,20 @@ describe('responses→chat request conversion', () => {
     expect((messages[0].tool_calls as Record<string, unknown>[])[0].id).toBe('call_1')
     expect(messages[1].role).toBe('tool')
   })
+
+  it('flattens namespaced history calls to the names advertised in tools', () => {
+    const result = responsesToChatCompletions({
+      model: 'm',
+      input: [
+        { type: 'function_call', call_id: 'call_1', namespace: 'mcp__Obsidian_Link_MCP', name: 'read_note', arguments: '{}' },
+        { type: 'function_call_output', call_id: 'call_1', output: 'note' },
+      ],
+      tools: [{ type: 'namespace', name: 'mcp__Obsidian_Link_MCP', tools: [{ type: 'function', name: 'read_note', parameters: { type: 'object' } }] }],
+    })
+    const messages = result.messages as Record<string, unknown>[]
+    const historyName = ((messages[0].tool_calls as Record<string, unknown>[])[0].function as Record<string, unknown>).name
+    const toolName = ((result.tools as Record<string, unknown>[])[0].function as Record<string, unknown>).name
+    expect(historyName).toBe('mcp__Obsidian_Link_MCP__read_note')
+    expect(toolName).toBe(historyName)
+  })
 })

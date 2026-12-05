@@ -1,7 +1,9 @@
+import { get } from './helpers'
 import { responsesToChatCompletions } from './request'
 import type { CodexChatReasoningConfig } from './reasoning'
 import { chatCompletionToResponse, chatErrorToResponseError } from './response'
 import { createResponsesSseStreamFromChat } from './stream'
+import { flattenNamespaceTools, summarizeTools, type ToolSummary } from './tool-names'
 
 function passthroughHeaders(source: Headers, contentType: string): Headers {
   const headers = new Headers()
@@ -25,6 +27,8 @@ export interface CodexResponsesTransformerConfig {
 export class CodexResponsesTransformer {
   name = 'codex-responses'
   endPoint = '/responses'
+  /** Receives tool counts before and after each request conversion; the host decides where they go. */
+  onToolSummary?: (summary: { input: ToolSummary; output: ToolSummary }) => void
   private readonly reasoningConfig: CodexChatReasoningConfig | undefined
   private readonly apiBaseUrl: string | undefined
   private readonly apiKey: string | undefined
@@ -47,14 +51,19 @@ export class CodexResponsesTransformer {
       const prefix = `${this.providerName},`
       if (body.model.startsWith(prefix)) body.model = body.model.slice(prefix.length)
     }
-    return responsesToChatCompletions(body, this.reasoningConfig)
+    const chat = responsesToChatCompletions(body, this.reasoningConfig)
+    this.onToolSummary?.({ input: summarizeTools(body), output: summarizeTools(chat) })
+    return chat
   }
 
-  async transformResponseIn(response: Response): Promise<Response> {
+  // @musistudio/llms passes `{ req }`; its body is the untouched Responses request,
+  // whose namespace tools map flattened Chat tool names back to Codex names.
+  async transformResponseIn(response: Response, context?: { req?: { body?: unknown } }): Promise<Response> {
     const contentType = response.headers.get('Content-Type') ?? ''
+    const toolNames = flattenNamespaceTools(get(context?.req?.body, 'tools')).names
 
     if (contentType.includes('text/event-stream') && response.body) {
-      return new Response(createResponsesSseStreamFromChat(response.body), {
+      return new Response(createResponsesSseStreamFromChat(response.body, toolNames), {
         status: response.status,
         statusText: response.statusText,
         headers: passthroughHeaders(response.headers, 'text/event-stream'),
@@ -66,7 +75,7 @@ export class CodexResponsesTransformer {
       const body =
         !response.ok || (json && typeof json === 'object' && 'error' in json)
           ? chatErrorToResponseError(json)
-          : chatCompletionToResponse(json)
+          : chatCompletionToResponse(json, toolNames)
       return new Response(JSON.stringify(body), {
         status: response.status,
         statusText: response.statusText,
@@ -91,6 +100,6 @@ export class CodexResponsesTransformer {
       },
       body: JSON.stringify(chatRequest),
     })
-    return this.transformResponseIn(upstreamResponse)
+    return this.transformResponseIn(upstreamResponse, { req: { body } })
   }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, Loader2 } from 'lucide-react'
 import { Button } from '@superone/ui/components/ui/button'
@@ -6,7 +6,7 @@ import { cn } from '@superone/ui/lib/utils'
 import { botIsOffline, type BotSummary, type ForwardableMessage } from '@superone/shared/bot'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
 import { ROOM_MEMBERS_MIN, roomDisplayText, roomMessagePlainText } from '@superone/shared/bot-rooms'
-import { RoomLogPresenter } from '@superone/chat-view/presenters/RoomLog'
+import { RoomLogPresenter, type RoomLogVirtualItem, type RoomQuoteTarget, type RoomReactionTarget, type RoomSpeakTarget } from '@superone/chat-view/presenters/RoomLog'
 import { buildRoomBotSegments } from '@superone/chat-view/presenters/bot-segments'
 import { tryCopy } from '@/lib/clipboard'
 import { escapeCssAttrValue, useMessageHighlight } from '@/hooks/useMessageHighlight'
@@ -17,6 +17,7 @@ import { BotForwardDialog, BotSelectionBar } from '../bots/BotForwardDialog'
 import { ChatInput } from '../chat/composer/ChatInput'
 import { DesktopUserBubblePorts } from '../chat/transcript/user-bubble-ports'
 import { SpeakReplyButton } from '../chat/transcript/SpeakReplyButton'
+import { VirtualTranscriptList, type VirtualTranscriptHandle } from '../chat/transcript/VirtualTranscriptList'
 import { BotStickerReactions } from '../chat/transcript/chat-content/BotStickerReactions'
 import { useBotReactionsStore } from '../chat/transcript/chat-content/bot-reactions-store'
 import { useBotSelectionStore } from '../chat/transcript/chat-content/bot-selection-store'
@@ -79,9 +80,10 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
   const hasPendingRoomJump = pendingSearchJump?.kind === 'room'
     && pendingSearchJump.roomId === roomId
     && (messages === null || messages.some((message) => message.id === pendingSearchJump.messageId))
-  const { viewportRef, contentRef, atBottom, reading, newCount, scrollToBottom, pauseAutoScroll } = useRoomScroll(messages, {
+  const { viewportRef, contentRef, atBottom, reading, newCount, scrollToBottom, pauseAutoScroll, isFollowingEnd } = useRoomScroll(messages, {
     suppressInitialScroll: hasPendingRoomJump,
   })
+  const transcriptRef = useRef<VirtualTranscriptHandle>(null)
   const { highlightedMessageId, highlightPhase, highlightMessage } = useMessageHighlight(roomId)
 
   useEffect(() => {
@@ -92,14 +94,58 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
       return
     }
     pauseAutoScroll()
-    const target = contentRef.current?.querySelector<HTMLElement>(
-      `[data-message-id="${escapeCssAttrValue(pendingSearchJump.messageId)}"]`,
-    )
-    target?.scrollIntoView({ block: 'center' })
+    if (transcriptRef.current) {
+      transcriptRef.current.jumpTo(pendingSearchJump.messageId, { align: 'center' })
+    } else {
+      const target = contentRef.current?.querySelector<HTMLElement>(
+        `[data-message-id="${escapeCssAttrValue(pendingSearchJump.messageId)}"]`,
+      )
+      target?.scrollIntoView({ block: 'center' })
+    }
     highlightMessage(pendingSearchJump.messageId)
     clearSearchJump(pendingSearchJump.nonce)
   }, [clearSearchJump, contentRef, highlightMessage, messages, pauseAutoScroll, pendingSearchJump, roomId])
   const members = useMemo(() => summary?.members ?? [], [summary])
+  const firstMemberBotId = members[0]?.botId ?? roomId
+  const handleToggleSelect = useCallback((id: string) => toggleSelection(selectionScope, id), [selectionScope, toggleSelection])
+  const handleStartSelect = useCallback((id: string) => startSelection(selectionScope, id), [selectionScope, startSelection])
+  const handleSingleForward = useCallback((id: string) => openSingleForward(selectionScope, id), [openSingleForward, selectionScope])
+  const handleQuote = useCallback(({ text }: RoomQuoteTarget) => {
+    const trimmed = text.trim()
+    if (trimmed) setQuotes((prev) => [...prev, trimmed])
+  }, [])
+  const handleAddToChat = useCallback((text: string) => setQuotes((prev) => [...prev, text]), [])
+  const renderRoomReactions = useCallback(({ message, targetId, legacyMessageId, excerpt }: RoomReactionTarget) => (
+    <BotStickerReactions
+      botId={message.sender.kind === 'bot' ? message.sender.botId : firstMemberBotId}
+      sessionId={selectionScope}
+      messageId={targetId}
+      legacyMessageId={legacyMessageId}
+      messageExcerpt={excerpt}
+      canUserReact={message.sender.kind !== 'user'}
+      disabled={selectionMode}
+      placement="top-right"
+    />
+  ), [firstMemberBotId, selectionMode, selectionScope])
+  const hasRoomReactions = useCallback(({ targetId, legacyMessageId }: RoomReactionTarget) => (
+    !selectionMode &&
+    (reactionMessageIds.has(targetId) ||
+      (legacyMessageId !== undefined && reactionMessageIds.has(legacyMessageId)))
+  ), [reactionMessageIds, selectionMode])
+  const renderRoomSpeakButton = useCallback(({ targetId, text }: RoomSpeakTarget) => (
+    <SpeakReplyButton messageId={targetId} text={text} />
+  ), [])
+  const renderRoomItems = useCallback((items: readonly RoomLogVirtualItem[]) => (
+    <VirtualTranscriptList
+      key={roomId}
+      viewportRef={viewportRef}
+      apiRef={transcriptRef}
+      items={items}
+      highlightedId={highlightedMessageId}
+      highlightPhase={highlightPhase}
+      isFollowingEnd={isFollowingEnd}
+    />
+  ), [highlightPhase, highlightedMessageId, isFollowingEnd, roomId, viewportRef])
   // From the live bot list, so a member paused while the room is open is marked at once.
   const offlineBotIds = useMemo(() => new Set(bots.filter(botIsOffline).map((bot) => bot.id)), [bots])
   const forwardableMessages = useMemo<ForwardableMessage[]>(() => {
@@ -174,7 +220,7 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
                 <SelectionContextMenuZone
                   disabled={selectionMode}
                   allowSideChat={false}
-                  onAddToChat={(text) => setQuotes((prev) => [...prev, text])}
+                  onAddToChat={handleAddToChat}
                   replyCommentStore={replyCommentStore}
                 >
                   <RoomLogPresenter
@@ -185,34 +231,17 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
                     waitingForUser={summary?.waitingForUser}
                     notices={summary?.notices}
                     renderMarkdown={renderMarkdown}
-                    renderReactions={({ message, targetId, legacyMessageId, excerpt }) => (
-                      <BotStickerReactions
-                        botId={message.sender.kind === 'bot' ? message.sender.botId : (members[0]?.botId ?? roomId)}
-                        sessionId={`room:${roomId}`}
-                        messageId={targetId}
-                        legacyMessageId={legacyMessageId}
-                        messageExcerpt={excerpt}
-                        canUserReact={message.sender.kind !== 'user'}
-                        disabled={selectionMode}
-                        placement="top-right"
-                      />
-                    )}
-                    hasReactions={({ targetId, legacyMessageId }) =>
-                      !selectionMode &&
-                      (reactionMessageIds.has(targetId) ||
-                        (legacyMessageId !== undefined && reactionMessageIds.has(legacyMessageId)))
-                    }
-                    renderSpeakButton={({ targetId, text }) => <SpeakReplyButton messageId={targetId} text={text} />}
+                    renderReactions={renderRoomReactions}
+                    hasReactions={hasRoomReactions}
+                    renderSpeakButton={renderRoomSpeakButton}
+                    renderItems={renderRoomItems}
                     onCopy={tryCopy}
                     selectionMode={selectionMode}
                     selectedIds={selectedSet}
-                    onToggleSelect={(id) => toggleSelection(selectionScope, id)}
-                    onStartSelect={(id) => startSelection(selectionScope, id)}
-                    onSingleForward={(id) => openSingleForward(selectionScope, id)}
-                    onQuote={({ text }) => {
-                      const trimmed = text.trim()
-                      if (trimmed) setQuotes((prev) => [...prev, trimmed])
-                    }}
+                    onToggleSelect={handleToggleSelect}
+                    onStartSelect={handleStartSelect}
+                    onSingleForward={handleSingleForward}
+                    onQuote={handleQuote}
                     highlightedMessageId={highlightedMessageId}
                     highlightPhase={highlightPhase}
                   />

@@ -1,11 +1,24 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { create } from 'zustand'
 import type { BotMessageReaction } from '@superone/shared/bot'
 
 const EMPTY_REACTIONS: BotMessageReaction[] = []
 
+type ReactionsByMessage = Record<string, BotMessageReaction[]>
+
+function indexReactionsByMessage(reactions: readonly BotMessageReaction[]): ReactionsByMessage {
+  const byMessage: ReactionsByMessage = {}
+  for (const item of reactions) {
+    const list = byMessage[item.messageId]
+    if (list) list.push(item)
+    else byMessage[item.messageId] = [item]
+  }
+  return byMessage
+}
+
 interface BotReactionsState {
   bySession: Record<string, BotMessageReaction[]>
+  bySessionMessage: Record<string, ReactionsByMessage>
   loadedSessions: Record<string, boolean>
   loadSession: (sessionId: string, force?: boolean) => Promise<void>
   toggleReaction: (input: {
@@ -38,6 +51,7 @@ function isUserReaction(item: BotMessageReaction): boolean {
 
 export const useBotReactionsStore = create<BotReactionsState>((set, get) => ({
   bySession: {},
+  bySessionMessage: {},
   loadedSessions: {},
   loadSession: async (sessionId, force = false) => {
     if (!sessionId || (!force && get().loadedSessions[sessionId]) || inflight.has(sessionId)) return
@@ -51,6 +65,7 @@ export const useBotReactionsStore = create<BotReactionsState>((set, get) => ({
       const reactions = await loader(sessionId)
       set((state) => ({
         bySession: { ...state.bySession, [sessionId]: reactions },
+        bySessionMessage: { ...state.bySessionMessage, [sessionId]: indexReactionsByMessage(reactions) },
         loadedSessions: { ...state.loadedSessions, [sessionId]: true },
       }))
     } catch {
@@ -88,6 +103,7 @@ export const useBotReactionsStore = create<BotReactionsState>((set, get) => ({
     }
     set((state) => ({
       bySession: { ...state.bySession, [input.sessionId]: optimistic },
+      bySessionMessage: { ...state.bySessionMessage, [input.sessionId]: indexReactionsByMessage(optimistic) },
     }))
     const toggler = window.app?.bots?.toggleReaction
     if (!toggler) return
@@ -95,16 +111,18 @@ export const useBotReactionsStore = create<BotReactionsState>((set, get) => ({
       const result = await toggler(input)
       set((state) => ({
         bySession: { ...state.bySession, [input.sessionId]: result.reactions },
+        bySessionMessage: { ...state.bySessionMessage, [input.sessionId]: indexReactionsByMessage(result.reactions) },
       }))
     } catch {
       set((state) => ({
         bySession: { ...state.bySession, [input.sessionId]: current },
+        bySessionMessage: { ...state.bySessionMessage, [input.sessionId]: indexReactionsByMessage(current) },
       }))
     }
   },
   reset: () => {
     inflight.clear()
-    set({ bySession: {}, loadedSessions: {} })
+    set({ bySession: {}, bySessionMessage: {}, loadedSessions: {} })
   },
 }))
 
@@ -114,18 +132,24 @@ export function useBotMessageReactions(
   legacyMessageId?: string,
 ): BotMessageReaction[] {
   const loadSession = useBotReactionsStore((s) => s.loadSession)
-  const sessionReactions = useBotReactionsStore((s) =>
-    sessionId ? s.bySession[sessionId] ?? EMPTY_REACTIONS : EMPTY_REACTIONS,
+  const loaded = useBotReactionsStore((s) => (sessionId ? Boolean(s.loadedSessions[sessionId]) : true))
+  const direct = useBotReactionsStore((s) =>
+    sessionId ? s.bySessionMessage[sessionId]?.[messageId] ?? EMPTY_REACTIONS : EMPTY_REACTIONS,
+  )
+  const legacy = useBotReactionsStore((s) =>
+    sessionId && legacyMessageId !== undefined && legacyMessageId !== messageId
+      ? s.bySessionMessage[sessionId]?.[legacyMessageId] ?? EMPTY_REACTIONS
+      : EMPTY_REACTIONS,
   )
 
   useEffect(() => {
     ensureReactionsListener(loadSession)
-    if (sessionId) void loadSession(sessionId)
-  }, [sessionId, loadSession])
+    if (sessionId && !loaded) void loadSession(sessionId)
+  }, [sessionId, loaded, loadSession])
 
-  return sessionReactions.filter(
-    (item) =>
-      item.messageId === messageId ||
-      (legacyMessageId !== undefined && item.messageId === legacyMessageId),
-  )
+  return useMemo(() => {
+    if (legacy.length === 0) return direct
+    if (direct.length === 0) return legacy
+    return [...direct, ...legacy]
+  }, [direct, legacy])
 }

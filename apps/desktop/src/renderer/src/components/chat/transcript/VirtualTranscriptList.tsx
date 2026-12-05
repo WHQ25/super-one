@@ -49,12 +49,14 @@ export const VirtualTranscriptList = memo(function VirtualTranscriptList({
   apiRef,
   highlightedId,
   highlightPhase,
+  isFollowingEnd,
 }: {
   items: readonly VirtualTranscriptItem[]
   viewportRef: RefObject<HTMLDivElement | null>
   apiRef: Ref<VirtualTranscriptHandle>
   highlightedId?: string | null
   highlightPhase?: 'a' | 'b'
+  isFollowingEnd?: () => boolean
 }) {
   const listRef = useRef<HTMLDivElement>(null)
   const states = useRef(new Map<string, unknown>()).current
@@ -121,11 +123,13 @@ export const VirtualTranscriptList = memo(function VirtualTranscriptList({
     const end = virtualizer as unknown as { getVirtualDistanceFromEnd: () => number }
     const geometric = end.getVirtualDistanceFromEnd
     end.getVirtualDistanceFromEnd = () => {
-      const following = viewportRef.current ? isFollowingTail(viewportRef.current) : undefined
+      const following = isFollowingEnd
+        ? isFollowingEnd()
+        : viewportRef.current ? isFollowingTail(viewportRef.current) : undefined
       return following === undefined ? geometric() : following ? 0 : Infinity
     }
     return () => { end.getVirtualDistanceFromEnd = geometric }
-  }, [virtualizer, viewportRef])
+  }, [virtualizer, viewportRef, isFollowingEnd])
 
   // Keep paragraph callbacks session-owned, not captured by an unmounted message.
   const blockCallbacks = useRef(new Map<Element, (visible: boolean) => void>()).current

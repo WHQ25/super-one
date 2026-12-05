@@ -1,11 +1,9 @@
-import { useMemo } from 'react'
+import { memo, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { TFunction } from 'i18next'
-import { motion } from 'motion/react'
 import { Check, Copy, Forward, ListChecks, Quote } from 'lucide-react'
-import type { AgentStatus, ChatMessage, ContentBlock } from '@superone/shared/agent-types'
+import { TranscriptStateScope } from '@superone/ui/lib/chat/transcript-state'
+import type { ChatMessage } from '@superone/shared/agent-types'
 import type { BotSummary } from '@superone/shared/bot'
-import type { MiniAppEntry } from '@superone/shared/miniapp-types'
 import type { PromptKeyword } from '@superone/shared/prompt-keywords'
 import {
   BotBubbleWithReactions,
@@ -14,17 +12,12 @@ import {
   BotChatUserBubble,
   BotSelectionCheckbox,
 } from '@superone/chat-view/presenters/BotChatTranscript'
-import {
-  buildBotDmSegments,
-  type BotSegmentItem,
-  type MiniAppToolResolution,
-} from '@superone/chat-view/presenters/bot-segments'
+import type { BotSegmentItem } from '@superone/chat-view/presenters/bot-segments'
 import { MessageErrorBadge } from '@superone/chat-view/presenters/MessageErrorBadge'
 import { MessageTimestamp } from '@superone/chat-view/presenters/MessageTime'
 import { UserMessageContentPresenter } from '@superone/chat-view/presenters/UserMessageContent'
 import { cn } from '@superone/ui/lib/utils'
 import { tryCopy } from '@/lib/clipboard'
-import { resolveMiniAppToolIdentity } from '@/lib/miniapp-tool-identity'
 import { useChatStore, useSessionScope } from '@/stores/chat'
 import { useMiniAppStore } from '@/stores/miniapp'
 import { CopyableMarkdown } from '../../markdown/CopyableMarkdown'
@@ -32,85 +25,29 @@ import { SpeakReplyButton } from '../SpeakReplyButton'
 import { ToolBlock } from '../../tool-blocks/ToolBlock'
 import { fileLinkComponents } from '../../markdown/chat-markdown-components'
 import { useCopyText } from '../chat-message/copy-button'
-import { resolveMarkdownFileLinks } from '../../chat-shared'
 import { groupContent, type GroupContentResult } from '../chat-message/groupContent'
 import { DesktopUserBubblePorts } from '../user-bubble-ports'
+import { VirtualTranscriptBlock } from '../VirtualTranscriptBlock'
+import {
+  botDmExecutionStatus,
+  buildDesktopBotDmSegments,
+  extractTextBlocks,
+  hasBotDmVisibleContent,
+} from './bot-dm-segments'
 import { BotStickerReactions } from './BotStickerReactions'
 import { useBotMessageReactions } from './bot-reactions-store'
 import { useBotSelectionStore } from './bot-selection-store'
 
+export { botDmExecutionStatus, buildDesktopBotDmSegments, hasBotDmVisibleContent }
+
 const EMPTY_KEYWORDS: readonly PromptKeyword[] = []
+const BOT_VIRTUAL_SEGMENT_THRESHOLD = 8
 
 function EmptyUserBlock() {
   return null
 }
 
-function extractTextBlocks(content: readonly ContentBlock[]): string[] {
-  const parts: string[] = []
-  for (const block of content) {
-    if (block.type === 'text' && block.text.trim()) {
-      parts.push(block.text)
-    }
-  }
-  return parts
-}
-
-function createMiniAppToolResolver(apps: MiniAppEntry[]) {
-  if (apps.length === 0) return undefined
-  return (mcpToolName: string, params: Record<string, unknown>): MiniAppToolResolution | null => {
-    const resolved = resolveMiniAppToolIdentity(mcpToolName, params, apps)
-    if (!resolved) return null
-    return { appName: resolved.app.manifest.name, toolName: resolved.toolName }
-  }
-}
-
-export function buildDesktopBotDmSegments(
-  message: ChatMessage,
-  apps: MiniAppEntry[] = [],
-  projectPath?: string | null,
-  grouped?: GroupContentResult,
-): BotSegmentItem[] {
-  if (message.role === 'user') return []
-  const resolvedGrouped = grouped ?? groupContent(message.content, apps)
-  return buildBotDmSegments({
-    messageId: message.id,
-    content: message.content,
-    grouped: resolvedGrouped,
-    resolveMarkdown: projectPath ? (text) => resolveMarkdownFileLinks(text, projectPath) : undefined,
-    resolveMiniAppTool: createMiniAppToolResolver(apps),
-  })
-}
-
-export function hasBotDmVisibleContent(
-  message: ChatMessage,
-  apps: MiniAppEntry[] = [],
-): boolean {
-  if (message.role === 'user') return true
-  if (message.metadata?.errorInfo) return true
-  return buildDesktopBotDmSegments(message, apps).length > 0
-}
-
-export function botDmExecutionStatus(
-  messages: readonly ChatMessage[],
-  sessionStatus: AgentStatus,
-  awaitingAssistantReply: boolean,
-  t: TFunction,
-  hasPendingDecision = false,
-): string | null {
-  if (hasPendingDecision) return null
-  if (sessionStatus !== 'streaming' && !awaitingAssistantReply) return null
-  const last = messages[messages.length - 1]
-  if (!last || last.role !== 'assistant') return t('bots.chat.thinking')
-  const content = last.content
-  for (let i = content.length - 1; i >= 0; i--) {
-    const block = content[i]!
-    if (block.type === 'text' && block.text.trim()) return null
-    if (block.type === 'thinking' || block.type === 'tool_use') return t('bots.chat.thinking')
-  }
-  return t('bots.chat.thinking')
-}
-
-function BotDmSegmentRow({
+const BotDmSegmentRow = memo(function BotDmSegmentRow({
   botId,
   sessionId,
   segment,
@@ -157,6 +94,7 @@ function BotDmSegmentRow({
       messageId={segment.segmentId}
       legacyMessageId={segment.legacyMessageId}
       messageExcerpt={segment.excerpt}
+      reactions={reactions}
       disabled={isStreaming || selectionMode}
     />
   )
@@ -205,14 +143,12 @@ function BotDmSegmentRow({
   }
 
   return (
-    <motion.div
-      initial={false}
-      animate={{ paddingTop: hasReactions ? 14 : 0 }}
-      transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+    <div
+      style={{ paddingTop: hasReactions ? 14 : 0 }}
       data-bot-reaction-headroom={hasReactions ? 'true' : undefined}
       data-bot-segment-id={segment.segmentId}
       className={cn(
-        'group/bot-segment flex items-center',
+        'group/bot-segment flex items-center transition-[padding] duration-200 ease-out',
         selectionMode && !isStreaming && '-mx-2 -my-1 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-muted/40',
       )}
       onClick={selectionMode && !isStreaming ? () => onToggleSelect(segment.segmentId) : undefined}
@@ -279,11 +215,11 @@ function BotDmSegmentRow({
           </div>
         )}
       </div>
-    </motion.div>
+    </div>
   )
-}
+})
 
-export function BotDmMessageRow({
+export const BotDmMessageRow = memo(function BotDmMessageRow({
   bot,
   message,
   sessionId,
@@ -300,21 +236,38 @@ export function BotDmMessageRow({
   const apps = useMiniAppStore((s) => s.apps)
   const isUser = message.role === 'user'
   const effectiveSessionId = sessionId ?? bot.id
-  const selectionScope = useBotSelectionStore((s) => s.activeScopeId)
-  const selectedIds = useBotSelectionStore((s) => s.selectedIds)
+  const selectionMode = useBotSelectionStore((s) => s.activeScopeId === effectiveSessionId)
+  const selectedIds = useBotSelectionStore((s) => (s.activeScopeId === effectiveSessionId ? s.selectedIds : null))
   const startSelection = useBotSelectionStore((s) => s.startSelection)
   const toggleSelection = useBotSelectionStore((s) => s.toggleSelection)
   const openSingleForward = useBotSelectionStore((s) => s.openSingleForward)
   const sessionScope = useSessionScope()
   const addUserSelection = useChatStore((s) => s.addUserSelection)
-  const selectionMode = selectionScope === effectiveSessionId
-  const isSelected = selectionMode && selectedIds.includes(message.id)
+  const selectedSet = useMemo(() => (selectedIds ? new Set(selectedIds) : null), [selectedIds])
+  const isSelected = Boolean(selectionMode && selectedSet?.has(message.id))
   const { copied, copy } = useCopyText()
   const reactions = useBotMessageReactions(
     isUser && !selectionMode ? effectiveSessionId : null,
     message.id,
   )
   const hasReactions = reactions.length > 0
+
+  const handleToggleSelect = useCallback(
+    (id: string) => toggleSelection(effectiveSessionId, id),
+    [effectiveSessionId, toggleSelection],
+  )
+  const handleStartSelect = useCallback(
+    (id: string) => startSelection(effectiveSessionId, id),
+    [effectiveSessionId, startSelection],
+  )
+  const handleSingleForward = useCallback(
+    (id: string) => openSingleForward(effectiveSessionId, id),
+    [effectiveSessionId, openSingleForward],
+  )
+  const handleQuote = useCallback(
+    (text: string) => addUserSelection(text, sessionScope ?? undefined),
+    [addUserSelection, sessionScope],
+  )
 
   const grouped = useMemo(
     () => (isUser ? null : groupContent(message.content, apps)),
@@ -334,22 +287,20 @@ export function BotDmMessageRow({
   if (isUser) {
     return (
       <DesktopUserBubblePorts>
-        <motion.div
-          initial={false}
-          animate={{ paddingTop: hasReactions ? 14 : 0 }}
-          transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+        <div
+          style={{ paddingTop: hasReactions ? 14 : 0 }}
           data-bot-reaction-headroom={hasReactions ? 'true' : undefined}
           className={cn(
-            'group/bot-msg flex items-center',
+            'group/bot-msg flex items-center transition-[padding] duration-200 ease-out',
             selectionMode && '-mx-2 -my-1 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-muted/40',
           )}
-          onClick={selectionMode ? () => toggleSelection(effectiveSessionId, message.id) : undefined}
+          onClick={selectionMode ? () => handleToggleSelect(message.id) : undefined}
         >
           <BotSelectionCheckbox
             visible={selectionMode}
             selected={isSelected}
             label={t('bots.forward.select')}
-            onToggle={() => toggleSelection(effectiveSessionId, message.id)}
+            onToggle={() => handleToggleSelect(message.id)}
           />
           <div className={cn('flex min-w-0 flex-1 flex-col items-end gap-0.5', selectionMode && 'pointer-events-none select-none')}>
             <BotBubbleWithReactions
@@ -359,6 +310,7 @@ export function BotDmMessageRow({
                   sessionId={effectiveSessionId}
                   messageId={message.id}
                   messageExcerpt={copyText}
+                  reactions={reactions}
                   canUserReact={false}
                   disabled={selectionMode}
                   placement="top-right"
@@ -380,7 +332,7 @@ export function BotDmMessageRow({
                   <button
                     type="button"
                     aria-label={t('bots.forward.forward')}
-                    onClick={() => openSingleForward(effectiveSessionId, message.id)}
+                    onClick={() => handleSingleForward(message.id)}
                     className="cursor-pointer transition-colors hover:text-foreground"
                   >
                     <Forward className="size-3" />
@@ -389,7 +341,7 @@ export function BotDmMessageRow({
                 <button
                   type="button"
                   aria-label={t('bots.forward.select')}
-                  onClick={() => startSelection(effectiveSessionId, message.id)}
+                  onClick={() => handleStartSelect(message.id)}
                   className="cursor-pointer transition-colors hover:text-foreground"
                 >
                   <ListChecks className="size-3" />
@@ -407,7 +359,7 @@ export function BotDmMessageRow({
               </div>
             )}
           </div>
-        </motion.div>
+        </div>
       </DesktopUserBubblePorts>
     )
   }
@@ -421,33 +373,53 @@ export function BotDmMessageRow({
       break
     }
   }
+  const virtualizeSegments = segments.length >= BOT_VIRTUAL_SEGMENT_THRESHOLD
 
   return (
     <div className="min-w-0">
       <BotChatMessageBubble bot={bot} state={isStreaming ? 'working' : 'idle'} hideAvatar>
         <div className="space-y-1 [&>*:first-child]:!mt-0">
-          {grouped && segments.map((segment, index) => (
-            <BotDmSegmentRow
-              key={segment.key}
-              botId={bot.id}
-              sessionId={effectiveSessionId}
-              segment={segment}
-              grouped={grouped}
-              projectPath={projectPath}
-              isStreaming={isStreaming}
-              isLastMarkdown={index === lastMarkdownIndex}
-              selectionMode={selectionMode}
-              isSelected={selectionMode && selectedIds.includes(segment.segmentId)}
-              replyTimestamp={replyTimestamp}
-              onToggleSelect={(id) => toggleSelection(effectiveSessionId, id)}
-              onStartSelect={(id) => startSelection(effectiveSessionId, id)}
-              onSingleForward={(id) => openSingleForward(effectiveSessionId, id)}
-              onQuote={(text) => addUserSelection(text, sessionScope ?? undefined)}
-            />
-          ))}
+          {grouped && segments.map((segment, index) => {
+            const row = (
+              <BotDmSegmentRow
+                botId={bot.id}
+                sessionId={effectiveSessionId}
+                segment={segment}
+                grouped={grouped}
+                projectPath={projectPath}
+                isStreaming={isStreaming}
+                isLastMarkdown={index === lastMarkdownIndex}
+                selectionMode={selectionMode}
+                isSelected={Boolean(selectionMode && selectedSet?.has(segment.segmentId))}
+                replyTimestamp={replyTimestamp}
+                onToggleSelect={handleToggleSelect}
+                onStartSelect={handleStartSelect}
+                onSingleForward={handleSingleForward}
+                onQuote={handleQuote}
+              />
+            )
+            const scoped = (
+              <TranscriptStateScope key={segment.key} id={segment.key}>
+                {row}
+              </TranscriptStateScope>
+            )
+            if (!virtualizeSegments || (isStreaming && index === segments.length - 1)) {
+              return scoped
+            }
+            return (
+              <VirtualTranscriptBlock
+                key={segment.key}
+                cacheKey={`bot-seg-${segment.key}`}
+                estimate={segment.kind === 'tool' ? 120 : 88}
+                id={segment.segmentId}
+              >
+                {scoped}
+              </VirtualTranscriptBlock>
+            )
+          })}
           {agentError && <MessageErrorBadge info={agentError} onCopy={tryCopy} />}
         </div>
       </BotChatMessageBubble>
     </div>
   )
-}
+})

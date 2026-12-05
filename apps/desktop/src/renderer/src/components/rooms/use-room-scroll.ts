@@ -29,9 +29,11 @@ export function useRoomScroll(
   const lastSeq = messages?.at(-1)?.seq ?? 0
 
   const setBottom = useCallback((value: boolean) => {
+    if (atBottomRef.current === value) return
     atBottomRef.current = value
     setAtBottom(value)
   }, [])
+  const isFollowingEnd = useCallback(() => atBottomRef.current, [])
   const pin = useCallback(() => {
     const el = viewportRef.current
     if (el) el.scrollTop = el.scrollHeight
@@ -94,5 +96,5 @@ export function useRoomScroll(
   if (atBottom && seenSeq !== lastSeq) setSeenSeq(lastSeq)
 
   const newCount = atBottom || !messages ? 0 : messages.filter((message) => message.seq > seenSeq).length
-  return { viewportRef, contentRef, atBottom, reading: atBottom && focused, newCount, scrollToBottom, pauseAutoScroll }
+  return { viewportRef, contentRef, atBottom, reading: atBottom && focused, newCount, scrollToBottom, pauseAutoScroll, isFollowingEnd }
 }

@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
 import { Check } from 'lucide-react'
 import type { BotState } from '@superone/shared/bot'
 import { cn } from '@superone/ui/lib/utils'
@@ -435,37 +434,28 @@ export function BotSelectionCheckbox({
   label: string
   onToggle: () => void
 }) {
+  if (!visible) return null
   return (
-    <AnimatePresence initial={false}>
-      {visible && (
-        <motion.div
-          initial={{ width: 0, opacity: 0, scale: 0.7 }}
-          animate={{ width: 32, opacity: 1, scale: 1 }}
-          exit={{ width: 0, opacity: 0, scale: 0.7 }}
-          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-          className="flex shrink-0 items-center justify-start overflow-hidden"
-        >
-          <button
-            type="button"
-            data-bot-select-checkbox=""
-            aria-pressed={selected}
-            aria-label={label}
-            onClick={(e) => {
-              e.stopPropagation()
-              onToggle()
-            }}
-            className={cn(
-              'flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full border-[1.5px] transition-colors',
-              selected
-                ? 'border-primary bg-primary text-primary-foreground'
-                : 'border-muted-foreground/45 bg-transparent hover:border-primary/70',
-            )}
-          >
-            {selected && <Check className="size-2.5 stroke-[2.5]" />}
-          </button>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <div className="flex w-8 shrink-0 items-center justify-start overflow-hidden">
+      <button
+        type="button"
+        data-bot-select-checkbox=""
+        aria-pressed={selected}
+        aria-label={label}
+        onClick={(e) => {
+          e.stopPropagation()
+          onToggle()
+        }}
+        className={cn(
+          'flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full border-[1.5px] transition-colors',
+          selected
+            ? 'border-primary bg-primary text-primary-foreground'
+            : 'border-muted-foreground/45 bg-transparent hover:border-primary/70',
+        )}
+      >
+        {selected && <Check className="size-2.5 stroke-[2.5]" />}
+      </button>
+    </div>
   )
 }
 

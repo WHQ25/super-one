@@ -841,4 +841,25 @@ describe('RoomView', () => {
     expect(mediaOnlyEl.querySelectorAll('[data-bot-standalone-block]')).toHaveLength(1)
     expect(mediaOnlyEl.querySelector('button[aria-label="bots.chat.addReaction"]')).toBeTruthy()
   })
+
+  it('virtualizes long room histories inside VirtualTranscriptList', async () => {
+    const longHistory: RoomMessage[] = Array.from({ length: 24 }, (_, idx) =>
+      roomMessage(
+        idx % 2 === 0 ? { kind: 'user' } : { kind: 'bot', botId: 'bot-qa' },
+        `Room message #${idx + 1}`,
+      ),
+    )
+    const api = botApiFixture([], {
+      rooms: [roomFixture()],
+      roomMessages: { 'room-release': longHistory },
+    })
+    const { container } = render(<RoomView roomId="room-release" api={api} bots={[]} />)
+
+    await waitFor(() => {
+      const list = container.querySelector<HTMLElement>('[data-virtual-transcript]')
+      expect(list).toBeTruthy()
+      expect(parseFloat(list!.style.height)).toBeGreaterThan(0)
+    })
+    expect(container.querySelectorAll('[data-room-message]').length).toBeLessThan(longHistory.length)
+  })
 })

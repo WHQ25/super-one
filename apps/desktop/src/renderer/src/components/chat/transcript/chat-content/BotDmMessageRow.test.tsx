@@ -11,8 +11,8 @@ import {
   BotWorkingStatusBubble,
   splitMarkdownProseSegments,
 } from '@superone/chat-view/presenters/BotChatTranscript'
-import { BotDmMessageRow, botDmExecutionStatus, hasBotDmVisibleContent } from './BotDmMessageRow'
-import { useBotReactionsStore } from './bot-reactions-store'
+import { BotDmMessageRow, botDmExecutionStatus, buildDesktopBotDmSegments, hasBotDmVisibleContent } from './BotDmMessageRow'
+import { useBotMessageReactions, useBotReactionsStore } from './bot-reactions-store'
 import { useBotSelectionStore } from './bot-selection-store'
 import { botFixture } from '@/components/sidebar/bot-fixtures'
 
@@ -818,5 +818,76 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
         expect.objectContaining({ messageId: 'a-legacy', emoji: '👍', mode: 'toggle' }),
       )
     })
+  })
+
+  it('caches desktop bot DM segments per message and keeps per-message reaction slices isolated', async () => {
+    const message: ChatMessage = {
+      id: 'a-cache',
+      role: 'assistant',
+      status: 'complete',
+      providerId: 'claude',
+      content: [{ type: 'text', text: 'Intro\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\nOutro' }],
+      createdAt: '2026-01-01T00:00:00Z',
+    }
+    const first = buildDesktopBotDmSegments(message)
+    const second = buildDesktopBotDmSegments(message)
+    expect(second).toBe(first)
+    expect(hasBotDmVisibleContent(message)).toBe(true)
+
+    useBotReactionsStore.getState().reset()
+    ;(window as unknown as { app?: unknown }).app = {
+      bots: {
+        reactions: vi.fn(async () => [
+          {
+            id: 'r-1',
+            botId: 'b1',
+            sessionId: 's-iso',
+            messageId: 'm-1',
+            emoji: '👍',
+            reactorKind: 'user',
+            reactorId: 'user',
+            createdAt: '2026-01-01T00:00:00Z',
+          },
+        ]),
+        toggleReaction: vi.fn(async () => ({
+          added: true,
+          reactions: [
+            {
+              id: 'r-1',
+              botId: 'b1',
+              sessionId: 's-iso',
+              messageId: 'm-1',
+              emoji: '👍',
+              reactorKind: 'user',
+              reactorId: 'user',
+              createdAt: '2026-01-01T00:00:00Z',
+            },
+            {
+              id: 'r-2',
+              botId: 'b1',
+              sessionId: 's-iso',
+              messageId: 'm-2',
+              emoji: '🔥',
+              reactorKind: 'user',
+              reactorId: 'user',
+              createdAt: '2026-01-01T00:00:01Z',
+            },
+          ],
+        })),
+      },
+    }
+
+    const snapshots: Array<unknown> = []
+    function Probe({ id }: { id: string }) {
+      const list = useBotMessageReactions('s-iso', id)
+      snapshots.push(list)
+      return <span>{list.length}</span>
+    }
+
+    const { rerender } = render(<Probe id="m-1" />)
+    await waitFor(() => expect(snapshots.at(-1)).toHaveLength(1))
+    const beforeOtherChange = snapshots.at(-1)
+    rerender(<Probe id="m-1" />)
+    expect(snapshots.at(-1)).toBe(beforeOtherChange)
   })
 })

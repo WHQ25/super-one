@@ -725,6 +725,7 @@ export async function stopLspWorkspace(serverId: string, workspaceRoot: string):
   try {
     entry.child.kill()
   } catch {
+    // best effort: the server process may already have exited
   }
   broadcast(AgentIpcChannels.LSP_STATUS_EVENT, { serverId })
 }
@@ -741,6 +742,7 @@ export function disposeAllLspServers(): void {
     try {
       entry.child.kill()
     } catch {
+      // best effort: the server process may already have exited
     }
   }
   runningServers.clear()

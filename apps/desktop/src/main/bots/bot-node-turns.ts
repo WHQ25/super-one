@@ -47,8 +47,9 @@ export async function deliverNodeHostTurn(
   let again = false
   let sentAt = 0
   let unwatch: () => void = () => {}
-  let poll: ReturnType<typeof setInterval> | undefined
-  let timer: ReturnType<typeof setTimeout> | undefined
+  // finish() can run before these start (a failed send), so they begin unset.
+  let poll: ReturnType<typeof setInterval> | undefined = undefined
+  let timer: ReturnType<typeof setTimeout> | undefined = undefined
   const finish = (outcome: SeatTurn['outcome'], reply = '') => {
     if (finished) return
     finished = true

@@ -64,14 +64,14 @@ export function jevClient(): JevClient {
 }
 
 
-export function runOptions(args: z.infer<typeof commonSchema> & { done_when?: unknown }): RunOptions {
+export function runOptions(args: CommonRunInput & { done_when?: unknown }): RunOptions {
   return {
     goal: args.goal!, presets: args.presets ?? [],
     hasDoneWhen: args.done_when != null, maxSteps: args.maxSteps ?? 30, maxWallMs: args.maxWallMs ?? 45_000,
   }
 }
 
-const commonSchema = z.object(runInputShape)
+type CommonRunInput = z.infer<z.ZodObject<typeof runInputShape>>
 
 export function resumeRun(sessionId: string, platform: RunPlatform, args: { runId?: string; answer?: unknown }): PausedRun | null {
   if (!args.runId) return null

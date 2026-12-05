@@ -93,7 +93,7 @@ describe('bots stay out of project lists', () => {
 
   it('never marks a bot-controlled work session unread, and clears unread on handback', () => {
     db.exec('CREATE TABLE IF NOT EXISTS session_collaboration_grants (child_session_id TEXT, parent_session_id TEXT, kind TEXT, config_json TEXT)')
-    const bot = insertBotRow({ id: 'b2', slug: 'helper', name: 'Helper', isMain: false, homePath: '/bots/b2', spec: { version: 1, name: 'Helper', description: 'h', runtime: { harnessId: 'claude' }, computer: { kind: 'host' } } })
+    insertBotRow({ id: 'b2', slug: 'helper', name: 'Helper', isMain: false, homePath: '/bots/b2', spec: { version: 1, name: 'Helper', description: 'h', runtime: { harnessId: 'claude' }, computer: { kind: 'host' } } })
     db.prepare('INSERT INTO sessions (id, project_id, title, created_at, is_pinned, is_settled) VALUES (?, ?, ?, ?, ?, ?)').run('work-1', 'p1', 'Fix tests', '2026-01-06', 1, 0)
     markBotSession('work-1', { botId: 'b2', role: 'work' })
 

@@ -440,7 +440,7 @@ describe('members replying on their own', () => {
   })
 
   it('freezes a room left with one bot: its log stays, nobody posts, and a reply under way is dropped', async () => {
-    const { floor, bots, room, finish, turnsOf, idle, log, ids } = seated(['Ops', 'QA'])
+    const { floor, room, finish, turnsOf, idle, log, ids } = seated(['Ops', 'QA'])
     floor.post(room.id, { kind: 'user' }, '@ops status?')
     await vi.waitFor(() => expect(turnsOf('Ops')).toHaveLength(1))
     // QA is taken out of the room.

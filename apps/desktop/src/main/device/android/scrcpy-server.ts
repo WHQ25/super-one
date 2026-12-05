@@ -387,7 +387,8 @@ function waitForServerReady(child: ChildProcess, signal?: AbortSignal): Promise<
       if (settled) return
       settled = true
       clearTimeout(timer)
-      error ? reject(error) : resolve()
+      if (error) reject(error)
+      else resolve()
     }
     const timer = setTimeout(
       () => finish(new Error('The scrcpy server did not start in time.')),

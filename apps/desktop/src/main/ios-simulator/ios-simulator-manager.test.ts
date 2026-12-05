@@ -1,10 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import type {
-  IosSimulatorDevice,
   IosSimulatorFrame,
 } from '@superone/shared/ios-simulator'
 import { IOS_SIMULATOR_INPUT_ERROR } from '@superone/shared/ios-simulator'
-import type { IosSimulatorNativeAttachment, IosSimulatorNativeStreamInfo } from './helper-client'
+import type { IosSimulatorNativeStreamInfo } from './helper-client'
 import { IosSimulatorManager } from './ios-simulator-manager'
 import { IosSimulatorDevicePort } from './device-port'
 

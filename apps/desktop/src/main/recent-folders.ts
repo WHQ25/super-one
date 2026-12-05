@@ -58,6 +58,7 @@ async function purgeProjectAsync(projectId: string, folderPath: string): Promise
     db.prepare('DELETE FROM projects WHERE id = ?').run(projectId)
     void import('./mcp-apps/resource-store').then(module => module.scheduleMcpAppResourceGc()).catch(() => {})
   } catch {
+    // best effort: the folder is already gone from the list; leftover rows stay until a later purge
   } finally {
     removingProjectIds.delete(projectId)
     removingPaths.delete(folderPath)

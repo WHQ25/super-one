@@ -16,7 +16,8 @@ export function waitForFirstDeviceFrame(
       clearTimeout(timer)
       signal?.removeEventListener('abort', onAbort)
       unsubscribe?.()
-      error ? reject(error) : resolve()
+      if (error) reject(error)
+      else resolve()
     }
     const onAbort = () => finish(new Error('Cancelled.'))
     const timer = setTimeout(

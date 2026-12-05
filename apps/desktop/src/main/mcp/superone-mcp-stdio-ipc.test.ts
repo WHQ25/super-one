@@ -5,7 +5,6 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 
 const tmpRoot = mkdtempSync(join(tmpdir(), 'superone-mcp-ipc-'))
-const collaborationSettings = vi.hoisted(() => ({ enabled: false }))
 const requestSessionAgentsMock = vi.hoisted(() => vi.fn())
 const localScopeSpy = vi.hoisted(() => vi.fn())
 // Delegates to the real scope; only records that the dispatcher opened one.
@@ -385,5 +384,5 @@ describe('superone-mcp-stdio-ipc', () => {
 })
 
 afterAll(() => {
-  try { rmSync(tmpRoot, { recursive: true, force: true }) } catch {}
+  try { rmSync(tmpRoot, { recursive: true, force: true }) } catch { /* best effort: temp cleanup */ }
 })

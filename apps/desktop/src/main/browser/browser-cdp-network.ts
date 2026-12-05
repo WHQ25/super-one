@@ -229,8 +229,7 @@ function captureBody(rec: Recording, entry: RecordedRequest): void {
     entry.bodyOmitted = 'budget'
     return
   }
-  let p!: Promise<void>
-  p = (async () => {
+  const p: Promise<void> = (async () => {
     try {
       const res = await cdpSend<{ body?: string; base64Encoded?: boolean }>(rec.webContentsId, 'Network.getResponseBody', { requestId: entry.requestId })
       let body = res.body ?? ''

@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentIpcChannels } from '@superone/shared/agent-types'
 
-const ipc = vi.hoisted(() => ({ handlers: new Map<string, (...args: any[]) => any>(), call: vi.fn() }))
+const ipc = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => unknown>(), call: vi.fn() }))
 vi.mock('electron', () => ({
-  ipcMain: { handle: (channel: string, handler: (...args: any[]) => any) => ipc.handlers.set(channel, handler) },
+  ipcMain: { handle: (channel: string, handler: (...args: unknown[]) => unknown) => ipc.handlers.set(channel, handler) },
 }))
 vi.mock('../logger', () => ({ default: { warn: vi.fn() } }))
 vi.mock('./platform/macos-helper-client', () => ({ getSharedHelperClient: () => ({ call: ipc.call }) }))

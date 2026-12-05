@@ -1,4 +1,4 @@
-import { app, dialog, type App } from 'electron'
+import { app, dialog } from 'electron'
 import { join } from 'path'
 import Database from 'better-sqlite3'
 import type { HarnessId, HarnessResourcesMap } from '@superone/shared/agent-types'

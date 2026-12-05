@@ -12,11 +12,9 @@ import { EventEmitter } from 'events'
 vi.mock('../logger', () => ({ default: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
 
 import {
-  browserAutomationCall,
   initBrowserAutomation,
   noteTabDriver,
   resolvePointForSession,
-  resolveBrowserWebContentsId,
   requireTabDriver,
   resolveBrowserAutomation,
 } from './browser-automation-bridge'

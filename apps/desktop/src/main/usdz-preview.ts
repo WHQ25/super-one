@@ -54,11 +54,11 @@ export function inspectRootVariants(text: string): { root: string; variants: Usd
   const variants: UsdzVariantSet[] = []
   const lines = text.split(/\r?\n/)
   for (let i = 0; i < lines.length; i++) {
-    const name = /^    variantSet "([^"]+)" = \{$/.exec(lines[i])?.[1]
+    const name = /^ {4}variantSet "([^"]+)" = \{$/.exec(lines[i])?.[1]
     if (!name) continue
     const options: string[] = []
     for (i++; i < lines.length && lines[i] !== '    }'; i++) {
-      const value = /^        "([^"]+)"(?:\s|$)/.exec(lines[i])?.[1]
+      const value = /^ {8}"([^"]+)"(?:\s|$)/.exec(lines[i])?.[1]
       if (value) options.push(value)
     }
     const selected = new RegExp(`\\bstring ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} = "([^"]+)"`).exec(rootHeader)?.[1]

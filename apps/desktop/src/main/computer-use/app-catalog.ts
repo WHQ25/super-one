@@ -93,7 +93,7 @@ export async function listAppCatalog(options: AppsListOptions, deps: {
   }
 
   const qLower = query?.toLowerCase() ?? null
-  let entries: AppCatalogEntry[] = []
+  const entries: AppCatalogEntry[] = []
   for (const meta of byBundle.values()) {
     if (qLower) {
       const hay = [meta.app, meta.bundleId, ...meta.aliases]

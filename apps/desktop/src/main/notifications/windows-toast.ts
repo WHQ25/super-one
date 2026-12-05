@@ -1,6 +1,7 @@
 /** Plain single-line XML text, including titles supplied by a remote node. */
 function toastText(value: string): string {
   return value
+    // eslint-disable-next-line no-control-regex -- strips the control characters XML 1.0 forbids
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '')
     .replace(/\s+/g, ' ')
     .trim()

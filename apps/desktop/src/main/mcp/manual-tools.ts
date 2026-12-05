@@ -227,7 +227,7 @@ function runtimePathsSection(): string {
   const lines = ['## Runtime paths (this machine)', '']
   try {
     // Lazy import so unit tests that never touch Electron still load this module.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy and guarded: Electron may be absent here
     const { app } = require('electron') as typeof import('electron')
     if (app?.isReady?.() || app?.getPath) {
       try {
@@ -241,7 +241,7 @@ function runtimePathsSection(): string {
     lines.push('- Electron app paths unavailable in this context')
   }
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy and guarded: the logger needs Electron
     const log = require('../logger').default as { transports?: { file?: { getFile?: () => { path: string } } } }
     const logPath = log?.transports?.file?.getFile?.()?.path
     if (logPath) lines.push(`- **main log file (resolved)**: \`${logPath}\``)
@@ -249,7 +249,7 @@ function runtimePathsSection(): string {
     /* ignore */
   }
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy and guarded: Electron may be absent here
     const { app } = require('electron') as typeof import('electron')
     const version = app?.getVersion?.()
     if (version) lines.push(`- **SuperOne version**: \`${version}\``)

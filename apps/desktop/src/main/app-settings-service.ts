@@ -32,7 +32,6 @@ import { DEFAULT_NOTIFICATION_SETTINGS, NOTIFICATION_KINDS, normalizeNotificatio
 import { DEFAULT_SESSION_CONTINUATION_HINT, readSessionContinuationHint } from '@superone/shared/session-continuation'
 import { acpAgentIdForHarness, isAcpProtocolHarness, resolveLegacyHarnessId } from '@superone/shared/acp-brand'
 import { readHarnessBrandPreference } from '@superone/shared/harness-brand'
-import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { explicitClaudeModelId } from '@superone/claude'
 import { HARNESS_LAUNCH_OPTIONS } from '@superone/shared/launch-options'
 import { canonicalSuggestionHarnessKey, suggestionPreferenceFromKey } from '@superone/shared/suggestion-harness-order'
@@ -241,12 +240,6 @@ const defaults: AppSettings = {
   },
 }
 
-const HARNESS_IDS = new Set(Object.keys(HARNESS_CAPABILITIES) as HarnessId[])
-
-function isHarnessId(value: string): value is HarnessId {
-  return HARNESS_IDS.has(value as HarnessId)
-}
-
 function readSuggestionHarness(value: unknown): SuggestionHarnessPreference | null {
   if (typeof value === 'string') return suggestionPreferenceFromKey(value)
   if (value == null || typeof value !== 'object' || Array.isArray(value)) return null
@@ -318,10 +311,6 @@ function isLocale(value: unknown): value is Locale {
 
 function isEffortLevel(value: unknown): value is EffortLevel {
   return value === 'low' || value === 'medium' || value === 'high' || value === 'xhigh' || value === 'max'
-}
-
-function isPermissionMode(value: unknown): value is PermissionMode {
-  return value === 'default' || value === 'acceptEdits' || value === 'bypassPermissions' || value === 'plan' || value === 'dontAsk' || value === 'auto'
 }
 
 /**

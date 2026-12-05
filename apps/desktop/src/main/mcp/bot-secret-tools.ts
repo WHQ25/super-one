@@ -65,6 +65,7 @@ function extractSecretValue(content?: Record<string, unknown>): string {
         if (typeof value === 'string') return value
       }
     } catch {
+      // not JSON: fall back to the structured content below
     }
   }
   const direct = content?.[BOT_SECRET_FIELD]

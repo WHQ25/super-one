@@ -96,6 +96,7 @@ function callWorker<T>(payload: Record<string, unknown>, fallback: () => T): Pro
   try {
     scheduleSearchIndexBackfill(getDb())
   } catch {
+    // best effort: a search still runs while the index backfill cannot be scheduled
   }
   const instance = ensureWorker()
   if (!instance) return Promise.resolve(fallback())

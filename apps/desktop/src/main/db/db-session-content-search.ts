@@ -131,6 +131,7 @@ function queryIndexedContent(
         (ftsQuery, cap) => stmt.all(ftsQuery, ...paths, cap) as IndexedContentRow[],
       )
     } catch {
+      // FTS query failed (e.g. index unavailable): fall back to the LIKE scan below
     }
   }
 

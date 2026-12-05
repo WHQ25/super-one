@@ -41,6 +41,9 @@ import { setComputerUseGrantScopes } from '../grant-owner'
 import { setJevFastLoopEnabledForTests } from '../../jev/run-tool-common'
 import { jsonSchemaToZodShape } from '../../mcp/json-schema-zod'
 
+/** The JSON Schema fields these assertions read off a tool descriptor. */
+type JsonSchemaView = { required?: string[]; properties: Record<string, { description?: string; enum?: unknown[]; type?: string }> }
+
 function enableAll(service: ComputerUseService): void {
   service.policy.setEnabled(true)
   service.policy.grant({ app: 'Notes', bundleId: 'com.apple.Notes', tier: 'full' })
@@ -74,15 +77,15 @@ describe('Computer Use P0 contract', () => {
     for (const d of getComputerUseToolDescriptors()) {
       expect(d.inputSchema).toBeTypeOf('object')
       expect(d.description.length).toBeGreaterThan(20)
-      expect((d.inputSchema as any).required).toContain('description')
-      expect((d.inputSchema as any).properties.description.description).toContain(
+      expect((d.inputSchema as JsonSchemaView).required).toContain('description')
+      expect((d.inputSchema as JsonSchemaView).properties.description.description).toContain(
         'human-friendly',
       )
     }
     const observe = getComputerUseToolDescriptors().find((d) => d.name === 'computer_snapshot')!
-    expect((observe.inputSchema as any).properties.capture.enum).toEqual(['window', 'display'])
+    expect((observe.inputSchema as JsonSchemaView).properties.capture.enum).toEqual(['window', 'display'])
     const act = getComputerUseToolDescriptors().find((d) => d.name === 'computer_act')!
-    expect((act.inputSchema as any).properties.recording.type).toBe('boolean')
+    expect((act.inputSchema as JsonSchemaView).properties.recording.type).toBe('boolean')
   })
 
   it.each(['in-process', 'stdio', 'remote'] as const)(
@@ -402,7 +405,7 @@ describe('Computer Use P0 contract', () => {
   // ── successor diff / full view fallback ──────────────────
 
   it('reports fullViewFallback when topology is replaced', async () => {
-    const obs = await service.observe()
+    await service.observe()
     service.getFake().replaceWindowTree(1001, 'Notes', {
       role: 'window',
       name: 'Notes',

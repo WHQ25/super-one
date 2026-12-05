@@ -35,6 +35,7 @@ export class RealtimeVoiceHost {
       try {
         listener(event)
       } catch {
+        // a failing listener must not stop the others
       }
     }
   }

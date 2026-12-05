@@ -6,7 +6,6 @@ import type {
   SuperOneMiniAppInputRequestOutcome,
   SuperOneMiniAppLocale,
   SuperOneMiniAppModule,
-  SuperOneMiniAppToastType,
   SuperOneMiniAppToolContext,
 } from '@superone/shared/miniapp-host-api'
 

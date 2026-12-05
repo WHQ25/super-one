@@ -30,7 +30,6 @@ import { cpus, homedir, hostname, release as osRelease } from 'os'
 import {
   resolveRealPath,
   isPathAtOrWithinAllowed,
-  getReadableAssetRoots,
   deleteCodexMcpConfig,
   saveCodexMcpConfig,
   toggleCodexMcpConfig,
@@ -70,7 +69,7 @@ import { startMediaServer, getMediaServerPort } from './media/media-server'
 import { getVideoFrameInfo } from './media/video-frame-info'
 import { getMediaProviderStatuses } from './media-gen/settings-service'
 import { reachableDevServer } from './miniapp/miniapp-dev-server'
-import { getProjectAppsDir, getAppBasePath, cacheAppEntry, generateCSP, discoverApps, discoverProjectApps, setAllowedMedia, clearAllowedMedia, isMediaAllowed, appIdFromUrl, listDevRegistryView, registerDevMiniApp, unregisterDevMiniApp, installDevPointer, removeDevPointer, setDevPointerEnabled } from './miniapp/miniapp-service'
+import { getProjectAppsDir, getAppBasePath, cacheAppEntry, discoverApps, discoverProjectApps, setAllowedMedia, isMediaAllowed, appIdFromUrl, listDevRegistryView, registerDevMiniApp, unregisterDevMiniApp, installDevPointer, removeDevPointer, setDevPointerEnabled } from './miniapp/miniapp-service'
 import * as devRegistry from './miniapp/dev-registry'
 import { registerMiniAppProtocolHandlers } from './miniapp/miniapp-protocol'
 import { attachMiniAppWebviewGuards } from './miniapp/miniapp-webview-guard'
@@ -83,7 +82,7 @@ import { setMiniAppHostReloader } from './mcp/miniapp-dev-debug-tools'
 import { closeAllMiniAppState } from './miniapp/miniapp-state'
 import { prepareMiniAppHostLaunch } from './miniapp/miniapp-host-launch'
 import { authorizeMiniAppTools } from './miniapp/miniapp-authorization'
-import { previewApp, confirmInstall, cancelInstall, uninstallApp, packApp, getInstallMeta, getPreapproved, getPreapprovedByPath, setPreapproved, setPreapprovedByPath } from './miniapp/miniapp-packager'
+import { previewApp, confirmInstall, cancelInstall, uninstallApp, packApp, getInstallMeta, getPreapprovedByPath, setPreapprovedByPath } from './miniapp/miniapp-packager'
 import { previewMcpbBundle, installMcpbBundle, uninstallMcpbBundle, listInstalledMcpb, revealMcpbBundle } from './mcpb/mcpb-installer'
 import { initBrowserAutomation, resolveBrowserAutomation, rejectBrowserAutomation, setBrowserSessionPolicy } from './browser/browser-automation-bridge'
 import { chromeBridgeHub } from './browser/chrome-bridge-hub'
@@ -108,7 +107,7 @@ import {
   registerBrowserSessionHook,
 } from './browser/browser-profiles'
 import { setBrowserDownloadTaskHost } from './browser/browser-download-tasks'
-import { initSuperoneMcpServer, registerAppTools, unregisterAppTools, unregisterAppAcrossSessions, loadPreapprovedTools, updatePreapprovedTools, refreshAppDefinitions, registerAppTemplates, unregisterAppTemplates, submitToolIntercept, cancelToolIntercept, clearSessionPendingCalls as clearSessionPendingMiniAppCalls, disposeSuperoneMcpServer, setSessionHostProvider, setAppSettingsApplier, setTerminalToolDeps, isAppStillAuthorizedInProject, addToolsChangedListener, setAppToolExecutor, sessionsAuthorizingApp, setMiniAppCatalog } from './mcp/superone-mcp-server'
+import { initSuperoneMcpServer, registerAppTools, unregisterAppTools, unregisterAppAcrossSessions, loadPreapprovedTools, updatePreapprovedTools, refreshAppDefinitions, registerAppTemplates, submitToolIntercept, cancelToolIntercept, clearSessionPendingCalls as clearSessionPendingMiniAppCalls, setSessionHostProvider, setAppSettingsApplier, setTerminalToolDeps, addToolsChangedListener, setAppToolExecutor, sessionsAuthorizingApp, setMiniAppCatalog } from './mcp/superone-mcp-server'
 import { MobileReceiveService, type MobileReceiveTarget } from './remote/mobile-receive-service'
 import { inputRequestUploadTarget } from './session/input-requests'
 import { openMiniAppInputRequest, type MiniAppInputRequest } from './miniapp/miniapp-input-requests'
@@ -213,7 +212,7 @@ import { registerNotificationChannelIpc } from './notifications/notification-cha
 import { decryptSecret, encryptSecret } from './crypto/secret-store'
 import { PresenceCoordinator } from './remote/presence-coordinator'
 import { setSessionSeenReceipt } from './db/db-sessions'
-import { clearSessionForkPreamble, getSessionRecord, listWorktreePaths, loadSessionStateBySid, resolveProviderSessionIdForResume, saveSessionStateBySid, updateProviderSessionId } from './session/session-repo'
+import { clearSessionForkPreamble, getSessionRecord, loadSessionStateBySid, resolveProviderSessionIdForResume, saveSessionStateBySid, updateProviderSessionId } from './session/session-repo'
 import { applyRealtimeTimelineEvent } from './session/realtime-timeline-repo'
 import { publishVoiceRemoteEvent } from './voice/voice-remote-events'
 import { SessionEventHub } from './stream/session-event-hub'
@@ -238,8 +237,6 @@ import { randomBytes } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
 import { claudeThirdPartyEnv, PROXY_TRANSFORMERS_ENV } from '@superone/shared/platform-registry'
 import { acpAgentIdForHarness, isAcpProtocolHarness } from '@superone/shared/acp-brand'
-import { detectBuiltinAgents } from './acp/acp-detect'
-import { getBuiltinAgent } from './acp/agent-catalog'
 import { readAcpHarnessResources, refreshAcpDetectedAgents, refreshAcpModelsOnce } from './acp/acp-model-cache'
 import {
   AgentIpcChannels,
@@ -247,9 +244,7 @@ import {
   type SaveWidgetTemplateRequest,
   type CodexExternalAgentItem,
   type CodexMcpOauthLoginOptions,
-  type AgentEvent,
   type CodexSetAuthRequest,
-  type CodexAccountLoginStartResult,
   type CodexAccountStatus,
   type CodexAccountUsage,
   type CodexRateLimits,
@@ -307,7 +302,7 @@ import { claudeAccountConfig, listAccounts as listClaudeAccounts, onClaudeAccoun
 import { claudeAccountStore } from './claude/claude-account-store'
 import { registerClaudeAccountIpc } from './claude/claude-account-ipc'
 import { getProviderRateLimits } from './agent/provider-usage-service'
-import { getRecentFolders, getRecentFoldersWithPresence, addRecentFolder, removeRecentFolder, waitForPendingProjectPurge, getProjectExtraDirs, getProjectId, getProjectPathById } from './recent-folders'
+import { getRecentFolders, getRecentFoldersWithPresence, addRecentFolder, removeRecentFolder, waitForPendingProjectPurge, getProjectExtraDirs, getProjectId } from './recent-folders'
 import { PATH_EXISTS_OPEN_TIMEOUT_MS, pathExistsBounded } from './path-exists-bounded'
 import { registerHarnessIpcHandlers } from './harness/ipc'
 import { registerIosSimulatorIpc } from './ios-simulator/ipc'
@@ -369,7 +364,7 @@ import {
 } from './window-glass'
 import { applyLocale, getSystemLocale, getCurrentLocale, initMainI18n, t } from './i18n'
 import { applyAppIcon, getAppIcon } from './app-icon'
-import { imageDragThumbnail, planStartDrag } from './start-drag'
+import { imageDragThumbnail } from './start-drag'
 import type { PairedDevice, CreateAutomationRequest, RemoteDeviceConfig, UpdateAutomationRequest, WorktreeActivateRequest } from '@superone/shared/agent-types'
 import type { RemoteControlCallbacks } from './remote/remote-control-service'
 import { markStartup } from '@superone/shared/startup-marks'
@@ -1367,7 +1362,8 @@ const remoteChildWatcher = new RemoteChildWatcher(collaborationChildMonitor)
 remoteChildWatcher.start()
 
 
-const presence = new PresenceCoordinator(sessionManager, {
+// Attaches itself to every session; nothing else needs the instance.
+new PresenceCoordinator(sessionManager, {
   broadcastToRenderer: (event) => sessionEvents.publish({ event, source: 'presence' }),
 })
 
@@ -2323,7 +2319,6 @@ function setAppMediaPermissions(appId: string, manifest: { permissions?: { media
  * Attached lazily so the environment subsystem stays unloaded until used.
  */
 let environmentBridgeHost: EnvironmentHost | null = null
-let environmentConnectivityDisposer: (() => void) | null = null
 function attachEnvironmentStatusBridge(host: EnvironmentHost): void {
   if (environmentBridgeHost) return
   environmentBridgeHost = host
@@ -2383,10 +2378,10 @@ function attachEnvironmentStatusBridge(host: EnvironmentHost): void {
     .then(({ attachEnvironmentConnectivityMonitor, createOnlineEdgeWatcher, createNetworkChangeWatcher, networkAddressSignature }) => {
       const online = createOnlineEdgeWatcher(() => net.isOnline())
       const addresses = createNetworkChangeWatcher(() => networkAddressSignature(networkInterfaces()))
-      const unsubOffline = online.onOfflineEdge?.(() => {
+      online.onOfflineEdge?.(() => {
         void host.wakeDesiredConnections('network-offline')
       })
-      const disposeMonitor = attachEnvironmentConnectivityMonitor({
+      attachEnvironmentConnectivityMonitor({
         onResume: () => {
           /* resume wired in powerMonitor */
         },
@@ -2399,12 +2394,6 @@ function attachEnvironmentStatusBridge(host: EnvironmentHost): void {
         wakeDesiredConnections: (reason) => host.wakeDesiredConnections(reason),
         log: (message) => log.info(message),
       })
-      environmentConnectivityDisposer = () => {
-        disposeMonitor()
-        unsubOffline?.()
-        online.stop()
-        addresses.stop()
-      }
     })
     .catch((err) => {
       log.warn(
@@ -5109,14 +5098,14 @@ function registerIpcHandlers(): void {
       : spawn('bash', ['-c', installCmd], { env: colorEnv, argv0: ProcessTitle.Installer })
 
     child.stdout.on('data', (data: Buffer) => {
-      !win.isDestroyed() && win.webContents.send(AgentIpcChannels.SETUP_EVENT, {
+      if (!win.isDestroyed()) win.webContents.send(AgentIpcChannels.SETUP_EVENT, {
         type: 'install_output',
         data: data.toString(),
       })
     })
 
     child.stderr.on('data', (data: Buffer) => {
-      !win.isDestroyed() && win.webContents.send(AgentIpcChannels.SETUP_EVENT, {
+      if (!win.isDestroyed()) win.webContents.send(AgentIpcChannels.SETUP_EVENT, {
         type: 'install_output',
         data: data.toString(),
       })
@@ -5124,14 +5113,14 @@ function registerIpcHandlers(): void {
 
     child.on('close', async (code) => {
       await refreshShellPath()
-      !win.isDestroyed() && win.webContents.send(AgentIpcChannels.SETUP_EVENT, {
+      if (!win.isDestroyed()) win.webContents.send(AgentIpcChannels.SETUP_EVENT, {
         type: 'install_complete',
         code: code ?? 1,
       })
     })
 
     child.on('error', (err) => {
-      !win.isDestroyed() && win.webContents.send(AgentIpcChannels.SETUP_EVENT, {
+      if (!win.isDestroyed()) win.webContents.send(AgentIpcChannels.SETUP_EVENT, {
         type: 'install_error',
         error: err.message,
       })
@@ -6907,7 +6896,8 @@ app.whenReady().then(async () => {
             }
             if (is.dev) {
               devUpdateToggle = !devUpdateToggle
-              devUpdateToggle ? simulateUpdate() : simulateNotAvailable()
+              if (devUpdateToggle) simulateUpdate()
+              else simulateNotAvailable()
             } else {
               checkForUpdates()
             }

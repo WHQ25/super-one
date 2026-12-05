@@ -24,8 +24,8 @@ describe('all global app settings', () => {
     expect.soft(readSetting(readAppSettings(), path)).toEqual(value)
   })
 
-  it.each(cases.filter(row => row.initial === null || typeof row.initial === 'boolean' || Array.isArray(row.initial)))
-    ('preserves explicit reset/false/empty for $path', ({ path, patch, initial }) => {
+  it.each(cases.filter(row => row.initial === null || typeof row.initial === 'boolean' || Array.isArray(row.initial)))(
+    'preserves explicit reset/false/empty for $path', ({ path, patch, initial }) => {
       saveAppSettings(patch)
       const saved = saveAppSettings(settingPatch(path, initial))
       expect.soft(readSetting(saved, path)).toEqual(initial)

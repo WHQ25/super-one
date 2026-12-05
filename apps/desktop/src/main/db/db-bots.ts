@@ -799,9 +799,11 @@ export function homeThreadLatestReplyPreviews(sessionIds: readonly string[]): Ma
         const preview = extractReplyPreviewText(JSON.parse(row.content_json))
         if (preview) previews.set(row.session_id, preview)
       } catch {
+        // an unparseable message just has no preview
       }
     }
   } catch {
+    // best effort: previews are decoration; the bot list renders without them
   }
   return previews
 }

@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { ipcMain, type IpcMain } from 'electron'
 import { AgentIpcChannels } from '@superone/shared/agent-types'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import type {
@@ -104,7 +104,7 @@ async function getRemoteFileContentsPair(
   return { oldContent: null, newContent, matchesDisk: newContent !== null }
 }
 
-export type ReviewIpcHandlers = ReadonlyArray<readonly [channel: string, handler: (...args: any[]) => Promise<any>]>
+export type ReviewIpcHandlers = ReadonlyArray<readonly [channel: string, handler: Parameters<IpcMain['handle']>[1]]>
 
 export function createReviewIpcHandlers(tracker: TurnDiffTracker): ReviewIpcHandlers {
   return [

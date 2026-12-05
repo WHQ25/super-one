@@ -13,7 +13,7 @@ import { cdpClick, cdpSend } from '../browser/browser-cdp'
 import { browserActionsFailure, type PrimitiveRunner, runBrowserActions } from '../mcp/browser-act'
 
 import { RunPaused, StaleObservation } from './loop'
-import type { RawElement, RunObservation } from './observation'
+import type { RunObservation } from './observation'
 export type { RawElement } from './observation'
 
 export interface PageObservation extends RunObservation {

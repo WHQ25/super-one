@@ -16,7 +16,6 @@ import {
 import { getDb } from '../db/database'
 import { getSessionTags, isSessionUserRenamed, renameSession as dbRenameSession, setSessionTags } from '../db/db-sessions'
 import log from '../logger'
-import { getProjectPathById } from '../recent-folders'
 import { resolveArchiveScope, type ArchiveProjectScopeArgs } from './session-archive-tools'
 import type { BuiltInSuperoneToolDeps } from './superone-mcp-builtins'
 import { denyMainThreadOnlyIfSubagent } from './main-thread-session-guard'

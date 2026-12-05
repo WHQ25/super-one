@@ -1,8 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
-const { mockRemove, mockRegisterTool, mockBuiltInTool, mockSendToolListChanged, mockIsConnected } = vi.hoisted(() => {
+type ToolReply = { content: Array<{ type: string; text: string }>; isError?: boolean }
+type ToolHandler = (input: Record<string, unknown>) => Promise<ToolReply>
+
+const { mockRegisterTool, mockBuiltInTool, mockSendToolListChanged, mockIsConnected } = vi.hoisted(() => {
   const mockRemove = vi.fn()
-  const mockRegisterTool = vi.fn((_name: string, _opts: unknown, handler: Function) => {
+  const mockRegisterTool = vi.fn((_name: string, _opts: unknown, handler: ToolHandler) => {
     const entry = { remove: mockRemove, handler }
     return entry
   })
@@ -74,7 +77,6 @@ import {
   executeAppTool,
 } from './superone-mcp-server'
 import log from '../logger'
-import { resolveMiniappCallConfirm } from './miniapp-call-confirm'
 import { setBotToolScopeResolver } from '../bots/bot-tools-scope'
 import { executeSuperoneMcpTool, listSuperoneMcpTools } from './superone-mcp-tool-surface'
 import {
@@ -115,7 +117,7 @@ function registerAppToolsPreapproved(
   for (const t of tools) markAppToolPreapproved(appId, t.name)
 }
 
-function getLastHandler(toolName: string): Function {
+function getLastHandler(toolName: string): ToolHandler {
   const call = mockRegisterTool.mock.calls.find((c) => c[0] === toolName)
   if (!call) throw new Error(`Tool ${toolName} not registered`)
   return call[2]
@@ -822,10 +824,10 @@ describe('executeAppTool with renderer.intercept', () => {
 })
 
 describe('miniapp_dev_setup tool handler', () => {
-  function getBuiltInHandler(toolName: string): Function {
+  function getBuiltInHandler(toolName: string): ToolHandler {
     const call = mockBuiltInTool.mock.calls.find((c) => c[0] === toolName)
     if (!call) throw new Error(`Built-in tool ${toolName} not registered`)
-    return call[3] as Function
+    return call[3] as ToolHandler
   }
 
   const sentMessages: Array<{ channel: string; args: unknown[] }> = []

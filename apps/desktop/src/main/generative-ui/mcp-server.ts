@@ -63,11 +63,11 @@ export interface OwnTemplates {
   done?: () => void
 }
 
-/** Run `use` on the store this call reads and writes: the caller's own, or the user's and the project's. */
-async function withTemplates<T>(opts: WidgetToolsOptions | undefined, only: string | undefined, use: (store: OwnTemplates, own: boolean) => T | Promise<T>): Promise<T> {
+/** Run `consume` on the store this call reads and writes: the caller's own, or the user's and the project's. */
+async function withTemplates<T>(opts: WidgetToolsOptions | undefined, only: string | undefined, consume: (store: OwnTemplates, own: boolean) => T | Promise<T>): Promise<T> {
   const own = await opts?.ownTemplates?.(only)
   try {
-    return await use(own ?? { roots: { project: opts?.projectPath, user: superoneHome() } }, !!own)
+    return await consume(own ?? { roots: { project: opts?.projectPath, user: superoneHome() } }, !!own)
   } finally {
     own?.done?.()
   }

@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -100,7 +100,7 @@ describe('Ghostty install (integration)', () => {
   const ghostty = '/Applications/Ghostty.app'
   const hasGhostty = (() => {
     try {
-      return require('node:fs').existsSync(ghostty)
+      return existsSync(ghostty)
     } catch {
       return false
     }

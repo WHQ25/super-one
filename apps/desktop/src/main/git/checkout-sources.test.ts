@@ -75,7 +75,7 @@ describe('checkout sources', () => {
           return files ? { ...tip, dirty: { files, insertions: 1, deletions: 1 } } : tip
         }),
       }),
-      withBundle: async (input, use, control) => {
+      withBundle: async (input, consume, control) => {
         control?.onProgress?.('bundling')
         const exported = await exportBranchBundle(g, node, input)
         if (!exported.ok) return { ok: false, reason: exported.reason }
@@ -83,7 +83,7 @@ describe('checkout sources', () => {
           trash.push(join(exported.bundlePath, '..'))
           control?.onProgress?.('downloading', exported.size, exported.size)
         }
-        return use(exported)
+        return consume(exported)
       },
       // The lab node as a target, as its service would answer.
       haves: async (folderPath) => { expect(folderPath).toBe(LAB); return readBundleHaves(g, lab) },
@@ -308,9 +308,9 @@ describe('checkout sources', () => {
     const head = commit(node, 'a.txt', 'one\n')
     let haves: string[] = []
     const bundled = deps.node.withBundle
-    deps.node.withBundle = async (input, use, control) => {
+    deps.node.withBundle = async (input, consume, control) => {
       haves = input.haves
-      return bundled(input, use, control)
+      return bundled(input, consume, control)
     }
     try {
       const result = await checkoutFromSource(deps, {

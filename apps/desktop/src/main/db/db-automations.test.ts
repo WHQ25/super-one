@@ -26,7 +26,6 @@ import {
   computeNextRunAt,
   createAutomation,
   deleteAutomation,
-  getAutomation,
   listAutomationsForProject,
   listDueAutomations,
   updateAutomation,
@@ -126,7 +125,7 @@ describe('createAutomation', () => {
 
   it('inserts with computed nextRunAt', () => {
     getProjectIdMock.mockReturnValue(PROJECT_ID)
-    const { prepareMock, runMock, getMock } = createMockDb()
+    const { runMock, getMock } = createMockDb()
     getMock.mockReturnValue({
       id: 'new-id',
       project_id: PROJECT_ID,

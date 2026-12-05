@@ -9,7 +9,6 @@ import type {
   DeviceImage,
   DeviceObservation,
   ObserveOptions,
-  PerformContext,
   ResolvedAction,
   TouchDeviceBackend,
 } from './types'

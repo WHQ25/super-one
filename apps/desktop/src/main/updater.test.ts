@@ -2,8 +2,6 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
-let downgradeDuringCheck: boolean | undefined
-
 /**
  * Mirrors electron-updater 6.7.3 `MacUpdater.quitAndInstall`
  * (`electron-updater/out/MacUpdater.js`). The real method only calls
@@ -31,10 +29,7 @@ const autoUpdater = {
   squirrelDownloadedUpdate: false,
   nativeUpdater,
   on: vi.fn(),
-  checkForUpdates: vi.fn(() => {
-    downgradeDuringCheck = autoUpdater.allowDowngrade
-    return Promise.resolve(null)
-  }),
+  checkForUpdates: vi.fn(() => Promise.resolve(null)),
   downloadUpdate: vi.fn(() => Promise.resolve(null)),
   quitAndInstall: vi.fn(runMacQuitAndInstall),
 }

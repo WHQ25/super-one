@@ -187,6 +187,7 @@ export function loadBotSourcesMap(
       })
     }
   } catch {
+    // best effort: sessions list without their bot source when the bots table is unreadable
   }
   return map
 }

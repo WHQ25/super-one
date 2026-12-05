@@ -147,7 +147,7 @@ export interface DownloadUrlOptions {
 }
 
 export async function downloadUrl(url: string, opts: DownloadUrlOptions = {}): Promise<DownloadResult> {
-  const { filename: filenameOverride, dir, sessionId, partition, resolvePartition, skipChrome = false, onProgress } = opts
+  const { filename: filenameOverride, dir, sessionId, partition, skipChrome = false, onProgress } = opts
   if (!url) throw new Error('Invalid URL')
   if (url.startsWith('data:')) {
     const { buf, mimeType } = parseDataUrl(url, 'application/octet-stream')

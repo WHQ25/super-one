@@ -12,7 +12,6 @@ import { parseActions } from './actions'
 import {
   looksLikeBundleId,
   matchRunningApp,
-  targetIdentity,
   uniqueApps,
 } from './app-identity'
 import { refineActOutcome } from './outcome'

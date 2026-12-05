@@ -11,7 +11,7 @@ vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi
 vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
 
 import type { BotSpec } from '@superone/shared/bot'
-import { ensureBotsSchema, getBotRow, incrementBotNodeUnread } from '../db/db-bots'
+import { ensureBotsSchema, incrementBotNodeUnread } from '../db/db-bots'
 import { setBotNotifier, notifyUserFromNode } from '../mcp/bot-notify-tools'
 import { configureBotService, _resetBotServiceForTests, type BotService } from './bot-service'
 import { ensureBotNodeSession, observeNodeBotActivity, setBotNodePort, type BotNodePort } from './bot-node'

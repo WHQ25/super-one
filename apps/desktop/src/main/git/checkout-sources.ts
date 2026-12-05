@@ -64,7 +64,7 @@ export interface CheckoutSourceDeps {
     branchTips(folderPath: string): Promise<{ ok: true; branches: BranchTip[] } | { ok: false; reason: 'unsupported' | 'unavailable' | 'error'; error?: string }>
     withBundle(
       input: { folderPath: string; branch: string; haves: string[]; includeWorkingTree: boolean },
-      use: (bundle: NodeBranchBundle) => Promise<BranchImportResult>,
+      consume: (bundle: NodeBranchBundle) => Promise<BranchImportResult>,
       control?: TransferControl,
     ): Promise<BranchImportResult>
     haves(folderPath: string): Promise<string[]>
@@ -87,7 +87,7 @@ interface BranchOrigin {
   tips(): Promise<BranchTip[]>
   withBundle(
     input: { branch: string; haves: string[]; includeWorkingTree: boolean },
-    use: (bundle: NodeBranchBundle) => Promise<BranchImportResult>,
+    consume: (bundle: NodeBranchBundle) => Promise<BranchImportResult>,
     control: TransferControl,
   ): Promise<BranchImportResult>
 }
@@ -118,19 +118,19 @@ function environmentOrigin(deps: CheckoutSourceDeps, source: Extract<CheckoutSou
         if (!tips.ok) throw failure(tips.reason, tips.error)
         return tips.branches
       },
-      withBundle: (input, use, control) => deps.node.withBundle({ ...input, folderPath: source.folderPath }, use, control),
+      withBundle: (input, consume, control) => deps.node.withBundle({ ...input, folderPath: source.folderPath }, consume, control),
     }
   }
   const root = source.folderPath
   return {
     tips: () => readBranchTipsWithChanges(deps.git, root),
-    withBundle: async (input, use, control) => {
+    withBundle: async (input, consume, control) => {
       control.onProgress?.('bundling')
       const cwd = await checkoutHolding(deps.git, root, input.branch)
       const exported = await exportBranchBundle(deps.git, cwd, input)
       if (!exported.ok) return { ok: false, reason: exported.reason, error: exported.error }
       try {
-        return await use(exported)
+        return await consume(exported)
       } finally {
         if (exported.bundlePath) rmSync(dirname(exported.bundlePath), { recursive: true, force: true })
       }

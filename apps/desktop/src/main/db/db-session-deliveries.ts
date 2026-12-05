@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import type Database from 'better-sqlite3'
 import { getDb } from './database'
 import { CONTENT_OWNING_PHASES } from './db-session-deliveries-schema'
 import { isHolderAlive } from '../environment/delivery-holders'

@@ -66,6 +66,7 @@ function resolveTraceDir(): string | null {
   if (traceDir) return traceDir
   try {
     // Lazy: keeps electron out of the pure modules' import graph for tests.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- synchronous and guarded: tests run without Electron
     const { app } = require('electron') as typeof import('electron')
     traceDir = join(app.getPath('userData'), 'jev-traces')
   } catch {

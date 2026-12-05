@@ -1,6 +1,6 @@
 import { superoneHome, projectSuperoneHome } from '../superone-home'
-import { readdir, readFile, writeFile, stat, mkdir, rm, rmdir } from 'fs/promises'
-import { join, resolve, sep, relative, dirname, basename } from 'path'
+import { readdir, readFile, writeFile, mkdir, rm, rmdir } from 'fs/promises'
+import { join, resolve, sep, dirname, basename } from 'path'
 import log from '../logger'
 import { parseManifest, parseDevLink } from './miniapp-schema'
 import type { MiniAppEntry, MiniAppManifest, MiniAppMediaKind, DevAppInstallation, DevRegistryEntry } from '@superone/shared/miniapp-types'

@@ -3,14 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentIpcChannels } from '@superone/shared/agent-types'
 
 const mocks = vi.hoisted(() => ({
-  handlers: new Map<string, (...args: any[]) => any>(),
+  handlers: new Map<string, (...args: unknown[]) => unknown>(),
   windows: new Map<unknown, unknown>(),
   workArea: { x: 100, y: 50, width: 1600, height: 1000 },
   mini: false,
 }))
 vi.mock('electron', () => ({
   BrowserWindow: { fromWebContents: (sender: unknown) => mocks.windows.get(sender) },
-  ipcMain: { handle: (channel: string, handler: (...args: any[]) => any) => mocks.handlers.set(channel, handler) },
+  ipcMain: { handle: (channel: string, handler: (...args: unknown[]) => unknown) => mocks.handlers.set(channel, handler) },
   screen: { getDisplayMatching: () => ({ workArea: mocks.workArea }) },
 }))
 
@@ -80,7 +80,7 @@ describe('native layout commands from a renderer', () => {
       win.bounds = { ...mocks.workArea }
       win.isMaximized = () => win.bounds.width === mocks.workArea.width && win.bounds.height === mocks.workArea.height
       win.unmaximize.mockImplementation(() => {})
-      const outcome = call('RESIZE_WINDOW', { width: 900, height: 800 }).then((value: unknown) => ({ value }), (error: unknown) => ({ error }))
+      const outcome = (call('RESIZE_WINDOW', { width: 900, height: 800 }) as Promise<unknown>).then((value: unknown) => ({ value }), (error: unknown) => ({ error }))
       await vi.advanceTimersByTimeAsync(11_000)
       expect(await outcome).toMatchObject({ value: { bounds: { width: 900, height: 800 }, maximized: false } })
     } finally { vi.useRealTimers() }
@@ -100,8 +100,8 @@ describe('native layout commands from a renderer', () => {
   it('waits for native fullscreen events, exposes transitions, and makes repeated requests no-ops', async () => {
     win.autoEvents = false
     let complete = false
-    const changing = call('SET_WINDOW_FULLSCREEN', true).then((result: unknown) => { complete = true; return result })
-    expect(call('GET_WINDOW_LAYOUT_STATE').transitioning).toBe(true)
+    const changing = (call('SET_WINDOW_FULLSCREEN', true) as Promise<unknown>).then((result: unknown) => { complete = true; return result })
+    expect((call('GET_WINDOW_LAYOUT_STATE') as { transitioning: boolean }).transitioning).toBe(true)
     expect(complete).toBe(false)
     await expect(call('RESIZE_WINDOW', { width: 900 })).rejects.toThrow('changing')
     win.fullscreen = true; win.emit('enter-full-screen')
@@ -138,7 +138,7 @@ describe('native layout commands from a renderer', () => {
       const rejected = expect(changing).rejects.toThrow('timed out')
       await vi.advanceTimersByTimeAsync(11_000)
       await rejected
-      expect(call('GET_WINDOW_LAYOUT_STATE').transitioning).toBe(false)
+      expect((call('GET_WINDOW_LAYOUT_STATE') as { transitioning: boolean }).transitioning).toBe(false)
       expect(win.listenerCount('enter-full-screen')).toBe(0)
     } finally { vi.useRealTimers() }
   })

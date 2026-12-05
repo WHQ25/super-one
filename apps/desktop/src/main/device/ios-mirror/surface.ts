@@ -13,7 +13,6 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type {
   DeviceFrame,
-  DeviceInput,
   DeviceInputResult,
   DeviceState,
   DeviceStreamOptions,

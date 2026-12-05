@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js'
-import { BROWSER_DEFAULT_PARTITION, browserPartitionForProfile, type AgentEvent } from '@superone/shared/agent-types'
+import { browserPartitionForProfile, type AgentEvent } from '@superone/shared/agent-types'
 import { z } from 'zod'
 import { browserAutomationCall, browserFocusGuard, noteTabDriver, requireTabDriver, resolveBrowserWebContentsId, resolvePointForSession, type BrowserAutomationOp } from '../browser/browser-automation-bridge'
 import { existsSync } from 'fs'
@@ -53,7 +53,7 @@ import {
   type BrowserToolSurface,
   resolveBrowserToolSurface,
 } from './browser-tool-surface'
-import { readAppSettings, saveAppSettings } from '../app-settings-service'
+import { readAppSettings } from '../app-settings-service'
 import { imageNote } from './show-your-work-notes'
 import { BROWSER_RUN_DESCRIPTION, browserRunInputShape, executeBrowserRun } from '../jev/browser-run-tool'
 import { browserDescriptionField as descriptionField, browserLocalhostField as localhostField, browserTabField as tabField, makeBrowserCapturingServer, type BrowserToolHandler } from './browser-tool-registration'

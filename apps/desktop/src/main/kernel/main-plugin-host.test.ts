@@ -1,11 +1,11 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { createServiceToken } from '@superone/runtime/plugin-kernel'
 
-const handlers = new Map<string, (...args: any[]) => any>()
+const handlers = new Map<string, (...args: unknown[]) => unknown>()
 
 vi.mock('electron', () => ({
   ipcMain: {
-    handle: vi.fn((channel: string, fn: (...args: any[]) => any) => {
+    handle: vi.fn((channel: string, fn: (...args: unknown[]) => unknown) => {
       handlers.set(channel, fn)
     }),
     removeHandler: vi.fn((channel: string) => {

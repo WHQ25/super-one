@@ -4,8 +4,8 @@ import type { DeviceDescriptor, DeviceState } from '@superone/shared/device'
 import type { DeviceSurface } from './surface'
 
 const electron = vi.hoisted(() => ({
-  handlers: new Map<string, (...args: any[]) => any>(),
-  listeners: new Map<string, (...args: any[]) => any>(),
+  handlers: new Map<string, (...args: unknown[]) => unknown>(),
+  listeners: new Map<string, (...args: unknown[]) => unknown>(),
   ports: [] as Array<{
     port1: { close: ReturnType<typeof vi.fn> }
     port2: {
@@ -21,10 +21,10 @@ const electron = vi.hoisted(() => ({
 vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   ipcMain: {
-    handle: vi.fn((channel: string, handler: (...args: any[]) => any) => {
+    handle: vi.fn((channel: string, handler: (...args: unknown[]) => unknown) => {
       electron.handlers.set(channel, handler)
     }),
-    on: vi.fn((channel: string, listener: (...args: any[]) => any) => {
+    on: vi.fn((channel: string, listener: (...args: unknown[]) => unknown) => {
       electron.listeners.set(channel, listener)
     }),
   },

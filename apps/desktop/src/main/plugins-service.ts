@@ -241,6 +241,7 @@ function searchGithubRepositoriesViaGh(q: string): Promise<GithubRepoSearchHit[]
  */
 export async function searchGithubRepositories(query: string): Promise<GithubRepoSearchHit[]> {
   const q = query.trim().slice(0, 200)
+  // eslint-disable-next-line no-control-regex -- rejects control characters in a query forwarded to GitHub and `gh`
   if (q.length < 2 || /[\u0000-\u001f]/.test(q)) return []
 
   // The token is cached for the process lifetime, so `gh` must be on PATH first.

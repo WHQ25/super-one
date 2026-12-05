@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentIpcChannels } from '@superone/shared/agent-types'
 
-const registeredHandlers = new Map<string, (...args: any[]) => any>()
+const registeredHandlers = new Map<string, (...args: unknown[]) => unknown>()
 
 vi.mock('electron', () => ({
   ipcMain: {
-    handle: vi.fn((channel: string, handler: (...args: any[]) => any) => {
+    handle: vi.fn((channel: string, handler: (...args: unknown[]) => unknown) => {
       registeredHandlers.set(channel, handler)
     }),
     removeHandler: vi.fn((channel: string) => {

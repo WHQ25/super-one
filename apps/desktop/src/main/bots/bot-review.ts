@@ -267,7 +267,9 @@ export class BotReviewer {
       let reactions: BotMessageReaction[] = []
       try {
         reactions = listRecentBotReactionsForReview(bot.id, threadSessionId)
-      } catch {}
+      } catch {
+        // best effort: review without reactions when they cannot be read
+      }
       const prompt = botReviewPrompt({
         memoryPath: thread.memoryPath,
         userPath: thread.userPath,

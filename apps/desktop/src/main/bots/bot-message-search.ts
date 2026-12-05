@@ -100,6 +100,7 @@ function queryIndexedBotMessages(
         (ftsQuery, cap) => stmt.all(ftsQuery, cap) as IndexedBotRow[],
       )
     } catch {
+      // FTS query failed (e.g. index unavailable): fall back to the LIKE scan below
     }
   }
 
@@ -225,6 +226,7 @@ export function searchBotMessages(
       }
     }
   } catch {
+    // best effort: a failed session-message scan still returns the room hits below
   }
 
   try {
@@ -264,6 +266,7 @@ export function searchBotMessages(
       })
     }
   } catch {
+    // best effort: a failed room-message scan still returns the session hits above
   }
 
   hits.sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || b.createdAt.localeCompare(a.createdAt))

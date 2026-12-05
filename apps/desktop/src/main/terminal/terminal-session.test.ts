@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import type { TerminalEvent } from '@superone/shared/agent-types'
 import { TerminalSession } from './terminal-session'
 import { terminalLease } from './terminal-lease.test-fixtures'

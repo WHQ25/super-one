@@ -66,6 +66,7 @@ export function ensureSearchIndexSchema(db: SqliteLike): void {
       END;
     `)
   } catch {
+    // FTS5 unavailable (e.g. no trigram tokenizer): searches fall back to LIKE scans
   }
 
   tableExistsCache.set(db, true)

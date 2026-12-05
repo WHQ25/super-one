@@ -82,7 +82,7 @@ interface Size {
  * this rules out traversal and separators rather than describing the whole alphabet.
  */
 export function isSafeChromeAssetName(name: string): boolean {
-  // eslint-disable-next-line no-control-regex
+  // eslint-disable-next-line no-control-regex -- rejects NUL, which no file name may contain
   return name.length > 0 && !name.startsWith('.') && !/[\\/\u0000]/.test(name)
 }
 

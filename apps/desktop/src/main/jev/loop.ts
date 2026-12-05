@@ -401,8 +401,9 @@ export class FastRun<Page extends RunObservation = RunObservation> {
         try {
           signal?.throwIfAborted()
           return await work()
-        } catch (err) {
+        } catch (caught) {
           if (signal?.aborted) return this.result('aborted', 'Interrupted')
+          let err = caught
           if (err instanceof StaleObservation) {
             this.lastPage = null
             if (attempt < 5) {

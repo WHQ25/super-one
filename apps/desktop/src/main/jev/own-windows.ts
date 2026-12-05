@@ -15,6 +15,7 @@ export function ownWindows(): NonNullable<ComputerAdapterOptions['ownWindows']> 
   return {
     pid: process.pid,
     lower(windowIds) {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy: computer-run-tool tests load this module without Electron
       const { BrowserWindow } = require('electron') as typeof import('electron')
       // A window already kept on top has an order of its own; it is left alone.
       const lowered = BrowserWindow.getAllWindows().filter((win) => !win.isDestroyed() && !win.isAlwaysOnTop() && windowIds.includes(windowNumber(win)))

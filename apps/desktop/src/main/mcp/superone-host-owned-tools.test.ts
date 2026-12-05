@@ -11,7 +11,6 @@ import { COMPUTER_USE_TOOL_NAMES, setComputerUseEnabledForTests } from '../compu
 import {
   isBuiltInSuperoneToolQualified,
   isHostOwnedSuperoneBareName,
-  isStaticHostOwnedSuperoneBareName,
   listAllHostOwnedSuperoneBareNamesForRecognition,
   listOpenCodeAutoAllowSuperoneBareNames,
   toQualifiedSuperoneToolName,

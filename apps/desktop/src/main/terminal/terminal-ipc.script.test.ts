@@ -19,7 +19,7 @@ describe('Bash script terminal IPC', () => {
     process.env.ZDOTDIR = zdot
     const events: TerminalEvent[] = []
     const manager = new TerminalManager({ spawner: nodePtySpawner, onEvent: e => events.push(e), leaseAuthority: terminalLeaseAuthority() })
-    const handlers = new Map<string, (...args: any[]) => any>()
+    const handlers = new Map<string, Parameters<TerminalIpcDeps['ipc']['handle']>[1]>()
     const resolveCwd = vi.fn((path: string, sessionId?: string) => sessionId ? workspace : path)
     registerTerminalIpc({
       ipc: { handle: (name, handler) => { handlers.set(name, handler) } },
@@ -31,7 +31,7 @@ describe('Bash script terminal IPC', () => {
     })
     let item: TerminalListItem | undefined
     try {
-      item = await handlers.get(AgentIpcChannels.TERMINAL_CREATE)!({}, {
+      item = await handlers.get(AgentIpcChannels.TERMINAL_CREATE)!({} as never, {
         projectPath: project,
         sessionId: 's1',
         title: 'Bash',

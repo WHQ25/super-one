@@ -84,7 +84,9 @@ async function resolveMainBotProject(target: string): Promise<BotProject | null>
   try {
     const origin = (await git.read(repoPath, ['remote', 'get-url', 'origin'])).trim()
     if (origin) remote = origin
-  } catch {}
+  } catch {
+    // no origin remote: identify the repository by its local path
+  }
   return { remote, path: repoPath }
 }
 

@@ -47,15 +47,11 @@ vi.mock('./dev-registry', () => ({
   touchLastSeen: vi.fn(),
 }))
 
-import { discoverProjectApps, detectStandaloneApp, createMiniApp, getProjectAppsDir, resolveAppEntry, setAllowedMedia, isMediaAllowed, clearAllowedMedia, getAllowedMedia, appIdFromUrl, generateCSP } from './miniapp-service'
+import { discoverProjectApps, detectStandaloneApp, createMiniApp, getProjectAppsDir, resolveAppEntry, generateCSP } from './miniapp-service'
 import type { MiniAppManifest } from '@superone/shared/miniapp-types'
 
 function mockManifest(appId: string, name: string) {
   return { appId, name, main: 'node.js', tools: [] }
-}
-
-async function* asyncIter(...items: string[]) {
-  for (const i of items) yield i
 }
 
 const MOCK_TS = 1700000000000
@@ -356,8 +352,6 @@ describe('detectStandaloneApp', () => {
 })
 
 describe('createMiniApp', () => {
-  const appId = `test-app-${MOCK_TS_B36}`
-
   it('generates appId from slug + timestamp', async () => {
     const result = await createMiniApp({
       name: 'My Cool App!', slug: 'my-cool-app',

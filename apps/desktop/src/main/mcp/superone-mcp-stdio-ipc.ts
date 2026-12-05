@@ -432,6 +432,8 @@ export function stopSuperoneMcpStdioBridge(): void {
   if (process.platform !== 'win32') {
     try {
       unlinkSync(current.endpoint)
-    } catch {}
+    } catch {
+      // best effort: the socket file may already be gone
+    }
   }
 }

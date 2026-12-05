@@ -1,4 +1,4 @@
-import { ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { ipcMain, type IpcMain } from 'electron'
 import {
   createRuntimePluginKernel,
   type Disposable,
@@ -9,7 +9,8 @@ import {
   type ServiceToken,
 } from '@superone/runtime/plugin-kernel'
 
-export type MainIpcHandler = (event: IpcMainInvokeEvent, ...args: any[]) => any
+/** Electron's own `ipcMain.handle` listener type. */
+export type MainIpcHandler = Parameters<IpcMain['handle']>[1]
 
 export interface MainPluginScope extends DisposableScope {
   readonly pluginId: string
@@ -51,22 +52,22 @@ export class MainPluginHost {
   }
 
   createPluginScope(pluginId: string): MainPluginScope {
-    const host = this
+    const { ipcOwners, shutdownHooks, kernel } = this
     const base = this.kernel.scope.createChildScope()
     const registeredChannels = new Map<string, symbol>()
     const localShutdownHooks = new Set<() => void | Promise<void>>()
 
     base.onDispose(() => {
       for (const [channel, owner] of registeredChannels) {
-        if (host.ipcOwners.get(channel) === owner) {
-          host.ipcOwners.delete(channel)
+        if (ipcOwners.get(channel) === owner) {
+          ipcOwners.delete(channel)
           ipcMain.removeHandler(channel)
         }
       }
       registeredChannels.clear()
       for (const hook of localShutdownHooks) {
-        const idx = host.shutdownHooks.indexOf(hook)
-        if (idx >= 0) host.shutdownHooks.splice(idx, 1)
+        const idx = shutdownHooks.indexOf(hook)
+        if (idx >= 0) shutdownHooks.splice(idx, 1)
       }
       localShutdownHooks.clear()
     })
@@ -87,7 +88,7 @@ export class MainPluginHost {
           return { dispose: () => {}, [Symbol.dispose]: () => {} }
         }
         const owner = Symbol(pluginId)
-        host.ipcOwners.set(channel, owner)
+        ipcOwners.set(channel, owner)
         ipcMain.removeHandler(channel)
         ipcMain.handle(channel, handler)
         registeredChannels.set(channel, owner)
@@ -95,8 +96,8 @@ export class MainPluginHost {
           const trackedOwner = registeredChannels.get(channel)
           if (!trackedOwner) return
           registeredChannels.delete(channel)
-          if (host.ipcOwners.get(channel) === trackedOwner) {
-            host.ipcOwners.delete(channel)
+          if (ipcOwners.get(channel) === trackedOwner) {
+            ipcOwners.delete(channel)
             ipcMain.removeHandler(channel)
           }
         }
@@ -106,18 +107,18 @@ export class MainPluginHost {
         }
       },
       provideService<T>(token: ServiceToken<T>, instance: T): Disposable {
-        return host.kernel.services.provide(token, instance, base)
+        return kernel.services.provide(token, instance, base)
       },
       onAppShutdown(fn: () => void | Promise<void>): Disposable {
         if (base.disposed) {
           return { dispose: () => {}, [Symbol.dispose]: () => {} }
         }
-        host.shutdownHooks.push(fn)
+        shutdownHooks.push(fn)
         localShutdownHooks.add(fn)
         const remove = () => {
           localShutdownHooks.delete(fn)
-          const idx = host.shutdownHooks.indexOf(fn)
-          if (idx >= 0) host.shutdownHooks.splice(idx, 1)
+          const idx = shutdownHooks.indexOf(fn)
+          if (idx >= 0) shutdownHooks.splice(idx, 1)
         }
         return {
           dispose: remove,

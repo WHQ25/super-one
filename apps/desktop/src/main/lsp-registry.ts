@@ -240,6 +240,7 @@ export async function fetchMasonLspRegistry(forceRefresh = false): Promise<Mason
         }
       }
     } catch {
+      // missing or unreadable cache: download the registry below
     }
   }
 
@@ -315,6 +316,7 @@ export async function fetchGithubStarsForRepos(
         }
       }
     } catch {
+      // missing or unreadable cache: fetch the counts below
     }
   }
 
@@ -358,6 +360,7 @@ export async function fetchGithubStarsForRepos(
         }
       })
     } catch {
+      // best effort: this batch keeps its cached counts
     }
   }
 

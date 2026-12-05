@@ -82,8 +82,6 @@ type PermissionModeValue = AppSettings['agentPreference']['claude']['defaultPerm
 type SandboxModeValue = AppSettings['agentPreference']['claude']['defaultSandboxMode']
 
 const EFFORT_VALUES = ['low', 'medium', 'high', 'xhigh', 'max'] as const
-const PERMISSION_VALUES = ['default', 'acceptEdits', 'bypassPermissions', 'plan', 'dontAsk', 'auto'] as const
-const SANDBOX_VALUES = ['off', 'on', 'auto'] as const
 const CODEX_EFFORT_VALUES = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const
 const CODEX_PERMISSION_VALUES = ['read-only', 'default', 'auto-review', 'full-access'] as const
 const QUESTION_PREVIEW_FORMAT_VALUES = ['markdown', 'html'] as const

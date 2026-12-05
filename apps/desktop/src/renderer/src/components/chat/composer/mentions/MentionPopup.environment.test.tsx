@@ -170,6 +170,7 @@ describe('mention resources in a remote session pane', () => {
     act(() => {
       popupRef.current?.confirmEnter()
     })
-    expect(onSelect).toHaveBeenCalledWith('com.apple.Notes', 'select', 'desktop-app', 'Notes')
+    // Equal matches: the shorter id ranks first, so the second row is Safari.
+    expect(onSelect).toHaveBeenCalledWith('com.apple.Safari', 'select', 'desktop-app', 'Safari')
   })
 })

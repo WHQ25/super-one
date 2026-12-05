@@ -1,5 +1,6 @@
 import type { MentionCatalog } from '@superone/shared/mention-catalog'
 import { availableMentionCapabilityIds } from '@superone/shared/mention-capabilities'
+import { sortByBestMentionMatch } from '@superone/shared/mention-match-tier'
 import { desktopMentionScope, includeDesktopMention, type DesktopMentionScope } from '@superone/shared/chrome-browser-apps'
 import { chromeBridgeHub } from '../browser/chrome-bridge-hub'
 import { statSync } from 'node:fs'
@@ -18,9 +19,23 @@ const MAX_ICON_DATA_URI_LENGTH = 256_000
 
 type SearchableApp = { id: string; name: string; aliases?: string[] }
 
+function searchableTexts(app: SearchableApp): string[] {
+  return [app.id, app.name, ...(app.aliases ?? [])]
+}
+
 export function matchesRemoteMentionApp(app: SearchableApp, query: string): boolean {
   const needle = query.trim().toLowerCase()
-  return !needle || [app.id, app.name, ...(app.aliases ?? [])].some((value) => value.toLowerCase().includes(needle))
+  return !needle || searchableTexts(app).some((value) => value.toLowerCase().includes(needle))
+}
+
+/**
+ * Matches for `query`, best first, cut to `limit`. Ranking comes before the
+ * cut, or a better match past it is lost. An empty query keeps catalog order.
+ */
+function rankRemoteMentionApps<T>(entries: readonly T[], query: string, limit: number, app: (entry: T) => SearchableApp): T[] {
+  const matched = entries.filter((entry) => matchesRemoteMentionApp(app(entry), query))
+  const ranked = query.trim() ? sortByBestMentionMatch(matched, query, (entry) => searchableTexts(app(entry))) : matched
+  return ranked.slice(0, limit)
 }
 
 /**
@@ -96,15 +111,15 @@ async function listRemoteMentionApps(
   const miniApps = [...userApps]
   const ids = new Set(miniApps.map((entry) => entry.id))
   for (const entry of projectApps) if (!ids.has(entry.id)) miniApps.push(entry)
-  const matchedMiniApps = miniApps
-    .filter((entry) => matchesRemoteMentionApp({ id: entry.id, name: entry.manifest.name }, query))
-    .slice(0, limit)
+  const matchedMiniApps = rankRemoteMentionApps(miniApps, query, limit, (entry) => ({ id: entry.id, name: entry.manifest.name }))
     .map((entry) => ({ kind: 'miniapp' as const, path: entry.id, label: entry.manifest.name,
       description: entry.manifest.description || entry.id, ...icon(miniAppIconDataUri(entry), iconsById) }))
-  const matchedDesktopApps = installedApps
-    .filter((entry) => includeDesktopMention(entry.bundleId, desktopScope, connectedBrowsers))
-    .filter((entry) => matchesRemoteMentionApp({ id: entry.bundleId, name: entry.app, aliases: entry.aliases }, query))
-    .slice(0, limit)
+  const matchedDesktopApps = rankRemoteMentionApps(
+    installedApps.filter((entry) => includeDesktopMention(entry.bundleId, desktopScope, connectedBrowsers)),
+    query,
+    limit,
+    (entry) => ({ id: entry.bundleId, name: entry.app, aliases: entry.aliases }),
+  )
   const desktopIcons = await Promise.allSettled(matchedDesktopApps.map((entry) => desktopIconsEnabled ? resolveAppIconDataUri(entry.bundleId) : Promise.resolve(null)))
   return [...matchedMiniApps, ...matchedDesktopApps.map((entry, index) => ({ kind: 'desktop-app' as const, path: entry.bundleId,
     label: entry.app, description: entry.bundleId, aliases: entry.aliases,

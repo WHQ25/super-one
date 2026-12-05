@@ -1,8 +1,8 @@
 import { BUILTIN_CAPABILITIES, isBuiltinCapabilityId } from '@superone/shared/capability-prompt-tags'
-import { orderDirectSearchGroups, shouldDirectSearch, type DirectSearchRankedGroup } from '@superone/shared/mention-direct-search'
-import { compareMentionMatchKeys, fileMentionMatchKey, gitMentionRefMatchKey, mentionMatchKey, type MentionMatchKey } from '@superone/shared/mention-match-tier'
+import { rankMentionGroups } from '@superone/shared/mention-group-rank'
+import { bestMentionMatchKey, fileMentionMatchKey, gitMentionRefMatchKey, mentionMatchKey, type MentionMatchKey } from '@superone/shared/mention-match-tier'
 import { compareBuiltinMentionMatches, matchBuiltinMention } from '@superone/shared/mention-capability-match'
-import { groupItems, type PopupGroup } from '@superone/shared/popup-groups'
+import type { PopupGroup } from '@superone/shared/popup-groups'
 import { SESSION_MENTION_KEYWORD, SESSION_MENTION_NAV_PREFIX } from '@superone/shared/session-mention-query'
 import { ENVIRONMENT_MENTION_KEYWORD, ENVIRONMENT_MENTION_NAV_PREFIX } from '@superone/shared/environment-mention'
 import { GH_MENTION_KEYWORD, GH_MENTION_NAV_PREFIX, GIT_MENTION_KEYWORD, GIT_MENTION_NAV_PREFIX, isGitHubRefKind, parseGitMentionValue, type GitMentionCapabilities } from '@superone/shared/git-mention-query'
@@ -457,37 +457,40 @@ export function mentionRowKey(item: MentionItem): string {
   return `${item.kind}:${item.rootPath ? `${item.rootPath}\0` : ''}${item.path}`
 }
 
-function directSearchGroupKeys(
-  rows: readonly MentionRow[],
-  query: string,
-): Partial<Record<DirectSearchRankedGroup, MentionMatchKey | null>> {
-  const best: Partial<Record<DirectSearchRankedGroup, MentionMatchKey>> = {}
-  const consider = (key: DirectSearchRankedGroup, match: MentionMatchKey | null) => {
-    if (match == null) return
-    const prev = best[key]
-    if (prev == null || compareMentionMatchKeys(match, prev) < 0) best[key] = match
+function rowMatchKey(row: MentionRow, query: string): MentionMatchKey | null {
+  const { item } = row
+  const key = mentionGroupKey(item)
+  if (key === 'file') return fileMentionMatchKey(item.path, query)
+  if (item.kind === 'git-ref') {
+    const parsed = parseGitMentionValue(item.path)
+    return gitMentionRefMatchKey({
+      kind: parsed?.kind ?? key.slice('git-'.length),
+      id: parsed?.id ?? row.label,
+      label: row.label,
+      detail: item.description,
+    }, query)
   }
-  for (const row of rows) {
-    const key = mentionGroupKey(row.item)
-    if (key === 'file') consider('file', fileMentionMatchKey(row.item.path, query))
-    else if (key === 'session') consider('session', mentionMatchKey(row.label, query))
-    else if (key === 'environment') consider('environment', mentionMatchKey(row.label, query))
-    else if (key === 'git-branch' || key === 'git-worktree' || key === 'git-tag') {
-      const parsed = parseGitMentionValue(row.item.path)
-      consider(key, gitMentionRefMatchKey({
-        kind: parsed?.kind ?? key.slice('git-'.length),
-        id: parsed?.id ?? row.label,
-        label: row.label,
-        detail: row.item.description,
-      }, query))
-    }
-  }
-  return best
+  // A session's or environment's path is an id, and an MCP item's is a chip value: not what the user typed.
+  if (key === 'session' || key === 'environment' || item.kind === 'mcp-resource') return mentionMatchKey(row.label, query)
+  // A collaborator's handle rides in `description`; elsewhere that is prose.
+  const handle = item.kind === 'agent-profile' ? item.description?.replace(/^@/, '') : undefined
+  return bestMentionMatchKey([row.label, item.path, handle, ...(item.aliases ?? [])], query)
+}
+
+/** Search hits and catalog apps arrive unranked; every other producer ranks its own rows. */
+function isMatchSortable(row: MentionRow): boolean {
+  return row.item.kind === 'file' || row.item.kind === 'desktop-app' || row.item.kind === 'miniapp'
 }
 
 export function groupMentionRows(rows: MentionRow[], query = ''): PopupGroup<MentionRow>[] {
   const mcp = [...new Set(rows.flatMap((row) => row.item.mcpGroup ? [row.item.mcpGroup] : []))]
   const base = MENTION_GROUP_ORDER.flatMap((key) => key === 'file' ? [...mcp, key] : [key])
-  const order = shouldDirectSearch(query) ? orderDirectSearchGroups(base, directSearchGroupKeys(rows, query)) : base
-  return groupItems(rows, (row) => mentionGroupKey(row.item), order)
+  return rankMentionGroups({
+    items: rows,
+    base,
+    query,
+    groupOf: (row) => mentionGroupKey(row.item),
+    matchKey: rowMatchKey,
+    sortable: isMatchSortable,
+  })
 }

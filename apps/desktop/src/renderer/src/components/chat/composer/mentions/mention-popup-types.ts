@@ -1,10 +1,10 @@
 import type { MentionKind } from '@/stores/chat'
 import type { AgentMentionTarget, ListDirEntry } from '@superone/shared/agent-types'
-import type { BuiltinCapabilityId } from '@superone/shared/capability-prompt-tags'
+import { BUILTIN_CAPABILITIES, type BuiltinCapabilityId } from '@superone/shared/capability-prompt-tags'
 import type { BuiltinMentionMatchRank } from '@superone/shared/mention-capability-match'
 import type { ENVIRONMENT_MENTION_KEYWORD, EnvironmentMentionRole, EnvironmentMentionStatus } from '@superone/shared/environment-mention'
-import { orderDirectSearchGroups, shouldDirectSearch, type DirectSearchRankedGroup } from '@superone/shared/mention-direct-search'
-import { compareMentionMatchKeys, fileMentionMatchKey, gitMentionRefMatchKey, mentionMatchKey, type MentionMatchKey } from '@superone/shared/mention-match-tier'
+import { rankMentionGroups } from '@superone/shared/mention-group-rank'
+import { bestMentionMatchKey, fileMentionMatchKey, gitMentionRefMatchKey, type MentionMatchKey } from '@superone/shared/mention-match-tier'
 import { mcpMentionGroupKey } from '@superone/shared/mcp-app-mentions'
 import type { McpAppRoute } from '@/lib/mcp-apps/desktop-executor'
 import type { BotSummary } from '@superone/shared/bot'
@@ -15,7 +15,7 @@ import {
   isBotMentionFlatItem,
   type BotMentionFlatItem,
 } from '@/components/bots/bot-mentions'
-import { groupItems, type PopupGroup } from '../popup-groups'
+import type { PopupGroup } from '../popup-groups'
 import { GIT_MENTION_GROUP_ORDER, gitMentionGroupKey, isGitFlatItem, type GitFlatItem } from './GitMentionRows'
 import type { McpMentionFlatItem } from './McpMentionRows'
 import type { SESSION_MENTION_KEYWORD } from './session-mention-query'
@@ -108,6 +108,7 @@ export type FlatItem =
   | {
       kind: 'desktop-app'
       bundleId: string
+      aliases?: string[]
       iconDataUri?: string
       displayName: string
       matchIndices: number[]
@@ -212,34 +213,36 @@ export function flatItemKey(item: FlatItem): string {
 function itemMatchKey(item: FlatItem, trimmed: string): MentionMatchKey | null {
   if (item.kind === 'dir-entry') return fileMentionMatchKey(item.prefix + item.entry.name, trimmed)
   if (item.kind === 'file') return fileMentionMatchKey(item.path, trimmed)
-  if (item.kind === 'session') return mentionMatchKey(item.title, trimmed)
-  if (item.kind === 'environment') return mentionMatchKey(item.label, trimmed)
   if (item.kind === 'git-ref') return gitMentionRefMatchKey(item.ref, trimmed)
-  if (item.kind === 'capability' || item.kind === 'session-portal' || item.kind === 'environment-portal') {
-    return mentionMatchKey(item.displayName, trimmed)
-  }
-  if (item.kind === 'bot-ref' || item.kind === 'bot-project' || item.kind === 'agent') {
-    return mentionMatchKey(item.name, trimmed)
-  }
-  if (item.kind === 'miniapp' || item.kind === 'desktop-app' || item.kind === 'bot-portal') {
-    return mentionMatchKey(item.displayName, trimmed)
-  }
-  if (item.kind === 'mcp-resource') return mentionMatchKey(item.title, trimmed)
-  if (item.kind === 'bot-memory') return mentionMatchKey(item.path, trimmed)
-  if (item.kind === 'agent-profile') return mentionMatchKey(item.target.displayName, trimmed)
-  if (item.kind === 'session-project') return mentionMatchKey(item.label, trimmed)
-  return null
+  return bestMentionMatchKey(itemMatchTexts(item), trimmed)
 }
 
-function isDirectRankedGroup(group: string): group is DirectSearchRankedGroup {
-  return (
-    group === 'file'
-    || group === 'session'
-    || group === 'environment'
-    || group === 'git-branch'
-    || group === 'git-worktree'
-    || group === 'git-tag'
-  )
+/** Every text a row is matched by, not just the label it shows. */
+function itemMatchTexts(item: FlatItem): readonly (string | undefined)[] {
+  switch (item.kind) {
+    case 'session': return [item.title]
+    case 'environment': return [item.label]
+    case 'capability': return [item.id, item.displayName, BUILTIN_CAPABILITIES.find((cap) => cap.id === item.id)?.displayName]
+    case 'session-portal':
+    case 'environment-portal':
+    case 'git-portal': return [item.id, item.displayName]
+    case 'bot-portal': return [item.portal, item.displayName]
+    case 'bot-ref': return [item.slug, item.name]
+    case 'bot-project':
+    case 'agent': return [item.name]
+    case 'agent-profile': return [item.target.slug, item.target.displayName, ...item.target.aliases]
+    case 'miniapp': return [item.displayName, item.appId]
+    case 'desktop-app': return [item.displayName, item.bundleId, ...(item.aliases ?? [])]
+    case 'mcp-resource': return [item.title]
+    case 'bot-memory': return [item.path]
+    case 'session-project': return [item.label, item.token]
+    default: return []
+  }
+}
+
+/** Search hits and catalog apps arrive unranked; every other producer ranks its own rows. */
+function isMatchSortable(item: FlatItem): boolean {
+  return item.kind === 'file' || item.kind === 'desktop-app' || item.kind === 'miniapp'
 }
 
 export function buildMentionGroups(
@@ -252,34 +255,12 @@ export function buildMentionGroups(
     ? ['bot-ref', ...MENTION_GROUP_ORDER.filter((key) => key !== 'bot-ref')]
     : MENTION_GROUP_ORDER
   const base = orderSeed.flatMap((key) => (key === 'file' ? [...mcpGroupKeys, key] : [key]))
-  const trimmed = query.trim()
-  if (!trimmed) return groupItems(flatItems, mentionGroupKey, base)
-
-  const bestByGroup = new Map<string, MentionMatchKey>()
-  const directKeys: Partial<Record<DirectSearchRankedGroup, MentionMatchKey>> = {}
-  const useDirect = shouldDirectSearch(query)
-
-  for (const item of flatItems) {
-    const group = mentionGroupKey(item)
-    const match = itemMatchKey(item, trimmed)
-    if (!match) continue
-    const prev = bestByGroup.get(group)
-    if (!prev || compareMentionMatchKeys(match, prev) < 0) {
-      bestByGroup.set(group, match)
-      if (useDirect && isDirectRankedGroup(group)) {
-        directKeys[group] = match
-      }
-    }
-  }
-
-  const order = useDirect ? orderDirectSearchGroups(base, directKeys) : base
-  const orderIndex = new Map<string, number>()
-  for (let i = 0; i < order.length; i++) orderIndex.set(order[i]!, i)
-
-  const rankedOrder = [...order].sort((a, b) => {
-    const cmp = compareMentionMatchKeys(bestByGroup.get(a), bestByGroup.get(b))
-    if (cmp !== 0) return cmp
-    return (orderIndex.get(a) ?? 0) - (orderIndex.get(b) ?? 0)
+  return rankMentionGroups({
+    items: flatItems,
+    base,
+    query,
+    groupOf: mentionGroupKey,
+    matchKey: itemMatchKey,
+    sortable: isMatchSortable,
   })
-  return groupItems(flatItems, mentionGroupKey, rankedOrder)
 }

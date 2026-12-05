@@ -21,13 +21,11 @@ function ScrollArea({
   /** Fade the top and bottom while this viewport is scrolled. */
   edgeFade?: boolean
 }) {
-  const viewportRefProp = React.useRef(viewportRef)
-  viewportRefProp.current = viewportRef
   const fadeRef = useScrollEdgeFade<HTMLDivElement>(edgeFade)
   const setViewport = React.useCallback((node: HTMLDivElement | null) => {
     fadeRef(node)
-    assignRef(viewportRefProp.current, node)
-  }, [fadeRef])
+    assignRef(viewportRef, node)
+  }, [fadeRef, viewportRef])
 
   return (
     <ScrollAreaPrimitive.Root

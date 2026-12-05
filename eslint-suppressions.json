@@ -3936,33 +3936,5 @@
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
-  },
-  "packages/ui/src/components/harness/AgentProfileIcon.tsx": {
-    "react-hooks/static-components": {
-      "count": 1
-    }
-  },
-  "packages/ui/src/components/ui/marquee-text.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "packages/ui/src/components/ui/scroll-area.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
-  "packages/ui/src/components/ui/tabs.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
-  "packages/ui/src/lib/chat/transcript-state.ts": {
-    "react-hooks/refs": {
-      "count": 3
-    }
   }
 }

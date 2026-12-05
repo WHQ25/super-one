@@ -44,15 +44,17 @@ export function useHoverMarquee<
 
   const stopScroll = useCallback(() => setMarqueeStyle(null), [])
 
+  // Disabling, or a controlled hover ending, stops the scroll before the next paint.
+  const allowed = enabled && (!controlled || !!hovered)
+  const [wasAllowed, setWasAllowed] = useState(allowed)
+  if (wasAllowed !== allowed) {
+    setWasAllowed(allowed)
+    if (!allowed) setMarqueeStyle(null)
+  }
+
   useEffect(() => {
-    if (!enabled) {
-      stopScroll()
-      return
-    }
-    if (!controlled) return
-    if (hovered) startScroll()
-    else stopScroll()
-  }, [controlled, enabled, hovered, startScroll, stopScroll])
+    if (enabled && controlled && hovered) startScroll()
+  }, [controlled, enabled, hovered, startScroll])
 
   const hoverHandlers = !controlled && enabled
     ? { onMouseEnter: startScroll, onMouseLeave: stopScroll }

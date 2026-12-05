@@ -26,10 +26,11 @@ function TabsList({
     width: number
     top: number
     height: number
+    /** Spring to the new tab; resizes and the first placement snap. */
+    animate: boolean
   } | null>(null)
-  const shouldAnimate = React.useRef(false)
 
-  const measure = React.useCallback(() => {
+  const measure = React.useCallback((animate: boolean) => {
     const list = listRef.current
     if (!list) return
     // Prefer real tab triggers so nested controls (e.g. DropdownMenuTrigger
@@ -38,26 +39,25 @@ function TabsList({
       list.querySelector<HTMLElement>('[data-slot="tabs-trigger"][data-state="active"]')
       ?? list.querySelector<HTMLElement>(':scope > [data-state="active"]')
     if (active) {
-      setIndicator({
+      setIndicator((previous) => ({
         left: active.offsetLeft,
         width: active.offsetWidth,
         top: active.offsetTop,
         height: active.offsetHeight,
-      })
+        animate: animate && previous !== null,
+      }))
     }
   }, [])
 
   React.useLayoutEffect(() => {
-    shouldAnimate.current = indicator !== null
-    measure()
+    measure(true)
   }, [currentValue, measure])
 
   React.useEffect(() => {
     const list = listRef.current
     if (!list) return
     const ro = new ResizeObserver(() => {
-      shouldAnimate.current = false
-      measure()
+      measure(false)
     })
     ro.observe(list)
     // Watch the active trigger so label swaps (Codex ↔ Grok Build) reflow
@@ -90,7 +90,7 @@ function TabsList({
             top: indicator.top,
             height: indicator.height,
           }}
-          transition={shouldAnimate.current
+          transition={indicator.animate
             ? { type: "spring", bounce: 0.15, duration: 0.3 }
             : { duration: 0 }
           }

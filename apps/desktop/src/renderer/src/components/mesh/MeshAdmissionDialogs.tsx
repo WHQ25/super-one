@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { QRCodeSVG } from 'qrcode.react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { AlertTriangle, Copy, Loader2 } from 'lucide-react'
-import type { MeshAdmitSession, MeshJoinInput } from '@superone/shared/mesh/devices-view'
+import type { MeshAdmitSession, MeshJoinInput, MeshLeaveMode, MeshLeavePreview } from '@superone/shared/mesh/devices-view'
+import { Checkbox } from '@superone/ui/components/ui/checkbox'
 import { Button } from '@superone/ui/components/ui/button'
 import {
   Dialog,
@@ -26,6 +28,8 @@ export type MeshAdmitKind = 'phone' | 'desktop'
 
 export function MeshAdmitDialog(props: {
   kind: MeshAdmitKind
+  /** An admin phone is in this mesh's roster: Add Desktop also shows the link as a QR for an admin phone of the joining desktop. */
+  adminPhoneQr?: boolean
   state: MeshAdmitDialogState
   onClose: () => void
   onRetry: () => void
@@ -106,6 +110,15 @@ export function MeshAdmitDialog(props: {
                 </Button>
               </div>
             </div>
+            {props.adminPhoneQr && (
+              <div className="flex items-center gap-3 rounded-lg border border-border/60 bg-muted/20 p-3" data-mesh-admin-phone-qr="">
+                {/* The QR code needs a light quiet zone to scan in dark mode too. */}
+                <div className="shrink-0 rounded-md bg-white p-1.5">
+                  <QRCodeSVG value={session.inviteUrl} size={96} />
+                </div>
+                <p className="text-xs text-muted-foreground">{t('settings.remote.mesh.admit.adminPhoneHint')}</p>
+              </div>
+            )}
             {codeBlock(session.code)}
             <p className="text-center text-xs text-muted-foreground">{t('settings.remote.mesh.admit.codeApart')}</p>
             {waiting}
@@ -133,6 +146,8 @@ export function MeshJoinDialog(props: {
   open: boolean
   inMesh: boolean
   busy: boolean
+  /** Members of the active mesh this desktop can carry along: it is their owner or admin and reaches them now. */
+  carryable?: ReadonlyArray<{ key: string; name: string }>
   onOpenChange: (open: boolean) => void
   onSubmit: (input: MeshJoinInput) => Promise<void>
 }) {
@@ -140,11 +155,22 @@ export function MeshJoinDialog(props: {
   const [inviteUrl, setInviteUrl] = useState('')
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const carryable = props.carryable ?? []
+  const [carry, setCarry] = useState<ReadonlySet<string>>(new Set())
+  // All selected by default each time the dialog opens.
+  useEffect(() => {
+    if (props.open) setCarry(new Set(carryable.map((member) => member.key)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.open])
 
   const handleSubmit = async () => {
     setError(null)
     try {
-      await props.onSubmit({ inviteUrl: inviteUrl.trim(), code: code.trim() || undefined })
+      await props.onSubmit({
+        inviteUrl: inviteUrl.trim(),
+        code: code.trim() || undefined,
+        ...(carry.size > 0 ? { carry: [...carry] } : {}),
+      })
       setInviteUrl('')
       setCode('')
       props.onOpenChange(false)
@@ -198,6 +224,30 @@ export function MeshJoinDialog(props: {
             />
           </div>
 
+          {carryable.length > 0 && (
+            <fieldset className="space-y-1.5" data-mesh-join-carry="">
+              <legend className="text-xs font-medium text-foreground">{t('settings.remote.mesh.join.carryLabel')}</legend>
+              <p className="text-[11px] text-muted-foreground">{t('settings.remote.mesh.join.carryHint')}</p>
+              <div className="divide-y divide-border/40 rounded-md border border-border/50">
+                {carryable.map((member) => (
+                  <label key={member.key} className="flex items-center gap-2 px-2.5 py-1.5 text-xs text-foreground">
+                    <Checkbox
+                      checked={carry.has(member.key)}
+                      disabled={props.busy}
+                      onCheckedChange={(checked) => setCarry((prev) => {
+                        const next = new Set(prev)
+                        if (checked === true) next.add(member.key)
+                        else next.delete(member.key)
+                        return next
+                      })}
+                    />
+                    <span className="truncate">{member.name}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+
           {error && <p className="text-xs text-destructive">{error}</p>}
         </div>
 
@@ -249,6 +299,84 @@ export function MeshConfirmDialog(props: {
             onClick={props.onConfirm}
           >
             {props.confirmLabel}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/**
+ * Leave the active mesh alone, listing the members the rest of the mesh then
+ * cannot reach, or with the members this desktop carried in.
+ * Contract: docs/proposals/device-mesh.md §5.2.
+ */
+export function MeshLeaveDialog(props: {
+  open: boolean
+  busy: boolean
+  /** Loaded when the dialog opens; null while loading. */
+  preview: MeshLeavePreview | null
+  onOpenChange: (open: boolean) => void
+  onConfirm: (mode: MeshLeaveMode) => void
+}) {
+  const { t } = useTranslation()
+  const [mode, setMode] = useState<MeshLeaveMode>('alone')
+  useEffect(() => {
+    if (props.open) setMode('alone')
+  }, [props.open])
+  const preview = props.preview
+  const names = (list: readonly string[]) => list.join(', ')
+  const option = (value: MeshLeaveMode, label: string, detail: string | null) => (
+    <label className={`flex cursor-pointer gap-2.5 rounded-md border px-3 py-2 ${mode === value ? 'border-primary/50 bg-primary/5' : 'border-border/60'}`}>
+      <input
+        type="radio"
+        name="mesh-leave-mode"
+        className="mt-0.5"
+        checked={mode === value}
+        disabled={props.busy}
+        onChange={() => setMode(value)}
+      />
+      <span className="min-w-0">
+        <span className="block text-xs font-medium text-foreground">{label}</span>
+        {detail && <span className="mt-0.5 block text-[11px] text-muted-foreground">{detail}</span>}
+      </span>
+    </label>
+  )
+  return (
+    <Dialog open={props.open} onOpenChange={(next) => !props.busy && props.onOpenChange(next)}>
+      <DialogContent className="sm:max-w-md" data-mesh-leave-dialog="">
+        <DialogHeader>
+          <DialogTitle>{t('settings.remote.mesh.status.leaveConfirmTitle')}</DialogTitle>
+          <DialogDescription>{t('settings.remote.mesh.status.leaveConfirmDescription')}</DialogDescription>
+        </DialogHeader>
+        {!preview ? (
+          <div className="flex items-center justify-center gap-2 py-4 text-xs text-muted-foreground">
+            <Loader2 className="size-3.5 animate-spin" />
+            {t('common.loading')}
+          </div>
+        ) : (
+          <div className="space-y-2" role="radiogroup" aria-label={t('settings.remote.mesh.leave.modeLabel')}>
+            {preview.returnsTo && (
+              <p className="text-xs text-muted-foreground">{t('settings.remote.mesh.leave.returnsTo', { name: preview.returnsTo })}</p>
+            )}
+            {option(
+              'alone',
+              t('settings.remote.mesh.leave.alone'),
+              preview.unreachable.length > 0 ? t('settings.remote.mesh.leave.unreachable', { names: names(preview.unreachable) }) : null,
+            )}
+            {preview.brought.length > 0 && option(
+              'with-brought',
+              t('settings.remote.mesh.leave.withBrought', { count: preview.brought.length }),
+              names(preview.brought),
+            )}
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" disabled={props.busy} onClick={() => props.onOpenChange(false)}>
+            {t('common.cancel')}
+          </Button>
+          <Button variant="destructive" disabled={props.busy || !preview} onClick={() => props.onConfirm(mode)}>
+            {t('settings.remote.mesh.status.leaveMesh')}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -2011,8 +2011,12 @@ const appAPI = {
     ipcRenderer.invoke(AgentIpcChannels.MESH_DEVICES_VIEW),
   createMesh: () =>
     ipcRenderer.invoke(AgentIpcChannels.MESH_CREATE),
-  leaveMesh: () =>
-    ipcRenderer.invoke(AgentIpcChannels.MESH_LEAVE),
+  leaveMesh: (mode?: 'alone' | 'with-brought') =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_LEAVE, mode),
+  previewMeshLeave: () =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_LEAVE_PREVIEW),
+  setMeshMemberAdmin: (memberFingerprint: string, admin: boolean) =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_SET_MEMBER_ADMIN, memberFingerprint, admin),
   setMeshGrants: (input: { memberFingerprint: string; originMember?: string; grants: Array<{ capability: string; scope?: Record<string, unknown> | null }> }) =>
     ipcRenderer.invoke(AgentIpcChannels.MESH_SET_GRANTS, input),
   removeMeshMember: (memberFingerprint: string) =>

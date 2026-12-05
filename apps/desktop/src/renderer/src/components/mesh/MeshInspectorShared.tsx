@@ -21,6 +21,7 @@ export interface MeshNodeInspectorActions {
   onToggleOfferedCapability: (capability: string, enabled: boolean) => void
   onSaveGrants: (memberFingerprint: string, grants: GrantDraftItem[], originMember?: string) => void
   onSetMemberBlocks: (memberFingerprint: string, blocked: string[]) => void
+  onSetMemberAdmin: (memberFingerprint: string, admin: boolean) => void
   onSwitchProfile: (meshId: string) => void
   onForgetProfile: (meshId: string) => void
   onToggleSuspendMember: (memberFingerprint: string, suspended: boolean) => void

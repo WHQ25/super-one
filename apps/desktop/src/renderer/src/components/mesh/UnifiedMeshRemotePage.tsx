@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { AlertTriangle, Download, LayoutGrid, Orbit, Plus } from 'lucide-react'
 import type { EnvironmentListItem } from '@superone/shared/environment'
 import type { NodeHostController, PairedDevice } from '@superone/shared/agent-types'
-import type { MeshDevicesSnapshot, MeshJoinInput } from '@superone/shared/mesh/devices-view'
+import type { MeshDevicesSnapshot, MeshJoinInput, MeshLeaveMode, MeshLeavePreview } from '@superone/shared/mesh/devices-view'
 import { Badge } from '@superone/ui/components/ui/badge'
 import { Button } from '@superone/ui/components/ui/button'
 import {
@@ -26,6 +26,7 @@ import {
   MeshAdmitDialog,
   MeshConfirmDialog,
   MeshJoinDialog,
+  MeshLeaveDialog,
   type MeshAdmitDialogState,
   type MeshAdmitKind,
 } from './MeshAdmissionDialogs'
@@ -37,7 +38,6 @@ import { buildReachableDeviceTree, type MeshTreeNode } from './mesh-tree-model'
 const EMPTY_MESH: MeshDevicesSnapshot = { inMesh: false, roster: [], grants: [], dictation: [] }
 
 type ConfirmAction =
-  | { type: 'leave' }
   | { type: 'remove'; node: MeshTreeNode }
   | { type: 'handover'; node: MeshTreeNode }
   | { type: 'forget-profile'; meshId: string }
@@ -177,6 +177,7 @@ export function UnifiedMeshRemotePage() {
       const next = await window.app.joinMesh(input)
       setMesh(next)
       toast.success(t('settings.remote.mesh.join.joinedSuccess'))
+      if (next.notMoved?.length) toast.warning(t('settings.remote.mesh.join.notMoved', { names: next.notMoved.join(', ') }))
       await refreshAll(true)
     } finally {
       setBusy(false)
@@ -187,10 +188,7 @@ export function UnifiedMeshRemotePage() {
     if (!confirmAction) return
     const action = confirmAction
     setConfirmAction(null)
-    if (action.type === 'leave') {
-      await runMeshAction(() => window.app.leaveMesh())
-      setSelectedNodeId(null)
-    } else if (action.type === 'remove' && action.node.fingerprint) {
+    if (action.type === 'remove' && action.node.fingerprint) {
       await runMeshAction(() => window.app.removeMeshMember(action.node.fingerprint!))
       setSelectedNodeId(null)
     } else if (action.type === 'handover' && action.node.fingerprint) {
@@ -202,12 +200,6 @@ export function UnifiedMeshRemotePage() {
 
   const confirmCopy = (() => {
     switch (confirmAction?.type) {
-      case 'leave':
-        return {
-          title: t('settings.remote.mesh.status.leaveConfirmTitle'),
-          description: t('settings.remote.mesh.status.leaveConfirmDescription'),
-          confirm: t('settings.remote.mesh.status.leaveMesh'),
-        }
       case 'handover':
         return {
           title: t('settings.remote.mesh.inspector.handoverTitle'),
@@ -231,6 +223,36 @@ export function UnifiedMeshRemotePage() {
 
   const controlAllowed = config?.enabled ?? false
   const canAdmit = meshCanAdmit(mesh)
+  // Members this desktop can carry into another mesh: it manages them and reaches them now (§5.2).
+  const carryable = useMemo(() => {
+    if (mesh.inMesh !== true || (mesh.isOwner !== true && mesh.isAdmin !== true)) return []
+    const connected = new Set(environments.filter((env) => env.state === 'connected').map((env) => env.environmentId))
+    return mesh.roster
+      .filter((member) => member.key && !member.entry && member.kind !== 'phone' && connected.has(member.id))
+      .map((member) => ({ key: member.key!, name: member.name }))
+  }, [mesh, environments])
+
+  // undefined: closed; null: loading.
+  const [leavePreview, setLeavePreview] = useState<MeshLeavePreview | null | undefined>(undefined)
+  const openLeaveDialog = async () => {
+    setLeavePreview(null)
+    try {
+      setLeavePreview(await window.app.previewMeshLeave())
+    } catch {
+      setLeavePreview({ unreachable: [], brought: [], returnsTo: null })
+    }
+  }
+  const confirmLeave = async (mode: MeshLeaveMode) => {
+    setLeavePreview(undefined)
+    let notMoved: string[] = []
+    await runMeshAction(async () => {
+      const next = await window.app.leaveMesh(mode)
+      notMoved = next.notMoved ?? []
+      return next
+    })
+    if (notMoved.length) toast.warning(t('settings.remote.mesh.leave.notMoved', { names: notMoved.join(', ') }))
+    setSelectedNodeId(null)
+  }
 
   return (
     <div className="relative flex h-full min-h-[620px] w-full flex-col overflow-hidden bg-background">
@@ -343,7 +365,7 @@ export function UnifiedMeshRemotePage() {
           onCreateMesh: () => void runMeshAction(() => window.app.createMesh()),
           onAddDevice,
           onOpenJoinMesh: () => setJoinOpen(true),
-          onRequestLeaveMesh: () => setConfirmAction({ type: 'leave' }),
+          onRequestLeaveMesh: () => void openLeaveDialog(),
           onToggleOfferedCapability: (capId, enabled) => {
             const next = new Set(mesh.disabledCapabilities ?? [])
             if (enabled) next.delete(capId)
@@ -356,6 +378,9 @@ export function UnifiedMeshRemotePage() {
               ...(originMember ? { originMember } : {}),
               grants,
             }))
+          },
+          onSetMemberAdmin: (memberFingerprint, admin) => {
+            void runMeshAction(() => window.app.setMeshMemberAdmin(memberFingerprint, admin))
           },
           onSetMemberBlocks: (memberFingerprint, blocked) => {
             void runMeshAction(() => window.app.setMeshMemberBlocks(memberFingerprint, blocked))
@@ -412,6 +437,7 @@ export function UnifiedMeshRemotePage() {
 
       <MeshAdmitDialog
         kind={admitKind}
+        adminPhoneQr={mesh.roster.some((member) => member.kind === 'phone' && member.admin === true)}
         state={admitState}
         onClose={closeAdmitDialog}
         onRetry={() => void openAdmitDialog(admitKind)}
@@ -421,8 +447,17 @@ export function UnifiedMeshRemotePage() {
         open={joinOpen}
         inMesh={mesh.inMesh === true}
         busy={busy}
+        carryable={carryable}
         onOpenChange={setJoinOpen}
         onSubmit={handleJoinSubmit}
+      />
+
+      <MeshLeaveDialog
+        open={leavePreview !== undefined}
+        busy={busy}
+        preview={leavePreview ?? null}
+        onOpenChange={(open) => { if (!open) setLeavePreview(undefined) }}
+        onConfirm={(mode) => void confirmLeave(mode)}
       />
 
       <MeshConfirmDialog

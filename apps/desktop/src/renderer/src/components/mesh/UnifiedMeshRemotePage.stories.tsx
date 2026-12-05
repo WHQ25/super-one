@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import type { NodeHostController, PairedDevice } from '@superone/shared/agent-types'
-import type { MeshDevicesSnapshot } from '@superone/shared/mesh/devices-view'
+import type { MeshDevicesSnapshot, MeshLeavePreview } from '@superone/shared/mesh/devices-view'
 import { mockIpc } from '../../../../../.storybook/mock-ipc'
 import { useAppStore } from '@/stores/app'
 import { ENVIRONMENT_ITEMS, mockEnvironmentApi } from '../settings/environments/story-fixtures'
@@ -20,6 +20,8 @@ type Params = {
   localHarnessIds?: string[]
   /** Opening an invite fails with this message. */
   admitError?: string
+  /** What leaving the mesh would do; never resolves when null (loading). */
+  leavePreview?: MeshLeavePreview | null
 }
 
 const SELF_KEY = 'aa'.repeat(32)
@@ -82,6 +84,13 @@ const meta: Meta<typeof UnifiedMeshRemotePage> = {
         grants: [],
         activity: [],
       }
+      return currentMesh
+    })
+    mockIpc('app', 'previewMeshLeave', () => p.leavePreview === null
+      ? new Promise<never>(() => {})
+      : Promise.resolve(p.leavePreview ?? { unreachable: [], brought: [], returnsTo: null }))
+    mockIpc('app', 'setMeshMemberAdmin', async (fp: unknown, admin: unknown) => {
+      currentMesh = { ...currentMesh, roster: currentMesh.roster.map((m) => (m.key === fp ? { ...m, admin: admin === true } : m)) }
       return currentMesh
     })
     mockIpc('app', 'leaveMesh', async () => {
@@ -453,6 +462,87 @@ export const JoinAnotherMeshDialog: Story = {
     await expect(body.getByRole('button', { name: 'Join Mesh' })).toBeDisabled()
     await userEvent.type(body.getByLabelText('6-Digit Code'), '482910')
     await expect(body.getByRole('button', { name: 'Join Mesh' })).toBeEnabled()
+  },
+}
+
+async function openLeave(canvasElement: HTMLElement) {
+  await openStudio(canvasElement, 'Hangqi MacBook Pro')
+  const body = within(canvasElement.ownerDocument.body)
+  await userEvent.click(await body.findByRole('button', { name: 'Leave Mesh' }))
+  return body
+}
+
+/** Leaving names who the rest of the mesh then cannot reach, and offers taking the brought members along. */
+export const LeaveMeshDialog: Story = {
+  parameters: {
+    withEnvironments: false,
+    leavePreview: { unreachable: ['RTX 5090 Node'], brought: ['Mac Studio', 'RTX 5090 Node'], returnsTo: 'Office iMac' },
+  },
+  play: async ({ canvasElement }) => {
+    const body = await openLeave(canvasElement)
+    await expect(await body.findByText('The rest of the mesh then cannot reach: RTX 5090 Node')).toBeInTheDocument()
+    await expect(body.getByRole('radio', { name: /Leave Alone/ })).toBeChecked()
+  },
+}
+
+/** Nothing depends on this desktop and it brought no one: only Leave Alone. */
+export const LeaveMeshAloneOnly: Story = {
+  parameters: { withEnvironments: false, leavePreview: { unreachable: [], brought: [], returnsTo: null } },
+  play: async ({ canvasElement }) => {
+    const body = await openLeave(canvasElement)
+    await expect(await body.findByRole('radio', { name: /Leave Alone/ })).toBeChecked()
+    await expect(body.queryByRole('radio', { name: /Leave With/ })).not.toBeInTheDocument()
+  },
+}
+
+export const LeaveMeshLoading: Story = {
+  parameters: { withEnvironments: false, leavePreview: null },
+  play: async ({ canvasElement }) => {
+    const body = await openLeave(canvasElement)
+    await expect(await body.findByText('Loading...')).toBeInTheDocument()
+  },
+}
+
+/** Join Another Mesh offers the connected members to bring along, all selected. */
+export const JoinAnotherMeshBringAlong: Story = {
+  play: async ({ canvasElement }) => {
+    const body = await openAddMenu(canvasElement)
+    await userEvent.click(await body.findByRole('menuitem', { name: 'Join Another Mesh' }))
+    await expect(await body.findByText('Bring Along')).toBeInTheDocument()
+    await expect(body.getByRole('checkbox', { name: 'Mac Studio' })).toBeChecked()
+  },
+}
+
+/** With an admin phone in the mesh, Add Desktop also shows a QR for that phone. */
+export const AddDesktopAdminPhoneQr: Story = {
+  parameters: {
+    withEnvironments: false,
+    mesh: {
+      ...RICH_MESH,
+      roster: RICH_MESH.roster.map((m) => (m.key === PHONE_KEY ? { ...m, admin: true, rosterKey: '12'.repeat(32) } : m)),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const body = await openAddMenu(canvasElement)
+    await userEvent.click(await body.findByRole('menuitem', { name: 'Add Desktop' }))
+    await expect(await body.findByText(/An admin phone of the joining desktop/)).toBeInTheDocument()
+  },
+}
+
+/** The owner makes a member that offered a roster key an admin. */
+export const MakeAdminMenu: Story = {
+  parameters: {
+    withEnvironments: false,
+    mesh: {
+      ...RICH_MESH,
+      roster: RICH_MESH.roster.map((m) => (m.key === PHONE_KEY ? { ...m, rosterKey: '12'.repeat(32) } : m)),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await openStudio(canvasElement, 'iPhone 16 Pro')
+    await userEvent.click(await canvas.findByRole('button', { name: 'More Actions' }))
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(await body.findByRole('menuitem', { name: 'Make Admin' })).toBeInTheDocument()
   },
 }
 

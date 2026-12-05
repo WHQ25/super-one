@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { ArrowUpCircle, Copy, Crown, MoreHorizontal, Pause, Play, RefreshCw, Trash2, type LucideIcon } from 'lucide-react'
+import { ArrowUpCircle, Copy, Crown, MoreHorizontal, Pause, Play, RefreshCw, ShieldCheck, ShieldOff, Trash2, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import type { MeshDevicesSnapshot } from '@superone/shared/mesh/devices-view'
 import {
@@ -45,6 +45,12 @@ export function meshNodeMenuItems(
     routine.push(node.suspended
       ? { key: 'resume', label: t('settings.remote.mesh.inspector.resumeLabel'), icon: Play, run: () => actions.onToggleSuspendMember(fingerprint, false) }
       : { key: 'suspend', label: t('settings.remote.mesh.inspector.suspendLabel'), icon: Pause, run: () => actions.onToggleSuspendMember(fingerprint, true) })
+    // The owner makes a member that offered a roster key an admin; an admin can admit members and move them.
+    if (mesh.isOwner === true && !node.owner && (node.admin || node.rosterKey)) {
+      routine.push(node.admin
+        ? { key: 'admin-off', label: t('settings.remote.mesh.inspector.removeAdmin'), icon: ShieldOff, run: () => actions.onSetMemberAdmin(fingerprint, false) }
+        : { key: 'admin-on', label: t('settings.remote.mesh.inspector.makeAdmin'), icon: ShieldCheck, run: () => actions.onSetMemberAdmin(fingerprint, true) })
+    }
     if (resolveDeviceCategory(node) === 'desktop' && mesh.isOwner === true && node.rosterKey) {
       routine.push({ key: 'handover', label: t('settings.remote.mesh.inspector.handoverButton'), icon: Crown, run: () => actions.onRequestHandover(node) })
     }

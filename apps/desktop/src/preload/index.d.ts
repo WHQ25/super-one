@@ -579,7 +579,11 @@ interface AppAPI extends WindowLayoutAPI {
   /** Roster, grants, and dictation choices. Empty while experimental mesh is off. */
   getMeshDevicesView(): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   createMesh(): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
-  leaveMesh(): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
+  /** Leave the active mesh alone, or with the members this desktop carried in. */
+  leaveMesh(mode?: import('@superone/shared/mesh/devices-view').MeshLeaveMode): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
+  previewMeshLeave(): Promise<import('@superone/shared/mesh/devices-view').MeshLeavePreview>
+  /** Owner only: make a member an admin with the roster key it offered, or a plain member again. */
+  setMeshMemberAdmin(memberFingerprint: string, admin: boolean): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   setMeshGrants(input: { memberFingerprint: string; originMember?: string; grants: Array<{ capability: string; scope?: Record<string, unknown> | null }> }): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   removeMeshMember(memberFingerprint: string): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   setMeshMemberSuspended(memberFingerprint: string, suspended: boolean): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>

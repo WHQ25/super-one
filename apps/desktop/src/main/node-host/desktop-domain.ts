@@ -238,7 +238,10 @@ export class DesktopDomain {
         idempotency: new IdempotencyService(db),
         leases,
         settingsConfigPath: paths.configJson,
-        mesh: meshRpcPort(paths.nodeHome),
+        mesh: meshRpcPort(paths.nodeHome, {
+          // An admin phone has this desktop join another mesh by itself (docs/proposals/device-mesh.md §5.2).
+          runMovedJoin: async (instruction) => (await import('./desktop-mesh-ipc')).runInstructedDesktopJoin(instruction),
+        }),
         ...(deps.agentSettings ? { agentSettings: deps.agentSettings } : {}),
         hooks: desktopRpcHooks(deps, paths.nodeHome),
         capabilities: DESKTOP_NODE_CAPABILITIES,

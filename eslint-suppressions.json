@@ -1,45 +1,4 @@
 {
-  "apps/desktop/e2e/desktop-node-orchestration.spec.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "apps/desktop/e2e/fixtures/mcp-apps-security-host.ts": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/immutability": {
-      "count": 2
-    },
-    "react-hooks/refs": {
-      "count": 2
-    }
-  },
-  "apps/desktop/examples/miniapp/api-showcase/src/sections/ui.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/scripts/bench-warmup.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "apps/desktop/scripts/check-mcp-apps-oauth.ts": {
-    "require-yield": {
-      "count": 1
-    }
-  },
-  "apps/desktop/scripts/convert-trace.ts": {
-    "no-empty": {
-      "count": 2
-    }
-  },
-  "apps/desktop/scripts/spike-worker-perf/run-peer.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/main/acp/acp-recap-focus.test.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -820,32 +779,6 @@
   "apps/desktop/src/main/window-layout-ipc.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4
-    }
-  },
-  "apps/desktop/src/preload/index.d.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 12
-    }
-  },
-  "apps/desktop/src/preload/index.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    }
-  },
-  "apps/desktop/src/preload/miniapp-preload.ts": {
-    "@eslint-community/eslint-comments/disable-enable-pair": {
-      "count": 1
-    },
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
-  "apps/desktop/src/preload/superone-plugin-api.test.ts": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 1
     }
   },
   "apps/desktop/src/renderer/src/App.tsx": {

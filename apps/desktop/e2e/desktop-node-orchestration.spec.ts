@@ -31,7 +31,14 @@ let b: DesktopInstance
 let environmentId: string
 let gitDaemon: ChildProcess | undefined
 
-type RecordedEvent = Record<string, any>
+/** The fields these tests read from the events the renderer recorded. */
+interface RecordedEvent {
+  type?: string
+  sessionId?: string
+  delta?: { type?: string; text?: string; summary?: string }
+  request?: { requestKind?: string; requestId: string }
+  __handled?: boolean
+}
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.com', ...args], { cwd, encoding: 'utf8' }).trim()
@@ -91,7 +98,7 @@ async function events(sessionId: string): Promise<RecordedEvent[]> {
 async function output(sessionId: string): Promise<string> {
   return (await events(sessionId))
     .filter((e) => e.type === 'content_delta' && (e.delta?.type === 'text' || e.delta?.type === 'tool_result'))
-    .map((e) => e.delta.text ?? e.delta.summary)
+    .map((e) => e.delta?.text ?? e.delta?.summary)
     .join('\n')
 }
 
@@ -103,7 +110,7 @@ async function approveConfirmCard(sessionId: string): Promise<void> {
       && e.request?.requestKind === 'session_agents_confirm' && !e.__handled)
     if (!event) return null
     event.__handled = true
-    return event.request.requestId as string
+    return event.request!.requestId
   }, sessionId, { timeout: 60_000 })
   const requestId = await handle.jsonValue()
   const ok = await a.window.evaluate(([sid, id]) =>

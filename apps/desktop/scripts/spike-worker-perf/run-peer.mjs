@@ -59,12 +59,10 @@ async function rttLatency(emitter, listener, payloadKb, n) {
 
 async function throughput(emitter, listener, count) {
   let received = 0
-  let tFirst = null
   let tLast = null
   const doneP = new Promise((resolve) => {
     emitter.on('message', (msg) => {
       if (msg.type === 'peer-emit') {
-        if (received === 0) tFirst = process.hrtime.bigint()
         listener.postMessage({ type: 'peer-deliver', seq: msg.seq, payload: msg.payload })
       }
     })

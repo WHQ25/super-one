@@ -138,12 +138,17 @@ function NativeTab({ api }: IDockviewPanelHeaderProps) {
     createElement('button', { onClick: () => api.exitMaximized() }, 'Shrink'))
 }
 
+/** Hide the inline row while the floating transcript claims the app. */
+function setRowHidden(row: HTMLElement, hidden: boolean): void {
+  row.style.display = hidden ? 'none' : ''
+}
+
 /** Activity maximization adds a second transcript while the main one stays mounted. */
 function FloatingTranscript({ owner }: { owner: Omit<McpAppOwner, 'mode'> }) {
   const maximized = useActivityPanelStore(state => state.maximized)
   const row = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    owner.row!.style.display = maximized ? 'none' : ''
+    setRowHidden(owner.row!, maximized)
     if (!maximized) return
     const release = useMcpAppLayout.getState().claim({ ...owner, row: row.current })
     return () => {
@@ -151,6 +156,7 @@ function FloatingTranscript({ owner }: { owner: Omit<McpAppOwner, 'mode'> }) {
       queueMicrotask(() => { if (owner.row?.isConnected) useMcpAppLayout.getState().surface(owner.app.appInstanceId, 'inline', owner.row) })
     }
   }, [maximized, owner])
+  // eslint-disable-next-line react-hooks/refs -- createElement stands in for JSX: React attaches the ref after render, nothing reads it here
   return createElement('div', { 'data-chat-panel': '' }, createElement('div', { ref: row, style: { width: 600, height: 200, display: maximized ? 'block' : 'none' }, 'data-native-floating-claim': maximized ? '' : undefined }))
 }
 
@@ -160,6 +166,7 @@ function StrictFrame({ app, url, origin }: { app: ToolAppAttachment; url: string
   const slotRef = useRef(createMcpAppHostSlot())
   useEffect(() => {
     state.setups++
+    const slot = slotRef.current
     const frame = frameRef.current!
     const target = frame.contentWindow!
     const documentGeneration = createMcpAppDocument()
@@ -173,10 +180,11 @@ function StrictFrame({ app, url, origin }: { app: ToolAppAttachment; url: string
       },
       onError: error => state.errors.push(String(error)),
     })
-    slotRef.current.replace(host)
+    slot.replace(host)
     current = { host, url, frame, target }
     void host.connect()
-    return () => { state.cleanups++; frame.removeEventListener('load', onLoad); void slotRef.current.release(host) }
+    return () => { state.cleanups++; frame.removeEventListener('load', onLoad); void slot.release(host) }
   }, [app, url, origin])
+  // eslint-disable-next-line react-hooks/refs -- createElement stands in for JSX: React attaches the ref after render, nothing reads it here
   return createElement('iframe', { id: 'mcp-view', ref: frameRef, src: url, sandbox: 'allow-scripts allow-same-origin allow-forms', allow: mcpAppAllowAttribute({}) })
 }

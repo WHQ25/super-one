@@ -53,7 +53,9 @@ function computeTodoItems(toolName: string, input: string) {
     if (toolName === 'TaskUpdate') {
       return [{ content: String(p.subject ?? ''), status: String(p.status ?? 'pending'), taskId: String(p.taskId ?? '') }]
     }
-  } catch {}
+  } catch {
+    // malformed tool input: no todos
+  }
   return undefined
 }
 
@@ -457,7 +459,7 @@ for (const row of rows) {
     flushPendingThinking()
 
     if (deltaType === 'tool_use' && toolName === 'Bash') {
-      try { const p = JSON.parse(String(delta.input ?? '{}')); bashCmds.set(String(delta.toolUseId), String(p.command ?? '')) } catch {}
+      try { const p = JSON.parse(String(delta.input ?? '{}')); bashCmds.set(String(delta.toolUseId), String(p.command ?? '')) } catch { /* partial or invalid JSON input: no command to record */ }
     }
 
     if (deltaType === 'tool_use' && toolName.endsWith('__widget_show')) {

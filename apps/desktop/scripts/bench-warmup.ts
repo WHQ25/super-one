@@ -36,7 +36,7 @@ async function runCold(): Promise<Sample> {
     options: baseOptions,
   })
   for await (const msg of q) {
-    if (!initAt && msg.type === 'system' && (msg as any).subtype === 'init') {
+    if (!initAt && msg.type === 'system' && (msg as { subtype?: string }).subtype === 'init') {
       initAt = performance.now()
     }
     if (!firstAssistantAt && msg.type === 'assistant') {
@@ -63,7 +63,7 @@ async function runWarm(): Promise<{ warmupMs: number; sample: Sample }> {
   let firstAssistantAt = 0
   const q = warm.query('reply with the single word: ok')
   for await (const msg of q) {
-    if (!initAt && msg.type === 'system' && (msg as any).subtype === 'init') {
+    if (!initAt && msg.type === 'system' && (msg as { subtype?: string }).subtype === 'init') {
       initAt = performance.now()
     }
     if (!firstAssistantAt && msg.type === 'assistant') {

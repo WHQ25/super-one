@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Sparkles } from 'lucide-react'
 import type { SectionDef } from '../components/Section'
-import { Btn, Row, Out } from '../components/kit'
+import { Row, Out } from '../components/kit'
 
 function Demo() {
   const [out, setOut] = useState('Host-rendered overlays can extend beyond the WebView.')

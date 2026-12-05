@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
-const { ipcBus } = vi.hoisted(() => {
-  const { EventEmitter } = require('node:events') as typeof import('node:events')
+const { ipcBus } = await vi.hoisted(async () => {
+  const { EventEmitter } = await import('node:events')
   return { ipcBus: new EventEmitter() }
 })
 

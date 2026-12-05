@@ -49,7 +49,7 @@ async function checkClaude(hostCallback: boolean): Promise<boolean> {
   let release!: () => void
   const gate = new Promise<void>((r) => { release = r })
   const q = query({
-    prompt: (async function* () { await gate })() as never,
+    prompt: (async function* () { await gate; yield* [] })() as never,
     options: {
       settingSources: [],
       env: withMcpAppsHostEnv({ ...process.env, CLAUDE_CONFIG_DIR: configDir, CLAUDE_SECURESTORAGE_CONFIG_DIR: configDir }),

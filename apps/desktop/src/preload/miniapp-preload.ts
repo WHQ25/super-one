@@ -1,8 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-declare const document: any
-declare const ResizeObserver: any
-declare const requestAnimationFrame: (cb: () => void) => number
-
 import { contextBridge, ipcRenderer } from 'electron'
 import { createSuperoneApi, startSuperoneResize, startSuperoneReady, type MiniAppTransport } from '@superone/shared/miniapp-api-runtime'
 

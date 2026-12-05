@@ -1,18 +1,9 @@
 import type { ReactNode } from 'react'
 import type { McpResourceLink } from '@superone/shared/agent-types'
+import { fileUriToPath as fileUriPath } from '@superone/shared/path-display'
 import { SINGLE_LINE_LINK_CLASS, type RenderArtifactLink } from './ArtifactListResult'
 
-/** The local path a `file:` URI names, or null for any other scheme. */
-export function fileUriPath(uri: string): string | null {
-  if (!/^file:\/\//i.test(uri)) return null
-  try {
-    const path = decodeURIComponent(new URL(uri).pathname)
-    // `file:///C:/x` parses to `/C:/x`.
-    return /^\/[A-Za-z]:\//.test(path) ? path.slice(1) : path
-  } catch {
-    return null
-  }
-}
+export { fileUriPath }
 
 /**
  * Files an MCP result returned by reference, under the call's header: a local

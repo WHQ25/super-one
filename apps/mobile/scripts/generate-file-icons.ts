@@ -1,3 +1,4 @@
+import { fileUriToPath } from '@superone/shared/path-display'
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -8,7 +9,8 @@ import ts from 'typescript'
 
 // Use the installed desktop package as the authority, including its matching
 // behavior. No Symbols React/DOM code is loaded by Metro at runtime.
-const sourcePath = import.meta.resolve('@react-symbols/icons/utils').replace(/^file:\/\//, '')
+const resolvedIconUtils = import.meta.resolve('@react-symbols/icons/utils')
+const sourcePath = fileUriToPath(resolvedIconUtils) ?? resolvedIconUtils
 const source = ts.createSourceFile(sourcePath, readFileSync(sourcePath, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
 const keys = new Set<string>()
 function visit(node: ts.Node) {

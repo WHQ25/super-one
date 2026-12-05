@@ -1,3 +1,5 @@
+import { stripFileUri } from '@superone/shared/path-display'
+
 export type ManageSubagentsAction = 'list' | 'list_peers' | 'kill' | 'kill_all' | 'unknown'
 
 export type ListedSubagentState = 'running' | 'waiting' | 'idle' | 'canceling' | 'errored' | 'unknown'
@@ -77,16 +79,6 @@ function mapSubagentState(raw: string): ListedSubagentState {
   if (key === 'canceling' || key === 'cancelling' || key === 'stopping') return 'canceling'
   if (key === 'errored' || key === 'error' || key === 'failed') return 'errored'
   return 'unknown'
-}
-
-function stripFileUri(raw: string): string {
-  const trimmed = raw.trim()
-  if (!trimmed.toLowerCase().startsWith('file://')) return trimmed
-  try {
-    return decodeURIComponent(new URL(trimmed).pathname).replace(/^\/([A-Za-z]:)/, '$1')
-  } catch {
-    return trimmed.replace(/^file:\/\//i, '')
-  }
 }
 
 function extractConversationIds(params: Record<string, unknown>): string[] {

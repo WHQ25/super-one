@@ -1,3 +1,4 @@
+import { stripFileUri } from '@superone/shared/path-display'
 import { formatCompactDuration } from './duration-format'
 import { shortenTaskId } from './manage-task-display'
 
@@ -56,16 +57,6 @@ function readBool(val: unknown): boolean {
   if (typeof val === 'boolean') return val
   if (val === 'true') return true
   return false
-}
-
-function stripFileUri(raw: string): string {
-  const trimmed = raw.trim()
-  if (!trimmed.toLowerCase().startsWith('file://')) return trimmed
-  try {
-    return decodeURIComponent(new URL(trimmed).pathname).replace(/^\/([A-Za-z]:)/, '$1')
-  } catch {
-    return trimmed.replace(/^file:\/\//i, '')
-  }
 }
 
 export function parseScheduleBlock(

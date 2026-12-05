@@ -9,6 +9,7 @@ import { trace } from '../agent/event-trace'
 import log from '../logger'
 import { getAppBasePath, generateCSP, readManifest, validatePath } from './miniapp-service'
 import { devServerOrigin, devServerSocketOrigin, fetchFromDevServer } from './miniapp-dev-server'
+import { urlPathnameToFilePath } from '@superone/shared/path-display'
 import { isMcpAppUrl } from '../mcp-apps/protocol'
 
 const LOCAL_FILE_MIME: Record<string, string> = {
@@ -59,8 +60,7 @@ export function registerMiniAppProtocolHandlers(proto: Protocol): void {
       if (origin.startsWith('superone-app://') || isMcpAppUrl(origin) || isMcpAppUrl(request.headers.get('referer') ?? '')) {
         return new Response('Forbidden', { status: 403 })
       }
-      const rawPath = decodeURIComponent(new URL(request.url).pathname)
-      const filePath = rawPath.replace(/^\/([A-Za-z]:)/, '$1')
+      const filePath = urlPathnameToFilePath(new URL(request.url).pathname)
       const resolved = resolveRealPath(filePath)
       if (!isMediaPathReadable(resolved)) {
         log.warn('[local-file] blocked path outside project folders:', resolved)

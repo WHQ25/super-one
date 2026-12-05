@@ -1,3 +1,5 @@
+import { stripFileUri } from '@superone/shared/path-display'
+
 export type ManageTaskAction = 'list' | 'status' | 'kill' | 'send_input' | 'unknown'
 
 export type ManageTaskStatus = 'running' | 'done' | 'error' | 'cancelled' | 'unknown'
@@ -93,16 +95,6 @@ function mapTaskStatus(raw: string): ManageTaskStatus {
     return 'cancelled'
   }
   return 'unknown'
-}
-
-function stripFileUri(raw: string): string {
-  const trimmed = raw.trim()
-  if (!trimmed.toLowerCase().startsWith('file://')) return trimmed
-  try {
-    return decodeURIComponent(new URL(trimmed).pathname).replace(/^\/([A-Za-z]:)/, '$1')
-  } catch {
-    return trimmed.replace(/^file:\/\//i, '')
-  }
 }
 
 function splitMarkdownCells(line: string): string[] {

@@ -72,9 +72,53 @@ export function mediaServerUrl(filePath: string, serverPort: number): string {
   return `http://127.0.0.1:${serverPort}${withRoot}`
 }
 
+/** Slash a file URL inserts before a Windows drive (`/C:/x`). */
+const LEADING_WINDOWS_DRIVE_SLASH = /^\/([A-Za-z]:)/
+const FILE_URI_PREFIX = /^file:\/\//i
+/** `file://localhost/C:/x` names a local path; the host is not part of it. */
+const LOCALHOST_FILE_HOST = /^localhost(?=\/)/i
+
+/**
+ * Drop the slash in front of a Windows drive.
+ *
+ * `file:///C:/x` and a slash-led chat link (`/C:/x`) both carry it. Windows
+ * resolves that form against the current drive (`D:\C:\x`).
+ */
+export function stripLeadingWindowsDriveSlash(path: string): string {
+  return path.replace(LEADING_WINDOWS_DRIVE_SLASH, '$1')
+}
+
 export function urlPathnameToFilePath(pathname: string): string {
   const decoded = decodeURIComponent(pathname)
-  return decoded.replace(/^\/([A-Za-z]:)/, '$1')
+  return stripLeadingWindowsDriveSlash(decoded)
+}
+
+/**
+ * Filesystem path a `file:` URI names, or null when `raw` is not one.
+ *
+ * `file:///C:/x` and `file://localhost/C:/x` are both `C:/x`. The prefix is
+ * taken off as text, not with `URL`, so a `#` or `?` in the name stays in the
+ * path. Percent-encoding is decoded when the escape is valid.
+ */
+export function fileUriToPath(raw: string): string | null {
+  const trimmed = raw.trim()
+  if (!FILE_URI_PREFIX.test(trimmed)) return null
+  let path = trimmed.replace(FILE_URI_PREFIX, '').replace(LOCALHOST_FILE_HOST, '')
+  try {
+    path = decodeURIComponent(path)
+  } catch {
+    // A half-escaped name is still the path the caller handed us.
+  }
+  return stripLeadingWindowsDriveSlash(path)
+}
+
+/**
+ * {@link fileUriToPath} for a value that may already be a plain path.
+ * Anything that is not a `file:` URI is returned trimmed and unchanged.
+ */
+export function stripFileUri(raw: string): string {
+  const trimmed = raw.trim()
+  return fileUriToPath(trimmed) ?? trimmed
 }
 
 /** The absolute path a `local-file://` URL names, or null for any other URL. */

@@ -8,6 +8,7 @@
  * `requestKind: 'input_request'`; this module owns the spec admission and the
  * deterministic text an agent-output submission sends. Metro-safe.
  */
+import { fileUriToPath } from './path-display'
 import type { SuperOneComposerOutcome } from './composer-api'
 import { parseSchemaForm, type SchemaForm, type SchemaFormField, type SchemaFormValue } from './schema-form'
 
@@ -185,14 +186,7 @@ export function fileUriFromPath(path: string): string {
 
 /** A path for a `file:` URI the picker produced; any other URI is returned as is. */
 function displayUri(uri: string): string {
-  if (!uri.startsWith('file://')) return uri
-  let path: string
-  try {
-    path = decodeURIComponent(uri.slice('file://'.length).replace(/^localhost(?=\/)/, ''))
-  } catch {
-    return uri
-  }
-  return /^\/[A-Za-z]:\//.test(path) ? path.slice(1) : path
+  return fileUriToPath(uri) ?? uri
 }
 
 function choiceText(field: SchemaFormField, value: string): string {

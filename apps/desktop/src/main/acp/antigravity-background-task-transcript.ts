@@ -1,6 +1,8 @@
-import { fileURLToPath } from 'node:url'
+import { stripFileUri } from '@superone/shared/path-display'
 import { normalizeTranscriptTool } from '@superone/shared/tool-ui'
 import { unwrapAntigravityToolOutputText } from './antigravity-protocol'
+
+export { stripFileUri as stripAntigravityFileUri }
 
 const BACKGROUND_TASK_ID_RE =
   /^(?:Created At:[^\r\n]*\r?\n)*Tool is running as a background task with task id:\s*([A-Za-z0-9._-]+\/task-\d+)(?=\r?\n|$)/
@@ -46,16 +48,6 @@ export interface CompletedBackgroundTaskResult {
   isError: boolean
   outputSummary: string
   logFile?: string
-}
-
-export function stripAntigravityFileUri(rawPath: string): string {
-  const trimmed = rawPath.trim()
-  if (!trimmed.toLowerCase().startsWith('file://')) return trimmed
-  try {
-    return fileURLToPath(trimmed)
-  } catch {
-    return trimmed.replace(/^file:\/\//i, '')
-  }
 }
 
 export function unwrapAntigravityTranscriptArgs(rawArgs: unknown): Record<string, unknown> {
@@ -185,7 +177,7 @@ export function extractBackgroundTaskLaunchFromText(
   const taskId = idMatch?.[1]?.trim() ?? ''
   if (!taskId) return null
   const logMatch = BACKGROUND_TASK_LOG_RE.exec(content)
-  const logFile = logMatch?.[1] ? stripAntigravityFileUri(logMatch[1]) : undefined
+  const logFile = logMatch?.[1] ? stripFileUri(logMatch[1]) : undefined
   return { taskId, ...(logFile ? { logFile } : {}) }
 }
 
@@ -210,7 +202,7 @@ export function parseSystemMessageTaskResult(
     let logFile: string | undefined
     const logMatch = SYSTEM_MESSAGE_TRAILING_LOG_RE.exec(rawBody)
     if (logMatch?.[1]) {
-      logFile = stripAntigravityFileUri(logMatch[1])
+      logFile = stripFileUri(logMatch[1])
       rawBody = rawBody.slice(0, logMatch.index)
     }
     const exitMatch = COMMAND_EXIT_CODE_RE.exec(rawBody)
@@ -234,7 +226,7 @@ export function parseSystemMessageTaskResult(
   const logMatch = SYSTEM_MESSAGE_TRAILING_LOG_RE.exec(rawBody)
   let logFile: string | undefined
   if (logMatch?.[1]) {
-    logFile = stripAntigravityFileUri(logMatch[1])
+    logFile = stripFileUri(logMatch[1])
     rawBody = rawBody.slice(0, logMatch.index)
   }
   return {

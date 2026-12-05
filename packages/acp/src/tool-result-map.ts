@@ -13,6 +13,7 @@ import {
   looksLikeComputerUseResult,
 } from '@superone/shared/computer-use-result-shape'
 import { isJevRunToolName, looksLikeJevRunResult } from '@superone/shared/jev-run-result-shape'
+import { stripFileUri } from '@superone/shared/path-display'
 import { FULL_RESULT_TOOL_NAMES, formatAgentToolOutput } from '@superone/shared/tool-ui'
 import { normalizeAcpTool } from './tool-normalization'
 
@@ -46,16 +47,6 @@ export function backgroundTaskOutputPath(raw: unknown): string | undefined {
  * (`status` + `savedPaths`). Normalize here so the renderer can show the file
  * without special-casing every agent.
  */
-function stripFileUri(rawPath: string): string {
-  const trimmed = rawPath.trim()
-  if (!trimmed.toLowerCase().startsWith('file://')) return trimmed
-  try {
-    return decodeURIComponent(new URL(trimmed).pathname).replace(/^\/([A-Za-z]:)/, '$1')
-  } catch {
-    return trimmed.replace(/^file:\/\//i, '')
-  }
-}
-
 function mediaGenGallerySummary(raw: unknown, content?: ToolCallUpdate['content'], toolName?: string): string | null {
   if (typeof raw === 'string') {
     const match = /Generated image is saved at\s+([^\r\n]+?)\.?\s*$/i.exec(raw.trim())

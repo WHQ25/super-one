@@ -1,4 +1,5 @@
 import type { BashEditDiff, ContentBlock } from '@superone/shared/agent-types'
+import { stripFileUri } from '@superone/shared/path-display'
 import {
   applyDescriptionPersonaLabel,
   formatTranscriptToolResult as formatSharedTranscriptToolResult,
@@ -288,13 +289,7 @@ export function parseSubagentOutputFileFromText(text: string | undefined | null)
   const o = parseEmbeddedJsonRecord(text)
   const raw = o ? (o.output_file ?? o.outputFile ?? o.logAbsoluteUri) : undefined
   if (typeof raw !== 'string' || !raw.trim()) return undefined
-  const trimmed = raw.trim()
-  if (!trimmed.toLowerCase().startsWith('file://')) return trimmed
-  try {
-    return decodeURIComponent(new URL(trimmed).pathname).replace(/^\/([A-Za-z]:)/, '$1')
-  } catch {
-    return trimmed.replace(/^file:\/\//i, '')
-  }
+  return stripFileUri(raw)
 }
 
 export function parseSubagentIdFromText(text: string | undefined | null): string | undefined {

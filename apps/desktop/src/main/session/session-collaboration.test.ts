@@ -232,6 +232,7 @@ import {
 } from '../mcp/main-thread-session-guard'
 
 function resultJson(result: { content: Array<{ text: string }> }) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tool replies are free-form JSON that assertions read field by field
   return JSON.parse(result.content[0].text) as Record<string, any>
 }
 

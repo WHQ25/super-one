@@ -1,8 +1,6 @@
 import { OpenCodeApiError, openCodeAuthorization, openCodeEffortLevels, detectOpenCodeProtocol } from '@superone/opencode/client-common'
 export { OpenCodeApiError, openCodeAuthorization, openCodeEffortLevels } from '@superone/opencode/client-common'
 import { ensureShellPath } from '../shell-path'
-import { attachmentPrompt, buildAttachmentTurn } from '@superone/runtime/session/attachment-turn'
-import { validateTurnAttachments } from '@superone/shared/attachment-validation'
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'child_process'
 import { randomBytes } from 'crypto'
 import { promisify } from 'util'
@@ -32,7 +30,6 @@ import {
 } from '@opencode-ai/sdk/v2'
 import type {
   ContextUsageInfo,
-  EffortLevel,
   ImageAttachment,
   McpServerConfig,
   McpServerInfo,
@@ -41,7 +38,6 @@ import type {
   SlashCommandInfo,
 } from '@superone/shared/agent-types'
 import { buildSafeEnv } from '@superone/runtime/spawn-env'
-import { OPEN_CODE_LOCAL_COMMANDS } from './opencode-command'
 
 export type OpenCodeEvent = Event
 

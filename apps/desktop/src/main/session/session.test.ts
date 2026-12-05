@@ -3,7 +3,7 @@ import { admitUrgentTaskNotification } from './urgent-task-notification'
 import { controlLeaseAuthority, acquirePhoneControl } from '../control-lease.test-fixtures'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, ChatMessage, SendMessageRequest } from '@superone/shared/agent-types'
-import type { BackendStartOptions, SessionBackend, SessionStateChange } from './types'
+import type { SessionStateChange } from './types'
 
 vi.mock('../logger', () => ({
   default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },

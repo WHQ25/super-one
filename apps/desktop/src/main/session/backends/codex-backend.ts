@@ -515,7 +515,7 @@ export class CodexBackend implements SessionBackend {
         promptSampling: warmSession.promptSampling,
       }
     } catch (err) {
-      try { await handle.close() } catch {}
+      try { await handle.close() } catch { /* best effort: the original error is rethrown */ }
       throw err
     }
   }

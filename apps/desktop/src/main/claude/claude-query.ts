@@ -1,8 +1,7 @@
-import { query, type CanUseTool, type HookCallback, type McpSdkServerConfigWithInstance, type OnElicitation, type Options, type Query, type SDKUserMessage, type SessionCronSummary } from '@anthropic-ai/claude-agent-sdk'
+import { query, type CanUseTool, type HookCallback, type McpSdkServerConfigWithInstance, type OnElicitation, type Options, type Query, type SessionCronSummary } from '@anthropic-ai/claude-agent-sdk'
 import { botClaudeProjectMcpServers, botHomeForSession } from '../bots/bot-tools-scope'
-import { randomUUID } from 'node:crypto'
 import { resolveMappedClaudeModelId } from '@superone/shared/agent-types'
-import type { AgentEvent, ModelUsageInfo, PermissionMode, QuestionPreviewFormat, SandboxInfo, SchedulingProvider, SendMessageRequest } from '@superone/shared/agent-types'
+import type { AgentEvent, ModelUsageInfo, PermissionMode, QuestionPreviewFormat, SandboxInfo, SchedulingProvider } from '@superone/shared/agent-types'
 import { createDeadStreamLedger } from '@superone/shared/dead-stream-ledger'
 import { createRetractionLedger, mapModelFallbackWire, MODEL_FALLBACK_SUBTYPES } from '@superone/shared/model-fallback-wire'
 import { readTerminalSlashCommands, sdkSlashCommands } from '@superone/shared/slash-commands'
@@ -39,7 +38,6 @@ import { getSandboxCapability } from '../sandbox-platform'
 import { recordClaudeStepDeltas, modelUsageInfoToDelta, subtractDelta, type UsageStepDelta } from '../usage-stats-service'
 import { CLAUDE_SYSTEM_PROMPT_APPEND } from '../agent/superone-system-prompt'
 import { isMainThreadOnlySuperoneTool, STATIC_HOST_OWNED_SUPERONE_QUALIFIED_TOOL_NAMES, superoneBareToolName } from '@superone/shared/superone-host-owned-tools'
-import { buildUserMessage } from './claude-user-message'
 export { buildUserMessage } from './claude-user-message'
 
 export { isResumeDropsTurnRefusal, RESUME_DROPS_TURN_REFUSAL_PREFIX }
@@ -343,7 +341,7 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
    */
   const unresolvedToolUses = new Map<string, { messageId: string; parentToolUseId: string | null }>()
   // Track the last assistant message's usage (= current context window snapshot)
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the raw SDK usage frame is handed to buildClaudeResultMetadata, which takes an untyped record
   let lastAssistantUsage: any = null
   // Track the most recent top-level assistant message UUID for resumeSessionAt
   let lastTopLevelAssistantUuid = ''
@@ -493,8 +491,9 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
       // reporting queued → started → completed|cancelled for a local slash command.
       // It carries no command name, but during a long /code-review it is the only
       // traffic at all, so it is what keeps the UI from looking hung.
-      if ((msg as any).type === 'command_lifecycle') {
-        const state = (msg as any).state
+      const undeclared = msg as { type: string; state?: unknown; value?: unknown }
+      if (undeclared.type === 'command_lifecycle') {
+        const state = undeclared.state
         if (state === 'started' || state === 'completed' || state === 'cancelled' || state === 'refused') {
           emit({ type: 'slash_command_lifecycle', state })
         }
@@ -505,15 +504,15 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
       // every turn — a value while the condition is still unmet, null once it is
       // met or the user cleared it. `sdk.mjs` enqueues it onto the query stream
       // even though `SDKMessage` does not name it.
-      if ((msg as any).type === 'active_goal') {
-        const goal = sessionGoalFromClaudeActive((msg as any).value)
+      if (undeclared.type === 'active_goal') {
+        const goal = sessionGoalFromClaudeActive(undeclared.value)
         log.info('[goal] active_goal objective=%s reason=%s', goal?.objective ?? '(cleared)', goal?.lastReason ?? '-')
         emit({ type: 'session_goal', goal })
         continue
       }
 
       if ((msg.type === 'assistant' || msg.type === 'stream_event')) {
-        const parent = (msg as any).parent_tool_use_id ?? null
+        const parent = msg.parent_tool_use_id ?? null
         if (!parent) {
           // `resultSeen`: a queued/host message re-opened the stream after the
           // previous turn settled. `!turnMessageId`: this loop has no turn at all
@@ -551,7 +550,7 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
 
       // User messages carry tool results and slash command output
       if (msg.type === 'user') {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- user frames carry undeclared wire fields (isSynthetic, tool_use_result shapes) read loosely below
         const userMsg = msg as any
         const parentToolUseId = userMsg.parent_tool_use_id ?? null
         const isSynthetic = userMsg.isSynthetic === true ? true : undefined
@@ -681,11 +680,11 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
 
       switch (msg.type) {
         case 'system': {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the system frame is read per subtype below, including subtypes sdk.d.ts does not declare
           const sys = msg as any
           log.debug(`[iterateMessages] system message subtype=${sys.subtype} session_id=${sys.session_id ?? '(none)'}`)
           if (sys.subtype === 'init') {
-            const mcpNames = (sys.mcp_servers ?? []).map((s: any) => `${s.name}(${s.status})`).join(', ')
+            const mcpNames = (sys.mcp_servers ?? []).map((s: { name: string; status: string }) => `${s.name}(${s.status})`).join(', ')
             const widgetTools = (sys.tools ?? []).filter((t: string) => t.startsWith('mcp__widget'))
             log.info(`[iterateMessages] init mcp_servers=[${mcpNames}] widget_tools=[${widgetTools}]`)
             if (sys.session_id) onSessionId?.(sys.session_id)
@@ -861,8 +860,8 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
           } else if (sys.subtype === 'files_persisted') {
             emit({
               type: 'files_persisted',
-              files: (sys.files ?? []).map((f: any) => ({ filename: f.filename, fileId: f.file_id })),
-              failed: (sys.failed ?? []).map((f: any) => ({ filename: f.filename, error: f.error })),
+              files: (sys.files ?? []).map((f: { filename: string; file_id: string }) => ({ filename: f.filename, fileId: f.file_id })),
+              failed: (sys.failed ?? []).map((f: { filename: string; error: string }) => ({ filename: f.filename, error: f.error })),
               processedAt: sys.processed_at ?? '',
             })
           } else if (sys.subtype === 'elicitation_complete') {
@@ -893,8 +892,7 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
         }
 
         case 'auth_status': {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const auth = msg as any
+          const auth = msg
           emit({
             type: 'auth_status',
             isAuthenticating: auth.isAuthenticating ?? false,
@@ -905,18 +903,16 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
         }
 
         case 'assistant': {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const assistantParent = (msg as any).parent_tool_use_id ?? null
+          const assistantParent = msg.parent_tool_use_id ?? null
           // Capture per-API-call usage for context window tracking
           if (msg.message?.usage) lastAssistantUsage = msg.message.usage
 
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const assistantError = (msg as any).error
+          const assistantError = msg.error
           if (assistantError) {
             lastAssistantTypedError = String(assistantError)
           }
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const assistantRequestId = (msg as any).request_id ?? (msg as any).requestId
+          // `requestId` is the camelCase spelling older producers sent.
+          const assistantRequestId = msg.request_id ?? (msg as { type: 'assistant'; requestId?: string }).requestId
           if (assistantRequestId) lastAssistantRequestId = String(assistantRequestId)
           if (msg.message?.model) lastAssistantModel = msg.message.model
           // The frame is the API attempt's authoritative block list; whatever it
@@ -924,12 +920,10 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
           deadStreams.confirm(assistantParent, msg.message?.content)
 
           if (!assistantParent) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            lastTopLevelAssistantUuid = (msg as any).uuid ?? ''
+            lastTopLevelAssistantUuid = msg.uuid ?? ''
             // The replacement frame after a refusal names what it supersedes;
             // evict on arrival, before its own deltas land behind the partial.
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            for (const retracted of retractions.resolve((msg as any).supersedes)) emit(retracted)
+            for (const retracted of retractions.resolve(msg.supersedes)) emit(retracted)
             retractions.recordAssistantFrame(lastTopLevelAssistantUuid, messageId, msg.message?.content)
             rememberUserMessageAnchor(msg, messageId)
             seedMessageTimestamp(messageId, msg)
@@ -944,8 +938,7 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
               messageInputTokens = 0
               messageOutputTokens = 0
             }
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const stepId = (msg.message as any)?.id ?? ''
+            const stepId = msg.message?.id ?? ''
             const u = msg.message.usage
             const stepInput = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)
             const isDupe = stepId && processedStepIds.has(stepId)
@@ -969,8 +962,7 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
               subagentTracking.set(assistantParent, { stepIds: new Set(), input: 0, output: 0 })
             }
             const tracker = subagentTracking.get(assistantParent)!
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const stepId = (msg.message as any)?.id ?? ''
+            const stepId = msg.message?.id ?? ''
             const u = msg.message.usage
             const stepInput = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)
             const isDupe = stepId && tracker.stepIds.has(stepId)
@@ -990,8 +982,7 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
           const isSyntheticMsg = msg.message?.model === '<synthetic>'
           if (isSyntheticMsg && !assistantError && Array.isArray(msg.message?.content)) {
             const text = msg.message.content
-              .filter((b: any) => b.type === 'text')
-              .map((b: any) => b.text ?? '')
+              .map((b) => (b.type === 'text' ? b.text ?? '' : ''))
               .join('')
               .trim()
             if (text) {
@@ -1006,7 +997,7 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
           if (Array.isArray(content)) {
             for (const block of content) {
               // Only the advisor's result rides in an assistant frame (`normalizeAdvisorFrame`).
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any -- normalizeAdvisorFrame injects a tool_result block the assistant content type does not include
               const advisorResult = block as any
               if (advisorResult.type === 'tool_result' && advisorResult.tool_use_id) {
                 unresolvedToolUses.delete(advisorResult.tool_use_id)
@@ -1076,7 +1067,7 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
 
         case 'stream_event': {
           emitAdvisorUpdates(advisorUpdates)
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- raw stream events are read per event type below, including undeclared deltas
           const streamMsg = msg as any
           const event = streamMsg.event
           if (!event) break
@@ -1183,7 +1174,7 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
         }
 
         case 'tool_progress': {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tool_progress fields are read loosely, including ones older SDK types lack
           const tp = msg as any
           const retry = tp.subagent_retry
           emit({
@@ -1211,7 +1202,7 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
         }
 
         case 'tool_use_summary': {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- reads tool_use_summary fields sdk.d.ts does not declare (tool_use_id, tool_use_result, is_error)
           const raw = msg as any
           const summaryText = raw.summary as string | undefined
           if (summaryText) {
@@ -1244,7 +1235,7 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
             emit({ type: 'checkpoint_captured', messageId: latestMid, checkpointId: lastReplayCheckpointId, resumePointId: lastTopLevelAssistantUuid })
             lastReplayCheckpointId = ''
           }
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the result frame is passed to helpers that take an untyped record
           const result = msg as any
           log.debug(`[iterateMessages] result subtype=${result.subtype} session_id=${result.session_id ?? '(none)'}`)
           const metadata = buildClaudeResultMetadata(result, getCurrentStartTime(), timing.pausedMs, lastAssistantUsage)
@@ -1372,8 +1363,7 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
         }
 
         case 'prompt_suggestion': {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const ps = msg as any
+          const ps = msg
           if (ps.suggestion) {
             emit({ type: 'prompt_suggestion', suggestion: ps.suggestion })
           }
@@ -1381,7 +1371,7 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
         }
 
         case 'rate_limit_event': {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- rate-limit fields are forwarded as-is to the shared rate_limit event
           const rl = (msg as any).rate_limit_info
           if (rl) {
             hasRejectedRateLimit = rl.status === 'rejected'
@@ -1446,17 +1436,15 @@ function extractToolResultText(content: unknown): string {
   if (typeof content === 'string') return content
   if (Array.isArray(content)) {
     return content
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .filter((b: any) => b.type === 'text' && b.text)
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .map((b: any) => b.text)
+      .filter((b: { type?: unknown; text?: unknown }) => b.type === 'text' && b.text)
+      .map((b: { text?: unknown }) => b.text)
       .join('\n')
   }
   return ''
 }
 
 function extractBashKilled(toolUseResult?: unknown): boolean | undefined {
-  const tur = toolUseResult as any
+  const tur = toolUseResult as { killed?: unknown } | null | undefined
   return tur?.killed === true ? true : undefined
 }
 
@@ -1465,7 +1453,7 @@ function extractBashKilled(toolUseResult?: unknown): boolean | undefined {
  * in the SDK types, so it is read off the untyped result and validated.
  */
 function extractBashEditDiff(toolUseResult?: unknown) {
-  return parseBashEditDiff((toolUseResult as any)?.bashEditDiff)
+  return parseBashEditDiff((toolUseResult as { bashEditDiff?: unknown } | null | undefined)?.bashEditDiff)
 }
 
 /**
@@ -1496,8 +1484,7 @@ function extractTaskCreateTodo(
   resultText: string,
 ): { todoToolName: string; toolTodos: Array<{ content: string; status: string; taskId?: string }> } | undefined {
   if (toolName !== 'TaskCreate') return undefined
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let task = (toolUseResult as any)?.task
+  let task = (toolUseResult as { task?: { id?: unknown; subject?: unknown } } | null | undefined)?.task
   if (!task?.id && resultText) {
     try {
       const parsed = JSON.parse(resultText)

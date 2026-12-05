@@ -1,4 +1,7 @@
 import { describe, it, expect } from 'vitest'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { applyClaudeEventToRuntime, createClaudeRuntime, extractResultText, extractToolEntries, buildUserMessage, extractClaudeTitle } from './claude-session-runtime'
 import type { AgentEvent, ChatMessage, SendMessageRequest } from '@superone/shared/agent-types'
 import { SESSION_TITLE_MAX_CHARS } from '@superone/shared/session-title'
@@ -209,9 +212,6 @@ describe('applyClaudeEventToRuntime task events', () => {
   })
 
   it('task_notification reads outputFile and persists taskResultText', () => {
-    const { writeFileSync, mkdtempSync, rmSync } = require('node:fs')
-    const { join } = require('node:path')
-    const { tmpdir } = require('node:os')
     const dir = mkdtempSync(join(tmpdir(), 'rt-test-'))
     const file = join(dir, 'output.jsonl')
     const jsonl = [

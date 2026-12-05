@@ -72,6 +72,7 @@ async function resolveMainRepoForWorktree(cwd: string): Promise<{ cwdCanon: stri
     const resolved = canonicalPath(await resolveMainWorktreeDir(cwd))
     if (resolved !== cwdCanon) mainDir = resolved
   } catch {
+    // not inside a git worktree: there is no main repository to report
   }
   return { cwdCanon, mainDir }
 }

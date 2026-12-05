@@ -83,7 +83,6 @@ const {
   isCodexThreadNotFoundError,
   startCodexRealtimeTypedTurn,
 } = await import('./codex-turn')
-const { getActiveProviderRaw, getProviderByIdRaw } = await import('../db/database')
 const { resolveChatService } = await import('../providers/resolver')
 
 function codexService(over: Record<string, unknown> = {}) {

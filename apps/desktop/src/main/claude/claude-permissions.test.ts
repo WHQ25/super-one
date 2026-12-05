@@ -49,7 +49,7 @@ import {
 } from './claude-permissions'
 import type { AgentEvent } from '@superone/shared/agent-types'
 import { phoneEventPath } from '../remote/test-phone-topics'
-import type { Session, SessionManager } from '../session/types'
+import type { Session } from '../session/types'
 
 function makeSignal(aborted = false): AbortSignal {
   return aborted ? AbortSignal.abort() : new AbortController().signal

@@ -4,7 +4,6 @@ import {
   dshEffortFromSuperone,
   dshPresetForMode,
   type DeepseekAgentHandle,
-  type DeepseekMcpServerSpec,
   type DeepseekRuntime,
 } from '@superone/deepseek'
 import type {

@@ -82,7 +82,6 @@ function makeInbox(state: InboxState): NotificationInbox {
       if (state.closed) return Promise.reject(new Error('Notification inbox closed'))
       return new Promise((resolve, reject) => {
         let settled = false
-        let waiter: (n: AppServerNotification | null, err?: Error) => void
         const timer = setTimeout(() => {
           if (settled) return
           settled = true
@@ -90,7 +89,7 @@ function makeInbox(state: InboxState): NotificationInbox {
           if (idx >= 0) state.waiters.splice(idx, 1)
           resolve(null)
         }, Math.max(0, timeoutMs))
-        waiter = (notif, err) => {
+        const waiter: (n: AppServerNotification | null, err?: Error) => void = (notif, err) => {
           if (settled) return
           settled = true
           clearTimeout(timer)

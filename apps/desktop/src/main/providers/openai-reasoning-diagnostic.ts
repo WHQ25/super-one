@@ -203,7 +203,9 @@ export class OpenAiReasoningDiagnostic {
                   trace("llm-proxy.upstream", "sse", data, traceTag(context));
                   for (const field of reasoningFields(data)) fields.add(field);
                   for (const key of responseKeys(data)) keys.add(key);
-                } catch {}
+                } catch {
+                  // not a JSON event: pass it through without recording fields
+                }
               }
               controller.enqueue(encoder.encode(`${line}\n`));
             }

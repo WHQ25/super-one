@@ -4,6 +4,8 @@ import type { ResolvedService } from '@superone/shared/platform-registry'
 import log from '../logger'
 
 const WAIT_LOG_INTERVAL_MS = 60_000
+// eslint-disable-next-line no-control-regex -- matches the ESC that starts an ANSI colour sequence in CLI stderr
+const ANSI_COLOR_SEQUENCE = /\x1b\[[0-9;]*m/g
 const LIFECYCLE_METHODS = new Set([
   'proxy/ensure', 'initialize', 'thread/start', 'thread/resume', 'thread/fork',
   'turn/start', 'turn/steer', 'turn/interrupt',
@@ -49,11 +51,12 @@ export function createCodexConnectionDiagnostics(options: {
   ].filter((value): value is string => Boolean(value)))].sort((a, b) => b.length - a.length)
   const redact = (value: string): string => {
     value = redactVoiceText(value)
-    value = value.replace(/\x1b\[[0-9;]*m/g, '')
+    value = value.replace(ANSI_COLOR_SEQUENCE, '')
     for (const secret of secrets) value = value.split(secret).join('[REDACTED]')
     value = value.replace(/https?:\/\/[^\s"'<>]+/g, diagnosticUrl)
     // Upstream errors can embed an entire HTTP body. Keep only the preceding diagnostic.
     value = value.split(/\b(?:body|payload)\s*[:=]|\{|\[\s*\{/i)[0]
+    // eslint-disable-next-line no-control-regex -- collapses control characters so a diagnostic stays one line
     return redactHarnessDiagnosticText(value.replace(/[\r\n\x00-\x1f]+/g, ' '))
   }
   const scalar = (value: unknown): string | number | boolean | undefined => {
@@ -254,7 +257,7 @@ export function createCodexConnectionDiagnostics(options: {
       const lines = stderrBuffer.split(/\r?\n/)
       stderrBuffer = lines.pop() ?? ''
       for (const line of lines) {
-        const plainLine = line.replace(/\x1b\[[0-9;]*m/g, '')
+        const plainLine = line.replace(ANSI_COLOR_SEQUENCE, '')
         if (/\b(?:warn|error)\b/i.test(plainLine)) lastStderr = redact(plainLine)
         // MCP failures can be non-fatal to the thread, so persist them even
         // when no request fails and no startup notification reaches the UI.

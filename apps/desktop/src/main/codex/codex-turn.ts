@@ -8,7 +8,6 @@ import type { CodexSubagentActivity, CodexTurnProvenance, CodexRequestedTurnProv
 import { mapCodexCommandItem } from '@superone/codex/command-item'
 import { readCodexMcpAppFields } from '@superone/codex/mcp-apps'
 import log from '../logger'
-import { toCodexThreadMcpEntry } from '@superone/runtime/fs/mcp-merge'
 import { botCliEnvForSession, botToolsBinPath, codexBotMcpServersForSession } from '../bots/bot-tools-scope'
 import { DEADLINE_EXCEEDED, INTERRUPT_CANCEL_TIMEOUT_MS, withDeadline } from '../promise-deadline'
 import { trace } from '../agent/event-trace'
@@ -47,14 +46,12 @@ import type {
   AgentEvent,
   AskUserQuestionRequest,
   CodexCollabAgentStatus,
-  CodexCollabTool,
   CodexCollabToolCallItem,
   CodexCompactRequest,
   CodexMcpToolCallStatus,
   CodexMcpServerStartup,
   CodexPatchApplyStatus,
   CodexPatchChangeKind,
-  CodexReasoningEffort,
   CodexReasoningItem,
   CodexReviewRequest,
   CodexRunRequest,
@@ -201,22 +198,6 @@ function readNumber(value: unknown): number | null {
     if (Number.isFinite(parsed)) return parsed
   }
   return null
-}
-
-function readStringArray(value: unknown): string[] {
-  if (!Array.isArray(value)) return []
-  return value
-    .map((entry) => readString(entry))
-    .filter((entry): entry is string => entry !== null)
-}
-
-function uniqueStrings(values: Array<string | null | undefined>): string[] {
-  const result: string[] = []
-  for (const value of values) {
-    if (!value || result.includes(value)) continue
-    result.push(value)
-  }
-  return result
 }
 
 function readTextPart(value: unknown): string | null {
@@ -1035,9 +1016,8 @@ export async function withSessionConnection<T>(
 
   if (!session.connectionHandle) {
     const pendingAuth = { ...auth }
-    let connectionPromise!: Promise<AppServerConnectionHandle>
     const envOverride = botAppServerEnvOverride(session.superoneSessionId, auth, session.apiProviderId)
-    connectionPromise = createAppServerConnection(
+    const connectionPromise: Promise<AppServerConnectionHandle> = createAppServerConnection(
       auth,
       signal,
       envOverride,
@@ -1069,7 +1049,7 @@ export async function withSessionConnection<T>(
           session.notificationDispatcher = null
           clearCodexManagedCapabilityPolicy(session.superoneSessionId)
           if (dispatcher) {
-            try { dispatcher.close('app-server exited') } catch {}
+            try { dispatcher.close('app-server exited') } catch { /* best effort: the connection is already gone */ }
           }
           log.info(
             '[codex] connection exited sid=%s thread=%s conn=%s code=%s signal=%s',
@@ -1872,7 +1852,9 @@ export async function streamTurnEvents(
     const collabId = childThreadToCollabId.get(threadId)
     try {
       await connection.notify('thread/unsubscribe', { threadId })
-    } catch {}
+    } catch {
+      // best effort: the child is forgotten locally even if the server missed it
+    }
     if (process.env.NODE_ENV === 'development') {
       trace('codex.collab', 'unsubscribe_child', { threadId, collabId }, collabId ?? undefined)
     }

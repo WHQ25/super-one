@@ -1,5 +1,5 @@
 import { mergeMcpAppBlocks } from '@superone/shared/mcp-apps-state'
-import type { AgentEvent, ChatMessage, CodexRunResult, CodexThreadItem, CodexUsageInfo } from '@superone/shared/agent-types'
+import type { AgentEvent, ChatMessage, CodexRunResult, CodexUsageInfo } from '@superone/shared/agent-types'
 import { sealCodexItems, sealCodexMetadata, sealStreamingTools } from '@superone/shared/content-delta'
 import { applySeqToMessage, isReplayedEventForMessage } from '@superone/shared/event-seq-utils'
 import { applyContentDeltaEvent, buildClaudeUserMessage, extractClaudeTitle, type PersistedClaudeSessionState } from './claude-session-runtime'

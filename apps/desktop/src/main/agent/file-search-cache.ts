@@ -43,6 +43,7 @@ async function loadIgnoreAsync(root: string): Promise<Ignore> {
   try {
     ig.add(await readFile(join(root, '.gitignore'), 'utf8'))
   } catch {
+    // no readable .gitignore: only the built-in exclusions apply
   }
   return ig
 }

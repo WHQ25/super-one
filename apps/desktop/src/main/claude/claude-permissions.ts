@@ -8,7 +8,7 @@ import { gateAutomationCall, isAutomationTool } from '../mcp/automation-harness-
 import { isMainThreadOnlySuperoneTool, superoneBareToolName } from '@superone/shared/superone-host-owned-tools'
 import { readAppSettings } from '../app-settings-service'
 import type { ElicitationRequest, ElicitationResult, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk'
-import type { AgentEvent, PermissionMode, QuestionAnnotations } from '@superone/shared/agent-types'
+import type { AgentEvent, PermissionMode, QuestionAnnotations, UserQuestion } from '@superone/shared/agent-types'
 import { answeredQuestionDelta, buildAnsweredQuestionInput } from '@superone/shared/ask-user-question'
 import { acceptedElicitationContent } from '@superone/shared/schema-form'
 import { claudeElicitationRequest } from '@superone/claude/elicitation'
@@ -312,8 +312,7 @@ async function handleAskUserQuestion(
   getMessageId?: () => string
 ) {
   const requestId = `ask_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const questions = (input.questions as any[]) ?? []
+  const questions = (input.questions as UserQuestion[] | undefined) ?? []
 
   const previewFormat = readAppSettings().agentPreference.claude.askUserQuestionPreviewFormat
   const questionEvent: AgentEvent = {

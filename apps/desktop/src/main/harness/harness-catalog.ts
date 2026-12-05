@@ -162,7 +162,9 @@ export function createHarnessCatalog(codex: CodexExperimentService): HarnessCata
       } finally {
         try {
           q.close()
-        } catch {}
+        } catch {
+          // best effort: the probe query is done either way
+        }
       }
     },
 

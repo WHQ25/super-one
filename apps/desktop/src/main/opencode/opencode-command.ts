@@ -1,4 +1,4 @@
-import type { SendMessageRequest, SlashCommandInfo } from '@superone/shared/agent-types'
+import type { SendMessageRequest } from '@superone/shared/agent-types'
 import type { OpenCodeRuntime } from './opencode-runtime'
 
 import { OPEN_CODE_LOCAL_COMMANDS, resolveOpenCodeCommandInvocation } from '@superone/opencode/runtime-helpers'

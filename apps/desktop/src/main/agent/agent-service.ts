@@ -9,7 +9,6 @@ import type { SessionActivity } from '@superone/shared/session-activity'
 import type { SuggestedTaskLaunchChoice } from '@superone/shared/suggested-task'
 import { liveSessionActivity } from '../remote/live-session-activity'
 import { spawnParentOf } from '../session/collaboration-mailbox'
-import { enqueueSessionQueueOp } from '../session/session-queue'
 import { sendPhoneMcpAppMessage } from '../session/mcp-app-send'
 import { randomUUID } from 'crypto'
 import { newMessageId } from '@superone/shared/message-id'
@@ -58,7 +57,7 @@ import {
   type UpdateCredentialInput,
 } from '../providers/credential-store'
 import type { CapabilityTask, ConsumerBinding, ConsumerId, Platform, ServiceEndpoint } from '@superone/shared/platform-registry'
-import { coerceSandboxModeForCapability, getSandboxCapability } from '../sandbox-platform'
+import { getSandboxCapability } from '../sandbox-platform'
 import { EXCLUDED_DIRS, type AgentEntry } from './fuzzy-file-search'
 import { searchFilesCached, searchMentionsCached } from './file-search-cache'
 import { type Session as SessionContract } from '../session/types';
@@ -68,7 +67,6 @@ import { defaultChatProviderId } from './default-chat-provider'
 import { listAccounts as listClaudeAccounts } from '../claude/claude-account-service'
 import { getCurrentLocale } from '../i18n'
 import { buildRemoteHarnessSystemInfo } from './remote-harness-system-info'
-import { sessionDefaultsForHarness } from '@superone/shared/harness/session-defaults'
 
 /** Resolve a path to its git common directory (shared across worktrees). */
 function getGitRoot(cwd: string): string {
@@ -82,7 +80,7 @@ function getGitRoot(cwd: string): string {
     return cwd // Fallback: not a git repo, use path itself
   }
 }
-import { createSession, createAutomationSession, loadSessionMessage, readSessionHarnessId } from '../db/db-sessions';
+import { createAutomationSession, loadSessionMessage, readSessionHarnessId } from '../db/db-sessions';
 import { updateAcpAgentId } from '../session/session-repo';
 import { getSessionRecord } from '../session/session-repo'
 import { worktreeExists } from '../git/worktree-alive'
@@ -113,9 +111,8 @@ import { resolveFavicon, cacheCapturedFavicon } from '../favicon'
 import { resolveSiteIdentity } from '../site-identity'
 import { backupMcpServers, listLibrary, deleteLibraryEntry, getLibraryEntry } from '../mcp/mcp-library-service'
 import { uninstallMcpbBundle } from '../mcpb/mcpb-installer'
-import type { PluginModReview, HookSavePayload, SessionForkRequest, HarnessId, DshPluginInstallSource } from '@superone/shared/agent-types'
+import type { PluginModReview, HookSavePayload, HarnessId, DshPluginInstallSource } from '@superone/shared/agent-types'
 import { tryResolveHarnessRuntime } from '../harness/resolve-runtime'
-import { forkSession } from '../session/session-fork'
 import { loadRealtimeTimeline, reconcileRealtimeTimeline } from '../session/realtime-timeline-repo'
 
 /**
@@ -226,7 +223,7 @@ export class AgentService {
       return
     }
     this.notifyEventSubscribers(event)
-    this.mainWindow && !this.mainWindow.isDestroyed() && this.mainWindow.webContents.send(AgentIpcChannels.EVENT, event)
+    if (this.mainWindow && !this.mainWindow.isDestroyed()) this.mainWindow.webContents.send(AgentIpcChannels.EVENT, event)
   }
 
   private isRemoteLockedSession(projectPath: string): boolean {
@@ -300,6 +297,7 @@ export class AgentService {
         })
         if (acpAgentId) updateAcpAgentId(sessionId, acpAgentId)
       } catch {
+        // best effort: the automation still runs when its session row cannot be recorded
       }
     }
 

@@ -963,7 +963,6 @@ export async function createAppServerConnection(
       if (readerError) throw readerError
       return new Promise<AppServerNotification | null>((resolve, reject) => {
         let settled = false
-        let waiter: (n: AppServerNotification | null, err?: Error) => void
         const timer = setTimeout(() => {
           if (settled) return
           settled = true
@@ -971,7 +970,7 @@ export async function createAppServerConnection(
           if (idx >= 0) notificationWaiters.splice(idx, 1)
           resolve(null)
         }, Math.max(0, timeoutMs))
-        waiter = (notif, err) => {
+        const waiter: (n: AppServerNotification | null, err?: Error) => void = (notif, err) => {
           if (settled) return
           settled = true
           clearTimeout(timer)

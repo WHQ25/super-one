@@ -2,6 +2,7 @@ import type { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const harness = vi.hoisted(() => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- vi.hoisted runs before imports, so the module is required synchronously
   const { EventEmitter: Emitter } = require('node:events') as typeof import('node:events')
 
   class FakeProxyChild extends Emitter {

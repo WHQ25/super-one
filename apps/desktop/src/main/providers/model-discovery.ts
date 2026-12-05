@@ -21,7 +21,6 @@ import {
   sanitizeDiscoveredByFamily,
   type DiscoveredModel,
   type RelayContext,
-  type ServiceEndpoint,
 } from '@superone/shared/platform-registry'
 import { desktopNetFetch } from '../desktop-net-fetch'
 import log from '../logger'

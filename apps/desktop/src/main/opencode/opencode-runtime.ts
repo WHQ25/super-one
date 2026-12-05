@@ -2,16 +2,8 @@ import { buildOpenCodeHostPermissionRules as hostPermissionRules, reconcileOpenC
 import { superoneSystemPrompt } from '@superone/shared/superone-system-prompt'
 import type { McpLocalConfig, McpRemoteConfig, PermissionRuleset } from '@opencode-ai/sdk/v2'
 import type {
-  ContextUsageInfo,
-  EffortLevel,
-  ImageAttachment,
   McpServerConfig,
-  McpServerInfo,
-  ModelOption,
   OpenCodeResources,
-  PermissionMode,
-  SlashCommandInfo,
-  SendMessageRequest,
 } from '@superone/shared/agent-types'
 import {
   OpenCodeClient,
@@ -24,7 +16,6 @@ import {
   type OpenCodeEvent,
   type OpenCodeServerHandle,
 } from './opencode-client'
-import type { OpenCodeV2Event } from '@superone/opencode/opencode-v2-types'
 import { startOpenCodeSessionServer } from '@superone/opencode/owned-service'
 import { startOpenCodeCatalogServer } from '@superone/opencode/launch'
 import { resolveExternalCommand } from '@superone/runtime/harness'
@@ -44,7 +35,7 @@ import { listAllHostOwnedSuperoneBareNamesForRecognition, listOpenCodeAutoAllowS
 const SUPERONE_MCP_NAME = 'superone'
 
 export type { OpenCodeRuntimeConfig, OpenCodeRuntimeEvent, OpenCodeFileChange, OpenCodeRuntimeOptions, OpenCodeRuntime } from '@superone/opencode/runtime-types'
-import type { OpenCodeRuntimeConfig, OpenCodeRuntimeEvent, OpenCodeRuntimeOptions, OpenCodeRuntime } from '@superone/opencode/runtime-types'
+import type { OpenCodeRuntimeConfig, OpenCodeRuntimeOptions, OpenCodeRuntime } from '@superone/opencode/runtime-types'
 
 /**
  * SuperOne-owned MCP tools that must not block OpenCode turns.

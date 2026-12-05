@@ -9,55 +9,6 @@
       "count": 2
     }
   },
-  "apps/desktop/src/main/agent/action-recording-store.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/agent/agent-service-projections.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 11
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/main/agent/agent-service.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/agent/agent-service.ts": {
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 6
-    },
-    "no-empty": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/agent/browser-download-store.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/agent/claude-session-runtime.test.ts": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 3
-    }
-  },
-  "apps/desktop/src/main/agent/codex-session-runtime.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/agent/file-search-cache.ts": {
-    "no-empty": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/main/app-settings-service.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
@@ -113,63 +64,6 @@
       "count": 2
     }
   },
-  "apps/desktop/src/main/claude/claude-permissions.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/claude/claude-permissions.ts": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/claude/claude-query.ts": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 21
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 12
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    }
-  },
-  "apps/desktop/src/main/codex/app-server-connection.ts": {
-    "prefer-const": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/codex/codex-experiment-service.test.ts": {
-    "no-loss-of-precision": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/codex/codex-notification-dispatcher.ts": {
-    "prefer-const": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/codex/codex-turn.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/main/codex/codex-turn.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 5
-    },
-    "no-empty": {
-      "count": 2
-    },
-    "prefer-const": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/codex/connection-diagnostics.ts": {
-    "no-control-regex": {
-      "count": 3
-    }
-  },
   "apps/desktop/src/main/computer-use/__tests__/app-icon-resolver.test.ts": {
     "@typescript-eslint/no-require-imports": {
       "count": 1
@@ -196,11 +90,6 @@
   "apps/desktop/src/main/computer-use/viewfinder-ipc.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4
-    }
-  },
-  "apps/desktop/src/main/cursor/cursor-store.test.ts": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
     }
   },
   "apps/desktop/src/main/db/database.ts": {
@@ -387,16 +276,6 @@
   "apps/desktop/src/main/git/checkout-sources.ts": {
     "react-hooks/rules-of-hooks": {
       "count": 2
-    }
-  },
-  "apps/desktop/src/main/harness/harness-catalog.ts": {
-    "no-empty": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/harness/scan-cli.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "apps/desktop/src/main/index.ts": {
@@ -621,38 +500,8 @@
       "count": 1
     }
   },
-  "apps/desktop/src/main/opencode/opencode-client.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 5
-    }
-  },
-  "apps/desktop/src/main/opencode/opencode-command.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/opencode/opencode-runtime.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 10
-    }
-  },
   "apps/desktop/src/main/plugins-service.ts": {
     "no-control-regex": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/providers/llm-proxy-manager.lifecycle.test.ts": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/providers/model-discovery.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/providers/openai-reasoning-diagnostic.ts": {
-    "no-empty": {
       "count": 1
     }
   },
@@ -714,36 +563,6 @@
   "apps/desktop/src/main/session/backends/acp-backend.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    }
-  },
-  "apps/desktop/src/main/session/backends/codex-backend.ts": {
-    "no-empty": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/session/backends/deepseek-backend.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/session/codex-async-answer-delivery.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/session/collaboration-child-project.ts": {
-    "no-empty": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/session/session-collaboration.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/session/session.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "apps/desktop/src/main/stream/native-phone-wire-fixture.ts": {

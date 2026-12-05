@@ -815,7 +815,7 @@ describe('CodexExperimentService auth state', () => {
     service.setAuth('/project', { mode: 'chatgpt' })
 
     const usage = await service.getAccountUsage('/project')
-    expect(usage?.lifetimeTokens).toBe(9007199254740993)
+    expect(usage?.lifetimeTokens).toBe(Number('9007199254740993'))
   })
 
   it('getAccountUsage returns null for apiKey accounts without opening a connection', async () => {

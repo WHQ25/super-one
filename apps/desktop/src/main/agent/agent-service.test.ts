@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  AgentService, sessionRepo, AgentIpcChannels, appSettings, createdAgents,
+  AgentService, sessionRepo, AgentIpcChannels, appSettings,
   dshMcpMocks, remoteDshMcpMocks, mockExistsSync, makeMockSession,
   getRegisteredIpcHandler, realtimeTimelineRepoMocks,
 } from './agent-service.test-fixtures'
@@ -631,33 +631,6 @@ describe('AgentService prewarm worktree', () => {
 
     expect(applyWorktreeSelection).toHaveBeenCalledWith('/repo/main/.worktrees/feat', undefined)
     expect(prewarm).toHaveBeenCalled()
-  })
-})
-
-describe('AgentService.resumeSession', () => {
-  it.skip('recreates the active agent when resuming a local session from a worktree cwd', async () => {
-    const service = new AgentService()
-    const currentAgent = {
-      dispose: vi.fn().mockResolvedValue(undefined),
-      getCwd: vi.fn(() => '/tmp/project-worktree'),
-      getSessionId: vi.fn(() => 'worktree-session'),
-      isStreaming: vi.fn(() => false),
-      resumeSession: vi.fn().mockResolvedValue(undefined),
-    }
-
-    ;(service as any).agents.set('/project', currentAgent)
-
-    await service.resumeSession('/project', 'local-session')
-
-    expect(currentAgent.dispose).toHaveBeenCalledTimes(1)
-    expect(currentAgent.resumeSession).not.toHaveBeenCalled()
-    expect(createdAgents).toHaveLength(1)
-    expect(createdAgents[0].initialize).toHaveBeenCalledWith(
-      { cwd: '/project' },
-      expect.any(Function),
-      'local-session',
-      undefined,
-    )
   })
 })
 

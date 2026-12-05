@@ -1,4 +1,4 @@
-import { createContext, createElement, useCallback, useContext, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { createContext, createElement, useCallback, useContext, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 
 interface TranscriptState { values: Map<string, unknown>; scope: string }
 const Context = createContext<TranscriptState | null>(null)
@@ -26,7 +26,8 @@ export function useTranscriptCache<T>(name: string): (value: T) => void {
 export function useTranscriptState<T>(name: string, initial: T | (() => T)): [T, Dispatch<SetStateAction<T>>, boolean] {
   const context = useContext(Context)
   const key = context ? `${context.scope}\0${name}` : name
-  const restored = useRef(context?.values.has(key) ?? false).current
+  // Whether this mount restored a value; fixed for the component's lifetime.
+  const [restored] = useState(() => context?.values.has(key) ?? false)
   const [value, setValue] = useState<T>(() => restored ? context!.values.get(key) as T : typeof initial === 'function' ? (initial as () => T)() : initial)
   const set = useCallback<Dispatch<SetStateAction<T>>>((update) => {
     setValue(previous => {

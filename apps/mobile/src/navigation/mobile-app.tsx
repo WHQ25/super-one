@@ -75,6 +75,8 @@ import { requestMcpServers, type McpServerRow } from '../mcp-status'
 import { mentionTokenFromItem } from '../mention-selection'
 import { isPairingQrInput, isPhoneMeshJoinInput, normalizePairingInput } from '../pairing-input'
 import { parsePhoneMeshJoinQr, startPhoneMeshJoin } from '../mesh-join'
+import { movableDesktops, parseDesktopInviteQr, readPhoneMeshKeys, signDesktopJoinInstruction, type DesktopInviteQr, type PhoneMeshKeys, type RosterMemberView } from '../mesh-move'
+import { MeshJoinDesktopSheet } from '../screens/mesh-join-desktop-sheet'
 import { desktopPairQrKind } from '@superone/relay-client/desktop-pair'
 import { usePairingDeepLink } from '../pairing-deep-link'
 import { shouldSubmitFromKeyboard } from '../composer-state'
@@ -98,7 +100,7 @@ import { suggestionHarnessKey } from '@superone/shared/suggestion-harness-order'
 import { fileBrowserHome, joinRemotePath, parentRemotePath, resolveRemoteFilePath, type FileBrowserMode } from '../shell-state'
 import { getMobileDeviceName } from '../mobile-device-name'
 import { loadOrCreateMobileId, mobileKv } from '../storage'
-import { storedPhoneMeshCredential } from '../mesh-channel'
+import { addPhoneMeshTargets, storedPhoneMeshCredential } from '../mesh-channel'
 import { registerFatalChatViewError } from '../chat-view-recovery'
 import { pickAndUploadProjectFile, pickChatImages, pickChatPdf, showAttachmentMenu } from '../attachments'
 import { ConnectedAppSettingsScreen } from '../screens/app-settings-screen'
@@ -534,6 +536,10 @@ export function MobileApp() {
   const suppressReconnectRef = useRef(false)
   const scanningRef = useRef(false)
   const pairingSocketRef = useRef<WebSocket | null>(null)
+  /** An admin phone scanned another mesh's Add Desktop QR (docs/proposals/device-mesh.md §5.2). */
+  const [joinDesktop, setJoinDesktop] = useState<{
+    invite: DesktopInviteQr; keys: PhoneMeshKeys; self: RosterMemberView; desktops: RosterMemberView[]; busy?: boolean; error?: string
+  } | null>(null)
   const pairingCancelledRef = useRef(false)
   const disconnectTransport = () => retireMobileConnection({
     client: clientRef, controller: reconnectControllerRef, connection: connectionRef, suppressReconnect: suppressReconnectRef,
@@ -1390,6 +1396,18 @@ export function MobileApp() {
         return
       }
       if (isPhoneMeshJoinInput(raw)) {
+        const invite = parseDesktopInviteQr(raw)
+        if (invite) {
+          // No code in the QR: an admin phone has a desktop of its own mesh join that one.
+          const client = clientRef.current
+          if (!client) throw new Error(t('Connect to a desktop of your mesh first.'))
+          const keys = await readPhoneMeshKeys(kv)
+          const roster = await client.rpc<{ meshId?: string; members?: RosterMemberView[] }>('mesh.roster')
+          const allowed = keys ? movableDesktops(roster, keys) : null
+          if (!keys || !allowed?.ok) throw new Error(t('Only a mesh admin phone can join a desktop to another mesh.'))
+          setJoinDesktop({ invite, keys, self: allowed.self, desktops: allowed.desktops })
+          return
+        }
         const qr = parsePhoneMeshJoinQr(raw)
         const activeDeviceId = deviceId || await loadOrCreateMobileId()
         if (!deviceId) setDeviceId(activeDeviceId)
@@ -1406,9 +1424,16 @@ export function MobileApp() {
         })
         setCode(c)
         setStatus('')
-        await done
+        const { desktops } = await done
         pairingSocketRef.current = null
         setCode(null)
+        // Every desktop serves a relay room named by its key: remember each, so this
+        // phone dials it directly rather than through the desktop it joined by (§9).
+        await addPhoneMeshTargets(qr.meshId, desktops)
+        for (const desktop of desktops) {
+          if (desktop.key === qr.to) continue
+          await rememberPairing({ id: desktop.key, relayUrl: qr.relayUrl, secret: '', keyId: `mesh:${desktop.key.slice(0, 16)}`, roomId: desktop.key, desktopDeviceId: desktop.key, hostName: desktop.name })
+        }
         const meshLink = { credential: { keyId: `mesh:${qr.to.slice(0, 16)}`, secretHex: '' }, roomId: qr.to }
         await rememberPairing({
           id: qr.to,
@@ -3303,6 +3328,30 @@ export function MobileApp() {
           onDismiss: () => void runUiAction(desktopUpgrade.dismiss, setStatus, 'Could not close the workspace') }}
       />
       {suggestedTasks.sheet ? <SuggestedTaskLaunchSheet {...suggestedTasks.sheet} /> : null}
+      <MeshJoinDesktopSheet
+        desktops={joinDesktop ? joinDesktop.desktops.map(({ key, name }) => ({ key, name })) : null}
+        busy={joinDesktop?.busy}
+        error={joinDesktop?.error}
+        onDismiss={() => setJoinDesktop(null)}
+        onSubmit={(desktopKey, code) => {
+          const pending = joinDesktop
+          const desktop = pending?.desktops.find((row) => row.key === desktopKey)
+          const client = clientRef.current
+          if (!pending || !desktop || !client) return
+          setJoinDesktop({ ...pending, busy: true, error: undefined })
+          void (async () => {
+            try {
+              const instruction = signDesktopJoinInstruction({ keys: pending.keys, self: pending.self, desktop, qr: pending.invite, code })
+              // The desktop checks the instruction against its own roster and runs the join itself.
+              await client.rpc('mesh.move', { step: 'run', instruction }, { environmentId: desktop.environmentId })
+              setJoinDesktop(null)
+              setStatus(t('The desktop is joining the mesh.'))
+            } catch (error) {
+              setJoinDesktop({ ...pending, busy: false, error: error instanceof Error ? error.message : String(error) })
+            }
+          })()
+        }}
+      />
       {folderPrompt ? <NewFolderSheet
         parent={directoryPath}
         value={folderPrompt.value}

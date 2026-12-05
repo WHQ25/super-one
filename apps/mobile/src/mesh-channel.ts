@@ -119,6 +119,43 @@ export interface PhoneMeshJoin {
   publicKey?: Uint8Array
   chain: unknown[]
   rosterHead?: string
+  /** The roster key pair this phone offered, so the owner can make it an admin (docs/proposals/device-mesh.md §5). */
+  rosterKeyPair?: { secretKey: Uint8Array; publicKey: Uint8Array }
+}
+
+/** The roster key pair this phone offered in a mesh, kept so a rejoin offers the same one. */
+export async function readStoredPhoneRosterKeyPair(
+  meshId: string,
+  kv?: Kv,
+): Promise<{ secretKey: Uint8Array; publicKey: Uint8Array } | null> {
+  try {
+    const store = kv ?? (await import('./storage')).mobileKv
+    const parsed = JSON.parse((await store.get(PHONE_MESH_CHANNEL_KEY)) ?? '') as Record<string, unknown>
+    if (parsed.meshId !== meshId || typeof parsed.rosterPrivateKey !== 'string' || typeof parsed.rosterPublicKey !== 'string') return null
+    return { secretKey: hexToBytes(parsed.rosterPrivateKey), publicKey: hexToBytes(parsed.rosterPublicKey) }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Remember how to reach other desktops of this phone's mesh: each serves a
+ * relay room named by its key, so the phone dials it directly instead of
+ * through the desktop it joined by (docs/proposals/device-mesh.md §9).
+ */
+export async function addPhoneMeshTargets(
+  meshId: string,
+  desktops: ReadonlyArray<{ key: string; publicKey: string }>,
+  kv?: Kv,
+): Promise<void> {
+  const store = kv ?? (await import('./storage')).mobileKv
+  const raw = await store.get(PHONE_MESH_CHANNEL_KEY)
+  if (!raw) return
+  const record = JSON.parse(raw) as Record<string, unknown>
+  if (record.meshId !== meshId) return
+  const targets = { ...((record.targets ?? {}) as Record<string, { to: string; serverPublicKey: string }>) }
+  for (const desktop of desktops) targets[desktop.key] = { to: desktop.key, serverPublicKey: desktop.publicKey.toLowerCase() }
+  await store.set(PHONE_MESH_CHANNEL_KEY, JSON.stringify({ ...record, targets }))
 }
 
 export async function persistPhoneMeshJoin(input: PhoneMeshJoin, kv?: Kv): Promise<void> {
@@ -152,6 +189,10 @@ export async function persistPhoneMeshJoin(input: PhoneMeshJoin, kv?: Kv): Promi
   if (publicKey) record.publicKey = bytesToHex(publicKey)
   if (input.rosterHead) record.rosterHead = input.rosterHead
   if (input.ownerRosterPublicKey) record.ownerRosterPublicKey = input.ownerRosterPublicKey
+  if (input.rosterKeyPair) {
+    record.rosterPrivateKey = bytesToHex(input.rosterKeyPair.secretKey)
+    record.rosterPublicKey = bytesToHex(input.rosterKeyPair.publicKey)
+  }
   await store.set(PHONE_MESH_CHANNEL_KEY, JSON.stringify(record))
   await store.set(EXPERIMENTAL_MESH_STORAGE_KEY, experimentalMeshStoredValue(true))
 }

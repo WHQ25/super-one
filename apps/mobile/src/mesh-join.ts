@@ -8,7 +8,7 @@ import {
 } from '@superone/relay-client'
 import { bytesToBase64Url, bytesToHex, hexToBytes, meshSigningBytes } from '@superone/shared/mesh'
 import { mergeRoster } from '@superone/shared/mesh/roster'
-import { mobileMeshVerifier, persistPhoneMeshJoin, readStoredPhoneMeshKeyPair } from './mesh-channel'
+import { mobileMeshVerifier, persistPhoneMeshJoin, readStoredPhoneMeshKeyPair, readStoredPhoneRosterKeyPair } from './mesh-channel'
 
 export interface PhoneMeshJoinQr {
   channelId: string
@@ -33,11 +33,18 @@ export function parsePhoneMeshJoinQr(raw: string): PhoneMeshJoinQr {
   return { channelId, tempKeyHex, relayUrl, meshId, to, serverPublicKey, code }
 }
 
+/** A desktop of the joined mesh, which this phone can dial by its relay room. */
+export interface PhoneMeshDesktop {
+  key: string
+  name: string
+  publicKey: string
+}
+
 function signedRosterRecords(
   document: unknown,
   meshId: string,
   publicKey: string,
-): { records: unknown[]; ownerRosterPublicKey?: string } | null {
+): { records: unknown[]; ownerRosterPublicKey?: string; desktops?: PhoneMeshDesktop[] } | null {
   if (!document || typeof document !== 'object') return null
   const doc = document as { meshId?: unknown; ownerRosterPublicKey?: unknown; records?: unknown }
   if (doc.meshId !== meshId || !Array.isArray(doc.records)) return null
@@ -52,7 +59,10 @@ function signedRosterRecords(
     if (!merged || !merged.members.some((member) => member.publicKey.toLowerCase() === publicKey.toLowerCase())) {
       return null
     }
-    return { records: doc.records, ownerRosterPublicKey: doc.ownerRosterPublicKey.toLowerCase() }
+    const desktops = merged.members
+      .filter((member) => member.kind === 'desktop')
+      .map((member) => ({ key: member.key, name: member.name, publicKey: member.publicKey }))
+    return { records: doc.records, ownerRosterPublicKey: doc.ownerRosterPublicKey.toLowerCase(), desktops }
   }
   const signed = doc.records.some((record) => {
     if (!record || typeof record !== 'object') return false
@@ -73,9 +83,11 @@ export async function startPhoneMeshJoin(opts: {
   environmentId?: string
   kv?: Kv
   timeoutMs?: number
-}): Promise<{ code: string; done: Promise<void> }> {
+}): Promise<{ code: string; done: Promise<{ desktops: PhoneMeshDesktop[] }> }> {
   const existing = await readStoredPhoneMeshKeyPair(opts.qr.meshId, opts.kv)
   const member = existing ?? ed25519Key().keygen()
+  // Offered so the owner can make this phone an admin; kept in the secure store.
+  const rosterKeyPair = (await readStoredPhoneRosterKeyPair(opts.qr.meshId, opts.kv)) ?? ed25519Key().keygen()
   const publicKey = bytesToHex(member.publicKey)
   const key = sha256Hex(member.publicKey)
   const body = {
@@ -87,9 +99,10 @@ export async function startPhoneMeshJoin(opts: {
     name: opts.name || 'phone',
     kind: 'phone',
     environmentId: opts.environmentId || `phone-${key.slice(0, 12)}`,
+    rosterKey: bytesToHex(rosterKeyPair.publicKey),
   }
   const signature = bytesToBase64Url(ed25519Key().sign(meshSigningBytes({ typ: 'join', ...body }), member.secretKey))
-  const room = joinPairRoom<void>({
+  const room = joinPairRoom<{ desktops: PhoneMeshDesktop[] }>({
     relayUrl: opts.qr.relayUrl,
     channelId: opts.qr.channelId,
     tempKeyHex: opts.qr.tempKeyHex,
@@ -118,9 +131,10 @@ export async function startPhoneMeshJoin(opts: {
         clientPrivateKey: member.secretKey,
         publicKey: member.publicKey,
         chain: verified.records,
+        rosterKeyPair,
         ...(rosterHead ? { rosterHead } : {}),
       }, opts.kv).then(
-        () => settle({ ok: true, value: undefined }),
+        () => settle({ ok: true, value: { desktops: (verified.desktops ?? []).filter((desktop) => desktop.publicKey !== publicKey) } }),
         (error) => settle({ ok: false, error }),
       )
     },

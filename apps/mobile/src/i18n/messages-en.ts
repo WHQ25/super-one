@@ -604,4 +604,13 @@ export const mobileEnglish: Record<string, string> = {
   'Enter a URI, such as https://example.com': 'Enter a URI, such as https://example.com',
   'Enter a date as YYYY-MM-DD': 'Enter a date as YYYY-MM-DD',
   'Enter a date and time with a time zone': 'Enter a date and time with a time zone',
+  'Join a Desktop to Another Mesh': 'Join a Desktop to Another Mesh',
+  'The desktop you pick joins that mesh by itself. This phone stays in its mesh.': 'The desktop you pick joins that mesh by itself. This phone stays in its mesh.',
+  'No other desktop in this mesh.': 'No other desktop in this mesh.',
+  'Join': 'Join',
+  'Confirmation Code': 'Confirmation Code',
+  'Six-digit code': 'Six-digit code',
+  'Only a mesh admin phone can join a desktop to another mesh.': 'Only a mesh admin phone can join a desktop to another mesh.',
+  'Connect to a desktop of your mesh first.': 'Connect to a desktop of your mesh first.',
+  'The desktop is joining the mesh.': 'The desktop is joining the mesh.',
 }

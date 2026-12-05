@@ -5,6 +5,7 @@
  */
 export * from './agent-terminal'
 export * from './command-gate'
+export * from './default-shell'
 export * from './session-rules'
 export * from './terminal-control'
 export * from './terminal-keys'

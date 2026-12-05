@@ -12,6 +12,7 @@ import {
   type CreateAgentTerminalOptions,
   type TerminalToolHost,
 } from '@superone/runtime/terminal/agent-terminal'
+import { defaultShell } from '@superone/runtime/terminal/default-shell'
 import { TerminalControl, type TerminalControlOptions } from '@superone/runtime/terminal/terminal-control'
 import { TerminalScreen } from '@superone/runtime/terminal/terminal-screen'
 import type { NodeDatabase } from '../db/database'
@@ -70,11 +71,6 @@ export interface NodeTerminalManagerOptions {
 
 const SNAPSHOT_SOFT_LIMIT = 64 * 1024
 const OUTPUT_BUFFER_SOFT_LIMIT = 256 * 1024
-
-function defaultShell(): string {
-  if (process.platform === 'win32') return process.env.COMSHELL || process.env.COMSPEC || 'cmd.exe'
-  return process.env.SHELL || '/bin/bash'
-}
 
 /**
  * Interactive PTY runtime for the node service. Output is retained in a

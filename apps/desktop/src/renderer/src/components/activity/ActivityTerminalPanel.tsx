@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { formatTerminalTitle } from '@superone/shared/terminal-title'
 import { useChatStore } from '@/stores/chat'
 import { SelectionMenu } from '@/components/chat/SelectionContextMenu'
 import { onTerminalThemeChange } from '@/components/coding/terminal-theme'
@@ -103,7 +104,10 @@ export function ActivityTerminalPanel({ terminalId, api }: Props) {
     const searchDisp = inst.search.onDidChangeResults((e) =>
       setFindHits({ idx: e.resultIndex, count: e.resultCount }),
     )
-    const titleDisp = inst.xterm.onTitleChange((t) => api.setTitle(t))
+    const titleDisp = inst.xterm.onTitleChange((t) => {
+      const next = formatTerminalTitle(t)
+      if (next) api.setTitle(next)
+    })
     inst.fit.fit()
     void window.terminal.snapshot(terminalId)
     void window.terminal.resize(terminalId, inst.xterm.cols, inst.xterm.rows)

@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module'
 import { scriptedShellArgs } from '@superone/shared/shell-script-launch'
 import { sanitizeEnv } from '@superone/runtime/spawn-env'
+import { defaultShell } from '@superone/runtime/terminal/default-shell'
 
 const nodeRequire = createRequire(import.meta.url)
 
@@ -32,10 +33,7 @@ export interface PtySpawner {
   spawn(opts: PtySpawnOptions): PtyLike
 }
 
-export function defaultShell(): string {
-  if (process.platform === 'win32') return process.env.COMSPEC || 'powershell.exe'
-  return process.env.SHELL || '/bin/bash'
-}
+export { defaultShell }
 
 const DEFAULT_REGION_BY_LANG: Record<string, string> = {
   zh: 'CN',

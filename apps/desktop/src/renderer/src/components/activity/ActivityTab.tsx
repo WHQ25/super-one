@@ -4,7 +4,8 @@ import { useEffect, useLayoutEffect, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useTranslation } from 'react-i18next'
 import type { IDockviewPanelHeaderProps } from 'dockview-core'
-import { AudioLines, Blocks, Bot, Bug, FileDiff, Globe, Hexagon, Maximize, MessageCirclePlus, MessageSquare, MessagesSquare, RotateCw, Route, Settings, Shrink, Smartphone, Terminal as TerminalIcon, Volume2, VolumeOff, X } from 'lucide-react'
+import { AudioLines, Blocks, Bot, Bug, FileDiff, Globe, Hexagon, Maximize, MessageCirclePlus, MessageSquare, MessagesSquare, RotateCw, Route, Settings, Shrink, Smartphone, SquareTerminal, Terminal as TerminalIcon, Volume2, VolumeOff, X } from 'lucide-react'
+import { isPowerShellTitle } from '@superone/shared/terminal-title'
 import { cn } from '@superone/ui/lib/utils'
 import { tabChipClass, TabTitle, TabActionButton } from './ActivityTabChrome'
 export { tabChipClass, TabTitle, TabActionButton } from './ActivityTabChrome'
@@ -275,7 +276,11 @@ export function TerminalTab(props: IDockviewPanelHeaderProps<{ terminalId: strin
   return (
     <div className={tabChipClass(active)}>
       <HoverCloseSlot onClose={() => closeActivityTerminalTab(props.params.terminalId)}>
-        {agentControl ? <Bot className="size-3.5 shrink-0" /> : <TerminalIcon className="size-3.5 shrink-0" />}
+        {agentControl
+          ? <Bot className="size-3.5 shrink-0" />
+          : isPowerShellTitle(title ?? '')
+            ? <SquareTerminal className="size-3.5 shrink-0" />
+            : <TerminalIcon className="size-3.5 shrink-0" />}
       </HoverCloseSlot>
       <TabTitle>{title || 'Terminal'}</TabTitle>
       <MaximizeTabAction api={props.api} active={active} />

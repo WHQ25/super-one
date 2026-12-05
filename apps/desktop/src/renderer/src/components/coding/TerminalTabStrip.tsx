@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
-import { Terminal as TerminalIcon, Smartphone, Laptop, Bot } from 'lucide-react'
+import { Terminal as TerminalIcon, SquareTerminal, Smartphone, Laptop, Bot } from 'lucide-react'
+import { isPowerShellTitle } from '@superone/shared/terminal-title'
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, horizontalListSortingStrategy, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -13,7 +14,10 @@ function TerminalTabIcon({ tab }: { tab: TerminalListItem }) {
   const holder = terminalHolder(tab.ownerDeviceId)
   if (holder === 'phone') return <Smartphone className="size-3 shrink-0" />
   if (holder !== 'me') return <Laptop className="size-3 shrink-0" />
-  return tab.agentControl ? <Bot className="size-3 shrink-0" /> : <TerminalIcon className="size-3 shrink-0" />
+  if (tab.agentControl) return <Bot className="size-3 shrink-0" />
+  return isPowerShellTitle(tab.title)
+    ? <SquareTerminal className="size-3 shrink-0" />
+    : <TerminalIcon className="size-3 shrink-0" />
 }
 
 function SortableTerminalTab({

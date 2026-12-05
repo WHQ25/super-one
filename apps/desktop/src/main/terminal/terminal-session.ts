@@ -8,6 +8,7 @@ import type {
   TerminalSnapshot,
   TerminalStatus,
 } from '@superone/shared/agent-types'
+import { formatTerminalTitle } from '@superone/shared/terminal-title'
 import { defaultShell, type PtyLike, type PtySpawner } from './pty'
 import { TerminalLease } from './terminal-lease'
 import { processBaseName, type AgentTerminal } from '@superone/runtime/terminal/agent-terminal'
@@ -362,7 +363,7 @@ export class TerminalSession implements AgentTerminal {
   }
 
   private applyTitle(title: string): void {
-    const next = title.trim()
+    const next = formatTerminalTitle(title)
     if (!next || next === this.title) return
     this.title = next
     this.emit({ type: 'terminal_title_changed', terminalId: this.terminalId, title: next })

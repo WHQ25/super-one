@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Plus, PanelBottomClose } from 'lucide-react'
 import { parseRemoteTerminalKey } from '@superone/shared/remote-resource-key'
+import { formatTerminalTitle } from '@superone/shared/terminal-title'
 import { setCloseActiveTerminal, setCreateTerminal } from './terminal-panel-api'
 import { onTerminalThemeChange } from './terminal-theme'
 import { applyTerminalAppearance, applyTerminalEvent, createBaseXterm, forwardTerminalInput, mountTermInstance, SEARCH_DECORATIONS } from './term-instance'
@@ -114,7 +115,10 @@ export function TerminalPanel() {
           sendInput: (data) => xterm.input(data),
         }),
       )
-      xterm.onTitleChange((t) => renameTab(terminalId, t))
+      xterm.onTitleChange((t) => {
+        const next = formatTerminalTitle(t)
+        if (next) renameTab(terminalId, next)
+      })
       inst = { xterm, fit, search, lastSeq: 0, writable: true, chunks: new Map() }
       forwardTerminalInput(inst, terminalId)
       instances.set(terminalId, inst)

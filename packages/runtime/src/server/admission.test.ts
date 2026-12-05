@@ -33,6 +33,7 @@ import {
   readMeshDocument,
 } from '../mesh/store'
 import { EventLog } from '../session/event-log'
+import { loadNodeAgentSettings } from '../settings/node-agent-settings'
 import { createSqliteHostActionStore } from '../session/host-action-store'
 import { createSimulatedTurnRunner, SessionRuntime, type LeaseGuard } from '../session/session-runtime'
 import { createSqliteSessionStore } from '../session/sqlite-session-store'
@@ -235,6 +236,7 @@ describe('mesh admission', () => {
     const document = readMeshDocument(adminHome)
     expect(document).toBeTruthy()
     applyAcceptedJoin(joinerHome, document!, accepted.entry.issuer)
+    expect(loadNodeAgentSettings(join(joinerHome, 'config.json')).experimentalMeshEnabled).toBe(true)
     expect(listCapabilityGrants(joinerHome).map((grant) => grant.capability)).toEqual(['access'])
     expect(listCapabilityGrants(joinerHome, admin.publicKeyFingerprint)).toEqual([{ capability: 'access', scope: null }])
   })

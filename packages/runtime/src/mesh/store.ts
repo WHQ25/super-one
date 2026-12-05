@@ -186,6 +186,11 @@ export function meshStatus(nodeHome: string): MeshStatus {
   }
 }
 
+/** A node in a mesh serves it: the setting gates the mesh channel and `mesh.*`. */
+export function enableMeshSetting(nodeHome: string): void {
+  patchNodeAgentSettings(`${nodeHome}/config.json`, { experimentalMeshEnabled: true })
+}
+
 export function createMesh(nodeHome: string, input: { name?: string; kind?: string } = {}): MeshStatus {
   const current = meshStatus(nodeHome)
   if (current.inMesh) return current
@@ -219,8 +224,7 @@ export function createMesh(nodeHome: string, input: { name?: string; kind?: stri
     throw new Error('mesh create did not admit the owner')
   }
   writeDocument(nodeHome, document, merged)
-  const configPath = `${nodeHome}/config.json`
-  patchNodeAgentSettings(configPath, { experimentalMeshEnabled: true })
+  enableMeshSetting(nodeHome)
   return {
     inMesh: true,
     meshId: merged.meshId,

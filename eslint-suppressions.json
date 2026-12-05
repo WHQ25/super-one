@@ -5063,26 +5063,6 @@
       "count": 3
     }
   },
-  "packages/video-compositions/src/MarkdownGalleryScene/index.tsx": {
-    "no-irregular-whitespace": {
-      "count": 1
-    }
-  },
-  "packages/video-compositions/src/feature-kit/FeatureVideo.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    }
-  },
-  "packages/video-compositions/src/feature-kit/TitleCard.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/video-compositions/src/intros/V1Quadrant/index.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    }
-  },
   "scripts/release-followups-preflight.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2

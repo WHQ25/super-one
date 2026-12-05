@@ -108,7 +108,7 @@ $$
 ## Insight callout
 
 ★ Insight ─────────────────────────────────────
-- Streamdown is engineered for **token-level** streaming — half-closed fences (\`\`\`​mermaid without trailer) won't crash the renderer.
+- Streamdown is engineered for **token-level** streaming — half-closed fences (\`\`\`\u200bmermaid without trailer) won't crash the renderer.
 - Mermaid diagrams render only after the fence closes; before that they fall back to the regular highlighted code block.
 - KaTeX is gated by \`$$...$$\` block delimiters; single-dollar inline math is disabled to avoid conflicts with prose.
 ─────────────────────────────────────────────────

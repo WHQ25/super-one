@@ -15,15 +15,10 @@ import { MiniAppFullscreenShell } from "../../MiniAppFullscreenScene/index"
 import {
   AppStage,
   EASE_OUT,
-  FEATURE_HEIGHT,
   FEATURE_WIDTH,
   ShortcutHint,
   Wordmark,
   SuperOneMark,
-  fadeWindow,
-  mapX,
-  mapY,
-  makeStage,
   sec,
 } from "../../feature-kit/index"
 import { MarkdownGalleryScene } from "../../MarkdownGalleryScene/index"
@@ -42,8 +37,6 @@ const CH4 = sec(10)
 const OUTRO = sec(5)
 
 export const INTRO_V1_DURATION_IN_FRAMES = COLD + CH1 + CH2 + CH3 + CH4 + OUTRO
-
-const STAGE = makeStage()
 
 const MARKDOWN_HUE = 280
 const MINIAPP_HUE = 152
@@ -285,8 +278,6 @@ function Chapter1() {
   const switchAt = sec(3.6)
   const harness: Harness = frame >= switchAt ? "codex" : "claude"
   const hue = harness === "codex" ? HARNESS_CODEX_HUE : HARNESS_CLAUDE_HUE
-  const codexX = mapX(STAGE, 859)
-  const codexY = mapY(STAGE, 381)
   return (
     <AbsoluteFill>
       <DarkBackdrop hue={hue} />

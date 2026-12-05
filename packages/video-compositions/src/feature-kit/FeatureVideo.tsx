@@ -48,15 +48,15 @@ export function FeatureVideo({
   outroFrames = sec(2.4),
 }: FeatureVideoProps) {
   let offset = titleFrames
-  const beatSequences = beats.map((beat, i) => {
-    const from = offset
-    offset += beat.durationInFrames
-    return (
-      <Sequence key={i} from={from} durationInFrames={beat.durationInFrames}>
+  const beatSequences: ReactNode[] = []
+  for (const [i, beat] of beats.entries()) {
+    beatSequences.push(
+      <Sequence key={i} from={offset} durationInFrames={beat.durationInFrames}>
         {beat.content}
-      </Sequence>
+      </Sequence>,
     )
-  })
+    offset += beat.durationInFrames
+  }
 
   return (
     <BrandScope brandHue={hue} darkMode={darkMode}>

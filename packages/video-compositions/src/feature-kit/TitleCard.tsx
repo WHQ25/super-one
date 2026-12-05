@@ -1,7 +1,7 @@
 // Full-screen intro + outro cards bracketing every feature video.
 
 import { useCurrentFrame, interpolate, AbsoluteFill } from "remotion"
-import { EASE_OUT, FEATURE_WIDTH, FEATURE_HEIGHT, fadeOut, sec } from "./kit"
+import { EASE_OUT, FEATURE_HEIGHT, fadeOut, sec } from "./kit"
 import { SuperOneMark, Wordmark } from "./Brand"
 
 function pad2(n: number): string {

@@ -60,7 +60,8 @@ export async function nativePhoneWire(cleanup: Array<() => void>, extra: Partial
   const service = new RemoteControlService('wss://relay.example', { openPhoneConnection: link => openPhoneConnection(domain, link) })
   const internals = service as unknown as {
     keys: unknown; phoneLink: unknown; relayWs: unknown; relayLinks: Map<string, unknown>
-    receiveRelayRpc(deviceId: string, link: unknown, frame: Uint8Array): void
+    mainRelayTransport(ws: unknown): unknown
+    receiveRelayRpc(deviceId: string, link: unknown, frame: Uint8Array, transport: unknown): void
   }
   const relay = { handshake: null, channel: host, device: { keyId: 'mesh:phone', deviceId: 'phone-1', deviceName: 'Phone', secretHex: '', enabled: true }, rpc: null as { close(): void } | null }
   internals.keys = { rootSecret: 'ab'.repeat(32), channelKeyHex: 'c' }
@@ -75,9 +76,10 @@ export async function nativePhoneWire(cleanup: Array<() => void>, extra: Partial
     if (message !== undefined) decoded.push(message)
     connection.receive(frame.payload)
   } }
+  const transport = internals.mainRelayTransport(internals.relayWs)
   connection = new PhoneProtocol({ appVersion: '0.73.0-alpha.1', protocol: PROTOCOL_GENERATION.current, environmentId: domain.identity.environmentId }, frame => {
     const ingress = openLinkFrame(host, sealLinkFrame(phone, { t: 'rpc' }, frame))
-    internals.receiveRelayRpc('phone-1', relay, ingress.payload)
+    internals.receiveRelayRpc('phone-1', relay, ingress.payload, transport)
   }, () => {})
   cleanup.push(() => { relay.rpc?.close(); connection.close(new Error('closed')) })
   await connection.start()

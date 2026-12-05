@@ -47,7 +47,7 @@ export function superoneToolGlyph(mcpToolName: string): ToolIcon | null {
   return WIDGET_TOOLS.has(mcpToolName) ? 'widget' : null
 }
 
-export type ToolIcon = 'terminal' | 'clock' | 'code' | 'file-text' | 'file-edit' | 'file-plus' | 'search' | 'folder-search' | 'globe' | 'download' | 'message-circle' | 'wrench' | 'mcp' | 'plug' | 'clipboard-list' | 'bot' | 'book-open' | 'canvas' | 'toolbox' | 'package' | 'pencil' | 'image' | 'smartphone' | 'widget' | 'git-branch' | 'send' | 'reply' | 'layout' | 'audio' | 'check-circle'
+export type ToolIcon = 'terminal' | 'square-terminal' | 'clock' | 'code' | 'file-text' | 'file-edit' | 'file-plus' | 'search' | 'folder-search' | 'globe' | 'download' | 'message-circle' | 'wrench' | 'mcp' | 'plug' | 'clipboard-list' | 'bot' | 'book-open' | 'canvas' | 'toolbox' | 'package' | 'pencil' | 'image' | 'smartphone' | 'widget' | 'git-branch' | 'send' | 'reply' | 'layout' | 'audio' | 'check-circle'
 
 export interface ToolDisplay {
   icon: ToolIcon
@@ -152,6 +152,9 @@ export function getToolDisplay(toolName: string, input: Record<string, unknown>,
   switch (toolName) {
     case 'Bash':
       return { icon: 'terminal', summary: String(input.command ?? '') }
+    // Claude Code's Windows shell tool: its own glyph keeps it apart from Bash.
+    case 'PowerShell':
+      return { icon: 'square-terminal', summary: String(input.command ?? '') }
     case 'Patch':
       return { icon: 'file-edit', summary: '' }
     case 'CodeExecution':

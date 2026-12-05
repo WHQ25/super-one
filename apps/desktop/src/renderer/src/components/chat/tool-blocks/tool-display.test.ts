@@ -126,6 +126,11 @@ describe('getToolDisplay', () => {
       summary: 'ls -la',
     })
 
+    expect(getToolDisplay('PowerShell', { command: 'Get-ChildItem' })).toEqual({
+      icon: 'square-terminal',
+      summary: 'Get-ChildItem',
+    })
+
     expect(getToolDisplay('Read', { file_path: '/Users/demo/workspace/README.md' }, '/Users/demo/workspace', '/Users/demo')).toEqual({
       icon: 'file-text',
       summary: 'README.md',

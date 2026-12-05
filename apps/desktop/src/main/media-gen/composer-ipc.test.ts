@@ -6,8 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { MediaComposerRequest, MediaComposerResult } from '@superone/shared/media-composer'
 import { MediaComposerChannels as channels } from '@superone/shared/media-composer'
 
-const f = vi.hoisted(() => ({ root: '', handlers: new Map<string, (...args: any[]) => any>(), generate: vi.fn(), status: vi.fn(), pending: vi.fn(), remoteSession: vi.fn(), put: vi.fn() }))
-vi.mock('electron', () => ({ app: { getPath: () => f.root }, ipcMain: { handle: (id: string, handler: (...args: any[]) => any) => f.handlers.set(id, handler) } }))
+const f = vi.hoisted(() => ({ root: '', handlers: new Map<string, (...args: unknown[]) => unknown>(), generate: vi.fn(), status: vi.fn(), pending: vi.fn(), remoteSession: vi.fn(), put: vi.fn() }))
+vi.mock('electron', () => ({ app: { getPath: () => f.root }, ipcMain: { handle: (id: string, handler: (...args: unknown[]) => unknown) => f.handlers.set(id, handler) } }))
 vi.mock('../db/database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
 vi.mock('./composer-service', () => ({ validateMediaTarget: vi.fn(), generateComposerMedia: f.generate, composerVideoStatus: f.status, pendingComposerVideos: f.pending }))
 vi.mock('../environment/environment-host', () => ({ getEnvironmentHost: () => ({
@@ -58,7 +58,7 @@ it('delivers remote files through the real sync zone while keeping desktop previ
     const path = join(dir, 'image.png'); writeFileSync(path, 'image bytes')
     return { generationId: 'image', kind: 'image', status: 'succeeded', files: [{ path, agentPath: path, mediaType: 'image/png' }] }
   })
-  const result = await invoke(channels.generate, sender(4), { ...request, projectPath: 'remote:node:/repo' })
+  const result = await invoke(channels.generate, sender(4), { ...request, projectPath: 'remote:node:/repo' }) as MediaComposerResult
   expect(f.remoteSession).toHaveBeenCalledWith('node', request.sessionId)
   expect(f.put).toHaveBeenCalledWith('node', expect.objectContaining({ sessionId: request.sessionId, relativePath: 'media-gen/image.png' }))
   expect(result.files[0].path).toContain(f.root)

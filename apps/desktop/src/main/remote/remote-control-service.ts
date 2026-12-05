@@ -8,11 +8,10 @@ import WebSocket from 'ws'
 import log from '../logger'
 import { resolvePairedDeviceDisplayName } from './paired-device-name'
 import { variant, variantId } from '../variant'
-import type { AgentEvent, ContentBlock, ChatMessage, RemoteDeviceConfig, TerminalEvent } from '@superone/shared/agent-types'
+import type { RemoteDeviceConfig } from '@superone/shared/agent-types'
 import { createRelayHeartbeat } from '@superone/shared/relay-heartbeat'
 
 export type { RemoteDeviceConfig }
-import { trace } from '../agent/event-trace'
 import { initHighlighter } from '@superone/runtime/stream/delivery/highlight'
 
 /**

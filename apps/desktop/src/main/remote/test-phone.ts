@@ -15,7 +15,9 @@ export function nextFrame(ws: WebSocket, predicate?: (frame: Record<string, unkn
           ws.off('message', onMessage)
           resolve(frame)
         }
-      } catch {}
+      } catch {
+        // not a JSON frame: keep waiting
+      }
     }
     ws.on('message', onMessage)
   })

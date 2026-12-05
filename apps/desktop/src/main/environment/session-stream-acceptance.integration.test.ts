@@ -210,10 +210,9 @@ describe('pushed session stream against a node', () => {
     const sent: AgentEvent[] = []
     let resnapshots = 0
     let recovery: Promise<void> | undefined
-    let a!: Awaited<ReturnType<typeof encryptedPhone>>
     const load = () => a.rpc<SessionLoadResult>('session.load', { sessionId: ref.sessionId, limit: 200 }, { environmentId: ref.environmentId })
     const follow = (loaded: SessionLoadResult) => a.followSession({ session: ref, projectPath: ref.path, provider: 'codex', cursor: loaded.cursor })
-    a = await encryptedPhone(cleanup, root.domain, 'relay', 'phone-a', [], {
+    const a: Awaited<ReturnType<typeof encryptedPhone>> = await encryptedPhone(cleanup, root.domain, 'relay', 'phone-a', [], {
       onControlLost: lost,
       onEvents: batch => {
         for (const value of batch) {
@@ -375,7 +374,6 @@ describe('pushed session stream against a node', () => {
     let patchesAfterRecovery = 0
     let mismatches = 0
     let recovery: Promise<void> | undefined
-    let a!: Awaited<ReturnType<typeof encryptedPhone>>
     const read = async () => {
       const loaded = await a.rpc<TranscriptWindowResult>(TRANSCRIPT_WINDOW_METHOD, { sessionId: ref.sessionId, folds: true }, { environmentId: ref.environmentId })
       const applied = applyWindowResult(null, loaded, windowLookup(sync?.current ?? null), 'replace')
@@ -384,7 +382,7 @@ describe('pushed session stream against a node', () => {
       else sync = new TranscriptWindowSync(applied.state)
       await a.followSession({ session: ref, projectPath: ref.path, provider: 'claude', cursor: loaded.cursor })
     }
-    a = await encryptedPhone(cleanup, root.domain, 'relay', 'phone-a', [], {
+    const a: Awaited<ReturnType<typeof encryptedPhone>> = await encryptedPhone(cleanup, root.domain, 'relay', 'phone-a', [], {
       onEvents: batch => {
         for (const value of batch) {
           const event = value as AgentEvent

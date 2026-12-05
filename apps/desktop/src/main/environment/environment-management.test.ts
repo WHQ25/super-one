@@ -1266,18 +1266,6 @@ describe('dev channel', () => {
 })
 
 describe('outdated node upgrade', () => {
-  const linuxProbe: RemoteHostProbe = {
-    ok: true,
-    os: 'linux',
-    arch: 'x64',
-    home: '/home/superone',
-    superonePath: '/home/superone/.local/bin/superone',
-    superoneVersion: '1.0.0',
-    nodeMajor: 22,
-    hasNpm: true,
-    hasSystemd: true,
-  }
-
   it('flags a node behind the desktop on connect without upgrading it', async () => {
     const rt = await bootNode()
     const host = newHost()

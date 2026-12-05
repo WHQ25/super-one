@@ -489,7 +489,7 @@ export async function syncHostActionOutputs(
           continue
         }
         if (isCreateOnlyConflict(err)) {
-          try { abandonDelivery(cursor.handle) } catch {}
+          try { abandonDelivery(cursor.handle) } catch { /* best effort: the conflicting item is skipped either way */ }
           stopped.push(item.nodePath)
           continue
         }

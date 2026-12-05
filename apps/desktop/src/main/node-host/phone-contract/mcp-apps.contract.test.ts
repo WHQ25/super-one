@@ -13,7 +13,6 @@ const cleanup: Array<() => void> = []
 afterEach(() => { while (cleanup.length) cleanup.pop()!() })
 
 function appDomain() {
-  let result: ReturnType<typeof phoneDomain>
   let app: ToolAppAttachment = { appInstanceId: 'view', binding: { node: 'local', session: 'own', server: 'fixture', configGeneration: 1, configFingerprint: 'cfg' }, origin: { providerSessionId: 'provider' }, resourceUri: 'ui://fixture/view', status: 'result', resource: { html: '<html>saved</html>', hash: 'a'.repeat(64), meta: {} } }
   const persist = vi.fn(async (_target, update) => { app = { ...app, ...update } })
   const provider = vi.fn(async (_target, operation) => operation.operation === 'ready' ? { ok: true as const, value: { mode: 'native', resourceRead: true, toolCall: true } } : { ok: true as const, value: { outcome: 'known', result: { content: [] } } })
@@ -31,7 +30,7 @@ function appDomain() {
     },
   })
   const request = vi.fn<NonNullable<PhoneMethodHost['mcpAppsRequest']>>((request, requester, signal, validateTarget) => executor.execute(request, requester, signal, validateTarget))
-  result = phoneDomain(cleanup, { phoneMethods: createPhoneMethods({ agent: {} as PhoneMethodHost['agent'], mcpAppsRequest: request }) })
+  const result: ReturnType<typeof phoneDomain> = phoneDomain(cleanup, { phoneMethods: createPhoneMethods({ agent: {} as PhoneMethodHost['agent'], mcpAppsRequest: request }) })
   return { ...result, executor, provider, persist, request }
 }
 

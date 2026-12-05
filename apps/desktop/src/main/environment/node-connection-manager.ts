@@ -454,7 +454,6 @@ export class NodeConnectionManager {
     let accessToken = credential.accessToken ?? ''
     let accessExpiresAt = credential.accessExpiresAt ?? 0
     let credentialDirty = false
-    let credentialPersistError: string | undefined
 
     const publishCredentialStatus = (): void => {
       const live = this.lives.get(credential.connectionId)
@@ -474,7 +473,6 @@ export class NodeConnectionManager {
 
     const markDirty = (reason: string): void => {
       credentialDirty = true
-      credentialPersistError = reason
       const live = this.lives.get(credential.connectionId)
       if (live) {
         live.credentialDirty = true
@@ -485,7 +483,6 @@ export class NodeConnectionManager {
 
     const markClean = (): void => {
       credentialDirty = false
-      credentialPersistError = undefined
       const live = this.lives.get(credential.connectionId)
       if (live) {
         live.credentialDirty = false
@@ -728,9 +725,8 @@ export class NodeConnectionManager {
     }
 
     const gateway = new RemoteEnvironmentGateway(client)
-    // Assigned below. The dial closures run only after start(), so the binding is live.
-    let supervisor!: ConnectionSupervisorCore
-    supervisor = new ConnectionSupervisorCore({
+    // The dial closures run only after start(), so they never see the binding uninitialized.
+    const supervisor: ConnectionSupervisorCore = new ConnectionSupervisorCore({
       environmentId: credential.environmentId,
       connectionId: credential.connectionId,
       stableAfterMs: 30_000,

@@ -2,7 +2,6 @@ import {
   cancelMcpAppsInvocationsForClient,
   createMeshRelayOwner,
   deriveIssuedChannelSecret,
-  dispatchRpc,
   issueChannelCredential,
   loadOrCreateChannelRoot,
   nodeRelayRoomId,

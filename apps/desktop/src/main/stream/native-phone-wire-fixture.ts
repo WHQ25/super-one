@@ -19,7 +19,6 @@ import { LocalTopicRecovery } from './topic-recovery'
 /** Measures the actual native phone endpoint through the production relay sender, framing and sealed channel. */
 export async function nativePhoneWire(cleanup: Array<() => void>, extra: Partial<DesktopDomainDeps> = {}) {
   const hub = createDesktopTopicHub()
-  let domain!: DesktopDomain
   let notices!: ReturnType<typeof createDesktopTopicNotices>
   let recovery!: LocalTopicRecovery
   const fixture = phoneDomain(cleanup, { topicNotices: { open: input => {
@@ -29,7 +28,7 @@ export async function nativePhoneWire(cleanup: Array<() => void>, extra: Partial
   } },
   // The phone below holds a mesh credential; with the experiment off its endpoint treats it as revoked.
   agentSettings: () => ({ ...DEFAULT_NODE_AGENT_SETTINGS, experimentalMeshEnabled: true }), ...extra })
-  domain = fixture.domain
+  const domain: DesktopDomain = fixture.domain
   replaceCapabilityGrants(domain.nodeHome, { memberFingerprint: 'phone', grants: [{ capability: 'agent' }] })
   // Desktop side of a version-2 mesh channel. Frames after the handshake stay the v1 AES-GCM shape.
   setCryptoBackend(nodeChannelCrypto())
@@ -56,7 +55,6 @@ export async function nativePhoneWire(cleanup: Array<() => void>, extra: Partial
   const sent: string[] = []
   const decoded: unknown[] = []
   const decoder = new WireDecoder(nodeWireCompression)
-  let connection!: PhoneProtocol
   const service = new RemoteControlService('wss://relay.example', { openPhoneConnection: link => openPhoneConnection(domain, link) })
   const internals = service as unknown as {
     keys: unknown; phoneLink: unknown; relayWs: unknown; relayLinks: Map<string, unknown>
@@ -77,7 +75,7 @@ export async function nativePhoneWire(cleanup: Array<() => void>, extra: Partial
     connection.receive(frame.payload)
   } }
   const transport = internals.mainRelayTransport(internals.relayWs)
-  connection = new PhoneProtocol({ appVersion: '0.73.0-alpha.1', protocol: PROTOCOL_GENERATION.current, environmentId: domain.identity.environmentId }, frame => {
+  const connection: PhoneProtocol = new PhoneProtocol({ appVersion: '0.73.0-alpha.1', protocol: PROTOCOL_GENERATION.current, environmentId: domain.identity.environmentId }, frame => {
     const ingress = openLinkFrame(host, sealLinkFrame(phone, { t: 'rpc' }, frame))
     internals.receiveRelayRpc('phone-1', relay, ingress.payload, transport)
   }, () => {})

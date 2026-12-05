@@ -7,8 +7,8 @@ import type { McpAppDocumentRegistration } from '@superone/shared/mcp-apps-deskt
 import { McpAppExecutor, type McpAppExecutorPorts, type McpAppResolvedTarget } from './executor-core'
 import { McpAppResourceRegistry } from './protocol'
 
-const native = vi.hoisted(() => ({ handlers: new Map<string, (...args: any[]) => any>(), resolve: vi.fn(), execute: vi.fn(), active: vi.fn(), gc: vi.fn() }))
-vi.mock('electron', () => ({ ipcMain: { handle: (channel: string, handler: (...args: any[]) => any) => native.handlers.set(channel, handler) } }))
+const native = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => unknown>(), resolve: vi.fn(), execute: vi.fn(), active: vi.fn(), gc: vi.fn() }))
+vi.mock('electron', () => ({ ipcMain: { handle: (channel: string, handler: (...args: unknown[]) => unknown) => native.handlers.set(channel, handler) } }))
 vi.mock('./executor', () => ({ resolveMcpAppHostAttachment: native.resolve, executeMcpAppHostRequest: native.execute, isMcpAppHostActive: native.active }))
 vi.mock('./resource-store', () => ({ scheduleMcpAppResourceGc: native.gc }))
 import { registerMcpAppDocumentIpc } from './document-ipc'
@@ -31,7 +31,7 @@ function setup(owner = 1) {
   native.active.mockImplementation(value => executor.isActive(value))
   native.execute.mockImplementation((request, requester, signal = new AbortController().signal, validate) => executor.execute(request, requester, signal, validate))
   const register = async (): Promise<McpAppDocumentRegistration> => {
-    const result = await invoke(C.MCP_APP_REGISTER_DOCUMENT, '/project', 's', { appInstanceId: 'view', messageId: 'hint', resource: { html: 'forged' } })
+    const result = await invoke(C.MCP_APP_REGISTER_DOCUMENT, '/project', 's', { appInstanceId: 'view', messageId: 'hint', resource: { html: 'forged' } }) as { ok: boolean; value: { document: McpAppDocumentRegistration } }
     expect(result.ok).toBe(true)
     return result.value.document
   }

@@ -9,12 +9,12 @@ import { MCP_APP_OUTPUT_MAX_BYTES, type McpAppsProvider } from '@superone/shared
 import type { Session } from '../session/types'
 import { createCodexSession } from '../codex/codex-session'
 
-const mocks = vi.hoisted(() => ({ configs: [] as McpServerConfig[], handlers: new Map<string, (...args: any[]) => any>(), dialog: vi.fn() }))
+const mocks = vi.hoisted(() => ({ configs: [] as McpServerConfig[], handlers: new Map<string, (...args: unknown[]) => unknown>(), dialog: vi.fn() }))
 vi.mock('@superone/runtime/fs', async (importOriginal) => ({
   ...await importOriginal<typeof import('@superone/runtime/fs')>(),
   listCodexMcpConfigs: () => mocks.configs,
 }))
-vi.mock('electron', () => ({ BrowserWindow: { fromWebContents: () => null }, dialog: { showOpenDialog: mocks.dialog }, ipcMain: { handle: (name: string, handler: (...args: any[]) => any) => mocks.handlers.set(name, handler) } }))
+vi.mock('electron', () => ({ BrowserWindow: { fromWebContents: () => null }, dialog: { showOpenDialog: mocks.dialog }, ipcMain: { handle: (name: string, handler: (...args: unknown[]) => unknown) => mocks.handlers.set(name, handler) } }))
 const { codexFormResources, codexFormWithPickedResources, prepareCodexFormResources } = await import('../codex/codex-form-resources')
 const { pickFormResources, previewFormResource, registerMcpFormResourceIpc } = await import('./form-resources-ipc')
 

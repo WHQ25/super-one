@@ -285,13 +285,13 @@ async function requireNodeGit(host: EnvironmentHost, folderPath: string, method:
 
 /**
  * Have the node bundle `branch` against the receiver's `haves`, copy the bundle
- * over the node's temp-file reads, and hand it to `use`. No shared git remote
+ * over the node's temp-file reads, and hand it to `consume`. No shared git remote
  * is involved; the local copy is removed afterwards.
  */
 export async function withRemoteBranchBundle(
   host: EnvironmentHost,
   input: { folderPath: string; branch: string; haves: string[]; includeWorkingTree: boolean },
-  use: (bundle: NodeBranchBundle) => Promise<BranchImportResult>,
+  consume: (bundle: NodeBranchBundle) => Promise<BranchImportResult>,
   control: TransferControl = {},
 ): Promise<BranchImportResult> {
   const node = await requireNodeGit(host, input.folderPath, 'git.exportBundle')
@@ -316,7 +316,7 @@ export async function withRemoteBranchBundle(
     bundlePath = copy.path
   }
   try {
-    return await use({ bundlePath, branch: exported.branch, head: exported.head, snapshot: exported.snapshot })
+    return await consume({ bundlePath, branch: exported.branch, head: exported.head, snapshot: exported.snapshot })
   } finally {
     if (bundlePath) rmSync(bundlePath, { force: true })
   }

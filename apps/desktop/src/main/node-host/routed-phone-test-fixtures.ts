@@ -13,7 +13,6 @@ import type { DesktopDomain } from './desktop-domain'
 /** A real native node connection/dispatcher over an in-memory wire, sharing one feed with desktop readers. */
 export async function routedNode(cleanup: Array<() => void>, domain: DesktopDomain, tier: 'lan' | 'relay') {
   const decoder = new WireDecoder(nodeWireCompression)
-  let connection!: RpcConnection
   const controlListeners = new Set<(event: import('@superone/shared/environment').ControlLostEvent) => void>()
   const wire = createFramedWire({ write: frame => {
     const message = decoder.decode(frame)
@@ -22,7 +21,7 @@ export async function routedNode(cleanup: Array<() => void>, domain: DesktopDoma
   const rpc = createConnectionRpc({ identity: domain.identity, wire, route: tier, surface: 'desktop',
     client: { clientSessionId: 'root-controller', scopes: [...ADMIN_PAIRING_SCOPES], devicePublicKeyFingerprint: 'root', devicePublicKeyPem: '' },
     context: domain.clientContext(), dispatch: domain.dispatchRpc, control: domain.leases, isRevoked: () => false, close: () => {} })
-  connection = new RpcConnection(message => { void rpc(() => message) }, {
+  const connection: RpcConnection = new RpcConnection(message => { void rpc(() => message) }, {
     protocolVersion: PROTOCOL_GENERATION.current, newId: randomUUID,
     responseError: err => Object.assign(new Error(err.message), err), timeoutError: () => new Error('fixture timeout'),
     onControlLost: event => { for (const listener of controlListeners) listener(event) },

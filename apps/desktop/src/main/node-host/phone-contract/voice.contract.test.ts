@@ -12,7 +12,6 @@ afterEach(() => { while (cleanup.length) cleanup.pop()!() })
 
 describe.each(['lan', 'relay'] as const)('native voice over %s', transport => {
   it('fences private signaling, survives chat navigation and stops on takeover', async () => {
-    let session!: Session
     let signal: (event: AgentEvent) => void = () => {}
     const voice = new RealtimeVoiceHost()
     const methods = createPhoneMethods({ agent: {} as never, voice: {
@@ -27,7 +26,7 @@ describe.each(['lan', 'relay'] as const)('native voice over %s', transport => {
       startRealtimeVoice: vi.fn(async () => { own.lease.assertMutation(); signal({ type: 'realtime_sdp', sdp: 'private-answer' }) }),
       stopRealtimeVoice: vi.fn(async () => {}),
     })
-    session = own as unknown as Session
+    const session: Session = own as unknown as Session
     const a = await connectPhone(domain, { transport, deviceId: 'a' })
     const b = await connectPhone(domain, { transport, deviceId: 'b' })
     cleanup.push(a.close, b.close)

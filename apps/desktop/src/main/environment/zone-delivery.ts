@@ -32,9 +32,7 @@ import { closeSync, openSync, readSync } from 'node:fs'
 import {
   abandonDelivery,
   advanceDelivery,
-  claimDelivery,
   findDeliveryByPath,
-  getDelivery,
   releaseDelivery,
   reserveDelivery,
   type DeliveryHandle,
@@ -42,7 +40,7 @@ import {
 } from '../db/db-session-deliveries'
 import { ADHOC_SESSION_ID, isUnderSyncZone, zoneArtifactRef, zoneRelativePath } from '../media/media-output-paths'
 import { currentCallOwner, holdSealedDelivery, registerArtifact, type ArtifactRef } from '../mcp/artifact-registry'
-import { isHolderAlive, mintHolder, retireHolder } from './delivery-holders'
+import { mintHolder, retireHolder } from './delivery-holders'
 import { canonicalClaimPath } from './sync-zone-paths'
 import { readZoneOwner } from './zone-owner'
 

@@ -37,7 +37,7 @@ vi.mock('electron', () => ({
 }))
 
 import { startNodeRuntime, type NodeRuntime } from '../../../../../apps/cli/src/runtime'
-import { createSimulatedTurnRunner, type TurnRunner } from '../../../../../apps/cli/src/session/session-runtime'
+import type { TurnRunner } from '../../../../../apps/cli/src/session/session-runtime'
 import { EnvironmentHost, resetEnvironmentHostForTests } from './environment-host'
 import type { ClaimHostActionResult } from '@superone/shared/environment'
 

@@ -19,10 +19,9 @@ afterEach(() => {
 const spec = { title: 'Pick', requestedSchema: { type: 'object', properties: { color: { type: 'string' } }, required: ['color'] } }
 
 function composerDomain() {
-  let sessions: FakeSessionManager
   const host = { agent: {}, sessions: { getSession: (id: string) => sessions.getSession(id) } } as PhoneMethodHost
   const result = phoneDomain(cleanup, { phoneMethods: createPhoneMethods(host) })
-  sessions = result.sessions
+  const sessions: FakeSessionManager = result.sessions
   const { own } = result
   Object.defineProperty(own, 'snapshot', { get: () => ({ harnessId: 'claude', messages: [{ id: 'widget', role: 'assistant', content: [{ type: 'tool_use', toolName: 'mcp__superone__widget_show', toolUseId: 't1', input: '{}', status: 'complete' }] }] }) })
   Object.assign(own, { respondToPermission: (requestId: string, allow: boolean, _always: boolean, _reason: string, _suggestions: number[], decision: 'cancel' | undefined, formAnswers: Record<string, unknown>) => {

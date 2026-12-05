@@ -813,7 +813,6 @@ describe('RemoteControlService LAN delivery', () => {
   })
 
   it('broadcasts desktop_shutdown to LAN clients before tearing down so mobiles can return to device list instead of reconnecting', async () => {
-    const { WebSocket } = await import('ws')
     const { webcrypto } = await import('node:crypto')
     const { bytesToHex } = await import('./remote-control-crypto')
 

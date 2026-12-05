@@ -12,10 +12,9 @@ const cleanup: Array<() => void> = []
 afterEach(() => { while (cleanup.length) cleanup.pop()!() })
 
 function operationsDomain() {
-  let sessions: FakeSessionManager
   const host = { agent: {}, sessions: { getSession: (id: string) => sessions.getSession(id) } } as PhoneMethodHost
   const result = phoneDomain(cleanup, { phoneMethods: createPhoneMethods(host) })
-  sessions = result.sessions
+  const sessions: FakeSessionManager = result.sessions
   const { own } = result
   const operations = {
     requestSessionRecap: vi.fn(async () => { own.lease.assertMutation(); return true }),

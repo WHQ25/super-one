@@ -17,7 +17,7 @@
  * at the boundaries Electron and the node RPC own — `session.fetch`, media
  * grants, `put`/`stat` — plus the unrelated tool subsystems the surface loads.
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

@@ -18,10 +18,9 @@ afterEach(() => { while (cleanup.length) cleanup.pop()!() })
 describe('native encrypted workspace topic connection', () => {
   it.each(['lan', 'relay'] as const)('delivers a versioned initial snapshot, live invalidation and resumed changes over %s', async route => {
     const hub = createDesktopTopicHub()
-    let domain!: DesktopDomain
     let recovery!: LocalTopicRecovery
     let notices!: ReturnType<typeof createDesktopTopicNotices>
-    domain = phoneDomain(cleanup, { topicNotices: { open: input => {
+    const domain: DesktopDomain = phoneDomain(cleanup, { topicNotices: { open: input => {
       recovery ??= new LocalTopicRecovery(domain.identity.environmentId, () => null)
       notices ??= createDesktopTopicNotices(hub, recovery, domain.identity.environmentId)
       return notices.open(input)

@@ -14,14 +14,13 @@ const call = { messageId: 'm', appInstanceId: 'v', operation: 'callTool' as cons
 describe('phone MCP App transient output', () => {
   it('roundtrips 2 MiB through the native endpoint and encrypted relay, rejecting oversized output and inputs', async () => {
     let text = randomBytes(1536 * 1024).toString('base64')
-    let wire!: Awaited<ReturnType<typeof nativePhoneWire>>
     const persist = vi.fn()
     const provider = vi.fn<McpAppExecutorPorts['provider']>(async (_target, operation) => operation.operation === 'ready'
       ? { ok: true as const, value: { mode: 'native', resourceRead: true, toolCall: true } }
       : operation.operation === 'tools' ? { ok: true as const, value: [{ name: 'read' }] }
       : { ok: true as const, value: { outcome: 'completed', result: { content: [{ type: 'text', text }] } } })
     const executor = new McpAppExecutor({ resolve: async () => ({ ref: { environmentId: wire.domain.identity.environmentId, sessionId: 'own' }, node: 'local', projectPath: wire.projectDir, messageId: 'm', app }), persist, provider, sendMessage: async () => {} })
-    wire = await nativePhoneWire(cleanup, { phoneMethods: createPhoneMethods({ agent: {} as PhoneMethodHost['agent'],
+    const wire: Awaited<ReturnType<typeof nativePhoneWire>> = await nativePhoneWire(cleanup, { phoneMethods: createPhoneMethods({ agent: {} as PhoneMethodHost['agent'],
       mcpAppsRequest: (request, requester, signal, validateTarget) => executor.execute(request, requester, signal, validateTarget) }) })
     const environmentId = wire.domain.identity.environmentId
     const ref = { environmentId, sessionId: 'own' }

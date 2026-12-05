@@ -157,110 +157,9 @@
       "count": 1
     }
   },
-  "apps/desktop/src/main/environment/download-claim-lifecycle.integration.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/environment/endpoint-probes.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/environment/environment-host-local-session-route.test.ts": {
-    "prefer-const": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/main/environment/environment-host.ts": {
-    "no-empty": {
-      "count": 1
-    },
-    "prefer-const": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/environment/environment-management.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/environment/harness-resources-gateway.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "apps/desktop/src/main/environment/host-action-executor.ts": {
     "no-empty": {
-      "count": 3
-    }
-  },
-  "apps/desktop/src/main/environment/host-action-sync.ts": {
-    "no-empty": {
       "count": 1
-    }
-  },
-  "apps/desktop/src/main/environment/local-environment-gateway.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/main/environment/node-connection-manager.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "prefer-const": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/environment/node-rpc-client.test.ts": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/environment/node-rpc-client.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/environment/remote-file-tree.ts": {
-    "no-empty": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/environment/remote-host-action-consumer.reconnect.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/environment/remote-host-action-consumer.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/environment/remote-session-feed.test.ts": {
-    "require-yield": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/environment/remote-worktree.ts": {
-    "react-hooks/rules-of-hooks": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/main/environment/session-stream-acceptance.integration.test.ts": {
-    "prefer-const": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/main/environment/session-sync-delivery-acceptance.integration.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/environment/zone-delivery.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
     }
   },
   "apps/desktop/src/main/generative-ui/mcp-server.ts": {
@@ -349,26 +248,6 @@
       "count": 3
     }
   },
-  "apps/desktop/src/main/mcp-apps/app-tools-ipc.ts": {
-    "no-empty": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/mcp-apps/document-ipc.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    }
-  },
-  "apps/desktop/src/main/mcp-apps/form-resources-ipc.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    }
-  },
-  "apps/desktop/src/main/mcp-apps/mobile-output.integration.test.ts": {
-    "prefer-const": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/main/mcp/bot-secret-tools.ts": {
     "no-empty": {
       "count": 1
@@ -420,11 +299,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/main/media-gen/composer-ipc.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    }
-  },
   "apps/desktop/src/main/miniapp/miniapp-host-entry.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -440,61 +314,6 @@
       "count": 2
     }
   },
-  "apps/desktop/src/main/node-host/desktop-roster-keystore.ts": {
-    "no-empty": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/node-host/mesh-devices-view.ts": {
-    "no-empty": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/node-host/node-host-mcp-apps.integration.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/node-host/node-host-server.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/node-host/phone-contract/composer.contract.test.ts": {
-    "prefer-const": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/node-host/phone-contract/mcp-apps.contract.test.ts": {
-    "prefer-const": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/node-host/phone-contract/session-operations.contract.test.ts": {
-    "prefer-const": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/node-host/phone-contract/suggested-task.contract.test.ts": {
-    "prefer-const": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/node-host/phone-contract/voice.contract.test.ts": {
-    "prefer-const": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/node-host/phone-contract/workspace-topics.contract.test.ts": {
-    "prefer-const": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/node-host/routed-phone-test-fixtures.ts": {
-    "prefer-const": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/main/notifications/windows-toast.ts": {
     "no-control-regex": {
       "count": 1
@@ -506,36 +325,6 @@
     }
   },
   "apps/desktop/src/main/recent-folders.ts": {
-    "no-empty": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/remote/attachment-thumbnail.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/remote/remote-async-question.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/main/remote/remote-control-service.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/remote/remote-control-service.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 5
-    }
-  },
-  "apps/desktop/src/main/remote/remote-model-restoration.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/remote/test-phone.ts": {
     "no-empty": {
       "count": 1
     }
@@ -563,11 +352,6 @@
   "apps/desktop/src/main/session/backends/acp-backend.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    }
-  },
-  "apps/desktop/src/main/stream/native-phone-wire-fixture.ts": {
-    "prefer-const": {
-      "count": 2
     }
   },
   "apps/desktop/src/main/terminal/terminal-ipc.script.test.ts": {

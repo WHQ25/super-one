@@ -124,7 +124,9 @@ export class McpAppToolSurfaceBridge {
         if (!this.pending.delete(requestId)) return
         try {
           push({ kind: 'cancel', requestId, sessionId: payload.sessionId, viewId: payload.viewId })
-        } catch {}
+        } catch {
+          // best effort: the request is rejected locally even if the cancel cannot be sent
+        }
         reject(new McpAppsError('cancelled', 'MCP App tool request cancelled'))
       }
       signal.addEventListener('abort', onAbort, { once: true })

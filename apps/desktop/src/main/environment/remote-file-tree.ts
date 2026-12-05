@@ -1029,6 +1029,7 @@ async function fetchRemoteGitStatusForFolder(
       const status = (await gw.gitStatus(p.projectId, { cwd: remote.path })) as RemoteGitStatusPayload
       if (status?.isRepo) return status
     } catch {
+      // this project could not answer; try the next one
     }
   }
   return null

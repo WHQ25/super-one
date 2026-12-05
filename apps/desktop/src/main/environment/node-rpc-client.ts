@@ -18,7 +18,6 @@ import { RpcConnection, type RpcStreamHandlers } from '@superone/shared/environm
 import { WireDecoder, WireEncoder } from '@superone/shared/environment/wire'
 import { isTunnelFrame, TunnelMux, type TunnelStream, type TunnelStreamHandlers, type TunnelTarget } from '@superone/shared/environment/loopback-tunnel'
 import type { DetailUpdate } from '@superone/shared/environment/detail'
-import type { TopicRef } from '@superone/shared/environment/topics'
 import { signWithDeviceKey } from './node-auth-client'
 
 /** A loopback tunnel frame as `decodeFrame` returns it: bytes, never a JSON message. */

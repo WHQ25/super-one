@@ -16,7 +16,7 @@ import type { NodeRpcClient } from './node-rpc-client'
 
 describe('RemoteEnvironmentGateway harness.resources / sessionProviders', () => {
   it('rpc harness.resources with projectId', async () => {
-    const rpc = vi.fn(async (method: string, payload?: unknown) => {
+    const rpc = vi.fn(async (method: string, _payload?: unknown) => {
       if (method === 'harness.resources') {
         return {
           claude: {
@@ -185,7 +185,7 @@ describe('remote-resources harness discovery helpers', () => {
 
 describe('RemoteEnvironmentGateway codex.* admin surface', () => {
   it('rpc codex.getAuthStatus with projectId', async () => {
-    const rpc = vi.fn(async (method: string, payload?: unknown) => {
+    const rpc = vi.fn(async (method: string, _payload?: unknown) => {
       if (method === 'codex.getAuthStatus') {
         return {
           mode: 'auto',

@@ -28,7 +28,7 @@ export function installDesktopMeshHooks(): void {
         const target = encryptedRosterKeyPath(nodeHome)
         mkdirSync(dirname(target), { recursive: true, mode: 0o700 })
         writeFileSync(target, encrypted, { mode: 0o600 })
-        try { chmodSync(target, 0o600) } catch {}
+        try { chmodSync(target, 0o600) } catch { /* best effort: the file was already created 0600 */ }
         const plain = join(nodeHome, 'secrets', 'roster.key')
         if (existsSync(plain)) rmSync(plain, { force: true })
         return true

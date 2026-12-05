@@ -206,7 +206,9 @@ export const desktopHostActionExecutor: HostActionExecutor = async (
             for (const artifact of artifacts) {
               try {
                 recordProducedPath(domain.nodeHome, claimed.sessionId, artifact.path, domain.memberFingerprint)
-              } catch {}
+              } catch {
+                // best effort: provenance bookkeeping must not fail the tool result
+              }
             }
           }
         }
@@ -233,7 +235,9 @@ export const desktopHostActionExecutor: HostActionExecutor = async (
               claimed.toolName,
               claimed.actionId,
             )
-          } catch {}
+          } catch {
+            // best effort: logging the late completion is diagnostic only
+          }
         }
       }
     })()

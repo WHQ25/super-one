@@ -4,7 +4,7 @@
  * renewed while the tool runs.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import type { ClaimHostActionResult, HostActionsPollResult } from '@superone/shared/environment'
+import type { ClaimHostActionResult } from '@superone/shared/environment'
 import type { NodeRpcClient } from './node-rpc-client'
 import { RemoteHostActionConsumer, type HostActionExecutor } from './remote-host-action-consumer'
 

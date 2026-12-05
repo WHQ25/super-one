@@ -3,7 +3,6 @@ import type { ChatMessage, ImageAttachment } from '@superone/shared/agent-types'
 import {
   ATTACHMENT_THUMBNAIL_MAX_SIDE,
   THUMBNAIL_JPEG_QUALITY,
-  findAttachment,
   previewAttachment as previewWith,
   withAttachmentPreviews as previewsWith,
   type ThumbnailEncoder,

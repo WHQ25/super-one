@@ -33,7 +33,9 @@ function readMeshDbFacts(nodeHome: string, holder: string): {
     } finally {
       db.close()
     }
-  } catch {}
+  } catch {
+    // no readable mesh database: report no speech grants or holds
+  }
   return { speechOrigins, suspendedKeys }
 }
 

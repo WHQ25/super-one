@@ -2813,8 +2813,7 @@ export class EnvironmentHost {
     const current = this.remoteProjectLoads.get(connectionId)
     if (current?.generation === generation) return current.promise
 
-    let promise!: Promise<ProjectSnapshot[]>
-    promise = this.requireRemoteGateway(connectionId).listProjects().then((projects) => {
+    const promise: Promise<ProjectSnapshot[]> = this.requireRemoteGateway(connectionId).listProjects().then((projects) => {
       const latest = this.lastStatus.get(connectionId)
       // A load the node's project change superseded must not cache the list it read before.
       if (latest?.state === 'connected' && latest.generation === generation && this.remoteProjectLoads.get(connectionId)?.promise === promise) {
@@ -3029,6 +3028,7 @@ export class EnvironmentHost {
         try {
           if (realpathSync(project.path) === realpathSync(destPath)) return true
         } catch {
+          // a path that no longer resolves cannot match; fall through to the remote check
         }
         if (!wantedRemote) return false
         const identityRemote = normalizeGitRemoteUrl(repoIdentityRemote(project.repoIdentity))

@@ -65,7 +65,7 @@ describe('mobile async question answers', () => {
     }
   })
   it('broadcasts the accepted reply once to live desktop and mobile subscribers', async () => {
-    const { session, authority } = host()
+    const { session } = host()
     const events: AgentEvent[] = []
     session.on(event => events.push(event))
     await answerRemoteAsyncQuestion(session, command)
@@ -112,7 +112,7 @@ describe('mobile async question answers', () => {
   })
 
   it('rejects stale questions and missing answers before steering', async () => {
-    const { session, authority } = host()
+    const { session } = host()
     await expect(answerRemoteAsyncQuestion(session, { ...command, messageId: 'other-session' })).rejects.toThrow('not found')
     await expect(answerRemoteAsyncQuestion(session, { ...command, answers: [] })).rejects.toThrow('requires an answer')
     expect(session.dispatchBackendCommand).not.toHaveBeenCalled()

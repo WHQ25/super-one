@@ -296,20 +296,17 @@ describe('session introspection on the local environment endpoint', () => {
 
 describe('side chats on the local environment endpoint', () => {
   it('creates and closes a live child without a catalog row or changing the parent', async () => {
-    let manager: ReturnType<typeof localRoute>['sessions']
-    let projectPath: string
     const { host, sessions, own, projectDir, store } = localRoute({ sideChats: {
       start: async (parentSessionId, assertControl) => {
         expect(parentSessionId).toBe('own')
         assertControl()
-        const child = manager.createSession({ id: 'side', projectPath })
+        const child = sessions.createSession({ id: 'side', projectPath: projectDir })
         Object.assign(child, { ephemeral: true })
         child.lease.grantCreatedSession()
-        return { ok: true, sessionId: 'side', projectPath, cwd: projectPath, harnessId: 'claude', providerId: 'claude-base', apiProviderId: null, acpAgentId: null, selectedModel: null, selectedEffort: null, agentPreset: null }
+        return { ok: true, sessionId: 'side', projectPath: projectDir, cwd: projectDir, harnessId: 'claude', providerId: 'claude-base', apiProviderId: null, acpAgentId: null, selectedModel: null, selectedEffort: null, agentPreset: null }
       },
-      close: async (id) => { manager.getSession(id)!.lease.assertMutation(); await manager.disposeSession(id); return true },
+      close: async (id) => { sessions.getSession(id)!.lease.assertMutation(); await sessions.disposeSession(id); return true },
     } })
-    manager = sessions; projectPath = projectDir
     const opened = await runWindowControl(7, () => host.callSession('local', 'own', 'session.sideChatStart', {}))
     expect(opened).toMatchObject({ ok: true, sessionId: 'side' })
     expect(store.rows.has('side')).toBe(false)

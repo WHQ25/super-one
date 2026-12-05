@@ -223,7 +223,7 @@ describe('§8.3 — R4 classification on one fixture', () => {
     seed('d/writing.bin', 'W', 'writing', { held: true })
     seed('d/sealed.bin', 'S', 'sealed')
     const committing = seed('d/committing.bin', 'C', 'committing', { gaveUp: true })
-    const gaveUp = seed('d/gaveup.bin', 'G', 'uploading', { gaveUp: true })
+    seed('d/gaveup.bin', 'G', 'uploading', { gaveUp: true })
     const abandoned = seed('d/abandoned.bin', 'A', 'uploading')
     deliveryDb().prepare(`UPDATE session_file_deliveries SET outcome = 'abandoned' WHERE delivery_id = ?`).run(abandoned)
     const done = seed('d/done.bin', 'D', 'notifying')

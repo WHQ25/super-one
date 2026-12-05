@@ -12,13 +12,12 @@ afterEach(() => { while (cleanup.length) cleanup.pop()!() })
 
 describe('phone suggested-task launch', () => {
   it.each(['lan', 'relay'] as const)('fences and deduplicates a launch over %s', async transport => {
-    let sessions: FakeSessionManager
     const launchSuggestedTask = vi.fn(async () => ({ sessionId: 'child' }))
     const options = { profiles: [], initial: { agentId: 'claude-base', settings: { model: 'opus' } } }
     const suggestedTaskLaunchOptions = vi.fn(async () => options)
     const host = { agent: {}, sessions: { getSession: (id: string) => sessions.getSession(id), launchSuggestedTask, suggestedTaskLaunchOptions } } as unknown as PhoneMethodHost
     const result = phoneDomain(cleanup, { phoneMethods: createPhoneMethods(host) })
-    sessions = result.sessions
+    const sessions: FakeSessionManager = result.sessions
     const phone = await connectPhone(result.domain, { transport }); cleanup.push(phone.close)
     const descriptor = await phone.rpc<ExecutionEnvironmentDescriptor>('environment.descriptor')
     expect(descriptor.capabilities.methods).toContain('session.launchSuggestedTask')

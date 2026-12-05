@@ -53,7 +53,6 @@ describe('mobile Codex model restoration', () => {
     const host = createHost(() => {})
     host.broadcastSettingsPatch({ selectedCodexModel: 'gpt-6-astra', selectedCodexServiceTier: tier })
     const client = nativeRestoreClient(() => nativeSessionLoad(host), () => [host.getReplayEvents()])
-    const sent = client.sent
     const runtime = new ChatRuntime(client as never, () => {})
     await runtime.open('/project', 'session')
     expect(runtime.session.selectedCodexServiceTier).toBe(tier)

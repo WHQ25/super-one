@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const { sockets, MockWebSocket } = vi.hoisted(() => {
   const OPEN = 1
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- vi.hoisted runs before imports, so the module is required synchronously
   const { EventEmitter } = require('node:events') as typeof import('node:events')
   const sockets: Array<
     InstanceType<typeof EventEmitter> & {

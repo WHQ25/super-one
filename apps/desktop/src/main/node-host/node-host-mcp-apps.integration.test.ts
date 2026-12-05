@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent } from '@superone/shared/agent-types'
-import type { ExecutionEnvironmentDescriptor } from '@superone/shared/environment'
 import type { McpAppsProvider, ToolAppAttachment } from '@superone/shared/mcp-apps'
 import { findMcpAppAttachment } from '@superone/shared/mcp-apps-state'
 

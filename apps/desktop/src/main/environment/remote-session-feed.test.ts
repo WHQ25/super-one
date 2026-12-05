@@ -291,6 +291,8 @@ describe('RemoteSessionFeed', () => {
             signal.addEventListener('abort', () => resolve(), { once: true })
           })
         }
+        // This source delivers only topic updates, never envelopes.
+        yield* []
       },
     }
     const feed = new RemoteSessionFeed(source, 'env')

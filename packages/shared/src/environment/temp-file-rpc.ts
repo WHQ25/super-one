@@ -1,4 +1,8 @@
-/** Read-only access to files under the serving host's OS temporary directories. */
+/**
+ * Read-only access to any absolute file path on the serving host, for paths
+ * outside the project and sync zone (temp files, worktrees). The names predate
+ * that widening and stay for wire compatibility.
+ */
 export const TEMP_FILE_RPC_METHODS = {
   stat: 'fs.statTempFile',
   read: 'fs.readTempFile',

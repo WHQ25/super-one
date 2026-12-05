@@ -1098,7 +1098,7 @@ export class EnvironmentHost {
     }
   }
 
-  /** Read-only node temp files, materialized for the existing desktop/phone viewers. */
+  /** Read-only node files outside the project (temp files, worktrees), materialized for the existing desktop/phone viewers. */
   async resolveRemoteTempFile(
     connectionId: string,
     path: string,

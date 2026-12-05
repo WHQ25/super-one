@@ -109,7 +109,6 @@ export function buildDisplayLines(
 
 const FONT_SIZE = 11
 const LINE_HEIGHT = FONT_SIZE * 1.625
-const PAD_X = 8
 const PAD_Y = 8
 const GUTTER_LEFT_PAD = 8
 const GUTTER_RIGHT_PAD = 4

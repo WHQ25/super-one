@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { useSyncExternalStore } from 'react'
 import { act, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { MiniAppEntry } from '@superone/shared/miniapp-types'
@@ -42,7 +43,6 @@ function setMiniAppApps(apps: MiniAppEntry[]) {
 }
 vi.mock('@/stores/miniapp', () => {
   const useMiniAppStore = <T,>(selector: (s: typeof miniAppState) => T): T => {
-    const { useSyncExternalStore } = require('react')
     return useSyncExternalStore(
       (cb: () => void) => { miniAppListeners.add(cb); return () => miniAppListeners.delete(cb) },
       () => selector(miniAppState),

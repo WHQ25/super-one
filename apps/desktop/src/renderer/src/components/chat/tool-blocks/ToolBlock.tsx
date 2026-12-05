@@ -54,11 +54,8 @@ import {
   CompactToolRow,
   ToolName,
   ToolStatusBadge,
-  ToolStatusIcon,
   ToolSummary,
   toolOutcomeLabel,
-  toolRowSurfaceClass,
-  withStreamingEllipsis,
   type ToolRowTone,
 } from '@superone/chat-view/presenters/ToolRow'
 import { ToolRendererFrame } from './ToolRendererFrame'

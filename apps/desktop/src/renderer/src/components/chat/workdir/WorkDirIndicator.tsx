@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback, useMemo, useId, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, useCallback, useMemo, useId, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { GitBranch, GitCommit, GitFork, ChevronDown, Circle, Plus } from 'lucide-react'

@@ -923,7 +923,7 @@ export function redactAllOcrRegions(
   imageHeight: number,
   createId: () => string,
 ): ImageAnnotation[] {
-  let next = [...annotations]
+  const next = [...annotations]
   for (const region of regions) {
     if (!isOcrRegionRedacted(next, region)) {
       const box = expandOcrBox(region, imageWidth, imageHeight)

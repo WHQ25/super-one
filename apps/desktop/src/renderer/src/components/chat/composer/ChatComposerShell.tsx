@@ -23,7 +23,6 @@ import { resolveSessionIcon, resolveSessionIconFromBrandKey } from '@superone/ui
 import { resolveProvider } from '@/stores/chat-store/helpers/provider-routing'
 import { ChatInput } from './ChatInput'
 import { ChatStatusBar } from '../chat-status-bar/ChatStatusBar'
-import { BotStatusBar } from '@/components/bots/BotStatusBar'
 import { BotForwardDialog, BotSelectionBar } from '@/components/bots/BotForwardDialog'
 import { isBotDmSession, useBotForProject } from '@/components/bots/use-active-bot'
 import { useMiniAppStore } from '@/stores/miniapp'

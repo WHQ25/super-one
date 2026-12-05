@@ -24,6 +24,11 @@ const RING_SLOTS: ReadonlyArray<{ x: number; y: number; rotate: number }> = [
 
 const MORE_SLOT = { x: 0, y: 44 }
 
+/** After a pick, ignore hover-open briefly so the ring doesn't reopen under the cursor. Event-time only. */
+function hoverSuppressDeadline(): number {
+  return Date.now() + 450
+}
+
 function isUserReaction(reaction: BotMessageReaction): boolean {
   return (reaction.reactorKind ?? 'user') === 'user' && (reaction.reactorId ?? 'user') === 'user'
 }
@@ -59,7 +64,7 @@ export function BotStickerReactions({
   const [moreOpen, setMoreOpen] = useState(false)
   const [hoveredSlot, setHoveredSlot] = useState<string | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
-  const flyingOriginRef = useRef<{ x: number; y: number; emoji: string } | null>(null)
+  const [flyingOrigin, setFlyingOrigin] = useState<{ x: number; y: number; emoji: string } | null>(null)
   const suppressUntilRef = useRef(0)
 
   useEffect(() => {
@@ -130,12 +135,12 @@ export function BotStickerReactions({
   }
 
   const handleSelectReaction = (emoji: string, origin?: { x: number; y: number }) => {
-    suppressUntilRef.current = Date.now() + 450
+    suppressUntilRef.current = hoverSuppressDeadline()
     setHoveredSlot(null)
     setPickerOpen(false)
     setMoreOpen(false)
     if (userReaction?.emoji === emoji) return
-    flyingOriginRef.current = origin ? { x: origin.x, y: origin.y, emoji } : null
+    setFlyingOrigin(origin ? { x: origin.x, y: origin.y, emoji } : null)
     const run = async () => {
       if (userReaction && userReaction.messageId !== messageId) {
         await toggleReaction({
@@ -160,11 +165,11 @@ export function BotStickerReactions({
 
   const handleClearReaction = () => {
     if (!userReaction) return
-    suppressUntilRef.current = Date.now() + 450
+    suppressUntilRef.current = hoverSuppressDeadline()
     setHoveredSlot(null)
     setPickerOpen(false)
     setMoreOpen(false)
-    flyingOriginRef.current = null
+    setFlyingOrigin(null)
     void toggleReaction({
       botId,
       sessionId,
@@ -175,8 +180,8 @@ export function BotStickerReactions({
     })
   }
 
-  const origin = userReaction && flyingOriginRef.current?.emoji === userReaction.emoji
-    ? flyingOriginRef.current
+  const origin = userReaction && flyingOrigin?.emoji === userReaction.emoji
+    ? flyingOrigin
     : null
 
   return (

@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { stripVTControlCharacters } from 'node:util'
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { PortableToolRow } from '@superone/chat-view/PortableToolRow'
@@ -325,7 +326,7 @@ it.each(['$ ls\nactual output', '\x1b[32m$\x1b[0m another-command\nactual output
   'preserves output that is not the exact legacy echo: %j', (result) => {
     const { container } = render(<PortableToolRow toolName="Bash" toolUseId="preserve" input='{"command":"ls"}' result={result} status="complete" />)
     fireEvent.click(container.querySelector('.tool-node > div')!)
-    for (const line of result.replace(/\x1b\[[0-9;]*m/g, '').split('\n')) {
+    for (const line of stripVTControlCharacters(result).split('\n')) {
       expect(container.textContent).toContain(line)
     }
   },

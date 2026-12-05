@@ -397,20 +397,12 @@
       "count": 6
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/composer/ChatComposerShell.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/composer/ChatInput.tsx": {
     "@eslint-community/eslint-comments/require-description": {
       "count": 4
     },
     "@typescript-eslint/no-explicit-any": {
       "count": 3
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 5
     },
     "react-hooks/exhaustive-deps": {
       "count": 4
@@ -457,11 +449,6 @@
   "apps/desktop/src/renderer/src/components/chat/composer/DecisionComposer.stories.tsx": {
     "react-hooks/immutability": {
       "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/GoalIndicator.test.tsx": {
-    "prefer-const": {
-      "count": 3
     }
   },
   "apps/desktop/src/renderer/src/components/chat/composer/GoalIndicator.tsx": {
@@ -581,11 +568,6 @@
   "apps/desktop/src/renderer/src/components/chat/composer/media-composer/use-media-composer.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/mentions/GitMentionRows.tsx": {
-    "react-hooks/refs": {
-      "count": 35
     }
   },
   "apps/desktop/src/renderer/src/components/chat/composer/mentions/MentionChip.composer.stories.tsx": {
@@ -722,11 +704,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/image-editor/image-editor-model.ts": {
-    "prefer-const": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/image-lightbox.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
@@ -760,11 +737,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/markdown/audio-metadata.ts": {
-    "no-irregular-whitespace": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/markdown/markdown-media-player.tsx": {
     "react-hooks/immutability": {
       "count": 4
@@ -792,11 +764,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/model-selector/GroupedModelEffortSelector.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/model-selector/useRemoteAgentCatalogs.ts": {
     "react-hooks/refs": {
       "count": 1
@@ -806,15 +773,7 @@
     }
   },
   "apps/desktop/src/renderer/src/components/chat/model-selector/useSelectorProviders.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/plan/CodexPlanFullscreenView.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 2
     }
   },
@@ -873,9 +832,6 @@
     }
   },
   "apps/desktop/src/renderer/src/components/chat/prompts/input-request-drafts.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/exhaustive-deps": {
       "count": 1
     }
@@ -911,11 +867,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/subagent/SubagentBlock.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/subagent/use-subagent-card.ts": {
     "react-hooks/refs": {
       "count": 6
@@ -939,54 +890,22 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/tool-blocks/BrowserToolBlock.stories.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/tool-blocks/CanvasEditDiff.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 3
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/tool-blocks/DeviceToolBlock.stories.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/tool-blocks/SessionCollabToolBlock.stories.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/rules-of-hooks": {
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/tool-blocks/ToolBlock.standalone-rerender.test.tsx": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/tool-blocks/ToolBlock.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/tool-blocks/ToolScreenshotView.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
   },
   "apps/desktop/src/renderer/src/components/chat/tool-blocks/VideoGenToolBlock.stories.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -1002,28 +921,7 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/tool-blocks/portable-tool-row.test.tsx": {
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/tool-blocks/portable-turn-tool-metadata.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/tool-blocks/presenters/ToolBlockPresenter.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 21
-    },
-    "no-empty": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/tool-blocks/tool-result-views.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -1073,9 +971,6 @@
     "@eslint-community/eslint-comments/require-description": {
       "count": 1
     },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/purity": {
       "count": 1
     },
@@ -1089,9 +984,6 @@
     }
   },
   "apps/desktop/src/renderer/src/components/chat/transcript/ChatMessage.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    },
     "react-hooks/exhaustive-deps": {
       "count": 1
     }
@@ -1149,19 +1041,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/transcript/chat-content/BotDmMessageRow.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/transcript/chat-content/BotStickerReactions.tsx": {
-    "react-hooks/purity": {
-      "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 15
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/transcript/chat-content/chat-transcript-body.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
@@ -1204,9 +1083,6 @@
     }
   },
   "apps/desktop/src/renderer/src/components/chat/workdir/WorkDirIndicator.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/preserve-manual-memoization": {
       "count": 4
     },

@@ -8,7 +8,7 @@ import { HighlightedCodeBlock } from '../markdown/CodeBlock'
 import { codePlugin, streamdownPlugins, streamdownRehypePlugins, streamdownControls, streamdownComponents, streamdownLinkSafety } from '../chat-shared'
 import { tryPrettifyJson } from '@superone/chat-view/presenters/tool-block-utils'
 import { AskUserQuestionResultPresenter } from '@superone/chat-view/presenters/AskUserQuestionResult'
-import type { QuestionAnnotations, QuestionPreviewFormat, UserQuestion } from '@superone/shared/agent-types'
+import type { QuestionPreviewFormat } from '@superone/shared/agent-types'
 
 export function SectionLabel({ children }: { children: string }) {
   return <div className="mb-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground/70">{children}</div>

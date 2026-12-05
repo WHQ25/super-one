@@ -272,9 +272,9 @@ describe('GoalIndicator', () => {
     })
 
     let toolbarWidth = 320
-    let labelWidth = 60
-    let leftBaseWidth = 220
-    let rightWidth = 90
+    const labelWidth = 60
+    const leftBaseWidth = 220
+    const rightWidth = 90
 
     function TestToolbar() {
       const { toolbarRef, leftGroupRef, rightGroupRef, compact } = useToolbarChipCompact(true, 'achieved')

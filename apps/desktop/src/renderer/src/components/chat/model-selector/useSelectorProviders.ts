@@ -58,7 +58,6 @@ export function useSelectorProviders(harness: HarnessId) {
   const { t } = useTranslation()
   const platforms = useSettingsStore((s) => s.platforms)
   const credentials = useSettingsStore((s) => s.credentials)
-  const bindings = useSettingsStore((s) => s.bindings)
   const providerScope = useSettingsStore((s) => s.providerScope)
   const fetchProviderData = useSettingsStore((s) => s.fetchProviderData)
   const { setSessionApiProviderId } = useScopedSessionActions()

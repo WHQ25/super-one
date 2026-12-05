@@ -36,7 +36,7 @@ function mockApp(): void {
 function seedSession(videoGenStatuses: Record<string, unknown>): void {
   const session = createDefaultPerSessionState();
   session.cwd = "/Users/me/projects/super-one";
-  session.videoGenStatuses = videoGenStatuses as any;
+  session.videoGenStatuses = videoGenStatuses as typeof session.videoGenStatuses;
   const project = createDefaultProjectState();
   project._activeSessionId = SB_SESSION;
   project._sessions = { [SB_SESSION]: session };

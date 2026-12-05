@@ -247,23 +247,6 @@ const LAUNCHES_ONE = {
   ],
 };
 
-const LAUNCHES_TWO = {
-  launches: [
-    {
-      launchId: "alpha",
-      agentId: "claude-base",
-      title: "Alice - Reviewer",
-      summary: "Review focused test failures",
-    },
-    {
-      launchId: "beta",
-      agentId: "codex-base",
-      title: "Bob - Implementer",
-      summary: "Implement the approved fix",
-    },
-  ],
-};
-
 const START_INPUT = {
   launchId: "reviewer",
   task: [

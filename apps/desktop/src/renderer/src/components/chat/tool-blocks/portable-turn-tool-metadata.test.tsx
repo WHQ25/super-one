@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, fireEvent, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { PortableMessage } from '@superone/chat-view/PortableMessage'
 import type { ChatMessage, ContentBlock } from '@superone/shared/agent-types'

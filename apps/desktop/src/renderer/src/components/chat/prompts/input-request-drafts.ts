@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import type { SchemaFormComposerDraft } from '../../schema-form/SchemaFormComposer'
 import { useChatStore } from '@/stores/chat'
-import { useSessionScope, type SessionScope } from '@/stores/chat-store/session-scope'
+import { useSessionScope } from '@/stores/chat-store/session-scope'
 import { resolveWriteScope } from '@/stores/chat-store/helpers/store-helpers'
 import { inputRequestErrorKey, useInputRequestErrors } from '@/stores/chat-store/helpers/input-request-errors'
 import { inputRequestDraftCache as drafts } from '@/stores/chat-store/helpers/input-request-draft-cache'

@@ -2,7 +2,7 @@ import { publishComposerOverhang as publishOverhang } from '@/hooks/useChatScrol
 import { useEnvironmentServes } from '@/hooks/use-environment-serves'
 import { pendingTurnMessage, sessionFooterTarget } from '@superone/chat-view/presenters/turn-footer-model'
 import { resolveProvider } from '@/stores/chat-store/helpers/provider-routing'
-import { useRef, useEffect, useMemo, useCallback, useState } from 'react'
+import { useRef, useEffect, useMemo, useCallback } from 'react'
 
 import { useChatStore, useActiveSession, useSessionScope } from '@/stores/chat'
 import { useAppStore } from '@/stores/app'

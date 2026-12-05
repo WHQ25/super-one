@@ -40,7 +40,7 @@ describe('CodexPlanFullscreenView', () => {
     const onApprovePlan = vi.fn()
     const onRejectPlan = vi.fn()
 
-    const view = render(
+    render(
       <CodexPlanFullscreenView
         text="## Plan"
         onClose={onClose}
@@ -64,7 +64,7 @@ describe('CodexPlanFullscreenView', () => {
     const onApprovePlan = vi.fn()
     const onRejectPlan = vi.fn()
 
-    const view = render(
+    render(
       <CodexPlanFullscreenView
         text="## Plan"
         onClose={onClose}

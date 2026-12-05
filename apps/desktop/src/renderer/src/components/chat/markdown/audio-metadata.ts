@@ -30,7 +30,7 @@ export function parseLrc(source: string): Lyrics | null {
   const lines: LyricLine[] = []
   const plain: string[] = []
   let offsetMs = 0
-  for (const raw of source.replace(/^﻿/, '').split(/\r?\n/)) {
+  for (const raw of source.replace(/^\uFEFF/, '').split(/\r?\n/)) {
     const line = raw.trim()
     const tag = LRC_TAG.exec(line)
     if (tag) {

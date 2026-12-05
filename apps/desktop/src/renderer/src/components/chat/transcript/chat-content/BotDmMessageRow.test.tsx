@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, waitFor } from '@testing-library/react'
 import type { ChatMessage } from '@superone/shared/agent-types'
 import { BOT_AVATAR_PRESETS } from '@superone/shared/bot'

@@ -2,12 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ReactElement, ReactNode } from 'react'
 import { ToolBlock } from './ToolBlock'
 import type { BrowserOp } from '@superone/chat-view/presenters/browser-tool-display'
-import {
-  createDefaultPerSessionState,
-  createDefaultProjectState,
-  useChatStore,
-} from '@/stores/chat'
-import { RunSeed, SB_PROJECT, SB_SESSION, seedRun } from './run-story-seed'
+import { RunSeed, seedRun } from './run-story-seed'
 import { liveOf, longSegments, QUESTIONS, resume, runEnvelope, step } from './run-story-fixtures'
 import type { RunContinuation } from '@superone/chat-view/presenters/run-display'
 import { BROWSER_LEGACY_TOOL_NAMES } from '@superone/shared/superone-host-owned-tools'
@@ -68,30 +63,6 @@ const APPLE = { url: 'https://www.apple.com/macbook-air/specs/', title: 'MacBook
 const RUN_INPUT = { goal: 'Open the MacBook Air tech specs page and stop once the display section is visible' }
 const SPECS_SEG1 = [step('click', 'Menu'), step('click', 'Mac menu'), step('click', 'MacBook Air'), step('scroll', 'down', 'didnt')]
 const SPECS_SEG2 = [step('click', 'Local Nav Open Menu'), step('click', 'Tech Specs'), step('scroll', 'down')]
-
-function seedBrowserDownload(
-  taskId: string,
-  entry: {
-    status: 'progressing' | 'completed' | 'failed'
-    path?: string
-    filename?: string
-    bytes?: number
-    totalBytes?: number
-    mimeType?: string
-    url?: string
-    error?: string
-  },
-): void {
-  const session = createDefaultPerSessionState()
-  session.browserDownloads = { [taskId]: entry }
-  const project = createDefaultProjectState()
-  project._activeSessionId = SB_SESSION
-  project._sessions = { [SB_SESSION]: session }
-  useChatStore.setState({
-    activeProject: SB_PROJECT,
-    projectSessions: { [SB_PROJECT]: project },
-  })
-}
 
 const TOON_SNAPSHOT = `url: https://example.com/checkout
 title: Checkout
@@ -606,7 +577,7 @@ export const BrowserRunPausedAndResumed: Story = {
 /** Handed back, and a long run in a narrow column: the list is bounded and follows its tail. */
 export const BrowserRunAbortedAndLong: Story = {
   render: () => {
-    const [s1, s2, s3] = longSegments((i) => `Result ${i}`)
+    const [s1, s2] = longSegments((i) => `Result ${i}`)
     return (
       <StoryShell width={380}>
         <Section title="browser_run · aborted">

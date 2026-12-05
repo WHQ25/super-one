@@ -9,7 +9,6 @@ import {
   DialogContent,
   DialogTitle,
 } from '@superone/ui/components/ui/dialog'
-import { cn } from '@superone/ui/lib/utils'
 import { ToolScreenshotViewPresenter } from '@superone/chat-view/presenters/ToolScreenshotView'
 import { AdaptiveContextMenu } from '@/components/AdaptiveContextMenu'
 import { ImagePreview } from '@/components/coding/ImagePreview'

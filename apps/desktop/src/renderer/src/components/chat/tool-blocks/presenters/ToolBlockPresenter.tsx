@@ -1,11 +1,9 @@
 import type { ToolAppAttachment } from '@superone/shared/mcp-apps'
 import { SUGGEST_TASK_TOOL_NAME, type SuggestedTaskState } from '@superone/shared/suggested-task'
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { memo, useCallback, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import type { SlotMap, SlotPropsOf } from '@superone/ui-slots'
 import { PluginSlotErrorBoundary, useSlotChain, useSlotRegistry, useSlotScope } from '@superone/ui-slots/react'
 import { useTranslation } from 'react-i18next'
-import { Ban, ChevronRight, TriangleAlert } from 'lucide-react'
-import { cn } from '@superone/ui/lib/utils'
 import { ResultRewrittenBadge } from '@superone/chat-view/presenters/ResultRewrittenBadge'
 import { resolveWidgetCall } from '@superone/shared/generative-ui/widget-data'
 import { parseNativeWidgetResult } from '@superone/shared/generative-ui/native-widgets'
@@ -35,36 +33,25 @@ import { isMediaToolErrorResult } from '@superone/chat-view/presenters/media-gen
 import { ReportFindingsToolBlock } from '../ReportFindingsToolBlock'
 import { SessionArchiveToolBlock, isSessionArchiveToolName } from '../SessionArchiveToolBlock'
 import {
-  getToolDisplay,
-  getToolLabel,
   getToolVerb,
   isHiddenToolBlock,
-  formatReadMeta,
   parseMcpToolName,
   parseToolInput,
-  type ToolIcon as ToolIconType,
 } from '@superone/chat-view/presenters/tool-display'
 import {
-  computeLineDelta,
-  computeStreamingEditDelta,
-  extractToolError,
   tryPrettifyJson,
   unwrapMcpResultText,
 } from '@superone/chat-view/presenters/tool-block-utils'
 import {
   CompactLabeledToolRow,
-  ExpandableToolRow,
   ToolName,
   toolOutcomeLabel,
-  toolRowSurfaceClass,
   withStreamingEllipsis,
   type ToolRowTone,
 } from '@superone/chat-view/presenters/ToolRow'
 import { ToolIcon } from '@superone/chat-view/presenters/ToolIcon'
 import {
   GenericToolRowPresenter,
-  type FileChipPortProps,
-  type FileDiffPresenterProps,
   type GenericToolRowPorts,
   type GenericToolRowProps,
 } from '@superone/chat-view/presenters/GenericToolRow'
@@ -74,7 +61,6 @@ import { WidgetBlock } from '../WidgetBlock'
 import type { ComposerViewPorts } from '@superone/shared/composer-view-bridge'
 import { FilesPreviewer } from '../../files-previewer/FilesPreviewer'
 import { GeneratedMediaGalleryBlock } from '../../transcript/GeneratedMediaGalleryBlock'
-import { isWorkflowSmokeCheck } from '@superone/chat-view/presenters/workflow-utils'
 import type { RunContinuation } from '@superone/chat-view/presenters/run-display'
 import type { BashEditDiff, McpResourceLink } from '@superone/shared/agent-types'
 import { EnterPlanModeBlock } from '@superone/chat-view/presenters/PlanModeBlocks'
@@ -250,8 +236,6 @@ export interface ToolBlockPresenterProps extends ToolBlockProps {
   ports: ToolBlockPresenterPorts
 }
 
-const DIFF_TOOLS = new Set(['Edit', 'Write', 'FileChange'])
-const FILE_PATH_TOOLS = new Set(['Read', 'Edit', 'Write', 'NotebookEdit', 'FileChange'])
 
 
 
@@ -309,7 +293,6 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
   const parsedParams = useMemo(() => parseToolInput(input, toolName), [input, toolName])
   const isStreaming = status === 'streaming'
   const params = isStreaming && ports.streamingInputPreview ? ports.streamingInputPreview : parsedParams
-  const display = useMemo(() => getToolDisplay(toolName, params, ports.cwd, ports.homedir), [toolName, params, ports.cwd, ports.homedir])
   const mcpInfo = parseMcpToolName(toolName)
   const isMcp = mcpInfo !== null
   const stallLevel = ports.stallLevel
@@ -660,7 +643,7 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
       const appName = String(params.name ?? '')
       let parsedResult: Record<string, unknown> | null = null
       if (!isStreaming && result) {
-        try { parsedResult = JSON.parse(result) as Record<string, unknown> } catch {}
+        try { parsedResult = JSON.parse(result) as Record<string, unknown> } catch { /* non-JSON result: render without parsed fields */ }
       }
       return (
         <SetupMiniAppDevBlock

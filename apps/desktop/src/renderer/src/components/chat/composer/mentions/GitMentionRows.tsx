@@ -305,9 +305,10 @@ export function GitRefRow({
   onHover,
 }: RowProps & { item: Extract<GitFlatItem, { kind: 'git-ref' }>; onSelect: () => void }) {
   const { t } = useTranslation()
-  const { ref } = item
-  const when = ref.date ? formatRelativeTime(ref.date) : ''
-  if (isGitHubRefKind(ref.kind)) {
+  // Not `ref`/`*Ref`: the React Compiler treats such names as React refs.
+  const { ref: gitEntry } = item
+  const when = gitEntry.date ? formatRelativeTime(gitEntry.date) : ''
+  if (isGitHubRefKind(gitEntry.kind)) {
     // GitHub's own list shape: title line, then `#n` · author · age underneath,
     // with the state pill at the row's end. The icon takes the state colour too.
     return (
@@ -318,24 +319,24 @@ export function GitRefRow({
         onClick={onSelect}
         onMouseEnter={onHover}
         className={cn(mentionRowClass(selected), 'items-start')}
-        title={ref.detail}
+        title={gitEntry.detail}
       >
-        {gitRefIcon(ref.kind, cn('mt-0.5 size-3.5 shrink-0', stateIconClass(ref.state)))}
+        {gitRefIcon(gitEntry.kind, cn('mt-0.5 size-3.5 shrink-0', stateIconClass(gitEntry.state)))}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="min-w-0 truncate font-medium">
-            <HighlightedText text={ref.detail || ref.label} indices={item.detailMatchIndices} className="truncate" />
+            <HighlightedText text={gitEntry.detail || gitEntry.label} indices={item.detailMatchIndices} className="truncate" />
           </span>
           <span className="flex min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">
             <span className="shrink-0 font-mono">
-              <HighlightedText text={ref.label} indices={item.matchIndices} />
+              <HighlightedText text={gitEntry.label} indices={item.matchIndices} />
             </span>
-            {ref.author || when ? <span className="shrink-0 text-muted-foreground/60">·</span> : null}
-            {ref.author ? <span className="truncate">{ref.author}</span> : null}
-            {ref.author && when ? <span className="shrink-0 text-muted-foreground/60">·</span> : null}
+            {gitEntry.author || when ? <span className="shrink-0 text-muted-foreground/60">·</span> : null}
+            {gitEntry.author ? <span className="truncate">{gitEntry.author}</span> : null}
+            {gitEntry.author && when ? <span className="shrink-0 text-muted-foreground/60">·</span> : null}
             {when ? <span className="shrink-0">{when}</span> : null}
-            {ref.state ? (
-              <span className={cn('ml-auto shrink-0 rounded px-1 py-px', statePillClass(ref.state))}>
-                {t(STATE_KEY[ref.state])}
+            {gitEntry.state ? (
+              <span className={cn('ml-auto shrink-0 rounded px-1 py-px', statePillClass(gitEntry.state))}>
+                {t(STATE_KEY[gitEntry.state])}
               </span>
             ) : null}
           </span>
@@ -343,8 +344,8 @@ export function GitRefRow({
       </button>
     )
   }
-  const commit = ref.kind === 'commit' && !!ref.detail
-  const meta = [ref.author, when].filter(Boolean).join(' · ')
+  const commit = gitEntry.kind === 'commit' && !!gitEntry.detail
+  const meta = [gitEntry.author, when].filter(Boolean).join(' · ')
   return (
     <button
       ref={setItemRef}
@@ -353,19 +354,19 @@ export function GitRefRow({
       onClick={onSelect}
       onMouseEnter={onHover}
       className={cn(mentionRowClass(selected), STACKED_ROW_CLASS)}
-      title={ref.kind === 'commit' ? ref.id : ref.detail}
+      title={gitEntry.kind === 'commit' ? gitEntry.id : gitEntry.detail}
     >
-      {gitRefIcon(ref.kind, cn('size-3.5 shrink-0 text-foreground', STACKED_ICON_CLASS))}
+      {gitRefIcon(gitEntry.kind, cn('size-3.5 shrink-0 text-foreground', STACKED_ICON_CLASS))}
       {commit ? (
         // Subject is what a commit is picked by; the sha is the quiet handle
         // that must survive a long subject's truncation.
         <span className={STACKED_BODY_CLASS}>
           <span className="min-w-0 truncate font-medium @md:flex-1">
-            <HighlightedText text={ref.detail} indices={item.detailMatchIndices} className="truncate" />
+            <HighlightedText text={gitEntry.detail} indices={item.detailMatchIndices} className="truncate" />
           </span>
           <span className="flex min-w-0 items-center gap-1.5 text-2xs text-muted-foreground @md:shrink-0 @md:gap-2">
             <span className="shrink-0 font-mono">
-              <HighlightedText text={ref.label} indices={item.matchIndices} />
+              <HighlightedText text={gitEntry.label} indices={item.matchIndices} />
             </span>
             {meta ? <span className="shrink-0 text-muted-foreground/60 @md:hidden">·</span> : null}
             {meta ? <span className="truncate @md:max-w-28">{meta}</span> : null}
@@ -374,24 +375,24 @@ export function GitRefRow({
       ) : (
         // The name keeps the room; a subject, path or tag message follows it.
         <span className={STACKED_BODY_CLASS}>
-          <span className={cn('min-w-0 truncate font-medium @md:max-w-full @md:shrink-0', ref.kind === 'commit' && 'font-mono')}>
-            <HighlightedText text={ref.label} indices={item.matchIndices} className="truncate" />
+          <span className={cn('min-w-0 truncate font-medium @md:max-w-full @md:shrink-0', gitEntry.kind === 'commit' && 'font-mono')}>
+            <HighlightedText text={gitEntry.label} indices={item.matchIndices} className="truncate" />
           </span>
-          {ref.detail ? (
+          {gitEntry.detail ? (
             <span className={cn(STACKED_DETAIL_CLASS, '@md:flex-1')}>
-              <HighlightedText text={ref.detail} indices={item.detailMatchIndices} className="truncate" />
+              <HighlightedText text={gitEntry.detail} indices={item.detailMatchIndices} className="truncate" />
             </span>
           ) : null}
         </span>
       )}
-      {ref.current ? (
+      {gitEntry.current ? (
         <span className="shrink-0 rounded bg-muted/60 px-1 py-px text-2xs text-muted-foreground">
           {t('chat.mentionPopup.gitCurrent')}
         </span>
       ) : null}
-      {ref.kind === 'commit' && !commit && meta ? (
+      {gitEntry.kind === 'commit' && !commit && meta ? (
         <span className="max-w-28 shrink-0 truncate text-2xs text-muted-foreground">{meta}</span>
-      ) : ref.kind === 'branch' && when && !ref.current ? (
+      ) : gitEntry.kind === 'branch' && when && !gitEntry.current ? (
         <span className="shrink-0 text-2xs text-muted-foreground">{when}</span>
       ) : null}
     </button>

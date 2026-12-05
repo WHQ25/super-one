@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ReactNode } from 'react'
-import { DeviceToolBlock } from './DeviceToolBlock'
 import { ToolBlock } from './ToolBlock'
 import type { DeviceOp } from '@superone/chat-view/presenters/device-tool-display'
 import type { RunContinuation } from '@superone/chat-view/presenters/run-display'
@@ -94,15 +93,6 @@ const ACT_DIDNT = JSON.stringify({
   tree: '@e0 application "Settings"',
 })
 
-const ACT_UNKNOWN = JSON.stringify({
-  outcome: 'unknown',
-  reason: 'the input was delivered but the screen looks unchanged — pass expect to say what success looks like, rather than repeating the action',
-  stateId: 's6',
-  settled: true,
-  orientation: 'portrait',
-  tree: '@e0 application "Safari"',
-})
-
 const QUERY_HITS = JSON.stringify({
   stateId: 's2',
   matches: 3,
@@ -111,10 +101,6 @@ const QUERY_HITS = JSON.stringify({
 
 const WAIT_VERIFIED = JSON.stringify({
   status: 'verified', condition: 'General exists', stateId: 's8', waitedMs: 620,
-})
-
-const WAIT_PREEXISTING = JSON.stringify({
-  status: 'preexisting', condition: 'Safari exists', stateId: 's9', waitedMs: 0,
 })
 
 const WAIT_TIMEOUT = JSON.stringify({

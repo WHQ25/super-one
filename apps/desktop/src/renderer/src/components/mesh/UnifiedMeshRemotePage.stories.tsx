@@ -18,12 +18,15 @@ type Params = {
   withEnvironments?: boolean
   /** Harnesses this desktop runs, offered as Agent scope. */
   localHarnessIds?: string[]
+  /** Opening an invite fails with this message. */
+  admitError?: string
 }
 
 const SELF_KEY = 'aa'.repeat(32)
 const STUDIO_KEY = 'bb'.repeat(32)
 const PHONE_KEY = 'cc'.repeat(32)
 const GPU_KEY = 'dd'.repeat(32)
+const INVITE_URL = `superone://mesh?channel=room-1&key=${'ab'.repeat(32)}&relay=wss://relay.superone.dev&mesh=${SELF_KEY}&to=${SELF_KEY}&server=${STUDIO_KEY}`
 
 const RICH_MESH: MeshDevicesSnapshot = {
   inMesh: true,
@@ -143,13 +146,17 @@ const meta: Meta<typeof UnifiedMeshRemotePage> = {
       }
       return currentMesh
     })
-    mockIpc('app', 'startMeshAdmit', async () => ({
-      qrUrl: `superone://mesh?channel=room-1&key=${'ab'.repeat(32)}&relay=wss://relay.superone.dev&mesh=${SELF_KEY}&to=${SELF_KEY}&server=${STUDIO_KEY}&code=482910`,
-      code: '482910',
-      cliCommand: `superone mesh join --relay wss://relay.superone.dev --room room-1 --temp-key ${'ab'.repeat(32)} --mesh-id ${SELF_KEY} --code 482910`,
-      channelId: 'room-1',
-      relayUrl: 'wss://relay.superone.dev',
-    }))
+    mockIpc('app', 'startMeshAdmit', async () => {
+      if (p.admitError) throw new Error(p.admitError)
+      return {
+        qrUrl: `${INVITE_URL}&code=482910`,
+        inviteUrl: INVITE_URL,
+        code: '482910',
+        channelId: 'room-1',
+        relayUrl: 'wss://relay.superone.dev',
+      }
+    })
+    mockIpc('app', 'joinSshNodeToMesh', async () => currentMesh)
     mockIpc('app', 'cancelMeshAdmit', async () => undefined)
     mockIpc('app', 'onMeshAdmitEvent', () => () => {})
     mockIpc('app', 'joinMesh', async () => currentMesh)
@@ -341,14 +348,85 @@ export const FrozenAndSuspendedStates: Story = {
   },
 }
 
-export const InviteDialogOpen: Story = {
+async function openAddMenu(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  await userEvent.click((await canvas.findAllByRole('button', { name: 'Add Device' }))[0]!)
+  return within(canvasElement.ownerDocument.body)
+}
+
+/** Two groups: add to this mesh (phone, SSH host, desktop), then join another mesh. */
+export const AddDeviceMenu: Story = {
   parameters: { withEnvironments: false },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole('button', { name: 'Add Device' }))
-    const body = within(canvasElement.ownerDocument.body)
-    await userEvent.click(await body.findByRole('menuitem', { name: /Invite to Mesh/i }))
-    await expect(await body.findByText('482910')).toBeInTheDocument()
+    const body = await openAddMenu(canvasElement)
+    await expect(await body.findByRole('menuitem', { name: 'Add Phone' })).not.toHaveAttribute('data-disabled')
+    await expect(body.getByRole('menuitem', { name: 'Join Another Mesh' })).toBeInTheDocument()
+  },
+}
+
+/** A plain member cannot add devices; joining another mesh stays available. */
+export const AddDeviceMenuMemberOnly: Story = {
+  parameters: { withEnvironments: false, mesh: { ...RICH_MESH, isOwner: false, isAdmin: false } },
+  play: async ({ canvasElement }) => {
+    const body = await openAddMenu(canvasElement)
+    await expect(await body.findByText('Only the mesh owner or an admin can add devices.')).toBeInTheDocument()
+    await expect(body.getByRole('menuitem', { name: 'Add Desktop' })).toHaveAttribute('data-disabled')
+    await expect(body.getByRole('menuitem', { name: 'Join Another Mesh' })).not.toHaveAttribute('data-disabled')
+  },
+}
+
+/** Add Phone: a QR carrying the room and the code. */
+export const AddPhoneDialog: Story = {
+  parameters: { withEnvironments: false },
+  play: async ({ canvasElement }) => {
+    const body = await openAddMenu(canvasElement)
+    await userEvent.click(await body.findByRole('menuitem', { name: 'Add Phone' }))
+    await expect(await body.findByText('Scan with SuperOne on your phone.')).toBeInTheDocument()
+    await expect(body.getByText('482910')).toBeInTheDocument()
+  },
+}
+
+/** Add Desktop: a shareable link without the code, and the code shown apart. */
+export const AddDesktopDialog: Story = {
+  parameters: { withEnvironments: false },
+  play: async ({ canvasElement }) => {
+    const body = await openAddMenu(canvasElement)
+    await userEvent.click(await body.findByRole('menuitem', { name: 'Add Desktop' }))
+    await expect(await body.findByLabelText('Invite Link')).toHaveValue(INVITE_URL)
+    await expect(body.getByText('482910')).toBeInTheDocument()
+  },
+}
+
+export const AddDesktopFailed: Story = {
+  parameters: { withEnvironments: false, admitError: 'Relay is unreachable' },
+  play: async ({ canvasElement }) => {
+    const body = await openAddMenu(canvasElement)
+    await userEvent.click(await body.findByRole('menuitem', { name: 'Add Desktop' }))
+    await expect(await body.findByText('Relay is unreachable')).toBeInTheDocument()
+    await expect(body.getByRole('button', { name: 'Generate New Code' })).toBeInTheDocument()
+  },
+}
+
+/** Add SSH Host: the SSH dialog, which joins the host to this mesh after adding it. */
+export const AddSshHostDialog: Story = {
+  parameters: { withEnvironments: false },
+  play: async ({ canvasElement }) => {
+    const body = await openAddMenu(canvasElement)
+    await userEvent.click(await body.findByRole('menuitem', { name: 'Add SSH Host' }))
+    await expect(await body.findByRole('heading', { name: 'Add SSH Host' })).toBeInTheDocument()
+  },
+}
+
+/** Join Another Mesh: the code is required unless the link carries one. */
+export const JoinAnotherMeshDialog: Story = {
+  parameters: { withEnvironments: false },
+  play: async ({ canvasElement }) => {
+    const body = await openAddMenu(canvasElement)
+    await userEvent.click(await body.findByRole('menuitem', { name: 'Join Another Mesh' }))
+    await userEvent.type(await body.findByLabelText('Invite Link'), INVITE_URL)
+    await expect(body.getByRole('button', { name: 'Join Mesh' })).toBeDisabled()
+    await userEvent.type(body.getByLabelText('6-Digit Code'), '482910')
+    await expect(body.getByRole('button', { name: 'Join Mesh' })).toBeEnabled()
   },
 }
 

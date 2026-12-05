@@ -31,9 +31,11 @@ export interface MeshGrantRow {
 }
 
 export interface MeshAdmitSession {
+  /** Phone QR: carries the code, since scanning in front of this screen is the confirmation. */
   qrUrl: string
+  /** Shareable desktop link without the code; the code is typed on the joining desktop. */
+  inviteUrl: string
   code: string
-  cliCommand: string
   channelId: string
   relayUrl: string
 }

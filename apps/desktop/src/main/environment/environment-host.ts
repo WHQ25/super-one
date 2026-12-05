@@ -3905,6 +3905,32 @@ export class EnvironmentHost {
   }
 
   /**
+   * Run one command on a node added over SSH, with the CLI path, node home and
+   * PATH captured when it was paired.
+   */
+  async runOnSshNode(
+    connectionId: string,
+    command: (node: { remoteExec: string; remoteNodeHome: string; nodeBinDir: string }) => string,
+    timeoutMs = 120_000,
+  ): Promise<{ stdout: string; stderr: string; code: number | null }> {
+    const known = this.connections.listKnown().find((k) => k.connectionId === connectionId)
+    if (!known) throw new Error(`unknown connection ${connectionId}`)
+    const profile = selectSshRepairProfile(known.endpointProfiles, known.preferredEndpointId)
+    const spec = profile ? tunnelSpecFromEndpoint(profile) : null
+    const remoteExec = profile?.ssh?.remoteExec?.trim()
+    const remoteNodeHome = profile?.ssh?.remoteNodeHome?.trim()
+    if (!spec || !remoteExec || !remoteNodeHome) {
+      throw Object.assign(new Error('This node was not added over SSH'), { code: 'failed_precondition' })
+    }
+    return sshCapture({
+      destination: spec.destination,
+      extraArgs: sshArgsForSpec(spec),
+      command: command({ remoteExec, remoteNodeHome, nodeBinDir: profile?.ssh?.nodeBinDir?.trim() ?? '' }),
+      timeoutMs,
+    })
+  }
+
+  /**
    * Install this desktop's CLI version on an already-paired node and restart it.
    *
    * The sidebar runs this for every node {@link nodeUpgradeFor} flags. Pairing

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { AlertTriangle, Download, LayoutGrid, Link2, Monitor, Orbit, Plus, QrCode, Smartphone, Terminal } from 'lucide-react'
+import { AlertTriangle, Download, LayoutGrid, Orbit, Plus } from 'lucide-react'
 import type { EnvironmentListItem } from '@superone/shared/environment'
 import type { NodeHostController, PairedDevice } from '@superone/shared/agent-types'
 import type { MeshDevicesSnapshot, MeshJoinInput } from '@superone/shared/mesh/devices-view'
@@ -14,27 +14,20 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@superone/ui/components/ui/dialog'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@superone/ui/components/ui/dropdown-menu'
 import { Switch } from '@superone/ui/components/ui/switch'
 import { useAppStore } from '@/stores/app'
 import { useRemoteStatus } from '@/hooks/useRemoteStatus'
 import { invalidateEnvironmentList, loadEnvironmentItems, subscribeEnvironmentList } from '@/lib/environment-list'
 import { MobileAppDownloadSection } from '../settings/MobileAppDownloadSection'
 import { AddEnvironmentDialog } from '../settings/environments/AddEnvironmentDialog'
-import { PairDesktopDialog } from '../settings/environments/PairDesktopDialog'
+import { MeshAddDeviceMenu, meshCanAdmit, type MeshAddAction } from './MeshAddDeviceMenu'
 import { MeshDeviceGridView } from './MeshDeviceGridView'
-import { LegacyPhonePairingDialog, useLegacyPhonePairing } from './LegacyPhonePairingDialog'
 import {
   MeshAdmitDialog,
   MeshConfirmDialog,
   MeshJoinDialog,
   type MeshAdmitDialogState,
+  type MeshAdmitKind,
 } from './MeshAdmissionDialogs'
 import type { GrantDraftItem } from './MeshGrantsEditor'
 import { MeshNodeDrawer } from './MeshNodeDrawer'
@@ -64,11 +57,11 @@ export function UnifiedMeshRemotePage() {
   const [busy, setBusy] = useState(false)
 
   const [admitState, setAdmitState] = useState<MeshAdmitDialogState>({ step: 'idle' })
+  const [admitKind, setAdmitKind] = useState<MeshAdmitKind>('phone')
   const [joinOpen, setJoinOpen] = useState(false)
   const [mobileAppOpen, setMobileAppOpen] = useState(false)
   const [viewModeOverride, setViewModeOverride] = useState<'graph' | 'grid' | null>(null)
   const [addSshOpen, setAddSshOpen] = useState(false)
-  const [addDesktopOpen, setAddDesktopOpen] = useState(false)
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null)
 
   const refreshAll = useCallback(async (freshEnv = false) => {
@@ -84,11 +77,6 @@ export function UnifiedMeshRemotePage() {
     setControllers(nextControllers)
     setEnvironments(nextEnvs)
   }, [])
-
-  const phonePairing = useLegacyPhonePairing({
-    deviceId: config?.deviceId ?? '',
-    onPaired: () => void refreshAll(),
-  })
 
   useEffect(() => {
     void refreshAll()
@@ -153,7 +141,8 @@ export function UnifiedMeshRemotePage() {
     }
   }, [])
 
-  const openAdmitDialog = useCallback(async () => {
+  const openAdmitDialog = useCallback(async (kind: MeshAdmitKind) => {
+    setAdmitKind(kind)
     setAdmitState({ step: 'starting' })
     try {
       const session = await window.app.startMeshAdmit()
@@ -164,6 +153,16 @@ export function UnifiedMeshRemotePage() {
         message: err instanceof Error ? err.message : String(err),
       })
     }
+  }, [])
+
+  const onAddDevice = useCallback((action: MeshAddAction) => {
+    if (action === 'ssh-host') setAddSshOpen(true)
+    else if (action === 'join') setJoinOpen(true)
+    else void openAdmitDialog(action)
+  }, [openAdmitDialog])
+
+  const joinSshNode = useCallback(async (connectionId: string) => {
+    setMesh(await window.app.joinSshNodeToMesh(connectionId))
   }, [])
 
   const closeAdmitDialog = useCallback(() => {
@@ -199,6 +198,7 @@ export function UnifiedMeshRemotePage() {
   }
 
   const controlAllowed = config?.enabled ?? false
+  const canAdmit = meshCanAdmit(mesh)
 
   return (
     <div className="relative flex h-full min-h-[620px] w-full flex-col overflow-hidden bg-background">
@@ -247,37 +247,12 @@ export function UnifiedMeshRemotePage() {
             <Download className="size-3.5" />
             {t('settings.remote.mesh.graph.mobileAppButton')}
           </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="sm" className="h-8 gap-1.5 shadow-xs" disabled={busy}>
-                <Plus className="size-3.5" />
-                {t('settings.remote.mesh.addMenu.button')}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuItem onClick={() => void openAdmitDialog()}>
-                <QrCode className="mr-2 size-3.5" />
-                {t('settings.remote.mesh.addMenu.inviteMesh')}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setJoinOpen(true)}>
-                <Link2 className="mr-2 size-3.5" />
-                {t('settings.remote.mesh.addMenu.joinMesh')}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem disabled={!controlAllowed} onClick={() => void phonePairing.start()}>
-                <Smartphone className="mr-2 size-3.5" />
-                {t('settings.remote.mesh.addMenu.pairLegacyPhone')}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setAddDesktopOpen(true)}>
-                <Monitor className="mr-2 size-3.5" />
-                {t('settings.remote.mesh.addMenu.pairLegacyDesktop')}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setAddSshOpen(true)}>
-                <Terminal className="mr-2 size-3.5" />
-                {t('settings.remote.mesh.addMenu.addSshNode')}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <MeshAddDeviceMenu canAdmit={canAdmit} onSelect={onAddDevice}>
+            <Button size="sm" className="h-8 gap-1.5 shadow-xs" disabled={busy}>
+              <Plus className="size-3.5" />
+              {t('settings.remote.mesh.addMenu.button')}
+            </Button>
+          </MeshAddDeviceMenu>
         </div>
       </header>
 
@@ -320,8 +295,8 @@ export function UnifiedMeshRemotePage() {
           lanActive={remoteStatus.lanActive}
           busy={busy}
           onSelect={setSelectedNodeId}
-          onInviteMesh={() => void openAdmitDialog()}
-          onJoinMesh={() => setJoinOpen(true)}
+          canAdmit={canAdmit}
+          onAddDevice={onAddDevice}
         />
       )}
 
@@ -334,7 +309,7 @@ export function UnifiedMeshRemotePage() {
         onClose={() => setSelectedNodeId(null)}
         actions={{
           onCreateMesh: () => void runMeshAction(() => window.app.createMesh()),
-          onInviteMesh: () => void openAdmitDialog(),
+          onAddDevice,
           onOpenJoinMesh: () => setJoinOpen(true),
           onRequestLeaveMesh: () => setConfirmAction({ type: 'leave' }),
           onToggleOfferedCapability: (capId, enabled) => {
@@ -399,9 +374,10 @@ export function UnifiedMeshRemotePage() {
       </Dialog>
 
       <MeshAdmitDialog
+        kind={admitKind}
         state={admitState}
         onClose={closeAdmitDialog}
-        onRetry={() => void openAdmitDialog()}
+        onRetry={() => void openAdmitDialog(admitKind)}
       />
 
       <MeshJoinDialog
@@ -441,24 +417,15 @@ export function UnifiedMeshRemotePage() {
         onConfirm={() => void runConfirmed()}
       />
 
-      <LegacyPhonePairingDialog pairing={phonePairing} />
-
       <AddEnvironmentDialog
         open={addSshOpen}
         onOpenChange={setAddSshOpen}
+        title={t('settings.remote.mesh.addSsh.title')}
+        description={t('settings.remote.mesh.addSsh.description')}
+        afterAdd={{ run: joinSshNode, progressLabel: t('settings.remote.mesh.addSsh.joining') }}
         onAdded={(warnings) => {
-          toast.success(t('settings.environments.addSuccess'))
+          toast.success(t('settings.remote.mesh.admit.admittedSuccess'))
           for (const w of warnings) toast.warning(w)
-          void refreshAll(true)
-        }}
-      />
-
-      <PairDesktopDialog
-        open={addDesktopOpen}
-        onOpenChange={setAddDesktopOpen}
-        onPaired={(nodeName) => {
-          setAddDesktopOpen(false)
-          toast.success(t('settings.remote.addDesktop.paired', { name: nodeName }))
           void refreshAll(true)
         }}
       />

@@ -12,7 +12,9 @@ import type {
   MeshJoinInput,
 } from '@superone/shared/mesh/devices-view'
 import { readAppSettings } from '../app-settings-service'
+import { extractJsonObject } from '../environment/ssh-bootstrap'
 import {
+  buildCliMeshJoinCommand,
   cancelActiveMeshAdmit,
   openDesktopMeshAdmitRoom,
   runDesktopMeshJoin,
@@ -141,10 +143,10 @@ export function setDesktopMeshDisabledCapabilities(disabled: readonly string[]):
   return readMeshDevicesView(nodeHome, localDesktopName())
 }
 
-export async function startDesktopMeshAdmit(opts: {
+async function openAdmitRoom(opts: {
   relayUrl: string
   onEvent: (event: MeshAdmitEvent) => void
-}): Promise<MeshAdmitSession> {
+}): Promise<ReturnType<typeof openDesktopMeshAdmitRoom>> {
   assertMeshFeatureEnabled()
   const nodeHome = desktopMeshNodeHome()
   if (!meshStatus(nodeHome).inMesh) {
@@ -159,6 +161,50 @@ export async function startDesktopMeshAdmit(opts: {
       void ensureNodeHost().catch(() => {})
     },
   })
+}
+
+export async function startDesktopMeshAdmit(opts: {
+  relayUrl: string
+  onEvent: (event: MeshAdmitEvent) => void
+}): Promise<MeshAdmitSession> {
+  return (await openAdmitRoom(opts)).session
+}
+
+/**
+ * Add SSH Host: admit a node this desktop added over SSH by running
+ * `superone mesh join` there with a fresh room and code.
+ */
+export async function joinSshNodeToDesktopMesh(opts: {
+  relayUrl: string
+  connectionId: string
+}): Promise<MeshDevicesSnapshot> {
+  let settle: { resolve: () => void; reject: (error: Error) => void } | null = null
+  const admitted = new Promise<void>((resolve, reject) => { settle = { resolve, reject } })
+  admitted.catch(() => {})
+  const { invite } = await openAdmitRoom({
+    relayUrl: opts.relayUrl,
+    onEvent: (event) => {
+      if (event.type === 'admitted') settle?.resolve()
+      else settle?.reject(new Error(event.message || `join ${event.reason}`))
+    },
+  })
+  try {
+    const { getEnvironmentHost } = await import('../environment')
+    const host = getEnvironmentHost()
+    const name = host.connections.listKnown().find((k) => k.connectionId === opts.connectionId)?.label
+    const result = await host.runOnSshNode(opts.connectionId, (node) =>
+      buildCliMeshJoinCommand(invite, { ...node, ...(name ? { name } : {}) }))
+    if (result.code !== 0) {
+      const reply = extractJsonObject(result.stdout)
+      const message = typeof reply?.message === 'string' ? reply.message : result.stderr.trim()
+      throw new Error(message || `superone mesh join exited with code ${result.code}`)
+    }
+    await admitted
+  } catch (error) {
+    cancelActiveMeshAdmit()
+    throw error
+  }
+  return readMeshDevicesView(desktopMeshNodeHome(), localDesktopName())
 }
 
 export function cancelDesktopMeshAdmit(): void {

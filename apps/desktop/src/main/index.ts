@@ -5166,6 +5166,11 @@ function registerIpcHandlers(): void {
     (await import('./node-host/desktop-mesh-ipc')).cancelDesktopMeshAdmit())
   ipcMain.handle(AgentIpcChannels.MESH_JOIN, async (_e, input: unknown) =>
     (await import('./node-host/desktop-mesh-ipc')).joinDesktopMesh(input as never))
+  ipcMain.handle(AgentIpcChannels.MESH_JOIN_SSH_NODE, async (_e, connectionId: unknown) =>
+    (await import('./node-host/desktop-mesh-ipc')).joinSshNodeToDesktopMesh({
+      relayUrl: readRemoteConfig()?.relayUrl || __CF_RELAY_URL__,
+      connectionId: String(connectionId ?? ''),
+    }))
   ipcMain.handle(AgentIpcChannels.MESH_HANDOVER, async (_e, toFingerprint: unknown) =>
     (await import('./node-host/desktop-mesh-ipc')).handoverDesktopMesh(String(toFingerprint ?? '')))
   ipcMain.handle(AgentIpcChannels.NODE_HOST_CONTROLLERS, async () => (await desktopPairing()).listControllers())

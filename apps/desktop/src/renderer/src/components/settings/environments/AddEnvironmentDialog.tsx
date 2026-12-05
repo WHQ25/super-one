@@ -32,6 +32,10 @@ interface AddEnvironmentDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onAdded: (warnings: string[]) => void
+  title?: string
+  description?: string
+  /** A step run on the added node before the dialog closes, such as joining the mesh. */
+  afterAdd?: { run: (connectionId: string) => Promise<void>; progressLabel: string }
 }
 
 /**
@@ -43,7 +47,7 @@ interface AddEnvironmentDialogProps {
  * desktop stores refresh credentials). Steady-state reconnect uses those stored
  * credentials — there is no user-facing "paste a pairing token" path.
  */
-export function AddEnvironmentDialog({ open, onOpenChange, onAdded }: AddEnvironmentDialogProps) {
+export function AddEnvironmentDialog({ open, onOpenChange, onAdded, title, description, afterAdd }: AddEnvironmentDialogProps) {
   const { t } = useTranslation()
   const appVariant = useAppStore(s => s.appVariant)
   const defaultRemotePort = String(defaultNodeRemotePort(nodeChannelForVariant(appVariant)))
@@ -51,6 +55,7 @@ export function AddEnvironmentDialog({ open, onOpenChange, onAdded }: AddEnviron
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [progress, setProgress] = useState<EnvironmentInstallProgress | null>(null)
+  const [afterAddRunning, setAfterAddRunning] = useState(false)
   const [showAdvanced, setShowAdvanced] = useState(false)
 
   useEffect(
@@ -138,25 +143,27 @@ export function AddEnvironmentDialog({ open, onOpenChange, onAdded }: AddEnviron
     setError('')
     setProgress(null)
     try {
+      let input: Parameters<typeof window.environment.addOverSsh>[0]
       if (mode === 'ssh') {
         if (!selectedAlias) throw new Error(t('settings.environments.add.sshPickRequired'))
-        const result = await window.environment.addOverSsh({
-          // Host alias — system OpenSSH resolves User / Port / IdentityFile.
-          destination: selectedAlias,
-          label: selectedAlias,
-        })
-        onAdded(result.warnings)
+        // Host alias — system OpenSSH resolves User / Port / IdentityFile.
+        input = { destination: selectedAlias, label: selectedAlias }
       } else {
-        const result = await window.environment.addOverSsh({
+        input = {
           destination: destination.trim(),
           remoteExec: remoteExec.trim() || undefined,
           remotePort: Number(remotePort) || undefined,
           sshPort: sshPort ? Number(sshPort) : undefined,
           identityFile: identityFile.trim() || undefined,
           label: sshLabel.trim() || undefined,
-        })
-        onAdded(result.warnings)
+        }
       }
+      const result = await window.environment.addOverSsh(input)
+      if (afterAdd) {
+        setAfterAddRunning(true)
+        await afterAdd.run(result.connectionId)
+      }
+      onAdded(result.warnings)
       reset()
       onOpenChange(false)
     } catch (err) {
@@ -164,13 +171,16 @@ export function AddEnvironmentDialog({ open, onOpenChange, onAdded }: AddEnviron
     } finally {
       setBusy(false)
       setProgress(null)
+      setAfterAddRunning(false)
     }
   }
 
   const canSubmit =
     mode === 'ssh' ? Boolean(selectedAlias) : destination.trim().length > 0
 
-  const progressLabel = progress
+  const progressLabel = afterAddRunning && afterAdd
+    ? afterAdd.progressLabel
+    : progress
     ? progress.phase === 'installing'
       ? `${t(`settings.environments.add.progress.${progress.step}`)}${progress.detail ? ` ${progress.detail}` : ''}`
       : t(`settings.environments.add.progress.${progress.phase}`)
@@ -180,8 +190,8 @@ export function AddEnvironmentDialog({ open, onOpenChange, onAdded }: AddEnviron
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{t('settings.environments.add.titleSsh')}</DialogTitle>
-          <DialogDescription>{t('settings.environments.add.descriptionSsh')}</DialogDescription>
+          <DialogTitle>{title ?? t('settings.environments.add.titleSsh')}</DialogTitle>
+          <DialogDescription>{description ?? t('settings.environments.add.descriptionSsh')}</DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">

@@ -8,6 +8,7 @@ import { cn } from '@superone/ui/lib/utils'
 import { computeRadialGraphLayout, edgeControlArrows, type MeshGraphEdgeKind } from './mesh-graph-layout'
 import { EdgeRoutePill, GraphNodeCard } from './MeshGraphNodeCard'
 import type { MeshTreeNode, ReachableDeviceTree } from './mesh-tree-model'
+import { MeshAddDeviceMenu, type MeshAddAction } from './MeshAddDeviceMenu'
 
 const MIN_SCALE = 0.2
 const MAX_SCALE = 1.8
@@ -80,8 +81,8 @@ export function MeshRadialGraph(props: {
   lanActive: boolean
   busy: boolean
   onSelect: (id: string | null) => void
-  onInviteMesh?: () => void
-  onJoinMesh?: () => void
+  canAdmit?: boolean
+  onAddDevice?: (action: MeshAddAction) => void
 }) {
   const { t } = useTranslation()
   const containerRef = useRef<HTMLDivElement>(null)
@@ -425,18 +426,16 @@ export function MeshRadialGraph(props: {
               className="absolute z-20 flex w-[320px] flex-col items-center rounded-xl border border-dashed border-border/80 bg-background/90 px-4 py-3 text-center shadow-xs backdrop-blur-md"
             >
               <p className="text-xs text-muted-foreground">{t('settings.remote.mesh.emptyTree')}</p>
-              <div className="mt-2.5 flex items-center gap-2">
-                {props.onInviteMesh && (
-                  <Button size="sm" variant="outline" className="h-7 text-xs" disabled={props.busy} onClick={props.onInviteMesh}>
-                    {t('settings.remote.mesh.addMenu.inviteMesh')}
-                  </Button>
-                )}
-                {props.onJoinMesh && (
-                  <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={props.busy} onClick={props.onJoinMesh}>
-                    {t('settings.remote.mesh.addMenu.joinMesh')}
-                  </Button>
-                )}
-              </div>
+              {props.onAddDevice && (
+                <div className="mt-2.5 flex items-center gap-2">
+                  <MeshAddDeviceMenu canAdmit={props.canAdmit ?? true} onSelect={props.onAddDevice} align="center">
+                    <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" disabled={props.busy}>
+                      <Plus className="size-3" />
+                      {t('settings.remote.mesh.addMenu.button')}
+                    </Button>
+                  </MeshAddDeviceMenu>
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -8,6 +8,7 @@ import type {
   MeshAdmitSession,
   MeshJoinInput,
 } from '@superone/shared/mesh/devices-view'
+import { shellQuote } from '../environment/ssh-bootstrap'
 import { openPairRoomSocket } from '../remote/pair-room-socket'
 
 interface ActiveAdmit {
@@ -17,14 +18,20 @@ interface ActiveAdmit {
 
 let activeAdmit: ActiveAdmit | null = null
 
-export function buildMeshInviteUrl(input: {
+/** What a joining device needs: the pairing room and the confirmation code. */
+export interface MeshInvite {
   relayUrl: string
   channelId: string
   tempKeyHex: string
   meshId: string
+  code: string
+}
+
+/** A `superone://mesh` link. Without `code` it can be shared: the code is typed on the joining device. */
+export function buildMeshInviteUrl(input: Omit<MeshInvite, 'code'> & {
   to: string
   serverPublicKeyHex: string
-  code: string
+  code?: string
 }): string {
   const params = new URLSearchParams({
     channel: input.channelId,
@@ -33,28 +40,33 @@ export function buildMeshInviteUrl(input: {
     mesh: input.meshId,
     to: input.to,
     server: input.serverPublicKeyHex,
-    code: input.code,
   })
+  if (input.code) params.set('code', input.code)
   return `superone://mesh?${params.toString()}`
 }
 
-export function buildCliMeshJoinCommand(input: {
-  relayUrl: string
-  channelId: string
-  tempKeyHex: string
-  meshId: string
-  code: string
-}): string {
-  return `superone mesh join --relay ${input.relayUrl} --room ${input.channelId} --temp-key ${input.tempKeyHex} --mesh-id ${input.meshId} --code ${input.code}`
+/** Shell command that joins a CLI node, run over SSH by Add SSH Host. */
+export function buildCliMeshJoinCommand(input: MeshInvite, node: {
+  remoteExec?: string
+  remoteNodeHome?: string
+  nodeBinDir?: string
+  name?: string
+} = {}): string {
+  const pathPrefix = node.nodeBinDir ? `export PATH=${shellQuote(node.nodeBinDir)}:$PATH && ` : ''
+  const args: Array<[string, string]> = [
+    ['--relay', input.relayUrl],
+    ['--room', input.channelId],
+    ['--temp-key', input.tempKeyHex],
+    ['--mesh-id', input.meshId],
+    ['--code', input.code],
+  ]
+  if (node.remoteNodeHome) args.push(['--home', node.remoteNodeHome])
+  if (node.name) args.push(['--name', node.name])
+  const flags = args.map(([flag, value]) => `${flag} ${shellQuote(value)}`).join(' ')
+  return `${pathPrefix}${shellQuote(node.remoteExec || 'superone')} mesh join ${flags}`
 }
 
-export function parseMeshJoinInput(input: MeshJoinInput): {
-  relayUrl: string
-  channelId: string
-  tempKeyHex: string
-  meshId: string
-  code: string
-} {
+export function parseMeshJoinInput(input: MeshJoinInput): MeshInvite {
   if (input.inviteUrl?.trim()) {
     const { params, channelId, tempKeyHex, relayUrl } = readPairQr(input.inviteUrl.trim(), 'mesh')
     const meshId = params.get('mesh') ?? ''
@@ -87,7 +99,7 @@ export function openDesktopMeshAdmitRoom(opts: {
   relayUrl: string
   onEvent: (event: MeshAdmitEvent) => void
   onAdmitted?: (key: string) => void
-}): MeshAdmitSession {
+}): { session: MeshAdmitSession; invite: MeshInvite } {
   cancelActiveMeshAdmit()
   const status = meshStatus(opts.nodeHome)
   if (!status.inMesh || !status.meshId) throw new Error('Not in a mesh')
@@ -126,26 +138,23 @@ export function openDesktopMeshAdmitRoom(opts: {
       opts.onEvent({ type: 'failed', reason, message })
     },
   )
-  return {
-    qrUrl: buildMeshInviteUrl({
-      relayUrl: opts.relayUrl,
-      channelId: keys.channelId,
-      tempKeyHex: keys.tempKeyHex,
-      meshId: status.meshId,
-      to: identity.publicKeyFingerprint,
-      serverPublicKeyHex,
-      code,
-    }),
-    code,
-    cliCommand: buildCliMeshJoinCommand({
-      relayUrl: opts.relayUrl,
-      channelId: keys.channelId,
-      tempKeyHex: keys.tempKeyHex,
-      meshId: status.meshId,
-      code,
-    }),
-    channelId: keys.channelId,
+  const invite: MeshInvite = {
     relayUrl: opts.relayUrl,
+    channelId: keys.channelId,
+    tempKeyHex: keys.tempKeyHex,
+    meshId: status.meshId,
+    code,
+  }
+  const link = { ...invite, to: identity.publicKeyFingerprint, serverPublicKeyHex }
+  return {
+    session: {
+      qrUrl: buildMeshInviteUrl(link),
+      inviteUrl: buildMeshInviteUrl({ ...link, code: undefined }),
+      code,
+      channelId: keys.channelId,
+      relayUrl: opts.relayUrl,
+    },
+    invite,
   }
 }
 

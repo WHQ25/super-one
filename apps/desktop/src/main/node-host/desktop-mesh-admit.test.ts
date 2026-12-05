@@ -40,10 +40,31 @@ describe('desktop-mesh-admit and mesh-preferences', () => {
       meshId: '11'.repeat(32),
       code: '482910',
     })
-    const cli = buildCliMeshJoinCommand(parsed)
-    expect(cli).toContain('superone mesh join --relay wss://relay.superone.dev')
-    expect(cli).toContain('--room room-1')
-    expect(cli).toContain('--code 482910')
+    const cli = buildCliMeshJoinCommand(parsed, {
+      remoteExec: '/home/me/.npm/bin/superone',
+      remoteNodeHome: '/home/me/.superone/node',
+      nodeBinDir: '/opt/node/bin',
+      name: "Bob's box",
+    })
+    expect(cli).toBe(
+      'export PATH=/opt/node/bin:$PATH && /home/me/.npm/bin/superone mesh join'
+      + ` --relay wss://relay.superone.dev --room room-1 --temp-key ${'ab'.repeat(32)} --mesh-id ${'11'.repeat(32)}`
+      + " --code 482910 --home /home/me/.superone/node --name 'Bob'\\''s box'",
+    )
+  })
+
+  it('leaves the code out of a shareable link and takes it from the joining desktop', () => {
+    const link = buildMeshInviteUrl({
+      relayUrl: 'wss://relay.superone.dev',
+      channelId: 'room-1',
+      tempKeyHex: 'ab'.repeat(32),
+      meshId: '11'.repeat(32),
+      to: '11'.repeat(32),
+      serverPublicKeyHex: '22'.repeat(32),
+    })
+    expect(link).not.toContain('code=')
+    expect(() => parseMeshJoinInput({ inviteUrl: link })).toThrow(/six digits/)
+    expect(parseMeshJoinInput({ inviteUrl: link, code: '482910' }).code).toBe('482910')
   })
 
   it('persists valid disabled capabilities in mesh-preferences.json', () => {

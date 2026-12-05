@@ -50,7 +50,7 @@ export async function readPhoneMeshKeys(kv: Kv): Promise<PhoneMeshKeys | null> {
     if (typeof parsed.meshId !== 'string' || typeof parsed.publicKey !== 'string') return null
     if (typeof parsed.rosterPrivateKey !== 'string' || typeof parsed.rosterPublicKey !== 'string') return null
     const rosterSecretKey = hexToBytes(parsed.rosterPrivateKey)
-    if (rosterSecretKey.length !== 32) return null
+    if (rosterSecretKey?.length !== 32) return null
     return {
       meshId: parsed.meshId,
       publicKey: parsed.publicKey.toLowerCase(),

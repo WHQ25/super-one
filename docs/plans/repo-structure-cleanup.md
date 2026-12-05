@@ -92,7 +92,21 @@ the same domain.
   `proxyUpstreamFromResolved` differs slightly (keeps a provided
   `/chat/completions` suffix, merges `resolved.models`, strips `[1m]` for both
   harnesses).
-- [ ] Investigate overlap between `apps/desktop/src/main/acp` and `packages/acp`.
+- [x] Investigate overlap between `apps/desktop/src/main/acp` and `packages/acp`.
+  Desktop now imports the ACP protocol layer from `packages/acp`
+  ([ownership](../harness/acp-grok/README.md#protocol-layer-ownership)).
+- [ ] Decide whether node should reach ACP parity with desktop by moving the
+  Electron-free Antigravity protocol modules (`antigravity-protocol`,
+  `-permission`, `-subagent*`, `-background-*`, `-compaction`, `-db-*`,
+  `-transcript-tool-output`, `-turn-thinking`, `-wakeup-emitter`, `-steer`,
+  `-slash-commands`, `-usage`) and `acp-fs` / `acp-terminals` into
+  `packages/acp` (about 10k lines). Open questions:
+  - Is node Antigravity support a goal, and should `acp-antigravity` stay
+    exposed on node until then?
+  - Should non-Grok ACP agents on node get the fs/terminal client capabilities,
+    or keep advertising none?
+  - Until then, should protocol changes to those desktop-only modules be
+    required to land in `packages/acp` first, as a review rule?
 - [ ] Decide on regrouping `packages/shared` into domain folders.
 - [ ] Decide on merging `ui-slots`, `client-kernel` and `plugin-sdk`.
 - [ ] Render `packages/desktop-mocks` through chat-view presenters instead of

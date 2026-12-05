@@ -166,6 +166,10 @@ describe('mobile mesh dial', () => {
     expect(stored.rosterHead).toBe('head-1')
     expect(stored.clientPrivateKey).toMatch(/^[0-9a-f]{64}$/)
     expect(stored.publicKey).toBe(request!.publicKey)
+    // The phone offers a roster key, so the owner can make it an admin; the secret stays in the store.
+    expect(request!.rosterKey).toMatch(/^[0-9a-f]{64}$/)
+    expect(stored.rosterPublicKey).toBe(request!.rosterKey)
+    expect(stored.rosterPrivateKey).toMatch(/^[0-9a-f]{64}$/)
     expect(stored.chain).toEqual([{ typ: 'entry', meshId: 'mesh-joined', key: request!.key, publicKey: request!.publicKey, sig: 'signed-entry' }])
     expect(await kv.get(EXPERIMENTAL_MESH_STORAGE_KEY)).toBe('1')
 

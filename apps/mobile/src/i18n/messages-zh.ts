@@ -604,4 +604,13 @@ export const mobileChinese: Record<string, string> = {
   'Enter a URI, such as https://example.com': '请输入 URI，例如 https://example.com',
   'Enter a date as YYYY-MM-DD': '请按 YYYY-MM-DD 输入日期',
   'Enter a date and time with a time zone': '请输入带时区的日期时间',
+  'Join a Desktop to Another Mesh': '让桌面加入另一个 Mesh',
+  'The desktop you pick joins that mesh by itself. This phone stays in its mesh.': '所选桌面会自行加入该 Mesh，本手机仍留在原 Mesh。',
+  'No other desktop in this mesh.': '此 Mesh 中没有其他桌面。',
+  'Join': '加入',
+  'Confirmation Code': '确认码',
+  'Six-digit code': '六位确认码',
+  'Only a mesh admin phone can join a desktop to another mesh.': '只有 Mesh 管理员手机才能让桌面加入另一个 Mesh。',
+  'Connect to a desktop of your mesh first.': '请先连接到你所在 Mesh 的一台桌面。',
+  'The desktop is joining the mesh.': '桌面正在加入该 Mesh。',
 }

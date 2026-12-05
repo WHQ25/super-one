@@ -35,7 +35,6 @@ import type {
   ClaudeQuestionHandler,
   ClaudeQueryFn,
   ClaudeSdkTurnResult,
-  RunClaudeSdkTurnOptions,
 } from './types'
 import { CLAUDE_SYSTEM_PROMPT_APPEND } from '@superone/shared/superone-system-prompt'
 import { isStaticHostOwnedSuperoneToolQualified } from '@superone/shared/superone-host-owned-tools'

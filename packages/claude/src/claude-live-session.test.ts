@@ -540,13 +540,12 @@ describe('ClaudeLiveSession', () => {
     const bin = join(dir, 'claude')
     writeFileSync(bin, '#!/bin/sh\n')
     chmodSync(bin, 0o755)
-    let canUseTool: any
     const queryFn: ClaudeQueryFn = ({ prompt, options }) =>
       (async function* () {
         for await (const _user of prompt as AsyncIterable<SDKUserMessage>) {
-          canUseTool = options?.canUseTool
-          await canUseTool('AskUserQuestion', { questions: [] }, { signal: new AbortController().signal, toolUseID: 'q1' })
-          await canUseTool('ExitPlanMode', { plan: 'ship' }, { signal: new AbortController().signal, toolUseID: 'p1' })
+          const canUseTool = options!.canUseTool!
+          await canUseTool('AskUserQuestion', { questions: [] }, { signal: new AbortController().signal, toolUseID: 'q1' } as never)
+          await canUseTool('ExitPlanMode', { plan: 'ship' }, { signal: new AbortController().signal, toolUseID: 'p1' } as never)
           yield* successTurn('s', 'ok') as SDKMessage[]
         }
       })() as ReturnType<ClaudeQueryFn>
@@ -706,7 +705,7 @@ describe('ClaudeLiveSession', () => {
         options: [{ label: 'A', preview: 'preview-A' }, { label: 'B', preview: 'preview-B' }],
       }],
     }
-    let permissionResult: any
+    let permissionResult: unknown
     let capturedOptions: Options | undefined
     const queryFn: ClaudeQueryFn = ({ prompt, options }) =>
       (async function* () {
@@ -721,7 +720,7 @@ describe('ClaudeLiveSession', () => {
         }
       })() as ReturnType<ClaudeQueryFn>
     const agentEvents: AgentEvent[] = []
-    const questionRequests: any[] = []
+    const questionRequests: unknown[] = []
     const live = ClaudeLiveSession.open({
       cwd: dir,
       binaryPath: bin,
@@ -740,18 +739,20 @@ describe('ClaudeLiveSession', () => {
 
     // Node-local toolConfig drives the model AND tells the answering client the format.
     expect(capturedOptions?.toolConfig).toEqual({ askUserQuestion: { previewFormat: 'html' } })
-    expect(questionRequests[0].input.previewFormat).toBe('html')
+    expect(questionRequests[0]).toMatchObject({ input: { previewFormat: 'html' } })
 
     // Selected option preview is folded into annotations for both the SDK and the UI.
-    expect(permissionResult.updatedInput).toMatchObject({
-      answers: { 'Pick one': 'B' },
-      annotations: { 'Pick one': { preview: 'preview-B' } },
+    expect(permissionResult).toMatchObject({
+      updatedInput: {
+        answers: { 'Pick one': 'B' },
+        annotations: { 'Pick one': { preview: 'preview-B' } },
+      },
     })
     const delta = agentEvents.find(
       (e) => e.type === 'content_delta' && e.delta.type === 'tool_use' && e.delta.toolUseId === 'toolu_q1',
     )
     expect(delta).toMatchObject({ messageId: 'msg-1' })
-    expect(JSON.parse((delta as any).delta.input)).toMatchObject({
+    expect(JSON.parse((delta as unknown as { delta: { input: string } }).delta.input)).toMatchObject({
       answers: { 'Pick one': 'B' },
       annotations: { 'Pick one': { preview: 'preview-B' } },
       previewFormat: 'html',

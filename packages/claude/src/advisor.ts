@@ -28,8 +28,8 @@ export interface AdvisorRunUpdate {
   status?: 'streaming'
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Raw = Record<string, any>
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- untyped Claude SDK wire JSON, read field by field
+export type Raw = Record<string, any>
 
 function isRecord(value: unknown): value is Raw {
   return !!value && typeof value === 'object' && !Array.isArray(value)

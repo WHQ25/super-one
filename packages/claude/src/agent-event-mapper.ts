@@ -18,10 +18,8 @@ import { mapPluginErrors, mapPluginUiMessage } from './plugin-notice-wire'
 import { artifactResultTitle } from './artifact-result'
 import { mapClaudeSystemNotice } from './system-notice'
 import { mcpResourceLinks, toolResultResourceLinks } from './resource-links'
-import { advisorUpdateDelta, createAdvisorTracker, normalizeAdvisorFrame, type AdvisorRunUpdate } from './advisor'
+import { advisorUpdateDelta, createAdvisorTracker, normalizeAdvisorFrame, type AdvisorRunUpdate, type Raw } from './advisor'
 import { rewrittenToolResultIds } from './tool-result-meta'
-
-type Raw = Record<string, any>
 
 export interface ClaudeAgentEventMapperOptions {
   messageId: string

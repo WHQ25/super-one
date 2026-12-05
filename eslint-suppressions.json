@@ -4903,26 +4903,6 @@
       "count": 1
     }
   },
-  "packages/claude/src/advisor.ts": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    }
-  },
-  "packages/claude/src/agent-event-mapper.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "packages/claude/src/claude-live-session.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    }
-  },
-  "packages/claude/src/claude-live-session.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/client-kernel/src/react.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1

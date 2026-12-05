@@ -29,7 +29,6 @@ import { readFile, writeFile, readdir, rename, cp, rm, access, stat, mkdir } fro
 import { cpus, homedir, hostname, release as osRelease } from 'os'
 import {
   resolveRealPath,
-  isPathWithinAllowed,
   isPathAtOrWithinAllowed,
   getReadableAssetRoots,
   deleteCodexMcpConfig,
@@ -4019,6 +4018,10 @@ function registerIpcHandlers(): void {
         )
       }
       const ext = extname(filePath).toLowerCase()
+      // Local preview reads any file on this machine, inside the folder or not.
+      const fullPath = resolveRealPath(isAbsolute(filePath) ? filePath : join(folderPath, filePath))
+      // The viewer streams media by path; one outside the media roots would 403.
+      ;(await import('./media/media-readable-roots')).grantPreviewMedia(fullPath)
       if (BINARY_IMAGE_EXTS.has(ext)) return { path: filePath, content: '', language: 'image' }
       if (PDF_EXTS.has(ext)) return { path: filePath, content: '', language: 'pdf' }
       if (VIDEO_EXTS.has(ext)) return { path: filePath, content: '', language: 'video' }
@@ -4027,17 +4030,9 @@ function registerIpcHandlers(): void {
       // Office packages are ZIP files, so the NUL sniff below would call them
       // binary. Stat first: a huge workbook must not be pulled into the viewer.
       if (officePreviewKind(filePath)) {
-        const fullPath = resolveRealPath(isAbsolute(filePath) ? filePath : join(folderPath, filePath))
-        if (!isAbsolute(filePath) && !isPathWithinAllowed(fullPath, [folderPath])) {
-          return { path: filePath, content: '', language: 'text' }
-        }
         const size = (await stat(fullPath)).size
         if (size > OFFICE_PREVIEW_MAX_BYTES) return { path: filePath, content: '', language: 'too-large' }
         return { path: filePath, content: '', language: 'office' }
-      }
-      const fullPath = resolveRealPath(isAbsolute(filePath) ? filePath : join(folderPath, filePath))
-      if (!isAbsolute(filePath) && !isPathWithinAllowed(fullPath, [folderPath])) {
-        return { path: filePath, content: '', language: 'text' }
       }
       const kind = await detectTextOrBinary(fullPath, maxReadableBytes(ext))
       if (kind === 'binary') return { path: filePath, content: '', language: 'binary' }
@@ -6587,6 +6582,10 @@ app.whenReady().then(async () => {
   void ensureShellPath()
   startMediaServer().catch((err) => log.error('[media-server] failed to start:', err))
   ipcMain.handle(AgentIpcChannels.MEDIA_SERVER_PORT, () => getMediaServerPort())
+  ipcMain.handle(AgentIpcChannels.GRANT_PREVIEW_MEDIA, async (_event, filePath: unknown) => {
+    if (typeof filePath !== 'string' || !isAbsolute(filePath)) return false
+    return (await import('./media/media-readable-roots')).grantPreviewMedia(filePath)
+  })
 
   // Warm environment host so desired remotes auto-connect without waiting for Settings.
   void import('./environment')

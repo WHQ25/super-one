@@ -60,11 +60,15 @@ carries the original `path`, resolved `absolutePath`, `name`, `kind`, optional
 payload.
 
 Local resolution uses the session's current `cwd`, including a fork worktree,
-not its original project identity. Relative paths must remain inside that root;
-absolute paths must be within the host's readable roots. Realpath checks also
+not its original project identity. Local preview reads any file on this
+machine, relative or absolute. A media file outside the media roots
+(an agent's own worktree, for example) is granted by exact path
+(`grantPreviewMedia`), never by directory, so `local-file://` and the media
+server stream it; the file chip's read and inline chat media do the same
+(`app:grant-preview-media`). Realpath checks also
 cover symlinks. Missing files retain their row and order. Text is sniffed for
 binary content and checked against the read limit; models have their own cap.
-Forbidden paths are `unpreviewable/outside_readable_roots` rather than missing.
+A remote path the node cannot serve is `unpreviewable/outside_readable_roots` rather than missing.
 
 Remote context comes from `environment/files-previewer-context.ts`, because a
 node session has no local `SessionManager` entry. The payload root is

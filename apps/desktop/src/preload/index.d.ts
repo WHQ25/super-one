@@ -163,6 +163,8 @@ interface AppAPI extends WindowLayoutAPI {
   selectFolder(defaultPath?: string): Promise<string | null>
   getRecentFolders(): Promise<RecentFolder[]>
   getMediaServerPort(): Promise<number>
+  /** Lets a local media file anywhere on disk stream into a preview (exact path only); true when newly granted. */
+  grantPreviewMedia(filePath: string): Promise<boolean>
   addRecentFolder(folderPath: string): Promise<boolean>
   removeRecentFolder(folderPath: string, options?: { deleteData?: boolean }): Promise<RecentFolder[]>
   getProjectId(folderPath: string): Promise<string | null>

@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../acp/antigravity-profile', () => ({
@@ -24,9 +27,11 @@ vi.mock('@superone/runtime/fs', async (importOriginal) => ({
 }))
 
 vi.mock('electron', () => ({ app: { getPath: () => '/userData' } }))
+const grants = vi.hoisted(() => ({ add: vi.fn(), has: vi.fn(() => false) }))
+vi.mock('./media-file-grants', () => ({ mediaFileGrants: () => grants }))
 import { builtInCaptureRoots, RECORDING_ROOT, syncZoneRoot } from './media-output-paths'
 
-import { getMediaReadableRoots } from './media-readable-roots'
+import { getMediaReadableRoots, grantPreviewMedia } from './media-readable-roots'
 
 describe('getMediaReadableRoots', () => {
   it('includes SuperOne-owned media roots so restored media is not 403d', () => {
@@ -58,5 +63,21 @@ describe('getMediaReadableRoots', () => {
     // A transcript saved before the move links its screenshot under the temp root and its
     // generated image under media-gen/outputs; neither may start 403ing.
     for (const legacy of [...builtInCaptureRoots(), '/userData/media-gen/outputs']) expect(roots).toContain(legacy)
+  })
+})
+
+describe('grantPreviewMedia', () => {
+  it('grants an existing media file outside the roots by exact path, and nothing else', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'preview-grant-'))
+    try {
+      for (const name of ['shot.png', 'clip.mp4', 'notes.txt']) writeFileSync(join(dir, name), 'x')
+      grantPreviewMedia(join(dir, 'shot.png'))
+      grantPreviewMedia(join(dir, 'clip.mp4'))
+      grantPreviewMedia(join(dir, 'notes.txt'))
+      grantPreviewMedia(join(dir, 'missing.png'))
+      expect(grants.add.mock.calls.map(([p]) => p.endsWith('shot.png') || p.endsWith('clip.mp4'))).toEqual([true, true])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

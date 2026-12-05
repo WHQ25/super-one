@@ -14,13 +14,13 @@ let root: string
 let outside: string
 /** macOS hands out `/tmp/...` for a directory whose real path is `/private/tmp/...`. */
 const real = (p: string) => realpathSync(p)
-const readable = new Set<string>()
-const deps = () => ({ root, isReadable: (p: string) => readable.has(p) })
+const granted: string[] = []
+const deps = () => ({ root, grantMedia: (p: string) => { granted.push(p) } })
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'previewer-root-'))
   outside = mkdtempSync(join(tmpdir(), 'previewer-outside-'))
-  readable.clear()
+  granted.length = 0
   mkdirSync(join(root, 'docs'))
   writeFileSync(join(root, 'docs', 'diagram.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
   writeFileSync(join(root, 'docs', 'plan.md'), '# Plan\n')
@@ -94,22 +94,19 @@ describe('files-previewer payload — the host decides, the renderer draws', () 
     expect(payload?.files?.[0]).toMatchObject({ kind: 'unpreviewable', reason: 'binary', size: 3 })
   })
 
-  it('rejects a relative path that escapes the root the way readProjectFile does', async () => {
-    writeFileSync(join(outside, 'secret.txt'), 'x')
-    const escaped = join('..', basename(outside), 'secret.txt')
+  it('previews a relative path that leaves the root', async () => {
+    writeFileSync(join(outside, 'notes.txt'), 'x')
+    const escaped = join('..', basename(outside), 'notes.txt')
     const { payload } = await buildFilesPreviewerPayload('t', { files: [{ path: escaped }] }, deps())
-    expect(payload?.files?.[0]).toMatchObject({ kind: 'unpreviewable', reason: 'outside_readable_roots' })
+    expect(payload?.files?.[0]).toMatchObject({ kind: 'text', size: 1 })
   })
 
-  it('accepts an absolute path outside the root only when the media server could serve it', async () => {
+  it('previews an absolute path outside the root and grants it for streaming', async () => {
     const file = join(outside, 'shot.png')
     writeFileSync(file, 'x')
-    const denied = await buildFilesPreviewerPayload('t', { files: [{ path: file }] }, deps())
-    expect(denied.payload?.files?.[0]).toMatchObject({ kind: 'unpreviewable', reason: 'outside_readable_roots' })
-
-    readable.add(real(file))
-    const allowed = await buildFilesPreviewerPayload('t', { files: [{ path: file }] }, deps())
-    expect(allowed.payload?.files?.[0]).toMatchObject({ kind: 'image', size: 1 })
+    const { payload } = await buildFilesPreviewerPayload('t', { files: [{ path: file }] }, deps())
+    expect(payload?.files?.[0]).toMatchObject({ kind: 'image', size: 1 })
+    expect(granted).toEqual([real(file)])
   })
 
   it('follows a symlink to its real path so a later read and the media roots agree', async () => {

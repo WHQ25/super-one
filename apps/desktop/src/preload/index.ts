@@ -1164,6 +1164,9 @@ const appAPI = {
   getMediaServerPort: () =>
     ipcRenderer.invoke(AgentIpcChannels.MEDIA_SERVER_PORT) as Promise<number>,
 
+  grantPreviewMedia: (filePath: string) =>
+    ipcRenderer.invoke(AgentIpcChannels.GRANT_PREVIEW_MEDIA, filePath) as Promise<boolean>,
+
   addRecentFolder: (folderPath: string) =>
     ipcRenderer.invoke(AgentIpcChannels.ADD_RECENT_FOLDER, folderPath),
 

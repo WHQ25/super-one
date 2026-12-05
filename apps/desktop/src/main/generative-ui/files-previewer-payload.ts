@@ -3,8 +3,8 @@
  * render items the chat can mount without guessing.
  *
  * The payload carries verdicts, not bytes: kind by name, existence and size by `stat`, a NUL
- * sniff for anything that claims to be text, and a readable-roots check so a file the media
- * server would 403 is reported `unpreviewable` here rather than failing in an `<img>` later.
+ * sniff for anything that claims to be text. Any local path previews; media outside the root is
+ * granted by exact path so the media server does not 403 it.
  * Bytes stay on disk; the renderer reads the current slide when it shows it.
  */
 import { existsSync, openSync, readSync, closeSync, statSync } from 'node:fs'
@@ -19,7 +19,7 @@ import {
 } from '@superone/shared/generative-ui/native-widgets'
 import { BINARY_SNIFF_BYTES, MODEL_PREVIEW_MAX_BYTES, OFFICE_PREVIEW_MAX_BYTES, fileKindFromName, looksBinary } from '@superone/shared/file-preview'
 import { maxReadableBytes } from '../file-read-limits'
-import { isMediaPathReadable } from '../media/media-readable-roots'
+import { grantPreviewMedia } from '../media/media-readable-roots'
 import { isPathWithinAllowed, resolveRealPath } from '@superone/runtime/fs'
 
 export interface FilesPreviewerDeps {
@@ -27,7 +27,8 @@ export interface FilesPreviewerDeps {
   root: string
   /** Injectable for tests; production reads the real filesystem. */
   fs?: FilesPreviewerFs
-  isReadable?: (path: string) => boolean
+  /** Makes an absolute media path outside the root streamable; injectable for tests. */
+  grantMedia?: (path: string) => void
 }
 
 export interface FilesPreviewerFs {
@@ -123,9 +124,9 @@ export function classifyPreviewerFile(
  */
 function resolveFile(
   entry: { path: string; note?: string },
-  deps: Required<Pick<FilesPreviewerDeps, 'root' | 'fs' | 'isReadable'>>,
+  deps: Required<Pick<FilesPreviewerDeps, 'root' | 'fs' | 'grantMedia'>>,
 ): PreviewerFile {
-  const { root, fs, isReadable } = deps
+  const { root, fs, grantMedia } = deps
   const isAbs = isAbsolute(entry.path) || /^[A-Za-z]:[\\/]/.test(entry.path)
   const joined = isAbs ? entry.path : join(root, entry.path)
   const name = basename(joined)
@@ -140,13 +141,8 @@ function resolveFile(
   const absolutePath = fs.realpath(joined)
   const resolved = { ...base, absolutePath }
 
-  // A relative path is sandboxed to the root exactly as `readProjectFile` sandboxes it.
-  if (!isAbs && !isPathWithinAllowed(absolutePath, [root])) return unpreviewable(resolved, 'outside_readable_roots')
-  // An absolute path anywhere is fine to stat, but the media server only streams from its roots;
-  // a `<video>` that would 403 is an error the agent can act on now, not a broken tile later.
-  if (isAbs && !isPathWithinAllowed(absolutePath, [root]) && !isReadable(absolutePath)) {
-    return unpreviewable(resolved, 'outside_readable_roots')
-  }
+  // Local preview reads any file on this machine; media outside the root is granted so its stream does not 403.
+  if (!isPathWithinAllowed(absolutePath, [root])) grantMedia(absolutePath)
 
   const st = fs.stat(absolutePath)
   if (!st.isFile) return { ...base, kind: 'missing' }
@@ -160,7 +156,7 @@ export function resolvePreviewerFile(entry: { path: string; note?: string }, dep
   return resolveFile(entry, {
     root: deps.root,
     fs: deps.fs ?? realFs,
-    isReadable: deps.isReadable ?? isMediaPathReadable,
+    grantMedia: deps.grantMedia ?? grantPreviewMedia,
   })
 }
 

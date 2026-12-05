@@ -116,7 +116,7 @@ export async function resolveRemotePreviewerFile(
     if (temp?.kind === 'local') {
       // Reuse local sniffing and size limits, preserving the node identity for
       // every subsequent read, Retry, media URL and phone handoff.
-      const file = resolvePreviewerFile({ path: temp.path }, { root: dirname(temp.path), isReadable: () => true })
+      const file = resolvePreviewerFile({ path: temp.path }, { root: dirname(temp.path), grantMedia: () => {} })
       const merged = { ...file, ...base }
       // The card still reads this through the node, and that answer is a data URI.
       if (merged.kind === 'office' && (file.size ?? 0) > MAX_TRANSFER_BYTES) {

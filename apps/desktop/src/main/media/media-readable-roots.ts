@@ -1,10 +1,12 @@
 import { app } from 'electron'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileKindFromName, type FilePreviewKind } from '@superone/shared/file-preview'
 import { resolveAntigravityBrainRoots } from '../acp/antigravity-profile'
 import { builtInCaptureRoots, syncZoneRoot } from './media-output-paths'
 import { mediaFileGrants } from './media-file-grants'
 import { mediaGenOutputRoot } from '../media-gen/paths'
-import { getReadableAssetRoots, isPathWithinAllowed } from '@superone/runtime/fs'
+import { getReadableAssetRoots, isPathWithinAllowed, resolveRealPath } from '@superone/runtime/fs'
 import { getRecentFolders } from '../recent-folders'
 import { listWorktreePaths } from '../session/session-repo'
 
@@ -37,6 +39,23 @@ export function getMediaReadableRoots(): string[] {
 
 export function isMediaPathReadable(path: string): boolean {
   return isPathWithinAllowed(path, getMediaReadableRoots()) || mediaFileGrants().has(path)
+}
+
+/** Kinds a preview loads through local-file / the media server rather than IPC. */
+const STREAMED_PREVIEW_KINDS: ReadonlySet<FilePreviewKind> = new Set(['image', 'pdf', 'video', 'audio', 'model', 'office'])
+
+/**
+ * Let a media file opened for preview stream wherever it lives (an agent's own
+ * worktree, any absolute path). Grants that exact file, never its directory:
+ * both servers also answer built-in browser pages. True when this call made it
+ * streamable, so a view that already got a 403 knows to reload.
+ */
+export function grantPreviewMedia(path: string): boolean {
+  if (!STREAMED_PREVIEW_KINDS.has(fileKindFromName(path))) return false
+  const real = resolveRealPath(path)
+  if (!existsSync(real) || isMediaPathReadable(real)) return false
+  mediaFileGrants().add(real)
+  return true
 }
 
 /** Where `adoptActionRecording` wrote until 2026-09; nothing writes here any more. */

@@ -1,0 +1,75 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ClaimHostActionResult } from '@superone/shared/environment'
+
+const mesh = vi.hoisted(() => ({
+  domain: null as { nodeHome: string; experimentalMeshEnabled: () => boolean } | null,
+  members: [{ environmentId: 'env-peer', key: 'peer-key' }],
+  envId: 'env-peer' as string | null,
+  grants: vi.fn(() => [{ capability: 'browser' }] as { capability: string }[]),
+  record: vi.fn(),
+}))
+
+vi.mock('../logger', () => ({ default: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
+vi.mock('../node-host/mesh-domain-ref', () => ({ getActiveMeshDomain: () => mesh.domain }))
+vi.mock('@superone/runtime/mesh/store', () => ({
+  meshStatus: () => ({ inMesh: true, members: mesh.members }),
+}))
+vi.mock('@superone/runtime/mesh/local-limits', () => ({ effectiveCapabilityGrants: mesh.grants }))
+vi.mock('@superone/runtime/mesh/grants', () => ({ recordCapabilityActivity: mesh.record }))
+vi.mock('./environment-host', () => ({
+  getEnvironmentHost: () => ({ environmentIdOf: () => mesh.envId }),
+}))
+
+import { checkLocalMeshPeerGrants } from './mesh-peer-grants'
+
+function claimed(toolName: string): ClaimHostActionResult {
+  return { toolName } as ClaimHostActionResult
+}
+
+describe('checkLocalMeshPeerGrants', () => {
+  beforeEach(() => {
+    mesh.domain = { nodeHome: '/node', experimentalMeshEnabled: () => true }
+    mesh.envId = 'env-peer'
+    mesh.grants.mockReset().mockReturnValue([{ capability: 'browser' }])
+    mesh.record.mockReset()
+  })
+
+  it('allows a granted tool and records the activity', async () => {
+    await expect(checkLocalMeshPeerGrants(claimed('browser_snapshot'), 'conn')).resolves.toEqual({ ok: true })
+    expect(mesh.record).toHaveBeenCalledWith('/node', expect.objectContaining({ directCaller: 'peer-key', outcome: 'allowed' }))
+  })
+
+  it('refuses a tool the local limits do not grant', async () => {
+    await expect(checkLocalMeshPeerGrants(claimed('computer_click'), 'conn')).resolves.toEqual({
+      ok: false,
+      message: 'not granted: computer',
+    })
+  })
+
+  it('refuses when the local grants cannot be read', async () => {
+    mesh.grants.mockImplementation(() => {
+      throw new Error('grant store unavailable')
+    })
+    await expect(checkLocalMeshPeerGrants(claimed('browser_snapshot'), 'conn')).resolves.toEqual({
+      ok: false,
+      message: 'mesh grant check failed',
+    })
+    expect(mesh.record).not.toHaveBeenCalled()
+  })
+
+  it('still allows a granted tool when recording the activity fails', async () => {
+    mesh.record.mockImplementation(() => {
+      throw new Error('activity log unavailable')
+    })
+    await expect(checkLocalMeshPeerGrants(claimed('browser_snapshot'), 'conn')).resolves.toEqual({ ok: true })
+  })
+
+  it('skips the check outside an active mesh or for a connection that is not a peer', async () => {
+    mesh.domain = null
+    await expect(checkLocalMeshPeerGrants(claimed('computer_click'), 'conn')).resolves.toEqual({ ok: true })
+    mesh.domain = { nodeHome: '/node', experimentalMeshEnabled: () => true }
+    mesh.envId = null
+    await expect(checkLocalMeshPeerGrants(claimed('computer_click'), 'conn')).resolves.toEqual({ ok: true })
+    expect(mesh.grants).not.toHaveBeenCalled()
+  })
+})

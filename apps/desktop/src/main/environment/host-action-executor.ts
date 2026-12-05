@@ -1,8 +1,5 @@
 import type { ClaimHostActionResult } from '@superone/shared/environment'
-import { capabilityOfTool } from '@superone/shared/environment/capability-registry'
 import { SESSION_CLEANUP_HOST_ACTION_DEADLINE_MS } from '@superone/shared/session-cleanup'
-import { recordCapabilityActivity } from '@superone/runtime/mesh/grants'
-import { effectiveCapabilityGrants } from '@superone/runtime/mesh/local-limits'
 import { recordProducedPath } from '@superone/runtime/mesh/produced-path'
 import { meshStatus } from '@superone/runtime/mesh/store'
 import { runTargetedTool } from '@superone/runtime/mesh/target'
@@ -15,6 +12,7 @@ import {
   type ToolReply,
 } from './host-action-sync'
 import { executeRemoteSessionScopedTool } from './host-action-session-tools'
+import { checkLocalMeshPeerGrants } from './mesh-peer-grants'
 import { releaseHeldDeliveries } from '../mcp/artifact-registry'
 import { getActiveMeshDomain } from '../node-host/mesh-domain-ref'
 
@@ -43,34 +41,6 @@ const REMOTE_CHILD_MAILBOX_TOOLS = new Set(['session_collab_send', 'session_coll
 type ExecutorResult = Awaited<ReturnType<HostActionExecutor>>
 
 const HOST_ACTION_EXECUTION_TIMEOUT_MS = 120_000
-
-async function checkLocalMeshPeerGrants(
-  claimed: ClaimHostActionResult,
-  connectionId: string,
-): Promise<{ ok: true } | { ok: false; message: string }> {
-  const domain = getActiveMeshDomain()
-  if (!domain || !domain.experimentalMeshEnabled()) return { ok: true }
-  const status = meshStatus(domain.nodeHome)
-  if (!status.inMesh) return { ok: true }
-  try {
-    const { getEnvironmentHost } = await import('./environment-host')
-    const envId = getEnvironmentHost().environmentIdOf(connectionId)
-    if (!envId) return { ok: true }
-    const peer = status.members?.find((member) => member.environmentId === envId)
-    if (!peer) return { ok: true }
-    const localGrants = effectiveCapabilityGrants(domain.nodeHome, peer.key)
-    const localDecision = runTargetedTool({ tool: claimed.toolName, grants: localGrants })
-    if (!localDecision.ok) return localDecision
-    const toolCap = capabilityOfTool(claimed.toolName)
-    recordCapabilityActivity(domain.nodeHome, {
-      directCaller: peer.key,
-      reported: [peer.key],
-      capability: toolCap ?? claimed.toolName,
-      outcome: 'allowed',
-    })
-  } catch {}
-  return { ok: true }
-}
 
 export const desktopHostActionExecutor: HostActionExecutor = async (
   claimed,

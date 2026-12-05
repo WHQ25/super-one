@@ -281,6 +281,11 @@ export function createAutomationSession(
   title: string,
   automationId: string,
   provider: HarnessId | 'acp' = 'claude',
+  worktree?: {
+    isWorktree?: boolean
+    gitBranch?: string | null
+    worktreePath?: string | null
+  },
 ): string {
   const projectId = getProjectId(folderPath)
   if (!projectId) throw new Error(`Project not found for path: ${folderPath}`)
@@ -289,9 +294,20 @@ export function createAutomationSession(
   const now = new Date().toISOString()
 
   db.prepare(`
-    INSERT INTO sessions (id, project_id, title, created_at, last_user_message_at, is_automation, automation_id, provider, is_pinned)
-    VALUES (?, ?, ?, ?, ?, 1, ?, ?, 1)
-  `).run(sessionId, projectId, title, now, now, automationId, provider)
+    INSERT INTO sessions (id, project_id, title, created_at, last_user_message_at, is_automation, automation_id, provider, is_pinned, is_worktree, git_branch, worktree_path)
+    VALUES (?, ?, ?, ?, ?, 1, ?, ?, 1, ?, ?, ?)
+  `).run(
+    sessionId,
+    projectId,
+    title,
+    now,
+    now,
+    automationId,
+    provider,
+    worktree?.isWorktree ? 1 : 0,
+    worktree?.gitBranch ?? null,
+    worktree?.worktreePath ?? null,
+  )
 
   notifySessionList(folderPath)
   return sessionId

@@ -23,7 +23,7 @@ export type NodeTranscriptBlock = {
   createdAt?: number
 }
 
-export type NodePendingInteraction = Pick<PermissionRequest, 'decisionReason' | 'blockedPath' | 'requiresHumanApproval' | 'schemaForm' | 'elicitationForm' | 'subtitle' | 'riskLevel' | 'supportsAlwaysPersist' | 'inputRequest' | 'permissionDetails' | 'serverLabel' | 'elicitationUrl' | 'elicitationId' | 'elicitationAcceptOnOpen'> & {
+export type NodePendingInteraction = Pick<PermissionRequest, 'decisionReason' | 'blockedPath' | 'requiresHumanApproval' | 'schemaForm' | 'elicitationForm' | 'subtitle' | 'riskLevel' | 'supportsAlwaysPersist' | 'inputRequest' | 'permissionDetails' | 'serverLabel' | 'elicitationUrl' | 'elicitationId' | 'elicitationAcceptOnOpen' | 'automationConfirm'> & {
   interactionId: string
   kind?: 'permission' | 'question' | 'plan' | 'session_agents_confirm' | 'session_cleanup_confirm' | 'config_confirm'
   toolName?: string
@@ -141,6 +141,23 @@ export function nodePendingToPermissionRequest(
   }
   // Permission UI only — question/plan use dedicated mappers below.
   if (pending.kind && pending.kind !== 'permission') return null
+  if (pending.requestKind === 'automation_confirm' && pending.automationConfirm) {
+    return {
+      requestId: pending.interactionId,
+      lifetime: 'session',
+      toolName: pending.toolName || 'mcp__superone__automation_apply',
+      toolUseId: pending.toolUseId ?? pending.interactionId,
+      input: pending.input && typeof pending.input === 'object' ? pending.input : {},
+      allowAlwaysAllow: false,
+      requestKind: 'automation_confirm',
+      serverName: pending.serverName || 'superone',
+      ...(pending.message ? { message: pending.message } : {}),
+      ...(pending.subtitle ? { subtitle: pending.subtitle } : {}),
+      ...(pending.riskLevel ? { riskLevel: pending.riskLevel } : {}),
+      ...(pending.decisionReason ? { decisionReason: pending.decisionReason } : {}),
+      automationConfirm: pending.automationConfirm,
+    }
+  }
   if (pending.requestKind === 'input_request') {
     if (!pending.inputRequest || !pending.schemaForm) return null
     return {

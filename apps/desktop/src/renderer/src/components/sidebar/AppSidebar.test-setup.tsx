@@ -325,9 +325,6 @@ vi.mock('@/components/sidebar/MiniAppHostGroup', () => ({
 vi.mock('@/components/sidebar/ProjectHistoryList', () => ({
   ProjectHistoryList: () => null,
 }))
-vi.mock('@/components/AutomationDialog', () => ({
-  AutomationDialog: () => null,
-}))
 vi.mock('@/components/usage/UsageStatusIcon', () => ({
   UsageStatusIcon: () => null,
 }))

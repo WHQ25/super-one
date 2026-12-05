@@ -10,18 +10,40 @@ import { encode as toonEncode } from '@toon-format/toon'
 import type {
   AgentRunConfig,
   Automation,
-  AutomationConfirmAgentView,
-  AutomationConfirmChange,
-  AutomationConfirmItem,
   AutomationConfirmPayload,
   AutomationRunTarget,
   AutomationSchedule,
-  ClaudeRunConfig,
-  CodexRunConfig,
   CreateAutomationRequest,
   UpdateAutomationRequest,
 } from '@superone/shared/agent-types'
 import type { NodeAutomation } from '@superone/shared/environment/automation-rpc'
+import {
+  AUTOMATION_DELETE_MAX,
+  AUTOMATION_LIST_DEFAULT_LIMIT,
+  AUTOMATION_LIST_MAX_LIMIT,
+  AUTOMATION_PROMPT_PREVIEW,
+  BOT_ROUTINE_MIN_INTERVAL_MINUTES,
+  DEFAULT_CLAUDE_CONFIG,
+  agentViewToConfig,
+  automationConfirmSubtitle,
+  automationDetailPayload,
+  automationListRow,
+  buildCreateConfirmPayload,
+  buildDeleteConfirmPayload,
+  buildUpdateConfirmPayload,
+  clampLimit,
+  formatAgentSummary,
+  formatScheduleSummary,
+  mergeAgentConfig,
+  parseAutomationAgentConfig,
+  parseAutomationSchedule,
+  routineFloorError,
+  sameAgentTarget,
+  sessionDefaultAgentConfigFromValues,
+  summarizeAutomationConfirm,
+  toAgentView,
+  withAgentDefaults,
+} from '@superone/runtime/automations'
 import {
   computeNextRunAt,
   createAutomation,
@@ -31,18 +53,26 @@ import {
   updateAutomation,
 } from '../db/db-automations'
 import { notifyAutomationsListChanged } from '../automation-service'
-import { minimumIntervalMinutes } from '@superone/runtime/automations'
 import { getBotService } from '../bots/bot-service'
 import log from '../logger'
 import { HostConfirmRegistry } from '../session/host-confirm-registry'
 import type { BuiltInSuperoneToolDeps, SessionTitleSetter } from './superone-mcp-builtins'
 
-export type AutomationToolDeps = Pick<BuiltInSuperoneToolDeps, 'sessionId' | 'sessionHost' | 'signal'>
+export {
+  AUTOMATION_DELETE_MAX,
+  AUTOMATION_LIST_DEFAULT_LIMIT,
+  AUTOMATION_LIST_MAX_LIMIT,
+  AUTOMATION_PROMPT_PREVIEW,
+  BOT_ROUTINE_MIN_INTERVAL_MINUTES,
+  agentViewToConfig,
+  formatAgentSummary,
+  formatScheduleSummary,
+  mergeAgentConfig,
+  summarizeAutomationConfirm,
+  toAgentView,
+}
 
-export const AUTOMATION_LIST_DEFAULT_LIMIT = 50
-export const AUTOMATION_LIST_MAX_LIMIT = 100
-export const AUTOMATION_DELETE_MAX = 20
-export const AUTOMATION_PROMPT_PREVIEW = 80
+export type AutomationToolDeps = Pick<BuiltInSuperoneToolDeps, 'sessionId' | 'sessionHost' | 'signal'>
 
 const CONFIRM_TIMEOUT_MS = 10 * 60_000
 
@@ -147,12 +177,7 @@ export async function openAutomationConfirm(
     decisionReason?: string
   },
 ): Promise<ConfirmOutcome> {
-  const subtitle = opts.payload.items
-    .map((i) => i.name)
-    .filter(Boolean)
-    .slice(0, 8)
-    .join(', ')
-  const more = opts.payload.items.length > 8 ? ` +${opts.payload.items.length - 8}` : ''
+  const subtitle = automationConfirmSubtitle(opts.payload)
   return automationConfirms.open(
     session,
     (requestId) => ({
@@ -165,7 +190,7 @@ export async function openAutomationConfirm(
       requestKind: 'automation_confirm',
       automationConfirm: opts.payload,
       message: summarizeAutomationConfirm(opts.payload),
-      ...(subtitle ? { subtitle: subtitle + more } : {}),
+      ...(subtitle ? { subtitle } : {}),
       riskLevel: opts.riskLevel,
       ...(opts.defaultToNo !== undefined ? { defaultToNo: opts.defaultToNo } : {}),
       ...(opts.decisionReason ? { decisionReason: opts.decisionReason } : {}),
@@ -177,36 +202,6 @@ export async function openAutomationConfirm(
   )
 }
 
-/** Plain-text summary for logs / non-UI consumers. */
-export function summarizeAutomationConfirm(payload: AutomationConfirmPayload): string {
-  if (payload.operation === 'delete') {
-    const lines = payload.items.map((i) => `${i.name}${i.id ? ` (${i.id.slice(0, 8)})` : ''}`)
-    return `Permanently delete ${payload.items.length} automation(s)?\n${lines.slice(0, 15).join('\n')}`
-  }
-  if (payload.operation === 'create') {
-    const item = payload.items[0]
-    if (!item) return 'Create automation?'
-    return [
-      `Create automation "${item.name}"?`,
-      item.scheduleSummary ? `Schedule: ${item.scheduleSummary}` : null,
-      item.agentType ? `Agent: ${item.agentType}` : null,
-      item.enabled !== undefined ? `Enabled: ${item.enabled ? 'yes' : 'no'}` : null,
-      item.promptPreview ? `Prompt: ${item.promptPreview}` : null,
-    ].filter(Boolean).join('\n')
-  }
-  // update
-  const item = payload.items[0]
-  const head = item
-    ? `Update automation "${item.name}"${item.id ? ` (${item.id.slice(0, 8)})` : ''}?`
-    : 'Update automation?'
-  const changeLines = (payload.changes ?? []).map((c) => {
-    if (c.from !== undefined && c.to !== undefined) return `${c.field}: ${c.from} → ${c.to}`
-    if (c.to !== undefined) return `${c.field}: ${c.to}`
-    return c.field
-  })
-  return [head, ...changeLines].join('\n')
-}
-
 function toolResult(value: unknown, isError = false) {
   return {
     content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }],
@@ -216,11 +211,6 @@ function toolResult(value: unknown, isError = false) {
 
 function toonResult(value: unknown) {
   return toolResult(toonEncode(value))
-}
-
-function clampLimit(raw: unknown, fallback: number, max: number): number {
-  if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback
-  return Math.max(1, Math.min(max, Math.floor(raw)))
 }
 
 function currentProjectPath(deps: AutomationToolDeps): string | null {
@@ -245,77 +235,8 @@ function requireProject(deps: AutomationToolDeps):
   return { projectPath }
 }
 
-const SCHEDULE_SUMMARY_MAX = 200
-
-/** Human-readable schedule for list / confirm UI. Prefer agent-written `summary`. */
-export function formatScheduleSummary(schedule: AutomationSchedule): string {
-  const agentSummary = typeof schedule.summary === 'string' ? schedule.summary.trim() : ''
-  if (agentSummary) {
-    return agentSummary.length > SCHEDULE_SUMMARY_MAX
-      ? `${agentSummary.slice(0, SCHEDULE_SUMMARY_MAX)}…`
-      : agentSummary
-  }
-  // Fallback for legacy rows that only store machine fields.
-  if (schedule.type === 'one-time') {
-    if (schedule.runAt) {
-      const d = schedule.runAt.length >= 16 ? schedule.runAt.slice(0, 16).replace('T', ' ') : schedule.runAt
-      return `once @ ${d}`
-    }
-    return 'once'
-  }
-  if (schedule.preset && schedule.preset !== 'custom') {
-    const time = schedule.timeOfDay ? ` ${schedule.timeOfDay}` : ''
-    if (schedule.preset === 'hourly') {
-      const min = typeof schedule.minuteOfHour === 'number' ? ` :${String(schedule.minuteOfHour).padStart(2, '0')}` : ''
-      return `hourly${min}`
-    }
-    if (schedule.preset === 'weekly' && schedule.dayOfWeek?.length) {
-      return `weekly d=${schedule.dayOfWeek.join(',')}${time}`
-    }
-    return `${schedule.preset}${time}`
-  }
-  if (schedule.cron) return `cron ${schedule.cron}`
-  return 'recurring'
-}
-
-function promptPreview(prompt: string): string {
-  const oneLine = prompt.replace(/\s+/g, ' ').trim()
-  if (oneLine.length <= AUTOMATION_PROMPT_PREVIEW) return oneLine
-  return `${oneLine.slice(0, AUTOMATION_PROMPT_PREVIEW)}…`
-}
-
-function listRow(a: Automation) {
-  return {
-    id: a.id,
-    name: a.name,
-    enabled: a.enabled,
-    agent: a.agentConfig.type,
-    schedule: formatScheduleSummary(a.schedule),
-    lastRunStatus: a.lastRunStatus ?? null,
-    lastRunAt: a.lastRunAt ?? null,
-    nextRunAt: a.nextRunAt ?? null,
-    promptPreview: promptPreview(a.prompt),
-  }
-}
-
-function detailPayload(a: Automation) {
-  return {
-    id: a.id,
-    name: a.name,
-    prompt: a.prompt,
-    enabled: a.enabled,
-    agentConfig: a.agentConfig,
-    schedule: a.schedule,
-    scheduleSummary: formatScheduleSummary(a.schedule),
-    lastRunAt: a.lastRunAt ?? null,
-    lastRunStatus: a.lastRunStatus ?? null,
-    lastRunSessionId: a.lastRunSessionId ?? null,
-    nextRunAt: a.nextRunAt ?? null,
-    ...(a.botId ? { botId: a.botId, runTarget: a.runTarget ?? 'isolated' } : {}),
-    createdAt: a.createdAt,
-    updatedAt: a.updatedAt,
-  }
-}
+const listRow = automationListRow
+const detailPayload = automationDetailPayload
 
 function sameProject(automation: Automation, projectPath: string): boolean {
   return automation.projectPath === projectPath
@@ -458,9 +379,6 @@ export interface AutomationApplyArgs {
   runTarget?: AutomationRunTarget
 }
 
-/** Bot routines run at most every 15 minutes (docs/features/bots.md §Working unattended). */
-export const BOT_ROUTINE_MIN_INTERVAL_MINUTES = 15
-
 export interface RoutineOwner {
   botId: string
   name: string
@@ -485,494 +403,33 @@ function resolveRoutineOwner(args: AutomationApplyArgs, deps: AutomationToolDeps
   return { botId, name: bot.name, ...(bot.avatar?.emoji ? { emoji: bot.avatar.emoji } : {}), homePath: bot.homePath, runTarget, onNode: !!bot.spec && bot.spec.computer.kind !== 'host', callerBotId: caller.bot.id }
 }
 
-function routineFloorError(schedule: AutomationSchedule): string | null {
-  const interval = minimumIntervalMinutes(schedule)
-  return interval !== null && interval < BOT_ROUTINE_MIN_INTERVAL_MINUTES
-    ? `A bot's routine runs at most every ${BOT_ROUTINE_MIN_INTERVAL_MINUTES} minutes; this schedule runs every ${Math.round(interval)}.`
-    : null
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return !!v && typeof v === 'object' && !Array.isArray(v)
-}
-
 function parseSchedule(raw: unknown): AutomationSchedule | { error: string } {
-  if (!isRecord(raw)) return { error: 'schedule must be an object.' }
-  const type = raw.type
-  if (type !== 'one-time' && type !== 'recurring') {
-    return { error: 'schedule.type must be "one-time" or "recurring".' }
-  }
-  const schedule: AutomationSchedule = { type }
-  if (typeof raw.cron === 'string') schedule.cron = raw.cron.trim()
-  if (typeof raw.runAt === 'string') schedule.runAt = raw.runAt.trim()
-  if (
-    raw.preset === 'hourly'
-    || raw.preset === 'daily'
-    || raw.preset === 'weekly'
-    || raw.preset === 'custom'
-  ) {
-    schedule.preset = raw.preset
-  }
-  if (typeof raw.timeOfDay === 'string') schedule.timeOfDay = raw.timeOfDay
-  if (Array.isArray(raw.dayOfWeek)) {
-    if (!raw.dayOfWeek.every((d) => typeof d === 'number' && Number.isInteger(d) && d >= 0 && d <= 6)) {
-      return { error: 'schedule.dayOfWeek must be integers 0–6 (0=Sun … 6=Sat).' }
-    }
-    schedule.dayOfWeek = raw.dayOfWeek as number[]
-  }
-  if (raw.minuteOfHour !== undefined) {
-    if (typeof raw.minuteOfHour !== 'number' || !Number.isInteger(raw.minuteOfHour) || raw.minuteOfHour < 0 || raw.minuteOfHour > 59) {
-      return { error: 'schedule.minuteOfHour must be an integer 0–59.' }
-    }
-    schedule.minuteOfHour = raw.minuteOfHour
-  }
-  if (raw.summary !== undefined) {
-    if (typeof raw.summary !== 'string' || !raw.summary.trim()) {
-      return {
-        error:
-          'schedule.summary must be a non-empty natural-language description for the user UI '
-          + '(e.g. "Every weekday at 9:00 AM" / "每天上午 9 点").',
-      }
-    }
-    const summary = raw.summary.trim()
-    if (summary.length > SCHEDULE_SUMMARY_MAX) {
-      return { error: `schedule.summary must be ≤ ${SCHEDULE_SUMMARY_MAX} characters.` }
-    }
-    schedule.summary = summary
-  }
-
-  if (type === 'one-time') {
-    if (!schedule.runAt) {
-      return { error: 'one-time schedule requires runAt (ISO timestamp).' }
-    }
-    const ms = Date.parse(schedule.runAt)
-    if (!Number.isFinite(ms)) {
-      return {
-        error: `Invalid runAt "${schedule.runAt}". Use an ISO timestamp, e.g. "2026-05-01T09:00:00.000Z".`,
-      }
-    }
-    // Normalize so next_run_at / lexicographic due checks stay consistent.
-    schedule.runAt = new Date(ms).toISOString()
-  }
-  if (type === 'recurring') {
-    if (!schedule.cron) {
-      return { error: 'recurring schedule requires cron (e.g. "0 9 * * *").' }
-    }
-    const next = computeNextRunAt(schedule)
-    if (!next) {
-      return {
-        error: `Invalid or unusable cron "${schedule.cron}". Use a standard 5-field expression (e.g. "0 9 * * *").`,
-      }
-    }
-  }
-  return schedule
+  return parseAutomationSchedule(raw, computeNextRunAt)
 }
-
-const PERMISSION_MODES = new Set([
-  'default', 'acceptEdits', 'bypassPermissions', 'plan', 'dontAsk', 'auto', 'agent',
-])
-const SANDBOX_MODES = new Set(['off', 'on', 'auto'])
-const CLAUDE_EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max'])
-const CODEX_EFFORTS = new Set(['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'])
-const CODEX_PRESETS = new Set(['default', 'full-access', 'read-only'])
 
 function parseAgentConfig(raw: unknown): AgentRunConfig | { error: string } {
-  if (!isRecord(raw)) return { error: 'agentConfig must be an object.' }
-  const type = raw.type
-  if (type === 'claude') {
-    const cfg: ClaudeRunConfig = { type: 'claude' }
-    if (typeof raw.agentName === 'string') cfg.agentName = raw.agentName
-    if (typeof raw.model === 'string') cfg.model = raw.model
-    if (typeof raw.effort === 'string' && CLAUDE_EFFORTS.has(raw.effort)) {
-      cfg.effort = raw.effort as ClaudeRunConfig['effort']
-    }
-    if (typeof raw.permissionMode === 'string' && PERMISSION_MODES.has(raw.permissionMode)) {
-      cfg.permissionMode = raw.permissionMode as ClaudeRunConfig['permissionMode']
-    }
-    if (typeof raw.sandboxMode === 'string' && SANDBOX_MODES.has(raw.sandboxMode)) {
-      cfg.sandboxMode = raw.sandboxMode as ClaudeRunConfig['sandboxMode']
-    }
-    if (raw.apiProviderId === null || typeof raw.apiProviderId === 'string') {
-      cfg.apiProviderId = raw.apiProviderId as string | null
-    }
-    return cfg
-  }
-  if (type === 'codex') {
-    const cfg: CodexRunConfig = { type: 'codex' }
-    if (typeof raw.model === 'string') cfg.model = raw.model
-    const effortRaw = typeof raw.effort === 'string' ? raw.effort : typeof raw.reasoningEffort === 'string' ? raw.reasoningEffort : undefined
-    if (effortRaw && CODEX_EFFORTS.has(effortRaw)) {
-      cfg.effort = effortRaw
-      cfg.reasoningEffort = effortRaw as CodexRunConfig['reasoningEffort']
-    }
-    if (typeof raw.permissionPreset === 'string' && CODEX_PRESETS.has(raw.permissionPreset)) {
-      cfg.permissionPreset = raw.permissionPreset as CodexRunConfig['permissionPreset']
-    }
-    if (typeof raw.permissionMode === 'string' && PERMISSION_MODES.has(raw.permissionMode)) {
-      cfg.permissionMode = raw.permissionMode as CodexRunConfig['permissionMode']
-    }
-    if (raw.apiProviderId === null || typeof raw.apiProviderId === 'string') {
-      cfg.apiProviderId = raw.apiProviderId as string | null
-    }
-    return cfg
-  }
-  if (type === 'acp') {
-    const cfg: import('@superone/shared/agent-types').AcpRunConfig = { type: 'acp' }
-    if (typeof raw.acpAgentId === 'string') cfg.acpAgentId = raw.acpAgentId
-    if (typeof raw.model === 'string') cfg.model = raw.model
-    if (typeof raw.effort === 'string') cfg.effort = raw.effort
-    if (typeof raw.permissionMode === 'string' && PERMISSION_MODES.has(raw.permissionMode)) {
-      cfg.permissionMode = raw.permissionMode as ClaudeRunConfig['permissionMode']
-    }
-    if (raw.apiProviderId === null || typeof raw.apiProviderId === 'string') {
-      cfg.apiProviderId = raw.apiProviderId as string | null
-    }
-    return cfg
-  }
-  if (type === 'opencode') {
-    const cfg: import('@superone/shared/agent-types').OpenCodeRunConfig = { type: 'opencode' }
-    if (typeof raw.model === 'string') cfg.model = raw.model
-    if (typeof raw.effort === 'string') cfg.effort = raw.effort
-    if (typeof raw.permissionMode === 'string' && PERMISSION_MODES.has(raw.permissionMode)) {
-      cfg.permissionMode = raw.permissionMode as ClaudeRunConfig['permissionMode']
-    }
-    if (raw.apiProviderId === null || typeof raw.apiProviderId === 'string') {
-      cfg.apiProviderId = raw.apiProviderId as string | null
-    }
-    return cfg
-  }
-  return { error: 'agentConfig.type must be "claude", "codex", "acp", or "opencode".' }
+  return parseAutomationAgentConfig(raw)
 }
 
-const DEFAULT_CLAUDE_CONFIG: ClaudeRunConfig = {
-  type: 'claude',
-  permissionMode: 'bypassPermissions',
-  sandboxMode: 'off',
-}
-
-const DEFAULT_CODEX_CONFIG: CodexRunConfig = {
-  type: 'codex',
-  permissionPreset: 'auto-review',
-  permissionMode: 'auto',
-}
-
-const DEFAULT_ACP_CONFIG: import('@superone/shared/agent-types').AcpRunConfig = {
-  type: 'acp',
-  permissionMode: 'bypassPermissions',
-}
-
-const DEFAULT_OPENCODE_CONFIG: import('@superone/shared/agent-types').OpenCodeRunConfig = {
-  type: 'opencode',
-}
-
-function defaultConfigForType(type: AgentRunConfig['type']): AgentRunConfig {
-  if (type === 'codex') return DEFAULT_CODEX_CONFIG
-  if (type === 'acp') return DEFAULT_ACP_CONFIG
-  if (type === 'opencode') return DEFAULT_OPENCODE_CONFIG
-  return DEFAULT_CLAUDE_CONFIG
-}
-
-/** Apply harness defaults so sparse create configs still show privilege level in confirm. */
-function withAgentDefaults(config: AgentRunConfig): AgentRunConfig {
-  return mergeAgentConfig(defaultConfigForType(config.type), config)
-}
-
-/**
- * Merge a sparse agentConfig patch into the existing config on update.
- * Type switch replaces the base (new harness fields only). Same type keeps
- * unspecified model/effort/permission/sandbox from existing.
- */
-export function mergeAgentConfig(existing: AgentRunConfig, patch: AgentRunConfig): AgentRunConfig {
-  if (patch.type !== existing.type) return patch
-  if (patch.type === 'claude' && existing.type === 'claude') {
-    return {
-      type: 'claude',
-      agentName: patch.agentName ?? existing.agentName,
-      model: patch.model ?? existing.model,
-      effort: patch.effort ?? existing.effort,
-      permissionMode: patch.permissionMode ?? existing.permissionMode,
-      sandboxMode: patch.sandboxMode ?? existing.sandboxMode,
-      apiProviderId: patch.apiProviderId !== undefined ? patch.apiProviderId : existing.apiProviderId,
-    }
-  }
-  if (patch.type === 'codex' && existing.type === 'codex') {
-    const effort = patch.effort ?? patch.reasoningEffort ?? existing.effort ?? existing.reasoningEffort
-    return {
-      type: 'codex',
-      model: patch.model ?? existing.model,
-      ...(effort
-        ? { effort, reasoningEffort: effort as CodexRunConfig['reasoningEffort'] }
-        : {}),
-      permissionMode: patch.permissionMode ?? existing.permissionMode,
-      permissionPreset: patch.permissionPreset ?? existing.permissionPreset,
-      apiProviderId: patch.apiProviderId !== undefined ? patch.apiProviderId : existing.apiProviderId,
-    }
-  }
-  if (patch.type === 'acp' && existing.type === 'acp') {
-    return {
-      type: 'acp',
-      acpAgentId: patch.acpAgentId ?? existing.acpAgentId,
-      model: patch.model ?? existing.model,
-      effort: patch.effort ?? existing.effort,
-      permissionMode: patch.permissionMode ?? existing.permissionMode,
-      apiProviderId: patch.apiProviderId !== undefined ? patch.apiProviderId : existing.apiProviderId,
-    }
-  }
-  if (patch.type === 'opencode' && existing.type === 'opencode') {
-    return {
-      type: 'opencode',
-      model: patch.model ?? existing.model,
-      effort: patch.effort ?? existing.effort,
-      permissionMode: patch.permissionMode ?? existing.permissionMode,
-      apiProviderId: patch.apiProviderId !== undefined ? patch.apiProviderId : existing.apiProviderId,
-    }
-  }
-  return patch
-}
-
-/** Map stored agentConfig → collab-style view (permissionMode unified for all harnesses). */
-export function toAgentView(config: AgentRunConfig): AutomationConfirmAgentView {
-  if (config.type === 'claude') {
-    return {
-      type: 'claude',
-      ...(config.model ? { model: config.model } : {}),
-      ...(config.effort ? { effort: config.effort } : {}),
-      ...(config.permissionMode ? { permissionMode: config.permissionMode } : {}),
-      ...(config.sandboxMode ? { sandboxMode: config.sandboxMode } : {}),
-      ...(config.apiProviderId !== undefined ? { apiProviderId: config.apiProviderId } : {}),
-    }
-  }
-  if (config.type === 'codex') {
-    const effort = config.effort ?? config.reasoningEffort
-    const permissionMode =
-      config.permissionMode
-      ?? (config.permissionPreset === 'full-access' ? 'bypassPermissions' : config.permissionPreset === 'auto-review' ? 'auto' : 'default')
-    return {
-      type: 'codex',
-      ...(config.model ? { model: config.model } : {}),
-      ...(effort ? { effort } : {}),
-      permissionMode,
-      ...(config.permissionPreset ? { permissionPreset: config.permissionPreset } : {}),
-      ...(config.apiProviderId !== undefined ? { apiProviderId: config.apiProviderId } : {}),
-    }
-  }
-  if (config.type === 'acp') {
-    return {
-      type: 'acp',
-      ...(config.acpAgentId ? { acpAgentId: config.acpAgentId } : {}),
-      ...(config.model ? { model: config.model } : {}),
-      ...(config.effort ? { effort: config.effort } : {}),
-      ...(config.permissionMode ? { permissionMode: config.permissionMode } : {}),
-      ...(config.apiProviderId !== undefined ? { apiProviderId: config.apiProviderId } : {}),
-    }
-  }
-  return {
-    type: 'opencode',
-    ...(config.model ? { model: config.model } : {}),
-    ...(config.effort ? { effort: config.effort } : {}),
-    ...(config.permissionMode ? { permissionMode: config.permissionMode } : {}),
-    ...(config.apiProviderId !== undefined ? { apiProviderId: config.apiProviderId } : {}),
-  }
-}
-
-/** Convert confirm UI edits back to AgentRunConfig for persistence / execute. */
-export function agentViewToConfig(view: AutomationConfirmAgentView): AgentRunConfig {
-  if (view.type === 'claude') {
-    return {
-      type: 'claude',
-      ...(view.model ? { model: view.model } : {}),
-      ...(view.effort ? { effort: view.effort as ClaudeRunConfig['effort'] } : {}),
-      ...(view.permissionMode ? { permissionMode: view.permissionMode } : {}),
-      ...(view.sandboxMode ? { sandboxMode: view.sandboxMode } : {}),
-      ...(view.apiProviderId !== undefined ? { apiProviderId: view.apiProviderId } : {}),
-    }
-  }
-  if (view.type === 'codex') {
-    const permissionPreset =
-      view.permissionPreset
-      ?? (view.permissionMode === 'auto'
-        ? 'auto-review'
-        : view.permissionMode === 'bypassPermissions' || view.permissionMode === 'acceptEdits'
-        ? 'full-access'
-        : 'default')
-    return {
-      type: 'codex',
-      ...(view.model ? { model: view.model } : {}),
-      ...(view.effort ? { effort: view.effort, reasoningEffort: view.effort as CodexRunConfig['reasoningEffort'] } : {}),
-      permissionMode: view.permissionMode ?? (permissionPreset === 'full-access' ? 'bypassPermissions' : permissionPreset === 'auto-review' ? 'auto' : 'default'),
-      permissionPreset,
-      ...(view.apiProviderId !== undefined ? { apiProviderId: view.apiProviderId } : {}),
-    }
-  }
-  if (view.type === 'acp') {
-    return {
-      type: 'acp',
-      ...(view.acpAgentId ? { acpAgentId: view.acpAgentId } : {}),
-      ...(view.model ? { model: view.model } : {}),
-      ...(view.effort ? { effort: view.effort } : {}),
-      ...(view.permissionMode ? { permissionMode: view.permissionMode } : {}),
-      ...(view.apiProviderId !== undefined ? { apiProviderId: view.apiProviderId } : {}),
-    }
-  }
-  return {
-    type: 'opencode',
-    ...(view.model ? { model: view.model } : {}),
-    ...(view.effort ? { effort: view.effort } : {}),
-    ...(view.permissionMode ? { permissionMode: view.permissionMode } : {}),
-    ...(view.apiProviderId !== undefined ? { apiProviderId: view.apiProviderId } : {}),
-  }
-}
-
-/** Privilege-aware plain-text fallback (logs / clients without structured UI). */
-export function formatAgentSummary(config: AgentRunConfig): string {
-  const view = toAgentView(config)
-  const parts: string[] = [view.type]
-  if (view.permissionMode) parts.push(view.permissionMode)
-  if (view.sandboxMode) parts.push(`sandbox ${view.sandboxMode}`)
-  if (view.model) parts.push(view.model)
-  if (view.effort) parts.push(view.effort)
-  if (view.acpAgentId) parts.push(view.acpAgentId)
-  return parts.join(' · ')
-}
-
-function toConfirmItem(
-  partial: {
-    id?: string
-    name: string
-    schedule: AutomationSchedule
-    agentConfig: AgentRunConfig
-    enabled?: boolean
-    prompt?: string
-    /** When true, omit full prompt body (e.g. delete list rows). */
-    omitPromptBody?: boolean
-    owner?: RoutineOwner | null
-  },
-): AutomationConfirmItem {
-  return {
-    ...(partial.owner ? { bot: { id: partial.owner.botId, name: partial.owner.name, ...(partial.owner.emoji ? { emoji: partial.owner.emoji } : {}) }, runTarget: partial.owner.runTarget } : {}),
-    id: partial.id,
-    name: partial.name,
-    scheduleSummary: formatScheduleSummary(partial.schedule),
-    agentType: partial.agentConfig.type,
-    agentSummary: formatAgentSummary(partial.agentConfig),
-    agent: toAgentView(partial.agentConfig),
-    enabled: partial.enabled,
-    ...(partial.prompt !== undefined && !partial.omitPromptBody
-      ? { prompt: partial.prompt, promptPreview: promptPreview(partial.prompt) }
-      : partial.prompt !== undefined
-        ? { promptPreview: promptPreview(partial.prompt) }
-        : {}),
-  }
-}
-
-function buildCreateConfirmPayload(
-  data: CreateAutomationRequest,
-  enabled: boolean,
-  owner?: RoutineOwner | null,
-): AutomationConfirmPayload {
-  return {
-    operation: 'create',
-    items: [
-      toConfirmItem({
-        owner,
-        name: data.name,
-        schedule: data.schedule,
-        agentConfig: data.agentConfig,
-        enabled,
-        prompt: data.prompt,
-      }),
-    ],
-  }
-}
-
-function enabledLabel(on: boolean): string {
-  return on ? 'on' : 'off'
-}
-
-function buildUpdateConfirmPayload(
-  existing: Automation,
-  patch: UpdateAutomationRequest,
-  /** Final agentConfig after merge (when patch includes agentConfig). */
-  nextAgentConfig?: AgentRunConfig,
-  /** Whose routine this is, named on the card. */
-  owner?: RoutineOwner | null,
-): AutomationConfirmPayload {
-  const changes: AutomationConfirmChange[] = []
-  if (patch.name !== undefined) {
-    changes.push({ field: 'name', from: existing.name, to: patch.name })
-  }
-  if (patch.enabled !== undefined) {
-    changes.push({
-      field: 'enabled',
-      from: enabledLabel(existing.enabled),
-      to: enabledLabel(patch.enabled),
-    })
-  }
-  if (patch.schedule !== undefined) {
-    changes.push({
-      field: 'schedule',
-      from: formatScheduleSummary(existing.schedule),
-      to: formatScheduleSummary(patch.schedule),
-    })
-  }
-  if (nextAgentConfig !== undefined) {
-    const from = formatAgentSummary(existing.agentConfig)
-    const to = formatAgentSummary(nextAgentConfig)
-    if (from !== to) {
-      changes.push({
-        field: 'agent',
-        from,
-        to,
-        agentFrom: toAgentView(existing.agentConfig),
-        agentTo: toAgentView(nextAgentConfig),
-      })
-    }
-  }
-  if (patch.prompt !== undefined) {
-    changes.push({
-      field: 'prompt',
-      from: promptPreview(existing.prompt),
-      to: promptPreview(patch.prompt),
-    })
-  }
-  const agentConfig = nextAgentConfig ?? existing.agentConfig
-  if (patch.runTarget !== undefined) {
-    changes.push({ field: 'runTarget', from: existing.runTarget ?? 'isolated', to: patch.runTarget })
-  }
-  return {
-    operation: 'update',
-    items: [
-      toConfirmItem({
-        owner,
-        id: existing.id,
-        name: patch.name ?? existing.name,
-        schedule: patch.schedule ?? existing.schedule,
-        agentConfig,
-        enabled: patch.enabled ?? existing.enabled,
-        prompt: patch.prompt ?? existing.prompt,
-      }),
-    ],
-    changes,
-  }
-}
-
-function buildDeleteConfirmPayload(items: Automation[], owner?: RoutineOwner | null): AutomationConfirmPayload {
-  return {
-    operation: 'delete',
-    items: items.map((a) =>
-      toConfirmItem({
-        // Whose routine this is, named on the card when the call named the bot.
-        ...(owner ? { owner: { ...owner, runTarget: a.runTarget ?? 'isolated' } } : {}),
-        id: a.id,
-        name: a.name,
-        schedule: a.schedule,
-        agentConfig: a.agentConfig,
-        enabled: a.enabled,
-        // Delete rows only need name + schedule — skip prompt payload bulk.
-        omitPromptBody: true,
-      }),
-    ),
-  }
+function sessionDefaultAgentConfig(deps: AutomationToolDeps): AgentRunConfig | null {
+  const session = deps.sessionHost?.getSession(deps.sessionId)
+  if (!session) return null
+  const snap = session.snapshot
+  const rawHarness = session.harnessId ?? snap?.harnessId
+  if (!rawHarness) return null
+  const ui = session.getUiSettings?.()
+  return sessionDefaultAgentConfigFromValues({
+    harnessId: rawHarness,
+    acpAgentId: snap?.acpAgentId,
+    model: rawHarness === 'codex'
+      ? (ui?.selectedCodexModel ?? ui?.selectedModel ?? snap?.selectedModel ?? session.getSelectedModel?.())
+      : (ui?.selectedModel ?? snap?.selectedModel ?? session.getSelectedModel?.()),
+    effort: rawHarness === 'codex'
+      ? (ui?.selectedCodexReasoningEffort ?? ui?.selectedEffort ?? snap?.selectedEffort ?? session.getSelectedEffort?.())
+      : (ui?.selectedEffort ?? snap?.selectedEffort ?? session.getSelectedEffort?.()),
+    acpModeId: ui?.selectedAcpModeId,
+    apiProviderId: ui?.apiProviderId ?? snap?.apiProviderId ?? session.getApiProviderId?.(false),
+  })
 }
 
 export type PreparedAutomationApply =
@@ -1044,13 +501,16 @@ export async function prepareAutomationApply(
     if ('error' in schedule) {
       return { error: toolResult({ status: 'error', message: schedule.error }, true) }
     }
-    let agentConfig: AgentRunConfig = DEFAULT_CLAUDE_CONFIG
+    const sessionBase = sessionDefaultAgentConfig(deps)
+    let agentConfig: AgentRunConfig = sessionBase ?? DEFAULT_CLAUDE_CONFIG
     if (args.agentConfig !== undefined) {
       const parsed = parseAgentConfig(args.agentConfig)
       if ('error' in parsed) {
         return { error: toolResult({ status: 'error', message: parsed.error }, true) }
       }
-      agentConfig = withAgentDefaults(parsed)
+      agentConfig = sessionBase && sameAgentTarget(sessionBase, parsed)
+        ? withAgentDefaults(mergeAgentConfig(sessionBase, parsed))
+        : withAgentDefaults(parsed)
     }
 
     const owner = resolveRoutineOwner(args, deps)
@@ -1186,7 +646,7 @@ export async function automationApplyHandler(args: AutomationApplyArgs, deps: Au
     const { data, routineProjectPath, wantEnabled, owner } = prepared
     const override = consumeAutomationConfirmOverride(deps.sessionId, { action: 'create', name: data.name })
     if (override?.agentConfig) {
-      data.agentConfig = withAgentDefaults(override.agentConfig)
+      data.agentConfig = withAgentDefaults(mergeAgentConfig(data.agentConfig, override.agentConfig))
     }
     const finalEnabled = override?.enabled !== undefined ? override.enabled : wantEnabled
 
@@ -1242,7 +702,7 @@ export async function automationApplyHandler(args: AutomationApplyArgs, deps: Au
   const override = consumeAutomationConfirmOverride(deps.sessionId, { action: 'update', id })
   if (override?.agentConfig) {
     patch.agentConfig = withAgentDefaults(
-      mergeAgentConfig(existing.agentConfig, override.agentConfig),
+      mergeAgentConfig(patch.agentConfig ?? existing.agentConfig, override.agentConfig),
     )
   }
   if (override?.enabled !== undefined) {

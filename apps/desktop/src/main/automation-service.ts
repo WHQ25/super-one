@@ -213,11 +213,10 @@ export class AutomationService {
     let sessionId: string | undefined
     try {
       sessionId = await runner()
-      const nextRunAt = computeNextRunAt(automation.schedule)
+      const nextRunAt = computeNextRunAt(automation.schedule, new Date())
       updateAutomationRunStatus(automation.id, 'completed', sessionId, nextRunAt ?? null)
-      if (automation.schedule.type === 'one-time') {
+      if (automation.schedule.type === 'one-time' && !nextRunAt) {
         dbUpdateAutomation(automation.id, { enabled: false })
-        // enabled flipped — sidebar status dot needs a re-list
         this.notifyListChanged(automation.projectPath)
       }
       this.broadcastEvent({
@@ -269,8 +268,9 @@ export class AutomationService {
       }
       if (outcome.status === 'completed') {
         resetAutomationFailures(automation.id)
-        updateAutomationRunStatus(automation.id, 'completed', outcome.sessionId, nextRunAt())
-        if (automation.schedule.type === 'one-time') {
+        const nextAfterRun = computeNextRunAt(automation.schedule, new Date()) ?? null
+        updateAutomationRunStatus(automation.id, 'completed', outcome.sessionId, nextAfterRun)
+        if (automation.schedule.type === 'one-time' && !nextAfterRun) {
           dbUpdateAutomation(automation.id, { enabled: false })
           this.notifyListChanged(automation.projectPath)
         }

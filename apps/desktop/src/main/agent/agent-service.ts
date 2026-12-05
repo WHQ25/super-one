@@ -86,6 +86,9 @@ import { createSession, createAutomationSession, loadSessionMessage, readSession
 import { updateAcpAgentId } from '../session/session-repo';
 import { getSessionRecord } from '../session/session-repo'
 import { worktreeExists } from '../git/worktree-alive'
+import { localWorktreeGit } from '../git/worktree-ops'
+import { invalidateLocalGitReads } from '../git/git-read-cache'
+import { resolveAutomationWorktree } from '@superone/runtime/automations'
 import { listMcpConfigs, saveMcpConfig, deleteMcpConfig, toggleMcpConfig, listMcpToolPermissions, setMcpToolPermission } from '../mcp/mcp-config-service'
 import {
   deleteDshMcpConfig,
@@ -279,12 +282,25 @@ export class AgentService {
     const sessionId = runHarnessId === 'codex' ? `codex-auto-${randomUUID()}` : randomUUID()
     const title = `[Auto] ${options.automationName ?? 'Automation'}`
     const automationProvider = runHarnessId
+    const resolvedWorktree = await resolveAutomationWorktree(projectPath, cfg.worktree, {
+      git: localWorktreeGit,
+      automationName: options.automationName,
+    })
+    if (resolvedWorktree.isWorktree) {
+      invalidateLocalGitReads(projectPath)
+      invalidateLocalGitReads(resolvedWorktree.cwd)
+    }
 
     if (options.automationId) {
       try {
-        createAutomationSession(projectPath, sessionId, title, options.automationId, automationProvider)
+        createAutomationSession(projectPath, sessionId, title, options.automationId, automationProvider, {
+          isWorktree: resolvedWorktree.isWorktree,
+          gitBranch: resolvedWorktree.gitBranch,
+          worktreePath: resolvedWorktree.worktreePath,
+        })
         if (acpAgentId) updateAcpAgentId(sessionId, acpAgentId)
-      } catch { /* ignore — session row may already exist on retry */ }
+      } catch {
+      }
     }
 
     const model = 'model' in cfg ? cfg.model : undefined
@@ -328,6 +344,8 @@ export class AgentService {
 
     const session = mgr.createSession({
       projectPath,
+      cwd: resolvedWorktree.cwd,
+      gitBranch: resolvedWorktree.gitBranch ?? undefined,
       providerId,
       id: sessionId,
       model,

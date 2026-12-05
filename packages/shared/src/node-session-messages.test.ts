@@ -103,6 +103,27 @@ describe('nodePendingToPermissionRequest', () => {
     })
   })
 
+  it('restores an automation confirm from the node snapshot', () => {
+    const automationConfirm = {
+      operation: 'create' as const,
+      items: [{ name: 'Nightly', scheduleSummary: 'Daily at 02:00', agentType: 'claude' as const, enabled: true }],
+    }
+    const req = nodePendingToPermissionRequest({
+      interactionId: 'auto-1',
+      kind: 'permission',
+      requestKind: 'automation_confirm',
+      toolName: 'mcp__superone__automation_apply',
+      message: 'Create automation "Nightly"?',
+      automationConfirm,
+    })
+    expect(req).toMatchObject({
+      requestId: 'auto-1',
+      requestKind: 'automation_confirm',
+      allowAlwaysAllow: false,
+      automationConfirm,
+    })
+  })
+
   it('ignores non-permission kinds and empty ids', () => {
     expect(
       nodePendingToPermissionRequest({

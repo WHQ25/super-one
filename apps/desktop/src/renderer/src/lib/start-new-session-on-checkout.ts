@@ -1,6 +1,7 @@
 import { useMosaicStore } from '@/stores/mosaic'
 import { writeFocusedSelection } from '@/lib/composer/composer-location'
 import { shouldStampEnvironment } from '@/lib/new-session-from-focus'
+import { useAutomationComposerStore } from '@/stores/automation-composer'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { useAppStore } from '@/stores/app'
 import { isRemoteSession, useChatStore } from '@/stores/chat'
@@ -114,6 +115,7 @@ export async function startNewSessionOnCheckout(
   folderPath: string,
   knownProjectId?: string,
 ): Promise<void> {
+  useAutomationComposerStore.getState().close()
   const target = checkoutTargetForNewSession(
     folderPath,
     useMultiHostSidebarStore.getState().environments,

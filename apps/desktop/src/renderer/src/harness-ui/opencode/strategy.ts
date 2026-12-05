@@ -2,7 +2,7 @@ import { reconcileOpenCodeSelection, resolveDefaultOpenCodeSelection } from '@/s
 import { openCodeAgentsFor } from '@/stores/chat-store/opencode-selectors'
 import { neutralSelection } from '../neutral-selection'
 import { effortForLevels } from '../effort'
-import type { HarnessStrategy } from '../strategy'
+import { automationWorktreeField, type HarnessStrategy } from '../strategy'
 import type { PerSessionState } from '@/stores/chat-store/types'
 
 const portableAgentSettings = (session: Pick<PerSessionState, 'openCodeAgentId'>) =>
@@ -10,6 +10,30 @@ const portableAgentSettings = (session: Pick<PerSessionState, 'openCodeAgentId'>
 
 export const opencodeStrategy: HarnessStrategy = {
   selection: neutralSelection,
+  automationConfig: {
+    defaultDraft: () => ({
+      harnessId: 'opencode',
+    }),
+    toRunConfig: (draft) => ({
+      type: 'opencode',
+      ...(draft.model ? { model: draft.model } : {}),
+      ...(draft.effort ? { effort: draft.effort } : {}),
+      ...(draft.permissionMode === 'plan' ? { permissionMode: 'plan' as const } : {}),
+      ...(draft.apiProviderId !== undefined ? { apiProviderId: draft.apiProviderId } : {}),
+      ...automationWorktreeField(draft.worktree),
+    }),
+    fromRunConfig: (config) => {
+      if (config.type !== 'opencode') return { harnessId: 'opencode' }
+      return {
+        harnessId: 'opencode',
+        model: config.model,
+        effort: config.effort,
+        permissionMode: config.permissionMode,
+        apiProviderId: config.apiProviderId,
+        worktree: config.worktree,
+      }
+    },
+  },
   queuePolicy: 'always',
   slash: { hostCommands: [] },
   inPlanMode: (session) => session.openCodeAgentId === 'plan',

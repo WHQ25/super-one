@@ -170,6 +170,14 @@ export interface SessionTitleSetter {
   readonly cwd?: string
   /** The harness running this session (present on the real Session object). */
   readonly harnessId?: import('@superone/shared/harness/harness-id').HarnessId
+  readonly snapshot?: Pick<
+    import('@superone/shared/session-types').SessionSnapshot,
+    'harnessId' | 'acpAgentId' | 'apiProviderId' | 'selectedModel' | 'selectedEffort'
+  >
+  getUiSettings?(): import('@superone/shared/agent-types').SessionSettingsPatch
+  getSelectedModel?(): string | undefined
+  getSelectedEffort?(): import('@superone/shared/agent-types').SendMessageRequest['effort']
+  getApiProviderId?(resolveDefault?: boolean): string | null
   /** Host-emitted AgentEvents (e.g. browser download task lifecycle). */
   emitHostEvent?(event: import('@superone/shared/agent-types').AgentEvent): void
   /**
@@ -885,12 +893,25 @@ export function registerSuperoneTools(server: McpServer, deps: BuiltInSuperoneTo
 
   const scheduleSchema = z.object({
     type: z.enum(['one-time', 'recurring']),
-    cron: z.string().optional().describe('Cron expression for recurring (required when type=recurring).'),
-    runAt: z.string().optional().describe('ISO timestamp for one-time (required when type=one-time).'),
-    preset: z.enum(['hourly', 'daily', 'weekly', 'custom']).optional(),
-    timeOfDay: z.string().optional().describe('HH:mm local time hint for daily/weekly presets.'),
+    cron: z.string().optional().describe('Cron expression for recurring (required when type=recurring unless crons is set).'),
+    crons: z.array(z.string()).optional().describe('Multiple cron expressions for recurring schedules with different times per day.'),
+    runAt: z.string().optional().describe('ISO timestamp for one-time (required when type=one-time unless runAts is set).'),
+    runAts: z.array(z.string()).optional().describe('Multiple ISO timestamps for one-time schedules.'),
+    preset: z.enum(['hourly', 'daily', 'weekly', 'monthly', 'custom']).optional(),
+    timeOfDay: z.string().optional().describe('HH:mm local time hint for daily/weekly/monthly presets.'),
+    timesOfDay: z.array(z.string()).optional().describe('Multiple HH:mm local time hints for daily preset.'),
     dayOfWeek: z.array(z.number().int().min(0).max(6)).optional().describe('0=Sun … 6=Sat for weekly preset.'),
+    weeklySchedules: z.array(z.object({
+      day: z.number().int().min(0).max(6),
+      times: z.array(z.string()),
+    })).optional().describe('Per-weekday times (day 0=Sun … 6=Sat, times HH:mm) for weekly preset.'),
+    dayOfMonth: z.array(z.number().int().min(1).max(31)).optional().describe('1–31 for monthly preset.'),
+    monthlySchedules: z.array(z.object({
+      day: z.number().int().min(1).max(31),
+      times: z.array(z.string()),
+    })).optional().describe('Per-day times (day 1–31, times HH:mm) for monthly preset.'),
     minuteOfHour: z.number().int().min(0).max(59).optional().describe('Minute for hourly preset.'),
+    minutesOfHour: z.array(z.number().int().min(0).max(59)).optional().describe('Multiple minutes (0–59) for hourly preset.'),
     summary: z
       .string()
       .min(1)
@@ -921,6 +942,19 @@ export function registerSuperoneTools(server: McpServer, deps: BuiltInSuperoneTo
       .enum(['read-only', 'default', 'auto-review', 'full-access'])
       .optional()
       .describe('Codex legacy alias for permissionMode (full-access ≈ bypassPermissions).'),
+    worktree: z.object({
+      kind: z.enum(['local', 'existing', 'create']),
+      path: z.string().optional().describe('Worktree path (required when kind="existing").'),
+      branch: z.string().optional().describe('Optional branch label for kind="existing".'),
+      baseBranch: z.string().optional().describe('Base ref/branch to create from (required when kind="create").'),
+      mode: z.enum(['branch', 'attach', 'detach']).optional().describe('Worktree creation mode for kind="create" (default "branch").'),
+      branchName: z.string().optional().describe('Optional branch name for kind="create" (auto-generated when omitted).'),
+      carryLocalChanges: z.boolean().optional().describe('Carry uncommitted local changes into the new worktree for kind="create".'),
+    }).optional().describe(
+      'Where the automation runs: { kind: "local" } (default, project root), '
+      + '{ kind: "existing", path, branch? }, or '
+      + '{ kind: "create", baseBranch, mode?, branchName?, carryLocalChanges? } (creates a worktree on each run; mode defaults to "branch", use "detach" for detached HEAD).',
+    ),
   }).describe(AUTOMATION_AGENT_CONFIG_INPUT_SCHEMA.description as string)
 
   server.registerTool(

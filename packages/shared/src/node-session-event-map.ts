@@ -613,6 +613,10 @@ export function createNodeSessionEventMapper(ctx: NodeSessionEventMapContext): N
           payload.configConfirm && typeof payload.configConfirm === 'object'
             ? (payload.configConfirm as PermissionRequest['configConfirm'])
             : undefined
+        const automationConfirm =
+          payload.automationConfirm && typeof payload.automationConfirm === 'object'
+            ? (payload.automationConfirm as PermissionRequest['automationConfirm'])
+            : undefined
         const request: PermissionRequest = {
           requestId: interactionId,
           lifetime: 'session',
@@ -625,7 +629,10 @@ export function createNodeSessionEventMapper(ctx: NodeSessionEventMapContext): N
           ...(payload.defaultToNo === true ? { defaultToNo: true } : {}),
           allowAlwaysAllow:
             payload.requiresHumanApproval === true ? false :
-            requestKind === 'session_agents_confirm' || requestKind === 'session_cleanup_confirm' || requestKind === 'config_confirm'
+            requestKind === 'session_agents_confirm'
+              || requestKind === 'session_cleanup_confirm'
+              || requestKind === 'config_confirm'
+              || requestKind === 'automation_confirm'
               ? false
               : payload.allowAlwaysAllow !== false,
           ...(requestKind
@@ -642,6 +649,7 @@ export function createNodeSessionEventMapper(ctx: NodeSessionEventMapContext): N
           ...(sessionCleanupConfirm ? { sessionCleanupConfirm } : {}),
           ...(webmcpTrustConfirm ? { webmcpTrustConfirm } : {}),
           ...(configConfirm ? { configConfirm } : {}),
+          ...(automationConfirm ? { automationConfirm } : {}),
           ...(payload.inputRequest && typeof payload.inputRequest === 'object'
             ? { inputRequest: payload.inputRequest as PermissionRequest['inputRequest'] }
             : {}),

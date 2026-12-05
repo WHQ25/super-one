@@ -33,12 +33,13 @@ editor render the same choice the user would have picked by hand.
 | Field | When | Meaning |
 |---|---|---|
 | `type` | always | `"one-time"` or `"recurring"` |
-| `runAt` | `type: "one-time"` | ISO timestamp |
-| `cron` | `type: "recurring"` | Cron expression, e.g. `"0 9 * * *"` |
-| `preset` | optional | `hourly` / `daily` / `weekly` / `custom` — how the editor renders it |
-| `timeOfDay` | `daily` / `weekly` presets | `HH:mm`, local time |
-| `dayOfWeek` | `weekly` preset | Array of `0`=Sunday … `6`=Saturday |
-| `minuteOfHour` | `hourly` preset | `0`–`59` |
+| `runAt` / `runAts` | `type: "one-time"` | ISO timestamp, or array of ISO timestamps (auto-disables after the last one runs) |
+| `cron` / `crons` | `type: "recurring"` | Cron expression (e.g. `"0 9 * * *"`), or array of cron expressions when times differ across days or minutes |
+| `preset` | optional | `hourly` / `daily` / `weekly` / `monthly` / `custom` — how the editor renders it |
+| `timeOfDay` / `timesOfDay` | `daily` / `weekly` / `monthly` presets | `HH:mm` (or array of `HH:mm` for multiple daily times), local time |
+| `dayOfWeek` / `weeklySchedules` | `weekly` preset | Array of `0`=Sunday … `6`=Saturday, or `[{ day, times }]` for per-weekday multiple times |
+| `dayOfMonth` / `monthlySchedules` | `monthly` preset | Array of `1`–`31`, or `[{ day, times }]` for per-day multiple times |
+| `minuteOfHour` / `minutesOfHour` | `hourly` preset | `0`–`59`, or array of `0`–`59` |
 | `summary` | always | Natural language, in the user's language |
 
 `summary` is not decoration: it is the only description of the schedule the user
@@ -49,8 +50,12 @@ an unreviewed change. Write it the way the user would say it — `"Every weekday
 ## `agentConfig`
 
 Which harness runs the automation. Only `type` is required
-(`claude` | `codex` | `acp` | `opencode`). Creating without `agentConfig` gives
-Claude with `bypassPermissions` and the sandbox off.
+(`claude` | `codex` | `acp` | `opencode`). Creating without `agentConfig` — or
+passing a partial config for the same harness — inherits the calling session's
+harness, `model`, `effort`, `apiProviderId`, and `acpAgentId`, while defaulting
+permissions for unattended runs (`bypassPermissions` for Claude/ACP, `auto` for
+Codex, sandbox off). Falls back to Claude when the session has no supported
+harness.
 
 Prefer the unified fields — they mean the same thing across harnesses:
 
@@ -63,6 +68,7 @@ Prefer the unified fields — they mean the same thing across harnesses:
 | `apiProviderId` | Third-party provider credential id (claude / codex) |
 | `acpAgentId` | ACP only, e.g. `grok-build` |
 | `agentName` | Claude only: a named agent profile |
+| `worktree` | `{ kind: "local" }` (default), `{ kind: "existing", path, branch? }`, or `{ kind: "create", baseBranch, mode?, branchName?, carryLocalChanges? }` |
 
 Two legacy Codex aliases still parse, but write the unified field instead:
 `reasoningEffort` → `effort`, and `permissionPreset` → `permissionMode`

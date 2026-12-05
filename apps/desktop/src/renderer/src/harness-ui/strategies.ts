@@ -1,4 +1,5 @@
-import type { HarnessId } from '@superone/shared/agent-types'
+import type { AgentRunConfig, HarnessId } from '@superone/shared/agent-types'
+import { resolveLegacyHarnessId } from '@superone/shared/acp-brand'
 import type { PerSessionState } from '@/stores/chat-store/types'
 import { acpAntigravityStrategy, acpGrokStrategy } from './acp/strategy'
 import { claudeStrategy } from './claude/strategy'
@@ -33,4 +34,14 @@ export type { PlanModeFields }
 /** Whether a session is in its harness's plan mode. */
 export function inPlanMode(harness: HarnessId, session: PlanModeFields): boolean {
   return HARNESS_STRATEGIES[harness].inPlanMode?.(session) ?? session.permissionMode === 'plan'
+}
+
+export function supportsAutomationHarness(harness: HarnessId): boolean {
+  return Boolean(HARNESS_STRATEGIES[harness].automationConfig)
+}
+
+export function harnessForAutomationConfig(config: AgentRunConfig): HarnessId {
+  return resolveLegacyHarnessId(config.type, {
+    acpAgentId: 'acpAgentId' in config ? config.acpAgentId : null,
+  }) ?? 'claude'
 }

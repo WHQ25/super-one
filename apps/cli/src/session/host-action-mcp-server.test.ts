@@ -312,6 +312,40 @@ describe('Host Action MCP server', () => {
     expect(haCalls).toEqual([])
   })
 
+  it('registers automation_* as node-local tools and never forwards them as Host Actions', async () => {
+    const haCalls: string[] = []
+    const autoCalls: Array<{ sessionId: string; toolName: string; args: unknown }> = []
+    const h = await startHostActionMcpServer({
+      masterToken: 'test-master-token',
+      requestHostAction: async (input) => {
+        haCalls.push(input.toolName)
+        return { actionId: 'x', state: 'failed', error: { code: 'unexpected', message: 'should not HA-route automation tools' } }
+      },
+      automation: {
+        call: async (sessionId, toolName, args) => {
+          autoCalls.push({ sessionId, toolName, args })
+          return { content: [{ type: 'text', text: JSON.stringify({ status: 'ok', count: 0, total: 0, automations: [] }) }] }
+        },
+      },
+    })
+    handles.push(h)
+
+    const { client } = await connectClient(h, 'sess-auto')
+    const names = (await client.listTools()).tools.map((t) => t.name)
+    for (const name of ['automation_list', 'automation_apply', 'automation_delete']) expect(names).toContain(name)
+
+    const result = (await client.callTool({
+      name: 'automation_list',
+      arguments: { enabled: true },
+    })) as { content: Array<{ text: string }>; isError?: boolean }
+    expect(result.isError).toBeFalsy()
+    expect(JSON.parse(result.content[0]!.text)).toMatchObject({ status: 'ok', total: 0 })
+    expect(autoCalls).toEqual([
+      { sessionId: 'sess-auto', toolName: 'automation_list', args: { enabled: true } },
+    ])
+    expect(haCalls).toEqual([])
+  })
+
   it('advertises the mesh member selector only while the host is in a mesh', async () => {
     const terminal = { call: async () => ({ content: [{ type: 'text' as const, text: '{}' }] }) }
     const requestHostAction = async () => ({ actionId: 'x', state: 'succeeded' as const, result: { content: [] } })

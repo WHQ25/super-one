@@ -339,6 +339,33 @@ describe('mapNodeSessionEvents (text-only)', () => {
     }])
   })
 
+  it('copies automationConfirm onto the permission request with allowAlwaysAllow disabled', () => {
+    const automationConfirm = {
+      operation: 'create' as const,
+      items: [{ name: 'Nightly', scheduleSummary: 'Daily at 02:00', agentType: 'claude' as const, enabled: true }],
+    }
+    const events = mapNodeSessionEvents([envelope({
+      eventType: 'session.permission_requested',
+      payload: {
+        interactionId: 'a1',
+        toolName: 'mcp__superone__automation_apply',
+        requestKind: 'automation_confirm',
+        allowAlwaysAllow: true,
+        message: 'Create automation "Nightly"?',
+        automationConfirm,
+      },
+    })], ctx)
+    expect(events).toMatchObject([{
+      type: 'permission_request',
+      request: {
+        requestId: 'a1',
+        requestKind: 'automation_confirm',
+        allowAlwaysAllow: false,
+        automationConfirm,
+      },
+    }])
+  })
+
   it('maps permission request/response and renames', () => {
     const events = mapNodeSessionEvents(
       [

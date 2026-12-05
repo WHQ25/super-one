@@ -24,6 +24,7 @@ import {
 } from '@superone/ui/components/ui/dialog'
 import { useChatStore } from '@/stores/chat'
 import { useAppStore, type SidebarWorkspace } from '@/stores/app'
+import { useAutomationComposerStore } from '@/stores/automation-composer'
 import { parseRemoteProjectKey, projectBelongsToHost, remoteProjectKey } from '@superone/shared/remote-resource-key'
 import { nodeUpgradeVersions } from '@/lib/node-upgrade'
 import { useShallow } from 'zustand/react/shallow'
@@ -421,6 +422,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
   ) => {
     // Opening a session leaves any bot room that was drawn over the chat.
     useAppStore.getState().setOpenRoomId?.(null)
+    useAutomationComposerStore.getState().close()
     if (useMosaicStore.getState().focusOrReplaceFocused(folderPath, sessionId)) return
     const ps = useChatStore.getState().projectSessions[folderPath]
     const currentSid = ps?._activeSessionId
@@ -966,7 +968,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
             bots={bots}
             openHome={(botId) => window.app.bots.openHome(botId)}
             onSwitchSession={handleSwitchSession}
-            onOpenRoom={(roomId) => setOpenRoomId(roomId)}
+            onOpenRoom={(roomId) => { useAutomationComposerStore.getState().close(); setOpenRoomId(roomId) }}
             onClearRoom={() => setOpenRoomId(null)}
             location={botViewLocation(openRoomId, currentActiveSid)}
           />
@@ -1054,7 +1056,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
           onSwitchSession={handleSwitchSession}
           rooms={rooms}
           activeRoomId={openRoomId}
-          onOpenRoom={(roomId) => setOpenRoomId(roomId)}
+          onOpenRoom={(roomId) => { useAutomationComposerStore.getState().close(); setOpenRoomId(roomId) }}
           onClearRoom={() => setOpenRoomId(null)}
         />
       ) : (

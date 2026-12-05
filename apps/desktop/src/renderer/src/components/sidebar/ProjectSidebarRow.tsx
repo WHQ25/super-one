@@ -22,7 +22,7 @@ import { SessionHoverCardTrigger, sidebarHoverCardRowClass } from './multi-host/
 import type { Automation, PinnedSessionEntry, RecentFolder, ScheduledSend, SessionHistoryEntry } from '@superone/shared/agent-types'
 import { getSessionTitle, isEphemeralSession, isLiveSession, sessionNeedsUserInput, withLiveSessionBrand } from './session-state-utils'
 import { DEFAULT_SESSION_TITLE, selectSessionTitle } from '@/lib/session-title'
-import { AutomationDialog } from '../AutomationDialog'
+import { openCreateAutomation, openEditAutomation } from '@/lib/automation-composer-actions'
 import { SessionRow, type SessionRowCallbacks } from './SessionRow'
 import type { SessionHoverModel } from '@/lib/multi-host/session-hover'
 import { ActiveSessionList } from './ActiveSessionList'
@@ -553,8 +553,6 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
 
   const [projectAutomations, setProjectAutomations] = useState<Automation[]>([])
   const [automationsExpanded, setAutomationsExpanded] = useState(false)
-  const [automationDialogOpen, setAutomationDialogOpen] = useState(false)
-  const [editingAutomation, setEditingAutomation] = useState<Automation | null>(null)
 
   const refreshAutomations = useCallback(() => {
     if (folder.missing) return
@@ -603,9 +601,8 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
   }, [open, folder.missing, folder.path, refreshAutomations])
 
   const openAutomation = useCallback(() => {
-    setEditingAutomation(null)
-    setAutomationDialogOpen(true)
-  }, [])
+    void openCreateAutomation({ projectPath: folder.path, onSaved: refreshAutomations })
+  }, [folder.path, refreshAutomations])
 
   const openCreateDialog = useCallback((e: React.MouseEvent) => {
     e.stopPropagation()
@@ -620,10 +617,9 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
     }
   }, [focusActionsRef, openHistory, openAutomation])
 
-  const openEditDialog = useCallback((automation: Automation) => {
-    setEditingAutomation(automation)
-    setAutomationDialogOpen(true)
-  }, [])
+  const openAutomationDetail = useCallback((automation: Automation, mode: 'view' | 'edit' = 'view') => {
+    void openEditAutomation({ automation, mode, onSaved: refreshAutomations })
+  }, [refreshAutomations])
 
   const hostPath = projectHostPath(folder.path)
   const remoteProject = parseRemoteProjectKey(folder.path)
@@ -781,14 +777,14 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
                 {projectAutomations.map((automation) => {
                   const automationMenuItems: AdaptiveMenuEntry[] = [
                     { kind: 'item', id: 'run', label: t('sidebar.contextMenu.runNow'), icon: Play, onSelect: () => { runProjectAutomation(folder.path, automation.id).catch(() => {}) } },
-                    { kind: 'item', id: 'edit', label: t('sidebar.contextMenu.edit'), icon: Pencil, onSelect: () => openEditDialog(automation) },
+                    { kind: 'item', id: 'edit', label: t('sidebar.contextMenu.edit'), icon: Pencil, onSelect: () => openAutomationDetail(automation, 'edit') },
                     { kind: 'separator' },
                     { kind: 'item', id: 'delete', label: t('sidebar.contextMenu.delete'), icon: Trash2, destructive: true, onSelect: () => { deleteProjectAutomation(folder.path, automation.id).then(refreshAutomations).catch(() => {}) } },
                   ]
                   return (
                   <AdaptiveContextMenu key={automation.id} items={automationMenuItems}>
                       <button
-                        onClick={() => openEditDialog(automation)}
+                        onClick={() => openAutomationDetail(automation, 'view')}
                         className="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-sidebar-hover"
                       >
                         <span className="flex items-center gap-1.5 truncate">
@@ -935,14 +931,6 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
         )}
         </SidebarHeightMorph>
       </div>
-
-      <AutomationDialog
-        open={automationDialogOpen}
-        onOpenChange={setAutomationDialogOpen}
-        editAutomation={editingAutomation}
-        projectPath={folder.path}
-        onSaved={refreshAutomations}
-      />
     </div>
   )
 })

@@ -1,4 +1,5 @@
-import type { AgentPrewarmHint, ModelOption, PermissionMode } from '@superone/shared/agent-types'
+import type { AgentPrewarmHint, AgentRunConfig, HarnessId, ModelOption, PermissionMode, SandboxMode } from '@superone/shared/agent-types'
+import type { NewSessionWorktreeSelection } from '@superone/shared/session-location'
 import type { SessionSendRequest, SessionSettingsPatch } from '@superone/shared/environment/session-requests'
 import type { ChatStore, PerSessionState, ProjectState, SessionWriteTarget } from '@/stores/chat-store/types'
 import type { ChatStoreSet } from '@/stores/chat-store/helpers/lifecycle'
@@ -56,8 +57,32 @@ export interface LiveRestoreInput {
  * Pure per-harness store behavior. No React and no component imports: the
  * chat store imports these, and must stay free of selector code.
  */
+export interface AutomationAgentDraft {
+  harnessId: HarnessId
+  acpAgentId?: string | null
+  model?: string
+  effort?: string
+  permissionMode?: PermissionMode
+  sandboxMode?: SandboxMode
+  apiProviderId?: string | null
+  worktree?: NewSessionWorktreeSelection
+}
+
+export function automationWorktreeField(
+  worktree?: NewSessionWorktreeSelection,
+): { worktree: NewSessionWorktreeSelection } | Record<string, never> {
+  return worktree && worktree.kind !== 'local' ? { worktree } : {}
+}
+
+export interface AutomationConfigAdapter {
+  defaultDraft(): AutomationAgentDraft
+  toRunConfig(draft: AutomationAgentDraft): AgentRunConfig
+  fromRunConfig(config: AgentRunConfig): AutomationAgentDraft
+}
+
 export interface HarnessStrategy {
   selection: SelectionAccess
+  automationConfig?: AutomationConfigAdapter
   /** Writes the harness's own defaults onto a fresh session (new chat, worktree switch). */
   seed(session: PerSessionState, context: SeedContext): void
   /** Defaults a restored or switched-to session still lacks, as a patch. */

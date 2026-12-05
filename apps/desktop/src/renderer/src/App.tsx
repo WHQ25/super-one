@@ -63,6 +63,10 @@ import { useTerminalStore } from '@/stores/terminal'
 import { useActiveSession, useChatStore } from '@/stores/chat'
 import { SessionTitleAnimated } from '@/components/sidebar/AnimatedSessionTitle'
 import { HeaderSessionMenu } from '@/components/chat/HeaderSessionMenu'
+import { AutomationTitleHeader } from '@/components/automation/AutomationTitleHeader'
+import { AutomationHeaderActions } from '@/components/automation/AutomationHeaderActions'
+import { AutomationPane } from '@/components/automation/AutomationPane'
+import { useAutomationComposerStore } from '@/stores/automation-composer'
 import { CodexConversationViewToggle } from '@/components/chat/realtime/CodexConversationViewToggle'
 import { useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
 import { resolveProvider } from '@/stores/chat-store/helpers/provider-routing'
@@ -134,6 +138,7 @@ function AppContent(): React.JSX.Element {
   // (showPanel just hides the host layers, same as mosaic mode). No-op in mosaic,
   // which force-hides the panel and owns the layout itself.
   const sessionId = useActiveSession((s) => s._activeSessionId ?? s.session?.sessionId ?? '')
+  const isAutomationActive = useAutomationComposerStore((s) => Boolean(s.active))
   const activeBot = useActiveBot()
   const isBotSession = isBotDmSession(activeBot, sessionId)
   const openRoomId = useAppStore((s) => s.openRoomId)
@@ -804,7 +809,7 @@ function AppContent(): React.JSX.Element {
         {/* Main header — drag region (hidden in mosaic; each tile carries its own) */}
         {compactMiniShell
           ? <div className="relative z-10"><MiniWindowHeader canRestore transparentBackground={liquidGlass} /></div>
-          : mosaicMode !== 'mosaic' && (
+          : (isAutomationActive || mosaicMode !== 'mosaic') && (
         <div
           className={cn('relative z-10 flex shrink-0 items-center transition-[padding-left] duration-300 ease-in-out', CARD_HEADER_CHROME.HEIGHT, !isMac || (isFullscreen && !hasLeftPanel) ? 'pl-2' : CARD_HEADER_CHROME.MAC_PADDING_LEFT)}
           style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
@@ -820,6 +825,10 @@ function AppContent(): React.JSX.Element {
 
           {/* Mini-app controls */}
           <div className="mr-3 flex items-center gap-1.5" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
+            {isAutomationActive ? (
+              <AutomationHeaderActions />
+            ) : (
+              <>
             <SlotScopeProvider active={activeSessionSupportsUiPlugins} scope={{ projectPath: currentFolder ?? undefined, sessionId: sessionId || undefined, supportsUiPlugins: activeSessionSupportsUiPlugins }}>
               <PluginSlotErrorBoundary fallback={null}>
                 <SlotList name="session.header.actions" props={{ sessionId, projectPath: currentFolder ?? null }} />
@@ -905,6 +914,8 @@ function AppContent(): React.JSX.Element {
                 </Tooltip>
               </TooltipProvider>
             )}
+              </>
+            )}
           </div>
         </div>
         )}
@@ -912,7 +923,9 @@ function AppContent(): React.JSX.Element {
         {/* Content */}
         <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden">
           {!liquidGlass && (compactMiniShell || mosaicMode !== 'mosaic') && <div data-mod-edge-fade="" className="pointer-events-none absolute inset-x-0 top-0 z-10 h-6 bg-linear-to-b from-card to-transparent" />}
-          {isRoomActive && openRoomId ? (
+          {isAutomationActive ? (
+            <AutomationPane />
+          ) : isRoomActive && openRoomId ? (
             <RoomPane roomId={openRoomId} markRead={!(activityFillsWindow && !inMiniWindow)} />
           ) : (
             <CodingWorkspace mosaicMode={mosaicMode} compact={compactMiniShell} />
@@ -977,6 +990,10 @@ function MosaicSingleDropOverlay({ wrapperRef, canRestoreMosaic }: { wrapperRef:
 
 function HeaderTitle({ sessionId, folderPath, roomName }: { sessionId: string; folderPath: string | null; roomName?: string | null }) {
   const projectPath = useChatStore((s) => s.activeProject)
+  const isAutomationActive = useAutomationComposerStore((s) => Boolean(s.active))
+  if (isAutomationActive) {
+    return <AutomationTitleHeader />
+  }
   if (roomName) {
     return (
       <div

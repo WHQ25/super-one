@@ -137,13 +137,17 @@ async function localProjectsDir(connectionId: string): Promise<string> {
   return '~/SuperOne/Projects'
 }
 
-/** Clone this repo onto an environment, then open that checkout at its root. */
-export async function cloneAndOpenCheckout(input: {
+export async function cloneRepositoryToCheckout(input: {
   connectionId: string
   environmentId: string
   repoIdentity: string
   directoryName: string
-}): Promise<void> {
+}): Promise<{
+  pathKey: string
+  connectionId: string
+  projectId: string
+  environmentId: string
+}> {
   const remoteUrl = repoIdentityRemote(input.repoIdentity)
   if (!remoteUrl) throw new Error('This repository has no origin to clone.')
   const parentPath = input.connectionId === 'local' ? await localProjectsDir(input.connectionId) : ''
@@ -157,10 +161,20 @@ export async function cloneAndOpenCheckout(input: {
   const pathKey = input.connectionId === 'local'
     ? project.path
     : remoteProjectKey(input.connectionId, project.path)
-  await switchComposerToCheckout({
+  return {
     pathKey,
     connectionId: input.connectionId,
     projectId: project.projectId,
     environmentId: input.environmentId,
-  })
+  }
+}
+
+export async function cloneAndOpenCheckout(input: {
+  connectionId: string
+  environmentId: string
+  repoIdentity: string
+  directoryName: string
+}): Promise<void> {
+  const checkout = await cloneRepositoryToCheckout(input)
+  await switchComposerToCheckout(checkout)
 }

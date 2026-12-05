@@ -74,6 +74,9 @@ export const NODE_LOCAL_SUPERONE_TOOL_NAMES = [
   'terminal_snapshot',
   'terminal_act',
   'terminal_wait_for',
+  'automation_list',
+  'automation_apply',
+  'automation_delete',
 ] as const
 
 export type NodeLocalSuperoneToolName = (typeof NODE_LOCAL_SUPERONE_TOOL_NAMES)[number]

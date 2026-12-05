@@ -1,5 +1,6 @@
 import type { Automation, CreateAutomationRequest, UpdateAutomationRequest } from '@superone/shared/agent-types'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
+import { useAutomationComposerStore } from '@/stores/automation-composer'
 import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 
 const changedEvent = 'superone:project-automations-changed'
@@ -44,6 +45,10 @@ export async function updateProjectAutomation(projectPath: string, automationId:
 export async function deleteProjectAutomation(projectPath: string, automationId: string): Promise<void> {
   const { connectionId, projectId } = await targetFor(projectPath)
   await window.environment.callAutomation(connectionId, 'automation.delete', { projectId, automationId })
+  const active = useAutomationComposerStore.getState().active
+  if (active?.editAutomation?.id === automationId) {
+    useAutomationComposerStore.getState().close()
+  }
   changed(projectPath)
 }
 

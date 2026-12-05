@@ -14,6 +14,7 @@ import type { SessionRuntime } from '../session/session-runtime'
 import type { NodeSessionRecord } from '../session/types'
 import { computeNextRunAt } from './schedule'
 import type { AutomationRecord, AutomationStore } from './store'
+import { resolveAutomationWorktree } from './worktree'
 
 const DEFAULT_POLL_INTERVAL_MS = 30_000
 const DEFAULT_TURN_TIMEOUT_MS = 30 * 60_000
@@ -193,28 +194,32 @@ export class AutomationService {
         const ran = await this.executeBotRoutine(automation, projectPath)
         sessionId = ran.sessionId
         if (this.stopped) return { sessionId, status: 'error' }
-        const nextRunAt = computeNextRunAt(automation.schedule)
+        const nextRunAt = computeNextRunAt(automation.schedule, new Date())
         this.deps.store.updateRunStatus(automation.id, ran.status, sessionId, nextRunAt ?? null)
-        if (automation.schedule.type === 'one-time') this.deps.store.update(automation.id, { enabled: false })
+        if (automation.schedule.type === 'one-time' && !nextRunAt) this.deps.store.update(automation.id, { enabled: false })
         return { sessionId, status: ran.status }
       }
 
       const harnessId = harnessFromConfig(automation.agentConfig)
       const turnOpts = turnOptionsFromConfig(automation.agentConfig)
       const title = `[Auto] ${automation.name}`
+      const resolvedWorktree = await resolveAutomationWorktree(
+        projectPath,
+        automation.agentConfig.worktree,
+        { automationName: automation.name },
+      )
 
       const session = this.deps.sessions.create({
         projectId: automation.projectId,
         harnessId,
         providerId: baseSessionProviderId(harnessId),
         title,
-        cwd: projectPath,
+        cwd: resolvedWorktree.cwd,
         model: turnOpts.model,
         effort: turnOpts.effort,
         permissionMode: turnOpts.permissionMode,
         sandboxMode: turnOpts.sandboxMode,
         apiProviderId: turnOpts.apiProviderId,
-        // Node-owned: no paired desktop controller required for scheduled runs.
         controllerClientSessionId: null,
         isAutomation: true,
         automationId: automation.id,
@@ -235,9 +240,9 @@ export class AutomationService {
 
       if (this.stopped) return { sessionId, status: 'error' }
 
-      const nextRunAt = computeNextRunAt(automation.schedule)
+      const nextRunAt = computeNextRunAt(automation.schedule, new Date())
       this.deps.store.updateRunStatus(automation.id, 'completed', sessionId, nextRunAt ?? null)
-      if (automation.schedule.type === 'one-time') {
+      if (automation.schedule.type === 'one-time' && !nextRunAt) {
         this.deps.store.update(automation.id, { enabled: false })
       }
       this.log.info(`completed automation: ${automation.name} (session: ${sessionId})`)

@@ -20,6 +20,7 @@ import type { InputRequestMeta, InputRequestOutput, InputRequestSpec, InputReque
 import type { ModAudioFrame, ModHostRequest, ModInstanceRef, ModPaneRoster, ModPlacedRow, ModScrollComponent, ModUiOp, ModUiRequest } from './mod-ui'
 import type { CodexRequestedTurnProvenance, CodexSubagentActivity, CodexSubagentConfiguration, CodexSubagentMetadata, CodexTurnProvenance } from './codex-metadata'
 import type { BotAvatar } from './bot'
+import type { NewSessionWorktreeSelection } from './session-location'
 
 // --- Image attachments ---
 
@@ -3006,30 +3007,28 @@ export interface ClaudeRunConfig {
   permissionMode?: PermissionMode
   sandboxMode?: SandboxMode
   apiProviderId?: string | null
+  worktree?: NewSessionWorktreeSelection
 }
 
 export interface CodexRunConfig {
   type: 'codex'
   model?: string
-  /** Preferred unified effort field (same as collab). */
   effort?: string
-  /** @deprecated Prefer `effort` — kept for stored automations. */
   reasoningEffort?: CodexReasoningEffort
-  /** Preferred unified permission (maps from/to permissionPreset in UI). */
   permissionMode?: PermissionMode
-  /** @deprecated Prefer `permissionMode` — kept for stored automations. */
   permissionPreset?: CodexPermissionPreset
   apiProviderId?: string | null
+  worktree?: NewSessionWorktreeSelection
 }
 
 export interface AcpRunConfig {
   type: 'acp'
-  /** ACP agent id (e.g. grok-build). When omitted, session provider default is used. */
   acpAgentId?: string
   model?: string
   effort?: string
   permissionMode?: PermissionMode
   apiProviderId?: string | null
+  worktree?: NewSessionWorktreeSelection
 }
 
 export interface OpenCodeRunConfig {
@@ -3038,6 +3037,7 @@ export interface OpenCodeRunConfig {
   effort?: string
   permissionMode?: PermissionMode
   apiProviderId?: string | null
+  worktree?: NewSessionWorktreeSelection
 }
 
 export type AgentRunConfig = ClaudeRunConfig | CodexRunConfig | AcpRunConfig | OpenCodeRunConfig
@@ -3051,19 +3051,28 @@ export type AutomationRunStatus = 'idle' | 'running' | 'completed' | 'error' | '
 /** Where a bot's routine runs: a fresh background session, or a turn in its Home Thread (a heartbeat). */
 export type AutomationRunTarget = 'isolated' | 'home'
 
+export interface DayScheduleEntry {
+  day: number
+  times: string[]
+}
+
+export type MonthlyScheduleEntry = DayScheduleEntry
+
 export interface AutomationSchedule {
   type: AutomationScheduleType
   cron?: string
+  crons?: string[]
   runAt?: string
-  preset?: 'hourly' | 'daily' | 'weekly' | 'custom'
+  runAts?: string[]
+  preset?: 'hourly' | 'daily' | 'weekly' | 'monthly' | 'custom'
   timeOfDay?: string
+  timesOfDay?: string[]
   dayOfWeek?: number[]
+  weeklySchedules?: DayScheduleEntry[]
+  dayOfMonth?: number[]
+  monthlySchedules?: MonthlyScheduleEntry[]
   minuteOfHour?: number
-  /**
-   * Agent-written natural-language schedule for UI (list + confirm).
-   * Prefer the user's language, e.g. "Every weekday at 9:00 AM" / "每天上午 9 点".
-   * Machine fields (cron/runAt) still drive the scheduler.
-   */
+  minutesOfHour?: number[]
   summary?: string
 }
 

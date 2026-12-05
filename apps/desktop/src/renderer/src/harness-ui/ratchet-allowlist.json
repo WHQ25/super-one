@@ -3,10 +3,6 @@
     "count": 1,
     "reason": "Codex realtime voice"
   },
-  "components/AutomationDialog.tsx": {
-    "count": 11,
-    "reason": "automation agent config is the per-harness AgentRunConfig union"
-  },
   "components/chat/chat-status-bar/StatusBarDerivedSandbox.tsx": {
     "count": 1,
     "reason": "ACP observed sandbox and Codex preset-derived chip"

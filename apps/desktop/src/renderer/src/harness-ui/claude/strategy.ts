@@ -1,12 +1,41 @@
+import type { EffortLevel } from '@superone/shared/agent-types'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { applyDefaultModel, resolveDefaultClaudeEffort, resolveDefaultClaudeModel } from '@/stores/chat-store/helpers/agent-defaults'
 import { buildSlashCommands } from '@/stores/chat-store/helpers/chat-helpers'
 import { getProject, projectClaudeModels, updateProjectState } from '@/stores/chat-store/helpers/store-helpers'
 import { neutralSelection } from '../neutral-selection'
-import type { HarnessStrategy } from '../strategy'
+import { automationWorktreeField, type HarnessStrategy } from '../strategy'
 
 export const claudeStrategy: HarnessStrategy = {
   selection: neutralSelection,
+  automationConfig: {
+    defaultDraft: () => ({
+      harnessId: 'claude',
+      permissionMode: 'bypassPermissions',
+      sandboxMode: 'off',
+    }),
+    toRunConfig: (draft) => ({
+      type: 'claude',
+      ...(draft.model ? { model: draft.model } : {}),
+      ...(draft.effort ? { effort: draft.effort as EffortLevel } : {}),
+      permissionMode: draft.permissionMode ?? 'bypassPermissions',
+      ...(draft.sandboxMode ? { sandboxMode: draft.sandboxMode } : {}),
+      ...(draft.apiProviderId !== undefined ? { apiProviderId: draft.apiProviderId } : {}),
+      ...automationWorktreeField(draft.worktree),
+    }),
+    fromRunConfig: (config) => {
+      if (config.type !== 'claude') return { harnessId: 'claude', permissionMode: 'bypassPermissions', sandboxMode: 'off' }
+      return {
+        harnessId: 'claude',
+        model: config.model,
+        effort: config.effort,
+        permissionMode: config.permissionMode ?? 'bypassPermissions',
+        sandboxMode: config.sandboxMode ?? 'off',
+        apiProviderId: config.apiProviderId,
+        worktree: config.worktree,
+      }
+    },
+  },
   queuePolicy: 'always',
   slash: { hostCommands: ['clear', 'provider', 'mcp', 'workflows', 'side'] },
   seed: (session, { claudeModels }) => applyDefaultModel(session, claudeModels),

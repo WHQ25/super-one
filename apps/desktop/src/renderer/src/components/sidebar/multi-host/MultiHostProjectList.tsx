@@ -16,7 +16,7 @@ import { projectHoverFolders } from '@/lib/multi-host/project-hover'
 import { presenterFor } from '@/lib/multi-host/session-hover'
 import type { EnvironmentBucket, HostCheckout, SidebarGroupBy, SidebarSort } from '@/lib/multi-host/types'
 import { environmentUnreachable } from '@/lib/multi-host/unreachable-error'
-import { AutomationDialog } from '@/components/AutomationDialog'
+import { openCreateAutomation } from '@/lib/automation-composer-actions'
 import { ProjectHistoryList } from '@/components/sidebar/ProjectHistoryList'
 import { ProjectSidebarRow } from '@/components/sidebar/ProjectSidebarRow'
 import { countEnvironmentAttentionSessions, inputProjectPathKey } from '@/components/sidebar/session-state-utils'
@@ -623,7 +623,6 @@ function RepoGroupHeader({
 }) {
   const { t } = useTranslation()
   const [history, setHistory] = useState(false)
-  const [automationOpen, setAutomationOpen] = useState(false)
   const target = preferredCheckout(checkouts)
   const targetLabel = (checkout: HostCheckout) => {
     const bucket = environments.find((item) => item.environmentId === checkout.environmentId)
@@ -774,7 +773,7 @@ function RepoGroupHeader({
               aria-label={t('tooltips.newAutomation')}
               onClick={(event) => {
                 event.stopPropagation()
-                setAutomationOpen(true)
+                void openCreateAutomation({ projectPath: target.pathKey })
               }}
             >
               <CalendarClock />
@@ -817,12 +816,6 @@ function RepoGroupHeader({
         )}
         </SidebarHeightMorph>
       </div>
-      <AutomationDialog
-        open={automationOpen}
-        onOpenChange={setAutomationOpen}
-        editAutomation={null}
-        projectPath={target.pathKey}
-      />
     </div>
   )
 }

@@ -14,6 +14,7 @@ import { loadOrCreateIdentity, type NodeIdentity } from './identity'
 import { startNodeServer, type NodeServerHandle } from './server/node-server'
 import { NodeTerminalManager } from './terminal/manager'
 import { createNodeTerminalTools } from './terminal/agent-tools'
+import { createNodeAutomationTools } from './automations/agent-tools'
 import { ProjectRegistry } from './workspace/project-registry'
 import { WorkspaceFsService } from '@superone/runtime/workspace/fs-service'
 import { WorkspaceGitService } from '@superone/runtime/workspace/git-service'
@@ -145,6 +146,18 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
   let collaborationRef: CollaborationService | null = null
   let botToolsReloaderRef: NodeBotToolsReloader | null = null
 
+  const automations = createAutomationStore(db, (projectId) => projects.get(projectId)?.path ?? null)
+
+  const automationTools = createNodeAutomationTools({
+    store: automations,
+    session: (sessionId) => sessionsRef?.get(sessionId) ?? null,
+    projectPath: (projectId) => projects.get(projectId)?.path ?? null,
+    confirm: (sessionId, request) => {
+      if (!sessionsRef) return Promise.reject(new Error('session runtime not ready'))
+      return sessionsRef.requestAutomationConfirm(sessionId, request)
+    },
+  })
+
   // terminal_* run on this node's PTYs; the terminal prompt is a permission on the session.
   const terminalTools = createNodeTerminalTools({
     terminals,
@@ -199,6 +212,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
       return session?.externalParent ? 'parent' : session?.externalLinks?.length ? 'link' : null
     },
     terminal: terminalTools,
+    automation: automationTools,
     resolveBotOwner: (sessionId) => sessionsRef?.get(sessionId)?.botOwner,
     botWork: (sessionId, args) => {
       if (!collaborationRef) throw Object.assign(new Error('collab not ready'), { code: 'failed_precondition' })
@@ -336,6 +350,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
       controllerLabel: (clientSessionId) =>
         auth.listClientSessions().find((c) => c.clientSessionId === clientSessionId)?.label ?? null,
       terminalTabsGate: terminalTools.gate,
+      automationGate: automationTools.gate,
       projectPath: (projectId) => projects.get(projectId)?.path ?? null,
       peers: openPeerArtifacts(config.nodeHome),
       meshTargets: {
@@ -418,7 +433,6 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
 
   const drafts = new DraftControl(createDraftStore(db))
   const artifacts = new ArtifactZoneService(paths.syncRoot)
-  const automations = createAutomationStore(db, (projectId) => projects.get(projectId)?.path ?? null)
   const automationService = new AutomationService({
     store: automations,
     sessions,

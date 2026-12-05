@@ -142,6 +142,15 @@ export type TerminalTabsGate = (input: {
   decisionReason?: string
 }) => Promise<TerminalCommandAuthorization>
 
+export type AutomationToolGate = (input: {
+  sessionId: string
+  toolName: string
+  args: Record<string, unknown>
+  signal: AbortSignal
+  defaultToNo?: boolean
+  decisionReason?: string
+}) => Promise<NodeAutomationAuthorization>
+
 interface PermissionResponse {
   decision: PermissionDecision
   reason: 'responded' | 'aborted'
@@ -200,6 +209,13 @@ import {
   type TerminalCommandDecision,
 } from '../terminal/command-gate'
 import { forgetSessionTerminalCommandRules } from '../terminal/session-rules'
+import { isAutomationMutatingToolName } from '../automations/tool-parsers'
+import type {
+  NodeAutomationAuthorization,
+  NodeAutomationConfirmDecision,
+  NodeAutomationConfirmRequest,
+} from '../automations/node-tools'
+import type { AgentRunConfig } from '@superone/shared/agent-types'
 
 /** A queued message whose turn never started because the node restarted. */
 const QUEUED_SEND_LOST_ON_RESTART = 'The node restarted before this queued message ran'
@@ -330,6 +346,7 @@ export class SessionRuntime {
   private readonly systemPromptAppends = new Map<string, string>()
   private readonly controllerLabel?: (clientSessionId: string) => string | null
   private readonly terminalTabsGate?: TerminalTabsGate
+  private readonly automationGate?: AutomationToolGate
   private readonly projectPath?: (projectId: string) => string | null
   /** Sessions whose deleted worktree was already recorded in their log. */
   private readonly worktreeMissingReported = new Set<string>()
@@ -352,6 +369,7 @@ export class SessionRuntime {
       controllerLabel?: (clientSessionId: string) => string | null
       /** Authorizes a `terminal_tabs` call a harness asked this host about (rules, then the terminal prompt). */
       terminalTabsGate?: TerminalTabsGate
+      automationGate?: AutomationToolGate
       /** Project root on this host, to tell a session's deleted worktree from its project. */
       projectPath?: (projectId: string) => string | null
       /** Mesh members a targeted host action can run on. Absent outside a mesh. */
@@ -366,6 +384,7 @@ export class SessionRuntime {
   ) {
     this.controllerLabel = opts?.controllerLabel
     this.terminalTabsGate = opts?.terminalTabsGate
+    this.automationGate = opts?.automationGate
     this.projectPath = opts?.projectPath
     this.defaultApiProviderId = opts?.defaultApiProviderId
     this.agentsConfirmTimeoutMs =
@@ -2771,6 +2790,11 @@ export class SessionRuntime {
       const auth = await terminal
       return auth.status === 'allowed' ? { decision: 'allow' as const } : { decision: 'deny' as const, cancel: auth.status === 'cancelled' }
     }
+    const automation = this.gateAutomation(sessionId, interaction, signal)
+    if (automation) {
+      const auth = await automation
+      return auth.status === 'allowed' ? { decision: 'allow' as const } : { decision: 'deny' as const, cancel: auth.status === 'cancelled' }
+    }
     const response = await this.waitForPermissionResponse(current, interaction, signal, requestId, false)
     return { decision: response.clientDecision ?? response.decision, cancel: response.cancel || response.reason === 'aborted' }
   }
@@ -2830,6 +2854,55 @@ export class SessionRuntime {
     return {
       action: 'accept',
       remember: request.allowAlwaysAllow ? terminalCommandRememberScope(response.clientDecision === 'allow_always', response.formAnswers) : null,
+    }
+  }
+
+  private gateAutomation(sessionId: string, interaction: PendingInteraction, signal: AbortSignal): Promise<NodeAutomationAuthorization> | null {
+    if (!this.automationGate || !isAutomationMutatingToolName(interaction.toolName)) return null
+    const args = interaction.input
+    if (!args || Object.keys(args).length === 0) return null
+    return this.automationGate({
+      sessionId,
+      toolName: interaction.toolName!,
+      args,
+      signal,
+      ...(interaction.defaultToNo ? { defaultToNo: true } : {}),
+      ...(interaction.decisionReason ? { decisionReason: interaction.decisionReason } : {}),
+    })
+  }
+
+  async requestAutomationConfirm(sessionId: string, request: NodeAutomationConfirmRequest): Promise<NodeAutomationConfirmDecision> {
+    const cancelled = () => new Error('Automation confirmation cancelled')
+    const session = this.live.get(sessionId)
+    const signal = request.signal ?? new AbortController().signal
+    if (!session || session.closed || signal.aborted || this.disposing) throw cancelled()
+    const interactionId = `automationconfirm_${Date.now()}_${randomUUID().slice(0, 8)}`
+    const interaction: PendingInteraction = {
+      interactionId,
+      kind: 'permission',
+      toolName: request.toolName,
+      toolUseId: interactionId,
+      input: request.input,
+      allowAlwaysAllow: false,
+      serverName: 'superone',
+      requestKind: 'automation_confirm',
+      automationConfirm: request.payload,
+      message: request.message,
+      ...(request.subtitle ? { subtitle: request.subtitle } : {}),
+      riskLevel: request.riskLevel,
+      ...(request.defaultToNo !== undefined ? { defaultToNo: request.defaultToNo } : {}),
+      ...(request.decisionReason ? { decisionReason: request.decisionReason } : {}),
+      createdAt: Date.now(),
+    }
+    const response = await this.waitForPermissionResponse(session, interaction, signal, undefined, false)
+    if (response.reason === 'aborted' || response.cancel) throw cancelled()
+    if (response.decision === 'deny') return { action: 'decline' }
+    const agentConfig = response.formAnswers?.agentConfig as AgentRunConfig | undefined
+    const enabled = typeof response.formAnswers?.enabled === 'boolean' ? response.formAnswers.enabled : undefined
+    return {
+      action: 'accept',
+      ...(agentConfig ? { agentConfig } : {}),
+      ...(enabled !== undefined ? { enabled } : {}),
     }
   }
 
@@ -3396,6 +3469,8 @@ export class SessionRuntime {
     // Before the name-level "always allow": a terminal command is granted by its rule, never by tool name.
     const terminal = this.gateTerminalTabs(session.sessionId, interaction, signal)
     if (terminal) return terminal.then((auth): PermissionDecision => (auth.status === 'allowed' ? 'allow' : 'deny'))
+    const automation = this.gateAutomation(session.sessionId, interaction, signal)
+    if (automation) return automation.then((auth): PermissionDecision => (auth.status === 'allowed' ? 'allow' : 'deny'))
     const tool = interaction.toolName?.trim()
     if (!interaction.requiresHumanApproval && !interaction.permissionDetails && tool && session.alwaysAllowedTools?.includes(tool)) {
       return Promise.resolve('allow')

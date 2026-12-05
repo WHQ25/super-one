@@ -3,6 +3,7 @@ import { useSidebarFocusStore, type SidebarFocus } from '@/stores/sidebar-focus'
 import { writeFocusedSelection } from '@/lib/composer/composer-location'
 import { parseRemoteProjectKey, projectBelongsToHost } from '@superone/shared/remote-resource-key'
 import { useAppStore } from '@/stores/app'
+import { useAutomationComposerStore } from '@/stores/automation-composer'
 import { useChatStore } from '@/stores/chat'
 import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import { selectionForNewSession } from '@superone/shared/session-location'
@@ -149,6 +150,7 @@ function waitForHost(connectionId: string): Promise<void> {
  * The project-row button does not use this: that click already names a project.
  */
 export async function startNewSessionFromFocus(): Promise<void> {
+  useAutomationComposerStore.getState().close()
   const plan = planNewSessionFromFocus({
     focus: useSidebarFocusStore.getState().target,
     environments: useMultiHostSidebarStore.getState().environments,

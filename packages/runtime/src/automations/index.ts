@@ -1,4 +1,4 @@
-export { computeNextRunAt, minimumIntervalMinutes } from './schedule'
+export { computeNextRunAt, computeNextRuns, minimumIntervalMinutes, scheduleCronList, scheduleOneTimeDates } from './schedule'
 export {
   createAutomationStore,
   ensureAutomationsTable,
@@ -6,3 +6,60 @@ export {
   type AutomationStore,
 } from './store'
 export { AutomationService, type AutomationServiceDeps } from './service'
+export { resolveAutomationWorktree, type ResolvedAutomationWorktree } from './worktree'
+export {
+  AUTOMATION_DELETE_MAX,
+  AUTOMATION_LIST_DEFAULT_LIMIT,
+  AUTOMATION_LIST_MAX_LIMIT,
+  AUTOMATION_TOOL_NAMES,
+  BOT_ROUTINE_MIN_INTERVAL_MINUTES,
+  DEFAULT_ACP_CONFIG,
+  DEFAULT_CLAUDE_CONFIG,
+  DEFAULT_CODEX_CONFIG,
+  DEFAULT_OPENCODE_CONFIG,
+  clampLimit,
+  defaultConfigForType,
+  isAutomationMutatingToolName,
+  isAutomationToolName,
+  isRecord,
+  mergeAgentConfig,
+  parseAutomationAgentConfig,
+  parseAutomationSchedule,
+  routineFloorError,
+  sameAgentTarget,
+  sessionDefaultAgentConfigFromValues,
+  withAgentDefaults,
+  type AutomationToolName,
+  type SessionAgentDefaultsInput,
+} from './tool-parsers'
+export {
+  AUTOMATION_PROMPT_PREVIEW,
+  SCHEDULE_SUMMARY_MAX,
+  agentViewToConfig,
+  automationConfirmSubtitle,
+  automationDetailPayload,
+  automationListRow,
+  buildCreateConfirmPayload,
+  buildDeleteConfirmPayload,
+  buildUpdateConfirmPayload,
+  formatAgentSummary,
+  formatScheduleSummary,
+  promptPreview,
+  summarizeAutomationConfirm,
+  toAgentView,
+  type AutomationConfirmOwnerView,
+  type AutomationLike,
+} from './tool-views'
+export {
+  _resetNodeAutomationOverridesForTests,
+  consumeNodeAutomationConfirmOverride,
+  executeNodeAutomationTool,
+  gateNodeAutomationCall,
+  storeNodeAutomationConfirmOverride,
+  type NodeAutomationAuthorization,
+  type NodeAutomationConfirmDecision,
+  type NodeAutomationConfirmRequest,
+  type NodeAutomationSession,
+  type NodeAutomationToolContext,
+  type NodeAutomationToolReply,
+} from './node-tools'

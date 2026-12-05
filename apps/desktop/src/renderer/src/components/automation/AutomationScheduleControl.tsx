@@ -1,0 +1,206 @@
+import { lazy, Suspense, useState } from 'react'
+import { CalendarClock, ChevronDown } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
+import type { AutomationSchedule } from '@superone/shared/agent-types'
+import { Popover, PopoverContent, PopoverTrigger } from '@superone/ui/components/ui/popover'
+import { cn } from '@superone/ui/lib/utils'
+import { SELECTOR_TRIGGER_CLASS } from '@/components/chat/model-selector/GroupedModelEffortSelector'
+import {
+  flushActiveAutomationSchedule,
+  isAutomationTargetUnavailable,
+  updateActiveAutomationSchedule,
+} from '@/lib/automation-composer-actions'
+import { useAutomationComposerStore } from '@/stores/automation-composer'
+import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
+
+const SchedulePicker = lazy(() => import('@/components/SchedulePicker').then((m) => ({ default: m.SchedulePicker })))
+
+const DAY_KEY_BY_VALUE: Record<number, 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'> = {
+  1: 'mon',
+  2: 'tue',
+  3: 'wed',
+  4: 'thu',
+  5: 'fri',
+  6: 'sat',
+  0: 'sun',
+}
+
+function capitalizePreset(label: string): string {
+  return label ? label[0]!.toUpperCase() + label.slice(1) : label
+}
+
+export function formatAutomationScheduleDetail(schedule: AutomationSchedule, t: TFunction): string {
+  if (schedule.preset === 'custom') {
+    const list = schedule.crons?.filter(Boolean)
+    if (list && list.length > 0) return list.join(' · ')
+    return schedule.cron?.trim() || t('resources.schedule.label')
+  }
+  if (schedule.type === 'one-time') {
+    const rawRuns = schedule.runAts?.length ? schedule.runAts : schedule.runAt ? [schedule.runAt] : []
+    const formatted = rawRuns.flatMap((iso) => {
+      const date = new Date(iso)
+      if (Number.isNaN(date.getTime())) return []
+      const md = `${date.getMonth() + 1}/${date.getDate()}`
+      const hh = String(date.getHours()).padStart(2, '0')
+      const mm = String(date.getMinutes()).padStart(2, '0')
+      return [`${md} ${hh}:${mm}`]
+    })
+    if (formatted.length > 0) {
+      return `${capitalizePreset(t('resources.schedule.preset.once'))} ${formatted.join(' · ')}`
+    }
+    return capitalizePreset(t('resources.schedule.preset.once'))
+  }
+  if (schedule.preset === 'hourly') {
+    const mins = schedule.minutesOfHour?.length
+      ? schedule.minutesOfHour
+      : [schedule.minuteOfHour ?? 0]
+    return `${capitalizePreset(t('resources.schedule.preset.hourly'))} ${mins.map((m) => `:${String(m).padStart(2, '0')}`).join(', ')}`
+  }
+  if (schedule.preset === 'weekly') {
+    const entries = schedule.weeklySchedules?.length
+      ? schedule.weeklySchedules
+      : (schedule.dayOfWeek?.length ? schedule.dayOfWeek : [1]).map((day) => ({
+          day,
+          times: [schedule.timeOfDay ?? '09:00'],
+        }))
+    const labelOf = (day: number) => {
+      const key = DAY_KEY_BY_VALUE[day]
+      return key ? t(`resources.schedule.days.${key}`) : String(day)
+    }
+    const allSingleSameTime = entries.every((e) => e.times.length === 1 && e.times[0] === entries[0]!.times[0])
+    if (allSingleSameTime) {
+      return `${entries.map((e) => labelOf(e.day)).join(', ')} ${entries[0]!.times[0]}`.trim()
+    }
+    return entries.map((e) => `${labelOf(e.day)} ${e.times.join(', ')}`).join(' · ')
+  }
+  if (schedule.preset === 'monthly') {
+    const entries = schedule.monthlySchedules?.length
+      ? [...schedule.monthlySchedules].sort((a, b) => a.day - b.day)
+      : [...(schedule.dayOfMonth?.length ? schedule.dayOfMonth : [1])]
+          .sort((a, b) => a - b)
+          .map((day) => ({ day, times: [schedule.timeOfDay ?? '09:00'] }))
+    const allSingleSameTime = entries.every((e) => e.times.length === 1 && e.times[0] === entries[0]!.times[0])
+    if (allSingleSameTime) {
+      const days = entries.map((e) => e.day).join(', ')
+      return `${capitalizePreset(t('resources.schedule.preset.monthly'))} ${t('resources.schedule.dayOfMonth', { days })} ${entries[0]!.times[0]}`.trim()
+    }
+    const parts = entries.map((e) => `${t('resources.schedule.dayOfMonth', { days: String(e.day) })} ${e.times.join(', ')}`)
+    return `${capitalizePreset(t('resources.schedule.preset.monthly'))} ${parts.join(' · ')}`.trim()
+  }
+  const dailyTimes = schedule.timesOfDay?.length ? schedule.timesOfDay : [schedule.timeOfDay ?? '09:00']
+  return `${capitalizePreset(t('resources.schedule.preset.daily'))} ${dailyTimes.join(', ')}`
+}
+
+export function formatAutomationScheduleSummary(schedule: AutomationSchedule, t: TFunction): string {
+  if (schedule.preset === 'custom') {
+    const list = schedule.crons?.filter(Boolean)
+    if (list && list.length > 1) return t('resources.schedule.cronsCount', { count: list.length })
+    return schedule.cron?.trim() || t('resources.schedule.label')
+  }
+  if (schedule.type === 'one-time') {
+    const rawRuns = schedule.runAts?.length ? schedule.runAts : schedule.runAt ? [schedule.runAt] : []
+    if (rawRuns.length > 1) return t('resources.schedule.onceCount', { count: rawRuns.length })
+    return formatAutomationScheduleDetail(schedule, t)
+  }
+  if (schedule.preset === 'hourly') {
+    const mins = schedule.minutesOfHour?.length ? schedule.minutesOfHour : [schedule.minuteOfHour ?? 0]
+    if (mins.length > 1) {
+      return `${capitalizePreset(t('resources.schedule.preset.hourly'))} ${t('resources.schedule.timesCount', { count: mins.length })}`
+    }
+    return formatAutomationScheduleDetail(schedule, t)
+  }
+  if (schedule.preset === 'weekly') {
+    const entries = schedule.weeklySchedules?.length
+      ? schedule.weeklySchedules
+      : (schedule.dayOfWeek?.length ? schedule.dayOfWeek : [1]).map((day) => ({
+          day,
+          times: [schedule.timeOfDay ?? '09:00'],
+        }))
+    const totalTimes = entries.reduce((sum, entry) => sum + entry.times.length, 0)
+    if (totalTimes > 1) {
+      return `${capitalizePreset(t('resources.schedule.preset.weekly'))} ${t('resources.schedule.timesCount', { count: totalTimes })}`
+    }
+    return formatAutomationScheduleDetail(schedule, t)
+  }
+  if (schedule.preset === 'monthly') {
+    const entries = schedule.monthlySchedules?.length
+      ? schedule.monthlySchedules
+      : (schedule.dayOfMonth?.length ? schedule.dayOfMonth : [1]).map((day) => ({
+          day,
+          times: [schedule.timeOfDay ?? '09:00'],
+        }))
+    const totalTimes = entries.reduce((sum, entry) => sum + entry.times.length, 0)
+    if (totalTimes > 1) {
+      return `${capitalizePreset(t('resources.schedule.preset.monthly'))} ${t('resources.schedule.timesCount', { count: totalTimes })}`
+    }
+    return formatAutomationScheduleDetail(schedule, t)
+  }
+  const dailyTimes = schedule.timesOfDay?.length ? schedule.timesOfDay : [schedule.timeOfDay ?? '09:00']
+  if (dailyTimes.length > 1) {
+    return `${capitalizePreset(t('resources.schedule.preset.daily'))} ${t('resources.schedule.timesCount', { count: dailyTimes.length })}`
+  }
+  return formatAutomationScheduleDetail(schedule, t)
+}
+
+export function AutomationStatusBanner() {
+  const { t } = useTranslation()
+  const draft = useAutomationComposerStore((state) => state.active)
+  const environments = useMultiHostSidebarStore((state) => state.environments)
+
+  if (!draft) return null
+
+  const executionPath = draft.editAutomation ? draft.editAutomation.projectPath : draft.projectPath
+  const unavailable = isAutomationTargetUnavailable(executionPath, environments)
+  const message = unavailable ? t('resources.automation.environmentUnavailable') : draft.error
+
+  if (!message) return null
+
+  return (
+    <p role="alert" className="mb-1.5 px-1 text-xs text-destructive">
+      {message}
+    </p>
+  )
+}
+
+export function AutomationScheduleControl() {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const draft = useAutomationComposerStore((state) => state.active)
+
+  if (!draft) return null
+
+  const summary = formatAutomationScheduleSummary(draft.schedule, t)
+  const detail = formatAutomationScheduleDetail(draft.schedule, t)
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    setOpen(nextOpen)
+    if (!nextOpen) {
+      void flushActiveAutomationSchedule()
+    }
+  }
+
+  return (
+    <Popover open={open} onOpenChange={handleOpenChange}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          data-testid="automation-schedule-trigger"
+          disabled={draft.busy}
+          aria-label={t('resources.schedule.label')}
+          title={detail}
+          className={cn(SELECTOR_TRIGGER_CLASS, 'max-w-[220px] shrink-0 disabled:opacity-50')}
+        >
+          <CalendarClock className="size-3.5 shrink-0" />
+          <span className="min-w-0 truncate">{summary}</span>
+          <ChevronDown className={cn('size-3 shrink-0 transition-transform duration-200', open && 'rotate-180')} />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" side="top" sideOffset={8} className="w-[336px] p-3.5">
+        <Suspense fallback={<div className="h-24" role="status" aria-busy="true" />}>
+          <SchedulePicker value={draft.schedule} onChange={updateActiveAutomationSchedule} />
+        </Suspense>
+      </PopoverContent>
+    </Popover>
+  )
+}

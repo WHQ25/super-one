@@ -11,7 +11,7 @@ import { environmentUnreachable } from '@/lib/multi-host/unreachable-error'
 import { EnvironmentKindIcon, EnvironmentUpgradingIcon } from './multi-host/EnvironmentKindIcon'
 import { ProjectSidebarRow, type ProjectFocusActions } from './ProjectSidebarRow'
 import { SettledSessionList } from './SettledSection'
-import { AutomationDialog } from '@/components/AutomationDialog'
+import { openCreateAutomation } from '@/lib/automation-composer-actions'
 import { ProjectHistoryList, ProjectHistorySearch } from './ProjectHistoryList'
 import { SidebarCollapse } from './SidebarCollapse'
 import { SidebarSectionLabel } from './SidebarSectionLabel'
@@ -194,7 +194,6 @@ export function ProjectFocusList({
   const [settledExpanded, setSettledExpanded] = useState(false)
   const settledPanelId = useId()
   const [search, setSearch] = useState<{ environmentId: string | null; revealKey: number; query: string } | null>(null)
-  const [automationTarget, setAutomationTarget] = useState<{ path: string; environmentId?: string } | null>(null)
   const paneRef = useRef<HTMLDivElement>(null)
   const [paneHeight, setPaneHeight] = useState(0)
   const paneHeightRef = useRef(0)
@@ -225,7 +224,7 @@ export function ProjectFocusList({
   }, [])
   useImperativeHandle(actionsRef, () => ({
     openHistory: () => setSearch((prev) => ({ environmentId: null, revealKey: (prev?.revealKey ?? 0) + 1, query: prev?.query ?? '' })),
-    openAutomation: () => setAutomationTarget({ path: focusedPath }),
+    openAutomation: () => { void openCreateAutomation({ projectPath: focusedPath }) },
   }), [focusedPath])
   const sections = props.environments.flatMap((bucket) => {
     const checkouts = sortCheckouts(bucket.checkouts.filter((checkout) => paths.includes(checkout.pathKey)), props.sort)
@@ -311,7 +310,7 @@ export function ProjectFocusList({
           environmentId: bucket.connectionId,
           projectPath: target?.pathKey ?? checkouts[0]?.pathKey ?? 'all',
         })}
-        onNewAutomation={target ? () => setAutomationTarget({ path: target.pathKey, environmentId: bucket.environmentId }) : undefined}
+        onNewAutomation={target ? () => { void openCreateAutomation({ projectPath: target.pathKey, initialEnvironmentId: bucket.environmentId }) } : undefined}
         onNewSession={target ? () => props.onNewSession(target.pathKey) : undefined}
       >
         {body}
@@ -344,10 +343,6 @@ export function ProjectFocusList({
           </ScrollArea>
         )}
       </div>
-      {automationTarget && <AutomationDialog
-        open onOpenChange={(open) => { if (!open) setAutomationTarget(null) }} editAutomation={null}
-        projectPath={automationTarget.path} initialEnvironmentId={automationTarget.environmentId} environments={props.environments}
-      />}
       {settledCount > 0 && (
         <div data-project-focus-settled className="flex min-h-0 max-h-[50%] shrink-0 flex-col">
           <SidebarSectionLabel

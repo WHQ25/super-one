@@ -32,6 +32,7 @@ const NODE_LOCAL_COLLAB_TOOLS = new Set([
  * sends them here predates that and has to be upgraded.
  */
 const NODE_LOCAL_TERMINAL_TOOLS = new Set(['terminal_tabs', 'terminal_snapshot', 'terminal_act', 'terminal_wait_for'])
+const NODE_LOCAL_AUTOMATION_TOOLS = new Set(['automation_list', 'automation_apply', 'automation_delete'])
 
 /**
  * Mailbox tools of a collaboration child this desktop launched on the node:
@@ -131,6 +132,18 @@ export const desktopHostActionExecutor: HostActionExecutor = async (
               message:
                 `${claimed.toolName} runs on the node that hosts the session, not on this desktop. `
                 + 'Upgrade the remote node to use terminal tabs; until then run the command in your shell tool.',
+            },
+          }
+        }
+
+        if (NODE_LOCAL_AUTOMATION_TOOLS.has(claimed.toolName)) {
+          return {
+            outcome: 'failed',
+            error: {
+              code: 'failed_precondition',
+              message:
+                `${claimed.toolName} runs on the node that hosts the session, not on this desktop. `
+                + 'Upgrade the remote node so automations are stored and scheduled in the execution environment.',
             },
           }
         }

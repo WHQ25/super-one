@@ -5,6 +5,7 @@ import type { EnvironmentBucket } from '@/lib/multi-host/types'
 import { useAppStore } from '@/stores/app'
 import { useChatStore } from '@/stores/chat'
 import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
+import { DEFAULT_AUTOMATION_SCHEDULE, useAutomationComposerStore } from '@/stores/automation-composer'
 import {
   checkoutTargetForNewSession,
   startNewSessionOnCheckout,
@@ -214,5 +215,45 @@ describe('new session on the clicked checkout', () => {
     expect(nextId).not.toBe(remoteId)
     expect(activeSession(REMOTE)?.messages).toEqual([])
     expect(activeSession(REMOTE)?.environmentSelection?.environmentId).toBe('server')
+  })
+
+  it('closes automation pane without disturbing the existing chat draft when starting a new session', async () => {
+    useChatStore.getState().ensureSession(LOCAL)
+    const localId = useChatStore.getState().projectSessions[LOCAL]!._activeSessionId!
+    useChatStore.setState((state) => ({
+      activeProject: LOCAL,
+      projectSessions: {
+        ...state.projectSessions,
+        [LOCAL]: {
+          ...state.projectSessions[LOCAL]!,
+          _sessions: {
+            ...state.projectSessions[LOCAL]!._sessions,
+            [localId]: {
+              ...state.projectSessions[LOCAL]!._sessions[localId]!,
+              draftText: 'existing chat draft',
+            },
+          },
+        },
+      },
+    }))
+    useAutomationComposerStore.getState().setActive({
+      id: 1,
+      mode: 'create',
+      projectPath: LOCAL,
+      editAutomation: null,
+      name: 'Nightly',
+      prompt: 'automation prompt',
+      schedule: { ...DEFAULT_AUTOMATION_SCHEDULE },
+      enabled: true,
+      agent: { harnessId: 'claude', permissionMode: 'bypassPermissions', sandboxMode: 'off' },
+      busy: false,
+      running: false,
+      error: null,
+    })
+
+    await startNewSessionOnCheckout(LOCAL)
+
+    expect(useAutomationComposerStore.getState().active).toBeNull()
+    expect(activeSession(LOCAL)?.draftText).toBe('existing chat draft')
   })
 })

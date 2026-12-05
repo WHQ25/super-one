@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EnvironmentBucket } from '@/lib/multi-host/types'
 import { applySidebarFocus, focusEnvironment, focusProject, focusSession, useSidebarFocusStore } from '@/stores/sidebar-focus'
 import { SidebarFocusView } from './SidebarFocusView'
+import * as automationComposerActions from '@/lib/automation-composer-actions'
 import { focusEnvironments, focusFork, focusLocal, focusRemote, focusSessions, focusSessionEntry, focusSettled } from './project-focus.fixtures'
 
 const environment: EnvironmentBucket = {
@@ -261,12 +262,16 @@ describe('project focus across origins', () => {
   })
 
   it('preselects the clicked host when opening automation from its hover action', () => {
+    const spy = vi.spyOn(automationComposerActions, 'openCreateAutomation').mockImplementation(() => {})
     const { container } = renderProject()
     const active = container.querySelector('[data-project-focus-active]')! as HTMLElement
     const remote = active.querySelector('[data-focus-environment="server"]')! as HTMLElement
     fireEvent.click(within(remote).getByRole('button', { name: 'New Automation', hidden: true }))
-    expect(screen.getByRole('combobox', { name: 'Execution Environment' })).toHaveTextContent('Build server')
-    expect(screen.getByText(focusRemote.hostPath)).toBeInTheDocument()
+    expect(spy).toHaveBeenCalledWith({
+      projectPath: focusRemote.pathKey,
+      initialEnvironmentId: focusRemote.environmentId,
+    })
+    spy.mockRestore()
   })
 
   it('can fold an active environment independently of its settled sessions', async () => {

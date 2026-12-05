@@ -9,7 +9,7 @@ import { acpHarnessForAgent, type AcpHarnessId } from '@/stores/chat-store/harne
 import { defaultPrefsCache, sessionDefaultsFor, toEffortLevel } from '@/stores/chat-store/helpers/prefs-cache'
 import type { PerSessionState } from '@/stores/chat-store/types'
 import { neutralSelection } from '../neutral-selection'
-import type { HarnessStrategy } from '../strategy'
+import { automationWorktreeField, type HarnessStrategy } from '../strategy'
 
 function resolvedAcpMode(
   session: Pick<PerSessionState, 'acpModels' | 'acpModes' | 'acpModeConfigId' | 'selectedAcpModeId' | 'selectedModel'>,
@@ -50,6 +50,34 @@ function createAcpStrategy(harnessId: AcpHarnessId): HarnessStrategy {
   const canonicalAgentId = acpAgentIdForHarness(harnessId)
   return {
     selection: neutralSelection,
+    automationConfig: {
+      defaultDraft: () => ({
+        harnessId,
+        acpAgentId: canonicalAgentId,
+        permissionMode: 'bypassPermissions',
+      }),
+      toRunConfig: (draft) => ({
+        type: 'acp',
+        acpAgentId: draft.acpAgentId ?? canonicalAgentId,
+        ...(draft.model ? { model: draft.model } : {}),
+        ...(draft.effort ? { effort: draft.effort } : {}),
+        permissionMode: draft.permissionMode ?? 'bypassPermissions',
+        ...(draft.apiProviderId !== undefined ? { apiProviderId: draft.apiProviderId } : {}),
+        ...automationWorktreeField(draft.worktree),
+      }),
+      fromRunConfig: (config) => {
+        if (config.type !== 'acp') return { harnessId, acpAgentId: canonicalAgentId, permissionMode: 'bypassPermissions' }
+        return {
+          harnessId,
+          acpAgentId: config.acpAgentId ?? canonicalAgentId,
+          model: config.model,
+          effort: config.effort,
+          permissionMode: config.permissionMode ?? 'bypassPermissions',
+          apiProviderId: config.apiProviderId,
+          worktree: config.worktree,
+        }
+      },
+    },
     queuePolicy: 'always',
     slash: acpSlash,
     seed: (session, { state, previousSession }) => {

@@ -81,3 +81,34 @@ export function selectionFromDraftFields(
   if (settings.environmentId) return selectionForNewSession(environmentId)
   return null
 }
+
+export function parseWorktreeSelection(raw: unknown): NewSessionWorktreeSelection | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const w = raw as Record<string, unknown>
+  if (w.kind === 'local') return { kind: 'local' }
+  if (w.kind === 'existing') {
+    const rawPath = typeof w.path === 'string' ? w.path.trim() : ''
+    if (!rawPath) return undefined
+    const hostPath = parseRemoteProjectKey(rawPath)?.path ?? rawPath
+    const branch = typeof w.branch === 'string' && w.branch.trim() ? w.branch.trim() : undefined
+    return {
+      kind: 'existing',
+      path: hostPath,
+      ...(branch ? { branch } : {}),
+    }
+  }
+  if (w.kind === 'create') {
+    const baseBranch = typeof w.baseBranch === 'string' ? w.baseBranch.trim() : ''
+    if (!baseBranch) return undefined
+    const mode: WorktreeMode = w.mode === 'attach' || w.mode === 'detach' ? w.mode : 'branch'
+    const branchName = typeof w.branchName === 'string' ? w.branchName.trim() : ''
+    return {
+      kind: 'create',
+      baseBranch,
+      mode,
+      branchName,
+      carryLocalChanges: w.carryLocalChanges === true,
+    }
+  }
+  return undefined
+}

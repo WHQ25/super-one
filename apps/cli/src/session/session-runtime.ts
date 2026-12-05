@@ -19,7 +19,7 @@ import { NodeScheduledSends } from './scheduled-sends'
 import type { ScheduledSendPatch } from '@superone/shared/agent-types'
 import type { NodeDatabase } from '../db/database'
 import type { ControlLeaseService } from '@superone/runtime/lease'
-import type { EventLog, TerminalTabsGate } from '@superone/runtime/session'
+import type { AutomationToolGate, EventLog, TerminalTabsGate } from '@superone/runtime/session'
 
 export {
   createSimulatedCodexRunner,
@@ -55,6 +55,7 @@ export class SessionRuntime extends CoreSessionRuntime {
       defaultApiProviderId?: (harnessId: string) => string | null
       controllerLabel?: (clientSessionId: string) => string | null
       terminalTabsGate?: TerminalTabsGate
+      automationGate?: AutomationToolGate
       projectPath?: (projectId: string) => string | null
       meshTargets?: NonNullable<ConstructorParameters<typeof CoreSessionRuntime>[5]>['meshTargets']
       peers?: NonNullable<ConstructorParameters<typeof CoreSessionRuntime>[5]>['peers']

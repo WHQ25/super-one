@@ -5901,7 +5901,14 @@ export type Messages = {
         hourly: string
         daily: string
         weekly: string
+        monthly: string
       }
+      dayOfMonth: string
+      addTime: string
+      addCron: string
+      timesCount: string
+      onceCount: string
+      cronsCount: string
       pickDate: string
       atMinute: string
       pastHour: string
@@ -5951,6 +5958,14 @@ export type Messages = {
       reasoning: string
       save: string
       create: string
+      confirmCreate: string
+      defaultName: string
+      createdToast: string
+      savedToast: string
+      deletedToast: string
+      worktreeLazyHint: string
+      nextRun: string
+      runStartedToast: string
     }
     remote: {
       title: string
@@ -12519,7 +12534,14 @@ export const en: Messages = {
         hourly: 'hourly',
         daily: 'daily',
         weekly: 'weekly',
+        monthly: 'monthly',
       },
+      dayOfMonth: 'Day {{days}}',
+      addTime: 'Add Time',
+      addCron: 'Add Cron',
+      timesCount: '{{count}} Times',
+      onceCount: '{{count}} Times',
+      cronsCount: '{{count}} Crons',
       pickDate: 'Pick a date',
       atMinute: 'At minute',
       pastHour: 'past the hour',
@@ -12547,7 +12569,7 @@ export const en: Messages = {
       namePlaceholder: 'Daily code review',
       provider: 'Provider',
       prompt: 'Prompt',
-      promptPlaceholder: 'Review recent commits and suggest improvements...',
+      promptPlaceholder: 'Describe what this automation should do, @ for files & folders, / for commands and skills',
       enabled: 'Enabled',
       enabledOn: 'Scheduler will run this automation',
       enabledOff: 'Paused — will not run on schedule',
@@ -12569,6 +12591,14 @@ export const en: Messages = {
       reasoning: 'Reasoning',
       save: 'Save',
       create: 'Create',
+      confirmCreate: 'Create Automation',
+      defaultName: 'Automation',
+      createdToast: 'Automation "{{name}}" created.',
+      savedToast: 'Automation "{{name}}" saved.',
+      deletedToast: 'Automation "{{name}}" deleted.',
+      worktreeLazyHint: 'Worktree will be created when the automation runs',
+      nextRun: 'Next run: {{time}}',
+      runStartedToast: 'Started "{{name}}".',
     },
     remote: {
       title: 'Remote Control',

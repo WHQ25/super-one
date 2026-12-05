@@ -3,7 +3,7 @@ import type { PerSessionState } from '@/stores/chat-store/types'
 import { resolveDefaultCodexSelection, resolveSessionCodexSelection } from '@/stores/chat-store/helpers/codex-helpers'
 import { changedCodexSelection } from '@/stores/chat-store/helpers/codex-selection-replay'
 import { getProject } from '@/stores/chat-store/helpers/store-helpers'
-import type { HarnessStrategy, SelectionAccess } from '../strategy'
+import { automationWorktreeField, type HarnessStrategy, type SelectionAccess } from '../strategy'
 
 /** Codex keeps its pick apart from the neutral fields; the wire and persistence carry these names. */
 const codexSelection: SelectionAccess = {
@@ -23,6 +23,54 @@ const codexSelection: SelectionAccess = {
 
 export const codexStrategy: HarnessStrategy = {
   selection: codexSelection,
+  automationConfig: {
+    defaultDraft: () => ({
+      harnessId: 'codex',
+      permissionMode: 'auto',
+    }),
+    toRunConfig: (draft) => {
+      const mode = draft.permissionMode ?? 'auto'
+      const preset = mode === 'bypassPermissions' || mode === 'acceptEdits'
+        ? 'full-access'
+        : mode === 'auto'
+          ? 'auto-review'
+          : 'default'
+      const normalizedMode = preset === 'full-access'
+        ? 'bypassPermissions'
+        : preset === 'auto-review'
+          ? 'auto'
+          : 'default'
+      return {
+        type: 'codex',
+        ...(draft.model ? { model: draft.model } : {}),
+        ...(draft.effort ? {
+          effort: draft.effort,
+          reasoningEffort: draft.effort as CodexReasoningEffort,
+        } : {}),
+        permissionPreset: preset,
+        permissionMode: normalizedMode,
+        ...(draft.apiProviderId !== undefined ? { apiProviderId: draft.apiProviderId } : {}),
+        ...automationWorktreeField(draft.worktree),
+      }
+    },
+    fromRunConfig: (config) => {
+      if (config.type !== 'codex') return { harnessId: 'codex', permissionMode: 'auto' }
+      const permissionMode = config.permissionMode
+        ?? (config.permissionPreset === 'full-access'
+          ? 'bypassPermissions'
+          : config.permissionPreset === 'auto-review'
+            ? 'auto'
+            : 'default')
+      return {
+        harnessId: 'codex',
+        model: config.model,
+        effort: config.effort ?? config.reasoningEffort,
+        permissionMode,
+        apiProviderId: config.apiProviderId,
+        worktree: config.worktree,
+      }
+    },
+  },
   queuePolicy: 'runs',
   slash: {
     hostCommands: [],

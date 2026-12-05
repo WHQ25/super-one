@@ -9,11 +9,12 @@ import { useAppStore } from '@/stores/app'
 import { useActiveSession } from '@/stores/chat'
 import { useSettingsStore } from '@/stores/settings'
 
-export function ActiveProviderHint({ provider }: { provider?: HarnessId } = {}) {
+export function ActiveProviderHint({ provider, apiProviderId }: { provider?: HarnessId; apiProviderId?: string | null } = {}) {
   const { t } = useTranslation()
   const sessionProvider = useActiveSession((s) => s.preferredProvider)
   const preferredProvider = provider ?? sessionProvider
   const sessionApiProviderId = useActiveSession((s) => s.apiProviderId)
+  const selectedApiProviderId = apiProviderId !== undefined ? apiProviderId : sessionApiProviderId
   const platforms = useSettingsStore((s) => s.platforms)
   const credentials = useSettingsStore((s) => s.credentials)
   const bindings = useSettingsStore((s) => s.bindings)
@@ -36,9 +37,9 @@ export function ActiveProviderHint({ provider }: { provider?: HarnessId } = {}) 
     credentials,
     bindings,
     consumer,
-    sessionApiProviderId,
+    selectedApiProviderId,
     { experimentalClaudeOpenAiChatEnabled },
-  ) ?? (harnessAutoSelectsFirstCredential(preferredProvider) && !sessionApiProviderId
+  ) ?? (harnessAutoSelectsFirstCredential(preferredProvider) && !selectedApiProviderId
     ? (() => {
         const first = credentialsForConsumer(platforms, credentials, consumer, { experimentalClaudeOpenAiChatEnabled })[0]
         return first ? resolveEffective(platforms, credentials, bindings, consumer, first.id, { experimentalClaudeOpenAiChatEnabled }) : null

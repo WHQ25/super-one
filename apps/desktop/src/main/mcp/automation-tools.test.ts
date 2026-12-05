@@ -108,6 +108,7 @@ function makeAutomation(overrides: Partial<Automation> = {}): Automation {
 function makeDeps(opts?: {
   projectPath?: string | null
   emitHostEvent?: (event: unknown) => void
+  session?: Partial<import('./superone-mcp-builtins').SessionTitleSetter>
 }): BuiltInSuperoneToolDeps {
   const projectPath = opts?.projectPath === undefined ? PROJECT : opts.projectPath
   const emitHostEvent = opts?.emitHostEvent ?? vi.fn()
@@ -122,6 +123,7 @@ function makeDeps(opts?: {
               setTitle: vi.fn(),
               projectPath: projectPath ?? undefined,
               emitHostEvent,
+              ...opts?.session,
             },
     },
     applyAppSettings: vi.fn(),
@@ -441,6 +443,325 @@ describe('automationApplyHandler', () => {
     expect(isError).toBe(true)
     expect(String(parsed?.message)).toMatch(/Invalid runAt/i)
     expect(createAutomationMock).not.toHaveBeenCalled()
+  })
+
+  it('accepts multi-cron recurring schedules and multi-runAt one-time schedules', async () => {
+    createAutomationMock.mockImplementation((_path, data) => makeAutomation({ ...data, id: 'multi-1' }))
+    const recurring = await applyDirect({
+      action: 'create',
+      name: 'Monthly Multi',
+      prompt: 'Run report',
+      schedule: {
+        type: 'recurring',
+        preset: 'monthly',
+        crons: ['0 9 1 * *', '30 14 15 * *'],
+        monthlySchedules: [
+          { day: 1, times: ['09:00'] },
+          { day: 15, times: ['14:30'] },
+        ],
+        summary: 'Monthly on day 1 at 09:00 and day 15 at 14:30',
+      },
+    })
+    expect(recurring.isError).toBe(false)
+    expect(createAutomationMock).toHaveBeenCalledWith(
+      '/tmp/proj-a',
+      expect.objectContaining({
+        schedule: expect.objectContaining({
+          cron: '0 9 1 * *',
+          crons: ['0 9 1 * *', '30 14 15 * *'],
+          monthlySchedules: [
+            { day: 1, times: ['09:00'] },
+            { day: 15, times: ['14:30'] },
+          ],
+        }),
+      }),
+    )
+
+    createAutomationMock.mockClear()
+    const oneTime = await applyDirect({
+      action: 'create',
+      name: 'OneTime Multi',
+      prompt: 'Ping twice',
+      schedule: {
+        type: 'one-time',
+        runAts: ['2026-12-06T09:00:00.000Z', '2026-12-07T14:00:00.000Z'],
+        summary: 'Dec 6 09:00 and Dec 7 14:00',
+      },
+    })
+    expect(oneTime.isError).toBe(false)
+    expect(createAutomationMock).toHaveBeenCalledWith(
+      '/tmp/proj-a',
+      expect.objectContaining({
+        schedule: expect.objectContaining({
+          runAt: '2026-12-06T09:00:00.000Z',
+          runAts: ['2026-12-06T09:00:00.000Z', '2026-12-07T14:00:00.000Z'],
+        }),
+      }),
+    )
+  })
+
+  it('inherits calling session harness, model, effort, and apiProviderId on create', async () => {
+    createAutomationMock.mockImplementation((_path, data) => makeAutomation({ ...data, id: 'inherit-1' }))
+    const schedule: AutomationSchedule = { type: 'recurring', cron: '0 9 * * *', summary: 'Daily at 09:00' }
+
+    const claudeRes = await applyDirect(
+      { action: 'create', name: 'Claude Inherit', prompt: 'Check status', schedule },
+      makeDeps({
+        session: {
+          harnessId: 'claude',
+          getUiSettings: () => ({
+            permissionMode: 'default',
+            selectedModel: 'claude-opus-4-6',
+            selectedEffort: 'high',
+            apiProviderId: 'prov-1',
+          }),
+        },
+      }),
+    )
+    expect(claudeRes.isError).toBe(false)
+    expect(createAutomationMock).toHaveBeenLastCalledWith(
+      PROJECT,
+      expect.objectContaining({
+        agentConfig: {
+          type: 'claude',
+          model: 'claude-opus-4-6',
+          effort: 'high',
+          apiProviderId: 'prov-1',
+          permissionMode: 'bypassPermissions',
+          sandboxMode: 'off',
+        },
+      }),
+    )
+
+    const codexRes = await applyDirect(
+      { action: 'create', name: 'Codex Inherit', prompt: 'Check status', schedule },
+      makeDeps({
+        session: {
+          harnessId: 'codex',
+          getUiSettings: () => ({
+            selectedCodexModel: 'gpt-5.4',
+            selectedCodexReasoningEffort: 'xhigh',
+            apiProviderId: 'codex-prov',
+          }),
+        },
+      }),
+    )
+    expect(codexRes.isError).toBe(false)
+    expect(createAutomationMock).toHaveBeenLastCalledWith(
+      PROJECT,
+      expect.objectContaining({
+        agentConfig: {
+          type: 'codex',
+          model: 'gpt-5.4',
+          effort: 'xhigh',
+          reasoningEffort: 'xhigh',
+          apiProviderId: 'codex-prov',
+          permissionPreset: 'auto-review',
+          permissionMode: 'auto',
+        },
+      }),
+    )
+
+    const acpRes = await applyDirect(
+      { action: 'create', name: 'ACP Inherit', prompt: 'Check status', schedule },
+      makeDeps({
+        session: {
+          harnessId: 'acp-antigravity',
+          snapshot: {
+            harnessId: 'acp-antigravity',
+            acpAgentId: 'antigravity',
+            apiProviderId: 'ag-acct',
+            selectedModel: 'gemini-3-pro',
+            selectedEffort: 'high',
+          },
+          getUiSettings: () => ({
+            selectedModel: 'gemini-3-pro',
+            selectedAcpModeId: 'high',
+            apiProviderId: 'ag-acct',
+          }),
+        },
+      }),
+    )
+    expect(acpRes.isError).toBe(false)
+    expect(createAutomationMock).toHaveBeenLastCalledWith(
+      PROJECT,
+      expect.objectContaining({
+        agentConfig: {
+          type: 'acp',
+          acpAgentId: 'antigravity',
+          model: 'gemini-3-pro',
+          effort: 'high',
+          apiProviderId: 'ag-acct',
+          permissionMode: 'bypassPermissions',
+        },
+      }),
+    )
+
+    const opencodeRes = await applyDirect(
+      { action: 'create', name: 'OpenCode Inherit', prompt: 'Check status', schedule },
+      makeDeps({
+        session: {
+          harnessId: 'opencode',
+          getUiSettings: () => ({
+            selectedModel: 'anthropic/claude-sonnet-4-6',
+            selectedEffort: 'medium',
+          }),
+        },
+      }),
+    )
+    expect(opencodeRes.isError).toBe(false)
+    expect(createAutomationMock).toHaveBeenLastCalledWith(
+      PROJECT,
+      expect.objectContaining({
+        agentConfig: {
+          type: 'opencode',
+          model: 'anthropic/claude-sonnet-4-6',
+          effort: 'medium',
+        },
+      }),
+    )
+  })
+
+  it('merges partial same-harness agentConfig with session defaults and isolates different harness targets', async () => {
+    createAutomationMock.mockImplementation((_path, data) => makeAutomation({ ...data, id: 'inherit-2' }))
+    const schedule: AutomationSchedule = { type: 'recurring', cron: '0 9 * * *', summary: 'Daily at 09:00' }
+    const claudeDeps = makeDeps({
+      session: {
+        harnessId: 'claude',
+        getUiSettings: () => ({
+          selectedModel: 'claude-opus-4-6',
+          selectedEffort: 'high',
+          apiProviderId: 'prov-1',
+        }),
+      },
+    })
+
+    const partialSame = await applyDirect(
+      {
+        action: 'create',
+        name: 'Claude Worktree',
+        prompt: 'Run checks',
+        schedule,
+        agentConfig: {
+          type: 'claude',
+          worktree: { kind: 'create', baseBranch: 'main', mode: 'detach', branchName: '', carryLocalChanges: false },
+        },
+      },
+      claudeDeps,
+    )
+    expect(partialSame.isError).toBe(false)
+    expect(createAutomationMock).toHaveBeenLastCalledWith(
+      PROJECT,
+      expect.objectContaining({
+        agentConfig: {
+          type: 'claude',
+          model: 'claude-opus-4-6',
+          effort: 'high',
+          apiProviderId: 'prov-1',
+          permissionMode: 'bypassPermissions',
+          sandboxMode: 'off',
+          worktree: { kind: 'create', baseBranch: 'main', mode: 'detach', branchName: '', carryLocalChanges: false },
+        },
+      }),
+    )
+
+    const differentHarness = await applyDirect(
+      {
+        action: 'create',
+        name: 'Switch to Codex',
+        prompt: 'Run checks',
+        schedule,
+        agentConfig: { type: 'codex' },
+      },
+      claudeDeps,
+    )
+    expect(differentHarness.isError).toBe(false)
+    expect(createAutomationMock).toHaveBeenLastCalledWith(
+      PROJECT,
+      expect.objectContaining({
+        agentConfig: {
+          type: 'codex',
+          permissionPreset: 'auto-review',
+          permissionMode: 'auto',
+        },
+      }),
+    )
+
+    const differentAcp = await applyDirect(
+      {
+        action: 'create',
+        name: 'Switch ACP Agent',
+        prompt: 'Run checks',
+        schedule,
+        agentConfig: { type: 'acp', acpAgentId: 'antigravity' },
+      },
+      makeDeps({
+        session: {
+          harnessId: 'acp-grok',
+          snapshot: {
+            harnessId: 'acp-grok',
+            acpAgentId: 'grok-build',
+            apiProviderId: 'grok-prov',
+            selectedModel: 'grok-4',
+            selectedEffort: 'high',
+          },
+        },
+      }),
+    )
+    expect(differentAcp.isError).toBe(false)
+    expect(createAutomationMock).toHaveBeenLastCalledWith(
+      PROJECT,
+      expect.objectContaining({
+        agentConfig: {
+          type: 'acp',
+          acpAgentId: 'antigravity',
+          permissionMode: 'bypassPermissions',
+        },
+      }),
+    )
+  })
+
+  it('validates worktree and preserves it across confirm overrides on create', async () => {
+    const invalid = await applyDirect({
+      action: 'create',
+      name: 'Bad Worktree',
+      prompt: 'Run',
+      schedule: { type: 'recurring', cron: '0 9 * * *', summary: 'Daily' },
+      agentConfig: { type: 'claude', worktree: { kind: 'create' } as never },
+    })
+    expect(invalid.isError).toBe(true)
+    expect(String(invalid.parsed?.message)).toMatch(/worktree/)
+
+    createAutomationMock.mockImplementation((_path, data) => makeAutomation({ ...data, id: 'wt-1' }))
+    storeAutomationConfirmOverride('sess-1', {
+      action: 'create',
+      name: 'With Worktree',
+      agentConfig: { type: 'claude', model: 'claude-sonnet-4-6', effort: 'medium', permissionMode: 'acceptEdits', sandboxMode: 'on' },
+    })
+    const created = await applyDirect({
+      action: 'create',
+      name: 'With Worktree',
+      prompt: 'Run',
+      schedule: { type: 'recurring', cron: '0 9 * * *', summary: 'Daily' },
+      agentConfig: {
+        type: 'claude',
+        worktree: { kind: 'create', baseBranch: 'main', mode: 'detach', branchName: '', carryLocalChanges: true },
+      },
+    })
+    expect(created.isError).toBe(false)
+    expect(createAutomationMock).toHaveBeenLastCalledWith(
+      PROJECT,
+      expect.objectContaining({
+        agentConfig: {
+          type: 'claude',
+          model: 'claude-sonnet-4-6',
+          effort: 'medium',
+          permissionMode: 'acceptEdits',
+          sandboxMode: 'on',
+          worktree: { kind: 'create', baseBranch: 'main', mode: 'detach', branchName: '', carryLocalChanges: true },
+        },
+      }),
+    )
   })
 
   it('rejects out-of-range dayOfWeek', async () => {

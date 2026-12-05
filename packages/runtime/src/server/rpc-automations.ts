@@ -4,6 +4,7 @@
  */
 
 import { OPERATION_SCOPES, type NodeAutomation } from '@superone/shared/environment'
+import { parseWorktreeSelection } from '@superone/shared/session-location'
 import type {
   AgentRunConfig,
   AutomationSchedule,
@@ -79,6 +80,7 @@ function parseBotRoutine(raw: unknown, requireBotId: boolean): { botId?: string;
 export function parseAgentConfig(raw: unknown): AgentRunConfig | null {
   if (!raw || typeof raw !== 'object') return null
   const c = raw as Record<string, unknown>
+  const worktree = parseWorktreeSelection(c.worktree)
   if (c.type === 'claude') {
     return {
       type: 'claude',
@@ -90,6 +92,7 @@ export function parseAgentConfig(raw: unknown): AgentRunConfig | null {
       ...(c.apiProviderId === null || typeof c.apiProviderId === 'string'
         ? { apiProviderId: c.apiProviderId as string | null }
         : {}),
+      ...(worktree ? { worktree } : {}),
     }
   }
   if (c.type === 'codex') {
@@ -110,6 +113,7 @@ export function parseAgentConfig(raw: unknown): AgentRunConfig | null {
       ...(c.apiProviderId === null || typeof c.apiProviderId === 'string'
         ? { apiProviderId: c.apiProviderId as string | null }
         : {}),
+      ...(worktree ? { worktree } : {}),
     }
   }
   if (c.type === 'acp') {
@@ -122,6 +126,7 @@ export function parseAgentConfig(raw: unknown): AgentRunConfig | null {
       ...(c.apiProviderId === null || typeof c.apiProviderId === 'string'
         ? { apiProviderId: c.apiProviderId as string | null }
         : {}),
+      ...(worktree ? { worktree } : {}),
     }
   }
   if (c.type === 'opencode') {
@@ -133,9 +138,25 @@ export function parseAgentConfig(raw: unknown): AgentRunConfig | null {
       ...(c.apiProviderId === null || typeof c.apiProviderId === 'string'
         ? { apiProviderId: c.apiProviderId as string | null }
         : {}),
+      ...(worktree ? { worktree } : {}),
     }
   }
   return null
+}
+
+function parseDaySchedules(raw: unknown, minDay: number, maxDay: number): AutomationSchedule['monthlySchedules'] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const entries: NonNullable<AutomationSchedule['monthlySchedules']> = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    const e = item as Record<string, unknown>
+    if (typeof e.day !== 'number' || !Number.isInteger(e.day) || e.day < minDay || e.day > maxDay) continue
+    if (!Array.isArray(e.times)) continue
+    const times = e.times.filter((t): t is string => typeof t === 'string' && /^\d{1,2}:\d{2}$/.test(t.trim())).map((t) => t.trim())
+    if (times.length === 0) continue
+    entries.push({ day: e.day, times })
+  }
+  return entries.length > 0 ? entries : undefined
 }
 
 function parseSchedule(raw: unknown): AutomationSchedule | null {
@@ -143,18 +164,45 @@ function parseSchedule(raw: unknown): AutomationSchedule | null {
   const s = raw as Record<string, unknown>
   if (s.type !== 'one-time' && s.type !== 'recurring') return null
   const summary = typeof s.summary === 'string' ? s.summary.trim() : ''
+  const crons = Array.isArray(s.crons)
+    ? s.crons.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim())
+    : undefined
+  const runAts = Array.isArray(s.runAts)
+    ? s.runAts.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim())
+    : undefined
+  const timesOfDay = Array.isArray(s.timesOfDay)
+    ? s.timesOfDay.filter((x): x is string => typeof x === 'string' && /^\d{1,2}:\d{2}$/.test(x.trim())).map((x) => x.trim())
+    : undefined
+  const minutesOfHour = Array.isArray(s.minutesOfHour)
+    ? s.minutesOfHour.filter((x): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= 59)
+    : undefined
+  const weeklySchedules = parseDaySchedules(s.weeklySchedules, 0, 6)
+  const monthlySchedules = parseDaySchedules(s.monthlySchedules, 1, 31)
   return {
     type: s.type,
     ...(typeof s.cron === 'string' ? { cron: s.cron } : {}),
+    ...(crons && crons.length > 0 ? { crons } : {}),
     ...(typeof s.runAt === 'string' ? { runAt: s.runAt } : {}),
+    ...(runAts && runAts.length > 0 ? { runAts } : {}),
     ...(typeof s.preset === 'string'
       ? { preset: s.preset as AutomationSchedule['preset'] }
       : {}),
     ...(typeof s.timeOfDay === 'string' ? { timeOfDay: s.timeOfDay } : {}),
+    ...(timesOfDay && timesOfDay.length > 0 ? { timesOfDay } : {}),
     ...(Array.isArray(s.dayOfWeek)
       ? { dayOfWeek: s.dayOfWeek.filter((x): x is number => typeof x === 'number') }
       : {}),
+    ...(weeklySchedules ? { weeklySchedules } : {}),
+    ...(Array.isArray(s.dayOfMonth)
+      ? {
+          dayOfMonth: s.dayOfMonth.filter(
+            (x): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 1 && x <= 31,
+          ),
+        }
+      : {}),
+    ...(monthlySchedules ? { monthlySchedules } : {}),
     ...(typeof s.minuteOfHour === 'number' ? { minuteOfHour: s.minuteOfHour } : {}),
+    ...(minutesOfHour && minutesOfHour.length > 0 ? { minutesOfHour } : {}),
     ...(summary ? { summary } : {}),
   }
 }

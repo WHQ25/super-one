@@ -1,56 +1,51 @@
 import { useState, useMemo } from 'react'
-import { CalendarIcon, Clock } from 'lucide-react'
+import { CalendarIcon, Clock, Plus, X } from 'lucide-react'
 import { format } from 'date-fns'
-import { Cron } from 'croner'
 import { useTranslation } from 'react-i18next'
 import { Calendar } from '@superone/ui/components/ui/calendar'
 import { Button } from '@superone/ui/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@superone/ui/components/ui/popover'
 import type { AutomationSchedule } from '@superone/shared/agent-types'
+import { computeNextRuns } from '@superone/runtime/automations/schedule'
+import { DayScheduleSection, type DayOption } from './DayScheduleSection'
+import {
+  buildCustomSchedule,
+  buildDailySchedule,
+  buildHourlySchedule,
+  buildMonthlySchedule,
+  buildOneTimeSchedule,
+  buildWeeklySchedule,
+  nextDefaultMinute,
+  nextDefaultTime,
+  normalizeCustomCrons,
+  normalizeDailyTimes,
+  normalizeDaySchedules,
+  normalizeHourlyMinutes,
+  normalizeOneTimeRuns,
+} from './schedule-builder'
 
 const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const
-const DAY_VALUES = [1, 2, 3, 4, 5, 6, 0]
+const DAY_VALUES = [1, 2, 3, 4, 5, 6, 0] as const
+const MONTH_VALUES = Array.from({ length: 31 }, (_, i) => i + 1)
 
-type SchedulePreset = 'once' | 'hourly' | 'daily' | 'weekly'
-
-function buildCron(preset: SchedulePreset, timeOfDay?: string, dayOfWeek?: number[], minuteOfHour?: number): string | undefined {
-  const [hour, min] = (timeOfDay ?? '09:00').split(':').map(Number)
-  switch (preset) {
-    case 'hourly':
-      return `${minuteOfHour ?? 0} * * * *`
-    case 'daily':
-      return `${min} ${hour} * * *`
-    case 'weekly': {
-      const days = dayOfWeek?.length ? dayOfWeek.join(',') : '1'
-      return `${min} ${hour} * * ${days}`
-    }
-    default:
-      return undefined
-  }
-}
-
-function getNextRuns(cron: string, count = 3): Date[] {
-  try {
-    const job = new Cron(cron)
-    const runs: Date[] = []
-    let d: Date | null = null
-    for (let i = 0; i < count; i++) {
-      d = job.nextRun(d ?? undefined)
-      if (!d) break
-      runs.push(d)
-      d = new Date(d.getTime() + 1000)
-    }
-    return runs
-  } catch {
-    return []
-  }
-}
+type SchedulePreset = 'once' | 'hourly' | 'daily' | 'weekly' | 'monthly'
 
 function formatNextRun(d: Date): string {
   return format(d, 'MMM d HH:mm')
 }
 
-function TimePicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+function TimePicker({
+  value,
+  onChange,
+  onDelete,
+  className,
+}: {
+  value: string
+  onChange: (v: string) => void
+  onDelete?: () => void
+  className?: string
+}) {
+  const { t } = useTranslation()
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value.replace(/[^\d:]/g, '')
     if (raw.length <= 5) {
@@ -60,13 +55,15 @@ function TimePicker({ value, onChange }: { value: string; onChange: (v: string) 
 
   const handleBlur = () => {
     const parts = (value || '09:00').split(':')
-    const h = Math.min(23, Math.max(0, parseInt(parts[0]) || 0))
-    const m = Math.min(59, Math.max(0, parseInt(parts[1]) || 0))
+    const h = Math.min(23, Math.max(0, parseInt(parts[0], 10) || 0))
+    const m = Math.min(59, Math.max(0, parseInt(parts[1], 10) || 0))
     onChange(`${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`)
   }
 
   return (
-    <div className="flex items-center gap-1">
+    <div
+      className={`flex min-w-0 items-center gap-1.5 rounded-md border border-input bg-transparent px-2 py-1 focus-within:ring-1 focus-within:ring-ring ${className ?? 'w-full'}`}
+    >
       <Clock className="size-3.5 shrink-0 text-muted-foreground" />
       <input
         type="text"
@@ -75,7 +72,82 @@ function TimePicker({ value, onChange }: { value: string; onChange: (v: string) 
         onChange={handleChange}
         onBlur={handleBlur}
         placeholder="HH:MM"
-        className="w-16 rounded-md border border-border bg-background px-2 py-1 text-center text-xs outline-none focus:ring-1 focus:ring-ring"
+        className="min-w-0 flex-1 bg-transparent text-center text-xs tabular-nums outline-none"
+      />
+      {onDelete && (
+        <button
+          type="button"
+          aria-label={t('common.delete')}
+          onClick={onDelete}
+          className="shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <X className="size-3" />
+        </button>
+      )}
+    </div>
+  )
+}
+
+function OneTimeRow({
+  iso,
+  canDelete,
+  onChange,
+  onDelete,
+}: {
+  iso: string
+  canDelete: boolean
+  onChange: (nextIso: string) => void
+  onDelete: () => void
+}) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const parsed = new Date(iso)
+  const validDate = Number.isNaN(parsed.getTime()) ? undefined : parsed
+  const timeStr = validDate
+    ? `${String(validDate.getHours()).padStart(2, '0')}:${String(validDate.getMinutes()).padStart(2, '0')}`
+    : '09:00'
+
+  const handleDate = (date: Date | undefined) => {
+    if (!date) return
+    const [hh, mm] = timeStr.split(':').map(Number)
+    const next = new Date(date)
+    next.setHours(hh, mm, 0, 0)
+    onChange(next.toISOString())
+    setOpen(false)
+  }
+
+  const handleTime = (nextTime: string) => {
+    const base = validDate ? new Date(validDate) : new Date()
+    const [hh, mm] = nextTime.split(':').map(Number)
+    if (!Number.isNaN(hh) && !Number.isNaN(mm)) {
+      base.setHours(hh, mm, 0, 0)
+      onChange(base.toISOString())
+    }
+  }
+
+  return (
+    <div className="flex items-center gap-1.5">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button variant="outline" size="sm" className="h-7 min-w-0 flex-1 justify-start gap-1.5 px-2 text-xs font-normal">
+            <CalendarIcon className="size-3.5 shrink-0 text-muted-foreground" />
+            <span className="truncate">{validDate ? format(validDate, 'MMM d, yyyy') : t('resources.schedule.pickDate')}</span>
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-auto border-border p-0">
+          <Calendar
+            mode="single"
+            selected={validDate}
+            onSelect={handleDate}
+            disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0))}
+          />
+        </PopoverContent>
+      </Popover>
+      <TimePicker
+        value={timeStr}
+        onChange={handleTime}
+        onDelete={canDelete ? onDelete : undefined}
+        className="w-28 shrink-0"
       />
     </div>
   )
@@ -90,86 +162,50 @@ export function SchedulePicker({
 }) {
   const { t } = useTranslation()
   const [advanced, setAdvanced] = useState(value.preset === 'custom')
-  const [calendarOpen, setCalendarOpen] = useState(false)
   const preset: SchedulePreset = (value.preset as SchedulePreset) ?? (value.type === 'one-time' ? 'once' : 'daily')
 
-  const selectedDate = useMemo(() => {
-    if (value.runAt) return new Date(value.runAt)
-    return undefined
-  }, [value.runAt])
+  const nextRuns = useMemo(() => computeNextRuns(value, 3), [value])
 
-  const nextRuns = useMemo(() => {
-    if (value.type === 'one-time' && value.runAt) {
-      const d = new Date(value.runAt)
-      return d > new Date() ? [d] : []
-    }
-    if (value.cron) return getNextRuns(value.cron)
-    return []
-  }, [value.cron, value.runAt, value.type])
+  const weeklyOptions = useMemo<DayOption[]>(
+    () => DAY_KEYS.map((key, i) => {
+      const label = t(`resources.schedule.days.${key}`)
+      return { value: DAY_VALUES[i]!, shortLabel: label, fullLabel: label }
+    }),
+    [t],
+  )
+
+  const monthlyOptions = useMemo<DayOption[]>(
+    () => MONTH_VALUES.map((day) => ({
+      value: day,
+      shortLabel: String(day),
+      fullLabel: t('resources.schedule.dayOfMonth', { days: String(day) }),
+    })),
+    [t],
+  )
 
   const setPreset = (p: SchedulePreset) => {
     if (p === 'once') {
-      const tomorrow = new Date()
-      tomorrow.setDate(tomorrow.getDate() + 1)
-      tomorrow.setHours(9, 0, 0, 0)
-      onChange({
-        type: 'one-time',
-        preset: undefined,
-        runAt: tomorrow.toISOString(),
-        timeOfDay: '09:00',
-      })
+      onChange(buildOneTimeSchedule(value, normalizeOneTimeRuns(value)))
+    } else if (p === 'hourly') {
+      onChange(buildHourlySchedule(value, normalizeHourlyMinutes(value)))
+    } else if (p === 'daily') {
+      onChange(buildDailySchedule(value, normalizeDailyTimes(value)))
+    } else if (p === 'weekly') {
+      const entries = normalizeDaySchedules(value.weeklySchedules, value.dayOfWeek, value.timeOfDay, DAY_VALUES)
+      onChange(buildWeeklySchedule(value, entries, DAY_VALUES))
     } else {
-      const cron = buildCron(p, value.timeOfDay ?? '09:00', value.dayOfWeek ?? [1], value.minuteOfHour ?? 0)
-      onChange({
-        type: 'recurring',
-        preset: p,
-        cron,
-        timeOfDay: value.timeOfDay ?? '09:00',
-        dayOfWeek: p === 'weekly' ? (value.dayOfWeek?.length ? value.dayOfWeek : [1]) : undefined,
-        minuteOfHour: p === 'hourly' ? (value.minuteOfHour ?? 0) : undefined,
-      })
+      const entries = normalizeDaySchedules(value.monthlySchedules, value.dayOfMonth, value.timeOfDay, MONTH_VALUES)
+      onChange(buildMonthlySchedule(value, entries))
     }
     setAdvanced(false)
   }
 
-  const updateTime = (time: string) => {
-    if (preset === 'once' && value.runAt) {
-      const d = new Date(value.runAt)
-      const [hh, mm] = time.split(':').map(Number)
-      d.setHours(hh, mm, 0, 0)
-      onChange({ ...value, timeOfDay: time, runAt: d.toISOString() })
-    } else {
-      const cron = buildCron(preset, time, value.dayOfWeek, value.minuteOfHour)
-      onChange({ ...value, timeOfDay: time, cron })
-    }
-  }
-
-  const updateDate = (date: Date | undefined) => {
-    if (!date) return
-    const [hh, mm] = (value.timeOfDay ?? '09:00').split(':').map(Number)
-    const d = new Date(date)
-    d.setHours(hh, mm, 0, 0)
-    onChange({ ...value, type: 'one-time', runAt: d.toISOString() })
-    setCalendarOpen(false)
-  }
-
-  const toggleDay = (day: number) => {
-    const current = value.dayOfWeek ?? []
-    const next = current.includes(day) ? current.filter((d) => d !== day) : [...current, day]
-    if (next.length === 0) return
-    const cron = buildCron('weekly', value.timeOfDay, next, value.minuteOfHour)
-    onChange({ ...value, dayOfWeek: next, cron })
-  }
-
-  const updateMinute = (min: number) => {
-    const clamped = Math.max(0, Math.min(59, min))
-    const cron = buildCron('hourly', value.timeOfDay, value.dayOfWeek, clamped)
-    onChange({ ...value, minuteOfHour: clamped, cron })
-  }
-
-  const updateCron = (cronStr: string) => {
-    onChange({ ...value, type: 'recurring', preset: 'custom', cron: cronStr })
-  }
+  const oneTimeRuns = normalizeOneTimeRuns(value)
+  const hourlyMinutes = normalizeHourlyMinutes(value)
+  const dailyTimes = normalizeDailyTimes(value)
+  const weeklyEntries = normalizeDaySchedules(value.weeklySchedules, value.dayOfWeek, value.timeOfDay, DAY_VALUES)
+  const monthlyEntries = normalizeDaySchedules(value.monthlySchedules, value.dayOfMonth, value.timeOfDay, MONTH_VALUES)
+  const customCrons = normalizeCustomCrons(value)
 
   return (
     <div className="flex flex-col gap-3">
@@ -181,8 +217,8 @@ export function SchedulePicker({
           onClick={() => {
             if (!advanced) {
               setAdvanced(true)
-              if (value.preset !== 'custom' && value.cron) {
-                onChange({ ...value, preset: 'custom' })
+              if (value.preset !== 'custom') {
+                onChange(buildCustomSchedule(value, normalizeCustomCrons(value)))
               }
             } else {
               setAdvanced(false)
@@ -195,13 +231,13 @@ export function SchedulePicker({
 
       {!advanced && (
         <>
-          <div className="flex gap-1.5">
-            {(['once', 'hourly', 'daily', 'weekly'] as SchedulePreset[]).map((p) => (
+          <div className="flex flex-wrap gap-1.5">
+            {(['once', 'hourly', 'daily', 'weekly', 'monthly'] as SchedulePreset[]).map((p) => (
               <button
                 key={p}
                 type="button"
                 onClick={() => setPreset(p)}
-                className={`rounded-full border px-2.5 py-0.5 text-[11px] capitalize transition-colors ${
+                className={`whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] capitalize transition-colors ${
                   preset === p
                     ? 'border-primary bg-primary/10 text-primary'
                     : 'border-border text-muted-foreground hover:border-primary/50'
@@ -213,92 +249,185 @@ export function SchedulePicker({
           </div>
 
           {preset === 'once' && (
-            <div className="flex items-center gap-2">
-              <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
-                <PopoverTrigger asChild>
-                  <Button variant="outline" size="sm" className="gap-1.5 text-xs font-normal">
-                    <CalendarIcon className="size-3.5 text-muted-foreground" />
-                    {selectedDate ? format(selectedDate, 'MMM d, yyyy') : t('resources.schedule.pickDate')}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-auto border-border p-0">
-                  <Calendar
-                    mode="single"
-                    selected={selectedDate}
-                    onSelect={updateDate}
-                    disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0))}
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-1.5">
+                {oneTimeRuns.map((iso, index) => (
+                  <OneTimeRow
+                    key={index}
+                    iso={iso}
+                    canDelete={oneTimeRuns.length > 1}
+                    onChange={(nextIso) => {
+                      const next = oneTimeRuns.map((item, i) => (i === index ? nextIso : item))
+                      onChange(buildOneTimeSchedule(value, next))
+                    }}
+                    onDelete={() => {
+                      if (oneTimeRuns.length <= 1) return
+                      onChange(buildOneTimeSchedule(value, oneTimeRuns.filter((_, i) => i !== index)))
+                    }}
                   />
-                </PopoverContent>
-              </Popover>
-              <TimePicker value={value.timeOfDay ?? '09:00'} onChange={updateTime} />
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const last = new Date(oneTimeRuns[oneTimeRuns.length - 1]!)
+                  const next = Number.isNaN(last.getTime()) ? new Date() : new Date(last.getTime() + 60 * 60_000)
+                  onChange(buildOneTimeSchedule(value, [...oneTimeRuns, next.toISOString()]))
+                }}
+                className="inline-flex w-fit items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] text-primary transition-colors hover:bg-primary/10"
+              >
+                <Plus className="size-3" />
+                <span>{t('resources.schedule.addTime')}</span>
+              </button>
             </div>
           )}
 
           {preset === 'hourly' && (
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">{t('resources.schedule.atMinute')}</span>
-              <input
-                type="number"
-                min={0}
-                max={59}
-                className="w-16 rounded-md border border-border bg-background px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-ring"
-                value={value.minuteOfHour ?? 0}
-                onChange={(e) => updateMinute(parseInt(e.target.value) || 0)}
-              />
-              <span className="text-xs text-muted-foreground">{t('resources.schedule.pastHour')}</span>
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-muted-foreground">{t('resources.schedule.atMinute')}</span>
+                <button
+                  type="button"
+                  onClick={() => onChange(buildHourlySchedule(value, [...hourlyMinutes, nextDefaultMinute(hourlyMinutes)]))}
+                  className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] text-primary transition-colors hover:bg-primary/10"
+                >
+                  <Plus className="size-3" />
+                  <span>{t('resources.schedule.addTime')}</span>
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {hourlyMinutes.map((min, index) => (
+                  <div
+                    key={index}
+                    className="flex min-w-0 items-center gap-1 rounded-md border border-input bg-transparent px-2 py-1 focus-within:ring-1 focus-within:ring-ring"
+                  >
+                    <input
+                      type="number"
+                      min={0}
+                      max={59}
+                      className="min-w-0 flex-1 bg-transparent text-center text-xs tabular-nums outline-none"
+                      value={min}
+                      onChange={(e) => {
+                        const parsed = Math.max(0, Math.min(59, parseInt(e.target.value, 10) || 0))
+                        const next = hourlyMinutes.map((item, i) => (i === index ? parsed : item))
+                        onChange(buildHourlySchedule(value, next))
+                      }}
+                    />
+                    <span className="shrink-0 text-xs text-muted-foreground">{t('resources.schedule.pastHour')}</span>
+                    {hourlyMinutes.length > 1 && (
+                      <button
+                        type="button"
+                        aria-label={t('common.delete')}
+                        onClick={() => onChange(buildHourlySchedule(value, hourlyMinutes.filter((_, i) => i !== index)))}
+                        className="shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                      >
+                        <X className="size-3" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
           {preset === 'daily' && (
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">{t('resources.schedule.time')}</span>
-              <TimePicker value={value.timeOfDay ?? '09:00'} onChange={updateTime} />
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-muted-foreground">{t('resources.schedule.time')}</span>
+                <button
+                  type="button"
+                  onClick={() => onChange(buildDailySchedule(value, [...dailyTimes, nextDefaultTime(dailyTimes)]))}
+                  className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] text-primary transition-colors hover:bg-primary/10"
+                >
+                  <Plus className="size-3" />
+                  <span>{t('resources.schedule.addTime')}</span>
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {dailyTimes.map((time, index) => (
+                  <TimePicker
+                    key={index}
+                    value={time}
+                    onChange={(next) => {
+                      const updated = dailyTimes.map((item, i) => (i === index ? next : item))
+                      onChange(buildDailySchedule(value, updated))
+                    }}
+                    onDelete={
+                      dailyTimes.length > 1
+                        ? () => onChange(buildDailySchedule(value, dailyTimes.filter((_, i) => i !== index)))
+                        : undefined
+                    }
+                  />
+                ))}
+              </div>
             </div>
           )}
 
           {preset === 'weekly' && (
-            <div className="flex flex-col gap-2">
-              <div className="flex gap-1">
-                {DAY_KEYS.map((dayKey, i) => {
-                  const dayVal = DAY_VALUES[i]
-                  const selected = value.dayOfWeek?.includes(dayVal) ?? false
-                  return (
-                    <button
-                      key={dayKey}
-                      type="button"
-                      onClick={() => toggleDay(dayVal)}
-                      className={`rounded-md border px-2 py-1 text-[11px] transition-colors ${
-                        selected
-                          ? 'border-primary bg-primary/10 text-primary'
-                          : 'border-border text-muted-foreground hover:border-primary/50'
-                      }`}
-                    >
-                      {t(`resources.schedule.days.${dayKey}`)}
-                    </button>
-                  )
-                })}
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-muted-foreground">{t('resources.schedule.time')}</span>
-                <TimePicker value={value.timeOfDay ?? '09:00'} onChange={updateTime} />
-              </div>
-            </div>
+            <DayScheduleSection
+              options={weeklyOptions}
+              entries={weeklyEntries}
+              defaultTime={value.timeOfDay ?? '09:00'}
+              onChange={(next) => onChange(buildWeeklySchedule(value, next, DAY_VALUES))}
+              renderTimePicker={(timeVal, onTimeChange, onDelete) => (
+                <TimePicker value={timeVal} onChange={onTimeChange} onDelete={onDelete} />
+              )}
+            />
+          )}
+
+          {preset === 'monthly' && (
+            <DayScheduleSection
+              options={monthlyOptions}
+              entries={monthlyEntries}
+              defaultTime={value.timeOfDay ?? '09:00'}
+              onChange={(next) => onChange(buildMonthlySchedule(value, next))}
+              renderTimePicker={(timeVal, onTimeChange, onDelete) => (
+                <TimePicker value={timeVal} onChange={onTimeChange} onDelete={onDelete} />
+              )}
+            />
           )}
         </>
       )}
 
       {advanced && (
         <div className="flex flex-col gap-2">
-          <label className="flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] text-muted-foreground">{t('resources.schedule.cronExpression')}</span>
-            <input
-              type="text"
-              className="rounded-md border border-border bg-background px-2 py-1 font-mono text-xs outline-none focus:ring-1 focus:ring-ring"
-              value={value.cron ?? ''}
-              onChange={(e) => updateCron(e.target.value)}
-              placeholder="0 9 * * 1-5"
-            />
-          </label>
+            <button
+              type="button"
+              onClick={() => onChange(buildCustomSchedule(value, [...customCrons, '0 9 * * *']))}
+              className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] text-primary transition-colors hover:bg-primary/10"
+            >
+              <Plus className="size-3" />
+              <span>{t('resources.schedule.addCron')}</span>
+            </button>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            {customCrons.map((expr, index) => (
+              <div key={index} className="flex items-center gap-1">
+                <input
+                  type="text"
+                  className="min-w-0 flex-1 rounded-md border border-input bg-transparent px-2 py-1 font-mono text-xs outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  value={expr}
+                  onChange={(e) => {
+                    const next = customCrons.map((item, i) => (i === index ? e.target.value : item))
+                    onChange(buildCustomSchedule(value, next))
+                  }}
+                  placeholder="0 9 * * 1-5"
+                />
+                {customCrons.length > 1 && (
+                  <button
+                    type="button"
+                    aria-label={t('common.delete')}
+                    onClick={() => onChange(buildCustomSchedule(value, customCrons.filter((_, i) => i !== index)))}
+                    className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  >
+                    <X className="size-3" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

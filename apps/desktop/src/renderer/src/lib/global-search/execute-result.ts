@@ -1,4 +1,5 @@
 import { useAppStore } from '@/stores/app'
+import { useAutomationComposerStore } from '@/stores/automation-composer'
 import { useChatStore } from '@/stores/chat'
 import { useFileTreeStore } from '@/stores/file-tree'
 import { useMessageJumpStore } from '@/stores/message-jump'
@@ -15,6 +16,7 @@ export async function executeGlobalSearchResult(item: GlobalSearchResultItem): P
     return
   }
 
+  useAutomationComposerStore.getState().close()
   if (item.kind === 'session-title' || item.kind === 'session-content') {
     if (item.kind === 'session-content' && item.messageId) {
       messageJump.requestSessionMessageJump(item.sessionId, item.messageId)

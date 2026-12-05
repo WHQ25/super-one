@@ -84,7 +84,7 @@ export const HOST_ACTION_AUTOMATION_DESCRIPTORS: HostActionSuperoneToolDescripto
         },
         "schedule": {
           "type": "object",
-          "description": "When to run. one-time needs runAt (ISO); recurring needs cron. Always include summary. Preset fields and examples: read_manual({ domain: \"product\", topic: \"automation\" }).",
+          "description": "When to run. one-time needs runAt or runAts (ISO); recurring needs cron or crons. Always include summary. Preset fields and examples: read_manual({ domain: \"product\", topic: \"automation\" }).",
           "properties": {
             "type": {
               "type": "string",
@@ -95,11 +95,25 @@ export const HOST_ACTION_AUTOMATION_DESCRIPTORS: HostActionSuperoneToolDescripto
             },
             "cron": {
               "type": "string",
-              "description": "Cron expression for recurring (required when type=recurring)."
+              "description": "Cron expression for recurring (required when type=recurring unless crons is set)."
+            },
+            "crons": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Multiple cron expressions for recurring schedules with different times per day."
             },
             "runAt": {
               "type": "string",
-              "description": "ISO timestamp for one-time (required when type=one-time)."
+              "description": "ISO timestamp for one-time (required when type=one-time unless runAts is set)."
+            },
+            "runAts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Multiple ISO timestamps for one-time schedules."
             },
             "preset": {
               "type": "string",
@@ -107,12 +121,20 @@ export const HOST_ACTION_AUTOMATION_DESCRIPTORS: HostActionSuperoneToolDescripto
                 "hourly",
                 "daily",
                 "weekly",
+                "monthly",
                 "custom"
               ]
             },
             "timeOfDay": {
               "type": "string",
-              "description": "HH:mm local time hint for daily/weekly presets."
+              "description": "HH:mm local time hint for daily/weekly/monthly presets."
+            },
+            "timesOfDay": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Multiple HH:mm local time hints for daily preset."
             },
             "dayOfWeek": {
               "type": "array",
@@ -123,11 +145,79 @@ export const HOST_ACTION_AUTOMATION_DESCRIPTORS: HostActionSuperoneToolDescripto
               },
               "description": "0=Sun … 6=Sat for weekly preset."
             },
+            "weeklySchedules": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "day": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 6
+                  },
+                  "times": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "day",
+                  "times"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Per-weekday times (day 0=Sun … 6=Sat, times HH:mm) for weekly preset."
+            },
+            "dayOfMonth": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 31
+              },
+              "description": "1–31 for monthly preset."
+            },
+            "monthlySchedules": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "day": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 31
+                  },
+                  "times": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "day",
+                  "times"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Per-day times (day 1–31, times HH:mm) for monthly preset."
+            },
             "minuteOfHour": {
               "type": "integer",
               "minimum": 0,
               "maximum": 59,
               "description": "Minute for hourly preset."
+            },
+            "minutesOfHour": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 59
+              },
+              "description": "Multiple minutes (0–59) for hourly preset."
             },
             "summary": {
               "type": "string",
@@ -144,7 +234,7 @@ export const HOST_ACTION_AUTOMATION_DESCRIPTORS: HostActionSuperoneToolDescripto
         },
         "agentConfig": {
           "type": "object",
-          "description": "Harness for the run; only type is required. Create defaults to claude + bypassPermissions. Field-by-field: read_manual({ domain: \"product\", topic: \"automation\" }).",
+          "description": "Harness and run config; only type is required. Create inherits the current session's harness, model, effort, and provider when omitted (or same harness), with unattended permissions. Field-by-field: read_manual({ domain: \"product\", topic: \"automation\" }).",
           "properties": {
             "type": {
               "type": "string",
@@ -218,6 +308,53 @@ export const HOST_ACTION_AUTOMATION_DESCRIPTORS: HostActionSuperoneToolDescripto
                 "full-access"
               ],
               "description": "Codex legacy alias for permissionMode (full-access ≈ bypassPermissions)."
+            },
+            "worktree": {
+              "type": "object",
+              "description": "Where the automation runs: { kind: \"local\" } (default, project root), { kind: \"existing\", path, branch? }, or { kind: \"create\", baseBranch, mode?, branchName?, carryLocalChanges? } (creates a worktree on each run; mode defaults to \"branch\", use \"detach\" for detached HEAD).",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "local",
+                    "existing",
+                    "create"
+                  ]
+                },
+                "path": {
+                  "type": "string",
+                  "description": "Worktree path (required when kind=\"existing\")."
+                },
+                "branch": {
+                  "type": "string",
+                  "description": "Optional branch label for kind=\"existing\"."
+                },
+                "baseBranch": {
+                  "type": "string",
+                  "description": "Base ref/branch to create from (required when kind=\"create\")."
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "branch",
+                    "attach",
+                    "detach"
+                  ],
+                  "description": "Worktree creation mode for kind=\"create\" (default \"branch\")."
+                },
+                "branchName": {
+                  "type": "string",
+                  "description": "Optional branch name for kind=\"create\" (auto-generated when omitted)."
+                },
+                "carryLocalChanges": {
+                  "type": "boolean",
+                  "description": "Carry uncommitted local changes into the new worktree for kind=\"create\"."
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [

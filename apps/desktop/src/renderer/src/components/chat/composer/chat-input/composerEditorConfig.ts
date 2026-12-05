@@ -6,7 +6,10 @@ export const COMPOSER_EDITOR_ATTRIBUTES = {
   'data-chat-input-editor': 'true',
 } as const
 
-export function createComposerBaseExtensions(getPlaceholder: () => string) {
+export function createComposerBaseExtensions(
+  getPlaceholder: () => string,
+  options?: { showOnlyWhenEditable?: boolean },
+) {
   return [
     StarterKit.configure({
       heading: false,
@@ -24,6 +27,9 @@ export function createComposerBaseExtensions(getPlaceholder: () => string) {
       underline: false,
       dropcursor: false,
     }),
-    Placeholder.configure({ placeholder: getPlaceholder }),
+    Placeholder.configure({
+      placeholder: getPlaceholder,
+      showOnlyWhenEditable: options?.showOnlyWhenEditable ?? true,
+    }),
   ]
 }

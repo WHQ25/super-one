@@ -18,6 +18,11 @@ import { trace } from '../agent/event-trace'
 import {
   ACP_SESSION_SET_MODEL,
   buildSetModelParams,
+  readAgentCapabilities,
+  type AcpAgentCapabilities,
+  type AcpSetModelOptions,
+} from './acp-capabilities'
+import {
   coalesceModeConfig,
   coalesceModelConfig,
   extractModelConfig,
@@ -25,12 +30,9 @@ import {
   modesFromConfigOptions,
   extractModelsFromInitializeResult,
   extractModelsFromNewSessionResult,
-  readAgentCapabilities,
-  type AcpAgentCapabilities,
   type AcpModeConfig,
   type AcpModelConfig,
-  type AcpSetModelOptions,
-} from './acp-config'
+} from '@superone/acp/config-map'
 import { spawnAcpProcess, type AcpProcessHandle } from './acp-process'
 import {
   buildAcpPromptContentAsync,

@@ -10,7 +10,7 @@ import { isAntigravityAcpAgent } from '@superone/shared/acp-brand'
 import { listBuiltinAgentDescriptors, getBuiltinAgent } from './agent-catalog'
 import { detectBuiltinAgents } from './acp-detect'
 import { discoverAntigravitySlashCommands } from './antigravity-slash-commands'
-import { deriveSessionCatalog, modelCatalogFromSession } from './acp-config'
+import { deriveSessionCatalog, modelCatalogFromSession } from '@superone/acp/config-map'
 
 export type AcpProtocolHarnessId = 'acp-grok' | 'acp-antigravity'
 

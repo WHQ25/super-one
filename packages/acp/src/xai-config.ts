@@ -1,4 +1,5 @@
 import type { EffortLevel, ModelOption } from '@superone/shared/agent-types'
+import { isKnownEffortLevel, sortEffortsAscending } from '@superone/shared/effort-labels'
 
 export interface AcpXaiCatalogSlice {
   configId: string | null
@@ -44,15 +45,6 @@ export function extractModelsFromXaiSessionConfig(meta: unknown): {
   }
 }
 
-const EFFORT_ASC_RANK: Record<string, number> = {
-  minimal: 0,
-  low: 1,
-  medium: 2,
-  high: 3,
-  xhigh: 4,
-  max: 5,
-}
-
 export function asEffortLevel(raw: string | undefined | null): EffortLevel | undefined {
   const value = raw?.trim().toLowerCase()
   if (!value) return undefined
@@ -64,25 +56,16 @@ export function asEffortLevel(raw: string | undefined | null): EffortLevel | und
 export function asGrokReasoningEffort(raw: string | undefined | null): string | undefined {
   const value = raw?.trim()
   if (!value) return undefined
-  return value.toLowerCase() in EFFORT_ASC_RANK ? value : undefined
+  return isKnownEffortLevel(value) ? value : undefined
 }
 
-function effortRankKey(id: string, name: string): string {
-  const fromId = id.trim().toLowerCase()
-  if (fromId in EFFORT_ASC_RANK) return fromId
-  return name.trim().toLowerCase().replace(/\s+effort$/, '')
-}
-
+/** Effort-like options ascending (low → high); unknown ids keep order after known ones. */
 export function sortEffortModesAscending(modes: ModelOption[]): ModelOption[] {
-  return modes
-    .map((mode, index) => ({ mode, index, rank: EFFORT_ASC_RANK[effortRankKey(mode.id, mode.name)] }))
-    .sort((a, b) => {
-      if (a.rank != null && b.rank != null) return a.rank - b.rank
-      if (a.rank != null) return -1
-      if (b.rank != null) return 1
-      return a.index - b.index
-    })
-    .map(({ mode }) => mode)
+  return sortEffortsAscending(modes.map((mode) => ({
+    value: mode.id,
+    label: mode.name,
+    mode,
+  }))).map((item) => item.mode)
 }
 
 export function extractModesFromXaiSessionConfig(meta: unknown): {

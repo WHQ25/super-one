@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readAgentCapabilities } from './acp-config'
+import { buildSetModelParams, readAgentCapabilities } from './acp-capabilities'
 
 describe('readAgentCapabilities', () => {
   it('defaults mcp transports to false when mcpCapabilities is omitted on generic agents', () => {
@@ -48,5 +48,43 @@ describe('readAgentCapabilities', () => {
       mcp: { http: true, sse: false, acp: false },
       sessionCapabilities: { additionalDirectories: false },
     })
+  })
+})
+
+describe('buildSetModelParams', () => {
+  it('includes sessionId and modelId', () => {
+    expect(buildSetModelParams('s1', 'grok-4.5')).toEqual({
+      sessionId: 's1',
+      modelId: 'grok-4.5',
+    })
+  })
+
+  it('adds _meta.reasoningEffort when provided', () => {
+    expect(buildSetModelParams('s1', 'grok-4.5', { reasoningEffort: 'xhigh' })).toEqual({
+      sessionId: 's1',
+      modelId: 'grok-4.5',
+      _meta: { reasoningEffort: 'xhigh' },
+    })
+  })
+
+  it('omits empty effort', () => {
+    expect(buildSetModelParams('s1', 'm', { reasoningEffort: '  ' })).toEqual({
+      sessionId: 's1',
+      modelId: 'm',
+    })
+  })
+
+  it('sends contextWindow only when the caller picked one, including an invalid number', () => {
+    expect(buildSetModelParams('s1', 'grok-4.5', { contextWindow: 256000 })).toEqual({
+      sessionId: 's1',
+      modelId: 'grok-4.5',
+      _meta: { contextWindow: 256000 },
+    })
+    expect(buildSetModelParams('s1', 'grok-4.5', { contextWindow: 0, reasoningEffort: 'low' })).toEqual({
+      sessionId: 's1',
+      modelId: 'grok-4.5',
+      _meta: { reasoningEffort: 'low', contextWindow: 0 },
+    })
+    expect(buildSetModelParams('s1', 'grok-4.5')).not.toHaveProperty('_meta.contextWindow')
   })
 })

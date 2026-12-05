@@ -29,7 +29,7 @@ import {
   clampAcpEffortForModel,
   splitAntigravityModelEffort,
 } from '@superone/shared/harness/acp-mode-catalog'
-import { deriveSessionCatalog } from '../acp/acp-config'
+import { deriveSessionCatalog } from '@superone/acp/config-map'
 import { deepseekModeCatalog, openCodeAgentCatalog } from './remote-selector-catalog'
 
 type ResourceReader = <H extends HarnessId>(harnessId: H) => HarnessResourcesMap[H] | null

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { applyEventToSession, createDefaultChatCoreSession } from '@superone/chat-core'
 import { acpEffortOptionsForModel, acpModeCatalog } from '@superone/shared/harness/acp-mode-catalog'
-import { deriveSessionCatalog, extractModelsFromNewSessionResult, extractModesFromNewSessionResult } from './acp-config'
+import { deriveSessionCatalog, extractModelsFromNewSessionResult, extractModesFromNewSessionResult } from '@superone/acp/config-map'
 import { acpAntigravityStrategy } from '../../renderer/src/harness-ui/acp/strategy'
 import { resolveAcpModeForModelSwitch } from '../../renderer/src/stores/chat-store/harness/acp-handler'
 

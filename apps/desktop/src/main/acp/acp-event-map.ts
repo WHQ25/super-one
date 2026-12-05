@@ -29,7 +29,7 @@ import {
   resolveCustomVariantToolName,
   uiToolNameFromId,
 } from '@superone/shared/tool-ui'
-import { extractModelConfig, modesFromConfigOptions } from './acp-config'
+import { extractModelConfig, modesFromConfigOptions } from '@superone/acp/config-map'
 import { isHiddenAcpPermissionSlashCommand } from '@superone/acp/slash-filter'
 import { normalizeGrokQuestions } from './acp-xai-extensions'
 

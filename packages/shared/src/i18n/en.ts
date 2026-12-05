@@ -2237,6 +2237,28 @@ export type Messages = {
       appearance: string
       updates: string
       power: string
+      window: string
+      closeAction: {
+        label: string
+        ask: string
+        askDescription: string
+        minimizeToTray: string
+        minimizeToTrayDescription: string
+        updated: string
+        failed: string
+      }
+      tray: {
+        open: string
+        quit: string
+        closePromptTitle: string
+        closePromptDetail: string
+        minimizeToTray: string
+        quitApp: string
+        quitConfirmTitle: string
+        quitConfirmDetailIdle: string
+        quitConfirmDetailRunning: string
+        quitConfirmButton: string
+      }
       languageRegion: string
       terminal: string
       terminalTheme: {
@@ -8879,6 +8901,28 @@ export const en: Messages = {
       appearance: 'Appearance',
       updates: 'Updates',
       power: 'Power',
+      window: 'Window',
+      closeAction: {
+        label: 'When Closing Main Window',
+        ask: 'Ask Every Time',
+        askDescription: 'Prompt to choose between minimizing to the system tray or quitting completely.',
+        minimizeToTray: 'Minimize to System Tray',
+        minimizeToTrayDescription: 'Keep SuperOne running in the background and hide the window to the system tray.',
+        updated: 'Window close behavior updated',
+        failed: 'Could not update window close behavior',
+      },
+      tray: {
+        open: 'Open SuperOne',
+        quit: 'Quit SuperOne',
+        closePromptTitle: 'Close SuperOne?',
+        closePromptDetail: 'You can keep SuperOne running in the system tray or quit completely.',
+        minimizeToTray: 'Close Window',
+        quitApp: 'Quit Completely',
+        quitConfirmTitle: 'Quit SuperOne?',
+        quitConfirmDetailIdle: 'Are you sure you want to exit SuperOne?',
+        quitConfirmDetailRunning: 'Running sessions and background tasks will be stopped.',
+        quitConfirmButton: 'Quit',
+      },
       languageRegion: 'Language & Region',
       terminal: 'Terminal',
       terminalTheme: {

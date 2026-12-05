@@ -24,6 +24,7 @@ import { measureMin } from '@/lib/mosaic/mosaic-tree'
 import { AppSidebar } from '@/components/sidebar/AppSidebar'
 import { SidebarFrame } from '@/components/sidebar/SidebarFrame'
 import { WindowsTitleBar } from '@/components/shell/WindowsTitleBar'
+import { WindowCloseDialogHost } from '@/components/shell/WindowCloseDialog'
 import { WindowsCaptionControls } from '@/components/shell/WindowsCaptionControls'
 import { useWindowChromeSync } from '@/hooks/useWindowChromeSync'
 import { StartupPage } from '@/components/onboarding/StartupPage'
@@ -1035,6 +1036,7 @@ function App(): React.JSX.Element {
     <ClientKernelProvider kernel={getAppClientKernel()}>
       <AppContent />
       <GlobalSearchHost />
+      <WindowCloseDialogHost />
     </ClientKernelProvider>
   )
 }

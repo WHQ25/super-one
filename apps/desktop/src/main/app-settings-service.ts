@@ -8,6 +8,7 @@ import type {
   BrowserBookmarkGroup,
   BrowserProfile,
   BrowserUserAgentPreset,
+  CloseAction,
   CodexPermissionPreset,
   ComputerUseAlwaysAllowApp,
   DeviceControlGrant,
@@ -85,6 +86,13 @@ function readPowerMode(data: Record<string, unknown>): PowerMode {
   return 'system'
 }
 
+function readCloseAction(value: unknown): CloseAction {
+  if (value === 'ask' || value === 'minimize-to-tray') {
+    return value
+  }
+  return 'minimize-to-tray'
+}
+
 /**
  * Patch merge for the nested notification settings. `kinds` is patched
  * per-key rather than replaced so a UI that toggles one switch never has to
@@ -120,6 +128,7 @@ const defaults: AppSettings = {
   analyticsEnabled: true,
   notifications: DEFAULT_NOTIFICATION_SETTINGS,
   powerMode: 'system',
+  closeAction: 'minimize-to-tray',
   experimentalAgentsEnabled: false,
   enabledExperimentalAgents: [],
   experimentalClaudeOpenAiChatEnabled: false,
@@ -789,6 +798,7 @@ export function readAppSettings(): AppSettings {
       analyticsEnabled: typeof data.analyticsEnabled === 'boolean' ? data.analyticsEnabled : defaults.analyticsEnabled,
       notifications: normalizeNotificationSettings(data.notifications),
       powerMode: readPowerMode(data),
+      closeAction: readCloseAction(data.closeAction),
       experimentalAgentsEnabled: typeof data.experimentalAgentsEnabled === 'boolean'
         ? data.experimentalAgentsEnabled
         : legacyAcpPreference(data)?.enabled === true,
@@ -940,6 +950,7 @@ export function readAppSettings(): AppSettings {
       analyticsEnabled: defaults.analyticsEnabled,
       notifications: normalizeNotificationSettings(undefined),
       powerMode: defaults.powerMode,
+      closeAction: defaults.closeAction,
       experimentalAgentsEnabled: defaults.experimentalAgentsEnabled,
       enabledExperimentalAgents: [],
       experimentalClaudeOpenAiChatEnabled: defaults.experimentalClaudeOpenAiChatEnabled,
@@ -1077,6 +1088,7 @@ export function saveAppSettings(patch: AppSettingsPatch): AppSettings {
     analyticsEnabled: patch.analyticsEnabled ?? current.analyticsEnabled,
     notifications: mergeNotificationSettings(current.notifications, patch.notifications),
     powerMode: patch.powerMode ?? current.powerMode,
+    closeAction: patch.closeAction !== undefined ? readCloseAction(patch.closeAction) : current.closeAction,
     experimentalAgentsEnabled: patch.experimentalAgentsEnabled
       ?? current.experimentalAgentsEnabled,
     enabledExperimentalAgents: patch.enabledExperimentalAgents !== undefined

@@ -12,6 +12,12 @@ export const GENERAL_EXTRA_FIELDS: SettingsFieldDef[] = [
     toPatch: (v) => ({ powerMode: v as AppSettings['powerMode'] }),
   },
   {
+    key: 'closeAction', label: 'Close Main Window', type: 'enum',
+    enumValues: ['ask', 'minimize-to-tray'],
+    read: (s) => s.closeAction,
+    toPatch: (v) => ({ closeAction: v as AppSettings['closeAction'] }),
+  },
+  {
     key: 'experimentalClaudeOpenAiChatEnabled', label: 'Claude OpenAI Chat', type: 'boolean',
     read: (s) => s.experimentalClaudeOpenAiChatEnabled,
     toPatch: (v) => ({ experimentalClaudeOpenAiChatEnabled: v as boolean }),

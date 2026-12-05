@@ -7,7 +7,7 @@ import type { MediaComposerAPI } from '@superone/shared/media-composer'
 import type { TerminalCommandRule } from '@superone/shared/terminal-command-rules'
 import type { MobileAppDownloads } from '@superone/shared/mobile-updates'
 import type { ElectronAPI } from '@electron-toolkit/preload'
-import type { AppMetricsSnapshot } from '@superone/shared/agent-types'
+import type { AppMetricsSnapshot, WindowClosePromptRequest, WindowClosePromptResponse } from '@superone/shared/agent-types'
 import type { PreviewerFile } from '@superone/shared/generative-ui/native-widgets'
 import type { ComputerUseDisplayInfo, ComputerUseViewfinderClaim, ComputerUseViewfinderFrame } from '@superone/shared/agent-types'
 import type { AttachmentOriginalStatus, OpenCodeResources, StageAttachmentOriginalRequest } from '@superone/shared/agent-types'
@@ -576,6 +576,8 @@ interface AppAPI extends WindowLayoutAPI {
   setFastMode(enabled: boolean): Promise<void>
   getAppSettings(): Promise<AppSettings>
   saveAppSettings(patch: AppSettingsPatch): Promise<AppSettings>
+  onWindowClosePrompt(callback: (request: WindowClosePromptRequest) => void): () => void
+  respondWindowClosePrompt(response: WindowClosePromptResponse): Promise<void>
   /** Node surface controller desktops run tasks through; it runs while one is paired. */
   getNodeHostStatus(): Promise<NodeHostStatus>
   /** Roster, grants, and dictation choices. Empty while experimental mesh is off. */

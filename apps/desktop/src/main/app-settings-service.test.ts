@@ -72,6 +72,7 @@ describe('app-settings-service', () => {
       kinds: { permission: true, question: true, plan: true, confirm: true, agent: true, completed: true, stalled: true },
     },
     powerMode: 'system',
+    closeAction: 'minimize-to-tray',
     experimentalAgentsEnabled: false,
     enabledExperimentalAgents: [],
     experimentalClaudeOpenAiChatEnabled: false,
@@ -242,6 +243,7 @@ describe('app-settings-service', () => {
         analyticsEnabled: false,
         notifications: defaultSettings.notifications,
         powerMode: 'system',
+    closeAction: 'minimize-to-tray',
         experimentalAgentsEnabled: false,
         enabledExperimentalAgents: [],
         experimentalClaudeOpenAiChatEnabled: false,
@@ -369,6 +371,18 @@ describe('app-settings-service', () => {
       expect(readAppSettings().powerMode).toBe('lid-closed-on-ac')
     })
 
+    it('persists the selected close action and falls back to minimize-to-tray on invalid values', () => {
+      mocks.readFileSync.mockImplementation(fileNotFound)
+      saveAppSettings({ closeAction: 'ask' })
+      const written = mocks.writeFileSync.mock.calls[0][1] as string
+      mocks.readFileSync.mockReturnValue(written)
+
+      expect(readAppSettings().closeAction).toBe('ask')
+
+      mocks.readFileSync.mockReturnValue(JSON.stringify({ closeAction: 'invalid' }))
+      expect(readAppSettings().closeAction).toBe('minimize-to-tray')
+    })
+
     it('migrates the legacy ACP flag to experimental agents', () => {
       mocks.readFileSync.mockReturnValue(JSON.stringify({
         agentPreference: { acp: { enabled: true } },
@@ -432,6 +446,7 @@ describe('app-settings-service', () => {
         analyticsEnabled: false,
         notifications: defaultSettings.notifications,
         powerMode: 'system',
+    closeAction: 'minimize-to-tray',
         experimentalAgentsEnabled: false,
         enabledExperimentalAgents: [],
         experimentalClaudeOpenAiChatEnabled: false,
@@ -674,6 +689,18 @@ describe('app-settings-service', () => {
       mocks.readFileSync.mockReturnValue(written)
 
       expect(readAppSettings().powerMode).toBe('lid-closed-on-ac')
+    })
+
+    it('persists the selected close action and falls back to minimize-to-tray on invalid values', () => {
+      mocks.readFileSync.mockImplementation(fileNotFound)
+      saveAppSettings({ closeAction: 'ask' })
+      const written = mocks.writeFileSync.mock.calls[0][1] as string
+      mocks.readFileSync.mockReturnValue(written)
+
+      expect(readAppSettings().closeAction).toBe('ask')
+
+      mocks.readFileSync.mockReturnValue(JSON.stringify({ closeAction: 'invalid' }))
+      expect(readAppSettings().closeAction).toBe('minimize-to-tray')
     })
 
     it('does not treat a concrete ACP slot write as the legacy experimental flag', () => {

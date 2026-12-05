@@ -4967,6 +4967,8 @@ export const AgentIpcChannels = {
   APP_SETTINGS_GET: 'app:settings-get',
   APP_SETTINGS_SAVE: 'app:settings-save',
   APP_SETTINGS_CHANGED: 'app:settings-changed',
+  WINDOW_CLOSE_PROMPT: 'app:window-close-prompt',
+  WINDOW_CLOSE_PROMPT_RESPOND: 'app:window-close-prompt-respond',
   CHROME_BRIDGE_STATUS: 'app:chrome-bridge-status',
   CHROME_BRIDGE_REVEAL: 'app:chrome-bridge-reveal',
   CHROME_BRIDGE_STATUS_CHANGED: 'app:chrome-bridge-status-changed',
@@ -5997,6 +5999,17 @@ export type ThemeMode = 'system' | 'light' | 'dark'
 /** SuperOne's global system-sleep policy, ordered from least to most permissive. */
 export type PowerMode = 'system' | 'prevent-idle-sleep' | 'lid-closed-on-ac'
 
+export type CloseAction = 'ask' | 'minimize-to-tray'
+
+export type WindowClosePromptRequest =
+  | { requestId: string; kind: 'close-action' }
+  | { requestId: string; kind: 'quit-confirm'; hasRunningWork: boolean }
+
+export interface WindowClosePromptResponse {
+  requestId: string
+  action: 'minimize-to-tray' | 'quit' | 'cancel'
+}
+
 export interface BrowserBookmark {
   id: string
   title: string
@@ -6133,6 +6146,7 @@ export interface AppSettings {
   analyticsEnabled: boolean
   /** Global sleep policy. The highest level requires explicit user consent. */
   powerMode: PowerMode
+  closeAction: CloseAction
   /**
    * Legacy master switch for experimental agents (OpenCode + non-Grok ACP).
    * Still honored as an OR when set, but the Settings UI no longer exposes it —
@@ -6459,6 +6473,7 @@ export interface AppSettingsPatch {
   /** Partial patch: omitted kinds keep their current value. */
   notifications?: { enabled?: boolean; kinds?: Partial<NotificationSettings['kinds']>; channels?: NotificationSettings['channels'] }
   powerMode?: PowerMode
+  closeAction?: CloseAction
   experimentalAgentsEnabled?: boolean
   enabledExperimentalAgents?: string[]
   experimentalClaudeOpenAiChatEnabled?: boolean

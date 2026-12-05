@@ -63,6 +63,7 @@ import log from './logger'
 import { startMainStallMonitor } from './diagnostics/stall-monitor'
 import { packagedUserDataPath, resolveAndMigrateUserData } from './user-data-path'
 import { revealPrimaryWindow, takeSingleInstanceLock, watchSecondInstance } from './single-instance'
+import { createTrayController, resolveTrayIconPath } from './window-tray'
 import { macBundleIdentifier, variant, variantId, variantDownloadUrl } from './variant'
 import { getMobileAppDownloads, mobileTrackForVariant } from './mobile-app-downloads'
 import { startMediaServer, getMediaServerPort } from './media/media-server'
@@ -1123,12 +1124,59 @@ const remoteCallbacks: RemoteControlCallbacks = {
 declare const __CF_RELAY_URL__: string
 const remoteControlService = new RemoteControlService(__CF_RELAY_URL__, remoteCallbacks)
 let mainWindow: BrowserWindow | null = null
-watchSecondInstance(app, () => {
+function revealMainWindow(): void {
   if (!mainWindow || mainWindow.isDestroyed()) {
     createWindow()
     return
   }
   revealPrimaryWindow(app, mainWindow)
+}
+watchSecondInstance(app, revealMainWindow)
+const pendingClosePrompts = new Map<string, (response: import('@superone/shared/agent-types').WindowClosePromptResponse | null) => void>()
+
+ipcMain.handle(
+  AgentIpcChannels.WINDOW_CLOSE_PROMPT_RESPOND,
+  (_event, response: import('@superone/shared/agent-types').WindowClosePromptResponse) => {
+    const resolve = pendingClosePrompts.get(response.requestId)
+    if (!resolve) return
+    pendingClosePrompts.delete(response.requestId)
+    resolve(response)
+  },
+)
+
+const trayController = createTrayController({
+  platform: process.platform,
+  isE2E: Boolean(process.env.SUPERONE_E2E),
+  productName: variant().productName,
+  getIconPath: () => resolveTrayIconPath({
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    appPath: app.getAppPath(),
+    variantIcon: variant().icon,
+    customAppIconPath: readAppSettings().customAppIconPath,
+  }),
+  readCloseAction: () => readAppSettings().closeAction,
+  revealMainWindow,
+  isQuitting: () => quitting,
+  isInstallingUpdate,
+  hasRunningWork: () => agentService.hasRunningSessions() || hasActiveMiniAppHosts(),
+  performQuit,
+  promptInRenderer: (request) => {
+    if (process.platform === 'darwin') return Promise.resolve(null)
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      createWindow()
+    }
+    const target = mainWindow
+    if (!target || target.isDestroyed() || target.webContents.isDestroyed() || target.webContents.isLoading()) {
+      return Promise.resolve(null)
+    }
+    revealPrimaryWindow(app, target)
+    return new Promise((resolve) => {
+      pendingClosePrompts.set(request.requestId, resolve)
+      target.webContents.send(AgentIpcChannels.WINDOW_CLOSE_PROMPT, request)
+    })
+  },
+  onError: (err) => log.error('[tray] failed to initialize tray', err),
 })
 const miniAppSessionRefs = new Map<string, Set<string>>()
 const allWindows = new Set<BrowserWindow>()
@@ -1553,6 +1601,7 @@ async function applyAppSettingsPatch(patch: AppSettingsPatch): Promise<AppSettin
   }
   if (result.locale) {
     await applyLocale(result.locale)
+    trayController.rebuildMenu()
   }
   if (patch.themeMode !== undefined) setThemeMode(result.themeMode)
   if (patch?.liquidGlass !== undefined) {
@@ -1896,7 +1945,16 @@ function createWindow(): void {
   // window recreated via macOS `activate` would otherwise never see events.
   setUpdaterWindow(mainWindow)
   attachRendererDiagnostics(mainWindow, 'main')
+  mainWindow.on('close', (e) => {
+    if (mainWindow) {
+      trayController.handleMainWindowClose(e, mainWindow)
+    }
+  })
   mainWindow.on('closed', () => {
+    for (const [requestId, resolve] of pendingClosePrompts.entries()) {
+      pendingClosePrompts.delete(requestId)
+      resolve(null)
+    }
     if (mainWindow) allWindows.delete(mainWindow)
     mainWindow = null
     destroyDragPreviewWindow()
@@ -6831,7 +6889,11 @@ app.whenReady().then(async () => {
     Menu.setApplicationMenu(Menu.buildFromTemplate(template))
   }
   buildAppMenu()
-  setOnMenuChange(buildAppMenu)
+  setOnMenuChange(() => {
+    buildAppMenu()
+    trayController.rebuildMenu()
+  })
+  trayController.init()
 
   app.on('activate', () => {
     if (!mainWindow) {
@@ -6870,6 +6932,7 @@ function performQuit(): void {
   // An update restart goes ahead without waiting for running turns; the next
   // launch continues them instead.
   if (isInstallingUpdate()) recordRestartResumes(sessionManager, getRestartResumePath())
+  trayController.destroy()
   void mainPluginHost.shutdown()
   stopCollaborationWakes()
   quitting = true
@@ -6957,28 +7020,6 @@ process.once('SIGHUP', () => handleSignalQuit('SIGHUP'))
 app.on('before-quit', (e) => {
   if (quitting) return
   e.preventDefault()
-
-  // Restart-to-update already confirmed the quit. Don't block Squirrel.Mac
-  // behind the "running sessions" dialog — that looks like a hung Restart.
-  if (isInstallingUpdate() || (!agentService.hasRunningSessions() && !hasActiveMiniAppHosts())) {
-    performQuit()
-    return
-  }
-
-  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
-  if (!win) {
-    performQuit()
-    return
-  }
-
-  dialog.showMessageBox(win, {
-    type: 'question',
-    buttons: ['Quit', 'Cancel'],
-    defaultId: 0,
-    cancelId: 1,
-    message: 'Quit SuperOne?',
-    detail: 'Running sessions and background tasks will be stopped.',
-  }).then(({ response }) => {
-    if (response === 0) performQuit()
-  })
+  const win = BrowserWindow.getFocusedWindow() ?? mainWindow ?? BrowserWindow.getAllWindows()[0]
+  void trayController.requestQuit({ parentWindow: win, alwaysConfirm: false })
 })

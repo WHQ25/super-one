@@ -30,7 +30,7 @@ import { DoubaoVoiceSetting } from '@/components/settings/DoubaoVoiceSetting'
 import { JevFastLoopSetting } from '@/components/settings/JevFastLoopSetting'
 import { settingsSelectTriggerClassName } from '@/components/settings/select-trigger-class'
 import { SettingsPage, SettingsRow, SettingsSection, settingsRowClassName } from '@/components/settings/SettingsSection'
-import type { Locale, PowerMode } from '@superone/shared/agent-types'
+import type { CloseAction, Locale, PowerMode } from '@superone/shared/agent-types'
 
 export function AppSettingsPage() {
   const { t, i18n } = useTranslation()
@@ -40,6 +40,8 @@ export function AppSettingsPage() {
   const [powerMode, setPowerMode] = useState<PowerMode>('system')
   const [savingPowerMode, setSavingPowerMode] = useState(false)
   const [confirmPowerMode, setConfirmPowerMode] = useState(false)
+  const [closeAction, setCloseAction] = useState<CloseAction>('minimize-to-tray')
+  const [savingCloseAction, setSavingCloseAction] = useState(false)
   const appVersion = useAppStore((s) => s.appVersion)
   const appVariant = useAppStore((s) => s.appVariant)
   const alphaDownloadUrl = useAppStore((s) => s.alphaDownloadUrl)
@@ -82,6 +84,7 @@ export function AppSettingsPage() {
       if (!mounted) return
       setAnalyticsEnabled(settings.analyticsEnabled)
       setPowerMode(settings.powerMode)
+      setCloseAction(settings.closeAction)
       setLoading(false)
     })
     return () => {
@@ -130,6 +133,39 @@ export function AppSettingsPage() {
       setSavingPowerMode(false)
     }
   }
+
+  async function saveCloseAction(action: CloseAction) {
+    if (savingCloseAction || action === closeAction) return
+    setSavingCloseAction(true)
+    try {
+      const result = await window.app.saveAppSettings({ closeAction: action })
+      setCloseAction(result.closeAction)
+      toast.success(t('settings.general.closeAction.updated'))
+    } catch (error) {
+      toast.error(t('settings.general.closeAction.failed'), {
+        description: error instanceof Error ? error.message : String(error),
+      })
+    } finally {
+      setSavingCloseAction(false)
+    }
+  }
+
+  const closeActionOptions: Array<{
+    value: CloseAction
+    label: string
+    description: string
+  }> = [
+    {
+      value: 'ask',
+      label: t('settings.general.closeAction.ask'),
+      description: t('settings.general.closeAction.askDescription'),
+    },
+    {
+      value: 'minimize-to-tray',
+      label: t('settings.general.closeAction.minimizeToTray'),
+      description: t('settings.general.closeAction.minimizeToTrayDescription'),
+    },
+  ]
 
   const powerModeOptions: Array<{
     value: PowerMode
@@ -244,45 +280,29 @@ export function AppSettingsPage() {
         </SettingsRow>
       </SettingsSection>
 
+      {window.app.platform !== 'darwin' && (
+        <SettingsSection sectionId="window" title={t('settings.general.window')}>
+          <SettingsRadioGroup
+            ariaLabel={t('settings.general.closeAction.label')}
+            options={closeActionOptions}
+            value={closeAction}
+            disabled={loading || savingCloseAction}
+            onSelect={(action) => void saveCloseAction(action)}
+          />
+        </SettingsSection>
+      )}
+
       <SettingsSection sectionId="power" title={t('settings.general.power')}>
-        <div
-          role="radiogroup"
-          aria-label={t('settings.general.powerMode.label')}
-          className="rounded-[inherit]"
-        >
-          {powerModeOptions.map((option) => {
-            const selected = powerMode === option.value
-            return (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                disabled={loading || savingPowerMode}
-                onClick={() => {
-                  if (selected) return
-                  if (option.value === 'lid-closed-on-ac') setConfirmPowerMode(true)
-                  else void savePowerMode(option.value)
-                }}
-                className={cn(
-                  settingsRowClassName,
-                  'flex w-full items-center justify-between gap-4 text-left transition-colors hover:bg-muted/60 disabled:cursor-not-allowed disabled:opacity-60',
-                )}
-              >
-                <div className="min-w-0">
-                  <p className="text-sm">{option.label}</p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">{option.description}</p>
-                </div>
-                <span
-                  className={cn(
-                    'flex size-4 shrink-0 items-center justify-center rounded-full border',
-                    selected ? 'border-[5px] border-primary' : 'border-muted-foreground/50',
-                  )}
-                />
-              </button>
-            )
-          })}
-        </div>
+        <SettingsRadioGroup
+          ariaLabel={t('settings.general.powerMode.label')}
+          options={powerModeOptions}
+          value={powerMode}
+          disabled={loading || savingPowerMode}
+          onSelect={(mode) => {
+            if (mode === 'lid-closed-on-ac') setConfirmPowerMode(true)
+            else void savePowerMode(mode)
+          }}
+        />
       </SettingsSection>
 
       <SettingsSection sectionId="voice" title={t('settings.general.voice')}>
@@ -492,5 +512,54 @@ function UpdateCheckRow({ version }: { version: string }) {
         </Button>
       )}
     </SettingsRow>
+  )
+}
+
+function SettingsRadioGroup<T extends string>({
+  ariaLabel,
+  options,
+  value,
+  disabled,
+  onSelect,
+}: {
+  ariaLabel: string
+  options: Array<{ value: T; label: string; description: string }>
+  value: T
+  disabled?: boolean
+  onSelect: (value: T) => void
+}) {
+  return (
+    <div role="radiogroup" aria-label={ariaLabel} className="rounded-[inherit]">
+      {options.map((option) => {
+        const selected = value === option.value
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            disabled={disabled}
+            onClick={() => {
+              if (!selected) onSelect(option.value)
+            }}
+            className={cn(
+              settingsRowClassName,
+              'flex w-full items-center justify-between gap-4 text-left transition-colors hover:bg-muted/60 disabled:cursor-not-allowed disabled:opacity-60',
+            )}
+          >
+            <div className="min-w-0">
+              <p className="text-sm">{option.label}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{option.description}</p>
+            </div>
+            <span
+              className={cn(
+                'flex size-4 shrink-0 items-center justify-center rounded-full border',
+                selected ? 'border-[5px] border-primary' : 'border-muted-foreground/50',
+              )}
+            />
+          </button>
+        )
+      })}
+    </div>
   )
 }

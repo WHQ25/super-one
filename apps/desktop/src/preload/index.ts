@@ -2008,6 +2008,17 @@ const appAPI = {
     ipcRenderer.invoke(AgentIpcChannels.APP_SETTINGS_GET),
   saveAppSettings: (patch: Record<string, unknown>) =>
     ipcRenderer.invoke(AgentIpcChannels.APP_SETTINGS_SAVE, patch),
+  onWindowClosePrompt: (callback: (request: import('@superone/shared/agent-types').WindowClosePromptRequest) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, request: import('@superone/shared/agent-types').WindowClosePromptRequest) => {
+      callback(request)
+    }
+    ipcRenderer.on(AgentIpcChannels.WINDOW_CLOSE_PROMPT, handler)
+    return () => {
+      ipcRenderer.removeListener(AgentIpcChannels.WINDOW_CLOSE_PROMPT, handler)
+    }
+  },
+  respondWindowClosePrompt: (response: import('@superone/shared/agent-types').WindowClosePromptResponse) =>
+    ipcRenderer.invoke(AgentIpcChannels.WINDOW_CLOSE_PROMPT_RESPOND, response),
   getNodeHostStatus: () =>
     ipcRenderer.invoke(AgentIpcChannels.NODE_HOST_STATUS),
   getMeshDevicesView: () =>

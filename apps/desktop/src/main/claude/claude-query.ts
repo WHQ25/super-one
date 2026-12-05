@@ -550,7 +550,7 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
 
       // User messages carry tool results and slash command output
       if (msg.type === 'user') {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- user frames carry undeclared wire fields (isSynthetic, tool_use_result shapes) read loosely below
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- user and replay frames are read field by field below, including message content blocks this loop does not narrow
         const userMsg = msg as any
         const parentToolUseId = userMsg.parent_tool_use_id ?? null
         const isSynthetic = userMsg.isSynthetic === true ? true : undefined
@@ -911,7 +911,7 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
           if (assistantError) {
             lastAssistantTypedError = String(assistantError)
           }
-          // `requestId` is the camelCase spelling older producers sent.
+          // `requestId` is a camelCase fallback that sdk.d.ts does not declare.
           const assistantRequestId = msg.request_id ?? (msg as { type: 'assistant'; requestId?: string }).requestId
           if (assistantRequestId) lastAssistantRequestId = String(assistantRequestId)
           if (msg.message?.model) lastAssistantModel = msg.message.model
@@ -1067,7 +1067,7 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
 
         case 'stream_event': {
           emitAdvisorUpdates(advisorUpdates)
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- raw stream events are read per event type below, including undeclared deltas
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- stream events are read by their type tags below without narrowing the SDK event union
           const streamMsg = msg as any
           const event = streamMsg.event
           if (!event) break
@@ -1174,8 +1174,7 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
         }
 
         case 'tool_progress': {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tool_progress fields are read loosely, including ones older SDK types lack
-          const tp = msg as any
+          const tp = msg
           const retry = tp.subagent_retry
           emit({
             type: 'tool_progress',

@@ -7,7 +7,7 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib'
 import { openLinkFrame } from '@superone/relay-client/phone-link'
 import { MIN_PHONE_DESKTOP_VERSION } from '@superone/relay-client/phone-protocol'
 import { RelaySession } from '../src/relay-session'
-import { createMockState, createMockWebSocket } from '../src/test-durable-object'
+import { asState, asWebSocket, createMockState, createMockWebSocket } from '../src/test-durable-object'
 
 /**
  * Cross-layer: phones (the real `RelayClient`) and a host that seals one copy per phone
@@ -21,7 +21,7 @@ type ServerSocket = ReturnType<typeof createMockWebSocket>
 
 function setup() {
   const state = createMockState()
-  const session = new RelaySession(state as any, {} as any)
+  const session = new RelaySession(asState(state), {} as never)
   const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
   /** The host's channels by device; a hello starts that device over. */
@@ -48,7 +48,7 @@ function setup() {
   }
 
   function toRelay(frame: unknown): Promise<void> {
-    return session.webSocketMessage(desktop! as any, JSON.stringify(frame))
+    return session.webSocketMessage(asWebSocket(desktop!), JSON.stringify(frame))
   }
 
   function onRelayFrame(frame: { type: string; mobileDeviceId?: string; data?: string; msg?: { type?: string; nonce?: string } }): void {
@@ -103,11 +103,11 @@ function setup() {
         onerror: null,
         send(text) {
           if (text === 'ping') { queueMicrotask(() => client.onmessage?.({ data: 'pong' })); return }
-          queueMicrotask(() => void session.webSocketMessage(server as any, text))
+          queueMicrotask(() => void session.webSocketMessage(asWebSocket(server), text))
         },
         close() {
           server.readyState = WebSocket.CLOSED
-          void session.webSocketClose(server as any)
+          void session.webSocketClose(asWebSocket(server))
         },
       }
       server.send.mockImplementation((text: string) => queueMicrotask(() => client.onmessage?.({ data: text })))

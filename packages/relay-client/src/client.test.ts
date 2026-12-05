@@ -60,7 +60,7 @@ describe('native RelayClient socket adapter', () => {
     host.sendRpc(socket, { type: 'handshake_ok', requestId: handshake.requestId,
       result: { protocol: 3, databaseSchema: 1, environmentId: 'desk' } }, { plain: true })
     await client.verifyHost()
-    let requests: Record<string, unknown>[] = []
+    const requests: Record<string, unknown>[] = []
     await vi.waitFor(() => { requests.push(...host.readRpc(socket)); expect(requests).toHaveLength(1) })
     expect(requests[0]).toMatchObject({ type: 'rpc', method: 'project.list' })
     host.sendRpc(socket, { type: 'rpc_result', requestId: requests[0]!.requestId, result: { projects: [] } })
@@ -289,7 +289,7 @@ describe('native RelayClient socket adapter', () => {
     await rejected
     expect(client.connected).toBe(false)
     await client.reconnect()
-    const host = completeNativeHandshake(sockets[1]!); await client.verifyHost()
+    completeNativeHandshake(sockets[1]!); await client.verifyHost()
     sockets[1]!.emit({ type: 'terminal', data: 'invalid-native-frame' })
     expect(client.connected).toBe(false)
   })

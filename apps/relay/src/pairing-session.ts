@@ -82,7 +82,7 @@ export class PairingSession implements DurableObject {
     if (!desktop && !mobile) this.cleanup()
   }
 
-  async webSocketError(ws: WebSocket): Promise<void> {
+  async webSocketError(_ws: WebSocket): Promise<void> {
     await this.webSocketClose()
   }
 

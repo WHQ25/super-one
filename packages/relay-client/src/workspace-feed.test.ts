@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { RpcStreamHandlers } from '@superone/shared/environment/rpc-connection'
-import { topicKey, type TopicVersionCursor } from '@superone/shared/environment/topics'
+import { topicKey } from '@superone/shared/environment/topics'
 import { PhoneWorkspaceFeed } from './workspace-feed'
 
 const list = { kind: 'sessionList', environmentId: 'env' } as const

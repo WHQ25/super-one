@@ -1,7 +1,7 @@
 import { WindowRestoreCache } from '@superone/shared/transcript-window/restore-data'
 import type { AgentEvent } from '@superone/shared/agent-types'
 import { createDefaultChatCoreSession } from '@superone/chat-core'
-import type { ControlLease, MutatingControlContext } from '@superone/shared/environment/lease'
+import type { ControlLease } from '@superone/shared/environment/lease'
 import type { ExecutionEnvironmentDescriptor } from '@superone/shared/environment/descriptor'
 import type { ProjectRef, SessionRef } from '@superone/shared/environment/refs'
 import {

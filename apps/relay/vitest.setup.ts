@@ -1,3 +1,5 @@
-globalThis.WebSocketRequestResponsePair = class {
-  constructor(public request: string, public response: string) {}
-} as any
+Object.assign(globalThis, {
+  WebSocketRequestResponsePair: class {
+    constructor(public request: string, public response: string) {}
+  },
+})

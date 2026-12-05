@@ -55,7 +55,6 @@ function nodeKeys() {
   const nonceC = hex(v2.nonceCHex)
   const nonceS = hex(v2.nonceSHex)
   const shared = hex(v2.sharedHex)
-  const transcript = hex(v2.transcriptHex)
   const salt = Buffer.concat([Buffer.from(nonceC), Buffer.from(nonceS)])
   const key = (name: string) => Buffer.from(hkdfSync('sha256', shared, salt, text.encode(`${MESH_CHANNEL_LABEL}|${name}|${v2.transcriptHex}`), 32))
   return { key }

@@ -4395,34 +4395,6 @@
       "count": 3
     }
   },
-  "apps/relay/src/pairing-session.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 10
-    }
-  },
-  "apps/relay/src/pairing-session.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/relay/src/relay-session.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 61
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/relay/test/phone-link-delivery.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 5
-    }
-  },
-  "apps/relay/vitest.setup.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "packages/acp/src/grok-rewind.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -4908,29 +4880,6 @@
   },
   "packages/desktop-mocks/src/desktop/use-is-dark.ts": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "packages/relay-client/src/client.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "prefer-const": {
-      "count": 1
-    }
-  },
-  "packages/relay-client/src/mesh-channel.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/relay-client/src/restore-window.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/relay-client/src/workspace-feed.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },

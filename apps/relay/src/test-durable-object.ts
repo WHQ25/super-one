@@ -50,3 +50,13 @@ export function createMockState(initialKv: Record<string, unknown> = {}) {
     _kv: kv,
   }
 }
+
+/** Pass a socket double where the session expects the runtime's `WebSocket`. */
+export function asWebSocket(ws: object): WebSocket {
+  return ws as unknown as WebSocket
+}
+
+/** Pass a state double where the session expects `DurableObjectState`. */
+export function asState(state: object): DurableObjectState {
+  return state as unknown as DurableObjectState
+}

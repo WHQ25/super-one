@@ -1,18 +1,17 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { ApproveRejectBar } from './PermissionActionBar'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 function PlatformPreview({ platform, children }: { platform: 'win32' | 'linux'; children: ReactNode }) {
-  const [ready, setReady] = useState(false)
   useLayoutEffect(() => {
     const original = window.app
     window.app = new Proxy(original, {
       get: (target, key, receiver) => key === 'platform' ? platform : Reflect.get(target, key, receiver),
     })
-    setReady(true)
     return () => { window.app = original }
   }, [platform])
-  return ready ? children : null
+  return <MountAfterSeed>{children}</MountAfterSeed>
 }
 
 function FeedbackStory({ initialValue = '', width = 640, pending = null }: { initialValue?: string; width?: number; pending?: 'approve' | 'reject' | null }) {

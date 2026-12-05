@@ -523,35 +523,37 @@ const LONG_FORM_TEXT = [
   'See also: [`super-one-relay`](https://github.com/example/super-one-relay) for the protocol side.',
 ].join('\n')
 
+function LongFormResponseStory(args: ComponentProps<typeof CopyableMarkdown>) {
+  const [width, setWidth] = useState(672)
+  return (
+    <div>
+      <div className="mb-3 flex items-center gap-3 text-xs">
+        <span className="font-semibold uppercase tracking-wide text-muted-foreground">
+          container width
+        </span>
+        <input
+          type="range"
+          min={320}
+          max={960}
+          step={16}
+          value={width}
+          onChange={(e) => setWidth(Number(e.target.value))}
+          className="w-48 accent-[var(--primary)]"
+        />
+        <span className="tabular-nums text-muted-foreground">{width}px</span>
+        <span className="text-muted-foreground">
+          (breakpoints: 512 · 672)
+        </span>
+      </div>
+      <StoryShell width={width}>
+        <CopyableMarkdown {...args} />
+      </StoryShell>
+    </div>
+  )
+}
+
 export const LongFormResponse: Story = {
   args: { text: LONG_FORM_TEXT },
-  render: (args) => {
-    const [width, setWidth] = useState(672)
-    return (
-      <div>
-        <div className="mb-3 flex items-center gap-3 text-xs">
-          <span className="font-semibold uppercase tracking-wide text-muted-foreground">
-            container width
-          </span>
-          <input
-            type="range"
-            min={320}
-            max={960}
-            step={16}
-            value={width}
-            onChange={(e) => setWidth(Number(e.target.value))}
-            className="w-48 accent-[var(--primary)]"
-          />
-          <span className="tabular-nums text-muted-foreground">{width}px</span>
-          <span className="text-muted-foreground">
-            (breakpoints: 512 · 672)
-          </span>
-        </div>
-        <StoryShell width={width}>
-          <CopyableMarkdown {...args} />
-        </StoryShell>
-      </div>
-    )
-  },
+  render: (args) => <LongFormResponseStory {...args} />,
   decorators: [(Story) => <Story />],
 }

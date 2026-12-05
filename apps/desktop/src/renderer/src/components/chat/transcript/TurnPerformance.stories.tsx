@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ChatMessage, ContentBlock } from '@superone/shared/agent-types'
 import { Button } from '@superone/ui/components/ui/button'
 import { TooltipProvider } from '@superone/ui/components/ui/tooltip'
@@ -12,6 +12,7 @@ import { ActivityPanel } from '../../activity/ActivityPanel'
 import { ChatContent } from './ChatContent'
 import { FileChip } from '../FileChip'
 import { mockTranscriptIpc } from './chat-transcript-story-mocks'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 /** Mocks every story in this file uses; registered per story because the preview resets them. */
 function mockStoryIpc(): void {
@@ -40,7 +41,6 @@ function turn(activities: number, streaming: boolean): ChatMessage {
 function TurnPerformance({ activities = 612, streaming = true, detail = false, width = 1000 }: {
   activities?: number; streaming?: boolean; detail?: boolean; width?: number
 }) {
-  const [ready, setReady] = useState(false)
   const viewportRef = useRef<HTMLDivElement>(null)
   const scroll = useChatScroll({ scrollViewportRef: viewportRef })
   useEffect(() => {
@@ -61,7 +61,6 @@ function TurnPerformance({ activities = 612, streaming = true, detail = false, w
     useChatStore.setState({ activeProject: PROJECT, projectSessions: { ...previousChat.projectSessions, [PROJECT]: project } })
     useAppStore.setState({ currentFolder: PROJECT, detailChatMode: detail, harnessCatalog: null })
     useActivityPanelStore.setState({ showPanel: false, side: 'right', panelWidth: 400, maximized: false, maximizedGroupId: null })
-    setReady(true)
     return () => {
       useChatStore.setState(previousChat)
       useAppStore.setState(previousApp)
@@ -89,9 +88,9 @@ function TurnPerformance({ activities = 612, streaming = true, detail = false, w
       </div>
       <div data-perf-shell className="relative flex h-[560px] overflow-hidden rounded-xl border border-border bg-card">
         <div data-perf-chat className="@container flex min-w-0 flex-1 flex-col">
-          {ready && <ChatContent scrollViewportRef={viewportRef} {...scroll} foreground={false} />}
+          <MountAfterSeed><ChatContent scrollViewportRef={viewportRef} {...scroll} foreground={false} /></MountAfterSeed>
         </div>
-        {ready && <ActivityPanel getMaxWidth={() => width - 200} />}
+        <MountAfterSeed><ActivityPanel getMaxWidth={() => width - 200} /></MountAfterSeed>
       </div>
     </div>
   </TooltipProvider>

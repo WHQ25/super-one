@@ -10,6 +10,7 @@ import { useAppStore } from '@/stores/app'
 import { useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
 import { ChatContent } from './ChatContent'
 import { mockTranscriptIpc } from './chat-transcript-story-mocks'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 export function performanceHistory(count: number, paragraphs: number, chinese = false): ChatMessage[] {
   return Array.from({ length: count }, (_, index) => ({
@@ -71,7 +72,6 @@ function claudeToolHistory(count: number): ChatMessage[] {
 }
 
 function PerformancePreview({ count = 120, paragraphs = 60, tools = false, compact = false, syntax = false, codex = false, reasoning = false, chinese = false, sparseCode = false, codeLanguage = 'text', claudeTools = false }: { count?: number; paragraphs?: number; tools?: boolean; compact?: boolean; syntax?: boolean; codex?: boolean; reasoning?: boolean; chinese?: boolean; sparseCode?: boolean; codeLanguage?: string; claudeTools?: boolean }) {
-  const [ready, setReady] = useState(false)
   const [panelOpen, setPanelOpen] = useState(false)
   const viewportRef = useRef<HTMLDivElement>(null)
   const scroll = useChatScroll({ scrollViewportRef: viewportRef })
@@ -112,7 +112,6 @@ function PerformancePreview({ count = 120, paragraphs = 60, tools = false, compa
     } }
     useChatStore.setState({ activeProject: '__performance__', projectSessions: { ...previous.projectSessions, __performance__: project } })
     useAppStore.setState({ harnessCatalog: null, ...(codex ? { detailChatMode: false } : tools || reasoning ? { detailChatMode: true } : {}) })
-    setReady(true)
     return () => {
       useChatStore.setState(previous)
       useAppStore.setState(app)
@@ -152,7 +151,7 @@ function PerformancePreview({ count = 120, paragraphs = 60, tools = false, compa
       </div>
       <div className="flex h-[560px] overflow-hidden rounded-xl border border-border bg-card" data-perf-shell>
         <div className="@container flex min-w-0 flex-1 flex-col" data-perf-chat>
-          {ready && <ChatContent scrollViewportRef={viewportRef} {...scroll} foreground={false} />}
+          <MountAfterSeed><ChatContent scrollViewportRef={viewportRef} {...scroll} foreground={false} /></MountAfterSeed>
         </div>
         <div data-perf-panel style={{ width: panelOpen ? 360 : 0, transition: `width ${ACTIVITY_PANEL_TRANSITION.durationMs}ms ${ACTIVITY_PANEL_TRANSITION.easing}` }} className="shrink-0 overflow-hidden border-l border-border bg-muted/30">
           <div style={{ width: 360 }} className="p-3">Activity panel fixture</div>

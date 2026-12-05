@@ -20,6 +20,7 @@ import { requestMcpAppConsent } from '@/components/mcp-apps/consent-store'
 import { useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
 import { useRealtimeCallStore } from '@/stores/realtime-call'
 import { composerForSession, registerComposer, type OpenedComposerProps } from './composer-slot/composer-registry'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 /** Mocks every story in this file uses; registered per story because the preview resets them. */
 function mockStoryIpc(): void {
@@ -102,7 +103,6 @@ function StackNoteComposer({ value, onValueChange, submit, cancel, active }: Ope
 }
 
 function ComposerFlow({ narrow = false, scenario = 'text' }: { narrow?: boolean; scenario?: ComposerFlowScenario }) {
-  const [ready, setReady] = useState(false)
   const [lastSubmission, setLastSubmission] = useState('')
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const consentRef = useRef<AbortController | null>(null)
@@ -150,7 +150,6 @@ function ComposerFlow({ narrow = false, scenario = 'text' }: { narrow?: boolean;
       useCodexRealtimeViewStore.getState().setRealtimeSession(sessionId, 'preview-call')
       useRealtimeCallStore.setState({ sessionId, state: 'active' })
     }
-    setReady(true)
     return () => {
       composer.returnToChat()
       unregister?.()
@@ -193,7 +192,7 @@ function ComposerFlow({ narrow = false, scenario = 'text' }: { narrow?: boolean;
           <span>预览数据：审批不会执行命令或发送模型请求。</span>
         </div>
         <div data-testid="composer-flow" className="flex min-h-0 min-w-0 flex-col rounded-lg border border-border bg-background" style={{ height: 690 }}>
-          {ready && <ChatContent scrollViewportRef={scrollRef} foreground={false} />}
+          <MountAfterSeed><ChatContent scrollViewportRef={scrollRef} foreground={false} /></MountAfterSeed>
         </div>
       </div>
     </TooltipProvider>

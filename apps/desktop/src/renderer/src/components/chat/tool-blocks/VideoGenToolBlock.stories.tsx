@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { ToolBlock } from "./ToolBlock";
 import { mockIpc } from "../../../../../../.storybook/mock-ipc";
 import {
@@ -9,6 +9,7 @@ import {
   useChatStore,
 } from "@/stores/chat";
 import { Note, Section } from "@/components/story-helpers";
+import { MountAfterSeed } from "../__fixtures__/mount-after-seed";
 
 const SB_PROJECT = "__storybook__";
 const SB_SESSION = "sb";
@@ -103,16 +104,15 @@ function StoryShell({
   children: ReactNode;
   w?: number;
 }) {
-  const [ready, setReady] = useState(false);
   useEffect(() => {
     mockApp();
-    setReady(true);
   }, []);
-  if (!ready) return null;
   return (
-    <div className="@container space-y-4" style={{ maxWidth: w }}>
-      {children}
-    </div>
+    <MountAfterSeed>
+      <div className="@container space-y-4" style={{ maxWidth: w }}>
+        {children}
+      </div>
+    </MountAfterSeed>
   );
 }
 

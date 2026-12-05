@@ -8,9 +8,9 @@ import { useChatStore } from '@/stores/chat'
 import { useAppStore } from '@/stores/app'
 import { composerStackFor, topComposer } from '../composer-slot/composer-stack'
 import { useMediaRuns } from './media-composer-runs'
-import { api, imageResult, openComposer, openWithoutWaiting, owner, setDecision, useMediaComposerHarness } from './media-composer-test-harness'
+import { api, imageResult, openComposer, openWithoutWaiting, owner, setDecision, setupMediaComposerHarness } from './media-composer-test-harness'
 
-useMediaComposerHarness()
+setupMediaComposerHarness()
 
 it('starts at one row and uses Shift+Enter and Alt+Enter to insert newlines without generating', async () => {
   await openComposer()

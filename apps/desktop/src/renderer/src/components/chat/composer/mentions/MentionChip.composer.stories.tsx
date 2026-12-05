@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useEffect, useState } from 'react'
-import { EditorContent, useEditor, type Content } from '@tiptap/react'
+import { EditorContent, useEditor, type Content, type Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { userEvent } from 'storybook/test'
 import { encodeMcpMentionValue, type McpMentionReadResource } from '@superone/shared/mcp-app-mentions'
@@ -13,6 +13,7 @@ import { PasteChipNode } from '../paste-chip-node'
 import { DesktopUserBubblePorts } from '../../transcript/user-bubble-ports'
 import { ChipSelection } from '../chip-selection'
 import { CAD_ICON } from '@/components/mcp-apps/story-fixture'
+import { MountAfterSeed } from '../../__fixtures__/mount-after-seed'
 
 const PROJECT = '/storybook/mention-composer'
 rememberMcpMentionIcons([{ server: 'bits-and-bolts', tool: 'search_mentions', title: 'Bits & Bolts', icon: CAD_ICON, items: [] }])
@@ -70,7 +71,6 @@ const ALL_CHIPS_DOC: Content = {
 function Composer({ answer, width = 560, content = MENTIONS_DOC, selection }: { answer: Answer; width?: number; content?: Content; selection?: 'all' | { from: number; to: number } }) {
   // A session per render so the preview cache never leaks between stories.
   const [sessionId] = useState(() => `story-composer-${answer}-${++story}`)
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     const env = (window as unknown as { environment?: Record<string, unknown> }).environment ?? {}
     ;(window as unknown as { environment: Record<string, unknown> }).environment = {
@@ -90,24 +90,30 @@ function Composer({ answer, width = 560, content = MENTIONS_DOC, selection }: { 
     session.attachments = [{ id: 'story-shot', mimeType: 'image/svg+xml', base64: SCREENSHOT_SVG, name: 'Screenshot 2026-10-05.png' }]
     project._sessions = { [sessionId]: session }
     useChatStore.setState({ activeProject: PROJECT, projectSessions: { [PROJECT]: project } })
-    setReady(true)
   }, [answer, sessionId])
   const editor = useEditor({
     extensions: [StarterKit.configure({ heading: false, blockquote: false, bulletList: false, orderedList: false, codeBlock: false, horizontalRule: false, listItem: false, code: false, bold: false, italic: false, strike: false, dropcursor: false }), MentionNode, AttachmentNode, PasteChipNode, ChipSelection],
     editorProps: { attributes: { class: 'w-full min-h-9 text-sm leading-6 outline-none text-foreground', 'data-chat-input-editor': 'true' } },
     content,
   })
+  return (
+    <MountAfterSeed>
+      <div className="rounded-xl border border-border bg-background px-3 py-2" style={{ width, maxWidth: '100%' }}>
+        <EditorContent editor={editor} />
+      </div>
+      <ApplySelection editor={editor} selection={selection} />
+    </MountAfterSeed>
+  )
+}
+
+/** Sibling after the editor so its effect runs once the editor content is mounted. */
+function ApplySelection({ editor, selection }: { editor: Editor | null; selection?: 'all' | { from: number; to: number } }) {
   useEffect(() => {
-    if (!ready || !editor || !selection) return
+    if (!editor || !selection) return
     if (selection === 'all') editor.commands.focus('all')
     else editor.chain().focus().setTextSelection(selection).run()
-  }, [editor, ready, selection])
-  if (!ready) return null
-  return (
-    <div className="rounded-xl border border-border bg-background px-3 py-2" style={{ width, maxWidth: '100%' }}>
-      <EditorContent editor={editor} />
-    </div>
-  )
+  }, [editor, selection])
+  return null
 }
 
 const meta = {

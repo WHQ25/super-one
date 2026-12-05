@@ -291,16 +291,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/FileChipIcon.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/HeaderSessionMenu.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/HeaderSessionMenu.tsx": {
     "react-hooks/refs": {
       "count": 1
@@ -335,11 +325,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/chat-status-bar/ChatStatusBar.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/chat-status-bar/ChatStatusBar.tsx": {
     "@eslint-community/eslint-comments/require-description": {
       "count": 1
@@ -351,20 +336,7 @@
       "count": 5
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/chat-status-bar/StatusBarMailbox.stories.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/chat-status-bar/StatusBarMailbox.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/chat-suggestions/ChatSuggestions.stories.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -387,14 +359,6 @@
   "apps/desktop/src/renderer/src/components/chat/composer/AddDirPopup.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/ChatComposerShell.stories.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 6
     }
   },
   "apps/desktop/src/renderer/src/components/chat/composer/ChatInput.tsx": {
@@ -420,11 +384,6 @@
       "count": 2
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/composer/ComposerSlotFlow.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/composer/ComposerSwitch.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 2
@@ -434,21 +393,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/ComposerVoiceEntry.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/ContextUsage.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/DecisionComposer.stories.tsx": {
-    "react-hooks/immutability": {
-      "count": 2
     }
   },
   "apps/desktop/src/renderer/src/components/chat/composer/GoalIndicator.tsx": {
@@ -479,26 +423,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/composer/PromptSuggestionChips.stories.tsx": {
-    "react-hooks/rules-of-hooks": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/QueuedMessageSteer.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/RemoteComposerBanner.stories.tsx": {
-    "react-hooks/rules-of-hooks": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/ReviewPanel.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/composer/ReviewPanel.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 4
@@ -525,11 +449,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/composer/SessionContinuationComposer.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/composer/StopButton.tsx": {
     "react-hooks/immutability": {
       "count": 1
@@ -545,45 +464,12 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/composer/media-composer/ImageComposer.test.tsx": {
-    "react-hooks/rules-of-hooks": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/media-composer/VideoComposer.test.tsx": {
-    "react-hooks/rules-of-hooks": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/media-composer/VideoConfirmComposer.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/composer/media-composer/media-composer-story-fixtures.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "apps/desktop/src/renderer/src/components/chat/composer/media-composer/use-media-composer.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/mentions/MentionChip.composer.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/mentions/MentionChip.stories.tsx": {
-    "react-hooks/purity": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/mentions/MentionPopup.stories.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -613,14 +499,6 @@
       "count": 2
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/composer/prompt-suggestion.stories.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 2
-    },
-    "react-hooks/immutability": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/composer/queued-steer.ts": {
     "react-hooks/preserve-manual-memoization": {
       "count": 2
@@ -633,11 +511,6 @@
   },
   "apps/desktop/src/renderer/src/components/chat/composer/slash/ContextCommandView.tsx": {
     "react-hooks/immutability": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/slash/McpSlashPopup.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -719,11 +592,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/markdown/CopyableMarkdown.stories.tsx": {
-    "react-hooks/rules-of-hooks": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/markdown/MermaidFullscreen.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -745,14 +613,6 @@
       "count": 1
     },
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/mod/ModSurfaces.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    },
-    "react-hooks/use-memo": {
       "count": 1
     }
   },
@@ -791,11 +651,6 @@
     "react-hooks/exhaustive-deps": {
       "count": 4
     },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/prompts/PermissionActionBar.stories.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -849,24 +704,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/realtime/CodexRealtimeTranscript.stories.tsx": {
-    "react-hooks/purity": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/realtime/RealtimeCallComposer.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/realtime/RealtimeCallControls.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/subagent/use-subagent-card.ts": {
     "react-hooks/refs": {
       "count": 6
@@ -895,19 +732,9 @@
       "count": 3
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/tool-blocks/SessionCollabToolBlock.stories.tsx": {
-    "react-hooks/rules-of-hooks": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/tool-blocks/ToolScreenshotView.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/tool-blocks/VideoGenToolBlock.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "apps/desktop/src/renderer/src/components/chat/tool-blocks/WidgetBlock.tsx": {
@@ -926,47 +753,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/transcript/ChatContent.markdown-width.stories.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/transcript/ChatContent.pending-send.stories.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/transcript/ChatContent.performance.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/transcript/ChatContent.realtime-history.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/transcript/ChatContent.reply-comments.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/transcript/ChatContent.segmentation.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/transcript/ChatContent.session-switch.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/transcript/ChatContent.tsx": {
     "@eslint-community/eslint-comments/require-description": {
       "count": 1
@@ -976,11 +762,6 @@
     },
     "react-hooks/refs": {
       "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/transcript/ChatMessage.timestamps.stories.tsx": {
-    "react-hooks/purity": {
-      "count": 1
     }
   },
   "apps/desktop/src/renderer/src/components/chat/transcript/ChatMessage.tsx": {
@@ -1001,11 +782,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/transcript/CodexThreadRestore.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/transcript/ReplyCommentLayer.tsx": {
     "react-hooks/refs": {
       "count": 2
@@ -1014,11 +790,6 @@
   "apps/desktop/src/renderer/src/components/chat/transcript/RewindButton.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/transcript/TurnPerformance.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "apps/desktop/src/renderer/src/components/chat/transcript/VirtualMarkdownBlock.tsx": {
@@ -1073,11 +844,6 @@
     "react-hooks/exhaustive-deps": {
       "count": 2
     },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/workdir/WorkDirIndicator.stories.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import type { ChatMessage } from '@superone/shared/agent-types'
 import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import {
@@ -11,6 +11,7 @@ import {
 import { useSettingsStore } from '@/stores/settings'
 import { useQueuedSteeringStore } from '@/stores/queued-steering'
 import { ChatContent } from '../transcript/ChatContent'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 const STORY_PROJECT = '__storybook__'
 const STORY_SESSION = 'sb'
@@ -139,15 +140,13 @@ function removeQueuedMessage(path: string, messageId: string): void {
 }
 
 function SeedQueuedMessages({ children, args }: { children: ReactNode; args: QueueSteerArgs }) {
-  const [ready, setReady] = useState(false)
   const { provider, nativeV2, remote, steering, steerLatencyMs: latency } = args
 
   useEffect(() => {
     seedQueuedMessages({ provider, nativeV2, remote, steering, steerLatencyMs: latency })
-    setReady(true)
   }, [provider, nativeV2, remote, steering, latency])
 
-  return ready ? <>{children}</> : null
+  return <MountAfterSeed>{children}</MountAfterSeed>
 }
 
 function QueueSteerDemo({ provider, nativeV2, remote, narrow }: QueueSteerArgs) {

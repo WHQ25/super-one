@@ -18,6 +18,9 @@ rememberMcpMentionIcons([
 const storyWindow = window as unknown as { environment?: Record<string, unknown> }
 storyWindow.environment = { ...storyWindow.environment, mcpAppFileHandlers: async () => ({ ok: true, value: { handlers: [] } }) }
 
+/** A minute before the story opened. */
+const SENT_AT = new Date(Date.now() - 60_000).toISOString()
+
 /**
  * The user bubble as sent: chips come from the structured tags the composer writes;
  * `sent` is what the host read for mentioned MCP resources, stored as its own block.
@@ -26,7 +29,7 @@ function Bubble({ text, sent = [], width = 560, attachment, paste }: { text: str
   const block = formatMcpResourceReminder(sent).trim()
   const message: ChatMessageType = {
     id: 'user-1', role: 'user', status: 'complete', providerId: 'user',
-    createdAt: new Date(Date.now() - 60_000).toISOString(),
+    createdAt: SENT_AT,
     content: [
       { type: 'text', text },
       ...(attachment ? [{ type: 'image' as const, name: attachment.name, id: attachment.id }] : []),

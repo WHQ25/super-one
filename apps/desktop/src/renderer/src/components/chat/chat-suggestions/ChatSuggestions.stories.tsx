@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
 import type { EnvironmentListItem, HarnessInstallationStatus } from '@superone/shared/environment'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore, type PerSessionState } from '@/stores/chat'
@@ -8,6 +8,7 @@ import { useSettingsStore } from '@/stores/settings'
 import { resetEnvironmentListCache } from '@/lib/environment-list'
 import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import { ChatSuggestions } from './ChatSuggestions'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 const localCatalog: HarnessInstallationStatus[] = [
   { id: 'codex', enabled: true, state: 'ready', runtimeSource: 'managed', requiresAuth: true },
@@ -16,7 +17,6 @@ const localCatalog: HarnessInstallationStatus[] = [
 type Scenario = 'ready' | 'empty' | 'loading' | 'error'
 
 function HostPreview({ scenario = 'ready', narrow = false }: { scenario?: Scenario; narrow?: boolean }) {
-  const [ready, setReady] = useState(false)
   const host = useAppStore((s) => s.selectedHostConnectionId)
   useEffect(() => {
     const app = useAppStore.getState()
@@ -71,7 +71,6 @@ function HostPreview({ scenario = 'ready', narrow = false }: { scenario?: Scenar
         : key === 'listProjects' ? async () => [] : Reflect.get(target, key),
     })
     resetEnvironmentListCache()
-    setReady(true)
     return () => {
       resetEnvironmentListCache()
       window.environment = environment
@@ -88,7 +87,7 @@ function HostPreview({ scenario = 'ready', narrow = false }: { scenario?: Scenar
         <option value="remote-node">Remote development workstation with a long name</option>
       </select>
     </label>
-    <div className="h-80">{ready && <ChatSuggestions />}</div>
+    <div className="h-80"><MountAfterSeed><ChatSuggestions /></MountAfterSeed></div>
   </div>
 }
 

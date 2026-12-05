@@ -15,6 +15,7 @@ import { clearMentionCatalogCache } from '@/lib/mention-catalog'
 import { clearAgentMentionTargetsCache } from '@/lib/agent-mention-targets'
 import { mockIpc } from '../../../../../../../.storybook/mock-ipc'
 import { CAD_ICON, TRACKER_ICON } from '@/components/mcp-apps/story-fixture'
+import { MountAfterSeed } from '../../__fixtures__/mount-after-seed'
 
 const PROJECT = '/storybook/mention-popup'
 
@@ -167,15 +168,22 @@ let mcpSession = 0
 function Preview({ remote = false, catalog, query, repo = true, github = true, refs, files, width = 560, mcp, typeAfter, folders }: { remote?: boolean; catalog?: () => Promise<MentionCatalog>; query: string; repo?: boolean; github?: boolean; refs?: RefsAnswer; files?: FilesAnswer; width?: number; mcp?: McpAnswer; typeAfter?: string; folders?: { path: string; name: string }[] }) {
   // A fresh session per render keeps the hook's known-sections cache from leaking between stories.
   const [mcpRoute] = useState(() => mcp ? { projectPath: PROJECT, sessionId: `story-mcp-${++mcpSession}` } : null)
-  if (mcp) {
-    const env = (window as unknown as { environment?: Record<string, unknown> }).environment ?? {}
-    ;(window as unknown as { environment: Record<string, unknown> }).environment = { ...env, mcpAppMentionSearch: (_project: string, _session: string, q: string) => mcp(q) }
-  }
-  const [ready, setReady] = useState(false)
   const [selected, setSelected] = useState(0)
   const [current, setCurrent] = useState(query)
+  // Re-seeding the stories' fixtures (below) also resets the typed query.
+  const seedInputs = [query, repo, github, refs, files, folders, remote, catalog]
+  const [seededFor, setSeededFor] = useState(seedInputs)
+  if (seedInputs.some((input, i) => input !== seededFor[i])) {
+    setSeededFor(seedInputs)
+    setCurrent(query)
+  }
   const [log, setLog] = useState<string[]>([])
   const ref = useRef<MentionPopupHandle>(null)
+  useEffect(() => {
+    if (!mcp) return
+    const env = (window as unknown as { environment?: Record<string, unknown> }).environment ?? {}
+    ;(window as unknown as { environment: Record<string, unknown> }).environment = { ...env, mcpAppMentionSearch: (_project: string, _session: string, q: string) => mcp(q) }
+  }, [mcp])
   useEffect(() => {
     clearMentionCatalogCache()
     clearAgentMentionTargetsCache()
@@ -189,8 +197,6 @@ function Preview({ remote = false, catalog, query, repo = true, github = true, r
     useChatStore.getState().ensureSession(PROJECT)
     useChatStore.setState({ activeProject: PROJECT })
     useAppStore.setState({ currentFolder: PROJECT, _worktrees: {}, recentFolders: (folders ?? [{ path: PROJECT, name: 'super-one' }]) as never })
-    setCurrent(query)
-    setReady(true)
     return () => {
       useAppStore.setState({ currentFolder: prevApp.currentFolder, _worktrees: prevApp._worktrees, recentFolders: prevApp.recentFolders })
       useChatStore.setState(prevChat)
@@ -201,39 +207,40 @@ function Preview({ remote = false, catalog, query, repo = true, github = true, r
     const timer = setTimeout(() => setCurrent(typeAfter), 800)
     return () => clearTimeout(timer)
   }, [typeAfter])
-  if (!ready) return null
   return (
-    <div className="flex flex-col gap-2" style={{ width, maxWidth: '100%' }}>
-      {/* The popup renders `bottom-full` above the composer; the spacer stands in for it. */}
-      <div className="relative mt-80 h-0">
-        <SessionScopeProvider value={remote ? { projectPath: 'remote:storybook-node:/srv/repo', sessionId: 'story-remote' } : null}>
-        <MentionPopup
-          ref={ref}
-          query={current}
-          selectedIndex={selected}
-          onSetSelectedIndex={setSelected}
-          mcpRoute={mcpRoute}
-          onClose={() => setLog((l) => [...l, 'close'])}
-          onSelect={(value, action, kind, displayName) => {
-            if (action === 'navigate') {
-              setCurrent(value)
-              setSelected(0)
-              return
-            }
-            setLog((l) => [...l, `${kind ?? 'file'} · ${displayName ?? value} → ${value}`])
-          }}
-        />
-        </SessionScopeProvider>
+    <MountAfterSeed>
+      <div className="flex flex-col gap-2" style={{ width, maxWidth: '100%' }}>
+        {/* The popup renders `bottom-full` above the composer; the spacer stands in for it. */}
+        <div className="relative mt-80 h-0">
+          <SessionScopeProvider value={remote ? { projectPath: 'remote:storybook-node:/srv/repo', sessionId: 'story-remote' } : null}>
+          <MentionPopup
+            ref={ref}
+            query={current}
+            selectedIndex={selected}
+            onSetSelectedIndex={setSelected}
+            mcpRoute={mcpRoute}
+            onClose={() => setLog((l) => [...l, 'close'])}
+            onSelect={(value, action, kind, displayName) => {
+              if (action === 'navigate') {
+                setCurrent(value)
+                setSelected(0)
+                return
+              }
+              setLog((l) => [...l, `${kind ?? 'file'} · ${displayName ?? value} → ${value}`])
+            }}
+          />
+          </SessionScopeProvider>
+        </div>
+        <div className="rounded-md border border-border bg-muted/40 px-2 py-1 font-mono text-xs text-muted-foreground">
+          @{current}
+        </div>
+        {log.length > 0 ? (
+          <ul className="rounded-md border border-border px-2 py-1 font-mono text-xs">
+            {log.map((line, i) => <li key={i}>{line}</li>)}
+          </ul>
+        ) : null}
       </div>
-      <div className="rounded-md border border-border bg-muted/40 px-2 py-1 font-mono text-xs text-muted-foreground">
-        @{current}
-      </div>
-      {log.length > 0 ? (
-        <ul className="rounded-md border border-border px-2 py-1 font-mono text-xs">
-          {log.map((line, i) => <li key={i}>{line}</li>)}
-        </ul>
-      ) : null}
-    </div>
+    </MountAfterSeed>
   )
 }
 

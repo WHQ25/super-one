@@ -1,9 +1,9 @@
 /** @vitest-environment jsdom */
 import { fireEvent, screen } from '@testing-library/react'
 import { expect, it } from 'vitest'
-import { api, openComposer, openWithoutWaiting, owner, useMediaComposerHarness } from './media-composer-test-harness'
+import { api, openComposer, openWithoutWaiting, owner, setupMediaComposerHarness } from './media-composer-test-harness'
 
-useMediaComposerHarness()
+setupMediaComposerHarness()
 
 it('keeps a video pending after a transport error and resumes status checks without resubmitting', async () => {
   api.mediaGenerate.mockResolvedValue({ generationId: 'video', kind: 'video', status: 'running', files: [] })

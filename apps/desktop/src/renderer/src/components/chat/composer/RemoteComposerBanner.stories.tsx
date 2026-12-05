@@ -10,8 +10,9 @@ type Story = StoryObj<typeof meta>
 export const ReadOnly: Story = {}
 export const Disconnecting: Story = { args: { busy: true } }
 export const Narrow: Story = { decorators: [withWidth(280)] }
-export const ReclaimControl: Story = { render: () => {
+function ReclaimControlStory() {
   const [locked, setLocked] = useState(true)
   return locked ? <RemoteComposerBanner onDisconnect={() => setLocked(false)} />
     : <textarea aria-label="Message" className="w-full rounded-xl border border-border p-4" defaultValue="Continue editing the shared draft" />
-} }
+}
+export const ReclaimControl: Story = { render: () => <ReclaimControlStory /> }

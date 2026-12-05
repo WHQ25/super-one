@@ -1,22 +1,21 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { resetRealtimeCallForTests, useRealtimeCallStore } from '@/stores/realtime-call'
 import { RealtimeCallControls } from './RealtimeCallControls'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 function Preview({ layout = 'composer', disabled = false }: {
   layout?: 'composer' | 'toolbar'; disabled?: boolean
 }) {
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     resetRealtimeCallForTests()
-    setReady(true)
     return () => resetRealtimeCallForTests()
   }, [])
   const microphoneMuted = useRealtimeCallStore(state => state.microphoneMuted)
   const paused = useRealtimeCallStore(state => state.paused)
   return <div className="flex w-80 flex-col gap-4 bg-background p-4 text-foreground">
     <div className="flex items-center justify-center gap-3">
-      {ready && <RealtimeCallControls layout={layout} disabled={disabled} onPlayback={() => useRealtimeCallStore.setState(state => ({ paused: !state.paused, pauseReason: state.paused ? null : 'manual' }))} />}
+      <MountAfterSeed><RealtimeCallControls layout={layout} disabled={disabled} onPlayback={() => useRealtimeCallStore.setState(state => ({ paused: !state.paused, pauseReason: state.paused ? null : 'manual' }))} /></MountAfterSeed>
     </div>
     <span className="text-xs text-muted-foreground">Microphone: {microphoneMuted ? 'muted' : 'on'} · Voice: {paused ? 'paused' : 'playing'}</span>
   </div>

@@ -8,6 +8,7 @@ import { realtimeVoiceAudioLevels, resetRealtimeCallForTests, useRealtimeCallSto
 import { ComposerVoiceEntry } from '../composer/ComposerVoiceEntry'
 import { CodexRealtimeTranscript } from './CodexRealtimeTranscript'
 import { RealtimeCallComposer } from './RealtimeCallComposer'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 const projectPath = '/storybook/voice-composer'
 const sessionId = 'voice-composer'
@@ -45,7 +46,6 @@ function Preview({
     mockIpc('agent', 'loadRealtimeTimeline', async () => null)
     mockIpc('environment', 'sessionSource', async () => null)
   }, [])
-  const [ready, setReady] = useState(false)
   const viewportRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const previous = useChatStore.getState()
@@ -82,7 +82,6 @@ function Preview({
         store.startTranscriptItem(sessionId, { itemId: 'a', realtimeSessionId: 'rt', role: 'assistant', text: resolvedAssistant })
       }
     }
-    setReady(true)
     return () => {
       resetRealtimeCallForTests()
       useCodexRealtimeViewStore.setState({ sessions: {} })
@@ -91,7 +90,7 @@ function Preview({
   }, [activity, assistantCaption, captions, muted, showLiveCaptions, state, paused, interrupted, userCaption])
   return (
     <div data-testid="voice-ui-preview" className="@container flex max-w-full flex-col bg-card" style={{ width, height: captions ? 420 : undefined }}>
-      {ready && <TooltipProvider>
+      <MountAfterSeed><TooltipProvider>
         {captions && !showLiveCaptions && <CodexRealtimeTranscript sessionId={sessionId} scrollViewportRef={viewportRef} liquidGlass={false} threadMessages={[]} sessionStatus="idle" needsDecision={false} />}
         <RealtimeCallComposer
           showLiveCaptions={showLiveCaptions}
@@ -99,7 +98,7 @@ function Preview({
           onStop={() => useRealtimeCallStore.setState({ state: 'stopping' })}
         />
         {otherSession && <ComposerVoiceEntry harness="codex" projectPath={projectPath} sessionId="new-session" />}
-      </TooltipProvider>}
+      </TooltipProvider></MountAfterSeed>
     </div>
   )
 }

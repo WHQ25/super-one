@@ -1,11 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { TooltipProvider } from '@superone/ui/components/ui/tooltip'
 import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
 import { EMPTY_CODEX_REALTIME_SESSION_VIEW, useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
 import { ChatContent } from './ChatContent'
 import { codexAsyncAnswerRestoreFixture, codexHostWakeRestoreFixture, codexThreadRestoreFixture } from './codex-thread-restore-fixture'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 const projectPath = '__codex_thread_restore__'
 const sessionId = 'codex-thread-restore'
@@ -16,7 +17,6 @@ function mockStoryIpc(): void {
 }
 
 function RestoredThread({ width = 760, scenario = 'compaction' }: { width?: number; scenario?: 'compaction' | 'async-answer' | 'host-wakes' }) {
-  const [ready, setReady] = useState(false)
   const viewportRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const previousChat = useChatStore.getState()
@@ -64,7 +64,6 @@ function RestoredThread({ width = 760, scenario = 'compaction' }: { width?: numb
         [sessionId]: { ...EMPTY_CODEX_REALTIME_SESSION_VIEW, ...timeline, view: 'thread', loadStatus: 'loaded' },
       },
     })
-    setReady(true)
     return () => {
       window.environment = previousEnvironment
       useChatStore.setState(previousChat)
@@ -74,7 +73,7 @@ function RestoredThread({ width = 760, scenario = 'compaction' }: { width?: numb
   return (
     <TooltipProvider>
       <div className="@container flex h-[640px] min-w-0 max-w-full flex-col rounded-lg border bg-card" style={{ width }}>
-        {ready && <ChatContent scrollViewportRef={viewportRef} foreground={false} />}
+        <MountAfterSeed><ChatContent scrollViewportRef={viewportRef} foreground={false} /></MountAfterSeed>
       </div>
     </TooltipProvider>
   )

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ChatMessage } from '@superone/shared/agent-types'
 import { Button } from '@superone/ui/components/ui/button'
 import { TooltipProvider } from '@superone/ui/components/ui/tooltip'
@@ -9,6 +9,7 @@ import { useAppStore } from '@/stores/app'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
 import { useMessageJumpStore } from '@/stores/message-jump'
 import { ChatContent } from './ChatContent'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 const PROJECT = '__session_switch__'
 const SESSION_IDS = ['session-a', 'session-b', 'session-empty'] as const
@@ -27,7 +28,6 @@ function history(label: string): ChatMessage[] {
 }
 
 function SessionSwitchPreview({ narrow = false }: { narrow?: boolean }) {
-  const [ready, setReady] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const activeSessionId = useChatStore(state => state.projectSessions[PROJECT]?._activeSessionId)
   useEffect(() => {
@@ -50,7 +50,6 @@ function SessionSwitchPreview({ narrow = false }: { narrow?: boolean }) {
       },
     })
     useAppStore.setState({ harnessCatalog: null })
-    setReady(true)
     return () => {
       useChatStore.setState(previous)
       useAppStore.setState({ harnessCatalog: previousCatalog })
@@ -74,7 +73,7 @@ function SessionSwitchPreview({ narrow = false }: { narrow?: boolean }) {
           ))}
         </div>
         <div data-testid="session-switch-preview" className="@container flex h-[560px] min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card">
-          {ready && <ChatContent scrollViewportRef={scrollRef} foreground={false} />}
+          <MountAfterSeed><ChatContent scrollViewportRef={scrollRef} foreground={false} /></MountAfterSeed>
         </div>
       </div>
     </TooltipProvider>
@@ -87,7 +86,6 @@ type Story = StoryObj<typeof meta>
 
 function UnhydratedPreview() {
   const scrollRef = useRef<HTMLDivElement>(null)
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     const previous = useChatStore.getState()
     const previousCatalog = useAppStore.getState().harnessCatalog
@@ -111,7 +109,6 @@ function UnhydratedPreview() {
       },
     })
     useAppStore.setState({ harnessCatalog: null })
-    setReady(true)
     return () => {
       useChatStore.setState(previous)
       useAppStore.setState({ harnessCatalog: previousCatalog })
@@ -120,7 +117,7 @@ function UnhydratedPreview() {
   return (
     <TooltipProvider>
       <div data-testid="session-switch-preview" className="@container flex h-[560px] min-h-0 min-w-0 w-[760px] max-w-full flex-col overflow-hidden rounded-xl border border-border bg-card">
-        {ready && <ChatContent scrollViewportRef={scrollRef} foreground={false} />}
+        <MountAfterSeed><ChatContent scrollViewportRef={scrollRef} foreground={false} /></MountAfterSeed>
       </div>
     </TooltipProvider>
   )

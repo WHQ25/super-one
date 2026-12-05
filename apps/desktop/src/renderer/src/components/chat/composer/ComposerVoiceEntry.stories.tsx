@@ -6,6 +6,7 @@ import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { useRealtimeCallStore, type RealtimeCallState } from '@/stores/realtime-call'
 import { ComposerVoiceEntry } from './ComposerVoiceEntry'
 import { ScheduledSendButton } from './ScheduledSendButton'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 const PROJECT = '/storybook/voice-entry'
 const SID = 'voice-entry'
@@ -14,12 +15,10 @@ function Preview({ disabled = false, state = 'idle', otherSession = false, width
   disabled?: boolean; state?: RealtimeCallState; otherSession?: boolean; width?: number
 }) {
   const [taskRunning, setTaskRunning] = useState(disabled)
-  const [ready, setReady] = useState(false)
   useLayoutEffect(() => {
     const previous = useRealtimeCallStore.getState()
     useRealtimeCallStore.setState({ sessionId: state === 'idle' ? null : otherSession ? 'other-session' : SID,
       state, projectPath: PROJECT, microphoneMuted: false, paused: false, resuming: false })
-    setReady(true)
     return () => { useRealtimeCallStore.setState(previous) }
   }, [state, otherSession])
 
@@ -30,7 +29,7 @@ function Preview({ disabled = false, state = 'idle', otherSession = false, width
         onSendNow={() => {}} onArm={() => {}} onDisarm={() => {}} onDismiss={() => {}} onSetSendAt={() => {}} />
       {/* Keep this preview offline: toolbar availability is interactive, media is not acquired. */}
       <span className="contents" data-testid="voice-entry" onClickCapture={(event) => event.stopPropagation()}>
-        {ready && <ComposerVoiceEntry harness="codex" projectPath={PROJECT} sessionId={SID} disabled={taskRunning} />}
+        <MountAfterSeed><ComposerVoiceEntry harness="codex" projectPath={PROJECT} sessionId={SID} disabled={taskRunning} /></MountAfterSeed>
       </span>
     </div>
     <button onClick={() => setTaskRunning((running) => !running)}>

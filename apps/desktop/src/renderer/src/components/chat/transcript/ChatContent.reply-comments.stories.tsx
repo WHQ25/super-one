@@ -1,12 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ChatMessage } from '@superone/shared/agent-types'
 import { TooltipProvider } from '@superone/ui/components/ui/tooltip'
 import { mockTranscriptIpc } from './chat-transcript-story-mocks'
 import { useAppStore } from '@/stores/app'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore, type ReplyComment } from '@/stores/chat'
 import { ChatContent } from './ChatContent'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 const PROJECT = '__reply_comments__'
 const SESSION = 'reply-comments'
@@ -33,7 +34,6 @@ const SAVED: ReplyComment[] = [
 ]
 
 function ReplyCommentsPreview({ comments, width = 720 }: { comments: ReplyComment[]; width?: number }) {
-  const [ready, setReady] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const previous = useChatStore.getState()
@@ -52,7 +52,6 @@ function ReplyCommentsPreview({ comments, width = 720 }: { comments: ReplyCommen
       },
     })
     useAppStore.setState({ harnessCatalog: null })
-    setReady(true)
     return () => {
       useChatStore.setState(previous)
       useAppStore.setState({ harnessCatalog: previousCatalog })
@@ -63,7 +62,7 @@ function ReplyCommentsPreview({ comments, width = 720 }: { comments: ReplyCommen
     <TooltipProvider>
       <div className="@container flex h-[520px] min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card" style={{ width, maxWidth: '100%' }}>
         {/* ChatContent's own composer shows the comment chips. */}
-        {ready && <ChatContent scrollViewportRef={scrollRef} foreground={false} />}
+        <MountAfterSeed><ChatContent scrollViewportRef={scrollRef} foreground={false} /></MountAfterSeed>
       </div>
     </TooltipProvider>
   )

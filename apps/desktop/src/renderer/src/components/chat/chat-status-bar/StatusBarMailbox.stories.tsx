@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 import type { CollaborationMailboxMessage } from '@superone/shared/collaboration-mailbox'
 import { StatusBarMailbox } from './StatusBarMailbox'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 const REMOTE_PROJECT = 'remote:storybook-node:/work/app'
 
@@ -35,7 +36,6 @@ interface PreviewProps {
 const NONE: CollaborationMailboxMessage[] = []
 
 function Preview({ local = NONE, node = NONE, nodeFails = false, after, width = 560 }: PreviewProps) {
-  const [ready, setReady] = useState(false)
   // Installed once per story: a re-run would swap the mocks under a mounted indicator.
   useEffect(() => {
     const app = window.app, environment = window.environment
@@ -51,11 +51,10 @@ function Preview({ local = NONE, node = NONE, nodeFails = false, after, width = 
       if (nodeFails) throw new Error('Node unreachable')
       return current.node
     } } as typeof environment
-    setReady(true)
     return () => { window.app = app; window.environment = environment }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- installed once per story: re-running on a prop change would swap the mocks under the mounted indicator
   }, [])
-  return ready ? <div style={{ width }} className="flex h-96 items-end text-xs text-muted-foreground"><StatusBarMailbox sessionId="session" projectPath={REMOTE_PROJECT} /></div> : null
+  return <MountAfterSeed><div style={{ width }} className="flex h-96 items-end text-xs text-muted-foreground"><StatusBarMailbox sessionId="session" projectPath={REMOTE_PROJECT} /></div></MountAfterSeed>
 }
 
 const meta = {

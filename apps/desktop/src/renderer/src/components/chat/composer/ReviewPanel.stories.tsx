@@ -5,6 +5,7 @@ import type { CodexReviewTarget } from '@superone/shared/agent-types'
 import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import { useChatStore } from '@/stores/chat'
 import { ReviewPanel } from './ReviewPanel'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 const PROJECT = 'remote:office:/srv/app'
 const WORKTREE = '/home/node/.worktrees/app/task-7af08a26'
@@ -24,7 +25,6 @@ function Preview({
   state?: 'ready' | 'loading' | 'empty' | 'error'
   narrow?: boolean
 }) {
-  const [ready, setReady] = useState(false)
   const [selected, setSelected] = useState<CodexReviewTarget | null>(null)
   useEffect(() => {
     const previous = useChatStore.getState()
@@ -60,12 +60,11 @@ function Preview({
         },
       }
     })
-    setReady(true)
     return () => { useChatStore.setState(previous, true) }
   }, [mode, state])
   return (
     <div className="relative text-foreground" style={{ width: narrow ? 300 : 560, height: 380, maxWidth: '100%' }}>
-      <div className="absolute bottom-8 inset-x-0">{ready && <ReviewPanel key={`${mode}-${state}`} />}</div>
+      <div className="absolute bottom-8 inset-x-0"><MountAfterSeed><ReviewPanel key={`${mode}-${state}`} /></MountAfterSeed></div>
       {selected && <output className="absolute bottom-0 text-xs">Selected: {JSON.stringify(selected)}</output>}
     </div>
   )

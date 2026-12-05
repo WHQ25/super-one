@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { expect, waitFor, within } from 'storybook/test'
 import type { ChatMessage, GitInfoResult, HarnessId } from '@superone/shared/agent-types'
 import { useAppStore } from '@/stores/app'
@@ -7,6 +7,7 @@ import { useChatStore } from '@/stores/chat'
 import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import { ChatStatusBar } from './ChatStatusBar'
 import { mockIpc } from '../../../../../../.storybook/mock-ipc'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 const PROJECT = '/storybook/status-bar'
 const REMOTE_PROJECT = 'remote:office:/srv/app'
@@ -171,7 +172,6 @@ function seedAgent(seed: AgentSeed | undefined): void {
 }
 
 function Preview({ git, narrow = false, monitor, agent, bash, remoteWorktree = false }: { git: GitInfoResult; narrow?: boolean; monitor?: MonitorSeed; agent?: AgentSeed; bash?: { command: string; harness: HarnessId }; remoteWorktree?: boolean }) {
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     gitResult = git
     remoteWorktreePreview = remoteWorktree
@@ -207,7 +207,6 @@ function Preview({ git, narrow = false, monitor, agent, bash, remoteWorktree = f
     seedAgent(agent)
     if (bash) seedBash(bash.command, bash.harness)
     useAppStore.setState({ experimentalRemoteNodesEnabled: true, currentFolder: projectPath, _worktrees: {} })
-    setReady(true)
     return () => {
       useAppStore.setState({
         experimentalRemoteNodesEnabled: prevApp.experimentalRemoteNodesEnabled,
@@ -219,11 +218,12 @@ function Preview({ git, narrow = false, monitor, agent, bash, remoteWorktree = f
       remoteWorktreePreview = false
     }
   }, [git, monitor, agent, bash, remoteWorktree])
-  if (!ready) return null
   return (
-    <div className="@container rounded-lg border border-border bg-background py-2" style={{ width: narrow ? 300 : 640, maxWidth: '100%' }}>
-      <ChatStatusBar />
-    </div>
+    <MountAfterSeed>
+      <div className="@container rounded-lg border border-border bg-background py-2" style={{ width: narrow ? 300 : 640, maxWidth: '100%' }}>
+        <ChatStatusBar />
+      </div>
+    </MountAfterSeed>
   )
 }
 

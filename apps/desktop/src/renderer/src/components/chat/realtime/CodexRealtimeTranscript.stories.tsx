@@ -6,6 +6,7 @@ import { createDefaultPerSessionState, createDefaultProjectState, useChatStore }
 import { EMPTY_CODEX_REALTIME_SESSION_VIEW, useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
 import { useChatScroll } from '@/hooks/useChatScroll'
 import { CodexRealtimeTranscript } from './CodexRealtimeTranscript'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 type Scenario = 'restored' | 'repeated' | 'empty' | 'loading' | 'error' | 'delegation' | 'latest-turn' | 'plan' | 'scroll'
 type WorkStatus = 'working' | 'completed' | 'failed' | 'needs-decision'
@@ -41,8 +42,10 @@ function delegatedWork(status: WorkStatus, options: { plan?: boolean; long?: boo
   }
 }
 
+/** An earlier delegated turn, three hours before the story opened. */
+const EARLIER_WORK_AT = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString()
+
 function Preview({ scenario, width = 760 }: { scenario: Scenario; width?: number }) {
-  const [ready, setReady] = useState(false)
   const [workStatus, setWorkStatus] = useState<WorkStatus>(scenario === 'delegation' || scenario === 'latest-turn' ? 'working' : 'completed')
   const sessionId = `storybook-voice-${scenario}`
   const withWork = scenario === 'delegation' || scenario === 'latest-turn' || scenario === 'plan'
@@ -51,7 +54,7 @@ function Preview({ scenario, width = 760 }: { scenario: Scenario; width?: number
   const threadMessages: ChatMessage[] = withWork
     ? [
       ...(scenario === 'latest-turn' ? [{
-        ...delegatedWork('completed'), id: 'earlier-work', createdAt: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
+        ...delegatedWork('completed'), id: 'earlier-work', createdAt: EARLIER_WORK_AT,
         metadata: { codexTimeline: { provenance: 'realtime-delegated' as const, position: 3, turnId: 'earlier-turn' } },
       }] : []),
       delegatedWork(workStatus, { plan: scenario === 'plan', long: width < 480 }),
@@ -98,7 +101,6 @@ function Preview({ scenario, width = 760 }: { scenario: Scenario; width?: number
       approveCodexPlan: async () => { setWorkStatus('completed') },
       rejectCodexPlan: async () => { setWorkStatus('failed') },
     })
-    setReady(true)
     return () => {
       useChatStore.setState(previous)
       useCodexRealtimeViewStore.setState((state) => {
@@ -119,8 +121,8 @@ function Preview({ scenario, width = 760 }: { scenario: Scenario; width?: number
           <option value="needs-decision">Needs decision</option>
         </select>
       </label>}
-      {ready && <ScrollableTranscript sessionId={sessionId} threadMessages={threadMessages}
-        sessionStatus={sessionStatus} needsDecision={workStatus === 'needs-decision'} />}
+      <MountAfterSeed><ScrollableTranscript sessionId={sessionId} threadMessages={threadMessages}
+        sessionStatus={sessionStatus} needsDecision={workStatus === 'needs-decision'} /></MountAfterSeed>
 
     </div>
   )

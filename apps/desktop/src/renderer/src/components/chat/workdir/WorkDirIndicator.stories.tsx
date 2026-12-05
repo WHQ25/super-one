@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import type { GitDirtyStatus, WorktreeInfo, WorktreeMode } from '@superone/shared/agent-types'
 import { parseRemoteProjectKey, remoteProjectKey } from '@superone/shared/remote-resource-key'
 import { useAppStore } from '@/stores/app'
@@ -8,6 +8,7 @@ import { useChatStore } from '@/stores/chat'
 import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import { WorkDirIndicator } from './WorkDirIndicator'
 import { mockIpc } from '../../../../../../.storybook/mock-ipc'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 const PROJECT = '/storybook/work-dir'
 const HEAD = '6a6563d0deadbeefcafe'
@@ -94,7 +95,6 @@ function Preview({
   frameClass?: string
 }) {
   const projectPath = remote ? remoteProjectKey('office', PROJECT) : PROJECT
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     worktreeResult = empty
       ? { ...ENTRIES, entries: ENTRIES.entries.filter((entry) => entry.isMain) }
@@ -167,7 +167,6 @@ function Preview({
         }],
       })
     }
-    setReady(true)
     return () => {
       remotePreview = false
       useAppStore.setState({
@@ -180,11 +179,12 @@ function Preview({
       useMultiHostSidebarStore.setState({ environments: prevHosts })
     }
   }, [activePath, empty, many, branchState, experiment, hostLabel, pendingBase, pendingMode, projectPath, remote, started])
-  if (!ready) return null
   return (
-    <div className={frameClass ?? (narrow ? 'w-36 p-2 text-xs text-muted-foreground' : 'flex h-[760px] items-end p-2 text-xs text-muted-foreground')}>
-      <WorkDirIndicator compact={narrow} isGitRepo={isGitRepo} />
-    </div>
+    <MountAfterSeed>
+      <div className={frameClass ?? (narrow ? 'w-36 p-2 text-xs text-muted-foreground' : 'flex h-[760px] items-end p-2 text-xs text-muted-foreground')}>
+        <WorkDirIndicator compact={narrow} isGitRepo={isGitRepo} />
+      </div>
+    </MountAfterSeed>
   )
 }
 

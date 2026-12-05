@@ -5,9 +5,12 @@ import { dateSeparators } from '@superone/chat-view/presenters/message-time'
 import { MessageDateSeparator } from '@superone/chat-view/presenters/MessageTime'
 import { ChatMessage } from './ChatMessage'
 
+/** "Now" for day separators, fixed when the stories load like the fixtures' timestamps. */
+const STORY_NOW = Date.now()
+
 /** The transcript the way ChatContent draws it: a separator inside the wrapper of the row that opens a day. */
 function Transcript({ messages, width = 640 }: { messages: ChatMessageType[]; width?: number }) {
-  const separators = dateSeparators(messages, Date.now())
+  const separators = dateSeparators(messages, STORY_NOW)
   return (
     <div className="@container mx-auto flex flex-col gap-1" style={{ width, maxWidth: '100%' }}>
       {messages.map((message) => {

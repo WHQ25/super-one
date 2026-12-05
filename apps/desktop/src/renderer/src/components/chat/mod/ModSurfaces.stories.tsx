@@ -207,16 +207,13 @@ const drawn = (tree: ModElement, props: Record<string, unknown> = {}): ModRender
 
 function Session({ answers, roster, off, board, children }: { answers: Record<string, Answer>; roster?: ModPaneRoster; off?: boolean; board?: string; children: ReactNode }) {
   const client = useMemo(() => storyClient(answers, roster, board), [answers, roster, board])
-  const [ready, setReady] = useState(false)
+  const [attached, setAttached] = useState(false)
   useEffect(() => {
-    if (off) {
-      setReady(true)
-      return
-    }
-    void client.attach().then(() => setReady(true))
+    if (off) return
+    void client.attach().then(() => setAttached(true))
     return () => client.dispose()
   }, [client, off])
-  if (!ready) return null
+  if (!off && !attached) return null
   return <ModUiProvider client={off ? null : client} ports={desktopModUiPorts}>{children}</ModUiProvider>
 }
 
@@ -363,7 +360,7 @@ function streamingTurn(): ChatMessage {
 /** The running turn's footer: the Spinner site shows a word only when a mod rewrote it. */
 function SpinnerFooter({ answer }: { answer: Answer }) {
   const answers = useMemo(() => ({ Spinner: answer }), [answer])
-  const message = useMemo(streamingTurn, [])
+  const message = useMemo(() => streamingTurn(), [])
   return (
     <Session answers={answers}>
       <div className="w-[420px] max-w-full text-muted-foreground">

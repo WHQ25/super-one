@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { HarnessId } from '@superone/shared/agent-types'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
 import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import { ContextUsage } from './ContextUsage'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 /** Mocks every story in this file uses; registered per story because the preview resets them. */
 function mockStoryIpc(): void {
@@ -28,7 +29,6 @@ function ContextUsagePreview({
   detailed?: boolean
   narrow?: boolean
 }) {
-  const [ready, setReady] = useState(false)
   const provider = useChatStore((state) => state.projectSessions[PROJECT]?._sessions[SID]?.sessionProvider)
   useEffect(() => {
     const { activeProject, projectSessions, initializedHarnesses } = useChatStore.getState()
@@ -62,7 +62,6 @@ function ContextUsagePreview({
         inputTokens: 0, outputTokens: 0, contextTokens: tokens, contextWindow: 500_000,
       })
     }
-    setReady(true)
     return () => useChatStore.setState({ activeProject, projectSessions, initializedHarnesses })
   }, [tokens, detailed])
 
@@ -84,7 +83,7 @@ function ContextUsagePreview({
       )}
       <div className="flex h-64 items-end justify-between">
         <span className="text-xs text-muted-foreground">{provider ?? 'acp'}</span>
-        <div data-context-ring>{ready && <ContextUsage />}</div>
+        <div data-context-ring><MountAfterSeed><ContextUsage /></MountAfterSeed></div>
       </div>
     </div>
   )

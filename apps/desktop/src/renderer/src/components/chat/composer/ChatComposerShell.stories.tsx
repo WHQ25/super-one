@@ -1,6 +1,6 @@
 import { PNG_ATTACHMENT } from '@superone/shared/test-fixtures/attachments'
 import type { Meta, StoryObj } from '@storybook/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore, type PerSessionState } from '@/stores/chat'
 import { useAppStore } from '@/stores/app'
 import { ChatComposerShell } from './ChatComposerShell'
@@ -10,6 +10,7 @@ import { TooltipProvider } from '@superone/ui/components/ui/tooltip'
 import { Toaster } from 'sonner'
 import i18n from 'i18next'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 /** Mocks every story in this file uses; registered per story because the preview resets them. */
 function mockStoryIpc(): void {
@@ -37,6 +38,8 @@ function DraftPreview({ narrow = false, busy = false, failure = false, attachmen
   const [editorKey, setEditorKey] = useState(0)
   const [text, setText] = useState('Review the mobile draft layout and keep desktop edits visible.\nInclude the saved attachment and inline references.')
   const locked = useChatStore((state) => !!state.projectSessions[projectPath]?._sessions[sessionId]?.draftRemoteDeviceId)
+  // The mobile draft seeds from whatever the textarea holds when the fixture (re)installs.
+  const currentText = useEffectEvent(() => text)
   useEffect(() => {
     const previous = useChatStore.getState()
     const oldCatalog = useAppStore.getState().harnessCatalog
@@ -44,6 +47,7 @@ function DraftPreview({ narrow = false, busy = false, failure = false, attachmen
     const timer = setTimeout(() => {
       const project = createDefaultProjectState()
       const session = createDefaultPerSessionState()
+      const text = currentText()
       Object.assign(session, { draftId: 'shared-draft', draftText: text, draftJson: plainTextToTiptapDoc(text), draftRemoteDeviceId: attachmentFailure ? null : 'phone', ...(attachmentFailure ? { attachments: [{ ...PNG_ATTACHMENT, id: 'image', ...(attachmentFailure === 'invalid' ? { base64: 'invalid' } : {}) }] } : {}) })
       if (pasteOnly) Object.assign(session, {
         draftText: '', draftRemoteDeviceId: null,
@@ -127,7 +131,6 @@ function settle(outcome: ControlOutcome, apply: () => void): Promise<void> {
  * to "<that desktop> is controlling"; Disconnect takes it back and opens the composer.
  */
 function RemoteControlledPreview({ label, narrow = false, outcome = 'ok' }: { label: string | null; narrow?: boolean; outcome?: ControlOutcome }) {
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     const previous = useChatStore.getState()
     const project = createDefaultProjectState()
@@ -140,11 +143,10 @@ function RemoteControlledPreview({ label, narrow = false, outcome = 'ok' }: { la
     // Main answers with the session's remote_control_changed event.
     mockIpc('app', 'releaseNodeHostSession', () => settle(outcome, () =>
       useChatStore.getState().handleAgentEvent({ type: 'remote_control_changed', released: true, projectPath, sessionId })))
-    setReady(true)
     return () => useChatStore.setState(previous)
   }, [label, outcome])
   return <div style={{ width: narrow ? 320 : 620, maxWidth: '100%' }}>
-    {ready && <TooltipProvider><ChatComposerShell showTodoPopup={false} /><Toaster /></TooltipProvider>}
+    <MountAfterSeed><TooltipProvider><ChatComposerShell showTodoPopup={false} /><Toaster /></TooltipProvider></MountAfterSeed>
   </div>
 }
 
@@ -170,7 +172,6 @@ const remoteProjectPath = 'remote:mini:/Users/vensen/super-one'
 
 /** A session on another computer whose user took it back: "<that computer> is controlling", Reconnect drives it again. */
 function ReleasedPreview({ narrow = false, outcome = 'ok' }: { narrow?: boolean; outcome?: ControlOutcome }) {
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     const previous = useChatStore.getState()
     const project = createDefaultProjectState()
@@ -186,14 +187,13 @@ function ReleasedPreview({ narrow = false, outcome = 'ok' }: { narrow?: boolean;
       listItems: async () => [{ connectionId: 'mini', label: 'VensendeMac-mini' }] as Awaited<ReturnType<typeof window.environment.listItems>>,
       reclaimSessionControl: () => settle(outcome, () => {}),
     }
-    setReady(true)
     return () => {
       window.environment = environment
       useChatStore.setState(previous)
     }
   }, [outcome])
   return <div style={{ width: narrow ? 320 : 620, maxWidth: '100%' }}>
-    {ready && <TooltipProvider><ChatComposerShell showTodoPopup={false} /><Toaster /></TooltipProvider>}
+    <MountAfterSeed><TooltipProvider><ChatComposerShell showTodoPopup={false} /><Toaster /></TooltipProvider></MountAfterSeed>
   </div>
 }
 
@@ -221,7 +221,6 @@ const windowLease = { ...controllerLease, leaseId: 'lease-b', holderClientId: 'd
  * Disconnect, which ends its lease and gives the session to this window.
  */
 function HeldByControllerPreview({ label, narrow = false, outcome = 'ok' }: { label: string | null; narrow?: boolean; outcome?: ControlOutcome }) {
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     const previous = useChatStore.getState()
     const environment = window.environment
@@ -235,14 +234,13 @@ function HeldByControllerPreview({ label, narrow = false, outcome = 'ok' }: { la
       useChatStore.getState().handleAgentEvent({ type: 'session_control_changed', projectPath, sessionId, lease, holder, harnessId: 'claude' })
     changed(controllerLease, { kind: 'controller', label })
     window.environment = { ...environment, disconnectSessionController: () => settle(outcome, () => changed(windowLease, { kind: 'window', label: null })) }
-    setReady(true)
     return () => {
       window.environment = environment
       useChatStore.setState(previous)
     }
   }, [label, outcome])
   return <div style={{ width: narrow ? 320 : 620, maxWidth: '100%' }}>
-    {ready && <TooltipProvider><ChatComposerShell showTodoPopup={false} /><Toaster /></TooltipProvider>}
+    <MountAfterSeed><TooltipProvider><ChatComposerShell showTodoPopup={false} /><Toaster /></TooltipProvider></MountAfterSeed>
   </div>
 }
 
@@ -269,7 +267,6 @@ export const DisconnectHeldController: Story = {
  * window yields to Take over; its phone or another controller is shown read-only.
  */
 function HeldOnHostPreview({ holder, narrow = false, outcome = 'ok' }: { holder: Holder; narrow?: boolean; outcome?: ControlOutcome }) {
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     const previous = useChatStore.getState()
     const project = createDefaultProjectState()
@@ -285,14 +282,13 @@ function HeldOnHostPreview({ holder, narrow = false, outcome = 'ok' }: { holder:
       listItems: async () => [{ connectionId: 'mini', label: 'VensendeMac-mini' }] as Awaited<ReturnType<typeof window.environment.listItems>>,
       reclaimSessionControl: () => settle(outcome, () => {}),
     }
-    setReady(true)
     return () => {
       window.environment = environment
       useChatStore.setState(previous)
     }
   }, [holder, outcome])
   return <div style={{ width: narrow ? 320 : 620, maxWidth: '100%' }}>
-    {ready && <TooltipProvider><ChatComposerShell showTodoPopup={false} /><Toaster /></TooltipProvider>}
+    <MountAfterSeed><TooltipProvider><ChatComposerShell showTodoPopup={false} /><Toaster /></TooltipProvider></MountAfterSeed>
   </div>
 }
 
@@ -331,7 +327,6 @@ const claudeOff: Catalog = [{ id: 'claude', enabled: false, state: 'disabled' }]
  * descriptor (`nodeHarnessIds`) for a node's.
  */
 function HarnessGatePreview({ local, nodeHarnessIds, narrow = false }: { local: Catalog; nodeHarnessIds?: string[]; narrow?: boolean }) {
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     const previous = useChatStore.getState()
     const oldCatalog = useAppStore.getState().harnessCatalog
@@ -350,7 +345,6 @@ function HarnessGatePreview({ local, nodeHarnessIds, narrow = false }: { local: 
     window.environment = new Proxy(environment, {
       get: (target, key) => key === 'listItems' ? listItems : Reflect.get(target, key),
     })
-    setReady(true)
     return () => {
       window.environment = environment
       useChatStore.setState(previous)
@@ -358,7 +352,7 @@ function HarnessGatePreview({ local, nodeHarnessIds, narrow = false }: { local: 
     }
   }, [local, nodeHarnessIds])
   return <div style={{ width: narrow ? 320 : 620, maxWidth: '100%' }}>
-    {ready && <TooltipProvider><ChatComposerShell showTodoPopup={false} /><Toaster /></TooltipProvider>}
+    <MountAfterSeed><TooltipProvider><ChatComposerShell showTodoPopup={false} /><Toaster /></TooltipProvider></MountAfterSeed>
   </div>
 }
 
@@ -392,7 +386,6 @@ export const HarnessRunsOnNodeOnly: Story = {
 }
 
 function HarnessUpgradePreview({ narrow = false }: { narrow?: boolean }) {
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     const previous = useChatStore.getState()
     const oldCatalog = useAppStore.getState().harnessCatalog
@@ -450,7 +443,6 @@ function HarnessUpgradePreview({ narrow = false }: { narrow?: boolean }) {
         return Reflect.get(target, key)
       },
     })
-    setReady(true)
     return () => {
       window.app = originalApp
       useChatStore.setState(previous)
@@ -459,7 +451,7 @@ function HarnessUpgradePreview({ narrow = false }: { narrow?: boolean }) {
   }, [])
   return (
     <div style={{ width: narrow ? 340 : 680, maxWidth: '100%' }}>
-      {ready && <TooltipProvider><ChatComposerShell showTodoPopup={false} /><Toaster /></TooltipProvider>}
+      <MountAfterSeed><TooltipProvider><ChatComposerShell showTodoPopup={false} /><Toaster /></TooltipProvider></MountAfterSeed>
     </div>
   )
 }

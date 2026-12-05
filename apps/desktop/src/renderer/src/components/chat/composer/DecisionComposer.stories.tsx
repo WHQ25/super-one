@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useEffect, useMemo, type ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import { elicitationFormRequest } from '@superone/shared/schema-form'
 import type { AskUserQuestionRequest, ChatMessage as ChatMessageType, PermissionRequest } from '@superone/shared/agent-types'
@@ -8,6 +8,7 @@ import { useActiveSession, useChatStore } from '@/stores/chat'
 import { ChatMessage } from '../transcript/ChatMessage'
 import { ComposerSwitch } from './ComposerSwitch'
 import { DecisionComposer } from './DecisionComposer'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 function SeedDecisionQueue({
   permissions,
@@ -167,8 +168,8 @@ function QueueStory({
   /** Renders inside the production slot capped at this height, as a short window would. */
   cap?: number
 }) {
-  const restoreMocks = useMemo(() => {
-    if (messages.length === 0) return undefined
+  useEffect(() => {
+    if (messages.length === 0) return
     const previous = window.environment
     let failed = false
     window.environment = {
@@ -181,14 +182,15 @@ function QueueStory({
     mockIpc('app', 'getMediaServerPort', async () => 0)
     return () => { window.environment = previous }
   }, [messages, retry])
-  useEffect(() => restoreMocks, [restoreMocks])
   return (
     <StoryShell width={width}>
-      <AsyncAnswerHistory />
-      <SeedDecisionQueue permissions={permissions} question={question} messages={messages} />
-      {cap === undefined
-        ? <DecisionComposer />
-        : <ComposerSwitch kind="decision" maxHeight={cap} render={() => <DecisionComposer />} />}
+      <MountAfterSeed>
+        <AsyncAnswerHistory />
+        <SeedDecisionQueue permissions={permissions} question={question} messages={messages} />
+        {cap === undefined
+          ? <DecisionComposer />
+          : <ComposerSwitch kind="decision" maxHeight={cap} render={() => <DecisionComposer />} />}
+      </MountAfterSeed>
     </StoryShell>
   )
 }

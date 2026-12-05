@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import type { ChatMessage } from '@superone/shared/agent-types'
@@ -10,6 +10,7 @@ import { SessionContinuationComposer, SessionHandoffPrompt } from './SessionCont
 import { SessionContinuationBanner } from './SessionContinuationBanner'
 import { useSessionContinuationOffer } from './session-continuation-offer'
 import { withWidth } from '@/components/story-helpers'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 const projectPath = '/storybook/long-session'
 const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60_000).toISOString()
@@ -25,7 +26,6 @@ const finishedTurn: ChatMessage = {
 
 /** A long Claude session whose 1h cache expired an hour ago, with an unsent draft. */
 function LongSession({ sessionId, continuedIn = null }: { sessionId: string; continuedIn?: string | null }) {
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     const previous = useChatStore.getState()
     const previousHint = useAppStore.getState().sessionContinuationHint
@@ -39,13 +39,12 @@ function LongSession({ sessionId, continuedIn = null }: { sessionId: string; con
       [projectPath]: { ...createDefaultProjectState(), _activeSessionId: sessionId, _sessions: { [sessionId]: session } },
     } })
     useAppStore.setState({ sessionContinuationHint: { enabled: true, minContextTokens: 300_000 } })
-    setReady(true)
     return () => {
       useChatStore.setState(previous)
       useAppStore.setState({ sessionContinuationHint: previousHint })
     }
   }, [sessionId, continuedIn])
-  return ready ? <Slot sessionId={sessionId} /> : null
+  return <MountAfterSeed><Slot sessionId={sessionId} /></MountAfterSeed>
 }
 
 /** What the composer slot shows for the active session, and where Approve took it. */

@@ -1,10 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
 import { useActivityPanelStore } from '@/stores/activity-panel'
 import { useAppStore } from '@/stores/app'
 import { HeaderSessionMenu } from './HeaderSessionMenu'
+import { MountAfterSeed } from './__fixtures__/mount-after-seed'
 
 /**
  * The chat title's hover menu. Float Chat / Dock Chat sits right above Convert to
@@ -39,17 +40,16 @@ function seed(floating: boolean, empty = false, settled = false) {
 }
 
 function MenuPreview({ floating, empty = false, settled = false }: { floating: boolean; empty?: boolean; settled?: boolean }) {
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     seed(floating, empty, settled)
-    setReady(true)
   }, [floating, empty, settled])
-  if (!ready) return null
   return (
-    <div className="group/htitle flex items-center gap-1 text-xs text-muted-foreground">
-      {empty ? 'New Session' : 'Refactor the layout tools'}
-      <HeaderSessionMenu sessionId={SESSION} folderPath={FOLDER} />
-    </div>
+    <MountAfterSeed>
+      <div className="group/htitle flex items-center gap-1 text-xs text-muted-foreground">
+        {empty ? 'New Session' : 'Refactor the layout tools'}
+        <HeaderSessionMenu sessionId={SESSION} folderPath={FOLDER} />
+      </div>
+    </MountAfterSeed>
   )
 }
 

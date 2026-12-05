@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ChatMessage, RealtimeTimelineResult } from '@superone/shared/agent-types'
 import { Button } from '@superone/ui/components/ui/button'
 import { TooltipProvider } from '@superone/ui/components/ui/tooltip'
@@ -11,6 +11,7 @@ import { useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
 import { useRealtimeCallStore } from '@/stores/realtime-call'
 import { mockTranscriptIpc } from './chat-transcript-story-mocks'
 import { ChatContent } from './ChatContent'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 const PROJECT = '__realtime_history__'
 const SESSION = 'voice-history'
@@ -27,7 +28,6 @@ function mockStoryIpc(): void {
 function Preview({ active = false, completed = false, narrow = false }: {
   active?: boolean; completed?: boolean; narrow?: boolean
 }) {
-  const [ready, setReady] = useState(false)
   const viewportRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const previous = useChatStore.getState()
@@ -71,7 +71,6 @@ function Preview({ active = false, completed = false, narrow = false }: {
     useAppStore.setState({ harnessCatalog: null })
     useCodexRealtimeViewStore.getState().setTimeline(SESSION, timeline)
     useRealtimeCallStore.setState({ sessionId: active ? SESSION : null, state: active ? 'active' : 'idle' })
-    setReady(true)
     return () => {
       useChatStore.setState(previous)
       useAppStore.setState({ harnessCatalog: previousCatalog })
@@ -109,7 +108,7 @@ function Preview({ active = false, completed = false, narrow = false }: {
         <Button size="sm" onClick={finishWork}>Complete work</Button>
       </div>
       <div className="@container flex h-[520px] min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
-        {ready && <ChatContent scrollViewportRef={viewportRef} />}
+        <MountAfterSeed><ChatContent scrollViewportRef={viewportRef} /></MountAfterSeed>
       </div>
     </div>
   </TooltipProvider>

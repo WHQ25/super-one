@@ -1,11 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { TooltipProvider } from '@superone/ui/components/ui/tooltip'
 import type { VideoGenConfirmPayload } from '@superone/shared/agent-types'
 import { useChatStore } from '@/stores/chat'
 import { VideoConfirmComposer } from './VideoConfirmComposer'
 import { LONG_PROMPT, storyCapabilities } from './media-composer-story-fixtures'
+import { MountAfterSeed } from '../../__fixtures__/mount-after-seed'
 
 const placeholder = (hue: number, label: string) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="hsl(${hue},55%,55%)"/><text x="50%" y="50%" font-size="14" fill="white" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif">${label}</text></svg>`)}`
 const providers: VideoGenConfirmPayload['providers'] = [
@@ -20,19 +21,16 @@ const params: VideoGenConfirmPayload['params'] = {
 interface Args { payload: VideoGenConfirmPayload; width?: number }
 
 function ConfirmStory({ payload, width = 760 }: Args) {
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     const previousApp = window.app
     const previousRespond = useChatStore.getState().respondToPermission
     window.app = { ...previousApp, readFileAsDataUri: async (path: string) => ({ ok: true as const, dataUri: placeholder(path.length * 37 % 360, path.split('/').pop()!.replace('.png', '')) }) }
     useChatStore.setState({ respondToPermission: fn(async () => true).mockName('respondToPermission') })
-    setReady(true)
     return () => { window.app = previousApp; useChatStore.setState({ respondToPermission: previousRespond }) }
   }, [])
-  if (!ready) return null
-  return <TooltipProvider><div style={{ width }}>
+  return <MountAfterSeed><TooltipProvider><div style={{ width }}>
     <VideoConfirmComposer request={{ requestId: 'story', toolName: 'media_generate_video', input: {}, allowAlwaysAllow: false, requestKind: 'video_gen_confirm', videoGenConfirm: payload }} />
-  </div></TooltipProvider>
+  </div></TooltipProvider></MountAfterSeed>
 }
 
 const meta = {

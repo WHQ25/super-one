@@ -31,7 +31,7 @@ export function setDecision(pending: boolean) {
 }
 
 /** Installs a session, stubbed media environment, and cleanup for the media composer suites. */
-export function useMediaComposerHarness() {
+export function setupMediaComposerHarness() {
   const previousChat = useChatStore.getState()
   const previousEnvironment = window.environment
   const previousApp = window.app

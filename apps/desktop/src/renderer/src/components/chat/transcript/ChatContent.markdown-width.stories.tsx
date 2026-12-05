@@ -11,6 +11,7 @@ import { botApiFixture } from '../../bots/bot-api-fixture'
 import { botFixture } from '../../sidebar/bot-fixtures'
 import { ChatContent } from './ChatContent'
 import { mockTranscriptIpc } from './chat-transcript-story-mocks'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 const PROJECT = '__markdown_width__'
 const SESSION = 'markdown-width'
@@ -65,10 +66,13 @@ function MarkdownWidthPreview({ width = 1200, compact = false, streaming = false
   rail?: boolean
   bot?: boolean
 }) {
-  const [ready, setReady] = useState(false)
   const [paneWidth, setPaneWidth] = useState(width)
   const scrollRef = useRef<HTMLDivElement>(null)
-  useEffect(() => setPaneWidth(width), [width])
+  const [paneWidthFor, setPaneWidthFor] = useState(width)
+  if (width !== paneWidthFor) {
+    setPaneWidthFor(width)
+    setPaneWidth(width)
+  }
   useEffect(() => {
     const previous = useChatStore.getState()
     const app = useAppStore.getState()
@@ -122,12 +126,11 @@ function MarkdownWidthPreview({ width = 1200, compact = false, streaming = false
       },
     })
     useAppStore.setState({ harnessCatalog: null, experimentalBotsEnabled: bot })
-    setReady(true)
     return () => {
       useChatStore.setState(previous)
       useAppStore.setState(app)
     }
-  }, [compact, streaming, invalid, virtual, codex, rail])
+  }, [compact, streaming, invalid, virtual, codex, rail, bot])
 
   return (
     <TooltipProvider>
@@ -138,9 +141,9 @@ function MarkdownWidthPreview({ width = 1200, compact = false, streaming = false
           <span>{paneWidth}px</span>
         </label>
         <div className="@container flex h-[700px] min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card">
-          {ready && (bot
+          <MountAfterSeed>{bot
             ? <SessionScopeProvider value={BOT_SCOPE}><ChatContent scrollViewportRef={scrollRef} foreground={false} /></SessionScopeProvider>
-            : <ChatContent scrollViewportRef={scrollRef} foreground={false} />)}
+            : <ChatContent scrollViewportRef={scrollRef} foreground={false} />}</MountAfterSeed>
         </div>
       </div>
     </TooltipProvider>

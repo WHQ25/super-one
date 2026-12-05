@@ -3,7 +3,8 @@ import type { ReactNode } from 'react'
 import { useEffect } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
-import { PromptSuggestion } from './prompt-suggestion'
+import { PromptSuggestion, type PromptSuggestionStorage } from './prompt-suggestion'
+import { patchExtensionStorage } from './chat-input/extension-storage'
 
 /**
  * The ghost is a ProseMirror widget decoration, so these stories mount a real
@@ -53,10 +54,7 @@ function GhostComposer({
     if (!editor || editor.isDestroyed) return
     // Mirrors ChatInput: write the suggestion into extension storage, flag the
     // editor DOM so the placeholder steps aside, then force a decoration redraw.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    ;(editor.storage as any).promptSuggestion.suggestion = suggestion
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    ;(editor.storage as any).promptSuggestion.hint = suggestion ? hint : null
+    patchExtensionStorage<PromptSuggestionStorage>(editor, 'promptSuggestion', { suggestion, hint: suggestion ? hint : null })
     editor.view.dom.classList.toggle('has-prompt-suggestion', !!suggestion)
     editor.view.dispatch(editor.state.tr)
   }, [editor, suggestion, hint])

@@ -456,117 +456,119 @@ export const GrokRoles: Story = {
   }),
 };
 
+function WorkingLocationsStory() {
+  useEffect(() => {
+    const prev = useAppStore.getState().experimentalRemoteNodesEnabled;
+    useAppStore.setState({ experimentalRemoteNodesEnabled: true });
+    return () => {
+      useAppStore.setState({ experimentalRemoteNodesEnabled: prev });
+    };
+  }, []);
+  return (
+    <SessionCollabRequestPermissionPrompt
+      value={{
+        profiles,
+        launches: [
+          launch(
+            "loc-parent",
+            "claude-base",
+            "Parent working directory",
+            { model: "claude-sonnet" },
+            { title: "ParentBot - Worker" },
+          ),
+          launch(
+            "loc-branch",
+            "claude-base",
+            "Fresh branch worktree",
+            {
+              model: "claude-sonnet",
+              worktree: {
+                enabled: true,
+                baseBranch: "main",
+                mode: "branch",
+                branchName: "agent/refactor",
+                carryLocalChanges: true,
+              },
+            },
+            { title: "BranchBot - Worker" },
+          ),
+          launch(
+            "loc-detach",
+            "claude-base",
+            "Detached worktree",
+            {
+              model: "claude-sonnet",
+              worktree: { enabled: true, baseBranch: "main", mode: "detach" },
+            },
+            { title: "DetachBot - Worker" },
+          ),
+          launch(
+            "loc-attach",
+            "claude-base",
+            "Attach existing branch",
+            {
+              model: "claude-sonnet",
+              worktree: {
+                enabled: true,
+                baseBranch: "main",
+                mode: "attach",
+                branchName: "feat/multi-agents-collab",
+              },
+            },
+            { title: "AttachBot - Worker" },
+          ),
+          launch(
+            "loc-existing",
+            "claude-base",
+            "Existing branch worktree",
+            {
+              model: "claude-sonnet",
+              worktree: {
+                enabled: true,
+                baseBranch: "feat/existing-wt",
+                mode: "attach",
+                existing: true,
+                worktreePath: "/Users/me/.worktrees/super-one/abc123",
+              },
+            },
+            { title: "ExistingBot - Worker" },
+          ),
+          launch(
+            "loc-existing-detached",
+            "claude-base",
+            "Existing detached worktree",
+            {
+              model: "claude-sonnet",
+              worktree: {
+                enabled: true,
+                baseBranch: "9f3c1d7",
+                mode: "attach",
+                existing: true,
+                existingHead: "9f3c1d7",
+                worktreePath: "/Users/me/.worktrees/super-one/def456",
+              },
+            },
+            { title: "DetachedExistingBot - Worker" },
+          ),
+          launch(
+            "loc-nested",
+            "codex-base",
+            "Nested sub-package cwd",
+            {
+              model: "gpt-5.4",
+              cwd: "/Users/me/projects/super-one/apps/desktop",
+            },
+            { title: "NestedBot - Worker" },
+          ),
+        ],
+      }}
+    />
+  );
+}
+
 export const WorkingLocations: Story = {
   name: "session_collab_request · Permission Prompt · working locations",
-  render: () => {
-    const prev = useAppStore.getState().experimentalRemoteNodesEnabled;
-    useEffect(() => {
-      useAppStore.setState({ experimentalRemoteNodesEnabled: true });
-      return () => {
-        useAppStore.setState({ experimentalRemoteNodesEnabled: prev });
-      };
-    }, [prev]);
-    return (
-      <SessionCollabRequestPermissionPrompt
-        value={{
-          profiles,
-          launches: [
-            launch(
-              "loc-parent",
-              "claude-base",
-              "Parent working directory",
-              { model: "claude-sonnet" },
-              { title: "ParentBot - Worker" },
-            ),
-            launch(
-              "loc-branch",
-              "claude-base",
-              "Fresh branch worktree",
-              {
-                model: "claude-sonnet",
-                worktree: {
-                  enabled: true,
-                  baseBranch: "main",
-                  mode: "branch",
-                  branchName: "agent/refactor",
-                  carryLocalChanges: true,
-                },
-              },
-              { title: "BranchBot - Worker" },
-            ),
-            launch(
-              "loc-detach",
-              "claude-base",
-              "Detached worktree",
-              {
-                model: "claude-sonnet",
-                worktree: { enabled: true, baseBranch: "main", mode: "detach" },
-              },
-              { title: "DetachBot - Worker" },
-            ),
-            launch(
-              "loc-attach",
-              "claude-base",
-              "Attach existing branch",
-              {
-                model: "claude-sonnet",
-                worktree: {
-                  enabled: true,
-                  baseBranch: "main",
-                  mode: "attach",
-                  branchName: "feat/multi-agents-collab",
-                },
-              },
-              { title: "AttachBot - Worker" },
-            ),
-            launch(
-              "loc-existing",
-              "claude-base",
-              "Existing branch worktree",
-              {
-                model: "claude-sonnet",
-                worktree: {
-                  enabled: true,
-                  baseBranch: "feat/existing-wt",
-                  mode: "attach",
-                  existing: true,
-                  worktreePath: "/Users/me/.worktrees/super-one/abc123",
-                },
-              },
-              { title: "ExistingBot - Worker" },
-            ),
-            launch(
-              "loc-existing-detached",
-              "claude-base",
-              "Existing detached worktree",
-              {
-                model: "claude-sonnet",
-                worktree: {
-                  enabled: true,
-                  baseBranch: "9f3c1d7",
-                  mode: "attach",
-                  existing: true,
-                  existingHead: "9f3c1d7",
-                  worktreePath: "/Users/me/.worktrees/super-one/def456",
-                },
-              },
-              { title: "DetachedExistingBot - Worker" },
-            ),
-            launch(
-              "loc-nested",
-              "codex-base",
-              "Nested sub-package cwd",
-              {
-                model: "gpt-5.4",
-                cwd: "/Users/me/projects/super-one/apps/desktop",
-              },
-              { title: "NestedBot - Worker" },
-            ),
-          ],
-        }}
-      />
-    );
-  },
+  render: () => <WorkingLocationsStory />,
 };
 
 export const ManyAgents: Story = {

@@ -97,15 +97,17 @@ export const Gallery: Story = {
   ),
 }
 
+function SelectingStory() {
+  const [text, setText] = useState('')
+  return (
+    <div style={{ width: 560 }}>
+      <PromptSuggestionChips suggestions={ALTERNATES} onSelect={setText} />
+      <Composer text={text} ghost={GHOST} />
+    </div>
+  )
+}
+
 /** Clicking a chip writes it into the composer, which drops the ghost behind it. */
 export const Selecting: Story = {
-  render: () => {
-    const [text, setText] = useState('')
-    return (
-      <div style={{ width: 560 }}>
-        <PromptSuggestionChips suggestions={ALTERNATES} onSelect={setText} />
-        <Composer text={text} ghost={GHOST} />
-      </div>
-    )
-  },
+  render: () => <SelectingStory />,
 }

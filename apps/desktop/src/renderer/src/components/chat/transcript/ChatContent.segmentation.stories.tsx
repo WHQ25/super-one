@@ -7,6 +7,7 @@ import { mockTranscriptIpc } from './chat-transcript-story-mocks'
 import type { ChatMessage } from '@superone/shared/agent-types'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
 import { useAppStore } from '@/stores/app'
+import { MountAfterSeed } from '../__fixtures__/mount-after-seed'
 
 // The rail ticks user messages and compaction points; this question gives it a user tick above both compactions.
 const question: ChatMessage = { id: 'segmented-question', role: 'user', status: 'complete', providerId: 'claude', createdAt: '',
@@ -15,7 +16,6 @@ const question: ChatMessage = { id: 'segmented-question', role: 'user', status: 
 
 function SegmentationPreview({ codex = false, narrow = false, process = false, streaming = false }: { codex?: boolean; narrow?: boolean; process?: boolean; streaming?: boolean }) {
   const viewport = useRef<HTMLDivElement>(null)
-  const [ready, setReady] = useState(false)
   const [stage, setStage] = useState(0)
   useEffect(() => {
     const previous = useChatStore.getState()
@@ -25,20 +25,19 @@ function SegmentationPreview({ codex = false, narrow = false, process = false, s
     project._sessions = { segmentation: { ...createDefaultPerSessionState(), status: streaming ? 'streaming' : 'idle', sessionProvider: codex || process || streaming ? 'codex' : 'claude', messages: streaming ? streamingAsyncAnswerHistory(0) : process ? compactProcessHistory() : codex ? segmentationHistory(codex) : [question, ...segmentationHistory(codex)] } }
     useChatStore.setState({ activeProject: '__segmentation__', projectSessions: { ...previous.projectSessions, __segmentation__: project } })
     useAppStore.setState({ detailChatMode: !process })
-    setReady(true)
     return () => { useChatStore.setState(previous); useAppStore.setState(app) }
   }, [codex, process, streaming])
   useEffect(() => {
-    if (!ready || !streaming) return
+    if (!streaming) return
     useChatStore.setState(state => {
       const project = state.projectSessions.__segmentation__!
       return { projectSessions: { ...state.projectSessions, __segmentation__: { ...project,
         _sessions: { ...project._sessions, segmentation: { ...project._sessions.segmentation!, messages: streamingAsyncAnswerHistory(stage) } } } } }
     })
-  }, [ready, streaming, stage])
+  }, [streaming, stage])
   return <TooltipProvider><div style={{ width: narrow ? 360 : 760, height: 620 }} className="flex flex-col bg-background">
     {streaming && <button onClick={() => setStage(stage + 1)} disabled={stage >= 2}>Continue stream</button>}
-    {ready && <ChatContent scrollViewportRef={viewport} />}
+    <MountAfterSeed><ChatContent scrollViewportRef={viewport} /></MountAfterSeed>
   </div></TooltipProvider>
 }
 

@@ -1,13 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import type { McpServerInfo } from '@superone/shared/agent-types'
 import { useChatStore, createDefaultPerSessionState, createDefaultProjectState } from '@/stores/chat'
 import { McpSlashPopup } from './McpSlashPopup'
+import { MountAfterSeed } from '../../__fixtures__/mount-after-seed'
 
 const EMPTY: McpServerInfo[] = []
 
 function Preview({ servers = EMPTY, failure = false, narrow = false }: { servers?: McpServerInfo[]; failure?: boolean; narrow?: boolean }) {
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     const previous = useChatStore.getState(), environment = window.environment, app = window.app
     useChatStore.setState({ activeProject: '/storybook/mcp', projectSessions: { '/storybook/mcp': {
@@ -22,10 +22,9 @@ function Preview({ servers = EMPTY, failure = false, narrow = false }: { servers
       return method === 'session.mcpStatus' ? statuses : null
     } } as typeof environment
     window.app = { ...app, checkMcpServers: async () => ({ status: [], meta: {} }), getMcpMetaCache: async () => ({}), listMcpLibrary: async () => [] } as typeof app
-    setReady(true)
     return () => { window.environment = environment; window.app = app; useChatStore.setState(previous) }
   }, [servers, failure])
-  return ready ? <div style={{ width: narrow ? 320 : 560 }}><McpSlashPopup onClose={() => {}} /></div> : null
+  return <MountAfterSeed><div style={{ width: narrow ? 320 : 560 }}><McpSlashPopup onClose={() => {}} /></div></MountAfterSeed>
 }
 const meta = { title: 'Chat/McpSlashPopup', component: McpSlashPopup, args: { onClose: () => {} }, parameters: { layout: 'centered' } } satisfies Meta<typeof McpSlashPopup>
 export default meta

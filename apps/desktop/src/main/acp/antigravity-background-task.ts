@@ -1,5 +1,5 @@
 import type { AgentEvent } from '@superone/shared/agent-types'
-import { unwatchBashOutput, watchBashOutput } from '../bash-output-watcher'
+import { unwatchBashOutput } from '../bash-output-watcher'
 import {
   expectedTranscriptToolNameForTracked,
   extractBackgroundTaskLaunchFromText,
@@ -28,7 +28,6 @@ export interface TrackedBackgroundTask {
   spawnStepIndex?: number
   completedStepIndex?: number
   logFile?: string
-  watchingLog: boolean
   emittedTaskStarted: boolean
   wireCompleted: boolean
   completed: boolean
@@ -107,10 +106,6 @@ function startTrackedBackgroundTask(
         isBackgrounded: true,
       })
     }
-    if (entry.logFile && !entry.watchingLog && !entry.completed) {
-      entry.watchingLog = true
-      watchBashOutput(entry.toolUseId, entry.logFile)
-    }
     return
   }
   if (entry.toolName === 'Workflow') {
@@ -119,9 +114,8 @@ function startTrackedBackgroundTask(
 }
 
 function stopLogWatch(entry: TrackedBackgroundTask): void {
-  if (!entry.watchingLog) return
+  if (entry.toolName !== 'Bash') return
   unwatchBashOutput(entry.toolUseId)
-  entry.watchingLog = false
 }
 
 function finishTrackedBackgroundTask(
@@ -178,7 +172,6 @@ export function noteBackgroundTaskMappedEvents(
           description,
           isDaemon,
           startedAtMs: Date.now(),
-          watchingLog: false,
           emittedTaskStarted: false,
           wireCompleted: false,
           completed: false,
@@ -321,7 +314,6 @@ export function syncBackgroundTasks(
         taskId: ref.taskId,
         spawnStepIndex: ref.stepIndex,
         ...(ref.logFile ? { logFile: ref.logFile } : {}),
-        watchingLog: false,
         emittedTaskStarted: false,
         wireCompleted: false,
         completed: false,

@@ -120,7 +120,7 @@ export function BashTerminalPresenter({
   const editNote = bashEditDiff ? bashEditDiffNote(bashEditDiff, editRows.length, t) : null
   // A git state command's deliberate skip has no files to list: plain Bash layout.
   const hasEdits = !!bashEditDiff && !!renderFileTool && !!editSummary && editSummary.files > 0
-  const outputExpired = !!resultOutputPath && !bashOutput && !isStreaming
+  const outputExpired = !!resultOutputPath && (!bashOutput || (!bashOutput.content && bashOutput.finished)) && !isStreaming
   const scrollRef = useRef<HTMLDivElement>(null)
   const sentinelRef = useRef<HTMLDivElement>(null)
   const taskCompleted = taskProgress?.completed === true
@@ -222,7 +222,7 @@ export function BashTerminalPresenter({
     const nextLines = loadedLines + BASH_LOAD_CHUNK
     const loaded = outputExpired
       ? await readOutputFile(outputPath, nextLines)
-      : await readOutputMore(toolUseId, nextLines)
+      : (await readOutputMore(toolUseId, nextLines)) || await readOutputFile(outputPath, nextLines)
     const resultLineCount = loaded.split('\n').length
     if (resultLineCount <= loadedLines) {
       setHasMore(false)

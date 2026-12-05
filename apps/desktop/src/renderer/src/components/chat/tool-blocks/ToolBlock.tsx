@@ -15,12 +15,10 @@ import {
 } from '@/lib/diff-utils'
 import { getHighlightCache } from '@/lib/highlight-cache'
 import { DesktopSessionLinkScope } from '@/lib/session-links'
-import { AnsiText } from '@superone/chat-view/presenters/ansi'
 import { useStallLevel } from '@/lib/stall-utils'
 import { resolveMiniAppToolIdentity } from '@/lib/miniapp-tool-identity'
 import { useAppStore } from '@/stores/app'
-import { useChatStore, useActiveSession, useBashOutput } from '@/stores/chat'
-import { BackgroundTaskActionButton } from '../background-task-action'
+import { useChatStore, useActiveSession } from '@/stores/chat'
 import { useMiniAppStore } from '@/stores/miniapp'
 import { MiniAppIcon } from '@/components/miniapp/MiniAppIcon'
 import { CanvasEditDiff } from './CanvasEditDiff'
@@ -33,13 +31,12 @@ import { DeferredDetailStatus, useDeferredToolDetail } from '@superone/chat-view
 import {
   ToolBlockPresenter,
   hasDedicatedToolRow,
-  type BashToolPresenterProps,
   type MiniAppToolPresenterProps,
   type ToolBlockPresenterPorts,
   type ToolBlockProps,
   type ToolFamilyRenderResult,
 } from './presenters/ToolBlockPresenter'
-import { BashTerminalPresenter } from '@superone/chat-view/presenters/BashTerminalPresenter'
+import { BashTerminalView } from './BashTerminalView'
 import type { BashEditToolUse } from '@superone/shared/bash-edit-diff'
 import { mcpAppToolFailed } from '@superone/shared/mcp-apps'
 import { isRemoteToolHeader } from '@superone/shared/remote-tool-header'
@@ -326,7 +323,7 @@ const ToolBlockBody = memo(function ToolBlockBody(props: ToolBlockProps) {
     },
     onWidgetRequestInput,
     widgetComposerPorts,
-    renderBash: (bashProps) => <BashTerminalView {...bashProps} />,
+    renderBash: (bashProps) => <BashTerminalView {...bashProps} renderFileTool={renderBashEditTool} />,
     renderFileChip: (fileProps) => <FileChip {...fileProps} />,
     renderFileDiff: ({ toolName, params, toolDiff, isStreaming: diffStreaming, useCanvasEdit }) => {
       // Remote detail carries a prefixed diff, including Write and add/delete.
@@ -422,48 +419,8 @@ function DeferredToolBlock({ remoteDetail, ...props }: ToolBlockProps & { remote
   )
 }
 
-function readBashOutputFile(path: string, lines: number): Promise<string> {
-  return window.app.readBashOutputFile(path, lines)
-}
-
-function readBashOutputMore(toolUseId: string, lines: number): Promise<string> {
-  return window.app.readBashOutputMore(toolUseId, lines)
-}
-
-function renderBashAnsiText(text: string): ReactNode {
-  return <AnsiText text={text} />
-}
-
-/** A file the Bash command changed, drawn as the same Edit / Write / Delete block a direct edit gets. */
 function renderBashEditTool(row: BashEditToolUse): ReactNode {
   return <ToolBlock toolName={row.toolName} toolUseId={row.toolUseId} input={row.input} status="complete" />
-}
-
-function BashTerminalView(props: BashToolPresenterProps) {
-  const bashOutput = useBashOutput(props.toolUseId)
-  const taskProgress = useActiveSession((state) => state.taskProgress?.[props.toolUseId])
-  const isPendingPermission = useActiveSession((state) => (
-    state.pendingPermissions?.some((permission) => permission.toolUseId === props.toolUseId) ?? false
-  ))
-  const isForegroundRunning = !props.runInBackground
-    && !props.backgroundActivity
-    && !isPendingPermission
-    && taskProgress?.completed !== true
-    && ((props.isStreaming && !props.fallbackResult && !props.isDenied) || (!!bashOutput && !bashOutput.finished))
-
-  return (
-    <BashTerminalPresenter
-      {...props}
-      trailingAction={props.trailingAction ?? (isForegroundRunning ? <BackgroundTaskActionButton toolUseId={props.toolUseId} /> : undefined)}
-      bashOutput={bashOutput}
-      taskProgress={taskProgress}
-      isPendingPermission={isPendingPermission}
-      readOutputFile={readBashOutputFile}
-      readOutputMore={readBashOutputMore}
-      renderAnsiText={renderBashAnsiText}
-      renderFileTool={renderBashEditTool}
-    />
-  )
 }
 
 function buildDiffLines(oldStr: string, newStr: string, startLine: number): DiffLine[] {

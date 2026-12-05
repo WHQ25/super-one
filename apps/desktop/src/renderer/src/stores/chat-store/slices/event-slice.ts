@@ -34,7 +34,7 @@ import { createDefaultPerSessionState, createDefaultProjectState, getDefaultEffo
 import { clearStreamingToolInputsForSession, shouldReviveStreaming } from '@superone/chat-core'
 import { isContextUsageHeld, releaseContextUsageHold } from '../helpers/context-usage-hold'
 import { applyCachedCodexPermissionPreset } from '../helpers/prefs-cache'
-import { startBashOutputLive, stopBashOutputLive } from '../helpers/bash-output-live'
+import { stopBashOutputLive } from '../helpers/bash-output-live'
 import { HARNESS_STRATEGIES } from '@/harness-ui/strategies'
 import { patchAcpResourcesFromEvent } from '../harness/acp-event-patch'
 import { omitCodexSelectionReplay } from '../helpers/codex-selection-replay'
@@ -662,15 +662,6 @@ export const createEventSlice: StateCreator<ChatStore, [], [], EventSlice> = (se
           bashOutputUpdate = {
             _bashOutputs: { ...s._bashOutputs, [tid]: { content: existing?.content ?? '', finished: false, outputPath: op } },
           }
-          setTimeout(() => {
-            const currentSession = get().projectSessions[projectPath]?._sessions[targetSid]
-            if (currentSession?.taskProgress[tid]?.completed === true) return
-            startBashOutputLive({
-              toolUseId: tid,
-              outputPath: op,
-              projectKey: projectPath,
-            })
-          }, 0)
         }
       } else if (
         event.type === 'task_notification'

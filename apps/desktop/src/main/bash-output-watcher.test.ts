@@ -1,6 +1,7 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
 
 vi.mock('fs/promises', () => ({
+  open: vi.fn(),
   readFile: vi.fn(),
   stat: vi.fn(),
 }))
@@ -9,7 +10,7 @@ vi.mock('fs', () => ({
 }))
 vi.mock('./logger', () => ({ default: { debug: vi.fn(), warn: vi.fn() } }))
 
-import { readFile, stat } from 'fs/promises'
+import { open, readFile, stat } from 'fs/promises'
 import { watch as fsWatch } from 'fs'
 import {
   readBashOutputTail,
@@ -59,10 +60,13 @@ describe('tailLines', () => {
 })
 
 describe('readBashOutputTail', () => {
+  const mockedOpen = vi.mocked(open)
   const mockedReadFile = vi.mocked(readFile)
+  const mockedStat = vi.mocked(stat)
 
   beforeEach(() => {
     vi.clearAllMocks()
+    mockedStat.mockResolvedValue({ size: 128 } as Awaited<ReturnType<typeof stat>>)
   })
 
   it('should read file and return tailed content', async () => {
@@ -79,7 +83,7 @@ describe('readBashOutputTail', () => {
   })
 
   it('should return empty string when file not found', async () => {
-    mockedReadFile.mockRejectedValue(new Error('ENOENT'))
+    mockedStat.mockRejectedValue(new Error('ENOENT'))
     const result = await readBashOutputTail('/tmp/nonexistent.txt', 10)
     expect(result).toBe('')
   })
@@ -91,9 +95,29 @@ describe('readBashOutputTail', () => {
   })
 
   it('should handle empty file', async () => {
-    mockedReadFile.mockResolvedValue('')
+    mockedStat.mockResolvedValue({ size: 0 } as Awaited<ReturnType<typeof stat>>)
     const result = await readBashOutputTail('/tmp/test.txt', 5)
     expect(result).toBe('')
+    expect(mockedReadFile).not.toHaveBeenCalled()
+  })
+
+  it('reads only the tail window for large files without calling readFile', async () => {
+    const fileSize = 2 * 1024 * 1024
+    mockedStat.mockResolvedValue({ size: fileSize } as Awaited<ReturnType<typeof stat>>)
+    const chunk = Buffer.from('partial-head\nlineA\nlineB\nlineC')
+    const close = vi.fn().mockResolvedValue(undefined)
+    const read = vi.fn(async (buf: Buffer, offset: number, length: number, position: number) => {
+      chunk.copy(buf, offset)
+      return { bytesRead: chunk.length, buffer: buf, length, position }
+    })
+    mockedOpen.mockResolvedValue({ read, close } as never)
+
+    const result = await readBashOutputTail('/tmp/huge.log', 2)
+    expect(result).toBe('lineB\nlineC')
+    expect(mockedReadFile).not.toHaveBeenCalled()
+    expect(mockedOpen).toHaveBeenCalledWith('/tmp/huge.log', 'r')
+    expect(read).toHaveBeenCalledWith(expect.any(Buffer), 0, 65536, fileSize - 65536)
+    expect(close).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -117,15 +141,17 @@ describe('watchBashOutput polling fallback', () => {
   const mockedReadFile = vi.mocked(readFile)
   const mockedStat = vi.mocked(stat)
   const mockedFsWatch = vi.mocked(fsWatch)
+  let sendMock: ReturnType<typeof vi.fn>
 
   beforeEach(() => {
     vi.useFakeTimers()
     vi.clearAllMocks()
     mockedStat.mockResolvedValue({ size: 3 } as Awaited<ReturnType<typeof stat>>)
     mockedReadFile.mockResolvedValue('abc')
+    sendMock = vi.fn()
     setBashOutputWindow({
       isDestroyed: () => false,
-      webContents: { send: vi.fn() },
+      webContents: { send: sendMock },
     } as never)
   })
 
@@ -144,6 +170,39 @@ describe('watchBashOutput polling fallback', () => {
 
     expect(statCalls).toBe(1)
     expect(mockedStat).toHaveBeenCalledTimes(statCalls)
+  })
+
+  it('throttles rapid fs.watch bursts and emits a single trailing update', async () => {
+    const watcher = mockWatcher()
+    mockedFsWatch.mockImplementationOnce((_path, handler) => {
+      watcher.setChangeHandler(handler as (eventType: string) => void)
+      return watcher as never
+    })
+    let size = 3
+    let text = 'line1'
+    mockedStat.mockImplementation(async () => ({ size } as Awaited<ReturnType<typeof stat>>))
+    mockedReadFile.mockImplementation(async () => text)
+
+    watchBashOutput('tool-burst', '/tmp/burst.log')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mockedReadFile).toHaveBeenCalledTimes(1)
+    expect(sendMock).toHaveBeenCalledTimes(1)
+
+    for (let i = 2; i <= 10; i++) {
+      size += 6
+      text = `line${i}`
+      watcher.emitChange('change')
+    }
+    await vi.advanceTimersByTimeAsync(100)
+    expect(mockedReadFile).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(120)
+    expect(mockedReadFile).toHaveBeenCalledTimes(2)
+    expect(sendMock).toHaveBeenCalledTimes(2)
+    expect(sendMock).toHaveBeenLastCalledWith(
+      expect.any(String),
+      expect.objectContaining({ toolUseId: 'tool-burst', content: 'line10', finished: false }),
+    )
   })
 
   it('falls back to polling after fs.watch emits an error', async () => {

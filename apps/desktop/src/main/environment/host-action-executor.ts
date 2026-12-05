@@ -1,7 +1,8 @@
 import type { ClaimHostActionResult } from '@superone/shared/environment'
 import { capabilityOfTool } from '@superone/shared/environment/capability-registry'
 import { SESSION_CLEANUP_HOST_ACTION_DEADLINE_MS } from '@superone/shared/session-cleanup'
-import { listCapabilityGrants, recordCapabilityActivity } from '@superone/runtime/mesh/grants'
+import { recordCapabilityActivity } from '@superone/runtime/mesh/grants'
+import { effectiveCapabilityGrants } from '@superone/runtime/mesh/local-limits'
 import { recordProducedPath } from '@superone/runtime/mesh/produced-path'
 import { meshStatus } from '@superone/runtime/mesh/store'
 import { runTargetedTool } from '@superone/runtime/mesh/target'
@@ -56,9 +57,7 @@ async function checkLocalMeshPeerGrants(
     if (!envId) return { ok: true }
     const peer = status.members?.find((member) => member.environmentId === envId)
     if (!peer) return { ok: true }
-    const localGrants = listCapabilityGrants(domain.nodeHome)
-      .filter((grant) => grant.memberFingerprint === peer.key)
-      .map((grant) => ({ capability: grant.capability, scope: grant.scope }))
+    const localGrants = effectiveCapabilityGrants(domain.nodeHome, peer.key)
     const localDecision = runTargetedTool({ tool: claimed.toolName, grants: localGrants })
     if (!localDecision.ok) return localDecision
     const toolCap = capabilityOfTool(claimed.toolName)

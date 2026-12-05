@@ -1,5 +1,5 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import {
   hexToBytes,
   mergeRoster,
@@ -236,7 +236,8 @@ export function createMesh(nodeHome: string, input: { name?: string; kind?: stri
   }
 }
 
-export function leaveMesh(nodeHome: string): MeshStatus {
+/** Drop the active mesh from this device: its roster row, roster file and roster key. */
+function clearActiveMesh(nodeHome: string): void {
   const state = resolveMeshDbPath(nodeHome)
   if (existsSync(state)) {
     const db = openNodeDatabase(state)
@@ -249,7 +250,127 @@ export function leaveMesh(nodeHome: string): MeshStatus {
   const file = paths(nodeHome).meshRoster
   if (existsSync(file)) rmSync(file)
   deleteRosterKey(nodeHome)
+}
+
+export interface MeshProfile {
+  meshId: string
+  archivedAt: number
+  ownerFingerprint?: string
+  ownerName?: string
+  memberCount: number
+}
+
+const PROFILE_META = 'profile.json'
+
+function profilesRoot(nodeHome: string): string {
+  return join(paths(nodeHome).secretsDir, 'mesh-profiles')
+}
+
+/**
+ * An archived mesh lives in its own directory shaped like a node home, so the
+ * roster file and the roster key (in the keychain store when one is registered)
+ * use the same paths and stores as the active mesh.
+ */
+function profileHome(nodeHome: string, meshId: string): string {
+  if (!/^[0-9a-f]{16,128}$/i.test(meshId)) throw new Error('invalid mesh id')
+  return join(profilesRoot(nodeHome), meshId.toLowerCase())
+}
+
+function readProfile(nodeHome: string, meshId: string): (MeshProfile & { document: MeshRosterDocument }) | null {
+  const home = profileHome(nodeHome, meshId)
+  const document = readRosterFile(home)?.document
+  if (!document) return null
+  let archivedAt = 0
+  try {
+    archivedAt = Number((JSON.parse(readFileSync(join(home, PROFILE_META), 'utf8')) as { archivedAt?: number }).archivedAt) || 0
+  } catch {}
+  const merged = mergeMeshDocument(document)
+  const owner = merged?.members.find((member) => member.owner)
+  return {
+    meshId: document.meshId,
+    archivedAt,
+    ...(owner ? { ownerFingerprint: owner.key, ownerName: owner.name } : {}),
+    memberCount: merged?.members.length ?? 0,
+    document,
+  }
+}
+
+/** Meshes this device was in and can return to, most recently archived first. */
+export function listMeshProfiles(nodeHome: string): MeshProfile[] {
+  const root = profilesRoot(nodeHome)
+  if (!existsSync(root)) return []
+  const profiles: MeshProfile[] = []
+  for (const name of readdirSync(root)) {
+    try {
+      const profile = readProfile(nodeHome, name)
+      if (!profile) continue
+      const { document: _document, ...summary } = profile
+      profiles.push(summary)
+    } catch {}
+  }
+  return profiles.sort((left, right) => right.archivedAt - left.archivedAt)
+}
+
+/** Keep the active mesh as a profile, then drop it from the active slot. */
+function archiveActiveMesh(nodeHome: string): void {
+  const document = readMeshDocument(nodeHome)
+  if (document) {
+    const home = profileHome(nodeHome, document.meshId)
+    writeRosterFile(home, document)
+    const pem = loadRosterKey(nodeHome)
+    if (pem) saveRosterKey(home, pem)
+    writeSecret(join(home, PROFILE_META), `${JSON.stringify({ meshId: document.meshId, archivedAt: Date.now() })}\n`)
+  }
+  clearActiveMesh(nodeHome)
+}
+
+function dropProfile(nodeHome: string, meshId: string): void {
+  const home = profileHome(nodeHome, meshId)
+  if (!existsSync(home)) return
+  deleteRosterKey(home)
+  rmSync(home, { recursive: true, force: true })
+}
+
+/** Make an archived profile the active mesh: its roster, and its roster key when this device held one. */
+function restoreProfile(nodeHome: string, meshId: string): MeshStatus {
+  const profile = readProfile(nodeHome, meshId)
+  if (!profile) throw new Error('no such mesh profile')
+  const pem = loadRosterKey(profileHome(nodeHome, meshId))
+  installMeshDocument(nodeHome, profile.document)
+  if (pem) saveRosterKey(nodeHome, pem)
+  dropProfile(nodeHome, meshId)
+  enableMeshSetting(nodeHome)
   return meshStatus(nodeHome)
+}
+
+/** Return to the most recent archived mesh, or to no mesh. */
+function restoreLatestProfile(nodeHome: string, except?: string): MeshStatus {
+  const next = listMeshProfiles(nodeHome).find((profile) => profile.meshId !== except)
+  return next ? restoreProfile(nodeHome, next.meshId) : meshStatus(nodeHome)
+}
+
+/**
+ * Leave the active mesh alone. It stays as a profile (leaving removes no roster
+ * entry, so the device can return without a code), and the most recently
+ * archived mesh becomes active again.
+ */
+export function leaveMesh(nodeHome: string): MeshStatus {
+  const left = readMeshDocument(nodeHome)?.meshId
+  archiveActiveMesh(nodeHome)
+  return restoreLatestProfile(nodeHome, left)
+}
+
+/** Switch to an archived mesh; the active one is archived. */
+export function switchMeshProfile(nodeHome: string, meshId: string): MeshStatus {
+  if (!readProfile(nodeHome, meshId)) throw new Error('no such mesh profile')
+  archiveActiveMesh(nodeHome)
+  return restoreProfile(nodeHome, meshId)
+}
+
+/** Forget an archived mesh, with its roster key. */
+export function forgetMeshProfile(nodeHome: string, meshId: string): MeshProfile[] {
+  dropProfile(nodeHome, meshId)
+  return listMeshProfiles(nodeHome)
 }
 
 function requireDocument(nodeHome: string): { document: MeshRosterDocument; merged: MergedRoster; rosterPem: string } {
@@ -389,6 +510,12 @@ export function syncMeshRecords(nodeHome: string, records: MeshRecord[]): MeshSt
       cleanupRemovedMember(nodeHome, record.key.toLowerCase())
     }
   }
+  const self = loadOrCreateIdentity(nodeHome).publicKeyFingerprint
+  if (beforeMembers.has(self) && !afterMembers.has(self)) {
+    // Removed from the mesh: it is dropped, not archived, and the latest profile becomes active.
+    clearActiveMesh(nodeHome)
+    return restoreLatestProfile(nodeHome, document.meshId)
+  }
   return status
 }
 
@@ -418,24 +545,23 @@ export function installMeshDocument(nodeHome: string, document: MeshRosterDocume
 }
 
 /**
- * Install the roster a join returned as this device's only mesh. A different
- * mesh the device was in before is removed only now, once that roster was
- * accepted: its roster row and its roster signing key, as `leaveMesh` would.
- * Rejoining the same mesh keeps the roster key, which only that mesh's owner
- * holds. A join that fails earlier leaves the current mesh as it was.
+ * Install the roster a join returned as this device's active mesh. A different
+ * mesh the device was in is archived only now, once that roster was accepted,
+ * so a join that fails earlier leaves the current mesh as it was. Returning to
+ * an archived mesh restores the roster key this device held there.
  */
 export function replaceMeshDocument(nodeHome: string, document: MeshRosterDocument): MeshStatus {
+  const merged = mergeMeshDocument(document)
+  if (!merged || merged.members.length === 0) throw new Error('roster document is not valid')
   const previous = readMeshDocument(nodeHome)
+  if (!previous || previous.meshId === document.meshId) return installMeshDocument(nodeHome, document)
+  archiveActiveMesh(nodeHome)
+  const archived = readProfile(nodeHome, document.meshId)
+  const pem = archived ? loadRosterKey(profileHome(nodeHome, document.meshId)) : ''
   const status = installMeshDocument(nodeHome, document)
-  if (!previous || previous.meshId === document.meshId) return status
-  const db = openNodeDatabase(resolveMeshDbPath(nodeHome))
-  try {
-    db.prepare(`DELETE FROM mesh_roster WHERE mesh_id <> ?`).run(document.meshId)
-  } finally {
-    db.close()
-  }
-  deleteRosterKey(nodeHome)
-  return meshStatus(nodeHome)
+  if (pem) saveRosterKey(nodeHome, pem)
+  if (archived) dropProfile(nodeHome, document.meshId)
+  return pem ? meshStatus(nodeHome) : status
 }
 
 export function mergeInAnyOrder(document: MeshRosterDocument, orders: MeshRecord[][]): string[] {

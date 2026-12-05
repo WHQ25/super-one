@@ -30,6 +30,14 @@ export interface MeshGrantRow {
   passedOn?: { origin: string; originKey?: string; path: string }
 }
 
+/** A mesh this device was in and can return to without a code (docs/proposals/device-mesh.md §5.1). */
+export interface MeshProfileView {
+  meshId: string
+  ownerName?: string
+  memberCount: number
+  archivedAt: number
+}
+
 export interface MeshAdmitSession {
   /** Phone QR: carries the code, since scanning in front of this screen is the confirmation. */
   qrUrl: string
@@ -114,6 +122,10 @@ export interface MeshDevicesSnapshot {
   frozen?: boolean
   warning?: string
   disabledCapabilities?: string[]
+  /** Capabilities this device blocks for one member, by member key; no grant or admin lifts them. */
+  memberBlocks?: Record<string, string[]>
+  /** Archived meshes, most recent first. */
+  profiles?: MeshProfileView[]
   selectedDictationId?: string
   roster: MeshDevice[]
   grants: MeshGrantRow[]

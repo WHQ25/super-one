@@ -3,7 +3,15 @@ import { app } from 'electron'
 import { openNodeDatabase } from '@superone/runtime/db/database'
 import { resolveMeshDbPath } from '@superone/runtime/mesh/db-path'
 import { replaceCapabilityGrants } from '@superone/runtime/mesh/grants'
-import { createMesh, handoverMesh, leaveMesh, meshStatus, removeMeshMember } from '@superone/runtime/mesh/store'
+import {
+  createMesh,
+  forgetMeshProfile,
+  handoverMesh,
+  leaveMesh,
+  meshStatus,
+  removeMeshMember,
+  switchMeshProfile,
+} from '@superone/runtime/mesh/store'
 import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
 import type {
   MeshAdmitEvent,
@@ -21,7 +29,7 @@ import {
 } from './desktop-mesh-admit'
 import { installDesktopMeshHooks } from './desktop-roster-keystore'
 import { readMeshDevicesView } from './mesh-devices-view'
-import { writeMeshDisabledCapabilities } from './mesh-preferences'
+import { setMeshMemberBlocks, writeMeshDisabledCapabilities } from '@superone/runtime/mesh/local-limits'
 import { currentDesktopDomain, ensureNodeHost, reconcileNodeHost } from './node-host-controller'
 import { desktopNodeHostPaths } from './paths'
 
@@ -140,6 +148,29 @@ export function setDesktopMeshDisabledCapabilities(disabled: readonly string[]):
   assertMeshFeatureEnabled()
   const nodeHome = desktopMeshNodeHome()
   writeMeshDisabledCapabilities(nodeHome, disabled)
+  return readMeshDevicesView(nodeHome, localDesktopName())
+}
+
+export function setDesktopMeshMemberBlocks(memberFingerprint: string, blocked: readonly string[]): MeshDevicesSnapshot {
+  assertMeshFeatureEnabled()
+  const nodeHome = desktopMeshNodeHome()
+  setMeshMemberBlocks(nodeHome, memberFingerprint, blocked)
+  return readMeshDevicesView(nodeHome, localDesktopName())
+}
+
+export async function switchDesktopMeshProfile(meshId: string): Promise<MeshDevicesSnapshot> {
+  assertMeshFeatureEnabled()
+  cancelActiveMeshAdmit()
+  const nodeHome = desktopMeshNodeHome()
+  switchMeshProfile(nodeHome, meshId)
+  await reconcileNodeHost().catch(() => {})
+  return readMeshDevicesView(nodeHome, localDesktopName())
+}
+
+export function forgetDesktopMeshProfile(meshId: string): MeshDevicesSnapshot {
+  assertMeshFeatureEnabled()
+  const nodeHome = desktopMeshNodeHome()
+  forgetMeshProfile(nodeHome, meshId)
   return readMeshDevicesView(nodeHome, localDesktopName())
 }
 

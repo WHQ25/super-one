@@ -584,6 +584,11 @@ interface AppAPI extends WindowLayoutAPI {
   removeMeshMember(memberFingerprint: string): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   setMeshMemberSuspended(memberFingerprint: string, suspended: boolean): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   setMeshDisabledCapabilities(disabled: string[]): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
+  /** Local limit: capabilities this device blocks for one member, `access` included. */
+  setMeshMemberBlocks(memberFingerprint: string, blocked: string[]): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
+  /** Make an archived mesh profile active; the active mesh is archived. */
+  switchMeshProfile(meshId: string): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
+  forgetMeshProfile(meshId: string): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   startMeshAdmit(): Promise<import('@superone/shared/mesh/devices-view').MeshAdmitSession>
   cancelMeshAdmit(): Promise<void>
   onMeshAdmitEvent(callback: (event: import('@superone/shared/mesh/devices-view').MeshAdmitEvent) => void): () => void

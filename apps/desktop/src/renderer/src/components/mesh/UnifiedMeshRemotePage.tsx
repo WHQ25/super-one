@@ -40,6 +40,7 @@ type ConfirmAction =
   | { type: 'leave' }
   | { type: 'remove'; node: MeshTreeNode }
   | { type: 'handover'; node: MeshTreeNode }
+  | { type: 'forget-profile'; meshId: string }
   | null
 
 export function UnifiedMeshRemotePage() {
@@ -194,8 +195,39 @@ export function UnifiedMeshRemotePage() {
       setSelectedNodeId(null)
     } else if (action.type === 'handover' && action.node.fingerprint) {
       await runMeshAction(() => window.app.handoverMesh(action.node.fingerprint!))
+    } else if (action.type === 'forget-profile') {
+      await runMeshAction(() => window.app.forgetMeshProfile(action.meshId))
     }
   }
+
+  const confirmCopy = (() => {
+    switch (confirmAction?.type) {
+      case 'leave':
+        return {
+          title: t('settings.remote.mesh.status.leaveConfirmTitle'),
+          description: t('settings.remote.mesh.status.leaveConfirmDescription'),
+          confirm: t('settings.remote.mesh.status.leaveMesh'),
+        }
+      case 'handover':
+        return {
+          title: t('settings.remote.mesh.inspector.handoverTitle'),
+          description: t('settings.remote.mesh.inspector.handoverDescription', { name: confirmAction.node.name }),
+          confirm: t('settings.remote.mesh.inspector.handoverConfirm'),
+        }
+      case 'forget-profile':
+        return {
+          title: t('settings.remote.mesh.profiles.forgetTitle'),
+          description: t('settings.remote.mesh.profiles.forgetDescription'),
+          confirm: t('settings.remote.mesh.profiles.forget'),
+        }
+      default:
+        return {
+          title: t('settings.remote.mesh.inspector.removeConfirmTitle', { name: confirmAction?.node.name ?? '' }),
+          description: t('settings.remote.mesh.inspector.removeConfirmDescription'),
+          confirm: t('settings.remote.mesh.inspector.removeButton'),
+        }
+    }
+  })()
 
   const controlAllowed = config?.enabled ?? false
   const canAdmit = meshCanAdmit(mesh)
@@ -325,6 +357,11 @@ export function UnifiedMeshRemotePage() {
               grants,
             }))
           },
+          onSetMemberBlocks: (memberFingerprint, blocked) => {
+            void runMeshAction(() => window.app.setMeshMemberBlocks(memberFingerprint, blocked))
+          },
+          onSwitchProfile: (meshId) => void runMeshAction(() => window.app.switchMeshProfile(meshId)),
+          onForgetProfile: (meshId) => setConfirmAction({ type: 'forget-profile', meshId }),
           onToggleSuspendMember: (memberFingerprint, suspended) => {
             void runMeshAction(() => window.app.setMeshMemberSuspended(memberFingerprint, suspended))
           },
@@ -390,27 +427,9 @@ export function UnifiedMeshRemotePage() {
 
       <MeshConfirmDialog
         open={confirmAction !== null}
-        title={
-          confirmAction?.type === 'leave'
-            ? t('settings.remote.mesh.status.leaveConfirmTitle')
-            : confirmAction?.type === 'handover'
-              ? t('settings.remote.mesh.inspector.handoverTitle')
-              : t('settings.remote.mesh.inspector.removeConfirmTitle', { name: confirmAction?.node.name ?? '' })
-        }
-        description={
-          confirmAction?.type === 'leave'
-            ? t('settings.remote.mesh.status.leaveConfirmDescription')
-            : confirmAction?.type === 'handover'
-              ? t('settings.remote.mesh.inspector.handoverDescription', { name: confirmAction.node.name })
-              : t('settings.remote.mesh.inspector.removeConfirmDescription')
-        }
-        confirmLabel={
-          confirmAction?.type === 'leave'
-            ? t('settings.remote.mesh.status.leaveMesh')
-            : confirmAction?.type === 'handover'
-              ? t('settings.remote.mesh.inspector.handoverConfirm')
-              : t('settings.remote.mesh.inspector.removeButton')
-        }
+        title={confirmCopy.title}
+        description={confirmCopy.description}
+        confirmLabel={confirmCopy.confirm}
         destructive={confirmAction?.type !== 'handover'}
         busy={busy}
         onOpenChange={(open) => { if (!open) setConfirmAction(null) }}

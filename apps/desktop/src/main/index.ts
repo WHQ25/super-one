@@ -5157,6 +5157,12 @@ function registerIpcHandlers(): void {
     (await import('./node-host/desktop-mesh-ipc')).setDesktopMeshMemberSuspended(String(fingerprint ?? ''), suspended === true))
   ipcMain.handle(AgentIpcChannels.MESH_SET_DISABLED_CAPABILITIES, async (_e, disabled: unknown) =>
     (await import('./node-host/desktop-mesh-ipc')).setDesktopMeshDisabledCapabilities(Array.isArray(disabled) ? disabled.map(String) : []))
+  ipcMain.handle(AgentIpcChannels.MESH_SET_MEMBER_BLOCKS, async (_e, fingerprint: unknown, blocked: unknown) =>
+    (await import('./node-host/desktop-mesh-ipc')).setDesktopMeshMemberBlocks(String(fingerprint ?? ''), Array.isArray(blocked) ? blocked.map(String) : []))
+  ipcMain.handle(AgentIpcChannels.MESH_SWITCH_PROFILE, async (_e, meshId: unknown) =>
+    (await import('./node-host/desktop-mesh-ipc')).switchDesktopMeshProfile(String(meshId ?? '')))
+  ipcMain.handle(AgentIpcChannels.MESH_FORGET_PROFILE, async (_e, meshId: unknown) =>
+    (await import('./node-host/desktop-mesh-ipc')).forgetDesktopMeshProfile(String(meshId ?? '')))
   ipcMain.handle(AgentIpcChannels.MESH_START_ADMIT, async () =>
     (await import('./node-host/desktop-mesh-ipc')).startDesktopMeshAdmit({
       relayUrl: readRemoteConfig()?.relayUrl || __CF_RELAY_URL__,

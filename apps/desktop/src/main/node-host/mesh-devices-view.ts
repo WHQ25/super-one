@@ -3,10 +3,10 @@ import { openNodeDatabase } from '@superone/runtime/db/database'
 import { resolveMeshDbPath } from '@superone/runtime/mesh/db-path'
 import { listCapabilityActivity, listCapabilityGrants } from '@superone/runtime/mesh/grants'
 import { dictationProviderChoices } from '@superone/runtime/mesh/speech'
-import { meshStatus } from '@superone/runtime/mesh/store'
+import { listMeshProfiles, meshStatus } from '@superone/runtime/mesh/store'
 import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
-import type { MeshActivityEntry, MeshDevice, MeshDevicesSnapshot, MeshGrantRow } from '@superone/shared/mesh/devices-view'
-import { readMeshDisabledCapabilities } from './mesh-preferences'
+import type { MeshActivityEntry, MeshDevice, MeshDevicesSnapshot, MeshGrantRow, MeshProfileView } from '@superone/shared/mesh/devices-view'
+import { readMeshLocalLimits } from '@superone/runtime/mesh/local-limits'
 
 function deviceKind(kind: string): MeshDevice['kind'] {
   if (kind === 'phone' || kind === 'node' || kind === 'desktop') return kind
@@ -39,7 +39,13 @@ function readMeshDbFacts(nodeHome: string, holder: string): {
 
 export function readMeshDevicesView(nodeHome: string, localName: string): MeshDevicesSnapshot {
   const status = meshStatus(nodeHome)
-  const disabledCapabilities = readMeshDisabledCapabilities(nodeHome)
+  const { disabledCapabilities, memberBlocks } = readMeshLocalLimits(nodeHome)
+  const profiles: MeshProfileView[] = listMeshProfiles(nodeHome).map((profile) => ({
+    meshId: profile.meshId,
+    ...(profile.ownerName ? { ownerName: profile.ownerName } : {}),
+    memberCount: profile.memberCount,
+    archivedAt: profile.archivedAt,
+  }))
   const local = dictationProviderChoices({
     local: { name: localName, available: true },
     members: [],
@@ -48,6 +54,7 @@ export function readMeshDevicesView(nodeHome: string, localName: string): MeshDe
     return {
       inMesh: false,
       disabledCapabilities,
+      ...(profiles.length > 0 ? { profiles } : {}),
       roster: [],
       grants: [],
       dictation: local,
@@ -131,6 +138,8 @@ export function readMeshDevicesView(nodeHome: string, localName: string): MeshDe
     ...(status.frozen ? { frozen: true } : {}),
     ...(status.warning ? { warning: status.warning } : {}),
     disabledCapabilities,
+    ...(Object.keys(memberBlocks).length > 0 ? { memberBlocks } : {}),
+    ...(profiles.length > 0 ? { profiles } : {}),
     roster,
     grants,
     dictation,

@@ -57,6 +57,9 @@ beforeEach(() => {
     removeMeshMember: vi.fn().mockResolvedValue(BASE_MESH),
     setMeshMemberSuspended: vi.fn().mockResolvedValue(BASE_MESH),
     setMeshDisabledCapabilities: vi.fn().mockResolvedValue(BASE_MESH),
+    setMeshMemberBlocks: vi.fn().mockResolvedValue(BASE_MESH),
+    switchMeshProfile: vi.fn().mockResolvedValue(BASE_MESH),
+    forgetMeshProfile: vi.fn().mockResolvedValue(BASE_MESH),
     startMeshAdmit: vi.fn().mockResolvedValue({
       qrUrl: `${INVITE_URL}&code=123456`,
       inviteUrl: INVITE_URL,
@@ -175,7 +178,8 @@ describe('UnifiedMeshRemotePage', () => {
     const full = screen.getByRole('switch', { name: 'Full Control' })
     expect(full).toBeChecked()
     expect(screen.queryByRole('switch', { name: 'Browser Control' })).not.toBeInTheDocument()
-    expect(screen.getByRole('switch', { name: 'Device & Access Admin' })).not.toBeChecked()
+    // Mac Studio is an admin: it holds access from its role, outside Full Control.
+    expect(screen.getByRole('switch', { name: 'Device & Access Admin' })).toBeChecked()
 
     // Switching off reveals the rows without changing what is granted.
     await user.click(full)
@@ -267,5 +271,55 @@ describe('UnifiedMeshRemotePage', () => {
         ],
       })
     })
+  })
+
+  it('shows an admin\'s access from its role and lets this device block it', async () => {
+    const user = userEvent.setup()
+    render(<UnifiedMeshRemotePage />)
+    await user.click(await screen.findByText('Mac Studio'))
+    await user.click(await screen.findByRole('tab', { name: 'It Controls Me' }))
+
+    expect(screen.getByRole('switch', { name: 'Device & Access Admin' })).toBeChecked()
+    expect(screen.getByText('Held as mesh admin')).toBeInTheDocument()
+    await user.click(screen.getByRole('switch', { name: 'Device & Access Admin' }))
+    await waitFor(() => expect(window.app.setMeshMemberBlocks).toHaveBeenCalledWith(STUDIO_KEY, ['access']))
+    expect(window.app.setMeshGrants).not.toHaveBeenCalled()
+  })
+
+  it('locks capabilities limited on this device', async () => {
+    const user = userEvent.setup()
+    vi.mocked(window.app.getMeshDevicesView).mockResolvedValue({
+      ...BASE_MESH,
+      disabledCapabilities: ['browser'],
+      memberBlocks: { [STUDIO_KEY]: ['agent'] },
+    })
+    render(<UnifiedMeshRemotePage />)
+    await user.click(await screen.findByText('Mac Studio'))
+    await user.click(await screen.findByRole('tab', { name: 'It Controls Me' }))
+
+    expect(screen.getByRole('switch', { name: 'Browser Control' })).toBeDisabled()
+    expect(screen.getByRole('switch', { name: 'Browser Control' })).not.toBeChecked()
+    expect(screen.getByText('Switched off on this device')).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Agent & Workspace' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Unblock Agent & Workspace' }))
+    await waitFor(() => expect(window.app.setMeshMemberBlocks).toHaveBeenCalledWith(STUDIO_KEY, []))
+  })
+
+  it('switches to and forgets an archived mesh profile', async () => {
+    const user = userEvent.setup()
+    const archived = 'ff'.repeat(32)
+    const withProfile = { ...BASE_MESH, profiles: [{ meshId: archived, ownerName: 'Office Mac', memberCount: 3, archivedAt: 1 }] }
+    vi.mocked(window.app.getMeshDevicesView).mockResolvedValue(withProfile)
+    vi.mocked(window.app.switchMeshProfile).mockResolvedValue(withProfile)
+    render(<UnifiedMeshRemotePage />)
+    fireEvent.click(await screen.findByText('My Mac'))
+    expect(await screen.findByText("Office Mac's mesh")).toBeInTheDocument()
+    expect(screen.getByText('3 members')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Switch' }))
+    await waitFor(() => expect(window.app.switchMeshProfile).toHaveBeenCalledWith(archived))
+
+    await user.click(screen.getByRole('button', { name: 'Forget' }))
+    await user.click(await screen.findByRole('button', { name: 'Forget' }))
+    await waitFor(() => expect(window.app.forgetMeshProfile).toHaveBeenCalledWith(archived))
   })
 })

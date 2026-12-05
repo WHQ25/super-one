@@ -2021,6 +2021,12 @@ const appAPI = {
     ipcRenderer.invoke(AgentIpcChannels.MESH_SET_MEMBER_SUSPENDED, memberFingerprint, suspended),
   setMeshDisabledCapabilities: (disabled: string[]) =>
     ipcRenderer.invoke(AgentIpcChannels.MESH_SET_DISABLED_CAPABILITIES, disabled),
+  setMeshMemberBlocks: (memberFingerprint: string, blocked: string[]) =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_SET_MEMBER_BLOCKS, memberFingerprint, blocked),
+  switchMeshProfile: (meshId: string) =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_SWITCH_PROFILE, meshId),
+  forgetMeshProfile: (meshId: string) =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_FORGET_PROFILE, meshId),
   startMeshAdmit: () =>
     ipcRenderer.invoke(AgentIpcChannels.MESH_START_ADMIT),
   cancelMeshAdmit: () =>

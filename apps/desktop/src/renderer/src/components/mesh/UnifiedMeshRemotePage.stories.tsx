@@ -138,6 +138,21 @@ const meta: Meta<typeof UnifiedMeshRemotePage> = {
       currentMesh = { ...currentMesh, disabledCapabilities: Array.isArray(disabled) ? disabled.map(String) : [] }
       return currentMesh
     })
+    mockIpc('app', 'setMeshMemberBlocks', async (fp: unknown, blocked: unknown) => {
+      currentMesh = {
+        ...currentMesh,
+        memberBlocks: { ...currentMesh.memberBlocks, [String(fp)]: Array.isArray(blocked) ? blocked.map(String) : [] },
+      }
+      return currentMesh
+    })
+    mockIpc('app', 'switchMeshProfile', async (meshId: unknown) => {
+      currentMesh = { ...currentMesh, profiles: (currentMesh.profiles ?? []).filter((row) => row.meshId !== meshId) }
+      return currentMesh
+    })
+    mockIpc('app', 'forgetMeshProfile', async (meshId: unknown) => {
+      currentMesh = { ...currentMesh, profiles: (currentMesh.profiles ?? []).filter((row) => row.meshId !== meshId) }
+      return currentMesh
+    })
     mockIpc('app', 'removeMeshMember', async (fp: unknown) => {
       currentMesh = {
         ...currentMesh,
@@ -246,6 +261,17 @@ export const MemberGrantsDrawerOpen: Story = {
     const canvas = await openGrants(canvasElement)
     await expect(await canvas.findByRole('switch', { name: 'Full Control' })).not.toBeChecked()
     await expect(canvas.getByRole('switch', { name: 'Browser Control' })).toBeChecked()
+  },
+}
+
+/** Local limits: Computer off on this device, Browser blocked for Mac Studio, admin access from its role. */
+export const MemberLockedByDevice: Story = {
+  parameters: { devices: LEGACY_PHONES, mesh: { ...RICH_MESH, memberBlocks: { [STUDIO_KEY]: ['browser'] } } },
+  play: async ({ canvasElement }) => {
+    const canvas = await openGrants(canvasElement)
+    await expect(canvas.getByRole('switch', { name: 'Browser Control' })).toBeDisabled()
+    await expect(canvas.getByText('Switched off on this device')).toBeInTheDocument()
+    await expect(canvas.getByText('Held as mesh admin')).toBeInTheDocument()
   },
 }
 
@@ -596,5 +622,25 @@ export const PhoneInspector: Story = {
   play: async ({ canvasElement }) => {
     const canvas = await openStudio(canvasElement, 'iPhone 16 Pro')
     await expect(await canvas.findByRole('switch', { name: 'Full Control' })).toBeChecked()
+  },
+}
+
+/** Archived meshes on this desktop's own page, with Switch and Forget. */
+export const ArchivedMeshProfiles: Story = {
+  parameters: {
+    withEnvironments: false,
+    mesh: {
+      ...RICH_MESH,
+      profiles: [
+        { meshId: 'ab'.repeat(32), ownerName: 'Office Mac mini', memberCount: 4, archivedAt: Date.now() - 86_400_000 },
+        { meshId: 'cd'.repeat(32), memberCount: 1, archivedAt: Date.now() - 86_400_000 * 7 },
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByText('Hangqi MacBook Pro'))
+    await expect(await canvas.findByText("Office Mac mini's mesh")).toBeInTheDocument()
+    await expect(canvas.getAllByRole('button', { name: 'Switch' })).toHaveLength(2)
   },
 }

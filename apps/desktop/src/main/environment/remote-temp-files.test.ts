@@ -63,8 +63,9 @@ describe('temporary file delivery from node RPC to desktop', () => {
       if (read.kind === 'local') expect(readFileSync(read.path)).toEqual(contents)
     }
     expect(await resolveRemotePreviewerFile({ path: join(dir, 'missing.png') }, context)).toMatchObject({ kind: 'missing' })
+    // Outside temp dirs too: an agent's own worktree is any absolute path on the node.
     expect(await resolveRemotePreviewerFile({ path: '/etc/hosts' }, context))
-      .toMatchObject({ kind: 'unpreviewable', reason: 'outside_readable_roots' })
+      .toMatchObject({ kind: 'text', absolutePath: '/etc/hosts' })
   })
 
   it('copies exact bytes, reuses unchanged bytes and refreshes edited files', async () => {
@@ -91,7 +92,12 @@ describe('temporary file delivery from node RPC to desktop', () => {
   it('keeps outside-root and missing verdicts distinct and never reads refused files', async () => {
     const src = source()
     const read = vi.spyOn(src, 'read')
-    expect(await materializeRemoteTempFile('node-a', '/etc/hosts', src)).toEqual({ kind: 'outside' })
+    // An older node still fences its temp dirs and answers `forbidden`.
+    const refusing: RemoteTempFileSource = {
+      stat: async () => { throw Object.assign(new Error('path is outside temporary directories'), { code: 'forbidden' }) },
+      read: src.read,
+    }
+    expect(await materializeRemoteTempFile('node-old', '/etc/hosts', refusing)).toEqual({ kind: 'outside' })
     expect(await materializeRemoteTempFile('node-a', join(directory(), 'missing.txt'), src)).toEqual({ kind: 'missing' })
     expect(read).not.toHaveBeenCalled()
   })

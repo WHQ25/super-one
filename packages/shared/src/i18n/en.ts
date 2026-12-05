@@ -1787,6 +1787,15 @@ export type Messages = {
           description: string
           joining: string
         }
+        leave: {
+          modeLabel: string
+          returnsTo: string
+          alone: string
+          unreachable: string
+          withBrought_one: string
+          withBrought_other: string
+          notMoved: string
+        }
         profiles: {
           title: string
           description: string
@@ -1851,6 +1860,8 @@ export type Messages = {
           copyFingerprint: string
           fingerprintCopied: string
           handoverButton: string
+          makeAdmin: string
+          removeAdmin: string
           handoverTitle: string
           handoverDescription: string
           handoverConfirm: string
@@ -1910,6 +1921,7 @@ export type Messages = {
           linkLabel: string
           copyLink: string
           codeApart: string
+          adminPhoneHint: string
           waiting: string
           codeLabel: string
           copied: string
@@ -1927,6 +1939,9 @@ export type Messages = {
           codeLabel: string
           codePlaceholder: string
           replaceWarning: string
+          carryLabel: string
+          carryHint: string
+          notMoved: string
           submit: string
           joining: string
           joinedSuccess: string
@@ -8361,6 +8376,15 @@ export const en: Messages = {
           description: 'Connect over SSH, install SuperOne if needed, and join the host to this mesh.',
           joining: 'Joining the mesh…',
         },
+        leave: {
+          modeLabel: 'How to Leave',
+          returnsTo: "This device returns to {{name}}'s mesh.",
+          alone: 'Leave Alone',
+          unreachable: 'The rest of the mesh then cannot reach: {{names}}',
+          withBrought_one: 'Leave With the Member I Brought',
+          withBrought_other: 'Leave With the {{count}} Members I Brought',
+          notMoved: 'Could not take along: {{names}}. They stay in this mesh.',
+        },
         profiles: {
           title: 'Other Meshes',
           description: 'Meshes this device was in. Switch back without a code unless an admin removed it.',
@@ -8425,6 +8449,8 @@ export const en: Messages = {
           copyFingerprint: 'Copy Fingerprint',
           fingerprintCopied: 'Fingerprint copied',
           handoverButton: 'Hand Over Ownership',
+          makeAdmin: 'Make Admin',
+          removeAdmin: 'Remove Admin',
           handoverTitle: 'Hand Over Ownership',
           handoverDescription: 'Transfer mesh ownership to {{name}}. This cannot be undone from this device.',
           handoverConfirm: 'Transfer Ownership',
@@ -8484,6 +8510,7 @@ export const en: Messages = {
           linkLabel: 'Invite Link',
           copyLink: 'Copy Link',
           codeApart: 'The link alone cannot join. Share the code by another way.',
+          adminPhoneHint: 'An admin phone of the joining desktop\'s mesh can scan this, pick the desktop and enter the code.',
           waiting: 'Waiting for the device to join…',
           codeLabel: 'Confirmation Code',
           copied: 'Copied to clipboard',
@@ -8500,7 +8527,10 @@ export const en: Messages = {
           invitePlaceholder: 'superone://mesh?channel=…',
           codeLabel: '6-Digit Code',
           codePlaceholder: '123456',
-          replaceWarning: 'This device is currently in a mesh. Joining another mesh will leave the current one.',
+          replaceWarning: 'This device is in a mesh. It stays under Other Meshes, so this device can switch back without a code.',
+          carryLabel: 'Bring Along',
+          carryHint: 'Members this device manages and reaches now. Each joins the new mesh with this device.',
+          notMoved: 'Not moved: {{names}}. They stay in the previous mesh.',
           submit: 'Join Mesh',
           joining: 'Joining…',
           joinedSuccess: 'Joined Device Mesh',

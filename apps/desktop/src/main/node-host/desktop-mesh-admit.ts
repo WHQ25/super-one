@@ -1,5 +1,5 @@
 import { generatePairCode, newPairRoomKeys, readPairQr, type PairRoom } from '@superone/relay-client'
-import { startMeshAdmit, startMeshJoin } from '@superone/runtime/mesh/join'
+import { startMeshAdmit, startMeshJoin, type MeshJoinOptions } from '@superone/runtime/mesh/join'
 import { rawPublicKeyFromPem } from '@superone/runtime/mesh/sign'
 import { meshStatus } from '@superone/runtime/mesh/store'
 import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
@@ -12,7 +12,7 @@ import { shellQuote } from '../environment/ssh-bootstrap'
 import { openPairRoomSocket } from '../remote/pair-room-socket'
 
 interface ActiveAdmit {
-  room: PairRoom<{ key: string }>
+  room: PairRoom<{ key: string; carried: string[] }>
   cancelled: boolean
 }
 
@@ -158,17 +158,24 @@ export function openDesktopMeshAdmitRoom(opts: {
   }
 }
 
+/** How this desktop joins a mesh: by name, as a desktop, offering a roster key so the owner can make it an admin. */
+export function desktopJoinOptions(localName: string): MeshJoinOptions & { openSocket: typeof openPairRoomSocket } {
+  return { name: localName, kind: 'desktop', offerRosterKey: true, openSocket: openPairRoomSocket }
+}
+
 export async function runDesktopMeshJoin(opts: {
   nodeHome: string
   localName: string
   input: MeshJoinInput
+  carried?: MeshJoinOptions['carried']
+  beforeApply?: MeshJoinOptions['beforeApply']
 }): Promise<void> {
   const parsed = parseMeshJoinInput(opts.input)
   const room = startMeshJoin(opts.nodeHome, {
     ...parsed,
-    name: opts.localName,
-    kind: 'desktop',
-    openSocket: openPairRoomSocket,
+    ...desktopJoinOptions(opts.localName),
+    ...(opts.carried?.length ? { carried: opts.carried } : {}),
+    ...(opts.beforeApply ? { beforeApply: opts.beforeApply } : {}),
   })
   await room.done
 }

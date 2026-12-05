@@ -3,28 +3,38 @@ import { app } from 'electron'
 import { openNodeDatabase } from '@superone/runtime/db/database'
 import { resolveMeshDbPath } from '@superone/runtime/mesh/db-path'
 import { replaceCapabilityGrants } from '@superone/runtime/mesh/grants'
+import { signMoveJoins, signMoveLeaves, runInstructedJoin, type MeshMoveInstruction } from '@superone/runtime/mesh/move'
 import {
   createMesh,
   forgetMeshProfile,
   handoverMesh,
   leaveMesh,
+  listMeshProfiles,
   meshStatus,
+  readActiveMeshMeta,
   removeMeshMember,
+  setMeshMemberAdmin,
   switchMeshProfile,
+  writeActiveMeshMeta,
 } from '@superone/runtime/mesh/store'
+import { reachableOnlyThrough, relayLinks, type MeshLink } from '@superone/shared/mesh/route-choice'
 import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
 import type {
   MeshAdmitEvent,
   MeshAdmitSession,
   MeshDevicesSnapshot,
   MeshJoinInput,
+  MeshLeaveMode,
+  MeshLeavePreview,
 } from '@superone/shared/mesh/devices-view'
 import { readAppSettings } from '../app-settings-service'
 import { extractJsonObject } from '../environment/ssh-bootstrap'
 import {
   buildCliMeshJoinCommand,
   cancelActiveMeshAdmit,
+  desktopJoinOptions,
   openDesktopMeshAdmitRoom,
+  parseMeshJoinInput,
   runDesktopMeshJoin,
 } from './desktop-mesh-admit'
 import { installDesktopMeshHooks } from './desktop-roster-keystore'
@@ -77,14 +87,100 @@ export async function createDesktopMesh(): Promise<MeshDevicesSnapshot> {
   return readMeshDevicesView(nodeHome, name)
 }
 
-export async function leaveDesktopMesh(): Promise<MeshDevicesSnapshot> {
+async function environmentHost() {
+  return (await import('../environment')).getEnvironmentHost()
+}
+
+/** Ask each member, over this desktop's connection to it, to take one step of a move; failures name the member. */
+async function moveMembers(
+  members: ReadonlyArray<{ key: string; name: string; environmentId: string }>,
+  instructions: readonly MeshMoveInstruction[],
+  step: (instruction: MeshMoveInstruction) => Record<string, unknown>,
+): Promise<{ done: Map<string, unknown>; failed: string[] }> {
+  const host = await environmentHost()
+  const done = new Map<string, unknown>()
+  const failed: string[] = []
+  await Promise.all(instructions.map(async (instruction) => {
+    const member = members.find((row) => row.key === instruction.member)
+    if (!member) return
+    try {
+      done.set(member.key, await host.rpcToEnvironment(member.environmentId, 'mesh.move', step(instruction)))
+    } catch {
+      failed.push(member.name)
+    }
+  }))
+  return { done, failed }
+}
+
+/**
+ * Links this desktop knows about: relay links between members that own a
+ * relay room (desktops, and nodes whose entry names a relay) or can reach one
+ * (phones), and this desktop's own connections over LAN, Tailscale or SSH.
+ */
+async function knownMeshLinks(nodeHome: string): Promise<{ links: MeshLink[]; members: string[]; self: string }> {
+  const status = meshStatus(nodeHome)
+  const self = loadOrCreateIdentity(nodeHome).publicKeyFingerprint
+  const members = status.members ?? []
+  const links = relayLinks(members.map((member) => {
+    const relayRoom = member.kind === 'desktop' || member.routes.length > 0
+    return { key: member.key, relayRoom, relayAccess: relayRoom || member.kind === 'phone' }
+  }))
+  const paths = (await environmentHost()).connectedEnvironmentPaths()
+  for (const member of members) {
+    const path = paths.get(member.environmentId)
+    if (path) links.push({ a: self, b: member.key, kind: path === 'direct' ? 'lan' : path })
+  }
+  return { links, members: members.map((member) => member.key), self }
+}
+
+/** What leaving the active mesh does: who the rest cannot reach without this desktop, and who it brought. */
+export async function previewDesktopMeshLeave(): Promise<MeshLeavePreview> {
+  assertMeshFeatureEnabled()
+  const nodeHome = desktopMeshNodeHome()
+  const status = meshStatus(nodeHome)
+  const nameOf = (key: string) => status.members?.find((member) => member.key === key)?.name ?? key.slice(0, 8)
+  const { links, members, self } = await knownMeshLinks(nodeHome)
+  const brought = (readActiveMeshMeta(nodeHome).brought ?? []).filter((key) => members.includes(key))
+  return {
+    unreachable: reachableOnlyThrough(links, members, self).map(nameOf),
+    brought: brought.map(nameOf),
+    returnsTo: listMeshProfiles(nodeHome)[0]?.ownerName ?? null,
+  }
+}
+
+export async function leaveDesktopMesh(mode: MeshLeaveMode = 'alone'): Promise<MeshDevicesSnapshot> {
   assertMeshFeatureEnabled()
   cancelActiveMeshAdmit()
   const nodeHome = desktopMeshNodeHome()
   const name = localDesktopName()
+  const returnTo = listMeshProfiles(nodeHome)[0]?.meshId
+  let notMoved: string[] = []
+  if (mode === 'with-brought' && returnTo) {
+    // The brought members switch back first, while this desktop still answers in the mesh they leave.
+    const members = meshStatus(nodeHome).members ?? []
+    const moved = await moveMembers(members, signMoveLeaves(nodeHome, returnTo), (instruction) => ({ step: 'leave', instruction }))
+    notMoved = moved.failed
+  }
   leaveMesh(nodeHome)
   await reconcileNodeHost().catch(() => {})
-  return readMeshDevicesView(nodeHome, name)
+  return { ...readMeshDevicesView(nodeHome, name), ...(notMoved.length ? { notMoved } : {}) }
+}
+
+/** The owner makes a member an admin, or an admin a plain member. */
+export function setDesktopMeshMemberAdmin(memberFingerprint: string, admin: boolean): MeshDevicesSnapshot {
+  assertMeshFeatureEnabled()
+  const nodeHome = desktopMeshNodeHome()
+  setMeshMemberAdmin(nodeHome, String(memberFingerprint ?? '').toLowerCase(), admin)
+  return readMeshDevicesView(nodeHome, localDesktopName())
+}
+
+/** An admin phone's instruction to join another mesh, run here alone. */
+export async function runInstructedDesktopJoin(instruction: MeshMoveInstruction): Promise<void> {
+  if (readAppSettings().experimentalMeshEnabled !== true) throw new Error('Device Mesh is disabled in settings')
+  cancelActiveMeshAdmit()
+  const nodeHome = desktopMeshNodeHome()
+  await runInstructedJoin(nodeHome, instruction, desktopJoinOptions(localDesktopName()))
+  await ensureNodeHost().catch(() => {})
 }
 
 export function setDesktopMeshGrants(input: {
@@ -242,15 +338,49 @@ export function cancelDesktopMeshAdmit(): void {
   cancelActiveMeshAdmit()
 }
 
+/**
+ * Join another mesh, carrying the selected members of the active one
+ * (docs/proposals/device-mesh.md §5.2). Each carried member signs its own
+ * request; it switches once the new mesh admitted it, before this desktop does.
+ */
 export async function joinDesktopMesh(input: MeshJoinInput): Promise<MeshDevicesSnapshot> {
   assertMeshFeatureEnabled()
   cancelActiveMeshAdmit()
   const nodeHome = desktopMeshNodeHome()
   const name = localDesktopName()
-  // A mesh this desktop is in is replaced only once the join commits (`replaceMeshDocument`).
-  await runDesktopMeshJoin({ nodeHome, localName: name, input })
+  const carry = new Set((input.carry ?? []).map((key) => String(key).toLowerCase()))
+  const members = (meshStatus(nodeHome).members ?? []).filter((member) => carry.has(member.key))
+  const notMoved: string[] = []
+  let prepared = new Map<string, unknown>()
+  let instructions: MeshMoveInstruction[] = []
+  if (members.length > 0) {
+    const invite = parseMeshJoinInput(input)
+    instructions = signMoveJoins(nodeHome, members.map((member) => member.key), {
+      meshId: invite.meshId,
+      roomId: invite.channelId,
+      code: invite.code,
+    })
+    const asked = await moveMembers(members, instructions, (instruction) => ({ step: 'prepare', instruction }))
+    prepared = asked.done
+    notMoved.push(...asked.failed)
+  }
+  const committed: string[] = []
+  // A mesh this desktop is in is archived only once the join commits (`replaceMeshDocument`).
+  await runDesktopMeshJoin({
+    nodeHome,
+    localName: name,
+    input,
+    carried: [...prepared.values()].map((reply) => (reply as { request: never }).request),
+    beforeApply: async ({ document, adminFingerprint }) => {
+      const ready = instructions.filter((instruction) => prepared.has(instruction.member))
+      const moved = await moveMembers(members, ready, (instruction) => ({ step: 'commit', instruction, document, adminFingerprint }))
+      committed.push(...moved.done.keys())
+      notMoved.push(...moved.failed)
+    },
+  })
+  if (committed.length > 0) writeActiveMeshMeta(nodeHome, { brought: committed })
   await ensureNodeHost().catch(() => {})
-  return readMeshDevicesView(nodeHome, name)
+  return { ...readMeshDevicesView(nodeHome, name), ...(notMoved.length ? { notMoved } : {}) }
 }
 
 export function handoverDesktopMesh(toFingerprint: string): MeshDevicesSnapshot {

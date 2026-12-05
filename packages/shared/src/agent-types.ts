@@ -4981,6 +4981,8 @@ export const AgentIpcChannels = {
   MESH_JOIN: 'mesh:join',
   MESH_JOIN_SSH_NODE: 'mesh:joinSshNode',
   MESH_SET_MEMBER_BLOCKS: 'mesh:setMemberBlocks',
+  MESH_SET_MEMBER_ADMIN: 'mesh:setMemberAdmin',
+  MESH_LEAVE_PREVIEW: 'mesh:leavePreview',
   MESH_SWITCH_PROFILE: 'mesh:switchProfile',
   MESH_FORGET_PROFILE: 'mesh:forgetProfile',
   MESH_HANDOVER: 'mesh:handover',

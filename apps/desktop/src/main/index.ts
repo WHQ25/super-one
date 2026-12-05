@@ -5147,8 +5147,12 @@ function registerIpcHandlers(): void {
     (await import('./node-host/desktop-mesh-ipc')).getDesktopMeshDevicesView())
   ipcMain.handle(AgentIpcChannels.MESH_CREATE, async () =>
     (await import('./node-host/desktop-mesh-ipc')).createDesktopMesh())
-  ipcMain.handle(AgentIpcChannels.MESH_LEAVE, async () =>
-    (await import('./node-host/desktop-mesh-ipc')).leaveDesktopMesh())
+  ipcMain.handle(AgentIpcChannels.MESH_LEAVE, async (_e, mode: unknown) =>
+    (await import('./node-host/desktop-mesh-ipc')).leaveDesktopMesh(mode === 'with-brought' ? 'with-brought' : 'alone'))
+  ipcMain.handle(AgentIpcChannels.MESH_LEAVE_PREVIEW, async () =>
+    (await import('./node-host/desktop-mesh-ipc')).previewDesktopMeshLeave())
+  ipcMain.handle(AgentIpcChannels.MESH_SET_MEMBER_ADMIN, async (_e, fingerprint: unknown, admin: unknown) =>
+    (await import('./node-host/desktop-mesh-ipc')).setDesktopMeshMemberAdmin(String(fingerprint ?? ''), admin === true))
   ipcMain.handle(AgentIpcChannels.MESH_SET_GRANTS, async (_e, input: unknown) =>
     (await import('./node-host/desktop-mesh-ipc')).setDesktopMeshGrants(input as never))
   ipcMain.handle(AgentIpcChannels.MESH_REMOVE_MEMBER, async (_e, fingerprint: unknown) =>

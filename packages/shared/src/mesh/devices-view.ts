@@ -38,6 +38,18 @@ export interface MeshProfileView {
   archivedAt: number
 }
 
+export type MeshLeaveMode = 'alone' | 'with-brought'
+
+/** What leaving the active mesh would do (docs/proposals/device-mesh.md §5.2). */
+export interface MeshLeavePreview {
+  /** Members the rest of the mesh reaches only through this device. */
+  unreachable: string[]
+  /** Members this device carried in, which can leave with it. */
+  brought: string[]
+  /** Owner of the mesh this device returns to; null when it returns to none. */
+  returnsTo: string | null
+}
+
 export interface MeshAdmitSession {
   /** Phone QR: carries the code, since scanning in front of this screen is the confirmation. */
   qrUrl: string
@@ -53,6 +65,8 @@ export type MeshAdmitEvent =
   | { type: 'failed'; reason: 'expired' | 'rejected' | 'error'; message?: string }
 
 export interface MeshJoinInput {
+  /** Members of the active mesh to carry along; each must be reachable and accept the move. */
+  carry?: string[]
   inviteUrl?: string
   relayUrl?: string
   channelId?: string
@@ -126,6 +140,8 @@ export interface MeshDevicesSnapshot {
   memberBlocks?: Record<string, string[]>
   /** Archived meshes, most recent first. */
   profiles?: MeshProfileView[]
+  /** Members a join or leave tried to move and could not; set only on that action's reply. */
+  notMoved?: string[]
   selectedDictationId?: string
   roster: MeshDevice[]
   grants: MeshGrantRow[]

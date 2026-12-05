@@ -414,11 +414,31 @@ export class EnvironmentHost {
     this.routedPhonePresence.changed(resource, lease)
   }
 
-  phoneRouteTarget(environmentId: string) {
+  private connectedClient(environmentId: string) {
     const known = this.connections.listKnown().find(item => item.environmentId === environmentId)
     if (!known) throw Object.assign(new Error('Unknown remote environment'), { code: 'not_found' })
     const client = this.connections.getClient(known.connectionId)
     if (!client || !this.connections.isConnected(known.connectionId)) throw Object.assign(new Error('Remote environment is disconnected'), { code: 'unavailable' })
+    return { known, client }
+  }
+
+  /** Call a method on a connected environment, e.g. `mesh.move` on a mesh member this desktop added. */
+  rpcToEnvironment<T = unknown>(environmentId: string, method: string, payload: unknown): Promise<T> {
+    return this.connectedClient(environmentId).client.rpc<T>(method, payload, environmentId)
+  }
+
+  /** Connected environments and the path each is reached over (LAN, Tailscale, SSH, relay). */
+  connectedEnvironmentPaths(): Map<string, import('@superone/shared/environment').NodeLinkPath> {
+    const paths = new Map<string, import('@superone/shared/environment').NodeLinkPath>()
+    for (const known of this.connections.listKnown()) {
+      const path = this.connections.getActivePath(known.connectionId)
+      if (path && known.environmentId) paths.set(known.environmentId, path)
+    }
+    return paths
+  }
+
+  phoneRouteTarget(environmentId: string) {
+    const { known, client } = this.connectedClient(environmentId)
     return {
       client, environmentId,
       follow: this.topicFollower(known.connectionId, client, environmentId),

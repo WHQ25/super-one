@@ -60,6 +60,8 @@ beforeEach(() => {
     setMeshMemberBlocks: vi.fn().mockResolvedValue(BASE_MESH),
     switchMeshProfile: vi.fn().mockResolvedValue(BASE_MESH),
     forgetMeshProfile: vi.fn().mockResolvedValue(BASE_MESH),
+    previewMeshLeave: vi.fn().mockResolvedValue({ unreachable: ['GPU Node'], brought: ['GPU Node'], returnsTo: 'Office Mac' }),
+    setMeshMemberAdmin: vi.fn().mockResolvedValue(BASE_MESH),
     startMeshAdmit: vi.fn().mockResolvedValue({
       qrUrl: `${INVITE_URL}&code=123456`,
       inviteUrl: INVITE_URL,
@@ -322,4 +324,61 @@ describe('UnifiedMeshRemotePage', () => {
     await user.click(await screen.findByRole('button', { name: 'Forget' }))
     await waitFor(() => expect(window.app.forgetMeshProfile).toHaveBeenCalledWith(archived))
   })
+
+  it('leaves alone or with the members this desktop brought, naming who becomes unreachable', async () => {
+    const user = userEvent.setup()
+    render(<UnifiedMeshRemotePage />)
+    fireEvent.click(await screen.findByText('My Mac'))
+    await user.click(await screen.findByRole('button', { name: 'Leave Mesh' }))
+    expect(await screen.findByText('The rest of the mesh then cannot reach: GPU Node')).toBeInTheDocument()
+    expect(screen.getByText("This device returns to Office Mac's mesh.")).toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: /Leave With the Member I Brought/ }))
+    await user.click(screen.getAllByRole('button', { name: 'Leave Mesh' }).at(-1)!)
+    await waitFor(() => expect(window.app.leaveMesh).toHaveBeenCalledWith('with-brought'))
+  })
+
+  it('carries the members it reaches into another mesh, all selected by default', async () => {
+    const user = userEvent.setup()
+    vi.mocked(loadEnvironmentItems).mockResolvedValue([
+      { connectionId: 'c-node', environmentId: 'env-node', kind: 'remote', label: 'GPU Node', state: 'connected' },
+    ] as never)
+    render(<UnifiedMeshRemotePage />)
+    await screen.findByText('My Mac')
+    await user.click(screen.getByRole('button', { name: 'Add Device' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Join Another Mesh' }))
+    expect(await screen.findByText('Bring Along')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'GPU Node' })).toBeChecked()
+    fireEvent.change(screen.getByLabelText('Invite Link'), { target: { value: `${INVITE_URL}&code=123456` } })
+    await user.click(screen.getByRole('button', { name: 'Join Mesh' }))
+    await waitFor(() => expect(window.app.joinMesh).toHaveBeenCalledWith(expect.objectContaining({ carry: [NODE_KEY] })))
+    vi.mocked(loadEnvironmentItems).mockResolvedValue([])
+  })
+
+  it('lets the owner make a member that offered a roster key an admin', async () => {
+    const user = userEvent.setup()
+    vi.mocked(window.app.getMeshDevicesView).mockResolvedValue({
+      ...BASE_MESH,
+      roster: BASE_MESH.roster.map((member) => (member.key === PHONE_KEY ? { ...member, rosterKey: '12'.repeat(32) } : member)),
+    })
+    render(<UnifiedMeshRemotePage />)
+    await user.click(await screen.findByText('Mesh iPhone'))
+    await user.click(screen.getByRole('button', { name: 'More Actions' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Make Admin' }))
+    await waitFor(() => expect(window.app.setMeshMemberAdmin).toHaveBeenCalledWith(PHONE_KEY, true))
+  })
+
+  it('shows a QR for an admin phone when adding a desktop', async () => {
+    const user = userEvent.setup()
+    vi.mocked(window.app.getMeshDevicesView).mockResolvedValue({
+      ...BASE_MESH,
+      roster: BASE_MESH.roster.map((member) => (member.key === PHONE_KEY ? { ...member, admin: true, rosterKey: '12'.repeat(32) } : member)),
+    })
+    render(<UnifiedMeshRemotePage />)
+    await screen.findByText('My Mac')
+    await user.click(screen.getByRole('button', { name: 'Add Device' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Add Desktop' }))
+    expect(await screen.findByText(/An admin phone of the joining desktop/)).toBeInTheDocument()
+    expect(document.querySelector('[data-mesh-admin-phone-qr] svg')).toBeInTheDocument()
+  })
 })
+

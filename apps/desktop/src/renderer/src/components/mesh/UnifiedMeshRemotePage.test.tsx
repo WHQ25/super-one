@@ -8,8 +8,10 @@ import { useAppStore } from '@/stores/app'
 import { UnifiedMeshRemotePage } from './UnifiedMeshRemotePage'
 
 vi.mock('../settings/MobileAppDownloadSection', () => ({ MobileAppDownloadSection: () => null }))
-vi.mock('../settings/environments/AddEnvironmentDialog', () => ({ AddEnvironmentDialog: () => null }))
-vi.mock('../settings/environments/PairDesktopDialog', () => ({ PairDesktopDialog: () => null }))
+vi.mock('../settings/environments/AddEnvironmentDialog', () => ({
+  AddEnvironmentDialog: (props: { open: boolean; title?: string; afterAdd?: { run: (id: string) => Promise<void> } }) =>
+    props.open ? <button type="button" onClick={() => void props.afterAdd?.run('conn-ssh')}>{props.title}</button> : null,
+}))
 vi.mock('@/lib/environment-list', () => ({
   invalidateEnvironmentList: vi.fn(),
   loadEnvironmentItems: vi.fn().mockResolvedValue([]),
@@ -20,6 +22,7 @@ const SELF_KEY = 'aa'.repeat(32)
 const STUDIO_KEY = 'bb'.repeat(32)
 const NODE_KEY = 'dd'.repeat(32)
 const PHONE_KEY = 'ee'.repeat(32)
+const INVITE_URL = `superone://mesh?channel=c1&key=${'ab'.repeat(32)}&relay=wss://r&mesh=${SELF_KEY}&to=${SELF_KEY}&server=${STUDIO_KEY}`
 
 const BASE_MESH: MeshDevicesSnapshot = {
   inMesh: true,
@@ -55,12 +58,13 @@ beforeEach(() => {
     setMeshMemberSuspended: vi.fn().mockResolvedValue(BASE_MESH),
     setMeshDisabledCapabilities: vi.fn().mockResolvedValue(BASE_MESH),
     startMeshAdmit: vi.fn().mockResolvedValue({
-      qrUrl: `superone://mesh?channel=c1&key=${'ab'.repeat(32)}&relay=wss://r&mesh=${SELF_KEY}&to=${SELF_KEY}&server=${STUDIO_KEY}&code=123456`,
+      qrUrl: `${INVITE_URL}&code=123456`,
+      inviteUrl: INVITE_URL,
       code: '123456',
-      cliCommand: `superone mesh join --relay wss://r --room c1 --temp-key ${'ab'.repeat(32)} --mesh-id ${SELF_KEY} --code 123456`,
       channelId: 'c1',
       relayUrl: 'wss://r',
     }),
+    joinSshNodeToMesh: vi.fn().mockResolvedValue(BASE_MESH),
     cancelMeshAdmit: vi.fn().mockResolvedValue(undefined),
     onMeshAdmitEvent: vi.fn(() => () => {}),
     joinMesh: vi.fn().mockResolvedValue(BASE_MESH),
@@ -89,6 +93,39 @@ afterEach(() => {
 })
 
 describe('UnifiedMeshRemotePage', () => {
+  it('adds a desktop with a shareable link and the code shown apart', async () => {
+    const user = userEvent.setup()
+    render(<UnifiedMeshRemotePage />)
+    await screen.findByText('My Mac')
+    await user.click(screen.getByRole('button', { name: 'Add Device' }))
+    expect(await screen.findByRole('menuitem', { name: 'Add Phone' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /Legacy|Controller/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('menuitem', { name: 'Add Desktop' }))
+
+    expect(await screen.findByLabelText('Invite Link')).toHaveValue(INVITE_URL)
+    expect(screen.getByText('123456')).toBeInTheDocument()
+  })
+
+  it('joins an SSH host to the mesh after adding it', async () => {
+    const user = userEvent.setup()
+    render(<UnifiedMeshRemotePage />)
+    await screen.findByText('My Mac')
+    await user.click(screen.getByRole('button', { name: 'Add Device' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Add SSH Host' }))
+    await user.click(await screen.findByRole('button', { name: 'Add SSH Host' }))
+    await waitFor(() => expect(window.app.joinSshNodeToMesh).toHaveBeenCalledWith('conn-ssh'))
+  })
+
+  it('lets a plain member only join another mesh', async () => {
+    const user = userEvent.setup()
+    vi.mocked(window.app.getMeshDevicesView).mockResolvedValue({ ...BASE_MESH, isOwner: false, isAdmin: false })
+    render(<UnifiedMeshRemotePage />)
+    await screen.findByText('My Mac')
+    await user.click(screen.getByRole('button', { name: 'Add Device' }))
+    expect(await screen.findByRole('menuitem', { name: 'Add Phone' })).toHaveAttribute('data-disabled')
+    expect(screen.getByRole('menuitem', { name: 'Join Another Mesh' })).not.toHaveAttribute('data-disabled')
+  })
+
   it('starts as a pure radial graph and opens the floating drawer when a node is clicked', async () => {
     const user = userEvent.setup()
     render(<UnifiedMeshRemotePage />)
@@ -182,7 +219,7 @@ describe('UnifiedMeshRemotePage', () => {
     fireEvent.click(await screen.findByText('My Mac'))
 
     expect(await screen.findByText('Mesh & Connections')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Invite Device' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Add Device' })).toHaveLength(2)
     expect(screen.getByRole('button', { name: 'Link Desktop Mesh' })).toBeInTheDocument()
     expect(screen.getByText('Capabilities Shared With This Device')).toBeInTheDocument()
     expect(document.querySelector('[data-mesh-incoming-summary]')).toHaveTextContent('GPU Node')

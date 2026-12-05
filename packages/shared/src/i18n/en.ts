@@ -1776,11 +1776,16 @@ export type Messages = {
         emptyTree: string
         addMenu: {
           button: string
-          inviteMesh: string
+          addPhone: string
+          addSshHost: string
+          addDesktop: string
           joinMesh: string
-          pairLegacyPhone: string
-          pairLegacyDesktop: string
-          addSshNode: string
+          adminOnly: string
+        }
+        addSsh: {
+          title: string
+          description: string
+          joining: string
         }
         status: {
           notInMesh: string
@@ -1804,7 +1809,6 @@ export type Messages = {
           categoryPhone: string
           meshHubTitle: string
           meshHubDescription: string
-          inviteDevice: string
           linkDesktopMesh: string
           shareFilterTitle: string
           shareFilterAll: string
@@ -1881,13 +1885,16 @@ export type Messages = {
           }
         }
         admit: {
-          title: string
-          description: string
+          phoneTitle: string
+          phoneDescription: string
+          phoneHint: string
+          desktopTitle: string
+          desktopDescription: string
+          linkLabel: string
+          copyLink: string
+          codeApart: string
           waiting: string
           codeLabel: string
-          cliLabel: string
-          copyInvite: string
-          copyCli: string
           copied: string
           admittedSuccess: string
           expired: string
@@ -8323,14 +8330,19 @@ export const en: Messages = {
         fullControlCount: 'Full Control',
         suspendedStatus: 'Suspended',
         needsUpgradeStatus: 'Needs Upgrade',
-        emptyTree: 'Only this device is in your mesh right now. Invite a phone, desktop, or CLI node to get started.',
+        emptyTree: 'Only this device is in your mesh right now. Add a phone, SSH host, or desktop to get started.',
         addMenu: {
           button: 'Add Device',
-          inviteMesh: 'Invite to Mesh (QR / CLI)',
+          addPhone: 'Add Phone',
+          addSshHost: 'Add SSH Host',
+          addDesktop: 'Add Desktop',
           joinMesh: 'Join Another Mesh',
-          pairLegacyPhone: 'Pair Phone (Legacy)',
-          pairLegacyDesktop: 'Pair Desktop Controller',
-          addSshNode: 'Add SSH Node',
+          adminOnly: 'Only the mesh owner or an admin can add devices.',
+        },
+        addSsh: {
+          title: 'Add SSH Host',
+          description: 'Connect over SSH, install SuperOne if needed, and join the host to this mesh.',
+          joining: 'Joining the mesh…',
         },
         status: {
           notInMesh: 'Not in a Device Mesh',
@@ -8354,7 +8366,6 @@ export const en: Messages = {
           categoryPhone: 'Phone',
           meshHubTitle: 'Mesh & Connections',
           meshHubDescription: 'Create a mesh or link with another desktop to merge networks, and connect nodes or phones.',
-          inviteDevice: 'Invite Device',
           linkDesktopMesh: 'Link Desktop Mesh',
           shareFilterTitle: 'Shared Capabilities',
           shareFilterAll: 'Default (All Clients)',
@@ -8431,13 +8442,16 @@ export const en: Messages = {
           },
         },
         admit: {
-          title: 'Invite Device to Mesh',
-          description: 'Scan with SuperOne on your phone, or paste the invite link / CLI command on another computer.',
+          phoneTitle: 'Add Phone',
+          phoneDescription: 'Join a phone to this mesh.',
+          phoneHint: 'Scan with SuperOne on your phone.',
+          desktopTitle: 'Add Desktop',
+          desktopDescription: 'Send the link to the other desktop and give its user the code separately. They enter both in Join Another Mesh.',
+          linkLabel: 'Invite Link',
+          copyLink: 'Copy Link',
+          codeApart: 'The link alone cannot join. Share the code by another way.',
           waiting: 'Waiting for the device to join…',
           codeLabel: 'Confirmation Code',
-          cliLabel: 'CLI Node Command',
-          copyInvite: 'Copy Invite Link',
-          copyCli: 'Copy CLI Command',
           copied: 'Copied to clipboard',
           admittedSuccess: 'Device joined the mesh',
           expired: 'This invite expired. Start a new invite to try again.',
@@ -8447,10 +8461,10 @@ export const en: Messages = {
         },
         join: {
           title: 'Join an Existing Mesh',
-          description: 'Paste a superone://mesh invite link from an owner or admin device.',
+          description: 'Paste the invite link from the mesh owner or an admin and enter its 6-digit code.',
           inviteLabel: 'Invite Link',
           invitePlaceholder: 'superone://mesh?channel=…',
-          codeLabel: '6-Digit Code (optional if included in link)',
+          codeLabel: '6-Digit Code',
           codePlaceholder: '123456',
           replaceWarning: 'This device is currently in a mesh. Joining another mesh will leave the current one.',
           submit: 'Join Mesh',

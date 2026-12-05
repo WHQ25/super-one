@@ -8,7 +8,7 @@ import {
   ChevronRight,
   Link2,
   LogOut,
-  QrCode,
+  Plus,
 } from 'lucide-react'
 import type { MeshDevicesSnapshot } from '@superone/shared/mesh/devices-view'
 import { Badge } from '@superone/ui/components/ui/badge'
@@ -21,6 +21,7 @@ import {
   OFFERABLE_CAPABILITIES,
   type MeshNodeInspectorActions,
 } from './MeshInspectorShared'
+import { MeshAddDeviceMenu, meshCanAdmit } from './MeshAddDeviceMenu'
 import { MemberTabs } from './MeshMemberTabs'
 import type { MeshTreeNode } from './mesh-tree-model'
 
@@ -98,10 +99,12 @@ function SelfDesktopView(props: {
         ) : (
           <div className="space-y-2.5 rounded-lg border border-border/50 bg-muted/20 p-3">
             <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" className="h-7 gap-1.5 text-xs" disabled={busy} onClick={actions.onInviteMesh}>
-                <QrCode className="size-3.5" />
-                {t('settings.remote.mesh.inspector.inviteDevice')}
-              </Button>
+              <MeshAddDeviceMenu canAdmit={meshCanAdmit(mesh)} onSelect={actions.onAddDevice} align="start">
+                <Button size="sm" className="h-7 gap-1.5 text-xs" disabled={busy}>
+                  <Plus className="size-3.5" />
+                  {t('settings.remote.mesh.addMenu.button')}
+                </Button>
+              </MeshAddDeviceMenu>
               <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" disabled={busy} onClick={actions.onOpenJoinMesh}>
                 <Link2 className="size-3.5" />
                 {t('settings.remote.mesh.inspector.linkDesktopMesh')}

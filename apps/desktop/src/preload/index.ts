@@ -2032,6 +2032,8 @@ const appAPI = {
   },
   joinMesh: (input: Record<string, unknown>) =>
     ipcRenderer.invoke(AgentIpcChannels.MESH_JOIN, input),
+  joinSshNodeToMesh: (connectionId: string) =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_JOIN_SSH_NODE, connectionId),
   handoverMesh: (toFingerprint: string) =>
     ipcRenderer.invoke(AgentIpcChannels.MESH_HANDOVER, toFingerprint),
   listNodeHostControllers: () =>

@@ -8,13 +8,14 @@ import type { MeshDevicesSnapshot, MeshGrantRow } from '@superone/shared/mesh/de
 import { Badge } from '@superone/ui/components/ui/badge'
 import { Button } from '@superone/ui/components/ui/button'
 import { MeshGrantsEditor, type GrantDraftItem } from './MeshGrantsEditor'
+import type { MeshAddAction } from './MeshAddDeviceMenu'
 import type { MeshTreeNode } from './mesh-tree-model'
 
 export const OFFERABLE_CAPABILITIES: readonly CapabilityId[] = CAPABILITY_IDS.filter((id) => id !== 'access')
 
 export interface MeshNodeInspectorActions {
   onCreateMesh: () => void
-  onInviteMesh: () => void
+  onAddDevice: (action: MeshAddAction) => void
   onOpenJoinMesh: () => void
   onRequestLeaveMesh: () => void
   onToggleOfferedCapability: (capability: string, enabled: boolean) => void

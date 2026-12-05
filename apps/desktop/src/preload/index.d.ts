@@ -588,6 +588,8 @@ interface AppAPI extends WindowLayoutAPI {
   cancelMeshAdmit(): Promise<void>
   onMeshAdmitEvent(callback: (event: import('@superone/shared/mesh/devices-view').MeshAdmitEvent) => void): () => void
   joinMesh(input: import('@superone/shared/mesh/devices-view').MeshJoinInput): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
+  /** Add SSH Host: run `superone mesh join` on a node added over SSH; resolves once it is admitted. */
+  joinSshNodeToMesh(connectionId: string): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   handoverMesh(toFingerprint: string): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   listNodeHostControllers(): Promise<NodeHostController[]>
   removeNodeHostController(id: string): Promise<void>

@@ -4979,6 +4979,7 @@ export const AgentIpcChannels = {
   MESH_CANCEL_ADMIT: 'mesh:cancelAdmit',
   MESH_ADMIT_EVENT: 'mesh:admitEvent',
   MESH_JOIN: 'mesh:join',
+  MESH_JOIN_SSH_NODE: 'mesh:joinSshNode',
   MESH_HANDOVER: 'mesh:handover',
   NODE_HOST_CONTROLLERS: 'nodeHost:controllers',
   NODE_HOST_REMOVE_CONTROLLER: 'nodeHost:removeController',

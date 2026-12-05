@@ -45,6 +45,11 @@ const loadedText = new Map<string, string>()
 let loadedChars = 0
 const inflightText = new Map<string, Promise<TextPhase>>()
 
+function cachedTextPhase(key: string): TextPhase {
+  const cached = loadedText.get(key)
+  return cached !== undefined ? { kind: 'ready', text: cached } : { kind: 'loading' }
+}
+
 function textKey(root: string | undefined, path: string): string {
   return root ? `${root}\u0000${path}` : path
 }
@@ -99,20 +104,19 @@ function fenceSource(name: string, text: string): string {
 /** A text-class file the host can put on the RPC: rendered in place, scrolling inside the card. */
 function TextStage({ file, root, scheme }: { file: PreviewerFile; root: string; scheme: 'light' | 'dark' }) {
   const { t } = useTranslation()
-  const [phase, setPhase] = useState<TextPhase>(() => {
-    const cached = loadedText.get(textKey(root, file.absolutePath))
-    return cached !== undefined ? { kind: 'ready', text: cached } : { kind: 'loading' }
-  })
+  const key = textKey(root, file.absolutePath)
+  const [phase, setPhase] = useState<TextPhase>(() => cachedTextPhase(key))
+  // Another file starts from its cached text, or from loading.
+  const [phaseKey, setPhaseKey] = useState(key)
+  if (phaseKey !== key) {
+    setPhaseKey(key)
+    setPhase(cachedTextPhase(key))
+  }
 
   useEffect(() => {
     let live = true
-    const cached = loadedText.get(textKey(root, file.absolutePath))
-    if (cached !== undefined) {
-      setPhase({ kind: 'ready', text: cached })
-    } else {
-      setPhase({ kind: 'loading' })
-      void loadTextFile(root, file.absolutePath).then((next) => { if (live) setPhase(next) })
-    }
+    // Cached text resolves at once; missing text asks the host.
+    void loadTextFile(root, file.absolutePath).then((next) => { if (live) setPhase(next) })
     return () => { live = false }
   }, [root, file.absolutePath])
 
@@ -255,7 +259,7 @@ export function PortableFilesPreviewer({ payload, toolUseId }: { payload: Native
   const open = useCallback(() => {
     if (!file || file.kind === 'missing') return
     requestNative('previewFile', { path: file.absolutePath, ...(root ? { root } : {}) })
-  }, [file])
+  }, [file, root])
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return

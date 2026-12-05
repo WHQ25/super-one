@@ -56,7 +56,7 @@ function useHostWidgetTheme(
     if (!node) return {}
     const styles = getComputedStyle(node)
     return widgetThemeVars((token) => styles.getPropertyValue(token))
-    // `scheme` is not read in the body: it is the signal that the computed values moved.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `scheme` is not read in the body: it is the signal that the computed values moved
   }, [node, scheme])
 }
 

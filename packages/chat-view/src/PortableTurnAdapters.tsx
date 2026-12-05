@@ -925,7 +925,11 @@ export function PortableTurn({
   followingMessage?: ChatMessage
   segmentId?: string
 }) {
-  const portableContent = useMemo(() => portableToolBlocks(turnDisplayContent(message)), [message.content, message.status])
+  const { content: messageContent, status: messageStatus } = message
+  const portableContent = useMemo(
+    () => portableToolBlocks(turnDisplayContent({ content: messageContent, status: messageStatus })),
+    [messageContent, messageStatus],
+  )
   const grouped = useMemo(() => groupContentPresenter(portableContent, PORTABLE_GROUP_PORTS), [portableContent])
   const compactTurn = useMemo(() => buildCompactTurn(
     { source: sourceMessage, following: followingMessage, id: segmentId },

@@ -1,5 +1,5 @@
 import type { McpAppResourceSnapshot } from '@superone/shared/mcp-app-resource'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, Power, RotateCw } from 'lucide-react'
 import { McpAppsError, mcpAppOmittedMessage, type ToolAppAttachment } from '@superone/shared/mcp-apps'
@@ -36,39 +36,46 @@ export function PortableMcpAppView({ app, messageId, toolName, details }: Portab
   const { t } = useTranslation()
   const target = useMemo(() => ({ messageId, appInstanceId: app.appInstanceId }), [messageId, app.appInstanceId])
   const [loaded, setLoaded] = useState<Resource | null>(null)
-  const [state, setState] = useState<LoadState>({ kind: 'idle' })
   const [requiresActivation, setRequiresActivation] = useState(false)
   const resource = app.resource?.html !== undefined ? app.resource as Resource : loaded
   const waitsForUser = requiresActivation || (!app.resource && mcpAppNeedsActivation(app.appInstanceId))
   const activating = mcpAppAwaitsLiveActivation(app.appInstanceId)
   // An omitted initial result leaves its View nothing to show: no document, only the state card.
   const omitted = mcpAppOmittedMessage(app, t)
+  // Only a live View, or one that appears without its resource, starts by itself, once.
+  const startsByItself = !omitted && (activating || (!resource && !waitsForUser))
+  const [state, setState] = useState<LoadState>(() => startsByItself ? { kind: 'loading' } : { kind: 'idle' })
+  const [startedFor, setStartedFor] = useState(app.appInstanceId)
+  if (startedFor !== app.appInstanceId) {
+    setStartedFor(app.appInstanceId)
+    if (startsByItself) setState({ kind: 'loading' })
+  }
 
-  const load = useCallback(async (activate: boolean) => {
-    setState({ kind: 'loading' })
-    try {
-      const value = await startMcpApp(app.appInstanceId, async () => {
-        if (activate) {
-          await runMcpAppOperation(target, { operation: 'activate' }, NO_CONSENT)
-          markMcpAppActivated(app.appInstanceId)
-        }
-        return app.resource?.html !== undefined ? null : runMcpAppOperation<Resource>(target, { operation: 'load' }, NO_CONSENT)
-      })
-      if (value) setLoaded(value)
-      setRequiresActivation(false)
-      setState({ kind: 'idle' })
-    } catch (error) {
-      // The host stopped serving this View: it waits for Activate again instead of failing.
-      if (error instanceof McpAppsError && error.code === 'inactive') { setState({ kind: 'idle' }); setRequiresActivation(true) }
-      else setState({ kind: 'failed', error: error instanceof Error ? error : new Error(String(error)) })
+  /** Runs a load whose `loading` state is already set. */
+  const run = useCallback((activate: boolean) => startMcpApp(app.appInstanceId, async () => {
+    if (activate) {
+      await runMcpAppOperation(target, { operation: 'activate' }, NO_CONSENT)
+      markMcpAppActivated(app.appInstanceId)
     }
-  }, [target, app.appInstanceId, app.resource])
+    return app.resource?.html !== undefined ? null : runMcpAppOperation<Resource>(target, { operation: 'load' }, NO_CONSENT)
+  }).then((value) => {
+    if (value) setLoaded(value)
+    setRequiresActivation(false)
+    setState({ kind: 'idle' })
+  }, (error: unknown) => {
+    // The host stopped serving this View: it waits for Activate again instead of failing.
+    if (error instanceof McpAppsError && error.code === 'inactive') { setState({ kind: 'idle' }); setRequiresActivation(true) }
+    else setState({ kind: 'failed', error: error instanceof Error ? error : new Error(String(error)) })
+  }), [target, app.appInstanceId, app.resource])
+  const load = useCallback((activate: boolean) => {
+    setState({ kind: 'loading' })
+    return run(activate)
+  }, [run])
 
-  useEffect(() => {
-    if (!omitted && (activating || (!resource && !waitsForUser))) void load(activating)
-    // Only a live View, or one that appears without its resource, starts by itself, once.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [app.appInstanceId])
+  const startByItself = useEffectEvent(() => {
+    if (startsByItself) void run(activating)
+  })
+  useEffect(() => { startByItself() }, [app.appInstanceId])
 
   // The frame rebuilds its document when these change, so keep them stable per snapshot.
   const html = resource?.html

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle, Check, Copy, ImageIcon, Maximize2, Pencil, RotateCw } from 'lucide-react'
 import type { AttachmentOriginalStatus, ImageAttachment } from '@superone/shared/agent-types'
@@ -46,9 +46,12 @@ export function AttachmentChipPresenter({ att, document, messageId, selectable, 
   // Bytes when the window carried a thumbnail. Otherwise the host may still
   // have the file (the desktop mirror of a picture this machine uploaded).
   const src = isPdf ? null : att.base64 ? `data:${att.mimeType};base64,${att.base64}` : localAttachmentSrc?.(att) ?? null
-  useEffect(() => {
+  // A new image measures itself again on load.
+  const [measuredSrc, setMeasuredSrc] = useState(src)
+  if (measuredSrc !== src) {
+    setMeasuredSrc(src)
     setDimensions(null)
-  }, [src])
+  }
   const byteSize = isPdf ? 0 : base64ByteSize(att.base64)
   const sizeParts: string[] = []
   if (dimensions) sizeParts.push(`${dimensions.width}×${dimensions.height}`)

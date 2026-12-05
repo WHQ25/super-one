@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { installFakeNativeHost } from './fixtures/native-host'
+import { useFakeNativeHost } from './fixtures/use-fake-native-host'
 import { resetHostFaviconCache } from './host-favicon'
 import { PortableMarkdown } from './PortableMarkdown'
 import { PortableTurnProvider } from './PortableTurnAdapters'
@@ -45,10 +46,9 @@ function sampleIcon(seed: string, monochrome: boolean): string {
  * transcript citing several sites reads the way it does on the desktop.
  */
 function MockHost({ mode, children }: { mode: HostMode; children: React.ReactNode }) {
-  const [ready, setReady] = useState(false)
-  useEffect(() => {
+  const ready = useFakeNativeHost(useCallback(() => {
     resetHostFaviconCache()
-    const uninstall = installFakeNativeHost((message, reply) => {
+    return installFakeNativeHost((message, reply) => {
       if (message.action !== 'resolveFavicon') return
       if (mode === 'unavailable') { reply({ error: 'resolveFavicon is not available' }); return }
       if (mode === 'none') { reply({ result: { ok: true, dataUrl: null } }); return }
@@ -56,9 +56,7 @@ function MockHost({ mode, children }: { mode: HostMode; children: React.ReactNod
       const dataUrl = sampleIcon(origin, mode === 'monochrome')
       setTimeout(() => reply({ result: { ok: true, dataUrl } }), mode === 'slow' ? 2500 : 120)
     })
-    setReady(true)
-    return uninstall
-  }, [mode])
+  }, [mode]))
   return ready ? <>{children}</> : null
 }
 

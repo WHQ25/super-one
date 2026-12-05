@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { MessageSquare } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 import { resolveSessionIcon } from '@superone/ui/components/harness/resolve-session-icon'
@@ -33,12 +33,21 @@ export function SessionChip({ href, label, size = 'inline', className }: { href:
   const [opening, setOpening] = useState(false)
   const busy = useRef(false)
   const element = useRef<HTMLAnchorElement>(null)
-  useEffect(() => {
+  // Metadata belongs to one load: a new target, cache or cache version starts over.
+  const [loaded, setLoaded] = useState({ targetKey, ports, version })
+  if (loaded.targetKey !== targetKey || loaded.ports !== ports || loaded.version !== version) {
+    setLoaded({ targetKey, ports, version })
     setMetadata(null)
-    if (!target || !ports) return
+  }
+  // `targetKey` identifies the target; read the parsed ref it names when loading.
+  const currentTarget = useEffectEvent(() => target)
+  useEffect(() => {
+    if (!targetKey || !ports) return
     let retired = false
     const load = () => {
-      void ports.cache.get(target).then(result => {
+      const ref = currentTarget()
+      if (!ref) return
+      void ports.cache.get(ref).then(result => {
         if (!retired && result.status === 'ok') setMetadata(result.metadata)
       })
     }
@@ -70,6 +79,7 @@ export function SessionChip({ href, label, size = 'inline', className }: { href:
       {/* Layout containment drops the harness marks' nested-span baselines, so the chip
           sits on the icon's bottom edge like a file chip does. */}
       <span aria-hidden="true" className={cn('flex shrink-0 items-center justify-center contain-layout', sizing.icon)}>
+        {/* eslint-disable-next-line react-hooks/static-components -- the resolver returns module-level icon components */}
         {Icon ? <Icon status="default" size={sizing.px} renderLevel="compact" /> : <MessageSquare className={cn(sizing.icon, 'text-muted-foreground')} />}
       </span>
       <span className={cn('min-w-0 truncate', sizing.label)}>{label}</span>

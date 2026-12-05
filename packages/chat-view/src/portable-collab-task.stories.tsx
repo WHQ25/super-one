@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useCallback } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ChatMessage } from '@superone/shared/agent-types'
 import type { SessionRef } from '@superone/shared/environment/refs'
 import { installFakeNativeHost } from './fixtures/native-host'
+import { useFakeNativeHost } from './fixtures/use-fake-native-host'
 import { PortableMessage } from './PortableMessage'
 import { LONG_PRESS_DELAY_MS } from './long-press'
 
@@ -47,19 +48,14 @@ const LONG_TASK = [
 
 /** Stands in for the shell's session-link actions so the parent chip brands and opens. */
 function useFakeSessionLinkHost(): boolean {
-  const [ready, setReady] = useState(false)
-  useEffect(() => {
-    const uninstall = installFakeNativeHost((message, reply) => {
-      if (message.action === 'sessionLinkMetadata') {
-        const refs = (message.payload?.refs ?? []) as SessionRef[]
-        reply({ result: { metadata: refs.map(ref => ({ status: 'ok', metadata: { ref, harness: 'claude', acpAgentId: null } })) } })
-      } else if (message.action === 'openSessionLink') {
-        setTimeout(() => reply({ result: { ok: true } }), 600)
-      }
-    })
-    setReady(true)
-    return uninstall
-  }, [])
+  const ready = useFakeNativeHost(useCallback(() => installFakeNativeHost((message, reply) => {
+    if (message.action === 'sessionLinkMetadata') {
+      const refs = (message.payload?.refs ?? []) as SessionRef[]
+      reply({ result: { metadata: refs.map(ref => ({ status: 'ok', metadata: { ref, harness: 'claude', acpAgentId: null } })) } })
+    } else if (message.action === 'openSessionLink') {
+      setTimeout(() => reply({ result: { ok: true } }), 600)
+    }
+  }), []))
   return ready
 }
 

@@ -160,8 +160,8 @@ export function CompactingIndicator({ startedAt }: { startedAt?: number | null }
   // Mount time is only the fallback for callers that do not track the start in
   // session state. Anchoring on it would restart the count every time the chat
   // remounts — which is exactly what switching sessions and back does.
-  const mountedAtRef = useRef(Date.now())
-  const start = startedAt ?? mountedAtRef.current
+  const [mountedAt] = useState(() => Date.now())
+  const start = startedAt ?? mountedAt
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000)
@@ -211,10 +211,16 @@ export function ApiRetryIndicator({
   const terminal = phase === 'exhausted' || phase === 'failed'
   const detail = visibleRetryDetail(info.message)
   const [remaining, setRemaining] = useState(info.delayMs)
-  const startRef = useRef(Date.now())
+  // Each retry restarts its countdown from the full delay.
+  const retryKey = `${info.attempt}:${info.delayMs}:${terminal}`
+  const [countdownKey, setCountdownKey] = useState(retryKey)
+  if (countdownKey !== retryKey) {
+    setCountdownKey(retryKey)
+    setRemaining(info.delayMs)
+  }
+  const startRef = useRef(0)
   useEffect(() => {
     startRef.current = Date.now()
-    setRemaining(info.delayMs)
     if (terminal || info.delayMs <= 0) return
     const id = setInterval(() => {
       const left = Math.max(0, info.delayMs - (Date.now() - startRef.current))

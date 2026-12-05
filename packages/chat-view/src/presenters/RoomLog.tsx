@@ -166,6 +166,8 @@ export function RoomLogPresenter({
   const last = messages.at(-1)
   // A room is a forum: a message that mentions nobody starts no turn.
   const nobodyMentioned = last?.sender.kind === 'user' && last.mentions.length === 0
+  // The session-start stamp appears once the room is an hour old, checked again whenever messages change.
+  // eslint-disable-next-line react-hooks/purity -- the separators are meant to read the clock on each recompute
   const dateSeparatorAt = useMemo(() => dateSeparators(messages, Date.now()), [messages])
   return (
     <div className="flex min-w-0 flex-col gap-1.5" data-room-log>

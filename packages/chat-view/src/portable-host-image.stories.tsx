@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ImageGenerationItem } from '@superone/shared/agent-types'
 import { installFakeNativeHost } from './fixtures/native-host'
+import { useFakeNativeHost } from './fixtures/use-fake-native-host'
 import { PortableHostImage } from './PortableHostImage'
 import { PortableGeneratedMediaGallery } from './PortableMediaGalleries'
 import { PortableMarkdown } from './PortableMarkdown'
@@ -32,20 +33,15 @@ function samplePng(seed: string): string {
  * `confirmed`; small ones come back as a data URI the way LAN does.
  */
 function MockHost({ mode, children }: { mode: HostMode; children: React.ReactNode }) {
-  const [ready, setReady] = useState(false)
-  useEffect(() => {
-    const uninstall = installFakeNativeHost((message, reply) => {
-      if (message.action !== 'loadImage') return
-      const path = String(message.payload?.path ?? '')
-      if (mode === 'unavailable') { reply({ error: 'loadImage is not available on mobile' }); return }
-      // Never answers: holds the row in its loading state for review.
-      if (mode === 'pending') return
-      if (mode === 'relay' && !message.payload?.confirmed) { reply({ result: { ok: true, confirmRequired: true, size: 412_000 } }); return }
-      setTimeout(() => reply({ result: { ok: true, dataUri: samplePng(path) } }), mode === 'slow' ? 2500 : 120)
-    })
-    setReady(true)
-    return uninstall
-  }, [mode])
+  const ready = useFakeNativeHost(useCallback(() => installFakeNativeHost((message, reply) => {
+    if (message.action !== 'loadImage') return
+    const path = String(message.payload?.path ?? '')
+    if (mode === 'unavailable') { reply({ error: 'loadImage is not available on mobile' }); return }
+    // Never answers: holds the row in its loading state for review.
+    if (mode === 'pending') return
+    if (mode === 'relay' && !message.payload?.confirmed) { reply({ result: { ok: true, confirmRequired: true, size: 412_000 } }); return }
+    setTimeout(() => reply({ result: { ok: true, dataUri: samplePng(path) } }), mode === 'slow' ? 2500 : 120)
+  }), [mode]))
   return ready ? <>{children}</> : null
 }
 

@@ -15,16 +15,17 @@ function Preview({ status = 'streaming', width = 390, scheme = 'light', earlierT
   status?: ChatMessage['status']; width?: number; scheme?: 'light' | 'dark'; earlierTurn?: boolean
 }) {
   const [view, setView] = useState<'realtime' | 'thread'>('realtime')
+  const [now] = useState(() => Date.now())
   useEffect(() => installFakeNativeHost((request, reply) => {
     if (request.action === 'openRealtimeThread') { setView('thread'); reply({ result: true }) }
   }), [])
   const messages: ChatMessage[] = [
     ...(earlierTurn ? [{ id: 'earlier', role: 'assistant' as const, providerId: 'codex' as const, status: 'complete' as const,
-      content: [], createdAt: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
+      content: [], createdAt: new Date(now - 3 * 60 * 60 * 1000).toISOString(),
       metadata: { codexTimeline: { provenance: 'realtime-delegated' as const, localOrder: 2, turnId: 'earlier-task' } },
     }] : []),
     { id: 'work', role: 'assistant', providerId: 'codex', status,
-    content: [{ type: 'text', text: 'The backing Codex task checks the authentication handlers.' }], createdAt: new Date(Date.now() - 12_000).toISOString(),
+    content: [{ type: 'text', text: 'The backing Codex task checks the authentication handlers.' }], createdAt: new Date(now - 12_000).toISOString(),
     metadata: { codexTimeline: { provenance: 'realtime-delegated', localOrder: 3, turnId: 'task' } } }]
   const voice = projectRealtimeTranscript({ messages, segments: speech, liveSegments: [],
     sessionStatus: status === 'streaming' ? 'streaming' : 'idle', needsDecision: false })

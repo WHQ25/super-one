@@ -29,8 +29,14 @@ export function CodexCommandBlockPresenter({ item, isStreaming, cwd, renderFileC
   const expanded = controlledExpanded ?? internalExpanded
   const realRunning = item.status === 'in_progress'
   const [showRunning, setShowRunning] = useState(realRunning)
+  // Running shows at once; finishing lingers briefly before the label settles.
+  const [wasRunning, setWasRunning] = useState(realRunning)
+  if (wasRunning !== realRunning) {
+    setWasRunning(realRunning)
+    if (realRunning) setShowRunning(true)
+  }
   useEffect(() => {
-    if (realRunning) { setShowRunning(true); return }
+    if (realRunning) return
     const timer = setTimeout(() => setShowRunning(false), 500)
     return () => clearTimeout(timer)
   }, [realRunning])

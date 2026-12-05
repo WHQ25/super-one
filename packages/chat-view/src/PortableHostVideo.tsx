@@ -25,6 +25,11 @@ type Phase =
 const loaded = new Map<string, VideoPosterResult>()
 const inflight = new Map<string, Promise<Phase>>()
 
+function cachedPhase(store: string): Phase {
+  const cached = loaded.get(store)
+  return cached ? { kind: 'ready', poster: cached } : { kind: 'loading' }
+}
+
 function cacheKey(root: string | undefined, path: string): string {
   return root ? `${root}\u0000${path}` : path
 }
@@ -68,20 +73,19 @@ export function loadHostVideoPoster(root: string | undefined, path: string): Pro
 }
 
 export function useHostVideoPoster(root: string | undefined, path: string): Phase {
-  const [phase, setPhase] = useState<Phase>(() => {
-    const cached = loaded.get(cacheKey(root, path))
-    return cached ? { kind: 'ready', poster: cached } : { kind: 'loading' }
-  })
+  const store = cacheKey(root, path)
+  const [phase, setPhase] = useState<Phase>(() => cachedPhase(store))
+  // Another file starts from its cached bytes, or from loading.
+  const [phaseStore, setPhaseStore] = useState(store)
+  if (phaseStore !== store) {
+    setPhaseStore(store)
+    setPhase(cachedPhase(store))
+  }
 
   useEffect(() => {
     let live = true
-    const cached = loaded.get(cacheKey(root, path))
-    if (cached) {
-      setPhase({ kind: 'ready', poster: cached })
-    } else {
-      setPhase({ kind: 'loading' })
-      void loadHostVideoPoster(root, path).then((next) => { if (live) setPhase(next) })
-    }
+    // A cached file resolves at once; a missing one asks the host.
+    void loadHostVideoPoster(root, path).then((next) => { if (live) setPhase(next) })
     return () => { live = false }
   }, [root, path])
 

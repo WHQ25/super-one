@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { useState, type ComponentType, type ReactNode } from 'react'
 import { Check, ClipboardList, Copy, Expand } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@superone/ui/lib/utils'
@@ -68,9 +68,12 @@ export function CodexPlanBlockPresenter({
   const [expanded, setExpanded] = useState(isItemStreaming)
   const [copied, setCopied] = useState(false)
 
-  useEffect(() => {
+  // A plan that starts streaming opens again.
+  const [wasItemStreaming, setWasItemStreaming] = useState(isItemStreaming)
+  if (wasItemStreaming !== isItemStreaming) {
+    setWasItemStreaming(isItemStreaming)
     if (isItemStreaming) setExpanded(true)
-  }, [isItemStreaming])
+  }
 
   const copy = async (event: React.MouseEvent): Promise<void> => {
     event.stopPropagation()

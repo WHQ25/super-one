@@ -7,6 +7,7 @@ import { ModTree, countEngineRefs, firstEngineRef, pressModHotkey, type ModTreeE
 import { emptyModLiveMemo, modLiveSiteValue, readModSiteAnswer, stepModLiveSite, type ModLiveSite } from './live-site'
 import { modBackdropGlassStyle, parseModBackdropProps, parseModThemeStyle } from './theme'
 import { isDrawableModTree } from './validate'
+import { useLatestRef } from '../use-latest-ref'
 
 interface ModUiContextValue {
   client: ModUiClient
@@ -41,7 +42,10 @@ const OFF_STATE: ModUiClientState = { available: false, roster: EMPTY_MOD_PANE_R
 const noopSubscribe = () => () => {}
 
 /** Whether the session draws mods, and its pane roster. */
-export function useModUiState(client: ModUiClient | null | undefined = useModUi()?.client): ModUiClientState {
+export function useModUiState(explicitClient?: ModUiClient | null): ModUiClientState {
+  // An explicit client (even null) wins over the provider's.
+  const provided = useModUi()?.client
+  const client = explicitClient === undefined ? provided : explicitClient
   const read = () => client?.getState() ?? OFF_STATE
   // Server rendering (static transcript exports, tests) reads the same store.
   return useSyncExternalStore(client ? (cb) => client.subscribe(cb) : noopSubscribe, read, read)
@@ -52,11 +56,11 @@ const OFF_SNAPSHOT: ModSiteSnapshot = { status: 'off', result: null, props: {} }
 /** Keeps one site asked for while mounted and returns what the CLI drew there. */
 export function useModSite(component: ModRenderComponent, instanceId: string, props: Record<string, unknown>, layout: ModSiteLayout = {}): ModSiteSnapshot {
   const client = useModUi()?.client ?? null
-  const latest = useRef({ props, layout })
-  latest.current = { props, layout }
+  // A new subscription asks with the latest committed props.
+  const latest = useLatestRef({ props, layout })
   const subscribe = useCallback(
     (cb: () => void) => (client ? client.observe(component, instanceId, latest.current.props, latest.current.layout, cb) : () => {}),
-    [client, component, instanceId],
+    [client, component, instanceId, latest],
   )
   const read = () => client?.snapshot(component, instanceId) ?? OFF_SNAPSHOT
   const snapshot = useSyncExternalStore(subscribe, read, read)

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ModClientLocation, ModClientModuleBundle, ModElement, ModUiOp, ModUiRequest, ModUiResult } from '@superone/shared/mod-ui'
 import { cols, measureCell, rows, textStyle } from './cells'
@@ -13,6 +13,7 @@ import {
   type HostMessage,
 } from './client-frame'
 import { ModTree, type ModTreeEnv } from './ModTree'
+import { useLatestRef } from '../use-latest-ref'
 
 /** More drawings than this in a second is a render loop. */
 const MAX_TREES_PER_SECOND = 120
@@ -43,9 +44,15 @@ export function ClientFrame({ node, env }: { node: ClientElement; env: ModTreeEn
   const [fault, setFault] = useState<string | null>(null)
   const { t } = useTranslation()
 
+  // Another plugin, module set or client loads afresh.
+  const [loading, setLoading] = useState({ client: env.client, plugin, hash })
+  if (loading.client !== env.client || loading.plugin !== plugin || loading.hash !== hash) {
+    setLoading({ client: env.client, plugin, hash })
+    setFault(null)
+  }
+
   useEffect(() => {
     let live = true
-    setFault(null)
     void env.client.clientBundle(plugin, hash).then((b) => {
       if (!live) return
       if (b) setBundle(b)
@@ -76,14 +83,14 @@ function RunningClient({ node, env, bundle, style, onFault }: { node: ClientElem
     () => ({ plugin, component: env.component, instanceId: env.instanceId, client: node.props.key, module: node.props.module }),
     [plugin, env.component, env.instanceId, node.props.key, node.props.module],
   )
-  const latest = useRef({ env, location })
-  latest.current = { env, location }
+  // The message listener answers with the latest env and location.
+  const latest = useLatestRef({ env, location })
   const dead = useRef(false)
-  const die = (message: string) => {
+  const die = useCallback((message: string) => {
     if (dead.current) return
     dead.current = true
     onFault(message)
-  }
+  }, [onFault])
 
   // A frame's message listener exists once its document loaded; until then messages wait.
   const frame = useRef<{ loaded: boolean; queue: HostMessage[] }>({ loaded: false, queue: [] })
@@ -111,13 +118,15 @@ function RunningClient({ node, env, bundle, style, onFault }: { node: ClientElem
   // The frame starts with the first measured size and the props then; later ones are messages.
   const [srcdoc, setSrcdoc] = useState<string | null>(null)
   const sent = useRef<{ size: { columns: number; rows: number } | null; props: unknown }>({ size: null, props: node.props.props ?? null })
-  useEffect(() => {
-    if (!size) return
+  // Only a new measurement is sent; the bundle and module are fixed for this frame (see the key).
+  const onSize = useEffectEvent((next: { columns: number; rows: number }) => {
     const was = sent.current.size
-    sent.current.size = size
-    if (!was) setSrcdoc(clientFrameDocument({ bundle, module: node.props.module, props: sent.current.props, ...size }))
-    else if (was.columns !== size.columns || was.rows !== size.rows) post({ t: 'resize', ...size })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    sent.current.size = next
+    if (!was) setSrcdoc(clientFrameDocument({ bundle, module: node.props.module, props: sent.current.props, ...next }))
+    else if (was.columns !== next.columns || was.rows !== next.rows) post({ t: 'resize', ...next })
+  })
+  useEffect(() => {
+    if (size) onSize(size)
   }, [size])
   useEffect(() => {
     const props = node.props.props ?? null
@@ -184,7 +193,7 @@ function RunningClient({ node, env, bundle, style, onFault }: { node: ClientElem
       window.removeEventListener('message', onMessage)
       for (const timer of timers.values()) clearInterval(timer)
     }
-  }, [bundle, onFault])
+  }, [bundle, die, latest])
 
   // Pressables in the Client's tree reach its module through `ui_client_press`.
   const clientEnv = useMemo<ModTreeEnv>(() => {
@@ -203,7 +212,7 @@ function RunningClient({ node, env, bundle, style, onFault }: { node: ClientElem
     return { ...env, act: act as ModTreeEnv['act'], renderEngine: undefined }
   }, [env, location])
 
-  const pointer = (type: ClientPointerEvent['type']) => (e: PointerEvent<HTMLDivElement>) => {
+  const pointer = (type: ClientPointerEvent['type'], e: PointerEvent<HTMLDivElement>) => {
     if (!listens.pointer || !boxRef.current) return
     if (type === 'down' && listens.key) boxRef.current.focus()
     post({ t: 'pointer', event: clientPointerEvent(type, e, boxRef.current.getBoundingClientRect(), cell) })
@@ -232,11 +241,11 @@ function RunningClient({ node, env, bundle, style, onFault }: { node: ClientElem
       className="relative flex min-w-0 flex-col overflow-hidden outline-none focus-visible:ring-1 focus-visible:ring-ring"
       style={style}
       tabIndex={listens.key ? 0 : undefined}
-      onPointerDown={pointer('down')}
-      onPointerUp={pointer('up')}
-      onPointerMove={pointer('move')}
-      onPointerEnter={pointer('enter')}
-      onPointerLeave={pointer('leave')}
+      onPointerDown={(e) => pointer('down', e)}
+      onPointerUp={(e) => pointer('up', e)}
+      onPointerMove={(e) => pointer('move', e)}
+      onPointerEnter={(e) => pointer('enter', e)}
+      onPointerLeave={(e) => pointer('leave', e)}
       onKeyDown={onKeyDown}
     >
       {tree ? <ModTree tree={tree} env={clientEnv} /> : null}

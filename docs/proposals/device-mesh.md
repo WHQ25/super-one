@@ -1,6 +1,6 @@
 # Device mesh and capability sharing
 
-Status: draft · Updated: 2026-11-14
+Status: draft · Updated: 2026-12-04
 Plan: [device-mesh.md](../plans/device-mesh.md)
 
 Scope: every SuperOne device a person owns joins one mesh. Each device declares
@@ -68,8 +68,8 @@ method list, the Host Action tool groups and the auth scopes.
 
 - A new device joins once and is known to every member.
 - Each provider decides, per member and per capability, what is allowed.
-- A phone controls many devices at once through one connection, and may make
-  that connection to any member that admits it.
+- A phone controls many devices at once, each over the shortest route its
+  grants allow (§9).
 - An agent names the device a capability call targets.
 - A new capability is added by registering it, not by building a new channel.
 - Provider credentials never leave the provider.
@@ -99,8 +99,10 @@ method list, the Host Action tool groups and the auth scopes.
   (desktop safeStorage, the phone's secure store) and each use is confirmed on
   that device. A CLI node has no keychain; it can be an admin only with its
   roster key in a file, and `superone mesh` says so.
-- **One mesh per device.** A device leaves its mesh before it joins another.
-  Two meshes merge by one side leaving and joining.
+- **One active mesh per device.** A device serves and dials members of one
+  mesh at a time. Joining another mesh keeps the previous one as a profile
+  (§5.1), so the device can return to it without a code. A device can take
+  the members it manages along when it joins or leaves (§5.2).
 - **Membership entry.** `{ typ, meshId, key, rosterKey?, environmentId, name,
   kind, admin, epoch, issuer, issuedAt }`, signed by its issuer.
   Signatures cover a typed domain prefix (`superone-mesh/v1|entry|…`), so a
@@ -119,6 +121,11 @@ method list, the Host Action tool groups and the auth scopes.
   on each provider and creates the mesh again. A recovery key would change
   both (§16). The UI says so when the mesh is created and offers the handover
   on the owner's device page.
+- **Admins hold access by default.** The owner and every admin hold `access`
+  on every member without a written grant: each provider reads the role from
+  the roster. Removing an admin ends it on each member the removal reaches.
+  The device itself still has the last word (§8): it can block an admin's
+  `access` or any capability, and no admin can lift that.
 - **Roster.** The set of signed entries and removals. A removal names a key
   and an epoch and beats the entry with that epoch. Readmitting the device
   issues the next epoch, so a mistaken removal does not force the device to
@@ -132,17 +139,28 @@ method list, the Host Action tool groups and the auth scopes.
   removals included, so removing an admin does not bring back a device it had
   removed. Two removals of one admin keep the union of their lists; to drop
   something kept, the owner removes it by itself.
-- **Joining.** The new device shows a QR; an admin device scans it and both
-  confirm a six-digit code, as phone pairing does today. The new device signs
-  the room transcript to prove it holds the key it presents. The admin signs
-  the entry and returns the roster. A CLI node prints or accepts the code on
-  the command line.
+- **Joining.** An owner or admin opens a one-time pairing room on the relay
+  with a six-digit code and hands it to the new device in one of three forms,
+  chosen by the kind of device being added:
+  - **Phone:** a QR that carries the room and the code. Scanning it in front
+    of the admin's screen is the confirmation.
+  - **SSH host:** the admin's desktop connects over SSH as it does to add a
+    node today and runs `superone mesh join` there with the room and the code.
+    The SSH login authenticates the host.
+  - **Desktop:** a link to share and, shown apart from it, the code. The
+    link alone does not admit anybody; the person types the code on the
+    joining desktop. The same dialog shows the link as a QR for an admin
+    phone that joins a desktop on its behalf (§5.2).
+
+  The new device signs its join request, which names the room, to prove it
+  holds the key it presents. The admin checks the code and the signature,
+  signs the entry and returns the roster.
 - **Existing pairings.** There is no conversion. A device already paired with
   a member joins with a code like any other device. Its Remote Control
   pairings stay independent of its membership and are removed in Remote
   Control settings.
 - **Removal.** The removing device delivers the roster to every member,
-  dialing each by its route hints; a phone asks its entry to do it. Each
+  dialing each by its route hints, a phone included. Each
   member closes the removed device's sockets and leases and deletes the grants
   it gave it. A device admitted again later starts with no grants. The Devices screen shows which
   members have not confirmed a removal yet. A member refuses a passed-on call
@@ -153,6 +171,68 @@ that device, for as long as nobody delivers it. A provider can always delete
 those grants itself. Entries do
 not expire: what a member may do is bounded by the grants each provider keeps,
 not by the age of its entry.
+
+### 5.1 Mesh profiles
+
+- A device keeps one profile per mesh it has joined: the roster as last
+  synced, its own entry and, for an owner or admin, its roster key. Exactly
+  one profile is active. Joining, switching and leaving archive the active
+  one; leaving activates the most recent archived profile, if any. The
+  Devices screen lists archived profiles with Switch and Forget; only Forget
+  deletes one, its roster key included.
+- A device answers the mesh channel only for its active mesh. A hello for an
+  archived mesh is refused like one from a stranger, and the device does not
+  dial members of an archived mesh.
+- **Returning without a code.** Switching to an archived profile needs no
+  admission: the device's entry in that roster is still valid unless an
+  admin removed it meanwhile. On its first connection it syncs the roster
+  as every member does. If the synced roster removes it, the profile is
+  dropped and the device must join again by code.
+- An owner that switches away keeps its mesh: the other members go on
+  working with each other, nobody can admit or remove members until the
+  owner (or an admin) returns, and the owner's roster key stays in its
+  keychain. Owner and admin actions are offered only in the active profile.
+- Grants stay keyed by member key, not by mesh. They are inert while that
+  member is not in the active roster, and apply again when both sides are in
+  one mesh. Removal by an admin still deletes them (§5).
+
+### 5.2 Moving members between meshes
+
+A device may move another member only if it is an owner or admin of the mesh
+that member trusts for the instruction (the member's active mesh for a join,
+and the profile it returns to for a leave) and the member has not blocked its
+`access` (§8). Holding `access` there, it could already grant the new mesh's
+members anything on that device. The moved
+device verifies the role on the signed instruction, which only the roster key
+can sign, and shows a notification afterwards. A moved member's profile
+records who moved it. Removing the admin later does not reach a device it
+already moved.
+
+- **Joining with members.** Desktop A joins mesh D by link and code. Before
+  sending its request, A offers the members of its active mesh it may move,
+  all selected by default. A asks each selected member over the mesh channel
+  for a join request naming D's room and code; the member signs one only for
+  an instruction that meets the conditions above. A sends its own request with
+  the carried ones. D's admitter checks the code once, verifies every request
+  and signs an entry for each. A then sends D's roster to the
+  carried members, which archive their profile of A's mesh and switch. A member
+  offline at that moment is not moved; the Devices screen lists it.
+- **Joining on behalf of a desktop.** An admin phone of desktop B's mesh scans
+  the QR in the Add Desktop dialog of an owner or admin of mesh D, picks B and
+  enters the code. The phone signs an instruction with its roster key and
+  delivers it to B over the route of §9. B checks the
+  conditions above and runs the join itself, alone. The phone stays in its
+  mesh.
+- **Leaving with members.** A device leaving its active mesh chooses one of:
+  - **Alone.** Only this device switches back. The confirmation lists the
+    members that the rest of the mesh then cannot reach, because every route
+    to them forwards through this device (§9).
+  - **With the members it brought.** Each member that this device carried in
+    switches back to the profile it archived then.
+
+  Leaving does not remove anybody's entry from the mesh left behind; there
+  the leavers show as offline until an admin removes them, and each keeps an
+  archived profile to return to without a code.
 
 ## 6. Mesh channel
 
@@ -381,8 +461,20 @@ Rules:
     over the relay. The UI shows the path, so a slow device is explainable.
 - A new member starts with no grants anywhere.
 - The `access` capability lets its holder read and edit the provider's grants
-  remotely. The admin that admits a device receives `access` on it, so a person
-  can configure a headless node from a phone. "Copy grants from" applies one
+  remotely. Owners and admins hold it on every member (§5), so a person can
+  configure a headless node from an admin phone. Other members receive it
+  only by name.
+- **The device has the last word.** Limits set on the device itself, in its
+  own UI or with `superone mesh` on that machine, are never written through
+  the mesh:
+  - switching off a capability it offers, which makes it unavailable to every
+    member;
+  - blocking a capability for one member, `access` included, which also ends
+    an admin's implicit `access` there.
+
+  What a member may use is its grants, or its role, minus these limits.
+  Holders of `access` can narrow further but cannot lift a limit; the matrix
+  shows those rows as locked by the device. "Copy grants from" applies one
   member's grants to another.
 - The grant check replaces the scope check for mesh sessions. Legacy pairings
   keep their scopes, each of which maps to a set of capabilities.
@@ -413,6 +505,15 @@ Two limits of the model, stated instead of hidden:
   that the browser cannot read the provider's local files.
 - **Narrowing is not sandboxing.** A `session` grant narrowed to Codex decides
   which harness may be started, not what its agent may do on the provider.
+- **Local limits hold only against remote edits.** A member granted
+  `terminal`, `settings` or another full-trust capability can change the
+  device's files, its limits included. Locking a capability means leaving
+  those off as well.
+- **An admin is trusted by every member.** Holding `access` on every member
+  that has not blocked it, a lost or compromised admin device controls those
+  members until its removal arrives. On the channel it authenticates with its mesh key, the instance key
+  that any process of that user on the device can read (§5); the roster key
+  only guards roster changes. Appoint as admins only devices trusted that far.
 
 ## 9. Routing
 
@@ -420,10 +521,20 @@ Two limits of the model, stated instead of hidden:
   and port of its node listener, Tailscale address, relay URL and room.
 - A member that offers any capability keeps its listener and its relay room up
   while it is in a mesh. A desktop's listener no longer depends on having a
-  controller.
-- A consumer dials the provider directly, in order: LAN, Tailscale, relay.
-- If none answers, it asks an online member that offers `forward` for that
-  target. This covers a node reachable only through one desktop's SSH tunnel.
+  controller. A CLI node owns a relay room too, so a member can reach it
+  through the relay without passing through the desktop that added it.
+- A member that offers `forward` also publishes which members it reaches and
+  over which kind of link (LAN, Tailscale, SSH, relay).
+- **Route choice.** A consumer picks the route with the fewest relay legs,
+  then the fewest hops, then the lowest measured latency. A direct LAN,
+  Tailscale or SSH link has no relay leg; a direct relay link has one; a
+  forwarded route adds the legs of both of its links. It tries routes in
+  that order and keeps the first that answers.
+- Example: desktop A reaches node B over public SSH and desktop C through the
+  relay, and A and D meet through the relay. D reaches C and B directly through
+  their relay rooms, one relay leg each, not through A (two). If B is reachable
+  only over A's Tailscale, D reaches B through A: one relay leg and one
+  Tailscale link.
 - Forwarding gives reach, not rights: the consumer needs its own grant on the
   target. A capability passed on by another member is the other indirect
   path: the consumer calls that member, which calls the provider as itself.
@@ -432,16 +543,15 @@ Two limits of the model, stated instead of hidden:
   through a forwarder says so when it opens the connection, and the host
   treats that link as relayed. The surface comes from the client's entry
   (`kind`), so every host applies the phone projection to a phone itself.
-- **A phone keeps one connection.** It connects to one member, its entry, and
-  sees that member's effective capabilities: the entry's own and everything
-  the entry passes on to it. Connected to a desktop that controls three
-  nodes, it controls all four. Connected to a node, it controls that node.
-  Changing the entry replaces the connection, as switching the paired desktop
-  does today. A phone does not use forwarding: a member it cannot reach is
-  reached through an entry that can. A desktop is an entry from the first
-  slice; a node becomes one in the phase after (§15), because today it serves
-  none of the methods the phone's lists, files and attachments use. Desktops
-  and nodes connect to as many members as they need.
+- **A phone routes like any member.** It connects to each member whose
+  devices it shows or uses, by the route choice above, and closes a
+  connection that stays idle. A direct connection needs the phone's own grant
+  on that member; without one, the phone reaches the member's capabilities
+  through a member that passes them on, and that route counts as forwarded
+  for the route choice. A desktop serves the phone's method family from the
+  first slice; a node does from the phase after (§15), because today it
+  serves none of the methods the phone's lists, files and attachments use.
+  Until then a phone reaches a node through a desktop that passes it on.
 
 ## 10. Agent contract
 
@@ -620,8 +730,9 @@ existing consumer, executor, eager push and worker then run unchanged.
 
 This makes the "multiple controllers, untested" limit of the sync zone a
 supported and tested path. It also gives up one reason the zone was chosen:
-the phone does fetch a screenshot from the session host when that host is
-its entry. Through a desktop entry it reads the desktop's copy, as today.
+the phone does fetch a screenshot from the session host when it is connected
+to that host. Through a desktop that passes the host on it reads the desktop's
+copy, as today.
 
 ### 11.5 Where the provider half lives
 
@@ -633,8 +744,8 @@ agents. Dictation does not use the zone.
 ## 12. Human-facing consumption
 
 - **Remote control.** A desktop lists sessions, terminals and files of every
-  member that grants it the control capabilities. A phone lists those of its
-  entry and of every member the entry passes on to it.
+  member that grants it the control capabilities. A phone lists those of
+  every member it holds a grant on or that a member passes on to it.
 - **Control between members.** A member that holds a grant on the host is a
   principal of its own there, and a member that reaches it through another
   member is that member's delegate. Taking a session another principal holds
@@ -642,10 +753,11 @@ agents. Dictation does not use the zone.
 - **Client state.** A session's seen state belongs to the session and is kept
   by its host. `client.markSeen` through a chain is passed on to the host, so
   what is read is the same whichever way the phone connects. Phone logs are
-  kept by the entry. Every host serves the `client.*` methods from the shared
+  kept by one member, the phone's log home, chosen in its settings and by
+  default the member that admitted it. Every host serves the `client.*` methods from the shared
   runtime. Phone push stays where the notification channel already places it,
   with the relay, and is not built here: a phone that is not connected learns
-  nothing, and a connected one learns only about members its entry reaches.
+  nothing, and a connected one learns only about members it is connected to.
 - **Service use.** A feature that needs a service picks its provider in that
   device's settings. Example: dictation on the phone uses `speech.transcribe`
   from the GPU server; the audio goes to that member and the text comes back.
@@ -664,13 +776,11 @@ Phone:
 - Starting a session picks the device in the same chip that picks the checkout,
   through the shared `{ environmentId, selection }` contract.
 - A Devices screen replaces My Devices: each member with kind, version and
-  offered capabilities. It marks the entry, with its connection state and
-  route, shows which other members are reached through it, and lets the
-  person connect to another member instead. A member that neither is the
-  entry nor is passed on by it says so, with "Connect to this device".
-- When the entry cannot be reached, the phone offers the other members it may
-  connect to. It does not switch on its own, because the set of visible
-  devices changes with the entry.
+  offered capabilities, its connection state and route (direct, relay, or
+  through which member). A member the phone has no grant on and nobody
+  passes on says so.
+- When a member cannot be reached on one route, the phone switches to the
+  next route on its own; the route shown changes, the devices listed do not.
 
 Phone and desktop:
 
@@ -678,8 +788,20 @@ Phone and desktop:
   appointing and removing admins, and handing ownership over. Removing an
   admin lists what it admitted and what it removed; by default all of it
   stays as it is. A removal shows which members have confirmed it.
+  Archived profiles are listed with Switch and Forget (§5.1).
+- **Add device** (desktop). The menu has two groups. The first adds a device
+  to this device's active mesh and is enabled only for an owner or admin:
+  Add Phone (QR), Add SSH Host (SSH, then `superone mesh join`) and Add
+  Desktop (link and code, plus the QR for an admin phone), as in §5. The
+  second, Join Another Mesh, takes a link and a code and lists the members
+  this device may bring along (§5.2). Leaving offers the two choices of
+  §5.2. Remote Control pairing and plain SSH nodes stay in this menu only
+  while the Device Mesh setting is off.
+- **Join a desktop** (phone). Scanning an Add Desktop QR lists the desktops
+  this phone may move (§5.2); the person picks one and enters the code.
 - **This device.** A switch per offered capability, a matrix of members by
-  capabilities for its grants, and the suspend switch per member.
+  capabilities for its grants, and the suspend switch per member. Blocking a
+  cell here locks it, admins' implicit `access` included (§8).
 - **Another device.** The same matrix, editable when this device holds `access`
   there. "Copy grants from" speeds up a new member. The matrix shows who wrote
   each grant.
@@ -701,24 +823,25 @@ offline, denied, needs-upgrade, long-roster and narrow states.
 
 | Question | Decision |
 |---|---|
-| Membership | Device-signed mesh. No account, works on a LAN with no cloud. One mesh per device. |
+| Membership | Device-signed mesh. No account, works on a LAN with no cloud. One active mesh per device; the others are kept as profiles and rejoined without a code while the entry stands. |
+| Moving members | An owner or admin may take members along when joining or leaving a mesh, and an admin phone may join a desktop to another mesh. Leaving removes no entry. |
 | Channel | Version 2: signed ephemeral Diffie-Hellman over mesh keys; frames unchanged. It also authenticates the member, so mesh connections carry no tokens. |
 | Pairing credentials | Independent of membership. Every device joins by code; nothing is converted or revoked on joining. |
 | Relay rooms | The relay authenticates a room's owner by its mesh key. |
-| Reach | Direct first; any member that offers `forward` carries frames as a fallback. |
+| Reach | Fewest relay legs, then fewest hops. Any member that offers `forward` carries frames when that route is shorter than every direct one. CLI nodes own relay rooms. |
 | Who picks the provider for an agent call | The agent, with `environmentId`. Omitted means the session's host. No binding table. |
-| Authorization | Per member and per capability, optionally narrowed by scope, configured on the provider. No runtime confirmation. |
+| Authorization | Per member and per capability, optionally narrowed by scope, configured on the provider. No runtime confirmation. Limits set on the device itself cannot be lifted remotely, by admins included. |
 | Passing on | A member may grant on what it holds from others, over any number of hops. Each member controls its own step and signs it; the provider checks only its caller. `access` is granted only by name. |
 | Entry expiry | None. Grants on each provider bound what a member may do. |
-| Default grants | None. The admitting admin receives `access`. |
+| Default grants | None for ordinary members. The owner and admins hold `access` on every member through their role, unless that member blocks it. |
 | Principal of an agent call | The member that hosts the session. No check of the controller. |
-| Client state | Seen state on the session host; phone logs on the entry. |
+| Client state | Seen state on the session host; phone logs on the phone's log home. |
 | Control and execution | Separate. Taking control does not re-address Host Actions. |
 | Built-in tools | Static and host-store ones run on the session host; desktop-resource ones become targeted capabilities; desktop-specific ones stay addressed to that desktop. |
 | Roster authority | One owner device appoints and removes admins and can hand ownership over. Roster records are signed with a key kept in the OS keychain, not the instance key. Removal is by key and epoch, deletes the device's grants, and allows readmission. |
 | Invocation delivery | The session host wakes the provider; the provider dials back and uses the existing poll, claim and respond. |
 | Session files | Roles split into host, provider and viewer. The delivery record is unchanged. A provider writes only its own directory, reads only what its actions name, and never replaces a file. |
-| Phone connection | One member at a time. Other members are reached through what that member passes on. A desktop entry first, a node entry in the next phase. |
+| Phone connection | Like any member: one connection per member in use, by the route choice of §9. Desktops serve phones first, nodes in the next phase. |
 | First slice | Phone multi-device control. |
 | Device types | None. Roles follow from offered capabilities and grants. |
 | Credentials | Stay on the provider, within the full-trust limit of §8. |
@@ -727,9 +850,9 @@ Superseded when this is accepted:
 
 - "A phone connects only to its paired desktop; the desktop routes"
   ([unified-remote-protocol.md](unified-remote-protocol.md) §7). The phone
-  still keeps one connection, and routing through that member as its delegate
-  remains. What changes is that the member can be any mesh member, a node
-  included, and that what it routes to is what it holds grants for.
+  connects to every member it uses, by the shortest route its grants allow.
+  Routing through a member as its delegate remains for what that member passes
+  on.
 - "Client-scoped state … are methods and topics of the desktop endpoint the
   phone pairs with, not of every environment"
   ([unified-remote-protocol.md](unified-remote-protocol.md) §7).
@@ -759,10 +882,14 @@ Superseded when this is accepted:
 1. **Foundation.** Capability registry, mesh keys, roster, the version 2
    channel, mesh sessions, grants, admission by code, and the
    built-in tools that move to the session host.
-2. **Phone multi-device control.** The phone connects to any one desktop
-   member, passing on, forwarding between members, the grouped workspace, the
+2. **Phone multi-device control.** The phone connects to every desktop
+   member it uses by the shortest route, passing on, forwarding between
+   members, the grouped workspace, the
    device picker and the Devices screens.
-3. **A node as a phone's entry.** The method family the phone uses, served
+   Also mesh profiles, the Add Device menu by device kind and moving members
+   (§5.1, §5.2), and route choice by relay legs with relay rooms for CLI nodes
+   (§9).
+3. **A node serves phones.** The method family the phone uses, served
    from the shared runtime by a CLI node, with its transport and discovery.
 4. **AI services.** `speech.transcribe` for dictation across members, then the
    remaining AI capabilities with the AI gateway.
@@ -772,8 +899,8 @@ Superseded when this is accepted:
    another member.
 7. **Later.** The phone as a provider: a physical device other members
    control, with its camera, microphone, notifications and location as
-   capabilities. It would be reached through its entry, since it keeps one
-   connection. Also media streams and other people's devices.
+   capabilities. It would be reached through a member it is connected to,
+   since a phone keeps no listener. Also media streams and other people's devices.
 
 ## 16. Open questions
 
@@ -784,10 +911,10 @@ Superseded when this is accepted:
 
 ## 17. Acceptance
 
-- A phone that joined once connects to desktop A and, in one view, lists and
-  controls sessions on A and on the two nodes A holds grants for. With A
-  switched off, it connects to desktop B without pairing again, and, once
-  nodes serve phones, to one of the nodes alone.
+- A phone that joined once lists and controls, in one view, sessions on
+  desktop A and on the two nodes A holds grants for. With A switched off, it
+  still reaches desktop B without pairing again, and, once nodes serve phones,
+  each node it holds a grant on, each over its shortest route.
 - A member reaches a node that is reachable only through another desktop's SSH
   tunnel by forwarding, and that desktop cannot read the traffic.
 - Removing a grant on a provider makes the capability unavailable to that
@@ -809,3 +936,21 @@ Superseded when this is accepted:
 - An agent on a CLI node drives the browser on one desktop and the simulator on
   another in one turn and reads both screenshots, while a phone that is
   neither provider views the same screenshots.
+- Desktop A, owner of a mesh with node B and desktop C, joins mesh D by link
+  and code and brings B and C along with one code. D reaches C and B through
+  their relay rooms with one relay leg each; with B reachable only over A's
+  Tailscale, D reaches B through A. A leaves D with the members it brought,
+  and A, B and C work together again in A's mesh without a code; D lists them
+  as offline.
+- After A leaves alone, B and C leave D and switch back to A's mesh without a
+  code, unless A removed them meanwhile, in which case they are told to join
+  again.
+- An admin phone of desktop B's mesh scans the Add Desktop QR on an owner of
+  mesh D and enters the code; B joins D and shows a notification. A phone
+  that is not an admin cannot move it.
+- Appointing phone P as admin lets it edit the grants of every member without
+  a written grant; removing P as admin ends that on every member it reaches.
+- Node B blocks P's `access` and switches off `browser` on its own machine. P,
+  still an admin, can neither edit B's grants, turn `browser` back on, nor move
+  B; B's matrix shows both as locked by B.
+- Opening an Add Desktop link without its code admits nobody.

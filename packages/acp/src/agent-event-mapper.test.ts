@@ -468,13 +468,14 @@ describe('mapSessionUpdate', () => {
   })
 
   it('maps execute tool_call to Bash', () => {
-    const update: SessionUpdate = {
+    // Grok sends execute calls without a title.
+    const update = {
       sessionUpdate: 'tool_call',
       toolCallId: 'call_bash',
       kind: 'execute',
       status: 'in_progress',
       rawInput: { cmd: 'pwd' },
-    }
+    } as SessionUpdate
     const delta = toolUseDelta(mapSessionUpdate(update, ctx))
     expect(delta.toolName).toBe('Bash')
     expect(JSON.parse(delta.input as string)).toEqual({ command: 'pwd' })
@@ -954,8 +955,9 @@ describe('Grok ImageGen tool_result → media gallery summary', () => {
       throw new Error('expected tool_result')
     }
     // Falls back to stringified raw output / text — must NOT claim savedPaths.
-    expect(() => JSON.parse(result.delta.summary)).not.toThrow()
-    const parsed = JSON.parse(result.delta.summary) as { savedPaths?: string[] }
+    const summary = result.delta.summary
+    expect(() => JSON.parse(summary)).not.toThrow()
+    const parsed = JSON.parse(summary) as { savedPaths?: string[] }
     expect(parsed.savedPaths).toBeUndefined()
   })
 })

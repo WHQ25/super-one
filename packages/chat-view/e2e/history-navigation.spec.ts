@@ -2,12 +2,16 @@ import { scrollToEdge } from './fixtures/scroll-to-edge'
 import { expect, test, type Page } from '@playwright/test'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import type { NativeRequest, TestHost } from './fixtures/test-host'
 const url = pathToFileURL(resolve(import.meta.dirname, '../dist/index.html')).href
+
+/** The payload of a `loadHistoryWindow` request. */
+type HistoryWindowPayload = { anchorId: string; direction: 'around' | 'before' | 'after' }
 
 async function open(page: Page, opts: { failWindow?: boolean; holdWindow?: boolean; holdIndex?: boolean; failIndex?: boolean; compacts?: boolean; short?: boolean } = {}) {
   await page.context().setOffline(true)
   await page.addInitScript((opts) => {
-    const host = window as any
+    const host = window as unknown as TestHost<NativeRequest>
     const messages = Array.from({ length: 100 }, (_, i) => ({ id: `m${i}`, role: i % 2 ? 'assistant' : 'user',
       status: 'complete', providerId: 'claude', createdAt: '', content: [{ type: 'text', text: `Message ${i}${opts.short ? '' : `\n\n${'Long content. '.repeat(60)}`}` }] }))
     if (opts.compacts) for (const i of [15, 55]) messages[i] = { ...messages[i], providerId: 'system', content: [{ type: 'text', text: '__compact__:auto:1000' }] }
@@ -45,11 +49,11 @@ async function open(page: Page, opts: { failWindow?: boolean; holdWindow?: boole
   }, opts)
   await page.goto(url)
   await expect(page.locator('html')).toHaveAttribute('data-chat-view-ready', 'true')
-  await page.evaluate(() => (window as any).__applyHost({ type: 'channelToken', token: 'playwright-history' }))
-  await page.evaluate(() => (window as any).__applyHost({ type: 'hydrate', historyNavigation: true, hasMoreHistory: true, messages: (window as any).rows.slice(-8) }))
+  await page.evaluate(() => (window as unknown as TestHost).__applyHost({ type: 'channelToken', token: 'playwright-history' }))
+  await page.evaluate(() => (window as unknown as TestHost).__applyHost({ type: 'hydrate', historyNavigation: true, hasMoreHistory: true, messages: (window as unknown as TestHost).rows.slice(-8) }))
 }
 const jump = (page: Page, id: string) => page.locator(`[data-tick="${id}"]`).evaluate((element: HTMLElement) => element.click())
-const calls = (page: Page) => page.evaluate(() => (window as any).calls.filter((call: any) => call.action === 'loadHistoryWindow').map((call: any) => call.payload))
+const calls = (page: Page) => page.evaluate(() => (window as unknown as TestHost<NativeRequest>).calls.filter(call => call.action === 'loadHistoryWindow').map(call => call.payload as HistoryWindowPayload))
 
 test('a short transcript loads visible history automatically without an idle button', async ({ page }) => {
   await open(page, { short: true, holdWindow: true })
@@ -57,7 +61,7 @@ test('a short transcript loads visible history automatically without an idle but
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 80)).toBe(true)
   await expect.poll(() => calls(page)).toEqual([{ anchorId: 'm92', direction: 'before' }])
   await expect(page.getByTestId('edge-loader-top')).toHaveText('Loading...')
-  await page.evaluate(() => { const host = window as any; for (const response of host.responses) host.__applyHost(response) })
+  await page.evaluate(() => { const host = window as unknown as TestHost; for (const response of host.responses) host.__applyHost(response) })
   await expect(page.locator('[data-turn-id="m84"]')).toHaveCount(1)
   await expect(page.getByTestId('edge-loader-top')).toHaveCount(0)
 })
@@ -103,11 +107,11 @@ test('live updates preserve the historical reading position and extend the full 
   await expect(page.locator('[data-turn-id="m20"]')).toBeInViewport()
   const before = await page.locator('[data-turn-id="m20"]').evaluate(el => el.getBoundingClientRect().top)
   await page.evaluate(() => {
-    const host = window as any
+    const host = window as unknown as TestHost
     host.__applyHost({ type: 'applyReductionPatch', messagePatches: [
       { ...host.rows[99], content: [{ type: 'text', text: 'New live output' }] },
       { ...host.rows[0], id: 'm100', content: [{ type: 'text', text: 'Newest question' }] },
-    ], messageOrder: [...host.rows.slice(18,26).map((m: any) => m.id), ...host.rows.slice(92).map((m: any) => m.id), 'm100'] })
+    ], messageOrder: [...host.rows.slice(18,26).map(m => m.id), ...host.rows.slice(92).map(m => m.id), 'm100'] })
   })
   await expect(page.locator('[data-tick]')).toHaveCount(51)
   await expect(page.locator('[data-turn-id="m20"]')).toBeInViewport()
@@ -121,7 +125,7 @@ test('failed jumps keep the current transcript without a notice and retry on a s
   await expect(page.getByTestId('edge-loader-top')).toHaveCount(0)
   await expect(page.getByTestId('edge-loader-bottom')).toHaveCount(0)
   await expect(page.locator('[data-turn-id="m99"]')).toHaveCount(1)
-  await page.evaluate(() => { (window as any).failWindow = false })
+  await page.evaluate(() => { (window as unknown as TestHost).failWindow = false })
   await scrollToEdge(page)
   await expect(page.locator('[data-turn-id="m20"]')).toBeInViewport()
 })
@@ -131,7 +135,7 @@ test('a late jump response cannot replace a newly opened session', async ({ page
   await jump(page, 'm20')
   await expect.poll(() => calls(page)).toHaveLength(1)
   await page.evaluate(() => {
-    const host = window as any
+    const host = window as unknown as TestHost
     host.__applyHost({ type: 'hydrate', messages: [{ ...host.rows[0], id: 'other-session' }] })
     for (const response of host.responses) host.__applyHost(response)
   })
@@ -142,7 +146,7 @@ test('a late jump response cannot replace a newly opened session', async ({ page
 test('the first paint does not wait for the navigation index', async ({ page }) => {
   await open(page, { holdIndex: true })
   await expect(page.locator('[data-turn-id="m99"]')).toBeInViewport()
-  await page.evaluate(() => { const host = window as any; for (const response of host.responses) host.__applyHost(response) })
+  await page.evaluate(() => { const host = window as unknown as TestHost; for (const response of host.responses) host.__applyHost(response) })
   await expect(page.locator('[data-tick]')).toHaveCount(50)
   expect(await calls(page)).toEqual([])
 })
@@ -156,7 +160,7 @@ test('pages and jumps across unloaded compactions without an expansion control',
   await expect(page.getByRole('button', { name: /Show history|Hide history/ })).toHaveCount(0)
   await expect.poll(async () => {
     await scrollToEdge(page)
-    return (await calls(page)).some((call: any) => call.direction === 'before' && Number(call.anchorId.slice(1)) < 55)
+    return (await calls(page)).some(call => call.direction === 'before' && Number(call.anchorId.slice(1)) < 55)
   }).toBe(true)
   await jump(page, 'm20')
   await expect(page.locator('[data-turn-id="m20"]')).toBeInViewport()
@@ -168,7 +172,7 @@ test('a slower previous jump cannot override the most recent selected tick', asy
   await jump(page, 'm40')
   await expect.poll(() => calls(page)).toHaveLength(2)
   await page.evaluate(() => {
-    const host = window as any
+    const host = window as unknown as TestHost
     host.__applyHost(host.responses[1])
     host.__applyHost(host.responses[0])
   })
@@ -182,7 +186,7 @@ test('paging upward still reveals older rows after reaching the forty-row ceilin
   for (let i = 0; i < 6; i++) {
     await scrollToEdge(page)
     // Reaching an edge can also page after the mounted window shrinks.
-    await expect.poll(async () => (await calls(page)).filter((call: any) => call.direction === 'before').length).toBeGreaterThanOrEqual(i + 1)
+    await expect.poll(async () => (await calls(page)).filter(call => call.direction === 'before').length).toBeGreaterThanOrEqual(i + 1)
     await expect(page.locator(`[data-turn-id="m${84 - i * 8}"]`)).toHaveCount(1)
   }
   expect(Number(await page.locator('main').getAttribute('data-mounted-turns'))).toBeLessThanOrEqual(40)
@@ -190,7 +194,7 @@ test('paging upward still reveals older rows after reaching the forty-row ceilin
 
 test('a page above the window shows only loading and disappears on success or failure', async ({ page }) => {
   await open(page)
-  await page.evaluate(() => { (window as any).holdWindow = true })
+  await page.evaluate(() => { (window as unknown as TestHost).holdWindow = true })
   await scrollToEdge(page)
   await expect.poll(() => calls(page)).toContainEqual({ anchorId: 'm92', direction: 'before' })
   await expect(page.getByTestId('edge-loader-top')).toHaveText('Loading...')
@@ -199,7 +203,7 @@ test('a page above the window shows only loading and disappears on success or fa
   await expect(page.getByRole('button', { name: /Load earlier|Load later|Retry/ })).toHaveCount(0)
   await page.setViewportSize({ width: 320, height: 780 })
   await page.evaluate(() => {
-    const host = window as any
+    const host = window as unknown as TestHost
     host.__applyHost({ type: 'setTheme', scheme: 'dark' })
     host.__applyHost({ type: 'setViewport', locale: 'zh' })
   })
@@ -207,15 +211,15 @@ test('a page above the window shows only loading and disappears on success or fa
   const bounds = await page.getByTestId('edge-loader-top').boundingBox()
   expect(bounds!.x).toBeGreaterThanOrEqual(0)
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(320)
-  await page.evaluate(() => { const host = window as any; for (const response of host.responses) host.__applyHost(response) })
+  await page.evaluate(() => { const host = window as unknown as TestHost; for (const response of host.responses) host.__applyHost(response) })
   await expect(page.locator('[data-turn-id="m84"]')).toHaveCount(1)
   await expect(page.getByTestId('edge-loader-top')).toHaveCount(0)
 
-  await page.evaluate(() => { (window as any).holdWindow = false; (window as any).failWindow = true })
+  await page.evaluate(() => { (window as unknown as TestHost).holdWindow = false; (window as unknown as TestHost).failWindow = true })
   await scrollToEdge(page)
   await expect.poll(() => calls(page)).toContainEqual({ anchorId: 'm84', direction: 'before' })
   await expect(page.getByTestId('edge-loader-top')).toHaveCount(0)
-  await page.evaluate(() => { (window as any).failWindow = false })
+  await page.evaluate(() => { (window as unknown as TestHost).failWindow = false })
   await scrollToEdge(page)
   await expect(page.locator('[data-turn-id="m76"]')).toHaveCount(1)
 })
@@ -224,7 +228,7 @@ test('a page below the window reports on the bottom edge', async ({ page }) => {
   await open(page)
   await jump(page, 'm20')
   await expect(page.locator('[data-turn-id="m20"]')).toBeInViewport()
-  await page.evaluate(() => { (window as any).holdWindow = true })
+  await page.evaluate(() => { (window as unknown as TestHost).holdWindow = true })
   // A new swipe resumes paging after the programmatic jump.
   await expect.poll(async () => {
     await scrollToEdge(page, 'bottom')
@@ -240,7 +244,7 @@ test('a failed index shows nothing and is asked for again on the next reach for 
   // Only the mounted page's own outline, and no banner anywhere.
   await expect(page.locator('[data-tick]')).toHaveCount(4)
   await expect(page.getByRole('status')).toHaveCount(0)
-  await page.evaluate(() => { (window as any).failIndex = false })
+  await page.evaluate(() => { (window as unknown as TestHost).failIndex = false })
   await scrollToEdge(page)
   await expect(page.locator('[data-tick]')).toHaveCount(50)
 })

@@ -16,8 +16,8 @@ Every alpha release keeps its own notes on its GitHub Release.
 ### Added
 
 - Automation: move automation creation and editing into an inline pane and composer with multi-slot daily schedules, per-run worktree targeting (`local`, `existing`, `create`), and node-local execution and approval gating.
-- Device Mesh: archive meshes as switchable profiles (`Switch` / `Forget` on desktop and `superone mesh profiles|switch|forget` in CLI); let owners and admins move members across meshes, let admin phones join a mesh desktop into another mesh, promote members to admins, route by fewest relay legs while preserving CLI node relay rooms, enforce device-level capability limits, and split Add Device actions by device kind.
-- Desktop (Windows & Tray): unify Windows with macOS's single-row floating card header via in-card caption controls, add system tray controls, and allow choosing between minimize-to-tray and close confirmation dialogs.
+- Device Mesh: archive meshes as switchable profiles (`Switch` / `Forget` on desktop and `superone mesh profiles|switch|forget` in CLI); let owners and admins move members across meshes, let admin phones join a mesh desktop into another mesh, promote members to admins, support Wi-Fi-first LAN/mDNS phone pairing and relay-optional local invites with `lan > tailscale ~ ssh > relay` route priority, route by fewest relay legs while preserving CLI node relay rooms, enforce device-level capability limits, and split Add Device actions by device kind.
+- Desktop (Windows & Tray): unify Windows with macOS's single-row floating card header via in-card caption controls, add system tray controls, allow choosing between minimize-to-tray and close confirmation dialogs, and default Windows terminals to PowerShell with polished tab titles and icons.
 - Chat: give Claude Code's PowerShell tool a distinct square-terminal icon.
 
 ### Changed
@@ -26,10 +26,28 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Fixed
 
-- Files & Media: preview local files, remote file chips, `@native/files-previewer` cards, and inline chat media from any absolute path outside workspace roots (including agent git worktrees) while keeping built-in browser roots restricted.
+- Files & Media: preview local files, remote file chips, `@native/files-previewer` cards, and inline chat media from any absolute path outside workspace roots (including agent git worktrees) while keeping built-in browser roots restricted; normalize Windows `file://` URI decoding in one shared helper (`fileUriToPath`).
+- Runtime & Chat: forward Codex Responses `namespace` MCP and subagent tools through remote node chat proxies; rank `@` mention popup sections and apps by match tier and top-row score across desktop and mobile.
 - Desktop (Windows & Linux): use web context menus in Windows liquid glass mode, tint native context-menu icons to match the theme on Windows and Linux, and fall back to recursive copies when Windows lacks symlink permissions during Chrome extension staging.
-- Device Mesh (CLI & Mobile): turn on `experimentalMeshEnabled` automatically when a CLI node joins a mesh, and reject unreadable roster keys on mobile.
+- Device Mesh (CLI & Mobile): turn on `experimentalMeshEnabled` automatically when a CLI node joins a mesh, reject unreadable roster keys on mobile, and preserve target desktop names and distinct mesh pairings across relay/LAN routes.
 - Bots: reset empty bot hook arrays to shared constants to prevent render loops.
+
+## [0.89.0-alpha.1] - 2026-12-06
+
+### Added
+
+- Terminal: default to PowerShell on Windows and polish Windows terminal tab titles and icons.
+
+### Fixed
+
+- Device Mesh & Mobile: route phone frames between `RelayNodeHost` and `RemoteControlService`, sync `meshRelay` across active node-host state changes, preserve target desktop names and distinct mesh pairings on mobile, add LAN `/pair` and mDNS mesh advertisement with 128-bit QR tokens (hiding manual confirmation codes on phone admission UI), allow relay-optional local invites, and enforce `lan > tailscale ~ ssh > relay` routing priority.
+- Runtime & Codex: forward Codex Responses `namespace` MCP and subagent tools through the runtime node chat proxy so remote nodes using Chat Completions providers see all MCP tools; consolidate desktop and runtime `llm-proxy` transformers onto `@superone/runtime`.
+- Chat Mentions: rank mention popup sections by top-row match score across desktop and mobile (`rankMentionGroups`), score keywords/IDs/aliases, tier nested basename hits above path-only matches, and rank apps before applying the 12-app cap.
+- Shared & Windows: centralize `file://` URI decoding in `fileUriToPath` so Windows drive paths resolve consistently without leading slashes, and replace preload `window` `@ts-ignore` suppressions with inferred bridge types.
+
+### Tests
+
+- Desktop & Shared: update `nativePhoneWire` to supply `transport` to `receiveRelayRpc`, add a `fileUriToPath` duplication ratchet, fail on `@ts-ignore` in preload, and reject `NODE_ENV !== 'production'` guards.
 
 ## [0.89.0-alpha] - 2026-12-06
 

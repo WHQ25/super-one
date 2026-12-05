@@ -5,9 +5,15 @@ import type {
   AcpSessionCatalog,
   ModelOption,
 } from '@superone/shared/agent-types'
-import { isAcpEffortConfigOption, sortEffortsAscending } from '@superone/shared/effort-labels'
+import { isAcpEffortConfigOption } from '@superone/shared/effort-labels'
 import { isAcpPermissionModeValues, overlayAcpModelList } from '@superone/shared/harness/acp-mode-catalog'
+import { withoutProjectScopedWorkflows } from '@superone/shared/workflow-commands'
 import type { SessionConfigOption } from '@agentclientprotocol/sdk'
+import {
+  extractModelsFromXaiSessionConfig,
+  extractModesFromXaiSessionConfig,
+  sortEffortModesAscending,
+} from './xai-config'
 
 export interface AcpModelConfig {
   /** ACP configId for session/set_config_option; null when agent uses non-standard model API. */
@@ -81,14 +87,6 @@ function isReasoningEffortSelect(o: ConfigOptionLike): boolean {
   return (o.type == null || o.type === 'select') && isAcpEffortConfigOption(o)
 }
 
-function sortEffortModeOptions(modes: ModelOption[]): ModelOption[] {
-  return sortEffortsAscending(modes.map((mode) => ({
-    value: mode.id,
-    label: mode.name,
-    mode,
-  }))).map((item) => item.mode)
-}
-
 function serializeSelectValues(options: unknown): AcpConfigSelectValue[] | undefined {
   if (!Array.isArray(options)) return undefined
   const out: AcpConfigSelectValue[] = []
@@ -160,11 +158,17 @@ export function extractModelConfig(
   const chosen = byCategory ?? byId ?? fallback
   if (!chosen || chosen.type !== 'select' || typeof chosen.id !== 'string') return null
 
-  const models: ModelOption[] = flattenSelectOptions(chosen.options).map((opt) => ({
-    id: opt.value,
-    name: opt.name,
-    description: opt.description,
-  }))
+  const names = new Set<string>()
+  const models: ModelOption[] = flattenSelectOptions(chosen.options).map((opt) => {
+    const baseName = opt.name.trim() ? opt.name : opt.value
+    const name = names.has(baseName) ? `${baseName} (${opt.value})` : baseName
+    names.add(baseName)
+    return {
+      id: opt.value,
+      name,
+      description: opt.description,
+    }
+  })
   if (models.length === 0) return null
 
   const selected =
@@ -190,7 +194,7 @@ function selectToModeConfig(
     description: opt.description,
   }))
   if (modes.length === 0) return null
-  const ordered = opts?.sortEffort ? sortEffortModeOptions(modes) : modes
+  const ordered = opts?.sortEffort ? sortEffortModesAscending(modes) : modes
   const selected =
     typeof chosen.currentValue === 'string' && ordered.some((m) => m.id === chosen.currentValue)
       ? chosen.currentValue
@@ -233,11 +237,81 @@ export function extractModeConfig(
   return parsed
 }
 
-/** Grok reasoning effort when present, otherwise a real session-mode select. */
 export function modesFromConfigOptions(
   configOptions: Array<ConfigOptionLike | SessionConfigOption> | null | undefined,
 ): AcpModeConfig | null {
   return extractReasoningEffortConfig(configOptions) ?? extractModeConfig(configOptions)
+}
+
+export function mergeModelConfig(
+  primary: AcpModelConfig,
+  ...sources: Array<AcpModelConfig | null | undefined>
+): AcpModelConfig {
+  let models = primary.models
+  for (const source of sources) {
+    if (source?.models.length) models = overlayAcpModelList(models, source.models)
+  }
+  return models === primary.models ? primary : { ...primary, models }
+}
+
+export function deriveSessionCatalog(catalog: AcpAgentConfigCatalog): AcpSessionCatalog {
+  const fromOptions = extractModelConfig(catalog.configOptions)
+  const extras = catalog.extraModels ?? []
+  const models = fromOptions?.models.length
+    ? overlayAcpModelList(fromOptions.models, extras)
+    : extras
+  const selectedModelId =
+    (fromOptions?.selectedModelId
+      ?? catalog.selectedModelId
+      ?? models[0]?.id
+      ?? null)
+  const modelConfigId = fromOptions?.configId ?? catalog.modelConfigId ?? null
+  // Grok thought_level wins over a session mode and over legacy extraModes.
+  const modesCfg = modesFromConfigOptions(catalog.configOptions)
+  // Prefer standard configOptions modes; else Grok-style extraModes (modeConfigId may be null).
+  const modes = modesCfg?.modes.length
+    ? modesCfg.modes
+    : (catalog.extraModes ?? [])
+  const selectedModeId = modesCfg?.selectedModeId
+    ?? (catalog.selectedModeId && modes.some((m) => m.id === catalog.selectedModeId)
+      ? catalog.selectedModeId
+      : null)
+    ?? modes[0]?.id
+    ?? null
+  const modeConfigId = modesCfg?.configId
+    ?? (modes.length > 0 ? (catalog.modeConfigId ?? null) : null)
+  return {
+    configOptions: catalog.configOptions,
+    models,
+    selectedModelId:
+      selectedModelId && models.some((m) => m.id === selectedModelId)
+        ? selectedModelId
+        : (models[0]?.id ?? null),
+    modelConfigId,
+    modes,
+    selectedModeId:
+      selectedModeId && modes.some((m) => m.id === selectedModeId)
+        ? selectedModeId
+        : (modes[0]?.id ?? null),
+    modeConfigId,
+    slashCommands: withoutProjectScopedWorkflows(catalog.slashCommands ?? []),
+    updatedAt: catalog.updatedAt,
+  }
+}
+
+export function modelCatalogFromSession(session: AcpSessionCatalog): {
+  models: ModelOption[]
+  selectedModelId: string | null
+  configId: string | null
+  updatedAt: string
+} | null {
+  if (!session.models.length) return null
+  return {
+    models: session.models,
+    selectedModelId: session.selectedModelId,
+    configId: session.modelConfigId,
+    updatedAt: session.updatedAt,
+  }
 }
 
 /** Grok / some agents: initialize or session/new `_meta.modelState` / top-level `models`. */
@@ -318,6 +392,47 @@ function parseModelEffortLevels(
   return out.length > 0 ? out : undefined
 }
 
+/** Modes from session/new: Grok reasoning_effort, else session mode, else x.ai sessionConfig. */
+export function extractModesFromNewSessionResult(result: unknown): AcpModeConfig | null {
+  if (!result || typeof result !== 'object') return null
+  const r = result as Record<string, unknown>
+  const fromConfig = modesFromConfigOptions(r.configOptions as SessionConfigOption[] | undefined)
+  if (fromConfig) return fromConfig
+  return extractModesFromXaiSessionConfig(r._meta)
+}
+
+export function coalesceModeConfig(...candidates: Array<AcpModeConfig | null | undefined>): AcpModeConfig | null {
+  for (const c of candidates) {
+    if (c && c.modes.length > 0) return c
+  }
+  return null
+}
+
+export function extractModelsFromInitializeResult(result: unknown): AcpModelConfig | null {
+  if (!result || typeof result !== 'object') return null
+  const meta = (result as Record<string, unknown>)._meta
+  if (!meta || typeof meta !== 'object') return null
+  const modelState = (meta as Record<string, unknown>).modelState
+  return extractModelsFromAgentModelsField(modelState)
+}
+
+export function extractModelsFromNewSessionResult(result: unknown): AcpModelConfig | null {
+  if (!result || typeof result !== 'object') return null
+  const r = result as Record<string, unknown>
+
+  const fromConfig = extractModelConfig(r.configOptions as SessionConfigOption[] | undefined)
+  const fromModels = extractModelsFromAgentModelsField(r.models)
+  const fromXai = extractModelsFromXaiSessionConfig(r._meta)
+  if (fromConfig) return mergeModelConfig(fromConfig, fromModels, fromXai)
+  return fromModels ?? fromXai
+}
+
+/** First non-empty catalog wins the picker; later catalogs fill missing metadata. */
+export function coalesceModelConfig(...candidates: Array<AcpModelConfig | null | undefined>): AcpModelConfig | null {
+  const present = candidates.filter((c): c is AcpModelConfig => !!c && c.models.length > 0)
+  if (present.length === 0) return null
+  return mergeModelConfig(present[0]!, ...present.slice(1))
+}
 
 export function modelsFromSessionResult(result: unknown): AcpModelConfig | null {
   if (!result || typeof result !== 'object') return null

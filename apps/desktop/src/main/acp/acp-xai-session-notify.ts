@@ -15,7 +15,7 @@ import type {
 } from '@superone/shared/agent-types'
 import { normalizeAcpGoalStatus, sessionGoalFromAcp, type AcpGoal } from '@superone/shared/acp-goal'
 import { mapGrokToolCallDeltaChunk } from '@superone/shared/grok-tool-delta'
-import { asEffortLevel } from './acp-config'
+import { asEffortLevel } from '@superone/acp/xai-config'
 import log from '../logger'
 
 // ── Method names ────────────────────────────────────────────────────────────

@@ -20,7 +20,7 @@ import {
   type AcpModeConfig,
   type AcpModelConfig,
   type ConfigOptionLike,
-} from './acp-config'
+} from '@superone/acp/config-map'
 import {
   mergeAcpSlashCommands,
   normalizeAcpResources,

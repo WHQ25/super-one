@@ -22,9 +22,8 @@ import {
   type UsageStepDelta,
 } from '../../usage-stats-service'
 import { resolveComputerUseGrant, rejectComputerUseGrant } from '../../computer-use/grant-request'
+import { asEffortLevel, asGrokReasoningEffort } from '@superone/acp/xai-config'
 import {
-  asEffortLevel,
-  asGrokReasoningEffort,
   extractModelConfig,
   extractModelsFromAgentModelsField,
   extractReasoningEffortConfig,
@@ -32,7 +31,7 @@ import {
   modesFromConfigOptions,
   type AcpModeConfig,
   type AcpModelConfig,
-} from '../../acp/acp-config'
+} from '@superone/acp/config-map'
 import {
   upsertAcpAgentConfig,
   upsertAcpAgentModels,

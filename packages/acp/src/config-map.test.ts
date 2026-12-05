@@ -1,20 +1,17 @@
 import { describe, it, expect } from 'vitest'
 import type { SessionConfigOption } from '@agentclientprotocol/sdk'
 import {
-  buildSetModelParams,
   deriveSessionCatalog,
   extractModeConfig,
   extractModelConfig,
   extractModesFromNewSessionResult,
-  extractModesFromXaiSessionConfig,
-  asEffortLevel,
-  asGrokReasoningEffort,
   extractModelsFromInitializeResult,
   extractModelsFromNewSessionResult,
   coalesceModelConfig,
   mergeModelConfig,
   serializeConfigOptions,
-} from './acp-config'
+} from './config-map'
+import { asEffortLevel, asGrokReasoningEffort, extractModesFromXaiSessionConfig } from './xai-config'
 
 describe('extractModelConfig', () => {
   it('extracts category=model select options', () => {
@@ -609,44 +606,6 @@ describe('extractModesFromXaiSessionConfig (Grok effort)', () => {
     expect(session.modeConfigId).toBe('reasoning_effort')
     expect(session.modes.map((mode) => mode.id)).toEqual(['low', 'high'])
     expect(session.selectedModeId).toBe('low')
-  })
-})
-
-describe('buildSetModelParams', () => {
-  it('includes sessionId and modelId', () => {
-    expect(buildSetModelParams('s1', 'grok-4.5')).toEqual({
-      sessionId: 's1',
-      modelId: 'grok-4.5',
-    })
-  })
-
-  it('adds _meta.reasoningEffort when provided', () => {
-    expect(buildSetModelParams('s1', 'grok-4.5', { reasoningEffort: 'xhigh' })).toEqual({
-      sessionId: 's1',
-      modelId: 'grok-4.5',
-      _meta: { reasoningEffort: 'xhigh' },
-    })
-  })
-
-  it('omits empty effort', () => {
-    expect(buildSetModelParams('s1', 'm', { reasoningEffort: '  ' })).toEqual({
-      sessionId: 's1',
-      modelId: 'm',
-    })
-  })
-
-  it('sends contextWindow only when the caller picked one, including an invalid number', () => {
-    expect(buildSetModelParams('s1', 'grok-4.5', { contextWindow: 256000 })).toEqual({
-      sessionId: 's1',
-      modelId: 'grok-4.5',
-      _meta: { contextWindow: 256000 },
-    })
-    expect(buildSetModelParams('s1', 'grok-4.5', { contextWindow: 0, reasoningEffort: 'low' })).toEqual({
-      sessionId: 's1',
-      modelId: 'grok-4.5',
-      _meta: { reasoningEffort: 'low', contextWindow: 0 },
-    })
-    expect(buildSetModelParams('s1', 'grok-4.5')).not.toHaveProperty('_meta.contextWindow')
   })
 })
 

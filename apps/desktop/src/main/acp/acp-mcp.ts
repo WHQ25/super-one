@@ -6,7 +6,7 @@ import {
   getSuperoneMcpHttpConfig,
   getSuperoneMcpStdioConfig,
 } from '../mcp/superone-mcp-stdio-state'
-import type { AcpAgentCapabilities } from './acp-config'
+import type { AcpAgentCapabilities } from './acp-capabilities'
 
 export const SUPERONE_ACP_MCP_NAME = 'superone'
 

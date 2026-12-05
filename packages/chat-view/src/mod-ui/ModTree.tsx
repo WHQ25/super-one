@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { Button } from '@superone/ui/components/ui/button'
 import { Input } from '@superone/ui/components/ui/input'
@@ -243,12 +243,22 @@ function ButtonNode({ node }: { node: Extract<ModElement, { type: 'Button' }> })
   )
 }
 
+/** Local control state that the plugin's `value` resets whenever it changes. */
+function useControlValue(value: string | undefined) {
+  const [current, setCurrent] = useState(value ?? '')
+  const [seen, setSeen] = useState(value)
+  if (seen !== value) {
+    setSeen(value)
+    setCurrent(value ?? '')
+  }
+  return [current, setCurrent] as const
+}
+
 function InputNode({ node }: { node: Extract<ModElement, { type: 'Input' }> }) {
   const env = useEnv()
   const { key, label, placeholder, value, submitLabel, autoFocus } = node.props
   // The surface keeps what the person types; a redraw only resets it when the plugin's value changes.
-  const [text, setText] = useState(value ?? '')
-  useEffect(() => setText(value ?? ''), [value])
+  const [text, setText] = useControlValue(value)
   const send = (kind: 'change' | 'submit', next: string) =>
     actIn(env)(
       'input',
@@ -288,8 +298,7 @@ function InputNode({ node }: { node: Extract<ModElement, { type: 'Input' }> }) {
 function SelectNode({ node }: { node: Extract<ModElement, { type: 'Select' }> }) {
   const env = useEnv()
   const { key, label, options, value } = node.props
-  const [picked, setPicked] = useState(value ?? '')
-  useEffect(() => setPicked(value ?? ''), [value])
+  const [picked, setPicked] = useControlValue(value)
   return (
     <label className="flex min-w-0 items-center gap-2 text-xs">
       {label ? <span className="shrink-0 text-muted-foreground">{label}</span> : null}

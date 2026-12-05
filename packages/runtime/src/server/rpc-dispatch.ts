@@ -554,6 +554,14 @@ const HANDLERS: Readonly<Record<string, (payload: unknown, ctx: RpcContext, meth
   'mesh.roster': (_payload, ctx) => ({ result: ctx.mesh?.roster() ?? { inMesh: false } }),
   'mesh.sync': (payload, ctx) => ({ result: ctx.mesh?.sync((payload as { records?: unknown } | null)?.records) ?? { inMesh: false } }),
   'mesh.deliverRemoval': (payload, ctx) => ({ result: ctx.mesh?.deliverRemoval((payload as { records?: unknown } | null)?.records) ?? { inMesh: false } }),
+  'mesh.move': async (payload, ctx, method) => {
+    if (!ctx.mesh?.move) return unsupported(method)
+    try {
+      return { result: await ctx.mesh.move(payload) }
+    } catch (error) {
+      return { error: { code: 'forbidden', message: error instanceof Error ? error.message : 'move refused' } }
+    }
+  },
   'access.listGrants': (_payload, ctx, method) => handleAccessGrants(ctx, null, method),
   'access.setGrants': (payload, ctx, method) => handleAccessGrants(ctx, payload, method),
   'client.markSeen': (payload, ctx) => handleClientSeen(payload, ctx, true),

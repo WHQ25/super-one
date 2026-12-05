@@ -639,6 +639,8 @@ export interface RpcContext {
     roster(): unknown
     sync(records: unknown): unknown
     deliverRemoval(records: unknown): unknown
+    /** A signed instruction moving this device between meshes (docs/proposals/device-mesh.md §5.2). */
+    move?(input: unknown): unknown
     listGrants(): unknown
     setGrants(input: unknown, writerFingerprint?: string): unknown
     grantsFor?(fingerprint: string): Array<{ capability: string; scope?: Record<string, unknown> | null }>

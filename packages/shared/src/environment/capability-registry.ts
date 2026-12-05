@@ -185,7 +185,7 @@ function legacyOf(method: string): AuthScope | null {
   ) {
     return 'session:operate'
   }
-  if (method === 'mesh.roster' || method === 'mesh.sync' || method === 'mesh.deliverRemoval') return null
+  if (method === 'mesh.roster' || method === 'mesh.sync' || method === 'mesh.deliverRemoval' || method === 'mesh.move') return null
   if (method === 'access.listGrants' || method === 'access.setGrants') return 'access:manage'
   if (method === 'invocation.wake' || method === 'invocation.raiseInteraction') return 'session:operate'
   return null
@@ -243,6 +243,7 @@ function capabilityOfName(method: string): CapabilityId | null {
     || method === 'mesh.roster'
     || method === 'mesh.sync'
     || method === 'mesh.deliverRemoval'
+    || method === 'mesh.move'
     || method.startsWith('forward.')
   ) {
     return 'agent'
@@ -258,7 +259,8 @@ function one(method: string): MethodAuthorization | null {
   const scoped = (CAPABILITY_BY_ID.get(capability)?.scopes.length ?? 0) > 0
   const mode = scoped ? (capability === 'agent' ? agentScopeMode(method) : 'input') : 'none'
   const row = rule(method, capability, 'grant', mode, legacyOf(method))
-  if (method === 'mesh.roster' || method === 'mesh.sync' || method === 'environment.descriptor' || method === 'environment.health') {
+  // `mesh.move` carries an instruction signed with an owner's or admin's roster key, checked by the moved member.
+  if (method === 'mesh.roster' || method === 'mesh.sync' || method === 'mesh.move' || method === 'environment.descriptor' || method === 'environment.health') {
     row.rosterExchange = true
   }
   return row

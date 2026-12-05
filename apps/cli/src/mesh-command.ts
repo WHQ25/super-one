@@ -18,7 +18,7 @@ import {
   switchMeshProfile,
 } from '@superone/runtime/mesh'
 
-function openPairSocket(url: string) {
+export function openPairSocket(url: string) {
   const ws = new WebSocket(url)
   const socket = {
     send: (data: string) => ws.send(data),

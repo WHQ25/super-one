@@ -20,7 +20,10 @@ import {
   type MeshJoinBody,
 } from '../mesh/admission'
 import { startMeshAdmit, startMeshJoin } from '../mesh/join'
-import { leaveMesh, listMeshProfiles, replaceMeshDocument } from '../mesh/store'
+import { leaveMesh, listMeshProfiles, replaceMeshDocument, writeActiveMeshMeta } from '../mesh/store'
+import { setMeshMemberBlocks } from '../mesh/local-limits'
+import { applyMovedLeave, commitMovedJoin, prepareMovedJoin, signMoveJoins, signMoveLeaves, verifyMoveInstruction } from '../mesh/move'
+import { rawPublicKeyFromPem } from '../mesh/sign'
 import { readSessionLog, readSessionSeen } from '../mesh/client-state'
 import { listCapabilityGrants, replaceCapabilityGrants } from '../mesh/grants'
 import { executeSessionHostTool } from '../mesh/host-tools'
@@ -728,4 +731,80 @@ describe('mesh admission', () => {
     expect(nodeHostStaysUp({ holdOpen: false, controllerCount: 0, livePairingToken: false, inMeshOffering: false })).toBe(false)
     expect(nodeHostStaysUp({ holdOpen: true, controllerCount: 0, livePairingToken: false, inMeshOffering: false })).toBe(true)
   })
+
+describe('moving members between meshes', () => {
+  function joinAsMember(ownerHome: string, memberHome: string, name: string): string {
+    const identity = loadOrCreateIdentity(memberHome)
+    addMeshMember(ownerHome, {
+      key: identity.publicKeyFingerprint,
+      publicKey: Buffer.from(rawPublicKeyFromPem(identity.publicKeyPem)).toString('hex'),
+      environmentId: identity.environmentId,
+      name,
+      kind: 'node',
+    })
+    replaceMeshDocument(memberHome, readMeshDocument(ownerHome)!)
+    return identity.publicKeyFingerprint
+  }
+
+  it('carries a member into another mesh and takes it back on leave', async () => {
+    const aHome = tempHome('superone-move-a-')
+    const bHome = tempHome('superone-move-b-')
+    const dHome = tempHome('superone-move-d-')
+    const aMesh = createMesh(aHome, { name: 'A' }).meshId!
+    const dMesh = createMesh(dHome, { name: 'D' }).meshId!
+    const bKey = joinAsMember(aHome, bHome, 'B')
+    const keys = newPairRoomKeys()
+    const code = generatePairCode()
+
+    const [instruction] = signMoveJoins(aHome, [bKey], { meshId: dMesh, roomId: keys.channelId, code })
+    const carried = prepareMovedJoin(bHome, instruction)
+    expect(carried).toMatchObject({ key: bKey, name: 'B', kind: 'node', roomId: keys.channelId })
+
+    const relay = fakePairRoom()
+    const room = { relayUrl: 'http://127.0.0.1:9', channelId: keys.channelId, tempKeyHex: keys.tempKeyHex, code, meshId: dMesh, openSocket: relay.open, timeoutMs: 2_000 }
+    const admitted = startMeshAdmit(dHome, room)
+    const joined = startMeshJoin(aHome, {
+      ...room,
+      carried: [carried],
+      // The carried member switches while A's mesh still answers it.
+      beforeApply: async (value) => { commitMovedJoin(bHome, instruction, value.document, value.adminFingerprint) },
+    })
+    relay.sockets.desktop?.onopen?.()
+    relay.sockets.mobile?.onopen?.()
+    const [admit] = await Promise.all([admitted.done, joined.done])
+    expect(admit.carried).toEqual([bKey])
+    writeActiveMeshMeta(aHome, { brought: [bKey] })
+
+    expect(meshStatus(aHome).meshId).toBe(dMesh)
+    expect(meshStatus(bHome).meshId).toBe(dMesh)
+    expect(meshStatus(dHome).members?.map((member) => member.key)).toContain(bKey)
+    expect(listMeshProfiles(bHome).map((profile) => profile.meshId)).toEqual([aMesh])
+
+    const [back] = signMoveLeaves(aHome, aMesh)
+    expect(applyMovedLeave(bHome, back)).toMatchObject({ inMesh: true, meshId: aMesh })
+    expect(leaveMesh(aHome)).toMatchObject({ inMesh: true, meshId: aMesh })
+  })
+
+  it('refuses instructions from plain members, stale ones, and movers whose access is blocked', () => {
+    const aHome = tempHome('superone-move-a-')
+    const bHome = tempHome('superone-move-b-')
+    const cHome = tempHome('superone-move-c-')
+    createMesh(aHome, { name: 'A' })
+    const bKey = joinAsMember(aHome, bHome, 'B')
+    joinAsMember(aHome, cHome, 'C')
+    const join = { meshId: 'ef'.repeat(32), roomId: 'room', code: '123456' }
+    const [instruction] = signMoveJoins(aHome, [bKey], join)
+
+    expect(() => verifyMoveInstruction(bHome, instruction, instruction.issuedAt + 11 * 60_000)).toThrow('expired')
+    expect(() => verifyMoveInstruction(bHome, { ...instruction, member: 'ab'.repeat(32) })).toThrow('another device')
+    expect(() => verifyMoveInstruction(bHome, { ...instruction, join: { ...join, code: '654321' } })).toThrow('signature failed')
+    // C holds no roster key in A's mesh.
+    replaceMeshDocument(cHome, readMeshDocument(aHome)!)
+    expect(() => signMoveJoins(cHome, [bKey], join)).toThrow('only an owner or admin')
+
+    setMeshMemberBlocks(bHome, instruction.issuer, ['access'])
+    expect(() => verifyMoveInstruction(bHome, instruction)).toThrow('blocks access')
+  })
+})
+
 })

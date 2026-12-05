@@ -21,7 +21,17 @@ export {
 } from './store'
 export { resolveMeshDbPath, existingMeshDbPaths } from './db-path'
 export { nodeMeshVerifier, pemFromRawPublicKey, rawPrivateKeyFromPem, rawPublicKeyFromPem, signMeshRecord } from './sign'
-export { startMeshAdmit, startMeshJoin, type MeshJoinRoom } from './join'
+export { startMeshAdmit, startMeshJoin, type MeshJoinOptions, type MeshJoinRoom } from './join'
+export {
+  applyMovedLeave,
+  commitMovedJoin,
+  prepareMovedJoin,
+  signMoveInstruction,
+  signMoveJoins,
+  signMoveLeaves,
+  verifyMoveInstruction,
+  type MeshMoveInstruction,
+} from './move'
 export { createMeshChannelAccept, type MeshChannelAccept } from './channel-accept'
 export { decideMeshClient, type MeshProof, type MeshSessionHold } from './channel-decision'
 export {
@@ -51,12 +61,51 @@ import { listCapabilityGrants, recordCapabilityActivity, replaceCapabilityGrants
 import { effectiveCapabilityGrants, readMeshLocalLimits } from './local-limits'
 import { openPeerArtifacts } from './peer-artifact'
 import type { MeshRecord } from '@superone/shared/mesh/roster'
+import {
+  applyMovedLeave,
+  commitMovedJoin,
+  prepareMovedJoin,
+  verifyMoveInstruction,
+  type MeshMoveInstruction,
+} from './move'
+import type { MeshRosterDocument } from './store'
 
-export function meshRpcPort(nodeHome: string) {
+/** Steps of a move, as the mover drives them on the moved member. */
+async function handleMeshMove(nodeHome: string, input: unknown, options: MeshRpcPortOptions): Promise<unknown> {
+  const body = (input ?? {}) as { step?: unknown; instruction?: unknown; document?: unknown; adminFingerprint?: unknown }
+  switch (body.step) {
+    case 'prepare':
+      return { request: prepareMovedJoin(nodeHome, body.instruction) }
+    case 'commit':
+      return commitMovedJoin(nodeHome, body.instruction, body.document as MeshRosterDocument, String(body.adminFingerprint ?? ''))
+    case 'leave':
+      return applyMovedLeave(nodeHome, body.instruction)
+    case 'run': {
+      if (!options.runMovedJoin) throw new Error('this device cannot run a join on request')
+      const instruction = verifyMoveInstruction(nodeHome, body.instruction)
+      if (instruction.action !== 'join' || !instruction.join?.relayUrl || !instruction.join.tempKeyHex) {
+        throw new Error('instruction names no room to join')
+      }
+      // The join waits for the admitter; the caller learns the outcome from the roster.
+      void options.runMovedJoin(instruction).catch(() => {})
+      return { started: true }
+    }
+    default:
+      throw new Error('unknown move step')
+  }
+}
+
+export interface MeshRpcPortOptions {
+  /** Run a join on this device's behalf, for a `run` move instruction; absent refuses it. */
+  runMovedJoin?: (instruction: MeshMoveInstruction) => Promise<unknown>
+}
+
+export function meshRpcPort(nodeHome: string, options: MeshRpcPortOptions = {}) {
   return {
     roster: () => meshStatus(nodeHome),
     sync: (records: unknown) => syncMeshRecords(nodeHome, Array.isArray(records) ? records as MeshRecord[] : []),
     deliverRemoval: (records: unknown) => syncMeshRecords(nodeHome, Array.isArray(records) ? records as MeshRecord[] : []),
+    move: (input: unknown) => handleMeshMove(nodeHome, input, options),
     /** Local limits are listed so a remote editor shows them locked; they are never written through the mesh. */
     listGrants: () => ({ grants: listCapabilityGrants(nodeHome), limits: readMeshLocalLimits(nodeHome) }),
     setGrants: (input: unknown, writerFingerprint?: string) => replaceCapabilityGrants(nodeHome, input, writerFingerprint),

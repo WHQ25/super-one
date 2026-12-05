@@ -6,6 +6,7 @@ import {
   rosterRecordId,
   type MeshHandover,
   type MeshRecord,
+  type MeshRouteHint,
   type MergedRoster,
   type RosterMember,
 } from '@superone/shared/mesh/roster'
@@ -236,6 +237,35 @@ export function createMesh(nodeHome: string, input: { name?: string; kind?: stri
   }
 }
 
+/**
+ * Facts about how this device came to the active mesh, kept with its
+ * profile: the members it carried in, and the device that moved it here.
+ */
+export interface ActiveMeshMeta {
+  brought?: string[]
+  movedBy?: string
+}
+
+function activeMetaPath(nodeHome: string): string {
+  return join(paths(nodeHome).secretsDir, 'mesh-active.json')
+}
+
+export function readActiveMeshMeta(nodeHome: string): ActiveMeshMeta {
+  try {
+    const parsed = JSON.parse(readFileSync(activeMetaPath(nodeHome), 'utf8')) as ActiveMeshMeta
+    return {
+      ...(Array.isArray(parsed.brought) ? { brought: parsed.brought.filter((key) => typeof key === 'string') } : {}),
+      ...(typeof parsed.movedBy === 'string' ? { movedBy: parsed.movedBy } : {}),
+    }
+  } catch {
+    return {}
+  }
+}
+
+export function writeActiveMeshMeta(nodeHome: string, meta: ActiveMeshMeta): void {
+  writeSecret(activeMetaPath(nodeHome), `${JSON.stringify(meta)}\n`)
+}
+
 /** Drop the active mesh from this device: its roster row, roster file and roster key. */
 function clearActiveMesh(nodeHome: string): void {
   const state = resolveMeshDbPath(nodeHome)
@@ -249,6 +279,7 @@ function clearActiveMesh(nodeHome: string): void {
   }
   const file = paths(nodeHome).meshRoster
   if (existsSync(file)) rmSync(file)
+  rmSync(activeMetaPath(nodeHome), { force: true })
   deleteRosterKey(nodeHome)
 }
 
@@ -276,14 +307,24 @@ function profileHome(nodeHome: string, meshId: string): string {
   return join(profilesRoot(nodeHome), meshId.toLowerCase())
 }
 
+function readProfileMeta(home: string): ActiveMeshMeta & { archivedAt: number } {
+  try {
+    const parsed = JSON.parse(readFileSync(join(home, PROFILE_META), 'utf8')) as ActiveMeshMeta & { archivedAt?: number }
+    return {
+      archivedAt: Number(parsed.archivedAt) || 0,
+      ...(Array.isArray(parsed.brought) ? { brought: parsed.brought } : {}),
+      ...(typeof parsed.movedBy === 'string' ? { movedBy: parsed.movedBy } : {}),
+    }
+  } catch {
+    return { archivedAt: 0 }
+  }
+}
+
 function readProfile(nodeHome: string, meshId: string): (MeshProfile & { document: MeshRosterDocument }) | null {
   const home = profileHome(nodeHome, meshId)
   const document = readRosterFile(home)?.document
   if (!document) return null
-  let archivedAt = 0
-  try {
-    archivedAt = Number((JSON.parse(readFileSync(join(home, PROFILE_META), 'utf8')) as { archivedAt?: number }).archivedAt) || 0
-  } catch {}
+  const { archivedAt } = readProfileMeta(home)
   const merged = mergeMeshDocument(document)
   const owner = merged?.members.find((member) => member.owner)
   return {
@@ -319,7 +360,8 @@ function archiveActiveMesh(nodeHome: string): void {
     writeRosterFile(home, document)
     const pem = loadRosterKey(nodeHome)
     if (pem) saveRosterKey(home, pem)
-    writeSecret(join(home, PROFILE_META), `${JSON.stringify({ meshId: document.meshId, archivedAt: Date.now() })}\n`)
+    const meta = { meshId: document.meshId, archivedAt: Date.now(), ...readActiveMeshMeta(nodeHome) }
+    writeSecret(join(home, PROFILE_META), `${JSON.stringify(meta)}\n`)
   }
   clearActiveMesh(nodeHome)
 }
@@ -335,12 +377,32 @@ function dropProfile(nodeHome: string, meshId: string): void {
 function restoreProfile(nodeHome: string, meshId: string): MeshStatus {
   const profile = readProfile(nodeHome, meshId)
   if (!profile) throw new Error('no such mesh profile')
-  const pem = loadRosterKey(profileHome(nodeHome, meshId))
+  const home = profileHome(nodeHome, meshId)
+  const pem = loadRosterKey(home)
+  const { archivedAt: _archivedAt, ...meta } = readProfileMeta(home)
   installMeshDocument(nodeHome, profile.document)
   if (pem) saveRosterKey(nodeHome, pem)
+  writeActiveMeshMeta(nodeHome, meta)
   dropProfile(nodeHome, meshId)
   enableMeshSetting(nodeHome)
   return meshStatus(nodeHome)
+}
+
+/** An archived mesh's roster and the roster key this device holds there, if any. */
+export function readMeshProfile(nodeHome: string, meshId: string): { document: MeshRosterDocument; rosterPem: string } | null {
+  const profile = readProfile(nodeHome, meshId)
+  return profile ? { document: profile.document, rosterPem: loadRosterKey(profileHome(nodeHome, meshId)) } : null
+}
+
+/** Keep the roster key this device offered when it joined the active mesh. */
+export function storeRosterKey(nodeHome: string, pem: string): MeshStatus {
+  saveRosterKey(nodeHome, pem)
+  return meshStatus(nodeHome)
+}
+
+/** This device's roster signing key for the active mesh; empty when it holds none. */
+export function activeRosterKey(nodeHome: string): string {
+  return loadRosterKey(nodeHome)
 }
 
 /** Return to the most recent archived mesh, or to no mesh. */
@@ -391,6 +453,7 @@ export interface MeshMemberInput {
   kind?: string
   admin?: boolean
   rosterKey?: string
+  routes?: MeshRouteHint[]
 }
 
 function stageMeshEntry(nodeHome: string, input: MeshMemberInput): { document: MeshRosterDocument; merged: MergedRoster } {
@@ -416,7 +479,9 @@ function stageMeshEntry(nodeHome: string, input: MeshMemberInput): { document: M
     kind: input.kind || 'node',
     admin: input.admin === true,
     epoch: nextEntryEpoch(document.records, normalizedKey),
-    ...(input.admin && input.rosterKey ? { rosterKey: input.rosterKey.toLowerCase() } : {}),
+    // A member's roster key is kept even while it is not an admin, so the owner can make it one.
+    ...(input.rosterKey ? { rosterKey: input.rosterKey.toLowerCase() } : {}),
+    ...(input.routes?.length ? { routes: input.routes.map((route) => ({ url: route.url })) } : {}),
   })
   const next = { ...document, records: [...document.records, record] }
   const staged = mergeMeshDocument(next)
@@ -455,6 +520,50 @@ export function removeMeshMember(nodeHome: string, input: { key: string; epoch: 
   const status = commit(nodeHome, document, [...document.records, record])
   cleanupRemovedMember(nodeHome, targetKey)
   return status
+}
+
+/**
+ * The owner makes a member an admin with the roster key on its entry, or
+ * makes an admin a plain member again. Demotion removes the admin entry with
+ * `keep` (what it signed stays valid, as for a removal) and readmits the
+ * device at the next epoch; its grants on this device stay.
+ */
+export function setMeshMemberAdmin(nodeHome: string, key: string, admin: boolean): MeshStatus {
+  const { merged } = requireDocument(nodeHome)
+  const identity = loadOrCreateIdentity(nodeHome)
+  if (merged.ownerKey !== identity.publicKeyFingerprint) throw new Error('only the owner can change admins')
+  const target = merged.members.find((member) => member.key === key.toLowerCase())
+  if (!target || target.owner) throw new Error('member not found')
+  if (target.admin === admin) return meshStatus(nodeHome)
+  if (admin && !target.rosterKey) throw new Error('this member has no roster key; it must join again from an app that offers one')
+  const input: MeshMemberInput = {
+    key: target.key,
+    publicKey: target.publicKey,
+    environmentId: target.environmentId,
+    name: target.name,
+    kind: target.kind,
+    admin,
+    ...(target.rosterKey ? { rosterKey: target.rosterKey } : {}),
+    ...(target.routes.length ? { routes: target.routes } : {}),
+  }
+  if (!admin) {
+    const verifier = nodeMeshVerifier()
+    const { document, rosterPem } = requireDocument(nodeHome)
+    const keep = merged.records
+      .filter((row) => row.typ !== 'delegation' && row.issuer.toLowerCase() === target.key)
+      .map((row) => rosterRecordId(verifier, row))
+    const removal = signMeshRecord(rosterPem, {
+      typ: 'removal' as const,
+      meshId: document.meshId,
+      issuer: identity.publicKeyFingerprint,
+      issuedAt: Date.now(),
+      key: target.key,
+      epoch: target.epoch,
+      keep,
+    })
+    commit(nodeHome, document, [...document.records, removal])
+  }
+  return addMeshMember(nodeHome, input)
 }
 
 function nextEntryEpoch(records: readonly { typ?: string; key?: string; epoch?: number }[], key: string): number {

@@ -15,6 +15,46 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Added
 
+- Automation: move automation creation and editing into an inline pane and composer with multi-slot daily schedules, per-run worktree targeting (`local`, `existing`, `create`), and node-local execution and approval gating.
+- Device Mesh: archive meshes as switchable profiles (`Switch` / `Forget` on desktop and `superone mesh profiles|switch|forget` in CLI); let owners and admins move members across meshes, let admin phones join a mesh desktop into another mesh, promote members to admins, route by fewest relay legs while preserving CLI node relay rooms, enforce device-level capability limits, and split Add Device actions by device kind.
+- Desktop (Windows & Tray): unify Windows with macOS's single-row floating card header via in-card caption controls, add system tray controls, and allow choosing between minimize-to-tray and close confirmation dialogs.
+- Chat: give Claude Code's PowerShell tool a distinct square-terminal icon.
+
+### Changed
+
+- Device Mesh: remove Remote Control pairing conversion and legacy ID compatibility (`BREAKING CHANGE`: mesh join signatures and roster hashes no longer cover `legacy`; update all devices, leave older meshes, and rejoin by code).
+
+### Fixed
+
+- Files & Media: preview local files, remote file chips, `@native/files-previewer` cards, and inline chat media from any absolute path outside workspace roots (including agent git worktrees) while keeping built-in browser roots restricted.
+- Desktop (Windows & Linux): use web context menus in Windows liquid glass mode, tint native context-menu icons to match the theme on Windows and Linux, and fall back to recursive copies when Windows lacks symlink permissions during Chrome extension staging.
+- Device Mesh (CLI & Mobile): turn on `experimentalMeshEnabled` automatically when a CLI node joins a mesh, and reject unreadable roster keys on mobile.
+- Bots: reset empty bot hook arrays to shared constants to prevent render loops.
+
+## [0.89.0-alpha] - 2026-12-06
+
+### Added
+
+- Automation: replace the automation modal with an inline `AutomationPane` and landing composer, support multi-slot day schedules and per-run worktree targets (`local`, `existing`, `create`), and add node-local automation execution and approval gating.
+- Device Mesh: archive joined and left meshes as switchable profiles (`Switch` / `Forget` on desktop and `superone mesh profiles|switch|forget` in CLI); let owners and admins move members across meshes (`mesh.move`), let admin phones join a mesh desktop into another mesh (and leave with brought members), appoint members with roster keys as admins, route by fewest relay legs while keeping CLI node relay rooms, enforce device-level capability limits across grant checks, and separate Add Device actions by target (`Add Phone`, `Add SSH Host`, `Add Desktop`, `Join Another Mesh`).
+- Desktop (Windows & Tray): replace the dedicated Windows title-bar strip with compact in-card window caption controls matching macOS's single-row header, add system tray icon and menu controls, and support configuring the main window close action (`minimize-to-tray` or `ask` confirmation dialogs).
+- Chat: show a distinct square-terminal icon for Claude Code's PowerShell tool.
+
+### Changed
+
+- Device Mesh: drop Remote Control pairing-to-mesh conversion and legacy member ID compatibility (`BREAKING CHANGE`: mesh join signatures and roster hashes no longer include `legacy`; update all devices, leave older meshes, and rejoin by code).
+
+### Fixed
+
+- Files & Media: allow local previews, remote file chips (`fs.readTempFile`), `@native/files-previewer` cards, and inline chat media (`app:grant-preview-media`) to resolve absolute paths outside the project root (such as agent git worktrees) while keeping built-in browser roots fenced.
+- Desktop (Windows & Linux): use web context menus in Windows liquid glass mode, tint native context-menu icons on Windows and Linux to match the native theme, and fall back to recursive copies when Windows lacks symlink permissions while staging the Chrome extension.
+- Device Mesh (CLI & Mobile): enable `experimentalMeshEnabled` automatically on `superone mesh join`, and reject unreadable roster keys in mobile mesh key handling.
+- Bots: reset empty `useBotSlashCommands`, `useRooms`, and `useBotMentionData` state to shared module-level arrays to avoid render loops.
+
+## [0.88.2] - 2026-12-05
+
+### Added
+
 - Global Search (`Cmd+K`): jump directly to matched messages across sessions, bot DMs, and rooms with transient row highlighting; index stripped Markdown text, rank hits in tiered order (exact phrase, all terms, partial terms) with SQLite FTS5 BM25 tie-breaking, and highlight all matched terms.
 
 ### Fixed
@@ -24,20 +64,6 @@ Every alpha release keeps its own notes on its GitHub Release.
 ### Performance
 
 - Chat: move Shiki code-block tokenization in Markdown rendering to a Web Worker with main-thread fallback, narrow scroll-frame turn-outline lookups to the target row, and track playing media from playback events instead of DOM scans.
-
-## [0.88.2-alpha] - 2026-12-05
-
-### Added
-
-- Global Search (`Cmd+K`): jump to matched messages across session, bot DM, and room transcripts with transient row highlighting; strip Markdown during indexing (with in-place backfill), rank hits in tiers (exact phrase, all terms, partial terms) using SQLite FTS5 BM25 tie-breaking, highlight all matched occurrences, and remove the redundant enter glyph from result rows.
-
-### Fixed
-
-- ACP / Antigravity: skip forwarding Claude disk MCP configs (`~/.claude.json`, `.mcp.json`) to Antigravity sessions so MCP tools stay lazy and preserve bot-carried servers (#343, #344); return JSON-RPC `-32601` on `tools/list` when `superone-mcp-stdio-bridge` runs outside an active session so cached tool schemas are not cleared.
-
-### Performance
-
-- Chat: offload Shiki code-block tokenization in Markdown rendering to a Web Worker with caching and main-thread fallback; avoid scanning all mounted transcript rows when resolving turn outline positions on scroll frames, and track playing media via playback events instead of DOM queries.
 
 ## [0.88.1] - 2026-12-04
 

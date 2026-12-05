@@ -8,8 +8,9 @@ import {
   splitLeadingThinkBlock,
   type JsonValue,
 } from './helpers'
+import { responsesToolName, type ChatToolNameMap } from './tool-names'
 
-export function chatCompletionToResponse(body: unknown): Record<string, unknown> {
+export function chatCompletionToResponse(body: unknown, toolNames?: ChatToolNameMap): Record<string, unknown> {
   const choices = asArray(get(body, 'choices'))
   if (!choices) throw new Error('No choices in chat response')
   const choice = choices[0]
@@ -28,7 +29,7 @@ export function chatCompletionToResponse(body: unknown): Record<string, unknown>
   if (reasoningItem) output.push(reasoningItem)
   const messageItem = chatMessageToOutputItem(message, responseId)
   if (messageItem) output.push(messageItem)
-  output.push(...chatToolCallsToOutputItems(message, reasoning))
+  output.push(...chatToolCallsToOutputItems(message, reasoning, toolNames))
 
   const response: Record<string, unknown> = {
     id: responseId,
@@ -100,14 +101,18 @@ function chatMessageToOutputItem(message: unknown, responseId: string): Record<s
   }
 }
 
-function chatToolCallsToOutputItems(message: unknown, reasoning: string | undefined): Record<string, unknown>[] {
+function chatToolCallsToOutputItems(
+  message: unknown,
+  reasoning: string | undefined,
+  toolNames: ChatToolNameMap | undefined,
+): Record<string, unknown>[] {
   const output: Record<string, unknown>[] = []
   const toolCalls = asArray(get(message, 'tool_calls'))
   if (toolCalls) {
-    toolCalls.forEach((toolCall, index) => output.push(chatToolCallToOutputItem(toolCall, index, reasoning)))
+    toolCalls.forEach((toolCall, index) => output.push(chatToolCallToOutputItem(toolCall, index, reasoning, toolNames)))
   } else {
     const functionCall = get(message, 'function_call')
-    if (functionCall !== undefined) output.push(chatLegacyFunctionCallToOutputItem(functionCall, reasoning))
+    if (functionCall !== undefined) output.push(chatLegacyFunctionCallToOutputItem(functionCall, reasoning, toolNames))
   }
   return output
 }
@@ -118,32 +123,42 @@ function functionCallItem(
   name: string,
   args: string,
   reasoning: string | undefined,
+  toolNames: ChatToolNameMap | undefined,
 ): Record<string, unknown> {
   const item: Record<string, unknown> = {
     id: itemId,
     type: 'function_call',
     status: 'completed',
     call_id: callId,
-    name,
+    ...responsesToolName(name, toolNames),
     arguments: args,
   }
   if (reasoning?.trim()) item.reasoning_content = reasoning.trim()
   return item
 }
 
-function chatToolCallToOutputItem(toolCall: unknown, index: number, reasoning: string | undefined): Record<string, unknown> {
+function chatToolCallToOutputItem(
+  toolCall: unknown,
+  index: number,
+  reasoning: string | undefined,
+  toolNames: ChatToolNameMap | undefined,
+): Record<string, unknown> {
   const callId = asString(get(toolCall, 'id'))?.trim() || `call_${index}`
   const fn = get(toolCall, 'function')
   const name = asString(get(fn, 'name')) ?? ''
   const args = canonicalizeToolArguments(get(fn, 'arguments'))
-  return functionCallItem(`fc_${callId}`, callId, name, args, reasoning)
+  return functionCallItem(`fc_${callId}`, callId, name, args, reasoning, toolNames)
 }
 
-function chatLegacyFunctionCallToOutputItem(functionCall: unknown, reasoning: string | undefined): Record<string, unknown> {
+function chatLegacyFunctionCallToOutputItem(
+  functionCall: unknown,
+  reasoning: string | undefined,
+  toolNames: ChatToolNameMap | undefined,
+): Record<string, unknown> {
   const callId = asString(get(functionCall, 'id'))?.trim() || 'call_0'
   const name = asString(get(functionCall, 'name')) ?? ''
   const args = canonicalizeToolArguments(get(functionCall, 'arguments'))
-  return functionCallItem(`fc_${callId}`, callId, name, args, reasoning)
+  return functionCallItem(`fc_${callId}`, callId, name, args, reasoning, toolNames)
 }
 
 export function chatUsageToResponsesUsage(usage: unknown): Record<string, unknown> {

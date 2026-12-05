@@ -3586,25 +3586,5 @@
     "no-control-regex": {
       "count": 1
     }
-  },
-  "packages/chat-view/src/ChatView.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 2
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/immutability": {
-      "count": 1
-    },
-    "react-hooks/purity": {
-      "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 2
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
   }
 }

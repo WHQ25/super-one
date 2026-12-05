@@ -3,6 +3,8 @@ import { contiguousHistoryRange, needsHistoryPage, globalHistoryRange } from './
 import { extendHistoryIndex, mergeIndexedHistory, type SessionHistoryIndex } from '@superone/shared/session-history-index'
 import { EdgeLoader } from './EdgeLoader'
 import { historyEdgeKey, olderEdgeIndex, useHistoryEdges } from './use-history-edges'
+import { useLatestRef } from './use-latest-ref'
+import type { PromptKeyword } from '@superone/shared/prompt-keywords'
 import { deliverDetail, documentDetailClient } from './document-detail'
 import { DetailScopeProvider, type DetailScope } from './detail-scope'
 import { applyDocumentTheme, initialDocumentScheme } from './document-theme'
@@ -13,6 +15,7 @@ import {
   Component,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -247,7 +250,8 @@ export function ChatView() {
   const [scheduledSend, setScheduledSend] = useState<ScheduledSendView | null>(null)
   const [state, setState] = useState<ViewState>(() => ({ ...EMPTY_STATE, scheme: initialDocumentScheme(document.documentElement) }))
   useEffect(invalidateSessionLinkMetadata, [state.session.sourceEnvironmentId])
-  const stateRef = useRef(state)
+  // Handlers, timers and host messages read the latest committed state.
+  const stateRef = useLatestRef(state)
   const atBottomRef = useRef(true)
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const prependSnapshotRef = useRef<ScrollAnchor | null>(null)
@@ -260,7 +264,8 @@ export function ChatView() {
   const scrollbarRef = useRef<ChatScrollbarHandle>(null)
   const navigationRequest = useRef(0)
   const [navigationLoading, setNavigationLoading] = useState(false)
-  const [navigationRetry, setNavigationRetry] = useState<(() => void) | null>(null)
+  /** The window request to ask again after it failed. */
+  const [navigationRetry, setNavigationRetry] = useState<{ anchorId: string; direction: 'around' | 'before' | 'after'; targetId: string } | null>(null)
   // Which end of the transcript the in-flight (or failed) window request
   // belongs to. Every fetch paints on one of the two `EdgeLoader`s and nowhere
   // else, so nothing can stack a second indicator over the first.
@@ -268,7 +273,13 @@ export function ChatView() {
   const [indexLoading, setIndexLoading] = useState(false)
   const indexFailedRef = useRef(false)
   const [indexAttempt, setIndexAttempt] = useState(0)
-  stateRef.current = state
+  // Each index request (a new transcript, or a retry) shows the index loading.
+  const indexRequest = state.historyNavigation ? `${state.transcriptEpoch}:${indexAttempt}` : null
+  const [requestedIndex, setRequestedIndex] = useState<string | null>(null)
+  if (requestedIndex !== indexRequest) {
+    setRequestedIndex(indexRequest)
+    if (indexRequest) setIndexLoading(true)
+  }
 
   const emitViewState = useCallback(() => {
     const current = stateRef.current
@@ -279,7 +290,7 @@ export function ChatView() {
       atBottom: atBottomRef.current,
       anchorId,
     })
-  }, [])
+  }, [stateRef])
 
   const scheduleViewState = useCallback(() => {
     if (scrollTimerRef.current != null) return
@@ -293,7 +304,6 @@ export function ChatView() {
     if (!state.historyNavigation) return
     let cancelled = false
     indexFailedRef.current = false
-    setIndexLoading(true)
     void requestNativeAsync('loadNavigationIndex').then((result) => {
       if (cancelled) return
       const index = result as SessionHistoryIndex
@@ -360,11 +370,11 @@ export function ChatView() {
       })
     } catch {
       if (epoch === stateRef.current.transcriptEpoch && request === navigationRequest.current)
-        setNavigationRetry(() => () => { void requestHistoryWindow(anchorId, direction, targetId) })
+        setNavigationRetry({ anchorId, direction, targetId })
     } finally {
       if (epoch === stateRef.current.transcriptEpoch && request === navigationRequest.current) setNavigationLoading(false)
     }
-  }, [prepareHistoryPage])
+  }, [prepareHistoryPage, stateRef])
 
   const changeWindow = useCallback((direction: 'previous' | 'next', followTail = false) => {
     if (loadingPreviousRef.current || performance.now() < navigatingUntilRef.current) return
@@ -380,7 +390,7 @@ export function ChatView() {
         previous.messages.length, minimum,
       ), direction === 'previous' ? previous.range.start : previous.range.end - 1),
     }))
-  }, [prepareHistoryPage])
+  }, [prepareHistoryPage, stateRef])
   /** A transcript window pages through native: earlier fragments, possibly of the top row itself. */
   const loadWindowPage = useCallback(async (placement: 'older' | 'newer', followTail = false) => {
     const current = stateRef.current
@@ -413,10 +423,13 @@ export function ChatView() {
         setHistoryLoading(false)
       }
     }
-  }, [prepareHistoryPage])
+  }, [prepareHistoryPage, stateRef])
   const loadPrevious = useCallback(async (followTail = false) => {
     retryIndex()
-    if (navigationRetry && navigationEdge === 'top') { navigationRetry(); return }
+    if (navigationRetry && navigationEdge === 'top') {
+      void requestHistoryWindow(navigationRetry.anchorId, navigationRetry.direction, navigationRetry.targetId)
+      return
+    }
     const current = stateRef.current
     if (current.session.transcriptWindow) {
       if (current.range.start > 0 || !current.hasMoreHistory) changeWindow('previous', followTail)
@@ -460,10 +473,13 @@ export function ChatView() {
         setHistoryLoading(false)
       }
     }
-  }, [changeWindow, loadWindowPage, navigationLoading, navigationRetry, navigationEdge, requestHistoryWindow, retryIndex, prepareHistoryPage])
+  }, [changeWindow, loadWindowPage, navigationLoading, navigationRetry, navigationEdge, requestHistoryWindow, retryIndex, prepareHistoryPage, stateRef])
   const loadNext = useCallback(() => {
     retryIndex()
-    if (navigationRetry && navigationEdge === 'bottom') { navigationRetry(); return }
+    if (navigationRetry && navigationEdge === 'bottom') {
+      void requestHistoryWindow(navigationRetry.anchorId, navigationRetry.direction, navigationRetry.targetId)
+      return
+    }
     const current = stateRef.current
     if (current.session.transcriptWindow) {
       if (current.range.end < current.messages.length || !current.session.hasNewerHistory) changeWindow('next')
@@ -473,7 +489,7 @@ export function ChatView() {
     if (current.navigation && needsHistoryPage(current.messages, current.navigation, current.range, 'after')) {
       if (!navigationLoading) void requestHistoryWindow(current.messages[current.range.end - 1]!.id, 'after')
     } else changeWindow('next')
-  }, [changeWindow, loadWindowPage, navigationLoading, navigationRetry, navigationEdge, requestHistoryWindow, retryIndex])
+  }, [changeWindow, loadWindowPage, navigationLoading, navigationRetry, navigationEdge, requestHistoryWindow, retryIndex, stateRef])
 
   const prepareNavigation = useCallback(() => {
     navigationRequest.current++
@@ -511,11 +527,10 @@ export function ChatView() {
         scrollTarget: { id: targetId, behavior: mounted ? behavior : 'auto' },
       }
     })
-  }, [prepareNavigation, requestHistoryWindow])
+  }, [prepareNavigation, requestHistoryWindow, stateRef])
 
   const mods = useMobileModClient()
-  const modsRef = useRef(mods)
-  modsRef.current = mods
+  const modsRef = useLatestRef(mods)
   const handleInbound = useCallback((message: HostInbound) => {
     switch (message.type) {
       case 'setScheduledSend':
@@ -634,7 +649,7 @@ export function ChatView() {
       case 'mcpAppToolRequest':
         return
     }
-  }, [prepareNavigation, jumpToMessage])
+  }, [prepareNavigation, jumpToMessage, modsRef])
 
   useEffect(() => {
     const removeBridge = installHostBridge(handleInbound)
@@ -650,6 +665,8 @@ export function ChatView() {
     applyDocumentTheme(document.documentElement, document.body, { hue: state.hue, scheme: state.scheme })
   }, [state.hue, state.scheme])
 
+  // A pending jump wins over following the tail; it is not a reason to follow it again.
+  const scrollTargetPending = useEffectEvent(() => !!state.scrollTarget)
   useLayoutEffect(() => {
     const snapshot = prependSnapshotRef.current
     if (snapshot) {
@@ -661,7 +678,7 @@ export function ChatView() {
       return
     }
     if (loadingPreviousRef.current) setTimeout(() => { loadingPreviousRef.current = false }, 60)
-    if (!state.scrollTarget && (scrollToBottomRef.current || atBottomRef.current)) {
+    if (!scrollTargetPending() && (scrollToBottomRef.current || atBottomRef.current)) {
       scrollbarRef.current?.hide()
       page.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'auto' })
       scrollToBottomRef.current = false
@@ -674,6 +691,7 @@ export function ChatView() {
     if (!element) return
     scrollbarRef.current?.hide()
     element.scrollIntoView({ behavior: state.scrollTarget.behavior, block: 'start' })
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the target is done only once the turn it names is in the DOM and scrolled to
     setState((previous) => ({ ...previous, scrollTarget: undefined }))
   }, [state.scrollTarget, state.range])
 
@@ -721,7 +739,7 @@ export function ChatView() {
       page.removeEventListener('touchstart', beginTouch)
       page.removeEventListener('touchmove', resumeUserScroll)
     }
-  }, [loadPrevious, loadNext, scheduleViewState])
+  }, [loadPrevious, loadNext, scheduleViewState, stateRef])
 
   useEffect(() => { scheduleViewState() }, [state.range, scheduleViewState])
 
@@ -730,8 +748,10 @@ export function ChatView() {
   const navigation = useMemo(() => state.navigation ? extendHistoryIndex(state.navigation, state.messages) : null,
     [state.navigation, state.messages])
   const tailCreatedAt = state.messages.at(-1)?.createdAt
+  // The session-start stamp appears once the transcript is an hour old, checked again as messages arrive.
+  // eslint-disable-next-line react-hooks/purity -- the separators are meant to read the clock on each recompute
   const dateSeparatorAt = useMemo(() => dateSeparators(state.messages, Date.now()),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the length, tail and epoch stand for the messages: a text delta opens no separator
     [state.messages.length, tailId, tailCreatedAt, state.transcriptEpoch])
   const { segments, rows } = useMemo(() => transcriptView(state.messages), [state.messages])
   const outline = useTurnOutline(state.messages, segments, navigation?.entries)
@@ -768,9 +788,8 @@ export function ChatView() {
   const sessionStreaming = state.session.sessionStatus === 'streaming'
     || state.session.sessionStatus === 'background'
   // Each patch carries a fresh array; key it by value so memoized bubbles keep their props.
-  const promptKeywordKey = state.session.promptKeywords.join(',')
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const promptKeywords = useMemo(() => state.session.promptKeywords, [promptKeywordKey])
+  const promptKeywordKey = JSON.stringify(state.session.promptKeywords)
+  const promptKeywords = useMemo(() => JSON.parse(promptKeywordKey) as PromptKeyword[], [promptKeywordKey])
   // A window request paints on the edge it concerns even when that edge has
   // nothing else to say (a jump to an unloaded turn, for instance).
   const detailScope = useMemo((): DetailScope => ({

@@ -8,7 +8,7 @@ import {
   extractAntigravitySecurityWarning,
   normalizeAntigravityRawInput,
 } from './antigravity-protocol'
-import { normalizeAcpTool } from './acp-event-map'
+import { normalizeAcpTool } from '@superone/acp/tool-normalization'
 
 export interface PendingPermissionOptions {
   optionId: string

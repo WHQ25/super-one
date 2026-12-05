@@ -8,6 +8,7 @@ import { readArgumentHintFromMarkdownFile } from '@superone/runtime/fs'
 import { extractModelConfig, modesFromConfigOptions } from './config-map'
 import { isHiddenAcpPermissionSlashCommand } from './slash-filter'
 import {
+  AcpKnownToolCalls,
   extractEmbeddedTerminalId,
   normalizeAcpTool,
   queryFromWebSearchRawOutput,
@@ -82,6 +83,11 @@ export interface MapSessionUpdateOptions {
   resolveTerminalOutput?: (terminalId: string) => string | undefined
   /** Called when a tool_use embeds a terminal, so runtime can bind streaming. */
   onTerminalEmbedded?: (terminalId: string, toolUseId: string) => void
+  /**
+   * Tool calls already seen on this session, so sparse completion updates keep
+   * the opening call's name and summary. Omit for stateless mapping.
+   */
+  knownToolCalls?: AcpKnownToolCalls
 }
 
 /** Map one ACP session update into zero or more SuperOne AgentEvents. */
@@ -139,7 +145,7 @@ export function mapSessionUpdate(
         update.sessionUpdate === 'tool_call'
         || shouldEmitToolUseUpdate(update)
       if (wantUse) {
-        const block = toolUseBlock(update, { terminalCommand })
+        const block = toolUseBlock(update, { terminalCommand, knownToolCalls: opts?.knownToolCalls })
         if (block) {
           events.push({
             type: 'content_delta',
@@ -168,7 +174,7 @@ export function mapSessionUpdate(
             },
           })
         }
-        const result = toolResultFromUpdate(update, terminalOutput)
+        const result = toolResultFromUpdate(update, terminalOutput, opts?.knownToolCalls)
         if (result) {
           events.push({
             type: 'content_delta',
@@ -177,7 +183,7 @@ export function mapSessionUpdate(
           })
         }
       }
-      const normalizedTodos = normalizeAcpTool(update, { terminalCommand })
+      const normalizedTodos = normalizeAcpTool(update, { terminalCommand, knownToolCalls: opts?.knownToolCalls })
       const todoSnapshot = todosUpdatedFromAcpTool({
         toolName: normalizedTodos?.toolName,
         status: update.status,
@@ -387,6 +393,10 @@ export function createAcpAgentEventMapper(
   options: AcpAgentEventMapperOptions,
 ): AcpAgentEventMapper {
   const now = options.now ?? Date.now
+  const mapOptions: MapSessionUpdateOptions = {
+    ...options,
+    knownToolCalls: options.knownToolCalls ?? new AcpKnownToolCalls(),
+  }
   const nativeToLocal = new Map<string, string>()
   const localMessageIds = new Set<string>([options.messageId])
   const openTools = new Set<string>()
@@ -467,7 +477,7 @@ export function createAcpAgentEventMapper(
       const previousContextTokens = xaiCorrelation.lastUsage?.totalTokens ?? 0
       noteContextTokensFromMeta(xaiCorrelation, notificationMeta)
       const nextContextTokens = xaiCorrelation.lastUsage?.totalTokens ?? 0
-      const events = mapSessionUpdate(update, { messageId: currentMessageId }, options)
+      const events = mapSessionUpdate(update, { messageId: currentMessageId }, mapOptions)
       for (const event of events) {
         if (event.type !== 'acp_models') continue
         const selected = event.models.find((model) => model.id === event.selectedModelId)

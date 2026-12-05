@@ -8,8 +8,8 @@
  * mid-string, so the parse fails and the whole block degrades to one unreadable
  * line with no app icon.
  *
- * Both ACP result mappers (@superone/acp tool-result-map and desktop main
- * acp-event-map) must agree on what to keep whole, so the predicates live here.
+ * The ACP result mapper (@superone/acp tool-result-map) and other consumers
+ * must agree on what to keep whole, so the predicates live here.
  */
 
 /** Matches computer_snapshot / computer_query / computer_act / … under any MCP prefix. */

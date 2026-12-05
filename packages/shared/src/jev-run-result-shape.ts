@@ -8,8 +8,8 @@
  * cap; sliced, the parse fails, the runId is lost and the block degrades to one
  * line of raw JSON instead of the per-action rows.
  *
- * Both ACP result mappers (@superone/acp tool-result-map and desktop main
- * acp-event-map) must agree on what to keep whole, so the predicates live here.
+ * The ACP result mapper (@superone/acp tool-result-map) and other consumers
+ * must agree on what to keep whole, so the predicates live here.
  */
 
 /** Matches browser_run / computer_run / device_run under any MCP prefix. */

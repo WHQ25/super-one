@@ -1,4 +1,5 @@
 import { scrollToEdge } from './fixtures/scroll-to-edge'
+import type { TestHost } from './fixtures/test-host'
 import { expect, test, type Page } from '@playwright/test'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -109,11 +110,11 @@ test('reasoning subscribes on click, bridges snapshot races, and unsubscribes on
   await page.evaluate(() => {
     Object.assign(globalThis, { requests: [], ReactNativeWebView: { postMessage(raw: string) {
       const request = JSON.parse(raw)
-      ;(globalThis as any).requests.push(request)
+      ;(globalThis as unknown as TestHost).requests.push(request)
       if (request.action === 'subscribeDetail') {
         const update = { subscriptionId: request.payload.subscriptionId, offset: 3, text: 'def', revision: 1 }
-        ;(globalThis as any).__applyHost({ type: 'detailUpdate', ...update })
-        ;(globalThis as any).__applyHost({ type: 'nativeActionResult', requestId: request.requestId,
+        ;(globalThis as unknown as TestHost).__applyHost({ type: 'detailUpdate', ...update })
+        ;(globalThis as unknown as TestHost).__applyHost({ type: 'nativeActionResult', requestId: request.requestId,
           result: { subscriptionId: request.payload.subscriptionId, offset: 0, text: 'abc', revision: 0 } })
       }
     } } })
@@ -123,21 +124,21 @@ test('reasoning subscribes on click, bridges snapshot races, and unsubscribes on
   })] })
   const article = page.locator('article[data-turn-id="deferred"]')
   await expect(article.locator('.thinking-content')).toHaveCount(0)
-  expect(await page.evaluate(() => (globalThis as any).requests.filter((request: any) => request.action === 'subscribeDetail'))).toHaveLength(0)
+  expect(await page.evaluate(() => (globalThis as unknown as TestHost).requests.filter(request => request.action === 'subscribeDetail'))).toHaveLength(0)
   await article.locator('.thinking-node > div').first().click()
   await expect(article.locator('.thinking-content')).toHaveText('abcdef')
   await article.locator('.thinking-node > div').first().click()
   await expect(article.locator('.thinking-content')).toHaveCount(0)
   await page.clock.runFor(34)
-  await expect.poll(() => page.evaluate(() => (globalThis as any).requests.filter((request: any) => request.action === 'unsubscribeDetail').length)).toBe(1)
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as TestHost).requests.filter(request => request.action === 'unsubscribeDetail').length)).toBe(1)
 })
 
 test('older history loads only on demand and reveals the fetched page', async ({ page }) => {
   await page.evaluate(() => {
     Object.assign(globalThis, { requests: [], ReactNativeWebView: { postMessage(raw: string) {
       const request = JSON.parse(raw)
-      ;(globalThis as any).requests.push(request)
-      if (request.action === 'loadEarlier') (globalThis as any).__applyHost({ type: 'nativeActionResult', requestId: request.requestId,
+      ;(globalThis as unknown as TestHost).requests.push(request)
+      if (request.action === 'loadEarlier') (globalThis as unknown as TestHost).__applyHost({ type: 'nativeActionResult', requestId: request.requestId,
         result: { hasMoreHistory: false, messages: [{ id: 'older', role: 'user', status: 'complete', providerId: 'claude', createdAt: '', content: [{ type: 'text', text: 'Older question' }] }] } })
     } } })
   })
@@ -152,8 +153,8 @@ test('tool shell fetches full output on expansion and reuses completed cache', a
   await page.evaluate(() => {
     Object.assign(globalThis, { requests: [], ReactNativeWebView: { postMessage(raw: string) {
       const request = JSON.parse(raw)
-      ;(globalThis as any).requests.push(request)
-      if (request.action === 'subscribeDetail') (globalThis as any).__applyHost({ type: 'nativeActionResult', requestId: request.requestId,
+      ;(globalThis as unknown as TestHost).requests.push(request)
+      if (request.action === 'subscribeDetail') (globalThis as unknown as TestHost).__applyHost({ type: 'nativeActionResult', requestId: request.requestId,
         result: { subscriptionId: request.payload.subscriptionId, offset: 0, revision: 0, text: JSON.stringify({ input: '{"pattern":"needle"}', result: 'Full file content loaded on demand' }) } })
     } } })
   })
@@ -172,15 +173,15 @@ test('tool shell fetches full output on expansion and reuses completed cache', a
   await page.clock.runFor(34)
   await article.getByText('Grep', { exact: true }).click()
   await expect(article).toContainText('Full file content loaded on demand')
-  expect(await page.evaluate(() => (globalThis as any).requests.filter((request: any) => request.action === 'subscribeDetail'))).toHaveLength(1)
+  expect(await page.evaluate(() => (globalThis as unknown as TestHost).requests.filter(request => request.action === 'subscribeDetail'))).toHaveLength(1)
 })
 
 test('deferred subagent renders one card and loads its child rows on expansion', async ({ page }) => {
   await page.evaluate(() => {
     Object.assign(globalThis, { requests: [], ReactNativeWebView: { postMessage(raw: string) {
       const request = JSON.parse(raw)
-      ;(globalThis as any).requests.push(request)
-      if (request.action === 'subscribeDetail') (globalThis as any).__applyHost({ type: 'nativeActionResult', requestId: request.requestId,
+      ;(globalThis as unknown as TestHost).requests.push(request)
+      if (request.action === 'subscribeDetail') (globalThis as unknown as TestHost).__applyHost({ type: 'nativeActionResult', requestId: request.requestId,
         result: { subscriptionId: request.payload.subscriptionId, offset: 0, revision: 0, text: JSON.stringify({
           input: JSON.stringify({ subagent_type: 'explore', description: 'Explore mobile image click flow', prompt: 'Find every image tap handler.' }),
           result: 'Found three handlers.',
@@ -203,11 +204,11 @@ test('deferred subagent renders one card and loads its child rows on expansion',
   await expect(card).toHaveCount(1)
   await expect(article.locator('.tool-node')).toHaveCount(0)
   await expect(card).toContainText('Explore mobile image click flow')
-  expect(await page.evaluate(() => (globalThis as any).requests.filter((request: any) => request.action === 'subscribeDetail'))).toHaveLength(0)
+  expect(await page.evaluate(() => (globalThis as unknown as TestHost).requests.filter(request => request.action === 'subscribeDetail'))).toHaveLength(0)
   await card.locator('> button').click()
   await expect(card).toContainText('explore')
   await expect(card.locator('[data-tool-use-id="child-grep"]')).toBeVisible()
-  expect(await page.evaluate(() => (globalThis as any).requests.filter((request: any) => request.action === 'subscribeDetail'))).toHaveLength(1)
+  expect(await page.evaluate(() => (globalThis as unknown as TestHost).requests.filter(request => request.action === 'subscribeDetail'))).toHaveLength(1)
   await expect(card).toHaveCount(1)
 })
 
@@ -215,7 +216,7 @@ test('edit header shows line delta before expansion and hides raw params after',
   await page.evaluate(() => {
     Object.assign(globalThis, { ReactNativeWebView: { postMessage(raw: string) {
       const request = JSON.parse(raw)
-      if (request.action === 'subscribeDetail') (globalThis as any).__applyHost({ type: 'nativeActionResult', requestId: request.requestId,
+      if (request.action === 'subscribeDetail') (globalThis as unknown as TestHost).__applyHost({ type: 'nativeActionResult', requestId: request.requestId,
         result: { subscriptionId: request.payload.subscriptionId, offset: 0, revision: 0, text: JSON.stringify({
           input: '{"file_path":"config.ts"}',
           toolDiff: '-const previewEnabled = false\n+const previewEnabled = true',

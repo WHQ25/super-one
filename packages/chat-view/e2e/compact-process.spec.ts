@@ -8,6 +8,7 @@ import { longReplyText, textMessage } from '@superone/shared/transcript-window/w
 import { cutWindow } from '../src/fixtures/cut-window'
 import { openCutWindow } from './fixtures/cut-window'
 import { scrollToEdge } from './fixtures/scroll-to-edge'
+import type { TestHost } from './fixtures/test-host'
 
 test.beforeEach(async ({ page }) => {
   await page.context().setOffline(true)
@@ -16,7 +17,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('each side of a compaction folds its own process under its own Detail', async ({ page }) => {
-  await page.evaluate(messages => (globalThis as any).__applyHost({ type: 'hydrate', messages, sessionStatus: 'idle' }), compactProcessHistory())
+  await page.evaluate(messages => (globalThis as unknown as TestHost).__applyHost({ type: 'hydrate', messages, sessionStatus: 'idle' }), compactProcessHistory())
 
   const detail = page.locator('.turn-detail-section button')
   await expect(detail).toHaveCount(2)
@@ -46,7 +47,7 @@ test('each side of a compaction folds its own process under its own Detail', asy
 test('uses the whole-turn threshold when each side of the cut has few tools', async ({ page }) => {
   const [source, compact] = compactProcessHistory()
   source!.content = source!.content.filter(block => !('toolUseId' in block) || !['before-1', 'before-2', 'before-3'].includes(block.toolUseId))
-  await page.evaluate(messages => (globalThis as any).__applyHost({ type: 'hydrate', messages, sessionStatus: 'idle' }), [source, compact])
+  await page.evaluate(messages => (globalThis as unknown as TestHost).__applyHost({ type: 'hydrate', messages, sessionStatus: 'idle' }), [source, compact])
   const detail = page.locator('.turn-detail-section button')
   await expect(detail).toHaveCount(2)
   await expect(detail.first()).toContainText('2')
@@ -60,18 +61,18 @@ test('uses the whole-turn threshold when each side of the cut has few tools', as
 test('folds a live continuation when the turn completes', async ({ page }, info) => {
   const history = compactProcessHistory()
   const streaming: ChatMessage = { ...history[0]!, status: 'streaming' }
-  await page.evaluate(messages => (globalThis as any).__applyHost({ type: 'hydrate', messages, sessionStatus: 'streaming' }),
+  await page.evaluate(messages => (globalThis as unknown as TestHost).__applyHost({ type: 'hydrate', messages, sessionStatus: 'streaming' }),
     [streaming, history[1]])
   await expect(page.getByText('echo after-compact', { exact: true })).toBeVisible()
 
-  await page.evaluate(messages => (globalThis as any).__applyHost({ type: 'applyReductionPatch', messages, sessionStatus: 'idle' }), history)
+  await page.evaluate(messages => (globalThis as unknown as TestHost).__applyHost({ type: 'applyReductionPatch', messages, sessionStatus: 'idle' }), history)
   await expect(page.locator('.turn-detail-section button')).toHaveCount(2)
   await expect(page.getByText('echo before-compact', { exact: true })).toHaveCount(0)
   await expect(page.getByText('echo after-compact', { exact: true })).toHaveCount(0)
   await expect(page.getByText(/Thought for/)).toHaveCount(0)
   await expect(page.getByText('The implementation is ready.')).toBeVisible()
   await page.evaluate(() => {
-    (globalThis as any).__applyHost({ type: 'setTheme', scheme: 'dark' })
+    (globalThis as unknown as TestHost).__applyHost({ type: 'setTheme', scheme: 'dark' })
     window.scrollTo(0, 0)
   })
   await expect(page.locator('html')).toHaveClass(/dark/)
@@ -83,7 +84,7 @@ test('shows one disclosure when compaction precedes the first output', async ({ 
   const empty: ChatMessage = { ...complete!, status: 'streaming', content: [] }
   const compact = buildCompactBoundaryMessage({ type: 'compact_boundary', trigger: 'auto', preTokens: 120_000, postTokens: 20_000 },
     'empty-compact', empty.createdAt, empty, [empty])
-  await page.evaluate(messages => (globalThis as any).__applyHost({ type: 'hydrate', messages, sessionStatus: 'idle' }), [complete, compact])
+  await page.evaluate(messages => (globalThis as unknown as TestHost).__applyHost({ type: 'hydrate', messages, sessionStatus: 'idle' }), [complete, compact])
   await expect(page.locator('.turn-detail-section button')).toHaveCount(1)
   await expect(page.locator('.turn-detail-section button')).toContainText('6')
   await expect(page.getByText('echo after-compact', { exact: true })).toHaveCount(0)
@@ -95,7 +96,7 @@ test('keeps an unfinished tool tail visible across the cut', async ({ page }) =>
   const [source, compact] = compactProcessHistory()
   source!.status = 'interrupted'
   source!.content = source!.content.slice(0, -1)
-  await page.evaluate(messages => (globalThis as any).__applyHost({ type: 'hydrate', messages, sessionStatus: 'idle' }), [source, compact])
+  await page.evaluate(messages => (globalThis as unknown as TestHost).__applyHost({ type: 'hydrate', messages, sessionStatus: 'idle' }), [source, compact])
   await expect(page.locator('.turn-detail-section button')).toHaveCount(1)
   await expect(page.getByText('echo before-compact', { exact: true })).toBeVisible()
   await expect(page.getByText('echo after-compact', { exact: true })).toBeVisible()
@@ -120,7 +121,7 @@ test('each stretch of a legacy Codex turn split by multiple compactions has its 
     { id: 'thinking-after', type: 'reasoning', text: 'Verify the change.' },
     { id: 'answer', type: 'agent_message', text: 'The implementation is ready.' },
   ] } } }
-  await page.evaluate(messages => (globalThis as any).__applyHost({ type: 'hydrate', messages, sessionStatus: 'idle' }), [complete, first, second])
+  await page.evaluate(messages => (globalThis as unknown as TestHost).__applyHost({ type: 'hydrate', messages, sessionStatus: 'idle' }), [complete, first, second])
   const detail = page.locator('.turn-detail-section button')
   const commands = ['before-compact', 'between-compacts', 'after-compacts']
   await expect(detail).toHaveCount(3)
@@ -153,12 +154,12 @@ test('draws a marker whose cut is on screen when a streaming compacted turn open
   expect(await order()).toEqual(['turn', 'c1', 'turn:after:c1'])
 
   await scrollToEdge(page)
-  await expect.poll(() => page.evaluate(() => (globalThis as any).calls.includes('loadEarlier'))).toBe(true)
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as TestHost).calls.includes('loadEarlier'))).toBe(true)
   const top = () => marker.evaluate((element) => element.getBoundingClientRect().top)
   const shown = await top()
   const head = page.locator('article[data-turn-id="turn"]')
   const length = await head.evaluate((element) => element.textContent!.length)
-  await page.evaluate(() => (globalThis as any).finishEarlier())
+  await page.evaluate(() => (globalThis as unknown as TestHost).finishEarlier())
   await expect.poll(() => head.evaluate((element) => element.textContent!.length)).toBeGreaterThan(length)
   await page.evaluate(() => new Promise(requestAnimationFrame))
   expect(Math.abs(await top() - shown)).toBeLessThan(4)

@@ -3587,36 +3587,6 @@
       "count": 1
     }
   },
-  "packages/chat-view/e2e/compact-process.spec.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 10
-    }
-  },
-  "packages/chat-view/e2e/fixtures/cut-window.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    }
-  },
-  "packages/chat-view/e2e/history-edge-loading.spec.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 21
-    }
-  },
-  "packages/chat-view/e2e/history-navigation.spec.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 25
-    }
-  },
-  "packages/chat-view/e2e/live-stream.spec.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 20
-    }
-  },
-  "packages/chat-view/e2e/transcript-window.spec.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 10
-    }
-  },
   "packages/chat-view/src/ChatView.tsx": {
     "@eslint-community/eslint-comments/require-description": {
       "count": 2

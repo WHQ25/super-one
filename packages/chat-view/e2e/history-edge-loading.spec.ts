@@ -6,6 +6,7 @@ import { applyWindowResult, EMPTY_WINDOW_LOOKUP, materializeWindowMessage } from
 import { textMessage, windowSource } from '@superone/shared/transcript-window/window-fixtures'
 import { collapsedHistoryTranscript } from '../src/fixtures/collapsed-history'
 import type { TranscriptWindowPage } from '../src/protocol'
+import type { TestHost } from './fixtures/test-host'
 
 const url = pathToFileURL(resolve(import.meta.dirname, '../dist/index.html')).href
 
@@ -33,7 +34,7 @@ async function open(page: Page, options: { hold?: boolean; noProgress?: boolean;
   }
   await page.context().setOffline(true)
   await page.addInitScript(({ data, options }) => {
-    const host = window as any
+    const host = window as unknown as TestHost
     host.calls = []
     let index = 0
     host.ReactNativeWebView = { postMessage(raw: string) {
@@ -49,8 +50,8 @@ async function open(page: Page, options: { hold?: boolean; noProgress?: boolean;
   }, { data, options })
   await page.goto(url)
   await expect(page.locator('html')).toHaveAttribute('data-chat-view-ready', 'true')
-  await page.evaluate(() => (window as any).__applyHost({ type: 'channelToken', token: 'playwright-edges' }))
-  await page.evaluate(({ tail, holdIndex }) => (window as any).__applyHost({ type: 'hydrate', transcriptWindow: true,
+  await page.evaluate(() => (window as unknown as TestHost).__applyHost({ type: 'channelToken', token: 'playwright-edges' }))
+  await page.evaluate(({ tail, holdIndex }) => (window as unknown as TestHost).__applyHost({ type: 'hydrate', transcriptWindow: true,
     historyNavigation: holdIndex, sessionStatus: 'idle', ...tail }), { tail: data.tail, holdIndex: options.holdIndex })
   return data
 }
@@ -58,22 +59,22 @@ async function open(page: Page, options: { hold?: boolean; noProgress?: boolean;
 test('fills the first screen across several collapsed-only pages without a gesture', async ({ page }) => {
   await open(page)
   await expect(page.locator('[data-turn-id="reply"]')).toContainText('Opening explanation.')
-  expect(await page.evaluate(() => (window as any).calls.length)).toBeGreaterThan(2)
+  expect(await page.evaluate(() => (window as unknown as TestHost).calls.length)).toBeGreaterThan(2)
   expect(await page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight)).toBe(true)
   await expect(page.getByTestId('edge-loader-top')).toHaveCount(0)
   await expect(page.getByText('Earlier part of this message', { exact: false })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /Load earlier|Load later|Retry/ })).toHaveCount(0)
-  await page.evaluate(message => (window as any).__applyHost({ type: 'applyReductionPatch',
+  await page.evaluate(message => (window as unknown as TestHost).__applyHost({ type: 'applyReductionPatch',
     messagePatches: [message], messageOrder: ['ask', 'reply', 'live'] }), textMessage('live', 'assistant', 'New live output.'))
   await expect(page.locator('[data-turn-id="live"]')).toBeInViewport()
 })
 
 test('loads a visible later edge automatically and shows only Loading while waiting', async ({ page }) => {
   await open(page, { newer: true, hold: true })
-  await expect.poll(() => page.evaluate(() => (window as any).calls)).toEqual(['loadWindowPage'])
+  await expect.poll(() => page.evaluate(() => (window as unknown as TestHost).calls)).toEqual(['loadWindowPage'])
   await expect(page.getByTestId('edge-loader-bottom')).toHaveText('Loading...')
   await expect(page.getByTestId('edge-loader-top')).toHaveCount(0)
-  await page.evaluate(() => (window as any).finishPage())
+  await page.evaluate(() => (window as unknown as TestHost).finishPage())
   await expect(page.locator('[data-turn-id="next"]')).toHaveCount(1)
   await expect(page.getByTestId('edge-loader-bottom')).toHaveCount(0)
 })
@@ -86,40 +87,40 @@ test('automatic first-screen loading does not wait for a stalled navigation inde
 
 test('a failed automatic load stays silent without repeatedly fetching the same edge', async ({ page }) => {
   await open(page, { hold: true })
-  await expect.poll(() => page.evaluate(() => (window as any).calls)).toEqual(['loadEarlier'])
+  await expect.poll(() => page.evaluate(() => (window as unknown as TestHost).calls)).toEqual(['loadEarlier'])
   await expect(page.getByTestId('edge-loader-top')).toHaveText('Loading...')
-  await page.evaluate(() => (window as any).finishPage('Temporary history failure'))
+  await page.evaluate(() => (window as unknown as TestHost).finishPage('Temporary history failure'))
   await expect(page.getByTestId('edge-loader-top')).toHaveCount(0)
   await page.waitForTimeout(300)
-  expect(await page.evaluate(() => (window as any).calls)).toEqual(['loadEarlier'])
+  expect(await page.evaluate(() => (window as unknown as TestHost).calls)).toEqual(['loadEarlier'])
   await page.mouse.wheel(0, -100)
-  await expect.poll(() => page.evaluate(() => (window as any).calls)).toEqual(['loadEarlier', 'loadEarlier'])
+  await expect.poll(() => page.evaluate(() => (window as unknown as TestHost).calls)).toEqual(['loadEarlier', 'loadEarlier'])
   await expect(page.getByTestId('edge-loader-top')).toHaveText('Loading...')
 })
 
 test('stops automatic paging when the visible content fills a screen with older history remaining', async ({ page }) => {
   await open(page, { longPrefix: true })
   await expect(page.locator('[data-turn-id="reply"]')).toContainText('Older explanation.')
-  expect(await page.evaluate(() => (window as any).lastResult.hasMoreHistory)).toBe(true)
-  const count = await page.evaluate(() => (window as any).calls.length)
+  expect(await page.evaluate(() => (window as unknown as TestHost).lastResult?.hasMoreHistory)).toBe(true)
+  const count = await page.evaluate(() => (window as unknown as TestHost).calls.length)
   await page.waitForTimeout(300)
-  expect(await page.evaluate(() => (window as any).calls.length)).toBe(count)
+  expect(await page.evaluate(() => (window as unknown as TestHost).calls.length)).toBe(count)
 })
 
 test('pages older history a screen before the reader reaches the top edge', async ({ page }) => {
   await open(page, { longPrefix: true })
   await expect(page.locator('[data-turn-id="reply"]')).toContainText('Older explanation.')
-  const count = await page.evaluate(() => (window as any).calls.length)
+  const count = await page.evaluate(() => (window as unknown as TestHost).calls.length)
   await page.evaluate(() => window.scrollTo({ top: window.innerHeight / 2 }))
   await expect(page.getByTestId('top-sentinel')).not.toBeInViewport()
-  await expect.poll(() => page.evaluate(() => (window as any).calls.length)).toBe(count + 1)
+  await expect.poll(() => page.evaluate(() => (window as unknown as TestHost).calls.length)).toBe(count + 1)
 })
 
 test('a narrow dark viewport shows the localized Loading indicator without historical notices', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 780 })
   await open(page, { hold: true })
   await page.evaluate(() => {
-    const host = window as any
+    const host = window as unknown as TestHost
     host.__applyHost({ type: 'setTheme', scheme: 'dark' })
     host.__applyHost({ type: 'setViewport', locale: 'zh' })
   })
@@ -130,16 +131,16 @@ test('a narrow dark viewport shows the localized Loading indicator without histo
 
 test('a page that makes no coverage progress does not cause an automatic request loop', async ({ page }) => {
   await open(page, { noProgress: true })
-  await expect.poll(() => page.evaluate(() => (window as any).calls)).toEqual(['loadEarlier'])
+  await expect.poll(() => page.evaluate(() => (window as unknown as TestHost).calls)).toEqual(['loadEarlier'])
   await page.waitForTimeout(300)
-  expect(await page.evaluate(() => (window as any).calls)).toEqual(['loadEarlier'])
+  expect(await page.evaluate(() => (window as unknown as TestHost).calls)).toEqual(['loadEarlier'])
 })
 
 test('a late automatic page cannot replace a newly opened session', async ({ page }) => {
   await open(page, { hold: true })
-  await expect.poll(() => page.evaluate(() => (window as any).calls)).toEqual(['loadEarlier'])
+  await expect.poll(() => page.evaluate(() => (window as unknown as TestHost).calls)).toEqual(['loadEarlier'])
   await page.evaluate(message => {
-    const host = window as any
+    const host = window as unknown as TestHost
     host.__applyHost({ type: 'hydrate', transcriptWindow: true, hasMoreHistory: false, hasNewerHistory: false, messages: [message] })
     host.finishPage()
   }, textMessage('other', 'assistant', 'Another session.'))

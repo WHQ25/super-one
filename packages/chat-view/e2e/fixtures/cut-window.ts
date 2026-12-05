@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import type { cutWindow } from '../../src/fixtures/cut-window'
+import type { TestHost } from './test-host'
 
 /**
  * Open the chat view on a window's tail. Each `loadEarlier` answers with the
@@ -8,7 +9,7 @@ import type { cutWindow } from '../../src/fixtures/cut-window'
 export async function openCutWindow(page: Page, window: ReturnType<typeof cutWindow>, hold = false) {
   await page.context().setOffline(true)
   await page.addInitScript(({ pages, hold }) => {
-    const host = window as any
+    const host = globalThis as unknown as TestHost
     host.calls = []
     host.ReactNativeWebView = { postMessage(raw: string) {
       const request = JSON.parse(raw)
@@ -23,8 +24,8 @@ export async function openCutWindow(page: Page, window: ReturnType<typeof cutWin
   }, { pages: window.pages, hold })
   await page.goto(new URL('../../dist/index.html', import.meta.url).href)
   await page.locator('html[data-chat-view-ready="true"]').waitFor({ state: 'attached' })
-  await page.evaluate(() => (globalThis as any).__applyHost({ type: 'channelToken', token: 'playwright-cut-window' }))
-  await page.evaluate((tail) => (globalThis as any).__applyHost({
+  await page.evaluate(() => (globalThis as unknown as TestHost).__applyHost({ type: 'channelToken', token: 'playwright-cut-window' }))
+  await page.evaluate((tail) => (globalThis as unknown as TestHost).__applyHost({
     type: 'hydrate', transcriptWindow: true, hasMoreHistory: true, sessionStatus: 'streaming', messages: tail,
   }), window.tail)
 }

@@ -1,4 +1,5 @@
 import { scrollToEdge } from './fixtures/scroll-to-edge'
+import type { TestHost } from './fixtures/test-host'
 import { expect, test, type Page } from '@playwright/test'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -36,7 +37,7 @@ async function open(page: Page, kind: keyof typeof replies = 'prose', holdEarlie
   const data = fixture(kind, sessionStatus)
   await page.context().setOffline(true)
   await page.addInitScript(({ data, holdEarlier }) => {
-    const host = window as any
+    const host = window as unknown as TestHost
     host.calls = []
     host.copied = []
     host.ReactNativeWebView = { postMessage(raw: string) {
@@ -55,8 +56,8 @@ async function open(page: Page, kind: keyof typeof replies = 'prose', holdEarlie
   }, { data, holdEarlier })
   await page.goto(url)
   await expect(page.locator('html')).toHaveAttribute('data-chat-view-ready', 'true')
-  await page.evaluate(() => (window as any).__applyHost({ type: 'channelToken', token: 'playwright-window' }))
-  await page.evaluate(({ tail, sessionStatus }) => (window as any).__applyHost({ type: 'hydrate', transcriptWindow: true, hasMoreHistory: true, sessionStatus, messages: tail }),
+  await page.evaluate(() => (window as unknown as TestHost).__applyHost({ type: 'channelToken', token: 'playwright-window' }))
+  await page.evaluate(({ tail, sessionStatus }) => (window as unknown as TestHost).__applyHost({ type: 'hydrate', transcriptWindow: true, hasMoreHistory: true, sessionStatus, messages: tail }),
     { tail: data.tail, sessionStatus })
   return data
 }
@@ -78,10 +79,10 @@ for (const sessionStatus of ['idle', 'streaming'] as const) {
     const earliest = reply.text.match(/Paragraph \d+:/)![0]
     const marker = page.locator('[data-turn-id="reply"] p', { hasText: 'Paragraph 399' })
     await scrollToEdge(page)
-    await expect.poll(() => page.evaluate(() => (window as any).calls.includes('loadEarlier'))).toBe(true)
+    await expect.poll(() => page.evaluate(() => (window as unknown as TestHost).calls.includes('loadEarlier'))).toBe(true)
     await expect(page.getByTestId('edge-loader-top')).toHaveText('Loading...')
     const before = await marker.evaluate((element) => element.getBoundingClientRect().top)
-    await page.evaluate(() => (window as any).finishEarlier())
+    await page.evaluate(() => (window as unknown as TestHost).finishEarlier())
     await expect(page.getByTestId('edge-loader-top')).toHaveCount(0)
     await expect(page.locator('[data-turn-id="reply"]')).toHaveCount(1)
     // Measure once the earlier part is on screen, so a deferred streaming commit cannot hide a jump.
@@ -95,8 +96,8 @@ test('copies the whole reply, not the part on screen', async ({ page }) => {
   const data = await open(page)
   await page.locator('[data-turn-id="reply"]').scrollIntoViewIfNeeded()
   await page.getByRole('button', { name: 'Copy' }).last().click()
-  await expect.poll(() => page.evaluate(() => (window as any).copied.length)).toBe(1)
-  const copied = await page.evaluate(() => (window as any).copied[0] as string)
+  await expect.poll(() => page.evaluate(() => (window as unknown as TestHost).copied.length)).toBe(1)
+  const copied = await page.evaluate(() => (window as unknown as TestHost).copied[0])
   expect(copied).toBe((data.full.content[0] as { text: string }).text.trim())
 })
 
@@ -125,7 +126,7 @@ test('pages a streaming compacted turn to its start while only that turn grows',
   expect(cut.pages.at(-1)?.messages.map((row) => row.id)).toEqual(['user'])
   await openCutWindow(page, cut)
   await expect(page.locator('[data-turn-id="user"]')).toBeVisible()
-  await expect.poll(() => page.evaluate(() => (window as any).calls.filter((call: string) => call === 'loadEarlier').length))
+  await expect.poll(() => page.evaluate(() => (window as unknown as TestHost).calls.filter((call: string) => call === 'loadEarlier').length))
     .toBe(cut.pages.length)
   const order = await page.locator('article[data-turn-id], [data-turn-id="c1"], [data-turn-id="c2"]')
     .evaluateAll((elements) => elements.map((element) => element.getAttribute('data-turn-id')))
@@ -142,7 +143,7 @@ test('keeps a tall compacted tail in place while an earlier part pages in above 
   await openCutWindow(page, cut, true)
   await expect(page.locator('[data-turn-id="c1"], [data-turn-id="c2"]')).toHaveCount(0)
   await scrollToEdge(page)
-  await expect.poll(() => page.evaluate(() => (window as any).calls.includes('loadEarlier'))).toBe(true)
+  await expect.poll(() => page.evaluate(() => (window as unknown as TestHost).calls.includes('loadEarlier'))).toBe(true)
   const visible = page.locator('[data-turn-id="turn"] p').first()
   const text = await visible.textContent()
   const marker = page.locator('[data-turn-id="turn"] p', { hasText: text! }).first()
@@ -150,7 +151,7 @@ test('keeps a tall compacted tail in place while an earlier part pages in above 
   const shown = await top()
   const turn = page.locator('[data-turn-id="turn"]')
   const length = await turn.evaluate((element) => element.textContent!.length)
-  await page.evaluate(() => (window as any).finishEarlier())
+  await page.evaluate(() => (window as unknown as TestHost).finishEarlier())
   await expect.poll(() => turn.evaluate((element) => element.textContent!.length)).toBeGreaterThan(length)
   await page.evaluate(() => new Promise(requestAnimationFrame))
   expect(Math.abs(await top() - shown)).toBeLessThan(4)

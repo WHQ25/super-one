@@ -15,6 +15,7 @@ import {
   methods,
   type ActiveSessionMessage,
 } from '@agentclientprotocol/sdk'
+import type { PermissionMode } from '@superone/shared/agent-types'
 import type { TurnRunner } from '@superone/runtime/session'
 import {
   createAcpAgentEventMapper,
@@ -301,6 +302,10 @@ export function createAcpAgentTurnRunner(opts: RunAcpTurnOptions = {}): TurnRunn
             messageId: input.messageId ?? blockId,
             emit: input.onAgentEvent,
             cwd,
+            // Leaving Grok plan restores the turn's Ask/Auto/Always mode.
+            ...(input.permissionMode && input.permissionMode !== 'plan'
+              ? { yoloBaseline: input.permissionMode as PermissionMode }
+              : {}),
           })
         : null
       agentEventMapper?.start(sessionId)

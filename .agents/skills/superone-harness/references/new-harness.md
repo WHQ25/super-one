@@ -80,7 +80,7 @@ mirroring `codex/`, `cursor/`, `acp/`. Keep the backend a thin state machine ove
 |---|---|---|
 | `<harness>-runtime.ts` | resolve binary / construct SDK client, spawn or connect, lifecycle | Claude SDK path, `codex/app-server-client.ts`, or `M/acp/acp-runtime.ts` |
 | `<harness>-auth.ts` | credentials, keychain read/write, auth status | matching one of the three |
-| `<harness>-event-map.ts` | **provider payload → `AgentEvent`** — the single highest-value module | `packages/claude/src/agent-event-mapper.ts` (spec), Codex mapper, `M/acp/acp-event-map.ts` |
+| `<harness>-event-map.ts` | **provider payload → `AgentEvent`** — the single highest-value module | `packages/claude/src/agent-event-mapper.ts` (spec), Codex mapper, `packages/acp/src/agent-event-mapper.ts` |
 | `xxx-backend.ts` | implement `SessionBackend`: `start/rebuild/send/interrupt/close`, emit via `onEvent` | `claude-backend.ts` (most complete optional members) |
 
 Write the event mapper **test-first**, table-driven over real recorded provider payloads. It is the

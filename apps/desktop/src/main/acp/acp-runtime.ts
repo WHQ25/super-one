@@ -35,15 +35,15 @@ import {
 } from '@superone/acp/config-map'
 import { spawnAcpProcess, type AcpProcessHandle } from './acp-process'
 import {
-  buildAcpPromptContentAsync,
-  cancelOpenToolEvents,
-  getAgentChunkMessageId,
+  cancelOpenAcpTools,
+  getAcpAgentChunkMessageId,
   grokPromptMetaMode,
   mapSessionUpdate,
   mapStopReason,
   permissionModeFromAcpCurrentMode,
-  trackOpenTools,
-} from './acp-event-map'
+  trackOpenAcpTools,
+} from '@superone/acp/agent-event-mapper'
+import { buildAcpPromptContentAsync } from './acp-prompt'
 import { AcpKnownToolCalls } from '@superone/acp/tool-normalization'
 import { getUnsavedBuffer } from './acp-unsaved-buffer'
 import { resolveAcpClientVersion } from './acp-client-info'
@@ -1296,7 +1296,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
   ) => {
     const id = agentInitiatedMessageId
     if (!id || currentTurn) return
-    for (const ev of cancelOpenToolEvents(id, wakeScope.openToolIds)) {
+    for (const ev of cancelOpenAcpTools(id, wakeScope.openToolIds)) {
       deliver(ev)
     }
     wakeScope.openToolIds.clear()
@@ -1430,7 +1430,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
         let messageId = turn?.lastMessageId
           ?? agentInitiatedMessageId
           ?? `acp_session_${activeSession.sessionId}`
-        const agentMid = getAgentChunkMessageId(update)
+        const agentMid = getAcpAgentChunkMessageId(update)
         if (turn) {
           if (agentMid) {
             const existing = turn.agentMsgToLocal.get(agentMid)
@@ -1532,7 +1532,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
             ...(max > 0 ? { contextWindow: max } : {}),
           })
         }
-        trackOpenTools(turnScope.openToolIds, mapped)
+        trackOpenAcpTools(turnScope.openToolIds, mapped)
         const migrate = noteToolCorrelationFromAgentEvents(mapped, xaiCorrelation)
         const superoneSid = opts.superoneSessionId
         if (superoneSid) {
@@ -1556,7 +1556,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
             messageId,
             mapped,
             (ev) => {
-              trackOpenTools(scope().openToolIds, [ev])
+              trackOpenAcpTools(scope().openToolIds, [ev])
               if (superoneSid) noteAcpTaskLifecycle(superoneSid, ev)
               deliver(ev)
             },
@@ -1773,7 +1773,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
       const fail = (errorInfo: AgentErrorInfo) => {
         if (settled) return
         settled = true
-        for (const ev of cancelOpenToolEvents(turn.lastMessageId ?? messageId, turn.openToolIds)) {
+        for (const ev of cancelOpenAcpTools(turn.lastMessageId ?? messageId, turn.openToolIds)) {
           onEvent(ev)
         }
         onEvent({ type: 'message_error', messageId, error: errorInfo.raw, errorInfo })
@@ -1916,7 +1916,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
           if (launch.agentId === 'antigravity' && turn.currentStepHasThinking && !turn.currentStepThinkingClosed) {
             closeAntigravityThinkingStep(turn, turn.lastMessageId ?? messageId, onEvent)
           }
-          for (const ev of cancelOpenToolEvents(turn.lastMessageId ?? messageId, turn.openToolIds)) {
+          for (const ev of cancelOpenAcpTools(turn.lastMessageId ?? messageId, turn.openToolIds)) {
             onEvent(ev)
           }
           for (const id of localIds) {
@@ -1936,7 +1936,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
         }
         const { complete, interrupted } = mapStopReason(stopReason)
         if (interrupted) {
-          for (const ev of cancelOpenToolEvents(turn.lastMessageId ?? messageId, turn.openToolIds)) {
+          for (const ev of cancelOpenAcpTools(turn.lastMessageId ?? messageId, turn.openToolIds)) {
             onEvent(ev)
           }
           for (const id of localIds) {
@@ -2071,7 +2071,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
     async cancel() {
       const turn = currentTurn
       if (turn?.lastMessageId) {
-        for (const ev of cancelOpenToolEvents(turn.lastMessageId, turn.openToolIds)) {
+        for (const ev of cancelOpenAcpTools(turn.lastMessageId, turn.openToolIds)) {
           turn.onEvent(ev)
         }
       }

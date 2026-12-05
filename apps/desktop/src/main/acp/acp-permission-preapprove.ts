@@ -9,7 +9,7 @@ import {
   isAntigravityUserInputRequest,
   normalizeAntigravityRawInput,
 } from './antigravity-protocol'
-import { normalizeAcpTool } from './acp-event-map'
+import { normalizeAcpTool } from '@superone/acp/tool-normalization'
 
 export function toClaudeMcpToolName(raw: string): string | null {
   const name = raw.trim()

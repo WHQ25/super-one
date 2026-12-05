@@ -44,6 +44,7 @@ import {
   permissionModeFromAcpCurrentMode,
   trackOpenTools,
 } from './acp-event-map'
+import { AcpKnownToolCalls } from '@superone/acp/tool-normalization'
 import { getUnsavedBuffer } from './acp-unsaved-buffer'
 import { resolveAcpClientVersion } from './acp-client-info'
 import {
@@ -582,6 +583,8 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
   const xaiCorrelation: XaiCorrelationState = createXaiCorrelationState({
     cwd: launch.cwd,
   })
+  // Spans turn and wake scopes: a call opened in one can complete in the other.
+  const knownToolCalls = new AcpKnownToolCalls()
   let xaiDeliver: ((event: AgentEvent) => void) | null = null
   let xaiMessageId: (() => string | null) | null = null
   /** Late-bound: close agent-initiated auto-wake turns on turn_completed. */
@@ -1513,6 +1516,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
             terminalManager.bindTool(terminalId, toolUseId)
           },
           yoloBaseline,
+          knownToolCalls,
         })
         if (launch.agentId === 'antigravity' && update.sessionUpdate === 'agent_thought_chunk') {
           stampAntigravityThoughtDeltas(turnScope, mapped)

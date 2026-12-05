@@ -14,8 +14,8 @@ import {
 } from '@superone/shared/computer-use-result-shape'
 import { isJevRunToolName, looksLikeJevRunResult } from '@superone/shared/jev-run-result-shape'
 import { stripFileUri } from '@superone/shared/path-display'
-import { FULL_RESULT_TOOL_NAMES, formatAgentToolOutput } from '@superone/shared/tool-ui'
-import { normalizeAcpTool } from './tool-normalization'
+import { FULL_RESULT_TOOL_NAMES, formatAgentToolOutput, parseMcpToolName } from '@superone/shared/tool-ui'
+import { asRecord, normalizeAcpTool, pickString, type AcpKnownToolCalls } from './tool-normalization'
 
 /**
  * Unwrap agent-native rawOutput envelopes into UI text.
@@ -24,20 +24,6 @@ import { normalizeAcpTool } from './tool-normalization'
  */
 export function formatAcpRawOutput(raw: unknown): string {
   return formatAgentToolOutput(raw)
-}
-
-/**
- * Grok's background shell returns `{ type: "BackgroundTaskStarted", output_file }`
- * while the command is still running. Claude puts the same signal in the result
- * text ("Output is being written to"). The status bar treats that path as the
- * background receipt.
- */
-export function backgroundTaskOutputPath(raw: unknown): string | undefined {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
-  const record = raw as Record<string, unknown>
-  if (record.type !== 'BackgroundTaskStarted') return undefined
-  const file = record.output_file ?? record.outputFile
-  return typeof file === 'string' && file.length > 0 ? file : undefined
 }
 
 /**
@@ -111,14 +97,35 @@ function mediaGenGallerySummary(raw: unknown, content?: ToolCallUpdate['content'
   return null
 }
 
-export function toolResultFromUpdate(update: ToolCallUpdate, terminalOutput?: string): ContentBlock | null {
+/**
+ * Grok's background shell returns `{ type: "BackgroundTaskStarted", output_file }`
+ * while the command is still running. Claude puts the same signal in the result
+ * text ("Output is being written to"). The status bar treats that path as the
+ * background receipt.
+ */
+export function backgroundTaskOutputPath(raw: unknown): string | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const record = raw as Record<string, unknown>
+  if (record.type !== 'BackgroundTaskStarted') return undefined
+  const file = record.output_file ?? record.outputFile
+  return typeof file === 'string' && file.length > 0 ? file : undefined
+}
+
+export function toolResultFromUpdate(
+  update: ToolCallUpdate,
+  terminalOutput?: string,
+  knownToolCalls?: AcpKnownToolCalls,
+): ContentBlock | null {
   if (update.status !== 'completed' && update.status !== 'failed') return null
 
-  const toolName = normalizeAcpTool(update)?.toolName
+  const normalized = normalizeAcpTool(update, { knownToolCalls })
+  const known = update.toolCallId ? knownToolCalls?.get(update.toolCallId) : undefined
+  const toolName = normalized?.toolName ?? known?.toolName
 
   if (update.status === 'completed') {
     const gallery = mediaGenGallerySummary(update.rawOutput, update.content, toolName)
     if (gallery) {
+      if (update.toolCallId) knownToolCalls?.delete(update.toolCallId)
       return {
         type: 'tool_result',
         toolUseId: update.toolCallId,
@@ -156,12 +163,30 @@ export function toolResultFromUpdate(update: ToolCallUpdate, terminalOutput?: st
     }
   }
   if (terminalOutput && parts.length === 0) parts.push(terminalOutput)
+  const isMcp = Boolean(toolName && parseMcpToolName(toolName)) || known?.isMcp === true
+  const toolSummary = normalized?.toolSummary?.trim() ?? known?.toolSummary?.trim()
+  const rawInput = asRecord(update.rawInput)
+  const inputSummary =
+    pickString(rawInput, ['toolSummary', 'toolAction', 'description'])?.trim()
+    ?? known?.inputSummary
+  const rawTitle = (typeof update.title === 'string' ? update.title.trim() : '') || known?.rawTitle || ''
+  const isPreviewText = parts.length === 1 && (
+    (Boolean(toolSummary) && parts[0].trim() === toolSummary) ||
+    (Boolean(rawTitle) && parts[0].trim() === rawTitle) ||
+    (Boolean(inputSummary) && parts[0].trim() === inputSummary)
+  )
+
   if (update.rawOutput != null) {
     const formatted = formatAcpRawOutput(update.rawOutput)
-    // Prefer unwrapped rawOutput when content parts are empty OR still look like JSON envelopes
-    if (parts.length === 0) {
-      parts.push(formatted)
-    } else if (parts.every((p) => p.trimStart().startsWith('{') || p.trimStart().startsWith('['))) {
+    // Prefer unwrapped rawOutput when content parts are empty, still look like JSON envelopes,
+    // or only contain the initial tool preview summary/title. For MCP tools, rawOutput is always
+    // the canonical execution result.
+    if (
+      parts.length === 0 ||
+      isMcp ||
+      isPreviewText ||
+      parts.every((p) => p.trimStart().startsWith('{') || p.trimStart().startsWith('['))
+    ) {
       parts.length = 0
       parts.push(formatted)
     }
@@ -173,6 +198,9 @@ export function toolResultFromUpdate(update: ToolCallUpdate, terminalOutput?: st
   const failed = update.status === 'failed'
   const text = withGrokAutoDenyPrefix(capped || (failed ? 'failed' : 'done'), failed)
   const outputPath = backgroundTaskOutputPath(update.rawOutput)
+  if (update.toolCallId && (update.status === 'completed' || update.status === 'failed')) {
+    knownToolCalls?.delete(update.toolCallId)
+  }
   return {
     type: 'tool_result',
     toolUseId: update.toolCallId,
@@ -205,10 +233,12 @@ function looksLikeCollabResult(obj: Record<string, unknown>): boolean {
 
 function shouldKeepFullToolResult(summary: string, toolName?: string): boolean {
   if (summary.length <= 4000) return true
+  if (toolName === 'Workflow') return true
   if (toolName && FULL_RESULT_TOOL_NAMES.has(toolName)) return true
   if (isCollabToolName(toolName)) return true
   if (isSessionArchiveToolName(toolName)) return true
   if (looksLikeSessionArchiveToon(summary)) return true
+  if (/^# Session\s+\S+/m.test(summary)) return true
   if (isComputerUseToolName(toolName)) return true
   if (looksLikeComputerUseOutline(summary)) return true
   if (isJevRunToolName(toolName)) return true

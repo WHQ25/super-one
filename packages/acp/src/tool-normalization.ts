@@ -3,11 +3,15 @@ import type { ToolCall, ToolCallUpdate } from '@agentclientprotocol/sdk'
 import { getBuiltinCapability } from '@superone/shared/capability-prompt-tags'
 import {
   applyDescriptionPersonaLabel,
+  claudeMcpToolRuleName,
+  isSuperoneMcpServerName,
   normalizeCustomBuiltinInput,
   normalizeToolIdKey,
+  parseMcpToolName,
   resolveCustomVariantToolName,
   uiToolNameFromId,
 } from '@superone/shared/tool-ui'
+import { normalizeGrokQuestions } from './xai-elicit'
 
 type AcpToolLike = ToolCall | ToolCallUpdate
 
@@ -41,12 +45,12 @@ function toolInputJson(raw: unknown): string {
   }
 }
 
-function asRecord(raw: unknown): Record<string, unknown> {
+export function asRecord(raw: unknown): Record<string, unknown> {
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, unknown>
   return {}
 }
 
-function pickString(obj: Record<string, unknown>, keys: string[]): string | undefined {
+export function pickString(obj: Record<string, unknown>, keys: string[]): string | undefined {
   for (const key of keys) {
     const value = obj[key]
     if (typeof value === 'string' && value.length > 0) return value
@@ -299,7 +303,6 @@ function enrichSearchInput(
   return input
 }
 
-/** Prefer query/pattern for UI chip over human titles like "Web search:". */
 function displayToolSummary(
   toolName: string,
   input: Record<string, unknown>,
@@ -308,7 +311,7 @@ function displayToolSummary(
   if (toolName === 'WebSearch') {
     const q = typeof input.query === 'string' ? input.query.trim() : ''
     if (q) return q
-    return queryFromWebSearchTitle(title) ?? (title && title !== 'Web search:' ? title : undefined)
+    return queryFromWebSearchTitle(title) ?? (title && title !== 'Web search:' && !nameFromToolId(title) ? title : undefined)
   }
   if (toolName === 'Grep') {
     const p = typeof input.pattern === 'string' ? input.pattern.trim() : ''
@@ -322,9 +325,16 @@ function displayToolSummary(
     }
     return patternFromGrepTitle(title)
   }
+  if (toolName === 'Bash') {
+    const desc = typeof input.description === 'string' ? input.description.trim() : ''
+    const cmd = typeof input.command === 'string' ? input.command.trim() : ''
+    if (desc && (!title || title.trim() === cmd || nameFromToolId(title.trim()))) {
+      return desc
+    }
+  }
   if (title?.trim()) {
     const trimmed = title.trim()
-    if (!/\s/.test(trimmed) && nameFromToolId(trimmed)) return undefined
+    if ((!/\s/.test(trimmed) && nameFromToolId(trimmed)) || parseMcpToolName(trimmed)) return undefined
     return trimmed
   }
   return undefined
@@ -507,11 +517,24 @@ function normalizeInput(
       // Grok spawn_subagent uses `background`; Claude uses run_in_background.
       // Do not default true on subagent_type alone — Claude foreground Agents also set type.
       if (raw.run_in_background === true || raw.background === true) out.run_in_background = true
+      if (raw.isSwarmWorker === true) out.isSwarmWorker = true
       return Object.keys(out).length > 0 ? out : { ...raw }
     }
     case 'AskUserQuestion': {
       const out: Record<string, unknown> = {}
-      if (Array.isArray(raw.questions)) out.questions = raw.questions
+      if (Array.isArray(raw.questions)) {
+        const normalized = normalizeGrokQuestions(raw.questions)
+        out.questions = normalized.length > 0 ? normalized : raw.questions
+      }
+      if (raw.answers && typeof raw.answers === 'object' && !Array.isArray(raw.answers)) {
+        out.answers = raw.answers
+      }
+      if (raw.annotations && typeof raw.annotations === 'object' && !Array.isArray(raw.annotations)) {
+        out.annotations = raw.annotations
+      }
+      if (typeof raw.previewFormat === 'string' && raw.previewFormat) {
+        out.previewFormat = raw.previewFormat
+      }
       return Object.keys(out).length > 0 ? out : { ...raw }
     }
     case 'TaskOutput': {
@@ -576,22 +599,150 @@ function isUseToolEnvelope(tool: AcpToolLike, raw: Record<string, unknown>): boo
     || uiToolNameFromId(typeof tool.title === 'string' ? tool.title : null) === 'UseTool'
 }
 
+function parseMcpEnvelopeArgs(value: unknown): Record<string, unknown> | null {
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    return { ...(value as Record<string, unknown>) }
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      try {
+        const parsed = JSON.parse(trimmed)
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return { ...(parsed as Record<string, unknown>) }
+        }
+      } catch {
+        return null
+      }
+    }
+  }
+  return null
+}
+
 function unwrapMcpEnvelope(tool: AcpToolLike, raw: Record<string, unknown>): NormalizedAcpTool | null {
-  if (!isUseToolEnvelope(tool, raw)) return null
-  const id = raw.tool_name
-  if (typeof id !== 'string' || !id.includes('__')) return null
-  return { toolName: `mcp__${id}`, input: asRecord(raw.tool_input) }
+  if (isUseToolEnvelope(tool, raw)) {
+    const id = raw.tool_name
+    if (typeof id !== 'string' || !id.includes('__')) return null
+    return { toolName: `mcp__${id}`, input: asRecord(raw.tool_input) }
+  }
+  const meta = (tool as { _meta?: Record<string, unknown> | null })._meta
+  const mcpMeta = meta && typeof meta === 'object' && !Array.isArray(meta)
+    ? asRecord(meta.mcp)
+    : {}
+  const metaServer = typeof mcpMeta.server === 'string' ? mcpMeta.server.trim() : ''
+  const metaTool = typeof mcpMeta.tool === 'string' ? mcpMeta.tool.trim() : ''
+  const rawTitle = typeof tool.title === 'string' ? tool.title.trim() : ''
+  const parsedFromTitle = rawTitle ? parseMcpToolName(rawTitle) : null
+  const rawServer = pickString(raw, ['server', 'ServerName', 'serverName', 'server_name'])?.trim() ?? ''
+  const rawTool = pickString(raw, ['tool', 'ToolName', 'toolName', 'tool_name'])?.trim() ?? ''
+  const serverName = metaServer || parsedFromTitle?.serverName || rawServer || ''
+  const mcpToolName = metaTool || parsedFromTitle?.mcpToolName || rawTool || ''
+  if (!serverName || !mcpToolName) return null
+  const canonicalServer = isSuperoneMcpServerName(serverName) ? 'superone' : serverName
+  const toolName = claudeMcpToolRuleName(canonicalServer, mcpToolName)
+  const parsedArgs = parseMcpEnvelopeArgs(raw.arguments) ?? parseMcpEnvelopeArgs(raw.Arguments)
+  const innerArgs = parsedArgs ?? { ...raw }
+  if (!parsedArgs) {
+    delete innerArgs.arguments
+    delete innerArgs.Arguments
+    delete innerArgs.server
+    delete innerArgs.ServerName
+    delete innerArgs.serverName
+    delete innerArgs.server_name
+    delete innerArgs.tool
+    delete innerArgs.ToolName
+    delete innerArgs.toolName
+    delete innerArgs.tool_name
+  }
+  const rawSummary =
+    typeof raw.toolSummary === 'string' && raw.toolSummary.trim()
+      ? raw.toolSummary.trim()
+      : typeof raw.toolAction === 'string' && raw.toolAction.trim()
+        ? raw.toolAction.trim()
+        : undefined
+  const promptSummary =
+    meta && typeof meta === 'object' && typeof meta.prompt === 'string' && meta.prompt.trim()
+      ? meta.prompt.trim()
+      : rawSummary
+        ? rawSummary
+        : rawTitle && !parseMcpToolName(rawTitle)
+          ? rawTitle
+          : undefined
+  return {
+    toolName,
+    input: innerArgs,
+    ...(promptSummary ? { toolSummary: promptSummary } : {}),
+  }
+}
+
+export interface AcpKnownToolCall {
+  toolName: string
+  input: Record<string, unknown>
+  toolFilePath?: string
+  toolSummary?: string
+  rawTitle?: string
+  inputSummary?: string
+  isMcp: boolean
+}
+
+const MAX_KNOWN_TOOL_CALLS = 2000
+
+/**
+ * Tool calls seen on one ACP session, keyed by toolCallId. A completion
+ * update is often sparse (no title, rawInput or MCP envelope), so the result
+ * mapper falls back to what the opening tool_call carried. Bounded; the
+ * oldest entry is evicted first.
+ */
+export class AcpKnownToolCalls {
+  private readonly byId = new Map<string, AcpKnownToolCall>()
+
+  record(toolCallId: string, info: AcpKnownToolCall): void {
+    if (this.byId.size >= MAX_KNOWN_TOOL_CALLS) {
+      const oldest = this.byId.keys().next().value
+      if (oldest) this.byId.delete(oldest)
+    }
+    this.byId.set(toolCallId, info)
+  }
+
+  get(toolCallId: string): AcpKnownToolCall | undefined {
+    return this.byId.get(toolCallId)
+  }
+
+  delete(toolCallId: string): void {
+    this.byId.delete(toolCallId)
+  }
+}
+
+export interface NormalizeAcpToolOptions {
+  terminalCommand?: string
+  /** Session tool-call memory; session updates are recorded into it. */
+  knownToolCalls?: AcpKnownToolCalls
 }
 
 export function normalizeAcpTool(
   tool: AcpToolLike,
-  opts?: { terminalCommand?: string },
+  opts?: NormalizeAcpToolOptions,
 ): NormalizedAcpTool | null {
   // Meta projection first; rawInput wins on key conflict (full args, not sparse projection).
   const raw = { ...grokMetaInput(tool), ...asRecord(tool.rawInput) }
   const rawInput = asRecord(tool.rawInput)
   const mcp = unwrapMcpEnvelope(tool, rawInput)
-  if (mcp) return mcp
+  const known = typeof (tool as { sessionUpdate?: unknown }).sessionUpdate === 'string' && tool.toolCallId
+    ? opts?.knownToolCalls
+    : undefined
+  if (mcp) {
+    if (known) {
+      known.record(tool.toolCallId, {
+        toolName: mcp.toolName,
+        input: mcp.input,
+        toolSummary: mcp.toolSummary,
+        rawTitle: typeof tool.title === 'string' && tool.title.trim() ? tool.title.trim() : undefined,
+        inputSummary: pickString(rawInput, ['toolSummary', 'toolAction', 'description'])?.trim(),
+        isMcp: true,
+      })
+    }
+    return mcp
+  }
   // Sparse use_tool (no tool_name yet) must not paint a fallback chip or
   // overwrite a delta-chunk that already unwrapped the inner MCP name.
   if (isUseToolEnvelope(tool, rawInput) && typeof rawInput.tool_name !== 'string') return null
@@ -606,16 +757,28 @@ export function normalizeAcpTool(
     normalizeInput(toolName, tool.kind, raw, filePath, diffs, opts?.terminalCommand),
     title,
   )
-  return {
+  const normalized: NormalizedAcpTool = {
     toolName,
     input,
     toolFilePath: filePath,
     toolSummary: displayToolSummary(toolName, input, title),
     terminalId,
   }
+  if (known) {
+    known.record(tool.toolCallId, {
+      toolName,
+      input,
+      toolFilePath: filePath,
+      toolSummary: normalized.toolSummary,
+      rawTitle: title,
+      inputSummary: pickString(rawInput, ['toolSummary', 'toolAction', 'description'])?.trim(),
+      isMcp: Boolean(parseMcpToolName(toolName)),
+    })
+  }
+  return normalized
 }
 
-export function toolUseBlock(tool: AcpToolLike, opts?: { terminalCommand?: string }): ContentBlock | null {
+export function toolUseBlock(tool: AcpToolLike, opts?: NormalizeAcpToolOptions): ContentBlock | null {
   const normalized = normalizeAcpTool(tool, opts)
   if (!normalized) return null
   const status =

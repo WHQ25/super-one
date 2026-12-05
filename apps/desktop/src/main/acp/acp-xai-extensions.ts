@@ -3,9 +3,9 @@ import type {
   PermissionRequest,
   PlanApprovalRequest,
   QuestionAnnotations,
-  UserQuestion,
 } from '@superone/shared/agent-types'
 import { elicitationFormRequest } from '@superone/shared/schema-form'
+import { normalizeGrokQuestions } from '@superone/acp/xai-elicit'
 
 /** Grok ACP client methods (agent → client). */
 export const XAI_ASK_USER_QUESTION = 'x.ai/ask_user_question'
@@ -87,45 +87,6 @@ export type GrokExitPlanModeAnswer =
   | { kind: 'approved' }
   | { kind: 'cancelled'; feedback?: string }
   | { kind: 'abandoned' }
-
-/** Normalize Grok/Claude-shaped question list into SuperOne UserQuestion[]. */
-export function normalizeGrokQuestions(raw: unknown): UserQuestion[] {
-  if (!Array.isArray(raw)) return []
-  const out: UserQuestion[] = []
-  for (const item of raw) {
-    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
-    const q = item as Record<string, unknown>
-    const question = typeof q.question === 'string' ? q.question.trim() : ''
-    if (!question) continue
-    const optionsRaw = Array.isArray(q.options) ? q.options : []
-    const options = optionsRaw
-      .map((o) => {
-        if (typeof o === 'string') {
-          return { label: o.trim(), description: '' }
-        }
-        if (o && typeof o === 'object' && !Array.isArray(o)) {
-          const obj = o as Record<string, unknown>
-          return {
-            label: typeof obj.label === 'string' ? obj.label : String(obj.label ?? ''),
-            description: typeof obj.description === 'string' ? obj.description : '',
-            ...(typeof obj.preview === 'string' && obj.preview ? { preview: obj.preview } : {}),
-          }
-        }
-        return { label: '', description: '' }
-      })
-      .filter((o) => o.label.length > 0)
-    const multiSelect =
-      q.multiSelect === true || q.multi_select === true || q.is_multi_select === true
-    const header =
-      typeof q.header === 'string' && q.header.trim()
-        ? q.header.trim()
-        : question.length > 24
-          ? `${question.slice(0, 24)}…`
-          : question
-    out.push({ question, header, options, multiSelect })
-  }
-  return out
-}
 
 export function buildAskUserQuestionRequest(
   params: GrokAskUserQuestionParams,

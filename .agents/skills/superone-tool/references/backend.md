@@ -79,7 +79,7 @@ complete harness wraps it differently. Chat UI (`parseMcpToolName`) only accepts
 |---|---|---|---|
 | Claude | In-process MCP SDK (`mcpServers.superone`) | `mcp__superone__{bare}` | same |
 | Codex | HTTP `mcp_servers.superone` (snapshots `tools/list` once) | server `superone` + bare `{bare}`; some prompts say `mcp__superone.{bare}` (dot) | `mcp__superone__{bare}` |
-| Grok | ACP `session/new` MCP server | `superone__{bare}` (`server__bare`) | ACP mapper unwraps to `mcp__superone__{bare}` (`M/acp/acp-event-map.ts`, tests in `acp-event-map.test.ts`) |
+| Grok | ACP `session/new` MCP server | `superone__{bare}` (`server__bare`) | ACP mapper unwraps to `mcp__superone__{bare}` (`packages/acp/src/tool-normalization.ts`, tests in `apps/desktop/src/main/acp/acp-event-map.test.ts`) |
 
 Permission helpers must recognize **all three spellings** when deciding host-owned admission
 (`isBuiltInSuperoneTool`, `isBuiltInFromGrokName` in the Grok permission design). Adding a tool

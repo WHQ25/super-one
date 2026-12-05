@@ -9,47 +9,12 @@ import {
   formatGrokExitPlanModeResponse,
   formatGrokMcpElicitResponse,
   formatGrokScheduledTaskPrompt,
-  normalizeGrokQuestions,
   parseGrokConsentGate,
   parseGrokExitPlanModeParams,
   parseGrokMcpElicitComplete,
   parseGrokMcpElicitParams,
   parseGrokScheduledTaskInject,
 } from './acp-xai-extensions'
-
-describe('normalizeGrokQuestions', () => {
-  it('maps Grok question shape to SuperOne UserQuestion', () => {
-    const qs = normalizeGrokQuestions([
-      {
-        question: 'Which one?',
-        options: [
-          { label: 'Alpha', description: 'first choice' },
-          { label: 'Beta', description: 'second', preview: '```ts\n1\n```' },
-        ],
-        multiSelect: null,
-      },
-    ])
-    expect(qs).toHaveLength(1)
-    expect(qs[0]).toMatchObject({
-      question: 'Which one?',
-      multiSelect: false,
-      options: [
-        { label: 'Alpha', description: 'first choice' },
-        { label: 'Beta', description: 'second', preview: '```ts\n1\n```' },
-      ],
-    })
-    expect(qs[0].header).toBeTruthy()
-  })
-
-  it('honors multi_select / multiSelect true', () => {
-    expect(normalizeGrokQuestions([{ question: 'Q?', options: [{ label: 'A' }], multi_select: true }])[0].multiSelect).toBe(true)
-    expect(normalizeGrokQuestions([{ question: 'Q?', options: [{ label: 'A' }], multiSelect: true }])[0].multiSelect).toBe(true)
-  })
-
-  it('skips empty or invalid entries', () => {
-    expect(normalizeGrokQuestions([null, {}, { question: '' }, 'x'])).toEqual([])
-  })
-})
 
 describe('formatGrokAskUserResponse', () => {
   it('formats accepted answers with outcome tag (Grok wire)', () => {

@@ -294,7 +294,7 @@ Expand rules in `ToolBlock`:
 `if (mcpInfo?.serverName === SUPERONE_SERVER) { … }`, a chain of `if (mcpInfo.mcpToolName === '…')`
 branches. Order matters only where prefixes overlap (browser/computer matched by helper predicates
 first). `mcpInfo` comes from `parseMcpToolName`, which only matches `mcp__{server}__{bare}`.
-Grok's wire id `superone__bare` must already have been unwrapped in `acp-event-map.ts` or this
+Grok's wire id `superone__bare` must already have been unwrapped in `packages/acp/src/tool-normalization.ts` or this
 whole SuperOne branch is skipped and the user sees generic `use tool`.
 
 Supporting pieces:

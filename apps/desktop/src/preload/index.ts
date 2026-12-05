@@ -2937,6 +2937,19 @@ const browserHostAPI = {
     ipcRenderer.invoke(AgentIpcChannels.BROWSER_AUTOMATION_RESULT, callId, ok, result, error),
 }
 
+declare global {
+  interface Window {
+    electron: typeof electronAPI
+    agent: typeof agentAPI
+    terminal: typeof terminalAPI
+    app: typeof appAPI
+    environment: typeof environmentAPI
+    miniapp: typeof miniappAPI
+    browserHost: typeof browserHostAPI
+    superonePlugin: typeof superonePluginAPI
+  }
+}
+
 if (process.contextIsolated) {
   try {
     contextBridge.exposeInMainWorld('electron', electronAPI)
@@ -2951,20 +2964,12 @@ if (process.contextIsolated) {
     console.error(error)
   }
 } else {
-  // @ts-ignore
   window.electron = electronAPI
-  // @ts-ignore
   window.agent = agentAPI
-  // @ts-ignore
   window.terminal = terminalAPI
-  // @ts-ignore
   window.app = appAPI
-  // @ts-ignore
   window.environment = environmentAPI
-  // @ts-ignore
   window.miniapp = miniappAPI
-  // @ts-ignore
   window.browserHost = browserHostAPI
-  // @ts-ignore
   window.superonePlugin = superonePluginAPI
 }

@@ -44,7 +44,7 @@ export function WorkflowDagCanvas({
   const [isDragging, setIsDragging] = useState(false)
   const [isKeyPanning, setIsKeyPanning] = useState(false)
   const [containerSize, setContainerSize] = useState<Size>({ width: 0, height: 0 })
-  const baseScaleRef = useRef(1)
+  const [baseScale, setBaseScale] = useState(1)
   const dragStart = useRef<Point>({ x: 0, y: 0 })
   const draggedRef = useRef(false)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -59,17 +59,17 @@ export function WorkflowDagCanvas({
     prevSelectedRef.current = selectedNodeId
   }, [selectedNodeId])
 
-  const effectiveScale = baseScaleRef.current * zoom
+  const effectiveScale = baseScale * zoom
   const tx = content.width > 0 ? (containerSize.width - content.width * effectiveScale) / 2 + pan.x : 0
   const ty = content.height > 0 ? (containerSize.height - content.height * effectiveScale) / 2 + pan.y : 0
 
   const constrainPan = useCallback((next: Point): Point => {
     if (!content.width || !containerSize.width) return next
-    const s = baseScaleRef.current * zoom
+    const s = baseScale * zoom
     const maxX = Math.max(0, (content.width * s - containerSize.width) / 2 + PAN_MARGIN)
     const maxY = Math.max(0, (content.height * s - containerSize.height) / 2 + PAN_MARGIN)
     return { x: Math.max(-maxX, Math.min(maxX, next.x)), y: Math.max(-maxY, Math.min(maxY, next.y)) }
-  }, [content.width, content.height, containerSize, zoom])
+  }, [content.width, content.height, containerSize, zoom, baseScale])
 
   const handlePan = useCallback((dx: number, dy: number) => {
     setPan((prev) => constrainPan({ x: prev.x + dx, y: prev.y + dy }))
@@ -89,7 +89,7 @@ export function WorkflowDagCanvas({
       onContainerWidth?.(cw)
       if (content.width > 0 && content.height > 0) {
         const fit = Math.min((cw - FIT_PADDING) / content.width, (ch - FIT_PADDING) / content.height)
-        baseScaleRef.current = Math.min(1, Math.max(0.2, fit))
+        setBaseScale(Math.min(1, Math.max(0.2, fit)))
       }
     }
     measure()

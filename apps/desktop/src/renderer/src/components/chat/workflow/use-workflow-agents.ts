@@ -6,12 +6,12 @@ export type WorkflowAgentInfo = WorkflowNormalizedAgent
 
 export function useWorkflowAgents(transcriptDir: string | undefined, enabled: boolean, refreshKey?: unknown): WorkflowAgentInfo[] {
   const [agents, setAgents] = useState<WorkflowAgentInfo[]>([])
+  const active = enabled && !!transcriptDir
+  // Clear during render, not in the effect, so a re-enabled panel never shows the last list.
+  if (!active && agents.length > 0) setAgents([])
 
   useEffect(() => {
-    if (!enabled || !transcriptDir) {
-      setAgents([])
-      return
-    }
+    if (!enabled || !transcriptDir) return
     let cancelled = false
     Promise.resolve(window.app.listWorkflowAgents?.(transcriptDir)).then((list) => {
       if (!cancelled) setAgents(Array.isArray(list) ? list : [])

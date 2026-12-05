@@ -35,12 +35,11 @@ function collectChildScripts(
 export function useResolvedWorkflowGraph(script: string | undefined): ResolvedWorkflow {
   const root = useMemo(() => (script ? parseWorkflowGraph(script) : null), [script])
   const [scripts, setScripts] = useState<Map<string, string>>(new Map())
+  // Clear during render, not in the effect, so a later script never resolves against old children.
+  if (!root && scripts.size > 0) setScripts(new Map())
 
   useEffect(() => {
-    if (!root) {
-      setScripts(new Map())
-      return
-    }
+    if (!root) return
     let cancelled = false
     const resolve = async (): Promise<void> => {
       const map = new Map<string, string>()

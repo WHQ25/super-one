@@ -874,57 +874,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/workflow/WorkflowDagCanvas.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/workflow/use-workflow-agent-transcripts.ts": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/workflow/use-workflow-agents.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/workflow/use-workflow-graph.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/workflow/use-workflow-log.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/workflow/use-workflow-model.ts": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/workflow/use-workflow-output.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/workflow/use-workflow-replay.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/workflow/workflow-graph.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/coding/CodeFileEditor.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1

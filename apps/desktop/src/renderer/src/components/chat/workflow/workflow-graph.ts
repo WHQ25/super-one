@@ -23,6 +23,8 @@ export interface WorkflowGraph {
   blocks: WorkflowBlock[]
 }
 
+// Duck-typed view of acorn's ESTree output: the walker reads children by shape, not by node type.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- untyped ESTree walk; acorn's node unions would need a cast at every child access
 type Node = Record<string, any>
 
 function walk(node: Node | null | undefined, visit: (n: Node) => void): void {

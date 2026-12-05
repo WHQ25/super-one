@@ -9,12 +9,11 @@ export interface WorkflowOutputEnvelope {
 
 export function useWorkflowOutput(outputFile: string | undefined, enabled: boolean): WorkflowOutputEnvelope | null {
   const [output, setOutput] = useState<WorkflowOutputEnvelope | null>(null)
+  // Clear during render, not in the effect, so a re-enabled panel never shows the last output.
+  if ((!enabled || !outputFile) && output !== null) setOutput(null)
 
   useEffect(() => {
-    if (!enabled || !outputFile) {
-      setOutput(null)
-      return
-    }
+    if (!enabled || !outputFile) return
     let cancelled = false
     Promise.resolve(window.app.readWorkflowOutput?.(outputFile)).then((o) => {
       if (!cancelled) setOutput(o ?? null)

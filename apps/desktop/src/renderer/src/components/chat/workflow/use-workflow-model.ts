@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { useResolvedWorkflowGraph } from './use-workflow-graph'
 import { useWorkflowReplay } from './use-workflow-replay'
 import type { ReplayAgentRecord } from './workflow-replay'
@@ -24,25 +24,24 @@ export function useWorkflowScriptSource({
 }): { source?: string; path?: string } {
   const [loaded, setLoaded] = useState<{ source?: string; path?: string }>({})
   const candidateKey = scriptCandidates?.join('\0') ?? ''
+  // The effect re-runs per candidate list (`candidateKey`), not per array identity.
+  const readScriptCandidates = useEffectEvent(() => scriptCandidates)
+  // Clear during render, not in the effect, so an inline or disabled script never keeps a loaded one.
+  if ((script || !enabled) && (loaded.source !== undefined || loaded.path !== undefined)) setLoaded({})
 
   useEffect(() => {
-    if (script || !enabled) {
-      setLoaded({})
-      return
-    }
+    if (script || !enabled) return
     let cancelled = false
+    const scriptCandidates = readScriptCandidates()
     const candidates = scriptCandidates?.length
       ? [...new Set(scriptCandidates.filter((p): p is string => Boolean(p)))]
       : genericWorkflowAdapter.resolveScriptCandidates({ scriptPath, transcriptDir })
 
+    // No reader or no candidates falls through to the same clear as every candidate missing.
     const reader = window.app?.readWorkflowScript
-    if (candidates.length === 0 || !reader) {
-      setLoaded((prev) => (prev.source === undefined && prev.path === undefined ? prev : {}))
-      return
-    }
-
     void (async () => {
       for (const path of candidates) {
+        if (!reader) break
         const src = await Promise.resolve(reader(path)).catch(() => null)
         if (cancelled) return
         if (typeof src === 'string' && src.length > 0) {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import type { WorkflowAgentInfo } from './use-workflow-agents'
 
 export interface ResolvedWorkflowAgentTranscript {
@@ -23,15 +23,18 @@ export function useWorkflowAgentTranscripts(
     [agents],
   )
   const missingKey = missingIds.join('\0')
+  // The effect re-runs per id set (`missingKey`), not per `agents` identity.
+  const readMissingIds = useEffectEvent(() => missingIds)
+  // Clear during render, not in the effect, so an idle resolver never keeps old transcripts.
+  const idle = !enabled || missingIds.length === 0 || !window.app?.resolveWorkflowAgentTranscripts
+  if (idle && Object.keys(resolved).length > 0) setResolved({})
 
   useEffect(() => {
     const resolver = window.app?.resolveWorkflowAgentTranscripts
-    if (!enabled || missingIds.length === 0 || !resolver) {
-      setResolved((prev) => (Object.keys(prev).length === 0 ? prev : {}))
-      return
-    }
+    const agentIds = readMissingIds()
+    if (!enabled || agentIds.length === 0 || !resolver) return
     let cancelled = false
-    Promise.resolve(resolver({ agentIds: missingIds, logPath }))
+    Promise.resolve(resolver({ agentIds, logPath }))
       .then((map) => {
         if (!cancelled && map && typeof map === 'object') {
           setResolved(map)

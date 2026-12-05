@@ -7,12 +7,11 @@ export function useWorkflowReplay(
   childScripts: Map<string, ChildWorkflow>,
 ): ReplayResult | null {
   const [result, setResult] = useState<ReplayResult | null>(null)
+  // Clear during render, not in the effect, so a later replay never starts from the last result.
+  if ((!script || records.length === 0) && result !== null) setResult(null)
 
   useEffect(() => {
-    if (!script || records.length === 0) {
-      setResult(null)
-      return
-    }
+    if (!script || records.length === 0) return
     let cancelled = false
     replayWorkflowDag(script, records, childScripts)
       .then((r) => {

@@ -385,37 +385,6 @@ function rootIdentity(value: unknown): {
   }
 }
 
-function matchRunningBundleId(
-  running: unknown,
-  appQuery: string | undefined,
-  frontmost: string | undefined,
-): string | undefined {
-  if (!Array.isArray(running)) return undefined
-  const entries = running
-    .map(asRecord)
-    .filter((entry): entry is Record<string, unknown> => !!entry)
-  const lower = appQuery?.trim().toLowerCase()
-  if (lower) {
-    const byQuery = entries.find((entry) => {
-      const app = stringValue(entry.app).toLowerCase()
-      const bundleId = stringValue(entry.bundleId).toLowerCase()
-      return app === lower || bundleId === lower
-    })
-    if (typeof byQuery?.bundleId === 'string' && byQuery.bundleId) {
-      return byQuery.bundleId
-    }
-  }
-  if (frontmost) {
-    const byFront = entries.find(
-      (entry) => stringValue(entry.app) === frontmost,
-    )
-    if (typeof byFront?.bundleId === 'string' && byFront.bundleId) {
-      return byFront.bundleId
-    }
-  }
-  return undefined
-}
-
 /**
  * Best-effort target app for the leading tool-row icon.
  * - list: never (caller uses Computer Use glyph)

@@ -891,7 +891,9 @@ function JsonBody({ text }: { text: string }) {
   let pretty = text
   try {
     pretty = JSON.stringify(JSON.parse(text), null, 2)
-  } catch {}
+  } catch {
+    // not JSON: show the raw text
+  }
   return (
     <div className="px-2 pb-1.5">
       <div className="overflow-auto rounded bg-background/70 px-2 py-1.5 font-mono text-[11px] leading-relaxed text-foreground whitespace-pre max-h-64">

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useSyncExternalStore, type ReactNode, type SetStateAction } from 'react'
+import { createContext, useCallback, useContext, useState, useSyncExternalStore, type ReactNode, type SetStateAction } from 'react'
 import { useTranscriptState } from '@superone/ui/lib/chat/transcript-state'
 
 function createStore() {
@@ -26,7 +26,14 @@ const Context = createContext<ReturnType<typeof createStore> | null>(null)
 
 /** Disclosures by id: a row cut out of a turn keeps its own across unmounts. */
 export function TurnDetailStateProvider({ scope, children }: { scope: string | number; children: ReactNode }) {
-  const store = useMemo(createStore, [scope])
+  // A new scope starts a fresh store; adjusting state during render avoids an effect pass.
+  const [current, setCurrent] = useState(() => ({ scope, store: createStore() }))
+  let store = current.store
+  if (current.scope !== scope) {
+    const next = { scope, store: createStore() }
+    setCurrent(next)
+    store = next.store
+  }
   return <Context.Provider value={store}>{children}</Context.Provider>
 }
 

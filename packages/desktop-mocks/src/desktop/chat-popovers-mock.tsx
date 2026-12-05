@@ -4,7 +4,6 @@ import { type ReactNode } from "react"
 import {
   Box,
   Check,
-  ChevronDown,
   ChevronRight,
   GitBranch,
   GitCommit,

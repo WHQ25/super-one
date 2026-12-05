@@ -50,8 +50,7 @@ export function usePortableStageHeight(root: string, files: PreviewerFile[], wid
     void Promise.all(measured.map((file) => measure(root, file).catch(() => null)))
       .then((result) => { if (live) setSizes({ key, sizes: result }) })
     return () => { live = false }
-    // `key` folds every measured path and kind; `measured` is derived from it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` folds every measured path and kind; `measured` derives from it
   }, [root, key, fits])
 
   if (!fits || width <= 0 || sizes?.key !== key) return null

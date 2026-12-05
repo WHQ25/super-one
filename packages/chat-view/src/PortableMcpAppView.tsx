@@ -72,7 +72,7 @@ export function PortableMcpAppView({ app, messageId, toolName, details }: Portab
 
   // The frame rebuilds its document when these change, so keep them stable per snapshot.
   const html = resource?.html
-  const meta = useMemo(() => resource?.meta, [resource?.hash]) // eslint-disable-line react-hooks/exhaustive-deps
+  const meta = useMemo(() => resource?.meta, [resource?.hash]) // eslint-disable-line react-hooks/exhaustive-deps -- the hash identifies the meta; keep it stable per snapshot
 
   const chrome = (card: McpAppState) => <McpAppChrome app={app} toolName={toolName} details={details} state={card} />
   const loading: McpAppState = { message: t('mcpApp.loading'), icon: <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" /> }

@@ -1,4 +1,4 @@
-import type { ChatMessage, ImageGenerationItem, VideoGenerationItem, CodexThreadItem } from '@superone/shared/agent-types'
+import type { ChatMessage, ImageGenerationItem, VideoGenerationItem } from '@superone/shared/agent-types'
 import { isMediaGenerateVideoTool, isMediaVideoStatusTool } from '@superone/chat-core'
 import {
   isFailedGenerationResult,

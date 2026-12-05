@@ -3637,16 +3637,6 @@
       "count": 2
     }
   },
-  "packages/chat-view/src/FoldLoadCompare.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    }
-  },
-  "packages/chat-view/src/McpAppFrame.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    }
-  },
   "packages/chat-view/src/PortableFilesPreviewer.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -3672,21 +3662,13 @@
   },
   "packages/chat-view/src/PortableMcpAppView.tsx": {
     "@eslint-community/eslint-comments/require-description": {
-      "count": 2
+      "count": 1
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
-  "packages/chat-view/src/PortableToolRow.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/chat-view/src/PortableTurnAdapters.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    },
     "react-hooks/exhaustive-deps": {
       "count": 1
     }
@@ -3698,16 +3680,6 @@
   },
   "packages/chat-view/src/PortableWidgetBlock.tsx": {
     "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "packages/chat-view/src/bottom-dock.stories.tsx": {
-    "react-hooks/use-memo": {
-      "count": 1
-    }
-  },
-  "packages/chat-view/src/chat-navigation.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -3778,15 +3750,7 @@
       "count": 1
     }
   },
-  "packages/chat-view/src/presenters/AutomationToolBlock.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/chat-view/src/presenters/BashTerminalPresenter.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/exhaustive-deps": {
       "count": 5
     },
@@ -3836,16 +3800,6 @@
       "count": 2
     }
   },
-  "packages/chat-view/src/presenters/McpAppToolsBlock.tsx": {
-    "no-empty": {
-      "count": 1
-    }
-  },
-  "packages/chat-view/src/presenters/MediaProvidersBlock.tsx": {
-    "no-empty": {
-      "count": 1
-    }
-  },
   "packages/chat-view/src/presenters/MermaidBlock.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -3864,11 +3818,6 @@
       "count": 1
     }
   },
-  "packages/chat-view/src/presenters/RunBlock.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    }
-  },
   "packages/chat-view/src/presenters/SessionChip.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -3881,15 +3830,7 @@
     }
   },
   "packages/chat-view/src/presenters/SessionCollabToolBlock.tsx": {
-    "prefer-const": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "packages/chat-view/src/presenters/SubagentBlock.tsx": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -3908,34 +3849,9 @@
       "count": 1
     }
   },
-  "packages/chat-view/src/presenters/ansi.tsx": {
-    "no-control-regex": {
-      "count": 2
-    }
-  },
-  "packages/chat-view/src/presenters/bot-segments.ts": {
-    "no-empty": {
-      "count": 1
-    }
-  },
-  "packages/chat-view/src/presenters/computer-tool-display.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/chat-view/src/presenters/media-generation.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/chat-view/src/realtime-transcript.stories.tsx": {
     "react-hooks/purity": {
       "count": 2
-    }
-  },
-  "packages/chat-view/src/turn-detail-state.tsx": {
-    "react-hooks/use-memo": {
-      "count": 1
     }
   },
   "packages/chat-view/src/use-deferred-text.ts": {
@@ -3951,19 +3867,9 @@
       "count": 3
     }
   },
-  "packages/chat-view/src/use-portable-stage-height.ts": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    }
-  },
   "packages/chat-view/src/use-turn-outline.ts": {
     "react-hooks/refs": {
       "count": 4
-    }
-  },
-  "packages/chat-view/vite.config.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "packages/desktop-mocks/src/desktop/activity-panel-mock.tsx": {
@@ -4011,23 +3917,8 @@
       "count": 1
     }
   },
-  "packages/desktop-mocks/src/desktop/chat-popovers-mock.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/desktop-mocks/src/desktop/diff-highlight.ts": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "packages/desktop-mocks/src/desktop/permission-prompt-mock.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/desktop-mocks/src/desktop/shimmer-text.tsx": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -4036,15 +3927,7 @@
       "count": 2
     }
   },
-  "packages/desktop-mocks/src/desktop/subagent-block-mock.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/desktop-mocks/src/desktop/tool-block-mock.tsx": {
-    "no-empty": {
-      "count": 1
-    },
     "react-hooks/rules-of-hooks": {
       "count": 1
     }

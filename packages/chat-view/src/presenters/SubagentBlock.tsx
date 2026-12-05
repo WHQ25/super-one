@@ -12,7 +12,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
-import { BeeIcon, getBeeColor } from './BeeIcon'
+import { BeeIcon } from './BeeIcon'
 import { useRunningSeconds } from '../use-working-duration'
 
 export { BeeIcon, getBeeColor } from './BeeIcon'

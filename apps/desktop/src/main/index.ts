@@ -4455,6 +4455,30 @@ function registerIpcHandlers(): void {
     }
   })
 
+  // Menu icons arrive as black 2x alpha masks. macOS template images take the
+  // menu's text colour; Windows and Linux draw the pixels as-is, so tint them to
+  // the native menu theme or they sink into a dark menu.
+  const nativeMenuIcon = (dataURL: string): Electron.NativeImage => {
+    if (process.platform === 'darwin') {
+      const icon = nativeImage.createEmpty()
+      icon.addRepresentation({ scaleFactor: 2, dataURL })
+      icon.setTemplateImage(true)
+      return icon
+    }
+    const mask = nativeImage.createFromDataURL(dataURL)
+    const { width, height } = mask.getSize()
+    const bitmap = mask.toBitmap()
+    const level = nativeTheme.shouldUseDarkColors ? 255 : 0
+    // Premultiplied BGRA: grey `level` at alpha `a` stores level·a/255 per colour channel.
+    for (let i = 0; i < bitmap.length; i += 4) {
+      const v = Math.round((level * bitmap[i + 3]) / 255)
+      bitmap[i] = v
+      bitmap[i + 1] = v
+      bitmap[i + 2] = v
+    }
+    return nativeImage.createFromBitmap(bitmap, { width, height, scaleFactor: 2 })
+  }
+
   ipcMain.handle(AgentIpcChannels.SHOW_CONTEXT_MENU, async (event, items: NativeContextMenuItemSpec[]) => {
     const win = BrowserWindow.fromWebContents(event.sender) ?? undefined
     return await new Promise<string | null>((resolve) => {
@@ -4467,12 +4491,7 @@ function registerIpcHandlers(): void {
             label: spec.label?.replaceAll('&', '&&'),
             enabled: spec.enabled !== false,
           }
-          if (spec.iconDataUrl) {
-            const icon = nativeImage.createEmpty()
-            icon.addRepresentation({ scaleFactor: 2, dataURL: spec.iconDataUrl })
-            icon.setTemplateImage(true)
-            item.icon = icon
-          }
+          if (spec.iconDataUrl) item.icon = nativeMenuIcon(spec.iconDataUrl)
           if (spec.submenu) item.submenu = build(spec.submenu)
           else item.click = () => { chosen = spec.id ?? null }
           return item

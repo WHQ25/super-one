@@ -1,5 +1,5 @@
 import type { AgentEvent } from '@superone/shared/agent-types'
-import type { XaiCorrelationState } from './acp-xai-session-notify'
+import type { XaiCorrelationState } from '@superone/acp/xai-state'
 import {
   extractAntigravityPromptResponseUsage,
   type AntigravityTurnThinkingScope,

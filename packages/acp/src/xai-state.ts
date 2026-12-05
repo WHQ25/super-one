@@ -90,6 +90,8 @@ export interface XaiCorrelationState {
   cwd?: string
   /** Parent ACP session id. Child-session x.ai notifications must not paint here. */
   parentSessionId?: string
+  /** Host debug logger for dropped or unrecognized notifications. */
+  debug?: (message: string, ...args: unknown[]) => void
   /** workflow run_id → launch tool_use_id */
   workflowToolByRunId: Map<string, string>
   /** last applied revision per run_id */
@@ -132,6 +134,13 @@ export interface XaiCorrelationState {
   bgTaskFinished: Set<string>
   /** goal_ids that already emitted task_started */
   goalStarted: Set<string>
+  /**
+   * Goal that is set right now (active or paused). Grok's goal driver spawns
+   * its planner/worker/verifier subagents itself — no tool call, no tool_use
+   * block — so a spawn that lands while a goal is live and binds to no tool
+   * is the goal's own agent.
+   */
+  liveGoalId: string | null
   /** last applied non-workflow eventSeq high-water */
   lastEventSeq: number | null
   /** latest usage snapshot for getContextUsage() */
@@ -152,10 +161,15 @@ export interface XaiCorrelationState {
   rateLimited: boolean
 }
 
-export function createXaiCorrelationState(opts?: { cwd?: string; parentSessionId?: string }): XaiCorrelationState {
+export function createXaiCorrelationState(opts?: {
+  cwd?: string
+  parentSessionId?: string
+  debug?: (message: string, ...args: unknown[]) => void
+}): XaiCorrelationState {
   return {
     ...(opts?.cwd ? { cwd: opts.cwd } : {}),
     ...(opts?.parentSessionId ? { parentSessionId: opts.parentSessionId } : {}),
+    ...(opts?.debug ? { debug: opts.debug } : {}),
     workflowToolByRunId: new Map(),
     workflowRevision: new Map(),
     workflowStarted: new Set(),
@@ -174,6 +188,7 @@ export function createXaiCorrelationState(opts?: { cwd?: string; parentSessionId
     bgTaskById: new Map(),
     bgTaskFinished: new Set(),
     goalStarted: new Set(),
+    liveGoalId: null,
     lastEventSeq: null,
     lastUsage: null,
     lastMessageId: null,

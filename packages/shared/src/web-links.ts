@@ -7,7 +7,7 @@ export interface WebLinkMatch {
 
 // Whitespace, quotes and angle brackets end a URL, as do the object character a
 // composer chip occupies and CJK punctuation (U+3000–U+303F, full-width forms).
-const WEB_LINK = /https?:\/\/[^\s<>"'`￼　-〿＀-￯]+/gi
+const WEB_LINK = /https?:\/\/[^\s<>"'`\ufffc\u3000-\u303f\uff00-\uffef]+/gi
 const TRAILING_PUNCTUATION = /[?!.,:;*_~]$/
 
 /**

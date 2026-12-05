@@ -38,7 +38,7 @@ export const splitIosSimulatorText = splitDeviceText
  *
  * Mirrors `S1CharacterUsage` in `HIDBridge.m`; widen both together.
  */
-// eslint-disable-next-line no-control-regex
+// eslint-disable-next-line no-control-regex -- the allow-list deliberately includes control keys
 const TYPEABLE = /^[\u0008\u0009\u000a\u000d\u0020-\u007e\u007f]*$/
 
 export function isIosSimulatorTextTypeable(text: string): boolean {

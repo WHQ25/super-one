@@ -235,8 +235,7 @@ export function visibleAssistantText(text: string): string {
   return display.replace(/\s*<spoken\b[^>]*>[\s\S]*$/i, '').trimEnd()
 }
 
-const VOICE_DELEGATION_SOURCES = ['doubao-voice', 'gemini-voice'] as const
-export type VoiceDelegationSource = (typeof VOICE_DELEGATION_SOURCES)[number]
+export type VoiceDelegationSource = 'doubao-voice' | 'gemini-voice'
 
 export function isVoiceDelegationSource(source: unknown): source is VoiceDelegationSource {
   return source === 'doubao-voice' || source === 'gemini-voice'

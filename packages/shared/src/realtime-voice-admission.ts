@@ -197,15 +197,15 @@ export class VoiceAdmissionHost {
       seat,
     }
     this.call = call
-    const thisHost = this
+    const isCurrent = () => this.call === call
     const control: VoiceCallControl = {
-      get current() { return thisHost.call === call },
+      get current() { return isCurrent() },
       get cancelled() { return call.cancelled },
-      receive: (event) => { if (thisHost.call === call) thisHost.receive(call, event) },
+      receive: (event) => { if (this.call === call) this.receive(call, event) },
       setDeferRelease: (defer) => {
-        if (thisHost.call !== call) return
+        if (this.call !== call) return
         call.deferRelease = defer
-        if (!defer && call.closing) thisHost.forceRelease(call)
+        if (!defer && call.closing) this.forceRelease(call)
       },
     }
     let link: VoiceLink
@@ -240,9 +240,10 @@ export class VoiceAdmissionHost {
       }
     } finally {
       call.settled = true
-      if (this.call !== call) return
-      if (call.ended) this.finish(call)
-      else if (call.cancelled) await this.stopUpstream(call)
+      if (this.call === call) {
+        if (call.ended) this.finish(call)
+        else if (call.cancelled) await this.stopUpstream(call)
+      }
     }
   }
 

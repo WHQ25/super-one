@@ -95,6 +95,7 @@ export function parseGitHubRepoNameSearchQuery(raw: string): string | null {
   if (value.length < 2 || value.length > 200) return null
   if (isGitHubUrlShaped(value)) return null
   if (value.includes('/')) return null
+  // eslint-disable-next-line no-control-regex -- rejects control characters in names
   if (/[\u0000-\u001f]/.test(value)) return null
   return value
 }

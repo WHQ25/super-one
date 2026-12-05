@@ -14,6 +14,7 @@ export function parseSessionLink(href: string): SessionRef | null {
 }
 
 function validId(value: string): boolean {
+  // eslint-disable-next-line no-control-regex -- rejects control characters in ids
   return typeof value === 'string' && value !== '.' && value !== '..' && value.length > 0 && value.length <= 256 && !/[\s\x00-\x1f\x7f/:@?#\\%]/.test(value)
 }
 

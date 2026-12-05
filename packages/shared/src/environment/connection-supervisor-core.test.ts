@@ -689,7 +689,7 @@ describe('ConnectionSupervisorCore', () => {
   })
 
   it('app-resume and network-online reset attempt so transient post-wake failure starts from baseDelayMs', async () => {
-    let fail = true
+    const fail = true
     const supervisor = new ConnectionSupervisorCore({
       environmentId: 'env-1',
       connectionId: 'c-1',

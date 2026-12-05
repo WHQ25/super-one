@@ -267,6 +267,7 @@ export function parseCodexPluginDetail(body: unknown): CodexPluginDetail | null 
 export function codexPluginPageToken(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const token = value.trim()
+  // eslint-disable-next-line no-control-regex -- rejects control characters in page tokens
   if (!token || token.length > 4096 || /[\u0000-\u001f\u007f\\]/.test(token)) return null
   return token
 }
@@ -552,6 +553,7 @@ function categoryLabel(value: unknown): string | null {
 /** Prose that may contain newlines. Other control characters are removed. */
 function readableText(value: unknown, max: number): string | null {
   if (typeof value !== 'string') return null
+  // eslint-disable-next-line no-control-regex -- strips control characters other than newline and tab
   const text = value.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim()
   if (!text) return null
   return text.length > max ? text.slice(0, max) : text
@@ -559,6 +561,7 @@ function readableText(value: unknown, max: number): string | null {
 
 function visibleText(value: unknown, max: number): string | null {
   const text = readString(value)
+  // eslint-disable-next-line no-control-regex -- rejects control characters in labels
   if (!text || /[\u0000-\u001f\\]/.test(text)) return null
   return text.length > max ? text.slice(0, max) : text
 }
@@ -584,6 +587,7 @@ function httpsUrl(value: unknown): string | null {
 
 /** Visible ids. Section ids from the home API can contain spaces. */
 function safeLabel(value: string): boolean {
+  // eslint-disable-next-line no-control-regex -- rejects control characters in ids
   return value.length > 0 && value.length <= 300 && !/[\u0000-\u001f\\]/.test(value)
 }
 

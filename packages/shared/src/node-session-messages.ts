@@ -1,12 +1,10 @@
 import type {
   AskUserQuestionRequest,
-  ChatMessage,
   CodexReasoningEffort,
   ConfigConfirmPayload,
   EffortLevel,
   PermissionMode,
   SandboxMode,
-  ContentBlock,
   PermissionRequest,
   PlanApprovalRequest,
   SessionAgentRequestPayload,

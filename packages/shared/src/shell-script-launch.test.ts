@@ -13,7 +13,6 @@ function runScript(shell: string, body: string, home?: string): Promise<string> 
     const child = spawn(shell, scriptedShellArgs(shell, body), { stdio: ['ignore', 'pipe', 'pipe'], env })
     let out = ''
     let settled = false
-    let timer: ReturnType<typeof setTimeout>
     const finish = (error?: Error) => {
       if (settled) return
       settled = true
@@ -21,7 +20,7 @@ function runScript(shell: string, body: string, home?: string): Promise<string> 
       if (error) reject(error)
       else resolve(out)
     }
-    timer = setTimeout(() => {
+    const timer = setTimeout(() => {
       child.kill()
       finish(new Error(`timed out\n${out}`))
     }, 8000)

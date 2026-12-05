@@ -33,7 +33,7 @@ function rawItemLeaf(item: Item): string {
   let pathname: string
   try { pathname = new URL(uri).pathname } catch { pathname = uri.split(/[?#]/)[0] }
   let segment = pathname.split('/').filter(Boolean).pop() ?? ''
-  try { segment = decodeURIComponent(segment) } catch {}
+  try { segment = decodeURIComponent(segment) } catch { /* malformed escape: keep the raw segment */ }
   const linkName = item.type === 'resource_link' ? item.name : ''
   return /\.[^.\s]+$/.test(linkName) ? linkName : segment || linkName
 }

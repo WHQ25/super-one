@@ -204,10 +204,6 @@ export function lookupCatalogContextWindow(
   return null
 }
 
-function hasExplicitEndpointTypes(endpointTypes: unknown): boolean {
-  return Array.isArray(endpointTypes) && endpointTypes.length > 0
-}
-
 function endpointTypeList(endpointTypes: unknown): string[] {
   if (!Array.isArray(endpointTypes)) return []
   return endpointTypes.filter((t): t is string => typeof t === 'string' && t.length > 0)

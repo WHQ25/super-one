@@ -94,7 +94,9 @@ const INSTALL_COMMANDS: Record<ExternalCliHarnessId, PlatformInstallCommands> = 
   },
 }
 
+// eslint-disable-next-line no-control-regex -- matches ANSI escape sequences
 const ANSI_ESCAPE_RE = /\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\)|\[[0-?]*[ -/]*[@-~]|[@-Z\\-_])/g
+// eslint-disable-next-line no-control-regex -- matches ANSI cursor-movement escape sequences
 const ANSI_CURSOR_CR_RE = /\x1b\[(?:0*1?G|999D)/g
 const FAILURE_LINE_RE = /\b(?:error|fail(?:ed|ure)?|denied|not found|unable|cannot)\b/i
 
@@ -190,6 +192,7 @@ export function getExternalCliInstallSpec(
 }
 
 function cleanCliProgressLine(raw: string, maxLength: number): string | null {
+  // eslint-disable-next-line no-control-regex -- detects a truncated ANSI escape sequence
   if (/\x1b(?:\[[0-9]*)?$/.test(raw)) return null
   const text = raw.replace(ANSI_ESCAPE_RE, '').replace(/\s+/g, ' ').trim()
   if (!text) return null

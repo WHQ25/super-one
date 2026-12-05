@@ -16,7 +16,7 @@ describe('FocusTracker', () => {
   })
 
   it('is not due immediately after focus lost', () => {
-    let now = 1_000
+    const now = 1_000
     const t = new FocusTracker(30_000, () => now)
     t.onFocusLost()
     expect(t.isFocused()).toBe(false)
@@ -60,7 +60,7 @@ describe('FocusTracker', () => {
   })
 
   it('does not backoff when endRecapRequest(sent=false)', () => {
-    let now = 0
+    const now = 0
     const t = new FocusTracker(0, () => now)
     t.onFocusLost()
     t.beginRecapRequest()
@@ -69,7 +69,7 @@ describe('FocusTracker', () => {
   })
 
   it('preserves shown when recap lands during pending lose debounce', () => {
-    let now = 0
+    const now = 0
     const t = new FocusTracker(0, () => now)
     t.onFocusGained()
     t.markPendingLose()

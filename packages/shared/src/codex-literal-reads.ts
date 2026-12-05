@@ -28,7 +28,7 @@ function tokens(command: string): Token[] | undefined {
       continue
     }
     if (/\s/.test(c)) { flush(); continue }
-    if (/[|&<>$`*?\[\]{}~#()]/.test(c)) return
+    if (/[|&<>$`*?[\]{}~#()]/.test(c)) return
     word += c; started = true
   }
   if (quote) return

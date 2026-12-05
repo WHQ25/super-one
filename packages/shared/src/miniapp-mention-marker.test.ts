@@ -45,7 +45,7 @@ describe('miniapp mention markers', () => {
 
   it('the visible part of the wrapped string contains @Name', () => {
     const wrapped = wrapMiniAppMention('standalone-demo', 'Standalone Demo')
-    const visible = wrapped.replace(/[⁣​‌]/g, '')
+    const visible = wrapped.replace(/[\u2063\u200b\u200c]/g, '')
     expect(visible).toBe('@Standalone Demo')
   })
 })

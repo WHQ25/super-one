@@ -70,7 +70,7 @@ function createSuperoneApi(transport, version, opts) {
     try {
       dragFileIcon = new Image()
       dragFileIcon.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(DRAG_FILE_SVG)
-    } catch (e) { dragFileIcon = null }
+    } catch { dragFileIcon = null }
   }
   function dragBasename(p) {
     const s = String(p).replace(/[/\\]+$/, '')
@@ -122,7 +122,7 @@ function createSuperoneApi(transport, version, opts) {
       const bytes = new Uint8Array(bin.length)
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
       return { buffer: bytes.buffer, scaleFactor: dpr }
-    } catch (e) { return null }
+    } catch { return null }
   }
 
 

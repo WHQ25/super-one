@@ -31,13 +31,11 @@ describe('capability registry', () => {
   it('gives every method of a scoped capability one scope mode', () => {
     const scoped = new Set(CAPABILITIES.filter((row) => row.scopes.length > 0).map((row) => row.id))
     const seen = new Set<string>()
-    for (const id of CAPABILITY_IDS) {
-      for (const method of ['session.list', 'session.create', 'session.cleanup', 'topic.subscribe', 'device.snapshot']) {
-        for (const row of methodCases(method)) {
-          seen.add(row.method)
-          if (!scoped.has(row.capability)) continue
-          expect(['input', 'filter', 'unavailable']).toContain(row.scopeMode)
-        }
+    for (const method of ['session.list', 'session.create', 'session.cleanup', 'topic.subscribe', 'device.snapshot']) {
+      for (const row of methodCases(method)) {
+        seen.add(row.method)
+        if (!scoped.has(row.capability)) continue
+        expect(['input', 'filter', 'unavailable']).toContain(row.scopeMode)
       }
     }
     expect(methodCases('topic.subscribe').map((row) => row.when).sort()).toEqual(

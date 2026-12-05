@@ -12,7 +12,8 @@ export function createMcpAppTransport(
 ): Transport {
   let closed = false
   let started = false
-  let unsubscribe: (() => void) | undefined
+  // Initialized: onRevoke can call close() synchronously, before the assignment below.
+  let unsubscribe: (() => void) | undefined = undefined
   const generation = document?.generation
   const transient = new Set<string | number>()
   // The SDK sends to "*". Pin outgoing messages to the registered scheme origin.

@@ -1,5 +1,5 @@
 import { redactVoiceText } from './realtime-voice'
-import { parseRealtimeDelegation, type RealtimeTranscriptLine } from './realtime-timeline'
+import { parseRealtimeDelegation } from './realtime-timeline'
 import {
   VOICE_DELEGATE_TOOL,
   VOICE_DOWNLINK_SAMPLE_RATE,

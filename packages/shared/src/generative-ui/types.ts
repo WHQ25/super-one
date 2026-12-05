@@ -53,7 +53,9 @@ export function parseWidgetData(params: Record<string, unknown>): WidgetData | n
 export function parseWidgetResult(text: string): WidgetData | null {
   try {
     return parseWidgetData(JSON.parse(text))
-  } catch {}
+  } catch {
+    // not JSON: not a widget result
+  }
   return null
 }
 

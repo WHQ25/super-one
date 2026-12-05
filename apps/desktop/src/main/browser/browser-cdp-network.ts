@@ -245,11 +245,10 @@ function captureBody(rec: Recording, entry: RecordedRequest): void {
       // The document body is consumed by the renderer, and some responses are
       // never retained; mark it rather than failing the whole recording.
       entry.bodyOmitted = 'error'
-    } finally {
-      rec.pending.delete(p)
     }
   })()
   rec.pending.add(p)
+  void p.finally(() => rec.pending.delete(p))
 }
 
 function ensureListening(webContentsId: number): void {

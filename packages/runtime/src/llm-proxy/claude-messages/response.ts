@@ -19,16 +19,15 @@ export function chatCompletionToMessage(body: unknown): Record<string, unknown> 
 
   const messageId = messageIdFromChatId(asString(get(body, 'id')))
   const model = asString(get(body, 'model')) ?? ''
-  const createdAt = typeof get(body, 'created') === 'number' ? (get(body, 'created') as number) : 0
   const finishReason = asString(get(choice, 'finish_reason'))
 
   const reasoning = chatReasoningText(message)
   const output: Record<string, unknown>[] = []
 
-  const reasoningItem = chatReasoningToOutputItem(reasoning, messageId)
+  const reasoningItem = chatReasoningToOutputItem(reasoning)
   if (reasoningItem) output.push(reasoningItem)
 
-  const messageItem = chatMessageToOutputItem(message, messageId)
+  const messageItem = chatMessageToOutputItem(message)
   if (messageItem) output.push(messageItem)
 
   output.push(...chatToolCallsToOutputItems(message))
@@ -47,7 +46,7 @@ export function chatCompletionToMessage(body: unknown): Record<string, unknown> 
   return response
 }
 
-function chatReasoningToOutputItem(reasoning: string | undefined, messageId: string): Record<string, unknown> | undefined {
+function chatReasoningToOutputItem(reasoning: string | undefined): Record<string, unknown> | undefined {
   if (!reasoning) return undefined
   return {
     type: 'thinking',
@@ -67,7 +66,7 @@ function chatReasoningText(message: unknown): string | undefined {
   return undefined
 }
 
-function chatMessageToOutputItem(message: unknown, messageId: string): Record<string, unknown> | undefined {
+function chatMessageToOutputItem(message: unknown): Record<string, unknown> | undefined {
   const content: Record<string, JsonValue>[] = []
 
   const text = asString(get(message, 'content'))

@@ -1,3 +1,4 @@
+// eslint-disable-next-line no-control-regex -- git refs must not contain control characters
 const CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/
 
 /**

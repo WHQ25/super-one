@@ -117,7 +117,6 @@ export class ChatToMessagesState {
       ...this.finalizeTools(),
     ]
     const stopReason = stopReasonFromFinishReason(this.finishReason)
-    const response = this.baseResponse(stopReason, this.completedOutputItems())
     events.push(sseEvent('message_delta', {
       type: 'message_delta',
       delta: { stop_reason: stopReason, stop_sequence: null },

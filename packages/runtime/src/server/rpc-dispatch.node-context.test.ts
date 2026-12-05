@@ -3,9 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EnvironmentLiveStatus, ExecutionEnvironmentDescriptor } from '@superone/shared/environment'
-import type { NodeSessionRecord } from '../session/index'
 import { dispatchRpc } from './rpc-dispatch'
-import type { RpcContext, SessionHostPort } from './rpc-context'
+import type { RpcContext } from './rpc-context'
 import type { NodeIdentity } from './identity'
 
 const machine = { os: 'macOS 26.0', cpuModel: 'Apple M3 Max', cpuCores: 16, memoryBytes: 64 * 2 ** 30, gpus: ['Apple M3 Max'], toolchains: [{ name: 'git', version: '2.50.1' }] }

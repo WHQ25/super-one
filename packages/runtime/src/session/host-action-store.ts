@@ -1105,7 +1105,7 @@ export function createSqliteHostActionStore(db: SqliteDatabase): HostActionStore
         ).run(extra, extra, actionId)
         db.prepare('COMMIT').run()
       } catch (err) {
-        try { db.prepare('ROLLBACK').run() } catch {}
+        try { db.prepare('ROLLBACK').run() } catch { /* best effort: rethrow the original error below */ }
         throw err
       }
       return load(actionId)

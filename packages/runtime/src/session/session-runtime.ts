@@ -78,7 +78,6 @@ import {
   type SessionConfigConfirmInput,
   type PlanDecisionResult,
   type QuestionAnswers,
-  type SessionStatus,
   type SessionTurnEvent,
   type TranscriptBlock,
   type TurnImageAttachment,

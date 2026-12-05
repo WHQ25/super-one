@@ -57,8 +57,8 @@ describe('all node-global agent settings', () => {
     expect(JSON.parse(readFileSync(file, 'utf8')).unrelated).toEqual({ retained: true })
   })
 
-  it.each(['', 'read-only', 'default', 'auto-review', 'full-access'] as const)
-    ('keeps the public Codex permission default %s through persistence and turn fallback', (preset) => {
+  it.each(['', 'read-only', 'default', 'auto-review', 'full-access'] as const)(
+    'keeps the public Codex permission default %s through persistence and turn fallback', (preset) => {
       const file = config()
       const saved = patchNodeAgentSettings(file, { codex: { permissionPreset: preset } })
       expect.soft(saved.codex.permissionPreset).toBe(preset)

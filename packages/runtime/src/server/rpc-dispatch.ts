@@ -6,7 +6,7 @@ import { isAllowedSessionCwd } from './session-cwd'
 import { existsSync, mkdirSync, readdirSync, statSync, watch, type FSWatcher } from 'node:fs'
 import { arch, cpus, freemem, homedir, hostname, platform, totalmem, uptime } from 'node:os'
 import { parseMessageDisplay } from '@superone/shared/message-display'
-import type { AgentEvent, ConfigConfirmPayload } from '@superone/shared/agent-types'
+import type { ConfigConfirmPayload } from '@superone/shared/agent-types'
 import { botLearnedNotice, parseLearnedNotes } from '@superone/shared/bot'
 import { forwardedVoiceDelegation } from '@superone/shared/voice-delegation'
 import { MOD_UI_MUTATING_OPS, MOD_UI_UNAVAILABLE, type ModUiOp, type ModUiRequest } from '@superone/shared/mod-ui'
@@ -3451,7 +3451,9 @@ async function handleSessionNotifyArtifactCompleted(payload: unknown, ctx: RpcCo
     try {
       const absolute = artifacts.resolve(sessionId, relativePath)
       if (artifacts.stat(sessionId, relativePath).exists) ready.push(absolute)
-    } catch {}
+    } catch {
+      // skip paths that fail to resolve
+    }
   }
   if (ready.length === 0) return { result: { delivered: false } }
   const text = [

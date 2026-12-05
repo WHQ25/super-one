@@ -269,7 +269,7 @@ export function openPeerArtifacts(nodeHome: string): PeerArtifactPort {
           if (updated.changes !== 1) return { ok: false as const, reason: 'already woken' }
           return { ok: true as const }
         } catch (err) {
-          try { db.exec('ROLLBACK') } catch {}
+          try { db.exec('ROLLBACK') } catch { /* best effort: rethrow the original error below */ }
           throw err
         }
       })

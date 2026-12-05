@@ -62,27 +62,26 @@ export async function enableHarness(
   const id = input.harnessId
   if (!isNodeHarnessId(id)) throw new Error(`unknown harnessId: ${id}`)
 
-  let status: HarnessInstallationStatus
   if (id === 'claude' || id === 'codex') {
-    status = await enableManaged(manager, id, input.artifactPath, deps, 'enable', {
+    await enableManaged(manager, id, input.artifactPath, deps, 'enable', {
       forcePin: input.forcePin === true,
     })
   } else if (id === 'opencode') {
-    status = enableOpencode(manager, {
+    enableOpencode(manager, {
       command: input.command,
       serverUrl: input.serverUrl,
     })
   } else if (id === 'cursor') {
-    status = enableCursor(manager)
+    enableCursor(manager)
   } else if (id === 'dsh') {
-    status = enableDeepseek(manager)
+    enableDeepseek(manager)
   } else if (id === 'acp-antigravity') {
-    status = enableAcpAntigravity(manager, {
+    enableAcpAntigravity(manager, {
       command: input.command,
       args: input.args ?? [],
     })
   } else {
-    status = enableAcpGrok(manager, {
+    enableAcpGrok(manager, {
       command: input.command,
       args: input.args ?? [],
     })

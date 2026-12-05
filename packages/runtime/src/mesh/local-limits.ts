@@ -44,7 +44,9 @@ function fileCache<T>(read: (file: string) => T): (file: string) => T {
     let mtimeMs = -1
     try {
       mtimeMs = statSync(file).mtimeMs
-    } catch {}
+    } catch {
+      // missing file: cache under mtime -1
+    }
     const hit = cache.get(file)
     if (hit && hit.mtimeMs === mtimeMs) return hit.value
     const value = read(file)

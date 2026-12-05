@@ -62,7 +62,9 @@ function writeSecret(path: string, content: string): void {
   writeFileSync(path, content, { encoding: 'utf8', mode: 0o600 })
   try {
     chmodSync(path, 0o600)
-  } catch {}
+  } catch {
+    // best effort: platforms without POSIX modes
+  }
 }
 
 function saveRosterKey(nodeHome: string, pem: string): boolean {
@@ -157,7 +159,9 @@ function writeDocument(nodeHome: string, document: MeshRosterDocument, merged: M
     const db = openNodeDatabase(resolveMeshDbPath(nodeHome))
     upsertRosterRow(db, document, merged)
     db.close()
-  } catch {}
+  } catch {
+    // best effort: the roster file written above is the source of truth
+  }
 }
 
 export function mergeMeshDocument(document: MeshRosterDocument): MergedRoster | null {
@@ -347,7 +351,9 @@ export function listMeshProfiles(nodeHome: string): MeshProfile[] {
       if (!profile) continue
       const { document: _document, ...summary } = profile
       profiles.push(summary)
-    } catch {}
+    } catch {
+      // skip unreadable profiles
+    }
   }
   return profiles.sort((left, right) => right.archivedAt - left.archivedAt)
 }
@@ -596,10 +602,14 @@ export function handoverMesh(nodeHome: string, input: { to: string; toRosterKey:
 function cleanupRemovedMember(nodeHome: string, targetKey: string): void {
   try {
     deleteCapabilityGrants(nodeHome, targetKey)
-  } catch {}
+  } catch {
+    // best effort: removal proceeds even if grant cleanup fails
+  }
   try {
     openPeerArtifacts(nodeHome).markRemoved(targetKey)
-  } catch {}
+  } catch {
+    // best effort: removal proceeds even if artifact cleanup fails
+  }
   notifyMeshGrantsRevoked(nodeHome, targetKey)
 }
 

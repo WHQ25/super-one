@@ -81,6 +81,7 @@ function extractFields(reply: { content: Array<{ type: string; text?: string }> 
       return parsed as Record<string, unknown>
     }
   } catch {
+    // not JSON: fall back to scalar line parsing
   }
   const fields: Record<string, unknown> = {}
   for (const key of ['url', 'bundleId', 'appId', 'platform', 'app']) {

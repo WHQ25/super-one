@@ -70,23 +70,22 @@ export class TopicHub<T, P = unknown> {
     let policy = options.policy
     let closed = false
     const topics = new Map<string, TopicRef>()
-    const hub = this
     const connection: TopicConnection<P> = {
       id: options.id,
       get policy() { return policy },
       get closed() { return closed },
       setPolicy(next) { policy = next },
-      subscribe(topic) {
+      subscribe: (topic) => {
         if (closed) return
         const key = topicKey(topic)
         if (topics.has(key)) return
         topics.set(key, topic)
-        hub.route(key, topic, options.id, true)
+        this.route(key, topic, options.id, true)
       },
-      unsubscribe(topic) {
+      unsubscribe: (topic) => {
         const key = topicKey(topic)
         if (!topics.delete(key)) return
-        hub.route(key, topic, options.id, false)
+        this.route(key, topic, options.id, false)
       },
       replace(kind, next) {
         const wanted = new Map(next.filter((topic) => topic.kind === kind).map((topic) => [topicKey(topic), topic]))
@@ -100,11 +99,11 @@ export class TopicHub<T, P = unknown> {
         return wildcard !== null && topics.has(wildcard)
       },
       topics: () => [...topics.values()],
-      close() {
+      close: () => {
         if (closed) return
         for (const topic of [...topics.values()]) connection.unsubscribe(topic)
         closed = true
-        if (hub.connections.get(options.id)?.connection === connection) hub.connections.delete(options.id)
+        if (this.connections.get(options.id)?.connection === connection) this.connections.delete(options.id)
       },
     }
     this.connections.set(options.id, { connection, sink: options.sink, topics })

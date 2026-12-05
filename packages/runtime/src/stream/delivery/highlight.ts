@@ -66,6 +66,7 @@ export function parseAnsiTokens(text: string): DiffTokenLine[] {
   for (const line of lines) {
     const tokens: DiffToken[] = []
     let pos = 0
+    // eslint-disable-next-line no-control-regex -- parses ANSI SGR escape sequences
     const re = /\x1b\[([0-9;]*)m/g
     let m: RegExpExecArray | null
     while ((m = re.exec(line)) !== null) {

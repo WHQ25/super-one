@@ -5,7 +5,6 @@ import Database from 'better-sqlite3'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   HOST_ACTION_TOOL_GROUPS,
-  type HostActionTerminalResult,
 } from '@superone/shared/environment'
 import { EventLog } from './event-log'
 import { createSqliteHostActionStore } from './host-action-store'

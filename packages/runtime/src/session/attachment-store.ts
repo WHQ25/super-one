@@ -73,7 +73,7 @@ function decodeBase64(base64: string): Buffer | null {
 
 export function safeFileBase(name: string | undefined, mimeType: string): string {
   const cleaned = (name || `attachment-${randomUUID()}`)
-    .replace(/[^\w.\-]+/g, '_')
+    .replace(/[^\w.-]+/g, '_')
     .slice(0, 80)
   const base = cleaned || `attachment-${randomUUID()}`
   if (/\.\w{2,5}$/.test(base)) return base

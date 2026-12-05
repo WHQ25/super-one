@@ -764,7 +764,7 @@ export function stripMessagesForRemote(messages: ChatMessage[], projectPath?: st
     for (const block of msg.content) {
       if (options.linkLargeResults && 'toolName' in block && block.remoteDetail) detailIds.add(block.toolUseId)
       if (block.type === 'tool_use' && block.toolName === 'Bash') {
-        try { const p = JSON.parse(block.input); bashCmds.set(block.toolUseId, String(p.command ?? '')) } catch {}
+        try { const p = JSON.parse(block.input); bashCmds.set(block.toolUseId, String(p.command ?? '')) } catch { /* partial or invalid JSON input: no command to record */ }
       }
       if (block.type === 'tool_use' && TODO_TOOLS.has(block.toolName)) {
         todoInputs.set(block.toolUseId, { toolName: block.toolName, input: block.input })

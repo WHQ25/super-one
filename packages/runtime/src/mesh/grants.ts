@@ -126,7 +126,7 @@ export function replaceCapabilityGrants(
     }
     db.exec('COMMIT')
   } catch (err) {
-    try { db.exec('ROLLBACK') } catch {}
+    try { db.exec('ROLLBACK') } catch { /* best effort: rethrow the original error below */ }
     db.close()
     throw err
   }
@@ -175,7 +175,9 @@ export function recordCapabilityActivity(
     } finally {
       db.close()
     }
-  } catch {}
+  } catch {
+    // best effort: activity logging must not fail the caller
+  }
 }
 
 export function listCapabilityActivity(nodeHome: string, limit = 50): StoredCapabilityActivity[] {
@@ -201,7 +203,9 @@ export function listCapabilityActivity(nodeHome: string, limit = 50): StoredCapa
         try {
           const parsed = JSON.parse(row.reported_chain_json) as unknown
           if (Array.isArray(parsed)) reported = parsed.filter((item): item is string => typeof item === 'string')
-        } catch {}
+        } catch {
+          // malformed chain: report none
+        }
         return {
           id: row.id,
           at: row.at,

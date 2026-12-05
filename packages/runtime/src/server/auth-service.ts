@@ -191,7 +191,7 @@ export class AuthService {
     const paused = hold.paused === undefined ? row.paused : hold.paused ? 1 : 0
     this.db.prepare(`UPDATE mesh_client_sessions SET suspended = ?, paused = ? WHERE member_fingerprint = ?`).run(suspended, paused, fingerprint)
     if (suspended === 1 || paused === 1) {
-      try { this.onRevoke?.(row.client_session_id) } catch {}
+      try { this.onRevoke?.(row.client_session_id) } catch { /* best effort: a failing revoke listener must not block the hold */ }
     }
   }
 
@@ -723,7 +723,9 @@ export class AuthService {
       if (session.revokedAt !== null) continue
       try {
         this.onRevoke?.(session.clientSessionId)
-      } catch {}
+      } catch {
+        // best effort: a failing revoke listener must not stop the rest
+      }
     }
     const meshRows = this.db
       .prepare(`SELECT client_session_id FROM mesh_client_sessions`)
@@ -731,7 +733,9 @@ export class AuthService {
     for (const row of meshRows) {
       try {
         this.onRevoke?.(row.client_session_id)
-      } catch {}
+      } catch {
+        // best effort: a failing revoke listener must not stop the rest
+      }
     }
   }
 

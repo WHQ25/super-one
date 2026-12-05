@@ -33,7 +33,6 @@ export class WorkspaceWatchService {
 
     const queue: WatchEvent[] = []
     let wake: (() => void) | null = null
-    let closed = false
     const watchId = crypto.randomUUID()
 
     const watcher = watch(resolved.absolutePath, { recursive: true }, (eventType, filename) => {
@@ -47,7 +46,8 @@ export class WorkspaceWatchService {
     this.watchers.set(watchId, watcher)
 
     try {
-      while (!closed) {
+      // The consumer ends the loop by returning the generator, which runs the finally block.
+      while (true) {
         if (queue.length === 0) {
           await new Promise<void>((resolve) => {
             wake = resolve

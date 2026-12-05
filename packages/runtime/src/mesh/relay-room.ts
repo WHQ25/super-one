@@ -31,7 +31,9 @@ export function keepMeshRelayRoom(opts: {
     let next = ''
     try {
       next = opts.enabled() ? ownMeshRelayRoute(opts.nodeHome) : ''
-    } catch {}
+    } catch {
+      // unreadable mesh state: treat as no relay route
+    }
     if (next === relayUrl) return
     host?.stop()
     host = null

@@ -148,7 +148,7 @@ export class EventProfile {
       // reasoning timestamps. Markdown parsing belongs to the chat renderer.
       if (event.delta.type === 'text' || event.delta.type === 'thinking') return event
       if (event.delta.type === 'tool_use' && event.delta.toolName === 'Bash') {
-        try { const p = JSON.parse(event.delta.input); tools.bashCommands.set(event.delta.toolUseId, String(p.command ?? '')) } catch {}
+        try { const p = JSON.parse(event.delta.input); tools.bashCommands.set(event.delta.toolUseId, String(p.command ?? '')) } catch { /* partial or invalid JSON input: no command to record */ }
       }
       if (event.delta.type === 'tool_use' && keepsWholeToolResult(event.delta.toolName)) {
         tools.wholeResultIds.add(event.delta.toolUseId)

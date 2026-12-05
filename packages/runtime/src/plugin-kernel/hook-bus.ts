@@ -29,7 +29,8 @@ export type BroadcastHookHandler<Payload, Ctx = void> = (
 interface StoredHookHandler {
   seq: number
   priority: number
-  fn: (...args: any[]) => any
+  /** A handler of the mode it was registered with; each runner casts it back. */
+  fn: unknown
 }
 
 function throwIfAborted(signal?: AbortSignal): void {
@@ -70,7 +71,7 @@ export function createHookBus(): HookBus {
 
   function addHandler(
     hook: string,
-    fn: (...args: any[]) => any,
+    fn: unknown,
     options?: HookRegistrationOptions,
   ): Disposable {
     const entry: StoredHookHandler = {
@@ -116,7 +117,7 @@ export function createHookBus(): HookBus {
       let current = initial
       for (const entry of sortedHandlers(hook)) {
         throwIfAborted(signal)
-        current = await entry.fn(current, ctx, signal)
+        current = await (entry.fn as WaterfallHookHandler<Value, Ctx>)(current, ctx, signal)
       }
       return current
     },
@@ -134,7 +135,7 @@ export function createHookBus(): HookBus {
         throwIfAborted(signal)
         if (index < entries.length) {
           const entry = entries[index++]
-          return await entry.fn(
+          return await (entry.fn as PipelineHookHandler<Input, Output, Ctx>)(
             input,
             ctx,
             (nextInput?: Input) => step(nextInput === undefined ? input : nextInput),
@@ -149,7 +150,7 @@ export function createHookBus(): HookBus {
     async broadcast<Payload, Ctx = void>(hook: string, payload: Payload, ctx: Ctx, signal?: AbortSignal): Promise<void> {
       for (const entry of sortedHandlers(hook)) {
         throwIfAborted(signal)
-        await entry.fn(payload, ctx, signal)
+        await (entry.fn as BroadcastHookHandler<Payload, Ctx>)(payload, ctx, signal)
       }
     },
   }

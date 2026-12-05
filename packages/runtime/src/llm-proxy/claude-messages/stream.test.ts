@@ -219,7 +219,7 @@ describe('ChatToMessagesState', () => {
   it('does not double-finalize', () => {
     const state = new ChatToMessagesState()
     state.handleChatChunk({ id: 'c1', model: 'm', choices: [{ delta: { content: 'hi' } }] })
-    const first = state.finalize()
+    state.finalize()
     const second = state.finalize()
     expect(second).toEqual([])
   })

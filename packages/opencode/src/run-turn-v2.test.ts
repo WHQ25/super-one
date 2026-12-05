@@ -88,7 +88,9 @@ describe('native V2 node turn', () => {
                   () => {
                     try {
                       controller.close()
-                    } catch {}
+                    } catch {
+                      // the stream may already be closed
+                    }
                   },
                   { once: true },
                 )

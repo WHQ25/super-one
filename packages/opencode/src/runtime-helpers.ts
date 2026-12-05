@@ -56,7 +56,9 @@ export function errorMessage(error: unknown): string {
     if (body !== undefined) {
       try {
         return JSON.stringify(body)
-      } catch {}
+      } catch {
+        // unserializable body: fall back to String(error)
+      }
     }
   }
   return String(error)

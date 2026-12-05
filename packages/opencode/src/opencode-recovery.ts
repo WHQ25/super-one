@@ -74,7 +74,7 @@ export class OpenCodeRecovery {
       try {
         for await (const event of stream) this.accept(event)
         if (this.signal.aborted) return
-      } catch (error) {
+      } catch {
         if (this.signal.aborted) return
       }
       stream = await this.reconnectStream()

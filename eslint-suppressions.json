@@ -5001,36 +5001,6 @@
       "count": 1
     }
   },
-  "packages/opencode/src/agent-event-mapper.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 9
-    }
-  },
-  "packages/opencode/src/managed-runner.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "packages/opencode/src/native-runtime.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/opencode/src/opencode-recovery.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/opencode/src/run-turn-v2.test.ts": {
-    "no-empty": {
-      "count": 1
-    }
-  },
-  "packages/opencode/src/runtime-helpers.ts": {
-    "no-empty": {
-      "count": 1
-    }
-  },
   "packages/plugin-sdk/src/index.ts": {
     "@typescript-eslint/no-empty-object-type": {
       "count": 1

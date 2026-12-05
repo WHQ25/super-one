@@ -10,7 +10,7 @@ import {
   openCodeAttachmentTurn as defaultAttachmentTurn,
   parseOpenCodeModelSlug,
 } from './runtime-helpers'
-import { closeServer, errorMessage, withAbortSignal, withOpenCodeLocalCommands } from './runtime-helpers'
+import { closeServer, withAbortSignal, withOpenCodeLocalCommands } from './runtime-helpers'
 import type {
   OpenCodeMcpRegistrar,
   OpenCodeRuntime,

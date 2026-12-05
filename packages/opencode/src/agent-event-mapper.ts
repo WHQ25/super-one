@@ -1,13 +1,8 @@
 import {
-  readOpenCodeConfig,
-  isOpenCodeTerminalTabsPermission,
-  openCodeAutomationToolName,
   mapOpenCodePermissionRequest,
   mapOpenCodeQuestionRequest,
-  mapOpenCodeTodos,
   routeOpenCodeTodoEvent,
   openCodeToolName,
-  openCodeToolInput,
   textFromOpenCodePart,
   commonPrefixLength,
   openCodeErrorMessage,
@@ -28,13 +23,11 @@ export {
   openCodeErrorMessage,
   openCodeAssistantMetadata,
 } from './event-helpers'
-import type { Event, Message, Part, Todo } from '@opencode-ai/sdk/v2'
+import type { Event, Part } from '@opencode-ai/sdk/v2'
 import type {
   AgentErrorInfo,
   AgentEvent,
-  AskUserQuestionRequest,
   MessageMetadata,
-  PermissionRequest,
 } from '@superone/shared/agent-types'
 import { buildAgentErrorInfo, type AgentErrorCode } from '@superone/shared/agent-error'
 

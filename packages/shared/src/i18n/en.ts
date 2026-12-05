@@ -1787,6 +1787,17 @@ export type Messages = {
           description: string
           joining: string
         }
+        profiles: {
+          title: string
+          description: string
+          ownedBy: string
+          members_one: string
+          members_other: string
+          switch: string
+          forget: string
+          forgetTitle: string
+          forgetDescription: string
+        }
         status: {
           notInMesh: string
           notInMeshHint: string
@@ -1853,6 +1864,12 @@ export type Messages = {
           copyFrom: string
           fullTrustBadge: string
           fullTrustHint: string
+          fromAdminRole: string
+          offOnDevice: string
+          blockedOnDevice: string
+          block: string
+          unblock: string
+          blockHint: string
           fullControl: string
           fullControlDescription: string
           advancedTitle: string
@@ -8344,6 +8361,17 @@ export const en: Messages = {
           description: 'Connect over SSH, install SuperOne if needed, and join the host to this mesh.',
           joining: 'Joining the mesh…',
         },
+        profiles: {
+          title: 'Other Meshes',
+          description: 'Meshes this device was in. Switch back without a code unless an admin removed it.',
+          ownedBy: "{{name}}'s mesh",
+          members_one: '{{count}} member',
+          members_other: '{{count}} members',
+          switch: 'Switch',
+          forget: 'Forget',
+          forgetTitle: 'Forget This Mesh',
+          forgetDescription: 'The saved roster and this device\'s roster key for that mesh are deleted. Returning needs a new code.',
+        },
         status: {
           notInMesh: 'Not in a Device Mesh',
           notInMeshHint: 'Create a mesh owned by this computer or join an existing mesh with an invite link.',
@@ -8351,7 +8379,7 @@ export const en: Messages = {
           joinMesh: 'Join Mesh',
           leaveMesh: 'Leave Mesh',
           leaveConfirmTitle: 'Leave Device Mesh',
-          leaveConfirmDescription: 'This device will drop its local roster and stop accepting mesh connections until it creates or joins a mesh again. Owner meshes have no recovery key.',
+          leaveConfirmDescription: 'This device stops serving this mesh and returns to the mesh it was in before, if any. The mesh stays under Other Meshes, so this device can return without a code.',
           frozenWarning: 'Roster is frozen due to conflicting ownership handovers. Review devices before making changes.',
           meshIdLabel: 'Mesh ID',
           deviceCount: '{{count}} reachable devices',
@@ -8410,6 +8438,12 @@ export const en: Messages = {
           copyFrom: 'Copy From',
           fullTrustBadge: 'Full Trust',
           fullTrustHint: 'Grants code execution or credential access as this device.',
+          fromAdminRole: 'Held as mesh admin',
+          offOnDevice: 'Switched off on this device',
+          blockedOnDevice: 'Blocked on this device',
+          block: 'Block {{capability}} on this device',
+          unblock: 'Unblock {{capability}}',
+          blockHint: 'A block is set only here. No grant written through the mesh and no admin can lift it.',
           fullControl: 'Full Control',
           fullControlDescription: 'Use every capability on this device except admin, including running code and reading credentials.',
           advancedTitle: 'Advanced',

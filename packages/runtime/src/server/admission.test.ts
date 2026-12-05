@@ -20,7 +20,7 @@ import {
   type MeshJoinBody,
 } from '../mesh/admission'
 import { startMeshAdmit, startMeshJoin } from '../mesh/join'
-import { replaceMeshDocument } from '../mesh/store'
+import { leaveMesh, listMeshProfiles, replaceMeshDocument } from '../mesh/store'
 import { readSessionLog, readSessionSeen } from '../mesh/client-state'
 import { listCapabilityGrants, replaceCapabilityGrants } from '../mesh/grants'
 import { executeSessionHostTool } from '../mesh/host-tools'
@@ -241,7 +241,7 @@ describe('mesh admission', () => {
     expect(listCapabilityGrants(joinerHome, admin.publicKeyFingerprint)).toEqual([{ capability: 'access', scope: null }])
   })
 
-  it('keeps the mesh a device is in until a join commits, then replaces it', async () => {
+  it('keeps the mesh a device is in until a join commits, then archives it as a profile', async () => {
     const adminHome = tempHome('superone-switch-admin-')
     const joinerHome = tempHome('superone-switch-joiner-')
     createMesh(adminHome, { name: 'new-owner' })
@@ -291,6 +291,14 @@ describe('mesh admission', () => {
     expect(meshStatus(joinerHome)).toMatchObject({ inMesh: true, meshId: newMeshId })
     expect(existsSync(rosterKey)).toBe(false)
     expect(rosterRows()).toEqual([newMeshId])
+    expect(listMeshProfiles(joinerHome).map((profile) => profile.meshId)).toEqual([oldMeshId])
+    expect(existsSync(join(joinerHome, 'secrets', 'mesh-profiles', oldMeshId, 'secrets', 'roster.key'))).toBe(true)
+
+    // Leaving returns to the archived mesh with its roster key, and keeps the left mesh as a profile.
+    expect(leaveMesh(joinerHome)).toMatchObject({ inMesh: true, meshId: oldMeshId })
+    expect(existsSync(rosterKey)).toBe(true)
+    expect(rosterRows()).toEqual([oldMeshId])
+    expect(listMeshProfiles(joinerHome).map((profile) => profile.meshId)).toEqual([newMeshId])
   })
 
   it('repairs a stale roster file from sqlite', () => {

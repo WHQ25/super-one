@@ -7,7 +7,7 @@ import {
   buildMeshInviteUrl,
   parseMeshJoinInput,
 } from './desktop-mesh-admit'
-import { readMeshDisabledCapabilities, writeMeshDisabledCapabilities } from './mesh-preferences'
+import { readMeshDisabledCapabilities, writeMeshDisabledCapabilities } from '@superone/runtime/mesh/local-limits'
 
 const dirs: string[] = []
 

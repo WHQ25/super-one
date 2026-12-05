@@ -23,6 +23,7 @@ import {
 } from './MeshInspectorShared'
 import { MeshAddDeviceMenu, meshCanAdmit } from './MeshAddDeviceMenu'
 import { MemberTabs } from './MeshMemberTabs'
+import { MeshProfilesSection } from './MeshProfilesSection'
 import type { MeshTreeNode } from './mesh-tree-model'
 
 function SelfDesktopView(props: {
@@ -261,6 +262,13 @@ function SelfDesktopView(props: {
             </p>
           )}
         </DrawerSection>
+
+        <MeshProfilesSection
+          profiles={mesh.profiles ?? []}
+          busy={busy}
+          onSwitch={actions.onSwitchProfile}
+          onForget={actions.onForgetProfile}
+        />
       </div>
 
       {inMesh && (

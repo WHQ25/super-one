@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronRight, Copy, ShieldAlert } from 'lucide-react'
+import { ChevronDown, ChevronRight, Copy, Lock, LockOpen, ShieldAlert } from 'lucide-react'
 import {
   CAPABILITY_BY_ID,
   CAPABILITY_IDS,
@@ -92,6 +92,12 @@ export function MeshGrantsEditor(props: {
   harnessIds?: readonly string[]
   busy: boolean
   onSaveGrants: (grants: GrantDraftItem[], originMember?: string) => void
+  /** Owner or admin of the mesh: holds `access` from its role, without a written grant. */
+  adminRole?: boolean
+  /** Local limits (docs/proposals/device-mesh.md §8): off on this device for everyone, and blocked for this member. */
+  deviceDisabled?: readonly string[]
+  blocked?: readonly string[]
+  onSetBlocked?: (blocked: string[]) => void
 }) {
   const { t } = useTranslation()
   const [customizing, setCustomizing] = useState(false)
@@ -114,6 +120,14 @@ export function MeshGrantsEditor(props: {
   }, [props.harnessIds])
 
   const save = (next: GrantMap) => props.onSaveGrants(toItems(next))
+  const deviceDisabled = new Set(props.deviceDisabled ?? [])
+  const blocked = new Set(props.blocked ?? [])
+  const setBlocked = (capability: CapabilityId, block: boolean) => {
+    const next = new Set(blocked)
+    if (block) next.add(capability)
+    else next.delete(capability)
+    props.onSetBlocked?.([...next])
+  }
 
   const setFullControl = (enabled: boolean) => {
     if (!enabled) {
@@ -209,8 +223,19 @@ export function MeshGrantsEditor(props: {
 
   const capabilityRow = (capId: CapabilityId) => {
     const label = t(`settings.remote.mesh.grants.capabilityNames.${capId}`)
-    const enabled = active.has(capId)
+    const offOnDevice = deviceDisabled.has(capId)
+    const isBlocked = blocked.has(capId)
+    const fromRole = capId === ADMIN && props.adminRole === true && !active.has(capId)
+    const enabled = (active.has(capId) || fromRole) && !offOnDevice && !isBlocked
+    const locked = offOnDevice || isBlocked
     const def = CAPABILITY_BY_ID.get(capId)
+    const note = offOnDevice
+      ? t('settings.remote.mesh.grants.offOnDevice')
+      : isBlocked
+        ? t('settings.remote.mesh.grants.blockedOnDevice')
+        : fromRole
+          ? t('settings.remote.mesh.grants.fromAdminRole')
+          : null
     const scopable = capId === 'agent' && enabled && harnessOptions.length > 0
     return (
       <div key={capId} data-mesh-capability={capId}>
@@ -232,6 +257,12 @@ export function MeshGrantsEditor(props: {
             <p className="mt-0.5 text-[11px] text-muted-foreground">
               {t(`settings.remote.mesh.grants.capabilityDescriptions.${capId}`)}
             </p>
+            {note && (
+              <p className={cn('mt-0.5 flex items-center gap-1 text-[11px]', locked ? 'text-warning' : 'text-muted-foreground')}>
+                {locked && <Lock className="size-3" />}
+                {note}
+              </p>
+            )}
             {scopable && (
               <button
                 type="button"
@@ -244,12 +275,33 @@ export function MeshGrantsEditor(props: {
               </button>
             )}
           </div>
-          <Switch
-            checked={enabled}
-            disabled={props.busy}
-            aria-label={label}
-            onCheckedChange={(checked) => toggleCapability(capId, checked)}
-          />
+          <div className="flex shrink-0 items-center gap-1.5">
+            {props.onSetBlocked && !offOnDevice && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className={cn('size-6', isBlocked ? 'text-warning' : 'text-muted-foreground')}
+                    aria-pressed={isBlocked}
+                    aria-label={t(isBlocked ? 'settings.remote.mesh.grants.unblock' : 'settings.remote.mesh.grants.block', { capability: label })}
+                    disabled={props.busy}
+                    onClick={() => setBlocked(capId, !isBlocked)}
+                  >
+                    {isBlocked ? <Lock className="size-3.5" /> : <LockOpen className="size-3.5" />}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent className="max-w-xs">{t('settings.remote.mesh.grants.blockHint')}</TooltipContent>
+              </Tooltip>
+            )}
+            <Switch
+              checked={enabled}
+              disabled={props.busy || locked}
+              aria-label={label}
+              // The role's `access` has no grant to delete: switching it off blocks it here.
+              onCheckedChange={(checked) => (fromRole && !checked ? setBlocked(capId, true) : toggleCapability(capId, checked))}
+            />
+          </div>
         </div>
         {scopable && harnessOpen && (
           <div className="flex flex-wrap gap-1.5 px-3 pb-2.5" role="group" aria-label={t('settings.remote.mesh.grants.scopeHarnesses')}>

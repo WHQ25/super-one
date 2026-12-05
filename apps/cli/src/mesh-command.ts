@@ -3,13 +3,19 @@ import { resolveNodeHome, nodePaths } from './config'
 import {
   addMeshMember,
   createMesh,
+  forgetMeshProfile,
   handoverMesh,
   leaveMesh,
+  listMeshProfiles,
   meshStatus,
+  readMeshLocalLimits,
   removeMeshMember,
+  setMeshMemberBlocks,
+  writeMeshLocalLimits,
   ROSTER_KEY_FILE_WARNING,
   startMeshAdmit,
   startMeshJoin,
+  switchMeshProfile,
 } from '@superone/runtime/mesh'
 
 function openPairSocket(url: string) {
@@ -57,6 +63,9 @@ const VALUE_FLAGS = new Set([
   '--temp-key',
   '--code',
   '--mesh-id',
+  '--disable',
+  '--member',
+  '--block',
 ])
 
 function positionalArgs(args: string[]): string[] {
@@ -89,7 +98,29 @@ export async function runMeshCommand(argv: string[]): Promise<void> {
       return
     }
     if (sub === 'leave') {
-      print(leaveMesh(home))
+      print({ ...leaveMesh(home), profiles: listMeshProfiles(home) })
+      return
+    }
+    if (sub === 'limits') {
+      // Local limits are set only on this machine; no grant or admin lifts them.
+      const disable = argValue(argv, '--disable')
+      const member = argValue(argv, '--member')
+      const block = argValue(argv, '--block')
+      const list = (value: string) => value.split(',').map((item) => item.trim()).filter(Boolean)
+      if (disable !== undefined) writeMeshLocalLimits(home, { disabledCapabilities: list(disable) })
+      if (member && block !== undefined) setMeshMemberBlocks(home, member, list(block))
+      else if (member || block !== undefined) throw new Error('limits needs --member KEY with --block CAPS')
+      print(readMeshLocalLimits(home))
+      return
+    }
+    if (sub === 'profiles') {
+      print({ profiles: listMeshProfiles(home) })
+      return
+    }
+    if (sub === 'switch' || sub === 'forget') {
+      const meshId = argValue(argv, '--mesh-id')
+      if (!meshId) throw new Error(`${sub} needs --mesh-id`)
+      print(sub === 'switch' ? switchMeshProfile(home, meshId) : { profiles: forgetMeshProfile(home, meshId) })
       return
     }
     if (sub === 'admin' && positional[1] === 'add') {
@@ -167,7 +198,7 @@ export async function runMeshCommand(argv: string[]): Promise<void> {
       print({ ...joined.status, adminFingerprint: joined.adminFingerprint, ...warning })
       return
     }
-    throw new Error('Usage: superone mesh <create|status|leave|admin add|admin remove|handover|join> [--home DIR]')
+    throw new Error('Usage: superone mesh <create|status|leave|profiles|switch|forget|limits|admin add|admin remove|handover|join> [--home DIR]')
   } catch (error) {
     print({ ok: false, message: error instanceof Error ? error.message : String(error), ...warning })
     process.exitCode = 1

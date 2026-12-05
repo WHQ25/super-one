@@ -20,6 +20,9 @@ export interface MeshNodeInspectorActions {
   onRequestLeaveMesh: () => void
   onToggleOfferedCapability: (capability: string, enabled: boolean) => void
   onSaveGrants: (memberFingerprint: string, grants: GrantDraftItem[], originMember?: string) => void
+  onSetMemberBlocks: (memberFingerprint: string, blocked: string[]) => void
+  onSwitchProfile: (meshId: string) => void
+  onForgetProfile: (meshId: string) => void
   onToggleSuspendMember: (memberFingerprint: string, suspended: boolean) => void
   onRequestRemoveMember: (node: MeshTreeNode) => void
   onRequestHandover: (node: MeshTreeNode) => void
@@ -169,6 +172,7 @@ export function MemberSharingPanel(props: {
   const { node, mesh, busy, actions } = props
   if (!node.fingerprint) return null
   const fingerprint = node.fingerprint
+  const member = mesh.roster.find((row) => row.key?.toLowerCase() === fingerprint.toLowerCase())
   return (
     <div data-mesh-sharing-panel="">
       <MeshGrantsEditor
@@ -182,6 +186,10 @@ export function MemberSharingPanel(props: {
         harnessIds={props.localHarnessIds}
         busy={busy}
         onSaveGrants={(grants, originMember) => actions.onSaveGrants(fingerprint, grants, originMember)}
+        adminRole={member?.owner === true || member?.admin === true}
+        deviceDisabled={mesh.disabledCapabilities}
+        blocked={mesh.memberBlocks?.[fingerprint.toLowerCase()]}
+        onSetBlocked={(blocked) => actions.onSetMemberBlocks(fingerprint, blocked)}
       />
     </div>
   )

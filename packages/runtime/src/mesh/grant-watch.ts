@@ -23,3 +23,12 @@ export function notifyMeshGrantsRevoked(nodeHome: string, fingerprint: string, r
   if (!set) return
   for (const fail of [...set]) fail(reason)
 }
+
+/** End the live streams of every member of this node, as when a capability is switched off for all. */
+export function notifyAllMeshGrantsRevoked(nodeHome: string, reason = 'grant revoked'): void {
+  const prefix = `${nodeHome}\0`
+  for (const [key, set] of [...watches]) {
+    if (!key.startsWith(prefix)) continue
+    for (const fail of [...set]) fail(reason)
+  }
+}

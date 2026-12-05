@@ -32,7 +32,7 @@ import {
 import { clearCodexProxyCache } from '../providers/llm-proxy-manager'
 import { tryResolveHarnessRuntime } from '../harness/resolve-runtime'
 import { resolveChatService } from '../providers/resolver'
-import { codexReasoningOptions, resolveCodexChatReasoning } from '../providers/codex-responses/reasoning'
+import { codexReasoningOptions, resolveCodexChatReasoning } from '@superone/runtime/llm-proxy/codex-responses/reasoning'
 import { listCodexRealtimeVoices } from './codex-realtime'
 import type {
   CodexAuthStatus,

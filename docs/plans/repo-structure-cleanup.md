@@ -85,8 +85,13 @@ the same domain.
 
 ## Phase 3 — needs design first
 
-- [ ] Reconcile `apps/desktop/src/main/providers` with
+- [x] Reconcile `apps/desktop/src/main/providers` with
   `packages/runtime/src/llm-proxy`; several shared files have drifted.
+- [ ] Share proxy upstream construction: desktop's `buildProxyConfig` /
+  `ProxyUpstream` and `ensureCodexProxyUrl` duplicate runtime's, and runtime's
+  `proxyUpstreamFromResolved` differs slightly (keeps a provided
+  `/chat/completions` suffix, merges `resolved.models`, strips `[1m]` for both
+  harnesses).
 - [ ] Investigate overlap between `apps/desktop/src/main/acp` and `packages/acp`.
 - [ ] Decide on regrouping `packages/shared` into domain folders.
 - [ ] Decide on merging `ui-slots`, `client-kernel` and `plugin-sdk`.

@@ -12,8 +12,8 @@
  * `apps/desktop/src/main/providers/llm-proxy-manager.ts` (spawned via
  * `llm-proxy-entry.ts`). Do not unify them here: desktop needs process
  * isolation + Event Trace; node needs zero Electron deps and co-located
- * lifecycle with harness turns. Protocol transformers may be shared later
- * by importing from this package into desktop — process lifecycle stays split.
+ * lifecycle with harness turns. The protocol transformers live only here;
+ * desktop's sidecar imports them, so process lifecycle is the only split.
  *
  * Inbound auth: callers must present `localProxyApiKey()` as Bearer / x-api-key.
  * Harness env injects it via `buildHarnessEnvWithProxy`; the real upstream

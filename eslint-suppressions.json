@@ -3937,27 +3937,6 @@
       "count": 1
     }
   },
-  "packages/ui-slots/src/index.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 6
-    }
-  },
-  "packages/ui-slots/src/react.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 18
-    },
-    "react-hooks/static-components": {
-      "count": 2
-    }
-  },
-  "packages/ui-slots/src/types.ts": {
-    "@typescript-eslint/no-empty-object-type": {
-      "count": 1
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    }
-  },
   "packages/ui/src/components/harness/AgentProfileIcon.tsx": {
     "react-hooks/static-components": {
       "count": 1

@@ -4875,6 +4875,7 @@ export const AgentIpcChannels = {
   START_DRAG: 'app:start-drag',
   PATH_STAT: 'app:path-stat',
   MEDIA_SERVER_PORT: 'app:media-server-port',
+  GRANT_PREVIEW_MEDIA: 'app:grant-preview-media',
   CONTENT_ZOOM: 'app:content-zoom',
   BROWSER_ANNOTATE_SHORTCUT: 'app:browser-annotate-shortcut',
   BROWSER_BOOKMARK_SHORTCUT: 'app:browser-bookmark-shortcut',

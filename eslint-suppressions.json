@@ -4913,26 +4913,6 @@
       "count": 2
     }
   },
-  "packages/cursor/src/cursor-event-map.ts": {
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "packages/cursor/src/cursor-model-selection.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "packages/cursor/src/cursor-runtime.trace.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/cursor/src/cursor-store.test.ts": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    }
-  },
   "packages/deepseek/src/background-work.test.ts": {
     "react-hooks/rules-of-hooks": {
       "count": 1

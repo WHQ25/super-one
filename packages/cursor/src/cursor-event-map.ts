@@ -297,7 +297,7 @@ type CursorUsageFields = {
  */
 const ASCII_CHARS_PER_TOKEN = 3.5
 const NON_ASCII_CHARS_PER_TOKEN = 1.5
-const NON_ASCII_RE = /[^\x00-\x7f]/g
+const NON_ASCII_RE = /[\u0080-\uffff]/g
 
 /** Estimated token count of streamed text or a serialized tool payload. */
 function estimateTokens(text: string): number {

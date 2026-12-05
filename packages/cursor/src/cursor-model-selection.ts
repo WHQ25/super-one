@@ -1,4 +1,4 @@
-import type { ModelListItem, ModelParameterDefinition, ModelSelection, ModelParameterValue } from '@cursor/sdk'
+import type { ModelListItem, ModelSelection, ModelParameterValue } from '@cursor/sdk'
 import type { ModelOption } from '@superone/shared/agent-types'
 import {
   catalogParamLabel as cursorParamLabel,
@@ -16,8 +16,6 @@ import {
 } from '@superone/shared/model-option-params'
 
 type EffortLevel = NonNullable<ModelOption['supportedEffortLevels']>[number]
-
-type CatalogParam = NonNullable<ModelOption['parameters']>[number]
 
 // The catalog-param rules are shared with every model selector, including
 // Remote Control clients, which cannot depend on this package.

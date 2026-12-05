@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Run, SDKAgent, SDKMessage } from '@cursor/sdk'
+import type { Run, SDKMessage } from '@cursor/sdk'
 
 const agentState = vi.hoisted(() => {
   const send = vi.fn()

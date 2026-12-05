@@ -47,8 +47,7 @@ export function FoldLoadCompare() {
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-    // Duration is the run that just started. A rate change starts a new run.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- duration is fixed per run; a rate change starts a new run
   }, [run])
 
   function replay() {

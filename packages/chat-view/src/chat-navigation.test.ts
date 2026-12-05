@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ChatMessage } from '@superone/shared/agent-types'
 import { extractTurnOutline } from '@superone/shared/turn-outline'
 import { findActiveTurnId, tickWidth } from '@superone/shared/chat-scroll-indicator'
-import { jumpChatWindow, visibleChatWindow } from './chat-navigation'
+import { jumpChatWindow } from './chat-navigation'
 import { loadNextChatWindow, loadPreviousChatWindow } from './chat-window'
 
 const message = (id: string, role: ChatMessage['role'], text: string, providerId = 'claude'): ChatMessage => ({

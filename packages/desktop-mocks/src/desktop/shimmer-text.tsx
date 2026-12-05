@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
-import { cn } from "@superone/ui/lib/utils"
 
 const SHIMMER_BASE: CSSProperties = {
   background:

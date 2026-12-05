@@ -210,7 +210,7 @@ export default function McpAppFrame({ app: rawApp, messageId, html, meta, toolNa
     }
     // The attachment itself flows in through `update`; a new document is only for a new View,
     // new HTML, or an explicit restart.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- attachment changes reach the View through `update`
   }, [app.appInstanceId, html, meta, root, restart, dormant])
 
   useEffect(() => {

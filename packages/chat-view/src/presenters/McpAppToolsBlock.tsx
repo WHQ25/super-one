@@ -38,7 +38,11 @@ interface ParsedListResult {
 
 function defaultJson(text: string): ReactNode {
   let display = text
-  try { display = JSON.stringify(JSON.parse(text), null, 2) } catch {}
+  try {
+    display = JSON.stringify(JSON.parse(text), null, 2)
+  } catch {
+    // not JSON: show the raw text
+  }
   return <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all text-foreground/85">{display}</pre>
 }
 

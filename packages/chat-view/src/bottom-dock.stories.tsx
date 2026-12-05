@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useEffect, useMemo, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { AskUserQuestionRequest } from '@superone/shared/agent-types'
 import type { ModChild, ModElement, ModPaneRoster, ModUiOp } from '@superone/shared/mod-ui'
 import { BottomDock } from './BottomDock'
@@ -85,7 +85,7 @@ function storyModClient(): ModUiClient {
 }
 
 function ModSession({ scheme, children }: { scheme: 'light' | 'dark'; children: ReactNode }) {
-  const client = useMemo(storyModClient, [])
+  const [client] = useState(storyModClient)
   useEffect(() => {
     void client.attach()
     return () => client.dispose()

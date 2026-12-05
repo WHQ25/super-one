@@ -68,7 +68,9 @@ function parseInputObject(input: string): Record<string, unknown> | null {
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       return parsed as Record<string, unknown>
     }
-  } catch {}
+  } catch {
+    // not JSON: fall through to null
+  }
   return null
 }
 

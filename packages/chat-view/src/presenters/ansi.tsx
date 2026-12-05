@@ -21,6 +21,7 @@ interface AnsiSpan {
   color: string | null
 }
 
+// eslint-disable-next-line no-control-regex -- ANSI SGR sequences start with the ESC control character
 const ESC_RE = /\x1b\[([0-9;]*)m/g
 
 export function parseAnsi(raw: string): AnsiSpan[] {
@@ -86,6 +87,7 @@ export function parseAnsiToTailwind(raw: string): Array<{ text: string; classNam
   let lastIndex = 0
   let match: RegExpExecArray | null
 
+  // eslint-disable-next-line no-control-regex -- ANSI SGR sequences start with the ESC control character
   const re = /\x1b\[([0-9;]*)m/g
   while ((match = re.exec(raw)) !== null) {
     if (match.index > lastIndex) {

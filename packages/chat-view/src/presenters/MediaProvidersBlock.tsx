@@ -43,7 +43,9 @@ export function MediaProvidersBlockPresenter({
     try {
       const parsed = JSON.parse(result) as { providers?: ProviderInfo[] }
       if (Array.isArray(parsed.providers)) providers = parsed.providers
-    } catch {}
+    } catch {
+      // malformed result: render no providers
+    }
   }
   const interrupted = isDenied || !!isError
   const tone = isDenied ? 'denied' : isError ? 'error' : 'default'

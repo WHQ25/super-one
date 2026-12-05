@@ -249,7 +249,7 @@ export function SessionCollabToolBlockPresenter({
   let summaryPeer: { title: string; sessionId?: string; environmentId?: string } | null = null
   /** Optional trailing text after the peer title (e.g. send prompt). */
   let summarySuffix = ''
-  let detailRows: CollabDetailRow[] = []
+  const detailRows: CollabDetailRow[] = []
   /** Retrieve success: message cards with clampable bodies. */
   let inboxMessages: CollabInboxMessage[] = []
   let expandable = false

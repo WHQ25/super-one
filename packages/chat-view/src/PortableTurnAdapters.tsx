@@ -4,10 +4,9 @@ import { PortableCodexCommand } from './PortableCodexCommand'
 import { ModMessageScope } from './mod-ui/react'
 import { DeferredInteractiveTool, isPortableInteractiveTool } from './DeferredInteractiveTool'
 import { DeferredTool, DeferredDetailStatus, useDeferredToolDetail } from './DeferredTool'
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
+import { useContext, useMemo, useState, type ReactNode } from 'react'
 import type { ChatMessage, ContentBlock, ProcessFold } from '@superone/shared/agent-types'
-import { applyDescriptionPersonaLabel, isAlwaysHiddenToolName, isSuperoneMcpServerName, parseMcpToolName } from '@superone/shared/tool-ui'
+import { applyDescriptionPersonaLabel, isSuperoneMcpServerName, parseMcpToolName } from '@superone/shared/tool-ui'
 import { SUGGEST_TASK_TOOL_NAME, suggestedTaskIdFromResult } from '@superone/shared/suggested-task'
 import { resolveMcpServerIconFromMap } from '@superone/shared/mcp-server-icon'
 import { isRemoteToolHeader } from '@superone/shared/remote-tool-header'
@@ -709,7 +708,6 @@ function PortableSubagent({
   resultBlock: shellResultBlock,
   isStreaming,
 }: TurnSubagentPresenterProps) {
-  const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
   const colors = usePortableSubagentColors(taskBlock.toolUseId)
   const isAsync = taskBlock.runInBackground === true || parseRecord(taskBlock.input).run_in_background === true

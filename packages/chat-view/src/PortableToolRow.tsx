@@ -1,5 +1,4 @@
 import { useContext, useMemo, useState, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
 import { FileIcon } from '@superone/ui/components/icons/file-icon'
 import { requestNative } from './bridge'
 import { stripLegacyCommandEcho } from './codex-command-detail'

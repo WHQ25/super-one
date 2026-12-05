@@ -98,13 +98,16 @@ method list, the Host Action tool groups and the auth scopes.
   power to admit and remove devices. The roster key lives in the OS keychain
   (desktop safeStorage, the phone's secure store) and each use is confirmed on
   that device. A CLI node has no keychain; it can be an admin only with its
-  roster key in a file, and `superone mesh` says so.
+  roster key in a file, and `superone mesh` says so. A desktop or phone
+  offers a public roster key in its join request and keeps the private half
+  in its keychain, so the owner can later make it an admin without another
+  admission; the owner is offered Make Admin only for a member that did.
 - **One active mesh per device.** A device serves and dials members of one
   mesh at a time. Joining another mesh keeps the previous one as a profile
   (§5.1), so the device can return to it without a code. A device can take
   the members it manages along when it joins or leaves (§5.2).
 - **Membership entry.** `{ typ, meshId, key, rosterKey?, environmentId, name,
-  kind, admin, epoch, issuer, issuedAt }`, signed by its issuer.
+  kind, admin, routes?, epoch, issuer, issuedAt }`, signed by its issuer.
   Signatures cover a typed domain prefix (`superone-mesh/v1|entry|…`), so a
   mesh signature can never be read as an access token or a connection proof,
   and the reverse. An `environmentId` that a valid entry with another key

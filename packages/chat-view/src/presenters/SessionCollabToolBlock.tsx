@@ -147,11 +147,9 @@ function CollabMessageBody({
   const textRef = useRef<HTMLDivElement>(null)
   const [clamped, setClamped] = useState(false)
 
+  // An open body is interactive regardless; closing it measures again.
   useLayoutEffect(() => {
-    if (open) {
-      setClamped(false)
-      return
-    }
+    if (open) return
     const el = textRef.current
     if (!el) return
     setClamped(el.scrollHeight > el.clientHeight + 1)

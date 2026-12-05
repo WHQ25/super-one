@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
 import type { ProcessFold } from '@superone/shared/agent-types'
+import { useLatestRef } from '../use-latest-ref'
 
 export interface TurnFoldPresenterProps {
   fold: ProcessFold
@@ -37,8 +38,7 @@ export function TranscriptFoldPresenter({ fold, load }: TurnFoldPresenterProps &
   const ref = useRef<HTMLDivElement>(null)
   const page = pageId(fold)
   const [failed, setFailed] = useState<string | null>(null)
-  const current = useRef({ fold, load })
-  current.current = { fold, load }
+  const current = useLatestRef({ fold, load })
   const blocked = failed === page
   /** Page a Retry click is already reading, so the effect does not read it again. */
   const reading = useRef<string | null>(null)
@@ -80,12 +80,10 @@ export function TranscriptFoldPresenter({ fold, load }: TurnFoldPresenterProps &
   // Retry is the reader asking again. The click is not a scroll, so a later
   // page must not go back to waiting for one.
   const retry = useCallback(() => {
-    const { fold: currentFold, load: read } = current.current
-    const id = pageId(currentFold)
-    reading.current = id
+    reading.current = page
     setFailed(null)
-    void read(currentFold).catch(() => { if (mounted.current && reading.current === id) setFailed(id) })
-  }, [])
+    void load(fold).catch(() => { if (mounted.current && reading.current === page) setFailed(page) })
+  }, [fold, load, page])
   return (
     <div ref={ref} data-testid="transcript-fold" className="my-1 flex items-center gap-1.5 text-xs text-muted-foreground">
       {blocked ? (

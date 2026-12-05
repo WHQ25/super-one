@@ -3673,19 +3673,9 @@
       "count": 1
     }
   },
-  "packages/chat-view/src/PortableTurnFooter.tsx": {
-    "react-hooks/refs": {
-      "count": 3
-    }
-  },
   "packages/chat-view/src/PortableWidgetBlock.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
-    }
-  },
-  "packages/chat-view/src/long-press.ts": {
-    "react-hooks/refs": {
-      "count": 2
     }
   },
   "packages/chat-view/src/mod-ui/ClientFrame.tsx": {
@@ -3750,27 +3740,11 @@
       "count": 1
     }
   },
-  "packages/chat-view/src/presenters/BashTerminalPresenter.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 5
-    },
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
   "packages/chat-view/src/presenters/ChatMessageIndicators.tsx": {
     "react-hooks/purity": {
       "count": 2
     },
     "react-hooks/refs": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "packages/chat-view/src/presenters/CodeBlock.tsx": {
-    "react-hooks/exhaustive-deps": {
       "count": 1
     },
     "react-hooks/set-state-in-effect": {
@@ -3795,24 +3769,6 @@
       "count": 1
     }
   },
-  "packages/chat-view/src/presenters/GenericToolRow.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    }
-  },
-  "packages/chat-view/src/presenters/MermaidBlock.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "packages/chat-view/src/presenters/ReasoningBlock.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    }
-  },
   "packages/chat-view/src/presenters/RoomLog.tsx": {
     "react-hooks/purity": {
       "count": 1
@@ -3829,26 +3785,6 @@
       "count": 1
     }
   },
-  "packages/chat-view/src/presenters/SessionCollabToolBlock.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "packages/chat-view/src/presenters/TerminalCommandOutput.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "packages/chat-view/src/presenters/ToolGroup.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "packages/chat-view/src/presenters/TranscriptFold.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
   "packages/chat-view/src/realtime-transcript.stories.tsx": {
     "react-hooks/purity": {
       "count": 2
@@ -3860,16 +3796,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "packages/chat-view/src/use-history-edges.ts": {
-    "react-hooks/refs": {
-      "count": 3
-    }
-  },
-  "packages/chat-view/src/use-turn-outline.ts": {
-    "react-hooks/refs": {
-      "count": 4
     }
   }
 }

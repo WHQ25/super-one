@@ -122,17 +122,26 @@ export function HighlightedCodeBlockPresenter({ code, language, codePlugin, isCo
     return value || 'md'
   }, [])
 
-  useEffect(() => {
-    if (!isComplete) {
-      setLines(null)
-      setFg(fallbackFg)
-      return
-    }
-    const themes = activePlugin.getThemes()
-    const normalizedLanguage = normalizeLanguage(language)
+  const normalizedLanguage = normalizeLanguage(language)
+  // Rhai is not a Shiki bundled language — use official vscode-rhai TextMate grammar.
+  const isRhai = ports.isRhaiLanguage(normalizedLanguage)
+  // Incomplete or unsupported code renders plain; drop tokens from an earlier state.
+  const plainMode = !isComplete
+    ? `incomplete:${fallbackFg}`
+    : !isRhai && !activePlugin.supportsLanguage(normalizedLanguage as never) ? 'unsupported' : null
+  const [seenPlainMode, setSeenPlainMode] = useState(plainMode)
+  if (seenPlainMode !== plainMode) {
+    setSeenPlainMode(plainMode)
+    if (plainMode) setLines(null)
+    if (!isComplete) setFg(fallbackFg)
+  }
 
-    // Rhai is not a Shiki bundled language — use official vscode-rhai TextMate grammar.
-    if (ports.isRhaiLanguage(normalizedLanguage)) {
+  useEffect(() => {
+    if (plainMode) return
+    const themes = activePlugin.getThemes()
+    /* eslint-disable react-hooks/set-state-in-effect -- the highlighter answers synchronously
+       when its grammar is cached; applying that here avoids painting plain code first */
+    if (isRhai) {
       const result = ports.highlightRhai(code, themes, (res) => applyHighlightResult(res))
       if (result) applyHighlightResult(result)
       else {
@@ -143,11 +152,6 @@ export function HighlightedCodeBlockPresenter({ code, language, codePlugin, isCo
       return
     }
 
-    if (!activePlugin.supportsLanguage(normalizedLanguage as never)) {
-      setLines(null)
-      return
-    }
-
     const result = activePlugin.highlight(
       { code, language: normalizedLanguage as never, themes },
       (res) => applyHighlightResult(res)
@@ -155,7 +159,8 @@ export function HighlightedCodeBlockPresenter({ code, language, codePlugin, isCo
     if (result) {
       applyHighlightResult(result)
     }
-  }, [code, language, activePlugin, applyHighlightResult, normalizeLanguage, isComplete, fallbackFg])
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [code, normalizedLanguage, isRhai, plainMode, activePlugin, applyHighlightResult, fallbackFg, ports])
 
   const handleCopy = useCallback(async () => {
     if (!(await ports.copyText(code))) return

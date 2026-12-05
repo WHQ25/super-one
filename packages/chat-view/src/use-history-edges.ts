@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useLatestRef } from './use-latest-ref'
 import type { ChatMessage } from '@superone/shared/agent-types'
 
 /**
@@ -39,12 +40,12 @@ export function useHistoryEdges(options: {
 }) {
   const top = useRef<HTMLDivElement>(null)
   const bottom = useRef<HTMLDivElement>(null)
-  const current = useRef(options)
-  current.current = options
+  const current = useLatestRef(options)
   const attempted = useRef<{ epoch: number; older?: string; newer?: string }>({ epoch: options.epoch })
-  if (attempted.current.epoch !== options.epoch) attempted.current = { epoch: options.epoch }
 
   useEffect(() => {
+    // A new epoch forgets which edge keys were already asked for.
+    if (attempted.current.epoch !== options.epoch) attempted.current = { epoch: options.epoch }
     let timer: ReturnType<typeof setTimeout> | undefined
     const check = () => {
       const next = current.current
@@ -85,7 +86,7 @@ export function useHistoryEdges(options: {
       for (const observer of observers) observer.disconnect()
       window.removeEventListener('resize', schedule)
     }
-  }, [options.epoch, options.older, options.newer, options.busy])
+  }, [current, options.epoch, options.older, options.newer, options.busy])
 
   return { top, bottom }
 }

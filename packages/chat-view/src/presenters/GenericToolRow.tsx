@@ -323,13 +323,13 @@ function GenericToolRow({
         requestAnimationFrame(() => { grid.style.transition = '' })
       }
     }
-  }, [isStreaming, hasDiff, toolName, shouldAutoExpandDiff])
+  }, [isStreaming, hasDiff, toolName, shouldAutoExpandDiff, restored, setExpanded])
 
   const previousError = useRef(isError)
   useLayoutEffect(() => {
     if (isError && (!restored || !previousError.current)) setExpanded(false)
     previousError.current = isError
-  }, [isError])
+  }, [isError, restored, setExpanded])
 
   // A dismissed question arrives as a permission deny (`[denied] …` + is_error), but it is an
   // ordinary outcome, not a refusal: the whole row keeps the default chrome and only the badge says so.

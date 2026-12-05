@@ -18,6 +18,7 @@ import { ToolIcon } from './ToolIcon'
 import { ToolName } from './ToolRow'
 import { ToolOperationDetails } from './ToolOperationDetails'
 import { useRunningSeconds } from '../use-working-duration'
+import { useLatestRef } from '../use-latest-ref'
 
 const BASH_LOAD_CHUNK = 50
 
@@ -150,7 +151,7 @@ export function BashTerminalPresenter({
   useEffect(() => {
     if (outputWentWrong && (!outputRestored || !previousWrong.current)) setOutputOpen(true)
     previousWrong.current = outputWentWrong
-  }, [outputWentWrong])
+  }, [outputWentWrong, outputRestored, setOutputOpen])
   const outputVisible = expanded && (!hasEdits || outputOpen)
   const [outputFull, setOutputFull] = useTranscriptState(`bash-full-${toolUseId}`, false)
   const [extraContent, setExtraContent] = useTranscriptState(`bash-extra-${toolUseId}`, '')
@@ -172,13 +173,13 @@ export function BashTerminalPresenter({
       return
     }
     setExpanded(autoExpand ? autoExpanded : false)
-  }, [allowExpand, autoExpand, autoExpanded])
+  }, [allowExpand, autoExpand, autoExpanded, expandedRestored, setExpanded])
 
   useEffect(() => { onExpandedChange?.(expanded) }, [expanded, onExpandedChange])
 
   useEffect(() => {
     if (!outputVisible) setOutputFull(false)
-  }, [outputVisible])
+  }, [outputVisible, setOutputFull])
 
   useEffect(() => {
     if (!outputExpired || !resultOutputPath || restoredRef.current) return
@@ -186,13 +187,13 @@ export function BashTerminalPresenter({
     void readOutputFile(resultOutputPath, BASH_LOAD_CHUNK).then((content) => {
       setRestoredContent(content || '')
     })
-  }, [outputExpired, readOutputFile, resultOutputPath])
+  }, [outputExpired, readOutputFile, resultOutputPath, setRestoredContent])
 
   const liveContent = outputExpired
     ? (restoredContent || '')
     : (bashOutput?.content || fallbackResult || '')
-  const liveContentRef = useRef(liveContent)
-  liveContentRef.current = liveContent
+  // loadMore reads the tail after its await.
+  const liveContentRef = useLatestRef(liveContent)
   const outputPath = bashOutput?.outputPath || (restoredContent ? resultOutputPath : undefined)
   const isLive = isLiveRunning
   const content = extraContent ? `${extraContent}\n${liveContent}` : liveContent
@@ -232,7 +233,7 @@ export function BashTerminalPresenter({
       setLoadedLines(nextLines)
     }
     loadingRef.current = false
-  }, [hasMore, isLive, loadedLines, outputExpired, outputPath, readOutputFile, readOutputMore, toolUseId])
+  }, [hasMore, isLive, loadedLines, outputExpired, outputPath, readOutputFile, readOutputMore, toolUseId, setExtraContent, setHasMore, setLoadedLines, liveContentRef])
 
   useEffect(() => {
     if (isLive || !outputVisible || !hasMore || !outputPath) return

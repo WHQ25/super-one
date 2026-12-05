@@ -100,15 +100,17 @@ export function PortableTurnFooter({
   const showActivity = isStreaming || (!!apiRetry && !terminalRetry)
   const startup = mcpStartupProgress(message, isStreaming)
   const elapsedMs = useElapsedMs(message, isStreaming)
-  const frozenRef = useRef(ZERO_TURN_TOKENS)
-  if (!pendingTurn && isStreaming && (streamingTokens.input > 0 || streamingTokens.output > 0)) {
-    frozenRef.current = streamingTokens
+  // The last live token counts stay on the footer after streaming stops.
+  const [frozenTokens, setFrozenTokens] = useState(ZERO_TURN_TOKENS)
+  const liveTokens = !pendingTurn && isStreaming && (streamingTokens.input > 0 || streamingTokens.output > 0)
+  if (liveTokens && (frozenTokens.input !== streamingTokens.input || frozenTokens.output !== streamingTokens.output)) {
+    setFrozenTokens(streamingTokens)
   }
   const footer = turnFooterModel({
     message,
     isStreaming,
     streamingTokens: pendingTurn ? ZERO_TURN_TOKENS : streamingTokens,
-    frozenTokens: frozenRef.current,
+    frozenTokens: liveTokens ? streamingTokens : frozenTokens,
     elapsedMs: pendingTurn ? 0 : elapsedMs,
   })
   const footerNotices = collectTurnFooterNotices({

@@ -103,7 +103,8 @@ export function MermaidBlockPresenter({ code, isComplete, scheme, theme, ports }
   const [imageCopied, setImageCopied] = useState(false)
   const [isThemeSwitching, setIsThemeSwitching] = useState(false)
   const [fullscreenOpen, setFullscreenOpen] = useState(false)
-  const prevThemeKeyRef = useRef(`${scheme}:${theme}`)
+  const themeKey = `${scheme}:${theme}`
+  const [renderedThemeKey, setRenderedThemeKey] = useState(themeKey)
   const modeButtonRef = useRef<HTMLButtonElement>(null)
   const restoreModeFocus = useRef(false)
   const reduceMotion = useReducedMotion()
@@ -112,21 +113,21 @@ export function MermaidBlockPresenter({ code, isComplete, scheme, theme, ports }
     return h > 0 ? w * Math.min(1, MAX_H / h) : w
   }, [svg])
 
-  useEffect(() => {
-    if (!isComplete) {
-      setSvg(null)
-      setError(null)
-      return
-    }
-
-    const themeKey = `${scheme}:${theme}`
-    const isThemeChange = prevThemeKeyRef.current !== themeKey
-    if (isThemeChange && svg) {
+  // A theme change keeps the old diagram up behind a spinner; any other change starts over.
+  const renderKey = `${code}\0${isComplete}\0${themeKey}`
+  const [seenRenderKey, setSeenRenderKey] = useState(renderKey)
+  if (seenRenderKey !== renderKey) {
+    setSeenRenderKey(renderKey)
+    if (isComplete && renderedThemeKey !== themeKey && svg) {
       setIsThemeSwitching(true)
     } else {
       setSvg(null)
       setError(null)
     }
+  }
+
+  useEffect(() => {
+    if (!isComplete) return
 
     let cancelled = false
     mermaid.initialize({
@@ -140,7 +141,7 @@ export function MermaidBlockPresenter({ code, isComplete, scheme, theme, ports }
         if (cancelled) return
         setSvg(result)
         setError(null)
-        prevThemeKeyRef.current = themeKey
+        setRenderedThemeKey(themeKey)
       },
       (err) => {
         if (cancelled) return
@@ -150,7 +151,7 @@ export function MermaidBlockPresenter({ code, isComplete, scheme, theme, ports }
       if (!cancelled) setIsThemeSwitching(false)
     })
     return () => { cancelled = true }
-  }, [code, isComplete, scheme, theme])
+  }, [code, isComplete, theme, themeKey])
 
   const handleCopy = useCallback(async () => {
     if (!(await ports.copyText(code))) return

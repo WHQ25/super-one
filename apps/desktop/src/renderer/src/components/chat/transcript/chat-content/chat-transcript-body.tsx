@@ -81,6 +81,7 @@ export function useTranscriptJump({
           && (message.metadata?.codexTimeline?.turnId ?? message.metadata?.codex?.turnId) === turnId,
       ) ?? displayMessages.find((message) => message.id === messageId)
     if (!target) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a store-queued jump is an external event; its scroll must wait for the render this schedules
     jumpToMessage(target.id)
     clearJump(displayedSessionId)
   }, [clearJump, displayMessages, displayedSessionId, jumpToMessage, pendingJump])
@@ -92,6 +93,7 @@ export function useTranscriptJump({
     if (pendingSearchJump.sessionId !== displayedSessionId) return
     const targetId = resolveVisibleMessageTargetId(displayMessages, pendingSearchJump.messageId)
     if (targetId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- a store-queued jump is an external event; its scroll must wait for the render this schedules
       jumpToMessage(targetId, { align: 'center', highlight: true })
       clearSearchJump(pendingSearchJump.nonce)
       return

@@ -16,6 +16,7 @@ export function VirtualTranscriptBlock({ children, cacheKey, estimate = 48, id }
   const [height, setHeight] = useTranscriptState(cacheKey, estimate)
   const persistHeight = useTranscriptCache<number>(cacheKey)
   const margins = usePlaceholderMargins(`${cacheKey}-margins`, visible)
+  const { capture: captureMargins } = margins
   const measured = useRef(height)
   useVirtualBlockAnchor(element, visible, height)
 
@@ -23,10 +24,10 @@ export function VirtualTranscriptBlock({ children, cacheKey, estimate = 48, id }
     const node = element.current
     if (!node || !transcript) return
     return transcript.observeBlock(node, next => {
-      if (!next) margins.capture(node)
+      if (!next) captureMargins(node)
       setVisible(next)
     })
-  }, [transcript, margins.capture])
+  }, [transcript, captureMargins])
 
   useLayoutEffect(() => {
     const node = element.current

@@ -1,5 +1,5 @@
 import { Block, type BlockProps } from 'streamdown'
-import { memo, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { TranscriptStateScope, useTranscriptState } from '@superone/ui/lib/chat/transcript-state'
 import { useVirtualTranscript } from './virtual-transcript-context'
 import { usePlaceholderMargins, useVirtualBlockAnchor } from './virtual-block-anchor'
@@ -13,19 +13,23 @@ export const VirtualMarkdownBlock = memo(function VirtualMarkdownBlock(props: Bl
   const height = useRef(measured.height)
   const [placeholder, setPlaceholder] = useState(measured.width ? measured.height : 96)
   const margins = usePlaceholderMargins(`markdown-margins-${props.index}`, visible)
+  const { capture: captureMargins } = margins
   useVirtualBlockAnchor(element, visible, placeholder)
+  // The last measured size seeds the placeholder; a new measurement alone does not re-seed it.
+  const seededPlaceholder = useEffectEvent((width: number, estimate: number) =>
+    measured.width === width ? measured.height : estimate)
   useLayoutEffect(() => {
     const node = element.current
     if (!node || !transcript) return
     // Seed from content instead of mounting all paragraphs just to measure them.
     const width = node.clientWidth || 640
     const estimate = Math.max(28, Math.ceil(props.content.length / Math.max(20, width / 7)) * 22 + 12)
-    setPlaceholder(measured.width === width ? measured.height : estimate)
+    setPlaceholder(seededPlaceholder(width, estimate))
     return transcript.observeBlock(node, next => {
-      if (!next) margins.capture(node)
+      if (!next) captureMargins(node)
       setVisible(next)
     })
-  }, [transcript, props.content.length, margins.capture])
+  }, [transcript, props.content.length, captureMargins])
   useLayoutEffect(() => {
     const node = element.current
     if (!node || !visible || !transcript) return
@@ -39,7 +43,7 @@ export const VirtualMarkdownBlock = memo(function VirtualMarkdownBlock(props: Bl
     })
     observer.observe(node)
     return () => observer.disconnect()
-  }, [visible, transcript])
+  }, [visible, transcript, setMeasured])
 
   // Streamdown also emits whitespace separators. They render no DOM and must
   // not acquire placeholder height or extra gaps in the markdown document.

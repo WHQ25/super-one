@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { TranscriptStateProvider } from '@superone/ui/lib/chat/transcript-state'
 import { VirtualTranscriptContext, type VirtualTranscriptContextValue } from './virtual-transcript-context'
 
@@ -10,14 +10,15 @@ interface VirtualMarkdownViewportProps {
 
 export function VirtualMarkdownViewport({ enabled, className, children }: VirtualMarkdownViewportProps) {
   const viewportRef = useRef<HTMLDivElement>(null)
-  const states = useRef(new Map<string, unknown>()).current
-  const callbacks = useRef(new Map<Element, (visible: boolean) => void>()).current
+  const [states] = useState(() => new Map<string, unknown>())
+  const callbacksRef = useRef(new Map<Element, (visible: boolean) => void>())
   const observerRef = useRef<IntersectionObserver | null>(null)
   const active = enabled && typeof IntersectionObserver !== 'undefined'
 
   useLayoutEffect(() => {
     const root = viewportRef.current
     if (!active || !root) return
+    const callbacks = callbacksRef.current
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
@@ -32,10 +33,11 @@ export function VirtualMarkdownViewport({ enabled, className, children }: Virtua
       observer.disconnect()
       observerRef.current = null
     }
-  }, [active, callbacks])
+  }, [active])
 
   const observeBlock = useCallback(
     (element: HTMLElement, onVisible: (visible: boolean) => void) => {
+      const callbacks = callbacksRef.current
       callbacks.set(element, onVisible)
       observerRef.current?.observe(element)
       return () => {
@@ -43,7 +45,7 @@ export function VirtualMarkdownViewport({ enabled, className, children }: Virtua
         observerRef.current?.unobserve(element)
       }
     },
-    [callbacks],
+    [],
   )
 
   const preserveBlockAnchor = useCallback((element: HTMLElement, placeholderHeight: number) => {

@@ -82,7 +82,7 @@ export function RewindButton({ checkpointId, rewound, className }: RewindButtonP
       setPreview({ canRewind: false, error: t('chat.rewind.previewFailed') })
     }
     setLoading(false)
-  }, [loading, previewRewind, checkpointId, scope])
+  }, [loading, previewRewind, checkpointId, scope, t])
 
   const codeAlreadyRestored = rewound === 'code'
 
@@ -91,7 +91,7 @@ export function RewindButton({ checkpointId, rewound, className }: RewindButtonP
     if (!codeAlreadyRestored) fetchPreview()
   }
 
-  const handleRewind = async (mode: RewindMode) => {
+  const handleRewind = useCallback(async (mode: RewindMode) => {
     setRewindingMode(mode)
     try {
       if (mode === 'code_and_chat') {
@@ -111,7 +111,7 @@ export function RewindButton({ checkpointId, rewound, className }: RewindButtonP
       setDialogOpen(false)
       toast.error(error instanceof Error && error.message ? error.message : t('chat.rewind.cannotRestore'))
     }
-  }
+  }, [checkpointId, scope, rewindCodeAndChat, rewindConversation, rewindFiles, t])
 
   const handleSelect = useCallback((opt: RewindOption) => {
     if (rewindingMode) return
@@ -120,7 +120,7 @@ export function RewindButton({ checkpointId, rewound, className }: RewindButtonP
     } else {
       handleRewind(opt.key)
     }
-  }, [rewindingMode, checkpointId])
+  }, [rewindingMode, handleRewind])
 
   const fileCount = preview?.filesChanged?.length ?? 0
   const ins = preview?.insertions ?? 0

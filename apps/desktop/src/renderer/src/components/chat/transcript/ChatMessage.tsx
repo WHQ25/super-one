@@ -182,7 +182,11 @@ export const ChatMessage = memo(function ChatMessage({
   )
 
   const apps = useMiniAppStore((s) => s.apps)
-  const turnContent = useMemo(() => isUser ? null : turnDisplayContent(message), [isUser, message.content, message.status])
+  const { content: messageContent, status: messageStatus } = message
+  const turnContent = useMemo(
+    () => isUser ? null : turnDisplayContent({ content: messageContent, status: messageStatus }),
+    [isUser, messageContent, messageStatus],
+  )
   const grouped = useGroupedContent(turnContent, apps)
   const compactTurn = useMemo(() => isUser ? undefined : buildCompactTurn(
     { source: sourceMessage, following: followingMessage, id: segmentId },

@@ -118,17 +118,25 @@ export function ReplyCommentLayer({
   })))
   const comments = replyCommentStore?.comments ?? sessionComments
   const layerRef = useRef<HTMLDivElement>(null)
-  const [note, setNote] = useState<Note | null>(null)
-  const [layout, setLayout] = useState<Layout>(EMPTY_LAYOUT)
+  const [note, setNoteState] = useState<Note | null>(null)
+  const [layout, setLayoutState] = useState<Layout>(EMPTY_LAYOUT)
+  // Both mirror each update as it is requested, not when it renders: blur can fire while
+  // the note unmounts after Escape, before any effect of that commit has run.
+  const noteRef = useRef<Note | null>(null)
   const layoutRef = useRef(layout)
-  layoutRef.current = layout
-  // Read by blur, which can fire while the note unmounts after Escape.
-  const noteRef = useRef(note)
-  noteRef.current = note
+  const setNote = useCallback((next: Note | null | ((current: Note | null) => Note | null)) => {
+    const value = typeof next === 'function' ? next(noteRef.current) : next
+    noteRef.current = value
+    setNoteState(value)
+  }, [])
+  const setLayout = useCallback((next: Layout) => {
+    layoutRef.current = next
+    setLayoutState(next)
+  }, [])
 
   useImperativeHandle(ref, () => ({
     startDraft: (draft) => setNote({ ...draft, text: '' }),
-  }), [])
+  }), [setNote])
 
   const noteKey = note ? `${note.id ?? DRAFT_KEY}\u0000${note.messageId}\u0000${note.anchorText}` : ''
 
@@ -158,7 +166,7 @@ export function ReplyCommentLayer({
     // Nothing drawn: keep the same empty layout so React skips the render.
     if (strokes.length === 0 && !pin) setLayout(EMPTY_LAYOUT)
     else setLayout({ strokes, pins, note: pin ? notePosition(pin, root, origin) : null })
-  }, [comments, rootRef])
+  }, [comments, rootRef, setLayout])
 
   // noteKey: re-place when the note opens, closes or switches, not per keystroke.
   useLayoutEffect(() => { refresh() }, [refresh, noteKey])
@@ -189,7 +197,7 @@ export function ReplyCommentLayer({
 
   const openSaved = useCallback((comment: ReplyComment) => {
     setNote({ ...comment })
-  }, [])
+  }, [setNote])
 
   useEffect(() => onReplyCommentEditRequest((id) => {
     const comment = comments.find((c) => c.id === id)
@@ -253,7 +261,7 @@ export function ReplyCommentLayer({
       })
     }
     setNote(null)
-  }, [addComment, removeComment, updateComment])
+  }, [addComment, removeComment, updateComment, setNote])
 
   useEffect(() => {
     if (!note) return
@@ -275,7 +283,7 @@ export function ReplyCommentLayer({
     }
     window.addEventListener('keydown', onKeyDown, true)
     return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [note, save])
+  }, [note, save, setNote])
 
   const swatchOf = (key: string): StickySwatch =>
     key === DRAFT_KEY ? stickyForDraft(comments.length) : stickyForComment(key, comments)

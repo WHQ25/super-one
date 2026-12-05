@@ -36,7 +36,10 @@ function ChatScrollIndicatorImpl({ entries, viewportRef, getMessageTop, onJump }
   }, [fadeRef])
   const followSuppressedUntil = useRef(0)
   const entriesRef = useRef(entries)
-  entriesRef.current = entries
+  // Declared before the effects below, so each of them sees this render's outline.
+  useLayoutEffect(() => {
+    entriesRef.current = entries
+  }, [entries])
   const elCacheRef = useRef(new Map<string, HTMLElement>())
   const [previewTop, setPreviewTop] = useState<number | null>(null)
   const { t } = useTranslation()

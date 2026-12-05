@@ -233,7 +233,7 @@ export const VirtualTranscriptList = memo(function VirtualTranscriptList({
   // A new session initially opens at the end, even when no useChatScroll host is mounted (stories).
   useLayoutEffect(() => {
     if (!small) virtualizer.scrollToEnd()
-  }, [small])
+  }, [small, virtualizer])
 
   useImperativeHandle(apiRef, () => ({
     jumpTo(id, options) {

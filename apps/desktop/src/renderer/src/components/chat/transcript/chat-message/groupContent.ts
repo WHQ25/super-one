@@ -56,11 +56,14 @@ export function groupContent(
 
 /** A turn's grouping, carried from one streamed delta to the next. */
 export function useGroupedContent(content: ContentBlock[] | null, apps: MiniAppEntry[]): GroupContentResult | null {
+  // Identity cache: the last grouping lets a delta swap one block instead of regrouping the turn.
   const last = useRef<GroupedContent & { apps: MiniAppEntry[] } | null>(null)
   return useMemo(() => {
     if (!content) return null
+    /* eslint-disable react-hooks/refs -- memo-only cache; the grouping is a pure function of content and apps, the ref only preserves identities */
     const result = groupContent(content, apps, last.current?.apps === apps ? last.current : undefined)
     last.current = { content, apps, result }
+    /* eslint-enable react-hooks/refs */
     return result
   }, [content, apps])
 }

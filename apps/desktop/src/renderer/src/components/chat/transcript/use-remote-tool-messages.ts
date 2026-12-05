@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { readableContent } from '@superone/shared/codex-content'
 import type { ChatMessage, ContentBlock } from '@superone/shared/agent-types'
 import { inlineBodyAddress, withToolBody, type ToolBodyAddress, type ToolBodyRef } from '@superone/shared/transcript-window/tool-body'
@@ -13,20 +13,29 @@ interface Presented { row: ChatMessage; keys: string[]; pending: PendingBody[] }
  * Restored blocks are held by body version, not by row object: a live turn arrives as a new row on
  * every delta, and must not paint its earlier large tool calls as omission notices again.
  */
-export function useRemoteToolMessages(messages: ChatMessage[], connectionId?: string, sessionId?: string | null) {
-  const held = useMemo(() => ({
-    mounted: false,
+function createHeld() {
+  return {
     rows: new WeakMap<ChatMessage, Presented>(),
     seen: new WeakSet<ChatMessage>(),
     observed: new WeakSet<ContentBlock>(),
     bodies: new Map<string, ContentBlock>(),
     loading: new Set<string>(),
     failed: new Set<string>(),
-  }), [connectionId, sessionId])
+  }
+}
+
+export function useRemoteToolMessages(messages: ChatMessage[], connectionId?: string, sessionId?: string | null) {
+  // One cache per session: switching sessions starts from an empty one.
+  const sessionKey = `${connectionId ?? ''}\0${sessionId ?? ''}`
+  const [cache, setCache] = useState(() => ({ sessionKey, held: createHeld() }))
+  if (cache.sessionKey !== sessionKey) setCache({ sessionKey, held: createHeld() })
+  const { held } = cache
   const [revision, refresh] = useReducer(n => n + 1, 0)
+  // The cache whose loads may still re-render this hook; a replaced or unmounted one may not.
+  const liveHeld = useRef<object | null>(null)
   useEffect(() => {
-    held.mounted = true
-    return () => { held.mounted = false }
+    liveHeld.current = held
+    return () => { if (liveHeld.current === held) liveHeld.current = null }
   }, [held])
 
   const presented = useMemo(() => {
@@ -44,6 +53,7 @@ export function useRemoteToolMessages(messages: ChatMessage[], connectionId?: st
     // Only rows still in the window keep their bodies; the shared cache can restore the rest.
     for (const key of held.bodies.keys()) if (!used.has(key)) held.bodies.delete(key)
     return list
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `revision` re-runs this after an async load fills `held`, which the memo reads but cannot depend on
   }, [messages, connectionId, sessionId, held, revision])
 
   useEffect(() => {
@@ -66,7 +76,7 @@ export function useRemoteToolMessages(messages: ChatMessage[], connectionId?: st
           () => { held.failed.add(key) }, // Keep the omission notice; reopening retries the read.
         ).finally(() => {
           held.loading.delete(key)
-          if (held.mounted) refresh()
+          if (liveHeld.current === held) refresh()
         })
       }
     }

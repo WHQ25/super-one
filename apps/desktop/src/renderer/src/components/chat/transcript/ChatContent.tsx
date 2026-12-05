@@ -177,8 +177,10 @@ function ChatTranscript({
 
   const messagesLen = displayMessages.length
   const messagesTailId = displayMessages[messagesLen - 1]?.id
+  // Identity cache: the previous view lets unchanged segments keep their objects across deltas.
   const lastView = useRef<TranscriptView | undefined>(undefined)
   const { segments, rows: messageRows } = useMemo(
+    // eslint-disable-next-line react-hooks/refs -- memo-only cache; the view is a pure function of displayMessages, the ref only preserves identities
     () => (lastView.current = transcriptView(displayMessages, lastView.current)),
     [displayMessages],
   )
@@ -188,9 +190,10 @@ function ChatTranscript({
     : messageRows, [messageRows, pendingMessage])
   const messagesTailCreatedAt = displayMessages[messagesLen - 1]?.createdAt
   const dateSeparatorAt = useMemo(
+    // eslint-disable-next-line react-hooks/purity -- the day boundaries are sampled when the tail changes, not on every render
     () => dateSeparators(displayMessages, Date.now()),
     // The tail's timestamp can still be corrected mid-turn.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the tail so streaming deltas reuse the same separators
     [messagesLen, messagesTailId, messagesTailCreatedAt]
   )
   // A fallback id can name a model from either catalog: model_fallback is emitted

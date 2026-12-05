@@ -59,9 +59,9 @@ function DesktopMentionIcon({ kind, value, label }: { kind: string; value: strin
  */
 function useDesktopMentionKind(kind: UserMentionKind, value: string): UserMentionKind {
   const { fileRoot } = useMentionContext()
-  const [resolved, setResolved] = useState<UserMentionKind>(kind)
+  // The stat answer is kept with the inputs it answered, so new inputs fall back to `kind`.
+  const [directory, setDirectory] = useState<{ kind: UserMentionKind; value: string; fileRoot: typeof fileRoot } | null>(null)
   useEffect(() => {
-    setResolved(kind)
     if (kind !== 'file') return
     const bare = value.replace(/\/$/, '')
     const baseName = bare.split(/[/\\]/).pop() || bare
@@ -72,11 +72,11 @@ function useDesktopMentionKind(kind: UserMentionKind, value: string): UserMentio
     const abs = bare.startsWith('/') ? bare : projectRoot ? `${projectRoot}/${bare}` : null
     if (!abs) return
     void window.app.pathStat(abs).then((stat) => {
-      if (!cancelled && stat?.isDirectory) setResolved('directory')
+      if (!cancelled && stat?.isDirectory) setDirectory({ kind, value, fileRoot })
     })
     return () => { cancelled = true }
   }, [kind, value, fileRoot])
-  return resolved
+  return directory && directory.kind === kind && directory.value === value && directory.fileRoot === fileRoot ? 'directory' : kind
 }
 
 /** A file mention acts like FileChip: click opens the file, the icon drags it out, right-click shows the file menu. */

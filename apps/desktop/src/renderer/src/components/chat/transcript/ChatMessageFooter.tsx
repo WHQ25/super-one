@@ -36,9 +36,11 @@ function AnimatedToken({ value, direction, active }: { value: number; direction:
   const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
   const prevRef = useRef(0)
 
+  // An inactive counter drops its highlight during render, so it never resumes mid-flash.
+  if (!active && flash) setFlash(false)
+
   useEffect(() => {
     if (!active) {
-      setFlash(false)
       clearTimeout(timerRef.current)
       prevRef.current = value
       return () => clearTimeout(timerRef.current)
@@ -129,9 +131,10 @@ export function DurationFooter({
   const isStreaming = parentIsStreaming && !isCompacting && !terminalRetry
   const showActivity = isStreaming || (!!apiRetry && !terminalRetry)
   const streamingTokens = pendingTurn ? ZERO_TOKENS : rawStreamingTokens
-  const frozenTokensRef = useRef(ZERO_TOKENS)
-  if (isStreaming && (streamingTokens.input > 0 || streamingTokens.output > 0)) {
-    frozenTokensRef.current = streamingTokens
+  // The last non-zero streaming count, kept for the footer once the turn stops.
+  const [frozenTokens, setFrozenTokens] = useState(ZERO_TOKENS)
+  if (isStreaming && (streamingTokens.input > 0 || streamingTokens.output > 0) && streamingTokens !== frozenTokens) {
+    setFrozenTokens(streamingTokens)
   }
   // Stall means "should be streaming but isn't" — its 60s/120s thresholds are
   // calibrated for a turn that produces output. A local slash command legitimately
@@ -180,7 +183,7 @@ export function DurationFooter({
     message,
     isStreaming,
     streamingTokens,
-    frozenTokens: frozenTokensRef.current,
+    frozenTokens,
     elapsedMs: pendingTurn ? 0 : elapsed,
   })
   const { tokenInput, tokenOutput, hasTokens, showDuration } = footer

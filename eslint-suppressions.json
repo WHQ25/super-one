@@ -120,14 +120,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/main/acp/acp-event-map.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-useless-escape": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/main/acp/acp-recap-focus.test.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -136,14 +128,6 @@
   "apps/desktop/src/main/acp/acp-runtime-concurrent-turn.test.ts": {
     "no-empty": {
       "count": 2
-    }
-  },
-  "apps/desktop/src/main/acp/acp-xai-session-notify.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
-    "no-control-regex": {
-      "count": 1
     }
   },
   "apps/desktop/src/main/agent/action-recording-store.test.ts": {
@@ -775,21 +759,6 @@
   },
   "apps/desktop/src/main/plugins-service.ts": {
     "no-control-regex": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/providers/claude-messages/response.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
-  "apps/desktop/src/main/providers/claude-messages/stream.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/providers/claude-messages/stream.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -4532,11 +4501,6 @@
   "apps/relay/vitest.setup.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    }
-  },
-  "packages/acp/src/config-map.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "packages/acp/src/grok-rewind.ts": {

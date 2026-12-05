@@ -53,7 +53,7 @@ describe('desktop publication before release follow-ups', () => {
     expect(workflow.on.workflow_dispatch.inputs.stage.default).toBe('prepare')
     expect(workflow.jobs.plan.if).toBe("${{ inputs.stage == 'prepare' }}")
     expect(workflow.jobs.ready.if).toBe("${{ inputs.stage == 'publish' }}")
-    for (const job of Object.values(workflow.jobs) as any[]) {
+    for (const job of Object.values(workflow.jobs) as Array<{ uses?: string; if?: string; needs?: unknown }>) {
       if (/publish-cli|publish-harness|deploy-relay|update-mobile/.test(job.uses ?? '')) {
         expect(job.if).toContain("inputs.stage == 'publish'")
         expect(job.needs).toBe('ready')
@@ -67,7 +67,7 @@ describe('desktop publication before release follow-ups', () => {
       expect(workflow.jobs[name].needs).toBe('ready')
       expect(workflow.jobs[name].with.ref).toBe('${{ needs.ready.outputs.sha }}')
     }
-    expect(workflow.jobs.ready.steps.some((step: any) => step.run?.includes('release-followups-preflight.ts'))).toBe(true)
+    expect(workflow.jobs.ready.steps.some((step: { run?: string }) => step.run?.includes('release-followups-preflight.ts'))).toBe(true)
   })
 
   it('rejects a draft even if archive artifacts exist', () => {

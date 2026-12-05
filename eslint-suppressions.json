@@ -4864,10 +4864,5 @@
     "react-hooks/refs": {
       "count": 3
     }
-  },
-  "scripts/release-followups-preflight.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
   }
 }

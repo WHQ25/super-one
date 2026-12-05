@@ -12,6 +12,7 @@ import {
   syncMeshRecords,
 } from '@superone/runtime/mesh'
 import { runInstructedJoin } from '@superone/runtime/mesh/move'
+import { keepMeshRelayRoom } from '@superone/runtime/mesh/relay-room'
 import { openPairSocket } from '../mesh-command'
 import type { AuthService } from '../auth/auth-service'
 import type { NodeIdentity } from '../identity'
@@ -152,6 +153,17 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
       ...(opts.botToolsReloader ? { botToolsReloader: opts.botToolsReloader } : {}),
     }),
   })
+  const meshRelayRoom = keepMeshRelayRoom({
+    nodeHome: opts.identity.nodeHome,
+    identity: opts.identity,
+    enabled: () => hooks.experimentalMeshEnabled?.() === true,
+    onSocket: (socket) => server.acceptChannelSocket(socket),
+  })
+  const close = server.close.bind(server)
+  server.close = async () => {
+    meshRelayRoom.stop()
+    await close()
+  }
   // A revoked or suspended client loses its sessions and terminals now, not when its leases expire.
   opts.auth.onRevoke = (clientSessionId) => {
     server.closeSocketsForClient(clientSessionId)

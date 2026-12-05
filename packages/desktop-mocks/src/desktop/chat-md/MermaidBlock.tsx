@@ -95,22 +95,23 @@ export function MermaidBlock({ code, isComplete, codePlugin }: MermaidBlockProps
   const [copied, setCopied] = useState(false)
   const [isThemeSwitching, setIsThemeSwitching] = useState(false)
   const [fullscreenOpen, setFullscreenOpen] = useState(false)
-  const prevDarkRef = useRef(isDark)
+  const [renderedDark, setRenderedDark] = useState(isDark)
 
-  useEffect(() => {
-    if (!isComplete) {
-      setSvg(null)
-      setError(null)
-      return
-    }
-
-    const isThemeChange = prevDarkRef.current !== isDark
-    if (isThemeChange && svg) {
+  // A theme change keeps the old diagram up behind a spinner; any other change starts over.
+  const renderKey = `${code}\0${isComplete}\0${isDark}`
+  const [seenRenderKey, setSeenRenderKey] = useState(renderKey)
+  if (seenRenderKey !== renderKey) {
+    setSeenRenderKey(renderKey)
+    if (isComplete && renderedDark !== isDark && svg) {
       setIsThemeSwitching(true)
     } else {
       setSvg(null)
       setError(null)
     }
+  }
+
+  useEffect(() => {
+    if (!isComplete) return
 
     let cancelled = false
     mermaid.initialize({
@@ -124,7 +125,7 @@ export function MermaidBlock({ code, isComplete, codePlugin }: MermaidBlockProps
         if (cancelled) return
         setSvg(result)
         setError(null)
-        prevDarkRef.current = isDark
+        setRenderedDark(isDark)
       },
       (err) => {
         if (cancelled) return

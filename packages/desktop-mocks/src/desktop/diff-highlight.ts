@@ -49,16 +49,16 @@ export function useHighlightedLines(text: string, language: string): DiffHLLine[
   const isDark = useIsDark()
   const plugin = isDark ? codePluginDark : codePluginLight
   const [lines, setLines] = useState<DiffHLLine[] | null>(null)
+  // Plain text has no tokens; drop any from an earlier highlight.
+  const plain = !text || language === "text" || !plugin.supportsLanguage(language as never)
+  const [wasPlain, setWasPlain] = useState(plain)
+  if (wasPlain !== plain) {
+    setWasPlain(plain)
+    if (plain) setLines(null)
+  }
 
   useEffect(() => {
-    if (!text || language === "text") {
-      setLines(null)
-      return
-    }
-    if (!plugin.supportsLanguage(language as never)) {
-      setLines(null)
-      return
-    }
+    if (plain) return
     let cancelled = false
     const apply = (res: { tokens: Array<DiffHLLine> }) => {
       if (cancelled) return
@@ -72,7 +72,7 @@ export function useHighlightedLines(text: string, language: string): DiffHLLine[
     return () => {
       cancelled = true
     }
-  }, [text, language, plugin])
+  }, [plain, text, language, plugin])
 
   return lines
 }

@@ -1,6 +1,6 @@
 "use client"
 
-import { type ReactNode, useEffect, useState } from "react"
+import { type ReactNode } from "react"
 import {
   Blocks,
   Globe,
@@ -23,6 +23,7 @@ import {
 } from "@superone/ui/components/ui/tooltip"
 import { cn } from "@superone/ui/lib/utils"
 import { SideChatMock } from "./side-chat-mock"
+import { usePropState } from "./use-prop-state"
 
 export type ActivityTabKind =
   | "file"
@@ -204,15 +205,10 @@ export function ActivityPanelMock({
   children,
   className,
 }: ActivityPanelMockProps) {
-  const [visibleTabs, setVisibleTabs] = useState(tabs)
-  const [selectedId, setSelectedId] = useState(activeTabId)
-  const [isMaximized, setIsMaximized] = useState(maximized)
-  const [sideChatConfirmOpen, setSideChatConfirmOpen] = useState(sideChatCloseConfirmationOpen)
-
-  useEffect(() => setVisibleTabs(tabs), [tabs])
-  useEffect(() => setSelectedId(activeTabId), [activeTabId])
-  useEffect(() => setIsMaximized(maximized), [maximized])
-  useEffect(() => setSideChatConfirmOpen(sideChatCloseConfirmationOpen), [sideChatCloseConfirmationOpen])
+  const [visibleTabs, setVisibleTabs] = usePropState(tabs)
+  const [selectedId, setSelectedId] = usePropState(activeTabId)
+  const [isMaximized, setIsMaximized] = usePropState(maximized)
+  const [sideChatConfirmOpen, setSideChatConfirmOpen] = usePropState(sideChatCloseConfirmationOpen)
 
   const discardTab = (id: string) => {
     setVisibleTabs((current) => {

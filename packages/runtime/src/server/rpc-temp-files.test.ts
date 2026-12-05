@@ -55,15 +55,19 @@ describe('remote temporary file reads', () => {
       .toMatchObject({ error: { code: 'forbidden' } })
   })
 
-  it('refuses non-temp paths, traversal and symlinks escaping a temp root', async () => {
-    const dir = directory()
-    symlinkSync('/etc/hosts', join(dir, 'hosts'))
-    for (const path of ['/etc/hosts', '/tmp/../etc/hosts', join(dir, 'hosts')]) {
-      for (const method of ['fs.statTempFile', 'fs.readTempFile']) {
-        expect(await dispatchRpc(method, { path, offset: 0, maxBytes: 10 }, context()))
-          .toMatchObject({ error: { code: 'forbidden' } })
-      }
+  it('reads absolute paths outside temp roots, through symlinks', async () => {
+    const outside = mkdtempSync(join(process.cwd(), '.temp-preview-rpc-'))
+    dirs.push(outside)
+    const target = join(outside, 'worktree-file.txt')
+    writeFileSync(target, 'worktree')
+    const link = join(directory(), 'link.txt')
+    symlinkSync(target, link)
+    for (const path of [target, link]) {
+      expect(await dispatchRpc('fs.readTempFile', { path, offset: 0, maxBytes: 100 }, context()))
+        .toMatchObject({ result: { chunk: Buffer.from('worktree').toString('base64'), eof: true } })
     }
+    expect(await dispatchRpc('fs.statTempFile', { path: 'relative.txt' }, context()))
+      .toMatchObject({ error: { code: 'invalid_argument' } })
   })
 
   it('handles missing files and rejects directories and invalid ranges', async () => {

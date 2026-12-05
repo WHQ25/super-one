@@ -4,7 +4,7 @@
  *
  *   remote root + path under the node zone   → desktop mirror (fetched / refreshed via artifact.*)
  *   remote root + path under the desktop zone → that path (a desktop-produced file)
- *   remote root + an out-of-project temp file → a node-authorized local cache copy
+ *   remote root + any other absolute path     → a local cache copy (fs.readTempFile)
  *   remote root + anything else               → a node project file (workspace.readFile)
  *   local root                                → the path itself
  *

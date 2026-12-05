@@ -354,10 +354,12 @@ artifacts as `missing` in that session. No shim.
 
 ### 5.2 Artifact RPCs
 
-Temporary files use a separate read-only contract, `fs.statTempFile` and
-`fs.readTempFile` (`packages/shared/src/environment/temp-file-rpc.ts`), gated
-by `workspace:read`. The node allows only its OS temp directory, `/tmp` and
-`/private/tmp`, with realpath checks against symlink escapes. Reads are bounded
+Files outside the project and the zone (temp files, git worktrees) use a
+separate read-only contract, `fs.statTempFile` and `fs.readTempFile`
+(`packages/shared/src/environment/temp-file-rpc.ts`), gated by
+`workspace:read`. The node serves any absolute path: every client it admits
+(an owner pairing or a mesh member) holds every scope and can already run
+commands there. The method names predate that and stay for compatibility. Reads are bounded
 to 4 MiB per RPC. Desktop `environment/remote-temp-files.ts` validates size and
 mtime across chunks and on completion, then atomically caches the file under
 a private OS-temp directory, keyed by connection and node path. All file readers

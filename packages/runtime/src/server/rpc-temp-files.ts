@@ -1,49 +1,22 @@
 import { closeSync, constants, existsSync, fstatSync, openSync, readSync, statSync, type Stats } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, isAbsolute, resolve, sep } from 'node:path'
+import { isAbsolute, resolve } from 'node:path'
 import { TEMP_FILE_CHUNK_BYTES, TEMP_FILE_RPC_METHODS, OPERATION_SCOPES, type TempFileStatResult, type TempFileReadResult } from '@superone/shared/environment'
 import { resolveRealPath } from '../fs/path-security'
 import { asRecord, mapThrown, requireScopes, type RpcHandlerTable } from './rpc-helpers'
 import type { RpcContext } from './rpc-context'
 
-function tempRootForms(): Array<{ resolved: string; real: string }> {
-  return [tmpdir(), '/tmp', '/private/tmp'].map((root) => {
-    const resolved = resolve(root)
-    return { resolved, real: existsSync(resolved) ? resolveRealPath(resolved) : resolved }
-  })
-}
-
-function underTempRoot(abs: string, roots: Array<{ resolved: string; real: string }>): boolean {
-  return roots.some((root) =>
-    abs === root.resolved || abs.startsWith(root.resolved + sep)
-    || abs === root.real || abs.startsWith(root.real + sep))
-}
-
-function tempPath(value: unknown): string {
+/**
+ * Any absolute path on the node, resolved through symlinks. A client with
+ * `workspace:read` is the node owner's paired device or mesh member, which can
+ * already run commands there; a project-root fence only hid worktrees and other
+ * files the agent links from the chat.
+ */
+function absolutePath(value: unknown): string {
   if (typeof value !== 'string' || !isAbsolute(value) || value.includes('\0')) {
     throw Object.assign(new Error('absolute path required'), { code: 'invalid_argument' })
   }
-  // Match desktop temporary asset roots on both macOS path forms. A missing
-  // file has no realpath, so /var/folders/... would otherwise fail the
-  // comparison against tmpdir()'s /private/var realpath and look unauthorized.
-  // An existing symlink is still followed and rejected when its target leaves.
   const candidate = resolve(value)
-  const roots = tempRootForms()
-  const forbid = () => Object.assign(new Error('path is outside temporary directories'), { code: 'forbidden' })
-  if (!underTempRoot(candidate, roots)) throw forbid()
-  if (existsSync(candidate)) {
-    const real = resolveRealPath(candidate)
-    if (!underTempRoot(real, roots)) throw forbid()
-    return real
-  }
-  let existing = candidate
-  while (!existsSync(existing)) {
-    const parent = dirname(existing)
-    if (parent === existing || !underTempRoot(parent, roots)) throw forbid()
-    existing = parent
-  }
-  if (!underTempRoot(resolveRealPath(existing), roots)) throw forbid()
-  return candidate
+  return existsSync(candidate) ? resolveRealPath(candidate) : candidate
 }
 
 function fileStat(st: Stats): TempFileStatResult {
@@ -56,7 +29,7 @@ export const TEMP_FILE_HANDLERS: RpcHandlerTable<RpcContext> = {
     const denied = requireScopes(ctx.client, OPERATION_SCOPES.readWorkspace)
     if (denied) return denied
     try {
-      return { result: fileStat(statSync(tempPath(asRecord(payload).path))) }
+      return { result: fileStat(statSync(absolutePath(asRecord(payload).path))) }
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
         return { result: { exists: false, size: 0, mtimeMs: 0 } satisfies TempFileStatResult }
@@ -73,10 +46,9 @@ export const TEMP_FILE_HANDLERS: RpcHandlerTable<RpcContext> = {
       return { error: { code: 'invalid_argument', message: 'offset and maxBytes must be non-negative and positive integers respectively' } }
     }
     try {
-      const path = tempPath(p.path)
-      // Nonblocking avoids hanging main on a named pipe; no-follow also closes
-      // the final-component link race between authorization and open.
-      const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0))
+      const path = absolutePath(p.path)
+      // Nonblocking avoids hanging main on a named pipe.
+      const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK)
       try {
         const st = fileStat(fstatSync(fd))
         const offset = p.offset as number
@@ -87,7 +59,7 @@ export const TEMP_FILE_HANDLERS: RpcHandlerTable<RpcContext> = {
         closeSync(fd)
       }
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { error: { code: 'not_found', message: 'temporary file not found' } }
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { error: { code: 'not_found', message: 'file not found' } }
       return mapThrown(err)
     }
   },

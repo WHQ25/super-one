@@ -84,27 +84,28 @@ export function PanelHeight({ open, children }: { open: boolean; children: React
 
 export function TabPanelSlot({ value, panels }: { value: string; panels: { value: string; node: ReactNode }[] }) {
   const reduceMotion = useReducedMotion()
-  const [scope, animate] = useAnimate<HTMLDivElement>()
+  // The animation scope is a ref to the slot element.
+  const [slotRef, animate] = useAnimate<HTMLDivElement>()
   const restHeight = useRef(0)
   const switching = useRef(false)
   const mounted = useRef(false)
 
   useEffect(() => {
-    const slot = scope.current
+    const slot = slotRef.current
     if (!slot) return
     const observer = new ResizeObserver(() => {
       if (!switching.current) restHeight.current = slot.offsetHeight
     })
     observer.observe(slot)
     return () => observer.disconnect()
-  }, [scope])
+  }, [slotRef])
 
   useLayoutEffect(() => {
     if (!mounted.current) {
       mounted.current = true
       return
     }
-    const slot = scope.current
+    const slot = slotRef.current
     const body = slot?.querySelector<HTMLElement>(`[data-panel="${value}"]`)
     if (!slot || !body || reduceMotion) return
     const from = switching.current ? slot.offsetHeight : restHeight.current
@@ -135,10 +136,10 @@ export function TabPanelSlot({ value, panels }: { value: string; panels: { value
       observer.disconnect()
       controls.stop()
     }
-  }, [value, reduceMotion, scope, animate])
+  }, [value, reduceMotion, slotRef, animate])
 
   return (
-    <div ref={scope} className="overflow-hidden" data-slot="workdir-panel">
+    <div ref={slotRef} className="overflow-hidden" data-slot="workdir-panel">
       {panels.map((panel) => (
         <motion.div
           key={panel.value}

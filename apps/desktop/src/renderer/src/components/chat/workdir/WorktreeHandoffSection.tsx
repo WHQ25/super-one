@@ -31,9 +31,15 @@ export function WorktreeHandoffSection({ worktreePath, folderPath, dirty, onDone
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
 
+  // Another worktree shows loading during render, before its preview arrives.
+  const [previewFor, setPreviewFor] = useState([worktreePath, folderPath])
+  if (previewFor[0] !== worktreePath || previewFor[1] !== folderPath) {
+    setPreviewFor([worktreePath, folderPath])
+    setLoading(true)
+  }
+
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
     window.app.getHandoffPreview(worktreePath, folderPath).then((s) => {
       if (cancelled) return
       setStat(s)

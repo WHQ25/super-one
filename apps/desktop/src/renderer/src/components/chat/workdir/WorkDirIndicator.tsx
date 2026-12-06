@@ -68,6 +68,16 @@ const SOURCE_NOTICE: Record<NonNullable<CheckoutSourceOption['disabled']>, strin
   'gh-unavailable': 'chat.git.sourceGhUnavailable',
 }
 
+/** Sources that cannot be listed right now, each with why. */
+function unavailableSourceNotices(
+  options: readonly CheckoutSourceOption[],
+  t: (key: string) => string,
+): Array<{ id: string; text: string }> {
+  return options.flatMap((option) => option.disabled
+    ? [{ id: option.id, text: `${option.label} · ${t(SOURCE_NOTICE[option.disabled])}` }]
+    : [])
+}
+
 type LocationMode = 'checkout' | 'worktree'
 
 interface WorkDirIndicatorProps {
@@ -160,9 +170,12 @@ function WorkDirIndicatorExperiment({ compact = false, isGitRepo, onRepositoryRe
   const environmentBucket = environmentMenu.buckets.find((bucket) =>
     bucket.environmentId === location.environmentId || bucket.connectionId === location.environmentId)
   const [environmentError, setEnvironmentError] = useState<string | null>(null)
-  useEffect(() => {
+  // Another environment drops the last one's error during render, before it paints.
+  const [errorEnvironmentId, setErrorEnvironmentId] = useState(location.environmentId)
+  if (errorEnvironmentId !== location.environmentId) {
+    setErrorEnvironmentId(location.environmentId)
     setEnvironmentError(null)
-  }, [location.environmentId])
+  }
   const activeGitBranch = useActiveSession((s) => s._gitBranch)
   const activeSessionId = useActiveSession((s) => scope?.sessionId ?? s._activeSessionId)
 
@@ -212,8 +225,10 @@ function WorkDirIndicatorExperiment({ compact = false, isGitRepo, onRepositoryRe
 
   // A freshly forked worktree must land in `entries` for `activeEntry` to
   // resolve and render the detached icon — so activePath is a dependency.
+  // No folder or not a repo: drop the last worktree list during render, before it paints.
+  if ((!currentFolder || isGitRepo === false) && worktreeInfo !== null) setWorktreeInfo(null)
   useEffect(() => {
-    if (!currentFolder || isGitRepo === false) { setWorktreeInfo(null); return }
+    if (!currentFolder || isGitRepo === false) return
     let cancelled = false
     window.app.getWorktreeInfo(currentFolder).then((info) => {
       if (!cancelled) setWorktreeInfo(info)
@@ -271,8 +286,10 @@ function WorkDirIndicatorExperiment({ compact = false, isGitRepo, onRepositoryRe
     refreshWorktreeInfo()
   }, [activePath, refreshActiveDirty, refreshWorktreeInfo])
 
+  // No active worktree: drop its dirty state during render, before it paints.
+  if (!activeGitPath && activeDirty !== undefined) setActiveDirty(undefined)
   useEffect(() => {
-    if (!activeGitPath) { setActiveDirty(undefined); return }
+    if (!activeGitPath) return
     let cancelled = false
     window.app.getGitInfo(activeGitPath).then((info) => {
       if (cancelled) return
@@ -433,7 +450,8 @@ function WorkDirIndicatorExperiment({ compact = false, isGitRepo, onRepositoryRe
     })
   }, [currentFolder, environmentMenu.repoIdentity])
 
-  const handleSelectBase = useCallback((baseBranch: string) => {
+  // Seeds the pending worktree from a base branch; the store owns the selection.
+  const prepareWorktreeCreate = useCallback((baseBranch: string) => {
     if (!currentFolder) return
     const previous = location.selection.kind === 'create' ? location.selection : null
     const carry = previous?.carryLocalChanges ?? false
@@ -445,18 +463,24 @@ function WorkDirIndicatorExperiment({ compact = false, isGitRepo, onRepositoryRe
     store.setPendingBranchName(currentFolder, branchName)
     if (carry) store.setPendingCarryLocalChanges(currentFolder, true)
     patchFocusedCreate(currentFolder, { baseBranch, mode, branchName, carryLocalChanges: carry })
+  }, [currentFolder, location.selection])
+
+  const handleSelectBase = useCallback((baseBranch: string) => {
+    if (!currentFolder) return
+    prepareWorktreeCreate(baseBranch)
     setBranchesOpen(false)
     setSearch('')
-  }, [currentFolder, location.selection])
+  }, [currentFolder, prepareWorktreeCreate])
 
   // Opening the Worktree tab prepares creation from the current checkout.
   // Keep an existing worktree or a previously edited create selection intact.
   useEffect(() => {
     if (!popoverOpen || mode !== 'worktree' || isOldSession || isGitRepo === false) return
     if (location.selection.kind !== 'local' || checkoutResolvedFolder !== currentFolder) return
-    handleSelectBase(mainBranch || 'HEAD')
+    // Opening the tab already cleared the search and closed the branch list.
+    prepareWorktreeCreate(mainBranch || 'HEAD')
   }, [popoverOpen, mode, isOldSession, isGitRepo, location.selection.kind,
-    checkoutResolvedFolder, currentFolder, mainBranch, handleSelectBase])
+    checkoutResolvedFolder, currentFolder, mainBranch, prepareWorktreeCreate])
 
   const handleSetMode = useCallback((next: WorktreeMode) => {
     if (!currentFolder) return
@@ -561,17 +585,15 @@ function WorkDirIndicatorExperiment({ compact = false, isGitRepo, onRepositoryRe
   const modeValue: LocationMode = isGitRepo === false ? 'checkout' : mode
   const query = search.trim()
   const lowerQuery = query.toLowerCase()
-  const filteredExisting = useMemo(() => {
-    if (modeValue !== 'worktree' || !lowerQuery) return existingEntries
-    return existingEntries.filter((entry) => {
+  const filteredExisting = modeValue !== 'worktree' || !lowerQuery
+    ? existingEntries
+    : existingEntries.filter((entry) => {
       const meta = wtMetas[entry.path]
       return [entry.branch, meta?.shortHead, entry.path].filter(Boolean).join(' ').toLowerCase().includes(lowerQuery)
     })
-  }, [existingEntries, wtMetas, lowerQuery, modeValue])
-  const filteredLocal = useMemo(() => {
-    if (!lowerQuery) return branchLists.local
-    return branchLists.local.filter((branch) => branch.toLowerCase().includes(lowerQuery))
-  }, [branchLists.local, lowerQuery])
+  const filteredLocal = !lowerQuery
+    ? branchLists.local
+    : branchLists.local.filter((branch) => branch.toLowerCase().includes(lowerQuery))
 
   const pending = location.selection.kind === 'create' ? location.selection : null
   const isPending = !!pending
@@ -705,20 +727,25 @@ function WorkDirIndicatorExperiment({ compact = false, isGitRepo, onRepositoryRe
       .filter(Boolean).join(' ').toLowerCase().includes(lowerQuery))
   }, [incomingItems, lowerQuery])
 
+  // A new source request (popover opened, sources changed, reload) restarts the lists during render.
+  const sourceRequest = [popoverOpen, currentFolder, isGitRepo, sourceOptions, incomingNonce, t]
+  const [sourceRequestFor, setSourceRequestFor] = useState<unknown[] | null>(null)
+  if (!sourceRequestFor || sourceRequest.some((input, i) => input !== sourceRequestFor[i])) {
+    setSourceRequestFor(sourceRequest)
+    if (popoverOpen && currentFolder && isGitRepo !== false) {
+      setSourceNotices(unavailableSourceNotices(sourceOptions, t))
+      const anyEnabled = sourceOptions.some((option) => !option.disabled)
+      if (!anyEnabled) setSourceLists([])
+      setIncomingLoading(anyEnabled)
+    }
+  }
+
   useEffect(() => {
     if (!popoverOpen || !currentFolder || isGitRepo === false) return
     const enabled = sourceOptions.filter((option) => !option.disabled)
-    const unavailable = sourceOptions.flatMap((option) => option.disabled
-      ? [{ id: option.id, text: `${option.label} · ${t(SOURCE_NOTICE[option.disabled])}` }]
-      : [])
+    if (!enabled.length) return
+    const unavailable = unavailableSourceNotices(sourceOptions, t)
     let cancelled = false
-    setSourceNotices(unavailable)
-    if (!enabled.length) {
-      setSourceLists([])
-      setIncomingLoading(false)
-      return
-    }
-    setIncomingLoading(true)
     void (async () => {
       const settled = await Promise.all(enabled.map(async (option) => {
         try {

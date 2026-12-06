@@ -419,6 +419,8 @@ function SourceBranchEditor({ folderPath, sourceLabel, source, branch, localDirt
   )
 }
 
+const NO_BRANCHES: CheckoutSourceBranch[] = []
+
 /** One source's branches; picking one lands it as a local branch, optionally switching to it. */
 export function CheckoutSourcePanel({ folderPath, options, selected, onSelectSource, onBack, localDirty, onLanded, initialRef }: CheckoutSourcePanelProps) {
   const { t, i18n } = useTranslation()
@@ -463,13 +465,22 @@ export function CheckoutSourcePanel({ folderPath, options, selected, onSelectSou
     }
   }, [folderPath, selected.source, selected.group, selected.label, t])
 
-  useEffect(() => {
+  // Another source (or folder) shows loading during render, before the new list arrives.
+  const listKey = [folderPath, selected.source, selected.group, selected.label, t]
+  const [listFor, setListFor] = useState(listKey)
+  if (listKey.some((input, i) => input !== listFor[i])) {
+    setListFor(listKey)
     setList({ status: 'loading' })
+  }
+
+  useEffect(() => {
+    const tokens = loadToken
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load(false) sets state only after awaiting the cached read
     void load(false)
-    return () => { loadToken.current++ }
+    return () => { tokens.current++ }
   }, [load])
 
-  const branches = list.status === 'ready' ? list.branches : []
+  const branches = list.status === 'ready' ? list.branches : NO_BRANCHES
   const lowerQuery = query.trim().toLowerCase()
   const visible = useMemo(() => lowerQuery
     ? branches.filter((branch) => branch.title.toLowerCase().includes(lowerQuery) || branch.localName.toLowerCase().includes(lowerQuery))

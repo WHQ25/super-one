@@ -96,8 +96,10 @@ export function WorkDirIndicatorClassic({ compact = false, isGitRepo }: WorkDirI
 
   // A freshly forked worktree must land in `entries` for `activeEntry` to
   // resolve and render the detached icon — so activePath is a dependency.
+  // No folder or not a repo: drop the last worktree list during render, before it paints.
+  if ((!currentFolder || isGitRepo === false) && worktreeInfo !== null) setWorktreeInfo(null)
   useEffect(() => {
-    if (!currentFolder || isGitRepo === false) { setWorktreeInfo(null); return }
+    if (!currentFolder || isGitRepo === false) return
     let cancelled = false
     window.app.getWorktreeInfo(currentFolder).then((info) => {
       if (!cancelled) setWorktreeInfo(info)
@@ -125,8 +127,10 @@ export function WorkDirIndicatorClassic({ compact = false, isGitRepo }: WorkDirI
 
   // Event-driven, like the branch chip: read once for the worktree, then only
   // when a turn ends or the repo's HEAD moves.
+  // No active worktree: drop its dirty state during render, before it paints.
+  if (!activeGitPath && activeDirty !== undefined) setActiveDirty(undefined)
   useEffect(() => {
-    if (!activeGitPath) { setActiveDirty(undefined); return }
+    if (!activeGitPath) return
     let cancelled = false
     window.app.getGitInfo(activeGitPath).then((info) => {
       if (cancelled) return

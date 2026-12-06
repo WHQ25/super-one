@@ -675,37 +675,6 @@
       "count": 2
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/workdir/CheckoutSourcePanel.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/workdir/WorkDirIndicator.tsx": {
-    "react-hooks/preserve-manual-memoization": {
-      "count": 4
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 5
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/workdir/WorkDirIndicatorClassic.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/workdir/WorktreeDraftControls.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/workdir/WorktreeHandoffSection.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/coding/CodeFileEditor.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1

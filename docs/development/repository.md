@@ -102,8 +102,6 @@ The root config is the full `recommended` set of `@eslint/js`,
 rules) and `eslint-comments`. Every `eslint-disable` needs a `-- reason`, and
 unused disables are errors.
 
-Violations that predate the config are listed in `eslint-suppressions.json`
-(ESLint bulk suppressions), so only new violations fail. After fixing
-suppressed violations in a file, run
-`node scripts/eslint.mjs --prune-suppressions <files>` and commit the smaller
-file. Never add entries with `--suppress-all` or `--suppress-rule`.
+The repository has no bulk suppressions: fix a violation, or disable it inline
+with a reason. Never create `eslint-suppressions.json` with `--suppress-all` or
+`--suppress-rule`.

@@ -15,7 +15,7 @@ import type { HarnessManager } from '../session/harness-manager'
 const dirs: string[] = []
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
 
-function context(overrides: Partial<HarnessCatalogRpcContext> & { client?: Partial<AuthenticatedClient> } = {}): HarnessCatalogRpcContext {
+function context(overrides: Omit<Partial<HarnessCatalogRpcContext>, 'client'> & { client?: Partial<AuthenticatedClient> } = {}): HarnessCatalogRpcContext {
   const projectDir = mkdtempSync(join(tmpdir(), 'hc-project-'))
   const homeDir = mkdtempSync(join(tmpdir(), 'hc-home-'))
   dirs.push(projectDir, homeDir)

@@ -123,7 +123,7 @@ async function systemInfo(ctx: HarnessCatalogRpcContext, p: Record<string, unkno
     deriveAcpSessionCatalog: deriveSessionCatalog,
     acpAgentId: typeof p.acpAgentId === 'string' ? p.acpAgentId : null,
     getCachedResources: (<H extends HarnessId>(id: H) => (
-      bundle && (id === 'claude' || id === 'codex') ? bundle[id] : null
+      id === 'claude' ? bundle?.claude ?? null : id === 'codex' ? bundle?.codex ?? null : null
     )) as <H extends HarnessId>(id: H) => HarnessResourcesMap[H] | null,
     fetchClaudeModels: async () => [],
     connectOpenCodeResources: async () => bundle?.opencode ?? { models: [], agents: [], commands: [] },

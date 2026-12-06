@@ -157,7 +157,7 @@ function rpcTimeoutMs(method: string, payload?: unknown): number | undefined {
   // Node spawns the harness to read its real model catalog; that probe alone
   // budgets 20s (@superone/claude fetchClaudeModels). A 15s ceiling here would
   // abort the cold call and silently fall back to the stale built-in slug table.
-  if (method === 'harness.resources' || method === 'harness.connect') {
+  if (method === 'harness.resources' || method === 'harness.connect' || method === 'harness.systemInfo') {
     return 40_000
   }
   if (method.startsWith('git.')) {

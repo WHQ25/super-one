@@ -117,6 +117,7 @@ export function useUpdateCheck(
 
   useEffect(() => {
     ports.clearStaleDownloads()
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the check sets state only after awaiting the stored check time
     void runCheck(false)
     const subscription = AppState.addEventListener('change', (next) => {
       if (next === 'active') void runCheck(false)

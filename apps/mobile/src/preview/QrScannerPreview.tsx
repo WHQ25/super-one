@@ -25,10 +25,11 @@ export function QrScannerFixture({
   const [torch, setTorch] = useState(false)
   const [zoomed, setZoomed] = useState(false)
   const { t } = useMobileLocale()
+  const [seenAt] = useState(Date.now)
   const candidates: QrCandidate[] = qrScannerFixtures.slice(0, error ? 0 : count).map((fixture, index) => {
     const side = size.width * (index ? 0.28 : 0.48)
     const rect = { x: size.width * (index ? 0.66 : 0.06), y: size.height * (index ? 0.42 : 0.34), width: side, height: side }
-    return { id: index + 1, rect, seenAt: Date.now(), result: {
+    return { id: index + 1, rect, seenAt, result: {
       type: 'qr', data: fixture.data, cornerPoints: [], bounds: { origin: { x: rect.x, y: rect.y }, size: rect },
     } }
   })

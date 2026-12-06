@@ -66,6 +66,7 @@ function NativeCatalog({ theme, onTheme, route }: { theme: ThemeChoice; onTheme:
   useEffect(() => {
     if (!route) return
     Keyboard.dismiss()
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a preview deep link drives the keyboard, scroll position and scenario state together
     setHarness(route.harness); selectHarness(route.harness)
     if (route.locale) setLocale(route.locale)
     if (route.kind === 'shell') {

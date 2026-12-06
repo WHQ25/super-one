@@ -4,7 +4,7 @@ import type { NativeComposerBinding } from '../ui/native-composer-input'
 import type { ComposerCursor } from '../composer-cursor'
 import type { MentionSearchState } from '../navigation/use-composer-suggestions'
 import { EdgeSwipeArea } from '../ui/edge-swipe'
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useState, type RefObject } from 'react'
 import { ActivityIndicator, Keyboard, StyleSheet, View } from 'react-native'
 import { Text } from '../ui/text'
 import { WebView } from 'react-native-webview'
@@ -160,44 +160,51 @@ export function ChatScreen(props: {
   // The WebView stays mounted (opacity 0) under the landing and under restore
   // so the first send and a session switch both reveal an already-themed
   // document instead of remounting onto WKWebView's white default.
+  const { webRef } = props
   const showLanding = Boolean(props.landing) && !props.loadingConversation
+  const voiceComposerShown = !!props.voiceComposer
   const [rendererReady, setRendererReady] = useState(false)
-  const [coverUntilReady, setCoverUntilReady] = useState(false)
-  const [hold, setHold] = useState(false)
-  useEffect(() => {
+  const [coverUntilReady, setCoverUntilReady] = useState(() => !!props.loadingConversation)
+  const [hold, setHold] = useState(() => !!props.loadingConversation)
+  // A restore covers the renderer from the moment it starts.
+  const [wasLoading, setWasLoading] = useState(props.loadingConversation)
+  if (wasLoading !== props.loadingConversation) {
+    setWasLoading(props.loadingConversation)
     if (props.loadingConversation) {
       setCoverUntilReady(true)
       setHold(true)
-      return
     }
+  }
+  useEffect(() => {
+    if (props.loadingConversation) return
     const timer = setTimeout(() => setHold(false), 64)
     return () => clearTimeout(timer)
   }, [props.loadingConversation])
   useEffect(() => {
     if (!showLanding) return
-    injectHostMessage(props.webRef, { type: 'reset' })
-  }, [showLanding, props.webRef])
+    injectHostMessage(webRef, { type: 'reset' })
+  }, [showLanding, webRef])
   // One composer stays mounted across sessions, so the previous first
   // responder would otherwise keep the keyboard up after a switch. The first
   // send (landing → live transcript) is not a switch: both of these are then
   // false, and the keyboard stays for the next message.
   useEffect(() => {
-    if (showLanding || props.loadingConversation || props.voiceComposer || props.worktreeRemoved || props.questionDocked) Keyboard.dismiss()
-  }, [showLanding, props.loadingConversation, !!props.voiceComposer, props.worktreeRemoved, props.questionDocked])
+    if (showLanding || props.loadingConversation || voiceComposerShown || props.worktreeRemoved || props.questionDocked) Keyboard.dismiss()
+  }, [showLanding, props.loadingConversation, voiceComposerShown, props.worktreeRemoved, props.questionDocked])
   const coveringRestore = props.loadingConversation || hold || (coverUntilReady && !rendererReady)
   const hideRenderer = coveringRestore || showLanding || !rendererReady
   // Captured on first mount: changing `injectedJavaScriptBeforeContentLoaded`
   // remounts WKWebView and would flash the white default we are covering.
-  const prePaint = useRef(chatViewPrePaintScript(tokens.colors.background, tokens.scheme)).current
+  const [prePaint] = useState(() => chatViewPrePaintScript(tokens.colors.background, tokens.scheme))
   const [channel] = useState(createChatWebViewChannel)
   const schedule = props.scheduledSend
   useEffect(() => {
     if (!rendererReady) return
-    injectHostMessage(props.webRef, { type: 'setScheduledSend', state: {
-      scheduled: props.loadingConversation || showLanding || props.voiceComposer ? null : schedule?.scheduled ?? null,
+    injectHostMessage(webRef, { type: 'setScheduledSend', state: {
+      scheduled: props.loadingConversation || showLanding || voiceComposerShown ? null : schedule?.scheduled ?? null,
       available: schedule?.available ?? false, busy: schedule?.busy ?? false, error: schedule?.error ?? '',
     } })
-  }, [rendererReady, props.loadingConversation, showLanding, !!props.voiceComposer, schedule?.scheduled, schedule?.available, schedule?.busy, schedule?.error, props.webRef])
+  }, [rendererReady, props.loadingConversation, showLanding, voiceComposerShown, schedule?.scheduled, schedule?.available, schedule?.busy, schedule?.error, webRef])
   return (
     <View style={styles.flex}>
       {/* The edge strip is scoped to the scrolling half of the screen: over the
@@ -206,7 +213,7 @@ export function ChatScreen(props: {
       <View collapsable={false} pointerEvents={hideRenderer ? 'none' : 'auto'} style={[styles.flex, { backgroundColor: tokens.colors.background, opacity: hideRenderer ? 0 : 1 }]}>
         <WebView
         testID="chat-webview"
-        ref={props.webRef}
+        ref={webRef}
         originWhitelist={['*']}
         source={CHAT_SOURCE}
         showsVerticalScrollIndicator={false}
@@ -215,7 +222,7 @@ export function ChatScreen(props: {
         containerStyle={{ backgroundColor: tokens.colors.background }}
         onLoadStart={channel.reset}
         onMessage={(event) => {
-          const raw = channel.receive(event.nativeEvent.data, (message) => injectHostMessage(props.webRef, message))
+          const raw = channel.receive(event.nativeEvent.data, (message) => injectHostMessage(webRef, message))
           if (raw === null) return
           if (handleScheduledSendAction(raw, props.scheduledSend)) return
           props.onWebMessage(raw)

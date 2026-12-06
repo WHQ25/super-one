@@ -9,6 +9,7 @@ import { MobileVoiceService, supportedVoice, type VoiceTarget } from './voice-se
 import { nativeVoiceMedia } from './native-voice-media'
 import { relayVoiceControl } from './relay-voice-control'
 import { bindVoiceLifecycle } from './voice-lifecycle'
+import { useDepsChanged } from '../use-deps-changed'
 
 export function useMobileVoice(input: {
   clientRef: RefObject<RelayClient | null>; target: VoiceTarget | null
@@ -31,9 +32,11 @@ export function useMobileVoice(input: {
   const projectPath = input.target?.projectPath ?? input.landing?.projectPath
   const sessionId = input.target?.sessionId
   const harnessId = input.target?.harnessId ?? input.landing?.harnessId
+  // Any change asks again; until then nothing is claimed.
+  const capabilityTargetChanged = useDepsChanged([client, projectPath, sessionId, input.connected, input.routed, input.providerId, harnessId, input.landing?.capability, input.sessionCapability])
+  if (capabilityTargetChanged) setCapability(undefined)
   useEffect(() => {
     let current = true
-    setCapability(undefined)
     if (client && projectPath && input.connected && !input.routed) {
       void (async () => {
         const descriptor = await client.rpc<ExecutionEnvironmentDescriptor>('environment.descriptor')

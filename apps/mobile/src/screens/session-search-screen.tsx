@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native'
 import { Search, SearchX } from 'lucide-react-native'
 import { Text } from '../ui/text'
@@ -26,29 +26,35 @@ export function SessionSearchScreen(props: {
   const [results, setResults] = useState<SessionListRow[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const generation = useRef(0)
   const trimmed = query.trim()
-
-  useEffect(() => {
-    const request = ++generation.current
+  // An empty query (or no host) clears the results; anything else is in flight.
+  const [searched, setSearched] = useState({ trimmed, client: props.client })
+  if (searched.trimmed !== trimmed || searched.client !== props.client) {
+    setSearched({ trimmed, client: props.client })
     if (!trimmed || !props.client) {
       setResults([])
       setBusy(false)
       setError('')
-      return
+    } else {
+      setBusy(true)
     }
-    setBusy(true)
+  }
+
+  useEffect(() => {
+    const client = props.client
+    if (!trimmed || !client) return
+    let current = true
     const timer = setTimeout(() => {
-      searchSessions(props.client!, trimmed)
-        .then((rows) => { if (request === generation.current) { setResults(rows); setError('') } })
+      searchSessions(client, trimmed)
+        .then((rows) => { if (current) { setResults(rows); setError('') } })
         .catch((cause: unknown) => {
-          if (request !== generation.current) return
+          if (!current) return
           setResults([])
           setError(cause instanceof Error ? cause.message : 'Search failed')
         })
-        .finally(() => { if (request === generation.current) setBusy(false) })
+        .finally(() => { if (current) setBusy(false) })
     }, DEBOUNCE_MS)
-    return () => { clearTimeout(timer); generation.current++ }
+    return () => { clearTimeout(timer); current = false }
   }, [trimmed, props.client])
 
   return <SessionSearchView

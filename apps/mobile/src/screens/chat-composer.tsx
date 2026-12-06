@@ -8,7 +8,7 @@ import { NativeComposerInput, composerInputMinHeight, COMPOSER_INPUT_MAX_HEIGHT,
 import { nativeMentionEditorAvailable } from '../ui/native-mention-editor'
 import type { ComposerCursor } from '../composer-cursor'
 import type { MentionSearchState } from '../navigation/use-composer-suggestions'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { AttachmentStrip } from '../ui/attachment-strip'
 import { SlashSuggestions, MentionSuggestions, PromptSuggestions } from '../ui/composer-suggestions'
 import { ModelPicker } from '../ui/model-picker'
@@ -189,9 +189,11 @@ export function ChatComposer(props: ChatComposerProps) {
   const keyboardVisible = useKeyboardVisible()
   // Session switch (and swipe-dismiss) hide the keyboard without a blur from
   // the native editor, so the phone action bar would otherwise stay expanded.
-  useEffect(() => {
+  const [keyboardWasVisible, setKeyboardWasVisible] = useState(keyboardVisible)
+  if (keyboardWasVisible !== keyboardVisible) {
+    setKeyboardWasVisible(keyboardVisible)
     if (!keyboardVisible) setInputFocused(false)
-  }, [keyboardVisible])
+  }
   const bottomGap = composerBottomGap(keyboardVisible, insets.bottom)
   const focused = props.focused ?? (inputFocused || keyboardVisible)
   const phoneActions = !tablet && focused

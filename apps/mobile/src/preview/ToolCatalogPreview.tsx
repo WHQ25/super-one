@@ -34,7 +34,7 @@ export function ToolCatalogPreview({ onClose, onTheme }: { onClose: () => void; 
   const web = useRef<WebView>(null)
   const [filter, setFilter] = useState<CatalogFilter>(ALL)
   const messages = useMemo(() => toolCatalogMessages(filter === ALL ? undefined : filter), [filter])
-  const [channel] = useState(() => createChatWebViewChannel((message) => injectHostMessage(web, message)))
+  const [channel] = useState(createChatWebViewChannel)
 
   const paint = () => {
     injectHostMessage(web, mobileWebViewTheme(tokens))
@@ -78,7 +78,7 @@ export function ToolCatalogPreview({ onClose, onTheme }: { onClose: () => void; 
         style={styles.flex}
         onLoadStart={channel.reset}
         onMessage={(event) => {
-          const raw = channel.receive(event.nativeEvent.data)
+          const raw = channel.receive(event.nativeEvent.data, (message) => injectHostMessage(web, message))
           if (raw !== null && JSON.parse(raw).type === 'ready') paint()
         }}
       />

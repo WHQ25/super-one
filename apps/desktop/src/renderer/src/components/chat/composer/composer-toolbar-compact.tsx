@@ -15,8 +15,13 @@ export function useToolbarChipCompact(visible: boolean, labelKey: string) {
   const [compact, setCompact] = useState(false)
   const labelWidthRef = useRef(0)
 
-  useLayoutEffect(() => {
+  // Another label (or visibility) measures afresh: full width first, during render.
+  const [measureFor, setMeasureFor] = useState([visible, labelKey])
+  if (measureFor[0] !== visible || measureFor[1] !== labelKey) {
+    setMeasureFor([visible, labelKey])
     setCompact(false)
+  }
+  useLayoutEffect(() => {
     labelWidthRef.current = 0
   }, [visible, labelKey])
 

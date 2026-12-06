@@ -19,7 +19,7 @@ export function useCanSteerQueue(
 
 export function useDoubleEnterSteer(enabled: boolean) {
   const active = useRef<{
-    dispatch: (steer: boolean) => void
+    dispatch: (steered: boolean) => void
     onSteer: () => void
     dispatched: boolean
     sendTimer: ReturnType<typeof setTimeout> | undefined
@@ -46,7 +46,9 @@ export function useDoubleEnterSteer(enabled: boolean) {
 
   useEffect(() => disarm, [disarm])
 
-  const submit = useCallback((dispatch: (steer: boolean) => void, onSteer: () => void, hold: boolean) => {
+  // The parameter is `steered`, not `steer`: React Compiler confuses a type
+  // parameter named like the `steer` callback below and skips the hook.
+  const submit = useCallback((dispatch: (steered: boolean) => void, onSteer: () => void, hold: boolean) => {
     disarm()
     if (!enabled || !hold) {
       dispatch(false)

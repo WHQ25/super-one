@@ -1,4 +1,4 @@
-import { useRef, type ComponentType, type ReactNode } from 'react'
+import { useState, type ComponentType, type ReactNode } from 'react'
 import { COMPOSER_IDS, type BuiltinComposerId, type ComposerId } from './resolve-composer'
 import type { DecisionQueueItem } from './decision-queue'
 import { ChatComposerShell } from '../ChatComposerShell'
@@ -65,8 +65,10 @@ export function composerForSession(target: SessionWriteTarget) {
 function OpenedComposer({ entry, Component }: { entry: ComposerHandle; Component: ComponentType<OpenedComposerProps> }) {
   const stack = useComposerStacks(state => composerStackFor(entry.target, state))
   const current = stack.base?.key === entry.key ? stack.base : stack.stack.find(item => item.key === entry.key)
-  const lastValue = useRef(current?.value ?? {})
-  if (current) lastValue.current = current.value
+  // The last value this composer had; it stays on screen while the entry leaves the stack.
+  const [lastValue, setLastValue] = useState(current?.value ?? {})
+  if (current && current.value !== lastValue) setLastValue(current.value)
+  const value = current ? current.value : lastValue
   const top = stack.stack.at(-1) ?? stack.base
   const needsDecision = useActiveSession(session => buildDecisionQueue(session.pendingPermissions, session.pendingQuestion, session.messages, session.pendingAsyncQuestions).length > 0 || !!session.pendingPlanApproval)
   const available = useDecisionComposerAvailability()
@@ -78,7 +80,7 @@ function OpenedComposer({ entry, Component }: { entry: ComposerHandle; Component
         instanceId={entry.key}
         lifetime={entry.lifetime}
         session={entry.target}
-        value={lastValue.current}
+        value={value}
         onValueChange={value => updateComposerValue(entry, value)}
         active={active}
         submit={value => { if (active) submitComposer(entry, value) }}

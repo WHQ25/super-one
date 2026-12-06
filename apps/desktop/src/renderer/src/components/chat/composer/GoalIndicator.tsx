@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleCheckBig, Goal, Pause, Pencil, Play, Trash2, X } from 'lucide-react'
 import type { SessionGoal } from '@superone/shared/agent-types'
@@ -82,9 +82,12 @@ export function GoalIndicator({
   // Keep the chip on Paused so a second click cannot post `/goal pause` again.
   const [pendingPause, setPendingPause] = useState(false)
 
-  useEffect(() => {
-    if (goal?.status !== 'active') setPendingPause(false)
-  }, [goal?.status])
+  const goalStatus = goal?.status
+  const [pauseFor, setPauseFor] = useState(goalStatus)
+  if (pauseFor !== goalStatus) {
+    setPauseFor(goalStatus)
+    if (goalStatus !== 'active') setPendingPause(false)
+  }
 
   if (composing || !goal) {
     return (

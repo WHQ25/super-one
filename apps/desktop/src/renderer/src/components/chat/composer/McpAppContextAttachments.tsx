@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { mcpAppContextAttachments } from '@superone/shared/mcp-apps-state'
 import { ContextAttachments } from '@superone/ui/components/chat/context-attachments'
@@ -15,9 +15,13 @@ export function McpAppContextAttachments() {
     const sessionId = projectPath ? store.projectSessions[projectPath]?._activeSessionId : null
     return projectPath && sessionId ? `${projectPath}\0${sessionId}` : ''
   })
-  const route = scope ?? (fallback ? { projectPath: fallback.split('\0')[0], sessionId: fallback.split('\0')[1] } : null)
+  const route = useMemo(
+    () => scope ?? (fallback ? { projectPath: fallback.split('\0')[0], sessionId: fallback.split('\0')[1] } : null),
+    [scope, fallback],
+  )
   const routeKey = JSON.stringify(route)
-  const currentRoute = useRef(routeKey); currentRoute.current = routeKey
+  const currentRoute = useRef(routeKey)
+  useLayoutEffect(() => { currentRoute.current = routeKey }, [routeKey])
   const isDark = useIsDark()
   const { t } = useTranslation()
   const views = useMcpAppLayout(state => state.views)

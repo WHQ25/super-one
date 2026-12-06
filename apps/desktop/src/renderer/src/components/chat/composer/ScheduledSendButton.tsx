@@ -154,6 +154,7 @@ export function ScheduledSendButton({
 
   const armed = scheduled?.armed ?? false
   const sendAt = scheduled?.sendAt ?? draftSendAt ?? fallbackSendAt
+  // eslint-disable-next-line react-hooks/purity -- the label is relative to the moment it renders ("in 5 min", "tomorrow 9:00")
   const time = formatSendWhen(sendAt, Date.now())
 
   const handleWhenChange = useCallback(

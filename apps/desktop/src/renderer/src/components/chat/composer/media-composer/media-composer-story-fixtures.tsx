@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentType } from 'react'
 import { TooltipProvider } from '@superone/ui/components/ui/tooltip'
+import { MountAfterSeed } from '../../__fixtures__/mount-after-seed'
 import { PNG_ATTACHMENT } from '@superone/shared/test-fixtures/attachments'
 import type { MediaComposerAPI, MediaComposerKind, MediaComposerResult, MediaImageCapabilities, MediaVideoCapabilities } from '@superone/shared/media-composer'
 import type { OpenedComposerProps } from '../composer-slot/composer-registry'
@@ -43,7 +44,6 @@ export function MediaComposerStory({ kind, Component, value: initial = {}, run, 
 }) {
   const instanceId = `story-${kind}`
   const [value, setValue] = useState<ComposerValue>(initial)
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     const previous = window.environment
     const fixture: MediaComposerAPI = {
@@ -67,19 +67,19 @@ export function MediaComposerStory({ kind, Component, value: initial = {}, run, 
     }
     window.environment = { ...previous, ...fixture }
     useMediaRuns.setState(state => ({ runs: { ...state.runs, [instanceId]: run ?? {} } }))
-    setReady(true)
     return () => {
       window.environment = previous
       useMediaRuns.setState(state => { const runs = { ...state.runs }; delete runs[instanceId]; return { runs } })
     }
   }, [instanceId, kind, models, run])
-  if (!ready) return null
   return (
-    <TooltipProvider>
-      <div style={{ width }}>
-        <Component instanceId={instanceId} lifetime="sticky" session={storyTarget} value={value} onValueChange={setValue}
-          active={active} submit={result => console.info('[media-composer] submit', result)} cancel={() => console.info('[media-composer] exit')} />
-      </div>
-    </TooltipProvider>
+    <MountAfterSeed>
+      <TooltipProvider>
+        <div style={{ width }}>
+          <Component instanceId={instanceId} lifetime="sticky" session={storyTarget} value={value} onValueChange={setValue}
+            active={active} submit={result => console.info('[media-composer] submit', result)} cancel={() => console.info('[media-composer] exit')} />
+        </div>
+      </TooltipProvider>
+    </MountAfterSeed>
   )
 }

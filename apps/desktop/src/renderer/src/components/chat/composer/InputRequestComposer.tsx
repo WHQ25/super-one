@@ -21,10 +21,11 @@ export function InputRequestComposer({ request }: { request?: PermissionRequest 
   const active = available && !!request && live?.requestId === request.requestId
   const chatRootRef = useChatRootRef()
   const rootRef = useRef<HTMLDivElement>(null)
+  const requestId = request?.requestId
   useLayoutEffect(() => {
     const root = chatRootRef?.current ?? rootRef.current?.closest<HTMLElement>('[data-chat-root]')
-    if (root && active && request) return setDecisionKeyboardPolicy(root, `input:${request.requestId}`)
-  }, [chatRootRef, request?.requestId, active])
+    if (root && active && requestId !== undefined) return setDecisionKeyboardPolicy(root, `input:${requestId}`)
+  }, [chatRootRef, requestId, active])
   if (!request) return null
   return (
     <div ref={rootRef} inert={!active} data-composer-popup="" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">

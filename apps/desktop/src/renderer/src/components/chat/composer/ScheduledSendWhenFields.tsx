@@ -41,6 +41,7 @@ export function ScheduledSendWhenFields({ value, onChange }: ScheduledSendWhenFi
     const todayAtChosenTime = new Date()
     const chosen = new Date(value)
     todayAtChosenTime.setHours(chosen.getHours(), chosen.getMinutes(), 0, 0)
+    // eslint-disable-next-line react-hooks/purity -- whether today's slot has passed depends on the clock when the time is chosen
     if (todayAtChosenTime.getTime() <= Date.now()) day.setDate(day.getDate() + 1)
     return day
   }, [value])

@@ -67,6 +67,7 @@ export function useSessionContinuationOffer(root?: RefObject<HTMLElement | null>
     const timer = setTimeout(() => setRenders((n) => n + 1), delay)
     return () => clearTimeout(timer)
   }, [expiresAt])
+  // eslint-disable-next-line react-hooks/purity -- expiry is checked against the clock on each render; the timer above re-renders at the instant it passes
   const due = !!projectPath && !!sessionId && expiresAt !== null && Date.now() >= expiresAt
     && status === 'idle' && !pending && dismissedExpiresAt !== expiresAt
   // Taking the editor away mid-sentence loses the person's place: wait until it loses focus.

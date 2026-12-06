@@ -40,20 +40,24 @@ export function StopButton({ onInterrupt, stopping = false }: StopButtonProps) {
     void Promise.resolve().then(onInterrupt).then(reset, reset)
   }, [onInterrupt, reset])
 
+  // One frame of the hold; it schedules the next frame until the hold fires or ends.
   const animate = useCallback(() => {
-    if (startTimeRef.current === null || triggeredRef.current) return
-    const elapsed = Date.now() - startTimeRef.current
-    if (elapsed < DEAD_ZONE) {
-      rafRef.current = requestAnimationFrame(animate)
-      return
+    const frame = () => {
+      if (startTimeRef.current === null || triggeredRef.current) return
+      const elapsed = Date.now() - startTimeRef.current
+      if (elapsed < DEAD_ZONE) {
+        rafRef.current = requestAnimationFrame(frame)
+        return
+      }
+      const p = Math.min((elapsed - DEAD_ZONE) / (HOLD_DURATION - DEAD_ZONE), 1)
+      setProgress(p)
+      if (p >= 1) {
+        fireInterrupt()
+        return
+      }
+      rafRef.current = requestAnimationFrame(frame)
     }
-    const p = Math.min((elapsed - DEAD_ZONE) / (HOLD_DURATION - DEAD_ZONE), 1)
-    setProgress(p)
-    if (p >= 1) {
-      fireInterrupt()
-      return
-    }
-    rafRef.current = requestAnimationFrame(animate)
+    frame()
   }, [fireInterrupt])
 
   const startHold = useCallback(() => {

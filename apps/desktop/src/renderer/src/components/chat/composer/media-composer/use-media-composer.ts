@@ -54,13 +54,23 @@ export function useMediaComposer(kind: MediaComposerKind, { instanceId, session,
   const addFiles = useReferenceFiles(form.references, references => change({
     references: kind === 'video' ? fitVideoSettings({ references }, videoCapabilities, true).references : references }))
 
-  const loadModels = useCallback(async () => {
-    setLoading(true); setModelError('')
+  const fetchModels = useCallback(async () => {
     try { setModels(await window.environment.mediaModels(kind)) }
     catch (cause) { setModelError(String(cause)) }
     finally { setLoading(false) }
   }, [kind])
-  useEffect(() => { void loadModels() }, [loadModels])
+  const loadModels = useCallback(async () => {
+    setLoading(true); setModelError('')
+    await fetchModels()
+  }, [fetchModels])
+  // Each kind's catalog starts loading during render; the effect fetches it.
+  const [modelsFor, setModelsFor] = useState<MediaComposerKind | null>(null)
+  if (modelsFor !== kind) {
+    setModelsFor(kind)
+    setLoading(true); setModelError('')
+  }
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- fetchModels sets state only after awaiting the catalog
+  useEffect(() => { void fetchModels() }, [fetchModels])
 
   const busy = !!run.requestId || run.result?.status === 'running' || delegating
   const canGenerate = active && !busy && !loading && !!selected && !!form.prompt.trim()

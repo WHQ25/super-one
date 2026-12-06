@@ -97,12 +97,18 @@ export const AddDirPopup = forwardRef<AddDirPopupHandle, AddDirPopupProps>(
 
     const phase = useMemo(() => parseArgs(argsText), [argsText])
 
-    useEffect(() => {
+    // Leaving the path argument clears the listing during render.
+    const [listingFor, setListingFor] = useState([phase, fileRoot])
+    if (listingFor[0] !== phase || listingFor[1] !== fileRoot) {
+      setListingFor([phase, fileRoot])
       if (phase.kind !== 'path') {
         setEntries([])
         setAbsolutePath('')
-        return
       }
+    }
+
+    useEffect(() => {
+      if (phase.kind !== 'path') return
       if (debounceRef.current) clearTimeout(debounceRef.current)
       const parent = phase.parent
       debounceRef.current = setTimeout(() => {

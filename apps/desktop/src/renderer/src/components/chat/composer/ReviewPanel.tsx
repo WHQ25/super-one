@@ -51,10 +51,16 @@ export function ReviewPanel() {
   const searchInputRef = useRef<HTMLInputElement>(null)
   const resultListRef = useRef<HTMLDivElement>(null)
 
+  // A branch or commit listing starts loading during render; the effects fetch it.
+  const [listingFor, setListingFor] = useState<unknown[] | null>(null)
+  if (!listingFor || listingFor[0] !== mode || listingFor[1] !== reviewPath) {
+    setListingFor([mode, reviewPath])
+    if ((mode === 'branch' || mode === 'commit') && reviewPath) setLoading(true)
+  }
+
   useEffect(() => {
     if (mode !== 'branch' || !reviewPath) return
     let cancelled = false
-    setLoading(true)
     void Promise.all([
       window.app.getGitBranches(reviewPath),
       window.app.getGitInfo(reviewPath).catch(() => null),
@@ -75,7 +81,6 @@ export function ReviewPanel() {
   useEffect(() => {
     if (mode !== 'commit' || !reviewPath) return
     let cancelled = false
-    setLoading(true)
     // The shared ref lookup routes local folders and node worktrees alike.
     void window.app.listGitMentionRefs(reviewPath, 'commit', '').then((result) => {
       if (cancelled) return
@@ -126,14 +131,18 @@ export function ReviewPanel() {
       .sort((a, b) => b.score - a.score)
   }, [commits, query])
 
-  useEffect(() => {
+  // A new query selects the top match; another mode starts with an empty query.
+  const [indexFor, setIndexFor] = useState(query)
+  if (indexFor !== query) {
+    setIndexFor(query)
     setSelectedBranchIndex(0)
     setSelectedCommitIndex(0)
-  }, [query])
-
-  useEffect(() => {
+  }
+  const [queryFor, setQueryFor] = useState(mode)
+  if (queryFor !== mode) {
+    setQueryFor(mode)
     setQuery('')
-  }, [mode])
+  }
 
   const confirm = useCallback((target: CodexReviewTarget) => {
     startCodexReview(target)

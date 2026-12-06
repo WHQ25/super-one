@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Save } from 'lucide-react'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
@@ -15,9 +15,12 @@ export function PasteChipPreview({ open, onOpenChange, text, onSave }: {
   const { t } = useTranslation()
   const [draft, setDraft] = useState(text)
 
-  useEffect(() => {
+  // Opening (or new text while open) restarts the draft during render.
+  const [draftFor, setDraftFor] = useState([open, text])
+  if (draftFor[0] !== open || draftFor[1] !== text) {
+    setDraftFor([open, text])
     if (open) setDraft(text)
-  }, [open, text])
+  }
 
   const dirty = draft !== text
 

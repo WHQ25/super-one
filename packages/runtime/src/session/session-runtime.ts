@@ -16,7 +16,7 @@ import type { McpAppsResolvedAttachment } from '@superone/shared/environment/mcp
 import { assertCodexAccountSwitchAllowed } from '@superone/shared/codex-accounts'
 import { randomUUID } from 'node:crypto'
 import { SESSION_SEND_SELECTION_KEYS, type SessionSendSelections } from '@superone/shared/environment/session-send'
-import { isCodexPermissionPreset, type AgentEvent, type ChatMessage, type ChatMessageSource, type CodexTimelineMetadata, type HarnessId } from '@superone/shared/agent-types'
+import { isCodexPermissionPreset, type AgentEvent, type ChatMessage, type ImageAttachment, type ChatMessageSource, type CodexTimelineMetadata, type HarnessId } from '@superone/shared/agent-types'
 import { isAgentOutputEvent } from '@superone/shared/send-failure'
 import { nodeWorkRequest } from '@superone/shared/bot-work-requests'
 import { isVoiceSignalingEvent } from '@superone/shared/realtime-voice'
@@ -1313,6 +1313,18 @@ export class SessionRuntime {
   /** Details need only the original block, including when the window was a cold bounded read. */
   detailMessage(sessionId: string, messageId: string): ChatMessage | null {
     return this.readModel?.detailMessage(this.requireSessionId(sessionId), messageId) ?? null
+  }
+
+  /**
+   * The stored attachment behind a transcript thumbnail: from the message, or
+   * from a queued turn the transcript shows by its client message id.
+   */
+  attachment(sessionId: string, messageId: string, ref: { attachmentId?: string; name: string }): ImageAttachment | null {
+    const matches = (item: { id?: string; name?: string }) => ref.attachmentId ? item.id === ref.attachmentId : item.name === ref.name
+    const stored = this.detailMessage(sessionId, messageId)?.attachments?.find(matches)
+    if (stored) return stored
+    const queued = this.turnQueues.get(sessionId)?.find((turn) => turn.clientMessageId === messageId)?.images?.find(matches)
+    return queued ? { ...queued, name: queued.name ?? ref.name } : null
   }
 
   /** The session's messages as catalog blocks; a host without a read model keeps none. */

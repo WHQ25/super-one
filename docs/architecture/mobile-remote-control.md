@@ -144,6 +144,10 @@ inventory cached for 45 seconds, in the desktop's reply shape, with no apps or
 agent profiles. Browsing a folder after `@` falls back to `workspace.listDir`
 when the host has no `files.listDir`.
 
+A node serves `session.attachment` from the stored message, or from a queued
+turn by its client message id (`apps/cli/src/rpc/session-attachment-handlers.ts`),
+so a phone can open or re-send an attachment the transcript shows as a thumbnail.
+
 A mesh credential changes only the channel handshake
 ([relay-crypto.md](relay-crypto.md#mesh-channel)). Scanning a
 `superone://mesh` pairing QR runs `startPhoneMeshJoin`. When the room returns

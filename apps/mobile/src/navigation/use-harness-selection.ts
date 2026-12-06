@@ -1,6 +1,6 @@
 import { isAcpProtocolHarness } from '@superone/shared/acp-brand'
 import { claudeFastModeOption, supportsClaudeFastMode } from '@superone/shared/claude-fast-mode'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type {
   HarnessId,
   ModelOption,
@@ -319,14 +319,12 @@ export function useHarnessSelection() {
   )
   const canClaudeFast = selectedProvider === 'claude' && supportsClaudeFastMode(currentModel, modelEnv)
   const claudeFastMode = canClaudeFast && (claudeFastModePick ?? hostClaudeFastMode)
-  useEffect(() => { if (currentModel && !canClaudeFast && (claudeFastModePick ?? hostClaudeFastMode)) setClaudeFastModePick(false) }, [currentModel, canClaudeFast, claudeFastModePick, hostClaudeFastMode])
+  if (currentModel && !canClaudeFast && (claudeFastModePick ?? hostClaudeFastMode)) setClaudeFastModePick(false)
   const canUltracode = ultracodeAvailable(selectedProvider, currentModel, modelEnv)
   const ultracode = canUltracode && (ultracodePick ?? hostUltracode)
   // A model or credential that cannot run it turns it off, as on desktop. No
   // model yet is a catalog still loading, not an unsupported one.
-  useEffect(() => {
-    if (currentModel && !canUltracode && (ultracodePick ?? hostUltracode)) setUltracodePick(false)
-  }, [currentModel, canUltracode, ultracodePick, hostUltracode])
+  if (currentModel && !canUltracode && (ultracodePick ?? hostUltracode)) setUltracodePick(false)
   const optionParams = useMemo(
     () => [
       ...(canClaudeFast ? [claudeFastModeOption(claudeFastMode)] : []),

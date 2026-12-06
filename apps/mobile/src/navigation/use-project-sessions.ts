@@ -1,5 +1,5 @@
 import { SessionActivityContext } from './use-session-activity'
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import type { RelayClient } from '@superone/relay-client'
 import type { Project } from '../project-types'
 import { flattenSessionGroups, mergeActivityIntoRows, type SessionListItem, type SessionListRow } from '../session-list-state'
@@ -113,12 +113,16 @@ export function useProjectSessions({
     return readProjectSessions(client, path, { limit: SESSION_PAGE_SIZE, offset })
   }, [client, path])
 
+  // `seed` is a render-time array; the project path is what actually changes.
+  const seedRows = useEffectEvent(() => seed)
   useEffect(() => {
     if (!armed) return
     const request = ++generation.current
     const held = path ? cache.get(path) : undefined
-    setRows(held?.rows ?? seed)
-    setTotal(held?.total ?? seed.length)
+    const seeded = seedRows()
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the list starts from the shared session cache, read when it arms
+    setRows(held?.rows ?? seeded)
+    setTotal(held?.total ?? seeded.length)
     setSynced(held?.revision ?? null)
     setError('')
     setExpandedIds(new Set())
@@ -143,8 +147,8 @@ export function useProjectSessions({
         setError(listErrorFrom(cause, 'Could not load sessions'))
       })
       .finally(() => { if (request !== generation.current) return; setBusy(false); setLoaded(true) })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- bumping the live generation is the point: it strands whatever this run left in flight
     return () => { generation.current++ }
-    // `seed` is a render-time array; the project path is what actually changes.
   }, [client, path, read, armed, cache])
 
   const loadedCount = rows.length

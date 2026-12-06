@@ -3,10 +3,11 @@ import { AppState } from 'react-native'
 import type { RelayClient } from '@superone/relay-client'
 import { createMobileAutoRecap, requestAutoSessionRecap } from '../auto-recap'
 import { runtimeSessionRef } from '../runtime-session-rpc'
+import { useLatestRef } from '../use-latest-ref'
 
 /** Grok auto recap: session switch and app background/inactive both count as away.
  * Recap is requested on return, not while the chat is still in the background. */
-export function useAutoRecap(opts: {
+export function useAutoRecap({ clientRef, sessionId, projectPath, sourceEnvironmentId, eligible }: {
   clientRef: { current: RelayClient | null }
   sessionId: string | null
   projectPath: string | null
@@ -14,17 +15,15 @@ export function useAutoRecap(opts: {
   eligible: boolean
 }): { markRecapShown: (sessionId: string) => void } {
   const recapRef = useRef<ReturnType<typeof createMobileAutoRecap> | null>(null)
-  const clientRef = opts.clientRef
-  const source = useRef(opts.sourceEnvironmentId)
-  source.current = opts.sourceEnvironmentId
+  const source = useLatestRef(sourceEnvironmentId)
   const [appActive, setAppActive] = useState(() => AppState.currentState === 'active')
 
   useEffect(() => {
     const recap = createMobileAutoRecap({
-      requestAutoRecap: async (sessionId) => {
+      requestAutoRecap: async (recapSessionId) => {
         const client = clientRef.current
         if (!client) return false
-        return requestAutoSessionRecap(client, runtimeSessionRef(client, sessionId, source.current))
+        return requestAutoSessionRecap(client, runtimeSessionRef(client, recapSessionId, source.current))
       },
     })
     recapRef.current = recap
@@ -32,7 +31,7 @@ export function useAutoRecap(opts: {
       recap.dispose()
       recapRef.current = null
     }
-  }, [clientRef])
+  }, [clientRef, source])
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => {
@@ -43,16 +42,16 @@ export function useAutoRecap(opts: {
 
   useEffect(() => {
     recapRef.current?.sync(
-      opts.sessionId && opts.projectPath
-        ? { sessionId: opts.sessionId, projectPath: opts.projectPath }
+      sessionId && projectPath
+        ? { sessionId, projectPath }
         : null,
       appActive,
-      opts.eligible,
+      eligible,
     )
-  }, [opts.sessionId, opts.projectPath, opts.eligible, appActive])
+  }, [sessionId, projectPath, eligible, appActive])
 
-  const markRecapShown = useCallback((sessionId: string) => {
-    recapRef.current?.markRecapShown(sessionId)
+  const markRecapShown = useCallback((shownSessionId: string) => {
+    recapRef.current?.markRecapShown(shownSessionId)
   }, [])
 
   return { markRecapShown }

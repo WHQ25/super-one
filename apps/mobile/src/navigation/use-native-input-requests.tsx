@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useState, type RefObject } from 'react'
 import type { RelayClient } from '@superone/relay-client'
 import type { PermissionRequest, HarnessId } from '@superone/shared/agent-types'
 import { InputRequestDrafts, mobileInputSurfaces, type InputRequestDraft } from '../input-request-state'
@@ -7,6 +7,7 @@ import { pickInputRequestFile } from '../input-request-upload'
 import { InputRequestComposer } from '../prompts/InputRequestComposer'
 import { composerQueuedSendFields } from '../queued-send'
 import type { ChatRuntime } from '../runtime'
+import { useDepsChanged } from '../use-deps-changed'
 
 type InputView = { projectPath: string; sessionId: string; request: PermissionRequest }
 
@@ -16,12 +17,15 @@ export function useNativeInputRequests(options: {
   connected: boolean; pairingId?: string | null; projectPath?: string; sessionId?: string | null
   sendOptions: Parameters<ChatRuntime['send']>[1]
 }) {
-  const drafts = useRef(new InputRequestDrafts())
+  const [drafts] = useState(() => new InputRequestDrafts())
   const [view, setView] = useState<InputView | null>(null)
   const [question, setQuestion] = useState(false)
-  useEffect(() => { drafts.current.clear(); setView(null); setQuestion(false) }, [options.pairingId])
+  // Another device's requests and drafts are not this one's.
+  const pairingChanged = useDepsChanged([options.pairingId])
+  if (pairingChanged) { setView(null); setQuestion(false) }
+  useEffect(() => { drafts.clear() }, [drafts, options.pairingId])
   const sync = (runtime: ChatRuntime) => {
-    drafts.current.reconcile(runtime.projectPath, runtime.sessionId, [...runtime.session.pendingPermissions, ...runtime.inputRequestSends.pendingRequests()])
+    drafts.reconcile(runtime.projectPath, runtime.sessionId, [...runtime.session.pendingPermissions, ...runtime.inputRequestSends.pendingRequests()])
     const surfaces = mobileInputSurfaces(runtime.session)
     setView(current => surfaces.input ? current?.request === surfaces.input && current.projectPath === runtime.projectPath && current.sessionId === runtime.sessionId
       ? current : { projectPath: runtime.projectPath, sessionId: runtime.sessionId, request: surfaces.input } : null)
@@ -29,8 +33,8 @@ export function useNativeInputRequests(options: {
     return surfaces
   }
   const onDraftChange = useCallback((draft: InputRequestDraft) => {
-    if (view) drafts.current.set(view.projectPath, view.sessionId, view.request.requestId, draft)
-  }, [view?.projectPath, view?.sessionId, view?.request.requestId])
+    if (view) drafts.set(view.projectPath, view.sessionId, view.request.requestId, draft)
+  }, [drafts, view])
   const current = () => {
     const runtime = options.runtimeRef.current
     const client = options.clientRef.current
@@ -49,7 +53,7 @@ export function useNativeInputRequests(options: {
   const slot = active ? <InputRequestComposer key={JSON.stringify([view.projectPath, view.sessionId, view.request.requestId])}
     request={view.request} connected={options.connected}
     error={options.runtimeRef.current?.inputRequestSends.errorFor(view.request.requestId)}
-    draft={drafts.current.get(view.projectPath, view.sessionId, view.request.requestId)} onDraftChange={onDraftChange}
+    draft={drafts.get(view.projectPath, view.sessionId, view.request.requestId)} onDraftChange={onDraftChange}
     onSubmit={values => actions().submit(values)} onCancel={() => actions().cancel()}
     onPickFiles={async field => {
       const { client } = current()

@@ -82,6 +82,7 @@ export function useAdditionalDirs(opts: {
     const client = opts.clientRef.current
     if (directoryQuery === null || !client) {
       generation.current++
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- whether a host can answer is read from the client ref when the listing would start
       setEntries([])
       setListedPath('')
       setLoading(false)

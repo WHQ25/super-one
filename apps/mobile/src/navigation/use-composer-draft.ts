@@ -4,7 +4,7 @@ import type { MentionEditorSnapshot } from '../mention-editor-state'
 import type { NativeComposerController } from '../ui/native-composer-input'
 
 export function useComposerDraft() {
-  const state = useRef(new ComposerDraftState()).current
+  const [state] = useState(() => new ComposerDraftState())
   const [draft, setDraft] = useState('')
   const [generation, setGeneration] = useState(0)
   const editorRef = useRef<NativeComposerController | null>(null)

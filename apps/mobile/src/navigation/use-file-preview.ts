@@ -22,6 +22,7 @@ import { resolveRemoteFilePath } from '../shell-state'
 import { projectRpc } from '../project-rpc'
 import { randomId } from '../ids'
 import type { CachedDownload } from '../mcp-app-downloads'
+import { useLatestRef } from '../use-latest-ref'
 
 /** How long the phone waits for text or metadata; inline text is at most 512 KiB. */
 const PREVIEW_REQUEST_TIMEOUT_MS = 60_000
@@ -122,8 +123,13 @@ export function useFilePreview(ports: FilePreviewPorts) {
    * modal keeps covered Markdown documents mounted from this list.
    */
   const history = useRef<FilePreviewState[]>([])
-  const portsRef = useRef(ports)
-  portsRef.current = ports
+  // Mirrors `history` for the modal, which renders the covered pages.
+  const [covered, setCovered] = useState<FilePreviewState[]>([])
+  const setHistory = useCallback((next: FilePreviewState[]) => {
+    history.current = next
+    setCovered(next)
+  }, [])
+  const portsRef = useLatestRef(ports)
 
   const startTransfer = useCallback(async (target?: Extract<FilePreviewState, { kind: 'transfer' }>) => {
     const { clientRef, project, sessionId, pairingId } = portsRef.current
@@ -178,7 +184,7 @@ export function useFilePreview(ports: FilePreviewPorts) {
     }
     if (generation.current !== mine) return
     setState(next)
-  }, [setState])
+  }, [portsRef, setState])
 
   /**
    * Keep the open page to come back to. With the preview up, the transcript and
@@ -187,8 +193,8 @@ export function useFilePreview(ports: FilePreviewPorts) {
    */
   const pushCurrent = useCallback(() => {
     const current = stateRef.current
-    if (current && current.kind !== 'loading') history.current = [...history.current, current]
-  }, [])
+    if (current && current.kind !== 'loading') setHistory([...history.current, current])
+  }, [setHistory])
 
   const load = useCallback(async (path: string, line?: number, root?: string) => {
     const { clientRef, transport, project, sessionId, pairingId } = portsRef.current
@@ -237,7 +243,7 @@ export function useFilePreview(ports: FilePreviewPorts) {
     if (generation.current !== mine) return
     setState(next)
     if (next.kind === 'transfer' && next.phase === 'idle' && !next.needsConfirm && !next.inlineBase64) void startTransfer(next)
-  }, [setState, startTransfer])
+  }, [portsRef, setState, startTransfer])
 
   const open = useCallback((path: string, line?: number, root?: string) => {
     pushCurrent()
@@ -290,15 +296,15 @@ export function useFilePreview(ports: FilePreviewPorts) {
   const back = useCallback(() => {
     generation.current++
     const previous = history.current.at(-1) ?? null
-    history.current = history.current.slice(0, -1)
+    setHistory(history.current.slice(0, -1))
     setState(previous)
-  }, [setState])
+  }, [setHistory, setState])
 
   const close = useCallback(() => {
     generation.current++
-    history.current = []
+    setHistory([])
     setState(null)
-  }, [setState])
+  }, [setHistory, setState])
 
   const retry = useCallback(() => {
     const current = stateRef.current
@@ -341,7 +347,7 @@ export function useFilePreview(ports: FilePreviewPorts) {
       }
       return providerLabels.current.promise
     },
-  }), [])
+  }), [portsRef])
 
-  return { state, covered: history.current, open, showImage, showMermaid, showDownloads, showLocalFile, back, close, startTransfer: confirmTransfer, retry, generationPorts }
+  return { state, covered, open, showImage, showMermaid, showDownloads, showLocalFile, back, close, startTransfer: confirmTransfer, retry, generationPorts }
 }

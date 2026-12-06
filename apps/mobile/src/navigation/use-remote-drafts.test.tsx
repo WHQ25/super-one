@@ -1,6 +1,6 @@
 import { expect, jest, test } from '@jest/globals'
 import { act, renderHook } from '@testing-library/react-native'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { RelayClient } from '@superone/relay-client'
 import type { DraftListEntry, DraftSessionSettings } from '@superone/shared/environment/draft-rpc'
 import { useComposerDraft } from './use-composer-draft'
@@ -129,7 +129,8 @@ test('a composer that still holds its text reuses the claimed draft after reload
   }
   const { result, unmount } = await renderHook(() => {
     const composer = useComposerDraft()
-    useLayoutEffect(() => { composer.changeText('hello!') }, [])
+    const seed = useEffectEvent(() => composer.changeText('hello!'))
+    useLayoutEffect(() => { seed() }, [])
     const clientRef = useRef({ rpc } as unknown as RelayClient)
     const library = useRemoteDrafts({
       kv, pairingId: 'desktop', clientRef, composer, attachments: [], projectPath: '/repo', sessionId: null,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react'
 import type { Kv, RelayClient } from '@superone/relay-client'
 import type { DraftChangedEvent, DraftListEntry, DraftSessionSettings } from '@superone/shared/environment/draft-rpc'
 import type { ImageAttachment } from '@superone/shared/agent-types'
@@ -6,6 +6,7 @@ import type { useComposerDraft } from './use-composer-draft'
 import { RemoteDraftLibrary } from '../remote-draft-library'
 import { remoteDraftFromComposer } from '../remote-draft-codec'
 import { randomId } from '../ids'
+import { useLatestRef } from '../use-latest-ref'
 
 /**
  * An opened draft stays on the machine it was saved for. The phone's current
@@ -38,27 +39,46 @@ export function useRemoteDrafts(opts: {
   const [opening, setOpening] = useState(false)
   const active = useRef<string | null>(null)
   const saved = useRef<DraftListEntry | null>(null)
+  // Mirrors `saved` for the settings and origin this hook returns.
+  const [savedEntry, setSavedEntry] = useState<DraftListEntry | null>(null)
+  const keepSaved = useCallback((entry: DraftListEntry | null) => {
+    saved.current = entry
+    setSavedEntry(entry)
+  }, [])
   const suspended = useRef(false)
-  const current = useRef(opts)
-  current.current = opts
+  const current = useLatestRef(opts)
   const error = (cause: unknown) => current.current.onError(cause instanceof Error ? cause.message : String(cause))
-  const library = useMemo(() => new RemoteDraftLibrary({
-    kv: opts.kv, key: `composer.drafts.${opts.pairingId ?? 'none'}`,
-    rpc: (method, payload) => {
-      if (current.current.pairingId !== opts.pairingId) throw new Error('The connected desktop changed. Draft remains saved on this phone.')
-      const client = current.current.clientRef.current
+  const reportError = useEffectEvent(error)
+  // A library outlives renders; its callbacks reach the latest options.
+  const live = useLatestRef({
+    rpc: (libraryPairingId: string | null, method: string, payload: unknown) => {
+      if (opts.pairingId !== libraryPairingId) throw new Error('The connected desktop changed. Draft remains saved on this phone.')
+      const client = opts.clientRef.current
       if (!client) throw new Error('Draft saved on this phone. Connect to synchronize it.')
       return client.rpc(method, payload)
     },
-    changed: () => update((n) => n + 1),
-    revoked: (id) => {
+    revoked: (id: string) => {
       if (active.current !== id) return
-      active.current = null; saved.current = null; setActiveId(null)
+      active.current = null; keepSaved(null); setActiveId(null)
       suspended.current = true
-      current.current.onRevoked()
+      opts.onRevoked()
       suspended.current = false
     },
-  }), [opts.kv, opts.pairingId])
+  })
+  const createLibrary = (kv: Kv, pairingId: string | null) => new RemoteDraftLibrary({
+    kv, key: `composer.drafts.${pairingId ?? 'none'}`,
+    rpc: (method, payload) => live.current.rpc(pairingId, method, payload),
+    changed: () => update((n) => n + 1),
+    revoked: (id) => live.current.revoked(id),
+  })
+  // One library per store and desktop; a new pairing gets a new library.
+  const { kv, pairingId } = opts
+  const [owned, setOwned] = useState(() => ({ kv, pairingId, library: createLibrary(kv, pairingId) }))
+  let library = owned.library
+  if (owned.kv !== kv || owned.pairingId !== pairingId) {
+    library = createLibrary(kv, pairingId)
+    setOwned({ kv, pairingId, library })
+  }
   const lastSignature = useRef('')
   // Set when the composer is parked without being replaced. The next edit
   // continues that draft; a replaced composer (new session) mints a new id.
@@ -75,13 +95,13 @@ export function useRemoteDrafts(opts: {
       const id = resume ? resumeId.current! : (library.composerDraftId() ?? randomId())
       if (!resume) resumeId.current = null
       active.current = id
-      saved.current = library.get(id) ?? saved.current
+      keepSaved(library.get(id) ?? saved.current)
       setActiveId(id)
       library.claimComposer(id)
     }
     const id = active.current
     const known = library.get(id)
-    if (known) saved.current = known
+    if (known) keepSaved(known)
     const input = remoteDraftFromComposer(id, o.projectPath, snapshot, settingsKeepingSavedEnvironment(saved.current?.settings, o.settings), saved.current?.originSessionId)
     if (saved.current) input.createdAt = saved.current.createdAt
     const signature = JSON.stringify(input)
@@ -91,6 +111,7 @@ export function useRemoteDrafts(opts: {
     }
     return id
   }
+  const stageEdit = useEffectEvent(() => stage())
   // Includes document identities: two native chip documents may have identical
   // visible object characters but refer to different files or sessions.
   const signature = JSON.stringify([opts.composer.exportSnapshot(), opts.attachments, opts.settings, opts.projectPath, opts.sessionId])
@@ -102,7 +123,7 @@ export function useRemoteDrafts(opts: {
       // This library is a different desktop, or a fresh mount. Drop the previous
       // composer's id before refresh decides whether the open text still owns one.
       active.current = null
-      saved.current = null
+      keepSaved(null)
       resumeId.current = null
       resumeGeneration.current = null
       setActiveId(null)
@@ -114,26 +135,26 @@ export function useRemoteDrafts(opts: {
       // does not overwrite the draft left in the list. A reload that kept the
       // text is still that draft.
       if (empty) library.releaseComposer()
-      if (!cancelled && o.pairingId) await library.refresh().catch(error)
+      if (!cancelled && o.pairingId) await library.refresh().catch((cause) => reportError(cause))
       if (cancelled) return
       const remembered = empty ? null : library.composerDraftId()
       if (!remembered) return
       active.current = remembered
-      saved.current = library.get(remembered) ?? null
+      keepSaved(library.get(remembered) ?? null)
       setActiveId(remembered)
       lastSignature.current = ''
     })()
     boot.current = run.then(() => {})
     return () => { cancelled = true }
-  }, [library])
+  }, [library, current, keepSaved])
   useEffect(() => {
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
     void boot.current.then(() => {
       if (cancelled) return
-      const id = stage()
+      const id = stageEdit()
       if (!id) return
-      timer = setTimeout(() => { void library.flush(id).catch(error) }, 450)
+      timer = setTimeout(() => { void library.flush(id).catch((cause) => reportError(cause)) }, 450)
     })
     return () => { cancelled = true; clearTimeout(timer) }
   }, [signature, library, activeId])
@@ -143,15 +164,15 @@ export function useRemoteDrafts(opts: {
     const id = stage() ?? active.current
     resumeId.current = id
     resumeGeneration.current = current.current.composer.generation
-    active.current = null; saved.current = null; setActiveId(null); lastSignature.current = ''
+    active.current = null; keepSaved(null); setActiveId(null); lastSignature.current = ''
     suspended.current = true
     if (id) library.releaseComposer(id)
     if (id) await library.close(id).catch(error)
   }
   return {
     activeId, opening, rows: library.rows,
-    settings: saved.current?.settings,
-    originSessionId: saved.current?.originSessionId,
+    settings: savedEntry?.settings,
+    originSessionId: savedEntry?.originSessionId,
     prepareSend: async () => {
       const id = stage() ?? active.current
       return id ? library.prepareSend(id) : {}
@@ -166,7 +187,7 @@ export function useRemoteDrafts(opts: {
         const draft = await library.open(row.id)
         openedId = draft.id
         await current.current.apply(draft)
-        saved.current = draft; active.current = draft.id; setActiveId(draft.id)
+        keepSaved(draft); active.current = draft.id; setActiveId(draft.id)
         resumeId.current = null
         library.claimComposer(draft.id)
         lastSignature.current = ''
@@ -178,7 +199,7 @@ export function useRemoteDrafts(opts: {
     consume: async () => {
       const id = active.current
       resumeId.current = null
-      active.current = null; saved.current = null; setActiveId(null); lastSignature.current = ''
+      active.current = null; keepSaved(null); setActiveId(null); lastSignature.current = ''
       if (id) library.releaseComposer(id)
       if (id) await library.remove(id).catch(error)
     },

@@ -4,6 +4,7 @@ import type { RelayClient } from '@superone/relay-client'
 import type { HarnessId, RemoteUsage } from '@superone/shared/agent-types'
 import { consumeRateLimitReset, fetchHarnessUsage, usageIsStale, usageTargetKey, type LiveRateLimit, type UsageTarget } from '../harness-usage'
 import type { UsageMeterProps } from '../ui/usage-panel'
+import { useLatestRef } from '../use-latest-ref'
 
 /**
  * Live subscription meter for the credential the open session bills.
@@ -27,10 +28,8 @@ export function useHarnessUsage(opts: {
   const [usage, setUsage] = useState<RemoteUsage | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const generation = useRef(0)
-  const targetRef = useRef(target)
-  targetRef.current = target
-  const usageRef = useRef(usage)
-  usageRef.current = usage
+  const targetRef = useLatestRef(target)
+  const usageRef = useLatestRef(usage)
   const cache = useRef(new Map<string, RemoteUsage>())
   const key = usageTargetKey(target)
 
@@ -47,7 +46,7 @@ export function useHarnessUsage(opts: {
     }
     if (request !== generation.current) return
     setUsage(next)
-  }, [clientRef])
+  }, [clientRef, targetRef])
 
   /** Force a fresh reading: the manual button, and after redeeming a credit. */
   const reload = useCallback(async () => {
@@ -58,7 +57,7 @@ export function useHarnessUsage(opts: {
   /** Force a fresh reading only when the one on screen is old enough to mislead. */
   const refresh = useCallback(async () => {
     if (usageIsStale(usageRef.current)) await reload()
-  }, [reload])
+  }, [reload, usageRef])
 
   useEffect(() => {
     generation.current += 1
@@ -105,11 +104,13 @@ export function useComposerUsage(opts: {
   rateLimit: LiveRateLimit | null
 }): UsageMeterProps {
   const { clientRef, projectPath, provider, sessionId, apiProviderId, acpAgentId, catalogReady, streaming, rateLimit } = opts
-  const last = useRef<{ provider: HarnessId; acpAgentId: string | null; apiProviderId: string | null } | null>(null)
-  const resolvedProviderId = !catalogReady && last.current?.provider === provider && last.current.acpAgentId === acpAgentId
-    ? last.current.apiProviderId
+  const [last, setLast] = useState<{ provider: HarnessId; acpAgentId: string | null; apiProviderId: string | null } | null>(null)
+  const resolvedProviderId = !catalogReady && last?.provider === provider && last.acpAgentId === acpAgentId
+    ? last.apiProviderId
     : apiProviderId
-  last.current = { provider, acpAgentId, apiProviderId: resolvedProviderId }
+  if (!last || last.provider !== provider || last.acpAgentId !== acpAgentId || last.apiProviderId !== resolvedProviderId) {
+    setLast({ provider, acpAgentId, apiProviderId: resolvedProviderId })
+  }
   const target = useMemo<UsageTarget | null>(
     () => projectPath ? { projectPath, provider, sessionId, apiProviderId: resolvedProviderId, acpAgentId } : null,
     [projectPath, provider, sessionId, resolvedProviderId, acpAgentId],

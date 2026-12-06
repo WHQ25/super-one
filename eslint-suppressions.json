@@ -1766,32 +1766,6 @@
       "count": 2
     }
   },
-  "apps/mobile/src/navigation/use-add-project.ts": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    },
-    "react-hooks/refs": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 3
-    }
-  },
-  "apps/mobile/src/navigation/use-additional-dirs.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/navigation/use-auto-recap.ts": {
-    "react-hooks/refs": {
-      "count": 9
-    }
-  },
-  "apps/mobile/src/navigation/use-composer-draft.ts": {
-    "react-hooks/refs": {
-      "count": 7
-    }
-  },
   "apps/mobile/src/navigation/use-composer-suggestions.ts": {
     "@eslint-community/eslint-comments/require-description": {
       "count": 4
@@ -1807,81 +1781,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 3
-    }
-  },
-  "apps/mobile/src/navigation/use-device-discovery.ts": {
-    "react-hooks/refs": {
-      "count": 7
-    }
-  },
-  "apps/mobile/src/navigation/use-file-preview.ts": {
-    "react-hooks/refs": {
-      "count": 3
-    }
-  },
-  "apps/mobile/src/navigation/use-file-search.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/navigation/use-harness-selection.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "apps/mobile/src/navigation/use-harness-usage.ts": {
-    "react-hooks/refs": {
-      "count": 10
-    }
-  },
-  "apps/mobile/src/navigation/use-mcp-mention-search.ts": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/navigation/use-native-input-requests.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 2
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/navigation/use-path-autocomplete.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/navigation/use-project-git-info.ts": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/navigation/use-project-sessions.ts": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/navigation/use-remote-drafts.test.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/navigation/use-remote-drafts.ts": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 7
     }
   },
   "apps/mobile/src/navigation/use-scheduled-send.ts": {
@@ -1920,19 +1819,6 @@
   },
   "apps/mobile/src/navigation/use-session-indicators.test.tsx": {
     "react-hooks/globals": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/navigation/use-settled-sessions.ts": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/navigation/use-suggested-task-launch.ts": {
-    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },

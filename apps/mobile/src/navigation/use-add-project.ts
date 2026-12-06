@@ -41,6 +41,8 @@ import {
   type AddProjectRow,
   type AddProjectSectionModel,
 } from '../add-project-state'
+import { useDepsChanged } from '../use-deps-changed'
+import { useLatestRef } from '../use-latest-ref'
 
 /** Where browsing starts when nothing has been typed; the host expands it. */
 const INITIAL_PATH = '~/'
@@ -110,12 +112,12 @@ export function useAddProject(input: {
 
   // Held in a ref so a caller passing an inline lambda cannot retrigger every
   // listing effect on each render.
-  const requestRef = useRef(input.rpc)
-  requestRef.current = input.rpc
+  const requestRef = useLatestRef(input.rpc)
   // An unpaired caller throws where the desktop would answer, and a throw from a
   // listing effect tears the app down instead of reaching the `.catch` below.
   const request = useCallback(<T,>(method: string, payload: Record<string, unknown> = {}): Promise<T> =>
-    Promise.resolve().then(() => requestRef.current(method, payload)) as Promise<T>, [])
+    Promise.resolve().then(() => requestRef.current(method, payload)) as Promise<T>, [requestRef])
+  const { onAdded } = input
 
   // The clone parent the host remembers, shared with the desktop dialog.
   const defaultClonePathRef = useRef<string | null>(null)
@@ -151,11 +153,14 @@ export function useAddProject(input: {
   }, [])
 
   // Directory listing for both path steps.
+  const browseTargetChanged = useDepsChanged([isPathStep, directoryQuery])
+  if (browseTargetChanged && isPathStep) {
+    setBrowseLoading(true)
+    setBrowseError('')
+  }
   useEffect(() => {
     if (!isPathStep) return
     const generation = ++browseGeneration.current
-    setBrowseLoading(true)
-    setBrowseError('')
     void request<BrowseHostDirectoryResponse>('fs.listDir', { path: directoryQuery }).then((result) => {
       if (generation !== browseGeneration.current) return
       if ('error' in result) {
@@ -200,6 +205,7 @@ export function useAddProject(input: {
   // `owner/` lists that account's repositories; a bare step lists the user's own.
   useEffect(() => {
     if (!githubKey) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the listing, its cache hit and its request share one effect keyed by the query
       setRepos((current) => current.length ? [] : current)
       setGithubResultKey(null)
       return
@@ -242,6 +248,7 @@ export function useAddProject(input: {
   // Free-text search runs alongside the local "your repos" filter.
   useEffect(() => {
     if (!nameKey) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the search, its cache hit and its request share one effect keyed by the query
       setSearchHits((current) => (current.length ? [] : current))
       setGithubSearchResultKey(null)
       return
@@ -304,7 +311,7 @@ export function useAddProject(input: {
         path, createIfMissing,
       })
       if (result.error) throw new Error(result.error)
-      input.onAdded(result.path)
+      onAdded(result.path)
     } catch (cause) {
       setError(formatAddProjectError(cause, (_key, options) => options?.path
         ? `"${options.path}" already exists. Pick another folder, or add that project instead of cloning.`
@@ -312,7 +319,7 @@ export function useAddProject(input: {
     } finally {
       setBusy(false)
     }
-  }, [request, input.onAdded])
+  }, [request, onAdded])
 
   const cloneProject = useCallback(async () => {
     if (step.kind !== 'destination' || !resolved.path) return
@@ -336,13 +343,13 @@ export function useAddProject(input: {
         await request('git.setDefaultClonePath', { path: '' })
         defaultClonePathRef.current = null
       }
-      input.onAdded(result.path)
+      onAdded(result.path)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
     } finally {
       setBusy(false)
     }
-  }, [step, resolved.path, shallowClone, saveAsDefault, query, request, input.onAdded])
+  }, [step, resolved.path, shallowClone, saveAsDefault, query, request, onAdded])
 
   const continueWithRepo = useCallback((
     source: Exclude<AddProjectSource, 'local'>,

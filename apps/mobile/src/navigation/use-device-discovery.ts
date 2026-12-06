@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { AppState } from 'react-native'
 import {
   checkLanReachable,
@@ -30,16 +30,13 @@ export function useDeviceDiscovery(input: {
   resolveLan: (pairingId: string) => Promise<LanAddress | null>
 } {
   const [, bumpRevision] = useState(0)
-  const discoveryRef = useRef<DeviceDiscovery | null>(null)
-  const browserRef = useRef<LanBrowser | null>(null)
-
-  if (!discoveryRef.current) {
+  const [{ discovery, browser }] = useState(() => {
     const notify = () => bumpRevision((value) => value + 1)
-    const browser = new LanBrowser(() => {
-      discoveryRef.current?.handleLanCacheUpdated()
+    let created: DeviceDiscovery | null = null
+    const lanBrowser = new LanBrowser(() => {
+      created?.handleLanCacheUpdated()
     })
-    browserRef.current = browser
-    discoveryRef.current = new DeviceDiscovery({
+    created = new DeviceDiscovery({
       roomIdFor: (pairing) => pairing.roomId ?? null,
       lanAddressOf: (pairing) => parseLanHostPort(pairing.lan),
       // A pairing without a room predates per-device keys; it is never reachable.
@@ -47,12 +44,12 @@ export function useDeviceDiscovery(input: {
         ? checkRelayDesktopOnline({ relayUrl: pairing.relayUrl, roomId: pairing.roomId }).catch(() => false)
         : Promise.resolve(false),
       checkLan: (host, port) => checkLanReachable({ host, port }),
-      ensureBrowsing: () => browser.ensureBrowsing(),
-      restartBrowsing: () => browser.restartBrowsing(),
-      lookupLan: (roomId) => browser.lookup(roomId),
+      ensureBrowsing: () => lanBrowser.ensureBrowsing(),
+      restartBrowsing: () => lanBrowser.restartBrowsing(),
+      lookupLan: (roomId) => lanBrowser.lookup(roomId),
     }, notify)
-  }
-  const discovery = discoveryRef.current
+    return { discovery: created, browser: lanBrowser }
+  })
 
   const refresh = useCallback(
     (opts?: { reset?: boolean }) => discovery.refresh({ reset: opts?.reset ?? true }),
@@ -80,7 +77,7 @@ export function useDeviceDiscovery(input: {
     return () => subscription.remove()
   }, [refresh])
 
-  useEffect(() => () => { void browserRef.current?.stop() }, [])
+  useEffect(() => () => { void browser.stop() }, [browser])
 
   const statusOf = useCallback((pairing: SavedPairing): DeviceStatus => deriveDeviceStatus({
     pairingId: pairing.id,

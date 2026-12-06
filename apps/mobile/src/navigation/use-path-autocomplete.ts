@@ -37,6 +37,7 @@ export function usePathAutocomplete(clientRef: RefObject<RelayClient | null>, va
     const { parent, prefix } = splitTypedPath(value)
     const filter = (entries: RemoteDirectoryEntry[]) => entries
       .filter((entry) => entry.isDirectory && entry.name.toLowerCase().startsWith(prefix.toLowerCase()))
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- an empty parent or a cached listing answers at once; only the rest asks the host
     if (!parent) { setSuggestions([]); return }
     if (cache.current?.parent === parent) { setSuggestions(filter(cache.current.entries)); return }
     const client = clientRef.current

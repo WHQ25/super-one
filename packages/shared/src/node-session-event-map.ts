@@ -392,6 +392,12 @@ export function createNodeSessionEventMapper(ctx: NodeSessionEventMapContext): N
           lastAssistantId = rawMessageId
           outgoing = withDelegationStamp(event, delegationTurnId)
         } else if (rawMessageId) {
+          // A harness can finish a message and start the next one in the same
+          // node turn (Claude taking queued input after a result). The finished
+          // message takes no more content, so the new id opens its own row.
+          if (lastAssistantId && completedAssistantIds.has(lastAssistantId) && !startedAssistantIds.has(rawMessageId)) {
+            lastAssistantId = null
+          }
           ensureAssistant(push, rawMessageId)
         }
         if (event.type === 'slash_command_output') {

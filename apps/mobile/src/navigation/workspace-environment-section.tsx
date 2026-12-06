@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { ActivityIndicator, Pressable, View } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
-import { ChevronRight, CloudOff, Plus, RotateCw } from 'lucide-react-native'
+import { ChevronRight, CloudOff, FolderPlus, Power, RotateCw, Search, SquarePen } from 'lucide-react-native'
 import type { RelayClient } from '@superone/relay-client'
 import { useMobileLocale } from '../i18n/context'
 import {
@@ -14,8 +14,8 @@ import { environmentInputAttentionCount, projectHasInputAttention } from '../sid
 import { useMobileTheme } from '../theme/context'
 import type { SessionListActions } from '../ui'
 import { EnvironmentKindIcon } from '../ui/environment-kind-icon'
-import { IconButton } from '../ui/icon-button'
 import { SESSION_UNFOLD } from '../ui/session-unfold'
+import { HeaderSwipeRow, type SwipeAction } from '../ui/swipe-row'
 import { Text } from '../ui/text'
 import { useIconMotion } from '../ui/use-icon-motion'
 import { CollapsiblePanel } from '../ui/workspace-section-heading'
@@ -39,6 +39,12 @@ export interface WorkspaceEnvironmentSectionProps {
   inputPathSet?: ReadonlySet<string>
   onRetry?: () => void
   onAddProject?: () => void
+  onNewSession?: () => void
+  onSearch?: () => void
+  /** Phone-only switch; offered for remote hosts. */
+  onSetMuted?: (muted: boolean) => void
+  onNewSessionInProject?: (envProject: MobileEnvironmentProject) => void
+  onSearchProject?: (envProject: MobileEnvironmentProject) => void
   onFocusEnvironment?: () => void
   onFocusProject?: (envProject: MobileEnvironmentProject) => void
   onFocusSession?: (envProject: MobileEnvironmentProject, session: SessionListRow) => void
@@ -61,6 +67,11 @@ export function WorkspaceEnvironmentSection({
   inputPathSet,
   onRetry,
   onAddProject,
+  onNewSession,
+  onSearch,
+  onSetMuted,
+  onNewSessionInProject,
+  onSearchProject,
   onFocusEnvironment,
   onFocusProject,
   onFocusSession,
@@ -72,6 +83,12 @@ export function WorkspaceEnvironmentSection({
   const offline = bucket.connection === 'offline' || unreachable
   const open = expanded && !offline
   const attentionCount = environmentInputAttentionCount(bucket, inputPathSet)
+  const actions: SwipeAction[] = offline ? [] : [
+    ...(onNewSession ? [{ key: 'new-session', label: 'New session', icon: SquarePen, onPress: onNewSession }] : []),
+    ...(onSearch ? [{ key: 'search', label: 'Search', icon: Search, onPress: onSearch }] : []),
+    ...(onAddProject ? [{ key: 'add-project', label: 'Add project', icon: FolderPlus, onPress: onAddProject }] : []),
+    ...(!bucket.isLocalHost && onSetMuted ? [{ key: 'turn-off', label: 'Turn off', icon: Power, onPress: () => onSetMuted(true) }] : []),
+  ]
   const piercedProjects = !open && !offline
     ? bucket.projects.filter((item) => projectHasInputAttention(item, inputPathSet))
     : []
@@ -90,6 +107,8 @@ export function WorkspaceEnvironmentSection({
       activeSessionId={activeSessionId}
       visible={visible}
       listRevision={listRevision}
+      onNewSession={onNewSessionInProject ? () => onNewSessionInProject(envProject) : undefined}
+      onSearch={onSearchProject ? () => onSearchProject(envProject) : undefined}
       onFocusProject={onFocusProject ? () => onFocusProject(envProject) : undefined}
       onFocusSession={onFocusSession ? (session) => onFocusSession(envProject, session) : undefined}
       {...listActionsFor(envProject)}
@@ -98,10 +117,11 @@ export function WorkspaceEnvironmentSection({
 
   return (
     <View testID={`environment-section-${bucket.environmentId}`} style={{ paddingBottom: 4, opacity: offline ? 0.65 : 1 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 38, paddingHorizontal: 4 }}>
-        <Pressable
+      <View style={{ paddingHorizontal: 4 }}>
+        <HeaderSwipeRow
+          subject={bucket.label}
+          actions={actions}
           testID={`environment-header-${bucket.environmentId}`}
-          accessibilityRole="button"
           accessibilityLabel={bucket.label}
           accessibilityState={offline ? { disabled: true } : { expanded: open }}
           onPress={offline ? undefined : onToggle}
@@ -109,60 +129,48 @@ export function WorkspaceEnvironmentSection({
             triggerFocusHaptic()
             onFocusEnvironment()
           } : undefined}
-          style={({ pressed }) => ({
-            flex: 1,
-            minWidth: 0,
-            minHeight: 36,
+          contentStyle={({ revealed, pressed }) => ({
+            minHeight: 38,
             flexDirection: 'row',
             alignItems: 'center',
             gap: 8,
             paddingHorizontal: 8,
             borderRadius: radius.md,
-            backgroundColor: !offline && pressed ? colors.muted : 'transparent',
+            backgroundColor: revealed ? colors.background : !offline && pressed ? colors.muted : colors.surface,
           })}
         >
-          <EnvironmentKindIcon
-            kind={bucket.kind}
-            connection={bucket.connection}
-            activePath={bucket.activePath}
-            unreachable={unreachable}
-            size={15}
-          />
-          <Text numberOfLines={1} style={{ flex: 1, color: colors.foreground, fontSize: 13, fontWeight: '600' }}>
-            {bucket.label}
-          </Text>
-          {!open && !offline && attentionCount > 0 ? (
-            <View
-              testID={`environment-attention-${bucket.environmentId}`}
-              style={{
-                minWidth: 18,
-                height: 18,
-                paddingHorizontal: 5,
-                borderRadius: radius.pill,
-                backgroundColor: colors.error,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Text style={{ color: colors.destructiveForeground, fontSize: 11, fontWeight: '600', fontVariant: ['tabular-nums'] }}>
-                {attentionCount}
-              </Text>
-            </View>
-          ) : null}
-        </Pressable>
-
-        {!offline && onAddProject ? (
-          <IconButton
-            icon={Plus}
-            iconSize={15}
-            label="Add project"
-            chrome="plain"
-            color={colors.mutedForeground}
-            style={{ width: 32, height: 32 }}
-            hitSlop={6}
-            onPress={onAddProject}
-          />
-        ) : null}
+          {() => <>
+            <EnvironmentKindIcon
+              kind={bucket.kind}
+              connection={bucket.connection}
+              activePath={bucket.activePath}
+              unreachable={unreachable}
+              size={15}
+            />
+            <Text numberOfLines={1} style={{ flex: 1, color: colors.foreground, fontSize: 13, fontWeight: '600' }}>
+              {bucket.label}
+            </Text>
+            {!open && !offline && attentionCount > 0 ? (
+              <View
+                testID={`environment-attention-${bucket.environmentId}`}
+                style={{
+                  minWidth: 18,
+                  height: 18,
+                  paddingHorizontal: 5,
+                  borderRadius: radius.pill,
+                  backgroundColor: colors.error,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ color: colors.destructiveForeground, fontSize: 11, fontWeight: '600', fontVariant: ['tabular-nums'] }}>
+                  {attentionCount}
+                </Text>
+              </View>
+            ) : null}
+            {!offline ? <SectionChevron expanded={open} color={colors.mutedForeground} /> : null}
+          </>}
+        </HeaderSwipeRow>
       </View>
 
       {open ? (
@@ -239,6 +247,8 @@ export interface OfflineEnvironmentsSectionProps {
   collapsed: boolean
   onToggle: () => void
   onFocusEnvironment?: (bucket: MobileEnvironmentBucket) => void
+  /** Turns a host the phone switched off back on. */
+  onSetMuted?: (bucket: MobileEnvironmentBucket, muted: boolean) => void
 }
 
 export function OfflineEnvironmentsSection({
@@ -246,6 +256,7 @@ export function OfflineEnvironmentsSection({
   collapsed,
   onToggle,
   onFocusEnvironment,
+  onSetMuted,
 }: OfflineEnvironmentsSectionProps) {
   const { tokens: { colors, radius } } = useMobileTheme()
   const { t } = useMobileLocale()
@@ -307,36 +318,49 @@ export function OfflineEnvironmentsSection({
       <CollapsiblePanel open={!collapsed} testID="offline-environments-panel">
         <View style={{ paddingTop: 2 }}>
           {buckets.map((bucket) => (
-            <Pressable
+            <HeaderSwipeRow
               key={bucket.environmentId}
+              subject={bucket.label}
+              actions={bucket.muted && onSetMuted
+                ? [{ key: 'turn-on', label: 'Turn on', icon: Power, onPress: () => onSetMuted(bucket, false) }]
+                : []}
               testID={`offline-environment-row-${bucket.environmentId}`}
-              accessibilityRole="button"
-              accessibilityLabel={`${bucket.label}, ${t('Offline')}`}
+              accessibilityLabel={`${bucket.label}, ${bucket.muted ? t('Off on this phone') : t('Offline')}`}
               accessibilityState={{ disabled: !onFocusEnvironment }}
               onLongPress={onFocusEnvironment ? () => {
                 triggerFocusHaptic()
                 onFocusEnvironment(bucket)
               } : undefined}
-              style={{
+              contentStyle={({ revealed }) => ({
                 minHeight: 36,
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 8,
                 paddingHorizontal: 12,
-                opacity: 0.65,
-              }}
+                borderRadius: radius.md,
+                backgroundColor: revealed ? colors.background : colors.surface,
+              })}
             >
-              <EnvironmentKindIcon
-                kind={bucket.kind}
-                connection={bucket.connection}
-                activePath={bucket.activePath}
-                unreachable={isBucketUnreachable(bucket)}
-                size={15}
-              />
-              <Text numberOfLines={1} style={{ flex: 1, color: colors.foreground, fontSize: 13 }}>
-                {bucket.label}
-              </Text>
-            </Pressable>
+              {() => <>
+                <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, opacity: 0.65 }}>
+                  <EnvironmentKindIcon
+                    kind={bucket.kind}
+                    connection={bucket.connection}
+                    activePath={bucket.activePath}
+                    unreachable={isBucketUnreachable(bucket)}
+                    size={15}
+                  />
+                  <Text numberOfLines={1} style={{ flex: 1, color: colors.foreground, fontSize: 13 }}>
+                    {bucket.label}
+                  </Text>
+                </View>
+                {bucket.muted ? (
+                  <Text testID={`offline-environment-muted-${bucket.environmentId}`} style={{ color: colors.mutedForeground, fontSize: 11 }}>
+                    {t('Off on this phone')}
+                  </Text>
+                ) : null}
+              </>}
+            </HeaderSwipeRow>
           ))}
         </View>
       </CollapsiblePanel>

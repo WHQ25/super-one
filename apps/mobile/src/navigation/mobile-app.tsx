@@ -429,6 +429,8 @@ export function MobileApp() {
     connected: connectionState === 'connected',
     fallbackLocalLabel: pairings.find((item) => item.id === activePairingId)?.hostName ?? 'Desktop',
     locale,
+    kv,
+    pairingId: activePairingId,
   })
   const multiDeviceRef = useLatestRef(multiDevice)
   // A project on another node offers that node's harnesses, not the desktop's.
@@ -1204,6 +1206,8 @@ export function MobileApp() {
       onWorkspaceSnapshot: (topic, snapshot) => {
         if (connectGeneration !== connectGenerationRef.current) return
         if (topic.environmentId !== client.environmentId) {
+          // A late snapshot from a host switched off on this phone.
+          if (multiDeviceRef.current.mutedEnvironmentIds.has(topic.environmentId)) return
           if (topic.kind === 'projects') {
             void multiDeviceRef.current.refreshEnvironment(topic.environmentId)
           } else if (topic.kind === 'sessionList') {
@@ -1226,6 +1230,7 @@ export function MobileApp() {
       },
       onWorkspaceRecovery: (topic, error) => {
         if (connectGeneration !== connectGenerationRef.current || !client.connected || error) return
+        if (multiDeviceRef.current.mutedEnvironmentIds.has(topic.environmentId)) return
         void client.stopWorkspace(topic.environmentId).then(() => client.followWorkspace(topic.environmentId))
           .catch(cause => { if (connectGeneration === connectGenerationRef.current) setStatus(cause instanceof Error ? cause.message : 'Could not recover workspace') })
       },
@@ -2830,6 +2835,7 @@ export function MobileApp() {
     onSettleSessionInEnvironment: multiDeviceActions.onSettleSessionInEnvironment,
     onDeleteSessionInEnvironment: multiDeviceActions.onDeleteSessionInEnvironment,
     onAddProjectForEnvironment: multiDeviceActions.onAddProjectForEnvironment,
+    onSetEnvironmentMuted: multiDevice.setEnvironmentMuted,
     onOpenDraft: (row: import('@superone/shared/environment/draft-rpc').DraftListEntry) => {
       const pending = runWorkspaceTransition(() => remoteDrafts.open(row))
       void pending.catch((error: unknown) => {

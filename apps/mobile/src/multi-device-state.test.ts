@@ -5,6 +5,7 @@ import {
   applyEnvironmentProjectsLoading,
   applyEnvironmentProjectsSuccess,
   canLoadBucketProjects,
+  applyMutedEnvironments,
   computeRemoteFeedDiff,
   environmentProjectKey,
   findBucketForProjectKey,
@@ -19,6 +20,7 @@ import {
   parseEnvironmentProjectKey,
   partitionEnvironmentBuckets,
   projectFocusMatches,
+  parseMutedEnvironments,
   reconcileActiveEnvironmentId,
   toEnvironmentProjects,
   type MobileEnvironmentBucket,
@@ -259,5 +261,21 @@ describe('multi-device-state', () => {
 
     const diff = computeRemoteFeedDiff(new Set(['env-old']), ready)
     expect(diff).toEqual({ toFollow: ['env-1'], toStop: ['env-old'] })
+
+    // A host switched off on this phone reads as offline everywhere downstream.
+    const muted = applyMutedEnvironments(ready, new Set(['env-1', 'env-local']))
+    expect(muted[1]).toMatchObject({ muted: true, connection: 'offline' })
+    expect(muted.find((bucket) => bucket.isLocalHost)?.muted).toBeUndefined()
+    expect(canLoadBucketProjects(muted[1]!)).toBe(false)
+    expect(partitionEnvironmentBuckets(muted).offline.map((bucket) => bucket.environmentId)).toContain('env-1')
+    expect(computeRemoteFeedDiff(new Set(['env-1']), muted)).toEqual({ toFollow: [], toStop: ['env-1'] })
+    expect(reconcileActiveEnvironmentId(muted, 'env-1', null)).toBe('env-local')
+    expect(applyMutedEnvironments(ready, new Set())).toBe(ready)
+  })
+
+  it('reads the stored muted set defensively', () => {
+    expect([...parseMutedEnvironments('["env-1","",3]')]).toEqual(['env-1'])
+    expect(parseMutedEnvironments('{oops').size).toBe(0)
+    expect(parseMutedEnvironments(null).size).toBe(0)
   })
 })

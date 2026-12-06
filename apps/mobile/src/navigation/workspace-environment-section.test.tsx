@@ -53,6 +53,20 @@ const offlineBucket: MobileEnvironmentBucket = {
   projects: [],
 }
 
+type Node = { props: Record<string, unknown>; parent: Node | null }
+
+/** The swipe strip is hidden until revealed; VoiceOver's named actions reach the same handlers. */
+function swipeActionsOf(element: Node) {
+  let node: Node | null = element
+  while (node && !node.props.onAccessibilityAction) node = node.parent
+  if (!node) throw new Error('row has no swipe actions')
+  const row = node
+  return {
+    names: (row.props.accessibilityActions as Array<{ name: string }>).map((action) => action.name).filter((name) => name !== 'activate'),
+    run: (name: string) => act(async () => { fireEvent(row as never, 'accessibilityAction', { nativeEvent: { actionName: name } }) }),
+  }
+}
+
 function makeSection(overrides: Partial<WorkspaceEnvironmentSectionProps> = {}) {
   return (
     <WorkspaceEnvironmentSection
@@ -77,13 +91,19 @@ function makeSection(overrides: Partial<WorkspaceEnvironmentSectionProps> = {}) 
   )
 }
 
-test('renders live device header without leading chevron/lock, projects, and Add Project action only', async () => {
+test('live device header keeps an expand chevron and moves its actions behind a rightward swipe', async () => {
   const onToggle = jest.fn()
   const onAddProject = jest.fn()
+  const onNewSession = jest.fn()
+  const onSearch = jest.fn()
+  const onSetMuted = jest.fn()
   const onFocusEnvironment = jest.fn()
   await renderWithTheme(makeSection({
     onToggle,
     onAddProject,
+    onNewSession,
+    onSearch,
+    onSetMuted,
     onFocusEnvironment,
   }))
 
@@ -105,8 +125,29 @@ test('renders live device header without leading chevron/lock, projects, and Add
   await act(async () => { fireEvent(header, 'longPress') })
   expect(onFocusEnvironment).toHaveBeenCalledTimes(1)
 
-  await act(async () => { fireEvent.press(screen.getByLabelText('Add Project')) })
+  expect(screen.queryByLabelText('Add Project')).toBeNull()
+  const swipe = swipeActionsOf(header as unknown as Node)
+  expect(swipe.names).toEqual(['new-session', 'search', 'add-project', 'turn-off'])
+  await swipe.run('new-session')
+  expect(onNewSession).toHaveBeenCalledTimes(1)
+  await swipe.run('search')
+  expect(onSearch).toHaveBeenCalledTimes(1)
+  await swipe.run('add-project')
   expect(onAddProject).toHaveBeenCalledTimes(1)
+  await swipe.run('turn-off')
+  expect(onSetMuted).toHaveBeenCalledWith(true)
+})
+
+test('the local host cannot be turned off from the phone', async () => {
+  await renderWithTheme(makeSection({
+    bucket: { ...liveBucket, isLocalHost: true, kind: 'local', connectionId: 'local' },
+    onAddProject: noop,
+    onNewSession: noop,
+    onSearch: noop,
+    onSetMuted: noop,
+  }))
+  expect(swipeActionsOf(screen.getByTestId('environment-header-env-1') as unknown as Node).names)
+    .toEqual(['new-session', 'search', 'add-project'])
 })
 
 test('pierces input-attention project rows and shows attention badge when collapsed', async () => {
@@ -167,8 +208,25 @@ test('renders offline environments without leading lock or add-project button', 
   expect(screen.queryByTestId('environment-chevron-locked-env-offline')).toBeNull()
   expect(screen.getByTestId('environment-icon-offline')).toBeTruthy()
   const offlineRow = screen.getByTestId('offline-environment-row-env-offline')
-  const firstChild = offlineRow.children[0]
-  expect(typeof firstChild === 'object' && firstChild !== null && 'props' in firstChild ? firstChild.props.testID : null).toBe('environment-icon-offline')
+  // The dimmed group leads with the host icon — no lock in front of it.
+  const group = offlineRow.children[0]
+  const leading = typeof group === 'object' && group !== null && 'children' in group ? group.children[0] : null
+  expect(typeof leading === 'object' && leading !== null && 'props' in leading ? leading.props.testID : null).toBe('environment-icon-offline')
   await act(async () => { fireEvent(offlineRow, 'longPress') })
   expect(onFocus).toHaveBeenCalledWith(offlineBucket)
+  // A host that is really offline has nothing to swipe to.
+  expect(screen.queryByTestId('offline-environment-muted-env-offline')).toBeNull()
+})
+
+test('a host switched off on this phone says so and swipes to turn back on', async () => {
+  const onSetMuted = jest.fn()
+  const muted: MobileEnvironmentBucket = { ...liveBucket, connection: 'offline', muted: true }
+  await renderWithTheme(
+    <OfflineEnvironmentsSection buckets={[muted]} collapsed={false} onToggle={noop} onSetMuted={onSetMuted} />,
+  )
+  expect(screen.getByTestId('offline-environment-muted-env-1')).toBeTruthy()
+  const swipe = swipeActionsOf(screen.getByTestId('offline-environment-row-env-1') as unknown as Node)
+  expect(swipe.names).toEqual(['turn-on'])
+  await swipe.run('turn-on')
+  expect(onSetMuted).toHaveBeenCalledWith(muted, false)
 })

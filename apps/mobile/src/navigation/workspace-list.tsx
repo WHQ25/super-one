@@ -70,6 +70,8 @@ export type WorkspaceListProps = Partial<WorkspaceDraftsProps> & {
   onSettleSessionInEnvironment?: (project: Project, session: SessionListRow, settled: boolean, environmentId?: string | null) => Promise<boolean>
   onDeleteSessionInEnvironment?: (project: Project, session: SessionListRow, environmentId?: string | null) => Promise<boolean>
   onAddProjectForEnvironment?: (environmentId: string) => void
+  /** Phone-only: stop or resume following a remote host. */
+  onSetEnvironmentMuted?: (environmentId: string, muted: boolean) => void
 }
 
 export function WorkspaceList(props: WorkspaceListProps) {
@@ -301,6 +303,18 @@ export function WorkspaceList(props: WorkspaceListProps) {
     })
   }
 
+  const searchProject = (project: Project, envId?: string | null) => leave(() => {
+    if (props.onSearchProject) props.onSearchProject(project, envId)
+    else props.onSearch()
+  })
+
+  const addProjectFor = (envId?: string | null) => leave(() => {
+    if (envId && props.onAddProjectForEnvironment) props.onAddProjectForEnvironment(envId)
+    else props.onAddProject()
+  })
+
+  const envIdOf = (envProject: MobileEnvironmentProject) => (envProject.isLocalHost ? null : envProject.environmentId)
+
   const handleNewSessionOnEnvironment = (env: MobileEnvironmentBucket) => {
     if (props.onNewSessionOnEnvironment) {
       leave(() => void props.onNewSessionOnEnvironment!(env))
@@ -311,7 +325,7 @@ export function WorkspaceList(props: WorkspaceListProps) {
   }
 
   const handleEnvProjectActions = (envProject: MobileEnvironmentProject) =>
-    listActionsFor(envProject.project, envProject.isLocalHost ? null : envProject.environmentId)
+    listActionsFor(envProject.project, envIdOf(envProject))
 
   if (currentFocus) {
     return (
@@ -341,15 +355,9 @@ export function WorkspaceList(props: WorkspaceListProps) {
         onSettleSession={settleSession}
         onDeleteSession={deleteSession}
         onSearchEnvironment={handleSearchEnvironment}
-        onSearchProject={(project, envId) => leave(() => {
-          if (props.onSearchProject) props.onSearchProject(project, envId)
-          else props.onSearch()
-        })}
+        onSearchProject={searchProject}
         onNewSessionOnEnvironment={handleNewSessionOnEnvironment}
-        onAddProject={(envId) => leave(() => {
-          if (envId && props.onAddProjectForEnvironment) props.onAddProjectForEnvironment(envId)
-          else props.onAddProject()
-        })}
+        onAddProject={addProjectFor}
         onRetryEnvironment={props.onRetryEnvironment}
       />
     )
@@ -435,10 +443,12 @@ export function WorkspaceList(props: WorkspaceListProps) {
               listRevision={props.listRevision}
               inputPathSet={combinedInputPaths}
               onRetry={props.onRetryEnvironment ? () => { void props.onRetryEnvironment!(bucket.environmentId) } : undefined}
-              onAddProject={() => leave(() => {
-                if (props.onAddProjectForEnvironment) props.onAddProjectForEnvironment(bucket.environmentId)
-                else props.onAddProject()
-              })}
+              onAddProject={() => addProjectFor(bucket.environmentId)}
+              onNewSession={() => handleNewSessionOnEnvironment(bucket)}
+              onSearch={() => handleSearchEnvironment(bucket)}
+              onSetMuted={props.onSetEnvironmentMuted ? (muted) => props.onSetEnvironmentMuted!(bucket.environmentId, muted) : undefined}
+              onNewSessionInProject={(envProject) => newSession(envProject.project, envIdOf(envProject))}
+              onSearchProject={(envProject) => searchProject(envProject.project, envIdOf(envProject))}
               onFocusEnvironment={() => setFocus(focusEnvironment(bucket.environmentId))}
               onFocusProject={(envProject) => setFocus(focusProject(null, envProject.project.path, bucket.environmentId, envProject.key))}
               onFocusSession={(envProject, session) => setFocus(focusSession(null, envProject.project.path, session.sessionId, bucket.environmentId, envProject.key))}
@@ -450,6 +460,7 @@ export function WorkspaceList(props: WorkspaceListProps) {
             collapsed={offlineCollapsed}
             onToggle={toggleOffline}
             onFocusEnvironment={(bucket) => setFocus(focusEnvironment(bucket.environmentId))}
+            onSetMuted={props.onSetEnvironmentMuted ? (bucket, muted) => props.onSetEnvironmentMuted!(bucket.environmentId, muted) : undefined}
           />
         </View>
       ) : (
@@ -470,6 +481,8 @@ export function WorkspaceList(props: WorkspaceListProps) {
             activeSessionId={props.activeSessionId}
             visible={visible}
             listRevision={props.listRevision}
+            onNewSession={() => newSession(project)}
+            onSearch={() => searchProject(project)}
             onFocusProject={(targetProject) => setFocus(focusProject(null, targetProject.path, null, targetProject.path))}
             onFocusSession={(session) => setFocus(focusSession(null, project.path, session.sessionId, null, project.path))}
             {...listActionsFor(project)}

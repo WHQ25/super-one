@@ -1659,7 +1659,8 @@ function SessionChatInput({
       },
       [addMention, storeActions, sessionScope, text],
     )
-    useLayoutEffect(() => { chatInputAPI.insertMention = insertMention }, [insertMention])
+    // Re-registered on every commit: the most recently rendered composer owns the API.
+    useLayoutEffect(() => { chatInputAPI.insertMention = insertMention })
 
     const insertFileMention = useCallback(
       async (rawPath: string) => {
@@ -1764,7 +1765,7 @@ function SessionChatInput({
       },
       [attachImage],
     )
-    useLayoutEffect(() => { chatInputAPI.addImageFromPath = addImageFromPath }, [addImageFromPath])
+    useLayoutEffect(() => { chatInputAPI.addImageFromPath = addImageFromPath })
 
     const addImageFromBase64 = useCallback(
       async (base64: string, mimeType: string, name: string, note?: string) => {
@@ -1774,7 +1775,7 @@ function SessionChatInput({
       },
       [attachFile, sessionScope],
     )
-    useLayoutEffect(() => { chatInputAPI.addImageFromBase64 = addImageFromBase64 }, [addImageFromBase64])
+    useLayoutEffect(() => { chatInputAPI.addImageFromBase64 = addImageFromBase64 })
 
     const handleFileSelect = useCallback(
       (e: React.ChangeEvent<HTMLInputElement>) => {

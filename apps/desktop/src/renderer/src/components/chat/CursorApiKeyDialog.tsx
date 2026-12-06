@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink, KeyRound } from 'lucide-react'
 import { toast } from 'sonner'
@@ -28,12 +28,16 @@ export function CursorApiKeyDialog() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (!open) return
-    setApiKey('')
-    setError(null)
-    setSaving(false)
-  }, [open])
+  // Each opening starts blank, reset during render.
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) {
+      setApiKey('')
+      setError(null)
+      setSaving(false)
+    }
+  }
 
   const handleOpenChange = useCallback(
     (next: boolean) => {

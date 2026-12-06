@@ -281,70 +281,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/ChatPanel.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/CursorApiKeyDialog.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/HeaderSessionMenu.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/PdfPreview.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/SessionPane.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/SideChatConfirmDialog.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/chat-status-bar/ChatStatusBar.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
-    "react-hooks/rules-of-hooks": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 5
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/chat-status-bar/StatusBarMailbox.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/chat-suggestions/ChatSuggestions.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/chat-suggestions/chat-suggestions-landing.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/chat-suggestions/use-bootstrap-harnesses.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/composer/AddDirPopup.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -517,21 +453,6 @@
   "apps/desktop/src/renderer/src/components/chat/composer/slash/WorkflowsSlashPopup.tsx": {
     "@eslint-community/eslint-comments/require-description": {
       "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/image-lightbox.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/image-shared.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 4
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/use-mcp-server-icon.ts": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
     }
   },
   "apps/desktop/src/renderer/src/components/coding/CodeFileEditor.tsx": {

@@ -54,11 +54,12 @@ export function ChatSuggestionsLanding({
 
   const resetSession = useChatStore((s) => s.resetSession)
 
+  // This machine's label is known at once; a remote host's is looked up below.
+  const localHostLabel = isLocal ? (window.app.platform === 'darwin' ? t('sidebar.thisMac') : t('sidebar.thisPc')) : null
+  if (localHostLabel !== null && hostLabel !== localHostLabel) setHostLabel(localHostLabel)
+
   useEffect(() => {
-    if (isLocal) {
-      setHostLabel(window.app.platform === 'darwin' ? t('sidebar.thisMac') : t('sidebar.thisPc'))
-      return
-    }
+    if (isLocal) return
     let cancelled = false
     void loadEnvironmentItems().then((items) => {
       if (cancelled) return

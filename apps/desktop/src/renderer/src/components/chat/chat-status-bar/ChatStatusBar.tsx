@@ -331,12 +331,19 @@ export function ChatStatusBar() {
   // Initial read for the project. Everything after this is event-driven — git
   // state only changes when someone acts on the repo, and every actor that can
   // do so already gives us a signal.
+  // Another folder starts over during render. Optimistic: assume a git repo
+  // until proven otherwise so the Local chip paints immediately.
+  const [gitReadFor, setGitReadFor] = useState<typeof gitFolder | null>(null)
+  if (gitReadFor !== gitFolder) {
+    setGitReadFor(gitFolder)
+    if (!gitFolder) { setGitInfo(null); setIsGitRepo(null); setGitError(null) }
+    else setIsGitRepo(true)
+  }
+
   useEffect(() => {
-    if (!gitFolder) { setGitInfo(null); setIsGitRepo(null); setGitError(null); return }
+    if (!gitFolder) return
 
     let cancelled = false
-    // Optimistic: assume git repo until proven otherwise so Local chip paints immediately.
-    setIsGitRepo(true)
     window.app.getGitInfo(gitFolder).then((info) => {
       if (cancelled) return
       if (info?.branch == null) setGitInfo(null)
@@ -400,12 +407,11 @@ export function ChatStatusBar() {
 
   const { bashActivities, agentActivities, workflowActivities, monitorActivities } = useMemo(
     () => collectBackgroundActivities(getActiveSessionView(scope).messages, taskProgress, sessionStatus === 'streaming'),
-    // messages is read non-reactively; recompute is driven by the cheap signature + task/status.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- messages is read non-reactively; the cheap signature + task/status drive the recompute
     [activitySignature, taskProgress, sessionStatus, scope],
   )
 
-  const sessionProject = scope?.projectPath ?? useChatStore((s) => s.activeProject)
+  const sessionProject = useChatStore((s) => scope?.projectPath ?? s.activeProject)
   const canStopTask = useEnvironmentServes(sessionProject, 'session.stopTask')
   // `session.stopTask` is advertised for every local session. Only Claude and
   // DeepSeek backends actually stop one Bash, Monitor, or subagent.
@@ -438,21 +444,11 @@ export function ChatStatusBar() {
   const monitorPanelTitle = `Background ${monitorActivities.length > 1 ? 'Monitors' : 'Monitor'}`
   const hasBackgroundWork = bashActivities.length > 0 || agentActivities.length > 0 || workflowActivities.length > 0 || monitorActivities.length > 0
 
-  useEffect(() => {
-    if (bashActivities.length === 0) setBashOpen(false)
-  }, [bashActivities.length])
-
-  useEffect(() => {
-    if (agentActivities.length === 0) setAgentOpen(false)
-  }, [agentActivities.length])
-
-  useEffect(() => {
-    if (workflowActivities.length === 0) setWorkflowOpen(false)
-  }, [workflowActivities.length])
-
-  useEffect(() => {
-    if (monitorActivities.length === 0) setMonitorOpen(false)
-  }, [monitorActivities.length])
+  // A panel closes with its last activity (its toggle only shows while there is one).
+  if (bashActivities.length === 0 && bashOpen) setBashOpen(false)
+  if (agentActivities.length === 0 && agentOpen) setAgentOpen(false)
+  if (workflowActivities.length === 0 && workflowOpen) setWorkflowOpen(false)
+  if (monitorActivities.length === 0 && monitorOpen) setMonitorOpen(false)
 
   return (
       <div ref={barRef} className="relative flex items-center gap-2 whitespace-nowrap px-3 pb-0.5 @lg:px-7 text-xs text-muted-foreground">

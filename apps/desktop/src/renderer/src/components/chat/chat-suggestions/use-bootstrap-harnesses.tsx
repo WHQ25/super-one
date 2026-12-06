@@ -60,10 +60,14 @@ export function useBootstrapHarnesses(
     }
   }, [])
 
+  // The app store's catalog, once it has one, replaces the local read during render.
+  const [appCatalogFor, setAppCatalogFor] = useState(appHarnessCatalog)
+  if (appCatalogFor !== appHarnessCatalog) {
+    setAppCatalogFor(appHarnessCatalog)
+    if (appHarnessCatalog) setHarnessCatalog(appHarnessCatalog)
+  }
   useEffect(() => {
-    if (!appHarnessCatalog) return
-    rememberedHarnessCatalog = appHarnessCatalog
-    setHarnessCatalog(appHarnessCatalog)
+    if (appHarnessCatalog) rememberedHarnessCatalog = appHarnessCatalog
   }, [appHarnessCatalog])
 
   return localHarnessCatalog

@@ -23,9 +23,14 @@ export function StatusBarMailbox({ sessionId, projectPath }: { sessionId: string
   const nodeProject = servesNodeMailbox ? remoteProject : null
   const [state, setState] = useState<{ sessionId: string; messages: CollaborationMailboxMessage[] } | null>(null)
   const [open, setOpen] = useState(false)
+  // Another session (or mailbox host) starts closed, during render.
+  const [openFor, setOpenFor] = useState([sessionId, nodeProject])
+  if (openFor[0] !== sessionId || openFor[1] !== nodeProject) {
+    setOpenFor([sessionId, nodeProject])
+    setOpen(false)
+  }
 
   useEffect(() => {
-    setOpen(false)
     if (!sessionId) return
     let disposed = false
     let version = 0

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { useMenuItems } from '@superone/client-kernel/react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -38,6 +38,7 @@ import { showNativeContextMenu, toNativeMenu, type AdaptiveMenuEntry } from '@/l
 import { RenameSessionDialog, type RenameSessionTarget } from '@/components/sidebar/RenameSessionDialog'
 
 const NO_DRAG: CSSProperties = { WebkitAppRegion: 'no-drag' } as CSSProperties
+const NO_SETTLED_CHOICE = { value: null, local: false }
 
 /**
  * The active list omits settled rows, so an open settled session is not in
@@ -131,16 +132,21 @@ export function HeaderSessionMenu({ sessionId, folderPath }: { sessionId: string
   const activitySide = useActivityPanelStore((s) => s.side)
   const activeBot = useActiveBot()
   const isBotDm = isBotDmSession(activeBot, sessionId)
-  const localChoice = useRef<boolean | null>(null)
-  const [fetchedSettled, setFetchedSettled] = useState<boolean | null>(null)
+  // The settled flag as last read or chosen here; a read never overrides a local choice.
+  const [settledChoice, setSettledChoice] = useState<{ value: boolean | null; local: boolean }>(NO_SETTLED_CHOICE)
+  const settledKey = [activeBot, folderPath, isBotDm, sessionId]
+  const [settledFor, setSettledFor] = useState(settledKey)
+  if (settledKey.some((input, i) => input !== settledFor[i])) {
+    setSettledFor(settledKey)
+    setSettledChoice(NO_SETTLED_CHOICE)
+  }
+  const fetchedSettled = settledChoice.value
   useEffect(() => {
-    localChoice.current = null
-    setFetchedSettled(null)
     if (isBotDm && activeBot) return
     let cancelled = false
     void readSessionSettled(folderPath, sessionId).then((value) => {
-      if (cancelled || localChoice.current != null || value == null) return
-      setFetchedSettled(value)
+      if (cancelled || value == null) return
+      setSettledChoice((current) => (current.local ? current : { value, local: false }))
     })
     return () => { cancelled = true }
   }, [activeBot, folderPath, isBotDm, sessionId])
@@ -228,8 +234,7 @@ export function HeaderSessionMenu({ sessionId, folderPath }: { sessionId: string
           onSettle: () => {
             void withSessionSettlePending(folderPath, entry.sessionId, async () => {
               const next = !settled
-              localChoice.current = next
-              setFetchedSettled(next)
+              setSettledChoice({ value: next, local: true })
               try {
                 const { setSessionFlags, setSessionRead } = await import('@/lib/session-client')
                 await setSessionFlags(folderPath, entry.sessionId, { isSettled: next })
@@ -244,8 +249,7 @@ export function HeaderSessionMenu({ sessionId, folderPath }: { sessionId: string
                 }
                 await afterMutate()
               } catch (err) {
-                localChoice.current = settled
-                setFetchedSettled(settled)
+                setSettledChoice({ value: settled, local: true })
                 console.warn('[header] settle failed:', err)
                 toast.error(isRunningChildSettleError(err) ? t('sidebar.contextMenu.settleBlocked') : (err instanceof Error ? err.message : String(err)))
                 await afterMutate()
@@ -286,10 +290,7 @@ export function HeaderSessionMenu({ sessionId, folderPath }: { sessionId: string
             void (async () => {
               const value = await readSessionSettled(folderPath, sessionId)
               const settledNow = value ?? entry?.isSettled === true
-              if (value != null) {
-                localChoice.current = null
-                setFetchedSettled(value)
-              }
+              if (value != null) setSettledChoice({ value, local: false })
               void showNativeContextMenu(toNativeMenu(itemsFor(settledNow)))
             })()
           }}
@@ -308,8 +309,7 @@ export function HeaderSessionMenu({ sessionId, folderPath }: { sessionId: string
         if (!next || (isBotDm && activeBot)) return
         void readSessionSettled(folderPath, sessionId).then((value) => {
           if (value == null) return
-          localChoice.current = null
-          setFetchedSettled(value)
+          setSettledChoice({ value, local: false })
         })
       }}>
         <DropdownMenuTrigger asChild>

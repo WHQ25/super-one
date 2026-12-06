@@ -1,4 +1,4 @@
-import { useRef, useCallback, useEffect, useState, useLayoutEffect, useMemo, memo } from 'react'
+import { useRef, useCallback, useEffect, useEffectEvent, useState, useLayoutEffect, useMemo, memo } from 'react'
 import { motion, useMotionValue, animate } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 import { useChatStore, useActiveSession, SessionScopeProvider, markPaneTouched, type SessionScope } from '@/stores/chat'
@@ -134,8 +134,8 @@ export const ChatPanel = memo(function ChatPanel({ anchorBoundaryRef }: { anchor
   const appConsent = !isRoomActive && hasAppConsent && !isOpen && !pendingReason
 
   // Clear unseen flag when user opens panel
-  useEffect(() => {
-    if (!isOpen || isRoomActive) return
+  const clearUnseen = useEffectEvent(() => {
+    if (isRoomActive) return
     const state = useChatStore.getState()
     if (!state.activeProject) return
     const proj = state.projectSessions[state.activeProject]
@@ -143,6 +143,9 @@ export const ChatPanel = memo(function ChatPanel({ anchorBoundaryRef }: { anchor
     const { activeProject } = state
     const sessionId = proj._activeSessionId
     useChatStore.setState((s) => clearUnseenCompleted(s, activeProject, sessionId))
+  })
+  useEffect(() => {
+    if (isOpen) clearUnseen()
   }, [isOpen])
 
   const scrollViewportRef = useRef<HTMLDivElement>(null)

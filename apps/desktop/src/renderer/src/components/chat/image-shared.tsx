@@ -56,14 +56,17 @@ export function useImageDataUri(savedPath: string | undefined, isFailed: boolean
   const [dataUri, setDataUri] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (!savedPath || isFailed) {
-      setDataUri(null)
-      setLoadError(null)
-      return
-    }
-    let cancelled = false
+  // Another file clears the last error (and, with nothing to read, the image) during render.
+  const [readFor, setReadFor] = useState([savedPath, isFailed])
+  if (readFor[0] !== savedPath || readFor[1] !== isFailed) {
+    setReadFor([savedPath, isFailed])
+    if (!savedPath || isFailed) setDataUri(null)
     setLoadError(null)
+  }
+
+  useEffect(() => {
+    if (!savedPath || isFailed) return
+    let cancelled = false
     window.app.readFileAsDataUri(savedPath).then((res) => {
       if (cancelled) return
       if (res.ok) setDataUri(res.dataUri)
@@ -84,9 +87,11 @@ export function useImageMediaSrc(filePath: string | undefined, isFailed: boolean
   const port = useMediaServerPort()
   const src = filePath && !isFailed ? mediaUrlFor(filePath, port) : null
 
-  useEffect(() => {
+  const [errorFor, setErrorFor] = useState([filePath, isFailed])
+  if (errorFor[0] !== filePath || errorFor[1] !== isFailed) {
+    setErrorFor([filePath, isFailed])
     setLoadError(false)
-  }, [filePath, isFailed])
+  }
 
   return {
     src,
@@ -396,13 +401,21 @@ export function ImageViewer({ items, index, open, onOpenChange, onIndexChange }:
   const hasNext = index < items.length - 1
   const activeSrc = overrideSrc ?? fullSrc
 
-  useEffect(() => {
+  // Opening, closing or paging leaves the editor during render.
+  const [viewFor, setViewFor] = useState([open, index])
+  if (viewFor[0] !== open || viewFor[1] !== index) {
+    setViewFor([open, index])
     setEditing(false)
     setOverrideSrc(null)
-  }, [open, index])
+  }
 
-  useEffect(() => {
+  // Another image is measured afresh.
+  const [dimsFor, setDimsFor] = useState(activeSrc)
+  if (dimsFor !== activeSrc) {
+    setDimsFor(activeSrc)
     setDims(null)
+  }
+  useEffect(() => {
     if (!activeSrc) return
     const img = new Image()
     img.onload = () => setDims({ width: img.naturalWidth, height: img.naturalHeight })

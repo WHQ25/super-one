@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@superone/ui/components/ui/button'
 import { Checkbox } from '@superone/ui/components/ui/checkbox'
@@ -21,7 +21,11 @@ export function SideChatConfirmDialog() {
   const kind = confirm?.kind
   // Reset per opening: the box is a decision about *this* prompt until confirmed,
   // and a stale tick would silence the next one without the user asking for it.
-  useEffect(() => { if (confirm) setDontAsk(false) }, [confirm])
+  const [confirmFor, setConfirmFor] = useState(confirm)
+  if (confirmFor !== confirm) {
+    setConfirmFor(confirm)
+    if (confirm) setDontAsk(false)
+  }
 
   const answer = (confirmed: boolean) => {
     if (confirmed && kind === 'close' && dontAsk) setSkipCloseConfirm()

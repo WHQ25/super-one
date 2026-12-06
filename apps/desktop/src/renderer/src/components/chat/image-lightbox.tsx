@@ -65,20 +65,20 @@ export function ImageLightbox({
   onReplaceAttachment?: (base64: string, mimeType: string) => Promise<void> | void
 }) {
   const { t } = useTranslation()
-  const [editing, setEditing] = useState(initialEditing)
+  // Opening starts in the requested mode and closing leaves the editor, during render.
+  const [editing, setEditing] = useState(open ? initialEditing : false)
+  const [editingFor, setEditingFor] = useState([open, initialEditing])
+  if (editingFor[0] !== open || editingFor[1] !== initialEditing) {
+    setEditingFor([open, initialEditing])
+    setEditing(open ? initialEditing : false)
+  }
+  // Another image drops the previous edit.
   const [overrideSrc, setOverrideSrc] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (open) {
-      setEditing(initialEditing)
-    } else {
-      setEditing(false)
-    }
-  }, [open, initialEditing])
-
-  useEffect(() => {
+  const [overrideFor, setOverrideFor] = useState(src)
+  if (overrideFor !== src) {
+    setOverrideFor(src)
     setOverrideSrc(null)
-  }, [src])
+  }
 
   const activeSrc = overrideSrc ?? src
   const canQuickAddFileToChat = Boolean(filePath && !onReplaceAttachment)

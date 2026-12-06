@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Loader2, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
@@ -61,6 +61,11 @@ export function PdfPreview(props: PdfSource & { className?: string; variant?: Pd
     baseScaleRef.current = scale
   }, [stage])
 
+  // `sourceKey` names the document; this reads the props it came from.
+  const readSource = useEffectEvent(() => ('base64' in props
+    ? { data: Uint8Array.from(atob(props.base64), (c) => c.charCodeAt(0)) }
+    : { url: props.url }))
+
   useEffect(() => {
     let cancelled = false
 
@@ -69,11 +74,9 @@ export function PdfPreview(props: PdfSource & { className?: string; variant?: Pd
       if (!container) return
 
       try {
+        const source = readSource()
         const pdfjs = await loadPdfjs()
 
-        const source = 'base64' in props
-          ? { data: Uint8Array.from(atob(props.base64), (c) => c.charCodeAt(0)) }
-          : { url: props.url }
         const pdf = await pdfjs.getDocument(source).promise
         if (cancelled) return
 

@@ -212,10 +212,17 @@ export function ProviderSelector({
     [normalizedAgents, isAgentAllowed],
   )
 
+  // Each auto-select pass that replaces a disallowed choice closes the agent menu, during render.
+  const autoSelectInputs = [isAgentAllowed, preferredProvider, acpAgentId, selectProvider, setAcpAgentId, harnessCatalog, visibleAcpAgents, canAutoSelect]
+  const [autoSelectFor, setAutoSelectFor] = useState(autoSelectInputs)
+  if (autoSelectInputs.some((input, i) => input !== autoSelectFor[i])) {
+    setAutoSelectFor(autoSelectInputs)
+    if (canAutoSelect && !isAgentAllowed(preferredProvider, acpAgentId)) setAgentMenuOpen(false)
+  }
+
   useEffect(() => {
     if (!canAutoSelect) return
     if (isAgentAllowed(preferredProvider, acpAgentId)) return
-    setAgentMenuOpen(false)
     // Prefer first enabled SDK harness, then any remaining ordered option.
     if (isCatalogHarnessEnabled(harnessCatalog, 'claude')) {
       void selectProvider('claude')

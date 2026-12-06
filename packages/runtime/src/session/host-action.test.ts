@@ -918,6 +918,29 @@ describe('SessionRuntime host actions', () => {
     release()
   })
 
+  it('keeps environmentId ordinary for a tool that no mesh member runs', async () => {
+    const { runtime, hostActions } = boot(undefined, {
+      sessionHostId: 'env-ha',
+      resolve: () => ({ clientSessionId: 'exec-b', providerDirectory: 'browser/node-b', tag: 'node-b' }),
+      members: () => [{ id: 'node-b', offers: ['browser'], grantsCaller: ['browser'] }],
+    })
+    const session = createBoundSession(runtime, 'desktop')
+    for (const environmentId of ['localhost', 'node-b']) {
+      const wait = runtime.requestHostAction({
+        sessionId: session.sessionId,
+        toolName: 'session_list',
+        toolGroup: HOST_ACTION_TOOL_GROUPS.superone,
+        args: { environmentId },
+        deadlineMs: 1_000,
+      })
+      wait.catch(() => undefined)
+    }
+    // Both go to the controller, which resolves the archive selector itself.
+    await new Promise((r) => setTimeout(r, 20))
+    expect(hostActions.listOutstanding('desktop')).toHaveLength(2)
+    expect(hostActions.listOutstanding('exec-b')).toHaveLength(0)
+  })
+
   it('keeps environmentId ordinary while mesh targeting is switched off', async () => {
     const { runtime, hostActions } = boot(undefined, {
       sessionHostId: 'env-ha',

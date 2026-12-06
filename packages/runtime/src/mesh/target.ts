@@ -1,5 +1,5 @@
 import { capabilityOfTool, type CapabilityId } from '@superone/shared/environment/capability-registry'
-import { withMeshTargets } from '@superone/shared/environment/host-action-superone-descriptors'
+import { isMeshTargetedTool, withMeshTargets } from '@superone/shared/environment/host-action-superone-descriptors'
 
 export interface MeshTargetMember {
   id: string
@@ -16,6 +16,15 @@ export function capabilityForTargetedTool(tool: string): CapabilityId | null {
   if (ROUTED[tool]) return ROUTED[tool]
   if (tool.startsWith('terminal_')) return 'agent'
   return capabilityOfTool(tool)
+}
+
+/**
+ * Whether a tool's `environmentId` names the mesh member that runs it. Other
+ * tools (archive, `environment_get_info`) take `environmentId` as an ordinary
+ * argument their executor resolves.
+ */
+export function isMemberSelectedTool(tool: string): boolean {
+  return isMeshTargetedTool(tool) || tool in ROUTED || tool.startsWith('terminal_')
 }
 
 export function workspaceRouteCap(toolOrCapability: string): string | null {

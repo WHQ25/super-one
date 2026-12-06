@@ -10,6 +10,7 @@ import type {
 import { builtinToolClass, capabilityOfTool } from '@superone/shared/environment/capability-registry'
 import {
   capabilityForTargetedTool,
+  isMemberSelectedTool,
   refuseAgentOutputDir,
   routeWorkspaceTool,
   targetAccepts,
@@ -145,7 +146,10 @@ export class HostActionChannel {
     const argsRecord = input.args && typeof input.args === 'object' && !Array.isArray(input.args)
       ? input.args as Record<string, unknown>
       : {}
-    const namedMember = input.targetMember ?? (typeof argsRecord.environmentId === 'string' ? argsRecord.environmentId : undefined)
+    const selected = isMemberSelectedTool(input.toolName) && typeof argsRecord.environmentId === 'string' && argsRecord.environmentId !== 'localhost'
+      ? argsRecord.environmentId
+      : undefined
+    const namedMember = input.targetMember ?? selected
     const mesh = this.deps.meshTargets
     const meshOn = mesh?.enabled?.() !== false
     let executingClientSessionId = session.controllerClientSessionId

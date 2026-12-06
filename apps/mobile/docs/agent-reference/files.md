@@ -101,7 +101,11 @@ reference falls back to its file name rather than staging a transfer. Tests and 
 `File preview` gallery inject `preview/fake-generation-ports.ts`.
 Images and PDFs use the `ImageAttachment` message path. Project file upload uses inline
 RPC through 512 KiB, raw LAN PUT when connected locally, or chunk-encrypted relay R2
-PUT plus completion through 100 MiB. Picker-reported sizes are optional metadata, not a
+PUT plus completion through 100 MiB. A node project's browser, new folder and upload go
+to the node through `workspace.*` (`node-project-files.ts`): uploads ride inline RPC up to
+the chat attachment cap, take a free `name (n).ext` from a fresh listing because
+`workspace.writeFile` overwrites, and form-field uploads report that nodes do not support
+them yet. Picker-reported sizes are optional metadata, not a
 security boundary: check `File.size` before reading a whole PDF or project file, then
 enforce the exact decoded byte count for base64 image/PDF payloads. Reject missing or
 malformed base64 instead of treating it as an empty attachment.

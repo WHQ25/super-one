@@ -2,6 +2,7 @@ import * as DocumentPicker from 'expo-document-picker'
 import { File } from 'expo-file-system'
 import { MAX_UPLOAD_BYTES, type RelayClient } from '@superone/relay-client'
 import { fileUriFromPath } from '@superone/shared/input-request'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import type { SchemaFormResource } from '@superone/shared/schema-form'
 import { putFileBytes } from './attachments'
 import { randomId } from './ids'
@@ -10,6 +11,8 @@ import { randomId } from './ids'
 export async function pickInputRequestFile(options: {
   client: RelayClient; projectPath: string; sessionId: string; requestId: string; field: string
 }): Promise<SchemaFormResource[]> {
+  // The host stages form files on its own disk; a node does not offer that yet.
+  if (parseRemoteProjectKey(options.projectPath)) throw new Error('File upload is not supported for node projects yet')
   const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false })
   if (result.canceled || !result.assets[0]) return []
   const asset = result.assets[0]

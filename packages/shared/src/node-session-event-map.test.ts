@@ -30,6 +30,27 @@ const ctx = {
 }
 
 describe('mapNodeSessionEvents (text-only)', () => {
+  it('opens the next message when the harness finishes one and continues in the same turn', () => {
+    // Claude takes queued input itself after a result: no node turn starts between the two messages.
+    const agent = (sequence: string, event: Record<string, unknown>) => envelope({ sequence, eventType: 'session.agent_event', payload: { event } })
+    const events = mapNodeSessionEvents([
+      envelope({ sequence: '1', eventType: 'session.turn_started', payload: { status: 'streaming' } }),
+      agent('2', { type: 'stream_message_start', messageId: 'm1' }),
+      agent('3', { type: 'content_delta', messageId: 'm1', delta: { type: 'text', text: 'first' } }),
+      agent('4', { type: 'message_complete', messageId: 'm1' }),
+      agent('5', { type: 'status_change', status: 'idle' }),
+      envelope({ sequence: '6', eventType: 'session.assistant_message', payload: { blockId: 'm1', text: 'first' } }),
+      agent('7', { type: 'stream_message_start', messageId: 'm2' }),
+      agent('8', { type: 'content_delta', messageId: 'm2', delta: { type: 'text', text: 'second' } }),
+      agent('9', { type: 'checkpoint_captured', messageId: 'm1', checkpointId: 'c1' }),
+    ], ctx)
+    expect(events.filter(event => event.type === 'message_start').map(event => event.type === 'message_start' && event.message.id)).toEqual(['m1', 'm2'])
+    const opened = events.findIndex(event => event.type === 'message_start' && event.message.id === 'm2')
+    const content = events.findIndex(event => event.type === 'content_delta' && event.messageId === 'm2')
+    expect(opened).toBeGreaterThanOrEqual(0)
+    expect(opened).toBeLessThan(content)
+  })
+
   it('stamps a voice delegation onto the user row and the assistant that follows it', () => {
     const events = mapNodeSessionEvents([
       envelope({ sequence: '1', eventType: 'session.user_message', payload: { blockId: 'u1', text: 'do it', source: 'doubao-voice', codexTimeline: { provenance: 'realtime-delegated', turnId: 'u1' } } }),

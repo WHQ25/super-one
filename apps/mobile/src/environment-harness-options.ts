@@ -39,3 +39,8 @@ export async function harnessOptionsForEnvironment(
   if (!environmentId || !client.environmentId || environmentId === client.environmentId) return hostOptions
   return (await readEnvironmentHarnessOptions(client, environmentId)) ?? hostOptions
 }
+
+/** The harness a draft moves to when its device cannot start the selected one; null when it can. */
+export function harnessFallbackFor(options: readonly RemoteHarnessOption[], selectedProvider: string): RemoteHarnessOption | null {
+  return options.some((option) => option.provider === selectedProvider) ? null : options[0] ?? null
+}

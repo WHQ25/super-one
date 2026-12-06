@@ -384,6 +384,7 @@ export const zh: Messages = {
     graph: {
       hive: '蜂巢视图',
       mentions: '提及关系',
+      other: '其他',
       tasksDoneLegend: '已完成任务',
       messageSentLegend: '刚发送消息',
       waitingOnLegend: '等待中',

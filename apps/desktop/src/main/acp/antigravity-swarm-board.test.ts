@@ -112,4 +112,103 @@ describe('readAntigravitySwarmBoard', () => {
     expect(reviewer?.isWorking).toBe(true)
     expect(reviewer?.currentAction).toContain('Read')
   })
+
+  it('reconstructs historical plan.json revisions from coordinator transcript', () => {
+    const root = mkdtempSync(join(tmpdir(), 'swarm-board-history-'))
+    tempDirs.push(root)
+    const sessionId = 'sess-history'
+    const swarmDir = join(root, sessionId, '.system_generated', 'swarm')
+    const logsDir = join(root, sessionId, '.system_generated', 'logs')
+    mkdirSync(swarmDir, { recursive: true })
+    mkdirSync(logsDir, { recursive: true })
+
+    const planPath = join(swarmDir, 'plan.json')
+    const planPhase1 = {
+      goal: { title: 'Multi-phase build' },
+      tasks: { alpha: 'Explore repo', beta: 'Draft schema' },
+      threads: [{ id: 't-phase1', title: 'Phase 1 Discovery', tasks: ['alpha', 'beta'] }],
+    }
+    const planPhase2 = {
+      goal: { title: 'Multi-phase build' },
+      tasks: { gamma: 'Implement API' },
+      threads: [{ id: 't-phase2', title: 'Phase 2 Build', tasks: ['gamma'] }],
+    }
+    const planPhase3 = {
+      goal: { title: 'Multi-phase build' },
+      tasks: { gamma: 'Implement API', verifier: 'Run tests' },
+      threads: [{ id: 't-phase3', title: 'Phase 3 Verify', tasks: ['verifier'] }],
+    }
+
+    writeFileSync(planPath, JSON.stringify(planPhase3))
+    writeFileSync(
+      join(swarmDir, 'members.json'),
+      JSON.stringify({
+        title: 'Multi-phase build',
+        members: {
+          coordinator: { conversation_id: sessionId, role: 'coordinator', killed: false },
+          alpha: { conversation_id: 'c-a', role: 'worker', killed: true },
+          beta: { conversation_id: 'c-b', role: 'worker', killed: true },
+          gamma: { conversation_id: 'c-g', role: 'worker', killed: false },
+          verifier: { conversation_id: 'c-v', role: 'worker', killed: false },
+        },
+      }),
+    )
+    writeFileSync(
+      join(logsDir, 'transcript_full.jsonl'),
+      [
+        JSON.stringify({
+          step_index: 3,
+          type: 'PLANNER_RESPONSE',
+          created_at: '2026-11-26T04:00:00Z',
+          tool_calls: [
+            {
+              name: 'write_file',
+              args: {
+                Path: JSON.stringify(planPath),
+                Content: JSON.stringify(JSON.stringify(planPhase1)),
+              },
+            },
+          ],
+        }),
+        JSON.stringify({
+          step_index: 8,
+          type: 'PLANNER_RESPONSE',
+          created_at: '2026-11-26T04:05:00Z',
+          tool_calls: [
+            {
+              name: 'write_file',
+              args: {
+                Path: JSON.stringify(planPath),
+                Content: JSON.stringify(JSON.stringify(planPhase2)),
+              },
+            },
+          ],
+        }),
+        JSON.stringify({
+          step_index: 12,
+          type: 'PLANNER_RESPONSE',
+          created_at: '2026-11-26T04:08:00Z',
+          tool_calls: [
+            {
+              name: 'edit_file',
+              args: {
+                Path: JSON.stringify(planPath),
+                Target: JSON.stringify('"Phase 2 Build"'),
+                Replacement: JSON.stringify('"Phase 2 Build Updated"'),
+              },
+            },
+          ],
+        }),
+      ].join('\n'),
+    )
+
+    const snapshot = readAntigravitySwarmBoard(sessionId, [root])
+    expect(snapshot).not.toBeNull()
+    expect(snapshot!.plan?.threads?.[0]?.id).toBe('t-phase3')
+    expect(snapshot!.planHistory).toHaveLength(4)
+    expect(snapshot!.planHistory?.[0]?.plan.threads?.[0]?.id).toBe('t-phase1')
+    expect(snapshot!.planHistory?.[1]?.plan.threads?.[0]?.title).toBe('Phase 2 Build')
+    expect(snapshot!.planHistory?.[2]?.plan.threads?.[0]?.title).toBe('Phase 2 Build Updated')
+    expect(snapshot!.planHistory?.[3]?.plan.threads?.[0]?.id).toBe('t-phase3')
+  })
 })

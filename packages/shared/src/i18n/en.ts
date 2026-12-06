@@ -352,6 +352,7 @@ export type Messages = {
     graph: {
       hive: string
       mentions: string
+      other: string
       tasksDoneLegend: string
       messageSentLegend: string
       waitingOnLegend: string
@@ -6963,6 +6964,7 @@ export const en: Messages = {
     graph: {
       hive: 'Hive',
       mentions: 'Mentions',
+      other: 'Other',
       tasksDoneLegend: 'Tasks done',
       messageSentLegend: 'Message just sent',
       waitingOnLegend: 'Waiting on',

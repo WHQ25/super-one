@@ -7,10 +7,16 @@ import {
   type SwarmBoardMessage,
   type SwarmBoardMeta,
   type SwarmBoardPlan,
+  type SwarmBoardPlanRevision,
+  type SwarmBoardPlanThread,
   type SwarmBoardSnapshot,
 } from '@superone/shared/agent-types'
 import { resolveAntigravityBrainRoots } from './antigravity-profile'
-import { summarizeAntigravityTranscriptToolCall, unwrapAntigravityTranscriptArgs } from './antigravity-background-task-transcript'
+import {
+  parseAntigravityTranscriptRecords,
+  summarizeAntigravityTranscriptToolCall,
+  unwrapAntigravityTranscriptArgs,
+} from './antigravity-background-task-transcript'
 import { normalizeTranscriptTool } from '@superone/shared/tool-ui'
 
 function findSwarmDir(sessionId: string, brainRoots: string[]): string | null {
@@ -56,6 +62,176 @@ function extractMentions(text: string): string[] {
 
 function isDoneMessage(text: string): boolean {
   return /(?:^|\s)\[done\]/i.test(text)
+}
+
+const PLAN_WRITE_TOOLS = new Set(['write_file', 'write_to_file', 'write'])
+const PLAN_EDIT_TOOLS = new Set(['edit_file', 'replace_file_content', 'multi_replace_file_content', 'edit'])
+
+function normalizePathSlashes(filePath: string): string {
+  return filePath.replace(/\\/g, '/').trim()
+}
+
+function isPlanJsonTarget(rawPath: unknown, expectedPlanPath: string): boolean {
+  if (typeof rawPath !== 'string' || !rawPath.trim()) return false
+  const normalized = normalizePathSlashes(rawPath)
+  return (
+    normalized === normalizePathSlashes(expectedPlanPath) ||
+    normalized.endsWith('/.system_generated/swarm/plan.json')
+  )
+}
+
+function sanitizePlanObject(value: unknown): SwarmBoardPlan | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const obj = value as Record<string, unknown>
+  const out: SwarmBoardPlan = {}
+  if (obj.goal && typeof obj.goal === 'object' && !Array.isArray(obj.goal)) {
+    const g = obj.goal as Record<string, unknown>
+    const title = typeof g.title === 'string' ? g.title : undefined
+    const line = typeof g.line === 'string' ? g.line : undefined
+    if (title || line) {
+      out.goal = { ...(title ? { title } : {}), ...(line ? { line } : {}) }
+    }
+  }
+  if (obj.tasks && typeof obj.tasks === 'object' && !Array.isArray(obj.tasks)) {
+    const tasks: Record<string, string> = {}
+    for (const [k, v] of Object.entries(obj.tasks as Record<string, unknown>)) {
+      if (typeof v === 'string') tasks[k] = v
+    }
+    if (Object.keys(tasks).length > 0) out.tasks = tasks
+  }
+  if (Array.isArray(obj.threads)) {
+    const threads: SwarmBoardPlanThread[] = []
+    for (const item of obj.threads) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+      const t = item as Record<string, unknown>
+      const title = typeof t.title === 'string' ? t.title.trim() : ''
+      if (!title || !Array.isArray(t.tasks)) continue
+      const id = typeof t.id === 'string' && t.id.trim() ? t.id.trim() : title
+      const tasks = t.tasks.filter((task): task is string => typeof task === 'string' && task.trim().length > 0)
+      threads.push({
+        id,
+        title,
+        ...(typeof t.goal === 'string' && t.goal.trim() ? { goal: t.goal.trim() } : {}),
+        tasks,
+      })
+    }
+    if (threads.length > 0) out.threads = threads
+  }
+  if (!out.goal && !out.tasks && !out.threads) return null
+  return out
+}
+
+function applyPlanEdits(currentText: string, args: Record<string, unknown>): string {
+  let next = currentText
+  const applyPair = (target: unknown, replacement: unknown) => {
+    if (typeof target !== 'string' || typeof replacement !== 'string' || !target) return
+    next = next.split(target).join(replacement)
+  }
+  const edits = Array.isArray(args.Edits)
+    ? args.Edits
+    : Array.isArray(args.ReplacementChunks)
+      ? args.ReplacementChunks
+      : null
+  if (edits) {
+    for (const edit of edits) {
+      if (!edit || typeof edit !== 'object') continue
+      const entry = edit as Record<string, unknown>
+      applyPair(entry.Target ?? entry.TargetContent, entry.Replacement ?? entry.ReplacementContent)
+    }
+    return next
+  }
+  applyPair(
+    args.Target ?? args.TargetContent ?? args.old_string,
+    args.Replacement ?? args.ReplacementContent ?? args.new_string,
+  )
+  return next
+}
+
+function findCoordinatorTranscriptPath(conversationIds: string[], brainRoots: string[]): string | null {
+  for (const rawId of conversationIds) {
+    const cleanId = rawId.trim()
+    if (!cleanId || /[/\\]/.test(cleanId)) continue
+    for (const root of brainRoots) {
+      const logsDir = join(root, cleanId, '.system_generated', 'logs')
+      const fullPath = join(logsDir, 'transcript_full.jsonl')
+      if (existsSync(fullPath)) return fullPath
+      const compactPath = join(logsDir, 'transcript.jsonl')
+      if (existsSync(compactPath)) return compactPath
+    }
+  }
+  return null
+}
+
+function readPlanHistory(
+  conversationIds: string[],
+  planPath: string,
+  currentPlan: SwarmBoardPlan | null,
+  brainRoots: string[],
+): SwarmBoardPlanRevision[] {
+  const revisions: SwarmBoardPlanRevision[] = []
+  let lastSerialized = ''
+  const pushRevision = (plan: SwarmBoardPlan, createdAt?: string, stepIndex?: number) => {
+    const serialized = JSON.stringify(plan)
+    if (serialized === lastSerialized) return
+    lastSerialized = serialized
+    revisions.push({
+      plan,
+      ...(createdAt ? { createdAt } : {}),
+      ...(stepIndex !== undefined ? { stepIndex } : {}),
+    })
+  }
+
+  const transcriptPath = findCoordinatorTranscriptPath(conversationIds, brainRoots)
+  if (transcriptPath) {
+    try {
+      const records = parseAntigravityTranscriptRecords(readFileSync(transcriptPath, 'utf8'))
+      let currentRawText: string | null = null
+      for (const { stepIndex, rec } of records) {
+        if (rec.type !== 'PLANNER_RESPONSE') continue
+        const calls = Array.isArray(rec.tool_calls) ? rec.tool_calls : []
+        const createdAt = typeof rec.created_at === 'string' ? rec.created_at : undefined
+        for (const call of calls) {
+          if (!call || typeof call !== 'object') continue
+          const tc = call as Record<string, unknown>
+          const toolName = typeof tc.name === 'string' ? tc.name.trim().toLowerCase() : ''
+          if (!PLAN_WRITE_TOOLS.has(toolName) && !PLAN_EDIT_TOOLS.has(toolName)) continue
+          const args = unwrapAntigravityTranscriptArgs(tc.args)
+          const targetPath = args.Path ?? args.TargetFile ?? args.file_path ?? args.path
+          if (!isPlanJsonTarget(targetPath, planPath)) continue
+
+          if (PLAN_WRITE_TOOLS.has(toolName)) {
+            const rawContent = args.Content ?? args.CodeContent ?? args.content
+            if (typeof rawContent === 'string') {
+              currentRawText = rawContent
+            } else if (rawContent && typeof rawContent === 'object') {
+              currentRawText = JSON.stringify(rawContent)
+            } else {
+              continue
+            }
+          } else if (currentRawText !== null) {
+            currentRawText = applyPlanEdits(currentRawText, args)
+          } else {
+            continue
+          }
+
+          try {
+            const parsed = sanitizePlanObject(JSON.parse(currentRawText))
+            if (parsed) pushRevision(parsed, createdAt, stepIndex)
+          } catch {
+            continue
+          }
+        }
+      }
+    } catch {
+      void 0
+    }
+  }
+
+  const sanitizedCurrent = sanitizePlanObject(currentPlan)
+  if (sanitizedCurrent) {
+    pushRevision(sanitizedCurrent)
+  }
+  return revisions
 }
 
 function readWorkerCurrentAction(conversationId: string, brainRoots: string[]): string | undefined {
@@ -109,11 +285,23 @@ export function readAntigravitySwarmBoard(
   if (!swarmDir) return null
 
   const rawSwarm = readJsonFile<Record<string, unknown>>(join(swarmDir, 'swarm.json'))
-  const rawPlan = readJsonFile<SwarmBoardPlan>(join(swarmDir, 'plan.json'))
+  const planPath = join(swarmDir, 'plan.json')
+  const rawPlan = readJsonFile<SwarmBoardPlan>(planPath)
   const rawMembers = readJsonFile<{
     title?: string
     members?: Record<string, Record<string, unknown>>
   }>(join(swarmDir, 'members.json'))
+
+  const coordinatorConvId =
+    typeof rawMembers?.members?.coordinator?.conversation_id === 'string'
+      ? rawMembers.members.coordinator.conversation_id
+      : ''
+  const planHistory = readPlanHistory(
+    coordinatorConvId && coordinatorConvId !== sessionId ? [coordinatorConvId, sessionId] : [sessionId],
+    planPath,
+    rawPlan,
+    brainRoots,
+  )
 
   const messages: SwarmBoardMessage[] = []
   const boardPath = join(swarmDir, 'board.jsonl')
@@ -209,6 +397,7 @@ export function readAntigravitySwarmBoard(
     isLive,
     ...(meta ? { meta } : {}),
     ...(rawPlan ? { plan: rawPlan } : {}),
+    ...(planHistory.length > 0 ? { planHistory } : {}),
     members,
     messages,
     headSeq,

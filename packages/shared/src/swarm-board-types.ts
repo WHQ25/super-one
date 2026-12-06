@@ -23,6 +23,12 @@ export interface SwarmBoardPlan {
   threads?: SwarmBoardPlanThread[]
 }
 
+export interface SwarmBoardPlanRevision {
+  plan: SwarmBoardPlan
+  createdAt?: string
+  stepIndex?: number
+}
+
 export interface SwarmBoardMember {
   name: string
   conversationId: string
@@ -57,6 +63,7 @@ export interface SwarmBoardSnapshot {
   isLive: boolean
   meta?: SwarmBoardMeta
   plan?: SwarmBoardPlan
+  planHistory?: SwarmBoardPlanRevision[]
   members: SwarmBoardMember[]
   messages: SwarmBoardMessage[]
   headSeq: number

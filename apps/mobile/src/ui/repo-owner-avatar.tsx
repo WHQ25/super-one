@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Animated, Easing, Image, View } from 'react-native'
 import { useMobileTheme } from '../theme/context'
 import { useIconMotion } from './use-icon-motion'
@@ -41,7 +41,7 @@ export function RepoOwnerAvatar({ owner, uri, status: pinned }: {
 
 function AvatarSkeleton({ fill, sheen }: { fill: string; sheen: string }) {
   const animate = useIconMotion()
-  const shine = useRef(new Animated.Value(0.08)).current
+  const [shine] = useState(() => new Animated.Value(0.08))
   useEffect(() => {
     if (!animate) return
     const loop = Animated.loop(Animated.sequence([

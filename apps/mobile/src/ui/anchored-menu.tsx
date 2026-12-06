@@ -41,13 +41,15 @@ type AnchoredMenuProps = {
   remeasure?: () => void
 }
 
-export function AnchoredMenu(props: AnchoredMenuProps) {
+export function AnchoredMenu({ anchor, title, onDismiss, children, width, titleAccessory, titleIcon, titleProminent, remeasure }: AnchoredMenuProps) {
   const host = useMenuHost()
   const id = useId()
   useEffect(() => {
-    if (props.anchor) host.show(id, <MenuSurface {...props} />)
-    else host.hide(id)
-  }, [host, id, props.anchor, props.title, props.onDismiss, props.children, props.width, props.titleAccessory, props.titleIcon, props.titleProminent, props.remeasure])
+    if (anchor) {
+      host.show(id, <MenuSurface anchor={anchor} title={title} onDismiss={onDismiss} width={width} titleAccessory={titleAccessory}
+        titleIcon={titleIcon} titleProminent={titleProminent} remeasure={remeasure}>{children}</MenuSurface>)
+    } else host.hide(id)
+  }, [host, id, anchor, title, onDismiss, children, width, titleAccessory, titleIcon, titleProminent, remeasure])
   useEffect(() => () => host.hide(id), [host, id])
   return null
 }
@@ -131,11 +133,11 @@ const MenuKeyboardContext = createContext<{ current: boolean } | null>(null)
 /** A text field inside a menu: the keyboard it raises is the menu's own, so the
  * menu reflows around it instead of closing. */
 export function MenuTextInput(props: ComponentProps<typeof TextInput>) {
-  const ownsKeyboard = useContext(MenuKeyboardContext)
+  const ownsKeyboardRef = useContext(MenuKeyboardContext)
   return <TextInput {...props}
     // iOS may hide the previous input accessory before the field's onFocus.
-    onTouchStart={(event) => { if (ownsKeyboard) ownsKeyboard.current = true; props.onTouchStart?.(event) }}
-    onFocus={(event) => { if (ownsKeyboard) ownsKeyboard.current = true; props.onFocus?.(event) }} />
+    onTouchStart={(event) => { if (ownsKeyboardRef) ownsKeyboardRef.current = true; props.onTouchStart?.(event) }}
+    onFocus={(event) => { if (ownsKeyboardRef) ownsKeyboardRef.current = true; props.onFocus?.(event) }} />
 }
 
 export function MenuRow({ label, labelNode, description, leading, accessory, selected, showCheck = true, disabled, destructive, onPress }: {

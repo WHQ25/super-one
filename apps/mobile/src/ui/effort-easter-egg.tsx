@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Animated, Easing, Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native'
 import Svg, { Defs, RadialGradient, Stop, Text as SvgText } from 'react-native-svg'
 import {
@@ -38,7 +38,7 @@ function useTextBox(): [Box | null, (event: LayoutChangeEvent) => void] {
 }
 
 function useLoop(durationMs: number) {
-  const value = useRef(new Animated.Value(0)).current
+  const [value] = useState(() => new Animated.Value(0))
   useEffect(() => {
     const animation = Animated.loop(
       Animated.timing(value, { toValue: 1, duration: durationMs, easing: Easing.linear, useNativeDriver: true }),

@@ -66,7 +66,7 @@ type Section = 'models' | 'agents' | 'modes' | 'providers' | null
 
 /** Model, effort and every harness-native catalog in one control, like the desktop selector. */
 export function ModelPicker(props: ModelPickerProps) {
-  const menu = useMenuAnchor()
+  const { ref: menuRef, ...menu } = useMenuAnchor()
   const { tokens: { colors, scheme } } = useMobileTheme()
   const { t } = useMobileLocale()
   const [query, setQuery] = useState('')
@@ -135,7 +135,7 @@ export function ModelPicker(props: ModelPickerProps) {
     ...summary.slice(0, 2).map((text) => ({ text, shrink: 32 })),
   ]
   return <>
-    <Pressable ref={menu.ref} disabled={props.disabled} accessibilityRole="button"
+    <Pressable ref={menuRef} disabled={props.disabled} accessibilityRole="button"
       accessibilityLabel={`${t('Model')}: ${egg ? eggLabel : triggerParts.map((part) => part.text).join(', ')}${speedLabel ? `, ${speedLabel}` : ''}${ultracodeOn ? ', Ultracode' : ''}`}
       accessibilityState={{ disabled: props.disabled, expanded: !!menu.anchor }} onPress={() => { collapse(); menu.open() }}
       hitSlop={CHIP_HIT_SLOP}

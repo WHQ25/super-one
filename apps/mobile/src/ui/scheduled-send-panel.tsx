@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { Clock } from 'lucide-react-native'
 import { SCHEDULED_SEND_DEFAULT_MESSAGE } from '@superone/shared/agent-types'
@@ -25,7 +25,13 @@ export function ScheduledSendPanel({ controls, onClose, canArm = true }: { contr
   const { locale, t } = useMobileLocale()
   const scheduled = controls.scheduled
   const [editing, setEditing] = useState(false)
-  useEffect(() => setEditing(false), [scheduled?.armed, scheduled?.sessionId])
+  // Arming, disarming or switching sessions leaves the editor.
+  const editKey = `${scheduled?.armed}:${scheduled?.sessionId}`
+  const [editedKey, setEditedKey] = useState(editKey)
+  if (editedKey !== editKey) {
+    setEditedKey(editKey)
+    setEditing(false)
+  }
   const disabled = !controls.available || controls.busy
   const finish = () => { setEditing(false); onClose() }
   return <View style={{ padding: 8, gap: 10 }}>
@@ -59,10 +65,11 @@ export function ScheduledSendPanel({ controls, onClose, canArm = true }: { contr
 function ScheduledSendEditor({ controls, onClose, canArm, onCancel }: { controls: ScheduledSendControls; onClose: () => void; canArm: boolean; onCancel?: () => void }) {
   const { tokens: { colors, radius } } = useMobileTheme()
   const { t } = useMobileLocale()
-  const initial = scheduledSendFields(controls.scheduled?.sendAt ?? Date.now() + 3_600_000)
+  const [initial] = useState(() => scheduledSendFields(controls.scheduled?.sendAt ?? Date.now() + 3_600_000))
   const [day, setDay] = useState(initial.day)
   const [time, setTime] = useState(initial.time)
   const sendAt = parseScheduledSendTime(day, time)
+  // eslint-disable-next-line react-hooks/purity -- a time that has passed stops being valid, so each render reads the clock
   const valid = sendAt !== null && sendAt > Date.now()
   const disabled = !controls.available || controls.busy
   const fieldStyle = { color: colors.foreground, fontSize: 15, minHeight: 44, paddingHorizontal: 10, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border }

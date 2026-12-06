@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Linking, View } from 'react-native'
 import { Text } from '../ui/text'
 import type { HarnessId, RemoteSystemInfo, PermissionRequest } from '@superone/shared/agent-types'
@@ -36,7 +36,11 @@ export function PermissionSheet(props: {
   const [draft, setDraft] = useState<PermissionRequest | null>(() => props.perm ? editablePermission(props.perm) : null)
   const [invalidFields, setInvalidFields] = useState<Record<string, boolean>>({})
   const perm = draft?.requestId === props.perm?.requestId ? draft : props.perm ? editablePermission(props.perm) : null
-  useEffect(() => { setDraft(props.perm ? editablePermission(props.perm) : null); setInvalidFields({}) }, [props.perm])
+  const [editing, setEditing] = useState(props.perm)
+  if (editing !== props.perm) {
+    setEditing(props.perm)
+    setDraft(props.perm ? editablePermission(props.perm) : null); setInvalidFields({})
+  }
   const schemaForm = perm?.schemaForm
   const legacyForm = perm?.elicitationForm
   const form = useMemo(() => permissionSchemaForm({ schemaForm, elicitationForm: legacyForm }), [schemaForm, legacyForm])
@@ -48,9 +52,11 @@ export function PermissionSheet(props: {
   const [remember, setRemember] = useState<'always' | 'session' | null>(null)
   const [rememberRequestId, setRememberRequestId] = useState<string | null>(null)
   const [suggestions, setSuggestions] = useState<Set<number>>(new Set())
-  useEffect(() => {
+  const [answering, setAnswering] = useState({ fields, requestId: perm?.requestId })
+  if (answering.fields !== fields || answering.requestId !== perm?.requestId) {
+    setAnswering({ fields, requestId: perm?.requestId })
     setFeedback(''); setRemember(null); setSuggestions(new Set())
-  }, [fields, perm?.requestId])
+  }
   // The sheet stays, showing the chosen answer as sending, until the host accepts it.
   const { pending, run } = usePendingAction<'approve' | 'reject'>(perm?.requestId)
   // Earlier steps were valid to move on, and only this step's fields can change.

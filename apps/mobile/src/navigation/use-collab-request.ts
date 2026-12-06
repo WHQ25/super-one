@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useState } from 'react'
 import type { PermissionRequest, SessionAgentRequestPayload } from '@superone/shared/agent-types'
 import type { MobileRoute } from './route-state'
 
@@ -30,8 +30,8 @@ export function useCollabRequest({ request, screen, setScreen, reject }: {
   setScreen: (screen: MobileRoute) => void
   reject: (requestId: string, feedback?: string) => void
 }): { open: CollabRequest | null; leave: () => void; answered: (requestId: string) => void } {
-  const answeredRef = useRef<string | null>(null)
-  const open = request && request.requestId !== answeredRef.current ? request : null
+  const [answeredId, setAnsweredId] = useState<string | null>(null)
+  const open = request && request.requestId !== answeredId ? request : null
 
   const onRequest = screen === 'collab-request'
   useEffect(() => {
@@ -42,7 +42,7 @@ export function useCollabRequest({ request, screen, setScreen, reject }: {
   // Marking the answer also leaves the page, so the decision does not wait on the
   // host's round trip before the chat is back.
   const answered = (requestId: string) => {
-    answeredRef.current = requestId
+    setAnsweredId(requestId)
     setScreen('chat')
   }
   const leave = () => {

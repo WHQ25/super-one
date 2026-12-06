@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Animated, Easing, Image, View, type ViewStyle } from 'react-native'
 import { SvgXml } from 'react-native-svg'
 import data from './harness-scenes.generated.json'
@@ -9,7 +9,7 @@ import { motionTracks } from './harness-motion'
 export const harnessScenes = data as unknown as HarnessSceneData
 
 function Motion({ motion, size, enabled, children, origin }: { motion: IconMotion; size: number; enabled: boolean; children: ReactNode; origin?: string }) {
-  const phase = useRef(new Animated.Value(0)).current
+  const [phase] = useState(() => new Animated.Value(0))
   useEffect(() => {
     phase.setValue(0)
     if (!enabled) return
@@ -32,7 +32,7 @@ function Motion({ motion, size, enabled, children, origin }: { motion: IconMotio
     }
     if (transform.length) result.transform = transform
     return result as Animated.WithAnimatedValue<ViewStyle>
-  }, [motion, size, phase, enabled])
+  }, [motion, size, phase])
   return <Animated.View pointerEvents="none" style={[{ width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', transformOrigin: origin }, style]}>{children}</Animated.View>
 }
 

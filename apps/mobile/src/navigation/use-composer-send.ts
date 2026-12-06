@@ -1,6 +1,7 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import { errorMessage } from '../ui-action'
 import type { NativeComposerController } from '../ui/native-composer-input'
+import { useLatestRef } from '../use-latest-ref'
 
 /** One tap owns preparation and sending, including asynchronous session creation. */
 export function useComposerSend(
@@ -12,8 +13,7 @@ export function useComposerSend(
   const active = useRef(false)
   const mounted = useRef(true)
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
-  const currentScope = useRef(scope)
-  currentScope.current = scope
+  const currentScope = useLatestRef(scope)
   return async () => {
     if (active.current) return
     active.current = true

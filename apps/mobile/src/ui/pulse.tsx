@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Animated, Easing } from 'react-native'
 import { useIconMotion } from './use-icon-motion'
 
@@ -11,7 +11,7 @@ const PULSE_MS = 1_500
  */
 export function Pulse(props: { active: boolean; children: ReactNode }) {
   const animate = useIconMotion()
-  const opacity = useRef(new Animated.Value(1)).current
+  const [opacity] = useState(() => new Animated.Value(1))
   const running = props.active && animate
   useEffect(() => {
     if (!running) return

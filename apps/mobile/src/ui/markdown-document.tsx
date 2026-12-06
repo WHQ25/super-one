@@ -37,11 +37,9 @@ export function MarkdownDocumentView({ text, path, ports, placeholder }: {
   const [ready, setReady] = useState(false)
   const [rendered, setRendered] = useState(false)
   const directory = parentRemotePath(path)
-  const portsRef = useRef(ports)
-  portsRef.current = ports
   // Captured on mount: changing it remounts WKWebView onto its white default.
-  const boot = useRef(chatViewModeScript('markdown-document') + chatViewPrePaintScript(tokens.colors.background, tokens.scheme)).current
-  const [channel] = useState(() => createChatWebViewChannel((message) => injectHostMessage(web, message)))
+  const [boot] = useState(() => chatViewModeScript('markdown-document') + chatViewPrePaintScript(tokens.colors.background, tokens.scheme))
+  const [channel] = useState(createChatWebViewChannel)
 
   useEffect(() => { if (ready) injectHostMessage(web, mobileWebViewTheme(tokens)) }, [ready, tokens])
   useEffect(() => { if (ready) injectHostMessage(web, { type: 'setViewport', fontScale, locale }) }, [ready, fontScale, locale])
@@ -61,13 +59,13 @@ export function MarkdownDocumentView({ text, path, ports, placeholder }: {
         containerStyle={{ backgroundColor: tokens.colors.background }}
         onLoadStart={() => { channel.reset(); setReady(false); setRendered(false) }}
         onMessage={(event) => {
-          const raw = channel.receive(event.nativeEvent.data)
+          const raw = channel.receive(event.nativeEvent.data, (message) => injectHostMessage(web, message))
           if (raw === null) return
           if (hostMessageIsReady(raw)) { setReady(true); return }
           const message = JSON.parse(raw) as HostOutbound
           if (message.type === 'documentRendered') { setRendered(true); return }
           if (message.type !== 'requestNative') return
-          void resolveMarkdownDocumentRequest(message, portsRef.current, directory)
+          void resolveMarkdownDocumentRequest(message, ports, directory)
             .then((result) => injectHostMessage(web, result))
         }}
         onContentProcessDidTerminate={() => web.current?.reload()}

@@ -2794,19 +2794,9 @@
       "count": 9
     }
   },
-  "apps/mobile/src/navigation/use-collab-request.ts": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
   "apps/mobile/src/navigation/use-composer-draft.ts": {
     "react-hooks/refs": {
       "count": 7
-    }
-  },
-  "apps/mobile/src/navigation/use-composer-send.ts": {
-    "react-hooks/refs": {
-      "count": 1
     }
   },
   "apps/mobile/src/navigation/use-composer-suggestions.ts": {
@@ -2824,11 +2814,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 3
-    }
-  },
-  "apps/mobile/src/navigation/use-desktop-pairing.ts": {
-    "react-hooks/refs": {
-      "count": 1
     }
   },
   "apps/mobile/src/navigation/use-device-discovery.ts": {
@@ -2890,11 +2875,6 @@
       "count": 2
     },
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/navigation/use-push-registration.ts": {
-    "react-hooks/refs": {
       "count": 1
     }
   },
@@ -2971,14 +2951,6 @@
       "count": 2
     }
   },
-  "apps/mobile/src/navigation/workspace-drawer.tsx": {
-    "react-hooks/refs": {
-      "count": 11
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "apps/mobile/src/navigation/workspace-list.tsx": {
     "react-hooks/immutability": {
       "count": 3
@@ -2992,11 +2964,6 @@
       "count": 1
     },
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/pairing-deep-link.ts": {
-    "react-hooks/refs": {
       "count": 1
     }
   },
@@ -3043,50 +3010,6 @@
   },
   "apps/mobile/src/preview/ToolCatalogPreview.tsx": {
     "react-hooks/refs": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/prompts/AgentConfigFields.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/prompts/EditableField.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/prompts/InputRequestComposer.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/prompts/PermissionSheet.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "apps/mobile/src/prompts/PlanSheet.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/prompts/PromptSheet.tsx": {
-    "react-hooks/refs": {
-      "count": 7
-    }
-  },
-  "apps/mobile/src/prompts/use-schema-form-state.ts": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -3145,220 +3068,6 @@
       "count": 1
     }
   },
-  "apps/mobile/src/ui/additional-dirs-chip.tsx": {
-    "react-hooks/refs": {
-      "count": 5
-    }
-  },
-  "apps/mobile/src/ui/agent-selector.tsx": {
-    "react-hooks/refs": {
-      "count": 5
-    }
-  },
-  "apps/mobile/src/ui/anchored-menu.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/immutability": {
-      "count": 2
-    }
-  },
-  "apps/mobile/src/ui/animated-session-title.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "apps/mobile/src/ui/cached-file-viewer.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/ui/connection-status.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/ui/context-attachments.tsx": {
-    "react-hooks/refs": {
-      "count": 4
-    }
-  },
-  "apps/mobile/src/ui/context-ring.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    },
-    "react-hooks/refs": {
-      "count": 4
-    }
-  },
-  "apps/mobile/src/ui/edge-swipe.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/ui/effort-easter-egg.tsx": {
-    "react-hooks/refs": {
-      "count": 3
-    }
-  },
-  "apps/mobile/src/ui/effort-slider.tsx": {
-    "react-hooks/refs": {
-      "count": 5
-    }
-  },
-  "apps/mobile/src/ui/file-preview.tsx": {
-    "react-hooks/refs": {
-      "count": 7
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/ui/git-chips.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/ui/goal-chip.tsx": {
-    "react-hooks/refs": {
-      "count": 5
-    }
-  },
-  "apps/mobile/src/ui/harness-scene.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 6
-    }
-  },
-  "apps/mobile/src/ui/harness-tabs.tsx": {
-    "react-hooks/refs": {
-      "count": 5
-    }
-  },
-  "apps/mobile/src/ui/image-info-panel.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/ui/markdown-document.tsx": {
-    "react-hooks/refs": {
-      "count": 3
-    }
-  },
-  "apps/mobile/src/ui/mcp-mention-preview.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/ui/model-picker.tsx": {
-    "react-hooks/refs": {
-      "count": 4
-    }
-  },
-  "apps/mobile/src/ui/paste-chip-editor.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/ui/permission-mode-selector.tsx": {
-    "react-hooks/refs": {
-      "count": 5
-    }
-  },
-  "apps/mobile/src/ui/pulse.tsx": {
-    "react-hooks/refs": {
-      "count": 4
-    }
-  },
-  "apps/mobile/src/ui/repo-owner-avatar.tsx": {
-    "react-hooks/refs": {
-      "count": 4
-    }
-  },
-  "apps/mobile/src/ui/rotating-chevron.tsx": {
-    "react-hooks/refs": {
-      "count": 4
-    }
-  },
-  "apps/mobile/src/ui/sandbox-selector.tsx": {
-    "react-hooks/refs": {
-      "count": 5
-    }
-  },
-  "apps/mobile/src/ui/scheduled-send-panel.stories.tsx": {
-    "react-hooks/purity": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/ui/scheduled-send-panel.tsx": {
-    "react-hooks/purity": {
-      "count": 2
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/ui/selection-field.tsx": {
-    "react-hooks/refs": {
-      "count": 6
-    }
-  },
-  "apps/mobile/src/ui/spinning-icon.tsx": {
-    "react-hooks/refs": {
-      "count": 4
-    }
-  },
-  "apps/mobile/src/ui/swipe-reveal-scope.test.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/ui/swipe-row.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 5
-    }
-  },
-  "apps/mobile/src/ui/todo-panel.tsx": {
-    "react-hooks/refs": {
-      "count": 3
-    }
-  },
-  "apps/mobile/src/ui/use-fade.ts": {
-    "react-hooks/refs": {
-      "count": 3
-    }
-  },
-  "apps/mobile/src/ui/use-link-favicons.ts": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/ui/virtual-session-list.tsx": {
-    "react-hooks/refs": {
-      "count": 11
-    }
-  },
-  "apps/mobile/src/ui/workspace-section-heading.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/ui/zoomable-image.tsx": {
-    "react-hooks/purity": {
-      "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 16
-    }
-  },
   "apps/mobile/src/updates/use-ota-update.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -3366,16 +3075,6 @@
   },
   "apps/mobile/src/updates/use-update-check.ts": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/use-queued-steer-capabilities.ts": {
-    "react-hooks/refs": {
-      "count": 2
-    }
-  },
-  "apps/mobile/src/use-reconnect-on-foreground.ts": {
-    "react-hooks/refs": {
       "count": 1
     }
   },

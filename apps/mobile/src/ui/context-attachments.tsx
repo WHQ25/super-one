@@ -25,7 +25,7 @@ export function ContextAttachments({ items, onRemove, removing = [], loading, er
 }
 
 function Attachment({ item, onRemove, removing }: { item: ContextAttachment; onRemove?: (id: string) => void; removing: boolean }) {
-  const menu = useMenuAnchor()
+  const { ref: menuRef, ...menu } = useMenuAnchor()
   const { tokens: { colors, radius } } = useMobileTheme()
   const { t } = useMobileLocale()
   const icon = safeImageUri(item.icon)
@@ -35,7 +35,7 @@ function Attachment({ item, onRemove, removing }: { item: ContextAttachment; onR
   // The desktop chip: a filled single line of icon, source, a muted summary and a small remove action.
   return <>
     <View style={{ maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: radius.sm, backgroundColor: colors.muted, paddingHorizontal: 6, paddingVertical: 2 }}>
-      <Pressable ref={menu.ref} accessibilityRole="button" accessibilityLabel={title} onPress={menu.open} hitSlop={{ top: 10, bottom: 10, left: 6 }}
+      <Pressable ref={menuRef} accessibilityRole="button" accessibilityLabel={title} onPress={menu.open} hitSlop={{ top: 10, bottom: 10, left: 6 }}
         style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
         {icon ? <ContextThumbnail key={icon} src={icon} size={12} fallback={thumbnail ? null : appIcon} /> : thumbnail ? null : appIcon}
         {thumbnail ? <ContextThumbnail key={thumbnail} src={thumbnail} size={16} /> : null}

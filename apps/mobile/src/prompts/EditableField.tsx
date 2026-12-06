@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Pressable, Switch, View } from 'react-native'
 import { Text } from '../ui/text'
 import type { ConfigConfirmField } from '@superone/shared/agent-types'
@@ -39,7 +39,9 @@ function JsonField({ label, value, onChange, onValidity }: { label: string; valu
   const [text, setText] = useState(() => JSON.stringify(value, null, 2) ?? '')
   const [invalid, setInvalid] = useState(false)
   const { t } = useMobileLocale()
-  useEffect(() => () => onValidity?.(true), [])
+  // A field that goes away no longer blocks applying.
+  const releaseValidity = useEffectEvent(() => onValidity?.(true))
+  useEffect(() => () => releaseValidity(), [])
   return <View style={styles.tight}><Text style={styles.label}>{t(label)}</Text><PromptInput accessibilityLabel={label} multiline autoCapitalize="none" autoCorrect={false} value={text} onChangeText={(next) => { setText(next); try { const parsed: unknown = JSON.parse(next); onChange(parsed); setInvalid(false); onValidity?.(true) } catch { setInvalid(true); onValidity?.(false) } }} />{invalid ? <Text style={styles.warningText}>{t('Enter valid JSON before applying.')}</Text> : null}</View>
 }
 

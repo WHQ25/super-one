@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from 'react-native'
 import { Bot, CheckCircle2, ChevronRight, Circle, CircleDashed, CircleSlash, ListTodo, Lock, XCircle } from 'lucide-react-native'
 import type { TodoItem } from '@superone/shared/agent-types'
@@ -52,13 +52,12 @@ export function TodoPanel(props: {
   const { completed, total, hasInProgress } = todoPanelSummary(rows)
   // Desktop's TodoPopup drops a finished list after the same pause. The callback
   // identity changes every parent render, so the timer keys off whether one exists.
-  const onAllTodosCompleted = useRef(props.onAllTodosCompleted)
-  onAllTodosCompleted.current = props.onAllTodosCompleted
+  const onAllTodosCompleted = useEffectEvent(() => props.onAllTodosCompleted?.())
   const settle = Boolean(props.onAllTodosCompleted)
   const allDone = todosAllCompleted(rows)
   useEffect(() => {
     if (!allDone || !settle) return
-    const timer = setTimeout(() => onAllTodosCompleted.current?.(), COMPLETED_TODO_CLEAR_MS)
+    const timer = setTimeout(() => onAllTodosCompleted(), COMPLETED_TODO_CLEAR_MS)
     return () => clearTimeout(timer)
   }, [allDone, settle])
   // Keep the running row in view as the agent walks the list; the strip is far
@@ -66,7 +65,7 @@ export function TodoPanel(props: {
   // Every row reports its offset, not just the running one: handing `onLayout` to
   // a row that is already laid out does not re-fire it, so a status change would
   // otherwise scroll to wherever the *previous* active row sat.
-  const offsets = useRef(new Map<string, number>()).current
+  const [offsets] = useState(() => new Map<string, number>())
   const activeId = rows.find((row) => row.status === 'in_progress')?.id
   useEffect(() => {
     if (!expanded || !activeId) return

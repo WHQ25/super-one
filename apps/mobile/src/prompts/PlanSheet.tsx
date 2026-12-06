@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { View } from 'react-native'
 import { Text } from '../ui/text'
 import { FilePenLine } from 'lucide-react-native'
@@ -25,7 +25,12 @@ export function PlanSheet(props: {
   const { locale, t } = useMobileLocale()
   const [feedback, setFeedback] = useState('')
   const [continueAfter, setContinueAfter] = useState(false)
-  useEffect(() => { setFeedback(''); setContinueAfter(false) }, [props.plan?.requestId])
+  const requestId = props.plan?.requestId
+  const [answering, setAnswering] = useState(requestId)
+  if (answering !== requestId) {
+    setAnswering(requestId)
+    setFeedback(''); setContinueAfter(false)
+  }
   // The sheet stays, showing the chosen answer as sending, until the host accepts it.
   const { pending, run } = usePendingAction<'approve' | 'reject'>(props.plan?.requestId)
   const plan = props.plan

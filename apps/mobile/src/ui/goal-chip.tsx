@@ -59,7 +59,7 @@ export type GoalChipProps = {
  * no pause lifecycle, so those rows are absent rather than disabled.
  */
 export function GoalChip({ goal, capability, onEdit, onClear, onPause, onResume, onDismiss }: GoalChipProps) {
-  const menu = useMenuAnchor()
+  const { ref: menuRef, ...menu } = useMenuAnchor()
   const { tokens } = useMobileTheme()
   const { colors } = tokens
   const { t } = useMobileLocale()
@@ -68,7 +68,7 @@ export function GoalChip({ goal, capability, onEdit, onClear, onPause, onResume,
   const tone = achieved ? colors.success : planTone(tokens.scheme) ?? colors.foreground
   const Icon = achieved ? CircleCheckBig : Goal
   return <>
-    <Pressable ref={menu.ref} accessibilityRole="button"
+    <Pressable ref={menuRef} accessibilityRole="button"
       accessibilityLabel={achieved ? t('Goal Achieved') : `${t('Goal')}: ${t(STATUS_LABELS[goal.status])}`}
       accessibilityState={{ expanded: !!menu.anchor }} onPress={menu.open} hitSlop={CHIP_HIT_SLOP}
       style={({ pressed }) => ({ minHeight: CHIP_HEIGHT, paddingHorizontal: 8, alignItems: 'center',

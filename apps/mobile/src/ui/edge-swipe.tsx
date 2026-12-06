@@ -1,5 +1,6 @@
-import { useMemo, useRef } from 'react'
-import { PanResponder, View } from 'react-native'
+import { useRef } from 'react'
+import { View } from 'react-native'
+import { usePanResponder } from './use-pan-responder'
 
 /**
  * Narrower than the transcript's own 14px gutter plus a hair, so the strip never
@@ -25,7 +26,7 @@ const OPEN_DISTANCE = 32
  */
 export function EdgeSwipeArea({ onSwipe }: { onSwipe: () => void }) {
   const fired = useRef(false)
-  const responder = useMemo(() => PanResponder.create({
+  const responder = usePanResponder({
     onStartShouldSetPanResponder: () => false,
     // Rightward and mostly horizontal: a diagonal scroll must stay a scroll.
     onMoveShouldSetPanResponder: (_, gesture) =>
@@ -38,7 +39,7 @@ export function EdgeSwipeArea({ onSwipe }: { onSwipe: () => void }) {
       fired.current = true
       onSwipe()
     },
-  }), [onSwipe])
+  })
 
   return <View
     {...responder.panHandlers}

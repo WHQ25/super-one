@@ -15,7 +15,7 @@ const icons: Record<string, LucideIcon> = { AlertTriangle, Bot, Eye, FastForward
 export function PermissionModeSelector({ harness, modes, value, onChange, disabled = false }: {
   harness: HarnessId; modes: string[]; value: string; onChange: (mode: string) => void; disabled?: boolean
 }) {
-  const menu = useMenuAnchor()
+  const { ref: menuRef, ...menu } = useMenuAnchor()
   const { tokens } = useMobileTheme()
   const { t } = useMobileLocale()
   const { colors } = tokens
@@ -28,7 +28,7 @@ export function PermissionModeSelector({ harness, modes, value, onChange, disabl
   const available = orderedPermissionModes(harness, modes)
   if (modes.length === 0) return null
   return <>
-    <Pressable ref={menu.ref} disabled={disabled || !modes.length} accessibilityRole="button" accessibilityLabel={`${t('Permission mode')}: ${t(selected.label)}`}
+    <Pressable ref={menuRef} disabled={disabled || !modes.length} accessibilityRole="button" accessibilityLabel={`${t('Permission mode')}: ${t(selected.label)}`}
       accessibilityState={{ disabled: disabled || !modes.length, expanded: !!menu.anchor }} onPress={menu.open}
       hitSlop={CHIP_HIT_SLOP}
       style={({ pressed }) => ({ minHeight: CHIP_HEIGHT, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 4,

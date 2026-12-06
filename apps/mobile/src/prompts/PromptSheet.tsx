@@ -1,10 +1,11 @@
-import { isValidElement, useRef, type ReactElement, type ReactNode } from 'react'
-import { Animated, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { isValidElement, useState, type ReactElement, type ReactNode } from 'react'
+import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { Text } from '../ui/text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { X, type LucideIcon } from 'lucide-react-native'
 import { useMobileTheme } from '../theme/context'
 import { MenuHost } from '../ui/menu-host'
+import { usePanResponder } from '../ui/use-pan-responder'
 import { useMobileLocale } from '../i18n/context'
 
 /**
@@ -29,19 +30,17 @@ export function PromptSheet({ title, subtitle, icon: Icon, children, footer, onD
   const { width } = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const tablet = width >= 768
-  const offset = useRef(new Animated.Value(0)).current
+  const [offset] = useState(() => new Animated.Value(0))
   const putAway = onCollapse ?? onDismiss
-  const dismiss = useRef(putAway)
-  dismiss.current = putAway
-  const pan = useRef(PanResponder.create({
+  const pan = usePanResponder({
     onMoveShouldSetPanResponder: (_, gesture) => gesture.dy > 8 && Math.abs(gesture.dx) < gesture.dy,
     onPanResponderMove: (_, gesture) => offset.setValue(Math.max(0, gesture.dy)),
     onPanResponderRelease: (_, gesture) => {
-      if (gesture.dy > 64) dismiss.current()
+      if (gesture.dy > 64) putAway()
       Animated.spring(offset, { toValue: 0, useNativeDriver: true }).start()
     },
     onPanResponderTerminate: () => Animated.spring(offset, { toValue: 0, useNativeDriver: true }).start(),
-  })).current
+  })
   return (
     <Modal supportedOrientations={['portrait', 'portrait-upside-down', 'landscape-left', 'landscape-right']} transparent visible={!collapsed} animationType="slide" presentationStyle="overFullScreen" statusBarTranslucent navigationBarTranslucent onRequestClose={putAway}>
       <MenuHost>

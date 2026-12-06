@@ -4,6 +4,7 @@ import { Canvas, LinearGradient, Rect, vec } from '@shopify/react-native-skia'
 import Animated from 'react-native-reanimated'
 import { sessionRowEntering } from './session-unfold-motion'
 import { useMobileTheme } from '../theme/context'
+import { useLatestRef } from '../use-latest-ref'
 
 /** Desktop `max-h-64`. A short list stays at its content height. */
 export const SESSION_LIST_MAX_HEIGHT = 256
@@ -72,19 +73,13 @@ export function VirtualSessionList(props: {
   const scrollY = useRef(0)
   const anchorRef = useRef(0)
   const requestedCount = useRef(-1)
-  const hasMoreRef = useRef(props.hasMore)
-  const onLoadMoreRef = useRef(props.onLoadMore)
-  const tokenRef = useRef(props.loadToken ?? props.count)
-  const totalRef = useRef(total)
-  const heightRef = useRef(height)
-  const loadingRef = useRef(props.loadingMore === true)
+  const hasMoreRef = useLatestRef(props.hasMore)
+  const onLoadMoreRef = useLatestRef(props.onLoadMore)
+  const tokenRef = useLatestRef(props.loadToken ?? props.count)
+  const totalRef = useLatestRef(total)
+  const heightRef = useLatestRef(height)
+  const loadingRef = useLatestRef(props.loadingMore === true)
   const fadesRef = useRef(fades)
-  hasMoreRef.current = props.hasMore
-  onLoadMoreRef.current = props.onLoadMore
-  tokenRef.current = props.loadToken ?? props.count
-  totalRef.current = total
-  heightRef.current = height
-  loadingRef.current = props.loadingMore === true
 
   const maybeLoad = useCallback(() => {
     const load = onLoadMoreRef.current
@@ -95,7 +90,7 @@ export function VirtualSessionList(props: {
     if (remaining >= SCROLL_PREFETCH && !short) return
     requestedCount.current = tokenRef.current
     void Promise.resolve(load())
-  }, [])
+  }, [hasMoreRef, onLoadMoreRef, tokenRef, totalRef, heightRef])
 
   useEffect(() => { maybeLoad() }, [props.count, props.loadToken, total, height, props.hasMore, maybeLoad])
 
@@ -105,7 +100,7 @@ export function VirtualSessionList(props: {
     if (next.top === fadesRef.current.top && next.bottom === fadesRef.current.bottom) return
     fadesRef.current = next
     setFades(next)
-  }, [])
+  }, [totalRef, loadingRef, heightRef])
 
   useEffect(() => { publishFades(scrollY.current) }, [total, height, props.loadingMore, publishFades])
 
@@ -122,6 +117,7 @@ export function VirtualSessionList(props: {
 
   const from = Math.max(0, anchor - OVERSCAN)
   let to = Math.min(props.count - 1, anchor)
+  // eslint-disable-next-line react-hooks/refs -- the window reaches the latest scroll offset without re-rendering on every scroll event
   const limit = scrollY.current + height
   while (to < props.count - 1 && (offsets[to + 1] ?? 0) < limit) to += 1
   to = Math.min(props.count - 1, to + OVERSCAN)
@@ -156,6 +152,7 @@ export function VirtualSessionList(props: {
         }}
       >
         <View style={{ height: contentHeight }}>
+          {/* eslint-disable-next-line react-hooks/refs -- only rows mounted by the list's first commit play the expand stagger; the flag flipping needs no re-render */}
           {indexes.map((index) => (
             <MeasuredRow
               key={props.getKey(index)}
@@ -213,10 +210,10 @@ function MeasuredRow(props: {
 }) {
   // Captured once. A row that mounts because the window moved must not play
   // the expand animation again.
-  const entering = useRef(props.animate ? sessionRowEntering(props.index) : null)
+  const [entering] = useState(() => props.animate ? sessionRowEntering(props.index) : null)
   return (
     <Animated.View
-      {...(entering.current ? { entering: entering.current } : {})}
+      {...(entering ? { entering } : {})}
       onLayout={(event) => props.onMeasure(props.index, event.nativeEvent.layout.height)}
       // `top`, not translateY. The unfold animation owns `transform` and would
       // park every row at translateY 0, so the capped list looked empty.

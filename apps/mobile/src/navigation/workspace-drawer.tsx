@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Animated, BackHandler, Keyboard, PanResponder, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { foldableContentInsets, isInnerFoldableWindow } from '../layout-state'
@@ -59,8 +59,8 @@ export function WorkspaceDrawer(props: WorkspaceDrawerProps) {
   const panelWidth = Math.min(width - 40, 360)
   // The panel's own offset, so the same drag that pulled it out can push it
   // back. The scrim fades on its own value so a drag can leave it in place.
-  const slide = useRef(new Animated.Value(-panelWidth)).current
-  const scrim = useRef(new Animated.Value(0)).current
+  const [slide] = useState(() => new Animated.Value(-panelWidth))
+  const [scrim] = useState(() => new Animated.Value(0))
   // Stays mounted through the close animation; a `Modal` did the same natively.
   const [mounted, setMounted] = useState(props.visible)
   const { onDismiss, visible } = props
@@ -77,6 +77,7 @@ export function WorkspaceDrawer(props: WorkspaceDrawerProps) {
       // Parked off-screen whenever hidden, so a drag that was released halfway
       // cannot leave the panel mid-slide the next time it opens.
       slide.setValue(-panelWidth)
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the panel is parked off-screen before it mounts, so it never paints mid-slide
       setMounted(true)
       Animated.timing(scrim, { toValue: 1, duration: CLOSE_MS, useNativeDriver: true }).start()
       settleOpen()

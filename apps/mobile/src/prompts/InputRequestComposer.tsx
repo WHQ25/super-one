@@ -38,7 +38,8 @@ export function InputRequestComposer(props: InputRequestComposerProps) {
   const fields = useMemo(() => props.request.schemaForm?.supported ? props.request.schemaForm.fields.map(field => field.kind === 'resource'
     ? { ...field, options: [...field.options, ...(resources.get(field.name) ?? []).filter(resource => !field.options.some(option => option.uri === resource.uri))] }
     : field) : [], [props.request.schemaForm, resources])
-  const onDraftChange = useCallback((draft: SchemaFormDraft) => { props.onDraftChange?.({ ...draft, resources }) }, [props.onDraftChange, resources])
+  const reportDraft = props.onDraftChange
+  const onDraftChange = useCallback((draft: SchemaFormDraft) => { reportDraft?.({ ...draft, resources }) }, [reportDraft, resources])
   const form = useSchemaFormState(fields, props.request.requestId, props.draft, onDraftChange)
   const run = async (action: () => Promise<void>) => {
     if (inFlight.current || pickingRef.current || !props.connected) return

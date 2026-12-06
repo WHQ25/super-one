@@ -30,6 +30,7 @@ import { SessionRowContent } from '../ui/session-row-content'
 import { Text } from '../ui/text'
 import { CollapsiblePanel, WorkspaceSectionHeading } from '../ui/workspace-section-heading'
 import { resolveWorkspaceCacheKey, type WorkspaceListCache } from '../workspace-list-cache'
+import { FocusSettledSection } from './focus-settled-section'
 import { FocusEnvironmentGroup, FocusStatusNotice, SidebarFocusBar, type FocusSwitchItem } from './sidebar-focus-bar'
 import { useProjectSessions } from './use-project-sessions'
 import { WorkspaceDrafts } from './workspace-drafts'
@@ -331,7 +332,7 @@ export function SidebarFocusView(props: SidebarFocusViewProps) {
                     {checkouts.map((checkout) => (
                       <WorkspaceProjectRow key={checkout.key} client={props.client} cache={cache} project={checkout.project}
                         environmentId={checkout.isLocalHost ? undefined : checkout.environmentId} cacheKey={checkout.key}
-                        expanded hideHeader onToggle={() => {}} seed={checkout.key === props.activeProjectKey ? props.seedSessions : undefined}
+                        expanded hideHeader hideSettled onToggle={() => {}} seed={checkout.key === props.activeProjectKey ? props.seedSessions : undefined}
                         activeSessionId={props.activeSessionId} visible={props.visible} listRevision={props.listRevision}
                         onFocusSession={(session) => props.onFocusChange(focusSession(target, checkout.project.path, session.sessionId, checkout.environmentId, checkout.key))}
                         {...actionsForProject(checkout.project, checkout.isLocalHost ? null : checkout.environmentId)} />
@@ -344,6 +345,15 @@ export function SidebarFocusView(props: SidebarFocusViewProps) {
                   <View key={groupBucket?.environmentId ?? checkouts[0]?.key ?? 'project'}>{body}</View>
                 )
               })}
+              <FocusSettledSection
+                foldKey={`focus:${targetProjectKey ?? target.folderPath}`}
+                entries={projectGroups.flatMap(({ bucket: groupBucket, checkouts }) => (
+                  isEnvironmentBucketOffline(groupBucket) ? [] : checkouts.map((checkout) => ({ checkout, bucket: groupBucket }))
+                ))}
+                client={props.client} cache={cache} visible={props.visible} listRevision={props.listRevision}
+                activeSessionId={props.activeSessionId}
+                actionsFor={(checkout) => actionsForProject(checkout.project, checkout.isLocalHost ? null : checkout.environmentId)}
+              />
             </View>
           ) : bucketOffline ? (
             <FocusStatusNotice kind="offline" testID="focus-project-offline" />

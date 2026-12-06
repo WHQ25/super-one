@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RelayClient } from '@superone/relay-client'
 import type { SessionListRow } from '../session-list-state'
+import type { SessionListActions } from '../ui/session-list-body'
 import { resolveWorkspaceCacheKey, type WorkspaceListCache } from '../workspace-list-cache'
 import { readSettledSessions, SETTLED_PAGE_SIZE } from './workspace-data'
 import { logSidebar } from '../relay-debug'
@@ -160,5 +161,32 @@ export function useSettledSessions(options: {
       setRows(next)
       setTotal((count) => Math.max(next.length, count - (rows.length - next.length)))
     }, [rows]),
+  }
+}
+
+/** Settled-group fold state, remembered on the workspace cache under `key`. */
+export function useSettledFold(cache: WorkspaceListCache, key: string) {
+  const [open, setOpen] = useState(() => cache.settledOpenPaths.has(key))
+  const toggle = () => {
+    const next = !open
+    const paths = new Set(cache.settledOpenPaths)
+    if (next) paths.add(key)
+    else paths.delete(key)
+    cache.rememberFolds({ settledOpenPaths: paths })
+    setOpen(next)
+  }
+  return { open, toggle }
+}
+
+/** Row handlers for a settled list: Unsettle and Delete drop the row once the host confirms. */
+export function settledRowActions(settled: SettledSessions, actions: Pick<SessionListActions, 'onOpenSession' | 'onSettleSession' | 'onDeleteSession'>) {
+  return {
+    onOpenSession: actions.onOpenSession,
+    onSettleSession: (session: SessionListRow) => {
+      void actions.onSettleSession(session, false).then((ok) => { if (ok) settled.forget(session.sessionId) })
+    },
+    onDeleteSession: (session: SessionListRow) => {
+      void actions.onDeleteSession(session).then((ok) => { if (ok) settled.forget(session.sessionId) })
+    },
   }
 }

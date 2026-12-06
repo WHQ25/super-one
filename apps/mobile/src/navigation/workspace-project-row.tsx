@@ -22,7 +22,7 @@ import { resolveWorkspaceCacheKey, type WorkspaceListCache } from '../workspace-
 import { triggerFocusHaptic } from './sidebar-focus-bar'
 import { useProjectSessions, type ProjectSessions } from './use-project-sessions'
 import { SessionActivityContext } from './use-session-activity'
-import { useSettledSessions } from './use-settled-sessions'
+import { settledRowActions, useSettledFold, useSettledSessions } from './use-settled-sessions'
 
 export type WorkspaceProjectRowProps = SessionListActions & {
   client: RelayClient | null
@@ -86,15 +86,7 @@ export function WorkspaceProjectRow(props: WorkspaceProjectRowProps) {
     environmentId: props.environmentId,
     cacheKey: storageKey,
   })
-  const [settledOpen, setSettledOpen] = useState(() => props.cache.settledOpenPaths.has(storageKey))
-  const toggleSettled = () => {
-    const next = !settledOpen
-    const paths = new Set(props.cache.settledOpenPaths)
-    if (next) paths.add(storageKey)
-    else paths.delete(storageKey)
-    props.cache.rememberFolds({ settledOpenPaths: paths })
-    setSettledOpen(next)
-  }
+  const settledFold = useSettledFold(props.cache, storageKey)
 
   const loading = expanded && (sessions.busy || !sessions.loaded)
   const showList = expanded || sessions.items.length > 0
@@ -149,8 +141,8 @@ export function WorkspaceProjectRow(props: WorkspaceProjectRowProps) {
       {expanded && !props.hideSettled ? <SettledSessionSection
         rows={settled.rows}
         total={settled.total}
-        open={settledOpen}
-        onToggle={toggleSettled}
+        open={settledFold.open}
+        onToggle={settledFold.toggle}
         busy={settled.busy}
         loadingMore={settled.loadingMore}
         error={settled.error && settled.error !== sessions.error ? settled.error : undefined}
@@ -158,13 +150,7 @@ export function WorkspaceProjectRow(props: WorkspaceProjectRowProps) {
         onLoadMore={settled.loadMore}
         activeSessionId={props.activeSessionId}
         surface="panel"
-        onOpenSession={props.onOpenSession}
-        onSettleSession={(session) => {
-          void props.onSettleSession(session, false).then((ok) => { if (ok) settled.forget(session.sessionId) })
-        }}
-        onDeleteSession={(session) => {
-          void props.onDeleteSession(session).then((ok) => { if (ok) settled.forget(session.sessionId) })
-        }}
+        {...settledRowActions(settled, props)}
       /> : null}
     </View> : null}
   </View>

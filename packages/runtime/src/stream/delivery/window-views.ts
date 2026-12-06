@@ -279,6 +279,7 @@ export class WindowViews {
     const cuts = boundaryCuts(messages)
     const out: Array<{ holder: string; patch: TranscriptWindowPatch }> = []
     for (const [holder, held] of session.holders) {
+      noteOffTail(sessionId, holder, held, messages.length)
       const patch = diffHeld(held, messages, session.fragments, cuts)
       if (patch) out.push({ holder, patch })
     }
@@ -445,6 +446,19 @@ function heldFragment(digest: string, body: MessageFragments['fragments'][number
  * digest moved; a grown text slice sends its new tail). New messages at a tail
  * window enter with their newest fragments under the live budget.
  */
+/** Windows already reported off the tail: each logs once. */
+const reportedOffTail = new WeakSet<HeldWindow>()
+
+/**
+ * Diagnostics: a window off the tail takes no new messages, and a holder that
+ * withholds live text (a desktop) then shows none of them until it reads again.
+ */
+function noteOffTail(sessionId: string, holder: string, held: HeldWindow, count: number): void {
+  if (held.atTail || count <= held.total || reportedOffTail.has(held)) return
+  reportedOffTail.add(held)
+  console.warn(`[transcript-window] ${new Date().toISOString()} window off tail session=${sessionId} holder=${holder} held=${held.order.length} total=${held.total} now=${count}`)
+}
+
 function diffHeld(held: HeldWindow, messages: readonly ChatMessage[], fragments: SessionFragments, cuts: ReadonlyMap<string, readonly ChatMessage[]>): TranscriptWindowPatch | null {
   const index = new Map(messages.map((message, i) => [message.id, i]))
   const present = held.order.filter((id) => index.has(id))

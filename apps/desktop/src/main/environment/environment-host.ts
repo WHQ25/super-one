@@ -81,7 +81,7 @@ import { shouldAbortRemoteSessionDrain } from './session-drain-policy'
 import { RemoteSessionFeed, type RemoteSessionListener } from './remote-session-feed'
 import { mirrorWindowMessageAttachments } from '../attachment-originals'
 import { afterStreamedEvents, applyDesktopWindowPatch, DESKTOP_FOLD_BUDGET, presentDesktopWindowPatch, readDesktopSessionWindow, windowSnapshot, type DesktopWindowPatch } from './remote-transcript-window'
-import { desktopWindowHolder } from '@superone/shared/environment/transcript-window'
+import { DESKTOP_WINDOW_HOLDER_PREFIX, desktopWindowHolder } from '@superone/shared/environment/transcript-window'
 import { desktopVoiceSignal } from './voice-signal-route'
 import type { TranscriptWindowSync } from '@superone/shared/transcript-window/window-sync'
 import { MAX_HELD } from '@superone/runtime/stream/delivery/window-views'
@@ -230,6 +230,14 @@ interface RemoteSessionOpen extends RemoteSessionTarget {
   viewport?: { width: number; height: number }
   anchor?: { messageId: string; key?: string }
   direction?: 'before' | 'after' | 'around'
+}
+
+/**
+ * Write to main.log. The logger loads lazily: a static ../logger import pulls
+ * @electron-toolkit/utils and breaks tests that partially mock `electron`.
+ */
+function logMain(level: 'info' | 'warn', line: string): void {
+  void import('../logger').then(({ default: log }) => log[level](line)).catch(() => console[level](line))
 }
 
 /** A fold read the host rejected because the revision the chat holds is gone. */
@@ -407,7 +415,7 @@ export class EnvironmentHost {
     const target = this.phoneRouteTarget(environmentId)
     const known = this.connections.listKnown().find(item => item.environmentId === environmentId)!
     return { client: target.client, projectKey: path => remoteProjectKey(known.connectionId, path) }
-  }, event => this.agentEventSink?.(event), error => { void import('../logger').then(({ default: log }) => log.warn('[routed-control] %s', String(error))) })
+  }, event => this.agentEventSink?.(event), error => logMain('warn', `[routed-control] ${String(error)}`))
 
   publishPhoneControl(resource: import('@superone/shared/environment').SessionRef | import('@superone/shared/environment').TerminalRef,
     lease: import('@superone/shared/environment').ControlLease | null): void {
@@ -1788,6 +1796,8 @@ export class EnvironmentHost {
    * waits, with every later one, until the read is in.
    */
   private readonly windowReads = new Map<string, { reads: number; parked: DesktopWindowPatch[] }>()
+  /** The last window-patch drop logged per session (`noteWindowDrop`). */
+  private readonly windowDrops = new Map<string, string>()
   /** Connections whose host does not serve `session.transcriptWindow`. */
   private readonly transcriptWindowUnsupported = new Set<string>()
 
@@ -2026,6 +2036,7 @@ export class EnvironmentHost {
   }
 
   private resync(connectionId: string, target: RemoteSessionTarget): void {
+    logMain('info', `[remote-window] resync ${this.sessionCursorKey(connectionId, target.sessionId)}${target.projectPath ? '' : ' without projectPath: the chat skips it'}`)
     for (const listener of [...this.resyncListeners]) listener({ connectionId, ...target })
   }
 
@@ -2152,7 +2163,20 @@ export class EnvironmentHost {
   private endWindowRead(connectionId: string, key: string, pending: { reads: number; parked: DesktopWindowPatch[] }): void {
     if (--pending.reads > 0) return
     if (this.windowReads.get(key) === pending) this.windowReads.delete(key)
-    if (pending.parked.length) this.resyncFollowed(connectionId, key)
+    if (!pending.parked.length) return
+    this.noteWindowDrop(key, `${pending.parked.length} parked patches outlived the window reads; resync`)
+    this.resyncFollowed(connectionId, key)
+  }
+
+  /**
+   * Diagnostics: a remote window patch that did not paint. Live text reaches a
+   * window holder only in patches, so this is where it can go missing. Each
+   * reason logs once per session until a patch paints again.
+   */
+  private noteWindowDrop(key: string, reason: string): void {
+    if (this.windowDrops.get(key) === reason) return
+    this.windowDrops.set(key, reason)
+    logMain('warn', `[remote-window] ${key}: ${reason}`)
   }
 
   /**
@@ -2163,18 +2187,28 @@ export class EnvironmentHost {
     const pending = this.windowReads.get(key)
     if (pending?.parked.length) {
       pending.parked.push(event)
+      this.noteWindowDrop(key, `patch parked behind ${pending.reads} window reads`)
       return
     }
     const sync = this.remoteWindows.get(key)
-    if (!sync) return
+    if (!sync) {
+      this.noteWindowDrop(key, 'patch dropped: no held window')
+      return
+    }
     const presented = presentDesktopWindowPatch(sync, event)
     if (presented) {
+      if (this.windowDrops.delete(key)) logMain('info', `[remote-window] ${key}: patches paint again`)
       const zone = this.getSyncZone(connectionId)
       this.agentEventSink?.(presented.rows
         ? { ...presented, rows: presented.rows.map((message) => mirrorWindowMessageAttachments(message, zone, input.sessionId)) }
         : presented)
-    } else if (pending) pending.parked.push(event)
-    else this.resync(connectionId, input)
+    } else if (pending) {
+      pending.parked.push(event)
+      this.noteWindowDrop(key, `stale patch parked behind ${pending.reads} window reads`)
+    } else {
+      this.noteWindowDrop(key, 'stale patch; resync')
+      this.resync(connectionId, input)
+    }
   }
 
   /**
@@ -2269,7 +2303,10 @@ export class EnvironmentHost {
           for (const agentEvent of mapper.map(envelope)) {
             if (agentEvent.type === 'transcript_window') {
               // Other holders on this connection belong to phones this desktop relays.
-              if (agentEvent.holder !== holder) continue
+              if (agentEvent.holder !== holder) {
+                if (agentEvent.holder?.startsWith(DESKTOP_WINDOW_HOLDER_PREFIX)) this.noteWindowDrop(key, `patch for another desktop holder ${agentEvent.holder}`)
+                continue
+              }
               this.presentWindowPatch(connectionId, input, key, agentEvent)
               continue
             }

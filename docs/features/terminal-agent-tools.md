@@ -63,12 +63,18 @@ receives a `terminal_*` Host Action from a node released before this answers
 
 While experimental mesh is on and this host is in a mesh, the tools carry the
 `environmentId` member selector
-([remote-node-service.md §19](../architecture/remote-node-service.md#19-device-mesh)),
-but the tabs are still this host's PTYs: `localhost` or this host's own id runs
-here, and any other member is refused with an error before an approval prompt
-or a tab opens. Reaching another member's terminal is not implemented yet.
-While the setting is off, or this host is not in a mesh, the tools carry no
-`environmentId` property and the terminal stays on this host.
+([remote-node-service.md §19](../architecture/remote-node-service.md#19-device-mesh)).
+`localhost` or this host's own id runs here. On a node session host, another
+member that offers and grants Agent runs the call on its own PTYs as a Host
+Action (`packages/runtime/src/terminal/routed.ts`). That member must grant the
+node Agent too. Every `run` / `attach` asks on the session host, through the
+member's `invocation.raiseInteraction`, and saved rules do not apply there. A
+routed caller sees the user's tabs and the tabs it opened; `run` without `cwd`
+starts in the member's home directory. A desktop session host reaching a node
+is not implemented yet. Without a route, another member is refused with an
+error before an approval prompt or a tab opens. While the setting is off, or
+this host is not in a mesh, the tools carry no `environmentId` property and the
+terminal stays on this host.
 
 `run` types into a login shell so the tab remains usable when the command ends.
 Its initial size defaults to 120×40, `yieldMs` to 5000 (maximum 30000). It cannot

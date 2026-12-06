@@ -15,6 +15,8 @@ import { executeRemoteSessionScopedTool } from './host-action-session-tools'
 import { checkLocalMeshPeerGrants } from './mesh-peer-grants'
 import { releaseHeldDeliveries } from '../mcp/artifact-registry'
 import { getActiveMeshDomain } from '../node-host/mesh-domain-ref'
+import { ROUTED_TERMINAL_DEADLINE_MS, runRoutedTerminalTool } from '@superone/runtime/terminal/routed'
+import { homedir } from 'node:os'
 
 const REMOTE_SESSION_SCOPED_TOOLS = new Set(['session_rename', 'session_tag', 'session_cleanup'])
 
@@ -39,6 +41,43 @@ const NODE_LOCAL_AUTOMATION_TOOLS = new Set(['automation_list', 'automation_appl
 const REMOTE_CHILD_MAILBOX_TOOLS = new Set(['session_collab_send', 'session_collab_retrieve'])
 
 type ExecutorResult = Awaited<ReturnType<HostActionExecutor>>
+
+/**
+ * A mesh member's session routed a `terminal_*` call to this desktop: run it on
+ * this desktop's PTYs, asking on that member's session host before every
+ * `run` / `attach`. Refused unless the caller is a known mesh member here.
+ */
+async function runRoutedTerminal(
+  claimed: ClaimHostActionResult,
+  args: Record<string, unknown>,
+  connectionId: string,
+  signal: AbortSignal,
+): Promise<ExecutorResult> {
+  const { getEnvironmentHost } = await import('./environment-host')
+  const host = getEnvironmentHost()
+  const member = host.environmentIdOf(connectionId)
+  const domain = getActiveMeshDomain()
+  const known = member && domain ? meshStatus(domain.nodeHome).members?.some((row) => row.environmentId === member) : false
+  const manager = (await import('../mcp/superone-mcp-server')).getTerminalToolDeps()?.manager
+  if (!member || !known || !manager) {
+    return { outcome: 'failed', error: { code: 'forbidden', message: 'terminal tabs here take calls from members of this mesh only' } }
+  }
+  const reply = await runRoutedTerminalTool({
+    manager,
+    toolName: claimed.toolName,
+    args,
+    caller: { member, sessionId: claimed.sessionId },
+    homeDir: homedir(),
+    signal,
+    confirm: async (request) => {
+      const link = host.meshMemberLink(member)
+      if (!link) return { action: 'cancel', reason: 'the session host is not connected' }
+      const answer = await link.rpc('invocation.raiseInteraction', { actionId: claimed.actionId, question: request.message }) as { approved?: boolean }
+      return answer?.approved === true ? { action: 'accept', remember: null } : { action: 'decline' }
+    },
+  })
+  return { outcome: 'succeeded', result: reply }
+}
 
 const HOST_ACTION_EXECUTION_TIMEOUT_MS = 120_000
 
@@ -69,9 +108,10 @@ export const desktopHostActionExecutor: HostActionExecutor = async (
       ? (claimed.args as Record<string, unknown>)
       : {}
 
+  const routedTerminal = !!claimed.meshGrants && NODE_LOCAL_TERMINAL_TOOLS.has(claimed.toolName)
   const executionTimeoutMs = claimed.toolName === 'session_cleanup'
     ? SESSION_CLEANUP_HOST_ACTION_DEADLINE_MS
-    : HOST_ACTION_EXECUTION_TIMEOUT_MS
+    : routedTerminal ? ROUTED_TERMINAL_DEADLINE_MS : HOST_ACTION_EXECUTION_TIMEOUT_MS
   const runAbort = new AbortController()
   const onOuterAbort = () => runAbort.abort()
   signal.addEventListener('abort', onOuterAbort, { once: true })
@@ -94,6 +134,7 @@ export const desktopHostActionExecutor: HostActionExecutor = async (
           }
         }
 
+        if (routedTerminal) return await runRoutedTerminal(claimed, args, connectionId, runAbort.signal)
         if (NODE_LOCAL_TERMINAL_TOOLS.has(claimed.toolName)) {
           return {
             outcome: 'failed',

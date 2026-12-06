@@ -13,7 +13,8 @@ import { openNodeDatabase } from '../db/database'
 import { ControlLeaseService } from '../session/control-lease'
 import { EventLog } from '../session/event-log'
 import { SessionRuntime, type TurnRunner } from '../session/session-runtime'
-import { createNodeTerminalTools, type NodeTerminalTools } from './agent-tools'
+import { createNodeTerminalTools, type NodeTerminalTools, type NodeTerminalToolsDeps } from './agent-tools'
+import { routedTerminalOwner, runRoutedTerminalTool } from '@superone/runtime/terminal/routed'
 import { NodeTerminalManager, type NodeTerminalManagerOptions } from './manager'
 
 const SHELL = basename(process.env.SHELL || '/bin/bash')
@@ -78,7 +79,11 @@ function parse(reply: { content: Array<{ text: string }> }): TerminalReply {
   return JSON.parse(reply.content[0]!.text)
 }
 
-function setup(opts: { harnessId?: string; confirm?: (request: TerminalCommandConfirmRequest) => Promise<TerminalCommandDecision> } = {}) {
+function setup(opts: {
+  harnessId?: string
+  confirm?: (request: TerminalCommandConfirmRequest) => Promise<TerminalCommandDecision>
+  routeToMember?: NodeTerminalToolsDeps['routeToMember']
+} = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'sroe-agent-terminal-'))
   dirs.push(dir)
   const db = openNodeDatabase(join(dir, 'state.db'))
@@ -95,6 +100,7 @@ function setup(opts: { harnessId?: string; confirm?: (request: TerminalCommandCo
     session: (sessionId) => (sessionId.startsWith('s') ? { projectId: 'p1', cwd: dir, harnessId: opts.harnessId ?? 'claude' } : null),
     projectPath: () => dir,
     confirm: (_sessionId, request) => confirm(request),
+    ...(opts.routeToMember ? { routeToMember: opts.routeToMember } : {}),
   })
   const run = (sessionId: string, command: string, extra: Record<string, unknown> = {}) =>
     tools.call(sessionId, 'terminal_tabs', { action: 'run', command, yieldMs: 250, ...extra })
@@ -250,6 +256,55 @@ describe('node terminal_* tools', () => {
     // This node's own id and `localhost` stay here.
     expect(parse(await run('s1', 'echo here', { environmentId: 'env-node' })).status).toBe('ok')
     expect((await tools.call('s1', 'terminal_tabs', { action: 'list', environmentId: 'localhost' })).isError).toBeFalsy()
+    terminals.killAll()
+    db.close()
+  })
+
+  it('sends a call naming another mesh member there while the mesh routes it, and runs nothing here', async () => {
+    const routed = { content: [{ type: 'text' as const, text: 'ran on env-desktop' }] }
+    const routeToMember = vi.fn(() => Promise.resolve(routed))
+    const { ptys, terminals, tools, run, confirm, db } = setup({ harnessId: 'cursor', routeToMember })
+    expect(await run('s1', 'uname -s', { environmentId: 'env-desktop' })).toBe(routed)
+    expect(routeToMember).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 's1', toolName: 'terminal_tabs', args: expect.objectContaining({ environmentId: 'env-desktop' }) }))
+    expect(ptys).toHaveLength(0)
+    expect(confirm).not.toHaveBeenCalled()
+
+    // No route (mesh off): the refusal stands.
+    routeToMember.mockReturnValueOnce(null as never)
+    expect((await tools.call('s1', 'terminal_tabs', { action: 'list', environmentId: 'env-desktop' })).content[0]!.text).toContain('cannot reach environment')
+    terminals.killAll()
+    db.close()
+  })
+
+  it('runs a routed call on this host only after the caller\'s session host approves, with saved rules ignored', async () => {
+    // A local session approves `uname -s` for this folder with "always allow".
+    const allowAlways = vi.fn(async () => ({ action: 'accept', remember: 'project' }) as TerminalCommandDecision)
+    const { dir, ptys, terminals, tools, run, db } = setup({ harnessId: 'cursor', confirm: allowAlways })
+    expect(parse(await run('s1', 'uname -s')).status).toBe('ok')
+    expect(ptys).toHaveLength(1)
+    const manager = terminals.toolHost()
+    const caller = { member: 'env-desktop', sessionId: 'remote-s1' }
+    const decline = vi.fn(async () => ({ action: 'decline' }) as TerminalCommandDecision)
+
+    // The saved rule does not pre-approve a routed caller in the same folder.
+    const denied = await runRoutedTerminalTool({ manager, toolName: 'terminal_tabs', args: { action: 'run', command: 'uname -s', environmentId: 'env-node' }, caller, homeDir: dir, confirm: decline })
+    expect(decline).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(denied.content[0]!.text).status).not.toBe('ok')
+    expect(ptys).toHaveLength(1)
+
+    const approve = vi.fn(async () => ({ action: 'accept', remember: null }) as TerminalCommandDecision)
+    const ran = parse(await runRoutedTerminalTool({ manager, toolName: 'terminal_tabs', args: { action: 'run', command: 'uname -s', yieldMs: 250 }, caller, homeDir: dir, confirm: approve }))
+    expect(ran.status).toBe('ok')
+    expect(ptys[1]!.writes).toEqual(['uname -s\r'])
+    expect(terminals.list().find((t) => t.terminalId === ran.tab)?.agentSessionId).toBe(routedTerminalOwner('env-desktop', 'remote-s1'))
+
+    // Asked again for the same command: nothing was remembered for routed callers.
+    await runRoutedTerminalTool({ manager, toolName: 'terminal_tabs', args: { action: 'run', command: 'uname -s', yieldMs: 250 }, caller, homeDir: dir, confirm: approve })
+    expect(approve).toHaveBeenCalledTimes(2)
+    // Another member's routed session, and this node's own sessions, do not see the tab.
+    const other = await runRoutedTerminalTool({ manager, toolName: 'terminal_tabs', args: { action: 'list' }, caller: { member: 'env-studio', sessionId: 'remote-s1' }, homeDir: dir, confirm: allowAlways })
+    expect(other.content[0]!.text).not.toContain(ran.tab)
+    expect((await tools.call('s1', 'terminal_tabs', { action: 'list' })).content[0]!.text).not.toContain(ran.tab)
     terminals.killAll()
     db.close()
   })

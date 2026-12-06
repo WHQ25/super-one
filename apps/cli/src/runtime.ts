@@ -36,7 +36,8 @@ import {
   startHostActionMcpServer,
   type HostActionMcpServerHandle,
 } from './session/host-action-mcp-server'
-import { defaultHostProbes, deriveOffered } from '@superone/shared/environment'
+import { defaultHostProbes, deriveOffered, HOST_ACTION_TOOL_GROUPS, hostActionToolReply } from '@superone/shared/environment'
+import { ROUTED_TERMINAL_DEADLINE_MS } from '@superone/runtime/terminal/routed'
 import { SHARED_RPC_METHODS } from '@superone/runtime/server'
 import { boundMeshClient, meshTargetMembers } from '@superone/runtime/mesh/peer-links'
 import { openPeerArtifacts } from '@superone/runtime/mesh/peer-artifact'
@@ -157,6 +158,8 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     },
   })
 
+  const meshTargetsEnabled = () => loadNodeAgentSettings(paths.configJson).experimentalMeshEnabled === true && meshStatus(config.nodeHome).inMesh
+
   // terminal_* run on this node's PTYs; the terminal prompt is a permission on the session.
   const terminalTools = createNodeTerminalTools({
     terminals,
@@ -168,6 +171,13 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     confirm: (sessionId, request) => {
       if (!sessionsRef) return Promise.reject(new Error('session runtime not ready'))
       return sessionsRef.requestTerminalCommandConfirm(sessionId, request)
+    },
+    // The member asks this session's controller before each command (`invocation.raiseInteraction`).
+    routeToMember: ({ sessionId, toolName, args, signal }) => {
+      const sessions = sessionsRef
+      if (!sessions || !meshTargetsEnabled()) return null
+      return sessions.requestHostAction({ sessionId, toolName, toolGroup: HOST_ACTION_TOOL_GROUPS.superone, args, deadlineMs: ROUTED_TERMINAL_DEADLINE_MS, replayPolicy: 'unsafe', ...(signal ? { signal } : {}) })
+        .then(hostActionToolReply, (error: unknown) => ({ content: [{ type: 'text' as const, text: `[Error] ${error instanceof Error ? error.message : String(error)}` }], isError: true }))
     },
   })
 
@@ -349,7 +359,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
       peers: openPeerArtifacts(config.nodeHome),
       meshTargets: {
         sessionHostId: identity.environmentId,
-        enabled: () => loadNodeAgentSettings(paths.configJson).experimentalMeshEnabled === true && meshStatus(config.nodeHome).inMesh,
+        enabled: meshTargetsEnabled,
         resolve: (member) => {
           const status = meshStatus(config.nodeHome)
           const found = status.members?.find((row) => row.environmentId === member || row.key === member)

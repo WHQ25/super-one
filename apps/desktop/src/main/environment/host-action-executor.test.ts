@@ -57,6 +57,7 @@ const node = vi.hoisted(() => {
 
 const envHost = vi.hoisted(() => ({
   environmentIdOf: (connectionId: string) => (connectionId === 'conn-1' ? 'env-1' : null),
+  meshMemberLink: vi.fn(),
   renameSession: vi.fn(async (_connectionId: string, _sessionId: string, title: string) => ({
     title,
   })),
@@ -113,7 +114,13 @@ vi.mock('../computer-use/tools', () => ({
   isComputerUseEnabled: () => false,
   isComputerUseToolName: () => false,
 }))
+const routedTerminal = vi.hoisted(() => ({
+  ROUTED_TERMINAL_DEADLINE_MS: 150_000,
+  runRoutedTerminalTool: vi.fn(async () => ({ content: [{ type: 'text', text: '{"status":"ok"}' }] })),
+}))
+vi.mock('@superone/runtime/terminal/routed', () => routedTerminal)
 vi.mock('../mcp/superone-mcp-server', () => ({
+  getTerminalToolDeps: () => ({ manager: { routed: true } }),
   dispatchAppToolCall: vi.fn(),
   getAppToolDefs: () => new Map(),
   getSessionHost: () => null,
@@ -945,5 +952,72 @@ describe('desktopHostActionExecutor', () => {
     const out = await desktopHostActionExecutor(action, ac.signal, 'conn-1')
     expect(out.outcome).toBe('failed')
     expect(browser.executeBrowserTool).not.toHaveBeenCalled()
+  })
+})
+
+describe('terminal_* routed from a mesh member', () => {
+  const homes: string[] = []
+  afterEach(async () => {
+    const { setActiveMeshDomain } = await import('../node-host/mesh-domain-ref')
+    setActiveMeshDomain(null)
+    routedTerminal.runRoutedTerminalTool.mockClear()
+    envHost.meshMemberLink.mockReset()
+    for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true })
+  })
+
+  /** This desktop in a mesh whose roster holds the member behind `conn-1`, optionally granting it Agent. */
+  async function inMeshWithCaller(granted: boolean) {
+    const { addMeshMember, createMesh, meshRpcPort } = await import('@superone/runtime/mesh')
+    const { generateEd25519KeyPair } = await import('@superone/runtime/crypto/crypto-util')
+    const { setActiveMeshDomain } = await import('../node-host/mesh-domain-ref')
+    const home = mkdtempSync(join(tmpdir(), 'superone-routed-terminal-'))
+    homes.push(home)
+    createMesh(home, { name: 'desktop', kind: 'desktop' })
+    const node = generateEd25519KeyPair()
+    addMeshMember(home, { key: node.fingerprint, publicKey: node.publicKeyRaw.toString('hex'), environmentId: 'env-1', name: 'node', kind: 'node' })
+    if (granted) meshRpcPort(home).setGrants({ memberFingerprint: node.fingerprint, grants: [{ capability: 'agent' }] })
+    setActiveMeshDomain({ nodeHome: home, memberFingerprint: 'self', experimentalMeshEnabled: () => true, inMesh: () => true })
+  }
+
+  const terminalClaim = (meshGrants?: ClaimHostActionResult['meshGrants']) => claimed({
+    toolName: 'terminal_tabs',
+    toolGroup: 'superone',
+    sessionId: 'node-session',
+    args: { action: 'run', command: 'uname -s', environmentId: 'env-desktop' },
+    ...(meshGrants ? { meshGrants } : {}),
+  })
+
+  it('runs on this desktop\'s tabs and asks the caller\'s session host before each command', async () => {
+    await inMeshWithCaller(true)
+    const rpc = vi.fn(async () => ({ approved: false }))
+    envHost.meshMemberLink.mockReturnValue({ rpc })
+
+    const out = await desktopHostActionExecutor(terminalClaim([{ capability: 'agent' }]), new AbortController().signal, 'conn-1')
+
+    expect(out.outcome).toBe('succeeded')
+    const [input] = routedTerminal.runRoutedTerminalTool.mock.calls[0] as unknown as [{ caller: unknown; confirm: (r: { message: string }) => Promise<unknown> }]
+    expect(input.caller).toEqual({ member: 'env-1', sessionId: 'node-session' })
+    await expect(input.confirm({ message: 'Run uname -s?' })).resolves.toEqual({ action: 'decline' })
+    expect(rpc).toHaveBeenCalledWith('invocation.raiseInteraction', { actionId: expect.any(String), question: 'Run uname -s?' })
+  })
+
+  it('refuses a caller without the agent grant, or one this desktop cannot place in its mesh', async () => {
+    const ungranted = await desktopHostActionExecutor(terminalClaim([{ capability: 'browser' }]), new AbortController().signal, 'conn-1')
+    expect(ungranted).toEqual({ outcome: 'failed', error: { code: 'forbidden', message: 'not granted: agent' } })
+
+    // Granted, but this desktop is in no mesh that holds the caller.
+    const unplaced = await desktopHostActionExecutor(terminalClaim([{ capability: 'agent' }]), new AbortController().signal, 'conn-1')
+    expect(unplaced.outcome).toBe('failed')
+    expect(routedTerminal.runRoutedTerminalTool).not.toHaveBeenCalled()
+
+    // The caller claims Agent, but this desktop has not granted it.
+    await inMeshWithCaller(false)
+    const notGrantedHere = await desktopHostActionExecutor(terminalClaim([{ capability: 'agent' }]), new AbortController().signal, 'conn-1')
+    expect(notGrantedHere).toEqual({ outcome: 'failed', error: { code: 'forbidden', message: 'not granted: agent' } })
+    expect(routedTerminal.runRoutedTerminalTool).not.toHaveBeenCalled()
+
+    // A claim without mesh grants keeps the node-local refusal.
+    const plain = await desktopHostActionExecutor(terminalClaim(), new AbortController().signal, 'conn-1')
+    expect(plain).toMatchObject({ outcome: 'failed', error: { code: 'failed_precondition' } })
   })
 })

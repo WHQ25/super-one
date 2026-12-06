@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { HostActionToolReply } from '@superone/shared/environment'
 import type { HarnessId } from '@superone/shared/session-types'
 import { isTerminalCommandAllowed, validateTerminalCommandRule } from '@superone/shared/terminal-command-rules'
 import type { TerminalTabsGate } from '@superone/runtime/session'
@@ -17,6 +18,7 @@ import {
   type TerminalToolContext,
   type TerminalToolReply,
 } from '@superone/runtime/terminal/tools'
+import { namedOtherMember } from '@superone/runtime/mesh/target'
 import type { NodeDatabase } from '../db/database'
 import { SESSION_ZONE_AGENT_DIR, sessionZoneDir } from '../session/session-zone-runner'
 import type { NodeTerminalManager } from './manager'
@@ -41,8 +43,10 @@ export interface NodeTerminalToolsDeps {
   terminals: NodeTerminalManager
   db: NodeDatabase
   syncRoot: string
-  /** This node's environment id: a call naming another member is refused. */
+  /** This node's environment id: a call naming another member is routed there, or refused without a route. */
   hostEnvironmentId: string
+  /** Runs a call naming another mesh member on that member; null while the mesh is off. */
+  routeToMember?: (input: { sessionId: string; toolName: string; args: unknown; signal?: AbortSignal }) => Promise<HostActionToolReply> | null
   /** Late-bound: the session runtime is created after the MCP server that serves these tools. */
   session: (sessionId: string) => NodeTerminalSession | null
   projectPath: (projectId: string) => string | null
@@ -51,7 +55,7 @@ export interface NodeTerminalToolsDeps {
 
 export interface NodeTerminalTools {
   /** Run one `terminal_*` tool for a session of this node. */
-  call(sessionId: string, toolName: string, args: unknown, signal?: AbortSignal): Promise<TerminalToolReply>
+  call(sessionId: string, toolName: string, args: unknown, signal?: AbortSignal): Promise<TerminalToolReply | HostActionToolReply>
   /** `SessionRuntime` gate for a `terminal_tabs` call a harness asked the host about. */
   gate: TerminalTabsGate
 }
@@ -112,6 +116,10 @@ export function createNodeTerminalTools(deps: NodeTerminalToolsDeps): NodeTermin
   return {
     call: async (sessionId, toolName, args, signal) => {
       if (!isTerminalToolName(toolName)) return errorReply(`[Error] Unknown terminal tool ${toolName}.`)
+      const routed = namedOtherMember(args, [deps.hostEnvironmentId])
+        ? deps.routeToMember?.({ sessionId, toolName, args, ...(signal ? { signal } : {}) })
+        : null
+      if (routed) return routed
       const ctx = contextFor(sessionId)
       if (!ctx) return errorReply('[Error] No project is open for this session.')
       return executeTerminalTool(toolName, args, {

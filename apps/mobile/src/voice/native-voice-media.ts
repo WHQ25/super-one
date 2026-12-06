@@ -41,7 +41,9 @@ function waitForVoiceForeground(signal: AbortSignal): Promise<void> {
 export const nativeVoiceMedia: VoiceMediaPort = {
   available: nativeVoiceAvailable,
   async open(signal, onState, onLevels, onPermissionRequest, onInterruption, onError) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy: the native voice modules load only on an explicit start
     const { RTCPeerConnection, mediaDevices, permissions } = require('react-native-webrtc') as typeof import('react-native-webrtc')
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy: the native voice modules load only on an explicit start
     const { default: InCallManager } = require('react-native-incall-manager') as typeof import('react-native-incall-manager')
     const audio = nativeVoiceAudio()
     if (!audio) throw new Error('Rebuild the mobile app to enable voice.')

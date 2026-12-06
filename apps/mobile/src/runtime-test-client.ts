@@ -9,7 +9,7 @@ export type TestRpc = { method: string; sessionId?: string; environmentId?: stri
 /** A native RPC fake: test overrides and assertions see methods and payloads, never phone commands. */
 export function runtimeTestClient(epoch = 1) {
   const sent: TestRpc[] = []
-  const dispatch = vi.fn(async (call: TestRpc): Promise<any> => {
+  const dispatch = vi.fn(async (call: TestRpc): Promise<unknown> => {
     sent.push(call)
     switch (call.method) {
       case 'environment.descriptor': return { capabilities: { methods: ['session.historyIndex'] } }
@@ -29,7 +29,7 @@ export function runtimeTestClient(epoch = 1) {
     startBuffering: vi.fn(), releaseBuffer: vi.fn(() => ({ epoch, batches: [] as unknown[][] })),
     stopSession: vi.fn(async () => {}), followSession: vi.fn(async () => {}), acquireControl: vi.fn(async () => {}),
     resolveProject: vi.fn(async (_path: string) => ({ environmentId: 'desktop', projectId: 'p' })),
-    rpc: vi.fn((method: string, payload: any = {}, options: { environmentId?: string } = {}) => dispatch({ method, ...payload, environmentId: options.environmentId ?? 'desktop' })),
-    controlledRpc: vi.fn((resource: SessionRef, method: string, payload: any = {}) => dispatch({ method, ...payload, ...resource })),
+    rpc: vi.fn((method: string, payload: object = {}, options: { environmentId?: string } = {}) => dispatch({ method, ...payload, environmentId: options.environmentId ?? 'desktop' })),
+    controlledRpc: vi.fn((resource: SessionRef, method: string, payload: object = {}) => dispatch({ method, ...payload, ...resource })),
   }
 }

@@ -6,7 +6,7 @@ import { resolveTestProject } from './project-rpc.test-fixtures'
 const rows: ChatMessage[] = Array.from({ length: 100 }, (_, i) => ({ id: `m${i}`, role: i % 2 ? 'assistant' : 'user', status: 'complete', providerId: 'claude', createdAt: '', content: [{ type: 'text', text: `Message ${i}` }] }))
 const index = extendHistoryIndex({ messageIds: [], entries: [], compacts: [] }, rows)
 function setup() {
-  const rpc = vi.fn(async (method: string, payload: any): Promise<any> => {
+  const rpc = vi.fn(async (method: string, payload: { sessionId?: string; anchorId?: string }): Promise<unknown> => {
     if (method === 'session.load') return { sessionId: payload.sessionId, projectId: 'p',
       messages: payload.anchorId ? rows.slice(18, 26) : rows.slice(-8), before: payload.anchorId ? 18 : 92,
       state: { sessionProvider: 'claude', status: 'idle' }, cursor: { sequence: '100', version: 100, epoch: 'test' } }

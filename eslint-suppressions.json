@@ -2754,78 +2754,12 @@
       "count": 1
     }
   },
-  "apps/mobile/jest.setup.ts": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 4
-    }
-  },
-  "apps/mobile/src/file-preview-cache.ts": {
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/file-preview-state.ts": {
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/history-navigation.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
   "apps/mobile/src/i18n/context.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
-  "apps/mobile/src/image-preview-state.ts": {
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/live-integration.test.ts": {
-    "prefer-const": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/mcp-app-context-attachments.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/mcp-app-context-attachments.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/media-ports.ts": {
-    "no-empty": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/mesh-channel.ts": {
-    "no-empty": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/mobile-relay-connection.ts": {
-    "prefer-const": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/mod-ui.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/mobile/src/navigation/mobile-app.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 10
-    },
-    "no-empty": {
-      "count": 1
-    },
     "react-hooks/exhaustive-deps": {
       "count": 4
     },
@@ -3079,11 +3013,6 @@
       "count": 1
     }
   },
-  "apps/mobile/src/preview/GitIndicatorGallery.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/mobile/src/preview/LanBrowserPreview.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -3105,9 +3034,6 @@
     }
   },
   "apps/mobile/src/preview/ShellPreview.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    },
     "react-hooks/exhaustive-deps": {
       "count": 1
     },
@@ -3118,11 +3044,6 @@
   "apps/mobile/src/preview/ToolCatalogPreview.tsx": {
     "react-hooks/refs": {
       "count": 1
-    }
-  },
-  "apps/mobile/src/preview/file-preview-fixtures.ts": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 4
     }
   },
   "apps/mobile/src/prompts/AgentConfigFields.tsx": {
@@ -3169,35 +3090,12 @@
       "count": 1
     }
   },
-  "apps/mobile/src/push/expo-push-port.ts": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/runtime-status-facts.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/runtime-test-client.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    }
-  },
-  "apps/mobile/src/scheduled-send-state.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
   "apps/mobile/src/screens/chat-composer.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "apps/mobile/src/screens/chat-screen.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/exhaustive-deps": {
       "count": 4
     },
@@ -3208,23 +3106,8 @@
       "count": 1
     }
   },
-  "apps/mobile/src/screens/pairings-screen.test.tsx": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 1
-    }
-  },
   "apps/mobile/src/screens/pairings-screen.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/screens/qr-scanner-native.test.tsx": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 2
-    }
-  },
-  "apps/mobile/src/screens/qr-scanner.test.tsx": {
-    "@typescript-eslint/no-require-imports": {
       "count": 1
     }
   },
@@ -3255,11 +3138,6 @@
   "apps/mobile/src/screens/terminal-screen.tsx": {
     "react-hooks/refs": {
       "count": 2
-    }
-  },
-  "apps/mobile/src/slash-catalog.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "apps/mobile/src/theme/context.tsx": {
@@ -3349,11 +3227,6 @@
       "count": 5
     }
   },
-  "apps/mobile/src/ui/harness-rasters.ts": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 1
-    }
-  },
   "apps/mobile/src/ui/harness-scene.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -3387,21 +3260,6 @@
       "count": 4
     }
   },
-  "apps/mobile/src/ui/native-composer-input.paste.test.tsx": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 3
-    }
-  },
-  "apps/mobile/src/ui/native-composer-input.test.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/ui/native-mention-editor.paste.test.tsx": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 2
-    }
-  },
   "apps/mobile/src/ui/paste-chip-editor.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -3410,11 +3268,6 @@
   "apps/mobile/src/ui/permission-mode-selector.tsx": {
     "react-hooks/refs": {
       "count": 5
-    }
-  },
-  "apps/mobile/src/ui/provider-rasters.ts": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 1
     }
   },
   "apps/mobile/src/ui/pulse.tsx": {
@@ -3493,11 +3346,6 @@
       "count": 11
     }
   },
-  "apps/mobile/src/ui/wordmark.tsx": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 1
-    }
-  },
   "apps/mobile/src/ui/workspace-section-heading.tsx": {
     "react-hooks/immutability": {
       "count": 1
@@ -3531,24 +3379,9 @@
       "count": 1
     }
   },
-  "apps/mobile/src/voice/native-voice-media.ts": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 2
-    }
-  },
-  "apps/mobile/src/voice/relay-voice-control.test.ts": {
-    "@typescript-eslint/no-empty-object-type": {
-      "count": 1
-    }
-  },
   "apps/mobile/src/voice/use-mobile-voice.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "apps/mobile/src/voice/voice-waveform.test.tsx": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 3
     }
   }
 }

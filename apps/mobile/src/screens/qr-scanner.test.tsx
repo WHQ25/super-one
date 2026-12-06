@@ -10,6 +10,7 @@ import { QrScanner } from './qr-scanner'
 const mockPickAndScanQrImage = jest.fn<() => Promise<PickedQrImage | null>>()
 
 jest.mock('expo-camera', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are hoisted above imports, so they require modules lazily
   const { View } = require('react-native')
   return { CameraView: (props: object) => <View {...props} testID="scanner-camera" /> }
 })

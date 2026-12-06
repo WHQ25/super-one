@@ -4,7 +4,6 @@ import { GitChips } from '../ui'
 import { useMobileTheme } from '../theme/context'
 import { LOCAL_WORKTREE_SELECTION, type NewSessionWorktreeSelection } from '../worktree-state'
 import {
-  PREVIEW_BRANCHES,
   PREVIEW_WORKTREE_INFO,
 } from './git-fixtures'
 

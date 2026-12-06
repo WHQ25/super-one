@@ -68,7 +68,9 @@ jest.mock('react-native-reanimated', () => {
  * carrying the props.
  */
 jest.mock('expo-video', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are hoisted above imports, so they require modules lazily
   const React = require('react')
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are hoisted above imports, so they require modules lazily
   const { View } = require('react-native')
   const players = new Map<string, { status: string; loop: boolean; play: jest.Mock; addListener: jest.Mock<(mockEvent: string, mockListener: (mockPayload: unknown) => void) => { remove: () => boolean }>; removeListener: jest.Mock; emit: (mockEvent: string, mockPayload: unknown) => void }>()
   return {
@@ -101,7 +103,9 @@ jest.mock('expo-video', () => {
 /** The title's temporary WebView is driven through its native message callbacks
  * in component tests; its actual CSS/JS is exercised in browser integration tests. */
 jest.mock('react-native-webview', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are hoisted above imports, so they require modules lazily
   const React = require('react')
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are hoisted above imports, so they require modules lazily
   const { View } = require('react-native')
   return { WebView: React.forwardRef((props: object, ref: unknown) => {
     React.useImperativeHandle(ref, () => ({ injectJavaScript: jest.fn() }))

@@ -1,4 +1,5 @@
 import type { ImageSourcePropType } from 'react-native'
+import antigravityRaster from './provider-rasters/antigravity.png'
 
 /**
  * Chromium rasters of provider marks whose SVG filters `react-native-svg`
@@ -6,5 +7,5 @@ import type { ImageSourcePropType } from 'react-native'
  * The key matches `icon.png` in `provider-brands.generated.json`.
  */
 export const providerRasters = {
-  antigravity: require('./provider-rasters/antigravity.png'),
+  antigravity: antigravityRaster,
 } as const satisfies Record<string, ImageSourcePropType>

@@ -114,6 +114,7 @@ export function imagePreviewFileName(target: ImagePreviewTarget, mimeType: strin
 }
 
 function sanitizeFileName(name: string): string {
+  // eslint-disable-next-line no-control-regex -- control characters are not safe in a saved file name
   const cleaned = name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim()
   return cleaned || 'image'
 }

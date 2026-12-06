@@ -8,6 +8,7 @@ import { pasteChrome } from './mention-artwork.generated.json'
 
 jest.mock('expo', () => ({
   requireOptionalNativeModule: () => ({}),
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are hoisted above imports, so they require modules lazily
   requireNativeView: () => (props: object) => require('react').createElement(require('react-native').View, { ...props, testID: 'native-chip-editor' }),
 }))
 

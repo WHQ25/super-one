@@ -172,7 +172,9 @@ export async function persistPhoneMeshJoin(input: PhoneMeshJoin, kv?: Kv): Promi
         existingTargets = prev.targets as Record<string, { to: string; serverPublicKey: string }>
       }
     }
-  } catch {}
+  } catch {
+    // An unreadable or malformed record starts the join without earlier targets.
+  }
   const serverPublicKeyHex = bytesToHex(input.serverPublicKey)
   const record: Record<string, unknown> = {
     v: 2,

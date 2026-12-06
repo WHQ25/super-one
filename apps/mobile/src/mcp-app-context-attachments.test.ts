@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { runtimeTestClient, sessionLoadFixture } from './runtime-test-client'
 import { McpAppContextAttachments } from './mcp-app-context-attachments'
 import { ChatRuntime } from './runtime'

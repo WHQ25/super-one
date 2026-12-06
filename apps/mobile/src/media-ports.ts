@@ -101,7 +101,7 @@ export function createMediaPorts(): MediaPorts {
           return { kind: 'saved', toPhotos: true }
         } finally {
           if (staged?.exists) {
-            try { staged.delete() } catch {}
+            try { staged.delete() } catch { /* best effort: the staged copy is a cache file */ }
           }
         }
       }

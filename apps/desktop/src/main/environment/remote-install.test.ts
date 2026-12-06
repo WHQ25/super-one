@@ -8,6 +8,7 @@ import {
   preflightBlocker,
   pruneForeignLibcPackagesInvocation,
   registryNpmInstallInvocation,
+  removeNpmRetiredPackageInvocation,
   remoteProbeScript,
   withRemoteNodePath,
   type RemoteHostProbe,
@@ -224,6 +225,24 @@ describe('preflight', () => {
   it('never fails the install chain when the libc prune cannot run', () => {
     expect(() => execFileSync('sh', ['-c', `${pruneForeignLibcPackagesInvocation('/nonexistent/node_modules')} && echo ok`]))
       .not.toThrow()
+  })
+
+  it('removes retired copies an interrupted npm install left behind', () => {
+    const scope = mkdtempSync(join(tmpdir(), 'superone-retired-'))
+    try {
+      for (const name of ['cli', '.cli-FEE0O70J', '.cli-other-AbC12345', '.cli-123456789', 'cli-x']) {
+        mkdirSync(join(scope, name, 'lib'), { recursive: true })
+      }
+      execFileSync('sh', ['-c', removeNpmRetiredPackageInvocation(join(scope, 'cli'))], { stdio: 'pipe' })
+      expect(readdirSync(scope).sort()).toEqual(['.cli-123456789', '.cli-other-AbC12345', 'cli', 'cli-x'])
+    } finally {
+      rmSync(scope, { recursive: true, force: true })
+    }
+  })
+
+  it('never fails the install chain when the package scope does not exist yet', () => {
+    expect(execFileSync('sh', ['-c', `${removeNpmRetiredPackageInvocation('/nonexistent/@scope/cli')} && echo ok`]).toString())
+      .toContain('ok')
   })
 
   it('blocks an unsupported architecture', () => {

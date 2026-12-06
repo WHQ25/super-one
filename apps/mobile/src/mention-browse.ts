@@ -1,4 +1,6 @@
 import { LIST_FILES_EXCLUDED } from '@superone/shared/list-files-excluded'
+import { isUnservedMethod } from '@superone/shared/environment/transcript-window'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { projectRpc, type ProjectRpcClient } from './project-rpc'
 import { resolveBrowsePath } from './mention-browse-state'
 import type { MentionItem } from './mentions'
@@ -60,11 +62,17 @@ export async function requestDirectory(
   root: string,
   dir: string,
 ): Promise<BrowseResult> {
-  const reply = await projectRpc(client, projectPath, 'files.listDir', {
-    path: resolveBrowsePath(root, dir),
-    showHidden: true,
-    ignoreMode: 'gitignore',
-  }) as ListDirectoryReply
+  let reply: ListDirectoryReply
+  try {
+    reply = await projectRpc(client, projectPath, 'files.listDir', {
+      path: resolveBrowsePath(root, dir),
+      showHidden: true,
+      ignoreMode: 'gitignore',
+    }) as ListDirectoryReply
+  } catch (error) {
+    if (!isUnservedMethod(error)) throw error
+    return { items: browseItems(await listCheckoutDirectory(client, projectPath, root, dir), dir) }
+  }
   if (typeof reply?.error === 'string' && reply.error) return { items: [], error: reply.error }
   const entries = parseEntries(reply?.items)
   const filtered = reply?.appliedIgnoreMode === 'gitignore'
@@ -78,4 +86,21 @@ export function filterBrowseItems(items: MentionItem[], needle: string): Mention
   const lowered = needle.trim().toLowerCase()
   if (!lowered) return items
   return items.filter((item) => (item.label ?? item.path).toLowerCase().includes(lowered))
+}
+
+/**
+ * A node lists by project and checkout, not by host path (`workspace.listDir`).
+ * It applies no ignore rules, so the fixed exclusion set stands in for them.
+ */
+async function listCheckoutDirectory(client: ProjectRpcClient, projectPath: string, root: string, dir: string): Promise<BrowseEntry[]> {
+  const projectRoot = parseRemoteProjectKey(projectPath)?.path ?? projectPath
+  const checkout = root && root !== projectPath && root !== projectRoot ? { cwd: root } : {}
+  const relativePath = dir.replace(/^[/\\]+/, '').replace(/[/\\]+$/, '') || '.'
+  const rows = await projectRpc<unknown>(client, projectPath, 'workspace.listDir', { relativePath, ...checkout })
+  if (!Array.isArray(rows)) return []
+  return rows.flatMap((row): BrowseEntry[] => {
+    const value = row && typeof row === 'object' ? row as Record<string, unknown> : null
+    if (typeof value?.name !== 'string' || !value.name || LIST_FILES_EXCLUDED.has(value.name)) return []
+    return [{ name: value.name, isDirectory: value.type === 'directory' }]
+  })
 }

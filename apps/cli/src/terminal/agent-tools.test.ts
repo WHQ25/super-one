@@ -446,8 +446,10 @@ describe('terminal.tool: a desktop session\'s terminal call on this node', () =>
       terminals,
       mesh: meshRpcPort(home),
       hooks: { experimentalMeshEnabled: () => true },
+      idempotency: { payloadHash: () => 'h', runExclusive: (_c: string, _m: string, _k: string, _h: string, execute: () => Promise<unknown>) => execute() },
     } as unknown as RpcContext
-    const call = (payload: Record<string, unknown>) => dispatchRpc('terminal.tool', payload, ctx)
+    let calls = 0
+    const call = (payload: Record<string, unknown>) => dispatchRpc('terminal.tool', payload, { ...ctx, idempotencyKey: `call-${++calls}` })
     return { dir, ptys, terminals, db, ctx, call }
   }
 

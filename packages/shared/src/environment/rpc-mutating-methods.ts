@@ -11,6 +11,8 @@ const NODE_MUTATING_METHODS: ReadonlySet<string> = new Set([
   'terminal.write',
   'terminal.resize',
   'terminal.kill',
+  // An approved routed run must not run twice when the transport resends it.
+  'terminal.tool',
   'project.open',
   'project.update',
   'project.remove',

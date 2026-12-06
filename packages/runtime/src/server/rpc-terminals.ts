@@ -2,7 +2,7 @@ import { homedir } from 'node:os'
 import { OPERATION_SCOPES } from '@superone/shared/environment'
 import { asRecord, mapThrown, requireScopes, type RpcHandlerTable } from './rpc-helpers'
 import type { RpcContext as HostRpcContext, RpcResult } from './rpc-context'
-import { runTargetedTool } from '../mesh/target'
+import { authorizeMeshCall } from '@superone/shared/environment/capability-registry'
 import type { TerminalCommandConfirmRequest } from '../terminal/command-gate'
 import { runRoutedTerminalTool } from '../terminal/routed'
 
@@ -31,8 +31,8 @@ function routedTerminalCaller(ctx: RpcContext): { environmentId: string } | { er
   const roster = ctx.mesh.roster() as { members?: Array<{ key: string; environmentId: string }> } | null
   const member = roster?.members?.find((row) => row.key === key)
   if (!member) return { error: 'terminal.tool takes calls from a bound mesh member' }
-  const decision = runTargetedTool({ tool: 'terminal_tabs', grants: ctx.mesh.grantsFor(key) })
-  return decision.ok ? { environmentId: member.environmentId } : { error: decision.message }
+  const decision = authorizeMeshCall({ method: 'terminal.tool', grants: ctx.mesh.grantsFor(key) })
+  return decision.ok ? { environmentId: member.environmentId } : { error: `not granted: ${decision.capability || 'agent'}` }
 }
 
 /**

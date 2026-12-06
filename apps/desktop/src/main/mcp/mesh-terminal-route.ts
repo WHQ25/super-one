@@ -24,6 +24,8 @@ function asTerminalReply(reply: HostActionToolReply | undefined, member: string)
  */
 export async function runTerminalOnMember(input: {
   member: string
+  /** The member's roster name, shown in the approval prompt. */
+  memberName?: string
   tool: string
   args: unknown
   sessionId: string
@@ -43,7 +45,7 @@ export async function runTerminalOnMember(input: {
     const first = await call()
     if (!first.approval) return asTerminalReply(first.reply, input.member)
     // Saved rules do not cover another member's terminal: no "always allow".
-    const decision = await input.confirm({ ...first.approval, allowAlwaysAllow: false })
+    const decision = await input.confirm({ ...first.approval, message: `On ${input.memberName ?? input.member}: ${first.approval.message}`, allowAlwaysAllow: false })
     if (decision.action !== 'accept') {
       const status = decision.action === 'decline' ? 'rejected' : 'cancelled'
       return { content: [{ type: 'text', text: JSON.stringify({ status, reason: decision.reason ?? '', hint: 'Do not retry on your own — wait for the user.' }) }] }

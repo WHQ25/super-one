@@ -19,6 +19,7 @@ import { WireDecoder, WireEncoder } from '@superone/shared/environment/wire'
 import { isTunnelFrame, TunnelMux, type TunnelStream, type TunnelStreamHandlers, type TunnelTarget } from '@superone/shared/environment/loopback-tunnel'
 import type { DetailUpdate } from '@superone/shared/environment/detail'
 import { signWithDeviceKey } from './node-auth-client'
+import { ROUTED_TERMINAL_DEADLINE_MS } from '@superone/runtime/terminal/routed'
 
 /** A loopback tunnel frame as `decodeFrame` returns it: bytes, never a JSON message. */
 class ReceivedTunnelFrame {
@@ -149,6 +150,10 @@ function rpcTimeoutMs(method: string, payload?: unknown): number | undefined {
   // field and still return the full snapshot, so this budget covers that too.
   if (method === 'session.snapshot' && (payload as { omitSessions?: unknown } | null)?.omitSessions === true) {
     return SNAPSHOT_HEAD_TIMEOUT_MS
+  }
+  // A routed `terminal_wait_for` holds the call up to 120 s.
+  if (method === 'terminal.tool') {
+    return ROUTED_TERMINAL_DEADLINE_MS
   }
   // Controller long-poll — waitMs up to 30s + network headroom.
   if (method === 'session.hostActionsPoll') {

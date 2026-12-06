@@ -35,7 +35,7 @@ describe('a desktop session\'s terminal call on a node this desktop dialed', () 
     const reply = await runTerminalOnMember({ member: 'env-node', tool: 'terminal_tabs', args: { action: 'run' }, sessionId: 'desktop-s1', confirm })
 
     expect(reply).toEqual(OK)
-    expect(confirm).toHaveBeenCalledWith({ ...APPROVAL, allowAlwaysAllow: false })
+    expect(confirm).toHaveBeenCalledWith({ ...APPROVAL, message: 'On env-node: Run uname -s?', allowAlwaysAllow: false })
     expect(link.rpc).toHaveBeenNthCalledWith(1, 'terminal.tool', { tool: 'terminal_tabs', args: { action: 'run' }, sessionId: 'desktop-s1' })
     expect(link.rpc).toHaveBeenNthCalledWith(2, 'terminal.tool', { tool: 'terminal_tabs', args: { action: 'run' }, sessionId: 'desktop-s1', approved: APPROVAL })
   })

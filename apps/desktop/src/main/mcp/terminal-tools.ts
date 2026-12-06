@@ -24,6 +24,7 @@ import type { BuiltInSuperoneToolDeps } from './superone-mcp-builtins'
 import { openedTabNoteFor } from './layout-control-tools'
 import { localHostEnvironmentIds } from '../environment/session-identity'
 import { namedOtherMember } from '@superone/runtime/mesh/target'
+import { meshStatus } from '@superone/runtime/mesh/store'
 import { meshActiveDomain } from '../node-host/mesh-domain-ref'
 
 /**
@@ -96,7 +97,9 @@ async function runFor<A extends object>(
   const member = meshActiveDomain() ? namedOtherMember(args, resolved.ctx.session.hostEnvironmentIds) : null
   if (!member) return local(args, resolved.ctx)
   const { runTerminalOnMember } = await import('./mesh-terminal-route')
-  return runTerminalOnMember({ member, tool, args, sessionId: deps.sessionId, confirm: resolved.ctx.confirm, signal: deps.signal })
+  const domain = meshActiveDomain()
+  const memberName = domain ? meshStatus(domain.nodeHome).members?.find((row) => row.environmentId === member)?.name : undefined
+  return runTerminalOnMember({ member, ...(memberName ? { memberName } : {}), tool, args, sessionId: deps.sessionId, confirm: resolved.ctx.confirm, signal: deps.signal })
 }
 
 export function terminalTabsHandler(args: TerminalTabsArgs, deps: BuiltInSuperoneToolDeps) {

@@ -87,7 +87,8 @@ export function requestHarnessResource<T extends keyof Resources>(
       projectId: project.projectId, harnessId,
       ...(type === 'get_system_info' && resolvedAcpAgentId ? { acpAgentId: resolvedAcpAgentId } : {}),
       ...(type === 'get_system_info' && typeof refresh === 'object' && refresh.force ? { force: refresh.force } : {}),
-    }, { environmentId: project.environmentId })
+    // A cold catalog spawns the harness to probe it; the hosts allow 40s for that.
+    }, { environmentId: project.environmentId, ...(type === 'get_system_info' ? { timeoutMs: 45_000 } : {}) })
   }).then((value) => {
     if (!value || (value as { error?: string }).error) {
       throw new Error((value as { error?: string } | null)?.error || 'Could not load harness resources')

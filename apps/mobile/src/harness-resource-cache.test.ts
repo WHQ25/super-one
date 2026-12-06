@@ -10,10 +10,10 @@ describe('connection harness resources', () => {
     await requestHarnessResource(client, 'get_system_info', '/p', 'opencode')
     client.rpc.mockRejectedValueOnce(new Error('offline'))
     await expect(requestHarnessResource(client, 'get_system_info', '/p', 'opencode', { force: true })).rejects.toThrow('offline')
-    expect(client.rpc).toHaveBeenLastCalledWith('harness.systemInfo', expect.objectContaining({ harnessId: 'opencode', force: true }), { environmentId: 'desk' })
+    expect(client.rpc).toHaveBeenLastCalledWith('harness.systemInfo', expect.objectContaining({ harnessId: 'opencode', force: true }), { environmentId: 'desk', timeoutMs: 45_000 })
     expect(peekHarnessResource(client, 'get_system_info', '/p', 'opencode')?.models).toHaveLength(1)
     await requestHarnessResource(client, 'get_system_info', '/p', 'opencode', true)
-    expect(client.rpc).toHaveBeenLastCalledWith('harness.systemInfo', expect.not.objectContaining({ force: true }), { environmentId: 'desk' })
+    expect(client.rpc).toHaveBeenLastCalledWith('harness.systemInfo', expect.not.objectContaining({ force: true }), { environmentId: 'desk', timeoutMs: 45_000 })
   })
 
   it('marks unused catalogs stale without fetching them and keeps the warm value on revalidation failure', async () => {
@@ -89,13 +89,13 @@ describe('connection harness resources', () => {
       1,
       'harness.systemInfo',
       { projectId: 'p', harnessId: 'acp-grok', acpAgentId: 'grok-build' },
-      { environmentId: 'desk' },
+      { environmentId: 'desk', timeoutMs: 45_000 },
     )
     expect(client.rpc).toHaveBeenNthCalledWith(
       2,
       'harness.systemInfo',
       { projectId: 'p', harnessId: 'acp-antigravity', acpAgentId: 'antigravity' },
-      { environmentId: 'desk' },
+      { environmentId: 'desk', timeoutMs: 45_000 },
     )
     expect(peekHarnessResource(client, 'get_system_info', '/p', 'acp', 'grok-build')?.models).toEqual([{ id: 'grok-build-model' }])
     expect(peekHarnessResource(client, 'get_system_info', '/p', 'acp-antigravity', 'antigravity')?.models).toEqual([{ id: 'antigravity-model' }])

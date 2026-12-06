@@ -25,6 +25,11 @@ import { MobileHeader, mobileHeaderTitle } from '../navigation/mobile-header'
 import { useMobileLocale } from '../i18n/context'
 import { MobileKeyboardFrame } from '../navigation/mobile-keyboard-frame'
 import { WorkspaceDrawer } from '../navigation/workspace-drawer'
+import { applyMutedEnvironments } from '../multi-device-state'
+import type { AnchorRect } from '../ui/popover-layout'
+import { WorkspaceDeviceMenu } from '../ui/workspace-device-menu'
+import { previewInitiallyMutedHosts, previewMultiHostBuckets, previewRemoteProjects } from './multi-host-fixtures'
+import type { SidebarFocus } from '../sidebar-focus-state'
 import { WorkspaceSidebar } from '../navigation/workspace-sidebar'
 import { WorkspaceListCache } from '../workspace-list-cache'
 import { ChatScreen } from '../screens/chat-screen'
@@ -264,8 +269,10 @@ const sessions = [
   { sessionId: 'preview-5', title: 'Relay ACK buffer GC', provider: 'codex' as const },
   { sessionId: 'preview-6', title: 'Pinch-to-zoom in the image viewer', provider: 'claude' as const },
   { sessionId: 'preview-7', title: 'Android edge-to-edge insets', provider: 'opencode' as const },
+  { sessionId: 'preview-8', title: 'Ship the tablet split view', provider: 'claude' as const, isSettled: true },
+  { sessionId: 'preview-9', title: 'Retire the legacy pairing flow', provider: 'codex' as const, isSettled: true },
 ]
-const previewClient = previewRelayClient(sessions)
+const previewClient = previewRelayClient(sessions, { localEnvironmentId: previewMultiHostBuckets[0].environmentId, remoteProjects: previewRemoteProjects })
 // One cache per connection, as in the shell; the preview's connection is this module.
 const previewWorkspaceCache = new WorkspaceListCache()
 /** Offline fixtures never reach a host, so nothing is ever confirmed applied. */
@@ -335,6 +342,14 @@ export function ShellPreview({ initialPage = 'New session', initialHarness = 'cl
     ? { kind: 'computer', name: 'studio-mbp' }
     : { kind: 'project', root: '/workspace/super-one', name: 'super-one' }
   const [drawer, setDrawer] = useState(false)
+  // Mesh mode: the environment swipe (incl. phone-only Turn off) and the device chip under the new-session title.
+  const [mesh, setMesh] = useState(false)
+  const [mutedHosts, setMutedHosts] = useState(previewInitiallyMutedHosts)
+  const [meshEnvironmentId, setMeshEnvironmentId] = useState('env-local')
+  const [meshFocus, setMeshFocus] = useState<SidebarFocus | null>(null)
+  const [deviceAnchor, setDeviceAnchor] = useState<AnchorRect | null>(null)
+  const meshBuckets = applyMutedEnvironments(previewMultiHostBuckets, mutedHosts)
+  const meshEnvironment = meshBuckets.find((bucket) => bucket.environmentId === meshEnvironmentId) ?? meshBuckets[0]
   const [branch, setBranch] = useState(PREVIEW_GIT_INFO.branch ?? 'main')
   // Runs the real describer over the preview repo, so the header chip cannot
   // drift from the shape the shell actually feeds it.
@@ -462,6 +477,19 @@ export function ShellPreview({ initialPage = 'New session', initialHarness = 'cl
     onNewSession: () => setPage('New session'), onOpenSession: () => setPage('Chat'),
     onPinSession: previewSessionOp, onSettleSession: previewSessionOp, onDeleteSession: previewSessionOp,
     onSearch: () => setPage('Session search'), onAddProject: () => setPage('Add project'),
+    ...(mesh ? {
+      environments: meshBuckets, activeEnvironmentId: meshEnvironment.environmentId,
+      focusTarget: meshFocus, onFocusChange: setMeshFocus,
+      onSearchEnvironment: () => setPage('Session search'), onSearchProject: () => setPage('Session search'),
+      onNewSessionOnEnvironment: () => setPage('New session'), onNewSessionInEnvironment: () => setPage('New session'),
+      onAddProjectForEnvironment: () => setPage('Add project'),
+      onSetEnvironmentMuted: (environmentId: string, muted: boolean) => setMutedHosts((current) => {
+        const next = new Set(current)
+        if (muted) next.add(environmentId)
+        else next.delete(environmentId)
+        return next
+      }),
+    } : {}),
   }
   const tabletSidebar = shouldUseTabletMultiPane(width, height, route, true)
   return <SafeAreaView style={styles.root}>
@@ -473,6 +501,7 @@ export function ShellPreview({ initialPage = 'New session', initialHarness = 'cl
     </View>
     <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: tokens.colors.surface, paddingRight: 8 }}>
       <Text style={[styles.meta, { flex: 1 }]}>Offline preview · {Math.round(width)} px · font {fontScale.toFixed(2)}</Text>
+      <Button variant="ghost" label={`Hosts: ${mesh ? 'mesh' : 'one'}`} onPress={() => setMesh((value) => !value)} />
       {chat ? <Button variant="ghost" label={nativeEditor ? 'Editor: native' : 'Editor: fallback'}
         onPress={() => setNativeEditor((value) => !value)} /> : null}
       {page === 'Chat' ? <Button variant="ghost" label={`Dock: ${dock.question ? (dock.output ? 'both' : 'question') : dock.output ? 'output' : 'none'}`}
@@ -498,7 +527,8 @@ export function ShellPreview({ initialPage = 'New session', initialHarness = 'cl
       <View style={styles.contentRow}>
         {tabletSidebar ? <WorkspaceSidebar {...previewWorkspace} deviceName="Preview desktop" deviceStatus="connectedLan" onDisconnect={() => setPage('Devices')} onOpenSettings={() => setPage('Settings')} /> : null}
         <View style={styles.mainPane}>
-      <MobileHeader route={route} title={page === 'Add project' ? addProject.title : page === 'Project' ? 'Projects' : page === 'Terminal' ? (previewTerminalTabs.find((tab) => tab.terminalId === terminalTab)?.title ?? 'Terminal') : route === 'files' ? previewBrowserMode.name : route === 'collab-request' ? mobileHeaderTitle(route, undefined, '', '', t) : page} subtitle="super-one" provider={provider} hasSession={page === 'Chat'} launchCount={page === 'Collaboration request' ? 3 : undefined} deviceStatus="connectedLan" sidebarVisible={tabletSidebar} git={page === 'Chat' ? previewSessionGit : null} terminal={page === 'Terminal' ? {
+      <MobileHeader route={route} title={page === 'Add project' ? addProject.title : page === 'Project' ? 'Projects' : page === 'Terminal' ? (previewTerminalTabs.find((tab) => tab.terminalId === terminalTab)?.title ?? 'Terminal') : route === 'files' ? previewBrowserMode.name : route === 'collab-request' ? mobileHeaderTitle(route, undefined, '', '', t) : page} subtitle="super-one" provider={provider} hasSession={page === 'Chat'} launchCount={page === 'Collaboration request' ? 3 : undefined} deviceStatus="connectedLan" sidebarVisible={tabletSidebar} git={page === 'Chat' ? previewSessionGit : null}
+        newSessionDevice={mesh && page === 'New session' ? { environment: meshEnvironment, onPress: (anchor) => setDeviceAnchor(anchor ?? { x: 0, y: 0, width: 0, height: 0 }) } : null} terminal={page === 'Terminal' ? {
           tabs: previewTerminalTabs,
           activeId: terminalTab,
           onSelect: setTerminalTab,
@@ -599,6 +629,8 @@ todos={page === 'Chat' ? previewTodos : {}} draft={chatDraft.draft} streaming={p
           {page === 'Settings' ? <AppSettingsScreen update={{ version: '1.0.0', buildCode: 42, onCheckForUpdates: () => {} }} ledger={networkLedger} /> : null}
           {page === 'Update' ? <UpdatePromptGallery /> : null}
           {page === 'Project' ? <ProjectPickerScreen projects={projectList} activePath={projectPath}
+            {...(mesh ? { buckets: meshBuckets, activeEnvironmentId: meshEnvironment.environmentId, environmentId: meshEnvironment.environmentId,
+              onSelectEnvironmentProject: () => setPage('New session') } : {})}
             onSelect={(item) => { setProjectPath(item.path); setPage('New session') }} /> : null}
           {page === 'Add project' ? <AddProjectScreen flow={addProject} /> : null}
           {page === 'Additional folders' || page === 'Browse folders' ? <AddDirScreen
@@ -666,6 +698,12 @@ todos={page === 'Chat' ? previewTodos : {}} draft={chatDraft.draft} streaming={p
     </MobileKeyboardFrame>
     {page === 'Chat' && pending !== 'none' ? <PermissionSheet perm={ordinaryPermission} collapsed={pending === 'collapsed'}
       onCollapse={() => setPending('collapsed')} onAllow={() => setPending('none')} onDeny={() => setPending('none')} /> : null}
+    {deviceAnchor ? <WorkspaceDeviceMenu anchor={deviceAnchor} onDismiss={() => setDeviceAnchor(null)}
+      buckets={meshBuckets} currentEnvironmentId={meshEnvironment.environmentId}
+      currentProject={previewMultiHostBuckets[0].projects[0].project} isGitRepo
+      onSelectEnvironmentCheckout={(bucket) => setMeshEnvironmentId(bucket.environmentId)}
+      onCloneToEnvironment={(bucket) => setMeshEnvironmentId(bucket.environmentId)}
+      onBrowseEnvironmentProjects={(bucket) => { setMeshEnvironmentId(bucket.environmentId); setPage('Project') }} /> : null}
     <WorkspaceDrawer {...previewWorkspace} visible={drawer || page === 'Workspace'} onDismiss={() => { setDrawer(false); if (page === 'Workspace') setPage('Chat') }} deviceName="Preview desktop" deviceStatus="connectedLan" onDisconnect={() => setPage('Devices')} onOpenAppSettings={() => setPage('Settings')} />
   </SafeAreaView>
 }

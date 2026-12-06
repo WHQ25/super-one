@@ -36,7 +36,7 @@ import { continuationComposer } from '../session-continuation'
 import { SessionHandoffComposer } from '../prompts/SessionHandoffComposer'
 import { useKeyboardVisible } from '../ui/use-keyboard-visible'
 import { SendingSessionContext, SessionActivityContext, useWorkspaceActivity } from './use-session-activity'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { StatusBar } from 'expo-status-bar'
 import * as Clipboard from 'expo-clipboard'
 import * as Haptics from 'expo-haptics'
@@ -167,6 +167,8 @@ import { fetchShellDetails } from './shell-details'
 import { subscribeHarnessResources, bindHarnessPersistence, markHarnessResourcesStale, peekHarnessResource, preloadHarnessResources, requestHarnessResource } from '../harness-resource-cache'
 import { useReconnectOnForeground } from '../use-reconnect-on-foreground'
 import { useTranscriptBackgroundFlush } from '../use-transcript-background-flush'
+import { useLatestRef } from '../use-latest-ref'
+import { useDepsChanged } from '../use-deps-changed'
 import { useDeviceDiscovery } from './use-device-discovery'
 import { useDesktopPairing } from './use-desktop-pairing'
 import { isFullBleedScreen } from '../layout-state'
@@ -202,8 +204,7 @@ export function MobileApp() {
   const hinge = useHingePosture()
   const safeInsets = useSafeAreaInsets()
   // Read when a transcript window is requested, outside render.
-  const viewportRef = useRef({ width, height })
-  viewportRef.current = { width, height }
+  const viewportRef = useLatestRef({ width, height })
   const [screen, setScreen] = useState<Screen>('pair')
   const [paste, setPaste] = useState('')
   const [lan, setLan] = useState('')
@@ -230,8 +231,7 @@ export function MobileApp() {
     dismiss: () => disconnectDevice(),
   })
   const [activePairingId, setActivePairingId] = useState<string | null>(null)
-  const activePairingIdRef = useRef(activePairingId)
-  activePairingIdRef.current = activePairingId
+  const activePairingIdRef = useLatestRef(activePairingId)
   const [routedEnvironmentId, setRoutedEnvironmentId] = useState<string | null>(null)
   const routedEnvironmentIdRef = useRef<string | null>(null)
   const [connectingPairingId, setConnectingPairingId] = useState<string | null>(null)
@@ -260,8 +260,7 @@ export function MobileApp() {
   } = harnessSelection
   // Empty until the host answers; the switcher hides itself below two rows.
   const [harnessOptions, setHarnessOptions] = useState<RemoteHarnessOption[]>([])
-  const harnessOptionsRef = useRef<RemoteHarnessOption[]>([])
-  harnessOptionsRef.current = harnessOptions
+  const harnessOptionsRef = useLatestRef(harnessOptions)
   const [worktreeInfo, setWorktreeInfo] = useState<WorktreeInfo | null>(null)
   const [worktreeDirty, setWorktreeDirty] = useState<Record<string, GitDirtyStatus>>({})
   const [branches, setBranches] = useState<string[]>([])
@@ -316,8 +315,7 @@ export function MobileApp() {
     if (!shouldUseTabletMultiPane(width, height, 'chat', !!project, hinge)) setSessionSwitcherOpen(true)
   }
   const [attachments, setAttachments] = useState<ImageAttachment[]>([])
-  const attachmentsRef = useRef(attachments)
-  attachmentsRef.current = attachments
+  const attachmentsRef = useLatestRef(attachments)
   const [contextAttachments, setContextAttachments] = useState<McpAppContextAttachment[]>([])
   const [removingContextViews, setRemovingContextViews] = useState<string[]>([])
   const [contextError, setContextError] = useState('')
@@ -381,6 +379,13 @@ export function MobileApp() {
   const webRef = useRef<WebView>(null)
   const termRef = useRef<WebView>(null)
   const clientRef = useRef<RelayClient | null>(null)
+  // What render reads of `clientRef`; every write goes through `adoptClient` or `disconnectTransport`.
+  const [chatClient, setChatClient] = useState<RelayClient | null>(null)
+  const adoptClient = (client: RelayClient) => {
+    clientRef.current = client
+    setChatClient(client)
+  }
+  const workspaceClient = chatClient ? sessionLinkBaseClient(chatClient) : null
   // Workspace and draft operations always use the paired desktop, even while
   // the chat client routes commands to a linked CLI environment.
   const workspaceClientRef = useMemo(() => ({ get current() {
@@ -390,19 +395,27 @@ export function MobileApp() {
   const sessionLinkQueueRef = useRef<Promise<void>>(Promise.resolve())
   const sessionLinkCandidateRef = useRef<Pick<SessionLinkPreparation, 'ingest'> | null>(null)
   const runtimeRef = useRef<ChatRuntime | null>(null)
+  const connectGenerationRef = useRef(0)
+  const scheduledSendRef = useRef<ReturnType<typeof useScheduledSend> | null>(null)
+  // What render reads of `runtimeRef`; every write goes through `adoptRuntime`.
+  const [sessionRuntime, setSessionRuntime] = useState<ChatRuntime | null>(null)
+  const adoptRuntime = (runtime: ChatRuntime | null) => {
+    runtimeRef.current = runtime
+    setSessionRuntime(runtime)
+  }
   const autoRecap = useAutoRecap({
     clientRef,
     sessionId,
     projectPath: project?.path ?? null,
-    sourceEnvironmentId: runtimeRef.current?.sourceEnvironmentId ?? null,
+    sourceEnvironmentId: sessionRuntime?.sourceEnvironmentId ?? null,
     eligible: shouldInterceptGrokRecap(selectedProvider, selectedAcpAgentId) && hasTranscript,
   })
   const filePreview = useFilePreview({ clientRef, transport: activeTransport, project, sessionId, pairingId: activePairingId })
   const promptCollapse = usePromptCollapse()
   useOrientationLock({ filePreviewOpen: filePreview.state != null, hinge })
-  useDiagnosticUpload(workspaceClientRef.current, connectionState === 'connected')
-  usePushRegistration(workspaceClientRef.current, connectionState === 'connected', activePairingId, setPushOpen)
-  const workspaceActivity = useWorkspaceActivity(workspaceClientRef.current, connectionState === 'connected', !routedEnvironmentId && screen === 'chat' && !sessionSwitcherOpen ? sessionId : null)
+  useDiagnosticUpload(workspaceClient, connectionState === 'connected')
+  usePushRegistration(workspaceClient, connectionState === 'connected', activePairingId, setPushOpen)
+  const workspaceActivity = useWorkspaceActivity(workspaceClient, connectionState === 'connected', !routedEnvironmentId && screen === 'chat' && !sessionSwitcherOpen ? sessionId : null)
   const directory = useRemoteDirectory(clientRef)
   const { load: loadDirectory, path: directoryPath, items: directoryItems } = directory
   // The browser is a project tree by default; computer mode is the folder-picking
@@ -428,7 +441,7 @@ export function MobileApp() {
     catalogReady: harnessSelection.catalogReady, streaming, rateLimit,
   })
   const additionalDirs = useAdditionalDirs({
-    clientRef, sourceEnvironmentId: runtimeRef.current?.sourceEnvironmentId, projectPath: project?.path, provider: selectedProvider, sessionId,
+    clientRef, sourceEnvironmentId: sessionRuntime?.sourceEnvironmentId, projectPath: project?.path, provider: selectedProvider, sessionId,
     projectDirs: workspaceDirs, onDirs: setWorkspaceDirs,
   })
   const [sessionVoiceCapability, setSessionVoiceCapability] = useState<VoiceCapability>()
@@ -453,10 +466,8 @@ export function MobileApp() {
       ...(selectedEffort ? { reasoningEffort: selectedEffort as CodexReasoningEffort } : {}),
       serviceTier: harnessSelection.serviceTier, apiProviderId: harnessSelection.selectedProviderId ?? harnessSelection.defaultProviderId },
   })
-  const mobileVoiceRef = useRef(mobileVoice)
-  mobileVoiceRef.current = mobileVoice
-  const additionalDirsRef = useRef(additionalDirs)
-  additionalDirsRef.current = additionalDirs
+  const mobileVoiceRef = useLatestRef(mobileVoice)
+  const additionalDirsRef = useLatestRef(additionalDirs)
   const termRuntimeRef = useRef<TerminalRuntime | null>(null)
   // A collaboration request is a page, not a sheet; walking away from it rejects.
   const collab = useCollabRequest({
@@ -487,6 +498,7 @@ export function MobileApp() {
     continuesFrom, setContinuesFrom,
     setWorktree: setWorktreeSelection, setSandbox: setPendingSandboxMode, setAttachments, setHarness,
     applyText: suggestions.applyProgrammatic,
+    // eslint-disable-next-line react-hooks/immutability -- the draft session opens a project only from a user action, after render has declared `openProject`
     openProject: (target) => openProject(target, true, true),
     loadSettings: (provider, target, acpAgentId) => loadShellDetails(provider, target, false, false, acpAgentId),
     leaveSession: () => leaveActiveSession(),
@@ -503,8 +515,7 @@ export function MobileApp() {
       modelParams: harnessSelection.modelParams,
     },
   })
-  const remoteDraftsRef = useRef(remoteDrafts)
-  remoteDraftsRef.current = remoteDrafts
+  const remoteDraftsRef = useLatestRef(remoteDrafts)
   /**
    * Model/effort picks are visit-local until send. Composer text is the
    * opposite: park it per session so switching away does not leak it, and
@@ -522,8 +533,7 @@ export function MobileApp() {
     suggestions.applyProgrammatic(restored.text)
     setAttachments(restored.attachments)
   }
-  const composerSwitchRef = useRef(switchComposerDraft)
-  composerSwitchRef.current = switchComposerDraft
+  const composerSwitchRef = useLatestRef(switchComposerDraft)
   const systemInfoRequestRef = useRef(0)
   const shellDetailsRequestRef = useRef(0)
   // Files hangs off Project settings or off the session menu; back has to unwind
@@ -539,9 +549,13 @@ export function MobileApp() {
     invite: DesktopInviteQr; keys: PhoneMeshKeys; self: RosterMemberView; desktops: RosterMemberView[]; busy?: boolean; error?: string
   } | null>(null)
   const pairingCancelledRef = useRef(false)
-  const disconnectTransport = () => retireMobileConnection({
-    client: clientRef, controller: reconnectControllerRef, connection: connectionRef, suppressReconnect: suppressReconnectRef,
-  })
+  const disconnectTransport = () => {
+    retireMobileConnection({
+      client: clientRef, controller: reconnectControllerRef, connection: connectionRef, suppressReconnect: suppressReconnectRef,
+    })
+    // Retiring clears the client ref; render follows it.
+    setChatClient(clientRef.current)
+  }
   useTranscriptBackgroundFlush(runtimeRef)
   useReconnectOnForeground(() => {
     networkLedger.mark('foreground')
@@ -584,6 +598,7 @@ export function MobileApp() {
       chatViewStatesRef.current = parseStoredChatViewStates(raw)
     })
     return () => {
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- bumping the live generation is the point: it strands whatever connection is still in flight
       ++connectGenerationRef.current
       workspaceCacheRef.current.persistence?.dispose()
       if (viewStateWriteTimerRef.current != null) clearTimeout(viewStateWriteTimerRef.current)
@@ -612,8 +627,7 @@ export function MobileApp() {
   const inboxSentRef = useRef<ChatRuntime['session']['sessionInbox']>(undefined)
   const queuedSteerCapabilities = useQueuedSteerCapabilities(selectedProvider, `${activePairingId}:${routedEnvironmentId}:${sessionId}`)
   const queuedSteerRef = queuedSteerCapabilities.ref
-  const promptKeywordsRef = useRef(HARNESS_CAPABILITIES[selectedProvider].promptKeywords)
-  promptKeywordsRef.current = HARNESS_CAPABILITIES[selectedProvider].promptKeywords
+  const promptKeywordsRef = useLatestRef(HARNESS_CAPABILITIES[selectedProvider].promptKeywords)
   const syncSheets = (runtime: ChatRuntime, hydrate = false) => {
     queuedSteerCapabilities.sync(runtime.session.runtimeCapabilities)
     suggestions.syncSessionCatalog(runtime)
@@ -710,7 +724,7 @@ export function MobileApp() {
   }
   const suggestedTasks = useSuggestedTaskLaunch(
     () => ({ client: clientRef.current, owner: runtimeRef.current }),
-    `${runtimeRef.current?.sourceEnvironmentId ?? clientRef.current?.environmentId ?? ''}:${sessionId}`,
+    `${sessionRuntime?.sourceEnvironmentId ?? chatClient?.environmentId ?? ''}:${sessionId}`,
   )
   const nativeActionPorts: NativeActionPorts = {
     ...suggestedTasks.actions,
@@ -1011,7 +1025,6 @@ export function MobileApp() {
     await savePairings(kv, next)
     setPairings(next)
   }
-  const connectGenerationRef = useRef(0)
   /** The fields a pairing stores for its link; the secret stays on this phone. */
   const linkFields = (link: HostLink) => ({ secret: link.credential.secretHex, keyId: link.credential.keyId, roomId: link.roomId })
   const connectWithLink = async (relayUrl: string, link: HostLink, lanHostPort?: string, hostName?: string, desktopDeviceId?: string, prepared?: SessionLinkPreparation, canAdopt = () => true): Promise<boolean> => {
@@ -1040,10 +1053,11 @@ export function MobileApp() {
     setAttachments([])
     setWorktreeSelection(LOCAL_WORKTREE_SELECTION)
     runtimeRef.current?.dispose()
-    runtimeRef.current = null
+    adoptRuntime(null)
     termRuntimeRef.current?.dispose()
     termRuntimeRef.current = null
     disconnectTransport()
+    // eslint-disable-next-line react-hooks/immutability -- connecting runs from a user action or reconnect, after render has declared `clearActiveSession`
     clearActiveSession()
     setProjects([]); setSessions([]); setHarnessOptions([]); harnessOptionsRef.current = []; setProject(null)
     harnessSelection.clearUserChosen()
@@ -1094,7 +1108,7 @@ export function MobileApp() {
         if (connectGeneration !== connectGenerationRef.current) return
         mobileVoiceRef.current.ingest(events)
         remoteDraftsRef.current.ingest(events)
-        scheduledSendRef.current.ingest(events)
+        scheduledSendRef.current?.ingest(events)
         workspaceActivity.ingest(events, client)
         additionalDirsRef.current.ingest(events)
         const invalidated = sessionListInvalidations(events)
@@ -1242,7 +1256,7 @@ export function MobileApp() {
     const { client, reconnectController, dial } = connection
     bindHarnessPersistence(client, persisted)
     reconnectControllerRef.current = reconnectController
-    clientRef.current = client
+    adoptClient(client)
     prepared?.adoptConnection()
     workspaceCacheRef.current = cache
     setWorkspaceCache(cache)
@@ -1597,18 +1611,19 @@ export function MobileApp() {
 
   // App settings are host-independent, so this no longer warms the shell details
   // the old project-settings screen needed.
+  const resourcesPath = project?.path
   useEffect(() => {
     const client = clientRef.current
-    if (!client || !project) return
+    if (!client || !resourcesPath) return
     return subscribeHarnessResources(client, (type, path, provider, value, acpAgentId) => {
       const activeProvider = harnessSelection.selectedProviderRef.current
       const activeAcpAgentId = harnessSelection.selectedAcpAgentIdRef.current
-      if (clientRef.current !== client || path !== project.path || provider !== activeProvider) return
+      if (clientRef.current !== client || path !== resourcesPath || provider !== activeProvider) return
       if (isAcpProtocolHarness(provider) && activeAcpAgentId && acpAgentId !== activeAcpAgentId) return
       if (type === 'get_system_info') applySystemInfo(activeProvider, value as RemoteSystemInfo)
       else setWorkspaceDirs((value as { workspaceDirs?: string[] }).workspaceDirs ?? [])
     })
-  }, [connectionState, project?.path, selectedProvider, selectedAcpAgentId, applySystemInfo])
+  }, [connectionState, resourcesPath, selectedProvider, selectedAcpAgentId, applySystemInfo, harnessSelection.selectedProviderRef, harnessSelection.selectedAcpAgentIdRef])
 
   const openSettings = (origin: SettingsOrigin) => {
     setSettingsOrigin(origin)
@@ -1676,7 +1691,7 @@ export function MobileApp() {
     setStatus('')
     runtimeRef.current?.dispose()
     const runtime = preparedRuntime ?? createRuntime(client, environmentId)
-    runtimeRef.current = runtime
+    adoptRuntime(runtime)
     setSessionVoiceCapability(runtime.realtimeVoice)
     setTerminalUi({ writable: false, title: 'Terminal', tabs: [], activeId: '' })
     termRuntimeRef.current?.dispose()
@@ -1741,7 +1756,7 @@ export function MobileApp() {
   const clearActiveSession = () => {
     if (runtimeRef.current) void clientRef.current?.stopSession().catch(() => {})
     runtimeRef.current?.dispose()
-    runtimeRef.current = null
+    adoptRuntime(null)
     setSessionVoiceCapability(undefined)
     termRuntimeRef.current?.dispose()
     termRuntimeRef.current = null
@@ -1756,7 +1771,10 @@ export function MobileApp() {
   }
   const leaveActiveSession = () => {
     runUiAction(async () => {
-      try { await leaveMobileSession(clientRef.current, runtimeRef) } finally { clearActiveSession() }
+      // Leaving clears the runtime ref synchronously; render follows it at once.
+      const leaving = leaveMobileSession(clientRef.current, runtimeRef)
+      setSessionRuntime(runtimeRef.current)
+      try { await leaving } finally { clearActiveSession() }
     }, setStatus, 'leave session failed')
   }
   const failSessionTransition = (error: unknown) => {
@@ -1772,7 +1790,7 @@ export function MobileApp() {
     if (!client || !routedEnvironmentIdRef.current) return
     switchComposerDraft(null, path, null)
     leaveActiveSession()
-    clientRef.current = sessionLinkBaseClient(client)
+    adoptClient(sessionLinkBaseClient(client))
     routedEnvironmentIdRef.current = null
     setRoutedEnvironmentId(null)
     // Session settings and credential ids belong to their execution host. They
@@ -1843,7 +1861,8 @@ export function MobileApp() {
   }
 
   // A push names its desktop (the saved pairing) and the session to open.
-  useEffect(() => {
+  // It is acted on as the push, the connection or the pairings change.
+  const followPush = useEffectEvent(() => {
     if (!pushOpen) return
     if (pushOpen.route && pushOpen.route !== activePairingId) {
       const target = pairings.find((item) => item.id === pushOpen.route)
@@ -1863,7 +1882,9 @@ export function MobileApp() {
       if (!row) throw new Error('that session is no longer on the host')
       await openSessionAnywhere(row)
     }, setStatus, 'failed to open session')
-  }, [pushOpen, activePairingId, connectionState, pairings])
+  })
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- a push is consumed, or dropped, as the connection and pairings it waits for change
+  useEffect(() => { followPush() }, [pushOpen, activePairingId, connectionState, pairings])
 
   const openLinkedSession = (ref: SessionRef): Promise<void> => {
     const generation = ++sessionLinkGenerationRef.current
@@ -1909,7 +1930,7 @@ export function MobileApp() {
             // The view commits its native stream and retires the source on this channel.
             leaveSource: () => {},
             activate: detached => {
-              clientRef.current = candidate.client
+              adoptClient(candidate.client)
               const targetProject = { path: candidate.target.projectPath, name: candidate.target.projectPath.split('/').pop() || candidate.target.projectPath }
               setProject(targetProject)
               routedEnvironmentIdRef.current = environmentScope
@@ -2224,8 +2245,8 @@ export function MobileApp() {
   }
 
   const scheduledSend = useScheduledSend({
-    client: clientRef.current, connected: connectionState === 'connected', projectPath: project?.path ?? null,
-    sessionId, sourceEnvironmentId: runtimeRef.current?.sourceEnvironmentId ?? null, runtimeRef, composer: composerDraft, attachments,
+    client: chatClient, connected: connectionState === 'connected', projectPath: project?.path ?? null,
+    sessionId, sourceEnvironmentId: sessionRuntime?.sourceEnvironmentId ?? null, runtimeRef, composer: composerDraft, attachments,
     clearAttachments: (sent) => setAttachments(current => current.filter(item => !sent.includes(item))),
     consumeDraft: remoteDrafts.consume, onError: setStatus,
     prepareSession: async () => {
@@ -2253,8 +2274,7 @@ export function MobileApp() {
       return runtime
     },
   })
-  const scheduledSendRef = useRef(scheduledSend)
-  scheduledSendRef.current = scheduledSend
+  useLayoutEffect(() => { scheduledSendRef.current = scheduledSend })
 
   // Stable per session: the preview card reads again whenever this changes.
   const projectPath = project?.path
@@ -2298,6 +2318,7 @@ export function MobileApp() {
       if (action?.type === 'compose') return
       if (action?.type === 'set') {
         if (composerDraft.clearSent(sentDraft.revision) && !composerDraft.editorRef.current) suggestions.update('')
+        // eslint-disable-next-line react-hooks/immutability -- sending runs from a user action, after render has declared `runGoalTransition`
         runGoalTransition((actions) => actions.save(action.objective))
         return
       }
@@ -2488,7 +2509,7 @@ export function MobileApp() {
     await remoteDrafts.park()
     filePreview.close()
     runtimeRef.current?.dispose()
-    runtimeRef.current = null
+    adoptRuntime(null)
     termRuntimeRef.current?.dispose()
     termRuntimeRef.current = null
     switchComposerDraft(null)
@@ -2661,7 +2682,7 @@ export function MobileApp() {
    * of them is the bug this replaced.
    */
   const workspaceList = {
-    client: workspaceClientRef.current,
+    client: workspaceClient,
     projects,
     activeProject: routedEnvironmentId ? null : project,
     activeSessionId: routedEnvironmentId ? null : sessionId,
@@ -2811,21 +2832,21 @@ export function MobileApp() {
 
   // Unfolding while the phone drawer is up would leave it painted over the
   // pane that just replaced it.
-  useEffect(() => {
-    if (tabletMultiPane) setSessionSwitcherOpen(false)
-  }, [tabletMultiPane])
+  const paneChanged = useDepsChanged([tabletMultiPane])
+  if (paneChanged && tabletMultiPane && sessionSwitcherOpen) setSessionSwitcherOpen(false)
 
   // Registered after the handler above whenever a View opens, so it is asked first; an open
   // composer is put away before the View is left.
+  const { view: mcpAppView, composerOpen: mcpComposerOpen, toggleComposer: toggleMcpComposer } = mcpApp
   useEffect(() => {
-    if (screen !== 'chat' || !mcpApp.view) return
+    if (screen !== 'chat' || !mcpAppView) return
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (mcpApp.composerOpen) mcpApp.toggleComposer()
+      if (mcpComposerOpen) toggleMcpComposer()
       else exitMcpAppFullscreen()
       return true
     })
     return () => back.remove()
-  }, [screen, mcpApp.view, mcpApp.composerOpen, mcpApp.toggleComposer])
+  }, [screen, mcpAppView, mcpComposerOpen, toggleMcpComposer])
 
   /**
    * The composer shows exactly one surface, chosen here.
@@ -2840,9 +2861,10 @@ export function MobileApp() {
       onDismiss={() => setMcp((current) => ({ ...current, open: false }))} />
     ) : workflowsOpen ? (
     <WorkflowsPanel visible onDismiss={() => setWorkflowsOpen(false)}
-      runs={workflowRunRows(runtimeRef.current?.session.messages ?? [])} />
+      runs={workflowRunRows(sessionRuntime?.session.messages ?? [])} />
   ) : undefined
 
+  // eslint-disable-next-line react-hooks/refs -- `onReturn` reads the runtime ref when the user taps return, not while rendering
   const voiceUi = voicePresentation({ voice: mobileVoice, connected: connectionState === 'connected', sessionId,
     streaming,
     projectPath: project?.path, routed: !!routedEnvironmentId, view: transcriptSync.view,
@@ -3206,7 +3228,7 @@ export function MobileApp() {
 
       {route === 'session-search' ? (
         <SessionSearchScreen
-          client={workspaceClientRef.current}
+          client={workspaceClient}
           onCancel={leaveToWorkspace}
           onOpenSession={(row) => runUiAction(() => openSessionAnywhere(row), setStatus, 'failed to open session')}
         />

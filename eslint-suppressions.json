@@ -1751,19 +1751,5 @@
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
-  },
-  "apps/mobile/src/navigation/mobile-app.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 4
-    },
-    "react-hooks/immutability": {
-      "count": 6
-    },
-    "react-hooks/refs": {
-      "count": 43
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
   }
 }

@@ -101,6 +101,16 @@ describe('capability registry', () => {
       grants: [{ capability: 'agent', scope: { harness: 'codex' } }],
     })
     expect(cleanup).toMatchObject({ ok: false, reason: 'unavailable' })
+    const options = authorizeMeshCall({
+      method: 'harness.options',
+      grants: [{ capability: 'agent', scope: { harness: ['codex'] } }],
+    })
+    expect(options).toMatchObject({ ok: true, capability: 'agent', filterHarnesses: ['codex'] })
+    const projectResources = authorizeMeshCall({
+      method: 'harness.projectResources',
+      grants: [{ capability: 'agent' }],
+    })
+    expect(projectResources).toMatchObject({ ok: true, capability: 'agent' })
   })
 
   it('lets everything cover every capability except access', () => {

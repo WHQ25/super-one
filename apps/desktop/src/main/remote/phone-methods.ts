@@ -235,7 +235,13 @@ function createHandlers(host: PhoneMethodHost): Record<string, Handler> {
       ),
     'harness.projectResources': (p, ctx) =>
       host.agent.remoteProjectResources(projectPath(ctx, text(p, 'projectId')), text(p, 'harnessId') as HarnessId),
-    'harness.options': () => host.agent.remoteHarnessOptions(),
+    'harness.options': async (_p, ctx) => {
+      const result = await host.agent.remoteHarnessOptions()
+      if (!meshHarnessFilterActive(ctx.client)) return result
+      return {
+        options: result.options.filter((option) => meshSessionVisible(ctx.client, option.provider)),
+      }
+    },
     'harness.usage': (p, ctx) => host.agent.remoteUsage({
       projectPath: projectPath(ctx, text(p, 'projectId')),
       provider: text(p, 'harnessId') as HarnessId,

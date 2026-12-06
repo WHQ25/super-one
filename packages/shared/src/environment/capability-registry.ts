@@ -149,7 +149,7 @@ function legacyOf(method: string): AuthScope | null {
   if (method.startsWith('automation.')) return 'session:operate'
   if (method === 'settings.get' || method === 'sandbox.probe') return 'environment:read'
   if (method === 'settings.patch' || method.startsWith('harness.')) {
-    if (method === 'harness.systemInfo' || method === 'harness.usage') return 'session:read'
+    if (method === 'harness.systemInfo' || method === 'harness.usage' || method === 'harness.options' || method === 'harness.projectResources') return 'session:read'
     if (method === 'harness.resources' || method === 'harness.connect') return 'environment:read'
     return 'node:admin'
   }
@@ -201,7 +201,7 @@ function capabilityOfName(method: string): CapabilityId | null {
     || method.startsWith('access.')
     || method.startsWith('settings.')
     || method === 'sandbox.probe'
-    || (method.startsWith('harness.') && method !== 'harness.systemInfo' && method !== 'harness.usage')
+    || (method.startsWith('harness.') && method !== 'harness.systemInfo' && method !== 'harness.usage' && method !== 'harness.options' && method !== 'harness.projectResources')
     || /^(skills|plugins|mcp|agents|hooks)\./.test(method)
     || method.startsWith('provider.')
     || method.startsWith('sessionProviders.')
@@ -220,6 +220,8 @@ function capabilityOfName(method: string): CapabilityId | null {
     || method.startsWith('environment.')
     || method === 'harness.systemInfo'
     || method === 'harness.usage'
+    || method === 'harness.options'
+    || method === 'harness.projectResources'
     || method.startsWith('project.')
     || method.startsWith('fs.')
     || method.startsWith('files.')

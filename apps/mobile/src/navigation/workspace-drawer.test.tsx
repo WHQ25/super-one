@@ -1,7 +1,8 @@
 import { beforeEach, expect, jest, test } from '@jest/globals'
-import { act } from '@testing-library/react-native'
+import { act, fireEvent, screen } from '@testing-library/react-native'
 import { Animated, BackHandler, Keyboard } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
+import type { MobileEnvironmentBucket } from '../multi-device-state'
 import { renderWithTheme } from '../test-render'
 import { WorkspaceDrawer, type WorkspaceDrawerProps } from './workspace-drawer'
 import type { SessionListRow } from '../session-list-state'
@@ -46,8 +47,6 @@ const drawer = (overrides: Partial<WorkspaceDrawerProps> = {}) => (
 
 test('dismisses the keyboard when the drawer opens over the composer', async () => {
   const start = jest.fn()
-  // Opening mounts the list in the same commit; the test renderer has no native
-  // view tag for the panel's useNativeDriver spring.
   const spring = jest.spyOn(Animated, 'spring').mockReturnValue({ start } as never)
   const timing = jest.spyOn(Animated, 'timing').mockReturnValue({ start } as never)
   const dismiss = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {})
@@ -115,6 +114,69 @@ test('stays mounted through the close animation and leaves once it finishes', as
     expect(view.getByTestId('workspace-drawer')).toBeTruthy()
     await act(async () => { for (const done of callbacks.splice(0)) done({ finished: true }) })
     expect(view.queryByTestId('workspace-drawer')).toBeNull()
+  } finally {
+    spring.mockRestore()
+    timing.mockRestore()
+  }
+})
+
+test('passes multi-device environments and footer props through the drawer', async () => {
+  const start = jest.fn()
+  const spring = jest.spyOn(Animated, 'spring').mockReturnValue({ start } as never)
+  const timing = jest.spyOn(Animated, 'timing').mockReturnValue({ start } as never)
+  const onDismiss = jest.fn()
+  const onDisconnect = jest.fn()
+  const onOpenAppSettings = jest.fn()
+  const environments: MobileEnvironmentBucket[] = [
+    {
+      connectionId: 'local',
+      environmentId: 'env-local',
+      label: 'Mac Studio',
+      kind: 'local',
+      connection: 'connected',
+      activePath: null,
+      isLocalHost: true,
+      projectsStatus: 'ready',
+      projects: [{ key: '/repo', environmentId: 'env-local', connectionId: 'local', isLocalHost: true, project: { path: '/repo', name: 'repo' } }],
+    },
+    {
+      connectionId: 'node-1',
+      environmentId: 'env-remote',
+      label: 'Linux Node',
+      kind: 'cli-node',
+      connection: 'offline',
+      activePath: null,
+      isLocalHost: false,
+      projectsStatus: 'idle',
+      projects: [],
+    },
+  ]
+  try {
+    await renderWithTheme(drawer({
+      visible: true,
+      environments,
+      meshName: "Mac Studio's mesh",
+      onDismiss,
+      onDisconnect,
+      onOpenAppSettings,
+    }))
+    expect(screen.getByTestId('workspace-multi-device-list')).toBeTruthy()
+    expect(screen.getByTestId('sidebar-device-footer')).toBeTruthy()
+    expect(screen.queryByTestId('sidebar-device-summary')).toBeNull()
+    expect(screen.queryByText('1 of 2 environments online')).toBeNull()
+    expect(screen.getByText("Mac Studio's mesh")).toBeTruthy()
+    expect(screen.getByText('Connected')).toBeTruthy()
+
+    await act(async () => { fireEvent.press(screen.getByLabelText('Disconnect')) })
+    expect(onDismiss).toHaveBeenCalledTimes(1)
+    expect(onDisconnect).toHaveBeenCalledTimes(1)
+
+    await act(async () => { fireEvent.press(screen.getByLabelText('Settings')) })
+    expect(onDismiss).toHaveBeenCalledTimes(2)
+    expect(onOpenAppSettings).toHaveBeenCalledTimes(1)
+
+    await act(async () => { fireEvent(screen.getByTestId('environment-header-env-local'), 'longPress') })
+    expect(screen.getByTestId('sidebar-focus-bar')).toBeTruthy()
   } finally {
     spring.mockRestore()
     timing.mockRestore()

@@ -10,6 +10,7 @@ export type MobileRoute =
   | 'terminal'
   | 'worktree'
   | 'branch'
+  | 'workspace-device'
   /** The folders a session gets beyond its project root. */
   | 'add-dir'
   | 'settings'
@@ -68,6 +69,7 @@ export function routeHierarchy(
   if (route === 'terminal') return [...root, 'terminal']
   if (route === 'worktree') return [...root, 'worktree']
   if (route === 'branch') return [...root, 'branch']
+  if (route === 'workspace-device') return [...root, 'workspace-device']
   // Opened from the composer — the chip row or `/add-dir` — so back lands on
   // the chat that asked for it, never on a screen the user skipped past.
   if (route === 'add-dir') return [...root, 'add-dir']

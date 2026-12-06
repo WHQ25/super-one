@@ -1,0 +1,209 @@
+import { beforeEach, expect, jest, test } from '@jest/globals'
+import { act, fireEvent, screen, within } from '@testing-library/react-native'
+import type { RelayClient } from '@superone/relay-client'
+import type { DraftListEntry } from '@superone/shared/environment/draft-rpc'
+import type { MobileEnvironmentBucket } from '../multi-device-state'
+import { renderWithTheme } from '../test-render'
+import { WorkspaceListCache } from '../workspace-list-cache'
+import { SidebarFocusView, type SidebarFocusViewProps } from './sidebar-focus-view'
+
+const noop = () => {}
+const confirmed = () => Promise.resolve(true)
+let cache = new WorkspaceListCache()
+beforeEach(() => { cache = new WorkspaceListCache() })
+
+const localBucket: MobileEnvironmentBucket = {
+  connectionId: 'local',
+  environmentId: 'env-local',
+  label: 'Mac Studio',
+  kind: 'local',
+  connection: 'connected',
+  activePath: null,
+  isLocalHost: true,
+  projectsStatus: 'ready',
+  projects: [
+    {
+      key: '/work/app',
+      environmentId: 'env-local',
+      connectionId: 'local',
+      isLocalHost: true,
+      project: { path: '/work/app', name: 'app', repoIdentity: 'git:git@github.com:org/app.git' },
+    },
+  ],
+}
+
+const remoteBucket: MobileEnvironmentBucket = {
+  connectionId: 'node-1',
+  environmentId: 'env-remote',
+  label: 'Linux Box',
+  kind: 'cli-node',
+  connection: 'connected',
+  activePath: 'lan',
+  isLocalHost: false,
+  projectsStatus: 'ready',
+  projects: [
+    {
+      key: 'remote:node-1:/srv/app',
+      environmentId: 'env-remote',
+      connectionId: 'node-1',
+      isLocalHost: false,
+      project: { path: '/srv/app', name: 'app', repoIdentity: 'git:https://github.com/org/app.git' },
+    },
+  ],
+}
+
+const offlineBucket: MobileEnvironmentBucket = {
+  connectionId: 'node-2',
+  environmentId: 'env-offline',
+  label: 'GPU Server',
+  kind: 'cli-node',
+  connection: 'offline',
+  activePath: null,
+  isLocalHost: false,
+  projectsStatus: 'idle',
+  projects: [],
+}
+
+const sampleDraft: DraftListEntry = {
+  id: 'd1',
+  title: 'Draft note',
+  text: 'Draft note',
+  docJson: null,
+  attachments: [],
+  projectPath: '/work/app',
+  harness: 'codex',
+  model: null,
+  permissionMode: null,
+  settings: { environmentId: 'env-local' },
+  originSessionId: null,
+  createdAt: '2026-01-01T00:00:00Z',
+  updatedAt: '2026-01-01T00:00:00Z',
+}
+
+function makeView(overrides: Partial<SidebarFocusViewProps> = {}) {
+  return (
+    <SidebarFocusView
+      target={{ kind: 'environment', environmentId: 'env-local' }}
+      environments={[localBucket, remoteBucket, offlineBucket]}
+      projects={[{ path: '/work/app', name: 'app' }]}
+      client={null}
+      cache={cache}
+      visible
+      listRevision={0}
+      activeSessionId={null}
+      expandedPaths={new Set()}
+      onToggleProject={noop}
+      pinnedSessions={[
+        { sessionId: 'p1', title: 'Pinned local', projectPath: '/work/app', projectName: 'app', isPinned: true },
+        { sessionId: 'p2', title: 'Pinned remote', projectPath: 'remote:node-1:/srv/app', projectName: 'app', isPinned: true },
+      ]}
+      drafts={[sampleDraft]}
+      onOpenDraft={noop}
+      onDeleteDraft={noop}
+      onFocusChange={noop}
+      onOpenSession={noop}
+      onNewSession={noop}
+      onPinSession={confirmed}
+      onSettleSession={confirmed}
+      onDeleteSession={confirmed}
+      onSearchEnvironment={noop}
+      onSearchProject={noop}
+      {...overrides}
+    />
+  )
+}
+
+test('environment focus renders flat project list with pinned and drafts starting collapsed', async () => {
+  await renderWithTheme(makeView())
+
+  expect(screen.getByText('Mac Studio')).toBeTruthy()
+  expect(screen.getByTestId('focus-environment-projects')).toBeTruthy()
+  expect(screen.getByText('app')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Pinned, 1', expanded: false })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Drafts, 1', expanded: false })).toBeTruthy()
+  expect(screen.getByLabelText('Search Environment')).toBeTruthy()
+  expect(screen.getByLabelText('New Session')).toBeTruthy()
+})
+
+test('project focus aggregates matching repo checkouts across environments with group headers', async () => {
+  cache.store('/work/app', { rows: [{ sessionId: 's-local', title: 'Local thread' }], total: 1, revision: 0 })
+  cache.store('remote:node-1:/srv/app', { rows: [{ sessionId: 's-remote', title: 'Remote thread' }], total: 1, revision: 0 })
+
+  await renderWithTheme(makeView({
+    target: { kind: 'project', folderPath: '/work/app', environmentId: 'env-local', projectKey: '/work/app' },
+  }))
+
+  expect(screen.getByTestId('focus-env-group-env-local')).toBeTruthy()
+  expect(screen.getByTestId('focus-env-group-env-remote')).toBeTruthy()
+  expect(screen.getByText('Local thread')).toBeTruthy()
+  expect(screen.getByText('Remote thread')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Pinned, 2', expanded: false })).toBeTruthy()
+})
+
+test('session focus omits pinned and drafts, lists child sessions, and offers pin action', async () => {
+  cache.store('/work/app', {
+    rows: [
+      { sessionId: 'parent-1', title: 'Coordinator', isPinned: false },
+      { sessionId: 'child-1', title: 'Worker alpha', parentSessionId: 'parent-1' },
+    ],
+    total: 2,
+    revision: 0,
+  })
+  const onPinSession = jest.fn(() => Promise.resolve(true))
+
+  await renderWithTheme(makeView({
+    target: { kind: 'session', folderPath: '/work/app', sessionId: 'parent-1', environmentId: 'env-local', projectKey: '/work/app' },
+    environments: [localBucket],
+    onPinSession,
+  }))
+
+  expect(screen.getByText('Coordinator')).toBeTruthy()
+  expect(screen.getByText('Worker alpha')).toBeTruthy()
+  expect(screen.queryByTestId('focus-pinned-section')).toBeNull()
+  expect(screen.queryByTestId('workspace-drafts')).toBeNull()
+
+  await act(async () => { fireEvent.press(screen.getByLabelText('Pin Session')) })
+  expect(onPinSession).toHaveBeenCalledTimes(1)
+})
+
+test('offline focused environment shows offline state with CloudOff and skips RPC calls', async () => {
+  const rpc = jest.fn(async () => ({ sessions: [], totalCount: 0 }))
+  const client = { rpc } as unknown as RelayClient
+
+  await renderWithTheme(makeView({
+    client,
+    target: { kind: 'environment', environmentId: 'env-offline' },
+  }))
+
+  expect(screen.getByText('GPU Server')).toBeTruthy()
+  expect(screen.getByTestId('environment-icon-offline')).toBeTruthy()
+  expect(screen.getByTestId('focus-environment-offline')).toBeTruthy()
+  expect(screen.getByText('Environment Offline')).toBeTruthy()
+  expect(screen.queryByLabelText('Search Environment')).toBeNull()
+  expect(rpc).not.toHaveBeenCalled()
+})
+
+test('missing focused device shows empty state and error device offers retry', async () => {
+  const onRetryEnvironment = jest.fn<(environmentId: string) => void>()
+  const { rerender } = await renderWithTheme(makeView({
+    target: { kind: 'environment', environmentId: 'env-gone' },
+  }))
+  expect(screen.getByTestId('focus-environment-missing')).toBeTruthy()
+
+  await rerender(makeView({
+    environments: [{ ...remoteBucket, projectsStatus: 'error', projectsError: 'RPC failed', projects: [] }],
+    target: { kind: 'environment', environmentId: 'env-remote' },
+    onRetryEnvironment,
+  }))
+  expect(screen.getByTestId('focus-environment-error')).toBeTruthy()
+  await act(async () => { fireEvent.press(screen.getByLabelText('Retry')) })
+  expect(onRetryEnvironment).toHaveBeenCalledWith('env-remote')
+})
+
+test('focused pinned session rows do not render projectName as a subtitle', async () => {
+  await renderWithTheme(makeView())
+  await act(async () => { fireEvent.press(screen.getByTestId('workspace-section-pinned')) })
+  const pinnedPanel = within(screen.getByTestId('focus-pinned-panel'))
+  expect(pinnedPanel.getByText('Pinned local')).toBeTruthy()
+  expect(pinnedPanel.queryByText('app')).toBeNull()
+})

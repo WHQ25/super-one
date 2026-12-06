@@ -1,9 +1,15 @@
-import { expect, test } from '@jest/globals'
-import { screen } from '@testing-library/react-native'
+import { beforeAll, expect, jest, test } from '@jest/globals'
+import { fireEvent, screen } from '@testing-library/react-native'
+import { View } from 'react-native'
 import { renderWithTheme } from '../test-render'
 import { MobileHeader, mobileHeaderTitle, showsMobileHeader } from './mobile-header'
 
 const noop = () => {}
+
+beforeAll(() => {
+  const measure = View.prototype.measureInWindow as jest.Mock<typeof View.prototype.measureInWindow>
+  measure.mockImplementation((callback: (x: number, y: number, width: number, height: number) => void) => callback(60, 52, 160, 24))
+})
 
 function header(overrides: Partial<Parameters<typeof MobileHeader>[0]> = {}) {
   return <MobileHeader
@@ -24,13 +30,15 @@ test('pair and session search draw their own top row', () => {
   expect(showsMobileHeader('pair')).toBe(false)
   expect(showsMobileHeader('session-search')).toBe(false)
   expect(showsMobileHeader('chat')).toBe(true)
+  expect(showsMobileHeader('workspace-device')).toBe(true)
 })
 
-test('shows an offline connection on the second line of remote page headers', async () => {
+test('does not show connection status or project name on non-chat headers', async () => {
   await renderWithTheme(header({ deviceStatus: 'offline' }))
 
   expect(screen.getByText('Files')).toBeTruthy()
-  expect(screen.getByText('Offline')).toBeTruthy()
+  expect(screen.queryByText('Offline')).toBeNull()
+  expect(screen.queryByText('super-one')).toBeNull()
 })
 
 test.each(['offline', 'connecting', 'searchingLan', 'repairRequired', 'connectedLan'] as const)(
@@ -51,57 +59,80 @@ test.each(['offline', 'connecting', 'searchingLan', 'repairRequired', 'connected
   },
 )
 
-test('shows reconnecting under the session title', async () => {
-  await renderWithTheme(header({
-    route: 'chat',
-    title: 'Session',
-    hasSession: true,
-    deviceStatus: 'connecting',
-    reconnect: { attempting: true, waiting: false, delayMs: 500, nextAtMs: null },
-  }))
-
-  expect(screen.getByText('Session')).toBeTruthy()
-  expect(screen.getByText('Reconnecting…')).toBeTruthy()
-})
-
-test('leaves connection feedback to the persistent sidebar on tablet', async () => {
+test('renders working computer and worktree branch under session title without project name or connection status', async () => {
   await renderWithTheme(header({
     route: 'chat',
     title: 'Session',
     hasSession: true,
     deviceStatus: 'offline',
-    sidebarVisible: true,
-  }))
-
-  expect(screen.getByText('super-one')).toBeTruthy()
-  expect(screen.queryByText('Offline')).toBeNull()
-})
-
-test('does not duplicate reconnecting in the header while the sidebar is visible', async () => {
-  await renderWithTheme(header({
-    route: 'chat',
-    title: 'Session',
-    hasSession: true,
-    deviceStatus: 'connecting',
-    reconnect: { attempting: true, waiting: false, delayMs: 500, nextAtMs: null },
-    sidebarVisible: true,
-  }))
-
-  expect(screen.getByText('super-one')).toBeTruthy()
-  expect(screen.queryByText('Reconnecting…')).toBeNull()
-})
-
-test('names the project and the worktree branch under the session title', async () => {
-  await renderWithTheme(header({
-    route: 'chat',
-    title: 'Session',
-    hasSession: true,
+    environment: {
+      label: 'Mac Studio',
+      kind: 'local',
+      connection: 'connected',
+      activePath: null,
+      isLocalHost: true,
+      projectsStatus: 'ready',
+    },
     git: { kind: 'worktreeBranch', branch: 'fix-relay' },
   }))
 
   expect(screen.getByText('Session')).toBeTruthy()
-  expect(screen.getByText('super-one')).toBeTruthy()
-  expect(screen.getByText('fix-relay')).toBeTruthy()
+  expect(screen.queryByText('super-one')).toBeNull()
+  expect(screen.queryByText('Offline')).toBeNull()
+  expect(screen.getByTestId('session-meta-workspace-indicator-env-name')).toHaveTextContent('Mac Studio')
+  expect(screen.getByTestId('session-meta-workspace-indicator-location')).toHaveTextContent('fix-relay')
+})
+
+test('hides workspace indicator under New session title when hasSession is false even with environment and git', async () => {
+  await renderWithTheme(header({
+    route: 'chat',
+    title: 'New session',
+    hasSession: false,
+    git: { kind: 'branch', branch: 'main', dirtyFiles: 0 },
+    multiHostVisible: true,
+    environment: {
+      label: 'Mac Mini',
+      kind: 'remote-desktop',
+      connection: 'connected',
+      activePath: 'relay',
+      isLocalHost: false,
+      projectsStatus: 'ready',
+    },
+    onPressWorkspaceIndicator: jest.fn(),
+  }))
+
+  expect(screen.getByText('New session')).toBeTruthy()
+  expect(screen.queryByTestId('session-meta-workspace-indicator')).toBeNull()
+  expect(screen.queryByTestId('session-meta-workspace-indicator-env-name')).toBeNull()
+  expect(screen.queryByText('Mac Mini')).toBeNull()
+  expect(screen.queryByText('main')).toBeNull()
+})
+
+test('shows workspace indicator in chat header for active session and forwards measured anchor', async () => {
+  const onPressWorkspaceIndicator = jest.fn()
+  await renderWithTheme(header({
+    route: 'chat',
+    title: 'Active session',
+    hasSession: true,
+    git: { kind: 'branch', branch: 'main', dirtyFiles: 0 },
+    multiHostVisible: true,
+    environment: {
+      label: 'Mac Mini',
+      kind: 'remote-desktop',
+      connection: 'connected',
+      activePath: 'relay',
+      isLocalHost: false,
+      projectsStatus: 'ready',
+    },
+    onPressWorkspaceIndicator,
+  }))
+
+  expect(screen.getByTestId('session-meta-workspace-indicator-env-name')).toHaveTextContent('Mac Mini')
+  await fireEvent.press(screen.getByTestId('session-meta-workspace-indicator'))
+  expect(onPressWorkspaceIndicator).toHaveBeenCalledTimes(1)
+  expect(onPressWorkspaceIndicator).toHaveBeenCalledWith(
+    expect.objectContaining({ width: 160, height: 24 }),
+  )
 })
 
 test('dots the workspace menu when sessions need attention', async () => {
@@ -129,12 +160,13 @@ test('hides the workspace badge when nothing is waiting', async () => {
   expect(screen.getByRole('button', { name: 'Open Workspace' })).toBeTruthy()
 })
 
-test('runs the new-session placeholder through the dictionary but leaves real titles alone', () => {
-  const t = (source: string) => (source === 'New session' ? 'New Session' : source)
+test('maps chat, terminal, and workspace-device route titles through translate', () => {
+  const t = (source: string) => (source === 'New session' ? 'New Session' : source === 'Workspace' ? '工作区' : source)
 
   expect(mobileHeaderTitle('chat', 'super-one', 'New session', '', t)).toBe('New Session')
   expect(mobileHeaderTitle('chat', 'super-one', 'Fix the relay ACK', '', t)).toBe('Fix the relay ACK')
   expect(mobileHeaderTitle('terminal', 'super-one', 'New session', 'npm run dev', t)).toBe('npm run dev')
+  expect(mobileHeaderTitle('workspace-device', 'super-one', 'New session', '', t)).toBe('工作区')
 })
 
 test('files puts search, upload and new folder in a trailing menu', async () => {

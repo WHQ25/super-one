@@ -3,56 +3,60 @@ import { Pressable, View } from 'react-native'
 import { ChevronRight, Folder, LoaderCircle } from 'lucide-react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import type { RelayClient } from '@superone/relay-client'
-import { Text } from '../ui/text'
-import { SessionListBody, type SessionListActions } from '../ui'
-import { SettledSessionSection } from '../ui/settled-session-section'
-import { SESSION_UNFOLD } from '../ui/session-unfold'
-import { SpinningIcon } from '../ui/spinning-icon'
-import { useIconMotion } from '../ui/use-icon-motion'
+import { useMobileLocale } from '../i18n/context'
 import type { Project } from '../project-types'
-import type { SessionListRow } from '../session-list-state'
 import { projectHasAttention } from '../session-activity-state'
-import type { WorkspaceListCache } from '../workspace-list-cache'
+import type { SessionListItem, SessionListRow } from '../session-list-state'
 import { useMobileTheme } from '../theme/context'
+import { SessionListBody, SwipeSessionRow, type SessionListActions } from '../ui'
+import { sessionListSlots } from '../ui/session-list-body'
+import { SessionRowContent } from '../ui/session-row-content'
+import { SESSION_UNFOLD } from '../ui/session-unfold'
+import { sessionListLayout, sessionRowEntering, sessionRowExiting } from '../ui/session-unfold-motion'
+import { SettledSessionSection } from '../ui/settled-session-section'
+import { SpinningIcon } from '../ui/spinning-icon'
+import { Text } from '../ui/text'
+import { useIconMotion } from '../ui/use-icon-motion'
+import { SESSION_CHILD_LIST_MAX_HEIGHT, VirtualSessionList } from '../ui/virtual-session-list'
+import { resolveWorkspaceCacheKey, type WorkspaceListCache } from '../workspace-list-cache'
+import { triggerFocusHaptic } from './sidebar-focus-bar'
+import { useProjectSessions, type ProjectSessions } from './use-project-sessions'
 import { SessionActivityContext } from './use-session-activity'
-import { useProjectSessions } from './use-project-sessions'
 import { useSettledSessions } from './use-settled-sessions'
 
 export type WorkspaceProjectRowProps = SessionListActions & {
   client: RelayClient | null
   project: Project
-  /** Lists read earlier over this connection; a remount starts from here, not from a request. */
   cache: WorkspaceListCache
   expanded: boolean
   onToggle: () => void
-  /** Rows the shell already holds for this project; avoids an empty first paint. */
   seed?: SessionListRow[]
   activeSessionId: string | null
-  /** The panel is on screen — a hidden drawer has no reason to re-read. */
   visible: boolean
-  /** The shell's tick for a host invalidation; the cache knows whether it named this project. */
   listRevision: number
+  environmentId?: string
+  cacheKey?: string
+  onFocusProject?: (project: Project) => void
+  onFocusSession?: (session: SessionListRow) => void
+  hideHeader?: boolean
+  hideSettled?: boolean
 }
 
-/**
- * One project in the drawer, owning its own session list.
- *
- * The list is per row rather than per drawer because expansion is per row: the
- * desktop sidebar lets several projects stand open at once, and a single shared
- * list state could only ever serve one of them, which is what made this an
- * accordion.
- */
 export function WorkspaceProjectRow(props: WorkspaceProjectRowProps) {
   const { tokens: { colors } } = useMobileTheme()
-  const needsAttention = projectHasAttention(useContext(SessionActivityContext), props.project.path)
+  const activity = useContext(SessionActivityContext)
+  const storageKey = props.cacheKey ?? resolveWorkspaceCacheKey(props.project.path, props.environmentId)
+  const needsAttention = projectHasAttention(activity, storageKey)
+    || (!props.environmentId && storageKey !== props.project.path && projectHasAttention(activity, props.project.path))
+  const expanded = props.hideHeader ? true : props.expanded
   // Read the first time this project is expanded, and kept after. Collapsing
   // hides the ordinary list instead of dropping it, so re-expanding costs no
   // request. Live work is the desktop exception: a collapsed project still
   // shows running, unseen, and pending sessions, so those rows arm the list
   // too. Without the gate every project would fetch the moment the drawer
   // opened. A list already in the cache arms for free — it is not a request.
-  const [armed, setArmed] = useState(props.expanded || needsAttention || props.cache.get(props.project.path) !== undefined)
-  if ((props.expanded || needsAttention) && !armed) setArmed(true)
+  const [armed, setArmed] = useState(expanded || needsAttention || props.cache.get(storageKey) !== undefined)
+  if ((expanded || needsAttention) && !armed) setArmed(true)
   // Only a tap on this row plays the unfold. The list opens the active project
   // on its own every time the drawer mounts, and rows sliding in on an
   // expansion nobody asked for read as the list being re-fetched.
@@ -65,68 +69,90 @@ export function WorkspaceProjectRow(props: WorkspaceProjectRowProps) {
     cache: props.cache,
     seed: props.seed,
     activeSessionId: props.activeSessionId,
-    listExpanded: props.expanded,
+    listExpanded: expanded,
     armed,
     visible: props.visible,
     listRevision: props.listRevision,
+    environmentId: props.environmentId,
+    cacheKey: storageKey,
   })
   const settled = useSettledSessions({
     client: props.client,
     path: props.project.path,
     cache: props.cache,
-    enabled: props.expanded,
+    enabled: expanded && !props.hideSettled,
     visible: props.visible,
     listRevision: props.listRevision,
+    environmentId: props.environmentId,
+    cacheKey: storageKey,
   })
-  const [settledOpen, setSettledOpen] = useState(() => props.cache.settledOpenPaths.has(props.project.path))
+  const [settledOpen, setSettledOpen] = useState(() => props.cache.settledOpenPaths.has(storageKey))
   const toggleSettled = () => {
     const next = !settledOpen
     const paths = new Set(props.cache.settledOpenPaths)
-    if (next) paths.add(props.project.path)
-    else paths.delete(props.project.path)
+    if (next) paths.add(storageKey)
+    else paths.delete(storageKey)
     props.cache.rememberFolds({ settledOpenPaths: paths })
     setSettledOpen(next)
   }
-  const { expanded } = props
 
-  // The first read takes over the folder glyph rather than sitting inside the
-  // list, where it would push every seeded row down and back up again. Same
-  // slot, same size: nothing else on the row moves while it spins.
   const loading = expanded && (sessions.busy || !sessions.loaded)
   const showList = expanded || sessions.items.length > 0
   return <View>
-    <Pressable accessibilityRole="button" accessibilityState={{ expanded, busy: loading }}
-      onPress={() => { setTapped(true); props.onToggle() }}
-      style={{ minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12 }}>
-      <View testID={loading ? 'project-list-loading' : 'project-list-icon'} accessible={false} style={{ width: 18, height: 18 }}>
-        {loading
-          ? <SpinningIcon icon={LoaderCircle} size={18} color={colors.mutedForeground} />
-          : <Folder size={18} color={colors.mutedForeground} />}
-      </View>
-      <Text numberOfLines={1} style={{ color: colors.foreground, fontSize: 15, flex: 1 }}>{props.project.name}</Text>
-      <ProjectChevron expanded={expanded} animate={animate} color={colors.mutedForeground} />
-    </Pressable>
-    {armed ? <View style={{ paddingLeft: 8, paddingBottom: showList ? 4 : 0 }}>
-      <SessionListBody
-        sessions={sessions}
-        surface="panel"
-        collapsed={!expanded}
-        animate={animate}
-        activeSessionId={props.activeSessionId}
-        onOpenSession={props.onOpenSession}
-        onPinSession={props.onPinSession}
-        onSettleSession={props.onSettleSession}
-        onDeleteSession={props.onDeleteSession}
-      />
-      {expanded ? <SettledSessionSection
+    {!props.hideHeader ? (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded, busy: loading }}
+        onPress={() => { setTapped(true); props.onToggle() }}
+        onLongPress={props.onFocusProject ? () => {
+          triggerFocusHaptic()
+          props.onFocusProject!(props.project)
+        } : undefined}
+        style={{ minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12 }}
+      >
+        <View testID={loading ? 'project-list-loading' : 'project-list-icon'} accessible={false} style={{ width: 18, height: 18 }}>
+          {loading
+            ? <SpinningIcon icon={LoaderCircle} size={18} color={colors.mutedForeground} />
+            : <Folder size={18} color={colors.mutedForeground} />}
+        </View>
+        <Text numberOfLines={1} style={{ color: colors.foreground, fontSize: 15, flex: 1 }}>{props.project.name}</Text>
+        <ProjectChevron expanded={expanded} animate={animate} color={colors.mutedForeground} />
+      </Pressable>
+    ) : null}
+    {armed ? <View style={{ paddingLeft: props.hideHeader ? 0 : 8, paddingBottom: showList ? 4 : 0 }}>
+      {props.onFocusSession ? (
+        <FocusableSessionList
+          sessions={sessions}
+          surface="panel"
+          collapsed={!expanded}
+          animate={animate}
+          activeSessionId={props.activeSessionId}
+          onOpenSession={props.onOpenSession}
+          onPinSession={props.onPinSession}
+          onSettleSession={props.onSettleSession}
+          onDeleteSession={props.onDeleteSession}
+          onFocusSession={props.onFocusSession}
+        />
+      ) : (
+        <SessionListBody
+          sessions={sessions}
+          surface="panel"
+          collapsed={!expanded}
+          animate={animate}
+          activeSessionId={props.activeSessionId}
+          onOpenSession={props.onOpenSession}
+          onPinSession={props.onPinSession}
+          onSettleSession={props.onSettleSession}
+          onDeleteSession={props.onDeleteSession}
+        />
+      )}
+      {expanded && !props.hideSettled ? <SettledSessionSection
         rows={settled.rows}
         total={settled.total}
         open={settledOpen}
         onToggle={toggleSettled}
         busy={settled.busy}
         loadingMore={settled.loadingMore}
-        // The active list already prints a project-wide host failure. Repeating
-        // it under Settled makes one outage look like two.
         error={settled.error && settled.error !== sessions.error ? settled.error : undefined}
         hasMore={settled.hasMore}
         onLoadMore={settled.loadMore}
@@ -142,6 +168,147 @@ export function WorkspaceProjectRow(props: WorkspaceProjectRowProps) {
       /> : null}
     </View> : null}
   </View>
+}
+
+export function FocusableSessionList(props: SessionListActions & {
+  sessions: ProjectSessions
+  activeSessionId?: string | null
+  surface?: 'panel' | 'page'
+  collapsed?: boolean
+  animate?: boolean
+  onFocusSession: (session: SessionListRow) => void
+}) {
+  const { tokens: { colors } } = useMobileTheme()
+  const { t } = useMobileLocale()
+  const motion = useIconMotion() && props.animate !== false
+  const { sessions, collapsed } = props
+
+  const applyIfConfirmed = (op: Promise<boolean>, apply: () => void) => {
+    void op.then((confirmed) => { if (confirmed) apply() })
+  }
+
+  const renderRow = (item: SessionListItem) => (
+    <SwipeSessionRow
+      sessionId={item.session.sessionId}
+      title={item.session.title}
+      pinned={item.session.isPinned}
+      onPress={() => props.onOpenSession(item.session)}
+      onPin={() => applyIfConfirmed(
+        props.onPinSession(item.session, !item.session.isPinned),
+        () => sessions.patch(item.session.sessionId, { isPinned: !item.session.isPinned }),
+      )}
+      onSettle={() => applyIfConfirmed(
+        props.onSettleSession(item.session, true),
+        () => sessions.forget(item.session.sessionId),
+      )}
+      onDelete={() => applyIfConfirmed(
+        props.onDeleteSession(item.session),
+        () => sessions.forget(item.session.sessionId),
+      )}
+    >
+      {({ revealed }) => (
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Pressable
+            disabled={revealed}
+            onPress={() => props.onOpenSession(item.session)}
+            onLongPress={() => {
+              triggerFocusHaptic()
+              props.onFocusSession(item.session)
+            }}
+            style={{ flex: 1, minWidth: 0 }}
+          >
+            <SessionRowContent
+              item={item}
+              surface={props.surface}
+              revealed={revealed}
+              selected={item.session.sessionId === props.activeSessionId}
+              onToggleChildren={() => sessions.toggleChildren(item.session.sessionId)}
+            />
+          </Pressable>
+          {item.hasChildren && !revealed ? (
+            <Pressable
+              testID={`session-focus-drill-${item.session.sessionId}`}
+              accessibilityRole="button"
+              accessibilityLabel={`${t('Focus session')} ${item.session.title || 'Untitled'}`}
+              hitSlop={8}
+              onPress={() => {
+                triggerFocusHaptic()
+                props.onFocusSession(item.session)
+              }}
+              style={({ pressed }) => ({ paddingHorizontal: 6, paddingVertical: 8, opacity: pressed ? 0.6 : 1 })}
+            >
+              <ChevronRight size={14} color={colors.mutedForeground} />
+            </Pressable>
+          ) : null}
+        </View>
+      )}
+    </SwipeSessionRow>
+  )
+
+  const slots = sessionListSlots(sessions.items)
+  return (
+    <Animated.View
+      style={{ overflow: 'hidden' }}
+      layout={motion ? sessionListLayout(!!collapsed) : undefined}
+    >
+      {!collapsed && sessions.error ? (
+        <View style={{ paddingHorizontal: 12, paddingVertical: 8, gap: 6 }}>
+          <Text style={{ color: colors.error, fontSize: 13 }}>{sessions.error}</Text>
+          {sessions.retry ? (
+            <Pressable accessibilityRole="button" onPress={sessions.retry}>
+              <Text style={{ color: colors.primary, fontSize: 13, fontWeight: '500' }}>{t('Retry')}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+      {!collapsed && sessions.loaded && !sessions.busy && !sessions.error && !sessions.items.length
+        ? <Text style={{ color: colors.mutedForeground, fontSize: 13, padding: 12 }}>{t('No sessions yet')}</Text>
+        : null}
+
+      {collapsed ? sessions.items.map((item, index) => (
+        <Animated.View
+          key={item.session.sessionId}
+          entering={motion ? sessionRowEntering(index) : undefined}
+          exiting={motion ? sessionRowExiting : undefined}
+        >
+          {renderRow(item)}
+        </Animated.View>
+      )) : slots.length > 0 ? (
+        <VirtualSessionList
+          testID="active-session-list"
+          count={slots.length}
+          getKey={(index) => slots[index]?.key ?? index}
+          hasMore={sessions.hasMore}
+          loadToken={sessions.loadedCount}
+          loadingMore={sessions.loadingMore}
+          onLoadMore={sessions.loadMore}
+          animate={motion}
+          renderItem={(index) => {
+            const slot = slots[index]
+            if (!slot) return null
+            if (slot.kind === 'row') return renderRow(slot.item)
+            return (
+              <VirtualSessionList
+                testID={`child-session-list-${slot.parentId}`}
+                maxHeight={SESSION_CHILD_LIST_MAX_HEIGHT}
+                count={slot.items.length}
+                getKey={(childIndex) => slot.items[childIndex]?.session.sessionId ?? childIndex}
+                hasMore={sessions.hasMore}
+                loadToken={sessions.loadedCount}
+                loadingMore={sessions.loadingMore}
+                onLoadMore={sessions.loadMore}
+                animate={motion}
+                renderItem={(childIndex) => {
+                  const child = slot.items[childIndex]
+                  return child ? renderRow(child) : null
+                }}
+              />
+            )
+          }}
+        />
+      ) : null}
+    </Animated.View>
+  )
 }
 
 function ProjectChevron({ expanded, animate, color }: { expanded: boolean; animate: boolean; color: string }) {

@@ -4,13 +4,37 @@ import { pasteChipChinese, pasteChipEnglish } from './paste-chip-messages'
 import { scheduledSendChinese, scheduledSendEnglish } from './scheduled-send-messages'
 import { sessionContinuationChinese, sessionContinuationEnglish } from './session-continuation-messages'
 import { qrScannerChinese, qrScannerEnglish } from './qr-scanner-messages'
-
+import { sidebarFocusChinese, sidebarFocusEnglish } from './sidebar-focus-messages'
+import { workspaceDeviceChinese, workspaceDeviceEnglish } from './workspace-device-messages'
+import { globalSearchChinese, globalSearchEnglish } from './global-search-messages'
 import { mobileEnglish } from './messages-en'
 import { mobileChinese } from './messages-zh'
 
 type Copy = Record<string, string>
 
-const copy: Record<Locale, Copy> = { en: { ...mobileEnglish, ...pasteChipEnglish, ...scheduledSendEnglish, ...sessionContinuationEnglish, ...qrScannerEnglish }, zh: { ...mobileChinese, ...pasteChipChinese, ...voiceChinese, ...scheduledSendChinese, ...sessionContinuationChinese, ...qrScannerChinese } }
+const copy: Record<Locale, Copy> = {
+  en: {
+    ...mobileEnglish,
+    ...pasteChipEnglish,
+    ...scheduledSendEnglish,
+    ...sessionContinuationEnglish,
+    ...qrScannerEnglish,
+    ...sidebarFocusEnglish,
+    ...workspaceDeviceEnglish,
+    ...globalSearchEnglish,
+  },
+  zh: {
+    ...mobileChinese,
+    ...pasteChipChinese,
+    ...voiceChinese,
+    ...scheduledSendChinese,
+    ...sessionContinuationChinese,
+    ...qrScannerChinese,
+    ...sidebarFocusChinese,
+    ...workspaceDeviceChinese,
+    ...globalSearchChinese,
+  },
+}
 
 export function translateMobileText(locale: Locale, source: string): string {
   const retry = /^Retrying in (\d+)s$/.exec(source)

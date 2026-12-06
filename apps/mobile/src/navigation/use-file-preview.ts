@@ -2,6 +2,8 @@ import { useCallback, useMemo, useRef, useState, type RefObject } from 'react'
 import { File, Paths } from 'expo-file-system'
 import { MAX_DOWNLOAD_BYTES, type HttpGet, type RelayClient, type TransportKind } from '@superone/relay-client'
 import type { MediaProviderLabel, ReadDesktopFileError, ReadDesktopFileResponse } from '@superone/shared/agent-types'
+import { isUnservedMethod } from '@superone/shared/environment/transcript-window'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { hydratePreviewFromCache, hydrateTransferFromCache, persistPreviewToCache } from '../file-preview-cache'
 import { getFilePreviewCache } from '../file-preview-cache-store'
 import {
@@ -130,13 +132,15 @@ export function useFilePreview(ports: FilePreviewPorts) {
     setCovered(next)
   }, [])
   const portsRef = useLatestRef(ports)
+  const activeProjectPathRef = useRef<string | null>(null)
 
   const startTransfer = useCallback(async (target?: Extract<FilePreviewState, { kind: 'transfer' }>) => {
     const { clientRef, project, sessionId, pairingId } = portsRef.current
     const client = clientRef.current
     const current = stateRef.current
     const transfer = target ?? (current?.kind === 'transfer' ? current : null)
-    if (!transfer || transfer.phase !== 'idle' || !client || !project) return
+    const effectiveProjectPath = activeProjectPathRef.current ?? project?.path ?? null
+    if (!transfer || transfer.phase !== 'idle' || !client || !effectiveProjectPath) return
     const cached = hydrateTransferFromCache(transfer, pairingId, getFilePreviewCache())
     if (cached !== transfer) {
       setState(cached)
@@ -158,7 +162,7 @@ export function useFilePreview(ports: FilePreviewPorts) {
     }
     let next: FilePreviewState
     try {
-      const response = await projectRpc(client, project.path, 'files.read', {
+      const response = await projectRpc(client, effectiveProjectPath, 'files.read', {
         ...(sessionId ? { sessionId } : {}),
         ...(transfer.root ? { root: transfer.root } : {}),
         path: transfer.path,
@@ -196,24 +200,57 @@ export function useFilePreview(ports: FilePreviewPorts) {
     if (current && current.kind !== 'loading') setHistory([...history.current, current])
   }, [setHistory])
 
-  const load = useCallback(async (path: string, line?: number, root?: string) => {
+  const load = useCallback(async (path: string, line?: number, root?: string, projectPathOverride?: string) => {
     const { clientRef, transport, project, sessionId, pairingId } = portsRef.current
     const client = clientRef.current
-    if (!client || !project) throw new Error('no active project')
-    const target = resolveRemoteFilePath(project.path, path)
+    const effectiveProjectPath = projectPathOverride ?? project?.path ?? null
+    if (!client || !effectiveProjectPath) throw new Error('no active project')
+    activeProjectPathRef.current = effectiveProjectPath
+    const hostProjectRoot = parseRemoteProjectKey(effectiveProjectPath)?.path ?? effectiveProjectPath
+    const target = resolveRemoteFilePath(hostProjectRoot, path)
     const loading: Extract<FilePreviewState, { kind: 'loading' }> = {
       kind: 'loading', path: target, name: previewFileName(target), ...(line != null ? { line } : {}), ...(root ? { root } : {}),
     }
     const mine = ++generation.current
     setState(loading)
-    const read = (preferInline: boolean, statOnly: boolean) => projectRpc<ReadDesktopFileResponse | ReadDesktopFileError>(client, project.path, 'files.read', {
-      ...(sessionId ? { sessionId } : {}),
-      ...(root ? { root } : {}),
-      path: target,
-      maxBytes: MAX_DOWNLOAD_BYTES,
-      preferInline,
-      statOnly,
-    }, { timeoutMs: PREVIEW_REQUEST_TIMEOUT_MS })
+    const read = async (preferInline: boolean, statOnly: boolean): Promise<ReadDesktopFileResponse | ReadDesktopFileError> => {
+      try {
+        return await projectRpc<ReadDesktopFileResponse | ReadDesktopFileError>(client, effectiveProjectPath, 'files.read', {
+          ...(sessionId ? { sessionId } : {}),
+          ...(root ? { root } : {}),
+          path: target,
+          maxBytes: MAX_DOWNLOAD_BYTES,
+          preferInline,
+          statOnly,
+        }, { timeoutMs: PREVIEW_REQUEST_TIMEOUT_MS })
+      } catch (error) {
+        if (!isUnservedMethod(error)) throw error
+        const rootPrefix = `${hostProjectRoot.replace(/\/+$/, '')}/`
+        const relativePath = target.startsWith(rootPrefix) ? target.slice(rootPrefix.length) : path
+        const wsFile = await projectRpc<{ content?: string; size?: number; mtimeMs?: number; tooLarge?: boolean }>(
+          client,
+          effectiveProjectPath,
+          'workspace.readFile',
+          { relativePath },
+          { timeoutMs: PREVIEW_REQUEST_TIMEOUT_MS },
+        )
+        if (wsFile.tooLarge) return { ok: false, error: 'too_large', message: 'File is too large to preview' }
+        const size = typeof wsFile.size === 'number' ? wsFile.size : 0
+        const bytes = typeof wsFile.content === 'string' && wsFile.content.length > 0
+          ? decodeInlineBase64(wsFile.content, size)
+          : new Uint8Array(0)
+        const text = new TextDecoder('utf-8').decode(bytes)
+        return {
+          ok: true,
+          inline: true,
+          name: loading.name,
+          text,
+          size: size || bytes.byteLength,
+          mimeType: 'text/plain',
+          modifiedAt: typeof wsFile.mtimeMs === 'number' ? wsFile.mtimeMs : 0,
+        }
+      }
+    }
     let next: FilePreviewState
     try {
       const cache = getFilePreviewCache()
@@ -245,9 +282,9 @@ export function useFilePreview(ports: FilePreviewPorts) {
     if (next.kind === 'transfer' && next.phase === 'idle' && !next.needsConfirm && !next.inlineBase64) void startTransfer(next)
   }, [portsRef, setState, startTransfer])
 
-  const open = useCallback((path: string, line?: number, root?: string) => {
+  const open = useCallback((path: string, line?: number, root?: string, projectPathOverride?: string) => {
     pushCurrent()
-    return load(path, line, root)
+    return load(path, line, root, projectPathOverride)
   }, [pushCurrent, load])
 
   const showImage = useCallback((target: ImagePreviewTarget) => {
@@ -314,7 +351,7 @@ export function useFilePreview(ports: FilePreviewPorts) {
       return
     }
     // load() only throws before the page shows anything; the page has a state for it.
-    load(current.path, 'line' in current ? current.line : undefined, 'root' in current ? current.root : undefined)
+    load(current.path, 'line' in current ? current.line : undefined, 'root' in current ? current.root : undefined, activeProjectPathRef.current ?? undefined)
       .catch((error) => setState({ kind: 'error', path: current.path, name: current.name, message: error instanceof Error ? error.message : String(error), ...('root' in current && current.root ? { root: current.root } : {}) }))
   }, [load, setState, showLocalFile])
 

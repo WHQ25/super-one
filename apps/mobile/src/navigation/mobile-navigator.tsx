@@ -85,6 +85,7 @@ export function MobileNavigator(props: {
           terminal: 1,
           worktree: 1,
           branch: 1,
+          'workspace-device': 1,
           'add-dir': 1,
           settings: 1,
           files: 1,

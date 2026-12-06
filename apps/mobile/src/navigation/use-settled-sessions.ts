@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RelayClient } from '@superone/relay-client'
 import type { SessionListRow } from '../session-list-state'
-import type { WorkspaceListCache } from '../workspace-list-cache'
+import { resolveWorkspaceCacheKey, type WorkspaceListCache } from '../workspace-list-cache'
 import { readSettledSessions, SETTLED_PAGE_SIZE } from './workspace-data'
 import { logSidebar } from '../relay-debug'
 
@@ -21,26 +21,22 @@ export type SettledSessions = {
   error: string
   hasMore: boolean
   loadMore: () => void | Promise<void>
-  /** Drop a row the caller just unsettled or deleted, without a round trip. */
   forget: (sessionId: string) => void
 }
 
-/**
- * One project's Settled group. Folded rows stay unmounted in the section;
- * this hook still reads the first page once the project is open so the
- * heading can show the count. A collapsed project does not ask.
- */
 export function useSettledSessions(options: {
   client: RelayClient | null
   path: string | null
   cache: WorkspaceListCache
-  /** The project row is expanded. A collapsed project has no Settled group. */
   enabled: boolean
   visible: boolean
   listRevision: number
+  environmentId?: string
+  cacheKey?: string
 }): SettledSessions {
-  const { client, path, cache, enabled, visible, listRevision } = options
-  const cached = path ? cache.getSettled(path) : undefined
+  const { client, path, cache, enabled, visible, listRevision, environmentId, cacheKey } = options
+  const key = cacheKey ?? (path ? resolveWorkspaceCacheKey(path, environmentId) : null)
+  const cached = key ? cache.getSettled(key) : undefined
   const [rows, setRows] = useState<SessionListRow[]>(() => cached?.rows ?? [])
   const [total, setTotal] = useState(() => cached?.total ?? 0)
   const [synced, setSynced] = useState<number | null>(() => cached?.revision ?? null)
@@ -54,23 +50,27 @@ export function useSettledSessions(options: {
 
   const read = useCallback(async (offset: number, limit = SETTLED_PAGE_SIZE) => {
     if (!client || !path) throw new Error('Not connected')
-    return readSettledSessions(client, path, { limit, offset })
-  }, [client, path])
+    return readSettledSessions(client, path, {
+      limit,
+      offset,
+      ...(environmentId ? { environmentId } : {}),
+    })
+  }, [client, path, environmentId])
 
   useEffect(() => {
     if (!enabled) return
     const request = ++generation.current
-    const held = path ? cache.getSettled(path) : undefined
+    const held = key ? cache.getSettled(key) : undefined
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the list starts from the shared session cache, read when it is enabled
     setRows(held?.rows ?? [])
     setTotal(held?.total ?? 0)
     setSynced(held?.revision ?? null)
     setError('')
     if (held) { setBusy(false); setLoaded(true); return }
-    if (!client || !path) { setBusy(false); setLoaded(true); return }
+    if (!client || !path || !key) { setBusy(false); setLoaded(true); return }
     setLoaded(false)
     setBusy(true)
-    const revision = cache.revisionOf(path)
+    const revision = cache.revisionOf(key)
     void read(0)
       .then((page) => {
         if (request !== generation.current) return
@@ -85,23 +85,27 @@ export function useSettledSessions(options: {
       .finally(() => { if (request !== generation.current) return; setBusy(false); setLoaded(true) })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- bumping the live generation is the point: it strands whatever this run left in flight
     return () => { generation.current++ }
-  }, [client, path, read, enabled, cache])
+  }, [client, path, key, read, enabled, cache])
 
   const loadedCount = rows.length
   useEffect(() => { loadedRef.current = loadedCount }, [loadedCount])
 
   useEffect(() => {
-    if (synced === null || !path) return
-    cache.storeSettled(path, { rows, total, revision: synced })
-  }, [cache, path, rows, total, synced])
+    if (synced === null || !key) return
+    cache.storeSettled(key, { rows, total, revision: synced })
+  }, [cache, key, rows, total, synced])
 
   const refresh = useCallback(() => {
-    if (!client || !path || refreshing.current) return
+    if (!client || !path || !key || refreshing.current) return
     refreshing.current = true
     const request = generation.current
-    const revision = cache.revisionOf(path)
-    logSidebar('settled refresh', { path, revision })
-    void readSettledSessions(client, path, { limit: Math.max(loadedRef.current, SETTLED_PAGE_SIZE), offset: 0 })
+    const revision = cache.revisionOf(key)
+    logSidebar('settled refresh', { path: key, revision })
+    void readSettledSessions(client, path, {
+      limit: Math.max(loadedRef.current, SETTLED_PAGE_SIZE),
+      offset: 0,
+      ...(environmentId ? { environmentId } : {}),
+    })
       .then((page) => {
         if (request !== generation.current) return
         setRows(page.sessions)
@@ -109,15 +113,15 @@ export function useSettledSessions(options: {
         setSynced(revision)
         setError('')
       })
-      .catch((cause: unknown) => logSidebar('settled refresh failed', { path, reason: cause instanceof Error ? cause.message : String(cause) }))
+      .catch((cause: unknown) => logSidebar('settled refresh failed', { path: key, reason: cause instanceof Error ? cause.message : String(cause) }))
       .finally(() => { refreshing.current = false })
-  }, [client, path, cache])
+  }, [client, path, key, cache, environmentId])
 
   useEffect(() => {
-    if (!enabled || !visible || synced === null || !path) return
-    if (synced === cache.revisionOf(path)) return
+    if (!enabled || !visible || synced === null || !key) return
+    if (synced === cache.revisionOf(key)) return
     refresh()
-  }, [enabled, visible, path, synced, listRevision, cache, refresh])
+  }, [enabled, visible, key, synced, listRevision, cache, refresh])
 
   const hasMore = loadedCount < total
   const loadMore = useCallback(() => {
@@ -142,7 +146,13 @@ export function useSettledSessions(options: {
   }, [loadingMore, loadedCount, total, read, rows])
 
   return {
-    rows, total, busy, loaded, loadingMore, error, hasMore,
+    rows,
+    total,
+    busy,
+    loaded,
+    loadingMore,
+    error,
+    hasMore,
     loadMore,
     forget: useCallback((sessionId: string) => {
       const next = rows.filter((row) => row.sessionId !== sessionId)

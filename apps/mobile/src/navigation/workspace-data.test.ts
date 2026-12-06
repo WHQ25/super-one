@@ -1,6 +1,17 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { RelayClient } from '@superone/relay-client'
-import { readProjectSessions, readSettledSessions, SESSION_PAGE_SIZE } from './workspace-data'
+import {
+  findSession,
+  readEnvironmentList,
+  readEnvironmentProjects,
+  readMeshName,
+  readPinnedSessions,
+  readProjectSessions,
+  readSettledSessions,
+  resolveMeshNameFromRoster,
+  searchSessions,
+  SESSION_PAGE_SIZE,
+} from './workspace-data'
 import { resolveTestProject } from '../project-rpc.test-fixtures'
 
 function stubClient(reply: Record<string, unknown>): RelayClient {
@@ -52,5 +63,147 @@ describe('readSettledSessions', () => {
       },
     } as unknown as RelayClient
     await expect(readSettledSessions(client, '/p')).resolves.toEqual({ sessions: [], totalCount: 0 })
+  })
+})
+
+function makeMultiEnvClient(
+  rpcImpl: (method: string, payload?: unknown, options?: Record<string, unknown>) => Promise<unknown>,
+  environmentId = 'env-local',
+): RelayClient {
+  return {
+    environmentId,
+    rpc: vi.fn(rpcImpl),
+    resolveProject: vi.fn(async (path: string) => ({ environmentId, projectId: `id:${path}` })),
+  } as unknown as RelayClient
+}
+
+describe('workspace-data multi-environment helpers', () => {
+  it('reads environment list and per-environment projects', async () => {
+    const client = makeMultiEnvClient(async (method, _payload, options) => {
+      if (method === 'environment.list') {
+        return {
+          environmentId: 'env-local',
+          environments: [{ connectionId: 'local', environmentId: 'env-local', label: 'Mac', kind: 'local', state: 'connected', endpointProfiles: [] }],
+        }
+      }
+      if (method === 'project.list') {
+        return [{ projectId: 'p1', path: '/srv/repo', name: 'repo', ...(options?.environmentId ? { repoIdentity: `env:${options.environmentId}` } : {}) }]
+      }
+      return null
+    })
+
+    const envResult = await readEnvironmentList(client)
+    expect(envResult.environmentId).toBe('env-local')
+    expect(envResult.environments).toHaveLength(1)
+
+    const projects = await readEnvironmentProjects(client, 'env-remote')
+    expect(projects).toHaveLength(1)
+    expect(client.rpc).toHaveBeenCalledWith('project.list', {}, { timeoutMs: 12_000, environmentId: 'env-remote' })
+  })
+
+  it('uses sessionList.* on local host and universal session.* RPCs on remote environment', async () => {
+    const client = makeMultiEnvClient(async (method, payload, options) => {
+      if (method === 'sessionList.page') {
+        return { sessions: [{ sessionId: 's-local', title: 'Local' }], totalCount: 1 }
+      }
+      if (method === 'project.list' && options?.environmentId === 'env-remote') {
+        return [{ projectId: 'proj-r1', path: '/srv/app', name: 'app' }]
+      }
+      if (method === 'session.list' && options?.environmentId === 'env-remote') {
+        expect(payload).toEqual({ projectId: 'proj-r1', limit: 30, offset: 0 })
+        return [{ sessionId: 's-remote', title: 'Remote', harnessId: 'codex', updatedAt: 1700000000000, unread: true }]
+      }
+      if (method === 'session.listSettled' && options?.environmentId === 'env-remote') {
+        return { sessions: [{ sessionId: 's-settled', title: 'Done', harnessId: 'claude', isSettled: true }], total: 1 }
+      }
+      if (method === 'session.listPinned' && options?.environmentId === 'env-remote') {
+        return [{ sessionId: 's-pin', title: 'Pinned', harnessId: 'claude', isPinned: true, projectPath: '/srv/app', projectName: 'app' }]
+      }
+      if (method === 'session.searchTitle' && options?.environmentId === 'env-remote') {
+        return [{ sessionId: 's-hit', title: 'Deploy', harnessId: 'codex', projectPath: '/srv/app', projectName: 'app' }]
+      }
+      if (method === 'session.get' && options?.environmentId === 'env-remote') {
+        return { sessionId: 's-hit', title: 'Deploy', harnessId: 'codex' }
+      }
+      return null
+    })
+
+    const localPage = await readProjectSessions(client, '/local/app')
+    expect(localPage.sessions[0]!.sessionId).toBe('s-local')
+
+    const remotePage = await readProjectSessions(client, 'remote:c1:/srv/app', { environmentId: 'env-remote' })
+    expect(remotePage.sessions[0]).toMatchObject({
+      sessionId: 's-remote',
+      title: 'Remote',
+      provider: 'codex',
+      isUnseen: true,
+    })
+
+    const settled = await readSettledSessions(client, 'remote:c1:/srv/app', { environmentId: 'env-remote' })
+    expect(settled.totalCount).toBe(1)
+    expect(settled.sessions[0]!.sessionId).toBe('s-settled')
+
+    const pinned = await readPinnedSessions(client, 'env-remote')
+    expect(pinned[0]).toMatchObject({ sessionId: 's-pin', projectPath: '/srv/app', projectName: 'app' })
+
+    const searched = await searchSessions(client, 'deploy', 20, ['/srv/app'], 'env-remote')
+    expect(searched[0]).toMatchObject({ sessionId: 's-hit', provider: 'codex', projectPath: '/srv/app' })
+
+    const found = await findSession(client, 's-hit', 'env-remote')
+    expect(found?.sessionId).toBe('s-hit')
+  })
+})
+
+describe('mesh name resolution', () => {
+  it('prefers explicit meshName or name from roster reply', () => {
+    expect(resolveMeshNameFromRoster({ inMesh: true, meshName: '  Studio Mesh  ', name: 'Ignored' })).toBe('Studio Mesh')
+    expect(resolveMeshNameFromRoster({ inMesh: true, name: 'Lab Mesh' })).toBe('Lab Mesh')
+  })
+
+  it('derives localized mesh label from roster owner when no explicit mesh name is set', () => {
+    const roster = {
+      inMesh: true,
+      meshId: 'aa'.repeat(32),
+      ownerFingerprint: 'k-owner',
+      members: [
+        { key: 'k-other', name: 'Linux Box', owner: false },
+        { key: 'k-owner', name: 'Office Mac', owner: true },
+      ],
+    }
+    expect(resolveMeshNameFromRoster(roster, 'en')).toBe("Office Mac's mesh")
+    expect(resolveMeshNameFromRoster(roster, 'zh')).toBe('Office Mac 的 Mesh')
+  })
+
+  it('matches ownerFingerprint when owner flag is omitted', () => {
+    expect(resolveMeshNameFromRoster({
+      inMesh: true,
+      ownerFingerprint: 'AA11',
+      members: [{ key: 'aa11', name: 'Mac Studio' }],
+    })).toBe("Mac Studio's mesh")
+  })
+
+  it('returns null when not in a mesh or owner has no name', () => {
+    expect(resolveMeshNameFromRoster({ inMesh: false })).toBeNull()
+    expect(resolveMeshNameFromRoster({ inMesh: true, members: [{ key: 'k1', name: '  ', owner: true }] })).toBeNull()
+    expect(resolveMeshNameFromRoster(null)).toBeNull()
+  })
+
+  it('reads mesh name via mesh.roster RPC and falls back to null when unserved', async () => {
+    const okClient = makeMultiEnvClient(async (method) => {
+      if (method === 'mesh.roster') {
+        return {
+          inMesh: true,
+          meshId: 'bb'.repeat(32),
+          members: [{ key: 'k1', name: 'Mac Studio', owner: true }],
+        }
+      }
+      return null
+    })
+    await expect(readMeshName(okClient)).resolves.toBe("Mac Studio's mesh")
+
+    const unservedClient = makeMultiEnvClient(async () => {
+      throw Object.assign(new Error('unknown method: mesh.roster'), { code: 'not_found' })
+    })
+    await expect(readMeshName(unservedClient)).resolves.toBeNull()
   })
 })

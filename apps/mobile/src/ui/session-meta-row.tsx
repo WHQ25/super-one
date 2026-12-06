@@ -1,56 +1,69 @@
 import { View } from 'react-native'
-import { Text } from './text'
-import { ConnectionStatusIndicator } from './connection-status'
-import { SessionGitChip } from './session-git-chip'
-import { describeDeviceStatus, isConnected, type DeviceStatus, type ReconnectInfo } from '../device-status'
+import type { DeviceStatus, ReconnectInfo } from '../device-status'
+import { isBucketUnreachable, type MobileEnvironmentBucket } from '../multi-device-state'
 import type { SessionGitView } from '../session-git-status'
-import { useMobileStyles, useMobileTheme } from '../theme/context'
+import { useMobileStyles } from '../theme/context'
+import { computeLocationChipDisplay, defaultLocalEnvironmentLabel } from '../workspace-device-state'
+import {
+  useWorkspaceAnchorPress,
+  WorkspaceDeviceIndicator,
+  type MenuAnchor,
+} from './workspace-device-indicator'
 
-/**
- * The second header line: how the phone is reaching the desktop, plus the
- * running session's checkout when there is one.
- *
- * Its own component rather than markup inside `MobileHeader` so the preview
- * gallery can walk every state through the shipping code — the states that
- * matter most here (reconnect backoff, a removed worktree that leaves only
- * the project name) are the ones a healthy session never reaches.
- */
+export type { MenuAnchor }
+
+export type SessionMetaEnvironment = Pick<
+  MobileEnvironmentBucket,
+  'label' | 'kind' | 'connection' | 'activePath' | 'isLocalHost' | 'platform' | 'projectsStatus' | 'projectsError'
+>
+
 export function SessionMetaRow(props: {
-  deviceStatus: DeviceStatus
+  deviceStatus?: DeviceStatus
   reconnect?: ReconnectInfo | null
-  /** Usually the project name; falls back to the harness where there is none. */
   subtitle?: string
   git?: SessionGitView | null
   onOpenBranch?: () => void
-  /** False when the persistent sidebar owns the connection readout. */
   showConnectionStatus?: boolean
+  environment?: SessionMetaEnvironment | null
+  multiHostVisible?: boolean
+  onPressWorkspaceIndicator?: (anchor?: MenuAnchor | null) => void
 }) {
   const styles = useMobileStyles()
-  const { tokens } = useMobileTheme()
-  // A status that spins takes the whole row: it says what it is doing and how
-  // long the next attempt is away, and a moving glyph beside static text reads
-  // as if the static text were loading too. `spin` — not a status list — is the
-  // condition, so a future animated status is covered without touching this.
-  // Nothing is lost: the project and the checkout are exactly where they were.
-  const showConnectionStatus = props.showConnectionStatus !== false
-  const connection = describeDeviceStatus(props.deviceStatus)
-  const busy = showConnectionStatus && connection.spin
-  const showConnectionLabel = busy || !isConnected(props.deviceStatus)
-  // Reserve the project name; the checkout takes the remaining width and truncates.
+  const { buttonRef, handlePress } = useWorkspaceAnchorPress(props.onPressWorkspaceIndicator)
+
+  if (!props.environment && !props.git) return null
+
+  const computed = computeLocationChipDisplay({
+    bucket: props.environment ?? null,
+    fallbackEnvironmentName: props.environment?.label || defaultLocalEnvironmentLabel(props.environment?.platform),
+    gitView: props.git ?? null,
+  })
+  const indicatorDisplay = props.git && props.git.kind !== 'worktreeMissing'
+    ? computed
+    : { ...computed, locationLabel: '' }
+
+  const indicatorPress = props.onPressWorkspaceIndicator
+    ? handlePress
+    : props.git?.kind === 'branch'
+      ? props.onOpenBranch
+      : undefined
+
   return (
     <View style={[styles.headerMetaRow, { maxWidth: '100%' }]}>
-      {showConnectionStatus ? (
-        <ConnectionStatusIndicator status={props.deviceStatus} reconnect={props.reconnect}
-          showLabel={showConnectionLabel} iconSize={12} fontSize={11} />
-      ) : null}
-      {busy ? null : <>
-        {props.subtitle ? (
-          <Text numberOfLines={1} style={{ color: tokens.colors.mutedForeground, fontSize: 11, flexShrink: 0 }}>
-            {props.subtitle}
-          </Text>
-        ) : null}
-        {props.git ? <SessionGitChip view={props.git} onPress={props.onOpenBranch} /> : null}
-      </>}
+      <WorkspaceDeviceIndicator
+        buttonRef={buttonRef}
+        display={indicatorDisplay}
+        environmentKind={props.environment?.kind ?? 'local'}
+        environmentConnection={props.environment?.connection ?? 'connected'}
+        activePath={props.environment?.activePath ?? null}
+        unreachable={props.environment ? isBucketUnreachable(props.environment) : false}
+        multiHostVisible={props.multiHostVisible}
+        showEnvironment
+        compact
+        interactive={Boolean(indicatorPress)}
+        onPress={indicatorPress}
+        testID="session-meta-workspace-indicator"
+      />
     </View>
   )
 }

@@ -11,10 +11,8 @@ import { useMobileTheme } from '../theme/context'
 import { useMobileLocale } from '../i18n/context'
 import { formatBuildLabel } from '../updates/update-format'
 import { useCallback, useEffect, useState } from 'react'
-import { meshDevicesEn, meshDevicesZh } from '@superone/shared/i18n/mesh-devices'
 import { useUpdateStatus } from '../updates/update-context'
 import { EXPERIMENTAL_MESH_STORAGE_KEY, experimentalMeshFromStored, experimentalMeshStoredValue } from '../mesh-setting'
-import { MeshDevicesScreen } from './mesh-devices-screen'
 
 const THEME_MODES: readonly ThemeMode[] = ['system', 'light', 'dark']
 const LOCALES: readonly Locale[] = ['en', 'zh']
@@ -34,7 +32,6 @@ export function AppSettingsScreen({ update, ledger, meshEnabled = false, onMeshE
 } = {}) {
   const { tokens: { spacing }, mode, setMode } = useMobileTheme()
   const { locale, setLocale, t } = useMobileLocale()
-  const meshCopy = locale === 'zh' ? meshDevicesZh : meshDevicesEn
   return (
     <ScrollView contentContainerStyle={{ paddingHorizontal: spacing.md, paddingTop: spacing.lg, paddingBottom: spacing.xl, gap: 20 }}>
       <SettingsSection title={t('Appearance')}>
@@ -93,13 +90,6 @@ export function AppSettingsScreen({ update, ledger, meshEnabled = false, onMeshE
             ) : null}
           </SettingsRow>
         </SettingsSection>
-      ) : null}
-      {meshEnabled ? (
-        <MeshDevicesScreen
-          copy={meshCopy}
-          roster={[]}
-          dictation={[{ id: 'local', name: meshCopy.dictation.thisDevice, kind: 'local', available: true }]}
-        />
       ) : null}
       {ledger ? <NetworkLedgerPanel ledger={ledger} /> : null}
     </ScrollView>

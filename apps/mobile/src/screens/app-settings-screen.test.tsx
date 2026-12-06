@@ -16,12 +16,16 @@ test('shows device theme and language preferences', async () => {
   expect(screen.getByText('English')).toBeTruthy()
 })
 
-test('mounts devices and dictation when experimental mesh is on', async () => {
-  await renderWithTheme(<AppSettingsScreen meshEnabled />)
-  expect(screen.getByText('Devices')).toBeTruthy()
-  expect(screen.getByText('Dictation')).toBeTruthy()
-  expect(screen.getByText('This Device')).toBeTruthy()
-  expect(screen.getByText('No devices in this mesh.')).toBeTruthy()
+test('keeps mesh device info out of settings even when experimental mesh is on', async () => {
+  const onMeshEnabledChange = jest.fn()
+  await renderWithTheme(<AppSettingsScreen meshEnabled onMeshEnabledChange={onMeshEnabledChange} />)
+
+  expect(screen.getByText('Experimental')).toBeTruthy()
+  expect(screen.getByText('Device Mesh')).toBeTruthy()
+  expect(screen.queryByText('Devices')).toBeNull()
+  expect(screen.queryByText('Dictation')).toBeNull()
+  expect(screen.queryByText('This Device')).toBeNull()
+  expect(screen.queryByText('No devices in this mesh.')).toBeNull()
 })
 
 test('renders the settings surface in Chinese', async () => {

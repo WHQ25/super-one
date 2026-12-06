@@ -52,6 +52,7 @@ describe('routeHierarchy', () => {
   it('opens the git pickers over the chat they were started from', () => {
     expect(routeHierarchy('worktree')).toEqual(['pair', 'chat', 'worktree'])
     expect(routeHierarchy('branch')).toEqual(['pair', 'chat', 'branch'])
+    expect(routeHierarchy('workspace-device')).toEqual(['pair', 'chat', 'workspace-device'])
   })
 
   it('puts add-project on top of the picker it starts from', () => {

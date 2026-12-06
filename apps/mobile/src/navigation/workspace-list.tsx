@@ -1,42 +1,49 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { FolderPlus, Search, SquarePen } from 'lucide-react-native'
 import type { RelayClient } from '@superone/relay-client'
-import { Text } from '../ui/text'
+import { useMobileLocale } from '../i18n/context'
+import {
+  canLoadBucketProjects,
+  environmentProjectKey,
+  multiHostChromeVisible,
+  parseEnvironmentProjectKey,
+  partitionEnvironmentBuckets,
+  type MobileEnvironmentBucket,
+  type MobileEnvironmentProject,
+} from '../multi-device-state'
 import type { Project } from '../project-types'
 import type { SessionListRow } from '../session-list-state'
+import {
+  focusEnvironment,
+  focusProject,
+  focusSession,
+  inputPathsFromActivity,
+  type SidebarFocus,
+} from '../sidebar-focus-state'
 import { useMobileTheme } from '../theme/context'
-import type { WorkspaceListCache } from '../workspace-list-cache'
 import { IconButton, SwipeSessionRow } from '../ui'
 import { SessionRowContent } from '../ui/session-row-content'
+import { Text } from '../ui/text'
 import { CollapsiblePanel, WorkspaceSectionHeading } from '../ui/workspace-section-heading'
-import { useMobileLocale } from '../i18n/context'
-import { WorkspaceProjectRow } from './workspace-project-row'
+import type { WorkspaceListCache } from '../workspace-list-cache'
+import { SidebarFocusView } from './sidebar-focus-view'
+import { SessionActivityContext } from './use-session-activity'
+import { WorkspaceBots } from './workspace-bots'
 import { readPinnedSessions } from './workspace-data'
 import { WorkspaceDrafts, type WorkspaceDraftsProps } from './workspace-drafts'
-import { WorkspaceBots } from './workspace-bots'
 import { useDepsChanged } from '../use-deps-changed'
+import { OfflineEnvironmentsSection, WorkspaceEnvironmentSection } from './workspace-environment-section'
+import { WorkspaceProjectRow } from './workspace-project-row'
 
 export type WorkspaceListProps = Partial<WorkspaceDraftsProps> & {
   client: RelayClient | null
   projects: Project[]
   activeProject: Project | null
   activeSessionId: string | null
-  /** Rows the shell already holds for the active project; seeds its row. */
   sessions: SessionListRow[]
-  /**
-   * Everything this panel has read over the current connection. It outlives the
-   * panel — the drawer unmounts on every close — so an open paints from here
-   * and costs a request only for what the host has reported as changed since.
-   */
   cache: WorkspaceListCache
-  /** The panel is on screen. A hidden drawer has no reason to read anything. */
   visible: boolean
-  /**
-   * Bumped by the shell when the host reports a session-list change (and once
-   * after a reconnect). Only a tick: `cache` records which lists it named, so
-   * a change in one project does not re-read another.
-   */
   listRevision: number
   onNewSession: (project: Project) => void | Promise<void>
   onOpenSession: (project: Project, session: SessionListRow) => void | Promise<void>
@@ -45,45 +52,97 @@ export type WorkspaceListProps = Partial<WorkspaceDraftsProps> & {
   onDeleteSession: (project: Project, session: SessionListRow) => Promise<boolean>
   onSearch: () => void
   onAddProject: () => void
-  /**
-   * Run before anything that takes the user elsewhere. The drawer closes itself
-   * first; the persistent sidebar has nothing to close and leaves it unset.
-   */
   onLeave?: () => void
+  environments?: MobileEnvironmentBucket[]
+  activeEnvironmentId?: string | null
+  inputPathSet?: ReadonlySet<string>
+  focusTarget?: SidebarFocus | null
+  onFocusChange?: (target: SidebarFocus | null) => void
+  onRetryEnvironment?: (environmentId: string) => void | Promise<void>
+  onSearchEnvironment?: (environment: MobileEnvironmentBucket) => void
+  onSearchProject?: (project: Project, environmentId?: string | null) => void
+  onNewSessionOnEnvironment?: (environment: MobileEnvironmentBucket) => void | Promise<void>
+  onNewSessionInEnvironment?: (project: Project, environmentId?: string | null) => void | Promise<void>
+  onOpenSessionInEnvironment?: (project: Project, session: SessionListRow, environmentId?: string | null) => void | Promise<void>
+  onPinSessionInEnvironment?: (project: Project, session: SessionListRow, pinned: boolean, environmentId?: string | null) => Promise<boolean>
+  onSettleSessionInEnvironment?: (project: Project, session: SessionListRow, settled: boolean, environmentId?: string | null) => Promise<boolean>
+  onDeleteSessionInEnvironment?: (project: Project, session: SessionListRow, environmentId?: string | null) => Promise<boolean>
+  onAddProjectForEnvironment?: (environmentId: string) => void
 }
 
-/**
- * Every project and every session the paired desktop has — the mobile
- * equivalent of the desktop sidebar's contents, without a container.
- *
- * It is bodiless on purpose: the phone mounts it inside a modal drawer, the
- * landscape/tablet shell mounts the same thing in a persistent pane. Those are
- * two ways of showing one surface, not two surfaces, so neither owns the list.
- */
 export function WorkspaceList(props: WorkspaceListProps) {
   const { tokens: { colors, radius } } = useMobileTheme()
   const { t } = useMobileLocale()
-  // Several projects may stand open at once, as on the desktop. Becoming
-  // visible adds the project the user is in without disturbing the rest, so
-  // landing on your own work never costs someone else's expansion. The first
-  // paint already has it open, and the rest as they were left: the drawer
-  // remounts this list on every open, and expanding one commit later would
-  // unfold the active project each time.
-  const activePath = props.activeProject?.path
-  // A linked CLI session has no active row in this desktop workspace. Keep its
-  // new-session entry available using the same first-project landing target.
-  const newSessionProject = props.activeProject ?? props.projects[0]
-  const { visible, cache } = props
+  const activity = useContext(SessionActivityContext)
+  const environments = props.environments ?? []
+  const multiHostVisible = multiHostChromeVisible(environments)
+  const { live: liveEnvironments, offline: offlineEnvironments } = useMemo(
+    () => partitionEnvironmentBuckets(environments),
+    [environments],
+  )
+
+  const activeProjectKey = useMemo(() => {
+    const path = props.activeProject?.path
+    if (!path) return undefined
+    const parsed = parseEnvironmentProjectKey(path)
+    if (!parsed.isLocalHost) return path
+    if (props.activeEnvironmentId) {
+      const bucket = environments.find((env) => env.environmentId === props.activeEnvironmentId)
+      if (bucket) return environmentProjectKey(bucket.connectionId, parsed.path, bucket.isLocalHost)
+    }
+    return path
+  }, [props.activeProject?.path, props.activeEnvironmentId, environments])
+
+  const newSessionProject = props.activeProject ?? props.projects[0] ?? liveEnvironments[0]?.projects[0]?.project
+  const { visible, cache, client, onLeave } = props
+
   const [expandedPaths, setExpandedPaths] = useState<ReadonlySet<string>>(
-    () => new Set(visible && activePath ? [...cache.expandedPaths, activePath] : cache.expandedPaths),
+    () => new Set(visible && activeProjectKey ? [...cache.expandedPaths, activeProjectKey] : cache.expandedPaths),
   )
   useEffect(() => { cache.rememberFolds({ expandedPaths }) }, [cache, expandedPaths])
   // Showing the panel or switching projects unfolds the active one.
-  const activeShown = useDepsChanged([visible, activePath])
-  if (activeShown && visible && activePath && !expandedPaths.has(activePath)) setExpandedPaths(new Set([...expandedPaths, activePath]))
+  const activeShown = useDepsChanged([visible, activeProjectKey])
+  if (activeShown && visible && activeProjectKey && !expandedPaths.has(activeProjectKey)) {
+    setExpandedPaths(new Set([...expandedPaths, activeProjectKey]))
+  }
 
-  const { client } = props
+  const [collapsedEnvironments, setCollapsedEnvironments] = useState<ReadonlySet<string>>(
+    () => new Set(cache.collapsedEnvironmentIds),
+  )
+  useEffect(() => { cache.collapsedEnvironmentIds = collapsedEnvironments }, [cache, collapsedEnvironments])
+  const toggleEnvironment = (environmentId: string) => {
+    setCollapsedEnvironments((current) => {
+      const next = new Set(current)
+      if (!next.delete(environmentId)) next.add(environmentId)
+      return next
+    })
+  }
+
+  const [offlineCollapsed, setOfflineCollapsed] = useState(cache.offlineEnvironmentsCollapsed)
+  const toggleOffline = () => {
+    const next = !offlineCollapsed
+    cache.offlineEnvironmentsCollapsed = next
+    setOfflineCollapsed(next)
+  }
+
+  const [internalFocus, setInternalFocus] = useState<SidebarFocus | null>(() => cache.focusTarget)
+  const currentFocus = props.focusTarget !== undefined ? props.focusTarget : internalFocus
+  const setFocus = useCallback((next: SidebarFocus | null) => {
+    cache.focusTarget = next
+    if (props.onFocusChange) props.onFocusChange(next)
+    else setInternalFocus(next)
+  }, [cache, props.onFocusChange])
+
   const [pinned, setPinned] = useState<SessionListRow[]>(() => cache.pinned?.rows ?? [])
+  const [remotePinnedByEnv, setRemotePinnedByEnv] = useState<Readonly<Record<string, SessionListRow[]>>>(() => {
+    const initial: Record<string, SessionListRow[]> = {}
+    for (const env of environments) {
+      if (env.isLocalHost) continue
+      const held = cache.getEnvironmentPinned(env.environmentId)
+      if (held) initial[env.environmentId] = held.rows
+    }
+    return initial
+  })
   const [pinnedCollapsed, setPinnedCollapsed] = useState(cache.pinnedCollapsed)
   const [draftsCollapsed, setDraftsCollapsed] = useState(cache.draftsCollapsed)
   const togglePinned = () => {
@@ -96,63 +155,205 @@ export function WorkspaceList(props: WorkspaceListProps) {
     cache.rememberFolds({ draftsCollapsed: next })
     setDraftsCollapsed(next)
   }
-  const refreshPinned = useCallback(() => {
+
+  const remoteEnvIdsKey = useMemo(
+    () => liveEnvironments.filter((env) => !env.isLocalHost && canLoadBucketProjects(env)).map((env) => env.environmentId).join(','),
+    [liveEnvironments],
+  )
+
+  const refreshPinned = useCallback((force = false) => {
     if (!client) return
     const revision = cache.pinnedRevision
-    readPinnedSessions(client)
-      .then((rows) => {
-        // Two reads can overlap (a bump lands while a pin's own re-read is out);
-        // one that started earlier must not land over one that started later.
-        if (revision < (cache.pinned?.revision ?? -1)) return
-        cache.pinned = { rows, revision }
-        setPinned(rows)
-      })
-      .catch(() => { /* the section just stays as it was */ })
-  }, [client, cache])
+    if (force || cache.pinned?.revision !== revision) {
+      readPinnedSessions(client)
+        .then((rows) => {
+          if (revision < (cache.pinned?.revision ?? -1)) return
+          cache.pinned = { rows, revision }
+          setPinned(rows)
+        })
+        .catch(() => {})
+    }
+    if (!multiHostVisible || !remoteEnvIdsKey) return
+    for (const envId of remoteEnvIdsKey.split(',')) {
+      if (!envId) continue
+      if (!force && cache.getEnvironmentPinned(envId)?.revision === revision) continue
+      readPinnedSessions(client, envId)
+        .then((rows) => {
+          const prev = cache.getEnvironmentPinned(envId)
+          if (revision < (prev?.revision ?? -1)) return
+          cache.storeEnvironmentPinned(envId, { rows, revision })
+          setRemotePinnedByEnv((current) => ({ ...current, [envId]: rows }))
+        })
+        .catch(() => {})
+    }
+  }, [client, cache, multiHostVisible, remoteEnvIdsKey])
 
-  // The project lists live in the rows; this covers only the cross-project
-  // Pinned section, which has no other loader. Read once, then again only when
-  // a change anywhere may have moved a pin — never merely because the drawer
-  // opened.
   useEffect(() => {
-    if (!visible || cache.pinned?.revision === cache.pinnedRevision) return
+    if (!visible) return
+    const revision = cache.pinnedRevision
+    const localStale = cache.pinned?.revision !== revision
+    const remoteStale = multiHostVisible && Boolean(remoteEnvIdsKey)
+      && remoteEnvIdsKey.split(',').some((envId) => Boolean(envId) && cache.getEnvironmentPinned(envId)?.revision !== revision)
+    if (!localStale && !remoteStale) return
     refreshPinned()
-  }, [visible, props.listRevision, cache, refreshPinned])
+  }, [visible, props.listRevision, cache, multiHostVisible, remoteEnvIdsKey, refreshPinned])
 
-  const { onLeave } = props
-  // The drawer closes itself first. The persistent sidebar has nothing to
-  // close. The callback's result is returned so opening a draft stays parked
-  // until that open finishes; dropping the promise let the row pop back in
-  // while it was still flying out.
+  const { allPinned, pinnedEnvBySession } = useMemo(() => {
+    const map = new Map<string, string | null>()
+    const localEnvId = environments.find((env) => env.isLocalHost)?.environmentId ?? null
+    const merged: SessionListRow[] = []
+    const seen = new Set<string>()
+    for (const row of pinned) {
+      seen.add(row.sessionId)
+      map.set(row.sessionId, localEnvId)
+      merged.push(row)
+    }
+    if (multiHostVisible) {
+      for (const env of liveEnvironments) {
+        if (env.isLocalHost) continue
+        const rows = remotePinnedByEnv[env.environmentId] ?? []
+        for (const row of rows) {
+          const id = `${env.environmentId}:${row.sessionId}`
+          if (seen.has(id)) continue
+          seen.add(id)
+          map.set(row.sessionId, env.environmentId)
+          merged.push({
+            ...row,
+            projectPath: row.projectPath
+              ? environmentProjectKey(env.connectionId, parseEnvironmentProjectKey(row.projectPath).path, false)
+              : row.projectPath,
+          })
+        }
+      }
+    }
+    return { allPinned: merged, pinnedEnvBySession: map }
+  }, [pinned, remotePinnedByEnv, multiHostVisible, environments, liveEnvironments])
+
+  const combinedInputPaths = useMemo(() => {
+    const derived = inputPathsFromActivity(activity)
+    if (!props.inputPathSet || props.inputPathSet.size === 0) return derived
+    if (derived.size === 0) return props.inputPathSet
+    return new Set<string>([...props.inputPathSet, ...derived])
+  }, [activity, props.inputPathSet])
+
   const leave = <T,>(run: () => T): T => {
     onLeave?.()
     return run()
   }
-  /**
-   * The project a pinned row lives in. `list_pinned_sessions` is cross-project
-   * and always names one, so a row without it has nothing to act on — rather
-   * than inventing a project for it, the row is dropped.
-   */
-  const pinnedProject = (session: SessionListRow): Project | null =>
-    session.projectPath
-      ? props.projects.find((item) => item.path === session.projectPath)
-        ?? { path: session.projectPath, name: session.projectName ?? session.projectPath }
-      : null
-  /** Pin, settle and delete also move rows in the Pinned section above. */
-  const listActionsFor = (project: Project) => ({
-    onOpenSession: (session: SessionListRow) => leave(() => void props.onOpenSession(project, session)),
-    onPinSession: (session: SessionListRow, next: boolean) =>
-      props.onPinSession(project, session, next).then((ok) => { if (ok) refreshPinned(); return ok }),
-    onSettleSession: (session: SessionListRow, settled: boolean) =>
-      props.onSettleSession(project, session, settled).then((ok) => { if (ok) refreshPinned(); return ok }),
-    onDeleteSession: (session: SessionListRow) =>
-      props.onDeleteSession(project, session).then((ok) => { if (ok) refreshPinned(); return ok }),
+
+  const toggleProjectPath = (pathKey: string) => {
+    setExpandedPaths((current) => {
+      const next = new Set(current)
+      if (!next.delete(pathKey)) next.add(pathKey)
+      return next
+    })
+  }
+
+  const openSession = (project: Project, session: SessionListRow, envId?: string | null) =>
+    leave(() => void (props.onOpenSessionInEnvironment
+      ? props.onOpenSessionInEnvironment(project, session, envId)
+      : props.onOpenSession(project, session)))
+
+  const newSession = (project: Project, envId?: string | null) =>
+    leave(() => void (props.onNewSessionInEnvironment
+      ? props.onNewSessionInEnvironment(project, envId)
+      : props.onNewSession(project)))
+
+  const pinSession = (project: Project, session: SessionListRow, next: boolean, envId?: string | null) =>
+    (props.onPinSessionInEnvironment
+      ? props.onPinSessionInEnvironment(project, session, next, envId)
+      : props.onPinSession(project, session, next)).then((ok) => { if (ok) refreshPinned(true); return ok })
+
+  const settleSession = (project: Project, session: SessionListRow, settled: boolean, envId?: string | null) =>
+    (props.onSettleSessionInEnvironment
+      ? props.onSettleSessionInEnvironment(project, session, settled, envId)
+      : props.onSettleSession(project, session, settled)).then((ok) => { if (ok) refreshPinned(true); return ok })
+
+  const deleteSession = (project: Project, session: SessionListRow, envId?: string | null) =>
+    (props.onDeleteSessionInEnvironment
+      ? props.onDeleteSessionInEnvironment(project, session, envId)
+      : props.onDeleteSession(project, session)).then((ok) => { if (ok) refreshPinned(true); return ok })
+
+  const listActionsFor = (project: Project, envId?: string | null) => ({
+    onOpenSession: (session: SessionListRow) => openSession(project, session, envId),
+    onPinSession: (session: SessionListRow, next: boolean) => pinSession(project, session, next, envId),
+    onSettleSession: (session: SessionListRow, settled: boolean) => settleSession(project, session, settled, envId),
+    onDeleteSession: (session: SessionListRow) => deleteSession(project, session, envId),
   })
 
+  const pinnedProject = (session: SessionListRow): Project | null => {
+    const path = session.projectPath
+    if (!path) return null
+    for (const env of environments) {
+      const match = env.projects.find((item) => item.key === path || item.project.path === path)
+      if (match) return match.project
+    }
+    return props.projects.find((item) => item.path === path)
+      ?? { path, name: session.projectName ?? path }
+  }
+
+  const handleSearchEnvironment = (env: MobileEnvironmentBucket) => {
+    leave(() => {
+      if (props.onSearchEnvironment) props.onSearchEnvironment(env)
+      else props.onSearch()
+    })
+  }
+
+  const handleNewSessionOnEnvironment = (env: MobileEnvironmentBucket) => {
+    if (props.onNewSessionOnEnvironment) {
+      leave(() => void props.onNewSessionOnEnvironment!(env))
+      return
+    }
+    const target = env.projects[0]?.project
+    if (target) newSession(target, env.isLocalHost ? null : env.environmentId)
+  }
+
+  const handleEnvProjectActions = (envProject: MobileEnvironmentProject) =>
+    listActionsFor(envProject.project, envProject.isLocalHost ? null : envProject.environmentId)
+
+  if (currentFocus) {
+    return (
+      <SidebarFocusView
+        target={currentFocus}
+        environments={environments}
+        projects={props.projects}
+        client={client}
+        cache={cache}
+        visible={visible}
+        listRevision={props.listRevision}
+        activeProjectKey={activeProjectKey}
+        activeSessionId={props.activeSessionId}
+        seedSessions={props.sessions}
+        expandedPaths={expandedPaths}
+        onToggleProject={toggleProjectPath}
+        pinnedSessions={allPinned}
+        environmentIdOfPinned={(session) => pinnedEnvBySession.get(session.sessionId) ?? null}
+        drafts={props.drafts}
+        activeDraftId={props.activeDraftId}
+        onOpenDraft={props.onOpenDraft ? (draft) => leave(() => props.onOpenDraft!(draft)) : undefined}
+        onDeleteDraft={props.onDeleteDraft}
+        onFocusChange={setFocus}
+        onOpenSession={openSession}
+        onNewSession={newSession}
+        onPinSession={pinSession}
+        onSettleSession={settleSession}
+        onDeleteSession={deleteSession}
+        onSearchEnvironment={handleSearchEnvironment}
+        onSearchProject={(project, envId) => leave(() => {
+          if (props.onSearchProject) props.onSearchProject(project, envId)
+          else props.onSearch()
+        })}
+        onNewSessionOnEnvironment={handleNewSessionOnEnvironment}
+        onAddProject={(envId) => leave(() => {
+          if (envId && props.onAddProjectForEnvironment) props.onAddProjectForEnvironment(envId)
+          else props.onAddProject()
+        })}
+        onRetryEnvironment={props.onRetryEnvironment}
+      />
+    )
+  }
+
   return <>
-    {/* Search is global and lives on its own screen, so this is a button that
-        looks like a field, not a field. New session sits beside it. Both sit
-        at the top; the device readout stays at the bottom of the pane. */}
     <View testID="workspace-session-actions" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12,
       borderBottomWidth: 1, borderBottomColor: colors.border }}>
       <Pressable accessibilityRole="button" accessibilityLabel={t('Search all sessions')}
@@ -163,7 +364,7 @@ export function WorkspaceList(props: WorkspaceListProps) {
         <Text style={{ color: colors.mutedForeground, fontSize: 14 }}>{t('Search sessions')}</Text>
       </Pressable>
       {newSessionProject ? <IconButton icon={SquarePen} label="New session"
-        onPress={() => leave(() => void props.onNewSession(newSessionProject))} chrome="plain" color={colors.foreground} /> : null}
+        onPress={() => newSession(newSessionProject, props.activeEnvironmentId)} chrome="plain" color={colors.foreground} /> : null}
     </View>
 
     <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 8, paddingTop: 8, paddingBottom: 16 }}>
@@ -174,17 +375,16 @@ export function WorkspaceList(props: WorkspaceListProps) {
         activeSessionId={props.activeSessionId}
         onOpen={(bot, home) => leave(() => void props.onOpenSession({ path: home.projectPath, name: bot.name }, { sessionId: home.sessionId, title: bot.name }))}
       />
-      {pinned.length ? <View style={{ paddingBottom: 6 }}>
-        <WorkspaceSectionHeading section="pinned" title={t('Pinned')} count={pinned.length} collapsed={pinnedCollapsed} onToggle={togglePinned} />
-        {/* The same swipe the project lists carry, so unpinning happens where
-            the pin is visible instead of only where the session lives. */}
+      {allPinned.length ? <View style={{ paddingBottom: 6 }}>
+        <WorkspaceSectionHeading section="pinned" title={t('Pinned')} count={allPinned.length} collapsed={pinnedCollapsed} onToggle={togglePinned} />
         <CollapsiblePanel open={!pinnedCollapsed} testID="workspace-pinned-panel">
-          {pinned.map((session) => {
+          {allPinned.map((session) => {
             const project = pinnedProject(session)
             if (!project) return null
-            const actions = listActionsFor(project)
+            const envId = pinnedEnvBySession.get(session.sessionId) ?? null
+            const actions = listActionsFor(project, envId)
             return <SwipeSessionRow
-              key={session.sessionId}
+              key={`${envId ?? 'local'}:${session.sessionId}`}
               sessionId={session.sessionId}
               title={session.title}
               pinned={session.isPinned ?? true}
@@ -199,7 +399,6 @@ export function WorkspaceList(props: WorkspaceListProps) {
                 surface="panel"
                 revealed={revealed}
                 branded
-                subtitle={session.projectName}
               />}
             </SwipeSessionRow>
           })}
@@ -214,28 +413,67 @@ export function WorkspaceList(props: WorkspaceListProps) {
         onOpenDraft={(draft) => leave(() => props.onOpenDraft!(draft))}
         onDeleteDraft={props.onDeleteDraft}
       /> : null}
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 2, paddingBottom: 2 }}>
-        <Text style={{ flex: 1, color: colors.mutedForeground, fontSize: 12 }}>{t('Projects')}</Text>
-        <IconButton icon={FolderPlus} label="Add project" onPress={() => leave(props.onAddProject)} chrome="plain" color={colors.mutedForeground} />
-      </View>
-      {!props.projects.length ? <Text style={{ color: colors.mutedForeground, fontSize: 13, padding: 12 }}>{t('No projects yet. Add one to start a session.')}</Text> : null}
-      {props.projects.map((project) => <WorkspaceProjectRow
-        key={project.path}
-        client={client}
-        cache={cache}
-        project={project}
-        expanded={expandedPaths.has(project.path)}
-        onToggle={() => setExpandedPaths((current) => {
-          const next = new Set(current)
-          if (!next.delete(project.path)) next.add(project.path)
-          return next
-        })}
-        seed={project.path === activePath ? props.sessions : undefined}
-        activeSessionId={props.activeSessionId}
-        visible={visible}
-        listRevision={props.listRevision}
-        {...listActionsFor(project)}
-      />)}
+
+      {multiHostVisible ? (
+        <View testID="workspace-multi-device-list">
+          {liveEnvironments.map((bucket) => (
+            <WorkspaceEnvironmentSection
+              key={bucket.environmentId}
+              bucket={bucket}
+              client={client}
+              cache={cache}
+              expanded={!collapsedEnvironments.has(bucket.environmentId)}
+              onToggle={() => toggleEnvironment(bucket.environmentId)}
+              expandedPaths={expandedPaths}
+              onToggleProject={toggleProjectPath}
+              activeProjectKey={activeProjectKey}
+              activeSessionId={props.activeSessionId}
+              seedSessions={props.sessions}
+              visible={visible}
+              listRevision={props.listRevision}
+              inputPathSet={combinedInputPaths}
+              onRetry={props.onRetryEnvironment ? () => { void props.onRetryEnvironment!(bucket.environmentId) } : undefined}
+              onAddProject={() => leave(() => {
+                if (props.onAddProjectForEnvironment) props.onAddProjectForEnvironment(bucket.environmentId)
+                else props.onAddProject()
+              })}
+              onFocusEnvironment={() => setFocus(focusEnvironment(bucket.environmentId))}
+              onFocusProject={(envProject) => setFocus(focusProject(null, envProject.project.path, bucket.environmentId, envProject.key))}
+              onFocusSession={(envProject, session) => setFocus(focusSession(null, envProject.project.path, session.sessionId, bucket.environmentId, envProject.key))}
+              listActionsFor={handleEnvProjectActions}
+            />
+          ))}
+          <OfflineEnvironmentsSection
+            buckets={offlineEnvironments}
+            collapsed={offlineCollapsed}
+            onToggle={toggleOffline}
+            onFocusEnvironment={(bucket) => setFocus(focusEnvironment(bucket.environmentId))}
+          />
+        </View>
+      ) : (
+        <>
+          <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 2, paddingBottom: 2 }}>
+            <Text style={{ flex: 1, color: colors.mutedForeground, fontSize: 12 }}>{t('Projects')}</Text>
+            <IconButton icon={FolderPlus} label="Add project" onPress={() => leave(props.onAddProject)} chrome="plain" color={colors.mutedForeground} />
+          </View>
+          {!props.projects.length ? <Text style={{ color: colors.mutedForeground, fontSize: 13, padding: 12 }}>{t('No projects yet. Add one to start a session.')}</Text> : null}
+          {props.projects.map((project) => <WorkspaceProjectRow
+            key={project.path}
+            client={client}
+            cache={cache}
+            project={project}
+            expanded={expandedPaths.has(project.path)}
+            onToggle={() => toggleProjectPath(project.path)}
+            seed={project.path === activeProjectKey ? props.sessions : undefined}
+            activeSessionId={props.activeSessionId}
+            visible={visible}
+            listRevision={props.listRevision}
+            onFocusProject={(targetProject) => setFocus(focusProject(null, targetProject.path, null, targetProject.path))}
+            onFocusSession={(session) => setFocus(focusSession(null, project.path, session.sessionId, null, project.path))}
+            {...listActionsFor(project)}
+          />)}
+        </>
+      )}
     </ScrollView>
   </>
 }

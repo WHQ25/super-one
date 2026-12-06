@@ -182,6 +182,12 @@ import { loadMcpIcons, mcpIconsRevision, mcpIconsSnapshot } from '../mcp-icons'
 import { useMobileLocale } from '../i18n/context'
 import { useOrientationLock } from './use-orientation-lock'
 import { useDesktopUpgrade } from './use-desktop-upgrade'
+import { useMultiDeviceEnvironments } from './use-multi-device-environments'
+import { useMobileMultiDeviceActions } from './use-mobile-multi-device-actions'
+import { resolveEnvironmentCacheScope } from './multi-device-action-helpers'
+import { environmentProjectKey, findBucketForProjectKey, parseEnvironmentProjectKey } from '../multi-device-state'
+import { WorkspaceDeviceScreen } from '../screens/workspace-device-screen'
+import { WorkspaceDevicePopover } from '../ui/workspace-device-popover'
 const kv = mobileKv
 /** Host-side `git worktree add` plus a transcript clone; comfortably past the 15 s read default. */
 const FORK_SESSION_TIMEOUT_MS = 60_000
@@ -416,6 +422,15 @@ export function MobileApp() {
   useDiagnosticUpload(workspaceClient, connectionState === 'connected')
   usePushRegistration(workspaceClient, connectionState === 'connected', activePairingId, setPushOpen)
   const workspaceActivity = useWorkspaceActivity(workspaceClient, connectionState === 'connected', !routedEnvironmentId && screen === 'chat' && !sessionSwitcherOpen ? sessionId : null)
+  const multiDevice = useMultiDeviceEnvironments({
+    client: workspaceClient,
+    connected: connectionState === 'connected',
+    fallbackLocalLabel: pairings.find((item) => item.id === activePairingId)?.hostName ?? 'Desktop',
+    locale,
+  })
+  const multiDeviceRef = useRef(multiDevice)
+  multiDeviceRef.current = multiDevice
+  const addProjectEnvIdRef = useRef<string | null>(null)
   const directory = useRemoteDirectory(clientRef)
   const { load: loadDirectory, path: directoryPath, items: directoryItems } = directory
   // The browser is a project tree by default; computer mode is the folder-picking
@@ -1113,13 +1128,33 @@ export function MobileApp() {
         additionalDirsRef.current.ingest(events)
         const invalidated = sessionListInvalidations(events)
         if (invalidated.length) {
+          const remoteEnvIds = new Set<string>()
+          for (const event of events) {
+            if (event && typeof event === 'object') {
+              const frame = event as { type?: unknown; environmentId?: unknown; projectPath?: unknown }
+              if (frame.type === 'session_list_changed' && typeof frame.environmentId === 'string' && frame.environmentId !== client.environmentId) {
+                const scope = resolveEnvironmentCacheScope(multiDeviceRef.current.buckets, frame.environmentId)
+                remoteEnvIds.add(scope)
+                if (typeof frame.projectPath === 'string') cache.invalidate(frame.projectPath, scope)
+              }
+            }
+          }
           for (const path of invalidated) cache.invalidate(path)
+          for (const envId of remoteEnvIds) cache.invalidateEnvironment(envId)
           setSessionListRevision((n) => n + 1)
           logSidebar('lists invalidated', { paths: invalidated.join(',') })
         }
         if (projectListChanged(events)) {
           logSidebar('project list changed')
           refreshProjects(workspaceClientRef.current)
+          for (const event of events) {
+            if (event && typeof event === 'object') {
+              const frame = event as { type?: unknown; environmentId?: unknown }
+              if (frame.type === 'project_list_changed' && typeof frame.environmentId === 'string' && frame.environmentId !== client.environmentId) {
+                void multiDeviceRef.current.refreshEnvironment(frame.environmentId)
+              }
+            }
+          }
         }
       },
       onEvents: (events, epoch) => {
@@ -1153,11 +1188,21 @@ export function MobileApp() {
         }
       },
       onWorkspaceSnapshot: (topic, snapshot) => {
-        if (connectGeneration !== connectGenerationRef.current || topic.environmentId !== client.environmentId) return
+        if (connectGeneration !== connectGenerationRef.current) return
+        if (topic.environmentId !== client.environmentId) {
+          if (topic.kind === 'projects') {
+            void multiDeviceRef.current.refreshEnvironment(topic.environmentId)
+          } else if (topic.kind === 'sessionList') {
+            cache.invalidateEnvironment(resolveEnvironmentCacheScope(multiDeviceRef.current.buckets, topic.environmentId))
+            setSessionListRevision(n => n + 1)
+          }
+          return
+        }
         const value = snapshot as { projects?: Project[]; drafts?: import('@superone/shared/environment/draft-rpc').DraftListEntry[]; activities?: import('@superone/shared/session-activity').SessionActivity[] }
         if (topic.kind === 'projects' && Array.isArray(value.projects)) {
           persisted.set('projects', value.projects)
           setProjects(value.projects)
+          void multiDeviceRef.current.refreshEnvironment(topic.environmentId)
         } else if (topic.kind === 'drafts' && Array.isArray(value.drafts)) remoteDraftsRef.current.ingestSnapshot(value.drafts)
         else if (topic.kind === 'sessionList') {
           cache.invalidateAll()
@@ -1537,10 +1582,13 @@ export function MobileApp() {
     const preloadKey = activeAcpAgentId && isAcpProtocolHarness(activeProvider)
       ? `acp:${activeAcpAgentId}`
       : suggestionHarnessKey(activeProvider, activeAcpAgentId)
+    const targetBucket = findBucketForProjectKey(multiDeviceRef.current.buckets, p.path)
+    const targetEnvironmentId = targetBucket?.environmentId
+    if (targetEnvironmentId) multiDeviceRef.current.setActiveEnvironmentId(targetEnvironmentId)
     const [, , page] = await Promise.all([
       preloadHarnessResources(client, p.path, [preloadKey]),
       loadMcpIcons(client, p.path),
-      readProjectSessions(client, p.path),
+      readProjectSessions(client, p.path, targetEnvironmentId ? { environmentId: targetEnvironmentId } : undefined),
       refreshGitInfo(p.path),
     ])
     if (navigation !== sessionLinkGenerationRef.current || clientRef.current !== client || projectRequest !== shellDetailsRequestRef.current) return
@@ -1663,7 +1711,7 @@ export function MobileApp() {
 
   // File rows in the browser take the same path as a transcript chip: every
   // file opens the fullscreen preview, which decides how to show it.
-  const previewFile = (path: string) => filePreview.open(path)
+  const previewFile = (path: string, line?: number, projectPathOverride?: string) => filePreview.open(path, line, undefined, projectPathOverride)
 
   const createRuntime = (client: RelayClient, environmentId: string | null = null, pairingId = activePairingIdRef.current) => {
     const runtime = new ChatRuntime(client, (_session, hydrate) => {
@@ -2053,7 +2101,7 @@ export function MobileApp() {
     setSessionLoading(false)
     const wasRouted = !!routedEnvironmentIdRef.current
     restoreWorkspaceRoute()
-    if (wasRouted && !projects.some(row => row.path === targetProject?.path)) targetProject = projects[0] ?? null
+    if (wasRouted && targetProject && parseEnvironmentProjectKey(targetProject.path).isLocalHost && !projects.some(row => row.path === targetProject?.path)) targetProject = projects[0] ?? null
     await remoteDrafts.park()
     const fromKey = composerLocationRef.current.key
     switchComposerDraft(null, targetProject?.path, null)
@@ -2109,12 +2157,29 @@ export function MobileApp() {
     rpc: (method, payload) => {
       const client = workspaceClientRef.current
       if (!client) throw new Error('Connect to a desktop to browse projects')
-      return client.rpc(method, payload)
+      const envId = addProjectEnvIdRef.current
+      const routeToEnv = Boolean(
+        envId
+        && method !== 'git.searchGithub'
+        && method !== 'git.defaultClonePath'
+        && method !== 'git.setDefaultClonePath',
+      )
+      return client.rpc(method, payload, routeToEnv ? { environmentId: envId! } : {})
     },
     onAdded: (path) => {
       const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path
+      const envId = addProjectEnvIdRef.current
+      const bucket = envId ? multiDeviceRef.current.buckets.find((item) => item.environmentId === envId) : undefined
+      if (bucket && !bucket.isLocalHost) {
+        const key = environmentProjectKey(bucket.connectionId, path, false)
+        void multiDeviceRef.current.refreshEnvironment(bucket.environmentId)
+        multiDeviceRef.current.setActiveEnvironmentId(bucket.environmentId)
+        chooseProject({ path: key, name })
+        return
+      }
       const added = { path, name }
       setProjects((current) => current.some((row) => row.path === path) ? current : [added, ...current])
+      if (envId) void multiDeviceRef.current.refreshEnvironment(envId)
       chooseProject(added)
     },
   })
@@ -2551,7 +2616,7 @@ export function MobileApp() {
       else setScreen('chat')
       return
     }
-    if (screen === 'terminal' || screen === 'worktree' || screen === 'branch') {
+    if (screen === 'terminal' || screen === 'worktree' || screen === 'branch' || screen === 'workspace-device') {
       setScreen('chat')
       return
     }
@@ -2681,19 +2746,71 @@ export function MobileApp() {
    * One object because they are one surface — a project reachable from only one
    * of them is the bug this replaced.
    */
+  const tabletMultiPane = shouldUseTabletMultiPane(width, height, screen, !!project, hinge)
+  const multiDeviceActions = useMobileMultiDeviceActions({
+    client: workspaceClientRef.current,
+    connected: connectionState === 'connected',
+    screen,
+    sidebarVisible: tabletMultiPane,
+    project,
+    routedEnvironmentId,
+    multiDevice,
+    activitySessions: workspaceActivity.sessions,
+    setStatus,
+    onOpenSearchScreen: () => setScreen('session-search'),
+    onOpenSettings: () => openSettings('chat'),
+    onOpenProjectPicker: () => setScreen('project-picker'),
+    onOpenAddProject: () => { setAddProjectOrigin('workspace'); setScreen('add-project') },
+    onOpenWorkspaceDeviceScreen: () => setScreen('workspace-device'),
+    onCloseWorkspaceDeviceScreen: () => setScreen('chat'),
+    onChooseProject: chooseProject,
+    onStartNewSession: (target) => startNewSession(target),
+    onOpenSession: (row, target) => openSession(row, target),
+    onPinSession: sessionListActions.onPinSession,
+    onSettleSession: sessionListActions.onSettleSession,
+    onDeleteSession: sessionListActions.onDeleteSession,
+    onPreviewFile: previewFile,
+    onOpenDirectory: (dirPath, _targetProject, isRemote) => {
+      if (isRemote) {
+        chooseProject(_targetProject)
+        return
+      }
+      setFilesOrigin('session')
+      setBrowserKind('project')
+      setFinderOpen(false)
+      setScreen('files')
+      runUiAction(() => loadDirectory(dirPath), setStatus, 'failed to load directory')
+    },
+    onLoadShellDetails: () => { void loadShellDetails(selectedProvider, project, false, true) },
+  })
+  addProjectEnvIdRef.current = multiDeviceActions.addProjectEnvId
+  const isGitRepo = gitInfo ? Boolean(gitInfo.branch || gitInfo.head) : worktreeInfo ? Boolean(worktreeInfo.isWorktree || worktreeInfo.currentBranch) : null
   const workspaceList = {
     client: workspaceClient,
     projects,
-    activeProject: routedEnvironmentId ? null : project,
-    activeSessionId: routedEnvironmentId ? null : sessionId,
+    activeProject: multiDevice.multiHostVisible ? project : (routedEnvironmentId ? null : project),
+    activeSessionId: multiDevice.multiHostVisible ? sessionId : (routedEnvironmentId ? null : sessionId),
     sessions,
     cache: workspaceCache,
     listRevision: sessionListRevision,
     drafts: remoteDrafts.rows,
     activeDraftId: remoteDrafts.activeId,
+    environments: multiDevice.buckets,
+    activeEnvironmentId: multiDeviceActions.activeEnvironment?.environmentId ?? null,
+    inputPathSet: multiDeviceActions.inputPathSet,
+    focusTarget: multiDeviceActions.focusTarget,
+    onFocusChange: multiDeviceActions.setFocusTarget,
+    onRetryEnvironment: multiDevice.refreshEnvironment,
+    onSearchEnvironment: multiDeviceActions.onSearchEnvironment,
+    onSearchProject: multiDeviceActions.onSearchProject,
+    onNewSessionOnEnvironment: multiDeviceActions.onNewSessionOnEnvironment,
+    onNewSessionInEnvironment: multiDeviceActions.onNewSessionInEnvironment,
+    onOpenSessionInEnvironment: multiDeviceActions.onOpenSessionInEnvironment,
+    onPinSessionInEnvironment: multiDeviceActions.onPinSessionInEnvironment,
+    onSettleSessionInEnvironment: multiDeviceActions.onSettleSessionInEnvironment,
+    onDeleteSessionInEnvironment: multiDeviceActions.onDeleteSessionInEnvironment,
+    onAddProjectForEnvironment: multiDeviceActions.onAddProjectForEnvironment,
     onOpenDraft: (row: import('@superone/shared/environment/draft-rpc').DraftListEntry) => {
-      // Returned, not swallowed: the sidebar keeps the clicked row hidden
-      // until this settles, and a failure has to put that row back.
       const pending = runWorkspaceTransition(() => remoteDrafts.open(row))
       void pending.catch((error: unknown) => {
         const message = errorMessage(error, 'Could not open draft')
@@ -2706,8 +2823,8 @@ export function MobileApp() {
     onNewSession: (p: Project) => runUiAction(() => startNewSession(p), setStatus, 'failed to open project'),
     onOpenSession: (p: Project, row: SessionRow) => runUiAction(() => openSession(row, p), setStatus, 'failed to open session'),
     ...sessionListActions,
-    onSearch: () => setScreen('session-search'),
-    onAddProject: () => { setAddProjectOrigin('workspace'); setScreen('add-project') },
+    onSearch: () => multiDeviceActions.openSearchWithScope(undefined),
+    onAddProject: () => { multiDeviceActions.setAddProjectEnvId(null); setAddProjectOrigin('workspace'); setScreen('add-project') },
   }
 
   const sidebarWidth = workspaceSidebarWidth(width, height, hinge)
@@ -2724,7 +2841,37 @@ export function MobileApp() {
   const coverBottomPull = isFoldedCoverWindow(width, height) && !keyboardVisible
     ? Math.max(0, safeInsets.bottom - foldGlassBottomInset(safeInsets.bottom))
     : 0
-  const tabletMultiPane = shouldUseTabletMultiPane(width, height, screen, !!project, hinge)
+  const workspaceDevicePanelProps = {
+    buckets: multiDevice.buckets,
+    currentEnvironmentId: multiDeviceActions.activeEnvironment?.environmentId ?? null,
+    currentProject: multiDeviceActions.currentEnvironmentProject ?? project,
+    isGitRepo,
+    hasStartedSession: !!sessionId,
+    onSelectEnvironmentCheckout: multiDeviceActions.onSelectEnvironmentCheckout,
+    onCloneToEnvironment: multiDeviceActions.onCloneToEnvironment,
+    onBrowseEnvironmentProjects: multiDeviceActions.onBrowseEnvironmentProjects,
+    branches,
+    currentBranch: gitInfo?.branch,
+    dirty: gitInfo?.dirty,
+    onSwitchBranch: (branch: string) => changeBranch(branch, 'switch_git_branch'),
+    onCreateBranch: (branch: string) => changeBranch(branch, 'create_git_branch'),
+    worktreeSelection,
+    onWorktreeSelectionChange: setWorktreeSelection,
+    gitInfo,
+    worktreeInfo,
+    worktreeDirty,
+    checkedOutBranches,
+    onOpenFullBranchPicker: () => {
+      multiDeviceActions.onDismissWorkspaceDevicePopover()
+      openGitPage()
+    },
+    onOpenFullWorktreePicker: () => {
+      multiDeviceActions.onDismissWorkspaceDevicePopover()
+      setWorktreeDraft(worktreeSelection)
+      setScreen('worktree')
+      void loadShellDetails(selectedProvider, project, false, true)
+    },
+  }
 
   /**
    * The header is part of each scene rather than a bar above the navigator:
@@ -2749,6 +2896,9 @@ export function MobileApp() {
       reconnect={reconnect}
       sidebarVisible={tabletMultiPane}
       git={sessionGit}
+      environment={multiDeviceActions.headerEnvironment}
+      multiHostVisible={multiDevice.multiHostVisible}
+      onPressWorkspaceIndicator={project || multiDeviceActions.headerEnvironment ? multiDeviceActions.onOpenWorkspaceDevice : undefined}
       onOpenBranch={openGitPage}
       onBack={back}
       onSwitchSession={() => { if (!tabletMultiPane) setSessionSwitcherOpen(true) }}
@@ -2799,7 +2949,7 @@ export function MobileApp() {
         : route === 'add-dir' && additionalDirs.canGoBack ? 'Add' : undefined}
       launchCount={route === 'collab-request' ? collab.open?.payload.launches.length : undefined}
       onAddProject={route === 'project-picker'
-        ? () => { setAddProjectOrigin('picker'); setScreen('add-project') }
+        ? () => { multiDeviceActions.setAddProjectEnvId(multiDeviceActions.projectPickerEnvFilter); setAddProjectOrigin('picker'); setScreen('add-project') }
         : undefined}
       confirmDisabled={route === 'add-project'
         ? addProjectFlow.busy
@@ -2894,6 +3044,7 @@ export function MobileApp() {
           <WorkspaceSidebar {...workspaceList}
             width={sidebarWidth ?? undefined}
             verticalInset={foldChrome?.sidebar}
+            meshName={multiDevice.meshName}
             deviceName={deviceName}
             deviceStatus={deviceStatus}
             reconnect={reconnect}
@@ -2938,7 +3089,7 @@ export function MobileApp() {
               <View style={styles.flex}>
               {renderHeader(route)}
               <HeaderlessFoldInset lift={showsMobileHeader(route) ? 0 : foldChrome?.headerLift ?? 0}>
-              <View style={isFullBleedScreen(route) ? styles.flex : styles.page}>
+              <View style={route === 'workspace-device' || isFullBleedScreen(route) ? styles.flex : styles.page}>
       {route === 'pair' ? (
         <PairingsScreen
           scannerOpen={scannerOpen}
@@ -3070,13 +3221,17 @@ export function MobileApp() {
             onHarness: selectHarness,
             activeProvider: harnessSelection.activeProvider,
             projectName: project?.name,
-            onOpenProject: () => setScreen('project-picker'),
+            onOpenProject: () => { multiDeviceActions.setProjectPickerEnvFilter(null); setScreen('project-picker') },
             worktreeSelection,
             worktreeInfo,
             branch: gitInfo?.branch,
             dirtyFiles: gitInfo?.dirty?.files,
             onWorktree: () => { setWorktreeDraft(worktreeSelection); setScreen('worktree'); void loadShellDetails(selectedProvider, project, false, true) },
             onBranch: openGitPage,
+            multiHostVisible: multiDevice.multiHostVisible,
+            activeEnvironment: multiDeviceActions.activeEnvironment,
+            isGitRepo,
+            onOpenWorkspaceDevice: multiDeviceActions.onOpenWorkspaceDevice,
           } : undefined}
           selection={{ model: selectedModel, models, providerName: harnessSelection.activeProviderName,
             activeProvider: harnessSelection.activeProvider, onRefresh: refreshModels,
@@ -3229,13 +3384,32 @@ export function MobileApp() {
       {route === 'session-search' ? (
         <SessionSearchScreen
           client={workspaceClient}
+          buckets={multiDevice.buckets}
+          currentProjectKey={multiDeviceActions.currentProjectKey}
+          initialScope={multiDeviceActions.searchInitialScope}
+          botsEnabled={multiDeviceActions.searchBots.length > 0}
+          bots={multiDeviceActions.searchBots}
           onCancel={leaveToWorkspace}
           onOpenSession={(row) => runUiAction(() => openSessionAnywhere(row), setStatus, 'failed to open session')}
+          onSelectSession={multiDeviceActions.onSearchSelectSession}
+          onSelectFile={multiDeviceActions.onSearchSelectFile}
+          onSelectSetting={multiDeviceActions.onSearchSelectSetting}
+          onSelectBot={multiDeviceActions.onSearchSelectBot}
         />
       ) : null}
 
       {route === 'project-picker' ? (
-        <ProjectPickerScreen projects={projects} activePath={project?.path} onSelect={chooseProject} />
+        <ProjectPickerScreen
+          projects={projects}
+          activePath={project?.path}
+          buckets={multiDevice.buckets}
+          activeEnvironmentId={multiDeviceActions.activeEnvironment?.environmentId ?? null}
+          activeProjectKey={multiDeviceActions.currentProjectKey}
+          initialFilterEnvironmentId={multiDeviceActions.projectPickerEnvFilter}
+          onFilterEnvironmentChange={multiDeviceActions.setProjectPickerEnvFilter}
+          onSelect={chooseProject}
+          onSelectEnvironmentProject={multiDeviceActions.onSelectEnvironmentProject}
+        />
       ) : null}
 
       {route === 'add-project' ? <AddProjectScreen flow={addProjectFlow} /> : null}
@@ -3260,6 +3434,13 @@ export function MobileApp() {
           onSwitch={(branch) => changeBranch(branch, 'switch_git_branch')}
           onCreate={(branch) => changeBranch(branch, 'create_git_branch')}
           onDone={() => setScreen('chat')}
+        />
+      ) : null}
+
+      {route === 'workspace-device' ? (
+        <WorkspaceDeviceScreen
+          {...workspaceDevicePanelProps}
+          onClose={() => setScreen('chat')}
         />
       ) : null}
 
@@ -3339,6 +3520,7 @@ export function MobileApp() {
         workspace={{ ...workspaceList,
           visible: sessionSwitcherOpen,
           onDismiss: () => setSessionSwitcherOpen(false),
+          meshName: multiDevice.meshName,
           deviceName,
           deviceStatus,
           reconnect,
@@ -3353,6 +3535,12 @@ export function MobileApp() {
           onDismiss: () => void runUiAction(desktopUpgrade.dismiss, setStatus, 'Could not close the workspace') }}
       />
       {suggestedTasks.sheet ? <SuggestedTaskLaunchSheet {...suggestedTasks.sheet} /> : null}
+      <WorkspaceDevicePopover
+        {...workspaceDevicePanelProps}
+        visible={multiDeviceActions.workspaceDevicePopoverOpen}
+        anchor={multiDeviceActions.workspaceDeviceAnchor}
+        onDismiss={multiDeviceActions.onDismissWorkspaceDevicePopover}
+      />
       <MeshJoinDesktopSheet
         desktops={joinDesktop ? joinDesktop.desktops.map(({ key, name }) => ({ key, name })) : null}
         busy={joinDesktop?.busy}

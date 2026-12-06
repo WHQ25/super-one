@@ -1,6 +1,7 @@
 import { beforeEach, expect, jest, test } from '@jest/globals'
-import { act, fireEvent, screen, waitFor } from '@testing-library/react-native'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native'
 import type { RelayClient } from '@superone/relay-client'
+import type { MobileEnvironmentBucket } from '../multi-device-state'
 import { renderWithTheme } from '../test-render'
 import { WorkspaceSidebar, type WorkspaceSidebarProps } from './workspace-sidebar'
 import type { SessionListRow } from '../session-list-state'
@@ -13,7 +14,6 @@ const confirmed = () => Promise.resolve(true)
 let cache = new WorkspaceListCache()
 beforeEach(() => { cache = new WorkspaceListCache() })
 
-/** `client: null` is the offline path: the seed is the whole list, no request. */
 const sidebar = (overrides: Partial<WorkspaceSidebarProps> = {}) => (
   <WorkspaceSidebar
     client={null}
@@ -40,37 +40,37 @@ const sidebar = (overrides: Partial<WorkspaceSidebarProps> = {}) => (
 
 test('lists every project, not just the one the session is in', async () => {
   await renderWithTheme(sidebar())
-
-  // The whole point of the landscape pane: a phone turned sideways used to get a
-  // single project's sessions here, so switching projects meant opening the
-  // drawer on top of the list that was already on screen.
   expect(screen.getByText('repo')).toBeTruthy()
   expect(screen.getByText('other')).toBeTruthy()
 })
 
 test('opens the active project and leaves the rest collapsed', async () => {
   await renderWithTheme(sidebar())
-
   expect(screen.getByText('Fix the drawer')).toBeTruthy()
 })
 
-test('carries the drawer’s search, add-project and device readout', async () => {
-  await renderWithTheme(sidebar())
-
-  // Title case is what `t()` returns for `en`; asserting on it also proves these
-  // go through the dictionary rather than carrying hard-coded strings.
+test('carries the drawer’s search, add-project and device footer', async () => {
+  const onDisconnect = jest.fn()
+  const onOpenSettings = jest.fn()
+  await renderWithTheme(sidebar({ onDisconnect, onOpenSettings }))
   expect(screen.getByText('Search Sessions')).toBeTruthy()
   expect(screen.getByLabelText('Add Project')).toBeTruthy()
   expect(screen.getByLabelText('New Session')).toBeTruthy()
   expect(screen.getByText('Studio')).toBeTruthy()
+  expect(screen.getByText('Connected')).toBeTruthy()
+
+  await act(async () => { fireEvent.press(screen.getByLabelText('Disconnect')) })
+  expect(onDisconnect).toHaveBeenCalledTimes(1)
+
+  await act(async () => { fireEvent.press(screen.getByLabelText('Settings')) })
+  expect(onOpenSettings).toHaveBeenCalledTimes(1)
 })
 
-test('puts search and new session above the device readout', async () => {
+test('puts search and new session above the settings footer', async () => {
   await renderWithTheme(sidebar())
-
   const tree = JSON.stringify(screen.toJSON())
   expect(tree.indexOf('workspace-session-actions')).toBeLessThan(tree.indexOf('sidebar-device-footer'))
-  expect(tree.indexOf('Search Sessions')).toBeLessThan(tree.indexOf('Studio'))
+  expect(tree.indexOf('Search Sessions')).toBeLessThan(tree.indexOf('Settings'))
 })
 
 test('keeps new session available in the desktop workspace while a linked CLI session is active', async () => {
@@ -86,19 +86,21 @@ test('has no new-session target when the workspace has no projects', async () =>
   expect(screen.getByLabelText('Add Project')).toBeTruthy()
 })
 
-test('reports reconnecting under the device name, not in the project list', async () => {
+test('shows mesh name and reconnecting status in the sidebar footer', async () => {
   await renderWithTheme(sidebar({
+    meshName: 'Team Mesh',
     deviceStatus: 'connecting',
     reconnect: { attempting: true, waiting: false, delayMs: 500, nextAtMs: null },
   }))
-
-  expect(screen.getByText('Studio')).toBeTruthy()
+  expect(screen.getByText('Team Mesh')).toBeTruthy()
+  expect(screen.queryByText('Studio')).toBeNull()
   expect(screen.getByText('Reconnecting…')).toBeTruthy()
+  expect(screen.getByLabelText('Disconnect')).toBeTruthy()
+  expect(screen.getByLabelText('Settings')).toBeTruthy()
   expect(screen.getByText('Fix the drawer')).toBeTruthy()
   expect(screen.queryByText(/not connected/i)).toBeNull()
 })
 
-/** A host answering by native method, counting each. */
 const host = () => {
   const request = jest.fn(async (method: string) => {
     if (method === 'sessionList.pinned') return { sessions: [{ sessionId: 'p1', title: 'Pinned one', projectPath: '/repo', projectName: 'repo', isPinned: true }] }
@@ -108,7 +110,6 @@ const host = () => {
   const calls = (type: string) => request.mock.calls.filter(([method]) => method === type).length
   return { client: { rpc: request, resolveProject: resolveTestProject } as unknown as RelayClient, calls }
 }
-/** The drawer's close and reopen: the whole list unmounted and mounted again against one cache. */
 const remountable = (mounted: boolean, overrides: Partial<WorkspaceSidebarProps>) => <>{mounted ? sidebar(overrides) : null}</>
 
 test('a remount keeps the Pinned section without asking for it again', async () => {
@@ -133,7 +134,6 @@ test('a change in any project re-reads the Pinned section, which spans them all'
   cache.invalidate('/other')
   await rerender(remountable(true, { client, listRevision: 1 }))
   await waitFor(() => expect(calls('sessionList.pinned')).toBe(2))
-  // The open project was not named, so its list is left alone.
   expect(calls('sessionList.page')).toBe(1)
 })
 
@@ -178,4 +178,160 @@ test('a remount keeps the projects the user had expanded', async () => {
 
   await rerender(remountable(true, {}))
   expect(screen.getByRole('button', { name: 'other', expanded: true })).toBeTruthy()
+})
+
+test('groups projects by environment in multi-device mode and enters focus on long-press', async () => {
+  const environments: MobileEnvironmentBucket[] = [
+    {
+      connectionId: 'local',
+      environmentId: 'env-local',
+      label: 'Mac Studio',
+      kind: 'local',
+      connection: 'connected',
+      activePath: null,
+      isLocalHost: true,
+      projectsStatus: 'ready',
+      projects: [{ key: '/repo', environmentId: 'env-local', connectionId: 'local', isLocalHost: true, project: { path: '/repo', name: 'repo' } }],
+    },
+    {
+      connectionId: 'node-1',
+      environmentId: 'env-remote',
+      label: 'Linux Box',
+      kind: 'cli-node',
+      connection: 'connected',
+      activePath: 'lan',
+      isLocalHost: false,
+      projectsStatus: 'ready',
+      projects: [{ key: 'remote:node-1:/srv/api', environmentId: 'env-remote', connectionId: 'node-1', isLocalHost: false, project: { path: '/srv/api', name: 'api' } }],
+    },
+    {
+      connectionId: 'node-2',
+      environmentId: 'env-offline',
+      label: 'GPU Server',
+      kind: 'cli-node',
+      connection: 'offline',
+      activePath: null,
+      isLocalHost: false,
+      projectsStatus: 'idle',
+      projects: [],
+    },
+  ]
+
+  const onAddProjectForEnvironment = jest.fn()
+  await renderWithTheme(sidebar({ environments, onAddProjectForEnvironment }))
+  expect(screen.getByTestId('workspace-multi-device-list')).toBeTruthy()
+  expect(screen.getByText('Mac Studio')).toBeTruthy()
+  expect(screen.getByText('Linux Box')).toBeTruthy()
+  expect(screen.getByTestId('offline-environments-section')).toBeTruthy()
+  expect(screen.queryByTestId('sidebar-device-summary')).toBeNull()
+  expect(screen.queryByLabelText('Search Environment')).toBeNull()
+
+  const addButtons = screen.getAllByLabelText('Add Project')
+  expect(addButtons).toHaveLength(2)
+  await act(async () => { fireEvent.press(addButtons[1]!) })
+  expect(onAddProjectForEnvironment).toHaveBeenCalledWith('env-remote')
+
+  await act(async () => { fireEvent(screen.getByTestId('environment-header-env-remote'), 'longPress') })
+  expect(screen.getByTestId('sidebar-focus-bar')).toBeTruthy()
+  expect(screen.getByText('api')).toBeTruthy()
+
+  await act(async () => { fireEvent.press(screen.getByTestId('sidebar-focus-back')) })
+  expect(screen.queryByTestId('sidebar-focus-bar')).toBeNull()
+  expect(screen.getByTestId('workspace-multi-device-list')).toBeTruthy()
+})
+
+test('auto-expands and seeds an active remote project without double-prefixing its key', async () => {
+  const environments: MobileEnvironmentBucket[] = [
+    {
+      connectionId: 'local',
+      environmentId: 'env-local',
+      label: 'Mac Studio',
+      kind: 'local',
+      connection: 'connected',
+      activePath: null,
+      isLocalHost: true,
+      projectsStatus: 'ready',
+      projects: [{ key: '/repo', environmentId: 'env-local', connectionId: 'local', isLocalHost: true, project: { path: '/repo', name: 'repo' } }],
+    },
+    {
+      connectionId: 'node-1',
+      environmentId: 'env-remote',
+      label: 'Linux Box',
+      kind: 'cli-node',
+      connection: 'connected',
+      activePath: 'lan',
+      isLocalHost: false,
+      projectsStatus: 'ready',
+      projects: [{ key: 'remote:node-1:/srv/api', environmentId: 'env-remote', connectionId: 'node-1', isLocalHost: false, project: { path: '/srv/api', name: 'api' } }],
+    },
+  ]
+  const remoteSeed: SessionListRow[] = [{ sessionId: 'rs-1', title: 'Remote active session' }]
+
+  await renderWithTheme(sidebar({
+    environments,
+    activeEnvironmentId: 'env-remote',
+    activeProject: { path: 'remote:node-1:/srv/api', name: 'api' },
+    activeSessionId: 'rs-1',
+    sessions: remoteSeed,
+  }))
+
+  expect(screen.getByRole('button', { name: 'api', expanded: true })).toBeTruthy()
+  expect(screen.getByText('Remote active session')).toBeTruthy()
+})
+
+test('fetches remote pinned sessions when environments arrive after local pinned already loaded', async () => {
+  const request = jest.fn(async (method: string, _payload?: unknown, options?: { environmentId?: string }) => {
+    if (method === 'sessionList.pinned') return { sessions: [{ sessionId: 'p-local', title: 'Pinned local', projectPath: '/repo', projectName: 'repo', isPinned: true }] }
+    if (method === 'session.listPinned' && options?.environmentId === 'env-remote') {
+      return [{ sessionId: 'p-remote', title: 'Pinned remote', projectPath: '/srv/api', projectName: 'api', isPinned: true }]
+    }
+    if (method === 'sessionList.settled' || method === 'session.listSettled') return { sessions: [], totalCount: 0 }
+    if (method === 'project.list') return [{ projectId: 'proj-remote', path: '/srv/api', name: 'api' }]
+    if (method === 'session.list') return []
+    return { sessions: seed, totalCount: seed.length }
+  })
+  const client = { environmentId: 'env-local', rpc: request, resolveProject: resolveTestProject } as unknown as RelayClient
+
+  const { rerender } = await renderWithTheme(sidebar({ client, environments: [] }))
+  await waitFor(() => expect(screen.getByText('Pinned local')).toBeTruthy())
+  expect(request.mock.calls.filter(([m]) => m === 'sessionList.pinned')).toHaveLength(1)
+
+  const environments: MobileEnvironmentBucket[] = [
+    {
+      connectionId: 'local',
+      environmentId: 'env-local',
+      label: 'Mac Studio',
+      kind: 'local',
+      connection: 'connected',
+      activePath: null,
+      isLocalHost: true,
+      projectsStatus: 'ready',
+      projects: [{ key: '/repo', environmentId: 'env-local', connectionId: 'local', isLocalHost: true, project: { path: '/repo', name: 'repo' } }],
+    },
+    {
+      connectionId: 'node-1',
+      environmentId: 'env-remote',
+      label: 'Linux Box',
+      kind: 'cli-node',
+      connection: 'connected',
+      activePath: 'lan',
+      isLocalHost: false,
+      projectsStatus: 'ready',
+      projects: [{ key: 'remote:node-1:/srv/api', environmentId: 'env-remote', connectionId: 'node-1', isLocalHost: false, project: { path: '/srv/api', name: 'api' } }],
+    },
+  ]
+
+  await rerender(sidebar({ client, environments }))
+  await waitFor(() => expect(screen.getByText('Pinned remote')).toBeTruthy())
+  expect(request.mock.calls.filter(([m]) => m === 'sessionList.pinned')).toHaveLength(1)
+  expect(request.mock.calls.filter(([m]) => m === 'session.listPinned')).toHaveLength(1)
+})
+
+test('pinned session rows do not render projectName as a subtitle', async () => {
+  const { client } = host()
+  await renderWithTheme(sidebar({ client }))
+  await waitFor(() => expect(screen.getByText('Pinned one')).toBeTruthy())
+  const pinnedPanel = within(screen.getByTestId('workspace-pinned-panel'))
+  expect(pinnedPanel.getByText('Pinned one')).toBeTruthy()
+  expect(pinnedPanel.queryByText('repo')).toBeNull()
 })

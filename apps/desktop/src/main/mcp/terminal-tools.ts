@@ -22,6 +22,7 @@ import { spillLargeBrowserField } from './browser-mcp-artifacts'
 import { terminalCommandConfirmFor, type TerminalRuleStore } from './terminal-command-gate'
 import type { BuiltInSuperoneToolDeps } from './superone-mcp-builtins'
 import { openedTabNoteFor } from './layout-control-tools'
+import { localHostEnvironmentIds } from '../environment/session-identity'
 
 /**
  * Desktop binding of the shared `terminal_*` handlers
@@ -68,6 +69,7 @@ function resolveContext(deps: BuiltInSuperoneToolDeps):
         projectPath: session.projectPath,
         cwd: session.cwd || session.projectPath,
         harnessId: session.harnessId,
+        hostEnvironmentIds: localHostEnvironmentIds(),
       },
       confirm: terminalCommandConfirmFor(emitHostEvent),
       signal: deps.signal,

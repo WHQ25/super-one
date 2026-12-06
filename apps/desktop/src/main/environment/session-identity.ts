@@ -16,3 +16,9 @@ export function localSessionEnvironmentId(): string {
 export function localEnvironmentAliases(): string[] {
   return load().aliases
 }
+
+/** Every id that names this desktop: the current one and its earlier ones. */
+export function localHostEnvironmentIds(): string[] {
+  const { environmentId, aliases } = load()
+  return [environmentId, ...aliases]
+}

@@ -55,36 +55,50 @@ export function BotFilesPanel({
   const [selected, setSelected] = useState<BotFileRef>({ kind: 'soul' })
   const [text, setText] = useState('')
   const [saved, setSaved] = useState('')
-  const [loadingFile, setLoadingFile] = useState(false)
   /** The editor holds the selected file's text. False while it loads and after a failed read: nothing may be saved over it then. */
   const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
   const [copying, setCopying] = useState(false)
   const [open, setOpen] = useState<Set<string>>(new Set())
 
-  const reload = useCallback(async () => {
-    setError('')
+  const fetchFiles = useCallback(async () => {
     try {
       setFiles(await api.files(botId))
     } catch (err) {
       setError(message(err))
     }
   }, [api, botId])
-  useEffect(() => { void reload() }, [reload])
-
+  const reload = async () => {
+    setError('')
+    await fetchFiles()
+  }
+  // Another bot clears the last error during render; the file list then reloads.
+  const [filesFor, setFilesFor] = useState({ api, botId })
+  if (filesFor.api !== api || filesFor.botId !== botId) {
+    setFilesFor({ api, botId })
+    setError('')
+  }
   useEffect(() => {
-    let alive = true
-    setLoadingFile(true)
-    // The previous file's text must not stay in the editor of this one.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetchFiles sets state only after awaiting the file list
+    void fetchFiles()
+  }, [fetchFiles])
+
+  // The previous file's text must not stay in the editor of this one: cleared during render.
+  const [textFor, setTextFor] = useState({ api, botId, selected })
+  if (textFor.api !== api || textFor.botId !== botId || textFor.selected !== selected) {
+    setTextFor({ api, botId, selected })
     setLoaded(false)
     setText('')
     setSaved('')
+  }
+  useEffect(() => {
+    let alive = true
     void api.readFile(botId, selected).then((value) => {
       if (!alive) return
       setText(value)
       setSaved(value)
       setLoaded(true)
-    }).catch((err) => { if (alive) setError(message(err)) }).finally(() => { if (alive) setLoadingFile(false) })
+    }).catch((err) => { if (alive) setError(message(err)) })
     return () => { alive = false }
   }, [api, botId, selected])
 

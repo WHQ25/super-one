@@ -93,18 +93,25 @@ export function BotForwardDialog({
   const [sending, setSending] = useState(false)
 
   // What the user typed and picked is cleared when the dialog opens, never when the lists refresh under it.
-  useEffect(() => {
-    if (!open) return
-    setQuery('')
-    setNote('')
-    setSelected(null)
-  }, [open])
+  // Done during render: opening clears the form, and an open dialog adopts provided lists.
+  const [openedFor, setOpenedFor] = useState(open)
+  if (openedFor !== open) {
+    setOpenedFor(open)
+    if (open) {
+      setQuery('')
+      setNote('')
+      setSelected(null)
+    }
+  }
+  const [listsFor, setListsFor] = useState({ open, api, providedBots, providedRooms })
+  if (listsFor.open !== open || listsFor.api !== api || listsFor.providedBots !== providedBots || listsFor.providedRooms !== providedRooms) {
+    setListsFor({ open, api, providedBots, providedRooms })
+    if (open && providedBots) setBots(providedBots)
+    if (open && providedRooms) setRooms(providedRooms)
+  }
 
   useEffect(() => {
-    if (!open) return
-    if (providedBots) setBots(providedBots)
-    if (providedRooms) setRooms(providedRooms)
-    if (!api) return
+    if (!open || !api) return
     if (!providedBots) void api.list().then(setBots).catch(() => {})
     if (!providedRooms) void api.rooms().then(setRooms).catch(() => {})
   }, [open, api, providedBots, providedRooms])

@@ -202,15 +202,26 @@ export function useBotMentionData(
   const [botsSettled, setBotsSettled] = useState(!activeBot || !api)
   const [notes, setNotes] = useState<BotMemoryNoteView[]>(NO_NOTES)
   const [notesSettled, setNotesSettled] = useState(!activeBot || !api)
+  const activeBotId = activeBot?.id
 
-  useEffect(() => {
-    if (!activeBot || !api) {
+  // Another bot (or none) restarts both lists during render; the effects then load them.
+  const [dataFor, setDataFor] = useState({ activeBotId, api })
+  if (dataFor.activeBotId !== activeBotId || dataFor.api !== api) {
+    setDataFor({ activeBotId, api })
+    if (activeBotId === undefined || !api) {
       setAllBots(NO_BOTS)
       setBotsSettled(true)
-      return
+      setNotes(NO_NOTES)
+      setNotesSettled(true)
+    } else {
+      setBotsSettled(false)
+      setNotesSettled(false)
     }
+  }
+
+  useEffect(() => {
+    if (activeBotId === undefined || !api) return
     let alive = true
-    setBotsSettled(false)
     const load = () => {
       void api.list()
         .then((next) => {
@@ -230,17 +241,12 @@ export function useBotMentionData(
       alive = false
       stop()
     }
-  }, [activeBot?.id, api])
+  }, [activeBotId, api])
 
   useEffect(() => {
-    if (!activeBot || !api) {
-      setNotes(NO_NOTES)
-      setNotesSettled(true)
-      return
-    }
+    if (activeBotId === undefined || !api) return
     let alive = true
-    setNotesSettled(false)
-    void api.files(activeBot.id)
+    void api.files(activeBotId)
       .then((view) => {
         if (!alive) return
         const flat = [...view.notes, ...view.groups.flatMap((group) => group.notes)]
@@ -253,7 +259,7 @@ export function useBotMentionData(
         setNotesSettled(true)
       })
     return () => { alive = false }
-  }, [activeBot?.id, api])
+  }, [activeBotId, api])
 
   const otherBots = useMemo(
     () => (activeBot ? allBots.filter((row) => row.id !== activeBot.id) : []),

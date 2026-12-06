@@ -19,7 +19,10 @@ export function BotRoutinesPanel({ botId, api, flat = false }: { botId: string; 
       setRoutines([])
     }
   }, [api, botId])
-  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load sets state only after awaiting the routines
+    void load()
+  }, [load])
 
   if (!routines) return <p className={cn('text-xs text-muted-foreground/70', flat ? 'px-2 py-1' : 'px-3 py-2')}>{t('common.loading')}</p>
   if (!routines.length) return <p className={cn('text-xs text-muted-foreground/70', flat ? 'px-2 py-1' : 'px-3 py-3')}>{t(`${P}.empty`)}</p>

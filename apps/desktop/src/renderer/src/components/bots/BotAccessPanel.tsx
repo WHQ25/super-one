@@ -44,16 +44,28 @@ export function BotAccessPanel({ bot, api }: { bot: Pick<BotSummary, 'id' | 'spe
   /** Which computer it runs on: a move between two of them changes what holds, as a move here does. */
   const where = 'environmentId' in bot.spec.computer ? `${computer}:${bot.spec.computer.environmentId}` : computer
 
-  const load = useCallback(() => {
+  const fetchAccess = useCallback(() => {
     let alive = true
-    setView(null)
-    setFailed(false)
-    setOffered(null)
     api.access(bot.id).then((next) => { if (alive) setView(next) }, () => { if (alive) setFailed(true) })
     return () => { alive = false }
   }, [api, bot.id])
+  const clearAccess = () => {
+    setView(null)
+    setFailed(false)
+    setOffered(null)
+  }
+  const retry = () => {
+    clearAccess()
+    fetchAccess()
+  }
   // Loaded again after a move to another computer, which changes what can be granted.
-  useEffect(load, [load, where])
+  // The last view is dropped during render, before it paints.
+  const [accessFor, setAccessFor] = useState({ api, botId: bot.id, where })
+  if (accessFor.api !== api || accessFor.botId !== bot.id || accessFor.where !== where) {
+    setAccessFor({ api, botId: bot.id, where })
+    clearAccess()
+  }
+  useEffect(fetchAccess, [fetchAccess, where])
 
   const change = async (next: BotAccessChange) => {
     setBusy(true)
@@ -81,7 +93,7 @@ export function BotAccessPanel({ bot, api }: { bot: Pick<BotSummary, 'id' | 'spe
     return (
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs text-muted-foreground" data-bot-access="failed">
         <span>{t(`${P}.loadFailed`)}</span>
-        <Button size="sm" variant="outline" onClick={load}>{t(`${P}.retry`)}</Button>
+        <Button size="sm" variant="outline" onClick={retry}>{t(`${P}.retry`)}</Button>
       </div>
     )
   }

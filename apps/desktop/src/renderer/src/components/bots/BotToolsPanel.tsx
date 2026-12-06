@@ -36,10 +36,15 @@ export function BotToolsPanel({ botId, api }: { botId: string; api: BotManagemen
   const [confirmKey, setConfirmKey] = useState<string | null>(null)
   const [loadSeq, setLoadSeq] = useState(0)
 
-  useEffect(() => {
-    let alive = true
+  // Another bot, or a retry, clears the last error and confirmation during render.
+  const [toolsFor, setToolsFor] = useState({ api, botId, loadSeq })
+  if (toolsFor.api !== api || toolsFor.botId !== botId || toolsFor.loadSeq !== loadSeq) {
+    setToolsFor({ api, botId, loadSeq })
     setError('')
     setConfirmKey(null)
+  }
+  useEffect(() => {
+    let alive = true
     void api.tools(botId)
       .then((value) => { if (alive) setTools(value) })
       .catch((err) => { if (alive) setError(err instanceof Error ? err.message : String(err)) })

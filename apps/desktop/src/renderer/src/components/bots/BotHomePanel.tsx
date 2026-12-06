@@ -100,10 +100,8 @@ export function BotHomePanel({
   const [introExpanded, setIntroExpanded] = useState(false)
   const revision = useRef(0)
 
-  const load = useCallback(async (quiet = false) => {
+  const fetchBots = useCallback(async () => {
     const current = ++revision.current
-    if (!quiet) setLoading(true)
-    setError('')
     try {
       const rows = await api.list()
       if (revision.current !== current) return
@@ -114,16 +112,33 @@ export function BotHomePanel({
       if (revision.current === current) setLoading(false)
     }
   }, [api])
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true)
+    setError('')
+    await fetchBots()
+  }, [fetchBots])
 
+  // Another API starts over in the loading state during render; the effect then fetches.
+  const [listFor, setListFor] = useState(api)
+  if (listFor !== api) {
+    setListFor(api)
+    setLoading(true)
+    setError('')
+  }
   useEffect(() => {
-    void load()
+    const revisions = revision
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetchBots sets state only after awaiting the list
+    void fetchBots()
     const stop = api.onChanged(() => { void load(true) })
-    return () => { ++revision.current; stop() }
-  }, [api, load])
+    return () => { ++revisions.current; stop() }
+  }, [api, fetchBots, load])
 
-  useEffect(() => {
+  // Another bot starts with its intro collapsed, set during render.
+  const [introFor, setIntroFor] = useState(botId)
+  if (introFor !== botId) {
+    setIntroFor(botId)
     setIntroExpanded(false)
-  }, [botId])
+  }
 
   const bot = bots.find((row) => row.id === botId) ?? null
 

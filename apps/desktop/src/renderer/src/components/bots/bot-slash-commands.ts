@@ -58,18 +58,23 @@ export function useBotSlashCommands(
 ): SlashCommandInfo[] {
   const { t } = useTranslation()
   const [skills, setSkills] = useState<string[]>(NO_SKILLS)
+  const botId = bot?.id
+
+  // Another bot (or none) drops the last skills during render, before they paint.
+  const [skillsFor, setSkillsFor] = useState({ botId, api })
+  if (skillsFor.botId !== botId || skillsFor.api !== api) {
+    setSkillsFor({ botId, api })
+    if (botId === undefined || !api) setSkills(NO_SKILLS)
+  }
 
   useEffect(() => {
-    if (!bot || !api) {
-      setSkills(NO_SKILLS)
-      return
-    }
+    if (botId === undefined || !api) return
     let alive = true
-    void api.tools(bot.id)
+    void api.tools(botId)
       .then((view) => { if (alive) setSkills(view.skills ?? []) })
       .catch(() => { if (alive) setSkills(NO_SKILLS) })
     return () => { alive = false }
-  }, [bot?.id, api])
+  }, [botId, api])
 
   return useMemo(
     () => (bot ? buildBotSlashCommands(t, bot, skills) : []),

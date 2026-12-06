@@ -9,6 +9,7 @@ import { isEnvironment } from '@superone/shared/environment/client-view'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { catalogFromHarnessIds, isCatalogHarnessEnabled, type HarnessCatalogStatus } from '@/lib/harness-visibility'
 import { resolveSessionIcon } from '@superone/ui/components/harness/resolve-session-icon'
+import { ResolvedIcon } from '@/components/chat/composer/resolved-icon'
 
 export function BotHarnessIcon({
   harnessId,
@@ -25,9 +26,27 @@ export function BotHarnessIcon({
   if (!Icon) return null
   return (
     <span className={cn('inline-flex shrink-0 items-center justify-center', className)} style={{ width: size, height: size }}>
-      <Icon status="default" size={size} renderLevel="compact" />
+      <ResolvedIcon icon={Icon} status="default" size={size} renderLevel="compact" />
     </span>
   )
+}
+
+/**
+ * The catalog known without asking anyone: every bot harness in a sandbox, the
+ * remote's advertised harnesses when the props carry them. Undefined keeps the
+ * last catalog until the host's list arrives.
+ */
+function presetCatalog(
+  computerKind: BotComputer['kind'],
+  remoteEnvId: string | undefined,
+  environments: readonly BotConfirmEnvironmentOption[] | undefined,
+): HarnessCatalogStatus[] | null | undefined {
+  if (computerKind === 'sandbox') return catalogFromHarnessIds(BOT_HARNESS_IDS)
+  if (computerKind === 'remote' && remoteEnvId) {
+    const fromProps = environments?.find((env) => env.environmentId === remoteEnvId)?.harnessIds
+    return fromProps?.length ? catalogFromHarnessIds(fromProps) : null
+  }
+  return undefined
 }
 
 export function BotHarnessSelect({
@@ -45,23 +64,21 @@ export function BotHarnessSelect({
   disabled?: boolean
   onSelect: (next: { harnessId: HarnessId; acpAgentId?: string }) => void
 }) {
-  const [catalog, setCatalog] = useState<HarnessCatalogStatus[] | null>(null)
   const computerKind = computer?.kind ?? 'host'
   const remoteEnvId = computer?.kind === 'remote' ? computer.environmentId : undefined
+  const [catalog, setCatalog] = useState<HarnessCatalogStatus[] | null>(() => presetCatalog(computerKind, remoteEnvId, environments) ?? null)
+  // Another computer applies its preset catalog during render, before the async read.
+  const [catalogFor, setCatalogFor] = useState({ computerKind, remoteEnvId, environments })
+  if (catalogFor.computerKind !== computerKind || catalogFor.remoteEnvId !== remoteEnvId || catalogFor.environments !== environments) {
+    setCatalogFor({ computerKind, remoteEnvId, environments })
+    const preset = presetCatalog(computerKind, remoteEnvId, environments)
+    if (preset !== undefined) setCatalog(preset)
+  }
 
   useEffect(() => {
+    if (computerKind === 'sandbox') return
     let alive = true
-    if (computerKind === 'sandbox') {
-      setCatalog(catalogFromHarnessIds(BOT_HARNESS_IDS))
-      return () => { alive = false }
-    }
     if (computerKind === 'remote' && remoteEnvId) {
-      const fromProps = environments?.find((env) => env.environmentId === remoteEnvId)?.harnessIds
-      if (fromProps?.length) {
-        setCatalog(catalogFromHarnessIds(fromProps))
-      } else {
-        setCatalog(null)
-      }
       window.environment?.listItems?.()
         .then((items) => {
           if (!alive || !Array.isArray(items)) return

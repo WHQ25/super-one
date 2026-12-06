@@ -36,6 +36,11 @@ import { BotAvatarPicker } from './BotAvatarPicker'
 const P = 'bots.create'
 const STEP_KEYS = ['identity', 'runtime', 'computer'] as const
 
+/** A fresh sandbox name for each opening of the dialog. */
+function freshSandboxName(): string {
+  return newSandboxName(Math.random().toString(36).slice(2) + Date.now().toString(36))
+}
+
 function fallbackBotProfiles(): SessionAgentProfile[] {
   return BOT_HARNESS_IDS.map((harnessId) => ({
     id: baseSessionProviderId(harnessId),
@@ -118,29 +123,36 @@ export function BotCreateDialog({
   const [localFallback, setLocalFallback] = useState(false)
   const [choice, setChoice] = useState<SuggestedTaskLaunchChoice | undefined>(undefined)
   const [computer, setComputer] = useState<BotComputer>({ kind: 'host' })
-  const [sandboxId, setSandboxId] = useState(() => newSandboxName(Math.random().toString(36).slice(2) + Date.now().toString(36)))
+  const [sandboxId, setSandboxId] = useState(freshSandboxName)
   const [envOptions, setEnvOptions] = useState<BotConfirmEnvironmentOption[]>([])
   const [remoteChoices, setRemoteChoices] = useState<Record<string, SuggestedTaskLaunchChoice | undefined>>({})
   const [busy, setBusy] = useState(false)
 
+  // Opening (or new sources while open) starts the form over during render.
+  const [formFor, setFormFor] = useState({ open, api, providedEnvironments })
+  if (formFor.open !== open || formFor.api !== api || formFor.providedEnvironments !== providedEnvironments) {
+    setFormFor({ open, api, providedEnvironments })
+    if (open) {
+      setStep(0)
+      setName('')
+      setAvatar({ preset: 'visor', color: BOT_AVATAR_COLORS[0] })
+      setChoice(undefined)
+      setComputer({ kind: 'host' })
+      setSandboxId(freshSandboxName())
+      setRemoteChoices({})
+      setBusy(false)
+      setLocalState({ status: 'loading' })
+      setLocalFallback(false)
+    }
+  }
+
   useEffect(() => {
     if (!open) return
-    setStep(0)
-    setName('')
-    setAvatar({ preset: 'visor', color: BOT_AVATAR_COLORS[0] })
-    setChoice(undefined)
-    setComputer({ kind: 'host' })
-    setSandboxId(newSandboxName(Math.random().toString(36).slice(2) + Date.now().toString(36)))
-    setRemoteChoices({})
-    setBusy(false)
-
     let alive = true
     const loadProfiles = api.agentProfiles
       ? api.agentProfiles()
       : Promise.resolve([] as SessionAgentProfile[])
 
-    setLocalState({ status: 'loading' })
-    setLocalFallback(false)
     void loadProfiles
       .then((list) => {
         if (!alive) return
@@ -207,7 +219,7 @@ export function BotCreateDialog({
     return remoteCatalog.profiles.filter((profile) => (BOT_HARNESS_IDS as readonly string[]).includes(profile.harnessId))
   }, [remoteCatalog])
 
-  const remoteNeedsAdjust = useMemo(() => {
+  const remoteNeedsAdjust = (() => {
     if (computer.kind !== 'remote') return false
     const pickedHarness = selectedLocalProfile?.harnessId
     if (!pickedHarness) return true
@@ -223,7 +235,7 @@ export function BotCreateDialog({
       return !selectedRemoteEnv.harnessIds.includes(pickedHarness)
     }
     return false
-  }, [choice?.settings.model, computer.kind, remoteCatalog?.status, remoteProfiles, selectedLocalProfile?.harnessId, selectedRemoteEnv?.harnessIds])
+  })()
 
   const remoteChoice = remoteEnvId ? remoteChoices[remoteEnvId] : undefined
   const remoteLaunchState = useMemo<LaunchOptionsState>(() => {

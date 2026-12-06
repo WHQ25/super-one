@@ -39,10 +39,12 @@ export function DeletedBotsSection({ api }: { api: BotManagementAPI }) {
   }, [api])
 
   useEffect(() => {
+    const revisions = revision
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load sets state only after awaiting the deleted list
     void load()
     const stop = api.onChanged(() => { void load() })
     return () => {
-      ++revision.current
+      ++revisions.current
       stop()
     }
   }, [api, load])

@@ -1,7 +1,7 @@
 import type { SessionAgentProfile } from '@superone/shared/agent-types'
 import type { BotSummary } from '@superone/shared/bot'
 import type { BotAccessChange, BotAccessDevice, BotAccessView, BotFileRef, BotFilesView, BotManagementAPI, BotMemoryNoteView } from '@superone/shared/bot-management'
-import { parseRoomMentions, type RoomMessage, type RoomSummary } from '@superone/shared/bot-rooms'
+import { parseRoomMentions, type RoomMessage } from '@superone/shared/bot-rooms'
 import { botFixture } from '../sidebar/bot-fixtures'
 
 export interface BotRoutinesFixture {

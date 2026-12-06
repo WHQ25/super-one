@@ -27,25 +27,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/miniapp/InstallPermissionDialog.tsx": {
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/miniapp/MiniAppOverlayPortal.tsx": {
-    "react-hooks/immutability": {
-      "count": 2
-    }
-  },
   "apps/desktop/src/renderer/src/components/mosaic/MosaicDropPreview.tsx": {
     "react-hooks/refs": {
       "count": 24

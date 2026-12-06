@@ -259,12 +259,13 @@ function OverlayPopover({
 
   // Bind on mount, not on the guest's first message: the host may push popover
   // data before the page says anything. MiniAppWebview queues until dom-ready.
+  const { webviewSendRef } = state
   useEffect(() => {
-    state.webviewSendRef.current = (message: unknown) => webviewRef.current?.send(message)
+    webviewSendRef.current = (message: unknown) => webviewRef.current?.send(message)
     return () => {
-      state.webviewSendRef.current = null
+      webviewSendRef.current = null
     }
-  }, [state])
+  }, [webviewSendRef])
 
   const webviewHeight = state.maxHeight ? Math.min(height, state.maxHeight) : height
 

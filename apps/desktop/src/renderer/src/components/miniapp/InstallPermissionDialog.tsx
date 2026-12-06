@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo } from 'react'
 import { Globe, Package, ArrowUpCircle, Link, Check, Wrench, Mic, Video, Terminal } from 'lucide-react'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@superone/ui/components/ui/dialog'
 import { Button } from '@superone/ui/components/ui/button'
@@ -33,13 +33,18 @@ export function InstallPermissionDialog({ onInstalled, onError }: Props) {
   const [approved, setApproved] = useState<Set<string>>(new Set())
   const [installTarget, setInstallTarget] = useState<InstallTarget>('personal')
   const [activeTab, setActiveTab] = useState<ReviewTab>('permissions')
-  useEffect(() => { setApproved(new Set()); setInstallTarget('personal'); setActiveTab('permissions') }, [pendingInstall])
+  // Each pending install starts a fresh review, reset while rendering.
+  const [reviewFor, setReviewFor] = useState(pendingInstall)
+  if (reviewFor !== pendingInstall) {
+    setReviewFor(pendingInstall)
+    setApproved(new Set()); setInstallTarget('personal'); setActiveTab('permissions')
+  }
 
   const manifest = pendingInstall?.manifest
   const existingVersion = pendingInstall?.existingVersion
   const networkEntries = manifest?.permissions?.network ?? []
   const mediaEntries = manifest?.permissions?.media ?? []
-  const tools = manifest?.tools ?? []
+  const tools = useMemo(() => manifest?.tools ?? [], [manifest])
   const hasPermissions = hasAnyPermission(manifest)
   const hasTools = tools.length > 0
   const isUpgrade = !!existingVersion && existingVersion !== manifest?.version
@@ -66,7 +71,10 @@ export function InstallPermissionDialog({ onInstalled, onError }: Props) {
     setApproved((prev) => {
       const next = new Set(prev)
       const allChecked = keys.every((k) => next.has(k))
-      for (const k of keys) allChecked ? next.delete(k) : next.add(k)
+      for (const k of keys) {
+        if (allChecked) next.delete(k)
+        else next.add(k)
+      }
       return next
     })
   }
@@ -170,7 +178,6 @@ export function InstallPermissionDialog({ onInstalled, onError }: Props) {
                   <PermissionsSection
                     networkEntries={networkEntries}
                     mediaEntries={mediaEntries}
-                    permissionKeys={permissionKeys}
                     approved={approved}
                     allApproved={allPermissionsApproved}
                     onToggle={toggleApproval}
@@ -191,7 +198,6 @@ export function InstallPermissionDialog({ onInstalled, onError }: Props) {
               <PermissionsSection
                 networkEntries={networkEntries}
                 mediaEntries={mediaEntries}
-                permissionKeys={permissionKeys}
                 approved={approved}
                 allApproved={allPermissionsApproved}
                 onToggle={toggleApproval}
@@ -229,7 +235,6 @@ export function InstallPermissionDialog({ onInstalled, onError }: Props) {
 function PermissionsSection({
   networkEntries,
   mediaEntries,
-  permissionKeys,
   approved,
   allApproved,
   onToggle,
@@ -237,7 +242,6 @@ function PermissionsSection({
 }: {
   networkEntries: { domain: string; reason: string }[]
   mediaEntries: MiniAppMediaEntry[]
-  permissionKeys: string[]
   approved: Set<string>
   allApproved: boolean
   onToggle: (key: string) => void

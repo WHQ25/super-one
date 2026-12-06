@@ -48,6 +48,32 @@ export interface GitMentionState {
  * State for `@git` / `@gh`, and for the git rows a plain `@foo` mixes in.
  * A generation counter drops responses from a superseded keystroke.
  */
+type GitMentionCaps = ReturnType<typeof useGitMentionCapabilities>['caps']
+
+type GitMentionRequest =
+  | { kind: 'empty'; settled: boolean }
+  | { kind: 'load'; fileRoot: string; kinds: Parameters<typeof loadGitMentionRefsForKinds>[1]; refQuery: string; perKindLimit?: number }
+
+/** What a query asks of the ref lists: nothing (settled or not yet), or one load. */
+function gitMentionRequest(
+  query: string,
+  portals: readonly GitMentionPortal[],
+  caps: GitMentionCaps,
+  fileRoot: string | null,
+): GitMentionRequest {
+  const parsed = parseGitMentionQuery(query, portals)
+  if (parsed) {
+    const kinds = gitMentionSearchKinds(parsed)
+    if (!fileRoot || kinds.length === 0) return { kind: 'empty', settled: true }
+    return { kind: 'load', fileRoot, kinds, refQuery: parsed.refQuery }
+  }
+  if (!shouldDirectSearch(query, portals)) return { kind: 'empty', settled: true }
+  // Caps still loading: an empty ref list is not an answer yet.
+  if (caps == null) return { kind: 'empty', settled: false }
+  if (caps.repo !== 'ready' || !fileRoot) return { kind: 'empty', settled: true }
+  return { kind: 'load', fileRoot, kinds: [...PLAIN_GIT_MENTION_KINDS], refQuery: query.trim(), perKindLimit: PLAIN_MENTION_GROUP_LIMIT }
+}
+
 export function useGitMention(query: string, fileRoot: string | null): GitMentionState {
   const { caps, recheck, rechecking } = useGitMentionCapabilities(fileRoot)
   const portals = useMemo(() => enabledGitMentionPortals(caps), [caps])
@@ -60,58 +86,42 @@ export function useGitMention(query: string, fileRoot: string | null): GitMentio
   const [unavailable, setUnavailable] = useState<GitMentionRefsUnavailable | null>(null)
   const genRef = useRef(0)
 
-  useEffect(() => {
+  // New capabilities reset what the rows can enter, during render.
+  const [capsFor, setCapsFor] = useState(caps)
+  if (capsFor !== caps) {
+    setCapsFor(caps)
     setAvailability(caps?.repo ?? 'unknown')
     setGithubAvailable(caps?.github ?? false)
-  }, [caps])
+  }
 
-  useEffect(() => {
-    const gen = ++genRef.current
-    const parsedNow = parseGitMentionQuery(query, portals)
-    const direct = parsedNow == null && shouldDirectSearch(query, portals)
-
-    const finishEmpty = (settled: boolean) => {
-      if (gen !== genRef.current) return
+  // Each request starts during render: an empty answer lands at once; a load
+  // keeps the previous refs until it answers (clearing them emptied the git
+  // groups on every keystroke).
+  const requestKey = [query, fileRoot, caps, portals]
+  const [requestFor, setRequestFor] = useState<unknown[] | null>(null)
+  if (!requestFor || requestKey.some((input, i) => input !== requestFor[i])) {
+    setRequestFor(requestKey)
+    const start = gitMentionRequest(query, portals, caps, fileRoot)
+    if (start.kind === 'empty') {
       setRefs([])
       setLoading(false)
       setUnavailable(null)
-      setSettledFor(settled ? query : null)
-    }
-
-    let kinds = parsedNow ? gitMentionSearchKinds(parsedNow) : []
-    let refQuery = parsedNow?.refQuery ?? ''
-    let perKindLimit: number | undefined
-    if (parsedNow) {
-      if (!fileRoot || kinds.length === 0) {
-        finishEmpty(true)
-        return
-      }
-    } else if (direct) {
-      // Caps still loading: an empty ref list is not an answer yet.
-      if (caps == null) {
-        finishEmpty(false)
-        return
-      }
-      if (caps.repo !== 'ready' || !fileRoot) {
-        finishEmpty(true)
-        return
-      }
-      kinds = [...PLAIN_GIT_MENTION_KINDS]
-      refQuery = query.trim()
-      perKindLimit = PLAIN_MENTION_GROUP_LIMIT
+      setSettledFor(start.settled ? query : null)
     } else {
-      finishEmpty(true)
-      return
+      setLoading(true)
+      setSettledFor(null)
     }
+  }
 
-    // Keep the previous refs until this request answers. Clearing them
-    // emptied the git groups on every keystroke.
-    setLoading(true)
-    setSettledFor(null)
-    const isNetworkLookup = Boolean(parseRemoteProjectKey(fileRoot)) || kinds.some(isGitHubRefKind)
+  useEffect(() => {
+    const gen = ++genRef.current
+    const request = gitMentionRequest(query, portals, caps, fileRoot)
+    if (request.kind === 'empty') return
+    const { fileRoot: root, kinds, refQuery, perKindLimit } = request
+    const isNetworkLookup = Boolean(parseRemoteProjectKey(root)) || kinds.some(isGitHubRefKind)
     const delayMs = refQuery ? mentionSearchDebounceMs(isNetworkLookup) : 0
     const timer = setTimeout(() => {
-      void loadGitMentionRefsForKinds(fileRoot, kinds, refQuery, { perKindLimit })
+      void loadGitMentionRefsForKinds(root, kinds, refQuery, { perKindLimit })
         .then((result) => {
           if (gen !== genRef.current) return
           if (result.ok) {

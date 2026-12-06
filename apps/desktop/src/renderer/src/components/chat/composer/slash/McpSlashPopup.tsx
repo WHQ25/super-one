@@ -172,7 +172,17 @@ export function McpSlashPopup({ onClose }: { onClose: () => void }) {
     }
   }, [activeProject, activeSessionId, canReadStatus, harness])
 
-  useEffect(() => { void load() }, [load])
+  // Without a project there is nothing to load; that empty state is set during render.
+  const loadKey = [activeProject, activeSessionId, canReadStatus, harness]
+  const [loadFor, setLoadFor] = useState<unknown[] | null>(null)
+  if (!loadFor || loadKey.some((input, i) => input !== loadFor[i])) {
+    setLoadFor(loadKey)
+    if (!activeProject) setState({ mode: 'empty', servers: [], meta: {}, loading: false })
+  }
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- with a project, load sets state only after awaiting the server reads
+    if (activeProject) void load()
+  }, [activeProject, load])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

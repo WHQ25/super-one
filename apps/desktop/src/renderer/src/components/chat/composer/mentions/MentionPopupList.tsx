@@ -63,6 +63,7 @@ function VirtualizedMentionRows({
   onSelectRaw: (value: string, action: 'navigate' | 'select', kind?: MentionKind, displayName?: string) => void
   selectedIndex: number
 }) {
+  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual returns a mutable instance the compiler cannot memoize; this list stays uncompiled
   const virtualizer = useVirtualizer({
     count: entries.length,
     getScrollElement: () => scrollRef.current,

@@ -22,21 +22,29 @@ export function useMentionSessionSearch(params: {
   const [sessionSettledFor, setSessionSettledFor] = useState<string | null>(null)
   const genRef = useRef(0)
 
+  // Each search starts during render: no search settles empty at once, a search shows loading.
+  const searchKey = [parsedSessionQuery, directSearch, query, activeProject, isRemoteHost]
+  const [searchFor, setSearchFor] = useState<unknown[] | null>(null)
+  if (!searchFor || searchKey.some((input, i) => input !== searchFor[i])) {
+    setSearchFor(searchKey)
+    if (!parsedSessionQuery && !directSearch) {
+      setSessionRows([])
+      setSessionLoading(false)
+      setSessionSettledFor(query)
+    } else {
+      setSessionLoading(true)
+      setSessionSettledFor(null)
+    }
+  }
+
   useEffect(() => {
     const portal = parsedSessionQuery
     const plain = !portal && directSearch
     const gen = ++genRef.current
-    if (!portal && !plain) {
-      setSessionRows([])
-      setSessionLoading(false)
-      setSessionSettledFor(query)
-      return
-    }
+    if (!portal && !plain) return
     const titleQuery = portal ? portal.titleQuery : query.trim()
     const limit = portal ? SESSION_MENTION_SEARCH_LIMIT : PLAIN_MENTION_GROUP_LIMIT
     const paths = portal?.projects ? hostLocalProjectPaths(portal.projects) : undefined
-    setSessionLoading(true)
-    setSessionSettledFor(null)
     const timer = setTimeout(() => {
       void searchSessionMentions(activeProject || '', titleQuery, limit, paths)
         .then((rows) => {
@@ -87,17 +95,40 @@ export function useMentionFileSearch(params: {
   const [completedQuery, setCompletedQuery] = useState<string | null>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined)
   const requestIdRef = useRef(0)
-  const lastFetchRef = useRef<{ root: string | null; scope: string | undefined; browse: boolean }>({
+  const [lastFetch, setLastFetch] = useState<{ root: string | null; scope: string | undefined; browse: boolean }>({
     root: null,
     scope: undefined,
     browse: true,
   })
 
-  useEffect(() => {
-    const requestId = ++requestIdRef.current
+  // Each search starts during render. Results stay only while a plain search
+  // keeps its root and scope; portal / skipped and rootless browse searches
+  // complete at once.
+  const searchKey = [query, fileRoot, additionalDirs, agentEntries, isBrowseMode, scopeDir, isPortalMode, skipFiles, isRemoteHost]
+  const [searchFor, setSearchFor] = useState<unknown[] | null>(null)
+  if (!searchFor || searchKey.some((input, i) => input !== searchFor[i])) {
+    setSearchFor(searchKey)
     setSearchCompleted(false)
     setCompletedQuery(null)
     setFileFallback(false)
+    setLastFetch({ root: fileRoot, scope: scopeDir, browse: isBrowseMode })
+    const sameSearchScope = !isPortalMode && !skipFiles
+      && !isBrowseMode
+      && !lastFetch.browse
+      && lastFetch.root === fileRoot
+      && lastFetch.scope === scopeDir
+    if (!sameSearchScope) {
+      setDirEntries([])
+      setSearchResults([])
+    }
+    if (isPortalMode || skipFiles || (isBrowseMode && !fileRoot)) {
+      setCompletedQuery(query)
+      setSearchCompleted(true)
+    }
+  }
+
+  useEffect(() => {
+    const requestId = ++requestIdRef.current
     if (debounceRef.current) clearTimeout(debounceRef.current)
 
     const finish = (forQuery: string, apply: () => void) => {
@@ -108,25 +139,7 @@ export function useMentionFileSearch(params: {
     }
     const stale = () => requestId !== requestIdRef.current
 
-    if (isPortalMode || skipFiles) {
-      lastFetchRef.current = { root: fileRoot, scope: scopeDir, browse: isBrowseMode }
-      setDirEntries([])
-      setSearchResults([])
-      finish(query, () => {})
-      return
-    }
-
-    const prevFetch = lastFetchRef.current
-    const sameSearchScope = !isBrowseMode
-      && !prevFetch.browse
-      && prevFetch.root === fileRoot
-      && prevFetch.scope === scopeDir
-    lastFetchRef.current = { root: fileRoot, scope: scopeDir, browse: isBrowseMode }
-
-    if (!sameSearchScope) {
-      setDirEntries([])
-      setSearchResults([])
-    }
+    if (isPortalMode || skipFiles) return
 
     const searchUnscoped = (needle: string) => {
       if (!fileRoot) return Promise.resolve([] as MentionSearchItem[])
@@ -141,10 +154,7 @@ export function useMentionFileSearch(params: {
     }
 
     if (isBrowseMode) {
-      if (!fileRoot) {
-        finish(query, () => {})
-        return
-      }
+      if (!fileRoot) return
       if (!query) {
         window.environment.listDirectory(fileRoot, query)
           .then((entries) => { if (!stale()) finish(query, () => setDirEntries(entries)) })

@@ -181,7 +181,7 @@ export const WorkflowSlashPopup = forwardRef<WorkflowSlashPopupHandle, WorkflowS
     const runs = useMemo(() => {
       const messages = getActiveSessionView(scope).messages
       return sessionRunNames(messages, taskProgress)
-      // eslint-disable-next-line react-hooks/exhaustive-deps
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- messages are read non-reactively; the activity signature and task progress drive the recompute
     }, [activitySignature, taskProgress, scope])
 
     const listItems = useMemo(
@@ -290,7 +290,7 @@ export const WorkflowSlashPopup = forwardRef<WorkflowSlashPopupHandle, WorkflowS
         confirmTab,
         confirmEnter,
       }),
-      // eslint-disable-next-line react-hooks/exhaustive-deps
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- confirmTab/confirmEnter are recreated each render; the handle refreshes on the data they read and treats the callbacks as stable
       [itemCount, safeIndex, orderedListItems, phase, inArgsMode, keySuggestions, cliParsed, argSpecs, argsText],
     )
 

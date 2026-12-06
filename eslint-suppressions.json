@@ -394,26 +394,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/composer/mentions/MentionPopup.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/mentions/MentionPopupList.tsx": {
-    "react-hooks/incompatible-library": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/mentions/use-git-mention.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/mentions/use-mention-popup-search.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/composer/queued-steer.ts": {
     "react-hooks/preserve-manual-memoization": {
       "count": 2
@@ -421,37 +401,6 @@
   },
   "apps/desktop/src/renderer/src/components/chat/composer/session-continuation-offer.ts": {
     "react-hooks/purity": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/slash/ContextCommandView.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/slash/McpSlashPopup.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/slash/ProviderSlashPopup.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/slash/WorkflowSlashPopup.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/slash/WorkflowsSlashPopup.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
       "count": 1
     }
   },

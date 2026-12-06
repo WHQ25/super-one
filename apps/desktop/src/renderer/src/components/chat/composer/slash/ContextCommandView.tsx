@@ -82,13 +82,14 @@ function PieChart({ categories }: { categories: CategoryData[] }) {
   const circumference = 2 * Math.PI * radius
 
   const arcs = useMemo(() => {
+    const out = []
     let offset = 0
-    return categories.map((cat, i) => {
+    for (const [i, cat] of categories.entries()) {
       const arc = (cat.percentage / 100) * circumference
-      const dashOffset = -offset
+      out.push({ ...cat, arc, dashOffset: -offset, color: COLORS[i % COLORS.length] })
       offset += arc
-      return { ...cat, arc, dashOffset, color: COLORS[i % COLORS.length] }
-    })
+    }
+    return out
   }, [categories, circumference])
 
   return (

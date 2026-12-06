@@ -170,7 +170,7 @@ export const MentionPopup = memo(
     const mcpShowsStatus = mcpMentionHasStatus(mcp)
 
     const { catalog, ready: catalogReady } = useMentionCatalog(activeProject)
-    const environmentRows = catalog.environments ?? []
+    const environmentRows = useMemo(() => catalog.environments ?? [], [catalog.environments])
     const agentTargets = useAgentMentionTargets(activeProject)
 
     const portalId = parsedBotQuery

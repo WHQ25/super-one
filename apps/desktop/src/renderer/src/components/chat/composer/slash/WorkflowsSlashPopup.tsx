@@ -17,8 +17,7 @@ export function WorkflowsSlashPopup({ onClose }: { onClose: () => void }) {
   const items = useMemo(() => {
     const messages = getActiveSessionView(scope).messages
     return collectSessionWorkflows(messages)
-    // Recompute when transcript structure / task completion changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- messages are read non-reactively; recompute when transcript structure / task completion changes
   }, [activitySignature, taskProgress, sessionStatus, scope])
 
   useEffect(() => {

@@ -138,7 +138,7 @@ export function SessionSearchView(props: SessionSearchViewProps) {
   const { tokens } = useMobileTheme()
   const { colors, radius, spacing } = tokens
   const { t } = useMobileLocale()
-  const filterMenu = useMenuAnchor()
+  const { ref: filterRef, ...filterMenu } = useMenuAnchor()
 
   const dim = colors.mutedForeground
   const isGlobalMode = props.groups !== undefined
@@ -228,7 +228,7 @@ export function SessionSearchView(props: SessionSearchViewProps) {
 
         {canOpenFilters ? (
           <Pressable
-            ref={filterMenu.ref}
+            ref={filterRef}
             testID="global-search-filter-button"
             accessibilityRole="button"
             accessibilityLabel={t('Open filters')}

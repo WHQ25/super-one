@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type DragEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type DragEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Copy, Ellipsis, FolderOpen, ImagePlus, Maximize2, MessageSquarePlus, MicVocal, Minimize2, Music, Pause, Play, Save, Volume1, Volume2, VolumeX } from 'lucide-react'
 import { toast } from 'sonner'
@@ -108,7 +108,7 @@ function MediaRange({ value, max, label, disabled, onChange, className, vertical
   )
 }
 
-function VolumeControl({ media, state, vertical }: { media: RefObject<HTMLMediaElement | null>; state: PlaybackState; vertical: boolean }) {
+function VolumeControl({ mediaRef, state, vertical }: { mediaRef: RefObject<HTMLMediaElement | null>; state: PlaybackState; vertical: boolean }) {
   const { t } = useTranslation()
   const silent = state.muted || state.volume === 0
   const Icon = silent ? VolumeX : state.volume < 0.5 ? Volume1 : Volume2
@@ -119,7 +119,7 @@ function VolumeControl({ media, state, vertical }: { media: RefObject<HTMLMediaE
         tooltip={silent ? t('mediaPlayer.unmute') : t('mediaPlayer.mute')}
         tooltipSide={vertical ? 'bottom' : 'top'}
         onClick={() => {
-          const el = media.current
+          const el = mediaRef.current
           if (!el) return
           // Unmuting at zero volume would stay silent; restore an audible level.
           if (silent && el.volume === 0) el.volume = 1
@@ -140,7 +140,7 @@ function VolumeControl({ media, state, vertical }: { media: RefObject<HTMLMediaE
             value={state.muted ? 0 : state.volume}
             max={1}
             onChange={(v) => {
-              const el = media.current
+              const el = mediaRef.current
               if (!el) return
               el.volume = v
               el.muted = v === 0
@@ -153,7 +153,7 @@ function VolumeControl({ media, state, vertical }: { media: RefObject<HTMLMediaE
 }
 
 interface MediaControlsProps {
-  media: RefObject<HTMLMediaElement | null>
+  mediaRef: RefObject<HTMLMediaElement | null>
   state: PlaybackState
   /** Fullscreen target; omitted for audio. */
   root?: RefObject<HTMLElement | null>
@@ -169,22 +169,22 @@ interface MediaControlsProps {
   className?: string
 }
 
-function MediaControls({ media, state, root, fullscreen = false, verticalVolume = false, extra, selectionChrome = false, className }: MediaControlsProps) {
+function MediaControls({ mediaRef, state, root, fullscreen = false, verticalVolume = false, extra, selectionChrome = false, className }: MediaControlsProps) {
   const { t } = useTranslation()
-  const toggleFullscreen = useCallback(() => {
+  const toggleFullscreen = () => {
     if (document.fullscreenElement) void document.exitFullscreen()
     else void root?.current?.requestFullscreen()
-  }, [root])
+  }
 
   return (
     <span
       data-media-player-chrome={selectionChrome ? '' : undefined}
       className={cn('flex items-center gap-1.5', selectionChrome && 'select-none', className)}
     >
-      <IconButton size="md" tooltip={state.playing ? t('mediaPlayer.pause') : t('mediaPlayer.play')} onClick={() => togglePlay(media.current)}>
+      <IconButton size="md" tooltip={state.playing ? t('mediaPlayer.pause') : t('mediaPlayer.play')} onClick={() => togglePlay(mediaRef.current)}>
         {state.playing ? <Pause /> : <Play />}
       </IconButton>
-      <VolumeControl media={media} state={state} vertical={verticalVolume} />
+      <VolumeControl mediaRef={mediaRef} state={state} vertical={verticalVolume} />
       <MediaRange
         className="mx-1 flex-1"
         label={t('mediaPlayer.seek')}
@@ -192,7 +192,7 @@ function MediaControls({ media, state, root, fullscreen = false, verticalVolume 
         max={state.duration}
         disabled={!state.duration}
         onChange={(v) => {
-          if (media.current) media.current.currentTime = v
+          if (mediaRef.current) mediaRef.current.currentTime = v
         }}
       />
       <span className="shrink-0 px-1 text-xs tabular-nums text-muted-foreground">
@@ -211,7 +211,7 @@ function MediaControls({ media, state, root, fullscreen = false, verticalVolume 
           <DropdownMenuRadioGroup
             value={String(state.rate)}
             onValueChange={(v) => {
-              if (media.current) media.current.playbackRate = Number(v)
+              if (mediaRef.current) mediaRef.current.playbackRate = Number(v)
             }}
           >
             {PLAYBACK_RATES.map((rate) => (
@@ -444,7 +444,7 @@ export function MarkdownVideoPlayer({ className, style, controls: _controls, fit
         )}
       </span>
       <MediaControls
-        media={videoRef}
+        mediaRef={videoRef}
         state={playback}
         root={allowFullscreen ? rootRef : undefined}
         fullscreen={fullscreen}
@@ -471,15 +471,18 @@ export function MarkdownVideoPlayer({ className, style, controls: _controls, fit
   )
 }
 
+const NO_AUDIO_DETAILS: AudioDetails = { lyrics: null }
+
 /** Tags, cover and lyrics, read once the audio has a playable source. */
 function useAudioDetails(displaySrc: string | undefined, source: string | undefined): AudioDetails & { coverUrl?: string } {
-  const [details, setDetails] = useState<AudioDetails>({ lyrics: null })
+  // Details belong to the source they were read from; another source has none until read.
+  const [read, setRead] = useState<{ displaySrc: string; source: string | undefined; details: AudioDetails } | null>(null)
+  const details = read && read.displaySrc === displaySrc && read.source === source ? read.details : NO_AUDIO_DETAILS
   useEffect(() => {
-    setDetails({ lyrics: null })
     if (!displaySrc) return
     const controller = new AbortController()
     void readAudioDetails(displaySrc, source, controller.signal).then((next) => {
-      if (!controller.signal.aborted) setDetails(next)
+      if (!controller.signal.aborted) setRead({ displaySrc, source, details: next })
     })
     return () => controller.abort()
   }, [displaySrc, source])
@@ -572,7 +575,7 @@ export function MarkdownAudioPlayer({ className, style: _style, controls: _contr
         </span>
       </span>
       <MediaControls
-        media={audioRef}
+        mediaRef={audioRef}
         state={playback}
         className="px-1 py-1"
         extra={details.lyrics && (

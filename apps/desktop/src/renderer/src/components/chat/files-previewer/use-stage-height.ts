@@ -55,8 +55,7 @@ export function useStageContentHeight(root: string, files: PreviewerFile[], widt
       return probe.promise
     })).then((result) => { if (!cancelled) setSizes({ key, sizes: result }) })
     return () => { cancelled = true; cancels.forEach((cancel) => cancel()) }
-    // `key` folds every probed path and kind; `probed` is derived from it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` folds every probed path and kind; `probed` is derived from it
   }, [root, key, fits])
 
   if (!fits || width <= 0 || sizes?.key !== key) return null

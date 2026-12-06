@@ -49,10 +49,14 @@ export function PreviewerFullscreen({ open, onClose, files, index, onIndexChange
     onFilesChange((prev) => prev.map((f) => (f.absolutePath === file.absolutePath ? { ...next, note: f.note } : f)))
   }, [restat, file.absolutePath, onFilesChange])
 
-  useEffect(() => {
+  // Opening, closing or moving to another slide leaves the editor during render.
+  const slideKey = [open, index, file?.absolutePath]
+  const [slideFor, setSlideFor] = useState(slideKey)
+  if (slideKey.some((input, i) => input !== slideFor[i])) {
+    setSlideFor(slideKey)
     setEditing(false)
     setOverrideSrc(null)
-  }, [open, index, file?.absolutePath])
+  }
 
   const isReadyImage = file?.kind === 'image' && state.status === 'ready' && Boolean(state.url)
   const resolvedLocalPath = isReadyImage && state.status === 'ready' && state.url
@@ -76,7 +80,7 @@ export function PreviewerFullscreen({ open, onClose, files, index, onIndexChange
       toast.success(t('chat.imageEditor.addedToChat'))
       onClose()
     }
-  }, [isReadyImage, overrideSrc, resolvedLocalPath, file?.name, t, onClose])
+  }, [isReadyImage, overrideSrc, resolvedLocalPath, file.name, t, onClose])
 
   // The dialog is the single owner of ← → while open; `ImagePreview` is mounted
   // with its own arrow handling off so the two never both fire.

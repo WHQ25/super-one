@@ -519,43 +519,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/files-previewer/FilesPreviewer.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/files-previewer/PreviewerFullscreen.tsx": {
-    "react-hooks/preserve-manual-memoization": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/files-previewer/use-previewer-file.ts": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/files-previewer/use-stage-height.ts": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/image-editor/ImageAnnotationEditor.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/image-lightbox.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
@@ -564,38 +527,6 @@
   "apps/desktop/src/renderer/src/components/chat/image-shared.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 4
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/markdown/MermaidFullscreen.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/markdown/MermaidThemePreview.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/markdown/markdown-media-player.tsx": {
-    "react-hooks/immutability": {
-      "count": 4
-    },
-    "react-hooks/preserve-manual-memoization": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/mod/ModSurfaces.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    },
-    "react-hooks/preserve-manual-memoization": {
-      "count": 1
     }
   },
   "apps/desktop/src/renderer/src/components/chat/use-mcp-server-icon.ts": {

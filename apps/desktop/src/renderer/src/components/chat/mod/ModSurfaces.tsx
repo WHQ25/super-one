@@ -156,6 +156,16 @@ export function ModPaneBody({ paneId, placement, className, style, focusOnMount 
 const NO_STYLE: CSSProperties = {}
 
 /** Mod themes leave the `--border` token to the app. */
+/** Tints a shell element's surrounding surfaces; returns the cleanup. */
+function markTintSurface(host: HTMLElement, scheme: string, tint: string): () => void {
+  host.dataset.modTintSurface = scheme
+  host.style.setProperty('--mod-backdrop-tint', tint)
+  return () => {
+    delete host.dataset.modTintSurface
+    host.style.removeProperty('--mod-backdrop-tint')
+  }
+}
+
 function withoutBorder(style: CSSProperties): CSSProperties {
   if (!('--border' in style)) return style
   const { '--border': _, ...rest } = style as Record<string, unknown>
@@ -197,7 +207,7 @@ export function ModChatThemeLayer({
   const themeProps = enabled ? modLiveSiteValue(themeSite, remembered.theme) : null
   const themeScheme = backdrop ? parseModBackdropProps(backdrop.result.props)?.colorScheme : undefined
   const scheme = themeScheme ?? windowScheme
-  const themeStyle = useMemo(() => (themeProps ? withoutBorder(parseModThemeStyle(themeProps, scheme)) : NO_STYLE), [themeProps, scheme])
+  const themeStyle = themeProps ? withoutBorder(parseModThemeStyle(themeProps, scheme)) : NO_STYLE
   const painted = scheme === windowScheme && (!!backdrop || Object.keys(themeStyle).length > 0)
   const tint = painted ? modBackdropTint(backdrop) ?? '' : ''
 
@@ -218,12 +228,7 @@ export function ModChatThemeLayer({
   // take their colors from the tint too. See `[data-mod-tint-surface]` in index.css.
   useEffect(() => {
     if (!backdropHost || !tint) return
-    backdropHost.dataset.modTintSurface = scheme
-    backdropHost.style.setProperty('--mod-backdrop-tint', tint)
-    return () => {
-      delete backdropHost.dataset.modTintSurface
-      backdropHost.style.removeProperty('--mod-backdrop-tint')
-    }
+    return markTintSurface(backdropHost, scheme, tint)
   }, [backdropHost, tint, scheme])
   const backdropView = painted && backdrop ? (
     <ModBackdropView backdrop={backdrop} measureRef={backdropSite.measureRef} glassEnabled={false} />

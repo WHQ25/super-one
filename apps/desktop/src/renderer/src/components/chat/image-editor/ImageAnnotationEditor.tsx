@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Circle,
@@ -257,10 +257,16 @@ export function ImageAnnotationEditor({
   const [history, setHistory] = useState(() => createHistoryState())
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [draftAnnotation, setDraftAnnotation] = useState<ImageAnnotation | null>(null)
-  const [editingText, setEditingText] = useState<EditingTextState | null>(null)
+  const [editingText, setEditingTextState] = useState<EditingTextState | null>(null)
+  // Mirrors the latest requested edit: blur handlers that run while the field
+  // unmounts must already see the edit that replaced it.
   const editingTextRef = useRef<EditingTextState | null>(null)
+  const setEditingText = useCallback((update: SetStateAction<EditingTextState | null>) => {
+    const next = typeof update === 'function' ? update(editingTextRef.current) : update
+    editingTextRef.current = next
+    setEditingTextState(next)
+  }, [])
   const textBlurReadyRef = useRef(false)
-  editingTextRef.current = editingText
   const [hoverCursor, setHoverCursor] = useState<string>('crosshair')
 
   // Zoom & Pan state
@@ -328,16 +334,14 @@ export function ImageAnnotationEditor({
     return editorRef.current ? getComputedStyle(editorRef.current).backgroundColor : undefined
   }, [])
 
-  const dismissEditingText = useCallback(() => {
-    editingTextRef.current = null
-    setEditingText(null)
-  }, [])
+  const dismissEditingText = useCallback(() => setEditingText(null), [setEditingText])
 
   // Focus after the opening click. Ignore that click's blur until the next turn,
   // or the empty field commits and disappears immediately.
+  const editingSessionId = editingText?.sessionId
   useLayoutEffect(() => {
     const el = textInputRef.current
-    if (!editingText || !el) return
+    if (!editingSessionId || !el) return
     textBlurReadyRef.current = false
     el.focus()
     const end = el.value.length
@@ -346,7 +350,7 @@ export function ImageAnnotationEditor({
       textBlurReadyRef.current = true
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [editingText?.sessionId])
+  }, [editingSessionId])
 
   const commitEditingText = useCallback((draftText: EditingTextState | null) => {
     if (!draftText || editingTextRef.current?.sessionId !== draftText.sessionId) return
@@ -387,12 +391,18 @@ export function ImageAnnotationEditor({
     setSelectedId(nextAnn.id)
   }, [dismissEditingText])
 
-  // Load image cleanly so canvas operations (mosaic pixel read + PNG export) are never tainted
-  useEffect(() => {
-    let cancelled = false
+  // Another image drops the loaded one and its OCR during render.
+  const [imageFor, setImageFor] = useState([src, filePath])
+  if (imageFor[0] !== src || imageFor[1] !== filePath) {
+    setImageFor([src, filePath])
     setImageEl(null)
     setOcrRegions([])
     setOcrDone(false)
+  }
+
+  // Load image cleanly so canvas operations (mosaic pixel read + PNG export) are never tainted
+  useEffect(() => {
+    let cancelled = false
     ocrTriggeredRef.current = false
 
     const loadImg = (url: string, withCors: boolean): Promise<HTMLImageElement> =>
@@ -549,7 +559,7 @@ export function ImageAnnotationEditor({
         })
       }
     },
-    [selectedId, imageScale],
+    [selectedId, imageScale, setEditingText],
   )
 
   const handleSelectStrokeWidth = useCallback(
@@ -569,7 +579,7 @@ export function ImageAnnotationEditor({
         })
       }
     },
-    [selectedId, imageScale],
+    [selectedId, imageScale, setEditingText],
   )
 
   const handleUndo = useCallback(() => {
@@ -1784,12 +1794,7 @@ export function ImageAnnotationEditor({
                   onMouseDown={(e) => e.stopPropagation()}
                   onChange={(e) => {
                     const nextValue = e.target.value
-                    setEditingText((prev) => {
-                      if (!prev) return null
-                      const next = { ...prev, value: nextValue }
-                      editingTextRef.current = next
-                      return next
-                    })
+                    setEditingText((prev) => (prev ? { ...prev, value: nextValue } : null))
                   }}
                   onKeyDown={(e) => {
                     e.stopPropagation()

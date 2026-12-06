@@ -21,13 +21,18 @@ export function MermaidThemePreview({
   const [loading, setLoading] = useState(true)
   const renderGen = useRef(0)
 
+  // Keep the previous SVG painted so the confirm dialog does not reflow
+  // when the user flips themes. Only clear error; first paint has no svg.
+  const [renderedTheme, setRenderedTheme] = useState(themeId)
+  if (renderedTheme !== themeId) {
+    setRenderedTheme(themeId)
+    setError(null)
+    setLoading(true)
+  }
+
   useEffect(() => {
     let cancelled = false
     const gen = ++renderGen.current
-    // Keep the previous SVG painted so the confirm dialog does not reflow
-    // when the user flips themes. Only clear error; first paint has no svg.
-    setError(null)
-    setLoading(true)
 
     ;(async () => {
       try {

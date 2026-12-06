@@ -65,7 +65,12 @@ export function FilesPreviewer({ payload }: FilesPreviewerProps) {
   // A desktop node stores a host path. This pane loads it as a remote project.
   const root = previewerLoadRoot(payload.root ?? '', scope?.projectPath, effectiveRoot)
 
-  useEffect(() => { setFiles(payload.files ?? []) }, [payload])
+  // A new payload replaces the slides during render.
+  const [filesFor, setFilesFor] = useState(payload)
+  if (filesFor !== payload) {
+    setFilesFor(payload)
+    setFiles(payload.files ?? [])
+  }
 
   const count = files.length
   const file = files[Math.min(index, count - 1)]

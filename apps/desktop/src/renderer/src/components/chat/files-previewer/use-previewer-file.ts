@@ -54,6 +54,17 @@ export function resolvePreviewerMediaUrl(root: string, file: PreviewerFile): Pro
   return resolveRemoteMediaUrl(root, file).then((result) => ('url' in result ? result.url : null))
 }
 
+/** The slide's state as soon as its request starts; only text and remote media go on to load. */
+function startState(root: string, file: PreviewerFile, active: boolean): PreviewerLoadState {
+  if (!active) return { status: 'idle' }
+  if (file.kind === 'missing') return { status: 'error', error: 'missing' }
+  if (file.kind === 'unpreviewable') {
+    return { status: 'error', error: file.reason === 'binary' ? 'binary' : file.reason === 'too_large' ? 'too_large' : 'outside' }
+  }
+  if (!TEXT_KINDS.has(file.kind) && !isRemoteMedia(root, file)) return { status: 'ready', url: mediaUrl(file) }
+  return { status: 'loading' }
+}
+
 function languageToError(language: string): PreviewerLoadError | null {
   if (language === 'binary') return 'binary'
   if (language === 'too-large') return 'too_large'
@@ -70,17 +81,19 @@ export function usePreviewerFile(root: string, file: PreviewerFile, active: bool
   const [state, setState] = useState<PreviewerLoadState>({ status: 'idle' })
   const key = `${root}\0${file.absolutePath}\0${file.kind}`
 
+  // A new request (or (de)activation) starts its state during render; the effect only loads.
+  const request = `${active}\0${key}`
+  const [stateFor, setStateFor] = useState<string | null>(null)
+  if (stateFor !== request) {
+    setStateFor(request)
+    setState(startState(root, file, active))
+  }
+
   useEffect(() => {
-    if (!active) { setState({ status: 'idle' }); return }
-    if (file.kind === 'missing') { setState({ status: 'error', error: 'missing' }); return }
-    if (file.kind === 'unpreviewable') {
-      setState({ status: 'error', error: file.reason === 'binary' ? 'binary' : file.reason === 'too_large' ? 'too_large' : 'outside' })
-      return
-    }
+    if (!active || file.kind === 'missing' || file.kind === 'unpreviewable') return
     if (!TEXT_KINDS.has(file.kind)) {
       if (isRemoteMedia(root, file)) {
         let cancelled = false
-        setState({ status: 'loading' })
         void resolveRemoteMediaUrl(root, file).then((result) => {
           if (cancelled) return
           if (!('url' in result)) {
@@ -91,12 +104,10 @@ export function usePreviewerFile(root: string, file: PreviewerFile, active: bool
         }).catch(() => { if (!cancelled) setState({ status: 'error', error: 'io' }) })
         return () => { cancelled = true }
       }
-      setState({ status: 'ready', url: mediaUrl(file) })
       return
     }
 
     let cancelled = false
-    setState({ status: 'loading' })
     window.app.readProjectFile(root, file.absolutePath).then((result) => {
       if (cancelled) return
       if (result.error) { setState({ status: 'error', error: 'io' }); return }
@@ -107,8 +118,7 @@ export function usePreviewerFile(root: string, file: PreviewerFile, active: bool
       if (!cancelled) setState({ status: 'error', error: 'io' })
     })
     return () => { cancelled = true }
-    // `key` folds root, path and kind; a retry that changes the kind re-runs this.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` folds root, path and kind; a retry that changes the kind re-runs this
   }, [key, active])
 
   const markUndecodable = useCallback(() => setState({ status: 'error', error: 'undecodable' }), [])

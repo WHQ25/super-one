@@ -1,6 +1,6 @@
 import { useResolvedProviderId } from '../chat/model-selector/useSelectorProviders'
 import { isCodexAccountProvider } from '@superone/shared/codex-accounts'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getLatestCodexThreadId, useActiveSession, useChatStore } from '@/stores/chat'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
@@ -50,8 +50,13 @@ function CodexRateLimitIcon({ projectPath, apiProviderId, threadId, status, tip:
 
   // Only for the ChatGPT sign-in. With an apiProviderId the turns bill a third-party key, and
   // naming the OAuth account would point at a subscription this session never touches.
-  useEffect(() => {
+  // Another account drops the last email during render, before it paints.
+  const [emailFor, setEmailFor] = useState({ projectPath, apiProviderId })
+  if (emailFor.projectPath !== projectPath || emailFor.apiProviderId !== apiProviderId) {
+    setEmailFor({ projectPath, apiProviderId })
     setAccountEmail(null)
+  }
+  useEffect(() => {
     if (apiProviderId && !isCodexAccountProvider(apiProviderId)) return
     let cancelled = false
     window.app.codexGetAccountStatus(projectPath, apiProviderId)
@@ -142,13 +147,16 @@ function ClaudeRateLimitIcon({ credentialDir, remoteConnectionId, apiProviderId,
   const fetchLimits = useCallback(() => { void requestLimits(false) }, [requestLimits])
   const refresh = useCallback(() => { void requestLimits(true) }, [requestLimits])
 
-  useEffect(() => {
+  // Another account or node drops the last meter during render, before it paints.
+  const [limitsFor, setLimitsFor] = useState({ credentialDir, remoteConnectionId })
+  if (limitsFor.credentialDir !== credentialDir || limitsFor.remoteConnectionId !== remoteConnectionId) {
+    setLimitsFor({ credentialDir, remoteConnectionId })
     setLimits(null)
     setLoaded(false)
-    if (remoteConnectionId) {
-      setAccountEmail(null)
-      return
-    }
+    if (remoteConnectionId) setAccountEmail(null)
+  }
+  useEffect(() => {
+    if (remoteConnectionId) return
     let cancelled = false
     window.app.claudeListAccounts()
       .then((accounts) => {
@@ -247,8 +255,9 @@ function resolveAcpHarnessId(activeProvider: string | null | undefined, acpAgent
 
 function AcpRateLimitIcon({ projectPath, harnessId, apiProviderId, status, tip, highlight }: { projectPath: string; harnessId: AcpHarnessId; apiProviderId: string | null; status: string; tip: RateLimitTipInfo | null; highlight: GaugeHighlight }) {
   const { t } = useTranslation()
+  // Read when a request starts: a path change alone must not drop the meter.
   const projectPathRef = useRef(projectPath)
-  projectPathRef.current = projectPath
+  useLayoutEffect(() => { projectPathRef.current = projectPath })
   const agentId = acpAgentIdForHarness(harnessId)
   const antigravity = isAntigravityAcpAgent(agentId)
   const load = useCallback(

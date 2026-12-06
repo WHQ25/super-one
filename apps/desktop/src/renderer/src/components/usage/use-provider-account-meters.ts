@@ -8,8 +8,9 @@ export function useProviderAccountMeters<T extends object>() {
   const generation = useRef(0)
   const mounted = useRef(true)
   useEffect(() => {
+    const generations = generation
     mounted.current = true
-    return () => { mounted.current = false; generation.current++ }
+    return () => { mounted.current = false; generations.current++ }
   }, [])
   const sync = useCallback((accounts: Array<{ key: string; identity: string }>) => {
     generation.current++

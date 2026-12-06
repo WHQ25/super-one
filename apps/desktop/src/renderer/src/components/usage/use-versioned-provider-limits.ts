@@ -29,12 +29,19 @@ export function useVersionedProviderLimits(
   const [refreshing, setRefreshing] = useState(false)
   const requestVersion = useRef(0)
 
-  useEffect(() => {
-    requestVersion.current++
+  // Another loader drops the last limits during render, before they paint.
+  const [limitsFor, setLimitsFor] = useState({ load })
+  if (limitsFor.load !== load) {
+    setLimitsFor({ load })
     setLimits(null)
     setRefreshing(false)
+  }
+
+  useEffect(() => {
+    const versions = requestVersion
+    versions.current++
     return () => {
-      requestVersion.current++
+      versions.current++
     }
   }, [load])
 

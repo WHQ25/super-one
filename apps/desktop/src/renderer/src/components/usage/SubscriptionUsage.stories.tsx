@@ -5,6 +5,7 @@ import { SubscriptionUsageTracker } from '@superone/shared/subscription-usage'
 import { mockIpc } from '../../../../../.storybook/mock-ipc'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
 import { UsageStatusIcon } from './UsageStatusIcon'
+import { MountAfterSeed } from '../chat/__fixtures__/mount-after-seed'
 import { WindowBar } from './provider-usage'
 import { subscriptionAlertLedger } from './use-subscription-alert'
 
@@ -26,7 +27,6 @@ function reading(scenario: Scenario): ClaudeRateLimits {
 
 function Preview({ initial = 'safe' }: { initial?: Scenario }) {
   const [scenario, setScenario] = useState(initial)
-  const [ready, setReady] = useState(false)
   const limits = useMemo(() => reading(scenario), [scenario])
   useEffect(() => {
     subscriptionAlertLedger.clear()
@@ -40,17 +40,16 @@ function Preview({ initial = 'safe' }: { initial?: Scenario }) {
         : null } }
     useChatStore.setState({ activeProject: '__storybook__', projectSessions: { __storybook__: project },
       harnessResources: { ...useChatStore.getState().harnessResources, claude: { models: [], account: { apiProvider: 'firstParty' }, slashCommands: [], skills: [], commands: [], agents: [], outputStyles: [] } as never } })
-    setReady(true)
   }, [limits, scenario])
   return <div className="flex min-h-screen flex-col items-center gap-8 bg-background p-6 text-foreground">
-    <select aria-label="Usage scenario" value={scenario} onChange={(event) => { setReady(false); setScenario(event.target.value as Scenario) }} className="rounded border border-border bg-background p-2 text-sm">
+    <select aria-label="Usage scenario" value={scenario} onChange={(event) => setScenario(event.target.value as Scenario)} className="rounded border border-border bg-background p-2 text-sm">
       {(['safe', 'risk', 'critical', 'watch', 'learning', 'average', 'stale', 'quiet', 'rejected'] as Scenario[]).map((value) => <option key={value}>{value}</option>)}
     </select>
     <div className="w-full max-w-80 rounded-lg border border-border bg-card p-4 text-card-foreground">
       <div className="mb-3 text-sm font-medium">Claude · Max</div>
       {limits.windows.map((window) => <WindowBar key={window.id} {...window} />)}
     </div>
-    <div className="flex w-full max-w-80 justify-end pt-24">{ready && <UsageStatusIcon key={scenario} />}</div>
+    <div className="flex w-full max-w-80 justify-end pt-24"><MountAfterSeed key={scenario}><UsageStatusIcon /></MountAfterSeed></div>
   </div>
 }
 

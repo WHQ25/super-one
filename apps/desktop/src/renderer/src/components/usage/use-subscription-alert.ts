@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useActiveSession } from '@/stores/chat'
 import { SubscriptionAlertLedger, selectSubscriptionAlert, type LiveUsageLimit, type SubscriptionAlert } from '@superone/shared/subscription-alerts'
 import type { UsageWindow } from '@superone/shared/subscription-usage'
@@ -18,7 +18,8 @@ export function useSubscriptionAlert(account: string, windows: readonly UsageWin
   }, [])
   const candidate = selectSubscriptionAlert(windows, live, now, model)
   const candidateKey = candidate ? JSON.stringify([candidate.windowId, candidate.resetsAt, candidate.severity]) : null
-  useEffect(() => {
+  // Forecast values update without restarting the bubble: the candidate is read, not reacted to.
+  const syncAlert = useEffectEvent(() => {
     const last = previous.current
     // A served request ends a rejection on that session. Merely selecting another session does not.
     if (!live && last?.alert?.status === 'rejected' && last.account === account && last.sessionId === sessionId) {
@@ -34,7 +35,11 @@ export function useSubscriptionAlert(account: string, windows: readonly UsageWin
     if (subscriptionAlertLedger.claim(account, candidate, Date.now())) {
       setVisible({ account, alert: candidate, until: Date.now() + 6_000 })
     }
-  }, [account, candidateKey, loaded, windows, now, sessionId, live]) // Forecast values update without restarting the bubble.
+  })
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the bubble follows the shared ledger (an external store): it shows once a claim is recorded and hides without a candidate
+    syncAlert()
+  }, [account, candidateKey, loaded, windows, now, sessionId, live])
   useEffect(() => {
     if (!visible) return
     const timer = window.setTimeout(() => setVisible(null), Math.max(0, visible.until - Date.now()))

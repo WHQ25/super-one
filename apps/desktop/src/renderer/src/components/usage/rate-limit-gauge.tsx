@@ -95,12 +95,15 @@ export function RateLimitGauge({
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({})
   const [now, setNow] = useState(() => Date.now())
 
-  useEffect(() => {
+  // Another node closes the popover and drops its selection during render.
+  const [viewFor, setViewFor] = useState(connectionId)
+  if (viewFor !== connectionId) {
+    setViewFor(connectionId)
     setOpen(false)
     setView('detail')
     setHasOpenedList(false)
     setSelectedAccountKey(null)
-  }, [connectionId])
+  }
 
   const toggleGroup = useCallback((groupKey: string) => {
     setCollapsedGroups((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }))
@@ -154,6 +157,7 @@ export function RateLimitGauge({
 
   useEffect(() => {
     if (!open || activeFetchedAt == null) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the clock is the external source: resample it as the "updated ago" ticker starts
     setNow(Date.now())
     const id = setInterval(() => setNow(Date.now()), 30_000)
     return () => clearInterval(id)

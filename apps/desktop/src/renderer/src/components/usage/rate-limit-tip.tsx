@@ -66,15 +66,19 @@ export function useRateLimitTip(sessionId: string | null, info: RateLimitTipInfo
     return () => window.clearTimeout(timer)
   }, [visible, key, sessionId])
 
-  useEffect(() => {
-    if (!sessionId || activeInfo) return
-    setDismissedBySession((prev) => {
-      if (!prev.has(sessionId)) return prev
-      const next = new Map(prev)
-      next.delete(sessionId)
-      return next
-    })
-  }, [sessionId, activeInfo])
+  // A session whose tip cleared forgets its dismissal during render, so the next tip shows.
+  const [dismissalFor, setDismissalFor] = useState({ sessionId, activeInfo })
+  if (dismissalFor.sessionId !== sessionId || dismissalFor.activeInfo !== activeInfo) {
+    setDismissalFor({ sessionId, activeInfo })
+    if (sessionId && !activeInfo) {
+      setDismissedBySession((prev) => {
+        if (!prev.has(sessionId)) return prev
+        const next = new Map(prev)
+        next.delete(sessionId)
+        return next
+      })
+    }
+  }
 
   return visible ? activeInfo : null
 }
@@ -88,6 +92,7 @@ function RateLimitTipBubble({ tip }: { tip: RateLimitTipInfo }) {
   const title = isRejected ? t('usageGauge.rateLimit.limited') : tip.source === 'forecast' ? t('usageGauge.forecast.warning') : t('usageGauge.rateLimit.approaching')
   const details = [
     tip.label,
+    // eslint-disable-next-line react-hooks/purity -- the ETA is relative to the moment the bubble renders
     tip.source === 'forecast' && tip.exhaustsAt != null ? t('usageGauge.forecast.eta', { time: formatUsageDuration(tip.exhaustsAt - Date.now()) }) : null,
     !isRejected && tip.source !== 'forecast' && pct != null ? t('usageGauge.rateLimit.percentUsed', { percent: pct }) : null,
     resetLabel ? t('usageGauge.rateLimit.resetsAt', { time: resetLabel }) : null,

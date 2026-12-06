@@ -966,7 +966,6 @@ describe('UsageStatusIcon rate-limit tip', () => {
   it('forwards Antigravity apiProviderId, refreshes on account changes, and supports multi-account cards', async () => {
     const cliAccountId = 'cli'
     const workAccountId = '11111111-1111-4111-8111-111111111111'
-    const cliProviderId = `antigravity-account:${cliAccountId}`
     const workProviderId = `antigravity-account:${workAccountId}`
     hoisted.sessionState.sessionProvider = 'acp-antigravity'
     hoisted.sessionState.preferredProvider = 'acp-antigravity'

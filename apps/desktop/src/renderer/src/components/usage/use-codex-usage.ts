@@ -22,16 +22,24 @@ export function useCodexUsage(projectPath: string, apiProviderId: string | null,
     if (version === requestVersion.current) { setLoaded(true); setRefreshing(false) }
   }, [projectPath, apiProviderId, threadId])
 
-  useEffect(() => {
+  // Another account drops its meters during render, before they paint. The thread
+  // estimate changes with the session; subscription quota belongs to the account.
+  const [usageFor, setUsageFor] = useState({ projectPath, apiProviderId, threadId })
+  if (usageFor.projectPath !== projectPath || usageFor.apiProviderId !== apiProviderId) {
+    setUsageFor({ projectPath, apiProviderId, threadId })
     setLimits(null)
     setUsage(null)
     setLoaded(false)
     setRefreshing(false)
-    return () => { requestVersion.current++ }
-  }, [projectPath, apiProviderId])
+  } else if (usageFor.threadId !== threadId) {
+    setUsageFor({ projectPath, apiProviderId, threadId })
+    setUsage(null)
+  }
 
-  // The thread estimate changes with the session; subscription quota belongs to the account.
-  useEffect(() => { setUsage(null) }, [threadId])
+  useEffect(() => {
+    const versions = requestVersion
+    return () => { versions.current++ }
+  }, [projectPath, apiProviderId])
   const fetchLimits = useCallback(() => { void request(false) }, [request])
   const refresh = useCallback(() => { void request(true) }, [request])
   return { limits, usage, loaded, refreshing, fetchLimits, refresh }

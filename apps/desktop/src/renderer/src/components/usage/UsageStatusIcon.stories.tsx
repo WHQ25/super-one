@@ -13,6 +13,7 @@ import {
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { SidebarFrame } from '../sidebar/SidebarFrame'
 import { UsageStatusIcon } from './UsageStatusIcon'
+import { MountAfterSeed } from '../chat/__fixtures__/mount-after-seed'
 
 /** Must match `.storybook/preview.tsx` applyHarness() so the global harness toolbar does not stomp a different project key. */
 const SB_PROJECT = '__storybook__'
@@ -299,7 +300,6 @@ const NODE_SUBSCRIPTIONS: EnvironmentUsageReport = { accounts: [
 ] }
 
 function RemoteSubscriptionsPreview({ state = 'loaded' }: { state?: 'loaded' | 'loading' | 'empty' | 'error' }) {
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     let attempts = 0
     mockIpc('environment', 'getUsage', async () => {
@@ -315,9 +315,8 @@ function RemoteSubscriptionsPreview({ state = 'loaded' }: { state?: 'loaded' | '
       ...createDefaultPerSessionState(), preferredProvider: provider, sessionProvider: provider, status: 'idle',
     } }
     useChatStore.setState({ activeProject: key, projectSessions: { [key]: project } })
-    setReady(true)
   }, [state])
-  return <div className="flex h-screen overflow-hidden"><SidebarPreview>{ready && <UsageStatusIcon />}</SidebarPreview></div>
+  return <div className="flex h-screen overflow-hidden"><SidebarPreview><MountAfterSeed><UsageStatusIcon /></MountAfterSeed></SidebarPreview></div>
 }
 
 const openRemoteList: Story['play'] = async ({ canvasElement }) => {
@@ -367,7 +366,6 @@ export const Interactive: Story = {
 }
 
 function CodexAccountUsagePreview({ stale = false }: { stale?: boolean }) {
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     const fetchedAt = Date.now() - (stale ? 10 * 60_000 : 0)
     mockIpc('app', 'codexGetRateLimits', async (_path, _provider, force) => ({
@@ -386,14 +384,12 @@ function CodexAccountUsagePreview({ stale = false }: { stale?: boolean }) {
       apiProviderId: 'codex-account:11111111-1111-4111-8111-111111111111', status: 'idle',
     } }
     useChatStore.setState({ activeProject: SB_PROJECT, projectSessions: { [SB_PROJECT]: project } })
-    setReady(true)
   }, [stale])
-  return <div className="flex h-screen overflow-hidden"><SidebarPreview>{ready && <UsageStatusIcon />}</SidebarPreview></div>
+  return <div className="flex h-screen overflow-hidden"><SidebarPreview><MountAfterSeed><UsageStatusIcon /></MountAfterSeed></SidebarPreview></div>
 }
 
 /** Claude refresh rate limited upstream: the last reading stays, with the unavailable note. */
 function ClaudeStaleUsagePreview() {
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     seedSession(null)
     const fetchedAt = Date.now() - 45 * 60_000
@@ -404,9 +400,8 @@ function ClaudeStaleUsagePreview() {
       fetchedAt,
       error: 'Rate limited; showing the last reading.',
     }))
-    setReady(true)
   }, [])
-  return <div className="flex h-screen overflow-hidden"><SidebarPreview>{ready && <UsageStatusIcon />}</SidebarPreview></div>
+  return <div className="flex h-screen overflow-hidden"><SidebarPreview><MountAfterSeed><UsageStatusIcon /></MountAfterSeed></SidebarPreview></div>
 }
 
 export const ClaudeStaleUsage: Story = { render: () => <ClaudeStaleUsagePreview /> }
@@ -414,7 +409,6 @@ export const CodexAccountUsage: Story = { render: () => <CodexAccountUsagePrevie
 export const CodexStaleUsage: Story = { render: () => <CodexAccountUsagePreview stale /> }
 
 function GrokCreditsPreview() {
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     mockIpc('app', 'acpGetRateLimits', async () => ({
       title: 'Grok Build',
@@ -432,16 +426,14 @@ function GrokCreditsPreview() {
       acpAgentId: 'grok-build', apiProviderId: null, status: 'idle',
     } }
     useChatStore.setState({ activeProject: SB_PROJECT, projectSessions: { [SB_PROJECT]: project } })
-    setReady(true)
   }, [])
-  return <div className="flex h-screen overflow-hidden"><SidebarPreview>{ready && <UsageStatusIcon />}</SidebarPreview></div>
+  return <div className="flex h-screen overflow-hidden"><SidebarPreview><MountAfterSeed><UsageStatusIcon /></MountAfterSeed></SidebarPreview></div>
 }
 
 /** Grok Build credits — the title is the Grok brand lockup, like Claude / Codex. */
 export const GrokCredits: Story = { name: 'Grok credits', render: () => <GrokCreditsPreview /> }
 
 function UntrackedProviderPreview() {
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     mockRateLimitIpc()
     const project = createDefaultProjectState()
@@ -456,15 +448,13 @@ function UntrackedProviderPreview() {
       },
     }
     useChatStore.setState({ activeProject: SB_PROJECT, projectSessions: { [SB_PROJECT]: project } })
-    setReady(true)
   }, [])
-  return <div className="flex h-screen overflow-hidden"><SidebarPreview>{ready && <UsageStatusIcon />}</SidebarPreview></div>
+  return <div className="flex h-screen overflow-hidden"><SidebarPreview><MountAfterSeed><UsageStatusIcon /></MountAfterSeed></SidebarPreview></div>
 }
 
 export const UntrackedProvider: Story = { name: 'Untracked provider (resident icon)', render: () => <UntrackedProviderPreview /> }
 
 function AntigravityUsagePreview() {
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     mockRateLimitIpc()
     mockIpc('app', 'acpGetRateLimits', async (_path, agentId, _force, apiProviderId) => {
@@ -498,9 +488,8 @@ function AntigravityUsagePreview() {
       },
     }
     useChatStore.setState({ activeProject: SB_PROJECT, projectSessions: { [SB_PROJECT]: project } })
-    setReady(true)
   }, [])
-  return <div className="flex h-screen overflow-hidden"><SidebarPreview>{ready && <UsageStatusIcon />}</SidebarPreview></div>
+  return <div className="flex h-screen overflow-hidden"><SidebarPreview><MountAfterSeed><UsageStatusIcon /></MountAfterSeed></SidebarPreview></div>
 }
 
 export const AntigravityMultiAccount: Story = {

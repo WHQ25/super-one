@@ -57,17 +57,35 @@ export function useSubscriptionHub(activeProject: string | null) {
   const nodeRequestVersion = useRef(0)
   const meterScopeVersion = useRef(0)
 
-  useEffect(() => {
-    prefetchedRef.current = false
+  // Another node drops the last node's usage during render, before it paints.
+  const [nodeUsageFor, setNodeUsageFor] = useState(connectionId)
+  if (nodeUsageFor !== connectionId) {
+    setNodeUsageFor(connectionId)
     setNodeUsage({ accounts: [], loading: false, error: false })
+  }
+
+  useEffect(() => {
+    const versions = nodeRequestVersion
+    prefetchedRef.current = false
     return () => {
-      nodeRequestVersion.current++
+      versions.current++
     }
   }, [connectionId])
 
   useEffect(() => () => {
     meterScopeVersion.current++
   }, [localProjectPath])
+
+  // A remote project lists no local accounts; switching to one drops them during render.
+  const [accountsRemote, setAccountsRemote] = useState(isRemoteProject)
+  if (accountsRemote !== isRemoteProject) {
+    setAccountsRemote(isRemoteProject)
+    if (isRemoteProject) {
+      setClaudeAccounts((prev) => (prev.length === 0 ? prev : []))
+      setCodexAccounts((prev) => (prev.length === 0 ? prev : []))
+      setAntigravityAccounts((prev) => (prev.length === 0 ? prev : []))
+    }
+  }
 
   const loadNodeSubscriptions = useCallback(async (force: boolean) => {
     if (!connectionId) return
@@ -156,12 +174,7 @@ export function useSubscriptionHub(activeProject: string | null) {
   }, [localProjectPath])
 
   useEffect(() => {
-    if (isRemoteProject) {
-      setClaudeAccounts((prev) => (prev.length === 0 ? prev : []))
-      setCodexAccounts((prev) => (prev.length === 0 ? prev : []))
-      setAntigravityAccounts((prev) => (prev.length === 0 ? prev : []))
-      return
-    }
+    if (isRemoteProject) return
     let cancelled = false
     const refreshClaude = () => {
       if (typeof window.app?.claudeListAccounts !== 'function') {

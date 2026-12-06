@@ -85,10 +85,16 @@ export function AddEnvironmentDialog({ open, onOpenChange, onAdded, title, descr
   const [remoteExec, setRemoteExec] = useState('')
   const [remotePort, setRemotePort] = useState(defaultRemotePort)
 
+  // Each opening starts the hosts read in the same render.
+  const [hostsReadOpen, setHostsReadOpen] = useState(false)
+  if (hostsReadOpen !== open) {
+    setHostsReadOpen(open)
+    if (open) setSshHostsLoading(true)
+  }
+
   useEffect(() => {
     if (!open) return
     let cancelled = false
-    setSshHostsLoading(true)
     void Promise.all([
       window.environment.listSshConfigHosts().catch(() => [] as SshConfigHostEntry[]),
       loadEnvironmentItems().catch(() => [] as Awaited<ReturnType<typeof window.environment.listItems>>),

@@ -168,6 +168,7 @@ function KeyForm({
     platformId,
     planId,
     plan.endpoints,
+    plan.baseUrl,
     seedFromCredential,
     createCredential,
     onCreated,
@@ -310,7 +311,7 @@ export function CredentialTabs({
     // stored per endpoint is relative to the old host any more.
     if (next === (selected.baseUrl ?? plan.baseUrl)) return
     await updateCredential(selected.id, { baseUrl: next })
-  }, [baseUrl, isCustom, selected, plan.baseUrl, updateCredential])
+  }, [baseUrl, isCustom, selected, plan.baseUrl, storedRoot, updateCredential])
 
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-border p-3">

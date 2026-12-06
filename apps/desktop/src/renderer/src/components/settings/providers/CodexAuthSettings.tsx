@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { codexAccountProviderId, type CodexAccount, type CodexManagedLoginStart } from '@superone/shared/codex-accounts'
@@ -22,7 +22,9 @@ export function CodexAuthSettings({ onAuthChanged }: { onAuthChanged?: () => voi
   const generation = useRef(0)
   const meterRequest = useRef(0)
   const onChanged = useRef(onAuthChanged)
-  onChanged.current = onAuthChanged
+  useLayoutEffect(() => {
+    onChanged.current = onAuthChanged
+  }, [onAuthChanged])
   const changed = useCallback(() => {
     window.dispatchEvent(new Event('codex-accounts-changed'))
     onChanged.current?.()
@@ -44,11 +46,9 @@ export function CodexAuthSettings({ onAuthChanged }: { onAuthChanged?: () => voi
     })
   }, [projectPath, loadMeter])
 
-  const refresh = useCallback(async () => {
+  // Callers take the generation, bump the meter request and show loading first.
+  const fetchAccounts = useCallback(async (current: number, request: number) => {
     if (!projectPath) return []
-    const current = generation.current
-    const request = ++meterRequest.current
-    setLoading(true)
     try {
       const result = await window.app.codexListAccounts(projectPath) ?? []
       if (current === generation.current && request === meterRequest.current) {
@@ -65,15 +65,31 @@ export function CodexAuthSettings({ onAuthChanged }: { onAuthChanged?: () => voi
     } finally { if (current === generation.current && request === meterRequest.current) setLoading(false) }
   }, [projectPath, syncMeters, refreshUsage])
 
-  useEffect(() => {
-    generation.current++
+  const refresh = useCallback(async () => {
+    if (!projectPath) return []
+    const current = generation.current
+    const request = ++meterRequest.current
+    setLoading(true)
+    return fetchAccounts(current, request)
+  }, [projectPath, fetchAccounts])
+
+  // A new project starts from an empty list in the same render it reloads.
+  const [accountsFor, setAccountsFor] = useState<{ projectPath: typeof projectPath } | null>(null)
+  if (!accountsFor || accountsFor.projectPath !== projectPath) {
+    setAccountsFor({ projectPath })
     setAccounts([])
-    syncMeters([])
     setBusy(false)
     setPending(null)
-    void refresh()
-    return () => { generation.current++ }
-  }, [refresh, syncMeters])
+    if (projectPath) setLoading(true)
+  }
+
+  useEffect(() => {
+    const latestGeneration = generation
+    const current = ++latestGeneration.current
+    syncMeters([])
+    if (projectPath) void fetchAccounts(current, ++meterRequest.current)
+    return () => { ++latestGeneration.current }
+  }, [fetchAccounts, projectPath, syncMeters])
 
   useEffect(() => {
     if (!pending || !projectPath) return

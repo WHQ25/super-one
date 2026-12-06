@@ -12,7 +12,7 @@ import {
   ResourceScopeToolbar,
   type ResourceScopeView,
 } from '@/components/settings/ResourceScopeToolbar'
-import { invalidateDefaultClaudePreferencesCache, invalidateDefaultPermissionModeCache, useChatStore, selectClaudeModels, selectClaudeAccount, selectClaudeOutputStyles } from '@/stores/chat'
+import { invalidateDefaultClaudePreferencesCache, useChatStore, selectClaudeModels, selectClaudeAccount, selectClaudeOutputStyles } from '@/stores/chat'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,7 +27,7 @@ import {
   EffortList,
 } from '@/components/chat/ModelSelectorLists'
 import { checkAutoModePlanEligibility } from '@/lib/auto-mode-eligibility'
-import { claudeAccountProviderId, type EffortLevel, type PermissionMode, type QuestionPreviewFormat, type SandboxMode, type SettingsProvider } from '@superone/shared/agent-types'
+import { claudeAccountProviderId, type EffortLevel, type QuestionPreviewFormat, type SettingsProvider } from '@superone/shared/agent-types'
 import { activeClaudeModelEnv, claudeEffortLevelsForProvider, resolveClaudeDisplayName } from '@superone/shared/claude-model-mapping'
 import { consumerForHarness, resolveEffective } from '@/lib/provider-resolve'
 import { useSettingsStore } from '@/stores/settings'
@@ -78,9 +78,14 @@ function ClaudePreferencesPage() {
   const [modelOpen, setModelOpen] = useState(false)
   const [effortOpen, setEffortOpen] = useState(false)
 
+  const [loadingFor, setLoadingFor] = useState(currentFolder)
+  if (loadingFor !== currentFolder) {
+    setLoadingFor(currentFolder)
+    setLoading(true)
+  }
+
   useEffect(() => {
     let mounted = true
-    setLoading(true)
     Promise.all([
       currentFolder ? window.app.getProjectPreferences(currentFolder) : Promise.resolve(null),
       window.app.getAppSettings(),

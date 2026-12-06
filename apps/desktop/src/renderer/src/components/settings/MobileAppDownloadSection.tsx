@@ -28,8 +28,7 @@ export function MobileAppDownloadSection({ hasPairedPhones }: {
   const [state, setState] = useState<MobileAppDownloadsState>({ status: 'loading' })
   const [expanded, setExpanded] = useState<boolean | null>(null)
 
-  const load = useCallback(() => {
-    setState({ status: 'loading' })
+  const fetchDownloads = useCallback(() => {
     window.app.getMobileAppDownloads().then(
       (downloads) => setState(
         // Every miss collapses to null upstream, so two empty platforms is how
@@ -40,7 +39,13 @@ export function MobileAppDownloadSection({ hasPairedPhones }: {
     )
   }, [])
 
-  useEffect(load, [load])
+  const load = useCallback(() => {
+    setState({ status: 'loading' })
+    fetchDownloads()
+  }, [fetchDownloads])
+
+  // The initial state is already loading.
+  useEffect(fetchDownloads, [fetchDownloads])
 
   const isExpanded = expanded ?? hasPairedPhones === false
   return (

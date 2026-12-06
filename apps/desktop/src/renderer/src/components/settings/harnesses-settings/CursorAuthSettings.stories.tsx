@@ -2,11 +2,12 @@
  * Storybook: Settings → Harnesses → Cursor tab bodies (account, preferences,
  * models, cloud). IPC is mocked; the frame supplies the detail column padding.
  */
-import { useLayoutEffect, useState, type ReactNode } from 'react'
+import { useLayoutEffect, type ReactNode } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import { useChatStore } from '@/stores/chat'
 import { CursorAuthSettings, type CursorSettingsSection } from './CursorAuthSettings'
+import { MountAfterSeed } from '@/components/chat/__fixtures__/mount-after-seed'
 
 type Scenario = {
   section: CursorSettingsSection
@@ -33,7 +34,6 @@ const LONG_CLOUD_AGENTS = [
 ]
 
 function Frame({ scenario, children }: { scenario: Scenario; children: ReactNode }) {
-  const [ready, setReady] = useState(false)
   useLayoutEffect(() => {
     mockIpc('app', 'getCursorAuthStatus', async () => ({
       configured: !!scenario.configured,
@@ -80,7 +80,6 @@ function Frame({ scenario, children }: { scenario: Scenario; children: ReactNode
         },
       },
     } as never)
-    setReady(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only mock install
   }, [])
 
@@ -89,7 +88,7 @@ function Frame({ scenario, children }: { scenario: Scenario; children: ReactNode
       className="bg-background px-7 pt-5 pb-8 text-foreground"
       style={{ width: scenario.width ?? 760, maxWidth: '100%' }}
     >
-      {ready ? children : null}
+      <MountAfterSeed>{children}</MountAfterSeed>
     </div>
   )
 }

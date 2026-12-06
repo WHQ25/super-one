@@ -59,7 +59,8 @@ export function LanguageServerSettingsSection() {
   const [servers, setServers] = useState<LspServerInfo[]>([])
   const [registryServers, setRegistryServers] = useState<LspServerInfo[] | null>(null)
   const [loading, setLoading] = useState(true)
-  const [loadingRegistry, setLoadingRegistry] = useState(false)
+  // The registry starts loading on mount.
+  const [loadingRegistry, setLoadingRegistry] = useState(true)
   const [starsMap, setStarsMap] = useState<Record<string, number>>({})
   const [hasGh, setHasGh] = useState<boolean | null>(null)
   const [loadingStars, setLoadingStars] = useState(false)
@@ -83,10 +84,7 @@ export function LanguageServerSettingsSection() {
     }
   }, [])
 
-  const loadRegistry = useCallback(async (forceRefresh = false) => {
-    if (!forceRefresh && registryRequestedRef.current) return
-    registryRequestedRef.current = true
-    setLoadingRegistry(true)
+  const fetchRegistry = useCallback(async (forceRefresh: boolean) => {
     try {
       const list = await window.app.fetchLspRegistry?.(forceRefresh)
       if (Array.isArray(list)) {
@@ -100,9 +98,19 @@ export function LanguageServerSettingsSection() {
     }
   }, [])
 
+  const loadRegistry = useCallback((forceRefresh = false) => {
+    if (!forceRefresh && registryRequestedRef.current) return Promise.resolve()
+    registryRequestedRef.current = true
+    setLoadingRegistry(true)
+    return fetchRegistry(forceRefresh)
+  }, [fetchRegistry])
+
   useEffect(() => {
     void refresh()
-    void loadRegistry(false)
+    if (!registryRequestedRef.current) {
+      registryRequestedRef.current = true
+      void fetchRegistry(false)
+    }
     const unsubscribe = window.app.onLspStatusChange(() => {
       void refresh()
       if (registryRequestedRef.current) {
@@ -112,14 +120,20 @@ export function LanguageServerSettingsSection() {
       }
     })
     return unsubscribe
-  }, [refresh, loadRegistry])
+  }, [refresh, fetchRegistry])
 
-  useEffect(() => {
+  // Leaving a project drops its detection in the same render.
+  const [detectedFor, setDetectedFor] = useState(effectiveRoot)
+  if (detectedFor !== effectiveRoot) {
+    setDetectedFor(effectiveRoot)
     if (!effectiveRoot) {
       setDetectedStats([])
       setPreferredServers([])
-      return
     }
+  }
+
+  useEffect(() => {
+    if (!effectiveRoot) return
     let cancelled = false
     void window.app.detectProjectLspLanguages?.(effectiveRoot).then((detection) => {
       if (!cancelled && detection) {
@@ -267,20 +281,25 @@ export function LanguageServerSettingsSection() {
     return filteredServers
   }, [query, filteredServers])
 
+  const missingStars = useMemo(() => Array.from(
+    new Set(
+      visibleServers
+        .map((s) => s.githubRepo)
+        .filter((repo): repo is string => Boolean(repo && starsMap[repo] === undefined)),
+    ),
+  ), [visibleServers, starsMap])
+  // A new set of unstarred repos starts its fetch in this render.
+  const [starsFor, setStarsFor] = useState<{ missing: string[]; hasGh: boolean | null } | null>(null)
+  if (starsFor?.missing !== missingStars || starsFor.hasGh !== hasGh) {
+    setStarsFor({ missing: missingStars, hasGh })
+    if (hasGh !== false && missingStars.length > 0) setLoadingStars(true)
+  }
+
   useEffect(() => {
-    if (hasGh === false) return
-    const missing = Array.from(
-      new Set(
-        visibleServers
-          .map((s) => s.githubRepo)
-          .filter((repo): repo is string => Boolean(repo && starsMap[repo] === undefined)),
-      ),
-    )
-    if (missing.length === 0) return
+    if (hasGh === false || missingStars.length === 0) return
     let cancelled = false
-    setLoadingStars(true)
     void window.app
-      .fetchLspGithubStars?.(missing)
+      .fetchLspGithubStars?.(missingStars)
       .then((res) => {
         if (cancelled || !res) return
         setHasGh(res.hasGh)
@@ -295,7 +314,7 @@ export function LanguageServerSettingsSection() {
     return () => {
       cancelled = true
     }
-  }, [visibleServers, starsMap, hasGh])
+  }, [missingStars, hasGh])
 
   function updateServerInLists(updated: LspServerInfo) {
     setServers((prev) => {

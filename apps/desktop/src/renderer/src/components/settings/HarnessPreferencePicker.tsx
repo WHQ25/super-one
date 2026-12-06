@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createElement, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDownWideNarrow, Check, ChevronDown } from 'lucide-react'
 import {
@@ -141,7 +141,7 @@ function HarnessOptionIcon({
   return (
     <span className={cn('inline-flex shrink-0 items-center justify-center', className)} style={{ width: size, height: size }}>
       {/* Match sidebar/title idle chrome: compact = static mark, no rich idle motion. */}
-      <Icon status="default" size={size} renderLevel="compact" />
+      {createElement(Icon, { status: 'default', size, renderLevel: 'compact' })}
     </span>
   )
 }

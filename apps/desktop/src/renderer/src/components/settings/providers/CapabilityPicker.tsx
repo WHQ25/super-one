@@ -9,7 +9,6 @@ import {
   protocolRoute,
   type CapabilityTask,
   type PlanCapabilities,
-  type ProtocolFamily,
   type WireProtocol,
 } from '@superone/shared/platform-registry'
 import { FAMILY_LABEL_KEY, PROTOCOL_LABEL_KEY } from './protocol-labels'

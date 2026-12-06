@@ -45,9 +45,15 @@ export function SpeechVoiceRow() {
     previewAudio.current = null
   }, [])
 
+  // Each (re)load of the catalog starts in the render whose inputs changed.
+  const [loadFor, setLoadFor] = useState({ attempt, boundId, credentials })
+  if (loadFor.attempt !== attempt || loadFor.boundId !== boundId || loadFor.credentials !== credentials) {
+    setLoadFor({ attempt, boundId, credentials })
+    setLoading(true)
+  }
+
   useEffect(() => {
     let current = true
-    setLoading(true)
     window.app.listSpeechVoices()
       .then((result) => {
         if (!current) return
@@ -188,7 +194,10 @@ export function SpeechVoiceRow() {
                 size="sm"
                 className="h-7"
                 disabled={saving || !(draft.trim() || catalog.selectedVoice)}
-                onClick={() => { previewPhase === 'idle' ? void previewVoice() : stopPreview() }}
+                onClick={() => {
+                  if (previewPhase === 'idle') void previewVoice()
+                  else stopPreview()
+                }}
               >
                 {previewPhase === 'idle'
                   ? t('settings.general.speechVoice.preview')

@@ -183,7 +183,7 @@ export function EndpointConfigSection({
     } finally {
       setBusy(false)
     }
-  }, [credential, isCustom, editPlan, enabled, siteRoot, draft, updateCredential])
+  }, [credential, isCustom, editPlan, enabled, draft, updateCredential])
 
   if (!credential) {
     return <p className="text-xs text-muted-foreground">{t('resources.providers.capabilitiesNeedKey')}</p>

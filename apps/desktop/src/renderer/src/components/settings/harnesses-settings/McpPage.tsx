@@ -436,20 +436,26 @@ export function McpPage() {
   const isDsh = settingsProvider === 'dsh'
   const isManaged = isCodex || isDsh
 
+  // A folder or provider change resets the view in the same render the effect reloads for.
+  const [viewFor, setViewFor] = useState<{ currentFolder: string | null; isCodex: boolean; isDsh: boolean } | null>(null)
+  if (!viewFor || viewFor.currentFolder !== currentFolder || viewFor.isCodex !== isCodex || viewFor.isDsh !== isDsh) {
+    setViewFor({ currentFolder, isCodex, isDsh })
+    setAddView('none')
+    if (isDsh) setScope('user')
+    else if (!isCodex) setChecking(true)
+  }
+
   useEffect(() => {
     selectMcp(null)
-    setAddView('none')
     fetchMcpbInstalled()
     fetchMcpLibrary()
     if (isDsh) {
-      setScope('user')
       fetchDshMcpConfigs()
     } else if (isCodex) {
       fetchCodexMcpConfigs()
       fetchCodexMcpStatus()
     } else {
       fetchMcpConfigs()
-      setChecking(true)
       checkMcpServers().finally(() => setChecking(false))
     }
   }, [currentFolder, isCodex, isDsh, fetchMcpConfigs, checkMcpServers, fetchMcpLibrary, fetchMcpbInstalled, fetchCodexMcpConfigs, fetchCodexMcpStatus, fetchDshMcpConfigs, selectMcp])

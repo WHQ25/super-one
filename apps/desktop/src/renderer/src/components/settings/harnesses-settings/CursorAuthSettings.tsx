@@ -93,7 +93,7 @@ export function CursorAuthSettings({
   const sessionProvider = useActiveSession((s) => s.sessionProvider ?? s.preferredProvider)
   const providerSessionId = useActiveSession((s) => s._providerSessionId)
   const cursorResources = useChatStore((s) => s.harnessResources.cursor)
-  const catalogModels = cursorResources?.models ?? []
+  const catalogModels = cursorResources?.models
   const { catalog } = useModelCatalog()
   const catalogModelIndex = useMemo(
     () => (catalog ? buildCatalogModelIndex(catalog) : null),
@@ -110,63 +110,83 @@ export function CursorAuthSettings({
   const forceRecoverServed = useEnvironmentServes(activeProject, 'session.forceRecover')
   const canForceRecover = Boolean(activeCursorSessionId) && !isCloudAgent && forceRecoverServed
 
-  const refreshAuthStatus = useCallback(async () => {
-    try {
-      const status = await window.app.getCursorAuthStatus()
-      setAuthStatus(status)
-    } catch {
-      setAuthStatus({ configured: false, apiKeyName: null, userEmail: null })
-    }
-  }, [])
+  const refreshAuthStatus = useCallback(
+    () =>
+      (async () => window.app.getCursorAuthStatus())().then(setAuthStatus, () =>
+        setAuthStatus({ configured: false, apiKeyName: null, userEmail: null }),
+      ),
+    [],
+  )
 
-  const loadBaseConfig = useCallback(async () => {
-    try {
-      const config = await window.app.getCursorBaseConfig()
-      setDisabledModelIds(config.disabledModelIds ?? [])
-      setCloud(config.runtime === 'cloud')
-      setMcpAppsCompatEnabled(config.mcpAppsCompatEnabled === true)
-      setAutoCreatePR(Boolean(config.autoCreatePR))
-      setWorkOnCurrentBranch(Boolean(config.workOnCurrentBranch))
-      setCloudEnvType(config.cloudEnvType ?? 'cloud')
-      setRepoUrl(config.repos?.[0]?.url ?? '')
-      const sources = (config.settingSources ?? ['project', 'user']).filter(
-        (s): s is SettingSource => s === 'project' || s === 'user' || s === 'plugins',
-      )
-      setSettingSources(sources.length ? sources : ['project', 'user'])
-      const preset = config.toolPreset
-      setToolPreset(
-        preset === 'readonly' || preset === 'no-shell' || preset === 'custom' || preset === 'default'
-          ? preset
-          : 'default',
-      )
-      const env = config.cloudEnvVars ?? {}
-      setEnvVarsText(
-        Object.entries(env)
-          .map(([k, v]) => `${k}=${v}`)
-          .join('\n'),
-      )
-    } catch {
-      setDisabledModelIds([])
-    }
-  }, [])
+  const loadBaseConfig = useCallback(
+    () =>
+      (async () => window.app.getCursorBaseConfig())().then((config) => {
+        setDisabledModelIds(config.disabledModelIds ?? [])
+        setCloud(config.runtime === 'cloud')
+        setMcpAppsCompatEnabled(config.mcpAppsCompatEnabled === true)
+        setAutoCreatePR(Boolean(config.autoCreatePR))
+        setWorkOnCurrentBranch(Boolean(config.workOnCurrentBranch))
+        setCloudEnvType(config.cloudEnvType ?? 'cloud')
+        setRepoUrl(config.repos?.[0]?.url ?? '')
+        const sources = (config.settingSources ?? ['project', 'user']).filter(
+          (s): s is SettingSource => s === 'project' || s === 'user' || s === 'plugins',
+        )
+        setSettingSources(sources.length ? sources : ['project', 'user'])
+        const preset = config.toolPreset
+        setToolPreset(
+          preset === 'readonly' || preset === 'no-shell' || preset === 'custom' || preset === 'default'
+            ? preset
+            : 'default',
+        )
+        const env = config.cloudEnvVars ?? {}
+        setEnvVarsText(
+          Object.entries(env)
+            .map(([k, v]) => `${k}=${v}`)
+            .join('\n'),
+        )
+      }).catch(() => {
+        setDisabledModelIds([])
+      }),
+    [],
+  )
 
-  const refreshCloudAgents = useCallback(async () => {
+  // Callers set cloudAgentsLoading first; only cursorListAgents builds call this.
+  const fetchCloudAgents = useCallback(
+    () =>
+      (async () => {
+        const result = await window.app.cursorListAgents!({
+          runtime: 'cloud',
+          limit: 20,
+          includeArchived: false,
+        }) as { items?: CloudAgentRow[] } | CloudAgentRow[]
+        return Array.isArray(result) ? result : (result.items ?? [])
+      })()
+        .then(setCloudAgents, () => setCloudAgents([]))
+        .finally(() => setCloudAgentsLoading(false)),
+    [],
+  )
+
+  const refreshCloudAgents = useCallback(() => {
     if (!window.app.cursorListAgents) return
     setCloudAgentsLoading(true)
-    try {
-      const result = await window.app.cursorListAgents({
-        runtime: 'cloud',
-        limit: 20,
-        includeArchived: false,
-      }) as { items?: CloudAgentRow[] } | CloudAgentRow[]
-      const items = Array.isArray(result) ? result : (result.items ?? [])
-      setCloudAgents(items)
-    } catch {
-      setCloudAgents([])
-    } finally {
-      setCloudAgentsLoading(false)
-    }
-  }, [])
+    void fetchCloudAgents()
+  }, [fetchCloudAgents])
+
+  // Enabling cloud with a configured key loads the agent list.
+  const wantCloudAgents = cloud && authStatus.configured
+  const [cloudAgentsWanted, setCloudAgentsWanted] = useState(false)
+  if (cloudAgentsWanted !== wantCloudAgents) {
+    setCloudAgentsWanted(wantCloudAgents)
+    if (wantCloudAgents && window.app.cursorListAgents) setCloudAgentsLoading(true)
+  }
+
+  // Local selections follow the store whenever it publishes a new list.
+  const storeDisabledModelIds = cursorResources?.disabledModelIds
+  const [syncedDisabledModelIds, setSyncedDisabledModelIds] = useState<string[] | undefined>(undefined)
+  if (syncedDisabledModelIds !== storeDisabledModelIds) {
+    setSyncedDisabledModelIds(storeDisabledModelIds)
+    if (storeDisabledModelIds) setDisabledModelIds(storeDisabledModelIds)
+  }
 
   useEffect(() => {
     void refreshAuthStatus()
@@ -178,21 +198,13 @@ export function CursorAuthSettings({
   }, [refreshAuthStatus, loadBaseConfig, initializeHarness])
 
   useEffect(() => {
-    if (cursorResources?.disabledModelIds) {
-      setDisabledModelIds(cursorResources.disabledModelIds)
-    }
-  }, [cursorResources?.disabledModelIds])
-
-  useEffect(() => {
-    if (cloud && authStatus.configured) {
-      void refreshCloudAgents()
-    }
-  }, [cloud, authStatus.configured, refreshCloudAgents])
+    if (wantCloudAgents && window.app.cursorListAgents) void fetchCloudAgents()
+  }, [wantCloudAgents, fetchCloudAgents])
 
   const disabledSet = useMemo(() => new Set(disabledModelIds), [disabledModelIds])
   const modelListItems = useMemo(
     () =>
-      catalogModels.map((model) => ({
+      (catalogModels ?? []).map((model) => ({
         id: model.id,
         name: model.name || model.id,
         enabled: !disabledSet.has(model.id),
@@ -356,7 +368,7 @@ export function CursorAuthSettings({
           : t('settings.harnesses.cursor.localEnabled'),
       )
       void initializeHarness('cursor', { force: true })
-      if (cloud) void refreshCloudAgents()
+      if (cloud) refreshCloudAgents()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
     } finally {
@@ -387,7 +399,7 @@ export function CursorAuthSettings({
   async function archiveAgent(agentId: string) {
     try {
       await window.app.cursorArchiveAgent?.(agentId)
-      void refreshCloudAgents()
+      refreshCloudAgents()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
     }
@@ -396,7 +408,7 @@ export function CursorAuthSettings({
   async function deleteAgent(agentId: string) {
     try {
       await window.app.cursorDeleteAgent?.(agentId)
-      void refreshCloudAgents()
+      refreshCloudAgents()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
     }
@@ -662,7 +674,7 @@ export function CursorAuthSettings({
               variant="ghost"
               className="h-7"
               disabled={cloudAgentsLoading || saving}
-              onClick={() => void refreshCloudAgents()}
+              onClick={() => refreshCloudAgents()}
             >
               {t('settings.harnesses.cursor.cloudAgentsRefresh')}
             </Button>

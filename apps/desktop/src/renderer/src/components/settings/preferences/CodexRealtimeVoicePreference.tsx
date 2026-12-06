@@ -53,16 +53,22 @@ export function CodexRealtimeVoicePreference({
   const [loadError, setLoadError] = useState(false)
   const selectedVoiceButton = useRef<HTMLButtonElement>(null)
   const language = i18n.resolvedLanguage?.startsWith('zh') ? 'zh' : 'en'
-  const preview = useCodexVoicePreviews(open, disabled, language, projectPath)
+  const preview = useCodexVoicePreviews(open, disabled, language, projectPath, value)
   const { stop: stopPreview } = preview
 
-  useEffect(() => { stopPreview() }, [value, stopPreview])
-  useEffect(() => { setOpen(false) }, [language, projectPath])
+  // A new language or project closes the picker and reloads the catalog.
+  const [catalogFor, setCatalogFor] = useState({ language, projectPath })
+  if (catalogFor.language !== language || catalogFor.projectPath !== projectPath) {
+    setCatalogFor({ language, projectPath })
+    setOpen(false)
+    if (catalogFor.projectPath !== projectPath) {
+      setLoading(true)
+      setLoadError(false)
+    }
+  }
 
   useEffect(() => {
     let mounted = true
-    setLoading(true)
-    setLoadError(false)
     window.app.codexListRealtimeVoices(projectPath)
       .then((nextCatalog) => {
         if (mounted) setCatalog(nextCatalog)

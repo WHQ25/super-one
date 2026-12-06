@@ -138,7 +138,7 @@ function SpeechKeyFields({
  */
 export function DoubaoVoiceSetting() {
   const { t } = useTranslation()
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => !!window.app?.getDoubaoVoiceSettings)
   const [saving, setSaving] = useState(false)
   const [settings, setSettings] = useState<DesktopVoiceSettings>(EMPTY)
   const [keyEditing, setKeyEditing] = useState(false)
@@ -150,10 +150,7 @@ export function DoubaoVoiceSetting() {
   useEffect(() => {
     let mounted = true
     const read = window.app?.getDoubaoVoiceSettings
-    if (!read) {
-      setLoading(false)
-      return
-    }
+    if (!read) return
     void read().then((next) => {
       if (!mounted) return
       setSettings(next)

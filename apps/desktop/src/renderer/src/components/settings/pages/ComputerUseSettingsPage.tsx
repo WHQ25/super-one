@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CheckCircle2, CircleAlert, Loader2, Plus, Trash2 } from 'lucide-react'
 import { Badge } from '@superone/ui/components/ui/badge'
@@ -100,7 +100,6 @@ export function ComputerUseSettingsPage() {
   // Check once on enter; also live-update when the permission float polls grants.
   useEffect(() => {
     let mounted = true
-    setPermChecking(true)
     void window.app.openComputerUsePermissions(false).then((result) => {
       if (!mounted) return
       if (!result.error) setPermissionStatus(result)
@@ -132,21 +131,19 @@ export function ComputerUseSettingsPage() {
     }
   }, [])
 
-  const refreshRunning = useCallback(async () => {
-    setRunningBusy(true)
-    try {
-      const apps = await window.app.listComputerUseRunningApps()
-      setRunningApps(apps)
-    } catch {
-      setRunningApps([])
-    } finally {
-      setRunningBusy(false)
-    }
-  }, [])
+  // Opening the add dialog lists running apps; it shows busy in the same render.
+  const [runningFor, setRunningFor] = useState(false)
+  if (runningFor !== addOpen) {
+    setRunningFor(addOpen)
+    if (addOpen) setRunningBusy(true)
+  }
 
   useEffect(() => {
-    if (addOpen) void refreshRunning()
-  }, [addOpen, refreshRunning])
+    if (!addOpen) return
+    void (async () => window.app.listComputerUseRunningApps())()
+      .then(setRunningApps, () => setRunningApps([]))
+      .finally(() => setRunningBusy(false))
+  }, [addOpen])
 
   async function handleEnableToggle(value: boolean) {
     const turningOn = value && !enabled

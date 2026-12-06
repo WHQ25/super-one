@@ -187,16 +187,21 @@ export function HarnessesSettingsPage() {
 
   // Deep links (MCP popup / sandbox → preferences) land with a config section;
   // keep the list selection aligned with settingsProvider.
-  useEffect(() => {
-    if (!harnessConfigSection) return
-    setSelectedKey(listKeyForSettingsProvider(settingsProvider))
-  }, [harnessConfigSection, settingsProvider])
+  const [alignedFor, setAlignedFor] = useState<{ section: typeof harnessConfigSection; provider: typeof settingsProvider } | null>(null)
+  if (!alignedFor || alignedFor.section !== harnessConfigSection || alignedFor.provider !== settingsProvider) {
+    setAlignedFor({ section: harnessConfigSection, provider: settingsProvider })
+    if (harnessConfigSection) setSelectedKey(listKeyForSettingsProvider(settingsProvider))
+  }
 
   // Chat "Re-enable" (and similar) open this page with a specific row focused.
+  // Applied after the alignment above so a focused row wins, then consumed.
+  const [appliedFocusKey, setAppliedFocusKey] = useState<string | null>(null)
+  if (appliedFocusKey !== harnessListFocusKey) {
+    setAppliedFocusKey(harnessListFocusKey)
+    if (harnessListFocusKey) setSelectedKey(harnessListFocusKey)
+  }
   useEffect(() => {
-    if (!harnessListFocusKey) return
-    setSelectedKey(harnessListFocusKey)
-    useAppStore.setState({ harnessListFocusKey: null })
+    if (harnessListFocusKey) useAppStore.setState({ harnessListFocusKey: null })
   }, [harnessListFocusKey])
 
   const items = useMemo((): ListItem[] => {

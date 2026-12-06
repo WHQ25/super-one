@@ -1,4 +1,4 @@
-import { relaySiteRoot, type ServiceEndpoint } from '@superone/shared/platform-registry'
+import { relaySiteRoot } from '@superone/shared/platform-registry'
 
 export function identityKey(raw: string): string {
   const trimmed = raw.trim()

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useMemo, useRef, type ReactNode } from 'react'
+import { useCallback, useEffect, useEffectEvent, useState, useMemo } from 'react'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { formatRelativeTime } from '@superone/shared/relative-time'
 import {
@@ -84,28 +84,29 @@ interface TokenLine {
 function FileContentView({ code, language }: { code: string; language: string }) {
   const [lines, setLines] = useState<TokenLine[] | null>(null)
   const [fg, setFg] = useState<string | undefined>(undefined)
-  const prevKey = useRef('')
+  const lang = language.trim().toLowerCase() || 'md'
+  const supported = codePlugin.supportsLanguage(lang as never)
+  // Re-highlight only when the language or code length changes (the plugin's
+  // themes are fixed at construction).
+  const highlightKey = `${lang}:${code.length}`
 
+  const [shownKey, setShownKey] = useState<string | null>(null)
+  if (shownKey !== highlightKey) {
+    setShownKey(highlightKey)
+    if (!supported) setLines(null)
+  }
+
+  const readCode = useEffectEvent(() => code)
   useEffect(() => {
-    const themes = codePlugin.getThemes()
-    const lang = language.trim().toLowerCase() || 'md'
-    const key = `${lang}:${themes.join(',')}:${code.length}`
-    if (key === prevKey.current) return
-    prevKey.current = key
-
-    if (!codePlugin.supportsLanguage(lang as never)) {
-      setLines(null)
-      return
-    }
-
+    if (!supported) return
     const apply = (res: { fg?: string; tokens: Array<Array<{ content: string; color?: string; htmlStyle?: Record<string, string> }>> }) => {
       setFg(res.fg)
       setLines(res.tokens.map((line) => ({ tokens: line.map((t) => ({ content: t.content, color: t.color, htmlStyle: t.htmlStyle })) })))
     }
 
-    const result = codePlugin.highlight({ code, language: lang as never, themes }, (res) => apply(res))
+    const result = codePlugin.highlight({ code: readCode(), language: lang as never, themes: codePlugin.getThemes() }, (res) => apply(res))
     if (result) apply(result)
-  }, [code, language])
+  }, [highlightKey, lang, supported])
 
   return (
     <pre className="whitespace-pre-wrap break-words overflow-x-hidden px-1 text-xs leading-relaxed" style={{ color: fg }}>
@@ -225,7 +226,9 @@ function isRemoteUrl(url: string): boolean {
 }
 
 function useCachedAssets(urls: string[]): string[] {
-  const [version, setVersion] = useState(0)
+  // Snapshot of the module cache: a fill publishes a new snapshot, so the
+  // memoized result below re-resolves once the remote images are cached.
+  const [cache, setCache] = useState<ReadonlyMap<string, string | null>>(cachedImageMap)
   useEffect(() => {
     const pending = urls.filter((u) => isRemoteUrl(u) && !cachedImageMap.has(u))
     if (pending.length === 0) return
@@ -239,7 +242,7 @@ function useCachedAssets(urls: string[]): string[] {
         }
       })
     ).then(() => {
-      if (!cancelled) setVersion((n) => n + 1)
+      if (!cancelled) setCache(new Map(cachedImageMap))
     })
     return () => {
       cancelled = true
@@ -250,12 +253,12 @@ function useCachedAssets(urls: string[]): string[] {
       urls
         .map((u) => {
           if (!isRemoteUrl(u)) return u
-          const cached = cachedImageMap.get(u)
+          const cached = cache.get(u)
           if (cached === undefined) return null
           return cached ?? u
         })
         .filter((u): u is string => u !== null),
-    [urls, version]
+    [urls, cache]
   )
 }
 
@@ -1403,12 +1406,13 @@ function githubRepoSlug(source: string): string {
 function useGithubStars(source: string | undefined): number | null {
   const slug = source && isGithubSource(source) ? githubRepoSlug(source) : null
   const [stars, setStars] = useState<number | null>(() => (slug ? githubStarsCache.get(slug) ?? null : null))
+  const [starsFor, setStarsFor] = useState(slug)
+  if (starsFor !== slug) {
+    setStarsFor(slug)
+    if (slug && githubStarsCache.has(slug)) setStars(githubStarsCache.get(slug) ?? null)
+  }
   useEffect(() => {
-    if (!slug) return
-    if (githubStarsCache.has(slug)) {
-      setStars(githubStarsCache.get(slug) ?? null)
-      return
-    }
+    if (!slug || githubStarsCache.has(slug)) return
     let cancelled = false
     window.app
       .getGithubStars(slug)
@@ -1810,10 +1814,15 @@ function MarketplacePluginsPage() {
   const isCodex = settingsProvider === 'codex'
   const canManageMarketplaces = true
 
+  const [marketplaceFor, setMarketplaceFor] = useState({ currentFolder, settingsProvider })
+  if (marketplaceFor.currentFolder !== currentFolder || marketplaceFor.settingsProvider !== settingsProvider) {
+    setMarketplaceFor({ currentFolder, settingsProvider })
+    setSelectedMarketplace(null)
+  }
+
   useEffect(() => {
     clearPluginDetail()
     clearMarketplacePluginDetail()
-    setSelectedMarketplace(null)
     reloadPlugins()
   }, [currentFolder, settingsProvider, clearPluginDetail, clearMarketplacePluginDetail, reloadPlugins])
 

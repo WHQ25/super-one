@@ -11,9 +11,7 @@ import {
   Plug,
   Plus,
   RefreshCw,
-  Server,
   Terminal,
-  Trash2,
   Unplug,
 } from 'lucide-react'
 import {
@@ -25,7 +23,6 @@ import {
   type SupervisorState,
 } from '@superone/shared/environment'
 import { NODE_LAN_ENDPOINT_ID } from '@superone/shared/environment/node-pairing-code'
-import { Badge } from '@superone/ui/components/ui/badge'
 import { Button } from '@superone/ui/components/ui/button'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { cn } from '@superone/ui/lib/utils'
@@ -542,11 +539,9 @@ function LocalLabSection({
   const [statusLoading, setStatusLoading] = useState(true)
   const [pairing, setPairing] = useState(false)
 
-  const refreshStatus = useCallback(async () => {
-    setStatusLoading(true)
-    try {
-      setStatus(await window.environment.localLabStatus())
-    } catch (err) {
+  // Settles asynchronously even when the call throws, so starting it from an effect sets no state.
+  const fetchStatus = useCallback(() => (async () => window.environment.localLabStatus())()
+    .then(setStatus, (err: unknown) => {
       setStatus({
         available: false,
         baseUrl: 'http://127.0.0.1:7789',
@@ -556,14 +551,18 @@ function LocalLabSection({
         error: err instanceof Error ? err.message : String(err),
         startHint: 'bun run dev:cli:lab',
       })
-    } finally {
-      setStatusLoading(false)
-    }
-  }, [])
+    })
+    .finally(() => setStatusLoading(false)), [])
 
+  const refreshStatus = useCallback(() => {
+    setStatusLoading(true)
+    return fetchStatus()
+  }, [fetchStatus])
+
+  // statusLoading starts true for this first read.
   useEffect(() => {
-    void refreshStatus()
-  }, [refreshStatus])
+    void fetchStatus()
+  }, [fetchStatus])
 
   async function handlePair(): Promise<void> {
     if (!onBeginBusy('__local_lab__')) {

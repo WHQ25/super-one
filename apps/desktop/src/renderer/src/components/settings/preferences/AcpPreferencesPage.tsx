@@ -53,9 +53,14 @@ export function AcpDefaultModelRows({
     void initializeHarness(slot)
   }, [initializeHarness, slot])
 
+  const [loadingFor, setLoadingFor] = useState(slot)
+  if (loadingFor !== slot) {
+    setLoadingFor(slot)
+    setLoading(true)
+  }
+
   useEffect(() => {
     let mounted = true
-    setLoading(true)
     window.app.getAppSettings().then((settings) => {
       if (!mounted) return
       const defaults = acpAgentDefaultsFor(settings.agentPreference, slot)
@@ -87,7 +92,7 @@ export function AcpDefaultModelRows({
     }
   }, [catalog?.models.length, resolvedAgentId, setHarnessResources, slot])
 
-  const rawModels = catalog?.models ?? []
+  const rawModels = useMemo(() => catalog?.models ?? [], [catalog])
 
   const effectiveModelId = defaultModel || catalog?.selectedModelId || rawModels[0]?.id || null
 

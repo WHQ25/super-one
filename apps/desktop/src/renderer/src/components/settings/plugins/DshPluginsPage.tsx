@@ -38,14 +38,17 @@ export function DshPluginsPage() {
   const [npmName, setNpmName] = useState('')
   const [view, setView] = useState<'bundled' | 'thirdParty'>('bundled')
 
-  const refresh = useCallback(async () => {
-    try {
-      setList(await window.app.dshListPlugins())
-      setError(null)
-    } catch (cause) {
-      setError(String(cause))
-    }
-  }, [])
+  const refresh = useCallback(
+    () =>
+      (async () => window.app.dshListPlugins())().then(
+        (next) => {
+          setList(next)
+          setError(null)
+        },
+        (cause: unknown) => setError(String(cause)),
+      ),
+    [],
+  )
 
   useEffect(() => {
     void refresh()

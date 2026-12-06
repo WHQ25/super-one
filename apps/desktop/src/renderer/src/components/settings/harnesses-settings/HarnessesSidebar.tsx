@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react'
+import { createElement, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { GripVertical, Loader2, RefreshCw } from 'lucide-react'
 import {
@@ -92,7 +92,7 @@ export function HarnessListRow({
         onClick={onSelect}
         className={cn(dragHandle && 'pr-7')}
         icon={Icon ? (
-          <Icon status="default" size={30} renderLevel="compact" />
+          createElement(Icon, { status: 'default', size: 30, renderLevel: 'compact' })
         ) : (
           <span className="size-[30px] shrink-0 rounded bg-muted" />
         )}

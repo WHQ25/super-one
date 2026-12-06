@@ -2,10 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import type { DiscoveredExtraProtocol, DiscoveredOpenAiModel, RelayFingerprint } from '@superone/shared/agent-types'
 import {
   effectiveEndpoints,
-  familyBaseUrl,
   isCustomPlatform,
-  mergeEndpoint,
-  relaySiteRoot,
   type Credential,
   type EndpointOverride,
   type Plan,
@@ -24,14 +21,6 @@ export type DiscoverState =
   | { status: 'loading' }
   | { status: 'done'; truncated: boolean }
   | { status: 'error'; message: string }
-
-function siteRootFrom(baseUrl: string): string {
-  return relaySiteRoot(baseUrl)
-}
-
-function endpointsSiteRoot(planBaseUrl: string, probeBaseUrl?: string): string {
-  return siteRootFrom(probeBaseUrl || planBaseUrl)
-}
 
 /**
  * Relay model discovery: one OpenAI-format `/v1/models` probe. For custom platforms, enabling
@@ -89,7 +78,6 @@ export function useModelDiscovery({
       setDiscovered(result.models)
       setExtras(result.extras ?? [])
       setRelay(result.relay)
-      const siteRoot = endpointsSiteRoot(livePlan.baseUrl, effectiveBaseUrl)
       const widened = widenedPlanEndpoints(livePlan, result.models, result.extras)
       if (custom) {
         await persistDiscovered(result.models)
@@ -99,20 +87,11 @@ export function useModelDiscovery({
     } catch (err) {
       setState({ status: 'error', message: err instanceof Error ? err.message : String(err) })
     }
-  }, [endpoint, credential, liveEndpoints, livePlan, custom, persistDiscovered, updateCredential])
+  }, [endpoint, credential, livePlan, custom, persistDiscovered, updateCredential])
 
   const enableModels = useCallback(
     async (models: DiscoveredOpenAiModel[]) => {
       if (!credential || models.length === 0) return
-      const probeBase = endpoint
-        ? (liveEndpoints.find((e) => e.id === endpoint.id)
-            ? mergeEndpoint(
-                liveEndpoints.find((e) => e.id === endpoint.id)!,
-                credential.overrides?.[endpoint.id],
-              ).baseUrl
-            : endpoint.baseUrl)
-        : familyBaseUrl('openai', endpointsSiteRoot(livePlan.baseUrl))
-      const siteRoot = endpointsSiteRoot(livePlan.baseUrl, probeBase)
       const widenedEndpoints = widenedPlanEndpoints(livePlan, models, extras)
 
       if (custom) {
@@ -147,7 +126,7 @@ export function useModelDiscovery({
       const overrides = applyDiscoveredModels(credential.overrides, effectivePlan, models)
       await updateCredential(credential.id, { overrides })
     },
-    [credential, endpoint, liveEndpoints, livePlan, plan, platform, custom, extras, updateCredential, updateCustomPlatform],
+    [credential, liveEndpoints, livePlan, plan, platform, custom, extras, updateCredential, updateCustomPlatform],
   )
 
   const patchDiscovered = useCallback((model: DiscoveredOpenAiModel) => {

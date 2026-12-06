@@ -1,5 +1,5 @@
 import { formatBytes } from '@superone/shared/format-bytes'
-import type { ReactNode } from 'react'
+import { createElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowUpCircle, Loader2, RefreshCw } from 'lucide-react'
 import { Badge } from '@superone/ui/components/ui/badge'
@@ -390,7 +390,7 @@ export function HarnessDetailHeaderAndStatus({
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex min-h-8 flex-wrap items-center gap-2">
-            {Icon ? <Icon status="default" size={24} renderLevel="compact" /> : null}
+            {Icon ? createElement(Icon, { status: 'default', size: 24, renderLevel: 'compact' }) : null}
             {brandTitle}
             {item.experimental ? (
               <Badge variant="secondary" className="px-1.5 py-0 text-[10px] font-normal">

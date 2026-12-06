@@ -17,7 +17,9 @@ export function ArchivedProjectsStorageRows({ locked = false, onPurged }: {
   onPurged?: () => Promise<void>
 }) {
   const { t } = useTranslation()
-  const [state, setState] = useState<State>({ status: 'loading' })
+  const [state, setState] = useState<State>(() => (
+    window.app.getStorageArchivedProjects ? { status: 'loading' } : { status: 'ready', projects: [] }
+  ))
   const [pending, setPending] = useState<StorageArchivedProject[] | null>(null)
   const [purging, setPurging] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -35,10 +37,7 @@ export function ArchivedProjectsStorageRows({ locked = false, onPurged }: {
   useEffect(() => {
     let live = true
     const loader = window.app.getStorageArchivedProjects
-    if (!loader) {
-      setState({ status: 'ready', projects: [] })
-      return
-    }
+    if (!loader) return
     void loader().then(
       (raw) => { if (live) setState({ status: 'ready', projects: Array.isArray(raw) ? raw : [] }) },
       () => { if (live) setState({ status: 'error' }) },

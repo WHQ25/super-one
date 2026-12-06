@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LogIn, LogOut, Plus, RefreshCw, Settings2, Star, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -43,7 +43,8 @@ export function AntigravityAuthSettings({
 }) {
   const { t } = useTranslation()
   const [snapshot, setSnapshot] = useState<AntigravityAccountsSnapshot | null>(null)
-  const [busy, setBusy] = useState(false)
+  // The mount refresh below starts busy.
+  const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -52,7 +53,9 @@ export function AntigravityAuthSettings({
   const snapshotRef = useRef(snapshot)
   const revision = useRef(0)
   const changed = useRef(onAuthChanged)
-  changed.current = onAuthChanged
+  useLayoutEffect(() => {
+    changed.current = onAuthChanged
+  })
 
   const notifyChanged = useCallback(() => {
     window.dispatchEvent(new Event('antigravity-accounts-changed'))
@@ -71,11 +74,9 @@ export function AntigravityAuthSettings({
     [notifyChanged],
   )
 
-  const request = useCallback(
+  const send = useCallback(
     async (action: AntigravityAuthRequest, notifyOnSuccess = false) => {
       const current = ++revision.current
-      setBusy(true)
-      setError('')
       try {
         const next = await api(action)
         if (!mounted.current) {
@@ -98,22 +99,34 @@ export function AntigravityAuthSettings({
     [api, apply, t],
   )
 
+  const request = useCallback(
+    (action: AntigravityAuthRequest, notifyOnSuccess = false) => {
+      setBusy(true)
+      setError('')
+      return send(action, notifyOnSuccess)
+    },
+    [send],
+  )
+
   useEffect(() => {
     mounted.current = true
-    void request({ action: 'refresh' })
+    void send({ action: 'refresh' })
+    // Bumped on unmount so in-flight replies, which compare against it, are dropped.
+    const latestRevision = revision
     return () => {
       mounted.current = false
-      ++revision.current
+      ++latestRevision.current
       const activeId = snapshotRef.current?.activeLogin?.loginId
       if (activeId) {
         void api({ action: 'cancelLogin', loginId: activeId }).catch(() => {})
       }
     }
-  }, [api, request])
+  }, [api, send])
 
   const activeLogin = snapshot?.activeLogin ?? null
+  const loginActive = activeLogin !== null
   useEffect(() => {
-    if (!activeLogin) return
+    if (!loginActive) return
     let stopped = false
     let timer: ReturnType<typeof setTimeout>
     const poll = async () => {
@@ -133,7 +146,7 @@ export function AntigravityAuthSettings({
       stopped = true
       clearTimeout(timer)
     }
-  }, [api, apply, activeLogin?.loginId, activeLogin?.status, t])
+  }, [api, apply, loginActive, activeLogin?.loginId, activeLogin?.status, t])
 
   const openBrowser = async (url: string) => {
     try {

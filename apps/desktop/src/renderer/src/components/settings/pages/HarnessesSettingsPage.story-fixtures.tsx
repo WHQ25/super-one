@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   checkExternalCliVersion,
   getExternalCliMinVersion,
@@ -456,20 +456,22 @@ export function StoryFrame({
   scenario: Scenario
   children: ReactNode
 }) {
+  // Mocks and store state come from the first scenario only.
+  const [mountScenario] = useState(scenario)
   useLayoutEffect(() => {
-    installHarnessMocks(scenario)
-    const select = scenario.select ?? 'claude'
+    installHarnessMocks(mountScenario)
+    const select = mountScenario.select ?? 'claude'
     useAppStore.setState({
       settingsProvider: select,
-      harnessConfigSection: scenario.section ?? 'preferences',
-      harnessListFocusKey: scenario.focusKey ?? null,
+      harnessConfigSection: mountScenario.section ?? 'preferences',
+      harnessListFocusKey: mountScenario.focusKey ?? null,
     })
     return () => {
       clearInstallTimers()
       listeners.clear()
       cliInstallListeners.clear()
     }
-  }, [])
+  }, [mountScenario])
 
   return (
     <div

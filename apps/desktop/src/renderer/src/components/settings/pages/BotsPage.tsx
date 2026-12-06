@@ -104,10 +104,8 @@ export function BotsPage({ api = window.app.bots, onOpenNotifications }: BotsPag
   const [error, setError] = useState('')
   const revision = useRef(0)
 
-  const load = useCallback(async () => {
-    const current = ++revision.current
-    setLoading(true)
-    setError('')
+  // Callers bump the revision and show loading first.
+  const fetchFiles = useCallback(async (current: number) => {
     try {
       const rows = await api.list()
       if (revision.current !== current) return
@@ -138,10 +136,26 @@ export function BotsPage({ api = window.app.bots, onOpenNotifications }: BotsPag
     }
   }, [api])
 
+  const load = useCallback(() => {
+    const current = ++revision.current
+    setLoading(true)
+    setError('')
+    void fetchFiles(current)
+  }, [fetchFiles])
+
+  // A new api reloads, so it shows loading in the same render.
+  const [loadedApi, setLoadedApi] = useState(api)
+  if (loadedApi !== api) {
+    setLoadedApi(api)
+    setLoading(true)
+    setError('')
+  }
+
   useEffect(() => {
-    void load()
-    return () => { ++revision.current }
-  }, [load])
+    const latestRevision = revision
+    void fetchFiles(++latestRevision.current)
+    return () => { ++latestRevision.current }
+  }, [fetchFiles])
 
   return (
     <SettingsPage title={t(`${P}.title`)} description={t(`${P}.subtitle`)}>
@@ -149,7 +163,7 @@ export function BotsPage({ api = window.app.bots, onOpenNotifications }: BotsPag
         <Alert variant="destructive">
           <AlertDescription>
             {error}
-            <Button variant="link" onClick={() => void load()}>{t('common.retry')}</Button>
+            <Button variant="link" onClick={load}>{t('common.retry')}</Button>
           </AlertDescription>
         </Alert>
       ) : loading ? (

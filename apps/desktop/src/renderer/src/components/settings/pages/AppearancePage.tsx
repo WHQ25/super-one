@@ -139,11 +139,11 @@ export function AppearancePage() {
     return () => { mounted = false }
   }, [])
 
+  // Only the effect below fills iconDataUri, and only while a path is set.
+  if (!customAppIconPath && iconDataUri !== null) setIconDataUri(null)
+
   useEffect(() => {
-    if (!customAppIconPath) {
-      setIconDataUri(null)
-      return
-    }
+    if (!customAppIconPath) return
     let mounted = true
     window.app.readFileAsDataUri(customAppIconPath).then((result) => {
       if (mounted) setIconDataUri(result.ok ? result.dataUri : null)

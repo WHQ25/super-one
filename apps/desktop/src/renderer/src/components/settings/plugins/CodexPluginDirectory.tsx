@@ -88,40 +88,86 @@ export function CodexPluginDirectory({ onAddMarketplace }: { onAddMarketplace: (
     return t('resources.plugins.directoryError')
   }, [t])
 
+  // Callers set loading (initial) or refreshing first.
+  const fetchDirectory = useCallback(
+    (mode: 'initial' | 'refresh') =>
+      (async () => {
+        const result = await window.app.codexListPluginDirectory(projectPath)
+        if (!result || !Array.isArray(result.sections)) throw new Error(CodexPluginDirectoryError.unavailable)
+        return result
+      })()
+        .then(
+          (result) => {
+            setDirectory(result)
+            setErrorCodeValue(null)
+          },
+          (err: unknown) => {
+            const code = errorCode(err)
+            if (mode === 'initial') {
+              setDirectory(null)
+              setErrorCodeValue(code)
+            } else {
+              toast.error(messageFor(code))
+            }
+          },
+        )
+        .finally(() => {
+          setLoading(false)
+          setRefreshing(false)
+        }),
+    [messageFor, projectPath],
+  )
+
   const loadDirectory = useCallback(async (mode: 'initial' | 'refresh') => {
     if (mode === 'initial') setLoading(true)
     else setRefreshing(true)
-    try {
-      const result = await window.app.codexListPluginDirectory(projectPath)
-      if (!result || !Array.isArray(result.sections)) throw new Error(CodexPluginDirectoryError.unavailable)
-      setDirectory(result)
-      setErrorCodeValue(null)
-    } catch (err) {
-      const code = errorCode(err)
-      if (mode === 'initial') {
-        setDirectory(null)
-        setErrorCodeValue(code)
-      } else {
-        toast.error(messageFor(code))
-      }
-    } finally {
-      setLoading(false)
-      setRefreshing(false)
-    }
-  }, [messageFor, projectPath])
+    await fetchDirectory(mode)
+  }, [fetchDirectory])
 
-  useEffect(() => {
+  // A new project (or language) resets the view and reloads in the same render.
+  const [directoryFor, setDirectoryFor] = useState({ projectPath, t })
+  if (directoryFor.projectPath !== projectPath || directoryFor.t !== t) {
+    setDirectoryFor({ projectPath, t })
     setPersonal(null)
     setSectionId(null)
     setDetailCard(null)
-    void loadDirectory('initial')
-  }, [loadDirectory])
+    setLoading(true)
+  }
+
+  useEffect(() => {
+    void fetchDirectory('initial')
+  }, [fetchDirectory])
+
+  // The personal tab loads once per project until a change clears it.
+  const personalNeeded = tab === 'personal' && !personal
+  const [personalFor, setPersonalFor] = useState<{ needed: boolean; projectPath: string } | null>(null)
+  if (!personalFor || personalFor.needed !== personalNeeded || personalFor.projectPath !== projectPath) {
+    setPersonalFor({ needed: personalNeeded, projectPath })
+    if (personalNeeded) {
+      setPersonalLoading(true)
+      setPersonalError(null)
+    }
+  }
+
+  // Search state follows the query: cleared when empty, pending while debounced.
+  const [searchFor, setSearchFor] = useState<{ tab: DirectoryTab; query: string; projectPath: string } | null>(null)
+  if (!searchFor || searchFor.tab !== tab || searchFor.query !== query || searchFor.projectPath !== projectPath) {
+    setSearchFor({ tab, query, projectPath })
+    if (tab === 'public') {
+      if (!query.trim()) {
+        setSearchResult(null)
+        setSearching(false)
+        setSearchError(null)
+        setSearchRemote(false)
+      } else {
+        setSearching(true)
+      }
+    }
+  }
 
   useEffect(() => {
     if (tab !== 'personal' || personal) return
     let cancelled = false
-    setPersonalLoading(true)
-    setPersonalError(null)
     void window.app.codexListPersonalPlugins(projectPath).then((result) => {
       if (cancelled) return
       setPersonal(result?.plugins ?? [])
@@ -137,15 +183,8 @@ export function CodexPluginDirectory({ onAddMarketplace }: { onAddMarketplace: (
   useEffect(() => {
     if (tab !== 'public') return
     const term = query.trim()
-    if (!term) {
-      setSearchResult(null)
-      setSearching(false)
-      setSearchError(null)
-      setSearchRemote(false)
-      return
-    }
+    if (!term) return
     let cancelled = false
-    setSearching(true)
     const timer = window.setTimeout(() => {
       void window.app.codexSearchPlugins(projectPath, term).then((result) => {
         if (cancelled) return
@@ -394,8 +433,16 @@ function PluginCategory({
   const [moreError, setMoreError] = useState<string | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
 
-  useEffect(() => {
-    const request = ++requestRef.current
+  // Each (re)load starts from an empty first page in the same render.
+  const [pageFor, setPageFor] = useState(() => ({ attempt, fallbackTitle, projectPath, reloadToken, slug }))
+  if (
+    pageFor.attempt !== attempt
+    || pageFor.fallbackTitle !== fallbackTitle
+    || pageFor.projectPath !== projectPath
+    || pageFor.reloadToken !== reloadToken
+    || pageFor.slug !== slug
+  ) {
+    setPageFor({ attempt, fallbackTitle, projectPath, reloadToken, slug })
     setPlugins(null)
     setError(null)
     setMoreError(null)
@@ -404,6 +451,10 @@ function PluginCategory({
     setLoadingMore(false)
     setTitle(fallbackTitle)
     setDescription(null)
+  }
+
+  useEffect(() => {
+    const request = ++requestRef.current
     void window.app.codexListPluginCategory(projectPath, slug, null).then((result) => {
       if (requestRef.current !== request) return
       if (!result || !Array.isArray(result.plugins)) throw new Error(CodexPluginDirectoryError.unavailable)
@@ -578,9 +629,19 @@ function PluginDetail({
   const [detail, setDetail] = useState<CodexPluginDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  const [detailFor, setDetailFor] = useState(() => ({ attempt, cardId: card.id, projectPath, reloadToken }))
+  if (
+    detailFor.attempt !== attempt
+    || detailFor.cardId !== card.id
+    || detailFor.projectPath !== projectPath
+    || detailFor.reloadToken !== reloadToken
+  ) {
+    setDetailFor({ attempt, cardId: card.id, projectPath, reloadToken })
+    setError(null)
+  }
+
   useEffect(() => {
     const request = ++requestRef.current
-    setError(null)
     void window.app.codexGetPluginDetail(projectPath, card.id).then((result) => {
       if (requestRef.current !== request) return
       if (!result?.plugin || result.plugin.id !== card.id) throw new Error(CodexPluginDirectoryError.unavailable)
@@ -834,12 +895,11 @@ function PluginRowAction({
 
 function useCachedRemoteImage(url: string | null): string | null {
   const [src, setSrc] = useState<string | null>(null)
+  // Only the effect below fills src, and only while a url is set.
+  if (!url && src !== null) setSrc(null)
   useEffect(() => {
     let cancelled = false
-    if (!url) {
-      setSrc(null)
-      return
-    }
+    if (!url) return
     void window.app.cacheRemoteImage(url).then((cached) => {
       if (!cancelled) setSrc(cached ?? url)
     }).catch(() => {
@@ -853,7 +913,11 @@ function useCachedRemoteImage(url: string | null): string | null {
 function ShelfIcon({ name, iconUrl, className }: { name: string; iconUrl: string | null; className?: string }) {
   const src = useCachedRemoteImage(iconUrl)
   const [failed, setFailed] = useState(false)
-  useEffect(() => { setFailed(false) }, [iconUrl])
+  const [failedFor, setFailedFor] = useState(iconUrl)
+  if (failedFor !== iconUrl) {
+    setFailedFor(iconUrl)
+    setFailed(false)
+  }
 
   if (!src || failed) {
     return (

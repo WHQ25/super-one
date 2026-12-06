@@ -106,11 +106,9 @@ export function CustomPlatformForm({ onDone }: { onDone: (createdId?: string) =>
     lastIdentityKey.current = key
     setIdentityUrl(relaySiteRoot(trimmed) || trimmed)
     setIdentityBusy(true)
-    // Declared ahead of the IIFE because its `finally` compares against it. That
-    // only runs after the first await, so the binding is assigned by then, but
-    // the compiler cannot prove it from a closure.
-    let pending: Promise<void> | undefined
-    pending = (async () => {
+    // The `finally` below compares against `pending`; it only runs after the
+    // first await, so the binding is initialized by then.
+    const pending: Promise<void> = (async () => {
       try {
         const identity = await window.app.resolveSiteIdentity(trimmed, isDark)
         if (gen !== identityGen.current) return
@@ -187,7 +185,7 @@ export function CustomPlatformForm({ onDone }: { onDone: (createdId?: string) =>
     } finally {
       setBusy(false)
     }
-  }, [canSubmit, endpoints, draftModels, enabledIds, displayName, siteIcon, secret, createCustomPlatform, createCredential, onDone, t])
+  }, [canSubmit, endpoints, draftModels, enabledIds, displayName, siteIcon, secret, baseUrl, createCustomPlatform, createCredential, onDone])
 
   return (
     <div className="flex flex-col gap-4">

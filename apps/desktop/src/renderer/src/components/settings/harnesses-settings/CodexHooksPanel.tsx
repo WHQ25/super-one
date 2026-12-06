@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, ExternalLink, MessageSquare, ShieldCheck, ShieldOff, Terminal, Webhook } from 'lucide-react'
 import { useAppStore } from '@/stores/app'
@@ -12,7 +12,7 @@ import { SettingsSection, settingsRowClassName } from '@/components/settings/Set
 import { SettingsCollapsibleGroup } from '@/components/settings/SettingsDisclosureRow'
 import { SettingsEmptyState, SettingsLoadingState } from '@/components/settings/SettingsEmptyState'
 import { SettingsFootnote } from '@/components/settings/SettingsFootnote'
-import type { CodexHookEventName, CodexHookGroup, CodexHookHandlerType, CodexHookInfo, CodexHookSource, CodexHookTrustStatus } from '@superone/shared/agent-types'
+import type { CodexHookEventName, CodexHookGroup, CodexHookHandlerType, CodexHookInfo, CodexHookSource } from '@superone/shared/agent-types'
 
 const EVENT_ORDER: CodexHookEventName[] = [
   'preToolUse',
@@ -61,24 +61,28 @@ export function CodexHooksPanel() {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [scope, setScope] = useState<ResourceScopeView>('user')
 
-  const refresh = useCallback(async () => {
+  // A folder change starts its reload (or clears the list) in the same render.
+  const [loadedFolder, setLoadedFolder] = useState<string | null | undefined>(undefined)
+  if (loadedFolder !== currentFolder) {
+    setLoadedFolder(currentFolder)
     if (!currentFolder) {
       setGroups([])
-      return
+    } else {
+      setLoading(true)
+      setError(null)
     }
-    setLoading(true)
-    setError(null)
-    try {
-      const result = await window.app.codexListHooks(currentFolder, { forceReload: true })
-      setGroups(result)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-      setGroups([])
-    }
-    setLoading(false)
-  }, [currentFolder])
+  }
 
-  useEffect(() => { void refresh() }, [refresh])
+  useEffect(() => {
+    if (!currentFolder) return
+    // Settles asynchronously even when the call throws.
+    void (async () => window.app.codexListHooks(currentFolder, { forceReload: true }))()
+      .then(setGroups, (err: unknown) => {
+        setError(err instanceof Error ? err.message : String(err))
+        setGroups([])
+      })
+      .then(() => setLoading(false))
+  }, [currentFolder])
 
   const hooks = useMemo(() => groups.flatMap((g) => g.hooks), [groups])
   const warnings = useMemo(() => groups.flatMap((g) => g.warnings), [groups])
@@ -169,7 +173,7 @@ function CodexHookRow({ hook }: { hook: CodexHookInfo }) {
   const sourceLabel = hook.pluginId
     ? `${t('resources.codexHooks.source.plugin')} · ${hook.pluginId}`
     : t(SOURCE_LABEL_KEY[hook.source])
-  const TrustIcon = trustIcon(hook.trustStatus)
+  const TrustIcon = hook.trustStatus === 'untrusted' ? ShieldOff : ShieldCheck
 
   return (
     <div className={cn(settingsRowClassName, 'flex items-start gap-3')}>
@@ -218,10 +222,3 @@ function CodexHookRow({ hook }: { hook: CodexHookInfo }) {
   )
 }
 
-function trustIcon(status: CodexHookTrustStatus): typeof ShieldCheck {
-  switch (status) {
-    case 'trusted': return ShieldCheck
-    case 'untrusted': return ShieldOff
-    default: return ShieldCheck
-  }
-}

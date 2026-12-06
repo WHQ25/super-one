@@ -83,8 +83,13 @@ function AppDetailPage({ app, onBack }: { app: MiniAppEntry; onBack: () => void 
   const [loading, setLoading] = useState(true)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
-  useEffect(() => {
+  const [loadingFor, setLoadingFor] = useState(app.id)
+  if (loadingFor !== app.id) {
+    setLoadingFor(app.id)
     setLoading(true)
+  }
+
+  useEffect(() => {
     window.miniapp.getPreapproved(app.id).then((tools) => {
       setPreapproved(tools)
       setLoading(false)

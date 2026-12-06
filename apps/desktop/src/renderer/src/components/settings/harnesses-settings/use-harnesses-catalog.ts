@@ -40,7 +40,10 @@ export function useHarnessesCatalogState(getOrderKey: (item: ListItem) => string
   const [cliUpdates, setCliUpdates] = useState<
     Partial<Record<ExternalCliHarnessId, ExternalCliUpdateInfo>>
   >({})
-  const [checkingCliUpdates, setCheckingCliUpdates] = useState(false)
+  // The mount effect starts the first check when the bridge supports it.
+  const [checkingCliUpdates, setCheckingCliUpdates] = useState(
+    () => typeof window.app.checkHarnessCliUpdates === 'function',
+  )
   const [authRefreshSeq, setAuthRefreshSeq] = useState(0)
   const [enabledExperimentalAgents, setEnabledExperimentalAgents] = useState<string[]>([])
   const [harnessOrder, setHarnessOrder] = useState<string[]>([])
@@ -65,43 +68,59 @@ export function useHarnessesCatalogState(getOrderKey: (item: ListItem) => string
     }
   }, [])
 
+  // Callers set checkingCliUpdates first; only checkHarnessCliUpdates builds call this.
+  const fetchCliUpdates = useCallback(
+    (opts?: ExternalCliUpdateCheckOptions): Promise<void> =>
+      (async () => window.app.checkHarnessCliUpdates(opts))()
+        .then(
+          (next) => {
+            if (next && typeof next === 'object') {
+              setCliUpdates((prev) => ({ ...prev, ...next }))
+            }
+          },
+          () => {
+            // best effort: a failed check leaves the known update info as is
+          },
+        )
+        .finally(() => setCheckingCliUpdates(false)),
+    [],
+  )
+
   const checkCliUpdates = useCallback(
     async (opts?: ExternalCliUpdateCheckOptions): Promise<void> => {
       if (typeof window.app.checkHarnessCliUpdates !== 'function') return
       setCheckingCliUpdates(true)
-      try {
-        const next = await window.app.checkHarnessCliUpdates(opts)
-        if (next && typeof next === 'object') {
-          setCliUpdates((prev) => ({ ...prev, ...next }))
-        }
-      } catch {
-        void 0
-      } finally {
-        setCheckingCliUpdates(false)
-      }
+      await fetchCliUpdates(opts)
     },
+    [fetchCliUpdates],
+  )
+
+  // Callers set loading and clear the error first.
+  const fetchCatalog = useCallback(
+    () =>
+      (async () => {
+        const list = (await window.app.listHarnesses()) as CatalogRow[]
+        setCatalog(Array.isArray(list) ? list : [])
+        await useAppStore.getState().refreshHarnessCatalog()
+      })()
+        .catch((err: unknown) => {
+          setError(err instanceof Error ? err.message : String(err))
+          setCatalog(null)
+        })
+        .finally(() => setLoading(false)),
     [],
   )
 
   const refreshCatalog = useCallback(async () => {
     setLoading(true)
     setError('')
-    try {
-      const list = (await window.app.listHarnesses()) as CatalogRow[]
-      setCatalog(Array.isArray(list) ? list : [])
-      await useAppStore.getState().refreshHarnessCatalog()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-      setCatalog(null)
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+    await fetchCatalog()
+  }, [fetchCatalog])
 
   useEffect(() => {
-    void refreshCatalog()
-    void checkCliUpdates()
-  }, [checkCliUpdates, refreshCatalog])
+    void fetchCatalog()
+    if (typeof window.app.checkHarnessCliUpdates === 'function') void fetchCliUpdates()
+  }, [fetchCliUpdates, fetchCatalog])
 
   useEffect(() => {
     const unsub = window.app.onHarnessInstallProgress?.((event) => {

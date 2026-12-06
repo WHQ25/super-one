@@ -44,12 +44,15 @@ function useFieldTarget(context: ConfigConfirmField['context']) {
     if (platforms.length === 0) void fetchProviderData()
   }, [platforms.length, fetchProviderData])
 
+  const platformId = context?.platformId
+  const planId = context?.planId
+  const endpointId = context?.endpointId
   return useMemo(() => {
-    const platform = context?.platformId ? findPlatform(platforms, context.platformId) : undefined
-    const plan = context?.planId ? findPlan(platform, context.planId) : platform?.plans[0]
-    const endpoint = context?.endpointId ? findEndpoint(plan, context.endpointId) : plan?.endpoints[0]
+    const platform = platformId ? findPlatform(platforms, platformId) : undefined
+    const plan = planId ? findPlan(platform, planId) : platform?.plans[0]
+    const endpoint = endpointId ? findEndpoint(plan, endpointId) : plan?.endpoints[0]
     return { platform, plan, endpoint }
-  }, [platforms, context?.platformId, context?.planId, context?.endpointId])
+  }, [platforms, platformId, planId, endpointId])
 }
 
 function ModelsField({ field, value, onChange }: StructuredSettingFieldProps) {

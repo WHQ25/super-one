@@ -45,11 +45,16 @@ export function DesktopControllersSection({ controlAllowed }: { controlAllowed: 
     setAllowUpdate(saved.allowControllerAppUpdate)
   }
 
-  const refresh = useCallback(async () => {
-    const [list, host] = await Promise.all([window.app.listNodeHostControllers(), window.app.getNodeHostStatus()])
-    setControllers(list)
-    setStatus(host)
-  }, [])
+  const refresh = useCallback(
+    () =>
+      (async () => Promise.all([window.app.listNodeHostControllers(), window.app.getNodeHostStatus()]))().then(
+        ([list, host]) => {
+          setControllers(list)
+          setStatus(host)
+        },
+      ),
+    [],
+  )
 
   useEffect(() => {
     void refresh()

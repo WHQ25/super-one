@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { Loader2 } from 'lucide-react'
@@ -39,33 +39,41 @@ export function PairDesktopDialog({ open, onOpenChange, onPaired }: {
 }) {
   const { t } = useTranslation()
   const [state, setState] = useState<PairDesktopState>({ step: 'starting' })
-  // The room lives as long as the dialog is open, not as long as a render.
-  const latest = useRef({ onPaired, t })
-  latest.current = { onPaired, t }
+  // Settles asynchronously even when the call throws, so starting it from an effect sets no state.
+  const beginPairing = useCallback(() => (async () => window.environment.startNodePairing())().then(
+    (qr) => setState({ step: 'scan', qr }),
+    (err: unknown) => setState({ step: 'failed', message: err instanceof Error ? err.message : String(err) }),
+  ), [])
 
-  const start = useCallback(async () => {
+  const retry = () => {
     setState({ step: 'starting' })
-    try {
-      setState({ step: 'scan', qr: await window.environment.startNodePairing() })
-    } catch (err) {
-      setState({ step: 'failed', message: err instanceof Error ? err.message : String(err) })
-    }
-  }, [])
+    void beginPairing()
+  }
+
+  // Each opening starts over in the same render.
+  const [startedOpen, setStartedOpen] = useState(open)
+  if (startedOpen !== open) {
+    setStartedOpen(open)
+    if (open) setState({ step: 'starting' })
+  }
+
+  // The room lives as long as the dialog is open, not as long as a render.
+  const onPairingEvent = useEffectEvent((event: NodePairingEvent) => {
+    if (event.type === 'offer') setState({ step: 'code', code: event.code, nodeName: event.nodeName })
+    else if (event.type === 'pairing') setState({ step: 'pairing', nodeName: event.nodeName })
+    else if (event.type === 'paired') onPaired(event.nodeName)
+    else setState({ step: 'failed', message: pairDesktopFailureMessage(event, t) })
+  })
 
   useEffect(() => {
     if (!open) return
-    void start()
-    const off = window.environment.onNodePairingEvent((event) => {
-      if (event.type === 'offer') setState({ step: 'code', code: event.code, nodeName: event.nodeName })
-      else if (event.type === 'pairing') setState({ step: 'pairing', nodeName: event.nodeName })
-      else if (event.type === 'paired') latest.current.onPaired(event.nodeName)
-      else setState({ step: 'failed', message: pairDesktopFailureMessage(event, latest.current.t) })
-    })
+    void beginPairing()
+    const off = window.environment.onNodePairingEvent((event) => onPairingEvent(event))
     return () => {
       off()
       void window.environment.cancelNodePairing()
     }
-  }, [open, start])
+  }, [open, beginPairing])
 
   return (
     <PairingDialog
@@ -75,7 +83,7 @@ export function PairDesktopDialog({ open, onOpenChange, onPaired }: {
       description={t('settings.remote.addDesktop.description')}
       locked={state.step === 'pairing'}
     >
-      <PairDesktopBody state={state} onCancel={() => onOpenChange(false)} onRetry={() => void start()} />
+      <PairDesktopBody state={state} onCancel={() => onOpenChange(false)} onRetry={retry} />
     </PairingDialog>
   )
 }

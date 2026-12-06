@@ -2,14 +2,12 @@ import type { CapabilityTask, DiscoveredExtraProtocol, DiscoveredOpenAiModel } f
 import {
   applyCapabilitiesToPlan,
   endpointServes,
-  familyBaseUrl,
   flattenDiscoveredTasks,
   isVideoWire,
   normalizeModelId,
   PROTOCOL_FAMILY,
   PROTOCOL_FAMILIES,
   protocolsForSlot,
-  relaySiteRoot,
   slotForTask,
   slotTasks,
   VIDEO_WIRES,
@@ -23,10 +21,6 @@ import {
 } from '@superone/shared/platform-registry'
 import { MODEL_TASK_ORDER } from '@superone/shared/model-tasks'
 import type { CustomModel } from './custom-models'
-
-function siteRootFrom(baseUrl: string): string {
-  return relaySiteRoot(baseUrl)
-}
 
 /** OpenAI-format `/v1/models` probe target — prefer the plan's openai endpoint, else synthesize from any endpoint root. */
 export function discoveryEndpoint(plan: Plan): ServiceEndpoint | undefined {

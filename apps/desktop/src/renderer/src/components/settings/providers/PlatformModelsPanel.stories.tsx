@@ -1,11 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { BUILTIN_PLATFORMS, findPlan, findPlatform } from '@superone/shared/platform-registry'
 import type { Credential, Platform } from '@superone/shared/platform-registry'
 import type { CatalogModel, ModelCatalog } from '@superone/shared/model-catalog-types'
 import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import { useSettingsStore } from '@/stores/settings'
 import { PlatformModelsPanel } from './PlatformModelsPanel'
+import { MountAfterSeed } from '@/components/chat/__fixtures__/mount-after-seed'
 
 /**
  * The model list for one plan, with the catalog and the key answered from fixtures. Toggling a
@@ -71,13 +72,15 @@ function key(platformId: string, planId: string, overrides?: Credential['overrid
 }
 
 function Frame({ creds, width = 640, children }: { creds: Credential[]; width?: number; children: ReactNode }) {
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     credentials = creds
     useSettingsStore.setState({ providerScope: 'local', platforms: BUILTIN_PLATFORMS, credentials: creds })
-    setReady(true)
   }, [creds])
-  return ready ? <div className="rounded-lg border border-border p-4" style={{ width }}>{children}</div> : null
+  return (
+    <MountAfterSeed>
+      <div className="rounded-lg border border-border p-4" style={{ width }}>{children}</div>
+    </MountAfterSeed>
+  )
 }
 
 function Panel({ platformId, planId, creds, width }: { platformId: string; planId: string; creds: Credential[]; width?: number }) {

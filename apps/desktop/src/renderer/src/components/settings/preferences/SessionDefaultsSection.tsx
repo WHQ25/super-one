@@ -58,9 +58,14 @@ export function SessionDefaultsSection({ harnessId, acpAgentId, autoEligibility 
   const offeredModes = HARNESS_LAUNCH_OPTIONS[harnessId].permissionModes
   const offeredSandboxModes = HARNESS_LAUNCH_OPTIONS[harnessId].sandboxModes
 
+  const [loadingFor, setLoadingFor] = useState({ harnessId, acpAgentId })
+  if (loadingFor.harnessId !== harnessId || loadingFor.acpAgentId !== acpAgentId) {
+    setLoadingFor({ harnessId, acpAgentId })
+    setLoading(true)
+  }
+
   useEffect(() => {
     let mounted = true
-    setLoading(true)
     window.app.getAppSettings().then((settings) => {
       if (!mounted) return
       if (isAcp) {

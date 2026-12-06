@@ -3,7 +3,7 @@
  * The page renders inside the harness detail column, so the frame supplies
  * that column's padding. IPC and store resources are mocked per story.
  */
-import { useLayoutEffect, useState, type ReactNode } from 'react'
+import { useLayoutEffect, type ReactNode } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ClaudeAccount, ModelOption, SandboxCapability, SandboxProbeResult, SettingsProvider } from '@superone/shared/agent-types'
 import type { CodexAccount } from '@superone/shared/codex-accounts'
@@ -13,6 +13,7 @@ import { useAppStore } from '@/stores/app'
 import { useChatStore } from '@/stores/chat'
 import { useSettingsStore } from '@/stores/settings'
 import { PreferencesPage } from './PreferencesPage'
+import { MountAfterSeed } from '@/components/chat/__fixtures__/mount-after-seed'
 
 const PROJECT = '/Users/demo/projects/superone'
 
@@ -80,7 +81,6 @@ function settingsFor(): unknown {
 }
 
 function Frame({ scenario, children }: { scenario: Scenario; children: ReactNode }) {
-  const [ready, setReady] = useState(false)
   useLayoutEffect(() => {
     let settings = settingsFor() as Record<string, unknown>
     mockIpc('app', 'getAppSettings', () => (scenario.loading ? new Promise(() => {}) : Promise.resolve(settings)))
@@ -137,7 +137,6 @@ function Frame({ scenario, children }: { scenario: Scenario; children: ReactNode
         },
       },
     } as never)
-    setReady(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only mock install
   }, [])
 
@@ -146,7 +145,7 @@ function Frame({ scenario, children }: { scenario: Scenario; children: ReactNode
       className="bg-background px-7 pt-5 pb-8 text-foreground"
       style={{ width: scenario.width ?? 760, maxWidth: '100%' }}
     >
-      {ready ? children : null}
+      <MountAfterSeed>{children}</MountAfterSeed>
     </div>
   )
 }

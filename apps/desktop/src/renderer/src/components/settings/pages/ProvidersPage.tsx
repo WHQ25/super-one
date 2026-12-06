@@ -15,7 +15,6 @@ import {
 } from '@superone/shared/platform-registry'
 import { useSettingsStore } from '@/stores/settings'
 import { useChatStore } from '@/stores/chat'
-import { useAppStore } from '@/stores/app'
 import { useIsDark } from '@/hooks/use-is-dark'
 import { useProviderScopeSync } from '@/hooks/useProviderScopeSync'
 import { siteRootOf } from '../providers/site-url'
@@ -169,7 +168,6 @@ function AdvancedConfigSection({
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const selected = planCreds.find((c) => c.id === selectedKeyId) ?? planCreds[0]
-  const isCustom = isCustomPlatform(platform)
 
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-border p-3">

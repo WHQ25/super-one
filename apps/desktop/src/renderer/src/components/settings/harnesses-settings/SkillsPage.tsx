@@ -164,12 +164,12 @@ function SkillRow({ skill, readOnly }: { skill: SkillInfo; readOnly?: boolean })
   const doReadSkill = settingsProvider === 'codex' ? readCodexSkill : readSkill
   const doReadSkillFile = settingsProvider === 'codex' ? readCodexSkillFile : readSkillFile
 
+  if (!isExpanded && contentReady) setContentReady(false)
+
   useEffect(() => {
-    if (isExpanded) {
-      const timer = setTimeout(() => setContentReady(true), 200)
-      return () => clearTimeout(timer)
-    }
-    setContentReady(false)
+    if (!isExpanded) return
+    const timer = setTimeout(() => setContentReady(true), 200)
+    return () => clearTimeout(timer)
   }, [isExpanded])
 
   const handleToggle = () => {

@@ -29,14 +29,14 @@ export function TerminalSettingsPage() {
   const recentFolders = useAppStore((s) => s.recentFolders)
   const [state, setState] = useState<Rules>({ status: 'loading' })
 
-  const load = useCallback(async () => {
-    try {
-      const rules = await window.terminal.listCommandRules()
-      setState({ status: 'ready', rules })
-    } catch {
-      setState({ status: 'error' })
-    }
-  }, [])
+  const load = useCallback(
+    () =>
+      (async () => window.terminal.listCommandRules())().then(
+        (rules) => setState({ status: 'ready', rules }),
+        () => setState({ status: 'error' }),
+      ),
+    [],
+  )
 
   useEffect(() => {
     let mounted = true

@@ -295,16 +295,22 @@ export function AddServerPanel({ provider, cwd, onClose, onInstalled, onError }:
   const [bundleDragOver, setBundleDragOver] = useState(false)
   const bundleInputRef = useRef<HTMLInputElement | null>(null)
 
-  useEffect(() => {
+  // Picking (or clearing) a bundle resets its preview in the same render.
+  const [previewFor, setPreviewFor] = useState({ bundlePath, t })
+  if (previewFor.bundlePath !== bundlePath || previewFor.t !== t) {
+    setPreviewFor({ bundlePath, t })
+    setPreviewError(null)
     if (!bundlePath) {
       setPreview(null)
-      setPreviewError(null)
       setBundleValues({})
-      return
+    } else {
+      setPreviewLoading(true)
     }
+  }
+
+  useEffect(() => {
+    if (!bundlePath) return
     let cancelled = false
-    setPreviewLoading(true)
-    setPreviewError(null)
     window.app.previewMcpb(bundlePath)
       .then((p) => {
         if (cancelled) return

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { BrowserUserAgentPreset } from '@superone/shared/agent-types'
 import { Button } from '@superone/ui/components/ui/button'
@@ -29,10 +29,11 @@ export function BrowserUserAgentControl({
 }) {
   const { t } = useTranslation()
   const [draft, setDraft] = useState(customValue)
-
-  useEffect(() => {
+  const [draftFor, setDraftFor] = useState(customValue)
+  if (draftFor !== customValue) {
+    setDraftFor(customValue)
     setDraft(customValue)
-  }, [customValue])
+  }
 
   const selectValue = allowInherit && !preset ? INHERIT_VALUE : (preset ?? 'superone')
   const showCustomInput = selectValue === 'custom'

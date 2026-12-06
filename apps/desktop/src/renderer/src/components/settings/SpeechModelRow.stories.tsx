@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { BUILTIN_PLATFORMS, type ConsumerBinding, type Credential } from '@superone/shared/platform-registry'
@@ -47,7 +47,12 @@ function Stage({
 }) {
   const credKey = creds.map((item) => item.id).join(',')
   const bindingKey = binding ? `${binding.credentialId}:${binding.config?.modelId ?? ''}` : ''
-  useMemo(() => {
+  // Props are identified by bindingKey and credKey. The store write must not
+  // run again after a menu choice updates the same binding.
+  const seedKey = `${bindingKey}\n${credKey}`
+  const [seededFor, setSeededFor] = useState<string | null>(null)
+  if (seededFor !== seedKey) {
+    setSeededFor(seedKey)
     useSettingsStore.setState({
       platforms,
       credentials: creds,
@@ -56,9 +61,7 @@ function Stage({
       setBinding: async (next) => { useSettingsStore.setState({ bindings: [next] }) },
       clearBinding: async () => { useSettingsStore.setState({ bindings: [] }) },
     })
-    // Props are identified by bindingKey and credKey. The store write must not
-    // run again after a menu choice updates the same binding.
-  }, [bindingKey, credKey])
+  }
   return (
     <div className="rounded-lg border bg-background text-foreground" style={{ width, maxWidth: '100%' }}>
       <SpeechModelRow />

@@ -80,9 +80,12 @@ export function DeviceRow(props: {
    * IME candidate. Keep our own flag and clear it one frame late.
    */
   const imeComposingRef = useRef(false)
-  useEffect(() => {
+  // Outside a rename the draft follows the name, reset during render.
+  const [draftFor, setDraftFor] = useState({ editing, name: props.name })
+  if (draftFor.editing !== editing || draftFor.name !== props.name) {
+    setDraftFor({ editing, name: props.name })
     if (!editing) setDraft(props.name)
-  }, [editing, props.name])
+  }
   useEffect(() => {
     if (!editing) return
     inputRef.current?.focus()

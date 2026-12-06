@@ -32,21 +32,30 @@ export function DevAppLibraryView({ onClose }: DevAppLibraryViewProps) {
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
   const [cascade, setCascade] = useState(false)
 
+  // Callers show loading first; loading starts true for the mount load.
+  const loadEntries = useCallback(
+    () =>
+      (async () => window.miniapp.devRegistry.list())().then(
+        (list) => {
+          setEntries(list)
+          setLoading(false)
+        },
+        (e: unknown) => {
+          setLoading(false)
+          throw e
+        },
+      ),
+    [],
+  )
+
   const fetchEntries = useCallback(async () => {
     setLoading(true)
-    try {
-      const list = await window.miniapp.devRegistry.list()
-      setEntries(list)
-      setLoading(false)
-    } catch (e) {
-      setLoading(false)
-      throw e
-    }
-  }, [])
+    await loadEntries()
+  }, [loadEntries])
 
   useEffect(() => {
-    fetchEntries()
-  }, [fetchEntries])
+    loadEntries()
+  }, [loadEntries])
 
   const projectInstalled = (entry: DevRegistryView): boolean =>
     !!currentFolder && entry.installations.some((i) => i.scope === 'project' && i.projectDir === currentFolder)

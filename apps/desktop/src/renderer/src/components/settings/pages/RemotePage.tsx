@@ -50,11 +50,9 @@ export function RemotePage() {
   const activeTab: RemoteSettingsTab =
     experimentalRemoteNodesEnabled && tab === 'other-devices' ? 'other-devices' : 'this-device'
 
-  useEffect(() => {
-    if (!experimentalRemoteNodesEnabled && tab === 'other-devices') {
-      setTab('this-device')
-    }
-  }, [experimentalRemoteNodesEnabled, tab])
+  if (!experimentalRemoteNodesEnabled && tab === 'other-devices') {
+    setTab('this-device')
+  }
 
   if (experimentalMeshEnabled) {
     return <UnifiedMeshRemotePage />

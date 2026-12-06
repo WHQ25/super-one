@@ -203,28 +203,46 @@ export function UsagePage() {
     return { from: localDay(from), to: localDay(to) }
   }, [preset])
 
+  // Callers show loading first.
+  const fetchUsage = useCallback(
+    () =>
+      (async () => {
+        const harnessParam = harnessFilter === 'all' ? undefined : harnessFilter
+        return Promise.all([
+          window.app.queryUsage(range),
+          window.app.queryUsageCounts({ ...range, harness: harnessParam }),
+          window.app.getUsageBackfillStatus(),
+        ])
+      })().then(
+        ([main, countsResp, status]) => {
+          setRows(main.rows)
+          setCounts(countsResp)
+          setBackfilling(status === 'pending')
+          setLoading(false)
+        },
+        (e: unknown) => {
+          setLoading(false)
+          throw e
+        },
+      ),
+    [range, harnessFilter],
+  )
+
   const refresh = useCallback(async () => {
     setLoading(true)
-    try {
-      const harnessParam = harnessFilter === 'all' ? undefined : harnessFilter
-      const [main, countsResp, status] = await Promise.all([
-        window.app.queryUsage(range),
-        window.app.queryUsageCounts({ ...range, harness: harnessParam }),
-        window.app.getUsageBackfillStatus(),
-      ])
-      setRows(main.rows)
-      setCounts(countsResp)
-      setBackfilling(status === 'pending')
-      setLoading(false)
-    } catch (e) {
-      setLoading(false)
-      throw e
-    }
-  }, [range, harnessFilter])
+    await fetchUsage()
+  }, [fetchUsage])
+
+  // A new range or filter reloads, so it shows loading in the same render.
+  const [loadingFor, setLoadingFor] = useState({ range, harnessFilter })
+  if (loadingFor.range !== range || loadingFor.harnessFilter !== harnessFilter) {
+    setLoadingFor({ range, harnessFilter })
+    setLoading(true)
+  }
 
   useEffect(() => {
-    refresh()
-  }, [refresh])
+    fetchUsage()
+  }, [fetchUsage])
 
   useEffect(() => {
     const off = window.app.onUsageBackfillDone(() => {

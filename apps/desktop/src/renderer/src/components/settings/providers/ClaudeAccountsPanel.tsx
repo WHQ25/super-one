@@ -78,9 +78,8 @@ export function ClaudeAuthSettings() {
     const limits = await window.app.claudeGetRateLimits(force, dir, !force)
     return { ...(limits ? { limits } : {}), error: !limits }
   }), [loadMeter])
-  const refresh = useCallback(async (force = false) => {
-    const request = ++generation.current
-    setLoading(true)
+  // Callers bump the generation and show loading first.
+  const fetchAccounts = useCallback(async (request: number, force: boolean) => {
     try {
       const result = remote
         ? await window.environment.listRemoteClaudeAccounts(providerScope, force)
@@ -93,8 +92,24 @@ export function ClaudeAuthSettings() {
     } catch (error) { if (mounted.current && request === generation.current) setError(String(error instanceof Error ? error.message : error)) }
     finally { if (mounted.current && request === generation.current) setLoading(false) }
   }, [remote, providerScope, syncMeters, refreshUsage])
-  useEffect(() => { setAccounts([]) }, [providerScope])
-  useEffect(() => { mounted.current = true; void refresh(); return () => { mounted.current = false; generation.current++ } }, [refresh])
+  const refresh = useCallback(async (force = false) => {
+    const request = ++generation.current
+    setLoading(true)
+    await fetchAccounts(request, force)
+  }, [fetchAccounts])
+  // A new scope starts from an empty list in the same render it reloads.
+  const [accountsFor, setAccountsFor] = useState(providerScope)
+  if (accountsFor !== providerScope) {
+    setAccountsFor(providerScope)
+    setAccounts([])
+    setLoading(true)
+  }
+  useEffect(() => {
+    const latestGeneration = generation
+    mounted.current = true
+    void fetchAccounts(++latestGeneration.current, false)
+    return () => { mounted.current = false; ++latestGeneration.current }
+  }, [fetchAccounts])
   const action = async (run: () => Promise<unknown>, signIn = false) => {
     if (busy) return
     setBusy(true); setSigningIn(signIn); setError(null)

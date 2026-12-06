@@ -76,7 +76,6 @@ export function CodexPreferencesPage() {
 
   useEffect(() => {
     let mounted = true
-    setLoading(true)
     window.app.getAppSettings()
       .then((settings) => {
         if (!mounted) return
@@ -92,14 +91,9 @@ export function CodexPreferencesPage() {
     return () => { mounted = false }
   }, [])
 
-  const refreshModels = useCallback(async (force = false) => {
-    const request = ++modelRequest.current
-    if (!force) setCodexModels([])
-    if (!currentFolder) {
-      setModelsLoading(false)
-      return
-    }
-    setModelsLoading(true)
+  // Callers bump modelRequest and set the list and loading state first.
+  const fetchModels = useCallback(async (request: number, force: boolean) => {
+    if (!currentFolder) return
     try {
       const models = await loadCodexModels(currentFolder, defaultProviderId, force)
       if (request === modelRequest.current) setCodexModels(models)
@@ -109,10 +103,26 @@ export function CodexPreferencesPage() {
     }
   }, [currentFolder, defaultProviderId, loadCodexModels])
 
+  const refreshModels = useCallback((force = false) => {
+    const request = ++modelRequest.current
+    if (!force) setCodexModels([])
+    setModelsLoading(Boolean(currentFolder))
+    void fetchModels(request, force)
+  }, [currentFolder, fetchModels])
+
+  // A new folder or provider clears the list and reloads it in the same render.
+  const [modelsFor, setModelsFor] = useState<{ currentFolder: typeof currentFolder; defaultProviderId: typeof defaultProviderId } | null>(null)
+  if (!modelsFor || modelsFor.currentFolder !== currentFolder || modelsFor.defaultProviderId !== defaultProviderId) {
+    setModelsFor({ currentFolder, defaultProviderId })
+    setCodexModels([])
+    setModelsLoading(Boolean(currentFolder))
+  }
+
   useEffect(() => {
-    void refreshModels()
-    return () => { modelRequest.current++ }
-  }, [refreshModels])
+    const latestRequest = modelRequest
+    void fetchModels(++latestRequest.current, false)
+    return () => { ++latestRequest.current }
+  }, [fetchModels])
 
   async function handleAccountSelect(id: string) {
     if (accountPath === null || savingAccount || (!boundProviderId && defaultAccount?.id === id)) return
@@ -304,7 +314,7 @@ export function CodexPreferencesPage() {
                     loading={modelsLoading}
                     loadingMessage={t('settings.preferences.defaultModel.loading')}
                     emptyMessage={emptyModelsMessage}
-                    onRefresh={() => { void refreshModels(true) }}
+                    onRefresh={() => refreshModels(true)}
                     refreshing={modelsLoading}
                   />
                 </PopoverContent>

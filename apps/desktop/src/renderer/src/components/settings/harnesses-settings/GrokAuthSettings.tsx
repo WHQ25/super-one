@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, ChevronDown, ExternalLink, Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '@superone/ui/components/ui/button'
@@ -22,7 +22,8 @@ export function GrokAuthSettings({ api = defaultApi, onAuthChanged }: {
   const { t } = useTranslation()
   const codeId = useId()
   const [state, setState] = useState<GrokAuthState | null>(null)
-  const [busy, setBusy] = useState(false)
+  // The mount refresh below starts busy.
+  const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const [code, setCode] = useState('')
   const [showCode, setShowCode] = useState(false)
@@ -30,7 +31,9 @@ export function GrokAuthSettings({ api = defaultApi, onAuthChanged }: {
   const stateRef = useRef(state)
   const revision = useRef(0)
   const changed = useRef(onAuthChanged)
-  changed.current = onAuthChanged
+  useLayoutEffect(() => {
+    changed.current = onAuthChanged
+  })
   const apply = useCallback((next: GrokAuthState) => {
     if (!mounted.current) return
     if (next.status === 'signed_in' && pending(stateRef.current)) changed.current?.()
@@ -38,10 +41,8 @@ export function GrokAuthSettings({ api = defaultApi, onAuthChanged }: {
     setState(next)
   }, [])
 
-  const request = useCallback(async (action: GrokAuthRequest) => {
+  const send = useCallback(async (action: GrokAuthRequest) => {
     const current = ++revision.current
-    setBusy(true)
-    setError('')
     try {
       const next = await api(action)
       if (!mounted.current) {
@@ -56,19 +57,28 @@ export function GrokAuthSettings({ api = defaultApi, onAuthChanged }: {
     }
   }, [api, apply, t])
 
+  const request = useCallback((action: GrokAuthRequest) => {
+    setBusy(true)
+    setError('')
+    return send(action)
+  }, [send])
+
   useEffect(() => {
     mounted.current = true
-    void request({ action: 'refresh' })
+    void send({ action: 'refresh' })
+    // Bumped on unmount so in-flight replies, which compare against it, are dropped.
+    const latestRevision = revision
     return () => {
       mounted.current = false
-      ++revision.current
+      ++latestRevision.current
       const current = stateRef.current
       if (pending(current) && current?.loginId) void api({ action: 'cancel', loginId: current.loginId }).catch(() => {})
     }
-  }, [api, request])
+  }, [api, send])
 
+  const active = pending(state)
   useEffect(() => {
-    if (!pending(state)) return
+    if (!active) return
     let stopped = false
     let timer: ReturnType<typeof setTimeout>
     const poll = async () => {
@@ -83,9 +93,8 @@ export function GrokAuthSettings({ api = defaultApi, onAuthChanged }: {
     }
     timer = setTimeout(poll, 1000)
     return () => { stopped = true; clearTimeout(timer) }
-  }, [api, apply, state?.status, t])
+  }, [api, apply, active, state?.status, t])
 
-  const active = pending(state)
   const connected = state?.status === 'signed_in'
   const openBrowser = async () => {
     if (!state?.authUrl) return

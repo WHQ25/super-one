@@ -108,8 +108,11 @@ function ExtensionInstallSteps({ dir, excludeBrowsers = [] }: { dir: string; exc
   const browsers = [...availableBrowsers].sort((a, b) => Number(installed.has(b.id)) - Number(installed.has(a.id)))
   const browser = availableBrowsers.find((entry) => entry.id === browserId) ?? browsers[0]
 
+  const excludedKey = excludeBrowsers.join(',')
   useEffect(() => {
     let mounted = true
+    // Browser ids never contain commas, so the key round-trips the list.
+    const excluded = new Set(excludedKey.split(','))
     void window.app.listChromeExtensionBrowsers?.().then((ids) => {
       if (!mounted || !ids?.length) return
       const known = ids.filter(isExtensionBrowserId)
@@ -125,7 +128,7 @@ function ExtensionInstallSteps({ dir, excludeBrowsers = [] }: { dir: string; exc
       mounted = false
       if (copiedTimer.current) clearTimeout(copiedTimer.current)
     }
-  }, [excludeBrowsers.join(',')])
+  }, [excludedKey])
 
   if (!browser) return null
 

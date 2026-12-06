@@ -270,6 +270,26 @@ describe('terminal_tabs run', () => {
   })
 })
 
+describe('terminal tools with a mesh member selector', () => {
+  it('refuses another member instead of opening a tab on this desktop', async () => {
+    const { deps, manager, events } = makeDeps({ harnessId: 'cursor' })
+    const reply = await terminalTabsHandler({ action: 'run', command: 'uname -s', environmentId: 'env-other' } as never, deps)
+    expect(reply.isError).toBe(true)
+    expect(reply.content[0]!.text).toContain('cannot reach environment env-other')
+    expect(manager.sessions.size).toBe(0)
+    expect(pendingRequest(events)).toBeUndefined()
+    expect((await terminalSnapshotHandler({ tab: 't1', environmentId: 'env-other' } as never, deps)).isError).toBe(true)
+  })
+
+  it('keeps localhost and this desktop\'s own id here', async () => {
+    const { localHostEnvironmentIds } = await import('../environment/session-identity')
+    const { deps } = makeDeps()
+    for (const environmentId of ['localhost', ...localHostEnvironmentIds()]) {
+      expect((await terminalTabsHandler({ action: 'list', environmentId } as never, deps)).isError).toBeFalsy()
+    }
+  })
+})
+
 describe('terminal_act', () => {
   it('sends input while the command runs and is rejected once it exits', async () => {
     const { deps, manager } = makeDeps({ preapproved: ['python3'] })

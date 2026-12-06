@@ -41,6 +41,8 @@ export interface NodeTerminalToolsDeps {
   terminals: NodeTerminalManager
   db: NodeDatabase
   syncRoot: string
+  /** This node's environment id: a call naming another member is refused. */
+  hostEnvironmentId: string
   /** Late-bound: the session runtime is created after the MCP server that serves these tools. */
   session: (sessionId: string) => NodeTerminalSession | null
   projectPath: (projectId: string) => string | null
@@ -86,7 +88,7 @@ export function createNodeTerminalTools(deps: NodeTerminalToolsDeps): NodeTermin
     const confirm: TerminalCommandConfirm = (request) => deps.confirm(sessionId, request)
     return {
       terminals,
-      session: { sessionId, projectPath, cwd: session.cwd || projectPath, harnessId: session.harnessId as HarnessId },
+      session: { sessionId, projectPath, cwd: session.cwd || projectPath, harnessId: session.harnessId as HarnessId, hostEnvironmentIds: [deps.hostEnvironmentId] },
       confirm,
     }
   }

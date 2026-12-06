@@ -162,6 +162,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     terminals,
     db,
     syncRoot: paths.syncRoot,
+    hostEnvironmentId: identity.environmentId,
     session: (sessionId) => sessionsRef?.get(sessionId) ?? null,
     projectPath: (projectId) => projects.get(projectId)?.path ?? null,
     confirm: (sessionId, request) => {

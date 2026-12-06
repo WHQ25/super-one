@@ -3,6 +3,7 @@ import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { getSessionHost, getTerminalToolDeps } from './superone-mcp-server'
 import { gateTerminalTabsCall as gateWithContext } from '@superone/runtime/terminal/tools'
 import { TERMINAL_TABS_QUALIFIED } from './terminal-command-confirm'
+import { localHostEnvironmentIds } from '../environment/session-identity'
 import {
   terminalCommandConfirmFor,
   type TerminalCommandAuthorization,
@@ -38,7 +39,13 @@ export async function gateTerminalTabsCall(
   return gateWithContext(
     {
       terminals,
-      session: { sessionId, projectPath: session.projectPath, cwd: session.cwd || session.projectPath, harnessId: session.harnessId },
+      session: {
+        sessionId,
+        projectPath: session.projectPath,
+        cwd: session.cwd || session.projectPath,
+        harnessId: session.harnessId,
+        hostEnvironmentIds: localHostEnvironmentIds(),
+      },
       confirm: terminalCommandConfirmFor(session.emitHostEvent.bind(session)),
     },
     input,

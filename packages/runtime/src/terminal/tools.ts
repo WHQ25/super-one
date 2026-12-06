@@ -34,6 +34,12 @@ export interface TerminalToolSession {
   projectPath: string
   cwd: string
   harnessId?: HarnessId
+  /**
+   * This host's environment ids. The tabs are this host's PTYs, so an
+   * `environmentId` naming anything else is refused instead of run here;
+   * omitted = only `localhost` is this host.
+   */
+  hostEnvironmentIds?: readonly string[]
 }
 
 export interface TerminalToolContext {
@@ -135,7 +141,7 @@ function unknownArgsError(tool: string, args: object, actions?: unknown): Return
     }
     return null
   }
-  // The mesh member selector reaches a terminal tool only where it was advertised.
+  // The mesh member selector is checked by `otherMember`.
   const { environmentId: _member, ...rest } = args as Record<string, unknown>
   const top = check(rest, TERMINAL_ARG_NAMES.get(tool) ?? [], ` for ${tool}`)
   if (top) return top
@@ -149,19 +155,41 @@ function unknownArgsError(tool: string, args: object, actions?: unknown): Return
   return null
 }
 
+/** The `environmentId` of a call that names a member other than this host. */
+function otherMember(args: object, session: Pick<TerminalToolSession, 'hostEnvironmentIds'>): string | null {
+  const member = (args as { environmentId?: unknown }).environmentId
+  if (typeof member !== 'string' || !member || member === 'localhost') return null
+  return session.hostEnvironmentIds?.includes(member) ? null : member
+}
+
+/** Rejects a call meant for another member's terminal, then misspelt options. */
+function argsError(
+  tool: string,
+  args: object,
+  session: Pick<TerminalToolSession, 'hostEnvironmentIds'>,
+  actions?: unknown,
+): ReturnType<typeof toolResult> | null {
+  const member = otherMember(args, session)
+  if (member) {
+    return toolResult(`[Error] ${tool} drives the terminal tabs of this session's host only; it cannot reach environment ${member}. Omit environmentId.`, true)
+  }
+  return unknownArgsError(tool, args, actions)
+}
+
 /**
  * What a `terminal_tabs` call asks the user to approve, resolved from the raw
  * arguments the way the handler will: `run` names its command, `attach` means the
  * command in the foreground of the target tab. `null` when the call approves
  * nothing (`list`, `close`) or the handler is going to reject it anyway (unknown
- * tab, tab at a shell prompt) — the harness layer lets those through so the
+ * tab, tab at a shell prompt, another member's `environmentId`) — the harness layer lets those through so the
  * executor can return its specific error.
  */
 export function resolveTerminalCommandSubject(
   terminals: TerminalToolDeps,
-  session: Pick<TerminalToolSession, 'sessionId' | 'cwd'>,
+  session: Pick<TerminalToolSession, 'sessionId' | 'cwd' | 'hostEnvironmentIds'>,
   args: TerminalTabsArgs,
 ): TerminalCommandSubject | null {
+  if (otherMember(args, session)) return null
   const description = typeof args.description === 'string' ? args.description : undefined
   if (args.action === 'run') {
     const command = normalizeTerminalCommand(String(args.command ?? ''))
@@ -270,7 +298,7 @@ function tabIds(tab: TerminalTabsArgs['tab']): string[] {
 }
 
 export async function terminalTabs(args: TerminalTabsArgs, ctx: TerminalToolContext) {
-  const badArg = unknownArgsError('terminal_tabs', args)
+  const badArg = argsError('terminal_tabs', args, ctx.session)
   if (badArg) return badArg
   const { terminals, session } = ctx
   const action = args.action ?? 'list'
@@ -415,7 +443,7 @@ export async function terminalTabs(args: TerminalTabsArgs, ctx: TerminalToolCont
 }
 
 export async function terminalSnapshot(args: TerminalSnapshotArgs, ctx: TerminalToolContext) {
-  const badArg = unknownArgsError('terminal_snapshot', args)
+  const badArg = argsError('terminal_snapshot', args, ctx.session)
   if (badArg) return badArg
   const target = findTab(ctx.terminals, ctx.session.sessionId, String(args.tab ?? ''))
   if (!target) return toolResult(`[Error] Tab ${String(args.tab)} not found. Call terminal_tabs action=list.`, true)
@@ -469,7 +497,7 @@ function actionBytes(action: TerminalAction, session: AgentTerminal): string | {
 }
 
 export async function terminalAct(args: TerminalActArgs, ctx: TerminalToolContext) {
-  const badArg = unknownArgsError('terminal_act', args, args.actions)
+  const badArg = argsError('terminal_act', args, ctx.session, args.actions)
   if (badArg) return badArg
   const target = findTab(ctx.terminals, ctx.session.sessionId, String(args.tab ?? ''))
   if (!target) return toolResult(`[Error] Tab ${String(args.tab)} not found. Call terminal_tabs action=list.`, true)
@@ -524,7 +552,7 @@ export async function terminalAct(args: TerminalActArgs, ctx: TerminalToolContex
 }
 
 export async function terminalWaitFor(args: TerminalWaitForArgs, ctx: TerminalToolContext) {
-  const badArg = unknownArgsError('terminal_wait_for', args)
+  const badArg = argsError('terminal_wait_for', args, ctx.session)
   if (badArg) return badArg
   const target = findTab(ctx.terminals, ctx.session.sessionId, String(args.tab ?? ''))
   if (!target) return toolResult(`[Error] Tab ${String(args.tab)} not found. Call terminal_tabs action=list.`, true)

@@ -91,6 +91,7 @@ function setup(opts: { harnessId?: string; confirm?: (request: TerminalCommandCo
     terminals,
     db,
     syncRoot: join(dir, 'sync'),
+    hostEnvironmentId: 'env-node',
     session: (sessionId) => (sessionId.startsWith('s') ? { projectId: 'p1', cwd: dir, harnessId: opts.harnessId ?? 'claude' } : null),
     projectPath: () => dir,
     confirm: (_sessionId, request) => confirm(request),
@@ -234,6 +235,25 @@ describe('node terminal_* tools', () => {
     db.close()
   })
 
+  it('refuses a call naming another mesh member instead of running it on this node', async () => {
+    // An executor-approved harness: the refusal comes before any approval prompt.
+    const { ptys, terminals, tools, run, confirm, db } = setup({ harnessId: 'cursor' })
+    const reply = await run('s1', 'uname -s', { environmentId: 'env-desktop' })
+    expect(reply.isError).toBe(true)
+    expect(reply.content[0]!.text).toContain('cannot reach environment env-desktop')
+    expect(ptys).toHaveLength(0)
+    expect(confirm).not.toHaveBeenCalled()
+    const listed = await tools.call('s1', 'terminal_tabs', { action: 'list', environmentId: 'env-desktop' })
+    expect(listed.isError).toBe(true)
+    expect(await tools.gate({ sessionId: 's1', args: { action: 'run', command: 'uname -s', environmentId: 'env-desktop' } })).toEqual({ status: 'allowed' })
+
+    // This node's own id and `localhost` stay here.
+    expect(parse(await run('s1', 'echo here', { environmentId: 'env-node' })).status).toBe('ok')
+    expect((await tools.call('s1', 'terminal_tabs', { action: 'list', environmentId: 'localhost' })).isError).toBeFalsy()
+    terminals.killAll()
+    db.close()
+  })
+
   it('reports a session without a project instead of opening a tab', async () => {
     const { tools, db } = setup()
     const reply = await tools.call('unknown', 'terminal_tabs', { action: 'list' })
@@ -273,6 +293,7 @@ describe('terminal command approval on the node permission path', () => {
       terminals,
       db,
       syncRoot: join(dir, 'sync'),
+      hostEnvironmentId: envId,
       session: (sessionId) => runtime?.get(sessionId) ?? null,
       projectPath: () => dir,
       confirm: (sessionId, request) => runtime!.requestTerminalCommandConfirm(sessionId, request),

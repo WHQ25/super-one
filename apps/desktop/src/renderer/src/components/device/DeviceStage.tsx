@@ -337,7 +337,7 @@ export function DeviceStage({
   const [bodyColors, setBodyColors] = useState<{ model: string; colors: DeviceModelColors } | null>(null)
   // A pick is written straight to storage; bumping this re-reads it.
   const [bodyColorPicks, setBodyColorPicks] = useState(0)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- bodyColorPicks is the re-read signal for the stored pick, which the memo reads from storage
   const bodyColor = useMemo(() => modelKey ? readDeviceBodyColor(modelKey) : undefined, [modelKey, bodyColorPicks])
   const reportBodyColors = useCallback((colors: DeviceModelColors | null) => {
     setBodyColors(colors && modelKey ? { model: modelKey, colors } : null)
@@ -350,7 +350,7 @@ export function DeviceStage({
   // Where the 3D view maps pointers onto the glass; null while its model loads.
   const [projector, setProjector] = useState<DeviceFrameProjector | null>(null)
   const subscribeFrames = useCallback((listener: () => void) => onDeviceSurfaceFrame(deviceId, listener), [deviceId])
-  const { shellRef, sendInput, canvasHandlers, keyboard } = useDeviceInput({
+  const { shellRef, sendInput, canvasHandlers, keyboard: { ref: keyboardRef, handlers: keyboardHandlers } } = useDeviceInput({
     deviceId: sessionState?.deviceId ?? '',
     enabled: interactive,
     rotationDegrees: layoutRotation,
@@ -371,7 +371,9 @@ export function DeviceStage({
    */
   // Each panel of a foldable wears its own artwork, so the panel is part of the key.
   const artworkKey = `${deviceId}#${fold?.panel ?? ''}`
-  const chrome = artwork?.key === artworkKey ? artwork.chrome : undefined
+  // No device, or a platform that ships no artwork, is a settled `null` with no lookup.
+  const artworkLookup = device?.platform === 'ios'
+  const chrome = !artworkLookup ? null : artwork?.key === artworkKey ? artwork.chrome : undefined
   // The glance-only preview stays flat: it is a thumbnail, not a place to turn a device.
   // Android's framebuffer changes shape in landscape; this portrait shell has
   // no rotated-glass mapping for that stream, so use the flat view until upright.
@@ -387,7 +389,7 @@ export function DeviceStage({
   // changes with the artwork.
   const surfaceShell = show3d ? '3d' : chrome
   // The dot is drawn in the flat glass's own layout, which the 3D view does not have.
-  const touchPointer = useDeviceTouchPointer({
+  const { ref: touchPointerRef, canvasHandlers: touchPointerHandlers } = useDeviceTouchPointer({
     enabled: interactive && !show3d,
     rotationDegrees: layoutRotation,
     handlers: canvasHandlers,
@@ -406,22 +408,24 @@ export function DeviceStage({
    * it has a keyboard plugged in. Both are host-pushed state that survives a detach,
    * a rebind, or a panel remount, and CoreSimulator offers no getter for either.
    *
-   * An effect rather than a `useState` seed: the panel mounts this stage with a null
-   * session and fills it in once `bind` answers, so a seed only ever read the
-   * defaults. That left a device the user had turned drawn upright with its
-   * landscape picture lying on its side inside it.
+   * Keyed on the bound device rather than a `useState` seed: the panel mounts this
+   * stage with a null session and fills it in once `bind` answers, so a seed only ever
+   * read the defaults. That left a device the user had turned drawn upright with its
+   * landscape picture lying on its side inside it. Only when the bound device changes:
+   * tracking `sessionState` itself would fight the user, as every list refresh would
+   * snap the device back off a fresh rotation.
    */
-  useEffect(() => {
-    if (!boundDeviceId || !sessionState) return
-    setOrientation(sessionState.orientation)
-    // Only iOS reports one; on Android the switch does not exist and the toolbar key
-    // is hidden, so leaving the flag at its default costs nothing.
-    if (sessionState.ios) setKeyboardConnected(sessionState.ios.hardwareKeyboardConnected)
-    setFold(sessionState.ios?.fold ?? null)
-    // Only when the bound device changes. Tracking `sessionState` itself would fight
-    // the user: every list refresh would snap the device back off a fresh rotation.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boundDeviceId])
+  const [seededFor, setSeededFor] = useState<string | null | undefined>(undefined)
+  if (seededFor !== boundDeviceId) {
+    setSeededFor(boundDeviceId)
+    if (boundDeviceId && sessionState) {
+      setOrientation(sessionState.orientation)
+      // Only iOS reports one; on Android the switch does not exist and the toolbar key
+      // is hidden, so leaving the flag at its default costs nothing.
+      if (sessionState.ios) setKeyboardConnected(sessionState.ios.hardwareKeyboardConnected)
+      setFold(sessionState.ios?.fold ?? null)
+    }
+  }
 
   /**
    * Follow the host once it starts changing these underneath us.
@@ -456,7 +460,7 @@ export function DeviceStage({
     return attachDeviceSurface(
       deviceId,
       host,
-      { quality, framed: !show3d && chrome != null },
+      { quality, framed: surfaceShell !== '3d' && surfaceShell != null },
       setHasFrame,
       setCanvas,
     )
@@ -604,7 +608,7 @@ export function DeviceStage({
     // a platform that ships no artwork. Both draw the bare shell, and answering
     // synchronously is what keeps `live` from waiting on a lookup that cannot happen
     // — an Android panel would otherwise sit at a spinner forever.
-    if (!device || device.platform !== 'ios') { setArtwork({ key: artworkKey, chrome: null }); return }
+    if (!device || !artworkLookup) return
     let cancelled = false
     const udid = parseDeviceId(device.id)?.native ?? device.id
     // Main answers for the panel the hinge shows now, so a fold re-asks.
@@ -613,7 +617,7 @@ export function DeviceStage({
       // Missing artwork is not an error worth a toast — the CSS shell covers it.
       .catch(() => { if (!cancelled) setArtwork({ key: artworkKey, chrome: null }) })
     return () => { cancelled = true }
-  }, [device, artworkKey])
+  }, [device, artworkKey, artworkLookup])
 
   // Where the host keyboard actually lands. It has to be a real editable element for
   // macOS to run an input method against it, and it has to be invisible without being
@@ -622,7 +626,7 @@ export function DeviceStage({
   // rather than in a corner of the panel.
   const keyboardSink = (
     <textarea
-      ref={keyboard.ref}
+      ref={keyboardRef}
       aria-label={t('activity.device.keyboardInput')}
       tabIndex={interactive ? 0 : -1}
       readOnly={!interactive}
@@ -631,7 +635,7 @@ export function DeviceStage({
       autoCapitalize="off"
       spellCheck={false}
       className="pointer-events-none absolute left-1/2 top-1/2 size-px resize-none border-0 bg-transparent p-0 text-transparent caret-transparent opacity-0 outline-none"
-      {...keyboard.handlers}
+      {...keyboardHandlers}
     />
   )
 
@@ -834,9 +838,9 @@ export function DeviceStage({
                       // draws two pointers for one finger.
                       interactive && 'cursor-none touch-none',
                     )}
-                    {...touchPointer.canvasHandlers}
+                    {...touchPointerHandlers}
                   />
-                  {interactive && <DeviceTouchPointer ref={touchPointer.ref} />}
+                  {interactive && <DeviceTouchPointer ref={touchPointerRef} />}
                   {/* macOS's own sentence when it has one — "iPhone in Use", paused,
                       locked. Already in the user's language, and far more use than a
                       generic wait: it names something they can act on. */}

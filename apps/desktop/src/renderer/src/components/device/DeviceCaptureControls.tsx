@@ -54,10 +54,12 @@ export function DeviceCaptureControls({
   // background window resumes on the right second instead of a count of fires.
   // Ticking faster than the digits change is what keeps them changing ON the second:
   // a 1s interval that starts mid-second shows every value ~1s late.
+  // Not recording reads zero, set during render. A recording starts at zero too (its stamp
+  // is taken as it starts), so the first tick can wait for the interval.
+  if (startedAt === null && elapsed !== 0) setElapsed(0)
   useEffect(() => {
-    if (startedAt === null) { setElapsed(0); return }
+    if (startedAt === null) return
     const tick = () => setElapsed(Math.floor((Date.now() - startedAt) / 1000))
-    tick()
     const timer = setInterval(tick, 250)
     return () => clearInterval(timer)
   }, [startedAt])

@@ -76,8 +76,7 @@ export function DevicePanel({ instanceId, variant }: DevicePanelProps) {
    * simulator Xcode just created or a phone that was just plugged in, and losing your
    * place for it would be absurd.
    */
-  const refresh = useCallback(async (force = false, restore = false) => {
-    setOperation('loading')
+  const loadDevices = useCallback(async (force: boolean, restore: boolean) => {
     try {
       // All three, always, and in parallel. The device list spans platforms, so it is
       // the answer to "is there anything to show"; the Xcode probe only explains an
@@ -118,10 +117,21 @@ export function DevicePanel({ instanceId, variant }: DevicePanelProps) {
       setOperation(null)
     }
   }, [preview, sessionId])
+  const refresh = useCallback(async (force = false, restore = false) => {
+    setOperation('loading')
+    await loadDevices(force, restore)
+  }, [loadDevices])
 
+  // The open pass shows loading from the first render; another panel identity starts it over.
+  const [openPassFor, setOpenPassFor] = useState({ instanceId, sessionId })
+  if (openPassFor.instanceId !== instanceId || openPassFor.sessionId !== sessionId) {
+    setOpenPassFor({ instanceId, sessionId })
+    setOperation('loading')
+  }
   useEffect(() => {
-    void refresh(false, true)
-  }, [refresh])
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loadDevices sets state only after awaiting the device list
+    void loadDevices(false, true)
+  }, [loadDevices])
 
   // Refresh lives on the dockview tab, not in this panel's header: it acts on the
   // device list rather than on the device, and the header's pixels belong to the
@@ -171,7 +181,7 @@ export function DevicePanel({ instanceId, variant }: DevicePanelProps) {
     } finally {
       setOperation(null)
     }
-  }, [preview, selectedDeviceId, sessionId, sessionState])
+  }, [preview, selectedDeviceId, sessionState])
 
   const launch = useCallback(async (deviceId: string) => {
     // Drop the old state before the new device answers. `boot` rebinds the session

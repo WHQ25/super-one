@@ -49,10 +49,18 @@ export function IosSimulatorCreateDialog({ open, onOpenChange, onCreated }: IosS
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  // Each opening starts from a fresh list, cleared while rendering.
+  const [openedFor, setOpenedFor] = useState(false)
+  if (openedFor !== open) {
+    setOpenedFor(open)
+    if (open) {
+      setError(null)
+      setRuntimes(null)
+    }
+  }
+
   useEffect(() => {
     if (!open) return
-    setError(null)
-    setRuntimes(null)
     window.environment.iosSimulatorRuntimes()
       .then((next) => {
         setRuntimes(next)

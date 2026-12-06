@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, RotateCcw } from 'lucide-react'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
@@ -68,7 +68,7 @@ export function DeviceModelView({
   const sceneRef = useRef<MountedDeviceModel | null>(null)
   // Read by the scene without rebuilding it.
   const latest = useRef({ rotationDegrees, interactive, onProjector, onColors, subscribeFrames, fold })
-  latest.current = { rotationDegrees, interactive, onProjector, onColors, subscribeFrames, fold }
+  useLayoutEffect(() => { latest.current = { rotationDegrees, interactive, onProjector, onColors, subscribeFrames, fold } })
 
   useEffect(() => {
     const host = hostRef.current

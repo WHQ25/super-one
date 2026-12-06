@@ -86,8 +86,13 @@ function useIosSimulatorChrome(device: DevicePipDevice | null): IosSimulatorChro
   const udid = device?.provider === 'ios-sim' ? parseDeviceId(device.id)?.native ?? null : null
   // Main answers for the panel a foldable shows now, so a fold re-asks.
   const panel = device?.panel
-  useEffect(() => {
+  // Another device or panel drops the last outline during render.
+  const [chromeFor, setChromeFor] = useState({ udid, panel })
+  if (chromeFor.udid !== udid || chromeFor.panel !== panel) {
+    setChromeFor({ udid, panel })
     setChrome(null)
+  }
+  useEffect(() => {
     if (!udid) return
     let cancelled = false
     void window.environment.iosSimulatorChrome(udid)
@@ -211,7 +216,7 @@ export function DevicePictureInPicture() {
       // preview is clickable, so this is the only gesture that has to be shared.
       if (!dragging) expandPreview()
     })
-  }, [aspect, bounds, expandPreview, layout, startInteraction])
+  }, [aspect, bounds, expandPreview, layout, setLayout, startInteraction])
 
   const startResize = useCallback((edge: ResizeEdge, event: React.PointerEvent<HTMLDivElement>) => {
     if (!bounds || !layout || event.button !== 0) return
@@ -253,7 +258,7 @@ export function DevicePictureInPicture() {
         top: north ? start.top + start.height - fitted.height : start.top,
       }, bounds, aspect))
     })
-  }, [aspect, bounds, layout, startInteraction])
+  }, [aspect, bounds, layout, setLayout, startInteraction])
 
   // Hoisted so the shrunk box's rect is read where `layout` is still known to exist.
   const boxStyle: React.CSSProperties | undefined = layout

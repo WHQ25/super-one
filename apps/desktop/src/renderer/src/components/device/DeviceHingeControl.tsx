@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FoldHorizontal } from 'lucide-react'
 import {
@@ -89,7 +89,7 @@ export function DeviceHingeControl({ deviceId, fold, disabled, onPreview, onForm
   const moving = useRef<number | null>(null)
   const queued = useRef<number | null>(null)
   const settledAt = useRef(fold.hingeDegrees)
-  settledAt.current = fold.hingeDegrees
+  useLayoutEffect(() => { settledAt.current = fold.hingeDegrees })
   // The angle on screen, including a click that has not been committed yet.
   const shown = useRef(fold.hingeDegrees)
   const sweepFrame = useRef<number | null>(null)
@@ -125,11 +125,11 @@ export function DeviceHingeControl({ deviceId, fold, disabled, onPreview, onForm
   }
 
   // A settled angle, from here or from the agent, replaces the draft once nothing holds it.
-  useEffect(() => {
+  const releaseIfIdle = useEffectEvent(() => {
     if (!dragging.current && moving.current === null) release()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deviceId, fold.hingeDegrees])
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  })
+  useEffect(() => { releaseIfIdle() }, [deviceId, fold.hingeDegrees])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- unmount-only teardown with the mount-time callbacks
   useEffect(() => () => { stopDwelling(); cancelSweep(); setScrubbing(false); onPreview(null); onFormPreview(null) }, [])
 
   const move = async (degrees: number): Promise<void> => {

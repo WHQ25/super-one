@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RefreshCw, Settings2 } from 'lucide-react'
 import type { DeviceProvider } from '@superone/shared/device'
@@ -40,6 +40,10 @@ function supported(provider: DeviceProvider, deviceId: string): boolean {
     ))
 }
 
+const defaultReadDevice: ReadEnvironment = (id) => window.environment.deviceEnvironment(id)
+const defaultConfigureDevice: ConfigureEnvironment = (id, action) => window.environment.deviceConfigure(id, action)
+const defaultSubscribeDevice = (id: string, callback: () => void) => window.environment.onDeviceEnvironmentChanged(id, callback)
+
 /** Apple's variant names, e.g. `Night_Sky`, as words. */
 const finishLabel = (name: string) => name.replace(/_/g, ' ')
 
@@ -47,7 +51,9 @@ export function DeviceEnvironmentControls({ deviceId, provider, disabled, bodyCo
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [state, setState] = useState<DeviceEnvironmentState | null>(null)
-  const [loading, setLoading] = useState(false)
+  const readable = !disabled && supported(provider, deviceId)
+  // A readable device is read as soon as it mounts.
+  const [loading, setLoading] = useState(readable)
   const [applying, setApplying] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [applied, setApplied] = useState(false)
@@ -56,16 +62,12 @@ export function DeviceEnvironmentControls({ deviceId, provider, disabled, bodyCo
   const [draftTextSizeIndex, setDraftTextSizeIndex] = useState<number | null>(null)
   const generation = useRef(0)
   const applyingRef = useRef(false)
-  const readDevice = read ?? ((id: string) => window.environment.deviceEnvironment(id))
-  const configureDevice = configure ?? ((id: string, action: DeviceEnvironmentAction) =>
-    window.environment.deviceConfigure(id, action))
-  const subscribeDevice = subscribe ?? ((id: string, callback: () => void) =>
-    window.environment.onDeviceEnvironmentChanged(id, callback))
+  const readDevice = read ?? defaultReadDevice
+  const configureDevice = configure ?? defaultConfigureDevice
+  const subscribeDevice = subscribe ?? defaultSubscribeDevice
 
-  const refresh = useCallback(async () => {
+  const fetchState = useCallback(async () => {
     const request = ++generation.current
-    setLoading(true)
-    setError(null)
     try {
       const next = await readDevice(deviceId)
       if (request === generation.current) setState(next)
@@ -77,34 +79,68 @@ export function DeviceEnvironmentControls({ deviceId, provider, disabled, bodyCo
     } finally {
       if (request === generation.current) setLoading(false)
     }
-  }, [deviceId, read])
+  }, [deviceId, readDevice])
+  const refresh = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    await fetchState()
+  }, [fetchState])
 
   // A reading belongs to its device, not to one opening of the popover: it is kept
   // while closed and read ahead, so opening shows it at once and re-reads underneath.
-  useEffect(() => {
-    generation.current += 1
+  // Another device drops the last reading during render.
+  const [readingFor, setReadingFor] = useState(deviceId)
+  if (readingFor !== deviceId) {
+    setReadingFor(deviceId)
     setState(null)
     setApplied(false)
+  }
+  useEffect(() => {
+    generation.current += 1
   }, [deviceId])
 
-  const readable = !disabled && supported(provider, deviceId)
+  // Each subscription starts with a read, shown as loading from this render on.
+  // (fetchState changes exactly when the device or its reader does.)
+  const [subscriptionFor, setSubscriptionFor] = useState({ deviceId, readable, subscribeDevice, readDevice })
+  if (
+    subscriptionFor.deviceId !== deviceId || subscriptionFor.readable !== readable
+    || subscriptionFor.subscribeDevice !== subscribeDevice || subscriptionFor.readDevice !== readDevice
+  ) {
+    setSubscriptionFor({ deviceId, readable, subscribeDevice, readDevice })
+    if (readable) {
+      setLoading(true)
+      setError(null)
+    }
+  }
   useEffect(() => {
     if (!readable) return
-    void refresh()
+    const generations = generation
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetchState sets state only after awaiting the device read
+    void fetchState()
     const unsubscribe = subscribeDevice(deviceId, () => {
       if (applyingRef.current) return
       setApplied(false)
       void refresh()
     })
-    return () => { generation.current += 1; unsubscribe() }
-  }, [deviceId, readable, subscribe, refresh])
+    return () => { generations.current += 1; unsubscribe() }
+  }, [deviceId, readable, subscribeDevice, fetchState, refresh])
 
+  // Opening re-reads underneath what is shown; the effect above covers the device and its availability.
+  const [openedFor, setOpenedFor] = useState(open)
+  if (openedFor !== open) {
+    setOpenedFor(open)
+    if (open && readable) {
+      setApplied(false)
+      setLoading(true)
+      setError(null)
+    }
+  }
+  const readOnOpen = useEffectEvent(() => {
+    if (readable) void fetchState()
+  })
   useEffect(() => {
-    if (!open || !readable) return
-    setApplied(false)
-    void refresh()
-    // Only on opening; the effect above covers the device and its availability.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetchState sets state only after awaiting the device read
+    if (open) readOnOpen()
   }, [open])
 
   const apply = async (action: DeviceEnvironmentAction) => {
@@ -128,7 +164,13 @@ export function DeviceEnvironmentControls({ deviceId, provider, disabled, bodyCo
     }
   }
 
-  useEffect(() => { setDraftTextSizeIndex(null) }, [deviceId, state?.textSize])
+  // Another device or a new text size drops the slider draft during render.
+  const textSize = state?.textSize
+  const [draftFor, setDraftFor] = useState({ deviceId, textSize })
+  if (draftFor.deviceId !== deviceId || draftFor.textSize !== textSize) {
+    setDraftFor({ deviceId, textSize })
+    setDraftTextSizeIndex(null)
+  }
 
   if (!supported(provider, deviceId)) return null
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Check, ChevronDown, ChevronUp, FolderOpen, GitBranch, GitFork } from 'lucide-react-native'
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native'
 import type { GitDirtyStatus, WorktreeInfo } from '@superone/shared/agent-types'
@@ -102,15 +102,17 @@ export function WorkspaceDevicePanel(props: WorkspaceDevicePanelProps) {
   const [cloningEnvId, setCloningEnvId] = useState<string | null>(null)
   const [switchingEnvId, setSwitchingEnvId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
+  const [followedNonGit, setFollowedNonGit] = useState(nonGit)
+  if (followedNonGit !== nonGit) {
+    setFollowedNonGit(nonGit)
     if (nonGit) setTab('local')
-  }, [nonGit])
-
-  useEffect(() => {
+  }
+  const [followedView, setFollowedView] = useState({ visible: props.visible, initialView: props.initialView })
+  if (followedView.visible !== props.visible || followedView.initialView !== props.initialView) {
+    setFollowedView({ visible: props.visible, initialView: props.initialView })
     setDevicesOpen(props.initialView === 'devices')
     setError(null)
-  }, [props.visible, props.initialView])
+  }
 
   const options = useMemo(
     () => computeWorkspaceDeviceOptions(props.buckets, props.currentEnvironmentId, props.currentProject, { isGitRepo: props.isGitRepo }),
@@ -120,13 +122,14 @@ export function WorkspaceDevicePanel(props: WorkspaceDevicePanelProps) {
   const currentBucket = resolveBucketForEnvironment(props.buckets, props.currentEnvironmentId)
   const currentOption = options.find((item) => item.status === 'current') ?? options[0]
   const readOnly = isDeviceSwitchReadOnly(Boolean(props.hasStartedSession), options.length)
+  const [followedReadOnly, setFollowedReadOnly] = useState(readOnly)
+  if (followedReadOnly !== readOnly) {
+    setFollowedReadOnly(readOnly)
+    if (readOnly) setDevicesOpen(false)
+  }
   const dropdownOpen = devicesOpen && !readOnly
   const busy = cloningEnvId !== null || switchingEnvId !== null
   const currentLabel = currentOption?.label || currentBucket?.label || t(defaultLocalEnvironmentLabel(currentBucket?.platform))
-
-  useEffect(() => {
-    if (readOnly) setDevicesOpen(false)
-  }, [readOnly])
 
   const setDropdownOpen = (next: boolean) => {
     setDevicesOpen(next)

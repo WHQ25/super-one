@@ -43,6 +43,7 @@ export interface SessionSearchScreenProps {
 }
 
 export function SessionSearchScreen(props: SessionSearchScreenProps) {
+  const { onOpenSession, onSelectSession, onSelectFile, onSelectSetting, onSelectBot } = props
   const search = useGlobalSearch({
     client: props.client,
     buckets: props.buckets,
@@ -54,27 +55,27 @@ export function SessionSearchScreen(props: SessionSearchScreenProps) {
 
   const handleSelectResult = useCallback((item: GlobalSearchResultItem) => {
     if (item.kind === 'session-title') {
-      if (props.onSelectSession) props.onSelectSession(item.row, item.environmentId)
-      else props.onOpenSession(item.row)
+      if (onSelectSession) onSelectSession(item.row, item.environmentId)
+      else onOpenSession(item.row)
       return
     }
     if (item.kind === 'session-content') {
-      if (props.onSelectSession) props.onSelectSession(item.row, item.environmentId, item.messageId)
-      else props.onOpenSession(item.row)
+      if (onSelectSession) onSelectSession(item.row, item.environmentId, item.messageId)
+      else onOpenSession(item.row)
       return
     }
     if (item.kind === 'file') {
-      props.onSelectFile?.(item, item.environmentId)
+      onSelectFile?.(item, item.environmentId)
       return
     }
     if (item.kind === 'setting') {
-      props.onSelectSetting?.(item.settingId)
+      onSelectSetting?.(item.settingId)
       return
     }
     if (item.kind === 'bot') {
-      props.onSelectBot?.(item.botId)
+      onSelectBot?.(item.botId)
     }
-  }, [props.onOpenSession, props.onSelectSession, props.onSelectFile, props.onSelectSetting, props.onSelectBot])
+  }, [onOpenSession, onSelectSession, onSelectFile, onSelectSetting, onSelectBot])
 
   return (
     <SessionSearchView
@@ -248,7 +249,8 @@ export function SessionSearchView(props: SessionSearchViewProps) {
   const buckets = props.buckets ?? []
   const showEnvironment = props.showEnvironment ?? buckets.length > 1
   const activeFilterCount = props.activeFilterCount ?? 0
-  const groups = props.groups ?? []
+  const providedGroups = props.groups
+  const groups = useMemo(() => providedGroups ?? [], [providedGroups])
   const totalCount = useMemo(
     () => (isGlobalMode ? groups.reduce((acc, group) => acc + group.items.length, 0) : props.results.length),
     [isGlobalMode, groups, props.results.length],

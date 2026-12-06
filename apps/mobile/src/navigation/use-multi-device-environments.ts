@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RelayClient } from '@superone/relay-client'
 import type { Locale } from '@superone/shared/agent-types'
 import {
@@ -146,16 +146,31 @@ export function useMultiDeviceEnvironments({
     await loadProjectsForBucket(client, environmentId, generation)
   }, [client, connected, loadProjectsForBucket])
 
-  useEffect(() => {
+  const [seenClient, setSeenClient] = useState(client)
+  const [seenConnected, setSeenConnected] = useState(connected)
+  if (seenClient !== client || seenConnected !== connected) {
+    setSeenClient(client)
+    setSeenConnected(connected)
     if (!client || !connected) {
-      generationRef.current++
-      stopAllRemoteFeeds(client)
-      setBuckets([])
+      setBuckets((current) => (current.length === 0 ? current : []))
       setMeshRoster(null)
-      return
     }
-    void refreshEnvironments()
+  }
+  // Drop in-flight catalog reads before the disconnect effect's cleanup runs.
+  useLayoutEffect(() => {
+    if (client && connected) return
+    generationRef.current++
+    stopAllRemoteFeeds(client)
+  }, [client, connected, stopAllRemoteFeeds])
+
+  useEffect(() => {
+    if (!client || !connected) return
+    // Refresh writes state after the catalog replies. Starting it in a microtask
+    // keeps that write out of this effect's synchronous turn.
+    let cancelled = false
+    queueMicrotask(() => { if (!cancelled) void refreshEnvironments() })
     return () => {
+      cancelled = true
       stopAllRemoteFeeds(client)
     }
   }, [client, connected, refreshEnvironments, stopAllRemoteFeeds])

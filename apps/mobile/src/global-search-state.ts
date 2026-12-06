@@ -346,7 +346,10 @@ export function resolveTargetFileProjects(
 
 export function meetsContentQueryThreshold(query: string): boolean {
   const trimmed = query.trim()
-  return Boolean(trimmed) && (/[^\x00-\x7f]/.test(trimmed) || trimmed.length >= 2)
+  if (!trimmed) return false
+  if (trimmed.length >= 2) return true
+  // One non-ASCII character is enough; ASCII needs a second character.
+  return trimmed.charCodeAt(0) > 0x7f
 }
 
 export function splitFilePath(relPath: string): { name: string; parentDir: string } {

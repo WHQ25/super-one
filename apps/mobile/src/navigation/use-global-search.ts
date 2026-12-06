@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLatestRef } from '../use-latest-ref'
 import type { RelayClient } from '@superone/relay-client'
 import { tokenizeSearchQuery } from '@superone/shared/search-match'
 import {
@@ -143,21 +144,19 @@ export function useGlobalSearch(options: UseGlobalSearchOptions): GlobalSearchCo
   const contentCacheRef = useRef(createLruCache<GlobalSearchSessionContentItem[]>())
   const fileCacheRef = useRef(createLruCache<GlobalSearchFileItem[]>())
 
-  useEffect(() => {
-    if (!initialScope) return
-    if (initialScope.scope) setScope(initialScope.scope)
-    if (initialScope.environmentId !== undefined) {
+  const [appliedInitialScope, setAppliedInitialScope] = useState(initialScope)
+  if (appliedInitialScope !== initialScope) {
+    setAppliedInitialScope(initialScope)
+    if (initialScope?.scope) setScope(initialScope.scope)
+    if (initialScope && initialScope.environmentId !== undefined) {
       setEnvironmentFilter(resolveInitialEnvFilter(initialScope.environmentId, buckets))
     }
-    if (initialScope.projectPath !== undefined) {
+    if (initialScope && initialScope.projectPath !== undefined) {
       setProjectFilter(normalizeProjectFilter(initialScope.projectPath))
     }
-    if (initialScope.query !== undefined) setQuery(initialScope.query)
-  }, [initialScope])
-
-  useEffect(() => {
-    if (!botsEnabled && scope === 'bots') setScope('all')
-  }, [botsEnabled, scope])
+    if (initialScope && initialScope.query !== undefined) setQuery(initialScope.query)
+  }
+  if (!botsEnabled && scope === 'bots') setScope('all')
 
   useEffect(() => {
     if (open) return
@@ -198,8 +197,7 @@ export function useGlobalSearch(options: UseGlobalSearchOptions): GlobalSearchCo
     () => targetSessionEnvs.map(({ bucket, hostPaths }) => `${bucket.environmentId}:${hostPaths?.join(',') ?? '*'}`).join('|'),
     [targetSessionEnvs],
   )
-  const targetSessionEnvsRef = useRef(targetSessionEnvs)
-  targetSessionEnvsRef.current = targetSessionEnvs
+  const targetSessionEnvsRef = useLatestRef(targetSessionEnvs)
 
   const targetFileProjects = useMemo(
     () => resolveTargetFileProjects(
@@ -215,10 +213,8 @@ export function useGlobalSearch(options: UseGlobalSearchOptions): GlobalSearchCo
     () => targetFileProjects.map((p) => p.key).join('|'),
     [targetFileProjects],
   )
-  const targetFileProjectsRef = useRef(targetFileProjects)
-  targetFileProjectsRef.current = targetFileProjects
-  const bucketsRef = useRef(buckets)
-  bucketsRef.current = buckets
+  const targetFileProjectsRef = useLatestRef(targetFileProjects)
+  const bucketsRef = useLatestRef(buckets)
 
   useEffect(() => {
     const gen = ++titleGenRef.current
@@ -263,7 +259,7 @@ export function useGlobalSearch(options: UseGlobalSearchOptions): GlobalSearchCo
       clearTimeout(timer)
       titleGenRef.current += 1
     }
-  }, [open, client, includeSessions, textQuery, scope, targetSessionEnvsKey])
+  }, [open, client, includeSessions, textQuery, scope, targetSessionEnvsKey, targetSessionEnvsRef])
 
   useEffect(() => {
     const gen = ++contentGenRef.current
@@ -304,7 +300,7 @@ export function useGlobalSearch(options: UseGlobalSearchOptions): GlobalSearchCo
       clearTimeout(timer)
       contentGenRef.current += 1
     }
-  }, [open, client, includeSessions, textQuery, scope, targetSessionEnvsKey])
+  }, [open, client, includeSessions, textQuery, scope, targetSessionEnvsKey, targetSessionEnvsRef])
 
   useEffect(() => {
     const gen = ++fileGenRef.current
@@ -340,7 +336,7 @@ export function useGlobalSearch(options: UseGlobalSearchOptions): GlobalSearchCo
       clearTimeout(timer)
       fileGenRef.current += 1
     }
-  }, [open, client, includeFiles, textQuery, scope, targetFileProjectsKey])
+  }, [open, client, includeFiles, textQuery, scope, targetFileProjectsKey, targetFileProjectsRef, bucketsRef])
 
   const settings = useMemo(() => {
     if (!open || !includeSettings || !textQuery) return []

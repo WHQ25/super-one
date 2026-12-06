@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
+import { useLatestRef } from '../use-latest-ref'
 import { BackHandler, Keyboard, Pressable, ScrollView, View, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileLocale } from '../i18n/context'
@@ -71,49 +72,77 @@ export function computeWorkspacePopoverFrame(
 export function WorkspaceDevicePopover(props: WorkspaceDevicePopoverProps) {
   const host = useMenuHost()
   const id = useId()
-  const latestRef = useRef(props)
-  latestRef.current = props
+  const latestRef = useLatestRef(props)
+  const {
+    visible,
+    anchor,
+    width,
+    maxHeight,
+    buckets,
+    currentEnvironmentId,
+    currentProject,
+    isGitRepo,
+    hasStartedSession,
+    initialView,
+    initialTab,
+    branches,
+    currentBranch,
+    dirty,
+    worktreeSelection,
+    gitInfo,
+    worktreeInfo,
+    worktreeDirty,
+    checkedOutBranches,
+    onViewChange,
+    onSelectEnvironmentCheckout,
+    onCloneToEnvironment,
+    onBrowseEnvironmentProjects,
+    onSwitchBranch,
+    onCreateBranch,
+    onWorktreeSelectionChange,
+    onOpenFullBranchPicker,
+    onOpenFullWorktreePicker,
+  } = props
 
-  const hasViewChange = Boolean(props.onViewChange)
-  const hasSelectCheckout = Boolean(props.onSelectEnvironmentCheckout)
-  const hasClone = Boolean(props.onCloneToEnvironment)
-  const hasBrowse = Boolean(props.onBrowseEnvironmentProjects)
-  const hasSwitchBranch = Boolean(props.onSwitchBranch)
-  const hasCreateBranch = Boolean(props.onCreateBranch)
-  const hasWorktreeChange = Boolean(props.onWorktreeSelectionChange)
-  const hasFullBranch = Boolean(props.onOpenFullBranchPicker)
-  const hasFullWorktree = Boolean(props.onOpenFullWorktreePicker)
+  const hasViewChange = Boolean(onViewChange)
+  const hasSelectCheckout = Boolean(onSelectEnvironmentCheckout)
+  const hasClone = Boolean(onCloneToEnvironment)
+  const hasBrowse = Boolean(onBrowseEnvironmentProjects)
+  const hasSwitchBranch = Boolean(onSwitchBranch)
+  const hasCreateBranch = Boolean(onCreateBranch)
+  const hasWorktreeChange = Boolean(onWorktreeSelectionChange)
+  const hasFullBranch = Boolean(onOpenFullBranchPicker)
+  const hasFullWorktree = Boolean(onOpenFullWorktreePicker)
 
   useEffect(() => {
-    if (!props.visible) {
+    if (!visible) {
       host.hide(id)
       return
     }
-    const current = latestRef.current
     host.show(
       id,
       <WorkspaceDevicePopoverSurface
-        anchor={current.anchor}
-        width={current.width ?? DEFAULT_POPOVER_WIDTH}
-        maxHeight={current.maxHeight ?? DEFAULT_POPOVER_MAX_HEIGHT}
+        anchor={anchor}
+        width={width ?? DEFAULT_POPOVER_WIDTH}
+        maxHeight={maxHeight ?? DEFAULT_POPOVER_MAX_HEIGHT}
         onDismiss={() => latestRef.current.onDismiss()}
         panelProps={{
-          visible: current.visible,
-          buckets: current.buckets,
-          currentEnvironmentId: current.currentEnvironmentId,
-          currentProject: current.currentProject,
-          isGitRepo: current.isGitRepo,
-          hasStartedSession: current.hasStartedSession,
-          initialView: current.initialView,
-          initialTab: current.initialTab,
-          branches: current.branches,
-          currentBranch: current.currentBranch,
-          dirty: current.dirty,
-          worktreeSelection: current.worktreeSelection,
-          gitInfo: current.gitInfo,
-          worktreeInfo: current.worktreeInfo,
-          worktreeDirty: current.worktreeDirty,
-          checkedOutBranches: current.checkedOutBranches,
+          visible,
+          buckets,
+          currentEnvironmentId,
+          currentProject,
+          isGitRepo,
+          hasStartedSession,
+          initialView,
+          initialTab,
+          branches,
+          currentBranch,
+          dirty,
+          worktreeSelection,
+          gitInfo,
+          worktreeInfo,
+          worktreeDirty,
+          checkedOutBranches,
           onViewChange: hasViewChange
             ? (view) => latestRef.current.onViewChange?.(view)
             : undefined,
@@ -147,25 +176,26 @@ export function WorkspaceDevicePopover(props: WorkspaceDevicePopoverProps) {
   }, [
     host,
     id,
-    props.visible,
-    props.anchor,
-    props.width,
-    props.maxHeight,
-    props.buckets,
-    props.currentEnvironmentId,
-    props.currentProject,
-    props.isGitRepo,
-    props.hasStartedSession,
-    props.initialView,
-    props.initialTab,
-    props.branches,
-    props.currentBranch,
-    props.dirty,
-    props.worktreeSelection,
-    props.gitInfo,
-    props.worktreeInfo,
-    props.worktreeDirty,
-    props.checkedOutBranches,
+    latestRef,
+    visible,
+    anchor,
+    width,
+    maxHeight,
+    buckets,
+    currentEnvironmentId,
+    currentProject,
+    isGitRepo,
+    hasStartedSession,
+    initialView,
+    initialTab,
+    branches,
+    currentBranch,
+    dirty,
+    worktreeSelection,
+    gitInfo,
+    worktreeInfo,
+    worktreeDirty,
+    checkedOutBranches,
     hasViewChange,
     hasSelectCheckout,
     hasClone,
@@ -193,15 +223,16 @@ function WorkspaceDevicePopoverSurface(props: {
   const viewport = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const [keyboardTop, setKeyboardTop] = useState<number | null>(Keyboard.metrics()?.screenY ?? null)
+  const { onDismiss } = props
   const [contentHeight, setContentHeight] = useState(props.maxHeight)
 
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      props.onDismiss()
+      onDismiss()
       return true
     })
     return () => back.remove()
-  }, [props.onDismiss])
+  }, [onDismiss])
 
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', (event) => {

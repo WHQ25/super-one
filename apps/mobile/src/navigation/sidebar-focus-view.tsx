@@ -80,7 +80,7 @@ function useFocusContextCollapsed(key: string | null) {
 }
 
 export function SidebarFocusView(props: SidebarFocusViewProps) {
-  const { target, environments, projects, cache } = props
+  const { target, environments, projects, cache, onFocusChange } = props
   const { tokens: { colors } } = useMobileTheme()
   const { t } = useMobileLocale()
   const contextCollapsed = useFocusContextCollapsed(focusContextKey(target))
@@ -93,43 +93,33 @@ export function SidebarFocusView(props: SidebarFocusViewProps) {
     ? null
     : (target.projectKey ?? resolveWorkspaceCacheKey(target.folderPath, bucket && !bucket.isLocalHost ? bucket.connectionId : undefined))
 
-  const matchedCheckouts = useMemo(
-    () => target.kind === 'environment' ? [] : resolveFocusedProjectCheckouts(target, environments, targetProjectKey),
-    [target, environments, targetProjectKey],
-  )
-  const projectGroups = useMemo(
-    () => target.kind === 'project' ? groupCheckoutsByEnvironment(matchedCheckouts, environments) : [],
-    [target.kind, matchedCheckouts, environments],
-  )
-  const resolvedProject = useMemo<Project | null>(() => {
-    if (target.kind === 'environment') return null
+  const matchedCheckouts = target.kind === 'environment'
+    ? []
+    : resolveFocusedProjectCheckouts(target, environments, targetProjectKey)
+  const projectGroups = target.kind === 'project' ? groupCheckoutsByEnvironment(matchedCheckouts, environments) : []
+  let resolvedProject: Project | null = null
+  if (target.kind !== 'environment') {
     const fromMatch = matchedCheckouts.find((item) =>
       (!target.environmentId || item.environmentId === target.environmentId)
       && (item.key === targetProjectKey || item.project.path === target.folderPath),
     ) ?? matchedCheckouts[0]
-    if (fromMatch) return fromMatch.project
-    return projects.find((item) => item.path === target.folderPath) ?? { path: target.folderPath, name: projectBasename(target.folderPath) }
-  }, [target, targetProjectKey, matchedCheckouts, projects])
+    resolvedProject = fromMatch
+      ? fromMatch.project
+      : projects.find((item) => item.path === target.folderPath) ?? { path: target.folderPath, name: projectBasename(target.folderPath) }
+  }
 
-  const cachedProjectRows = useMemo(() => {
-    if (target.kind === 'environment') return []
-    const key = targetProjectKey ?? target.folderPath
-    return cache.get(key)?.rows ?? cache.get(target.folderPath)?.rows ?? []
-  }, [target, targetProjectKey, cache, props.listRevision])
-
-  const cachedSettledRows = useMemo(() => {
-    if (target.kind === 'environment') return []
-    const key = targetProjectKey ?? target.folderPath
-    return cache.getSettled(key)?.rows ?? cache.getSettled(target.folderPath)?.rows ?? []
-  }, [target, targetProjectKey, cache, props.listRevision])
-
-  const focusedSessionEntry = useMemo(() => {
-    if (target.kind !== 'session') return undefined
-    return cachedProjectRows.find((row) => row.sessionId === target.sessionId)
+  const cachedProjectRows = target.kind === 'environment'
+    ? []
+    : cache.get(targetProjectKey ?? target.folderPath)?.rows ?? cache.get(target.folderPath)?.rows ?? []
+  const cachedSettledRows = target.kind === 'environment'
+    ? []
+    : cache.getSettled(targetProjectKey ?? target.folderPath)?.rows ?? cache.getSettled(target.folderPath)?.rows ?? []
+  const focusedSessionEntry = target.kind !== 'session'
+    ? undefined
+    : cachedProjectRows.find((row) => row.sessionId === target.sessionId)
       ?? cachedSettledRows.find((row) => row.sessionId === target.sessionId)
       ?? props.pinnedSessions.find((row) => row.sessionId === target.sessionId)
       ?? props.seedSessions?.find((row) => row.sessionId === target.sessionId)
-  }, [target, cachedProjectRows, cachedSettledRows, props.pinnedSessions, props.seedSessions])
 
   const sessionTitle = focusedSessionEntry?.title || (target.kind === 'session' ? target.sessionId : '')
   const projectName = resolvedProject?.name ?? (target.kind !== 'environment' ? projectBasename(target.folderPath) : '')
@@ -152,14 +142,14 @@ export function SidebarFocusView(props: SidebarFocusViewProps) {
     onSelect: () => props.onFocusChange(crumb.target),
   }))
 
-  const siblings: FocusSwitchItem[] = useMemo(() => {
+  const siblings: FocusSwitchItem[] = (() => {
     if (target.kind === 'environment') {
       return environments.map((env) => ({
         id: env.environmentId,
         label: env.label,
         current: env.environmentId === target.environmentId,
         icon: <EnvironmentKindIcon kind={env.kind} connection={env.connection} activePath={env.activePath} unreachable={isBucketUnreachable(env)} size={15} />,
-        onSelect: () => props.onFocusChange(focusEnvironment(env.environmentId)),
+        onSelect: () => onFocusChange(focusEnvironment(env.environmentId)),
       }))
     }
     if (target.kind === 'project') {
@@ -175,7 +165,7 @@ export function SidebarFocusView(props: SidebarFocusViewProps) {
           icon: item.missing
             ? <FolderX size={15} color={colors.destructive} />
             : current ? <FolderOpen size={15} color={colors.foreground} /> : <Folder size={15} color={colors.mutedForeground} />,
-          onSelect: () => props.onFocusChange(focusProject(target, item.path, target.environmentId, item.key)),
+          onSelect: () => onFocusChange(focusProject(target, item.path, target.environmentId, item.key)),
         }
       })
     }
@@ -189,9 +179,9 @@ export function SidebarFocusView(props: SidebarFocusViewProps) {
       label: row.title || row.sessionId,
       current: row.sessionId === target.sessionId,
       icon: <MessageSquare size={15} color={colors.mutedForeground} />,
-      onSelect: () => props.onFocusChange(focusSession(target, target.folderPath, row.sessionId, target.environmentId, target.projectKey)),
+      onSelect: () => onFocusChange(focusSession(target, target.folderPath, row.sessionId, target.environmentId, target.projectKey)),
     }))
-  }, [target, environments, bucket, projects, targetProjectKey, cachedProjectRows, focusedSessionEntry, sessionTitle, colors, props.onFocusChange])
+  })()
 
   const titleIcon = target.kind === 'environment'
     ? bucket

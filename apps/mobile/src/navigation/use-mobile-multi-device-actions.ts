@@ -62,7 +62,32 @@ export interface UseMobileMultiDeviceActionsOptions {
   onLoadShellDetails: () => void
 }
 
-export function useMobileMultiDeviceActions(opts: UseMobileMultiDeviceActionsOptions) {
+export function useMobileMultiDeviceActions({
+  client,
+  connected,
+  screen,
+  sidebarVisible: sidebarVisibleProp,
+  project,
+  routedEnvironmentId,
+  multiDevice,
+  activitySessions,
+  setStatus,
+  onOpenSearchScreen,
+  onOpenSettings,
+  onOpenProjectPicker,
+  onOpenAddProject,
+  onOpenWorkspaceDeviceScreen,
+  onCloseWorkspaceDeviceScreen,
+  onChooseProject,
+  onStartNewSession,
+  onOpenSession,
+  onPinSession,
+  onSettleSession,
+  onDeleteSession,
+  onPreviewFile,
+  onOpenDirectory,
+  onLoadShellDetails,
+}: UseMobileMultiDeviceActionsOptions) {
   const [focusTarget, setFocusTarget] = useState<SidebarFocus | null>(null)
   const [searchInitialScope, setSearchInitialScope] = useState<GlobalSearchInitialScope | undefined>(undefined)
   const [workspaceDevicePopoverOpen, setWorkspaceDevicePopoverOpen] = useState(false)
@@ -71,32 +96,32 @@ export function useMobileMultiDeviceActions(opts: UseMobileMultiDeviceActionsOpt
   const [addProjectEnvId, setAddProjectEnvId] = useState<string | null>(null)
   const [searchBots, setSearchBots] = useState<GlobalSearchBotInput[]>([])
 
-  const sidebarVisible = Boolean(opts.sidebarVisible)
-
-  useEffect(() => {
-    if (opts.connected) return
-    setFocusTarget(null)
-    setWorkspaceDevicePopoverOpen(false)
-    setWorkspaceDeviceAnchor(null)
-    setProjectPickerEnvFilter(null)
-    setAddProjectEnvId(null)
-    setSearchBots([])
-  }, [opts.connected])
-
-  useEffect(() => {
-    if (!sidebarVisible && workspaceDevicePopoverOpen) {
+  const sidebarVisible = Boolean(sidebarVisibleProp)
+  const [seenConnected, setSeenConnected] = useState(connected)
+  if (seenConnected !== connected) {
+    setSeenConnected(connected)
+    if (!connected) {
+      setFocusTarget(null)
       setWorkspaceDevicePopoverOpen(false)
       setWorkspaceDeviceAnchor(null)
+      setProjectPickerEnvFilter(null)
+      setAddProjectEnvId(null)
+      setSearchBots([])
     }
-    if (sidebarVisible && opts.screen === 'workspace-device') {
-      opts.onCloseWorkspaceDeviceScreen()
-    }
-  }, [opts.onCloseWorkspaceDeviceScreen, opts.screen, sidebarVisible, workspaceDevicePopoverOpen])
+  }
+  if (!sidebarVisible && workspaceDevicePopoverOpen) {
+    setWorkspaceDevicePopoverOpen(false)
+    setWorkspaceDeviceAnchor(null)
+  }
 
   useEffect(() => {
-    if (opts.screen !== 'session-search' || !opts.client || !opts.connected) return
+    if (sidebarVisible && screen === 'workspace-device') onCloseWorkspaceDeviceScreen()
+  }, [onCloseWorkspaceDeviceScreen, screen, sidebarVisible])
+
+  useEffect(() => {
+    if (screen !== 'session-search' || !client || !connected) return
     let active = true
-    void readBots(opts.client)
+    void readBots(client)
       .then((rows) => {
         if (!active) return
         setSearchBots(rows.map((bot) => ({
@@ -110,46 +135,46 @@ export function useMobileMultiDeviceActions(opts: UseMobileMultiDeviceActionsOpt
         if (active) setSearchBots([])
       })
     return () => { active = false }
-  }, [opts.screen, opts.client, opts.connected])
+  }, [screen, client, connected])
 
   const activeEnvironment = useMemo(
     () => deriveActiveEnvironmentBucket(
-      opts.multiDevice.buckets,
-      opts.project?.path,
-      opts.multiDevice.activeEnvironmentId,
-      opts.routedEnvironmentId,
+      multiDevice.buckets,
+      project?.path,
+      multiDevice.activeEnvironmentId,
+      routedEnvironmentId,
     ),
     [
-      opts.multiDevice.buckets,
-      opts.project?.path,
-      opts.multiDevice.activeEnvironmentId,
-      opts.routedEnvironmentId,
+      multiDevice.buckets,
+      project?.path,
+      multiDevice.activeEnvironmentId,
+      routedEnvironmentId,
     ],
   )
 
   const currentProjectKey = useMemo(() => {
-    if (!opts.project) return null
-    if (!activeEnvironment) return opts.project.path
-    const parsed = parseEnvironmentProjectKey(opts.project.path)
+    if (!project) return null
+    if (!activeEnvironment) return project.path
+    const parsed = parseEnvironmentProjectKey(project.path)
     return environmentProjectKey(activeEnvironment.connectionId, parsed.path, activeEnvironment.isLocalHost)
-  }, [opts.project, activeEnvironment])
+  }, [project, activeEnvironment])
 
   const currentEnvironmentProject = useMemo<MobileEnvironmentProject | null>(
-    () => findProjectByKey(opts.multiDevice.buckets, currentProjectKey) ?? null,
-    [opts.multiDevice.buckets, currentProjectKey],
+    () => findProjectByKey(multiDevice.buckets, currentProjectKey) ?? null,
+    [multiDevice.buckets, currentProjectKey],
   )
 
   const headerEnvironment: SessionMetaEnvironment | null = activeEnvironment
 
   const inputPathSet = useMemo(
-    () => inputPathsFromActivity(opts.activitySessions),
-    [opts.activitySessions],
+    () => inputPathsFromActivity(activitySessions),
+    [activitySessions],
   )
 
   const openSearchWithScope = useCallback((scope?: GlobalSearchInitialScope) => {
     setSearchInitialScope(scope)
-    opts.onOpenSearchScreen()
-  }, [opts.onOpenSearchScreen])
+    onOpenSearchScreen()
+  }, [onOpenSearchScreen])
 
   const onSearchEnvironment = useCallback((environment: MobileEnvironmentBucket) => {
     openSearchWithScope({
@@ -160,13 +185,13 @@ export function useMobileMultiDeviceActions(opts: UseMobileMultiDeviceActionsOpt
   }, [openSearchWithScope])
 
   const onSearchProject = useCallback((targetProject: Project, environmentId?: string | null) => {
-    const resolved = resolveEnvironmentProjectTarget(opts.multiDevice.buckets, targetProject, environmentId)
+    const resolved = resolveEnvironmentProjectTarget(multiDevice.buckets, targetProject, environmentId)
     openSearchWithScope({
       scope: 'all',
       environmentId: resolved.environmentId ? [resolved.environmentId] : 'all',
       projectPath: [resolved.project.path],
     })
-  }, [opts.multiDevice.buckets, openSearchWithScope])
+  }, [multiDevice.buckets, openSearchWithScope])
 
   const onDismissWorkspaceDevicePopover = useCallback(() => {
     setWorkspaceDevicePopoverOpen(false)
@@ -174,7 +199,7 @@ export function useMobileMultiDeviceActions(opts: UseMobileMultiDeviceActionsOpt
   }, [])
 
   const onOpenWorkspaceDevice = useCallback((anchor?: MenuAnchor | null) => {
-    opts.onLoadShellDetails()
+    onLoadShellDetails()
     if (resolveWorkspaceDevicePresentation(sidebarVisible) === 'popover') {
       setWorkspaceDeviceAnchor(anchor ?? null)
       setWorkspaceDevicePopoverOpen(true)
@@ -182,89 +207,88 @@ export function useMobileMultiDeviceActions(opts: UseMobileMultiDeviceActionsOpt
     }
     setWorkspaceDevicePopoverOpen(false)
     setWorkspaceDeviceAnchor(null)
-    opts.onOpenWorkspaceDeviceScreen()
-  }, [opts.onLoadShellDetails, opts.onOpenWorkspaceDeviceScreen, sidebarVisible])
+    onOpenWorkspaceDeviceScreen()
+  }, [onLoadShellDetails, onOpenWorkspaceDeviceScreen, sidebarVisible])
 
   const onSelectEnvironmentCheckout = useCallback((
     bucket: MobileEnvironmentBucket,
     matchedProject: MobileEnvironmentProject,
   ) => {
-    opts.multiDevice.setActiveEnvironmentId(bucket.environmentId)
+    multiDevice.setActiveEnvironmentId(bucket.environmentId)
     setWorkspaceDevicePopoverOpen(false)
     setWorkspaceDeviceAnchor(null)
-    opts.onChooseProject({ path: matchedProject.key, name: matchedProject.project.name })
-  }, [opts.multiDevice, opts.onChooseProject])
+    onChooseProject({ path: matchedProject.key, name: matchedProject.project.name })
+  }, [multiDevice, onChooseProject])
 
   const onCloneToEnvironment = useCallback(async (
     bucket: MobileEnvironmentBucket,
     originUrl: string,
   ) => {
-    const client = opts.client
     if (!client) throw new Error('Not connected')
     const cloned = await client.rpc<ClonedProject>(
       'git.clone',
-      buildGitClonePayload(originUrl, opts.project?.name),
+      buildGitClonePayload(originUrl, project?.name),
       { environmentId: bucket.environmentId, timeoutMs: 60_000 },
     )
-    await opts.multiDevice.refreshEnvironment(bucket.environmentId)
+    await multiDevice.refreshEnvironment(bucket.environmentId)
     const key = environmentProjectKey(bucket.connectionId, cloned.path, bucket.isLocalHost)
-    opts.multiDevice.setActiveEnvironmentId(bucket.environmentId)
+    multiDevice.setActiveEnvironmentId(bucket.environmentId)
     setWorkspaceDevicePopoverOpen(false)
     setWorkspaceDeviceAnchor(null)
-    opts.onChooseProject({ path: key, name: cloned.name || opts.project?.name || cloned.path })
-  }, [opts.client, opts.multiDevice, opts.onChooseProject, opts.project?.name])
+    onChooseProject({ path: key, name: cloned.name || project?.name || cloned.path })
+  }, [client, multiDevice, onChooseProject, project?.name])
 
   const onBrowseEnvironmentProjects = useCallback((bucket: MobileEnvironmentBucket) => {
     setWorkspaceDevicePopoverOpen(false)
     setWorkspaceDeviceAnchor(null)
     setProjectPickerEnvFilter(bucket.environmentId)
-    opts.onOpenProjectPicker()
-  }, [opts.onOpenProjectPicker])
+    onOpenProjectPicker()
+  }, [onOpenProjectPicker])
 
   const onSelectEnvironmentProject = useCallback((selection: ProjectPickerSelection) => {
     setProjectPickerEnvFilter(null)
-    opts.multiDevice.setActiveEnvironmentId(selection.environmentId)
-    opts.onChooseProject({ path: selection.key, name: selection.project.name })
-  }, [opts.multiDevice, opts.onChooseProject])
+    multiDevice.setActiveEnvironmentId(selection.environmentId)
+    onChooseProject({ path: selection.key, name: selection.project.name })
+  }, [multiDevice, onChooseProject])
 
   const onNewSessionOnEnvironment = useCallback((environment: MobileEnvironmentBucket) => {
-    opts.multiDevice.setActiveEnvironmentId(environment.environmentId)
+    multiDevice.setActiveEnvironmentId(environment.environmentId)
     const first = environment.projects[0]
     if (!first) {
       setProjectPickerEnvFilter(environment.environmentId)
-      opts.onOpenProjectPicker()
+      onOpenProjectPicker()
       return
     }
     runUiAction(
-      () => opts.onStartNewSession({ path: first.key, name: first.project.name }),
-      opts.setStatus,
+      () => onStartNewSession({ path: first.key, name: first.project.name }),
+      setStatus,
       'failed to open project',
     )
-  }, [opts.multiDevice, opts.onOpenProjectPicker, opts.onStartNewSession, opts.setStatus])
+  }, [multiDevice, onOpenProjectPicker, onStartNewSession, setStatus])
 
   const onNewSessionInEnvironment = useCallback((targetProject: Project, environmentId?: string | null) => {
-    const resolved = resolveEnvironmentProjectTarget(opts.multiDevice.buckets, targetProject, environmentId)
-    if (resolved.environmentId) opts.multiDevice.setActiveEnvironmentId(resolved.environmentId)
+    const resolved = resolveEnvironmentProjectTarget(multiDevice.buckets, targetProject, environmentId)
+    if (resolved.environmentId) multiDevice.setActiveEnvironmentId(resolved.environmentId)
     runUiAction(
-      () => opts.onStartNewSession(resolved.project),
-      opts.setStatus,
+      () => onStartNewSession(resolved.project),
+      setStatus,
       'failed to open project',
     )
-  }, [opts.multiDevice, opts.onStartNewSession, opts.setStatus])
+  }, [multiDevice, onStartNewSession, setStatus])
 
   const onOpenSessionInEnvironment = useCallback((
     targetProject: Project,
     row: SessionListRow,
     environmentId?: string | null,
   ) => {
-    const resolved = resolveEnvironmentProjectTarget(opts.multiDevice.buckets, targetProject, environmentId)
-    if (resolved.environmentId) opts.multiDevice.setActiveEnvironmentId(resolved.environmentId)
+    const resolved = resolveEnvironmentProjectTarget(multiDevice.buckets, targetProject, environmentId)
+    if (resolved.environmentId) multiDevice.setActiveEnvironmentId(resolved.environmentId)
     runUiAction(
-      () => opts.onOpenSession(row, resolved.project),
-      opts.setStatus,
+      () => onOpenSession(row, resolved.project),
+      setStatus,
       'failed to open session',
     )
-  }, [opts.multiDevice, opts.onOpenSession, opts.setStatus])
+  }, [multiDevice, onOpenSession, setStatus])
 
   const onPinSessionInEnvironment = useCallback((
     targetProject: Project,
@@ -272,9 +296,9 @@ export function useMobileMultiDeviceActions(opts: UseMobileMultiDeviceActionsOpt
     pinned: boolean,
     environmentId?: string | null,
   ) => {
-    const resolved = resolveEnvironmentProjectTarget(opts.multiDevice.buckets, targetProject, environmentId)
-    return opts.onPinSession(resolved.project, row, pinned)
-  }, [opts.multiDevice.buckets, opts.onPinSession])
+    const resolved = resolveEnvironmentProjectTarget(multiDevice.buckets, targetProject, environmentId)
+    return onPinSession(resolved.project, row, pinned)
+  }, [multiDevice.buckets, onPinSession])
 
   const onSettleSessionInEnvironment = useCallback((
     targetProject: Project,
@@ -282,36 +306,36 @@ export function useMobileMultiDeviceActions(opts: UseMobileMultiDeviceActionsOpt
     settled: boolean,
     environmentId?: string | null,
   ) => {
-    const resolved = resolveEnvironmentProjectTarget(opts.multiDevice.buckets, targetProject, environmentId)
-    return opts.onSettleSession(resolved.project, row, settled)
-  }, [opts.multiDevice.buckets, opts.onSettleSession])
+    const resolved = resolveEnvironmentProjectTarget(multiDevice.buckets, targetProject, environmentId)
+    return onSettleSession(resolved.project, row, settled)
+  }, [multiDevice.buckets, onSettleSession])
 
   const onDeleteSessionInEnvironment = useCallback((
     targetProject: Project,
     row: SessionListRow,
     environmentId?: string | null,
   ) => {
-    const resolved = resolveEnvironmentProjectTarget(opts.multiDevice.buckets, targetProject, environmentId)
-    return opts.onDeleteSession(resolved.project, row)
-  }, [opts.multiDevice.buckets, opts.onDeleteSession])
+    const resolved = resolveEnvironmentProjectTarget(multiDevice.buckets, targetProject, environmentId)
+    return onDeleteSession(resolved.project, row)
+  }, [multiDevice.buckets, onDeleteSession])
 
   const onAddProjectForEnvironment = useCallback((environmentId: string) => {
     setAddProjectEnvId(environmentId)
-    opts.onOpenAddProject()
-  }, [opts.onOpenAddProject])
+    onOpenAddProject()
+  }, [onOpenAddProject])
 
   const onSearchSelectSession = useCallback((
     row: SessionListRow,
     environmentId: string,
   ) => {
-    const projectPath = row.projectPath ?? opts.project?.path ?? ''
+    const projectPath = row.projectPath ?? project?.path ?? ''
     if (!projectPath) return
     const targetProject: Project = {
       path: projectPath,
       name: row.projectName || projectPath.split('/').pop() || projectPath,
     }
     onOpenSessionInEnvironment(targetProject, row, environmentId)
-  }, [onOpenSessionInEnvironment, opts.project?.path])
+  }, [onOpenSessionInEnvironment, project?.path])
 
   const onSearchSelectFile = useCallback((
     file: GlobalSearchFileItem,
@@ -319,37 +343,36 @@ export function useMobileMultiDeviceActions(opts: UseMobileMultiDeviceActionsOpt
   ) => {
     const parsed = parseEnvironmentProjectKey(file.projectKey)
     const target = resolveEnvironmentProjectTarget(
-      opts.multiDevice.buckets,
+      multiDevice.buckets,
       { path: parsed.path, name: file.projectName },
       environmentId,
     )
-    if (target.environmentId) opts.multiDevice.setActiveEnvironmentId(target.environmentId)
+    if (target.environmentId) multiDevice.setActiveEnvironmentId(target.environmentId)
     const fullPath = file.path.startsWith('/')
       ? file.path
       : `${file.projectPath.replace(/\/+$/, '')}/${file.path}`
     if (file.isDirectory) {
-      opts.onOpenDirectory(fullPath, target.project, target.isRemote)
+      onOpenDirectory(fullPath, target.project, target.isRemote)
       return
     }
-    opts.onPreviewFile(fullPath, file.line, target.project.path)
-  }, [opts.multiDevice, opts.onOpenDirectory, opts.onPreviewFile])
+    onPreviewFile(fullPath, file.line, target.project.path)
+  }, [multiDevice, onOpenDirectory, onPreviewFile])
 
   const onSearchSelectSetting = useCallback((_settingId: GlobalSearchSettingId) => {
-    opts.onOpenSettings()
-  }, [opts.onOpenSettings])
+    onOpenSettings()
+  }, [onOpenSettings])
 
   const onSearchSelectBot = useCallback((botId: string) => {
-    const client = opts.client
     if (!client) return
     const bot = searchBots.find((item) => item.id === botId)
     runUiAction(async () => {
       const home = await openBotHome(client, botId)
-      await opts.onOpenSession(
+      await onOpenSession(
         { sessionId: home.sessionId, title: bot?.name ?? 'Bot' },
         { path: home.projectPath, name: bot?.name ?? home.projectPath },
       )
-    }, opts.setStatus, 'Could not open the bot')
-  }, [opts.client, opts.onOpenSession, opts.setStatus, searchBots])
+    }, setStatus, 'Could not open the bot')
+  }, [client, onOpenSession, setStatus, searchBots])
 
   return {
     focusTarget,

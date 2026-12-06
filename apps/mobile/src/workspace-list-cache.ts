@@ -43,7 +43,7 @@ export class WorkspaceListCache {
   private readonly settledLists = new Map<string, CachedSessionList>()
 
   /** Records the panel's folds so the next mount restores them. */
-  rememberFolds(folds: Partial<Pick<WorkspaceListCache, 'pinnedCollapsed' | 'draftsCollapsed' | 'expandedPaths' | 'settledOpenPaths'>>) {
+  rememberFolds(folds: Partial<Pick<WorkspaceListCache, 'pinnedCollapsed' | 'draftsCollapsed' | 'expandedPaths' | 'settledOpenPaths' | 'collapsedEnvironmentIds' | 'offlineEnvironmentsCollapsed' | 'focusTarget'>>) {
     Object.assign(this, folds)
   }
 

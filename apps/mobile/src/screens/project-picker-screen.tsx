@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Check, Folder, FolderOpen, Search } from 'lucide-react-native'
 import { ActivityIndicator, FlatList, Pressable, ScrollView, TextInput, View } from 'react-native'
 import { useMobileLocale } from '../i18n/context'
@@ -37,16 +37,16 @@ export interface ProjectPickerScreenProps {
 export function ProjectPickerScreen(props: ProjectPickerScreenProps) {
   const styles = useMobileStyles()
   const { tokens } = useMobileTheme()
-  const { colors, radius } = tokens
+  const { colors } = tokens
   const { t } = useMobileLocale()
   const [query, setQuery] = useState('')
-  const [selectedEnvFilter, setSelectedEnvFilter] = useState<string>(
-    props.initialFilterEnvironmentId || ALL_ENVIRONMENTS_FILTER,
-  )
-
-  useEffect(() => {
-    setSelectedEnvFilter(props.initialFilterEnvironmentId || ALL_ENVIRONMENTS_FILTER)
-  }, [props.initialFilterEnvironmentId])
+  const initialFilter = props.initialFilterEnvironmentId || ALL_ENVIRONMENTS_FILTER
+  const [selectedEnvFilter, setSelectedEnvFilter] = useState<string>(initialFilter)
+  const [appliedInitialFilter, setAppliedInitialFilter] = useState(props.initialFilterEnvironmentId)
+  if (appliedInitialFilter !== props.initialFilterEnvironmentId) {
+    setAppliedInitialFilter(props.initialFilterEnvironmentId)
+    setSelectedEnvFilter(initialFilter)
+  }
 
   const handleSelectFilter = (next: string) => {
     setSelectedEnvFilter(next)

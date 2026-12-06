@@ -36,6 +36,8 @@ import { useDepsChanged } from '../use-deps-changed'
 import { OfflineEnvironmentsSection, WorkspaceEnvironmentSection } from './workspace-environment-section'
 import { WorkspaceProjectRow } from './workspace-project-row'
 
+const EMPTY_ENVIRONMENTS: MobileEnvironmentBucket[] = []
+
 export type WorkspaceListProps = Partial<WorkspaceDraftsProps> & {
   client: RelayClient | null
   projects: Project[]
@@ -74,7 +76,7 @@ export function WorkspaceList(props: WorkspaceListProps) {
   const { tokens: { colors, radius } } = useMobileTheme()
   const { t } = useMobileLocale()
   const activity = useContext(SessionActivityContext)
-  const environments = props.environments ?? []
+  const environments = useMemo(() => props.environments ?? EMPTY_ENVIRONMENTS, [props.environments])
   const multiHostVisible = multiHostChromeVisible(environments)
   const { live: liveEnvironments, offline: offlineEnvironments } = useMemo(
     () => partitionEnvironmentBuckets(environments),
@@ -94,7 +96,7 @@ export function WorkspaceList(props: WorkspaceListProps) {
   }, [props.activeProject?.path, props.activeEnvironmentId, environments])
 
   const newSessionProject = props.activeProject ?? props.projects[0] ?? liveEnvironments[0]?.projects[0]?.project
-  const { visible, cache, client, onLeave } = props
+  const { visible, cache, client, onLeave, onFocusChange } = props
 
   const [expandedPaths, setExpandedPaths] = useState<ReadonlySet<string>>(
     () => new Set(visible && activeProjectKey ? [...cache.expandedPaths, activeProjectKey] : cache.expandedPaths),
@@ -109,7 +111,7 @@ export function WorkspaceList(props: WorkspaceListProps) {
   const [collapsedEnvironments, setCollapsedEnvironments] = useState<ReadonlySet<string>>(
     () => new Set(cache.collapsedEnvironmentIds),
   )
-  useEffect(() => { cache.collapsedEnvironmentIds = collapsedEnvironments }, [cache, collapsedEnvironments])
+  useEffect(() => { cache.rememberFolds({ collapsedEnvironmentIds: collapsedEnvironments }) }, [cache, collapsedEnvironments])
   const toggleEnvironment = (environmentId: string) => {
     setCollapsedEnvironments((current) => {
       const next = new Set(current)
@@ -121,17 +123,17 @@ export function WorkspaceList(props: WorkspaceListProps) {
   const [offlineCollapsed, setOfflineCollapsed] = useState(cache.offlineEnvironmentsCollapsed)
   const toggleOffline = () => {
     const next = !offlineCollapsed
-    cache.offlineEnvironmentsCollapsed = next
+    cache.rememberFolds({ offlineEnvironmentsCollapsed: next })
     setOfflineCollapsed(next)
   }
 
   const [internalFocus, setInternalFocus] = useState<SidebarFocus | null>(() => cache.focusTarget)
   const currentFocus = props.focusTarget !== undefined ? props.focusTarget : internalFocus
   const setFocus = useCallback((next: SidebarFocus | null) => {
-    cache.focusTarget = next
-    if (props.onFocusChange) props.onFocusChange(next)
+    cache.rememberFolds({ focusTarget: next })
+    if (onFocusChange) onFocusChange(next)
     else setInternalFocus(next)
-  }, [cache, props.onFocusChange])
+  }, [cache, onFocusChange])
 
   const [pinned, setPinned] = useState<SessionListRow[]>(() => cache.pinned?.rows ?? [])
   const [remotePinnedByEnv, setRemotePinnedByEnv] = useState<Readonly<Record<string, SessionListRow[]>>>(() => {

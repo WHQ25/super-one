@@ -428,8 +428,7 @@ export function MobileApp() {
     fallbackLocalLabel: pairings.find((item) => item.id === activePairingId)?.hostName ?? 'Desktop',
     locale,
   })
-  const multiDeviceRef = useRef(multiDevice)
-  multiDeviceRef.current = multiDevice
+  const multiDeviceRef = useLatestRef(multiDevice)
   const addProjectEnvIdRef = useRef<string | null>(null)
   const directory = useRemoteDirectory(clientRef)
   const { load: loadDirectory, path: directoryPath, items: directoryItems } = directory
@@ -2748,7 +2747,7 @@ export function MobileApp() {
    */
   const tabletMultiPane = shouldUseTabletMultiPane(width, height, screen, !!project, hinge)
   const multiDeviceActions = useMobileMultiDeviceActions({
-    client: workspaceClientRef.current,
+    client: workspaceClient,
     connected: connectionState === 'connected',
     screen,
     sidebarVisible: tabletMultiPane,
@@ -2783,7 +2782,7 @@ export function MobileApp() {
     },
     onLoadShellDetails: () => { void loadShellDetails(selectedProvider, project, false, true) },
   })
-  addProjectEnvIdRef.current = multiDeviceActions.addProjectEnvId
+  useLayoutEffect(() => { addProjectEnvIdRef.current = multiDeviceActions.addProjectEnvId })
   const isGitRepo = gitInfo ? Boolean(gitInfo.branch || gitInfo.head) : worktreeInfo ? Boolean(worktreeInfo.isWorktree || worktreeInfo.currentBranch) : null
   const workspaceList = {
     client: workspaceClient,

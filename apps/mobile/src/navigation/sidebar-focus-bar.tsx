@@ -53,8 +53,8 @@ export function SidebarFocusBar({
 }: SidebarFocusBarProps) {
   const { tokens: { colors, radius } } = useMobileTheme()
   const { t } = useMobileLocale()
-  const levelsMenu = useMenuAnchor()
-  const siblingMenu = useMenuAnchor()
+  const { ref: levelsRef, ...levelsMenu } = useMenuAnchor()
+  const { ref: siblingRef, ...siblingMenu } = useMenuAnchor()
 
   const canSwitch = siblings.length > 1 || Boolean(onAddProject)
   const currentIcon = titleIcon ?? siblings.find((item) => item.current)?.icon
@@ -79,7 +79,7 @@ export function SidebarFocusBar({
     >
       {hasLevels || onBack ? (
         <Pressable
-          ref={levelsMenu.ref}
+          ref={levelsRef}
           testID="sidebar-focus-back"
           accessibilityRole="button"
           accessibilityLabel={onBack ? (backLabel ?? t('Back to parent')) : t('Focus levels')}
@@ -108,7 +108,7 @@ export function SidebarFocusBar({
 
       {canSwitch && !onOpenCurrent ? (
         <Pressable
-          ref={siblingMenu.ref}
+          ref={siblingRef}
           testID="sidebar-focus-title"
           accessibilityRole="button"
           accessibilityLabel={menuLabel ? `${title}, ${menuLabel}` : title}
@@ -157,7 +157,7 @@ export function SidebarFocusBar({
           </Pressable>
           {canSwitch ? (
             <Pressable
-              ref={siblingMenu.ref}
+              ref={siblingRef}
               testID="sidebar-focus-switch"
               accessibilityRole="button"
               accessibilityLabel={menuLabel ?? t('Switch session')}

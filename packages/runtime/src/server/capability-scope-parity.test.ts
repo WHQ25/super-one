@@ -44,7 +44,8 @@ function host(): RpcContext {
       requestCleanupConfirm: () => undefined,
       forkOnHost: () => undefined,
     },
-    terminals: port,
+    // A host with agent terminal tools serves `terminal.tool`.
+    terminals: { toolHost: () => ({}) },
     harnesses: port,
     providers: port,
     workspaceFs: { atRoot: () => null },

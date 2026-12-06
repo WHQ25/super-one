@@ -2,6 +2,9 @@ import { homedir } from 'node:os'
 import { OPERATION_SCOPES } from '@superone/shared/environment'
 import { asRecord, mapThrown, requireScopes, type RpcHandlerTable } from './rpc-helpers'
 import type { RpcContext as HostRpcContext, RpcResult } from './rpc-context'
+import { runTargetedTool } from '../mesh/target'
+import type { TerminalCommandConfirmRequest } from '../terminal/command-gate'
+import { runRoutedTerminalTool } from '../terminal/routed'
 
 type RpcContext = HostRpcContext & Required<Pick<HostRpcContext, 'terminals'>>
 
@@ -16,6 +19,56 @@ export const TERMINAL_HANDLERS: RpcHandlerTable<RpcContext> = {
   'terminal.acquireControl': (payload, ctx) => handleTerminalAcquireControl(payload, ctx),
   'terminal.renewControl': (payload, ctx) => handleTerminalRenewControl(payload, ctx),
   'terminal.releaseControl': (payload, ctx) => handleTerminalReleaseControl(payload, ctx),
+  'terminal.tool': (payload, ctx) => handleTerminalTool(payload, ctx),
+}
+
+/** The roster environment id of the member this client bound, when this host granted it Agent. */
+function routedTerminalCaller(ctx: RpcContext): { environmentId: string } | { error: string } {
+  const key = ctx.client.meshFingerprint
+  if (!key || ctx.hooks.experimentalMeshEnabled?.() !== true || !ctx.mesh?.grantsFor) {
+    return { error: 'terminal.tool takes calls from a bound mesh member' }
+  }
+  const roster = ctx.mesh.roster() as { members?: Array<{ key: string; environmentId: string }> } | null
+  const member = roster?.members?.find((row) => row.key === key)
+  if (!member) return { error: 'terminal.tool takes calls from a bound mesh member' }
+  const decision = runTargetedTool({ tool: 'terminal_tabs', grants: ctx.mesh.grantsFor(key) })
+  return decision.ok ? { environmentId: member.environmentId } : { error: decision.message }
+}
+
+/**
+ * A desktop session's `terminal_*` routed to this host's PTYs. The session host
+ * asks its user, so the call comes twice: without `approved` a `run` / `attach`
+ * returns the `approval` it needs and runs nothing; with the approved command
+ * it runs when that is still what the call resolves to here.
+ */
+async function handleTerminalTool(payload: unknown, ctx: RpcContext): Promise<RpcResult> {
+  const denied = requireScopes(ctx.client, OPERATION_SCOPES.operateTerminal)
+  if (denied) return denied
+  const manager = ctx.terminals.toolHost?.()
+  if (!manager) return { error: { code: 'failed_precondition', message: 'this host has no agent terminal tools' } }
+  const caller = routedTerminalCaller(ctx)
+  if ('error' in caller) return { error: { code: 'forbidden', message: caller.error } }
+  const p = asRecord(payload)
+  if (typeof p.tool !== 'string' || typeof p.sessionId !== 'string' || !p.sessionId) {
+    return { error: { code: 'invalid_argument', message: 'tool and sessionId required' } }
+  }
+  const approved = asRecord(p.approved)
+  let approval: TerminalCommandConfirmRequest | null = null
+  const reply = await runRoutedTerminalTool({
+    manager,
+    toolName: p.tool,
+    args: p.args,
+    caller: { member: caller.environmentId, sessionId: p.sessionId },
+    homeDir: homedir(),
+    confirm: async (request) => {
+      if (approved.action === request.action && approved.command === request.command && approved.cwd === request.cwd) {
+        return { action: 'accept', remember: null }
+      }
+      approval = request
+      return { action: 'cancel', reason: 'approval_required' }
+    },
+  })
+  return { result: approval ? { approval } : { reply } }
 }
 
 function handleTerminalCreate(payload: unknown, ctx: RpcContext): RpcResult {

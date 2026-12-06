@@ -70,8 +70,11 @@ Action (`packages/runtime/src/terminal/routed.ts`). That member must grant the
 node Agent too. Every `run` / `attach` asks on the session host, through the
 member's `invocation.raiseInteraction`, and saved rules do not apply there. A
 routed caller sees the user's tabs and the tabs it opened; `run` without `cwd`
-starts in the member's home directory. A desktop session host reaching a node
-is not implemented yet. Without a route, another member is refused with an
+starts in the member's home directory. A desktop session host reaches a node
+it dialed with `terminal.tool`. The node checks its own Agent grant to the
+member the pairing bound. The first call returns the command to approve and
+runs nothing. The desktop asks its user, without "always allow". The second
+call runs only that command. Without a route, another member is refused with an
 error before an approval prompt or a tab opens. While the setting is off, or
 this host is not in a mesh, the tools carry no `environmentId` property and the
 terminal stays on this host.

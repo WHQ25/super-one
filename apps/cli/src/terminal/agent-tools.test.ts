@@ -15,6 +15,11 @@ import { EventLog } from '../session/event-log'
 import { SessionRuntime, type TurnRunner } from '../session/session-runtime'
 import { createNodeTerminalTools, type NodeTerminalTools, type NodeTerminalToolsDeps } from './agent-tools'
 import { routedTerminalOwner, runRoutedTerminalTool } from '@superone/runtime/terminal/routed'
+import { ALL_AUTH_SCOPES } from '@superone/shared/environment'
+import { generateEd25519KeyPair } from '@superone/runtime/crypto/crypto-util'
+import { addMeshMember, createMesh, meshRpcPort } from '@superone/runtime/mesh'
+import { dispatchRpc } from '@superone/runtime/server/rpc-dispatch'
+import type { RpcContext } from '@superone/runtime/server/rpc-context'
 import { NodeTerminalManager, type NodeTerminalManagerOptions } from './manager'
 
 const SHELL = basename(process.env.SHELL || '/bin/bash')
@@ -423,6 +428,57 @@ describe('terminal command approval on the node permission path', () => {
     expect(types.filter((t) => t === 'session.permission_aborted')).toHaveLength(1)
 
     await runtime.dispose()
+    db.close()
+  })
+})
+
+describe('terminal.tool: a desktop session\'s terminal call on this node', () => {
+  /** This node in a mesh with a desktop member whose pairing bound to it, optionally granted Agent. */
+  function nodeWithBoundDesktop(granted: boolean) {
+    const { dir, ptys, terminals, db } = setup()
+    const home = join(dir, 'node-home')
+    createMesh(home, { name: 'node' })
+    const desktop = generateEd25519KeyPair()
+    addMeshMember(home, { key: desktop.fingerprint, publicKey: desktop.publicKeyRaw.toString('hex'), environmentId: 'env-desktop', name: 'desktop', kind: 'desktop' })
+    if (granted) meshRpcPort(home).setGrants({ memberFingerprint: desktop.fingerprint, grants: [{ capability: 'agent' }] })
+    const ctx = {
+      client: { clientSessionId: 'paired-1', scopes: [...ALL_AUTH_SCOPES], devicePublicKeyFingerprint: 'device', devicePublicKeyPem: 'pem', meshFingerprint: desktop.fingerprint },
+      terminals,
+      mesh: meshRpcPort(home),
+      hooks: { experimentalMeshEnabled: () => true },
+    } as unknown as RpcContext
+    const call = (payload: Record<string, unknown>) => dispatchRpc('terminal.tool', payload, ctx)
+    return { dir, ptys, terminals, db, ctx, call }
+  }
+
+  const run = { tool: 'terminal_tabs', sessionId: 'desktop-s1', args: { action: 'run', command: 'uname -s', yieldMs: 250, environmentId: 'env-node' } }
+
+  it('returns the command to approve first, runs it once approved, and refuses a changed command', async () => {
+    const { ptys, terminals, db, call } = nodeWithBoundDesktop(true)
+    const first = await call(run)
+    const approval = (first.result as { approval: { action: string; command: string; cwd: string } }).approval
+    expect(approval).toMatchObject({ action: 'run', command: 'uname -s' })
+    expect(ptys).toHaveLength(0)
+
+    const changed = await call({ ...run, approved: { ...approval, command: 'rm -rf ~' } })
+    expect((changed.result as { approval?: unknown }).approval).toBeDefined()
+    expect(ptys).toHaveLength(0)
+
+    const ran = await call({ ...run, approved: approval })
+    const reply = (ran.result as { reply: { content: Array<{ text: string }> } }).reply
+    expect(JSON.parse(reply.content[0]!.text).status).toBe('ok')
+    expect(ptys[0]!.writes).toEqual(['uname -s\r'])
+    terminals.killAll()
+    db.close()
+  })
+
+  it('refuses a member this node has not granted Agent, and a pairing bound to no member', async () => {
+    const { ptys, terminals, db, ctx, call } = nodeWithBoundDesktop(false)
+    expect((await call(run)).error).toMatchObject({ code: 'forbidden', message: 'not granted: agent' })
+    ;(ctx.client as { meshFingerprint?: string }).meshFingerprint = undefined
+    expect((await call(run)).error).toMatchObject({ code: 'forbidden' })
+    expect(ptys).toHaveLength(0)
+    terminals.killAll()
     db.close()
   })
 })

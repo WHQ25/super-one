@@ -37,6 +37,7 @@ import type { HarnessInstallationStatus, SessionDetailMessage, SessionStreamMess
 import type { TopicRef, TopicVersionCursor } from '@superone/shared/environment/topics'
 import type { SessionHistoryIndex } from '@superone/shared/session-history-index'
 import type { AgentEvent, ChatMessage, TerminalEvent, TerminalListItem, QuestionAnnotations, SessionForkRequest, SessionForkResult } from '@superone/shared/agent-types'
+import type { TerminalToolHost } from '../terminal/agent-terminal'
 import type { ConnectionDelivery } from '../stream/delivery/connection-delivery'
 import type { DeliveryPolicy } from '../stream/delivery-policy'
 import type { DraftsPort } from './rpc-drafts'
@@ -99,6 +100,8 @@ export interface TerminalsPort {
   onEvent?(listener: (event: TerminalEvent) => void): () => void
   /** Tailor control hints to the authenticated reader, without changing terminal output. */
   eventForClient?(event: TerminalEvent, clientSessionId: string): TerminalEvent
+  /** The agent `terminal_*` tools over these PTYs, for `terminal.tool`; hosts without it do not serve that method. */
+  toolHost?(): TerminalToolHost
 }
 
 /** Host-owned workspace filesystem (CLI: WorkspaceFsService). */

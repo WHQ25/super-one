@@ -155,6 +155,7 @@ function serves(ctx: HostRpcContext, method: string): boolean {
   if (method.startsWith('mesh.') && (ctx.hooks.experimentalMeshEnabled?.() !== true || !ctx.mesh)) return false
   if (MESH_SETTING_METHODS.has(method) && ctx.hooks.experimentalMeshEnabled?.() !== true) return false
   if (method === 'workspace.resolveCwd' && !ctx.workspaceFs?.atRoot) return false
+  if (method === 'terminal.tool' && !ctx.terminals?.toolHost) return false
   if (Object.hasOwn(SESSION_OPERATION_HANDLERS, method) && !ctx.sessions?.servedOperations?.has(method)) return false
   if (method === 'session.fork' && !ctx.sessions?.forkOnHost && !ctx.hooks.forkHarnessResume) return false
   // Desktop sessions stay on the local MCP handler. Only a host that can open

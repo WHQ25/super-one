@@ -23,6 +23,8 @@ import { terminalCommandConfirmFor, type TerminalRuleStore } from './terminal-co
 import type { BuiltInSuperoneToolDeps } from './superone-mcp-builtins'
 import { openedTabNoteFor } from './layout-control-tools'
 import { localHostEnvironmentIds } from '../environment/session-identity'
+import { namedOtherMember } from '@superone/runtime/mesh/target'
+import { meshActiveDomain } from '../node-host/mesh-domain-ref'
 
 /**
  * Desktop binding of the shared `terminal_*` handlers
@@ -79,22 +81,36 @@ function resolveContext(deps: BuiltInSuperoneToolDeps):
   }
 }
 
-export async function terminalTabsHandler(args: TerminalTabsArgs, deps: BuiltInSuperoneToolDeps) {
+/**
+ * Run one tool for this desktop's session: here, or on the mesh member its
+ * `environmentId` names while this desktop is in a mesh.
+ */
+async function runFor<A extends object>(
+  tool: string,
+  args: A,
+  deps: BuiltInSuperoneToolDeps,
+  local: (args: A, ctx: TerminalToolContext) => Promise<TerminalToolReply>,
+) {
   const resolved = resolveContext(deps)
-  return resolved.ok ? terminalTabs(args, resolved.ctx) : resolved.error
+  if (!resolved.ok) return resolved.error
+  const member = meshActiveDomain() ? namedOtherMember(args, resolved.ctx.session.hostEnvironmentIds) : null
+  if (!member) return local(args, resolved.ctx)
+  const { runTerminalOnMember } = await import('./mesh-terminal-route')
+  return runTerminalOnMember({ member, tool, args, sessionId: deps.sessionId, confirm: resolved.ctx.confirm, signal: deps.signal })
 }
 
-export async function terminalSnapshotHandler(args: TerminalSnapshotArgs, deps: BuiltInSuperoneToolDeps) {
-  const resolved = resolveContext(deps)
-  return resolved.ok ? terminalSnapshot(args, resolved.ctx) : resolved.error
+export function terminalTabsHandler(args: TerminalTabsArgs, deps: BuiltInSuperoneToolDeps) {
+  return runFor('terminal_tabs', args, deps, terminalTabs)
 }
 
-export async function terminalActHandler(args: TerminalActArgs, deps: BuiltInSuperoneToolDeps) {
-  const resolved = resolveContext(deps)
-  return resolved.ok ? terminalAct(args, resolved.ctx) : resolved.error
+export function terminalSnapshotHandler(args: TerminalSnapshotArgs, deps: BuiltInSuperoneToolDeps) {
+  return runFor('terminal_snapshot', args, deps, terminalSnapshot)
 }
 
-export async function terminalWaitForHandler(args: TerminalWaitForArgs, deps: BuiltInSuperoneToolDeps) {
-  const resolved = resolveContext(deps)
-  return resolved.ok ? terminalWaitFor(args, resolved.ctx) : resolved.error
+export function terminalActHandler(args: TerminalActArgs, deps: BuiltInSuperoneToolDeps) {
+  return runFor('terminal_act', args, deps, terminalAct)
+}
+
+export function terminalWaitForHandler(args: TerminalWaitForArgs, deps: BuiltInSuperoneToolDeps) {
+  return runFor('terminal_wait_for', args, deps, terminalWaitFor)
 }

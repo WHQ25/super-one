@@ -1886,7 +1886,9 @@ desktop's session host, which checks the member's report and queues it for the
 client session the member bound (`apps/desktop/src/main/mcp/mesh-target-route.ts`).
 A refusal is the tool's error reply. A call that names this desktop or one of
 its aliases, or that this desktop already runs for another session host, runs
-here.
+here. `terminal_*` naming a node this desktop dialed goes over that node's
+`terminal.tool` instead (`terminal:operate`, Agent granted by the node), as
+[terminal-agent-tools.md](../features/terminal-agent-tools.md) describes.
 
 `environment.descriptor` lists members with what they offer and what the
 caller holds. While the mesh is on, `environment_get_info` carries what each

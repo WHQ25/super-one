@@ -57,7 +57,7 @@ export function AddProjectDialog({
   onOpened,
 }: AddProjectDialogProps) {
   const { t } = useTranslation()
-  const flow = useAddProjectDialog({
+  const { inputRef, ...flow } = useAddProjectDialog({
     open,
     connectionId,
     onOpenChange,
@@ -72,7 +72,7 @@ export function AddProjectDialog({
   const [inputScrollLeft, setInputScrollLeft] = useState(0)
 
   const scrollPathInputToEnd = useCallback(() => {
-    const el = flow.inputRef.current
+    const el = inputRef.current
     if (!el) return
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
@@ -80,7 +80,7 @@ export function AddProjectDialog({
         setInputScrollLeft(el.scrollLeft)
       })
     })
-  }, [flow.inputRef])
+  }, [inputRef])
 
   useEffect(() => {
     if (!flow.isPathStep || !caretAtEnd) return
@@ -124,6 +124,7 @@ export function AddProjectDialog({
         : confirmActionKey(step, Boolean(flow.willCreatePath))
   const confirmLabel = confirmHintKey ? t(confirmHintKey) : ''
 
+  const { pickNativeFolder } = flow
   const listSections = useMemo(() => {
     if (!flow.isPathStep || !flow.isLocal) return flow.listSections
     const browseWith = t('sidebar.addProject.browseWith')
@@ -140,13 +141,13 @@ export function AddProjectDialog({
                 label={browseWith}
                 ariaLabel={browseAria}
                 disabled={flow.busy}
-                onClick={() => void flow.pickNativeFolder()}
+                onClick={() => void pickNativeFolder()}
               />
             ),
           }
         : section,
     )
-  }, [flow.isPathStep, flow.isLocal, flow.listSections, flow.busy, flow.pickNativeFolder, t])
+  }, [flow.isPathStep, flow.isLocal, flow.listSections, flow.busy, pickNativeFolder, t])
 
   const canClose = !flow.busy || flow.canRunInBackground
 
@@ -217,7 +218,7 @@ export function AddProjectDialog({
               </div>
             ) : null}
             <input
-              ref={flow.inputRef}
+              ref={inputRef}
               value={flow.query}
               onChange={(e) => {
                 flow.setQuery(e.target.value)

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -27,7 +27,9 @@ export function useOpenBot({ openHome, onSwitchSession, onClearRoom, location }:
   const { t } = useTranslation()
   const latest = useRef(0)
   const where = useRef(location)
-  where.current = location
+  useLayoutEffect(() => {
+    where.current = location
+  }, [location])
   const [openingId, setOpeningId] = useState<string | null>(null)
   const open = useCallback(async (bot: { id: string }) => {
     const request = ++latest.current

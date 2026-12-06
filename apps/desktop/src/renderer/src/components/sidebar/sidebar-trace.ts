@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 interface ExpandedSidebarTrace {
   folderPath: string
@@ -27,7 +27,8 @@ export function traceSidebar(type: string, data: Record<string, unknown>, tag?: 
 
 export function useSidebarRenderTrace(state: SidebarRenderTraceState): void {
   const renderCountRef = useRef(0)
-  const lastTraceAtRef = useRef(typeof performance !== 'undefined' ? performance.now() : 0)
+  const [mountedAt] = useState(() => (typeof performance !== 'undefined' ? performance.now() : 0))
+  const lastTraceAtRef = useRef<number | null>(null)
 
   useEffect(() => {
     if (!SIDEBAR_TRACE_ENABLED || state.sidebarTab !== 'sessions' || state.expanded.length === 0) return
@@ -35,12 +36,12 @@ export function useSidebarRenderTrace(state: SidebarRenderTraceState): void {
     renderCountRef.current += 1
     traceSidebar('render', {
       renderCount: renderCountRef.current,
-      sinceLastMs: Math.round((now - lastTraceAtRef.current) * 100) / 100,
+      sinceLastMs: Math.round((now - (lastTraceAtRef.current ?? mountedAt)) * 100) / 100,
       currentFolder: state.currentFolder,
       recentFolderCount: state.recentFolderCount,
       pinnedCount: state.pinnedCount,
       expanded: state.expanded,
     })
     lastTraceAtRef.current = now
-  }, [state])
+  }, [state, mountedAt])
 }

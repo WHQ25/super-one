@@ -781,7 +781,7 @@ describe('add-project dialog', () => {
     )
     let finish: (value: unknown) => void = () => {}
     cloneRepository.mockReturnValue(new Promise((resolve) => (finish = resolve)))
-    const { onOpenChange, onOpened } = renderDialog()
+    renderDialog()
 
     fireEvent.click(screen.getByText('GitHub Repository'))
     fireEvent.change(input(), { target: { value: 'WHQ25/super-one' } })
@@ -896,7 +896,7 @@ describe('add-project dialog', () => {
 
   it('surfaces a clone failure without closing the dialog', async () => {
     cloneRepository.mockRejectedValueOnce(new Error('repository not found'))
-    const { onOpenChange, onOpened } = renderDialog()
+    const { onOpenChange } = renderDialog()
 
     fireEvent.click(screen.getByText('Git URL'))
     fireEvent.change(input(), { target: { value: 'https://example.com/x/y.git' } })

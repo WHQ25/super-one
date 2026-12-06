@@ -526,6 +526,7 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
       isVisibleWhenCollapsed,
       isVisibleInCollapsedProject,
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the two signatures are the change signals for the chat and realtime store state read above through getState
   }, [listedSessions, settledSessions, folder.path, open, liveSessionSig, realtimeSessionSig, scheduledBySession, foregroundSessionId])
 
   const projectSettled = useMemo(

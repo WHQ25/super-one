@@ -176,8 +176,9 @@ export function useAddProjectDialog(input: UseAddProjectDialogInput) {
   const inspectRequestIdRef = useRef(0)
   const githubRequestIdRef = useRef(0)
   const githubQueryRequestIdRef = useRef(0)
-  const githubCacheRef = useRef<Map<string, GithubRepoHit[]>>(new Map())
-  const githubQueryCacheRef = useRef<Map<string, GithubRepoHit[]>>(new Map())
+  // Lookups by owner / name query; filled when a search answers, read while rendering.
+  const [githubCache] = useState(() => new Map<string, GithubRepoHit[]>())
+  const [githubQueryCache] = useState(() => new Map<string, GithubRepoHit[]>())
   const githubQueryLastSentAtRef = useRef(0)
   const githubMyPageRef = useRef(0)
   const githubLoadingMoreRef = useRef(false)
@@ -186,29 +187,37 @@ export function useAddProjectDialog(input: UseAddProjectDialogInput) {
   const isPathStep = step.kind === 'browse' || step.kind === 'destination'
   const isGithubRepoStep = step.kind === 'repo' && step.source === 'github'
 
+  // Each open starts from the source picker in the same render.
+  const [wasOpen, setWasOpen] = useState(false)
+  if (wasOpen !== open) {
+    setWasOpen(open)
+    if (open) {
+      setStep({ kind: 'source' })
+      setQuery('')
+      setSelectedIndex(0)
+      setEntries([])
+      setListedPath('')
+      setBrowseError(null)
+      setSubmitError('')
+      setDestinationInspectStatus('available')
+      setBusy(false)
+      setActiveCloneId(null)
+      setGithubRepos([])
+      setGithubQueryHits([])
+      setGithubSearchOwner('')
+      setGithubLoading(false)
+      setGithubQueryLoading(false)
+      setGithubLoadingMore(false)
+      setGithubHasMore(false)
+      setGithubError(null)
+      setGithubUnavailable(false)
+      setSaveAsDefault(false)
+      setShallowClone(true)
+    }
+  }
+
   useEffect(() => {
     if (!open) return
-    setStep({ kind: 'source' })
-    setQuery('')
-    setSelectedIndex(0)
-    setEntries([])
-    setListedPath('')
-    setBrowseError(null)
-    setSubmitError('')
-    setDestinationInspectStatus('available')
-    setBusy(false)
-    setActiveCloneId(null)
-    setGithubRepos([])
-    setGithubQueryHits([])
-    setGithubSearchOwner('')
-    setGithubLoading(false)
-    setGithubQueryLoading(false)
-    setGithubLoadingMore(false)
-    setGithubHasMore(false)
-    setGithubError(null)
-    setGithubUnavailable(false)
-    setSaveAsDefault(false)
-    setShallowClone(true)
     githubMyPageRef.current = 0
     githubLoadingMoreRef.current = false
     // Focus after paint so Tab completes the path instead of moving focus.
@@ -216,11 +225,15 @@ export function useAddProjectDialog(input: UseAddProjectDialogInput) {
   }, [open])
 
   // Load the per-connection default clone parent for the destination step.
+  const [clonePathFor, setClonePathFor] = useState<{ open: boolean; connectionId: string } | null>(null)
+  if (!clonePathFor || clonePathFor.open !== open || clonePathFor.connectionId !== connectionId) {
+    setClonePathFor({ open, connectionId })
+    if (open) setDefaultClonePath(null)
+  }
   useEffect(() => {
     if (!open) return
     let cancelled = false
     defaultClonePathRef.current = null
-    setDefaultClonePath(null)
     void window.app.getAppSettings().then((settings) => {
       if (cancelled) return
       const path = settings.defaultClonePaths?.[connectionId]
@@ -243,19 +256,37 @@ export function useAddProjectDialog(input: UseAddProjectDialogInput) {
   )
 
   // Directory listing for the two path steps, debounced like MentionPopup.
-  useEffect(() => {
-    if (!open || !isPathStep) return
-    const pathToList = browseDir || query
-    if (!isBrowseablePathQuery(pathToList)) {
-      setEntries([])
-      setListedPath('')
+  const pathToList = browseDir || query
+  const listable = isBrowseablePathQuery(pathToList)
+  const [listingFor, setListingFor] = useState<{
+    open: boolean
+    isPathStep: boolean
+    connectionId: string
+    browseDir: string
+    query: string
+  } | null>(null)
+  if (
+    !listingFor
+    || listingFor.open !== open
+    || listingFor.isPathStep !== isPathStep
+    || listingFor.connectionId !== connectionId
+    || listingFor.browseDir !== browseDir
+    || listingFor.query !== query
+  ) {
+    setListingFor({ open, isPathStep, connectionId, browseDir, query })
+    if (open && isPathStep) {
+      if (!listable) {
+        setEntries([])
+        setListedPath('')
+      } else {
+        setBrowseLoading(true)
+      }
       setBrowseError(null)
-      return
     }
-
+  }
+  useEffect(() => {
+    if (!open || !isPathStep || !listable) return
     const requestId = ++requestIdRef.current
-    setBrowseLoading(true)
-    setBrowseError(null)
 
     const timer = window.setTimeout(() => {
       void window.environment
@@ -277,7 +308,7 @@ export function useAddProjectDialog(input: UseAddProjectDialogInput) {
     }, testDelayMs ?? 100)
 
     return () => window.clearTimeout(timer)
-  }, [open, isPathStep, connectionId, browseDir, query])
+  }, [open, isPathStep, connectionId, browseDir, query, pathToList, listable])
 
   const githubSearch = useMemo(
     () => (isGithubRepoStep ? parseGitHubOwnerSearchQuery(query) : null),
@@ -309,7 +340,21 @@ export function useAddProjectDialog(input: UseAddProjectDialogInput) {
   )
 
   // Owner search: load that owner's repos once `owner/` is typed (cached).
-  useEffect(() => {
+  const githubOwner = githubSearch?.owner ?? null
+  // Decided with the state updates below, so the effect fetches exactly when they showed loading.
+  const [ownerSearch, setOwnerSearch] = useState<{
+    open: boolean
+    isGithubRepoStep: boolean
+    owner: string | null
+    fetch: boolean
+  } | null>(null)
+  if (
+    !ownerSearch
+    || ownerSearch.open !== open
+    || ownerSearch.isGithubRepoStep !== isGithubRepoStep
+    || ownerSearch.owner !== githubOwner
+  ) {
+    let fetch = false
     if (!open || !isGithubRepoStep) {
       setGithubRepos([])
       setGithubQueryHits([])
@@ -320,30 +365,29 @@ export function useAddProjectDialog(input: UseAddProjectDialogInput) {
       setGithubHasMore(false)
       setGithubError(null)
       setGithubUnavailable(false)
-      return
-    }
-    if (!githubSearch) return
-
-    const owner = githubSearch.owner
-    const cached = githubCacheRef.current.get(owner.toLowerCase())
-    if (cached) {
-      setGithubRepos(cached)
-      setGithubSearchOwner(owner)
-      setGithubLoading(false)
+    } else if (githubOwner) {
+      const cached = githubCache.get(githubOwner.toLowerCase())
+      if (cached) {
+        setGithubRepos(cached)
+        setGithubLoading(false)
+      } else {
+        setGithubLoading(true)
+        fetch = true
+      }
+      setGithubSearchOwner(githubOwner)
       setGithubLoadingMore(false)
       setGithubHasMore(false)
       setGithubError(null)
       setGithubUnavailable(false)
-      return
     }
+    setOwnerSearch({ open, isGithubRepoStep, owner: githubOwner, fetch })
+  }
+  const fetchOwner = ownerSearch?.fetch && githubOwner ? githubOwner : null
 
+  useEffect(() => {
+    if (!fetchOwner) return
+    const owner = fetchOwner
     const requestId = ++githubRequestIdRef.current
-    setGithubLoading(true)
-    setGithubLoadingMore(false)
-    setGithubHasMore(false)
-    setGithubError(null)
-    setGithubUnavailable(false)
-    setGithubSearchOwner(owner)
 
     const timer = window.setTimeout(() => {
       void window.app
@@ -351,7 +395,7 @@ export function useAddProjectDialog(input: UseAddProjectDialogInput) {
         .then((rows) => {
           if (requestId !== githubRequestIdRef.current) return
           const hits = rows ?? []
-          githubCacheRef.current.set(owner.toLowerCase(), hits)
+          githubCache.set(owner.toLowerCase(), hits)
           setGithubRepos(hits)
         })
         .catch((err) => {
@@ -365,33 +409,47 @@ export function useAddProjectDialog(input: UseAddProjectDialogInput) {
     }, testDelayMs ?? 200)
 
     return () => window.clearTimeout(timer)
-  }, [open, isGithubRepoStep, githubSearch?.owner])
+  }, [fetchOwner, githubCache])
 
   // URL paste: drop any list so the resolved-repo preview can take over.
-  useEffect(() => {
-    if (!open || !isGithubRepoStep || !githubUrlQuery) return
-    setGithubRepos([])
-    setGithubQueryHits([])
-    setGithubSearchOwner('')
-    setGithubLoading(false)
-    setGithubQueryLoading(false)
-    setGithubLoadingMore(false)
-    setGithubHasMore(false)
-    setGithubError(null)
-    setGithubUnavailable(false)
-  }, [open, isGithubRepoStep, githubUrlQuery])
+  const [urlQueryFor, setUrlQueryFor] = useState<{ open: boolean; isGithubRepoStep: boolean; githubUrlQuery: boolean } | null>(null)
+  if (
+    !urlQueryFor
+    || urlQueryFor.open !== open
+    || urlQueryFor.isGithubRepoStep !== isGithubRepoStep
+    || urlQueryFor.githubUrlQuery !== githubUrlQuery
+  ) {
+    setUrlQueryFor({ open, isGithubRepoStep, githubUrlQuery })
+    if (open && isGithubRepoStep && githubUrlQuery) {
+      setGithubRepos([])
+      setGithubQueryHits([])
+      setGithubSearchOwner('')
+      setGithubLoading(false)
+      setGithubQueryLoading(false)
+      setGithubLoadingMore(false)
+      setGithubHasMore(false)
+      setGithubError(null)
+      setGithubUnavailable(false)
+    }
+  }
 
   // My repos (gh): first page when entering the GitHub step without owner/ or URL.
+  const [myReposFor, setMyReposFor] = useState<{ open: boolean; isGithubMyReposMode: boolean } | null>(null)
+  if (!myReposFor || myReposFor.open !== open || myReposFor.isGithubMyReposMode !== isGithubMyReposMode) {
+    setMyReposFor({ open, isGithubMyReposMode })
+    if (open && isGithubMyReposMode) {
+      setGithubSearchOwner('')
+      setGithubLoading(true)
+      setGithubLoadingMore(false)
+      setGithubError(null)
+      setGithubUnavailable(false)
+      setGithubHasMore(false)
+    }
+  }
   useEffect(() => {
     if (!open || !isGithubMyReposMode) return
 
     const requestId = ++githubRequestIdRef.current
-    setGithubSearchOwner('')
-    setGithubLoading(true)
-    setGithubLoadingMore(false)
-    setGithubError(null)
-    setGithubUnavailable(false)
-    setGithubHasMore(false)
     githubMyPageRef.current = 0
     githubLoadingMoreRef.current = false
 
@@ -417,26 +475,45 @@ export function useAddProjectDialog(input: UseAddProjectDialogInput) {
   }, [open, isGithubMyReposMode])
 
   // Name search: GitHub Search API alongside the local "your repos" filter.
-  useEffect(() => {
+  // Decided with the state updates below, so the effect queries exactly when they showed loading.
+  const [nameSearch, setNameSearch] = useState<{
+    open: boolean
+    isGithubMyReposMode: boolean
+    githubNameQuery: string | null
+    fetch: boolean
+  } | null>(null)
+  if (
+    !nameSearch
+    || nameSearch.open !== open
+    || nameSearch.isGithubMyReposMode !== isGithubMyReposMode
+    || nameSearch.githubNameQuery !== githubNameQuery
+  ) {
+    let fetch = false
     if (!open || !isGithubMyReposMode || !githubNameQuery) {
       setGithubQueryHits((prev) => (prev.length === 0 ? prev : []))
       setGithubQueryLoading(false)
-      return
+    } else {
+      const cacheKey = githubNameQuery.toLowerCase()
+      const cached = githubQueryCache.get(cacheKey)
+      if (cached) {
+        setGithubQueryHits(cached)
+        setGithubQueryLoading(false)
+      } else {
+        const prefixHits = longestPrefixCacheHits(githubQueryCache, cacheKey)
+        setGithubQueryHits(prefixHits ? filterGithubHitsByPrefix(prefixHits, cacheKey) : [])
+        setGithubQueryLoading(true)
+        fetch = true
+      }
     }
+    setNameSearch({ open, isGithubMyReposMode, githubNameQuery, fetch })
+  }
+  const fetchNameQuery = nameSearch?.fetch && githubNameQuery ? githubNameQuery : null
 
+  useEffect(() => {
+    if (!fetchNameQuery) return
+    const githubNameQuery = fetchNameQuery
     const cacheKey = githubNameQuery.toLowerCase()
-    const cached = githubQueryCacheRef.current.get(cacheKey)
-    if (cached) {
-      setGithubQueryHits(cached)
-      setGithubQueryLoading(false)
-      return
-    }
-
-    const prefixHits = longestPrefixCacheHits(githubQueryCacheRef.current, cacheKey)
-    setGithubQueryHits(prefixHits ? filterGithubHitsByPrefix(prefixHits, cacheKey) : [])
-
     const requestId = ++githubQueryRequestIdRef.current
-    setGithubQueryLoading(true)
 
     const delay = testDelayMs ?? githubRepoNameSearchDelay(Date.now(), githubQueryLastSentAtRef.current)
     const timer = window.setTimeout(() => {
@@ -446,7 +523,7 @@ export function useAddProjectDialog(input: UseAddProjectDialogInput) {
         .then((rows) => {
           if (requestId !== githubQueryRequestIdRef.current) return
           const hits = rows ?? []
-          githubQueryCacheRef.current.set(cacheKey, hits)
+          githubQueryCache.set(cacheKey, hits)
           setGithubQueryHits(hits)
         })
         .catch(() => {
@@ -459,7 +536,7 @@ export function useAddProjectDialog(input: UseAddProjectDialogInput) {
     }, delay)
 
     return () => window.clearTimeout(timer)
-  }, [open, isGithubMyReposMode, githubNameQuery])
+  }, [fetchNameQuery, githubQueryCache])
 
   /** Infinite scroll: next page of the authenticated user's repos. */
   const loadMoreGithubRepos = useCallback(() => {
@@ -588,22 +665,40 @@ export function useAddProjectDialog(input: UseAddProjectDialogInput) {
   const clonePreviewPath =
     step.kind === 'destination' && resolved.path ? joinBrowsePath(resolved.path, step.repoName) : ''
 
+  // Nothing to inspect (or no bridge to ask) reads as available in the same render.
+  const resolvedPath = resolved.path
+  const [inspectFor, setInspectFor] = useState<{
+    open: boolean
+    step: AddProjectStep
+    resolvedPath: string
+    busy: boolean
+    connectionId: string
+  } | null>(null)
+  if (
+    !inspectFor
+    || inspectFor.open !== open
+    || inspectFor.step !== step
+    || inspectFor.resolvedPath !== resolvedPath
+    || inspectFor.busy !== busy
+    || inspectFor.connectionId !== connectionId
+  ) {
+    setInspectFor({ open, step, resolvedPath, busy, connectionId })
+    if (!open || step.kind !== 'destination' || !resolvedPath) {
+      setDestinationInspectStatus('available')
+    } else if (!busy && !window.environment.inspectCloneDestination) {
+      setDestinationInspectStatus('available')
+    }
+  }
+
   useEffect(() => {
-    if (!open || step.kind !== 'destination' || !resolved.path) {
-      setDestinationInspectStatus('available')
-      return
-    }
-    if (busy) return
+    if (!open || step.kind !== 'destination' || !resolvedPath || busy) return
     const inspect = window.environment.inspectCloneDestination
-    if (!inspect) {
-      setDestinationInspectStatus('available')
-      return
-    }
+    if (!inspect) return
     const requestId = ++inspectRequestIdRef.current
     const timer = window.setTimeout(() => {
       void inspect(connectionId, {
         remoteUrl: step.remoteUrl,
-        parentPath: resolved.path,
+        parentPath: resolvedPath,
         directoryName: step.repoName,
       })
         .then((status) => {
@@ -618,7 +713,7 @@ export function useAddProjectDialog(input: UseAddProjectDialogInput) {
         })
     }, testDelayMs ?? 100)
     return () => window.clearTimeout(timer)
-  }, [open, step, resolved.path, busy, connectionId])
+  }, [open, step, resolvedPath, busy, connectionId])
 
   const isDestinationInSuperOne = useMemo(
     () =>
@@ -926,11 +1021,9 @@ export function useAddProjectDialog(input: UseAddProjectDialogInput) {
   }, [step, goToStep])
 
   // Local browse has no back button — empty path is the way home to the source picker.
-  useEffect(() => {
-    if (!open || step.kind !== 'browse') return
-    if (query.trim() !== '') return
+  if (open && step.kind === 'browse' && query.trim() === '') {
     goToStep({ kind: 'source' }, '')
-  }, [open, step.kind, query, goToStep])
+  }
 
   /**
    * Enter a directory: the same Tab-completion behaviour as MentionPopup.
@@ -1169,6 +1262,7 @@ export function useAddProjectDialog(input: UseAddProjectDialogInput) {
     step,
     activateItem,
     safeSelectedIndex,
+    itemCount,
     items,
     repoResolved,
     query,

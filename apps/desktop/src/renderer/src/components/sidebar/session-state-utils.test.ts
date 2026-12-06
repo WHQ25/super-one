@@ -93,7 +93,7 @@ describe('getPendingReason', () => {
   it('should return fallback when question has no text', () => {
     const question: AskUserQuestionRequest = {
       requestId: '1',
-      questions: [{ header: '', options: [], multiSelect: false } as any],
+      questions: [{ header: '', options: [], multiSelect: false } as AskUserQuestionRequest['questions'][number]],
     }
     expect(getPendingReason(undefined, question, null, tEn)).toBe('Waiting for input')
   })

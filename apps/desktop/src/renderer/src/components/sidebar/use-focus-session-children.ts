@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { SessionHistoryEntry } from '@superone/shared/agent-types'
 import { ACTIVE_SESSION_PAGE_SIZE, listSessionsPage } from '@/lib/session-list-ops'
 import { useChatStore } from '@/stores/chat'
@@ -25,7 +25,9 @@ export function useFocusSessionChildren(
   const [pages, setPages] = useState(initial)
   const pagesRef = useRef(pages)
   const projectsRef = useRef(projects)
-  projectsRef.current = projects
+  useLayoutEffect(() => {
+    projectsRef.current = projects
+  }, [projects])
   const generation = useRef(new Map<string, number>())
   const mounted = useRef(false)
   useEffect(() => {

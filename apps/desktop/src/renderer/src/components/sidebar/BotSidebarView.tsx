@@ -112,14 +112,22 @@ export function BotSidebarList({
   const trimmedQuery = query.trim()
   const botsById = useMemo(() => new Map(bots.map((bot) => [bot.id, bot])), [bots])
 
-  useEffect(() => {
-    const gen = ++searchGenRef.current
-    if (!trimmedQuery || !api?.searchMessages) {
+  // A new query clears the hits (nothing to search) or shows searching in the same render.
+  const canSearch = Boolean(trimmedQuery && api?.searchMessages)
+  const [searchFor, setSearchFor] = useState<{ trimmedQuery: string; api: typeof api } | null>(null)
+  if (!searchFor || searchFor.trimmedQuery !== trimmedQuery || searchFor.api !== api) {
+    setSearchFor({ trimmedQuery, api })
+    if (canSearch) {
+      setSearching(true)
+    } else {
       setMessageHits([])
       setSearching(false)
-      return
     }
-    setSearching(true)
+  }
+
+  useEffect(() => {
+    const gen = ++searchGenRef.current
+    if (!trimmedQuery || !api?.searchMessages) return
     const timer = setTimeout(() => {
       void api.searchMessages!(trimmedQuery, 20)
         .then((hits) => {

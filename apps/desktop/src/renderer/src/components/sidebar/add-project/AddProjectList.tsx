@@ -80,12 +80,17 @@ export function AddProjectList({
     itemRefs.current.get(selectedIndex)?.scrollIntoView({ block: 'nearest' })
   }, [selectedIndex, flatCount])
 
+  // Flat index of each section's first item.
+  const sectionStarts: number[] = []
   let offset = 0
+  for (const section of sections) {
+    sectionStarts.push(offset)
+    offset += section.items.length
+  }
   return (
     <div className="space-y-3">
-      {sections.map((section) => {
-        const start = offset
-        offset += section.items.length
+      {sections.map((section, sectionIndex) => {
+        const start = sectionStarts[sectionIndex]!
         return (
           <div key={section.key} className="space-y-0.5">
             <AddProjectSectionHeader section={section} />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { shallow } from 'zustand/shallow'
@@ -552,11 +552,15 @@ export function useSidebarSessions({ currentFolder, selectedHostConnectionId, ho
 
   // Pins follow the host switcher. Drop settled rows from the previous host,
   // then reload only projects whose session list is already on screen.
+  const [shownPinnedKey, setShownPinnedKey] = useState(pinnedKey)
+  if (shownPinnedKey !== pinnedKey) {
+    setShownPinnedKey(pinnedKey)
+    setPinnedSessions([])
+    setSettledByFolder({})
+  }
   useEffect(() => {
     pinnedHostRef.current = pinnedKey
-    setPinnedSessions([])
     settledByFolderRef.current = {}
-    setSettledByFolder({})
     refreshPinned()
     for (const folderPath of Object.keys(folderSessionsRef.current)) replaceSettledRef.current(folderPath)
   }, [pinnedKey, refreshPinned])
@@ -613,12 +617,16 @@ export function useSidebarSessions({ currentFolder, selectedHostConnectionId, ho
     })
   }, [currentFolder, refreshFolderSessions, refreshPinned, refreshSettled])
   const sessionListNonce = useAppStore((s) => s.sessionListNonce)
-  useEffect(() => {
-    if (!currentFolder || sessionListNonce === 0) return
+  // Only a nonce bump reloads; the folder and refreshers are read at that moment.
+  const reloadForNonce = useEffectEvent(() => {
+    if (!currentFolder) return
     refreshFolderSessions(currentFolder)
     refreshPinned()
     refreshSettled()
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  })
+  useEffect(() => {
+    if (sessionListNonce === 0) return
+    reloadForNonce()
   }, [sessionListNonce])
 
   const handlePinSession = useCallback(async (sessionId: string, pinned: boolean, folderPath: string) => {

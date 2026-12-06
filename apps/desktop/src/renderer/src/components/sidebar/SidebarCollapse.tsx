@@ -40,15 +40,20 @@ export function SidebarCollapse({
 
   useLayoutEffect(() => {
     openRef.current = open
+  }, [open])
+
+  const [syncedFor, setSyncedFor] = useState({ open, unmountClosed })
+  if (syncedFor.open !== open || syncedFor.unmountClosed !== unmountClosed) {
+    setSyncedFor({ open, unmountClosed })
     if (!open) {
       setExpanded(false)
       if (unmountClosed && prefersReducedMotion()) setMounted(false)
-      return
+    } else {
+      // Mount and open before paint. The last frame was 0fr, so the row still eases.
+      setMounted(true)
+      setExpanded(true)
     }
-    // Mount and open before paint. The last frame was 0fr, so the row still eases.
-    setMounted(true)
-    setExpanded(true)
-  }, [open, unmountClosed])
+  }
 
   const onTransitionEnd = (event: TransitionEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget || event.propertyName !== 'grid-template-rows') return

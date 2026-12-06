@@ -36,12 +36,16 @@ export function EditProjectDialog({ target, onClose, onSaved }: EditProjectDialo
   const connectionId = remote?.connectionId ?? 'local'
   const hostPath = remote?.path ?? target?.path ?? ''
 
-  useEffect(() => {
-    if (!target) return
-    setName(target.name)
-    setDirs(target.extraDirs ?? [])
-    setError(null)
-  }, [target])
+  // Each new target seeds the form in the same render it opens.
+  const [seededFor, setSeededFor] = useState<{ target: RecentFolder | null } | null>(null)
+  if (!seededFor || seededFor.target !== target) {
+    setSeededFor({ target })
+    if (target) {
+      setName(target.name)
+      setDirs(target.extraDirs ?? [])
+      setError(null)
+    }
+  }
 
   const addDir = useCallback((dir: string) => {
     if (!dir || dir === hostPath) return
@@ -231,13 +235,24 @@ function HostFolderPicker({
   const [entries, setEntries] = useState<Array<{ name: string; path: string }>>([])
   const requestId = useRef(0)
 
+  const browseTarget = getBrowseDirectoryPath(query) || query || startPath
+  const browseable = isBrowseablePathQuery(browseTarget)
+  // An unbrowseable query clears the list in the same render.
+  const [browseFor, setBrowseFor] = useState<{ connectionId: string; query: string; startPath: string; disabled: boolean } | null>(null)
+  if (
+    !browseFor
+    || browseFor.connectionId !== connectionId
+    || browseFor.query !== query
+    || browseFor.startPath !== startPath
+    || browseFor.disabled !== disabled
+  ) {
+    setBrowseFor({ connectionId, query, startPath, disabled })
+    if (!disabled && !browseable) setEntries([])
+  }
+
   useEffect(() => {
-    if (disabled) return
-    const target = getBrowseDirectoryPath(query) || query || startPath
-    if (!isBrowseablePathQuery(target)) {
-      setEntries([])
-      return
-    }
+    if (disabled || !browseable) return
+    const target = browseTarget
     const id = ++requestId.current
     const timer = window.setTimeout(() => {
       void window.environment
@@ -251,7 +266,7 @@ function HostFolderPicker({
         })
     }, BROWSE_DEBOUNCE_MS)
     return () => window.clearTimeout(timer)
-  }, [connectionId, query, startPath, disabled])
+  }, [connectionId, query, startPath, disabled, browseTarget, browseable])
 
   const leaf = query.split('/').pop()?.toLowerCase() ?? ''
   const shown = entries

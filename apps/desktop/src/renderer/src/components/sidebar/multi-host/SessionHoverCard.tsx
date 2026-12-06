@@ -109,7 +109,7 @@ function useSessionTabCounts(model: SessionHoverModel, tabs: SessionTabCount[] |
   const live = useMemo(
     () => sessionTabCounts(layoutKey),
     // The stores are the reason to recount; sessionTabCounts reads them itself.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the store revisions only trigger the recount; sessionTabCounts reads the stores itself
     [layoutKey, dockRevision, terminalRevision, browsers, layout, currentSessionId],
   )
   return tabs ?? live
@@ -315,7 +315,7 @@ function useSessionRefStates(model: SessionHoverModel, shown: boolean): SessionR
   useEffect(() => {
     if (!shown || !folderPath || !model.repoIdentity || model.connection === 'offline') return
     if (typeof window.app?.getGitHubRefStates !== 'function') return
-    const { issues, prs } = splitSessionHoverTags(model.tags)
+    const { issues, prs } = splitSessionHoverTags(tagsKey === '' ? [] : tagsKey.split('\n'))
     const refs = [...issues, ...prs]
     if (refs.length === 0) return
     let cancelled = false

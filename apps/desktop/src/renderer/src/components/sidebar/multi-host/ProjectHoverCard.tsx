@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Folder, FolderOpen, GitBranch, Loader2, MessageSquare, Pencil, Terminal } from 'lucide-react'
 import { GithubIcon } from '@superone/ui/components/icons/github-icon'
@@ -42,23 +42,37 @@ function useRepoLink(
   lookup: { connectionId: string; projectId: string; hostPath: string } | null,
 ): ProjectRepoLink | null {
   const [resolved, setResolved] = useState<string | null | undefined>(repoIdentity)
+  const lookupConnectionId = lookup?.connectionId
+  const lookupProjectId = lookup?.projectId
+  const lookupHostPath = lookup?.hostPath
+  // A known identity (or nothing to look up) settles in the same render.
+  const [resolvedFor, setResolvedFor] = useState<{
+    repoIdentity: string | null | undefined
+    connectionId: string | undefined
+    projectId: string | undefined
+    hostPath: string | undefined
+  } | null>(null)
+  if (
+    !resolvedFor
+    || resolvedFor.repoIdentity !== repoIdentity
+    || resolvedFor.connectionId !== lookupConnectionId
+    || resolvedFor.projectId !== lookupProjectId
+    || resolvedFor.hostPath !== lookupHostPath
+  ) {
+    setResolvedFor({ repoIdentity, connectionId: lookupConnectionId, projectId: lookupProjectId, hostPath: lookupHostPath })
+    if (repoIdentity !== undefined) setResolved(repoIdentity)
+    else if (lookupConnectionId === undefined) setResolved(null)
+  }
   useEffect(() => {
-    if (repoIdentity !== undefined) {
-      setResolved(repoIdentity)
-      return
-    }
-    if (!lookup) {
-      setResolved(null)
-      return
-    }
+    if (repoIdentity !== undefined || lookupConnectionId === undefined) return
     let cancelled = false
-    void repoIdentityFor(lookup.connectionId, lookup.projectId, lookup.hostPath, (connectionId) => (
+    void repoIdentityFor(lookupConnectionId, lookupProjectId!, lookupHostPath!, (connectionId) => (
       window.environment.listProjects(connectionId)
     )).then((identity) => {
       if (!cancelled) setResolved(identity)
     })
     return () => { cancelled = true }
-  }, [repoIdentity, lookup?.connectionId, lookup?.projectId, lookup?.hostPath])
+  }, [repoIdentity, lookupConnectionId, lookupProjectId, lookupHostPath])
   return projectRepoLink(resolved)
 }
 
@@ -71,11 +85,15 @@ function useRepoLink(
  */
 function useSessionTotal(paths: readonly string[], offline: boolean): number | null {
   const key = paths.join('\n')
-  const pathsRef = useRef(paths)
-  pathsRef.current = paths
   const [fetched, setFetched] = useState<number | null>(() => cachedSessionTotal(paths))
+  // Each new path set starts from the cached total in the same render it reloads.
+  const [fetchedFor, setFetchedFor] = useState<{ offline: boolean; key: string } | null>(null)
+  if (!fetchedFor || fetchedFor.offline !== offline || fetchedFor.key !== key) {
+    setFetchedFor({ offline, key })
+    if (!offline && paths.length > 0) setFetched(cachedSessionTotal(paths))
+  }
   useEffect(() => {
-    const current = pathsRef.current
+    const current = key === '' ? [] : key.split('\n')
     if (offline || current.length === 0) return
     let cancelled = false
     let ticket = 0
@@ -94,7 +112,6 @@ function useSessionTotal(paths: readonly string[], offline: boolean): number | n
         if (cachedSessionTotal(current) == null) setFetched(null)
       })
     }
-    setFetched(cachedSessionTotal(current))
     load()
     return () => { cancelled = true }
   }, [offline, key])
@@ -138,13 +155,17 @@ function useSharedTerminalCount(paths: readonly string[], offline: boolean, skip
   const known = Number(knownText)
   const missing = Number(missingText)
   const [extra, setExtra] = useState<{ key: string; count: number } | null>(null)
+  // Without the list bridge an unopened project counts no tabs.
+  const needsList = !skip && !offline && missing !== 0 && key !== ''
+  const [extraFor, setExtraFor] = useState<{ needsList: boolean; key: string; missing: number } | null>(null)
+  if (!extraFor || extraFor.needsList !== needsList || extraFor.key !== key || extraFor.missing !== missing) {
+    setExtraFor({ needsList, key, missing })
+    if (needsList && !window.terminal?.list) setExtra({ key, count: 0 })
+  }
   useEffect(() => {
-    if (skip || offline || missing === 0 || key === '') return
+    if (!needsList) return
     const list = window.terminal?.list
-    if (!list) {
-      setExtra({ key, count: 0 })
-      return
-    }
+    if (!list) return
     const pending = key.split('\n').filter((path) => !useTerminalStore.getState().byProject[path])
     let cancelled = false
     void Promise.all(pending.map(async (path) => {
@@ -157,7 +178,7 @@ function useSharedTerminalCount(paths: readonly string[], offline: boolean, skip
       if (!cancelled) setExtra({ key, count: 0 })
     })
     return () => { cancelled = true }
-  }, [skip, offline, key, missing])
+  }, [needsList, key, missing])
   const fetched = extra?.key === key ? extra.count : null
   if (skip || key === '') return 0
   if (offline || missing === 0) return known

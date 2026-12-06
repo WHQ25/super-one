@@ -185,13 +185,13 @@ function InteractiveSpaceHarness({
     return () => applySidebarFocus(null)
   }, [])
 
-  useEffect(() => {
-    setExpanded(new Set(initialExpandedProjects))
-  }, [initialExpandedKey])
-
-  useEffect(() => {
-    setCollapsedEnvs(initialCollapsedEnvironments)
-  }, [initialCollapsedKey])
+  // New initial args (story controls) reset the harness state in the same render.
+  const [seededKeys, setSeededKeys] = useState({ expanded: initialExpandedKey, collapsed: initialCollapsedKey })
+  if (seededKeys.expanded !== initialExpandedKey || seededKeys.collapsed !== initialCollapsedKey) {
+    setSeededKeys({ expanded: initialExpandedKey, collapsed: initialCollapsedKey })
+    if (seededKeys.expanded !== initialExpandedKey) setExpanded(new Set(initialExpandedProjects))
+    if (seededKeys.collapsed !== initialCollapsedKey) setCollapsedEnvs(initialCollapsedEnvironments)
+  }
 
   const toggleProject = (folderPath: string) => {
     setExpanded((prev) => {

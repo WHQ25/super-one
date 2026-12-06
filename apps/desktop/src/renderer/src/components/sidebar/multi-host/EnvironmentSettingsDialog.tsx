@@ -31,9 +31,15 @@ export function EnvironmentSettingsDialog({
    */
   const imeComposingRef = useRef(false)
 
+  // Each open (or rename while open) starts the draft from the current name.
+  const [draftFor, setDraftFor] = useState<{ open: boolean; name: string } | null>(null)
+  if (!draftFor || draftFor.open !== open || draftFor.name !== name) {
+    setDraftFor({ open, name })
+    if (open) setDraft(name)
+  }
+
   useEffect(() => {
     if (!open) return
-    setDraft(name)
     const frame = requestAnimationFrame(() => {
       inputRef.current?.focus()
       inputRef.current?.select()

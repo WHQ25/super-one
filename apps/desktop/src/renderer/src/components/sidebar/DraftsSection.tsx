@@ -188,7 +188,6 @@ export const DraftsSection = memo(function DraftsSection({
   }, [byConnection, connectionIds, projectKey, projectKeys, sendingDrafts, discardedIds])
   const loadDrafts = useDraftsStore((s) => s.loadDrafts)
   const resumingDraftId = useDraftsStore((s) => s.resumingDraftId)
-  const activeProject = useChatStore((s) => s.activeProject)
   const activeSessionId = useChatStore((s) =>
     s.activeProject ? s.projectSessions[s.activeProject]?._activeSessionId ?? null : null,
   )
@@ -240,7 +239,7 @@ export const DraftsSection = memo(function DraftsSection({
 
   const visibleDrafts = useMemo(
     () => selectVisibleDrafts(drafts, { activeSessionId, activeDraftId, resumingDraftId }),
-    [drafts, activeSessionId, activeDraftId, activeProject, resumingDraftId],
+    [drafts, activeSessionId, activeDraftId, resumingDraftId],
   )
 
   // Slots drive both what moves and how much space the group holds. Adjusting

@@ -201,7 +201,7 @@ function RemoteFirstSendPreview({ width = 280, fill = false }: { width?: number;
         status: 'complete', createdAt: '', content: [{ type: 'text', text: title }] }],
     }
     useChatStore.setState({ activeProject: REMOTE_FOLDER, projectSessions: { [REMOTE_FOLDER]: project }, agentTitles: {} })
-  }, [stage, switched, failed])
+  }, [stage, switched, failed, title])
   return (
     <div style={{ width }}>
       <div className="mb-3 flex flex-wrap gap-2 text-xs">

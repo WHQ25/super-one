@@ -1,4 +1,4 @@
-import { useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CalendarClock, Search, SquarePen } from 'lucide-react'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
@@ -40,9 +40,12 @@ export function FocusEnvironmentGroup({
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState(initiallyExpanded)
   const panelId = useId()
-  useEffect(() => {
+  // Each new reveal expands the group in the same render.
+  const [revealedKey, setRevealedKey] = useState<number | null>(null)
+  if (revealedKey !== revealKey) {
+    setRevealedKey(revealKey)
     if (revealKey > 0) setExpanded(true)
-  }, [revealKey])
+  }
   return (
     <div data-focus-environment={bucket.environmentId} className={cn(fill && 'flex min-h-0 flex-1 flex-col')}>
       <SidebarSectionLabel
@@ -198,30 +201,6 @@ export function ProjectFocusList({
   const [paneHeight, setPaneHeight] = useState(0)
   const paneHeightRef = useRef(0)
   const listSizesRef = useRef<Array<{ key: string; environmentId: string; sessionCount: number; hasMore: boolean }>>([])
-  useLayoutEffect(() => {
-    const node = paneRef.current
-    if (!node) return
-    const read = () => {
-      const rectHeight = node.getBoundingClientRect().height
-      const next = rectHeight > 0 ? rectHeight : node.clientHeight
-      if (next === paneHeightRef.current) return
-      paneHeightRef.current = next
-      const sizes = listSizesRef.current
-      if (sizes.length > 0) {
-        syncProjectFocusHeightsToDom(
-          node,
-          sizes.map((item) => item.key),
-          projectFocusSessionListMaxHeights(sizes, next),
-        )
-      }
-      setPaneHeight((current) => (current === next ? current : next))
-    }
-    read()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(read)
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [])
   useImperativeHandle(actionsRef, () => ({
     openHistory: () => setSearch((prev) => ({ environmentId: null, revealKey: (prev?.revealKey ?? 0) + 1, query: prev?.query ?? '' })),
     openAutomation: () => { void openCreateAutomation({ projectPath: focusedPath }) },
@@ -252,7 +231,34 @@ export function ProjectFocusList({
           hasMore: props.sessionsHasMore?.[checkout.pathKey] === true,
         }))
   ))
-  listSizesRef.current = listSizes
+  // Synced before the pane measurement below so its first read sees these sizes.
+  useLayoutEffect(() => {
+    listSizesRef.current = listSizes
+  })
+  useLayoutEffect(() => {
+    const node = paneRef.current
+    if (!node) return
+    const read = () => {
+      const rectHeight = node.getBoundingClientRect().height
+      const next = rectHeight > 0 ? rectHeight : node.clientHeight
+      if (next === paneHeightRef.current) return
+      paneHeightRef.current = next
+      const sizes = listSizesRef.current
+      if (sizes.length > 0) {
+        syncProjectFocusHeightsToDom(
+          node,
+          sizes.map((item) => item.key),
+          projectFocusSessionListMaxHeights(sizes, next),
+        )
+      }
+      setPaneHeight((current) => (current === next ? current : next))
+    }
+    read()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(read)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
   const listMaxes = projectFocusSessionListMaxHeights(listSizes, paneHeight)
   const maxByPath = new Map(listSizes.map((list, index) => [list.key, listMaxes[index]!]))
   const listMax = (pathKey: string): ProjectFocusListMax => maxByPath.get(pathKey) ?? { kind: 'cap' }

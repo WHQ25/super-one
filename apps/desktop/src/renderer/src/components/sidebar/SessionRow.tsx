@@ -32,7 +32,6 @@ import { recordSidebarFocusClick, shouldAllowSidebarFocusDoubleClick } from './s
 import { focusSession } from '@/stores/sidebar-focus'
 import { useSessionMenuItems, type SessionMenuCallbacks } from './useSessionMenuItems'
 import { commitPerSession } from '@/stores/chat-store/helpers/store-helpers'
-import type { ProjectState } from '@/stores/chat-store/types'
 import { SessionHoverCard, SessionHoverCardTrigger, sidebarHoverCardRowClass } from './multi-host/SessionHoverCard'
 import type { SessionHoverModel } from '@/lib/multi-host/session-hover'
 
@@ -351,6 +350,7 @@ export const SessionRow = memo(function SessionRow({
   const HarnessIcon = resolveSessionIcon(session.provider, session.acpAgentId)
   const scheduled = useScheduledSendsStore((s) => armedSendFor(s.bySession, session.sessionId, connectionIdForProjectKey(folderPath)))
   const scheduledLabel = scheduled
+    // eslint-disable-next-line react-hooks/purity -- the aria label only decides whether to name the day; it is built from the clock whenever the armed send changes, as the compiled row already memoizes it
     ? t('sidebar.scheduledFor', { time: formatSendWhen(scheduled.sendAt, Date.now()) })
     : null
   const voiceGlyph = view.isRealtimeVoiceSession

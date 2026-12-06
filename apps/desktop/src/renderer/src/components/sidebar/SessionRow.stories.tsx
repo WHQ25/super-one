@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react'
+import { useEffectEvent, useLayoutEffect } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import type { SessionHistoryEntry } from '@superone/shared/agent-types'
@@ -62,7 +62,8 @@ function Preview({
 }) {
   const scheduledKey = scheduledIds.join(',')
   const liveKey = rows.map((row) => `${row.session.sessionId}:${row.status ?? ''}:${row.unseen ? 1 : 0}:${row.pendingPlan ? 1 : 0}:${row.sending ? 1 : 0}`).join('|')
-  useLayoutEffect(() => {
+  // Re-seeds only when the row content (the keys below) changes, reading the rows as they are then.
+  const seedStores = useEffectEvent(() => {
     const prevApp = useAppStore.getState()
     const prevChat = useChatStore.getState()
     const prevSched = useScheduledSendsStore.getState()
@@ -104,7 +105,8 @@ function Preview({
       useScheduledSendsStore.setState(prevSched)
       useRealtimeCallStore.setState(prevRealtimeCall)
     }
-  }, [activeId, folderPath, scheduledKey, liveKey, voiceCallSessionId])
+  })
+  useLayoutEffect(() => seedStores(), [activeId, folderPath, scheduledKey, liveKey, voiceCallSessionId])
 
   return (
     <div className="bg-sidebar p-1.5 text-sidebar-foreground" style={{ width }} data-sidebar-inner>

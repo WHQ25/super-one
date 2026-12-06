@@ -53,13 +53,14 @@ export function useSessionMenuItems(
     })
   }, [folderPath, session.sessionId, unread])
 
+  const { onSwitchSession } = callbacks
   const handleForkSession = useCallback(async (mode: SessionForkMode) => {
     const toastId = toast.loading(t('sidebar.contextMenu.forkingToast'))
     try {
       const { forkSession } = await import('@/lib/session-client')
       const result = await forkSession(folderPath, { sessionId: session.sessionId, mode })
       if (result.ok) {
-        callbacks.onSwitchSession(folderPath, result.sessionId)
+        onSwitchSession(folderPath, result.sessionId)
         toast.success(
           t(mode === 'local' ? 'sidebar.contextMenu.forkedLocalToast' : 'sidebar.contextMenu.forkedToast'),
           { id: toastId },
@@ -70,7 +71,7 @@ export function useSessionMenuItems(
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err), { id: toastId })
     }
-  }, [callbacks.onSwitchSession, folderPath, session.sessionId, t])
+  }, [onSwitchSession, folderPath, session.sessionId, t])
 
   const resolvedProvider = session.provider ?? 'claude'
   const menuCtx = useMemo(

@@ -57,7 +57,7 @@ export function useSessionDragOut({ folderPath, sessionId, title }: UseSessionDr
       setVisible(zone !== 'outside')
     })
     void window.app.startDragPreview(title)
-  }, [title])
+  }, [folderPath, sessionId, title])
 
   const onDrag = useCallback((e: React.DragEvent<HTMLDivElement>) => {
     if (e.clientX === 0 && e.clientY === 0) return

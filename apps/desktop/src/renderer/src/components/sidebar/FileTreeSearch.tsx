@@ -39,14 +39,20 @@ export function FileTreeSearch({
   const nodes = useMemo(() => buildSearchTree(scoped), [scoped])
   const gitPair = useMemo(() => buildSearchGitIndex(gitFiles), [gitFiles])
 
+  // An empty query clears the results in the same render.
+  const [searchFor, setSearchFor] = useState<{ query: string; projectRoot: string; scopeDir: typeof scopeDir } | null>(null)
+  if (!searchFor || searchFor.query !== query || searchFor.projectRoot !== projectRoot || searchFor.scopeDir !== scopeDir) {
+    setSearchFor({ query, projectRoot, scopeDir })
+    if (!query.trim()) {
+      setResults([])
+      setSearched(false)
+    }
+  }
+
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current)
     const q = query.trim()
-    if (!q) {
-      setResults([])
-      setSearched(false)
-      return
-    }
+    if (!q) return
     debounceRef.current = setTimeout(() => {
       const pending = scopeDir
         ? window.environment.searchFiles(projectRoot, q, undefined, scopeDir)

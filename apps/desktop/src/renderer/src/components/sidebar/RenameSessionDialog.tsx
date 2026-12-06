@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@superone/ui/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@superone/ui/components/ui/dialog'
@@ -19,9 +19,11 @@ export function RenameSessionDialog({ target, onClose, onRenamed }: RenameSessio
   const { t } = useTranslation()
   const [value, setValue] = useState('')
 
-  useEffect(() => {
+  const [seededFor, setSeededFor] = useState<{ target: RenameSessionTarget | null } | null>(null)
+  if (!seededFor || seededFor.target !== target) {
+    setSeededFor({ target })
     if (target) setValue(target.title)
-  }, [target])
+  }
 
   const submit = async () => {
     if (!target || !value.trim()) return

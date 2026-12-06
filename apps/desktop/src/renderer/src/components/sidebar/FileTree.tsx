@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useRef, useState, useMemo, type DragEvent, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useCallback, useRef, useState, useMemo, type DragEvent, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FilePlus, Folder, FolderPlus, GitCompare, Plus, RefreshCw, Search } from 'lucide-react'
 import { useVirtualizer } from '@tanstack/react-virtual'
@@ -41,10 +41,13 @@ function useAutoScroll(scrollRef: RefObject<HTMLDivElement | null>) {
   const speedRef = useRef(0)
 
   const tick = useCallback(() => {
-    const el = scrollRef.current
-    if (!el || speedRef.current === 0) return
-    el.scrollTop += speedRef.current
-    rafRef.current = requestAnimationFrame(tick)
+    const step = () => {
+      const el = scrollRef.current
+      if (!el || speedRef.current === 0) return
+      el.scrollTop += speedRef.current
+      rafRef.current = requestAnimationFrame(step)
+    }
+    step()
   }, [scrollRef])
 
   const update = useCallback((clientY: number) => {
@@ -225,6 +228,8 @@ export function FileTree() {
       icon: projectFocusIcon({ open: dir.path === focusPath }),
       onSelect: () => { void enterFolder(fileRoot, dir.path) },
     }))
+    // `nodes` is mutated in place; visibleVersion is the store's signal that it changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- visibleVersion re-reads the in-place-mutated nodes map
   }, [focusPath, fileRoot, enterFolder, visibleVersion])
 
   const levelItems = useMemo((): FocusSwitchItem[] => {
@@ -242,6 +247,7 @@ export function FileTree() {
 
   const autoScroll = useAutoScroll(scrollRef)
 
+  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual returns a mutable instance the compiler cannot memoize; this list stays uncompiled
   const virtualizer = useVirtualizer({
     count: visibleList.length,
     getScrollElement: () => scrollRef.current,
@@ -250,8 +256,11 @@ export function FileTree() {
     getItemKey: (index) => visibleList[index]?.path ?? index,
   })
 
+  const traceFetchTree = useEffectEvent((root: typeof fileRoot) => {
+    window.app.trace?.('agent.store', 'FileTree:fetchTree', { currentFolder, fileRoot: root })
+  })
   useEffect(() => {
-    window.app.trace?.('agent.store', 'FileTree:fetchTree', { currentFolder, fileRoot })
+    traceFetchTree(fileRoot)
     if (fileRoot) fetchTree(fileRoot)
   }, [fileRoot, fetchTree])
 
@@ -316,13 +325,17 @@ export function FileTree() {
     void useSourceControlStore.getState().fetchFiles(fileRoot)
   }, [changesOnly, fileRoot])
 
+  // Scroll to a newly revealed path with the list as it is at that moment.
+  const scrollToRevealed = useEffectEvent((path: string) => {
+    const index = visibleList.findIndex((v) => v.path === path)
+    if (index >= 0) virtualizer.scrollToIndex(index, { align: 'center' })
+  })
   useEffect(() => {
     if (!revealedPath) return
-    const index = visibleList.findIndex((v) => v.path === revealedPath)
-    if (index >= 0) virtualizer.scrollToIndex(index, { align: 'center' })
+    scrollToRevealed(revealedPath)
     const timer = setTimeout(clearRevealed, 2000)
     return () => clearTimeout(timer)
-  }, [revealedPath])
+  }, [revealedPath, clearRevealed])
 
   const dropOverlay = useMemo(
     () => computeDropOverlay(dragOverPath, visibleList.map((v) => v.path), 28),

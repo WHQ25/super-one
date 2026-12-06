@@ -129,15 +129,28 @@ function ProjectLoadError({
   )
 }
 
+type EnvironmentHeights = { projectMax?: ProjectFocusListMax; sessionMaxes: Map<string, number> }
+
+/** The heights each environment last had while open, kept while it folds shut. */
+class FrozenEnvironmentHeights {
+  private readonly byEnvironment = new Map<string, EnvironmentHeights>()
+
+  get(environmentId: string): EnvironmentHeights | undefined {
+    return this.byEnvironment.get(environmentId)
+  }
+
+  set(environmentId: string, heights: EnvironmentHeights): void {
+    this.byEnvironment.set(environmentId, heights)
+  }
+}
+
 export function MultiHostProjectList(props: MultiHostProjectListProps) {
   const { t } = useTranslation()
   const {
     environments, groupBy, sort, expandedProjectKeys, collapsedEnvironmentIds,
   } = props
   const collapsedIds = new Set(collapsedEnvironmentIds)
-  const frozenEnvironmentHeightsRef = useRef(
-    new Map<string, { projectMax?: ProjectFocusListMax; sessionMaxes: Map<string, number> }>(),
-  )
+  const [frozenEnvironmentHeights] = useState(() => new FrozenEnvironmentHeights())
   const backgroundCloneTasks = useBackgroundCloneStore((s) => s.tasks).filter((task) => task.backgrounded)
   const inputPaths = useChatStore((state) => inputProjectPathKey(state.projectSessions))
   const inputPathSet = useMemo(() => new Set(inputPaths ? inputPaths.split('\n') : []), [inputPaths])
@@ -262,7 +275,7 @@ export function MultiHostProjectList(props: MultiHostProjectListProps) {
         {unlistedRows}
         {sections.map(({ bucket, checkouts }) => {
           const collapsed = collapsedEnvironmentIds.includes(bucket.environmentId)
-          const frozen = collapsed ? frozenEnvironmentHeightsRef.current.get(bucket.environmentId) : undefined
+          const frozen = collapsed ? frozenEnvironmentHeights.get(bucket.environmentId) : undefined
           const projectMax = collapsed ? frozen?.projectMax : environmentHeights?.projects.get(bucket.environmentId)
           if (!collapsed && environmentHeights) {
             const sessionMaxes = new Map<string, number>()
@@ -270,7 +283,7 @@ export function MultiHostProjectList(props: MultiHostProjectListProps) {
               const sessionMax = environmentHeights.sessions.get(checkout.pathKey)
               if (sessionMax != null) sessionMaxes.set(checkout.pathKey, sessionMax)
             }
-            frozenEnvironmentHeightsRef.current.set(bucket.environmentId, { projectMax, sessionMaxes })
+            frozenEnvironmentHeights.set(bucket.environmentId, { projectMax, sessionMaxes })
           }
           const cloningTasks = backgroundCloneTasks.filter((task) => task.connectionId === bucket.connectionId)
           const quiet = environmentUnreachable(bucket)
@@ -435,9 +448,7 @@ export function MultiHostProjectList(props: MultiHostProjectListProps) {
  */
 export function OfflineEnvironmentGroup({
   sections,
-  sort,
   obscuredEnvironmentIds,
-  refreshingConnectionId,
   connectionBusyId,
   upgradingLabels,
   onRefreshEnvironment,
@@ -508,7 +519,10 @@ function EnvironmentProjectScroll({ children, maxHeight }: { children: ReactNode
   const viewportRef = useRef<HTMLDivElement>(null)
   const onMount = useContext(MultiHostListMountContext)
   const onMountRef = useRef(onMount)
-  onMountRef.current = onMount
+  // Declared first so the mount callback below already sees the latest value.
+  useLayoutEffect(() => {
+    onMountRef.current = onMount
+  })
   useLayoutEffect(() => {
     onMountRef.current?.()
   }, [])

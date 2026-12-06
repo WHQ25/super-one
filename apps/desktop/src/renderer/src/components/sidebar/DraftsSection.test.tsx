@@ -187,7 +187,7 @@ describe('DraftsSection', () => {
     const listed = [1, 2, 3, 4, 5].map((n) => draft(`d${n}`, `draft ${n}`))
     useDraftsStore.setState({ byConnection: { local: listed } })
 
-    const { container } = render(<DraftsSection connectionIds={LOCAL} />)
+    render(<DraftsSection connectionIds={LOCAL} />)
     const slotOf = (title: string) => {
       const row = screen.getByText(title).closest('.absolute') as HTMLElement
       return row.style.transform

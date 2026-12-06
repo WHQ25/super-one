@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '@superone/ui/lib/utils'
 import { Input } from '@superone/ui/components/ui/input'
 import {
@@ -200,7 +200,9 @@ function useAreaDrag(
 ): DragHandlers {
   const draggingRef = useRef(false)
   const onMoveRef = useRef(onMove)
-  onMoveRef.current = onMove
+  useLayoutEffect(() => {
+    onMoveRef.current = onMove
+  }, [onMove])
 
   const update = useCallback((clientX: number, clientY: number) => {
     const el = ref.current
@@ -255,10 +257,9 @@ function NumericInput({
   const [draft, setDraft] = useState(value.toFixed(digits))
   const [focused, setFocused] = useState(false)
 
-  useEffect(() => {
-    if (focused) return
-    setDraft(value.toFixed(digits))
-  }, [value, digits, focused])
+  // While not editing, the field shows the formatted value.
+  const formatted = value.toFixed(digits)
+  if (!focused && draft !== formatted) setDraft(formatted)
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value

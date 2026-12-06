@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { Computer, Cpu, Folder, Laptop, Loader2, MemoryStick, Monitor, Pencil, Server } from 'lucide-react'
 import type { NodeLinkPath } from '@superone/shared/environment/node-route'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
-import { loadEnvironmentItems } from '@/lib/environment-list'
 import type { EnvironmentConnection, EnvironmentKind } from '@/lib/multi-host/types'
 import {
   parseRunningHarnessSignature,
@@ -97,15 +96,17 @@ export function useEnvironmentHoverDetails(
   shown: boolean,
 ): EnvironmentHoverDetails | null | undefined {
   const [state, setState] = useState<{ id: string; details: EnvironmentHoverDetails | null } | null>(null)
+  // Without the list bridge there is nothing more to report once shown.
+  const canList = Boolean(window.environment?.listItems)
+  if (shown && connectionId && !canList && state?.id !== connectionId) {
+    setState({ id: connectionId, details: null })
+  }
   useEffect(() => {
     if (!shown || !connectionId) return
     let cancelled = false
     const listItems = window.environment?.listItems
     const readMemory = window.environment?.memory
-    if (!listItems) {
-      setState({ id: connectionId, details: null })
-      return
-    }
+    if (!listItems) return
     void Promise.all([
       listItems(),
       typeof readMemory === 'function' ? readMemory(connectionId).then(asSample).catch(() => null) : Promise.resolve(null),

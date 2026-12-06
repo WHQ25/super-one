@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Search, X } from 'lucide-react'
@@ -77,8 +77,8 @@ function HistoryList({
   presentation, searchQuery, onSearchQueryChange, showSearch = true, onClose, onSwitchSession, onPinSession, onSettleSession, onRenameSession, onDeleteSession,
 }: ProjectHistoryListProps & { paths: readonly string[] }) {
   const { t } = useTranslation()
-  const pathsKey = inputPaths.join('\0')
-  const paths = useMemo(() => inputPaths, [pathsKey])
+  // The parent keys this list by its paths, so the first array holds for its lifetime.
+  const [paths] = useState(inputPaths)
   const [localQuery, setLocalQuery] = useState('')
   const query = searchQuery ?? localQuery
   const setQuery = onSearchQueryChange ?? setLocalQuery
@@ -120,8 +120,9 @@ function HistoryList({
     return () => { cancelled = true }
   }, [paths, projectIds, reloadNonce])
 
+  const searching = trimmedQuery !== ''
   useEffect(() => {
-    if (!trimmedQuery || allSessions !== null) return
+    if (!searching || allSessions !== null) return
     let cancelled = false
     void (async () => {
       const { listAllSessions } = await import('@/lib/session-list-ops')
@@ -131,7 +132,7 @@ function HistoryList({
       setFailedPaths(results.flatMap((result, index) => result.status === 'rejected' ? [paths[index]!] : []))
     })()
     return () => { cancelled = true }
-  }, [Boolean(trimmedQuery), allSessions, paths, projectIds, reloadNonce])
+  }, [searching, allSessions, paths, projectIds, reloadNonce])
 
   useEffect(() => window.app.onSessionChanged(() => {
     setAllSessions(null)
@@ -162,6 +163,7 @@ function HistoryList({
   }, [hasMore, projectIds])
 
   const sessions = trimmedQuery ? (allSessions ?? []).filter(({ session }) => session.title.toLowerCase().includes(trimmedQuery)) : browseSessions
+  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual returns a mutable instance the compiler cannot memoize; this list stays uncompiled
   const virtualizer = useVirtualizer({
     count: sessions.length,
     getScrollElement: () => scrollRef.current,

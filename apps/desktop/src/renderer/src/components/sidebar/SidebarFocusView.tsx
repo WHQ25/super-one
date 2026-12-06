@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { ArrowLeft, CalendarClock, Check, ChevronDown, CircleChevronLeft, Folder, FolderOpen, FolderX, List, Loader2, LogOut, MessageSquare, Monitor, Pin, Plus, Search, SquarePen, Undo2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { RecentFolder, SessionHistoryEntry } from '@superone/shared/agent-types'
@@ -534,10 +534,9 @@ function presenterForFolder(environments: EnvironmentBucket[], folder: RecentFol
 export function SidebarFocusView(props: SidebarFocusViewProps) {
   const { t } = useTranslation()
   const target = useSidebarFocusStore((state) => state.target)
-  const loadFolderRef = useRef(props.onLoadFolderSessions)
+  const loadFolder = useEffectEvent((path: string) => props.onLoadFolderSessions(path))
   const projectActionsRef = useRef<ProjectFocusActions | null>(null)
-  loadFolderRef.current = props.onLoadFolderSessions
-  const { folderSessions, childSessions, folders, environments, localHostLabel } = props
+  const { folderSessions, childSessions, folders, environments } = props
 
   const projectPaths = useMemo(() => target?.kind === 'project'
     ? projectFocusPaths(target.folderPath, environments)
@@ -549,7 +548,7 @@ export function SidebarFocusView(props: SidebarFocusViewProps) {
     for (const path of paths) {
       const bucket = environments.find((item) => item.checkouts.some((checkout) => checkout.pathKey === path))
       if (bucket && bucket.connection !== 'connected') continue
-      if (!folderSessions[path]) loadFolderRef.current(path)
+      if (!folderSessions[path]) loadFolder(path)
     }
   }, [target, projectPaths, environments, folderSessions])
 

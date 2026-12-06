@@ -180,7 +180,6 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
 
   const [sortMode, setSortMode] = useState<SidebarSort>(() => useMultiHostSidebarStore.getState().settings.sort)
   const [frozenRecentOrder, setFrozenRecentOrder] = useState<string[] | null>(null)
-  const prevSortModeRef = useRef<SidebarSort>(sortMode)
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(
     () => new Set(useMultiHostSidebarStore.getState().settings.expandedProjectKeys),
   )
@@ -279,11 +278,13 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
 
   // Environments for the host switcher (local + paired remotes).
   // Skip listing remotes when the experiment is off.
+  const [hostItemsFor, setHostItemsFor] = useState(experimentalRemoteNodesEnabled)
+  if (hostItemsFor !== experimentalRemoteNodesEnabled) {
+    setHostItemsFor(experimentalRemoteNodesEnabled)
+    if (!experimentalRemoteNodesEnabled) setHostItems([])
+  }
   useEffect(() => {
-    if (!experimentalRemoteNodesEnabled) {
-      setHostItems([])
-      return
-    }
+    if (!experimentalRemoteNodesEnabled) return
     let cancelled = false
     const refresh = () => {
       void loadEnvironmentItems().then((items) => {
@@ -460,7 +461,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
         current?.folderPath === folderPath && current.sessionId === sessionId ? null : current
       ))
     }
-  }, [selectProject, switchSession, currentFolder, loadFolderSessions])
+  }, [selectProject, switchSession, currentFolder, loadFolderSessions, folderSessionsRef])
 
   const handleDeleteSession = useCallback(async () => {
     if (!deleteTarget) return
@@ -476,28 +477,23 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
   const deleteTargetCli = getDeleteSessionRecovery(deleteTarget?.provider ?? 'claude', deleteTarget?.sessionId ?? '')
 
 
-  useEffect(() => {
-    if (frozenRecentOrder === null && recentFolders.length > 0) {
-      setFrozenRecentOrder(recentFolders.map((f) => f.path))
-    }
-  }, [recentFolders, frozenRecentOrder])
-
-  useEffect(() => {
-    if (!frozenRecentOrder) return
+  // The recent order is frozen while the sidebar is open: new folders go on top,
+  // removed ones drop out, and switching back to "recent" re-reads the order.
+  if (frozenRecentOrder === null && recentFolders.length > 0) {
+    setFrozenRecentOrder(recentFolders.map((f) => f.path))
+  }
+  if (frozenRecentOrder) {
     const known = new Set(frozenRecentOrder)
     const current = new Set(recentFolders.map((f) => f.path))
     const added = recentFolders.map((f) => f.path).filter((p) => !known.has(p))
     const kept = frozenRecentOrder.filter((p) => current.has(p))
-    if (added.length === 0 && kept.length === frozenRecentOrder.length) return
-    setFrozenRecentOrder([...added, ...kept])
-  }, [recentFolders, frozenRecentOrder])
-
-  useEffect(() => {
-    if (prevSortModeRef.current !== 'recent' && sortMode === 'recent') {
-      setFrozenRecentOrder(recentFolders.map((f) => f.path))
-    }
-    prevSortModeRef.current = sortMode
-  }, [sortMode])
+    if (added.length > 0 || kept.length !== frozenRecentOrder.length) setFrozenRecentOrder([...added, ...kept])
+  }
+  const [prevSortMode, setPrevSortMode] = useState(sortMode)
+  if (prevSortMode !== sortMode) {
+    setPrevSortMode(sortMode)
+    if (prevSortMode !== 'recent' && sortMode === 'recent') setFrozenRecentOrder(recentFolders.map((f) => f.path))
+  }
 
   // useHostProjects already resolves local → recentFolders, remote → project.list.
   const sourceFolders = hostProjects
@@ -551,6 +547,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
       }
 
       const connectionId = host.connectionId
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- marks the upgrade this effect starts right below; the start (IPC, toasts) belongs in the effect
       setUpgradingNodes((current) => (
         current[connectionId]
           ? current
@@ -666,7 +663,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
     } finally {
       setRemoveBusy(false)
     }
-  }, [removeTarget, removeBusy, removeDeleteData, selectedHostConnectionId, removeRecentFolder])
+  }, [removeTarget, removeBusy, removeDeleteData, removeRecentFolder])
 
   const handleRequestRenameSession = useCallback((target: { sessionId: string; title: string; folderPath: string }) => {
     setRenameTarget(target)
@@ -1495,11 +1492,14 @@ function RemoteStatusIcon() {
   const { hostname, relayConnected, lanActive } = useRemoteStatus(remoteEnabled)
   const [onlineDevices, setOnlineDevices] = useState<Array<{ id: string; name: string; transport?: 'lan' | 'relay' }>>([])
 
+  const [devicesFor, setDevicesFor] = useState(remoteEnabled)
+  if (devicesFor !== remoteEnabled) {
+    setDevicesFor(remoteEnabled)
+    if (!remoteEnabled) setOnlineDevices([])
+  }
+
   useEffect(() => {
-    if (!remoteEnabled) {
-      setOnlineDevices([])
-      return
-    }
+    if (!remoteEnabled) return
     let cancelled = false
     const refreshDevices = async (): Promise<void> => {
       const devices = await window.app.listPairedDevices()

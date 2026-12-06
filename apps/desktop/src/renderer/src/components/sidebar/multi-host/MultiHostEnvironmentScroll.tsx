@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
+import { useCallback, useEffect, useInsertionEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
 import { ScrollArea } from '@superone/ui/components/ui/scroll-area'
 import { environmentSections } from '@/lib/multi-host/group-projects'
 import type { EnvironmentBucket } from '@/lib/multi-host/types'
@@ -44,7 +44,11 @@ export function MultiHostEnvironmentScroll(props: ListProps) {
   const frozenHeightsRef = useRef<MultiHostHeights | null>(null)
   const rebalanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const latestPropsRef = useRef(props)
-  latestPropsRef.current = props
+  // Children's mount layout effects measure through these props, so they are
+  // current before any layout effect runs.
+  useInsertionEffect(() => {
+    latestPropsRef.current = props
+  })
 
   const collapsedKey = props.collapsedEnvironmentIds.join('\0')
   const expandedProjectKey = [...props.expandedProjectKeys].sort().join('\0')
@@ -58,6 +62,7 @@ export function MultiHostEnvironmentScroll(props: ListProps) {
       )
     : null
 
+  /* eslint-disable react-hooks/refs -- a toggle freezes the heights it last rendered until the debounced rebalance; the measurement observers and timers own these refs between renders, so they cannot move into state */
   if (prevToggleKeyRef.current !== toggleKey && frozenHeightsRef.current === null && lastHeightsRef.current !== null) {
     frozenHeightsRef.current = {
       projects: new Map(lastHeightsRef.current.projects),
@@ -69,6 +74,7 @@ export function MultiHostEnvironmentScroll(props: ListProps) {
   if (frozenHeightsRef.current === null && liveHeights !== null) {
     lastHeightsRef.current = liveHeights
   }
+  /* eslint-enable react-hooks/refs -- end of the render-time height freeze */
 
   const computeCurrentHeights = (
     sizes: ReadonlyMap<string, MultiHostSectionMeasure> | undefined,

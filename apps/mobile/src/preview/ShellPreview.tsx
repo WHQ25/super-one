@@ -13,7 +13,7 @@ import { previewAgentProfiles, previewCapabilityIds, previewMentionItems, previe
 import { filterSlashCommands } from '../slash'
 import type { SlashCatalogStatus } from '../slash-catalog'
 import { replaceFirstLine } from '../composer-first-line'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Alert, ScrollView, useWindowDimensions, View } from 'react-native'
 import { Text } from '../ui/text'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -417,7 +417,8 @@ export function ShellPreview({ initialPage = 'New session', initialHarness = 'cl
     injectHostMessage(web, { type: 'hydrate', ...transcriptProjection(transcript, messages), mentionArtwork: dynamicMentionArtworkSnapshot(),
       pendingQuestion: dock.question ? PREVIEW_QUESTION : null, slashCommandOutput: dock.output ? PREVIEW_COMMAND_OUTPUT : null })
   }
-  useEffect(() => { paintChat(); injectHostMessage(terminal, mobileWebViewTheme(tokens)) }, [tokens, fontScale, messages, transcript, dock])
+  const repaintChat = useEffectEvent(paintChat)
+  useEffect(() => { repaintChat(); injectHostMessage(terminal, mobileWebViewTheme(tokens)) }, [tokens, fontScale, messages, transcript, dock])
   /** The document's history requests, answered (slowly, or not at all) per transcript state. */
   const onChatMessage = (raw: string) => {
     const message = JSON.parse(raw)
@@ -587,6 +588,7 @@ todos={page === 'Chat' ? previewTodos : {}} draft={chatDraft.draft} streaming={p
             code={page === 'Pairing' ? '123456' : null}
             pairings={previewDevices.map((item) => item.pairing)}
             statusOf={(item) => previewDevices.find((row) => row.pairing.id === item.id)?.status ?? 'offline'}
+            // eslint-disable-next-line react-hooks/purity -- the fixture countdown restarts on every render of the preview
             reconnect={{ attempting: false, waiting: true, delayMs: 16_000, nextAtMs: Date.now() + 9_000 }}
             activePairingId="desk-retry" connectingPairingId={null}
             refreshing={devicesRefreshing} onRefresh={() => setDevicesRefreshing((value) => !value)}

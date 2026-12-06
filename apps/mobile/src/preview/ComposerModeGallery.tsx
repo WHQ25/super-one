@@ -46,7 +46,7 @@ function ModeComposer({ title, harness, draft: initialDraft = '', ultracode: ini
   const { tokens: { colors } } = useMobileTheme()
   const [draft, setDraft] = useState(initialDraft)
   const controller = useRef<NativeComposerController | null>(null)
-  const document = useRef<MentionDocument>([{ text: initialDraft }])
+  const [document, setDocument] = useState<MentionDocument>(() => [{ text: initialDraft }])
   const [editorError, setEditorError] = useState('')
   const [ultracode, setUltracode] = useState(initialUltracode)
   const [effort, setEffort] = useState(initialEffort)
@@ -63,8 +63,8 @@ function ModeComposer({ title, harness, draft: initialDraft = '', ultracode: ini
     <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>{mode ? `Mode: ${mode}` : 'No mode'}</Text>
     <View style={{ marginHorizontal: -12 }}>
       <ChatComposer {...BASE} provider={provider} draft={draft} onDraft={setDraft} composerMode={mode} tablet={tablet}
-        nativeDraft={{ controller, document: document.current, onError: setEditorError, onChange: (snapshot) => {
-          document.current = documentFromNativeMentions(snapshot.text, snapshot.tokens)
+        nativeDraft={{ controller, document, onError: setEditorError, onChange: (snapshot) => {
+          setDocument(documentFromNativeMentions(snapshot.text, snapshot.tokens))
           setDraft(snapshot.text)
         } }}
         selection={{

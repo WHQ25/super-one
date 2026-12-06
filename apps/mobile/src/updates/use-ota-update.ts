@@ -24,6 +24,7 @@ export function useOtaUpdate(ports: OtaPorts): OtaView {
 
   useEffect(() => {
     if (!ports.enabled) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the native state as the subscription starts, so no change slips in between
     setNative(ports.snapshot())
     return ports.subscribe(setNative)
   }, [ports])

@@ -20,10 +20,11 @@ export function TerminalScreen(props: {
   const styles = useMobileStyles()
   const { tokens } = useMobileTheme()
   const { t } = useMobileLocale()
+  const { webRef } = props
   return (
     <View style={styles.flex}>
       <WebView
-        ref={props.webRef}
+        ref={webRef}
         originWhitelist={['*']}
         source={TERMINAL_SOURCE}
         startInLoadingState

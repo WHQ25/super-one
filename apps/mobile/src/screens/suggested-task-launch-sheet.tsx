@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, View } from 'react-native'
 import { ClipboardCheck } from 'lucide-react-native'
 import type { SessionAgentLaunchSettings, SessionAgentProfile } from '@superone/shared/agent-types'
@@ -74,13 +74,19 @@ export function SuggestedTaskLaunchSheet({ request, onDismiss }: SuggestedTaskLa
   const [retry, setRetry] = useState(0)
   const launching = useRef(false)
   const alive = useRef(true)
+  // Each request, and each retry, loads the options again from scratch.
+  const [loaded, setLoaded] = useState({ request, retry })
+  if (loaded.request !== request || loaded.retry !== retry) {
+    setLoaded({ request, retry })
+    setLoading(true); setError(''); setOptions(null); setChoice(null)
+  }
+  const loadFailed = useEffectEvent(() => t('Could not load agent options'))
   useEffect(() => {
     let active = true
     alive.current = true
-    setLoading(true); setError(''); setOptions(null); setChoice(null)
     Promise.resolve().then(() => request.loadOptions()).then(value => {
       if (active) { setOptions(value); setChoice(value.initial) }
-    }).catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : t('Could not load agent options')) })
+    }).catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : loadFailed()) })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false; alive.current = false }
   }, [request, retry])

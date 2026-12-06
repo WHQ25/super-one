@@ -1,5 +1,5 @@
 import type { BarcodeScanningResult } from 'expo-camera'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ChevronDown, QrCode, RefreshCw, Settings } from 'lucide-react-native'
 import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native'
 import { Text } from '../ui/text'
@@ -53,7 +53,11 @@ export function PairingsScreen(props: {
   const [editing, setEditing] = useState<SavedPairing | null>(null)
   const [developerOpen, setDeveloperOpen] = useState(false)
   const [name, setName] = useState('')
-  useEffect(() => setName(editing?.name ?? editing?.hostName ?? ''), [editing])
+  const [named, setNamed] = useState<SavedPairing | null>(null)
+  if (named !== editing) {
+    setNamed(editing)
+    setName(editing?.name ?? editing?.hostName ?? '')
+  }
   if (props.scannerOpen) {
     return (
       <View style={layout.scanner}>

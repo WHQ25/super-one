@@ -7,6 +7,7 @@ import { Button, SelectionField } from '../ui'
 import { createFakeGenerationPorts } from './fake-generation-ports'
 import { createFakeMediaPorts, type FakeSaveBehaviour } from './fake-media-ports'
 import { FILE_PREVIEW_FIXTURES, isBundledSample, sampleLocalUri } from './file-preview-fixtures'
+import { useDepsChanged } from '../use-deps-changed'
 
 const SAVE_OUTCOMES: FakeSaveBehaviour[] = ['saved', 'cancelled', 'denied', 'throw']
 
@@ -29,15 +30,19 @@ export function FilePreviewGallery() {
   const bundled = isBundledSample(fixture.state) ? fixture.state : null
   const [sampleUri, setSampleUri] = useState<string | null>(null)
   const [sampleError, setSampleError] = useState<string | null>(null)
-  useEffect(() => {
-    if (!bundled) return
-    let active = true
+  const bundledName = bundled?.name
+  const sampleChanged = useDepsChanged([label, bundledName])
+  if (sampleChanged && bundledName) {
     setSampleUri(null)
     setSampleError(null)
-    void sampleLocalUri(bundled.name).then((uri) => { if (active) setSampleUri(uri) })
+  }
+  useEffect(() => {
+    if (!bundledName) return
+    let active = true
+    void sampleLocalUri(bundledName).then((uri) => { if (active) setSampleUri(uri) })
       .catch((cause) => { if (active) setSampleError(cause instanceof Error ? cause.message : String(cause)) })
     return () => { active = false }
-  }, [label, bundled?.name])
+  }, [label, bundledName])
   // The Download button flips the real card into its downloading state so the
   // transition can be seen, not just its two ends.
   const state: FilePreviewState = fixture.state.kind === 'transfer' && phase

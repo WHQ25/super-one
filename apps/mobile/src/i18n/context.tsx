@@ -3,6 +3,7 @@ import type { Locale } from '@superone/shared/agent-types'
 import type { Kv } from '@superone/relay-client'
 import { loadLocale, saveLocale, systemLocale } from '../mobile-preferences'
 import { translateMobileText } from './messages'
+import { useDepsChanged } from '../use-deps-changed'
 
 type MobileLocaleContextValue = {
   locale: Locale
@@ -19,11 +20,11 @@ export function MobileLocaleProvider(props: {
 }) {
   const [locale, setLocaleState] = useState<Locale>(() => props.initialLocale ?? systemLocale())
   const changed = useRef(false)
+  // A supplied locale wins again whenever it (or the store) changes.
+  const localeSourceChanged = useDepsChanged([props.initialLocale, props.store])
+  if (localeSourceChanged && props.initialLocale) setLocaleState(props.initialLocale)
   useEffect(() => {
-    if (props.initialLocale) {
-      setLocaleState(props.initialLocale)
-      return
-    }
+    if (props.initialLocale) return
     let active = true
     void loadLocale(props.store).then((stored) => {
       if (active && !changed.current) setLocaleState(stored)

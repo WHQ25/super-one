@@ -7,6 +7,7 @@ import { MenuHost } from '../ui/menu-host'
 import { mobileThemeTokens, normalizeColorScheme, type MobileThemeTokens, type MobileColorScheme } from './tokens'
 import { DEFAULT_THEME_MODE, loadThemeMode, saveThemeMode } from '../mobile-preferences'
 import { MobileLocaleProvider } from '../i18n/context'
+import { useDepsChanged } from '../use-deps-changed'
 
 interface MobileThemeContextValue {
   tokens: MobileThemeTokens
@@ -33,8 +34,11 @@ export function MobileThemeProvider({ children, colorScheme, store, locale }: {
   const systemScheme = useColorScheme()
   const [mode, setModeState] = useState<ThemeMode>(colorScheme ?? DEFAULT_THEME_MODE)
   const changed = useRef(false)
+  // A supplied scheme wins again whenever it (or the store) changes.
+  const modeSourceChanged = useDepsChanged([colorScheme, store])
+  if (modeSourceChanged && colorScheme) setModeState(colorScheme)
   useEffect(() => {
-    if (colorScheme) { setModeState(colorScheme); return }
+    if (colorScheme) return
     let active = true
     void loadThemeMode(store).then((stored) => {
       if (active && !changed.current) setModeState(stored)

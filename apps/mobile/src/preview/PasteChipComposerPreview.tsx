@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { View } from 'react-native'
 import { useComposerDraft } from '../navigation/use-composer-draft'
 import { useComposerSend } from '../navigation/use-composer-send'
@@ -29,7 +29,8 @@ export function PasteChipComposerPreview() {
   const draft = useComposerDraft()
   const { tokens: { colors } } = useMobileTheme()
   const [feedback, setFeedback] = useState('Tap a paste chip to edit, copy or expand it. System Paste creates a new chip.')
-  useEffect(() => { draft.replaceWith({ text: '', document, insertions: [] }) }, [])
+  const seed = useEffectEvent(() => draft.replaceWith({ text: '', document, insertions: [] }))
+  useEffect(() => { seed() }, [])
   const send = useComposerSend(draft.editorRef, 'paste-preview', () => {
     const sent = draft.capture()
     setFeedback(JSON.stringify(sent.userMessageContent.map(block => block.type === 'text'

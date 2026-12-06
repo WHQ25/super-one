@@ -29,6 +29,7 @@ export function LanBrowserPreview() {
       setServices(browser.services())
     })
     browserRef.current = browser
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the browser exists only while mounted, and its support is known once it is created
     setSupported(browser.isSupported)
     browser.ensureBrowsing()
       .then(() => setServices(browser.services()))

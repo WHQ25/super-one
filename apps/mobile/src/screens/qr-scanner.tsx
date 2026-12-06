@@ -1,5 +1,5 @@
 import { CameraView, type BarcodeScanningResult } from 'expo-camera'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AppState, StyleSheet } from 'react-native'
 import {
   NativeQrCamera,
@@ -18,6 +18,7 @@ import {
   type ScannerSize,
 } from './qr-scanner-state'
 import { QrScannerView, type QrScannerNotice } from './qr-scanner-view'
+import { useLatestRef } from '../use-latest-ref'
 
 export function QrScanner(props: {
   onSelect: (result: BarcodeScanningResult) => void
@@ -29,20 +30,21 @@ export function QrScanner(props: {
   const [torch, setTorch] = useState(false)
   const [zoomed, setZoomed] = useState(false)
   const [photo, setPhoto] = useState<PickedQrImage | null>(null)
+  /** When the photo was picked: its codes count as seen then. */
+  const [photoAt, setPhotoAt] = useState(0)
   const [notice, setNotice] = useState<QrScannerNotice>(null)
   const [cameraKey, setCameraKey] = useState(0)
   const [active, setActive] = useState(AppState.currentState == null || AppState.currentState === 'active')
   const settled = useRef(false)
   const mounted = useRef(true)
   const activeRef = useRef(active)
-  const photoRef = useRef<PickedQrImage | null>(null)
+  const photoRef = useLatestRef(photo)
   const epoch = useRef(0)
   const cameraEpoch = epoch.current
   const latest = useRef<QrCandidate[]>([])
   const lone = useRef<{ candidate: QrCandidate; timer: ReturnType<typeof setTimeout> } | null>(null)
   const selectRef = useRef<(candidate: QrCandidate) => void>(() => {})
 
-  photoRef.current = photo
 
   const update = useCallback((next: QrCandidate[]) => {
     latest.current = next
@@ -82,7 +84,7 @@ export function QrScanner(props: {
       clearInterval(timer)
       if (lone.current) clearTimeout(lone.current.timer)
     }
-  }, [clear, update])
+  }, [clear, photoRef, update])
 
   const commit = (result: BarcodeScanningResult) => {
     if (settled.current || !mounted.current) return
@@ -101,11 +103,11 @@ export function QrScanner(props: {
     if (!current) return
     commit(current.result)
   }
-  selectRef.current = select
+  useLayoutEffect(() => { selectRef.current = select })
 
   const photoCandidates = useMemo(
-    () => (photo ? mapImageQrCandidates(photo, size, Date.now()) : null),
-    [photo, size],
+    () => (photo ? mapImageQrCandidates(photo, size, photoAt) : null),
+    [photo, size, photoAt],
   )
 
   const handlePickPhoto = async () => {
@@ -125,6 +127,7 @@ export function QrScanner(props: {
         return
       }
       setPhoto({ ...picked, barcodes: valid })
+      setPhotoAt(Date.now())
     } catch {
       if (!mounted.current || settled.current) return
       setPhoto(null)

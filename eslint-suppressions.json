@@ -2754,11 +2754,6 @@
       "count": 1
     }
   },
-  "apps/mobile/src/i18n/context.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "apps/mobile/src/navigation/mobile-app.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 4
@@ -2963,122 +2958,6 @@
     "react-hooks/immutability": {
       "count": 1
     },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/preview/ComposerModeGallery.tsx": {
-    "react-hooks/refs": {
-      "count": 2
-    }
-  },
-  "apps/mobile/src/preview/FilePreviewGallery.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/preview/LanBrowserPreview.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/preview/NativePreviewApp.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/preview/PasteChipComposerPreview.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/preview/QrScannerPreview.tsx": {
-    "react-hooks/purity": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/preview/ShellPreview.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/purity": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/preview/ToolCatalogPreview.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/screens/chat-composer.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/screens/chat-screen.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 4
-    },
-    "react-hooks/refs": {
-      "count": 25
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/screens/pairings-screen.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/screens/qr-scanner.tsx": {
-    "react-hooks/purity": {
-      "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 2
-    }
-  },
-  "apps/mobile/src/screens/session-search-screen.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/screens/suggested-task-launch-sheet.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/screens/terminal-screen.tsx": {
-    "react-hooks/refs": {
-      "count": 2
-    }
-  },
-  "apps/mobile/src/theme/context.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/updates/use-ota-update.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/updates/use-update-check.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/voice/use-mobile-voice.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }

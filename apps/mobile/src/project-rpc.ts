@@ -17,9 +17,14 @@ export async function operateProjectSession<T>(client: RelayClient, projectPath:
   return client.operateSession<T>({ environmentId: project.environmentId, sessionId }, method, payload)
 }
 
+/** The host folder a project names; a node key carries the node's absolute path. */
+export function hostProjectRoot(projectPath: string): string {
+  return parseRemoteProjectKey(projectPath)?.path ?? projectPath
+}
+
 /** A file a transcript names, on its host: a relative path is under the project root. */
 export function hostFilePath(projectPath: string, path: string): string {
-  return resolveRemoteFilePath(parseRemoteProjectKey(projectPath)?.path ?? projectPath, path)
+  return resolveRemoteFilePath(hostProjectRoot(projectPath), path)
 }
 
 /**

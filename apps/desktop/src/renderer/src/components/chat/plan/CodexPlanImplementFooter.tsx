@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { Button } from '@superone/ui/components/ui/button'
 import { Kbd } from '@superone/ui/components/ui/kbd'
@@ -21,40 +21,42 @@ export function CodexPlanImplementFooter({ onApprove, onReject }: CodexPlanImple
     onReject(feedback.trim() || undefined)
   }
 
-  useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.ctrlKey || e.metaKey || e.altKey) return
-      if (!isFocusInChat(document.activeElement, chatRootRef?.current)) return
+  // Reads the latest feedback and callbacks; the listener stays installed.
+  const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (!isFocusInChat(document.activeElement, chatRootRef?.current)) return
 
-      const active = document.activeElement
-      const feedbackInput = feedbackRef.current
-      const isFeedbackInputFocused = !!feedbackInput && active === feedbackInput
+    const active = document.activeElement
+    const feedbackInput = feedbackRef.current
+    const isFeedbackInputFocused = !!feedbackInput && active === feedbackInput
 
-      if (e.key === 'Tab') {
-        e.preventDefault()
-        feedbackInput?.focus()
-        return
-      }
+    if (e.key === 'Tab') {
+      e.preventDefault()
+      feedbackInput?.focus()
+      return
+    }
 
-      if (e.key === 'Escape') {
-        e.preventDefault()
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      submitReject()
+      return
+    }
+
+    if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault()
+      if (isFeedbackInputFocused) {
         submitReject()
         return
       }
-
-      if (e.key === 'Enter' && !e.isComposing) {
-        e.preventDefault()
-        if (isFeedbackInputFocused) {
-          submitReject()
-          return
-        }
-        onApprove()
-      }
+      onApprove()
     }
+  })
 
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [feedback, onApprove, onReject, chatRootRef])
+  useEffect(() => {
+    const handle = (e: KeyboardEvent) => onKeyDown(e)
+    window.addEventListener('keydown', handle)
+    return () => window.removeEventListener('keydown', handle)
+  }, [])
 
   return (
     <PermissionActionsLayout feedbackValue={feedback} minInlineWidth={640} feedback={

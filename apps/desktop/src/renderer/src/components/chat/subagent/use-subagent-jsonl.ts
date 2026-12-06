@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { useChatStore, useBashOutput } from '@/stores/chat'
 import { mapMessagesStructural } from '@superone/chat-core'
 import {
@@ -79,9 +79,34 @@ export function useSubagentJsonl({
   const authoritativeReadFor = useRef<string | null>(null)
   const watchedContent = bashOutput && bashOutput.outputPath === outputFile ? bashOutput.content : ''
 
-  useEffect(() => {
+  const parsedTail = useMemo(
+    () => (enabled && outputFile && watchedContent ? parseJsonlOutput(watchedContent) : null),
+    [enabled, outputFile, watchedContent],
+  )
+  const hasTail = !!parsedTail && (parsedTail.entries.length > 0 || !!parsedTail.resultText)
+
+  // Another output file starts empty, and each new tail parse replaces the
+  // entries; both happen during render, the file reset first.
+  const [entriesFor, setEntriesFor] = useState(outputFile)
+  const [appliedTail, setAppliedTail] = useState<typeof parsedTail>(null)
+  if (entriesFor !== outputFile) {
+    setEntriesFor(outputFile)
     setEntries([])
     setResultText(undefined)
+  }
+  if (appliedTail !== parsedTail) {
+    setAppliedTail(parsedTail)
+    if (parsedTail && hasTail) {
+      setEntries(parsedTail.entries)
+      setResultText(parsedTail.resultText)
+    }
+  }
+
+  const persistResultText = useEffectEvent((text: string | undefined) => {
+    if (text && text !== taskResultText) persistTaskResultText(toolUseId, text)
+  })
+
+  useEffect(() => {
     authoritativeReadFor.current = null
   }, [outputFile])
 
@@ -112,16 +137,10 @@ export function useSubagentJsonl({
   }, [enabled, isRunning, outputFile, toolUseId])
 
   useEffect(() => {
-    if (!enabled || !outputFile || !watchedContent) return
-    const parsed = parseJsonlOutput(watchedContent)
-    window.app.trace?.('subagent.output', 'parsed', { entries: parsed.entries.length, hasResultText: !!parsed.resultText }, toolUseId)
-    if (parsed.entries.length === 0 && !parsed.resultText) return
-    setEntries(parsed.entries)
-    setResultText(parsed.resultText)
-    if (parsed.resultText && parsed.resultText !== taskResultText) {
-      persistTaskResultText(toolUseId, parsed.resultText)
-    }
-  }, [enabled, outputFile, toolUseId, watchedContent])
+    if (!parsedTail) return
+    window.app.trace?.('subagent.output', 'parsed', { entries: parsedTail.entries.length, hasResultText: !!parsedTail.resultText }, toolUseId)
+    persistResultText(parsedTail.resultText)
+  }, [parsedTail, toolUseId])
 
   useEffect(() => {
     if (!enabled || isRunning || bashOutput?.outputPath !== outputFile || bashOutput?.finished !== true) return
@@ -140,21 +159,14 @@ export function useSubagentJsonl({
     authoritativeReadFor.current = outputFile
 
     if (skipAuthoritativeRead) {
-      // Prefer content already tailed (works for local + remote). Fall back to local file read.
-      if (watchedContent) {
-        const parsed = parseJsonlOutput(watchedContent)
-        if (parsed.entries.length > 0 || parsed.resultText) {
-          setEntries(parsed.entries)
-          setResultText(parsed.resultText)
-          if (parsed.resultText && parsed.resultText !== taskResultText) {
-            persistTaskResultText(toolUseId, parsed.resultText)
-          }
-          window.app.trace?.('subagent.output', 'grok_history_from_tail', {
-            entries: parsed.entries.length,
-            hasResultText: !!parsed.resultText,
-          }, toolUseId)
-          return
-        }
+      // Prefer content already tailed (works for local + remote); the tail parse
+      // above has already shown and persisted it. Fall back to local file read.
+      if (parsedTail && hasTail) {
+        window.app.trace?.('subagent.output', 'grok_history_from_tail', {
+          entries: parsedTail.entries.length,
+          hasResultText: !!parsedTail.resultText,
+        }, toolUseId)
+        return
       }
       const root = useChatStore.getState().activeProject || outputFile
       // Local absolute read only (remote paths outside project won't work here).
@@ -190,7 +202,7 @@ export function useSubagentJsonl({
         persistTaskResultText(toolUseId, parsed.resultText)
       }
     }).catch(() => {})
-  }, [enabled, outputFile, isRunning, toolUseId, taskResultText, skipAuthoritativeRead, watchedContent])
+  }, [enabled, outputFile, isRunning, toolUseId, taskResultText, skipAuthoritativeRead, parsedTail, hasTail])
 
   return { entries, resultText }
 }

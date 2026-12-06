@@ -84,8 +84,14 @@ export function useSelectorProviders(harness: HarnessId) {
 
   const claudeAccounts = useHostClaudeAccounts(accountHost, harness === 'claude')
   const [codexAccounts, setCodexAccounts] = useState<CodexAccount[]>([])
-  useEffect(() => {
+  // Another harness, project or provider scope drops the last account list during render.
+  const codexAccountsKey = [harness, projectPath, providerScope]
+  const [codexAccountsFor, setCodexAccountsFor] = useState(codexAccountsKey)
+  if (codexAccountsKey.some((input, i) => input !== codexAccountsFor[i])) {
+    setCodexAccountsFor(codexAccountsKey)
     setCodexAccounts([])
+  }
+  useEffect(() => {
     if (harness !== 'codex' || !projectPath) return
     let cancelled = false
     const refresh = () => { void window.app.codexListAccounts(projectPath)
@@ -98,8 +104,12 @@ export function useSelectorProviders(harness: HarnessId) {
 
   const supportsAntigravityAccounts = Boolean(HARNESS_CAPABILITIES[harness].supportsAntigravityAccounts)
   const [antigravityAccounts, setAntigravityAccounts] = useState<AntigravityAccountSummary[]>([])
-  useEffect(() => {
+  const [antigravityAccountsFor, setAntigravityAccountsFor] = useState(supportsAntigravityAccounts)
+  if (antigravityAccountsFor !== supportsAntigravityAccounts) {
+    setAntigravityAccountsFor(supportsAntigravityAccounts)
     setAntigravityAccounts([])
+  }
+  useEffect(() => {
     if (!supportsAntigravityAccounts || typeof window.app?.antigravityAuth !== 'function') return
     let cancelled = false
     const refresh = () => {

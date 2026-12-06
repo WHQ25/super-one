@@ -1,6 +1,6 @@
 import { useDeferredToolDetail } from '@superone/chat-view/use-deferred-tool-detail'
 import { subagentRunState } from '@superone/chat-view/presenters/subagent-run-state'
-import { useMemo, useRef } from 'react'
+import { useMemo, useState } from 'react'
 import type { ContentBlock } from '@superone/shared/agent-types'
 import { useActiveSession } from '@/stores/chat'
 import {
@@ -14,15 +14,15 @@ import {
 const EMPTY_BLOCKS: ContentBlock[] = []
 
 function useStableArray<T>(items: T[]): T[] {
-  const ref = useRef(items)
-  const previous = ref.current
+  const [stable, setStable] = useState(items)
   if (
-    previous !== items
-    && (previous.length !== items.length || previous.some((item, index) => item !== items[index]))
+    stable !== items
+    && (stable.length !== items.length || stable.some((item, index) => item !== items[index]))
   ) {
-    ref.current = items
+    setStable(items)
+    return items
   }
-  return ref.current
+  return stable
 }
 
 export interface SubagentCardInput {

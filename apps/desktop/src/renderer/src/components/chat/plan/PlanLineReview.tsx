@@ -78,7 +78,7 @@ export function PlanLineReview({
   >([])
   const [mdTick, setMdTick] = useState(0)
   const noteRef = useRef<OpenNote | null>(null)
-  noteRef.current = note
+  useLayoutEffect(() => { noteRef.current = note }, [note])
   const saveNoteRef = useRef<(current: OpenNote) => void>(() => {})
   const markElsRef = useRef<Record<string, HTMLElement>>({})
 
@@ -264,7 +264,7 @@ export function PlanLineReview({
     setNotePos(null)
     setMdTick((n) => n + 1)
   }, [comments, idPrefix, onCommentsChange])
-  saveNoteRef.current = saveNote
+  useLayoutEffect(() => { saveNoteRef.current = saveNote }, [saveNote])
 
   const removeComment = useCallback((id: string) => {
     onCommentsChange(comments.filter((c) => c.id !== id))

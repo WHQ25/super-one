@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { SessionAgentProfile } from '@superone/shared/agent-types'
 
 /** One machine's agent catalog as the collaboration confirm card loads it. */
@@ -28,14 +28,12 @@ export function useRemoteAgentCatalogs(environmentIds: readonly string[]): {
   // Latest request per machine: a retry's answer must not lose to an older one.
   const requests = useRef(new Map<string, number>())
   const catalogsRef = useRef(catalogs)
-  catalogsRef.current = catalogs
+  useLayoutEffect(() => { catalogsRef.current = catalogs }, [catalogs])
 
-  const load = useCallback((environmentId: string, force = false) => {
+  /** Fetch one machine's catalog; the caller has already shown it loading. */
+  const fetchCatalog = useCallback((environmentId: string, force: boolean) => {
     const request = (requests.current.get(environmentId) ?? 0) + 1
     requests.current.set(environmentId, request)
-    const keepVisible = force && catalogsRef.current[environmentId]?.status === 'ready'
-    if (!keepVisible) setCatalogs((current) => ({ ...current, [environmentId]: LOADING }))
-    setRefreshing((current) => ({ ...current, [environmentId]: force }))
     const fetchProfiles = window.environment?.remoteAgentProfiles
     Promise.resolve()
       .then(() => {
@@ -64,10 +62,27 @@ export function useRemoteAgentCatalogs(environmentIds: readonly string[]): {
       })
   }, [])
 
+  const load = useCallback((environmentId: string, force = false) => {
+    const keepVisible = force && catalogsRef.current[environmentId]?.status === 'ready'
+    if (!keepVisible) setCatalogs((current) => ({ ...current, [environmentId]: LOADING }))
+    setRefreshing((current) => ({ ...current, [environmentId]: force }))
+    fetchCatalog(environmentId, force)
+  }, [fetchCatalog])
+
   const key = [...new Set(environmentIds)].sort().join('\n')
+  // Another set of machines shows each one loading during render; the effect fetches them.
+  const [loadingKey, setLoadingKey] = useState('')
+  if (loadingKey !== key) {
+    setLoadingKey(key)
+    if (key) {
+      const ids = key.split('\n')
+      setCatalogs((current) => ({ ...current, ...Object.fromEntries(ids.map((id) => [id, LOADING])) }))
+      setRefreshing((current) => ({ ...current, ...Object.fromEntries(ids.map((id) => [id, false])) }))
+    }
+  }
   useEffect(() => {
-    if (key) for (const environmentId of key.split('\n')) load(environmentId)
-  }, [key, load])
+    if (key) for (const environmentId of key.split('\n')) fetchCatalog(environmentId, false)
+  }, [key, fetchCatalog])
 
   const refresh = useCallback((environmentId: string) => load(environmentId, true), [load])
   return { catalogs, retry: (environmentId) => load(environmentId), refresh, refreshing }

@@ -16,7 +16,7 @@ import { checkLocalMeshPeerGrants } from './mesh-peer-grants'
 import { releaseHeldDeliveries } from '../mcp/artifact-registry'
 import { getActiveMeshDomain } from '../node-host/mesh-domain-ref'
 import { ROUTED_TERMINAL_DEADLINE_MS, runRoutedTerminalTool } from '@superone/runtime/terminal/routed'
-import { homedir } from 'node:os'
+import { homedir, hostname } from 'node:os'
 
 const REMOTE_SESSION_SCOPED_TOOLS = new Set(['session_rename', 'session_tag', 'session_cleanup'])
 
@@ -59,9 +59,10 @@ async function runRoutedTerminal(
   const domain = getActiveMeshDomain()
   const known = member && domain ? meshStatus(domain.nodeHome).members?.some((row) => row.environmentId === member) : false
   const manager = (await import('../mcp/superone-mcp-server')).getTerminalToolDeps()?.manager
-  if (!member || !known || !manager) {
+  if (!member || !domain || !known || !manager) {
     return { outcome: 'failed', error: { code: 'forbidden', message: 'terminal tabs here take calls from members of this mesh only' } }
   }
+  const thisMachine = meshStatus(domain.nodeHome).members?.find((row) => row.key === domain.memberFingerprint)?.name ?? hostname()
   const reply = await runRoutedTerminalTool({
     manager,
     toolName: claimed.toolName,
@@ -72,7 +73,10 @@ async function runRoutedTerminal(
     confirm: async (request) => {
       const link = host.meshMemberLink(member)
       if (!link) return { action: 'cancel', reason: 'the session host is not connected' }
-      const answer = await link.rpc('invocation.raiseInteraction', { actionId: claimed.actionId, question: request.message }) as { approved?: boolean }
+      const question = `On ${thisMachine}: ${request.message}`
+      const answer = await link.rpc('invocation.raiseInteraction', { actionId: claimed.actionId, question }) as { approved?: boolean }
+      // An answer after this action timed out runs nothing.
+      if (signal.aborted) return { action: 'cancel', reason: 'the action ended before the answer' }
       return answer?.approved === true ? { action: 'accept', remember: null } : { action: 'decline' }
     },
   })

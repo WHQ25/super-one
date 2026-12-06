@@ -998,7 +998,29 @@ describe('terminal_* routed from a mesh member', () => {
     const [input] = routedTerminal.runRoutedTerminalTool.mock.calls[0] as unknown as [{ caller: unknown; confirm: (r: { message: string }) => Promise<unknown> }]
     expect(input.caller).toEqual({ member: 'env-1', sessionId: 'node-session' })
     await expect(input.confirm({ message: 'Run uname -s?' })).resolves.toEqual({ action: 'decline' })
-    expect(rpc).toHaveBeenCalledWith('invocation.raiseInteraction', { actionId: expect.any(String), question: 'Run uname -s?' })
+    expect(rpc).toHaveBeenCalledWith('invocation.raiseInteraction', { actionId: expect.any(String), question: expect.stringMatching(/^On .+: Run uname -s\?$/) })
+  })
+
+  it('runs nothing when the approval arrives after the action was aborted', async () => {
+    await inMeshWithCaller(true)
+    let answer: (value: { approved: boolean }) => void = () => {}
+    envHost.meshMemberLink.mockReturnValue({ rpc: vi.fn(() => new Promise((resolve) => { answer = resolve })) })
+    let decided: unknown
+    let asked: () => void = () => {}
+    const prompted = new Promise<void>((resolve) => { asked = resolve })
+    routedTerminal.runRoutedTerminalTool.mockImplementationOnce((async (input: { confirm: (r: { message: string }) => Promise<unknown> }) => {
+      const decision = input.confirm({ message: 'Run uname -s?' })
+      asked()
+      decided = await decision
+      return { content: [{ type: 'text', text: '{"status":"cancelled"}' }] }
+    }) as never)
+    const abort = new AbortController()
+    const out = desktopHostActionExecutor(terminalClaim([{ capability: 'agent' }]), abort.signal, 'conn-1')
+    await prompted
+    abort.abort()
+    answer({ approved: true })
+    await out
+    expect(decided).toMatchObject({ action: 'cancel' })
   })
 
   it('refuses a caller without the agent grant, or one this desktop cannot place in its mesh', async () => {

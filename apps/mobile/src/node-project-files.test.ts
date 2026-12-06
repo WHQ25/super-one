@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { remoteProjectKey } from '@superone/shared/remote-resource-key'
-import { freeFileName, hostProjectRoot, listDirectory, makeDirectory, NODE_UPLOAD_MAX_BYTES, nodeFolder, uploadToNodeProject } from './node-project-files'
+import { hostProjectRoot } from './project-rpc'
+import { freeFileName, listDirectory, makeDirectory, NODE_UPLOAD_MAX_BYTES, nodeFolder, uploadToNodeProject } from './node-project-files'
 
 const NODE_PROJECT = remoteProjectKey('conn-1', '/srv/app')
 

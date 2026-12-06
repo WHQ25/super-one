@@ -1,7 +1,7 @@
 import { MAX_ATTACHMENT_BYTES } from '@superone/shared/attachment-validation'
 import type { WorkspaceEntry } from '@superone/shared/environment'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
-import { projectRpc, type ProjectRpcClient } from './project-rpc'
+import { hostProjectRoot, projectRpc, type ProjectRpcClient } from './project-rpc'
 import { joinRemotePath, repoRelativePath, type RemoteDirectoryEntry } from './shell-state'
 
 /**
@@ -14,11 +14,6 @@ import { joinRemotePath, repoRelativePath, type RemoteDirectoryEntry } from './s
 export const NODE_UPLOAD_MAX_BYTES = MAX_ATTACHMENT_BYTES
 const NODE_WRITE_TIMEOUT_MS = 120_000
 
-/** The host folder a project names; a node key carries the node's absolute path. */
-export function hostProjectRoot(projectPath: string): string {
-  return parseRemoteProjectKey(projectPath)?.path ?? projectPath
-}
-
 /** A browser folder as the node addresses it, or null when the project is on the desktop. */
 export function nodeFolder(projectPath: string | null | undefined, path: string): { projectKey: string; relativePath: string } | null {
   if (!projectPath || !parseRemoteProjectKey(projectPath)) return null
@@ -28,6 +23,16 @@ export function nodeFolder(projectPath: string | null | undefined, path: string)
 }
 
 const childPath = (relativePath: string, name: string) => relativePath ? `${relativePath}/${name}` : name
+
+/** A node folder's entries as the node returns them; `cwd` lists another checkout, such as a worktree. */
+export async function listNodeFolder(client: ProjectRpcClient, projectKey: string, relativePath: string, cwd?: string): Promise<RemoteDirectoryEntry[]> {
+  const rows = await projectRpc<unknown>(client, projectKey, 'workspace.listDir', { relativePath: relativePath || '.', ...(cwd ? { cwd } : {}) })
+  if (!Array.isArray(rows)) return []
+  return rows.flatMap((row): RemoteDirectoryEntry[] => {
+    const entry = row && typeof row === 'object' ? row as Partial<WorkspaceEntry> : null
+    return typeof entry?.name === 'string' && entry.name ? [{ name: entry.name, isDirectory: entry.type === 'directory' }] : []
+  })
+}
 
 /** Entries of a browser folder, directories first — the order the desktop lists them in. */
 export async function listDirectory(client: ProjectRpcClient, path: string, projectPath: string | null): Promise<RemoteDirectoryEntry[]> {
@@ -39,8 +44,7 @@ export async function listDirectory(client: ProjectRpcClient, path: string, proj
     if (result.error) throw new Error(result.error)
     return result.items ?? []
   }
-  const entries = await projectRpc<WorkspaceEntry[]>(client, node.projectKey, 'workspace.listDir', { relativePath: node.relativePath || '.' })
-  return entries.map(entry => ({ name: entry.name, isDirectory: entry.type === 'directory' }))
+  return (await listNodeFolder(client, node.projectKey, node.relativePath))
     .sort((a, b) => a.isDirectory === b.isDirectory ? a.name.localeCompare(b.name) : a.isDirectory ? -1 : 1)
 }
 

@@ -1,7 +1,7 @@
 import { LIST_FILES_EXCLUDED } from '@superone/shared/list-files-excluded'
 import { isUnservedMethod } from '@superone/shared/environment/transcript-window'
-import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
-import { projectRpc, type ProjectRpcClient } from './project-rpc'
+import { hostProjectRoot, projectRpc, type ProjectRpcClient } from './project-rpc'
+import { listNodeFolder } from './node-project-files'
 import { resolveBrowsePath } from './mention-browse-state'
 import type { MentionItem } from './mentions'
 
@@ -93,14 +93,8 @@ export function filterBrowseItems(items: MentionItem[], needle: string): Mention
  * It applies no ignore rules, so the fixed exclusion set stands in for them.
  */
 async function listCheckoutDirectory(client: ProjectRpcClient, projectPath: string, root: string, dir: string): Promise<BrowseEntry[]> {
-  const projectRoot = parseRemoteProjectKey(projectPath)?.path ?? projectPath
-  const checkout = root && root !== projectPath && root !== projectRoot ? { cwd: root } : {}
-  const relativePath = dir.replace(/^[/\\]+/, '').replace(/[/\\]+$/, '') || '.'
-  const rows = await projectRpc<unknown>(client, projectPath, 'workspace.listDir', { relativePath, ...checkout })
-  if (!Array.isArray(rows)) return []
-  return rows.flatMap((row): BrowseEntry[] => {
-    const value = row && typeof row === 'object' ? row as Record<string, unknown> : null
-    if (typeof value?.name !== 'string' || !value.name || LIST_FILES_EXCLUDED.has(value.name)) return []
-    return [{ name: value.name, isDirectory: value.type === 'directory' }]
-  })
+  const checkout = root && root !== projectPath && root !== hostProjectRoot(projectPath) ? root : undefined
+  const relativePath = dir.replace(/^[/\\]+/, '').replace(/[/\\]+$/, '')
+  const entries = await listNodeFolder(client, projectPath, relativePath, checkout)
+  return entries.filter((entry) => !LIST_FILES_EXCLUDED.has(entry.name))
 }

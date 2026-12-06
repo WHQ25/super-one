@@ -1,4 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { shallow } from 'zustand/shallow'
 import { Search, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { tokenizeSearchQuery } from '@superone/shared/search-match'
@@ -175,15 +176,16 @@ export function GlobalSearchDialogView({
 
   const flatItems = useMemo(() => groups.flatMap((group) => group.items), [groups])
 
-  useEffect(() => {
+  // A new search starts at the top, and the selection stays within the results;
+  // both adopted while rendering.
+  const searchInputs = { query, scope, environmentId, projectPath, open }
+  const [selectionFor, setSelectionFor] = useState(searchInputs)
+  if (!shallow(selectionFor, searchInputs)) {
+    setSelectionFor(searchInputs)
     setSelectedIndex(0)
-  }, [query, scope, environmentId, projectPath, open])
-
-  useEffect(() => {
-    if (selectedIndex >= flatItems.length && flatItems.length > 0) {
-      setSelectedIndex(flatItems.length - 1)
-    }
-  }, [flatItems.length, selectedIndex])
+  } else if (selectedIndex >= flatItems.length && flatItems.length > 0) {
+    setSelectedIndex(flatItems.length - 1)
+  }
 
   useEffect(() => {
     itemRefs.current.get(selectedIndex)?.scrollIntoView({ block: 'nearest' })
@@ -397,12 +399,16 @@ function GlobalSearchActive() {
   const [environmentId, setEnvironmentId] = useState<EnvironmentFilterValue>(storeEnvironmentId)
   const [projectPath, setProjectPath] = useState<ProjectFilterValue>(storeProjectPath)
 
-  useEffect(() => {
+  // Each request to open search (or a change to it) re-seeds the fields while rendering.
+  const request = { nonce, storeInitialQuery, storeScope, storeEnvironmentId, storeProjectPath, botsEnabled }
+  const [seededFrom, setSeededFrom] = useState(request)
+  if (!shallow(seededFrom, request)) {
+    setSeededFrom(request)
     setQuery(storeInitialQuery)
     setScope(storeScope === 'bots' && !botsEnabled ? 'all' : storeScope)
     setEnvironmentId(storeEnvironmentId)
     setProjectPath(storeProjectPath)
-  }, [nonce, storeInitialQuery, storeScope, storeEnvironmentId, storeProjectPath, botsEnabled])
+  }
 
   const deferredQuery = useDeferredValue(query)
   const { environments, projects, currentProject } = useGlobalSearchCatalog(true)

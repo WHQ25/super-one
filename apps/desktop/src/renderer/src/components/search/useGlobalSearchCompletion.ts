@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   resolveEffectiveFilters,
   syncFlagInQuery,
@@ -104,17 +104,21 @@ export function useGlobalSearchCompletion({
   const [filterGroup, setFilterGroupState] = useState<FilterPopoverGroup>('selected')
   const [filterActiveIndex, setFilterActiveIndex] = useState(0)
   const latestQueryRef = useRef(query)
-  const lastDispatchedQueryRef = useRef(query)
-
-  if (query !== lastDispatchedQueryRef.current) {
-    lastDispatchedQueryRef.current = query
-    latestQueryRef.current = query
+  // A query that arrives from outside (not through `dispatchQuery`) puts the cursor
+  // at its end; adopted while rendering.
+  const [lastDispatchedQuery, setLastDispatchedQuery] = useState(query)
+  if (query !== lastDispatchedQuery) {
+    setLastDispatchedQuery(query)
     if (cursorPos !== query.length) {
       setCursorPos(query.length)
     }
-  } else {
-    latestQueryRef.current = query
+  } else if (cursorPos > query.length) {
+    setCursorPos(query.length)
   }
+  // Callbacks read the newest query, which `dispatchQuery` also sets ahead of the render.
+  useLayoutEffect(() => {
+    latestQueryRef.current = query
+  })
 
   const effective = useMemo(
     () => resolveEffectiveFilters(query, environmentId, projectPath, environments, projects),
@@ -168,34 +172,31 @@ export function useGlobalSearchCompletion({
   )
   const completionOpen = Boolean(completionContext && completionSuggestions.length > 0)
 
-  useEffect(() => {
+  // Adopted while rendering: a new completion starts at its first suggestion, the
+  // filter popover closes when its control goes away, and its active entry stays
+  // on an enabled one.
+  const [completionFor, setCompletionFor] = useState({ completionIdentity, count: completionSuggestions.length })
+  if (completionFor.completionIdentity !== completionIdentity || completionFor.count !== completionSuggestions.length) {
+    setCompletionFor({ completionIdentity, count: completionSuggestions.length })
     setCompletionIndex(0)
-  }, [completionIdentity, completionSuggestions.length])
+  }
 
-  useEffect(() => {
-    if (cursorPos > query.length) setCursorPos(query.length)
-  }, [query.length, cursorPos])
+  if (!showFilterControl && filterOpen) {
+    setFilterOpen(false)
+  }
 
-  useEffect(() => {
-    if (!showFilterControl && filterOpen) {
-      setFilterOpen(false)
-    }
-  }, [showFilterControl, filterOpen])
-
-  useEffect(() => {
-    if (!filterOpen) return
-    if (filterEntries.length === 0) {
-      if (filterActiveIndex !== -1) setFilterActiveIndex(-1)
-      return
-    }
-    if (filterActiveIndex < 0 || filterActiveIndex >= filterEntries.length || filterEntries[filterActiveIndex]?.disabled) {
-      setFilterActiveIndex(findFirstEnabledFilterIndex(filterEntries))
-    }
-  }, [filterOpen, filterEntries, filterActiveIndex])
+  if (filterOpen) {
+    const activeIndex = filterEntries.length === 0
+      ? -1
+      : filterActiveIndex < 0 || filterActiveIndex >= filterEntries.length || filterEntries[filterActiveIndex]?.disabled
+        ? findFirstEnabledFilterIndex(filterEntries)
+        : filterActiveIndex
+    if (activeIndex !== filterActiveIndex) setFilterActiveIndex(activeIndex)
+  }
 
   const dispatchQuery = useCallback((nextValue: string, nextCursor: number) => {
     latestQueryRef.current = nextValue
-    lastDispatchedQueryRef.current = nextValue
+    setLastDispatchedQuery(nextValue)
     onQueryChange(nextValue)
     setCursorPos(nextCursor)
   }, [onQueryChange])

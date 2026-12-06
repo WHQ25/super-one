@@ -27,19 +27,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/search/GlobalSearchDialog.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 3
-    }
-  },
-  "apps/desktop/src/renderer/src/components/search/useGlobalSearchCompletion.ts": {
-    "react-hooks/refs": {
-      "count": 4
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 4
-    }
-  },
   "apps/desktop/src/renderer/src/components/settings/ArchivedProjectsStorageSection.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1

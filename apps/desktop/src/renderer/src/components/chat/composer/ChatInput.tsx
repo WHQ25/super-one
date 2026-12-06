@@ -5,7 +5,7 @@ import { SlotList } from '@superone/ui-slots/react'
 import '@/lib/ui-slots'
 import { commitPerSession } from '@/stores/chat-store/helpers/store-helpers'
 import { validateTurnAttachments } from '@superone/shared/attachment-validation'
-import { useRef, useState, useCallback, useMemo, useEffect } from 'react'
+import { useRef, useState, useCallback, useMemo, useEffect, useLayoutEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { cn } from '@superone/ui/lib/utils'
@@ -115,6 +115,7 @@ import { resolveProvider } from '@/stores/chat-store/helpers/provider-routing'
 import { cachedEnvironmentMentionLabels, loadEnvironmentMentionCandidates } from '@/lib/environment-mention-catalog'
 import { mentionQueryAllowsSpaces, sessionProjectsOnHost } from './mentions/session-mention-query'
 import { chatInputAPI } from './chat-input-api'
+import { patchExtensionStorage } from './chat-input/extension-storage'
 import { isUnsentSession } from '@/stores/chat-store/helpers/session-liveness'
 import { prepareComposerSession } from '@/lib/prepare-composer-session'
 import { useEnvironmentServes } from '@/hooks/use-environment-serves'
@@ -132,7 +133,8 @@ export { chatInputAPI } from './chat-input-api'
  * through ProseMirror's own paste, which rebuilds its chips from the copied
  * HTML, instead of wrapping it all in one paste chip.
  */
-let lastComposerCopy: string | null = null
+/** The composer's own last copy or cut, so pasting it back keeps the plain text. */
+const composerClipboard: { lastCopy: string | null } = { lastCopy: null }
 
 /** Cheap identity for a mirrored attachment list; an attachment's bytes never change under its id. */
 function attachmentsKey(attachments: readonly ImageAttachment[]): string {
@@ -168,11 +170,8 @@ function SessionChatInput({
     const gitPortals = useMemo(() => enabledGitMentionPortals(gitCaps), [gitCaps])
     // Read from the editor's update handler, which is created once.
     const mentionProjectRef = useRef(mentionProject)
-    mentionProjectRef.current = mentionProject
     const fileRootRef = useRef(fileRoot)
-    fileRootRef.current = fileRoot
     const gitCapsRef = useRef(gitCaps)
-    gitCapsRef.current = gitCaps
     const gitPortalsRef = useRef(gitPortals)
     // Names such as "Mac mini" need their space. Load before the first `@`.
     useEffect(() => { void loadEnvironmentMentionCandidates(mentionProject) }, [mentionProject])
@@ -302,7 +301,8 @@ function SessionChatInput({
 
     const [slashIndex, setSlashIndex] = useState(-1)
     const [slashDismissed, setSlashDismissed] = useState(false)
-    const slashItemRefs = useRef<Map<number, HTMLButtonElement>>(new Map())
+    // Slash rows register their buttons here so the selection can scroll into view.
+    const [slashItemElements] = useState(() => new Map<number, HTMLButtonElement>())
 
     const [isDragging, setIsDragging] = useState(false)
     const dragCounterRef = useRef(0)
@@ -316,31 +316,28 @@ function SessionChatInput({
     const [workflowSlashIndex, setWorkflowSlashIndex] = useState(0)
     const workflowSlashRef = useRef<WorkflowSlashPopupHandle>(null)
 
+    // The open mention: the ref serves the editor's callbacks, the query state the popup.
     const mentionInfoRef = useRef<{ atPos: number; query: string } | null>(null)
+    const [mentionQuery, setMentionQuery] = useState<string | null>(null)
+    const setMentionInfo = useCallback((info: { atPos: number; query: string } | null) => {
+      mentionInfoRef.current = info
+      setMentionQuery(info?.query ?? null)
+    }, [])
     const mentionEmptyByAtRef = useRef<Map<number, string>>(new Map())
     /** @ token positions the user dismissed with Escape — treat as plain text until that `@` is gone. */
     const mentionDismissedAtRef = useRef<Set<number>>(new Set())
     const mentionActiveRef = useRef(mentionActive)
-    mentionActiveRef.current = mentionActive
     const placeholderTextRef = useRef('')
     const slashCommandsRef = useRef(slashCommands)
-    slashCommandsRef.current = slashCommands
     const mentionsRef = useRef(mentions)
-    mentionsRef.current = mentions
     const attachmentsRef = useRef(attachments)
-    attachmentsRef.current = attachments
     const removeAttachmentByIdRef = useRef(removeAttachmentById)
-    removeAttachmentByIdRef.current = removeAttachmentById
     const setDraftJsonRef = useRef(setDraftJson)
-    setDraftJsonRef.current = setDraftJson
     const removeMentionRef = useRef(removeMention)
-    removeMentionRef.current = removeMention
     const addMentionRef = useRef(addMention)
-    addMentionRef.current = addMention
     const processSelectedFilesRef = useRef<(files: FileList | File[]) => void>(() => {})
     const pastePartsRef = useRef<(parts: PastePart[]) => Promise<void>>(async () => {})
     const setTextRef = useRef(setText)
-    setTextRef.current = setText
     const matchingCommandsRef = useRef<typeof matchingCommands>([])
     const slashDismissedRef = useRef(false)
     const handleKeyDownRef = useRef<(e: KeyboardEvent) => boolean>(() => false)
@@ -349,17 +346,32 @@ function SessionChatInput({
     const lastKeyRef = useRef<ClientKeyEvent | null>(null)
     const modEditByRef = useRef<'app' | 'plugin' | null>(null)
     const promptSuggestionRef = useRef(promptSuggestion)
-    promptSuggestionRef.current = promptSuggestion
 
     useEffect(() => {
       if (slashIndex >= 0) {
-        slashItemRefs.current.get(slashIndex)?.scrollIntoView({ block: 'nearest' })
+        slashItemElements.get(slashIndex)?.scrollIntoView({ block: 'nearest' })
       }
-    }, [slashIndex])
+    }, [slashIndex, slashItemElements])
 
     const isRemoteLocked = useIsRemoteLocked()
     const isRemoteLockedRef = useRef(isRemoteLocked)
-    isRemoteLockedRef.current = isRemoteLocked
+    // Latest props and state for the editor's callbacks, which are created once.
+    useLayoutEffect(() => {
+      mentionProjectRef.current = mentionProject
+      fileRootRef.current = fileRoot
+      gitCapsRef.current = gitCaps
+      mentionActiveRef.current = mentionActive
+      slashCommandsRef.current = slashCommands
+      mentionsRef.current = mentions
+      attachmentsRef.current = attachments
+      removeAttachmentByIdRef.current = removeAttachmentById
+      setDraftJsonRef.current = setDraftJson
+      removeMentionRef.current = removeMention
+      addMentionRef.current = addMention
+      setTextRef.current = setText
+      promptSuggestionRef.current = promptSuggestion
+      isRemoteLockedRef.current = isRemoteLocked
+    })
     const isStreaming = status === 'streaming'
     const activeProviderForResources = resolveProvider({ sessionProvider, preferredProvider })
     const resolvedCodexProviderId = useResolvedProviderId('codex')
@@ -434,9 +446,11 @@ function SessionChatInput({
      * sibling session.
      */
     const [goalComposing, setGoalComposing] = useState(false)
-    useEffect(() => {
+    const [goalComposingFor, setGoalComposingFor] = useState(displayedSessionId)
+    if (goalComposingFor !== displayedSessionId) {
+      setGoalComposingFor(displayedSessionId)
       setGoalComposing(false)
-    }, [displayedSessionId])
+    }
 
     /**
      * Codex is the one harness whose goal does not arrive unprompted: the app
@@ -651,9 +665,11 @@ function SessionChatInput({
       : undefined
     const botMentionSpaceLabels = useBotMentionSpaceLabels(activeBot)
     const activeBotRef = useRef(activeBot)
-    activeBotRef.current = activeBot
     const botMentionSpaceLabelsRef = useRef(botMentionSpaceLabels)
-    botMentionSpaceLabelsRef.current = botMentionSpaceLabels
+    useLayoutEffect(() => {
+      activeBotRef.current = activeBot
+      botMentionSpaceLabelsRef.current = botMentionSpaceLabels
+    })
     const effectiveGitPortals = useMemo(() => (activeBot ? [] : gitPortals), [activeBot, gitPortals])
     const botSlashCommands = useBotSlashCommands(activeBot)
     const activeSlashCommands = useMemo(
@@ -706,13 +722,21 @@ function SessionChatInput({
       [activeProviderForResources, text, activeSlashCommands],
     )
 
+    // Text that no mod can complete drops the last completions during render.
+    const modArgsKey = [modUi?.client, text, slashDismissed, commandMatches.length]
+    const [modArgsFor, setModArgsFor] = useState<unknown[] | null>(null)
+    if (!modArgsFor || modArgsKey.some((input, i) => input !== modArgsFor[i])) {
+      setModArgsFor(modArgsKey)
+      const client = modUi?.client
+      if (!client?.isAvailable || !/^\/([^\s\n]+)\s+([^\n]*)$/.test(text) || slashDismissed || commandMatches.length > 0) {
+        setModArgMatches([])
+      }
+    }
+
     useEffect(() => {
       const client = modUi?.client
       const match = /^\/([^\s\n]+)\s+([^\n]*)$/.exec(text)
-      if (!client?.isAvailable || !match || slashDismissed || commandMatches.length > 0) {
-        setModArgMatches([])
-        return
-      }
+      if (!client?.isAvailable || !match || slashDismissed || commandMatches.length > 0) return
       const cmdName = match[1]
       let cancelled = false
       const timer = setTimeout(() => {
@@ -773,8 +797,10 @@ function SessionChatInput({
     }, [modUi?.client, text, slashDismissed, commandMatches.length])
 
     const matchingCommands = commandMatches.length > 0 ? commandMatches : modArgMatches
-    matchingCommandsRef.current = matchingCommands
-    slashDismissedRef.current = slashDismissed
+    useLayoutEffect(() => {
+      matchingCommandsRef.current = matchingCommands
+      slashDismissedRef.current = slashDismissed
+    })
 
     // Lazy-load ACP slash commands only when the user opens the / popup.
     const acpSlashPopupOpen =
@@ -949,7 +975,7 @@ function SessionChatInput({
       } else {
         editorRef.current?.commands.focus()
       }
-    }, [goalActions, replaceEditorTextPreservingTrailingSpace, setText, t])
+    }, [goalActions, replaceEditorTextPreservingTrailingSpace, setText, setGoalComposing, t])
 
     const selectSlashCommand = useCallback(
       (cmd: SlashCommandInfo | string) => {
@@ -1044,7 +1070,7 @@ function SessionChatInput({
       const m = firstLine.match(/^\/add-dir(?:\s(.*))?$/)
       if (!m) return { active: false, argsText: '' }
       return { active: true, argsText: m[1] ?? '' }
-    }, [text, supportsAdditionalDirs])
+    }, [activeBot, text, supportsAdditionalDirs])
     const addDirActive = addDirParse.active
     const addDirArgsText = addDirParse.argsText
 
@@ -1163,7 +1189,7 @@ function SessionChatInput({
             .deleteRange({ from: info.atPos + 1, to: info.atPos + 1 + info.query.length })
             .insertContentAt(info.atPos + 1, [{ type: 'text', text: value }])
             .run()
-          mentionInfoRef.current = { atPos: info.atPos, query: value }
+          setMentionInfo({ atPos: info.atPos, query: value })
           mentionRef.current?.resetSelection?.()
           return
         }
@@ -1186,12 +1212,12 @@ function SessionChatInput({
           .run()
 
         setMentionActive(false)
-        mentionInfoRef.current = null
+        setMentionInfo(null)
         mentionEmptyByAtRef.current.clear()
         mentionDismissedAtRef.current.clear()
         syncPortalMentionDismissed(editorRef.current, mentionDismissedAtRef.current)
       },
-      [agents, addMention, showAgentMentions]
+      [agents, addMention, showAgentMentions, setMentionInfo]
     )
 
     const handleMentionClose = useCallback(() => {
@@ -1199,8 +1225,8 @@ function SessionChatInput({
       if (dismissedAt !== undefined) mentionDismissedAtRef.current.add(dismissedAt)
       syncPortalMentionDismissed(editorRef.current, mentionDismissedAtRef.current)
       setMentionActive(false)
-      mentionInfoRef.current = null
-    }, [])
+      setMentionInfo(null)
+    }, [setMentionInfo])
 
     const handleMentionResultState = useCallback((q: string, isEmpty: boolean) => {
       const info = mentionInfoRef.current
@@ -1234,9 +1260,9 @@ function SessionChatInput({
       editorRef.current?.commands.clearContent()
       setSlashIndex(-1)
       setMentionActive(false)
-      mentionInfoRef.current = null
+      setMentionInfo(null)
       mentionEmptyByAtRef.current.clear()
-    }, [setText])
+    }, [setText, setMentionInfo])
 
     const serializeAndClear = useCallback(() => {
       const result = serializeDraft()
@@ -1295,9 +1321,12 @@ function SessionChatInput({
      * real change.
      */
     const scheduledDraftRef = useRef(scheduledDraft)
-    scheduledDraftRef.current = scheduledDraft
     const queuedMessageRef = useRef(scheduled?.message ?? null)
-    queuedMessageRef.current = scheduled?.message ?? null
+    const queuedMessage = scheduled?.message ?? null
+    useLayoutEffect(() => {
+      scheduledDraftRef.current = scheduledDraft
+      queuedMessageRef.current = queuedMessage
+    })
 
     useEffect(() => {
       if (isRemoteLocked || !scheduled?.armed || scheduled.cancelOnly) return
@@ -1414,7 +1443,7 @@ function SessionChatInput({
         },
         fromEnter,
       )
-    }, [activeBot, clearFirstLine, goalCapability, goalComposing, goalActions, enterGoalCompose, t, canSend, canSteerQueue, sendMessage, steerQueuedMessage, serializeAndClear, sessionScope, sessionProject, text, displayedSessionId, activeProviderForResources, realtimeVoiceEngaged, doubleEnterSteer])
+    }, [activeBot, goalCapability, goalComposing, goalActions, enterGoalCompose, t, canSend, canSteerQueue, sendMessage, steerQueuedMessage, serializeAndClear, sessionScope, sessionProject, text, displayedSessionId, activeProviderForResources, realtimeVoiceEngaged, doubleEnterSteer])
 
     const handleKeyDownCore = useCallback(
       (e: KeyboardEvent | React.KeyboardEvent): boolean => {
@@ -1531,7 +1560,7 @@ function SessionChatInput({
             }
             syncPortalMentionDismissed(editorRef.current, mentionDismissedAtRef.current)
             setMentionActive(false)
-            mentionInfoRef.current = null
+            setMentionInfo(null)
             // Keep empty-suppression map; only this @ is user-dismissed.
             return true
           }
@@ -1605,10 +1634,10 @@ function SessionChatInput({
 
         return false
       },
-      [handleSend, doubleEnterSteer, queuedMessages, editQueuedMessage, matchingCommands, slashIndex, selectSlashCommand, mentionActive, slashDismissed, attachments, removeAttachment, commandPopup, dismissCommandPopup, addDirActive, workflowSlashActive, setText, showReviewPanel, setShowReviewPanel, goalComposing]
+      [handleSend, doubleEnterSteer, queuedMessages, editQueuedMessage, matchingCommands, slashIndex, selectSlashCommand, mentionActive, slashDismissed, attachments, removeAttachment, commandPopup, dismissCommandPopup, addDirActive, workflowSlashActive, setText, showReviewPanel, setShowReviewPanel, goalComposing, setGoalComposing, setMentionInfo]
     )
 
-    handleKeyDownRef.current = handleKeyDownCore
+    useLayoutEffect(() => { handleKeyDownRef.current = handleKeyDownCore })
 
     const insertMention = useCallback(
       (kind: MentionKind, value: string, displayName: string) => {
@@ -1630,7 +1659,7 @@ function SessionChatInput({
       },
       [addMention, storeActions, sessionScope, text],
     )
-    chatInputAPI.insertMention = insertMention
+    useLayoutEffect(() => { chatInputAPI.insertMention = insertMention }, [insertMention])
 
     const insertFileMention = useCallback(
       async (rawPath: string) => {
@@ -1689,7 +1718,7 @@ function SessionChatInput({
       },
       [addAttachment, addMention, sessionScope, storeActions]
     )
-    pastePartsRef.current = pasteParts
+    useLayoutEffect(() => { pastePartsRef.current = pasteParts }, [pasteParts])
 
     const processSelectedFiles = useCallback(
       (files: FileList | File[]) => {
@@ -1718,7 +1747,7 @@ function SessionChatInput({
       },
       [attachFile, attachImage, insertFileMention]
     )
-    processSelectedFilesRef.current = processSelectedFiles
+    useLayoutEffect(() => { processSelectedFilesRef.current = processSelectedFiles }, [processSelectedFiles])
 
     const addImageFromPath = useCallback(
       async (absPath: string) => {
@@ -1735,7 +1764,7 @@ function SessionChatInput({
       },
       [attachImage],
     )
-    chatInputAPI.addImageFromPath = addImageFromPath
+    useLayoutEffect(() => { chatInputAPI.addImageFromPath = addImageFromPath }, [addImageFromPath])
 
     const addImageFromBase64 = useCallback(
       async (base64: string, mimeType: string, name: string, note?: string) => {
@@ -1745,7 +1774,7 @@ function SessionChatInput({
       },
       [attachFile, sessionScope],
     )
-    chatInputAPI.addImageFromBase64 = addImageFromBase64
+    useLayoutEffect(() => { chatInputAPI.addImageFromBase64 = addImageFromBase64 }, [addImageFromBase64])
 
     const handleFileSelect = useCallback(
       (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1827,10 +1856,11 @@ function SessionChatInput({
     const hintSite = useModSite('PromptHint', MOD_PROMPT_HINT_INSTANCE, hintProps)
     const modHint = hintSite.status === 'ready' && hintSite.result ? promptHintText(hintSite.result, hintSite.props) : null
     const shownPlaceholder = modHint ?? placeholderText
-    placeholderTextRef.current = shownPlaceholder
+    useLayoutEffect(() => { placeholderTextRef.current = shownPlaceholder }, [shownPlaceholder])
 
     const editor = useEditor({
       extensions: [
+        // eslint-disable-next-line react-hooks/refs -- the getter runs when ProseMirror draws the placeholder, never during render
         ...createComposerBaseExtensions(() => placeholderTextRef.current),
         MentionNode,
         AttachmentNode,
@@ -1867,7 +1897,7 @@ function SessionChatInput({
             void pastePartsRef.current(parts)
             return true
           }
-          if (plainText && plainText === lastComposerCopy) return false
+          if (plainText && plainText === composerClipboard.lastCopy) return false
           if (plainText) {
             const markers = findMiniAppMentionMarkers(plainText)
             if (markers.length > 0) {
@@ -2017,7 +2047,7 @@ function SessionChatInput({
                 syncPortalMentionDismissed(ed, mentionDismissedAtRef.current)
               }
               setMentionActive(false)
-              mentionInfoRef.current = null
+              setMentionInfo(null)
             } else {
               if (dismissChanged) {
                 syncPortalMentionDismissed(ed, mentionDismissedAtRef.current)
@@ -2027,7 +2057,7 @@ function SessionChatInput({
               if (isComposing) {
                 if (!mentionActiveRef.current) mentionRef.current?.resetSelection?.()
                 setMentionActive(true)
-                mentionInfoRef.current = { atPos, query: afterAt }
+                setMentionInfo({ atPos, query: afterAt })
               } else {
                 const firstEmptyQuery = mentionEmptyByAtRef.current.get(atPos)
                 if (firstEmptyQuery !== undefined && !afterAt.startsWith(firstEmptyQuery)) {
@@ -2036,19 +2066,19 @@ function SessionChatInput({
                 const stillEmpty = mentionEmptyByAtRef.current.get(atPos)
                 if (stillEmpty !== undefined && afterAt.startsWith(stillEmpty)) {
                   setMentionActive(false)
-                  mentionInfoRef.current = null
+                  setMentionInfo(null)
                 } else {
                   if (!mentionActiveRef.current) {
                     mentionRef.current?.resetSelection?.()
                   }
                   setMentionActive(true)
-                  mentionInfoRef.current = { atPos, query: afterAt }
+                  setMentionInfo({ atPos, query: afterAt })
                 }
               }
             }
           } else {
             setMentionActive(false)
-            mentionInfoRef.current = null
+            setMentionInfo(null)
             mentionEmptyByAtRef.current.clear()
             if (mentionDismissedAtRef.current.size > 0) {
               mentionDismissedAtRef.current.clear()
@@ -2057,7 +2087,7 @@ function SessionChatInput({
           }
         } else {
           setMentionActive(false)
-          mentionInfoRef.current = null
+          setMentionInfo(null)
           mentionEmptyByAtRef.current.clear()
           if (mentionDismissedAtRef.current.size > 0) {
             mentionDismissedAtRef.current.clear()
@@ -2066,7 +2096,7 @@ function SessionChatInput({
         }
       },
     })
-    editorRef.current = editor && !editor.isDestroyed ? editor : null
+    useLayoutEffect(() => { editorRef.current = editor && !editor.isDestroyed ? editor : null })
 
     // Parent effects run after EditorContent's, so the editor view is in the DOM here.
     useEffect(() => {
@@ -2132,10 +2162,9 @@ function SessionChatInput({
         focusMountSessionRef.current = displayedSessionId
         initialAutoFocusOnMount.current = true
       }
-      if (initialAutoFocusOnMount.current && !isRemoteLocked && !sessionScope && editor && !editor.isDestroyed && !showReviewPanel) {
+      if (initialAutoFocusOnMount.current && !isRemoteLockedRef.current && !sessionScope && editor && !editor.isDestroyed && !showReviewPanel) {
         editor.commands.focus('end')
       }
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [editor, showReviewPanel, displayedSessionId, sessionScope])
 
     useEffect(() => {
@@ -2144,7 +2173,7 @@ function SessionChatInput({
 
     useEffect(() => {
       if (!chatInputFocusNonce) return
-      if (!isRemoteLocked && editor && !editor.isDestroyed && !showReviewPanel) {
+      if (!isRemoteLockedRef.current && editor && !editor.isDestroyed && !showReviewPanel) {
         editor.commands.focus('end')
       }
     }, [chatInputFocusNonce, editor, showReviewPanel])
@@ -2153,7 +2182,7 @@ function SessionChatInput({
       const changed = previousRestoreFocusNonceRef.current !== chatInputRestoreFocusNonce
       previousRestoreFocusNonceRef.current = chatInputRestoreFocusNonce
       if (!changed) return
-      if (!isRemoteLocked && editor && !editor.isDestroyed && !showReviewPanel) {
+      if (!isRemoteLockedRef.current && editor && !editor.isDestroyed && !showReviewPanel) {
         editor.commands.focus()
       }
     }, [chatInputRestoreFocusNonce, editor, showReviewPanel])
@@ -2165,32 +2194,26 @@ function SessionChatInput({
     }, [showReviewPanel, editor])
 
     useEffect(() => {
-      if (editor && !editor.isDestroyed) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ;(editor.storage as any).slashDecoration.slashCommands = activeSlashCommands
+      if (editor && !editor.isDestroyed && patchExtensionStorage(editor, 'slashDecoration', { slashCommands: activeSlashCommands })) {
         editor.view.dispatch(editor.state.tr)
       }
     }, [activeSlashCommands, editor])
 
     useEffect(() => {
-      if (editor && !editor.isDestroyed) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ;(editor.storage as any).sessionMentionDecoration.context = sessionProjectOptions
+      if (editor && !editor.isDestroyed && patchExtensionStorage(editor, 'sessionMentionDecoration', { context: sessionProjectOptions })) {
         editor.view.dispatch(editor.state.tr)
       }
     }, [sessionProjectOptions, editor])
 
     useEffect(() => {
       gitPortalsRef.current = effectiveGitPortals
-      if (editor && !editor.isDestroyed) {
-        ;(editor.storage as any).gitMentionDecoration.context = effectiveGitPortals
+      if (editor && !editor.isDestroyed && patchExtensionStorage(editor, 'gitMentionDecoration', { context: effectiveGitPortals })) {
         editor.view.dispatch(editor.state.tr)
       }
     }, [effectiveGitPortals, editor])
 
     useEffect(() => {
-      if (editor && !editor.isDestroyed && (editor.storage as any).botMentionDecoration) {
-        ;(editor.storage as any).botMentionDecoration.context = Boolean(activeBot)
+      if (editor && !editor.isDestroyed && patchExtensionStorage(editor, 'botMentionDecoration', { context: Boolean(activeBot) })) {
         editor.view.dispatch(editor.state.tr)
       }
     }, [activeBot, editor])
@@ -2210,7 +2233,7 @@ function SessionChatInput({
       const dom = editor.view.dom
       // Registered after ProseMirror's own copy handler, so the clipboard is filled.
       const remember = (event: ClipboardEvent) => {
-        lastComposerCopy = event.clipboardData?.getData('text/plain') || null
+        composerClipboard.lastCopy = event.clipboardData?.getData('text/plain') || null
       }
       dom.addEventListener('copy', remember)
       dom.addEventListener('cut', remember)
@@ -2223,10 +2246,7 @@ function SessionChatInput({
     useEffect(() => {
       if (editor && !editor.isDestroyed) {
         const active = status !== 'streaming' ? ghostSuggestion : null
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const storage = (editor.storage as any).promptSuggestion
-        storage.suggestion = active
-        storage.hint = active ? modHint : null
+        patchExtensionStorage(editor, 'promptSuggestion', { suggestion: active, hint: active ? modHint : null })
         editor.view.dom.classList.toggle('has-prompt-suggestion', !!active)
         editor.view.dispatch(editor.state.tr)
       }
@@ -2307,7 +2327,7 @@ function SessionChatInput({
                 commands={matchingCommands}
                 selectedIndex={slashIndex}
                 onSelect={selectSlashCommand}
-                itemRefs={slashItemRefs.current}
+                itemRefs={slashItemElements}
               />
               {acpSlashInitialLoading && matchingCommands.length === 0 && (
                 <div className="px-2 py-3 text-center text-xs text-muted-foreground">
@@ -2384,12 +2404,12 @@ function SessionChatInput({
         )}
         {showReviewPanel && <ReviewPanel />}
 
-        {mentionInfoRef.current && mentionActive && matchingCommands.length === 0 && !addDirActive && !workflowSlashActive && (
+        {mentionQuery !== null && mentionActive && matchingCommands.length === 0 && !addDirActive && !workflowSlashActive && (
           <MentionPopup
             key={`${mentionProject}:${fileRoot}`}
             ref={mentionRef}
             activeBot={activeBot}
-            query={mentionInfoRef.current.query}
+            query={mentionQuery}
             onSelect={handleMentionSelect}
             onResultState={handleMentionResultState}
             onClose={handleMentionClose}

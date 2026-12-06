@@ -281,29 +281,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/composer/ChatInput.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 4
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 4
-    },
-    "react-hooks/immutability": {
-      "count": 10
-    },
-    "react-hooks/preserve-manual-memoization": {
-      "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 34
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
   "apps/desktop/src/renderer/src/components/coding/CodeFileEditor.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1

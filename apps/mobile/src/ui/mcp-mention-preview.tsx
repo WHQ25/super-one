@@ -49,10 +49,15 @@ export function McpMentionPreviewMenu({ press, read, onDismiss }: {
 }) {
   const [state, setState] = useState<McpMentionCardState>({ status: 'loading' })
   const value = press?.value
+  // Each chip (and each new reader) starts from loading; closing keeps the last card.
+  const [requested, setRequested] = useState({ value, read })
+  if (requested.value !== value || requested.read !== read) {
+    setRequested({ value, read })
+    if (value) setState({ status: 'loading' })
+  }
   useEffect(() => {
     if (!value) return
     let live = true
-    setState({ status: 'loading' })
     read(value).then((resource) => { if (live) setState(mcpMentionPreviewState(resource)) }, () => { if (live) setState({ status: 'failed' }) })
     return () => { live = false }
   }, [value, read])

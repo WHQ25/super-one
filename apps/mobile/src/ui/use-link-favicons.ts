@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { findWebLinks } from '@superone/shared/web-links'
 import { answeredLinkFavicon, cachedLinkFavicon, linkOrigin } from '../link-favicons'
 import { WEB_LINK_GLOBE, faviconArtworkKey, faviconPng } from '../composer-web-links'
 import type { MentionArtwork } from './mention-artwork'
 import { mentionGlyphArtwork } from './mention-glyph-data'
 import type { MobileColorScheme } from '../theme/tokens'
+import { useLatestRef } from '../use-latest-ref'
 
 export type FaviconResolver = (href: string, isDark: boolean) => Promise<string | null>
 
@@ -19,8 +20,7 @@ export const FAVICON_SETTLE_MS = 400
 export function useLinkFavicons(text: string, scheme: MobileColorScheme, foreground: string, resolve?: FaviconResolver) {
   const isDark = scheme === 'dark'
   const [revision, setRevision] = useState(0)
-  const resolver = useRef(resolve)
-  resolver.current = resolve
+  const resolver = useLatestRef(resolve)
   // First href per origin, in draft order; the key only changes when the set of origins does.
   const hrefs = useMemo(() => {
     const byOrigin = new Map<string, string>()
@@ -42,7 +42,7 @@ export function useLinkFavicons(text: string, scheme: MobileColorScheme, foregro
       }
     }, FAVICON_SETTLE_MS)
     return () => { live = false; clearTimeout(timer) }
-  }, [hrefs, isDark])
+  }, [hrefs, isDark, resolver])
   const icons = useMemo(() => {
     void revision
     const entries = JSON.parse(hrefs) as Array<[string, string]>

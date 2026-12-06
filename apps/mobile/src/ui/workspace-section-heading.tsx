@@ -137,7 +137,7 @@ export function CollapsiblePanel({ open, testID, children }: { open: boolean; te
           if (applied.current == null) {
             const to = open ? next : 0
             applied.current = to
-            height.value = to
+            height.set(to)
           }
           setMeasured((current) => (current === next ? current : next))
         }}

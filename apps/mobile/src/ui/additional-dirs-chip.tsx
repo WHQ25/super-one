@@ -35,7 +35,7 @@ export type AdditionalDirsChipProps = {
  * a failed write.
  */
 export function AdditionalDirsChip({ projectDirs, sessionDirs, onManage }: AdditionalDirsChipProps) {
-  const menu = useMenuAnchor()
+  const { ref: menuRef, ...menu } = useMenuAnchor()
   const { tokens: { colors } } = useMobileTheme()
   const { t } = useMobileLocale()
   const total = projectDirs.length + sessionDirs.length
@@ -43,7 +43,7 @@ export function AdditionalDirsChip({ projectDirs, sessionDirs, onManage }: Addit
   // page is still reachable from `/add-dir`.
   if (!total) return null
   return <>
-    <Pressable ref={menu.ref} accessibilityRole="button" accessibilityLabel={`${t('Additional folders')}: ${total}`}
+    <Pressable ref={menuRef} accessibilityRole="button" accessibilityLabel={`${t('Additional folders')}: ${total}`}
       accessibilityState={{ expanded: !!menu.anchor }} onPress={menu.open} hitSlop={CHIP_HIT_SLOP}
       style={({ pressed }) => ({ minHeight: CHIP_HEIGHT, paddingHorizontal: 8, flexDirection: 'row',
         alignItems: 'center', gap: 4, borderRadius: 8,

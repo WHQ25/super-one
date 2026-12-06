@@ -106,13 +106,13 @@ type PasteDialogProps = { chip: { value: string; offset: number } | null
   onApply(text: string, expand: boolean): Promise<boolean>; onDismiss(): void }
 
 /** Same-window portal: a native Modal would steal the composer's IME. */
-export function PasteChipEditorDialog(props: PasteDialogProps) {
+export function PasteChipEditorDialog({ chip, onApply, onDismiss }: PasteDialogProps) {
   const host = useMenuHost()
   const id = useId()
   useEffect(() => {
-    if (props.chip) host.show(id, <PasteDialogSurface {...props} chip={props.chip} />)
+    if (chip) host.show(id, <PasteDialogSurface chip={chip} onApply={onApply} onDismiss={onDismiss} />)
     else host.hide(id)
-  }, [host, id, props.chip, props.onApply, props.onDismiss])
+  }, [host, id, chip, onApply, onDismiss])
   useEffect(() => () => host.hide(id), [host, id])
   return null
 }

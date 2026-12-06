@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react'
-import { PanResponder, View, type PanResponderInstance } from 'react-native'
+import { View } from 'react-native'
 import { Text } from './text'
 import type { RemoteEffortOption } from '@superone/shared/agent-types'
 import { useMobileTheme } from '../theme/context'
+import { usePanResponder } from './use-pan-responder'
 import { effortIndexAt, effortStopOffset } from '../model-picker-state'
 
 const THUMB = 28
@@ -18,30 +19,22 @@ export function EffortSlider({ label, options, value, onChange, disabled }: {
   const selected = options[index]
   const last = options.length - 1
   const stop = (position: number) => effortStopOffset(position, options.length, width, THUMB)
-  // The responder is built once, so the handlers reach live props through refs.
   const seek = (x: number) => {
     if (disabled) return
     const next = options[effortIndexAt(x, options.length, width, THUMB)]
     if (next && next.value !== value) onChange(next.value)
   }
-  const seekRef = useRef(seek)
-  seekRef.current = seek
-  const lockedRef = useRef(disabled)
-  lockedRef.current = disabled
   const origin = useRef(0)
-  const responder = useRef<PanResponderInstance | null>(null)
-  if (!responder.current) {
-    responder.current = PanResponder.create({
-      onStartShouldSetPanResponder: () => !lockedRef.current,
-      onMoveShouldSetPanResponder: () => !lockedRef.current,
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: (event) => {
-        origin.current = event.nativeEvent.locationX
-        seekRef.current(origin.current)
-      },
-      onPanResponderMove: (_event, gesture) => seekRef.current(origin.current + gesture.dx),
-    })
-  }
+  const responder = usePanResponder({
+    onStartShouldSetPanResponder: () => !disabled,
+    onMoveShouldSetPanResponder: () => !disabled,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: (event) => {
+      origin.current = event.nativeEvent.locationX
+      seek(origin.current)
+    },
+    onPanResponderMove: (_event, gesture) => seek(origin.current + gesture.dx),
+  })
   const step = (delta: number) => {
     const next = options[Math.min(Math.max(index + delta, 0), last)]
     if (next && next.value !== value) onChange(next.value)
@@ -53,7 +46,7 @@ export function EffortSlider({ label, options, value, onChange, disabled }: {
       <Text style={{ fontSize: 12, fontWeight: '600', color: colors.primary }}>{selected?.label ?? label}</Text>
     </View>
     <View
-      {...responder.current.panHandlers}
+      {...responder.panHandlers}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
       accessible
       accessibilityRole="adjustable"

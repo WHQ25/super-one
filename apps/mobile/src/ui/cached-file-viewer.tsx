@@ -28,6 +28,7 @@ export function CachedFileViewer({ uri, name, html, testID, zoomable = false }: 
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the page is a cache file this effect writes and deletes; its state follows that file
     setPage(null)
     setError(null)
     const directory = uri.slice(0, uri.lastIndexOf('/') + 1)

@@ -1,5 +1,5 @@
 import { supportsClaudeFastMode } from '@superone/shared/claude-fast-mode'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { View } from 'react-native'
 import { Text } from '../ui/text'
 import type { HarnessId, RemoteSystemInfo, SessionAgentLaunchConfig, SessionAgentProfile } from '@superone/shared/agent-types'
@@ -13,17 +13,22 @@ import { useMobileLocale } from '../i18n/context'
 export function AgentConfigFields({ harness, config, profile: suppliedProfile, loadSystemInfo, onChange }: { harness: HarnessId; config: SessionAgentLaunchConfig; profile?: SessionAgentProfile; loadSystemInfo?: (harness: HarnessId) => Promise<RemoteSystemInfo>; onChange: (patch: Partial<SessionAgentLaunchConfig>) => void }) {
   const styles = usePromptStyles()
   const { t } = useMobileLocale()
-  const loader = useRef(loadSystemInfo)
-  loader.current = loadSystemInfo
   const [catalog, setCatalog] = useState<RemoteSystemInfo | null>(null)
   const [error, setError] = useState('')
+  const [requested, setRequested] = useState({ harness, suppliedProfile })
+  if (requested.harness !== harness || requested.suppliedProfile !== suppliedProfile) {
+    setRequested({ harness, suppliedProfile })
+    setCatalog(null); setError('')
+  }
+  // The loader and the locale are read when used; neither asks for the catalog again.
+  const loader = useEffectEvent(() => loadSystemInfo)
+  const loadFailed = useEffectEvent(() => t('Could not load agent options'))
   useEffect(() => {
     let active = true
-    setCatalog(null); setError('')
-    if (!suppliedProfile && loader.current) Promise.resolve().then(() => loader.current!(harness)).then((info) => {
+    if (!suppliedProfile && loader()) Promise.resolve().then(() => loader()!(harness)).then((info) => {
       if (info.error) throw new Error(info.error)
       if (active) setCatalog(info)
-    }).catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : t('Could not load agent options')) })
+    }).catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : loadFailed()) })
     return () => { active = false }
   }, [harness, suppliedProfile])
   const profile = suppliedProfile ?? (catalog ? { id: harness, name: harness, harnessId: harness, defaultConfig: {}, models: catalog.models ?? [], efforts: catalog.efforts?.map((option) => option.value) ?? [], apiProviders: [] } : undefined)

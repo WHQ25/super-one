@@ -24,9 +24,9 @@ function Row({ label, revealed }: { label: string; revealed?: boolean }) {
 
 type ScopeOut = { current: SwipeRevealScope | null }
 
-function Harness({ out, rows }: { out: ScopeOut; rows: Array<{ label: string; revealed?: boolean }> }) {
+function Harness({ outRef, rows }: { outRef: ScopeOut; rows: Array<{ label: string; revealed?: boolean }> }) {
   const scope = useSwipeRevealScope()
-  out.current = scope
+  useEffect(() => { outRef.current = scope }, [outRef, scope])
   return <SwipeRevealProvider scope={scope}>
     {rows.map((row) => <Row key={row.label} {...row} />)}
   </SwipeRevealProvider>
@@ -34,22 +34,22 @@ function Harness({ out, rows }: { out: ScopeOut; rows: Array<{ label: string; re
 
 test('reports nothing while every row is closed', async () => {
   const out: ScopeOut = { current: null }
-  await renderWithTheme(<Harness out={out} rows={[{ label: 'a' }, { label: 'b' }]} />)
+  await renderWithTheme(<Harness outRef={out} rows={[{ label: 'a' }, { label: 'b' }]} />)
   expect(out.current?.anyRevealed()).toBe(false)
 })
 
 test('a row with its actions showing holds the scope open', async () => {
   const out: ScopeOut = { current: null }
-  await renderWithTheme(<Harness out={out} rows={[{ label: 'a', revealed: true }, { label: 'b' }]} />)
+  await renderWithTheme(<Harness outRef={out} rows={[{ label: 'a', revealed: true }, { label: 'b' }]} />)
   expect(out.current?.anyRevealed()).toBe(true)
 })
 
 test('closing the row hands the gesture back', async () => {
   const out: ScopeOut = { current: null }
   const { rerender } = await renderWithTheme(
-    <Harness out={out} rows={[{ label: 'a', revealed: true }]} />,
+    <Harness outRef={out} rows={[{ label: 'a', revealed: true }]} />,
   )
-  await rerender(<Harness out={out} rows={[{ label: 'a' }]} />)
+  await rerender(<Harness outRef={out} rows={[{ label: 'a' }]} />)
   expect(out.current?.anyRevealed()).toBe(false)
 })
 
@@ -58,9 +58,9 @@ test('a row unmounted while open releases the scope', async () => {
   // disabled for the rest of the session with nothing on screen to explain it.
   const out: ScopeOut = { current: null }
   const { rerender } = await renderWithTheme(
-    <Harness out={out} rows={[{ label: 'a', revealed: true }, { label: 'b' }]} />,
+    <Harness outRef={out} rows={[{ label: 'a', revealed: true }, { label: 'b' }]} />,
   )
-  await rerender(<Harness out={out} rows={[{ label: 'b' }]} />)
+  await rerender(<Harness outRef={out} rows={[{ label: 'b' }]} />)
   expect(out.current?.anyRevealed()).toBe(false)
 })
 

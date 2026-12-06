@@ -4,7 +4,6 @@ import { Info, RotateCcw, RotateCw } from 'lucide-react-native'
 import {
   ActivityIndicator,
   Animated,
-  PanResponder,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -31,6 +30,8 @@ import { IconButton } from './icon-button'
 import { ImageInfoPanel } from './image-info-panel'
 import { Text } from './text'
 import { useFade } from './use-fade'
+import { usePanResponder } from './use-pan-responder'
+import { useLatestRef } from '../use-latest-ref'
 
 function touchPoint(touch: NativeTouchEvent): GestureTouch {
   return { x: touch.pageX, y: touch.pageY }
@@ -79,15 +80,12 @@ export function ZoomableImage({ src, label, generation, generationPorts, chromeV
   const viewport: Size = { width, height }
   const fitted = fitImage(viewport, imageSize ?? viewport)
   // The gesture reads the live layout from here at every event.
-  const layout = useRef({ viewport, fitted })
-  layout.current = { viewport, fitted }
-  const toggleChrome = useRef(onToggleChrome)
-  toggleChrome.current = onToggleChrome
+  const layout = useLatestRef({ viewport, fitted })
 
-  const scale = useRef(new Animated.Value(1)).current
-  const translateX = useRef(new Animated.Value(0)).current
-  const translateY = useRef(new Animated.Value(0)).current
-  const rotation = useRef(new Animated.Value(0)).current
+  const [scale] = useState(() => new Animated.Value(1))
+  const [translateX] = useState(() => new Animated.Value(0))
+  const [translateY] = useState(() => new Animated.Value(0))
+  const [rotation] = useState(() => new Animated.Value(0))
   // Degrees in, a rotation string out; the identity range extrapolates, so it
   // covers a turn past 360° or below zero without any wrapping.
   const rotate = useMemo(() => rotation.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '1deg'] }), [rotation])
@@ -114,31 +112,32 @@ export function ZoomableImage({ src, label, generation, generationPorts, chromeV
       spring(rotation, next.rotation),
     ]).start()
   }
-  const animateRef = useRef(animateTo)
-  animateRef.current = animateTo
+  const animateRef = useLatestRef(animateTo)
 
   // The fit changes when the bytes report their size and again on every device
   // rotation; a picture zoomed or turned at the time has to settle into it.
   useEffect(() => {
     animateRef.current(settleTransform(transform.current, { width, height }, layout.current.fitted))
-  }, [width, height, imageSize])
+  }, [width, height, imageSize, layout, animateRef])
 
-  const gesture = useRef(createImageGesture({
+  // Built once: a pinch in progress lives in the gesture between events.
+  const live = useLatestRef({ transform: () => transform.current, apply, animateTo, onToggleChrome })
+  const [gesture] = useState(() => createImageGesture({
     layout: () => layout.current,
-    current: () => transform.current,
-    apply: (next) => apply(next),
-    animateTo: (next) => animateRef.current(next),
-    onSingleTap: () => toggleChrome.current(),
-    now: () => Date.now(),
-  })).current
+    current: () => live.current.transform(),
+    apply: (next) => live.current.apply(next),
+    animateTo: (next) => live.current.animateTo(next),
+    onSingleTap: () => live.current.onToggleChrome(),
+    now: Date.now,
+  }))
 
-  const responder = useRef(PanResponder.create({
+  const responder = usePanResponder({
     ...IMAGE_GESTURE_RESPONDER_POLICY,
     onPanResponderGrant: (event) => gesture.grant(touchList(event)),
     onPanResponderMove: (event) => gesture.move(touchList(event)),
     onPanResponderRelease: (event) => gesture.release(touchPoint(event.nativeEvent)),
     onPanResponderTerminate: () => gesture.terminate(),
-  })).current
+  })
 
   const barOpacity = useFade(chromeVisible)
   const turn = (quarters: number) => animateTo(quarterTurnTransform(transform.current, quarters))

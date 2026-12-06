@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useEffectEvent } from 'react'
 import type { RelayClient } from '@superone/relay-client'
 import { recordDiagnostic } from '../diagnostic-log'
 import { registerForPushes, type PushOpen } from '../push/push-registration'
@@ -10,8 +10,7 @@ import { expoPushPort, onPushOpened } from '../push/expo-push-port'
  * including the one that launched the app.
  */
 export function usePushRegistration(client: RelayClient | null, connected: boolean, route: string | null, onOpen: (open: PushOpen) => void): void {
-  const onOpenRef = useRef(onOpen)
-  onOpenRef.current = onOpen
+  const opened = useEffectEvent((open: PushOpen) => onOpen(open))
   useEffect(() => {
     if (!client || !connected) return
     let alive = true
@@ -20,5 +19,5 @@ export function usePushRegistration(client: RelayClient | null, connected: boole
       .catch(() => { if (alive) recordDiagnostic('push.register', { result: 'failed' }) })
     return () => { alive = false }
   }, [client, connected, route])
-  useEffect(() => onPushOpened((open) => onOpenRef.current(open)), [])
+  useEffect(() => onPushOpened((open) => opened(open)), [])
 }

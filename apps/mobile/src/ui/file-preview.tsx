@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, Check, CircleAlert, FileDown, FolderDown, ImageDown, MoreHorizontal, Share2, X } from 'lucide-react-native'
 import { ActivityIndicator, Animated, Modal, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -88,10 +88,12 @@ export function FilePreviewModal({ state, covered = [], ports, onDismiss, onStar
   const toggleChrome = useCallback(() => setChromeVisible((visible) => !visible), [])
   // Every new target arrives with its chrome up, whatever the last one was left at.
   const target = state?.kind === 'image' ? state.src : state?.kind === 'mermaid' ? state.svg : state?.kind === 'video' ? state.localUri : state?.path
-  useEffect(() => {
+  const [shownTarget, setShownTarget] = useState(target)
+  if (shownTarget !== target) {
+    setShownTarget(target)
     setChromeVisible(true)
     setFeedback(null)
-  }, [target])
+  }
 
   useEffect(() => {
     if (!feedback || feedback.tone === 'error' || feedback.offerSettings) return
@@ -405,7 +407,7 @@ function PreviewFeedbackHud({ feedback, onOpenSettings, onDismiss }: {
   const { tokens: { colors, radius, shadows } } = useMobileTheme()
   const { t } = useMobileLocale()
   const insets = useSafeAreaInsets()
-  const scale = useRef(new Animated.Value(0.94)).current
+  const [scale] = useState(() => new Animated.Value(0.94))
   const isError = feedback.tone === 'error'
   const accent = isError ? colors.error : colors.success
 

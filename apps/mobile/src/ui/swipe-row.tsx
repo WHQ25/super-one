@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useReportSwipeReveal } from './swipe-reveal-scope'
 import type { LucideIcon } from 'lucide-react-native'
-import { Alert, Animated, PanResponder, Pressable, StyleSheet, View } from 'react-native'
+import { Alert, Animated, Pressable, StyleSheet, View } from 'react-native'
 import { Text } from './text'
 import { useMobileTheme } from '../theme/context'
 import { useMobileLocale } from '../i18n/context'
+import { usePanResponder } from './use-pan-responder'
 
 /**
  * `block` fills the revealed area with labelled tiles — right for a short list of
@@ -58,7 +59,7 @@ export function SwipeRow(props: {
   const actionsWidth = floating
     ? props.actions.length * (FLOATING_BUTTON + FLOATING_GAP) + FLOATING_GAP
     : width * props.actions.length
-  const offset = useRef(new Animated.Value(0)).current
+  const [offset] = useState(() => new Animated.Value(0))
   const opened = useRef(false)
   const [revealed, setRevealed] = useState(false)
   const dragStart = useRef(0)
@@ -76,7 +77,7 @@ export function SwipeRow(props: {
     }).start()
   }
 
-  const panResponder = useMemo(() => PanResponder.create({
+  const panResponder = usePanResponder({
     onMoveShouldSetPanResponder: (_, gesture) => {
       if (Math.abs(gesture.dx) <= 8 || Math.abs(gesture.dx) <= Math.abs(gesture.dy)) return false
       // Only the direction this row can actually travel. A closed row has
@@ -97,7 +98,7 @@ export function SwipeRow(props: {
       settle(dragStart.current + gesture.dx > actionsWidth / 2)
     },
     onPanResponderTerminate: () => settle(opened.current),
-  }), [offset, actionsWidth, reportReveal])
+  })
 
   const run = (action: SwipeAction) => {
     settle(false)

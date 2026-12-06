@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useState } from 'react'
 import type { LucideIcon } from 'lucide-react-native'
 import { Animated, Easing } from 'react-native'
 import { useIconMotion } from './use-icon-motion'
@@ -19,7 +19,7 @@ export function SpinningIcon(props: {
   durationMs?: number
 }) {
   const animate = useIconMotion()
-  const spin = useRef(new Animated.Value(0)).current
+  const [spin] = useState(() => new Animated.Value(0))
   const Icon = props.icon
   const duration = props.durationMs ?? SPIN_DURATION_MS
 

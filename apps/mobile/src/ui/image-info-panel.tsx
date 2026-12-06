@@ -175,11 +175,16 @@ function ReferenceImageThumb({ path, ports }: { path: string; ports?: ImageGener
   const { tokens: { colors, radius } } = useMobileTheme()
   const [phase, setPhase] = useState<ThumbPhase>(ports ? { kind: 'loading' } : { kind: 'name' })
   const name = previewFileName(path)
+  // A new image starts loading again; losing the ports keeps what was shown.
+  const [requested, setRequested] = useState({ path, ports })
+  if (requested.path !== path || requested.ports !== ports) {
+    setRequested({ path, ports })
+    if (ports) setPhase({ kind: 'loading' })
+  }
 
   useEffect(() => {
     if (!ports) return
     let live = true
-    setPhase({ kind: 'loading' })
     ports.loadImage(path).then(
       (dataUri) => { if (live) setPhase(dataUri ? { kind: 'ready', dataUri } : { kind: 'name' }) },
       () => { if (live) setPhase({ kind: 'name' }) },

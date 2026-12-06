@@ -36,7 +36,7 @@ export function AgentSelector({ agents, value, onChange, onRefresh }: {
   agents: RemoteAgentOption[]; value: string | null; onChange: (agent: string) => void
   onRefresh?: () => Promise<void>
 }) {
-  const menu = useMenuAnchor()
+  const { ref: menuRef, ...menu } = useMenuAnchor()
   const { tokens: { colors, scheme } } = useMobileTheme()
   const { t } = useMobileLocale()
   const [loading, setLoading] = useState(false)
@@ -51,7 +51,7 @@ export function AgentSelector({ agents, value, onChange, onRefresh }: {
     finally { setLoading(false) }
   }
   return <>
-    <Pressable ref={menu.ref} accessibilityRole="button" accessibilityLabel={`${t('Agent')}: ${label}`}
+    <Pressable ref={menuRef} accessibilityRole="button" accessibilityLabel={`${t('Agent')}: ${label}`}
       accessibilityState={{ expanded: !!menu.anchor }} onPress={menu.open} hitSlop={CHIP_HIT_SLOP}
       style={({ pressed }) => ({ minHeight: CHIP_HEIGHT, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 4,
         borderRadius: 8, backgroundColor: chipTriggerBackground({ pressed, open: !!menu.anchor }, colors.muted) })}>

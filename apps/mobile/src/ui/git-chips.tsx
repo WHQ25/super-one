@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ChevronDown, GitBranch, GitCommitHorizontal, Laptop } from 'lucide-react-native'
 import { Platform, Pressable, View, type LayoutChangeEvent } from 'react-native'
 import { Text } from './text'
@@ -30,13 +30,15 @@ export function GitChips(props: {
   // The divider only reads as a separator while both chips share a line. Once
   // the branch chip has dropped below the work-dir chip it keeps its footprint
   // (so hiding it cannot pull the chip back up and oscillate) but goes blank.
-  const rows = useRef({ workDirBottom: 0, branchTop: 0 })
-  const [branchWrapped, setBranchWrapped] = useState(false)
-  const track = (key: 'workDir' | 'branch') => (e: LayoutChangeEvent) => {
+  const [rows, setRows] = useState<{ workDirBottom: number; branchTop: number } | null>(null)
+  const branchWrapped = rows !== null && rows.branchTop >= rows.workDirBottom
+  const track = (key: 'workDir' | 'branch', e: LayoutChangeEvent) => {
     const { y, height } = e.nativeEvent.layout
-    if (key === 'workDir') rows.current.workDirBottom = y + height
-    else rows.current.branchTop = y
-    setBranchWrapped(rows.current.branchTop >= rows.current.workDirBottom)
+    setRows((previous) => {
+      const measured = previous ?? { workDirBottom: 0, branchTop: 0 }
+      const next = key === 'workDir' ? { ...measured, workDirBottom: y + height } : { ...measured, branchTop: y }
+      return previous && previous.workDirBottom === next.workDirBottom && previous.branchTop === next.branchTop ? previous : next
+    })
   }
   // Android Fabric can measure Typeface.DEFAULT but draw the OEM system font.
   // An explicit family makes both paths agree (react-native#57950).
@@ -67,7 +69,7 @@ export function GitChips(props: {
     ? chip(t('Local'), props.onWorktree, null, <>
       <Laptop size={18} color={colors.mutedForeground} />
       <Text style={muted}>{t('Local')}</Text>
-    </>, track('workDir'))
+    </>, (e) => track('workDir', e))
     : chip(localizedWorkDirChipLabel(state, t), props.onWorktree,
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
         <Text style={state.kind === 'activeBranch' || state.kind === 'activeDetached' ? muted : { ...muted, fontSize: 13 }}>
@@ -84,7 +86,7 @@ export function GitChips(props: {
     <View style={{ alignSelf: 'stretch', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center' }}>
       {workDir}
       {showBranch ? (
-        <View onLayout={track('branch')} style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1, minWidth: 0 }}>
+        <View onLayout={(e) => track('branch', e)} style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1, minWidth: 0 }}>
           <View style={{ width: 1, height: 16, marginHorizontal: 6, backgroundColor: colors.border, opacity: branchWrapped ? 0 : 1 }} />
           {chip(`${t('Branch')}: ${props.branch}`, props.onBranch, null, <>
             <GitBranch size={18} color={colors.mutedForeground} />

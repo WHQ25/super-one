@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useState } from 'react'
 import { initialSchemaFormValues, schemaFormContent, schemaFormStepAdvancesOnPick, schemaFormSteps, validateSchemaForm, type SchemaFormField, type SchemaFormValue, type SchemaFormValues } from '@superone/shared/schema-form'
 
 export interface SchemaFormDraft {
@@ -13,12 +13,14 @@ export function useSchemaFormState(fields: readonly SchemaFormField[], requestId
   const [stepIndex, setStepIndex] = useState(() => draft?.stepIndex ?? 0)
   const [values, setValues] = useState<SchemaFormValues>(() => draft?.values ?? initialSchemaFormValues(fields))
   const [touched, setTouched] = useState<ReadonlySet<string>>(() => draft?.touched ?? new Set())
-  useEffect(() => {
+  // A request owns its initial state; later draft writes must not reset it.
+  const [formFor, setFormFor] = useState(requestId)
+  if (formFor !== requestId) {
+    setFormFor(requestId)
     setValues(draft?.values ?? initialSchemaFormValues(fields))
     setStepIndex(draft?.stepIndex ?? 0)
     setTouched(draft?.touched ?? new Set())
-    // A request owns its initial state; later draft writes must not reset it.
-  }, [requestId])
+  }
   useLayoutEffect(() => { onDraftChange?.({ values, stepIndex, touched }) }, [values, stepIndex, touched, onDraftChange])
   const step = steps[stepIndex] ?? []
   const lastStep = stepIndex >= steps.length - 1

@@ -18,6 +18,7 @@ import type { LanAddress } from '../device-discovery'
 import { requestSavedDesktop } from '../side-connection'
 import { deviceLabel } from '../ui/device-row'
 import type { DesktopPairingState } from './desktop-pairing-state'
+import { useLatestRef } from '../use-latest-ref'
 
 function failureMessage(error: unknown): string {
   if (error instanceof DesktopPairRejectedError) return 'Pairing was cancelled on the desktop.'
@@ -45,8 +46,7 @@ export function useDesktopPairing(opts: {
   const generation = useRef(0)
   const room = useRef<{ cancel(): void } | null>(null)
   const nodePairing = useRef<NodePairing | null>(null)
-  const latest = useRef(opts)
-  latest.current = opts
+  const latest = useLatestRef(opts)
 
   const fail = useCallback((gen: number, error: unknown) => {
     if (gen !== generation.current) return
@@ -68,7 +68,7 @@ export function useDesktopPairing(opts: {
     }) as { error?: string; nodeCode?: string }
     if (result.error) throw new Error(result.error)
     return result
-  }, [])
+  }, [latest])
 
   const choose = useCallback(async (qr: DesktopPairQr, other: SavedPairing) => {
     const gen = generation.current
@@ -106,7 +106,7 @@ export function useDesktopPairing(opts: {
     } catch (error) {
       fail(gen, error)
     }
-  }, [fail, request])
+  }, [fail, latest, request])
 
   /** Node QR: the code shown on the scanned desktop, typed here. */
   const submitCode = useCallback(async (typed: string) => {
@@ -143,7 +143,7 @@ export function useDesktopPairing(opts: {
     } else {
       setState({ step: 'choose', qr, candidates })
     }
-  }, [choose])
+  }, [choose, latest])
 
   const cancel = useCallback(() => {
     generation.current++

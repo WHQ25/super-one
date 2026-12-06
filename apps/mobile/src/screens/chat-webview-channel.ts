@@ -12,16 +12,19 @@
  * it) and a fatal `error` from a document that failed to start.
  */
 export interface ChatWebViewChannel {
-  /** The raw message to hand on, or `null` when it did not come from the chat document. */
-  receive(raw: string): string | null
+  /**
+   * The raw message to hand on, or `null` when it did not come from the chat
+   * document. A `ready` hands the new secret to `deliver` for the main frame.
+   */
+  receive(raw: string, deliver: (message: { type: 'channelToken'; token: string }) => void): string | null
   /** Call when the main frame starts loading a new document. */
   reset(): void
 }
 
-export function createChatWebViewChannel(deliver: (message: { type: 'channelToken'; token: string }) => void): ChatWebViewChannel {
+export function createChatWebViewChannel(): ChatWebViewChannel {
   let token: string | null = null
   return {
-    receive(raw) {
+    receive(raw, deliver) {
       let message: { type?: unknown; channel?: unknown }
       try {
         message = JSON.parse(raw) as typeof message

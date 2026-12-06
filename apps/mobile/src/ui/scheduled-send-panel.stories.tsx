@@ -11,7 +11,7 @@ type PreviewProps = { armed?: boolean; busy?: boolean; offline?: boolean; error?
 export function ScheduledSendPreview({ armed = false, busy = false, offline = false, error = '', tablet = false, width = 300, source = 'manual', longMessage = false, defaultMessage = false }: PreviewProps) {
   const message = defaultMessage ? null : longMessage ? '检查定时消息的发送时间。'.repeat(20) : '检查定时消息的发送时间'
   const [failure, setFailure] = useState(error)
-  const [scheduled, setScheduled] = useState<ScheduledSend | null>(armed ? { sessionId: 's', sendAt: Date.now() + 3600000, armed: true, source, message } : null)
+  const [scheduled, setScheduled] = useState<ScheduledSend | null>(() => armed ? { sessionId: 's', sendAt: Date.now() + 3600000, armed: true, source, message } : null)
   const controls: ScheduledSendControls = { scheduled, available: !offline, loading: false, busy, error: failure,
     schedule: async sendAt => setScheduled(row => row?.armed ? { ...row, sendAt } : { sessionId: 's', sendAt, armed: true, source: 'manual', message }),
     cancel: async () => setScheduled(row => row?.source === 'rate_limit' ? { ...row, armed: false } : null),

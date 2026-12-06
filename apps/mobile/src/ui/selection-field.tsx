@@ -11,12 +11,12 @@ export function SelectionField({ label, value, options, onChange, compact = fals
   label: string; value: string; options: SelectionOption[]; onChange: (value: string) => void
   compact?: boolean; hint?: string; disabled?: boolean
 }) {
-  const menu = useMenuAnchor()
+  const { ref: menuRef, ...menu } = useMenuAnchor()
   const { tokens: { colors, radius } } = useMobileTheme()
   const { t } = useMobileLocale()
   const selected = options.find((option) => option.value === value)
   return <>
-    <Pressable ref={menu.ref} disabled={disabled} accessibilityState={{ disabled, expanded: !!menu.anchor }} accessibilityRole="button" accessibilityLabel={`${label}: ${selected?.label ?? value}`} onPress={menu.open} style={({ pressed }) => ({
+    <Pressable ref={menuRef} disabled={disabled} accessibilityState={{ disabled, expanded: !!menu.anchor }} accessibilityRole="button" accessibilityLabel={`${label}: ${selected?.label ?? value}`} onPress={menu.open} style={({ pressed }) => ({
       minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6,
       paddingHorizontal: compact ? 6 : 12, paddingVertical: 8, borderRadius: radius.md,
       backgroundColor: pressed ? colors.muted : compact ? 'transparent' : colors.background,

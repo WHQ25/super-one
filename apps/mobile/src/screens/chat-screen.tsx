@@ -189,7 +189,7 @@ export function ChatScreen(props: {
   // Captured on first mount: changing `injectedJavaScriptBeforeContentLoaded`
   // remounts WKWebView and would flash the white default we are covering.
   const prePaint = useRef(chatViewPrePaintScript(tokens.colors.background, tokens.scheme)).current
-  const [channel] = useState(() => createChatWebViewChannel((message) => injectHostMessage(props.webRef, message)))
+  const [channel] = useState(createChatWebViewChannel)
   const schedule = props.scheduledSend
   useEffect(() => {
     if (!rendererReady) return
@@ -215,7 +215,7 @@ export function ChatScreen(props: {
         containerStyle={{ backgroundColor: tokens.colors.background }}
         onLoadStart={channel.reset}
         onMessage={(event) => {
-          const raw = channel.receive(event.nativeEvent.data)
+          const raw = channel.receive(event.nativeEvent.data, (message) => injectHostMessage(props.webRef, message))
           if (raw === null) return
           if (handleScheduledSendAction(raw, props.scheduledSend)) return
           props.onWebMessage(raw)

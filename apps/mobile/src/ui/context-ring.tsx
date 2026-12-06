@@ -45,11 +45,12 @@ function useRingModel({ tokens, contextWindow, costUsd, usage: meter }: ContextR
   const { tokens: { colors } } = useMobileTheme()
   const usage = meter?.usage ?? null
   const [now, setNow] = useState(Date.now)
+  const metered = !!meter
   useEffect(() => {
-    if (!meter) return
+    if (!metered) return
     const timer = setInterval(() => setNow(Date.now()), 30_000)
     return () => clearInterval(timer)
-  }, [!!meter])
+  }, [metered])
   const live = activeRateLimit(meter?.rateLimit, now, usage?.windows)
   const hasContext = tokens > 0 || costUsd > 0
   const hasWindow = contextWindow != null && contextWindow > 0
@@ -82,7 +83,7 @@ function useRingModel({ tokens, contextWindow, costUsd, usage: meter }: ContextR
  */
 export function ContextRing(props: ContextRingProps) {
   const { usage: meter } = props
-  const menu = useMenuAnchor()
+  const { ref: menuRef, ...menu } = useMenuAnchor()
   const { tokens: { colors } } = useMobileTheme()
   const { t } = useMobileLocale()
   const toneColor = useToneColor()
@@ -102,7 +103,7 @@ export function ContextRing(props: ContextRingProps) {
   const contextArcColor = hasWindow ? contextFill : colors.mutedForeground
 
   return <>
-    <Pressable ref={menu.ref} accessibilityRole="button" testID="context-ring" accessibilityLabel={label}
+    <Pressable ref={menuRef} accessibilityRole="button" testID="context-ring" accessibilityLabel={label}
       accessibilityState={{ expanded: !!menu.anchor }} onPress={open} hitSlop={CHIP_HIT_SLOP}
       style={({ pressed }) => ({ minHeight: CHIP_HEIGHT, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', borderRadius: 8,
         backgroundColor: chipTriggerBackground({ pressed, open: !!menu.anchor }, colors.muted) })}>

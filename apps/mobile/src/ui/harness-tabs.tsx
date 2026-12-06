@@ -19,7 +19,7 @@ export function HarnessTabs(props: {
   disabled?: boolean
 }) {
   const { tokens: { colors, radius } } = useMobileTheme()
-  const menu = useMenuAnchor()
+  const { ref: menuRef, ...menu } = useMenuAnchor()
   const [rememberedKey, setRememberedKey] = useState<string | null>(null)
   const slots = harnessTabSlots({ options: props.options, activeKey: props.activeKey, rememberedKey })
   if (!slots) return null
@@ -47,7 +47,7 @@ export function HarnessTabs(props: {
           {fixed.label}
         </Text>
       </Pressable>
-      {menuTab ? <Pressable ref={menu.ref} accessibilityRole="tab"
+      {menuTab ? <Pressable ref={menuRef} accessibilityRole="tab"
         accessibilityState={{ selected: menuActive, disabled: props.disabled, expanded: !!menu.anchor }}
         accessibilityLabel={menuTab.label} disabled={props.disabled} hitSlop={{ top: 6, bottom: 6 }}
         // A single remaining harness is a plain tab; more than one opens the menu.

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useState } from 'react'
 import { Animated } from 'react-native'
 
 /** How long chrome takes to fade in or out of the way of the content. */
@@ -10,7 +10,7 @@ export const FADE_MS = 160
  * blink and would also throw away the layout the next fade-in needs.
  */
 export function useFade(visible: boolean, duration = FADE_MS): Animated.Value {
-  const opacity = useRef(new Animated.Value(visible ? 1 : 0)).current
+  const [opacity] = useState(() => new Animated.Value(visible ? 1 : 0))
   useEffect(() => {
     const animation = Animated.timing(opacity, { toValue: visible ? 1 : 0, duration, useNativeDriver: true })
     animation.start()

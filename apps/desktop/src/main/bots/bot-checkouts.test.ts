@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -98,7 +98,9 @@ describe('bot checkouts', () => {
     }
 
     const checkout = await createBotCheckout(mainBot, { target: join(extraRepo, 'packages', 'ui'), topic: 'add-feature' })
-    expect(checkout.project.path).toBe(extraRepo)
+    // git rev-parse --show-toplevel returns the physical path. On macOS that is
+    // /private/var while tmpdir() is the /var symlink.
+    expect(realpathSync(checkout.project.path)).toBe(realpathSync(extraRepo))
     expect(checkout.project.remote).toBe('git@github.com:acme/extra.git')
     expect(checkout.branch).toBe('bot/superbot/add-feature')
     expect(existsSync(checkout.path)).toBe(true)
@@ -112,8 +114,8 @@ describe('bot checkouts', () => {
     git(localOnlyRepo, ['commit', '-m', 'init'])
 
     const localCheckout = await createBotCheckout(mainBot, { target: localOnlyRepo, topic: 'local-fix' })
-    expect(localCheckout.project.path).toBe(localOnlyRepo)
-    expect(localCheckout.project.remote).toBe(localOnlyRepo)
+    expect(realpathSync(localCheckout.project.path)).toBe(realpathSync(localOnlyRepo))
+    expect(realpathSync(localCheckout.project.remote)).toBe(realpathSync(localOnlyRepo))
 
     const notGit = join(root, 'not-git')
     mkdirSync(notGit, { recursive: true })

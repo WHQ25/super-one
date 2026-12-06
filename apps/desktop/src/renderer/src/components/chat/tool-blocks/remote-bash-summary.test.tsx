@@ -19,6 +19,7 @@ vi.mock('@/stores/chat', () => ({
     cwd: '/proj', homedir: '/Users/test', _streamingToolInputPreviews: {}, taskProgress: {}, pendingPermissions: [],
   }),
   useBashOutput: () => undefined,
+  useSessionScope: () => ({ projectPath: '/proj', sessionId: 'session' }),
 }))
 vi.mock('@/stores/settings', () => ({
   useSettingsStore: (selector: (state: unknown) => unknown) => selector({ mcpMeta: {}, mcpLibrary: [] }),

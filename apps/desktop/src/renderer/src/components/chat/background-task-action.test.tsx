@@ -65,6 +65,7 @@ vi.mock('@/stores/chat', () => ({
     },
   ),
   useBashOutput: () => hoisted.bashOutput,
+  useSessionScope: () => hoisted.scope,
 }))
 
 vi.mock('@/stores/settings', () => ({

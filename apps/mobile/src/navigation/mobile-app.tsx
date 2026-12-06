@@ -4,6 +4,7 @@ import { sessionCreationOptions } from './session-creation-options'
 import { voicePresentation } from '../voice/voice-presentation'
 import { lookupSessionLinkMetadata, resolveSessionLink, sessionLinkBaseClient, type SessionLinkPreparation, type ResolvedSessionLink } from '../session-link-navigation'
 import { readConnectionWorkspace, readProjects } from '../connection-workspace'
+import { harnessOptionsForEnvironment } from '../environment-harness-options'
 import { activatePreparedSessionLink } from '../session-link-transition'
 import { projectRpc, operateProjectSession } from '../project-rpc'
 import { runtimeSessionRef } from '../runtime-session-rpc'
@@ -429,6 +430,19 @@ export function MobileApp() {
     locale,
   })
   const multiDeviceRef = useLatestRef(multiDevice)
+  // A project on another node offers that node's harnesses, not the desktop's.
+  const projectEnvironmentId = findBucketForProjectKey(multiDevice.buckets, project?.path)?.environmentId
+  const [environmentHarnessOptions, setEnvironmentHarnessOptions] = useState<{ environmentId?: string; hostOptions: RemoteHarnessOption[]; options: RemoteHarnessOption[] } | null>(null)
+  useEffect(() => {
+    if (!workspaceClient) return
+    let live = true
+    void harnessOptionsForEnvironment(workspaceClient, projectEnvironmentId, harnessOptions)
+      .then(options => { if (live) setEnvironmentHarnessOptions({ environmentId: projectEnvironmentId, hostOptions: harnessOptions, options }) })
+    return () => { live = false }
+  }, [workspaceClient, projectEnvironmentId, harnessOptions])
+  const projectHarnessOptions = environmentHarnessOptions?.environmentId === projectEnvironmentId && environmentHarnessOptions?.hostOptions === harnessOptions
+    ? environmentHarnessOptions.options
+    : harnessOptions
   const addProjectEnvIdRef = useRef<string | null>(null)
   const directory = useRemoteDirectory(clientRef)
   const { load: loadDirectory, path: directoryPath, items: directoryItems } = directory
@@ -2083,7 +2097,11 @@ export function MobileApp() {
   }) => runWorkspaceTransition(async (signal) => {
     if (!continuation) {
       harnessSelection.clearUserChosen()
-      const defaultOption = harnessOptionsRef.current[0]
+      const hostClient = clientRef.current
+      const targetEnvironmentId = findBucketForProjectKey(multiDeviceRef.current.buckets, targetProject?.path)?.environmentId
+      const options = hostClient ? await harnessOptionsForEnvironment(hostClient, targetEnvironmentId, harnessOptionsRef.current) : harnessOptionsRef.current
+      if (signal.aborted) return
+      const defaultOption = options[0]
       if (defaultOption) {
         harnessSelection.resetForProvider(defaultOption.provider, defaultOption.acpAgentId ?? null)
       } else {
@@ -2247,6 +2265,15 @@ export function MobileApp() {
       apply(await requestHarnessResource(client, 'get_system_info', project.path, option.provider, false, option.acpAgentId))
     }, setStatus, 'failed to load agent settings')
   }
+  // The desktop's default can be a harness a routed node cannot start; once the
+  // node's own list arrives, a draft not set by the user moves to its first.
+  const adoptEnvironmentDefault = useEffectEvent((options: RemoteHarnessOption[]) => {
+    if (sessionId || options.some(option => option.provider === selectedProvider)) return
+    if (harnessSelection.applyDefaultOption(options[0])) void loadShellDetails()
+  })
+  useEffect(() => {
+    if (projectHarnessOptions !== harnessOptions) adoptEnvironmentDefault(projectHarnessOptions)
+  }, [projectHarnessOptions, harnessOptions])
   /**
    * The first send creates the session it goes into. `turn` is that message:
    * it is painted, and the title taken from it, before the draft flush and the
@@ -3215,7 +3242,7 @@ export function MobileApp() {
           onEdgeSwipe={mcpApp.view ? exitMcpAppFullscreen : tabletMultiPane ? undefined : () => setSessionSwitcherOpen(true)}
           landing={!sessionId ? {
             provider: selectedProvider,
-            harnessOptions,
+            harnessOptions: projectHarnessOptions,
             activeHarnessKey: suggestionHarnessKey(selectedProvider, selectedAcpAgentId),
             onHarness: selectHarness,
             activeProvider: harnessSelection.activeProvider,

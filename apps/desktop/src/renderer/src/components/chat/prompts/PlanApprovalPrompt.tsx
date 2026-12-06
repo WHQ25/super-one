@@ -45,7 +45,7 @@ export function PlanApprovalPrompt() {
   const [switchAfterApproval, setSwitchAfterApproval] = useState(false)
   const requestId = pending?.requestId
   const decision = useDecisionAction<'approve' | 'reject'>(requestId)
-  const sending = decision.pending
+  const { pending: sending, run: runDecision } = decision
   const idPrefix = useId()
   const planContent = pending?.planContent ?? ''
   const planFilePath = pending?.planFilePath ?? ''
@@ -72,12 +72,15 @@ export function PlanApprovalPrompt() {
   }, [account, availableModels, selectedModel])
   const isAutoTarget = fastModeTarget === 'auto'
 
-  useEffect(() => {
+  // A new plan request starts from a clean review (reset during render, before it paints).
+  const [reviewFor, setReviewFor] = useState(requestId)
+  if (reviewFor !== requestId) {
+    setReviewFor(requestId)
     setFreeform('')
     setComments([])
     setIsFeedbackFocused(false)
     setSwitchAfterApproval(false)
-  }, [requestId])
+  }
 
   const composedFeedback = useCallback(
     () => formatPlanFeedback(planContent, comments, freeform),
@@ -88,14 +91,14 @@ export function PlanApprovalPrompt() {
     if (!requestId) return
     const feedback = composedFeedback()
     const postMode = showPostApprovalModeToggle && switchAfterApproval ? fastModeTarget : undefined
-    void decision.run('approve', async () => {
+    void runDecision('approve', async () => {
       const ok = await respond(requestId, true, undefined, postMode)
       const msg = ok && approveCanCarryFeedback && feedback ? formatApprovedPlanReviewMessage(feedback) : null
       if (msg) void sendMessage(msg)
       return ok
     })
   }, [
-    decision.run,
+    runDecision,
     requestId,
     composedFeedback,
     showPostApprovalModeToggle,
@@ -112,14 +115,14 @@ export function PlanApprovalPrompt() {
       return
     }
     const feedback = composedFeedback()
-    void decision.run('approve', async () => {
+    void runDecision('approve', async () => {
       const ok = await respond(requestId, true, undefined, fastModeTarget)
       const msg = ok && approveCanCarryFeedback && feedback ? formatApprovedPlanReviewMessage(feedback) : null
       if (msg) void sendMessage(msg)
       return ok
     })
   }, [
-    decision.run,
+    runDecision,
     requestId,
     showPostApprovalModeToggle,
     handleApprove,
@@ -133,8 +136,8 @@ export function PlanApprovalPrompt() {
   const handleReject = useCallback(() => {
     if (!requestId) return
     const feedback = composedFeedback()
-    void decision.run('reject', () => respond(requestId, false, feedback || undefined))
-  }, [composedFeedback, requestId, respond, decision.run])
+    void runDecision('reject', () => respond(requestId, false, feedback || undefined))
+  }, [composedFeedback, requestId, respond, runDecision])
 
   useLayoutEffect(() => {
     const root = chatRootRef?.current ?? containerRef.current?.closest<HTMLElement>('[data-chat-root]')

@@ -11,6 +11,7 @@ import { Button } from '@superone/ui/components/ui/button'
 import { resolveSessionIcon, resolveSessionIconFromBrandKey } from '@superone/ui/components/harness/resolve-session-icon'
 import { ExternalCliTerminalOutput } from '@/components/settings/harnesses-settings/ExternalCliInstallBlock'
 import { useExternalCliInstall } from '@/hooks/use-external-cli-install'
+import { ResolvedIcon } from './resolved-icon'
 
 export interface HarnessUpgradeComposerProps {
   harnessId: ExternalCliHarnessId
@@ -94,7 +95,7 @@ export function HarnessUpgradeComposer({
       >
         {HarnessIcon ? (
           <span className="inline-flex shrink-0">
-            <HarnessIcon status="default" size={18} renderLevel="compact" />
+            <ResolvedIcon icon={HarnessIcon} status="default" size={18} renderLevel="compact" />
           </span>
         ) : null}
         <span>
@@ -118,7 +119,7 @@ export function HarnessUpgradeComposer({
           <div className="flex min-w-0 items-center gap-2.5">
             {HarnessIcon ? (
               <span className="inline-flex shrink-0">
-                <HarnessIcon status="default" size={20} renderLevel="compact" />
+                <ResolvedIcon icon={HarnessIcon} status="default" size={20} renderLevel="compact" />
               </span>
             ) : null}
             <div className="min-w-0 space-y-0.5">

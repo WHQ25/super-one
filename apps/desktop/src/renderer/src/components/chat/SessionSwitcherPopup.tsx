@@ -14,6 +14,7 @@ import { Kbd } from '@superone/ui/components/ui/kbd'
 import { cn } from '@superone/ui/lib/utils'
 import { Z_CLASS } from '@/lib/z-layers'
 import type { AgentStatus, HarnessId, SessionHistoryEntry } from '@superone/shared/agent-types'
+import { ResolvedIcon } from './composer/resolved-icon'
 
 interface SessionSwitcherPopupProps {
   scopeRef: RefObject<HTMLElement | null>
@@ -199,7 +200,9 @@ function collectFromState(state: ReturnType<typeof useChatStore.getState>): Acti
 
 export function SessionSwitcherPopup({ scopeRef }: SessionSwitcherPopupProps) {
   const { t } = useTranslation()
+  // Snapshot taken when the switcher opens: the ref serves the commit, the state the rendered order.
   const frozenOrderRef = useRef<FrozenKey[] | null>(null)
+  const [frozenOrder, setFrozenOrder] = useState<FrozenKey[] | null>(null)
 
   const getItems = useCallback((): { count: number; currentIndex: number } | null => {
     const state = useChatStore.getState()
@@ -207,7 +210,9 @@ export function SessionSwitcherPopup({ scopeRef }: SessionSwitcherPopupProps) {
     if (rows.length === 0) return null
     const currentIdx = rows.findIndex((r) => r.isCurrent)
     if (rows.length === 1 && currentIdx === 0) return null
-    frozenOrderRef.current = rows.map((r) => ({ projectPath: r.projectPath, sessionId: r.sessionId }))
+    const order = rows.map((r) => ({ projectPath: r.projectPath, sessionId: r.sessionId }))
+    frozenOrderRef.current = order
+    setFrozenOrder(order)
     return { count: rows.length, currentIndex: currentIdx }
   }, [])
 
@@ -244,7 +249,7 @@ export function SessionSwitcherPopup({ scopeRef }: SessionSwitcherPopupProps) {
       previousFocusedSession,
       agentTitles: agentTitles ?? {},
     })
-    const order = frozenOrderRef.current
+    const order = frozenOrder
     if (!order) return fresh
     const byKey = new Map(fresh.map((r) => [rowKey(r), r]))
     const ordered: ActiveRow[] = []
@@ -253,7 +258,7 @@ export function SessionSwitcherPopup({ scopeRef }: SessionSwitcherPopupProps) {
       if (row) ordered.push(row)
     }
     return ordered
-  }, [isOpen, projectSessions, remoteSessions, activeProject, previousFocusedSession, agentTitles])
+  }, [isOpen, projectSessions, remoteSessions, activeProject, previousFocusedSession, agentTitles, frozenOrder])
   const viewRows = useMemo<SwitcherRow[]>(
     () => internalRows.map((row) => toSwitcherRow(row, t)),
     [internalRows, t],
@@ -271,19 +276,15 @@ interface SessionSwitcherViewProps {
 }
 
 export function SessionSwitcherView({ rows, selectedIndex, isOpen, openDelayMs = 200 }: SessionSwitcherViewProps) {
-  const [isVisible, setIsVisible] = useState(false)
+  const [delayElapsed, setDelayElapsed] = useState(false)
+  // Closing re-arms the delay during render, so the next open waits again.
+  if (!isOpen && delayElapsed) setDelayElapsed(false)
   useEffect(() => {
-    if (!isOpen) {
-      setIsVisible(false)
-      return
-    }
-    if (openDelayMs <= 0) {
-      setIsVisible(true)
-      return
-    }
-    const timer = setTimeout(() => setIsVisible(true), openDelayMs)
+    if (!isOpen || openDelayMs <= 0) return
+    const timer = setTimeout(() => setDelayElapsed(true), openDelayMs)
     return () => clearTimeout(timer)
   }, [isOpen, openDelayMs])
+  const isVisible = isOpen && (openDelayMs <= 0 || delayElapsed)
 
   // Portalled to the body, and above every host layer.
   //
@@ -420,7 +421,7 @@ function SessionStatusIcon({ status, stallLevel, isUnseen, isAutomation, isRemot
           : 'default'
   const HarnessIcon = resolveSessionIcon(provider, acpAgentId)
   if (HarnessIcon && harnessStatus !== 'default') {
-    return <HarnessIcon status={harnessStatus} renderLevel="compact" />
+    return <ResolvedIcon icon={HarnessIcon} status={harnessStatus} renderLevel="compact" />
   }
   if (isRunning) {
     return <Loader2 className={cn('size-3 shrink-0 animate-spin', getStallColor(stallLevel, 'text-muted-foreground'))} />

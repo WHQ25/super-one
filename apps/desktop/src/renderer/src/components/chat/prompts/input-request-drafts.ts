@@ -31,9 +31,13 @@ export function useInputRequestDraft(requestId: string) {
   const owner = scope ?? (fallback.projectPath && fallback.sessionId
     ? { projectPath: fallback.projectPath, sessionId: fallback.sessionId } : null)
   const key = owner ? JSON.stringify([owner.projectPath, owner.sessionId, requestId]) : null
+  const ownerProjectPath = owner?.projectPath
+  const ownerSessionId = owner?.sessionId
   const onDraftChange = useCallback((value: SchemaFormComposerDraft) => {
-    if (key && owner) drafts.set(key, { owner, requestId, value })
-  }, [key, owner?.projectPath, owner?.sessionId, requestId])
+    if (key && ownerProjectPath !== undefined && ownerSessionId !== undefined) {
+      drafts.set(key, { owner: { projectPath: ownerProjectPath, sessionId: ownerSessionId }, requestId, value })
+    }
+  }, [key, ownerProjectPath, ownerSessionId, requestId])
   const error = useInputRequestErrors(state => owner ? state.entries[inputRequestErrorKey(owner, requestId)]?.message : undefined)
   return { draft: key ? drafts.get(key)?.value : undefined, onDraftChange, error }
 }

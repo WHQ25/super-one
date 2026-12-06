@@ -514,11 +514,14 @@ export function AutomationConfirmPrompt({
   )
   const [enabledEdit, setEnabledEdit] = useState<boolean | undefined>(() => items[0]?.enabled)
 
-  // Reset edits when a new permission request arrives.
-  useEffect(() => {
+  // Reset edits when a new permission request arrives (during render, before it paints).
+  const editsKey = [editableSource?.base, payload.operation, items[0]?.id, items[0]?.name, items[0]?.enabled]
+  const [editsFor, setEditsFor] = useState(editsKey)
+  if (editsKey.some((value, i) => value !== editsFor[i])) {
+    setEditsFor(editsKey)
     setAgentEdits(initialEditable(editableSource?.base))
     setEnabledEdit(items[0]?.enabled)
-  }, [editableSource?.base, payload.operation, items[0]?.id, items[0]?.name, items[0]?.enabled])
+  }
 
   const handleConfirm = useCallback(() => {
     const result: AutomationConfirmResult = {}

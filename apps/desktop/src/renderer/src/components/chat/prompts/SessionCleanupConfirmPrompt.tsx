@@ -21,6 +21,7 @@ import { usePermissionDecision } from './use-decision-action'
 import { ApproveRejectBar } from './PermissionActionBar'
 import { canAutofocusInChatRoot, isFocusInChat, useChatRootRef } from '../is-focus-in-chat'
 import { shouldSuppressDecisionShortcut, wasChatInputFocusedRecently } from '@/lib/composer/decision-composer-policy'
+import { ResolvedIcon } from '../composer/resolved-icon'
 
 /** Mosaic-aware open; resolve projectId → path in the host (not in agent payloads). */
 function openSessionFromConfirm(sessionId: string, projectId?: string | null) {
@@ -44,6 +45,8 @@ interface ProjectGroup {
  * repo's session from their own before approving a permanent delete.
  * Grouping keeps first-appearance order so the list still mirrors the agent's request.
  */
+const NO_SESSIONS: SessionCleanupConfirmSession[] = []
+
 function groupByProject(sessions: SessionCleanupConfirmSession[]): ProjectGroup[] {
   const groups: ProjectGroup[] = []
   const byId = new Map<string, ProjectGroup>()
@@ -86,7 +89,7 @@ function HarnessGlyph({
   }
   return (
     <span className="flex size-3 shrink-0 items-center justify-center text-muted-foreground" title={harness}>
-      <Icon status="default" size={12} renderLevel="compact" />
+      <ResolvedIcon icon={Icon} status="default" size={12} renderLevel="compact" />
     </span>
   )
 }
@@ -159,7 +162,7 @@ export function SessionCleanupConfirmPrompt({
   onReject: (feedback?: string) => void
 }) {
   const { t } = useTranslation()
-  const sessions = payload.sessions ?? []
+  const sessions = payload.sessions ?? NO_SESSIONS
   const count = sessions.length
   const currentProjectId = useAppStore((s) => s.currentProjectId)
   const groups = useMemo(() => groupByProject(sessions), [sessions])

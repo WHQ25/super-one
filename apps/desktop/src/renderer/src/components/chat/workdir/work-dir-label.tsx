@@ -1,4 +1,3 @@
-import type { ComponentType } from 'react'
 import { GitBranch, GitCommit, Monitor, Server } from 'lucide-react'
 import { Trans, useTranslation } from 'react-i18next'
 
@@ -20,12 +19,12 @@ export type WorkDirState =
   | { kind: 'createFrom'; base: string }
 
 /** Detached HEAD is a commit, everything else on a worktree is a branch, main checkout is host-scoped. */
-export function workDirIcon(state: WorkDirState): ComponentType<{ className?: string }> {
+export function WorkDirIcon({ state, className }: { state: WorkDirState; className?: string }) {
   if (state.kind === 'local') {
-    return state.host === 'remote' ? Server : Monitor
+    return state.host === 'remote' ? <Server className={className} /> : <Monitor className={className} />
   }
-  if (state.kind === 'activeDetached' || state.kind === 'createFrom') return GitCommit
-  return GitBranch
+  if (state.kind === 'activeDetached' || state.kind === 'createFrom') return <GitCommit className={className} />
+  return <GitBranch className={className} />
 }
 
 export function workDirTitle(state: WorkDirState, t: (key: string, options?: Record<string, unknown>) => string): string {

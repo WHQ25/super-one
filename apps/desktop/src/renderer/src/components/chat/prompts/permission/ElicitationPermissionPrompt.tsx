@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PermissionRequest } from '@superone/shared/agent-types'
 import { McpAppIcon } from '@superone/ui/components/icons/mcp-app-icon'
@@ -51,7 +51,12 @@ export function ElicitationPermissionPrompt({
   const busy = pending != null
   const [urlOpened, setUrlOpened] = useState(false)
 
-  useEffect(() => { setUrlOpened(false) }, [requestId])
+  // A new request has not opened its URL yet (reset during render, before it paints).
+  const [urlOpenedFor, setUrlOpenedFor] = useState(requestId)
+  if (urlOpenedFor !== requestId) {
+    setUrlOpenedFor(requestId)
+    setUrlOpened(false)
+  }
 
   const openElicitationUrl = useCallback(() => {
     if (!elicitationUrl) return

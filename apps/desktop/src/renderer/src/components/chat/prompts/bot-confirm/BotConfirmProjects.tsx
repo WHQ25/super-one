@@ -33,12 +33,12 @@ export function BotConfirmProjects({
   const [pathInput, setPathInput] = useState('')
   const [remoteInput, setRemoteInput] = useState('')
 
+  const targetConnectionId = computer.kind === 'host' ? 'local' : computer.kind === 'remote' ? connectionId : undefined
+  // Nothing to list: drop the last computer's projects during render, before they paint.
+  if ((!targetConnectionId || !window.environment?.listProjects) && knownProjects.length > 0) setKnownProjects([])
+
   useEffect(() => {
-    const targetConnectionId = computer.kind === 'host' ? 'local' : computer.kind === 'remote' ? connectionId : undefined
-    if (!targetConnectionId || !window.environment?.listProjects) {
-      setKnownProjects([])
-      return
-    }
+    if (!targetConnectionId || !window.environment?.listProjects) return
     let alive = true
     window.environment.listProjects(targetConnectionId)
       .then((list) => {
@@ -48,7 +48,7 @@ export function BotConfirmProjects({
         if (alive) setKnownProjects([])
       })
     return () => { alive = false }
-  }, [computer.kind, connectionId])
+  }, [targetConnectionId])
 
   const availableKnown = useMemo(
     () => knownProjects.filter((item) => !projects.some((project) => project.path === item.path)),

@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect, useCallback, useMemo } from 'react'
+import { useRef, useState, useCallback, useMemo } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import type { TerminalCommandRuleScope } from '@superone/shared/terminal-command-rules'
 import type { PermissionRequest } from '@superone/shared/agent-types'
@@ -74,6 +74,7 @@ export function PermissionPrompt({ request }: { request?: PermissionRequest }) {
 
   const requestId = pendingPermission?.requestId
   const decision = useDecisionAction(requestId)
+  const { run: runDecision } = decision
   const toolName = pendingPermission?.toolName
   const allowAlwaysAllow = !pendingPermission?.requiresHumanApproval && (pendingPermission?.allowAlwaysAllow ?? false)
   const isScopedPermission = !!pendingPermission?.permissionDetails && !pendingPermission.requestKind
@@ -146,33 +147,36 @@ export function PermissionPrompt({ request }: { request?: PermissionRequest }) {
     }
   }, [toolName, apps, pendingInput])
 
-  useEffect(() => {
+  // A new request (or a changed suggestion list) starts clean, reset during render before it paints.
+  const [promptFor, setPromptFor] = useState({ requestId, suggestionsCount })
+  if (promptFor.requestId !== requestId || promptFor.suggestionsCount !== suggestionsCount) {
+    setPromptFor({ requestId, suggestionsCount })
     setFeedback('')
     setFocusedIdx(0)
     setSelectedSuggestions(new Set())
     setRememberRule(null)
     setIsFeedbackFocused(false)
     setIsCollapsed(false)
-  }, [requestId, suggestionsCount])
+  }
 
   const btnCount = rememberPreview ? 2 : hasScopedAlways ? 3 : promptConfig.buttonCount
 
   const handleDeny = useCallback(() => {
     if (!requestId) return
     if (rememberPreview) { setRememberRequestId(null); return }
-    void decision.run('reject', () => respondToPermission(
+    void runDecision('reject', () => respondToPermission(
       requestId,
       false,
       undefined,
       isCodexDecisionPrompt ? undefined : (feedback.trim() || undefined),
     ))
-  }, [requestId, respondToPermission, feedback, isCodexDecisionPrompt, rememberPreview, decision.run])
+  }, [requestId, respondToPermission, feedback, isCodexDecisionPrompt, rememberPreview, runDecision])
 
   const handleAcceptEdit = useCallback(() => {
     if (!requestId) return
-    void decision.run('approve', () => respondToPermission(requestId, true))
+    void runDecision('approve', () => respondToPermission(requestId, true))
     setPermissionMode(fastMode)
-  }, [requestId, respondToPermission, setPermissionMode, fastMode, decision.run])
+  }, [requestId, respondToPermission, setPermissionMode, fastMode, runDecision])
 
   const handleAlwaysAllow = useCallback(() => {
     if (!requestId) return
@@ -180,13 +184,13 @@ export function PermissionPrompt({ request }: { request?: PermissionRequest }) {
       if (hasScopedAlways) setRememberRequestId(requestId)
       return
     }
-    void decision.run('always', () => respondToPermission(requestId, true, true))
-  }, [requestId, respondToPermission, isScopedPermission, hasScopedAlways, decision.run])
+    void runDecision('always', () => respondToPermission(requestId, true, true))
+  }, [requestId, respondToPermission, isScopedPermission, hasScopedAlways, runDecision])
 
   const handleCancel = useCallback(() => {
     if (!requestId) return
-    void decision.run('cancel', () => respondToPermission(requestId, false, undefined, undefined, undefined, 'cancel'))
-  }, [requestId, respondToPermission, decision.run])
+    void runDecision('cancel', () => respondToPermission(requestId, false, undefined, undefined, undefined, 'cancel'))
+  }, [requestId, respondToPermission, runDecision])
 
   const toggleSuggestion = useCallback((idx: number) => {
     setSelectedSuggestions(prev => {
@@ -199,7 +203,7 @@ export function PermissionPrompt({ request }: { request?: PermissionRequest }) {
 
   const handleAllow = useCallback(() => {
     if (!requestId) return
-    const approve = (respond: () => Promise<boolean>) => { void decision.run('approve', respond) }
+    const approve = (respond: () => Promise<boolean>) => { void runDecision('approve', respond) }
     if (rememberPreview && hasScopedAlways) { approve(() => respondToPermission(requestId, true, true)); return }
     if (isElicitation) {
       approve(() => respondToPermission(requestId, true))
@@ -228,7 +232,7 @@ export function PermissionPrompt({ request }: { request?: PermissionRequest }) {
     } else {
       approve(() => respondToPermission(requestId, true))
     }
-  }, [requestId, respondToPermission, selectedSuggestions, isElicitation, autoEligible, pendingPermission, setPermissionMode, terminalRule, rememberRule, rememberPreview, hasScopedAlways, decision.run])
+  }, [requestId, respondToPermission, selectedSuggestions, isElicitation, autoEligible, pendingPermission, setPermissionMode, terminalRule, rememberRule, rememberPreview, hasScopedAlways, runDecision])
 
   usePermissionPromptKeyboard({
     requestId,

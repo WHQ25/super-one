@@ -18,6 +18,7 @@ import { McpMentionRow } from './McpMentionRows'
 import { SESSION_MENTION_KEYWORD } from './session-mention-query'
 import { SESSION_META_CLASS, STACKED_BODY_CLASS, STACKED_DETAIL_CLASS, STACKED_ICON_CLASS, STACKED_ROW_CLASS, mentionRowClass } from './mention-row-layout'
 import type { FlatItem, SessionPortalId } from './mention-popup-types'
+import { ResolvedIcon } from '../resolved-icon'
 
 function HighlightedPath({ path, indices }: { path: string; indices: number[] }) {
   return <HighlightedText text={path} indices={indices} className="truncate" />
@@ -312,7 +313,7 @@ export const MentionPopupRow = memo(function MentionPopupRow({
       >
         {Icon ? (
           <span className="flex shrink-0">
-            <Icon status="default" renderLevel="compact" />
+            <ResolvedIcon icon={Icon} status="default" renderLevel="compact" />
           </span>
         ) : (
           <Bot className="size-3.5 shrink-0" />

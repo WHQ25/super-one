@@ -63,20 +63,24 @@ export function BotConfirmRuntime({
 }) {
   const { t } = useTranslation()
 
+  const computerKind = spec.computer.kind
+  const { harnessId, acpAgentId } = spec.runtime
+  const initialComputerKind = initialSpec?.computer.kind
+  const initialHarnessId = initialSpec?.runtime.harnessId
   const activeEditor = useMemo<AgentProfileConfirmEditor>(() => {
-    if (spec.computer.kind === 'remote') {
+    if (computerKind === 'remote') {
       if (remoteCatalog?.status === 'ready') {
-        const profile = remoteProfileFor(remoteCatalog.profiles, spec.runtime.harnessId, spec.runtime.acpAgentId)
+        const profile = remoteProfileFor(remoteCatalog.profiles, harnessId, acpAgentId)
         if (profile) return editorFromProfile(profile, runtimeDraft)
       }
-      if (initialEditor && !edited && spec.runtime.harnessId === initialSpec?.runtime.harnessId) return initialEditor
+      if (initialEditor && !edited && harnessId === initialHarnessId) return initialEditor
       return { draft: runtimeDraft, catalog: { models: [] } }
     }
-    if (initialEditor && spec.runtime.harnessId === initialSpec?.runtime.harnessId && spec.computer.kind === initialSpec?.computer.kind) {
+    if (initialEditor && harnessId === initialHarnessId && computerKind === initialComputerKind) {
       return { ...initialEditor, draft: runtimeDraft }
     }
     return { draft: runtimeDraft, catalog: { models: [] } }
-  }, [edited, initialEditor, initialSpec?.computer.kind, initialSpec?.runtime.harnessId, remoteCatalog, runtimeDraft, spec.computer.kind, spec.runtime.acpAgentId, spec.runtime.harnessId])
+  }, [edited, initialEditor, initialComputerKind, initialHarnessId, remoteCatalog, runtimeDraft, computerKind, acpAgentId, harnessId])
 
   const mode = botPermissionMode(spec.runtime)
   const offerSandbox = HARNESS_LAUNCH_OPTIONS[spec.runtime.harnessId].sandboxModes.length > 0

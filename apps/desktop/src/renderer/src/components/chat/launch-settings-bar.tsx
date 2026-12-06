@@ -22,6 +22,7 @@ import { useAppStore } from '@/stores/app'
 import { HarnessPermissionPopover } from './HarnessPermissionPopover'
 import { harnessSupportsSandbox, harnessSandboxModes, harnessSandboxSupportLevel, coerceSandboxModeForHarness, SandboxModePopover } from './SandboxModeSelector'
 import { SELECTOR_TRIGGER_CLASS } from './model-selector/GroupedModelEffortSelector'
+import { ResolvedIcon } from './composer/resolved-icon'
 
 /** Idle harness glyph, brand-aware for ACP agents (e.g. Grok → acp-grok icon). */
 export function HarnessGlyph({
@@ -40,7 +41,7 @@ export function HarnessGlyph({
   return (
     <span className="flex size-3 shrink-0 items-center justify-center">
       {Icon
-        ? <Icon status="default" renderLevel="compact" />
+        ? <ResolvedIcon icon={Icon} status="default" renderLevel="compact" />
         : <Bot className="size-3 text-muted-foreground" />}
     </span>
   )

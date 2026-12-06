@@ -13,7 +13,7 @@ import { useAppStore } from '@/stores/app'
 import { useOnTurnCompleted } from '@/hooks/useOnTurnCompleted'
 import type { GitDirtyStatus, GitInfoResult, WorktreeEntry, WorktreeInfo, WorktreeMode } from '@superone/shared/agent-types'
 import { parseRemoteProjectKey, remoteActiveFileRoot } from '@superone/shared/remote-resource-key'
-import { WorkDirLabel, workDirIcon, workDirTitle, type WorkDirState } from './work-dir-label'
+import { WorkDirIcon, WorkDirLabel, workDirTitle, type WorkDirState } from './work-dir-label'
 import { WorktreeHandoffSection } from './WorktreeHandoffSection'
 import { WorktreeAssignBranchSection } from './WorktreeAssignBranchSection'
 import { WorktreeForkSection } from './WorktreeForkSection'
@@ -332,7 +332,6 @@ export function WorkDirIndicatorClassic({ compact = false, isGitRepo }: WorkDirI
             ? { kind: 'attachTo', base: pendingBase }
             : { kind: 'createBranch', name: pendingBranchName })
       : mainCheckoutState
-  const CompactIcon = workDirIcon(workDirState)
   const titleText = workDirTitle(workDirState, t)
   const renderFullLabel = () => <WorkDirLabel state={workDirState} />
 
@@ -358,7 +357,7 @@ export function WorkDirIndicatorClassic({ compact = false, isGitRepo }: WorkDirI
             title={titleText}
           >
             {compact ? (
-              <CompactIcon className="size-3" />
+              <WorkDirIcon state={workDirState} className="size-3" />
             ) : (
               <span className="flex max-w-72 items-center gap-0.5 truncate">{renderFullLabel()}</span>
             )}
@@ -422,7 +421,7 @@ export function WorkDirIndicatorClassic({ compact = false, isGitRepo }: WorkDirI
           title={titleText}
         >
           {compact ? (
-            <CompactIcon className="size-3" />
+            <WorkDirIcon state={workDirState} className="size-3" />
           ) : (
             <span className="flex max-w-72 items-center gap-0.5 truncate">{renderFullLabel()}</span>
           )}

@@ -309,17 +309,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/SessionSwitcherPopup.tsx": {
-    "react-hooks/refs": {
-      "count": 3
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    },
-    "react-hooks/static-components": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/SideChatConfirmDialog.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -400,11 +389,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/composer/HarnessUpgradeComposer.tsx": {
-    "react-hooks/static-components": {
-      "count": 2
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/composer/InputRequestComposer.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -481,11 +465,6 @@
   },
   "apps/desktop/src/renderer/src/components/chat/composer/mentions/MentionPopupList.tsx": {
     "react-hooks/incompatible-library": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/mentions/MentionPopupRow.tsx": {
-    "react-hooks/static-components": {
       "count": 1
     }
   },
@@ -587,11 +566,6 @@
       "count": 4
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/launch-settings-bar.tsx": {
-    "react-hooks/static-components": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/markdown/MermaidFullscreen.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -645,63 +619,6 @@
   "apps/desktop/src/renderer/src/components/chat/plan/PlanLineReview.tsx": {
     "react-hooks/refs": {
       "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/prompts/AutomationConfirmPrompt.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 4
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/prompts/PlanApprovalPrompt.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 3
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/prompts/SessionCleanupConfirmPrompt.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/static-components": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/prompts/bot-confirm/BotConfirmComputer.tsx": {
-    "react-hooks/purity": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/prompts/bot-confirm/BotConfirmProjects.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/prompts/bot-confirm/BotConfirmRuntime.tsx": {
-    "react-hooks/preserve-manual-memoization": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/prompts/input-request-drafts.ts": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/prompts/permission/ElicitationPermissionPrompt.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/prompts/permission/PermissionPrompt.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 5
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "apps/desktop/src/renderer/src/components/chat/subagent/use-subagent-card.ts": {
@@ -776,9 +693,6 @@
   },
   "apps/desktop/src/renderer/src/components/chat/workdir/WorkDirIndicatorClassic.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 2
-    },
-    "react-hooks/static-components": {
       "count": 2
     }
   },

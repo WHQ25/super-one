@@ -36,10 +36,10 @@ export function BotConfirmComputer({
 }) {
   const { t } = useTranslation()
 
-  const sandboxId = useMemo(() => {
-    if (computer.kind === 'sandbox') return computer.environmentId
-    return newSandboxName(Math.random().toString(36).slice(2) + Date.now().toString(36))
-  }, [computer])
+  // Named when picked: a sandbox keeps its id, any other computer gets a fresh one.
+  const pickSandboxId = () => computer.kind === 'sandbox'
+    ? computer.environmentId
+    : newSandboxName(Math.random().toString(36).slice(2) + Date.now().toString(36))
 
   const remoteOptions = useMemo(() => {
     if (computer.kind !== 'remote') return environments
@@ -75,11 +75,11 @@ export function BotConfirmComputer({
               <span className="flex-1 truncate">{t(`${P}.computer.host`)}</span>
               {computer.kind === 'host' && <Check className="size-3.5 shrink-0 text-primary" />}
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => onChange({ kind: 'sandbox', environmentId: sandboxId })}>
+            <DropdownMenuItem onSelect={() => onChange({ kind: 'sandbox', environmentId: pickSandboxId() })}>
               <span className="flex-1 truncate">{t(`${P}.computer.sandbox`)}</span>
               {computer.kind === 'sandbox' && !computer.gui && <Check className="size-3.5 shrink-0 text-primary" />}
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => onChange({ kind: 'sandbox', environmentId: sandboxId, gui: true })}>
+            <DropdownMenuItem onSelect={() => onChange({ kind: 'sandbox', environmentId: pickSandboxId(), gui: true })}>
               <span className="flex-1 truncate">{t(`${P}.computer.sandboxGui`)}</span>
               {computer.kind === 'sandbox' && computer.gui && <Check className="size-3.5 shrink-0 text-primary" />}
             </DropdownMenuItem>

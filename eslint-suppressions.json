@@ -27,11 +27,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/mosaic/MosaicDropPreview.tsx": {
-    "react-hooks/refs": {
-      "count": 24
-    }
-  },
   "apps/desktop/src/renderer/src/components/onboarding/HarnessAlignPage.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1

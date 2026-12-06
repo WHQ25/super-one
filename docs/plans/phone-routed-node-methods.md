@@ -49,7 +49,7 @@ no change is needed.
 | `workspace.searchMentions` | `mention-search.ts:51`, reached from `runtime.ts:1125` and `navigation/use-composer-suggestions.ts:231,367` | Routed | Typing `@` in a node project shows the error `unknown method: workspace.searchMentions` (`use-composer-suggestions.ts:541`). The catalog prefetch fails silently. | N | Serve it on the node from `@superone/runtime/fs` (`createMentionSearchIndex`, `searchMentionsInEntries`), plus the node's `workspace.mentionCatalog`. The desktop already does this for its own window's remote projects (`main/environment/remote-mentions.ts`). |
 | `files.listDir` (mention browse) | `mention-browse.ts:63` (`requestDirectory`), reached from `use-composer-suggestions.ts:398,462` | Routed | A bare `@` or a trailing `/` throws `unknown method: files.listDir`, and the popup shows the error. | P | Use `workspace.listDir` with `projectId` and a project-relative path, plus `cwd` for worktrees. Apply the phone's fixed exclusion set, as it already does for hosts without `ignoreMode`. Precedent: `listRemoteDirectoryForMentions`. |
 | `session.attachment` | `runtime.ts:653` (`originalAttachment`), reached from `mobile-app.tsx:932` (`loadAttachment`, transcript image bytes), `:942` (preview) and `:863` (editing a queued message) | Routed | Previewing an attachment opens a page that shows `unknown method: session.attachment`. `loadAttachment` rejects. Editing a queued message fails with the same message, but only when an attachment arrived as a `preview` thumbnail. | N | The node has no read path. Originals live in the session sync zone (`attachmentOriginal`; `apps/cli/src/rpc/attachment-original.integration.test.ts`). Serve the method from the node's message store and its sync-zone original. |
-| `files.read` | `text-files.ts:43` (from `mobile-app.tsx:930` via `native-actions.ts:293`), `inline-images.ts:66` (from `mobile-app.tsx:920` and `use-file-preview.ts:368`), `navigation/use-file-preview.ts:165,218` | Routed | Text and inline image loads reject. The failure goes back to the WebView as the native action's error; how each card draws it was not traced. The preview (`:218`) falls back to `workspace.readFile` on unserved, but labels every file `text/plain`. Images and PDFs then show as garbled text. A session `root`, an additional folder or a file over 10 MB fails. Downloads (`:165`) have no fallback and fail. | N | Port the inline subset of the desktop's `readPhoneFile` (`apps/desktop/src/main/remote/phone-files.ts`) into the runtime. It needs MIME detection, `root` and session resolution, and a `maxBytes` limit. A node cannot issue LAN or relay-sealed URLs, so it should answer inline or `too_large`. Interim fix: one shared fallback for all call sites, with MIME taken from the file extension. |
+| `files.read` | `text-files.ts:43` (from `mobile-app.tsx:930` via `native-actions.ts:293`), `inline-images.ts:66` (from `mobile-app.tsx:920` and `use-file-preview.ts:368`), `navigation/use-file-preview.ts:165,218` | Routed | Text and inline image loads reject. The failure goes back to the WebView as the native action's error; how each card draws it was not traced. The preview (`:218`) falls back to `workspace.readFile` on unserved, but labels every file `text/plain`. Images and PDFs then show as garbled text. A session `root`, an additional folder or a file over 10 MB fails. Downloads (`:165`) have no fallback and fail. | D | Send it to the desktop with a `remote:` root. `readPhoneFile` (`apps/desktop/src/main/remote/phone-files.ts`) already materializes node files through `resolveSessionFile` / `materializeRemoteProjectFile`, with MIME detection and LAN/relay downloads (#377). |
 | `files.listDir` (file browser) | `navigation/use-remote-directory.ts:25`, reached from `mobile-app.tsx:1701` (`openFiles`) | Desktop | The desktop runs `readdir('remote:<conn>:<path>')`, which fails with ENOENT. The browser shows the desktop's raw message (`ENOENT … scandir 'remote:…'`), because `use-remote-directory.ts:31` displays `cause.message`. | P | Route by the project's environment. Use `workspace.listDir` for node projects. |
 | `files.mkdir` | `mobile-app.tsx:1715` | Desktop | The desktop runs `mkdir(join('remote:<conn>:…', name))` relative to its own working directory. It fails with ENOENT, shown in the folder prompt. | P | Use `workspace.mkdir` (project-relative) on the node. |
 | `files.upload`, `files.uploadComplete` | `relay-client` `uploadFile`, called from `attachments.ts:119` (project file upload, `mobile-app.tsx:2587`) and `input-request-upload.ts:20` (form file field) | Desktop | `handleUploadFile` cannot resolve a node session, or any session from the file browser. It returns `no_session` with "No mobile session is connected.", a misleading message. | P / N | For project files, use `workspace.writeFile` with `encoding: 'base64'`, up to its 10 MiB limit. Form uploads need a staging folder on the node, so the node must serve them (N). Until then, show an explicit "not supported on this node" message. |
@@ -61,7 +61,7 @@ no change is needed.
 | `session.setGoal` | `runtime.ts:1018,1022`, reached from `mobile-app.tsx:2405` (`/goal` intercept) and `:3285` (clearing the goal chip) | Routed (controlled) | Only reachable when `resolveGoalCapability` reports the `rpc` transport (Codex). Shows `unknown method: session.setGoal`. | N | The node has no Codex goal support (no `Goal` in `apps/cli` or the runtime). Implement it for the node's Codex runner. Until then, show "unsupported on this node" (Codex's goal is RPC-only, so there is no slash fallback). |
 | `widget.saveTemplate` | `runtime.ts:1121`, reached from `native-actions.ts:394` | Routed | Saving a widget as a template fails with `unknown method: widget.saveTemplate`. | D | A node's widget tool runs on the controller as a Host Action (`dispatchCliRpc`, `workspace.mentionCatalog`), so templates live on the desktop. Send the call to the desktop with user scope. Refuse project scope for node projects, unless the desktop learns to resolve `remote:` keys. |
 | `mcp.searchMentions`, `mcp.readMentions` | `mention-search.ts:90,102`, reached from `navigation/use-mcp-mention-search.ts:35` and `mention-search.ts:121,139` | Routed | The MCP section of the `@` popup shows its failed state. At send time, the mentioned resource text is left out silently. | N | This needs the node's live harness MCP client, and nothing in the runtime provides it. Until then, treat unserved as "no MCP sources" and hide the section. |
-| `files.videoPoster` | `video-posters.ts:63`, reached from `native-actions.ts:291` and `markdown-document-requests.ts:35` | Routed | `loadVideoPoster` rejects. The failure goes back to the WebView card; how it is drawn was not traced. | D | Explicit unsupported state: treat unserved as a `null` poster (a plain video chip). A node is not guaranteed to have ffmpeg. |
+| `files.videoPoster` | `video-posters.ts:63`, reached from `native-actions.ts:291` and `markdown-document-requests.ts:35` | Routed | `loadVideoPoster` rejects. The failure goes back to the WebView card; how it is drawn was not traced. | D | Same as `files.read`: the desktop takes a `remote:` root and renders the poster (#377). |
 | `mcp.icons` | `mcp-icons.ts:29`, reached from `mobile-app.tsx:1241,1334,1587,1603` | Routed when a project is given | Fails silently and keeps the previous map (the desktop's or an empty one). | D | Cosmetic. For node projects, call the desktop without `projectId`. Icons are keyed by server name. |
 | `session.recap` | `runtime.ts:992`, `auto-recap.ts:14` | Routed (controlled) | Only reachable for Grok ACP (`shouldInterceptGrokRecap`). `requestRecap` returns false silently. Auto-recap sends a request the node always refuses. | N (later) | Recap is implemented on the desktop session (`requestSessionRecap`). Turn the intercept and auto-recap off for routed sessions until the node serves it. |
 | `mcpApps.toolsSync`, `mcpApps.toolsRespond`, `mcpApps.toolsForSend` | `mobile-app.tsx:970,984`, `mcp-apps.ts:147` | Gated | Never called when routed. A View's tools on the phone are not offered to a node session's agent. | D | The tools registry lives on the desktop: `mcp_app_tools_*` reach it as Host Actions (`docs/features/mcp-apps.md`). Supporting node sessions needs the desktop handlers to accept a routed `(environmentId, sessionId)`. Low priority. |
@@ -73,21 +73,20 @@ no change is needed.
 
 ## Prioritized work
 
-1. **P0, wrong host:** key `git.defaultClonePath` and `git.setDefaultClonePath` by
+1. **P0, wrong host (#374):** key `git.defaultClonePath` and `git.setDefaultClonePath` by
    `connectionId`. Small, and it stops writes to the desktop's settings.
 2. **P1, core flows that show errors:**
-   - `@` mentions: `workspace.searchMentions` (N) and mention browsing through `workspace.listDir` (P).
-   - Attachment originals: `session.attachment` (N).
-   - Transcript file cards and preview: `files.read` (N, with the interim shared fallback first).
-   - The file browser on node projects: `workspace.listDir` and `workspace.mkdir` (P).
-   - Project file upload: `workspace.writeFile` (P). Form uploads get an explicit unsupported state.
+   - `@` mentions: `workspace.searchMentions` (N) and mention browsing through `workspace.listDir` (P) — #375.
+   - Attachment originals: `session.attachment` (N) — #376.
+   - Transcript file cards, preview and video posters: `files.read`, `files.videoPoster` (D, `remote:` root) — #377.
+   - The file browser on node projects: `workspace.listDir` and `workspace.mkdir` (P) — #378.
+   - Project file upload: `workspace.writeFile` (P). Form uploads get an explicit unsupported state — #378.
 3. **P2, silent loss or harness-specific:**
    - `harness.usage` (N), `git.worktreeInfo` (P), file browser search (P).
    - The `/mcp` panel (P).
    - `mcpApps.request` (N), Codex goal (N or an explicit unsupported state), `widget.saveTemplate` (D, routed to the desktop).
 4. **P3, niche or cosmetic:**
    - MCP resource mentions (hide the section).
-   - Video posters (`null` on unserved, D).
    - MCP icons.
    - Grok recap (turn it off when routed).
    - Phone View tools for node sessions.
@@ -101,9 +100,6 @@ correct after N items ship. `environment-harness-options.ts` already falls back 
 
 ## Open decisions
 
-- Which fixes go first, and should each P1 item be its own PR?
-- `files.read`: port to the node (N), or keep the phone fallback, fix its MIME type and
-  accept the path and size limits?
 - `harness.usage`: serve it on the node, or map `environment.usage` on the phone and
   accept account-level numbers?
 - Should features be gated by the node descriptor's method list (cross-cutting above),

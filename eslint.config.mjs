@@ -46,7 +46,7 @@ export default defineConfig([
     rules: {
       // A disable must say why the rule does not apply.
       '@eslint-community/eslint-comments/require-description': ['error', { ignore: ['eslint-enable'] }],
-      // Errors, not warnings, so existing violations are tracked in eslint-suppressions.json.
+      // Errors, not warnings, so CI fails on them.
       'react-hooks/exhaustive-deps': 'error',
       'react-hooks/incompatible-library': 'error',
       // `_name` marks a binding that must exist (callback position, rest omit) but is unused.

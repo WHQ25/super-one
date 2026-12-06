@@ -1,7 +1,0 @@
-{
-  "apps/desktop/src/main/environment/host-action-executor.ts": {
-    "no-empty": {
-      "count": 1
-    }
-  }
-}

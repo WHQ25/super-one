@@ -332,7 +332,7 @@ export function ChatComposer(props: ChatComposerProps) {
                   })
                 }}>
                   {props.nativeDraft && nativeMentionEditorAvailable ? <NativeComposerInput key={props.nativeDraft.generation ?? 0} binding={props.nativeDraft} tablet={tablet}
-                    editable={!props.loadingConversation} placeholder={props.placeholder ?? 'Ask anything…'} onSubmit={props.onSubmitFromKeyboard}
+                    editable={!props.loadingConversation} placeholder={props.placeholder ?? 'Make a wish…'} onSubmit={props.onSubmitFromKeyboard}
                     promptKeywords={HARNESS_CAPABILITIES[props.provider].promptKeywords}
                     onFocus={onFocus} onBlur={onBlur}
                     onMentionPress={props.previewMcpMention ? (press, editor) => {
@@ -342,7 +342,7 @@ export function ChatComposer(props: ChatComposerProps) {
                     accessibilityLabel="Message"
                     editable={!props.loadingConversation}
                     style={{ color: colors.foreground, fontSize: 15, lineHeight: 22, minHeight: composerInputMinHeight(tablet), maxHeight: COMPOSER_INPUT_MAX_HEIGHT, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 10, textAlignVertical: 'top' }}
-                    placeholder={props.placeholder ?? 'Ask anything…'} placeholderTextColor={colors.mutedForeground}
+                    placeholder={props.placeholder ?? 'Make a wish…'} placeholderTextColor={colors.mutedForeground}
                     value={props.draft} onChangeText={props.onDraft} multiline submitBehavior={tablet ? 'submit' : 'newline'}
                     selection={props.requestedCursor}
                     onSelectionChange={(event) => props.onCursorChange?.(event.nativeEvent.selection)}

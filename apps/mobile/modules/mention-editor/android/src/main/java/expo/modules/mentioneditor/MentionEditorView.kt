@@ -154,7 +154,7 @@ class MentionEditorView(context: Context, appContext: AppContext) : ExpoView(con
     }
     editor.background = null
     applyImeOptions()
-    editor.hint = "Ask anything…"
+    editor.hint = "Make a wish…"
     val density = resources.displayMetrics.density
     editor.setPadding((12 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
     editor.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> publishContentHeight() }

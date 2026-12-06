@@ -46,7 +46,7 @@ export const nativeMentionEditorAvailable = NativeView !== null
 
 const NO_KEYWORDS: readonly PromptKeyword[] = []
 
-export function NativeMentionEditor({ command, onChange, onError, editable = true, placeholder = 'Ask anything…', autoSize, submitBehavior = 'newline', onSubmit, onMentionPress, promptKeywords = NO_KEYWORDS, resolveFavicon, ...viewProps }: ViewProps & {
+export function NativeMentionEditor({ command, onChange, onError, editable = true, placeholder = 'Make a wish…', autoSize, submitBehavior = 'newline', onSubmit, onMentionPress, promptKeywords = NO_KEYWORDS, resolveFavicon, ...viewProps }: ViewProps & {
   editable?: boolean; placeholder?: string
   /** The keywords the session's harness acts on, painted in the draft as on desktop. */
   promptKeywords?: readonly PromptKeyword[]

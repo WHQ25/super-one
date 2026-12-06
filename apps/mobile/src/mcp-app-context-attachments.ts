@@ -1,5 +1,4 @@
 import type { AgentEvent } from '@superone/shared/agent-types'
-import type { RelayClient } from '@superone/relay-client'
 import { findMcpAppAttachment, mcpAppContextSources, mcpAppEventAttachment, mergeMcpAppAttachment, restoreMcpAppContexts, type McpAppContextSource, type McpAppMessage } from '@superone/shared/mcp-apps-state'
 import { mcpAppContextItems } from '@superone/shared/mcp-app-model-context'
 import type { McpAppHostResult } from '@superone/shared/mcp-apps'

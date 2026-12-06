@@ -38,7 +38,7 @@ it('does not retain or acquire a late resource after cancellation', async () => 
 })
 it('waits for an admitted grant before releasing a cancelled attempt', async () => {
   const { client, release } = fixture()
-  let resolve!: (grant: {}) => void
+  let resolve!: (grant: object) => void
   client.acquireControl.mockImplementation(() => new Promise(done => { resolve = done }))
   const control = relayVoiceControl(client as never, { projectPath: '/repo', sessionId: 's' })
   const pending = control.start('one', 'v=0\na=offer')

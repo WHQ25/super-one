@@ -1,4 +1,3 @@
-import type { RelayClient } from '@superone/relay-client'
 import type { HarnessId } from '@superone/shared/agent-types'
 import { isGrokAcpAgent } from '@superone/shared/acp-brand'
 import { peekHarnessResource, requestHarnessResource } from './harness-resource-cache'

@@ -12,12 +12,15 @@ let mockMoving = true
 
 jest.mock('../ui/use-icon-motion', () => ({ useIconMotion: () => mockMoving }))
 jest.mock('react-native-reanimated', () => ({
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are hoisted above imports, so they require modules lazily
   useSharedValue: (initial: number) => require('react').useRef({ value: initial }).current,
   useDerivedValue: (read: () => unknown) => ({ get value() { return read() } }),
   withTiming: (value: number) => value,
 }))
 jest.mock('@shopify/react-native-skia', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are hoisted above imports, so they require modules lazily
   const React = require('react')
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are hoisted above imports, so they require modules lazily
   const { View } = require('react-native')
   return {
     // Skia renders these children in its own root, without RN theme context.

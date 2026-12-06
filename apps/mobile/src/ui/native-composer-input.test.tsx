@@ -1,12 +1,13 @@
 import { afterEach, expect, jest, test } from '@jest/globals'
-import { createRef } from 'react'
+import { createRef, type ComponentProps } from 'react'
 import { act } from '@testing-library/react-native'
 import { renderWithTheme } from '../test-render'
 import { NativeComposerInput, type NativeComposerController } from './native-composer-input'
+import type { NativeMentionEditor } from './native-mention-editor'
 import { parseMentionEditorSnapshot } from '../mention-editor-state'
 
-let mockProps: any
-jest.mock('./native-mention-editor', () => ({ NativeMentionEditor: (props: unknown) => { mockProps = props; return null } }))
+let mockProps: ComponentProps<typeof NativeMentionEditor>
+jest.mock('./native-mention-editor', () => ({ NativeMentionEditor: (props: ComponentProps<typeof NativeMentionEditor>) => { mockProps = props; return null } }))
 jest.mock('./mention-dynamic-artwork', () => ({ rememberMentionArtwork: jest.fn() }))
 afterEach(() => { jest.useRealTimers() })
 

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { AgentEvent, SandboxInfo } from '@superone/shared/agent-types'
 import { ChatRuntime } from './runtime'
 import { runtimeTestClient, sessionLoadFixture } from './runtime-test-client'

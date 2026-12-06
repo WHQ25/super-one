@@ -60,6 +60,7 @@ export function previewCacheFingerprint(input: string): string {
 export function cachedPreviewFileName(identity: FilePreviewCacheIdentity, originalName: string): string {
   const basename = originalName.split(/[\\/]/).pop() ?? ''
   const cleaned = basename
+    // eslint-disable-next-line no-control-regex -- control characters are not safe in a cache file name
     .replace(/[\u0000-\u001f\u007f:]/g, '_')
     .replace(/^\.+$/, '')
     .slice(-80)

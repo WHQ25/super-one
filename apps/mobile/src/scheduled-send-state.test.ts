@@ -48,7 +48,7 @@ describe('mobile host-owned scheduled sends', () => {
     const f = setup()
     let finish!: (row: ScheduledSend | null) => void
     f.client.rpc.mockImplementation(async method => method === 'environment.descriptor'
-      ? { capabilities: { methods } } : new Promise(resolve => { finish = resolve }) as any)
+      ? { capabilities: { methods } } : new Promise<ScheduledSend | null>(resolve => { finish = resolve }))
     const loading = f.control.connect(f.port, 'desktop', 's')
     await Promise.resolve()
     const armed = { ...offer, armed: true }
@@ -64,7 +64,7 @@ describe('mobile host-owned scheduled sends', () => {
     const f = setup()
     let finish!: (row: ScheduledSend | null) => void
     f.client.rpc.mockImplementation(async method => method === 'environment.descriptor'
-      ? { capabilities: { methods } } : new Promise(resolve => { finish = resolve }) as any)
+      ? { capabilities: { methods } } : new Promise<ScheduledSend | null>(resolve => { finish = resolve }))
     const loading = f.control.connect(f.port, 'desktop', 's')
     await Promise.resolve()
     f.control.disconnect()

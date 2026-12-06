@@ -1,6 +1,6 @@
 import { Image } from 'react-native'
+import source from '../../assets/logo-text.png'
 
-const source = require('../../assets/logo-text.png')
 /** Intrinsic 484×96; the height is the design input, the width follows it. */
 const ASPECT = 484 / 96
 

@@ -1,4 +1,8 @@
 import { Asset } from 'expo-asset'
+import sampleClip from '../../assets/preview/sample-clip.mp4'
+import boxModel from '../../assets/preview/box.glb'
+import triangleUsdz from '../../assets/preview/triangle.usdz'
+import samplePdf from '../../assets/preview/sample.pdf'
 import type { ImageGenerationInfo } from '@superone/shared/agent-types'
 import type { FilePreviewState } from '../file-preview-state'
 
@@ -89,10 +93,10 @@ export const CODEX_GENERATION: ImageGenerationInfo = {
  * offline. Metro serves it over HTTP in development and from the bundle in a
  * release build; the player takes either.
  */
-const SAMPLE_CLIP_URI = Asset.fromModule(require('../../assets/preview/sample-clip.mp4')).uri
-const SAMPLE_MODEL = Asset.fromModule(require('../../assets/preview/box.glb'))
-const SAMPLE_USDZ = Asset.fromModule(require('../../assets/preview/triangle.usdz'))
-const SAMPLE_PDF = Asset.fromModule(require('../../assets/preview/sample.pdf'))
+const SAMPLE_CLIP_URI = Asset.fromModule(sampleClip).uri
+const SAMPLE_MODEL = Asset.fromModule(boxModel)
+const SAMPLE_USDZ = Asset.fromModule(triangleUsdz)
+const SAMPLE_PDF = Asset.fromModule(samplePdf)
 const BUNDLED_SAMPLES = { 'Box.glb': SAMPLE_MODEL, 'triangle.usdz': SAMPLE_USDZ, 'sample.pdf': SAMPLE_PDF }
 
 /** A model or PDF fixture whose bytes ship with the app, so its viewer can draw it offline. */

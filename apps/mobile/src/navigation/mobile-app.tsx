@@ -36,12 +36,12 @@ import { continuationComposer } from '../session-continuation'
 import { SessionHandoffComposer } from '../prompts/SessionHandoffComposer'
 import { useKeyboardVisible } from '../ui/use-keyboard-visible'
 import { SendingSessionContext, SessionActivityContext, useWorkspaceActivity } from './use-session-activity'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { StatusBar } from 'expo-status-bar'
 import * as Clipboard from 'expo-clipboard'
 import * as Haptics from 'expo-haptics'
 import { useCameraPermissions, type BarcodeScanningResult } from 'expo-camera'
-import { BackHandler, Linking, Pressable, useWindowDimensions, View } from 'react-native'
+import { BackHandler, Linking, useWindowDimensions, View } from 'react-native'
 import { StatusBanner } from '../ui/status-banner'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { WebView } from 'react-native-webview'
@@ -52,8 +52,8 @@ import {
 } from '@superone/relay-client'
 import type {
   ChatMessage, GitDirtyStatus, HarnessId, ImageAttachment, PermissionRequest,
-  ListHarnessOptionsResponse, PlanApprovalRequest, RemoteHarnessOption,
-  OpenCodeAgentOption, SandboxInfo, SandboxMode, SessionAgentLaunchProposal, SessionAgentProfile, SessionForkMode, SessionForkResult, SessionGoal, TodoItem, WorktreeInfo,
+  PlanApprovalRequest, RemoteHarnessOption,
+  SandboxMode, SessionAgentProfile, SessionForkMode, SessionForkResult, TodoItem, WorktreeInfo,
 } from '@superone/shared/agent-types'
 import { resolveRingContextWindow, SESSION_AGENT_LAUNCHES_FIELD } from '@superone/shared/agent-types'
 import { selectedCatalogContextWindow } from '@superone/shared/model-option-params'
@@ -104,7 +104,6 @@ import { addPhoneMeshTargets, storedPhoneMeshCredential } from '../mesh-channel'
 import { registerFatalChatViewError } from '../chat-view-recovery'
 import { pickAndUploadProjectFile, pickChatImages, pickChatPdf, showAttachmentMenu } from '../attachments'
 import { ConnectedAppSettingsScreen } from '../screens/app-settings-screen'
-import type { ShellGitInfo } from '../project-types'
 import { describeSessionGit } from '../session-git-status'
 import {
   LOCAL_WORKTREE_SELECTION,
@@ -248,7 +247,6 @@ export function MobileApp() {
   const harnessSelection = useHarnessSelection()
   const {
     selectedProvider,
-    setSelectedProvider,
     selectedModel,
     selectedEffort,
     setSelectedEffort,
@@ -935,7 +933,9 @@ export function MobileApp() {
           ...(payload.messageId ? { messageId: payload.messageId } : {}),
           tools: payload.tools,
         })
-      } catch {}
+      } catch {
+        // best effort: a failed sync is dropped rather than reported to the view
+      }
     },
     mcpAppToolsRespond: async (response) => {
       const client = workspaceClientRef.current

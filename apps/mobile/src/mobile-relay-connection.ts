@@ -54,7 +54,6 @@ export function createMobileRelayConnection(hooks: MobileRelayConnectionHooks): 
   dial: (lan: LanAddress | null) => Promise<void>
   adoptHooks(next: MobileRelayConnectionHooks): void
 } {
-  let client!: RelayClient
   let stopped = false
   let peerLost = false
   let peerRestore: Promise<void> | null = null
@@ -189,7 +188,7 @@ export function createMobileRelayConnection(hooks: MobileRelayConnectionHooks): 
     },
   )
 
-  client = new RelayClient({
+  const client = new RelayClient({
     onMetric: networkMetricsEnabled ? metric => networkLedger.record(metric) : undefined,
     onEvents: (events, epoch) => hooks.onEvents(events, epoch),
     onArrived: events => hooks.onArrived?.(events),

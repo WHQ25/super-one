@@ -11,6 +11,7 @@ let mockNativeProps: ComponentProps<typeof NativeMentionEditor>
 jest.mock('./native-mention-editor', () => ({
   NativeMentionEditor: (props: ComponentProps<typeof NativeMentionEditor>) => {
     mockNativeProps = props
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are hoisted above imports, so they require modules lazily
     return require('react').createElement(require('react-native').View, { testID: 'native-editor' })
   },
 }))
@@ -18,6 +19,7 @@ jest.mock('./menu-host', () => {
   const actual = jest.requireActual<typeof import('./menu-host')>('./menu-host')
   return { ...actual, useMenuHost: () => {
     const host = actual.useMenuHost()
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are hoisted above imports, so they require modules lazily
     return require('react').useMemo(() => ({ ...host,
       measure: (_ref: unknown, done: (rect: object) => void) => done({ x: 10, y: 500, width: 360, height: 60 }),
     }), [host])

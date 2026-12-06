@@ -67,13 +67,12 @@ describe('live RN native relay integration', () => {
   it('restores a mid-stream flap, releases native buffered frames, and rejects the stale epoch', async () => {
     vi.useFakeTimers()
     const sockets: MockSocket[] = []
-    let runtime!: ChatRuntime
     const paints: string[] = []
     const client = new RelayClient({ openSocket: () => {
       const socket = new MockSocket(sockets.length)
       sockets.push(socket); queueMicrotask(() => socket.onopen?.()); return socket
     }, onEvents: (events, epoch) => runtime.ingest(events, epoch) })
-    runtime = new ChatRuntime(client, session => {
+    const runtime = new ChatRuntime(client, session => {
       const text = session.messages.find(item => item.id === 'm')?.content.find(block => block.type === 'text')
       paints.push(text?.type === 'text' ? text.text : '')
     })

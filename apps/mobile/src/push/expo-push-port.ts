@@ -12,6 +12,7 @@ type Notifications = typeof import('expo-notifications')
 let loaded: Promise<Notifications> | null = null
 
 function notifications(): Promise<Notifications> {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy: expo-notifications loads on first use so startup does not pay for it
   loaded ??= Promise.resolve(require('expo-notifications') as Notifications).then(async (module) => {
     module.setNotificationHandler({
       handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),

@@ -4,7 +4,8 @@ import { sessionCreationOptions } from './session-creation-options'
 import { voicePresentation } from '../voice/voice-presentation'
 import { lookupSessionLinkMetadata, resolveSessionLink, sessionLinkBaseClient, type SessionLinkPreparation, type ResolvedSessionLink } from '../session-link-navigation'
 import { readConnectionWorkspace, readProjects } from '../connection-workspace'
-import { harnessOptionsForEnvironment } from '../environment-harness-options'
+import { harnessFallbackFor, harnessOptionsForEnvironment } from '../environment-harness-options'
+import { useEnvironmentHarnessOptions } from './use-environment-harness-options'
 import { activatePreparedSessionLink } from '../session-link-transition'
 import { hostProjectRoot, projectRpc, operateProjectSession } from '../project-rpc'
 import { runtimeSessionRef } from '../runtime-session-rpc'
@@ -186,7 +187,7 @@ import { useOrientationLock } from './use-orientation-lock'
 import { useDesktopUpgrade } from './use-desktop-upgrade'
 import { useMultiDeviceEnvironments } from './use-multi-device-environments'
 import { useMobileMultiDeviceActions } from './use-mobile-multi-device-actions'
-import { resolveEnvironmentCacheScope, routeAddProjectCall } from './multi-device-action-helpers'
+import { deriveActiveEnvironmentBucket, resolveEnvironmentCacheScope, routeAddProjectCall } from './multi-device-action-helpers'
 import { environmentProjectKey, findBucketForProjectKey, parseEnvironmentProjectKey } from '../multi-device-state'
 import { WorkspaceDeviceScreen } from '../screens/workspace-device-screen'
 import { WorkspaceDeviceMenu } from '../ui/workspace-device-menu'
@@ -434,19 +435,9 @@ export function MobileApp() {
     pairingId: activePairingId,
   })
   const multiDeviceRef = useLatestRef(multiDevice)
-  // A project on another node offers that node's harnesses, not the desktop's.
-  const projectEnvironmentId = findBucketForProjectKey(multiDevice.buckets, project?.path)?.environmentId
-  const [environmentHarnessOptions, setEnvironmentHarnessOptions] = useState<{ environmentId?: string; hostOptions: RemoteHarnessOption[]; options: RemoteHarnessOption[] } | null>(null)
-  useEffect(() => {
-    if (!workspaceClient) return
-    let live = true
-    void harnessOptionsForEnvironment(workspaceClient, projectEnvironmentId, harnessOptions)
-      .then(options => { if (live) setEnvironmentHarnessOptions({ environmentId: projectEnvironmentId, hostOptions: harnessOptions, options }) })
-    return () => { live = false }
-  }, [workspaceClient, projectEnvironmentId, harnessOptions])
-  const projectHarnessOptions = environmentHarnessOptions?.environmentId === projectEnvironmentId && environmentHarnessOptions?.hostOptions === harnessOptions
-    ? environmentHarnessOptions.options
-    : harnessOptions
+  // The device under the new-session title offers its own harnesses, not the desktop's.
+  const projectEnvironmentId = deriveActiveEnvironmentBucket(multiDevice.buckets, project?.path, multiDevice.activeEnvironmentId, routedEnvironmentId)?.environmentId
+  const { options: projectHarnessOptions, ready: projectHarnessOptionsReady } = useEnvironmentHarnessOptions(workspaceClient, projectEnvironmentId, harnessOptions)
   const addProjectEnvIdRef = useRef<string | null>(null)
   const directory = useRemoteDirectory(clientRef)
   const { load: loadDirectory, path: directoryPath, items: directoryItems } = directory
@@ -2265,15 +2256,19 @@ export function MobileApp() {
       apply(await requestHarnessResource(client, 'get_system_info', project.path, option.provider, false, option.acpAgentId))
     }, setStatus, 'failed to load agent settings')
   }
-  // The desktop's default can be a harness a routed node cannot start; once the
-  // node's own list arrives, a draft not set by the user moves to its first.
+  // Switching the working device swaps the harness list; a new-session draft on
+  // a harness that device cannot start — even one the user picked — moves to
+  // the device's first.
   const adoptEnvironmentDefault = useEffectEvent((options: RemoteHarnessOption[]) => {
-    if (sessionId || options.some(option => option.provider === selectedProvider)) return
-    if (harnessSelection.applyDefaultOption(options[0])) void loadShellDetails()
+    const fallback = sessionId ? null : harnessFallbackFor(options, selectedProvider)
+    if (!fallback) return
+    harnessSelection.resetForProvider(fallback.provider, fallback.acpAgentId ?? null)
+    void loadShellDetails(fallback.provider, project, false, false, fallback.acpAgentId ?? null)
   })
   useEffect(() => {
-    if (projectHarnessOptions !== harnessOptions) adoptEnvironmentDefault(projectHarnessOptions)
-  }, [projectHarnessOptions, harnessOptions])
+    // Until the device's own list arrives the desktop's stands in; judging the draft against it would drop a harness only the device has.
+    if (projectHarnessOptionsReady) adoptEnvironmentDefault(projectHarnessOptions)
+  }, [projectHarnessOptions, projectHarnessOptionsReady])
   /**
    * The first send creates the session it goes into. `turn` is that message:
    * it is painted, and the title taken from it, before the draft flush and the

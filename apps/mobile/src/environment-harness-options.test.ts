@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { RelayClient } from '@superone/relay-client'
 import type { RemoteHarnessOption } from '@superone/shared/agent-types'
-import { harnessOptionsForEnvironment } from './environment-harness-options'
+import { harnessFallbackFor, harnessOptionsForEnvironment } from './environment-harness-options'
 
 const desktop: RemoteHarnessOption[] = [{ key: 'claude', provider: 'claude', acpAgentId: null, label: 'Claude Code' }]
 const node: RemoteHarnessOption[] = [{ key: 'codex', provider: 'codex', acpAgentId: null, label: 'Codex' }]
@@ -42,5 +42,13 @@ describe('harnessOptionsForEnvironment', () => {
     fail = false
     expect(await harnessOptionsForEnvironment(host, 'node', desktop)).toEqual(node)
     expect(rpc).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('harnessFallbackFor', () => {
+  it('keeps a harness the device can start and moves off one it cannot', () => {
+    expect(harnessFallbackFor(node, 'codex')).toBeNull()
+    expect(harnessFallbackFor(node, 'claude')).toBe(node[0])
+    expect(harnessFallbackFor([], 'claude')).toBeNull()
   })
 })

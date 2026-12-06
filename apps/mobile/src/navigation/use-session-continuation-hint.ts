@@ -42,6 +42,7 @@ export function useSessionContinuationHint(input: {
     const timer = setTimeout(() => setTick((n) => n + 1), delay)
     return () => clearTimeout(timer)
   }, [expiresAt])
+  // eslint-disable-next-line react-hooks/purity -- whether the cache has expired is read from the clock; the timer above re-renders at that instant
   const visible = !!sessionId && input.idle && expiresAt !== null && Date.now() >= expiresAt
     && dismissed[sessionId] !== expiresAt
   const dismiss = () => {

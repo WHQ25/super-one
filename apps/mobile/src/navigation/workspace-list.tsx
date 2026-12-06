@@ -15,6 +15,7 @@ import { WorkspaceProjectRow } from './workspace-project-row'
 import { readPinnedSessions } from './workspace-data'
 import { WorkspaceDrafts, type WorkspaceDraftsProps } from './workspace-drafts'
 import { WorkspaceBots } from './workspace-bots'
+import { useDepsChanged } from '../use-deps-changed'
 
 export type WorkspaceListProps = Partial<WorkspaceDraftsProps> & {
   client: RelayClient | null
@@ -76,11 +77,10 @@ export function WorkspaceList(props: WorkspaceListProps) {
   const [expandedPaths, setExpandedPaths] = useState<ReadonlySet<string>>(
     () => new Set(visible && activePath ? [...cache.expandedPaths, activePath] : cache.expandedPaths),
   )
-  useEffect(() => { cache.expandedPaths = expandedPaths }, [cache, expandedPaths])
-  useEffect(() => {
-    if (!visible || !activePath) return
-    setExpandedPaths((current) => current.has(activePath) ? current : new Set([...current, activePath]))
-  }, [visible, activePath])
+  useEffect(() => { cache.rememberFolds({ expandedPaths }) }, [cache, expandedPaths])
+  // Showing the panel or switching projects unfolds the active one.
+  const activeShown = useDepsChanged([visible, activePath])
+  if (activeShown && visible && activePath && !expandedPaths.has(activePath)) setExpandedPaths(new Set([...expandedPaths, activePath]))
 
   const { client } = props
   const [pinned, setPinned] = useState<SessionListRow[]>(() => cache.pinned?.rows ?? [])
@@ -88,12 +88,12 @@ export function WorkspaceList(props: WorkspaceListProps) {
   const [draftsCollapsed, setDraftsCollapsed] = useState(cache.draftsCollapsed)
   const togglePinned = () => {
     const next = !pinnedCollapsed
-    cache.pinnedCollapsed = next
+    cache.rememberFolds({ pinnedCollapsed: next })
     setPinnedCollapsed(next)
   }
   const toggleDrafts = () => {
     const next = !draftsCollapsed
-    cache.draftsCollapsed = next
+    cache.rememberFolds({ draftsCollapsed: next })
     setDraftsCollapsed(next)
   }
   const refreshPinned = useCallback(() => {

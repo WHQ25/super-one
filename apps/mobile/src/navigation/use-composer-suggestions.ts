@@ -9,7 +9,7 @@ import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import type { HarnessId } from '@superone/shared/agent-types'
 import { requestMentionIcons, requestMentionSearch, type MentionSearchOptions, type MentionSearchResult } from '../mention-search'
 import { MentionIconCache, type MentionIconStore } from '../mention-icon-cache'
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react'
 import type { ChatRuntime } from '../runtime'
 import type { ChatCoreSession } from '@superone/chat-core'
 import { cursorAfterEdit, insertAtCursor, triggerSnippet, type ComposerCursor } from '../composer-cursor'
@@ -114,7 +114,6 @@ export function useComposerSuggestions(
   const text = useRef('')
   const cursor = useRef<ComposerCursor>({ start: 0, end: 0 })
   const generation = useRef(0)
-  const catalogGeneration = useRef(0)
   /**
    * Collaborators, capability switches and portal availability. Fetched ahead of
    * the first `@` so the list opens already matching the desktop; unset only
@@ -141,7 +140,7 @@ export function useComposerSuggestions(
    * and re-receiving a dozen unchanged PNGs on each keystroke was most of what
    * a mention search cost over the relay.
    */
-  const icons = useRef(new MentionIconCache(host.iconStore)).current
+  const [icons] = useState(() => new MentionIconCache(host.iconStore))
   const [iconRevision, setIconRevision] = useState(0)
 
   const clear = () => {
@@ -153,7 +152,9 @@ export function useComposerSuggestions(
   }
   useEffect(() => {
     cwd.current = null
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- closing the overlay and bumping the search generation are one step, so no late result lands after the reset
     clear()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- bumping the live generation is the point: it strands whatever this context left in flight
     return () => { generation.current++ }
   }, [contextKey])
 
@@ -161,10 +162,13 @@ export function useComposerSuggestions(
   // project, harness or device refetches rather than showing the last one's
   // commands.
   const { projectPath, provider, acpAgentId, connected } = host
+  // The client ref need not be stable; each run reads whichever client it holds now.
+  const currentClient = useEffectEvent(() => host.client.current)
   useEffect(() => {
-    const request = ++catalogGeneration.current
-    const client = host.client.current
+    let current = true
+    const client = currentClient()
     if (!projectPath || !provider) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the catalog, its cache hit and its request share one effect keyed by the context
       setCatalog([])
       setCatalogStatus('ready')
       return
@@ -180,15 +184,15 @@ export function useComposerSuggestions(
     // Still dialling: `connected` turning true runs this again.
     if (!client || !connected) return
     void requestSlashCatalog(client, projectPath, provider, acpAgentId).then((commands) => {
-      if (request !== catalogGeneration.current) return
+      if (!current) return
       setCatalog(commands)
       setCatalogStatus('ready')
     }).catch(() => {
-      if (request !== catalogGeneration.current) return
+      if (!current) return
       setCatalog([])
       setCatalogStatus('error')
     })
-    return () => { catalogGeneration.current++ }
+    return () => { current = false }
     // `contextKey` also covers the connected device, which the two values below
     // cannot express on their own.
   }, [contextKey, projectPath, provider, acpAgentId, connected])
@@ -210,33 +214,32 @@ export function useComposerSuggestions(
 
   // The project's catalog, ahead of any `@`: the slash catalog above is
   // preloaded for the same reason. A context it already knows shows at once.
-  useEffect(() => {
-    const client = host.client.current
-    const cached = peekMentionCatalog(client, projectPath)
-    setMentionCatalog(cached)
-    if (cached || !connected || !client || !projectPath) return
-    let current = true
-    void requestMentionSearch(client, projectPath, '', searchTarget()).then((result) => {
-      if (current && !result.error) setMentionCatalog(rememberMentionCatalog(client, projectPath, result))
-    }).catch(() => { /* The `@` search asks again and reports its own failure. */ })
-    return () => { current = false }
-    // `contextKey` covers the device and project; the client is read through it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contextKey, connected])
-
-  // Machine names can contain a space. Cache them before the first `@Mac mini`.
-  useEffect(() => {
-    const client = host.client.current
-    if (!connected || !client) return
-    void requestEnvironmentMentions(client, '').catch(() => { /* The @ search reports its own failure. */ })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contextKey, connected])
-
   /** Whose checkout a runtime-less search covers; a runtime names its own session. */
   const searchTarget = (): MentionSearchOptions => ({
     ...(host.sessionId ? { sessionId: host.sessionId } : {}),
     ...(host.worktreePath ? { worktreePath: host.worktreePath } : {}),
   })
+  const catalogTarget = useEffectEvent(searchTarget)
+  // `contextKey` covers the device, project, session and worktree; the client is read through it.
+  useEffect(() => {
+    const client = currentClient()
+    const cached = peekMentionCatalog(client, projectPath)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the catalog starts from the shared mention cache, read for the client this context has now
+    setMentionCatalog(cached)
+    if (cached || !connected || !client || !projectPath) return
+    let current = true
+    void requestMentionSearch(client, projectPath, '', catalogTarget()).then((result) => {
+      if (current && !result.error) setMentionCatalog(rememberMentionCatalog(client, projectPath, result))
+    }).catch(() => { /* The `@` search asks again and reports its own failure. */ })
+    return () => { current = false }
+  }, [contextKey, connected, projectPath])
+
+  // Machine names can contain a space. Cache them before the first `@Mac mini`.
+  useEffect(() => {
+    const client = currentClient()
+    if (!connected || !client) return
+    void requestEnvironmentMentions(client, '').catch(() => { /* The @ search reports its own failure. */ })
+  }, [contextKey, connected])
 
   const absorb = (result: MentionSearchResult): MentionFetch => {
     if (typeof result.cwd === 'string' && result.cwd) cwd.current = result.cwd
@@ -245,7 +248,8 @@ export function useComposerSuggestions(
   }
   const browseRoot = (runtime: ChatRuntime | null) => cwd.current || runtime?.mentionRoot || projectPath || ''
 
-  const sessionProjects = () => sessionProjectOptions(host.projects ?? [], projectPath ?? null)
+  const { projects } = host
+  const sessionProjects = () => sessionProjectOptions(projects ?? [], projectPath ?? null)
 
   /**
    * `@session`: recent or a title, optionally scoped to projects whose label
@@ -540,12 +544,14 @@ export function useComposerSuggestions(
   }
 
   // An `@` typed while dialling waited on the link; ask it now.
-  useEffect(() => {
-    if (!connected || mentionQuery === null) return
+  // Only the link coming up re-asks; keystrokes already drive every other search.
+  const askAgain = useEffectEvent(() => {
+    if (mentionQuery === null) return
     inFlightQuery.current = null
     searchMentions()
-    // Only the link coming up re-asks; keystrokes already drive every other search.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  })
+  useEffect(() => {
+    if (connected) askAgain()
   }, [connected])
 
   /**
@@ -594,9 +600,8 @@ export function useComposerSuggestions(
       ...(scopeDir ? { scopeDir } : {}),
       ...(mcpQuery !== null ? { mcp: mcpMentions.sources } : {}),
     })
-    // `iconRevision` is what makes a late-arriving icon repaint the rows.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mentionQuery, mentionResults, mentionCatalog, iconRevision, mcpQuery, mcpMentions.sources])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `iconRevision` is what makes a late-arriving icon in `icons` repaint the rows
+  }, [mentionQuery, mentionResults, mentionCatalog, icons, iconRevision, mcpQuery, mcpMentions.sources])
 
   /**
    * The sessions group is called *Recent* until a title is typed, because until
@@ -604,10 +609,9 @@ export function useComposerSuggestions(
    */
   const mentionGroupLabels = useMemo<Partial<Record<string, string>>>(() => {
     if (mentionQuery === null || !isSessionMentionQuery(mentionQuery)) return {}
-    const parsed = parseSessionQuery(mentionQuery, sessionProjects())
+    const parsed = parseSessionQuery(mentionQuery, sessionProjectOptions(projects ?? [], projectPath ?? null))
     return parsed?.phase === 'recent' ? { session: 'Recent' } : {}
-    // `host.projects` is stable per connection; the query is what moves.
-  }, [mentionQuery, projectPath])
+  }, [mentionQuery, projects, projectPath])
 
   /** Any edit the user made re-arms a dismissed overlay; a programmatic one does not. */
   const observe = (value: string, composing: boolean) => {

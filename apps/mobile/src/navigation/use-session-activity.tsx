@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RelayClient } from '@superone/relay-client'
 import type { SessionActivity } from '@superone/shared/session-activity'
 import { AppState } from 'react-native'
@@ -24,7 +24,7 @@ export const useSessionSending = (sessionId: string) => useContext(SendingSessio
 export function useWorkspaceActivity(client: RelayClient | null, connected: boolean, viewedSessionId: string | null = null) {
   const [sessions, setSessions] = useState<Record<string, MobileSessionActivity>>({})
   const latest = useRef(sessions)
-  latest.current = sessions
+  useLayoutEffect(() => { latest.current = sessions })
   const updates = useRef<Record<string, SessionActivity>>({})
   const owner = useRef(client)
   const snapshotRevision = useRef(0)
@@ -34,7 +34,7 @@ export function useWorkspaceActivity(client: RelayClient | null, connected: bool
     return true
   }, [])
   const viewed = useRef(viewedSessionId)
-  viewed.current = viewedSessionId
+  useLayoutEffect(() => { viewed.current = viewedSessionId })
   const visibleSession = useCallback(() => AppState.currentState === 'background' || AppState.currentState === 'inactive' ? null : viewed.current, [])
   /**
    * Tell the host this completion was read here, so the desktop sidebar (and
@@ -88,6 +88,7 @@ export function useWorkspaceActivity(client: RelayClient | null, connected: bool
     if (shown?.completedMessageId) reportSeen(shown)
     setSessions(current => replaceWorkspaceActivity(reset ? {} : current, rows, viewing))
   }, [client, claimSource, visibleSession, reportSeen])
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the reset follows claiming the new client, which an ingest from it may already have done
   useEffect(() => { if (claimSource(client)) setSessions({}) }, [client, claimSource])
   useEffect(() => {
     if (!client || !connected) return

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { WebView } from 'react-native-webview'
-import type { HostOutbound } from '@superone/chat-view'
+import type { HostInbound, HostOutbound } from '@superone/chat-view'
 import type { ChatMessage } from '@superone/shared/agent-types'
 import { isRealtimeVoiceMessage } from '@superone/shared/realtime-transcript'
 import { projectRealtimeTranscript } from '@superone/shared/realtime-transcript-projection'
@@ -12,6 +12,7 @@ import { networkLedger } from '../network-ledger'
 import { TranscriptDelivery, type TranscriptSnapshot } from '../transcript-delivery'
 import type { MobileVoiceState } from '../voice/voice-service'
 import { StreamingInputProjection } from '../streaming-input-projection'
+import { useLatestRef } from '../use-latest-ref'
 
 type ConversationView = 'realtime' | 'thread'
 type Facts = Omit<TranscriptSnapshot, 'messages'>
@@ -27,19 +28,32 @@ function keepUnchangedSpeech(previous: ChatMessage[], next: ChatMessage[]): Chat
   })
 }
 
+type Receipt = { channelId: string; sequence: number }
+
 /** Native owns view selection and reduction; the document only paints the chosen history. */
 export function useTranscriptSync(web: RefObject<WebView | null>, voice?: MobileVoiceState) {
   const voiceRef = useRef(voice)
-  voiceRef.current = voice
-  const lastReceipt = useRef<{ channelId: string; sequence: number } | null>(null)
-  const delivery = useMemo(() => {
-    const channel = new TranscriptDelivery(message => {
+  useLayoutEffect(() => { voiceRef.current = voice })
+  const lastReceipt = useRef<Receipt | null>(null)
+  // A channel outlives renders; it sends through the committed callback.
+  const live = useLatestRef({
+    deliver: (target: RefObject<WebView | null>, channel: TranscriptDelivery, message: HostInbound) => {
       if ('delivery' in message && message.delivery) lastReceipt.current = message.delivery
-      if (!web.current) { channel.dispose(); return }
-      injectHostMessage(web, message)
-    })
+      if (!target.current) { channel.dispose(); return }
+      injectHostMessage(target, message)
+    },
+  })
+  const createDelivery = (target: RefObject<WebView | null>) => {
+    const channel: TranscriptDelivery = new TranscriptDelivery(message => live.current.deliver(target, channel, message))
     return channel
-  }, [web])
+  }
+  // One delivery channel per WebView ref; a new ref gets a new channel.
+  const [owned, setOwned] = useState(() => ({ web, delivery: createDelivery(web) }))
+  let delivery = owned.delivery
+  if (owned.web !== web) {
+    delivery = createDelivery(web)
+    setOwned({ web, delivery })
+  }
   const activeRuntime = useRef<ChatRuntime | null>(null)
   const lastFacts = useRef<Facts>({})
   const lastView = useRef<ConversationView>('thread')
@@ -51,7 +65,7 @@ export function useTranscriptSync(web: RefObject<WebView | null>, voice?: Mobile
   const [view, updateView] = useState<ConversationView>('thread')
   const [hasTimeline, updateHasTimeline] = useState(false)
   const pendingJump = useRef<string | null>(null)
-  const jumpReceipt = useRef<{ channelId: string; sequence: number } | null>(null)
+  const jumpReceipt = useRef<Receipt | null>(null)
   useEffect(() => () => delivery.dispose(), [delivery])
 
   const paint = (runtime: ChatRuntime, facts: Facts, hydrate = false) => {
@@ -119,10 +133,11 @@ export function useTranscriptSync(web: RefObject<WebView | null>, voice?: Mobile
     if (pendingJump.current) jumpReceipt.current = lastReceipt.current
   }
   // Media readiness is independent of transcript events: repaint its empty hint directly.
-  useEffect(() => {
+  const repaint = useEffectEvent(() => {
     const runtime = activeRuntime.current
     if (runtime) paint(runtime, lastFacts.current)
-  }, [voice?.phase, voice?.target?.sessionId, voice?.target?.projectPath])
+  })
+  useEffect(() => { repaint() }, [voice?.phase, voice?.target?.sessionId, voice?.target?.projectPath])
   return {
     view, hasTimeline, setView,
     activate() {

@@ -57,6 +57,11 @@ export class WorkspaceListCache {
   settledOpenPaths: ReadonlySet<string> = new Set()
   private readonly settledLists = new Map<string, CachedSessionList>()
 
+  /** Records the panel's folds so the next mount restores them. */
+  rememberFolds(folds: Partial<Pick<WorkspaceListCache, 'pinnedCollapsed' | 'draftsCollapsed' | 'expandedPaths' | 'settledOpenPaths'>>) {
+    Object.assign(this, folds)
+  }
+
   constructor(readonly persistence?: PersistedWorkspace) {
     const saved = persistence?.get<{ rows?: SessionListRow[] }>('pinned')
     if (Array.isArray(saved?.rows)) this.pinnedRows = { rows: validRows(saved.rows), revision: -1 }

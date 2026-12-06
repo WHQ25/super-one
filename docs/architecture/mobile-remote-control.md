@@ -137,6 +137,13 @@ and DeepSeek fall back to the harness's own default model. The phone reads
 predates it. A node's `session.list` includes settled and hidden rows, so the
 phone filters them at display time and pages on raw rows.
 
+A node also answers the phone's `@` search (`workspace.searchMentions`,
+`apps/cli/src/rpc/mention-search-handlers.ts`). It ranks the asking checkout's
+files and agents with the shared mention index (`@superone/runtime/fs`) over an
+inventory cached for 45 seconds, in the desktop's reply shape, with no apps or
+agent profiles. Browsing a folder after `@` falls back to `workspace.listDir`
+when the host has no `files.listDir`.
+
 A mesh credential changes only the channel handshake
 ([relay-crypto.md](relay-crypto.md#mesh-channel)). Scanning a
 `superone://mesh` pairing QR runs `startPhoneMeshJoin`. When the room returns

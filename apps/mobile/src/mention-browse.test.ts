@@ -56,6 +56,28 @@ describe('requestDirectory', () => {
     expect(await requestDirectory(client, '/work/app', '/work/app', 'gone/')).toEqual({ items: [], error: 'ENOENT' })
   })
 
+  it('lists a node checkout by project and cwd when the host has no files.listDir', async () => {
+    const sent: Record<string, unknown>[] = []
+    const client = {
+      resolveProject: resolveTestProject,
+      rpc: async (method: string, payload: unknown) => {
+        sent.push({ method, ...payload as Record<string, unknown> })
+        if (method === 'files.listDir') throw Object.assign(new Error('unknown method: files.listDir'), { code: 'not_found' })
+        return [
+          { name: 'lib', path: 'src/lib', type: 'directory' },
+          { name: 'node_modules', path: 'src/node_modules', type: 'directory' },
+          { name: 'a.ts', path: 'src/a.ts', type: 'file' },
+        ]
+      },
+    }
+    const { items } = await requestDirectory(client, 'remote:conn:/srv/app', '/srv/app-wt', 'src/')
+    expect(sent[1]).toMatchObject({ method: 'workspace.listDir', relativePath: 'src', cwd: '/srv/app-wt' })
+    expect(items.map((item) => [item.path, item.isDirectory])).toEqual([['src/lib', true], ['src/a.ts', false]])
+    await requestDirectory(client, 'remote:conn:/srv/app', '/srv/app', '')
+    expect(sent[3]).toEqual(expect.objectContaining({ method: 'workspace.listDir', relativePath: '.' }))
+    expect(sent[3]).not.toHaveProperty('cwd')
+  })
+
   it('survives a reply with no items at all', async () => {
     const { client } = fakeClient({})
     expect(await requestDirectory(client, '/work/app', '/work/app', '')).toEqual({ items: [] })

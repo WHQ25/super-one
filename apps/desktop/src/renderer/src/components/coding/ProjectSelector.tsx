@@ -57,12 +57,20 @@ export function ProjectSelector({
   const selectProject = useAppStore((s) => s.selectProject)
   const { connectionId, isLocal, projects, loading, error, refresh } = useHostProjects()
 
+  // Opening the dialog names the host during render; a remote's label then loads.
+  const [labelFor, setLabelFor] = useState({ addDialogOpen, connectionId, isLocal, t })
+  if (labelFor.addDialogOpen !== addDialogOpen || labelFor.connectionId !== connectionId || labelFor.isLocal !== isLocal || labelFor.t !== t) {
+    setLabelFor({ addDialogOpen, connectionId, isLocal, t })
+    if (addDialogOpen) {
+      setHostLabel(isLocal
+        ? t(window.app.platform === 'darwin' ? 'sidebar.thisMac' : 'sidebar.thisPc')
+        : connectionId)
+    }
+  }
+
   useEffect(() => {
     if (!addDialogOpen) return
     let cancelled = false
-    setHostLabel(isLocal
-      ? t(window.app.platform === 'darwin' ? 'sidebar.thisMac' : 'sidebar.thisPc')
-      : connectionId)
     if (!isLocal) {
       void loadEnvironmentItems().then((items) => {
         if (!cancelled) setHostLabel(items.find((host) => host.connectionId === connectionId)?.label ?? connectionId)

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, RotateCw, Settings2 } from 'lucide-react'
 import { Button } from '@superone/ui/components/ui/button'
@@ -148,17 +148,22 @@ export function useLspIndicatorState({
     }
   }, [])
 
-  useEffect(() => {
-    if (!supported) {
-      setMatchedServers([])
-      return
-    }
-    let cancelled = false
-    const resolvePromise = filePaths
+  // Unsupported files hold no servers; dropped during render.
+  if (!supported && matchedServers.length > 0) setMatchedServers([])
+
+  // The paths are read through their key: a new array with the same paths is not a change.
+  const resolveServers = useEffectEvent(() => (
+    filePaths
       ? resolveEnabledLspServersForFiles(filePaths, workspaceRoot)
       : filePath
         ? resolveEnabledLspServer(filePath, language).then((res) => (res ? [res] : []))
         : Promise.resolve([])
+  ))
+
+  useEffect(() => {
+    if (!supported) return
+    let cancelled = false
+    const resolvePromise = resolveServers()
 
     void resolvePromise
       .then((resolved) => {

@@ -117,6 +117,7 @@ function VirtualCellList({ cells, language, className }: CellListProps) {
     [cells, charsPerLine],
   )
   const estimateSize = useCallback((index: number) => estimates[index], [estimates])
+  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual returns a mutable instance the compiler cannot memoize; this list stays uncompiled
   const virtualizer = useVirtualizer({
     count: cells.length,
     getScrollElement: () => scrollRef.current,

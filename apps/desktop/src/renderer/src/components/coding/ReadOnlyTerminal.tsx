@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { Terminal as XTerm } from '@xterm/xterm'
 import { cn } from '@superone/ui/lib/utils'
 import {
@@ -8,6 +8,7 @@ import {
   onTerminalThemeChange,
 } from './terminal-theme'
 
+// eslint-disable-next-line no-control-regex -- ANSI CSI, OSC and two-byte escapes start with the ESC control character
 const ANSI_ESCAPE_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]/g
 
 function stripAnsiEscapes(text: string): string {
@@ -30,8 +31,9 @@ export function ReadOnlyTerminal({
   const hostRef = useRef<HTMLDivElement>(null)
   const xtermRef = useRef<XTerm | null>(null)
   const writtenRef = useRef('')
+  // The mount effect seeds xterm with the output current at that moment.
   const latestOutputRef = useRef(output)
-  latestOutputRef.current = output
+  useLayoutEffect(() => { latestOutputRef.current = output })
 
   useEffect(() => {
     const host = hostRef.current

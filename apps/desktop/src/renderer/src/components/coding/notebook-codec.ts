@@ -31,6 +31,7 @@ function joinLines(value: unknown): string {
 }
 
 // CSI sequences — tracebacks are the only place ANSI shows up in a notebook.
+// eslint-disable-next-line no-control-regex -- ANSI CSI sequences start with the ESC control character
 const ANSI_RE = /\x1b\[[0-9;]*[A-Za-z]/g
 
 export function stripAnsi(text: string): string {

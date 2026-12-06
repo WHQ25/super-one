@@ -36,9 +36,15 @@ export function OfficePreview({
   const [status, setStatus] = useState<Status>({ phase: 'loading' })
   const chrome = variant === 'full'
 
+  // A new document (or a retry) shows loading during render, before the read starts.
+  const [statusFor, setStatusFor] = useState({ url, name, attempt, readBytes })
+  if (statusFor.url !== url || statusFor.name !== name || statusFor.attempt !== attempt || statusFor.readBytes !== readBytes) {
+    setStatusFor({ url, name, attempt, readBytes })
+    setStatus({ phase: 'loading' })
+  }
+
   useEffect(() => {
     const ac = new AbortController()
-    setStatus({ phase: 'loading' })
     void readBytes(url, ac.signal).then((buffer) => {
       if (ac.signal.aborted) return
       const kind = officePreviewKind(name)

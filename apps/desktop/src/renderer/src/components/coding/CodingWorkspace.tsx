@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { SlotChain, SlotScopeProvider } from '@superone/ui-slots/react'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { cn } from '@superone/ui/lib/utils'
@@ -28,14 +28,13 @@ export function CodingWorkspace({ mosaicMode, compact = false }: CodingWorkspace
   // back to the full window land in the grid the user left.
   const effectiveMode = compact ? 'single' : mosaicMode
   const [singleScope, setSingleScope] = useState(activeScope)
-  useLayoutEffect(() => {
-    if (effectiveMode === 'mosaic') return
-    setSingleScope((current) =>
-      current?.projectPath === activeScope?.projectPath && current?.sessionId === activeScope?.sessionId
-        ? current
-        : activeScope,
-    )
-  }, [effectiveMode, activeScope])
+  // Outside mosaic mode the single scope follows the active one, synced during render.
+  if (
+    effectiveMode !== 'mosaic'
+    && (singleScope?.projectPath !== activeScope?.projectPath || singleScope?.sessionId !== activeScope?.sessionId)
+  ) {
+    setSingleScope(activeScope)
+  }
 
   const singleHarness = useChatStore((s) => {
     if (!singleScope) return null

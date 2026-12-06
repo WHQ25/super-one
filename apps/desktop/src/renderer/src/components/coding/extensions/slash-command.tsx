@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react'
 import { Extension, type Editor, type Range } from '@tiptap/core'
 import { ReactRenderer } from '@tiptap/react'
 import Suggestion, { type SuggestionProps, type SuggestionKeyDownProps } from '@tiptap/suggestion'
@@ -83,10 +83,10 @@ const SlashMenu = forwardRef<SlashMenuRef, SuggestionProps<SlashItem, SlashItem>
     listRef.current?.children[index]?.scrollIntoView({ block: 'nearest' })
   }, [index])
 
-  const select = (item: SlashItem) => {
+  const select = useCallback((item: SlashItem) => {
     if (item.picker) setPicker(item)
     else command(item)
-  }
+  }, [command])
 
   useImperativeHandle(ref, () => ({
     onKeyDown: ({ event }) => {
@@ -107,7 +107,7 @@ const SlashMenu = forwardRef<SlashMenuRef, SuggestionProps<SlashItem, SlashItem>
       }
       return false
     },
-  }), [items, index, command, picker])
+  }), [items, index, picker, select])
 
   if (!items.length && !picker) return null
 

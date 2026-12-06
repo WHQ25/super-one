@@ -118,12 +118,12 @@ export function useOwnFileData(filePath: string | undefined, refreshKey: number,
     diff: null,
     content: null,
   })
-  const pickedTabForPathRef = useRef<string | null>(null)
+  // A remembered file opens on its preferred tab, which then counts as picked for it.
+  const pickedTabForPathRef = useRef<string | null>(filePath && snapshots.has(targetKey) ? targetKey : null)
   const requestedKeyRef = useRef<string | null>(null)
   const [tab, setTab] = useState<PreviewTabKey>(() => {
     const snapshot = filePath ? snapshots.get(targetKey) : undefined
     if (!snapshot) return 'file'
-    pickedTabForPathRef.current = targetKey
     return preferredTab(snapshot.content, filePath!)
   })
 

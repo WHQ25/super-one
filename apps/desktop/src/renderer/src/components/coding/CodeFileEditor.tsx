@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Compartment, EditorState, Prec } from '@codemirror/state'
 import {
@@ -113,7 +113,6 @@ export function CodeFileEditor({
   const [hoveredTarget, setHoveredTarget] = useState<GutterHoverPayload | null>(null)
   const [lspRestartNonce, setLspRestartNonce] = useState(() => getLspRestartVersion())
   const hoveredTargetRef = useRef<GutterHoverPayload | null>(null)
-  hoveredTargetRef.current = hoveredTarget
 
   const savedContentRef = useRef(diskContent)
   const latestTextRef = useRef(content)
@@ -128,25 +127,32 @@ export function CodeFileEditor({
   const onContentChangeRef = useRef(onContentChange)
   const onSavedRef = useRef(onSaved)
 
-  fileRootRef.current = fileRoot
-  filePathRef.current = filePath
-  onDirtyChangeRef.current = onDirtyChange
-  onContentChangeRef.current = onContentChange
-  onSavedRef.current = onSaved
+  // Latest props and state for the editor's callbacks, which are created per file.
+  useLayoutEffect(() => {
+    hoveredTargetRef.current = hoveredTarget
+    fileRootRef.current = fileRoot
+    filePathRef.current = filePath
+    onDirtyChangeRef.current = onDirtyChange
+    onContentChangeRef.current = onContentChange
+    onSavedRef.current = onSaved
+  })
 
   useEffect(() => {
     savedContentRef.current = diskContent
   }, [diskContent])
 
+  // Small files diff on every keystroke, set during render; large ones wait for a pause.
+  const liveIsLarge = useMemo(() => splitContentLines(liveText).length > LARGE_DIFF_LINE_THRESHOLD, [liveText])
+  const [debounceFor, setDebounceFor] = useState(liveText)
+  if (debounceFor !== liveText) {
+    setDebounceFor(liveText)
+    if (!liveIsLarge) setDebouncedLiveText(liveText)
+  }
   useEffect(() => {
-    const lineCount = splitContentLines(liveText).length
-    if (lineCount <= LARGE_DIFF_LINE_THRESHOLD) {
-      setDebouncedLiveText(liveText)
-      return
-    }
+    if (!liveIsLarge) return
     const id = setTimeout(() => setDebouncedLiveText(liveText), 120)
     return () => clearTimeout(id)
-  }, [liveText])
+  }, [liveText, liveIsLarge])
 
   const baseContent = useMemo(
     () => reconstructBaseContent(diskContent, gitDiff),
@@ -206,7 +212,7 @@ export function CodeFileEditor({
   }, [saveNow])
 
   const triggerImmediateSaveRef = useRef(triggerImmediateSave)
-  triggerImmediateSaveRef.current = triggerImmediateSave
+  useLayoutEffect(() => { triggerImmediateSaveRef.current = triggerImmediateSave })
 
   const scheduleHoverClose = useCallback(() => {
     if (hoverCloseTimerRef.current) clearTimeout(hoverCloseTimerRef.current)
@@ -233,10 +239,14 @@ export function CodeFileEditor({
     }
   }, [scheduleHoverClose])
 
+  // The theme and diff marks a new editor starts with; later changes arrive through their own effects.
+  const readInitialDecorations = useEffectEvent(() => ({ isDark, diffChanges }))
+
   useEffect(() => {
     const host = hostRef.current
     if (!host) return
 
+    const initialDecorations = readInitialDecorations()
     const initialDoc = latestTextRef.current
     const shikiCompartment = shikiCompartmentRef.current
     const vimCompartment = vimCompartmentRef.current
@@ -275,7 +285,7 @@ export function CodeFileEditor({
         search({ top: true }),
         flashLineField,
         codeEditorTheme,
-        shikiCompartment.of(createShikiExtension(inferLanguage(filePath), isDark)),
+        shikiCompartment.of(createShikiExtension(inferLanguage(filePath), initialDecorations.isDark)),
         Prec.high(
           keymap.of([
             {
@@ -340,8 +350,8 @@ export function CodeFileEditor({
     scrollerRef.current = view.scrollDOM as HTMLDivElement
     setEditorDom(view.dom)
     syncOverflow(view)
-    if (diffChanges.length > 0) {
-      view.dispatch({ effects: setDiffChangesEffect.of(diffChanges) })
+    if (initialDecorations.diffChanges.length > 0) {
+      view.dispatch({ effects: setDiffChangesEffect.of(initialDecorations.diffChanges) })
     }
 
     let overflowRaf = 0
@@ -375,7 +385,7 @@ export function CodeFileEditor({
       viewRef.current = null
       scrollerRef.current = null
     }
-  }, [filePath])
+  }, [filePath, handleGutterHover, saveNow])
 
   useEffect(() => {
     const view = viewRef.current

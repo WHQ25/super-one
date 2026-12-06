@@ -67,10 +67,15 @@ export function ModelPreview({ src, name, interactive = true, initialViewState, 
     if (!interactive && initialViewState) applyViewStateRef.current?.(initialViewState)
   }, [interactive, initialViewState])
 
-  useEffect(() => {
-    sourceRef.current = null
+  // Another model drops the last model's variants during render, before they paint.
+  const [variantsFor, setVariantsFor] = useState(src)
+  if (variantsFor !== src) {
+    setVariantsFor(src)
     setVariantSets([])
     setSelectedVariants({})
+  }
+  useEffect(() => {
+    sourceRef.current = null
   }, [src])
 
   useEffect(() => {

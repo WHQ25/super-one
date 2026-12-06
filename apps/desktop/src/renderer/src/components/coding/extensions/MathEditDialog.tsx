@@ -11,12 +11,14 @@ interface MathEditDialogProps {
 }
 
 export function MathEditDialog({ editor, target, onClose }: MathEditDialogProps) {
-  const [latex, setLatex] = useState('')
+  const [latex, setLatex] = useState(target?.latex ?? '')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-
-  useEffect(() => {
+  // Another formula seeds the field during render.
+  const [latexFor, setLatexFor] = useState(target)
+  if (latexFor !== target) {
+    setLatexFor(target)
     if (target) setLatex(target.latex)
-  }, [target])
+  }
 
   useEffect(() => {
     if (target && textareaRef.current) {

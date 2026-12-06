@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { ITheme, Terminal as XTerm } from '@xterm/xterm'
 import type { AnsiColors, TerminalScheme } from './terminal-palettes'
 
@@ -38,7 +38,7 @@ export function TerminalThemePreview({
     return { ...surface, cursorAccent: surface.background, ...ansi }
   }, [ansi, scheme])
   const latestRef = useRef({ theme, fontSize, resolvedFont })
-  latestRef.current = { theme, fontSize, resolvedFont }
+  useLayoutEffect(() => { latestRef.current = { theme, fontSize, resolvedFont } })
 
   useEffect(() => {
     const host = hostRef.current

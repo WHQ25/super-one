@@ -85,8 +85,14 @@ export function FilePreview({ filePath, fileRoot: root, hideHeader = false }: Fi
   const fileLanguage = inferLanguage(selectedFile)
   const loadError = fileContent?.error
 
-  useEffect(() => { setRetrying(false) }, [fileContent])
+  // A new read ends the retry spinner, during render.
+  const [retryFor, setRetryFor] = useState(fileContent)
+  if (retryFor !== fileContent) {
+    setRetryFor(fileContent)
+    setRetrying(false)
+  }
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- must run after the editors' effects, which may still report the previous file as dirty
     setIsDirty(false)
     isDirtyRef.current = false
     setDraftContent(null)
@@ -142,7 +148,12 @@ export function FilePreview({ filePath, fileRoot: root, hideHeader = false }: Fi
   const fullFilePath = isAbsoluteLocalPath(selectedFile) ? selectedFile : `${fileRoot}/${selectedFile}`
   const imagePath = imageActionPath(fullFilePath, fileContent?.content, !!parseRemoteProjectKey(fileRoot ?? ''))
 
-  useEffect(() => { setModelViewState(null) }, [fullFilePath])
+  // Another model file starts from its own camera, set during render.
+  const [viewStateFor, setViewStateFor] = useState(fullFilePath)
+  if (viewStateFor !== fullFilePath) {
+    setViewStateFor(fullFilePath)
+    setModelViewState(null)
+  }
 
   const tabs = (() => {
     if (loadError || isUnpreviewable) return []
@@ -212,6 +223,14 @@ export function FilePreview({ filePath, fileRoot: root, hideHeader = false }: Fi
     })
   }, [])
 
+  const pathSegments = selectedFile.split(/[/\\]/).filter((s, i) => s.length > 0 || i === 0)
+  const breadcrumbRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = breadcrumbRef.current
+    if (!el) return
+    el.scrollLeft = el.scrollWidth
+  }, [selectedFile, pathSegments.length])
+
   if (!selectedFile) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground">
@@ -220,14 +239,6 @@ export function FilePreview({ filePath, fileRoot: root, hideHeader = false }: Fi
       </div>
     )
   }
-
-  const pathSegments = selectedFile.split(/[/\\]/).filter((s, i) => s.length > 0 || i === 0)
-  const breadcrumbRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const el = breadcrumbRef.current
-    if (!el) return
-    el.scrollLeft = el.scrollWidth
-  }, [selectedFile, pathSegments.length])
 
   const editorContent = draftContent ?? fileContent?.content ?? ''
 

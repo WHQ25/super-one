@@ -125,7 +125,7 @@ describe('macOS terminal keyboard shortcuts', () => {
   })
 
   it('leaves Escape to the shell when there is no find or selection to dismiss', () => {
-    const { actions, handle } = setup()
+    const { handle } = setup()
 
     expect(handle(keyEvent('Escape'))).toBe(true)
   })

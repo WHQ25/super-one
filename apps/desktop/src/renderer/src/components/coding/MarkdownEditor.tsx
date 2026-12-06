@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import type { Editor } from '@tiptap/core'
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
@@ -93,7 +93,7 @@ export function MarkdownEditor({ content, filePath, onDirtyChange, onContentChan
   const filePathRef = useRef(filePath)
   const emittedRef = useRef<string | null>(null)
   const onContentChangeRef = useRef(onContentChange)
-  onContentChangeRef.current = onContentChange
+  useLayoutEffect(() => { onContentChangeRef.current = onContentChange })
   const [mathEdit, setMathEdit] = useState<MathEditTarget | null>(null)
   const [linkHref, setLinkHref] = useState<string | null>(null)
   const [tableMenu, setTableMenu] = useState<TableMenuPos | null>(null)
@@ -235,7 +235,7 @@ export function MarkdownEditor({ content, filePath, onDirtyChange, onContentChan
     },
   })
 
-  editorRef.current = editor
+  useLayoutEffect(() => { editorRef.current = editor })
 
   useEffect(() => {
     if (!editor || editor.isDestroyed) return

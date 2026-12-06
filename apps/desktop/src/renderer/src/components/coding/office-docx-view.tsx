@@ -31,12 +31,18 @@ export function OfficeDocxView({ buffer, fileName }: { buffer: ArrayBuffer; file
   const [doc, setDoc] = useState<ParsedDocxDocument | null>(null)
   const [failed, setFailed] = useState(false)
 
+  // Another document unmounts the last viewer and clears a failure during render.
+  const [docFor, setDocFor] = useState({ buffer, fileName })
+  if (docFor.buffer !== buffer || docFor.fileName !== fileName) {
+    setDocFor({ buffer, fileName })
+    setDoc(null)
+    setFailed(false)
+  }
+
   useEffect(() => {
     const ac = new AbortController()
     let parsed: ParsedDocxDocument | null = null
     let cancelled = false
-    setDoc(null)
-    setFailed(false)
     void parseDocx(buffer, fileName, ac.signal).then((next) => {
       if (cancelled) { next.dispose(); return }
       parsed = next

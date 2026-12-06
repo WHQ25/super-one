@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Plus, PanelBottomClose } from 'lucide-react'
 import { parseRemoteTerminalKey } from '@superone/shared/remote-resource-key'
 import { formatTerminalTitle } from '@superone/shared/terminal-title'
@@ -78,12 +78,15 @@ export function TerminalPanel() {
     inst?.xterm.focus()
   }, [activeId, instances])
 
-  openFindRef.current = () => {
-    const sel = (activeId ? instances.get(activeId) : null)?.xterm.getSelection().trim()
-    setFind((prev) => (sel ? sel : (prev ?? '')))
-    requestAnimationFrame(() => findInputRef.current?.select())
-  }
-  shortcutStateRef.current = { find, runSearch, closeFind }
+  // The terminals' key handlers read these at keypress time; sync them after every commit.
+  useLayoutEffect(() => {
+    openFindRef.current = () => {
+      const sel = (activeId ? instances.get(activeId) : null)?.xterm.getSelection().trim()
+      setFind((prev) => (sel ? sel : (prev ?? '')))
+      requestAnimationFrame(() => findInputRef.current?.select())
+    }
+    shortcutStateRef.current = { find, runSearch, closeFind }
+  })
 
   const ensureInstance = useCallback(
     (terminalId: string) => {

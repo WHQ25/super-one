@@ -58,11 +58,11 @@ export const MermaidView = ({ node, updateAttributes, selected, deleteNode, exte
   const [copied, setCopied] = useState(false)
   const [fullscreenOpen, setFullscreenOpen] = useState(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const prevThemeKeyRef = useRef(`${isDark}:${mermaidTheme}`)
+  // The theme the shown svg was drawn with; a change of it keeps the old svg up while redrawing.
+  const [renderedThemeKey, setRenderedThemeKey] = useState(`${isDark}:${mermaidTheme}`)
 
-  useEffect(() => {
-    if (node.attrs.isEditing !== isEditing) setIsEditing(node.attrs.isEditing as boolean)
-  }, [node.attrs.isEditing, isEditing])
+  // The node's attribute owns edit mode; follow it during render.
+  if (node.attrs.isEditing !== isEditing) setIsEditing(node.attrs.isEditing as boolean)
 
   const adjustHeight = () => {
     const ta = textareaRef.current
@@ -82,17 +82,24 @@ export const MermaidView = ({ node, updateAttributes, selected, deleteNode, exte
     if (isEditing) adjustHeight()
   }, [syntax, isEditing])
 
+  // A new diagram or theme starts its loading state during render; the effect then draws it.
+  const [drawFor, setDrawFor] = useState({ syntax, isEditing, isDark, mermaidTheme })
+  if (drawFor.syntax !== syntax || drawFor.isEditing !== isEditing || drawFor.isDark !== isDark || drawFor.mermaidTheme !== mermaidTheme) {
+    setDrawFor({ syntax, isEditing, isDark, mermaidTheme })
+    if (!isEditing && syntax.trim()) {
+      if (renderedThemeKey !== `${isDark}:${mermaidTheme}` && svg) {
+        setIsThemeSwitching(true)
+      } else {
+        setIsLoading(true)
+        setSvg('')
+      }
+      setError('')
+    }
+  }
+
   useEffect(() => {
     if (isEditing || !syntax.trim()) return
     const themeKey = `${isDark}:${mermaidTheme}`
-    const isThemeChange = prevThemeKeyRef.current !== themeKey
-    if (isThemeChange && svg) {
-      setIsThemeSwitching(true)
-    } else {
-      setIsLoading(true)
-      setSvg('')
-    }
-    setError('')
     let cancelled = false
     const render = async () => {
       try {
@@ -100,7 +107,7 @@ export const MermaidView = ({ node, updateAttributes, selected, deleteNode, exte
         if (!cancelled) {
           setSvg(rendered)
           setError('')
-          prevThemeKeyRef.current = themeKey
+          setRenderedThemeKey(themeKey)
         }
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to render diagram')
@@ -109,7 +116,6 @@ export const MermaidView = ({ node, updateAttributes, selected, deleteNode, exte
     }
     render()
     return () => { cancelled = true }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [syntax, isEditing, isDark, mermaidTheme])
 
   const enterEdit = () => { setIsEditing(true); updateAttributes({ isEditing: true }) }

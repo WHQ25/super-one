@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import wasmUrl from '@extend-ai/react-pptx/pptx_wasm_bg.wasm?url'
 import '@extend-ai/react-pptx/styles.css'
 import { ReactPptxViewer, setWasmSource } from '@extend-ai/react-pptx'
@@ -18,12 +18,15 @@ export function OfficePptxView({ buffer, chrome }: { buffer: ArrayBuffer; chrome
   // mounting only the last slides. This rail owns the scroll window instead.
   const [thumbnails, setThumbnails] = useState<PptxThumbnailRenderer | null>(null)
 
-  useEffect(() => {
+  // Another deck starts over at its first slide, during render.
+  const [deckFor, setDeckFor] = useState(buffer)
+  if (deckFor !== buffer) {
+    setDeckFor(buffer)
     setSlide(0)
     setCount(0)
     setAspect(16 / 9)
     setThumbnails(null)
-  }, [buffer])
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col">

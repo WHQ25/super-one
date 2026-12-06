@@ -69,6 +69,7 @@ function normalizeUniversalSessionRow(raw: Record<string, unknown>): SessionList
     ...(Array.isArray(raw.tags) ? { tags: raw.tags.filter((tag): tag is string => typeof tag === 'string') } : {}),
     ...(raw.parentSessionId !== undefined ? { parentSessionId: (raw.parentSessionId as string | null) } : {}),
     ...(typeof raw.isPinned === 'boolean' ? { isPinned: raw.isPinned } : {}),
+    ...(typeof raw.isHidden === 'boolean' ? { isHidden: raw.isHidden } : {}),
     ...(typeof raw.isSettled === 'boolean' ? { isSettled: raw.isSettled } : {}),
     ...(typeof raw.isAutomation === 'boolean' ? { isAutomation: raw.isAutomation } : {}),
     ...(raw.scheduledSendAt !== undefined ? { scheduledSendAt: (raw.scheduledSendAt as number | null) } : {}),

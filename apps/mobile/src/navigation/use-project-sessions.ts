@@ -6,6 +6,10 @@ import { flattenSessionGroups, mergeActivityIntoRows, type SessionListItem, type
 import { resolveWorkspaceCacheKey, type WorkspaceListCache } from '../workspace-list-cache'
 import { readProjectSessions, SESSION_PAGE_SIZE } from './workspace-data'
 import { logSidebar } from '../relay-debug'
+import { isListedSession } from '@superone/shared/session-list-visibility'
+
+/** Pages read on their own to fill a list whose host pages are mostly settled rows. */
+const MAX_AUTO_PAGES = 5
 
 function listErrorFrom(cause: unknown, fallback: string): string {
   const message = cause instanceof Error ? cause.message : fallback
@@ -74,6 +78,7 @@ export function useProjectSessions({
   const loadedRef = useRef(0)
   const refreshing = useRef(false)
   const paging = useRef(false)
+  const autoPaged = useRef<{ at: number; pages: number }>({ at: -1, pages: 0 })
 
   const read = useCallback(async (offset: number) => {
     if (!client || !path) throw new Error('Not connected')
@@ -89,6 +94,7 @@ export function useProjectSessions({
   useEffect(() => {
     if (!armed) return
     const request = ++generation.current
+    autoPaged.current = { at: -1, pages: 0 }
     const held = key && retryNonce === 0 ? cache.get(key) : undefined
     const seeded = seedRows()
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the list starts from the shared session cache, read when it arms
@@ -179,10 +185,31 @@ export function useProjectSessions({
 
   const hasMore = loadedCount < total
 
+  // A node's `session.list` also returns settled and hidden rows. Paging keeps
+  // counting raw rows (`loadedCount`) so the next offset matches the host's.
+  const listedCount = useMemo(() => rows.filter(isListedSession).length, [rows])
   const mergedRows = useMemo(
-    () => mergeActivityIntoRows(rows, activity, key),
+    () => mergeActivityIntoRows(rows, activity, key).filter(isListedSession),
     [rows, activity, key],
   )
+
+  const loadMore = useCallback(() => {
+    if (paging.current || loadingMore || loadedCount >= total) return
+    paging.current = true
+    return Promise.resolve(fetchPage()).finally(() => { paging.current = false })
+  }, [loadingMore, loadedCount, total, fetchPage])
+
+  // A host page of settled rows lists nothing and gives the list no row to
+  // trigger paging from; keep reading until a page's worth is listed. One try
+  // per raw count, so a failed read (offline reads leave no error) waits for
+  // the user instead of retrying, and a bounded number of pages per open.
+  useEffect(() => {
+    if (!listExpanded || !loaded || busy || error || listedCount === loadedCount || listedCount >= SESSION_PAGE_SIZE) return
+    const attempt = autoPaged.current
+    if (attempt.at === loadedCount || attempt.pages >= MAX_AUTO_PAGES) return
+    autoPaged.current = { at: loadedCount, pages: attempt.pages + 1 }
+    void loadMore()
+  }, [listExpanded, loaded, busy, error, listedCount, loadedCount, loadMore])
 
   const items = useMemo(
     () => flattenSessionGroups(
@@ -203,11 +230,7 @@ export function useProjectSessions({
     error,
     hasMore: listExpanded && hasMore,
     loadedCount,
-    loadMore: () => {
-      if (paging.current || loadingMore || loadedCount >= total) return
-      paging.current = true
-      return Promise.resolve(fetchPage()).finally(() => { paging.current = false })
-    },
+    loadMore,
     retry: useCallback(() => {
       setRetryNonce((value) => value + 1)
     }, []),

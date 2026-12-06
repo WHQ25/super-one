@@ -140,6 +140,35 @@ test('project focus aggregates matching repo checkouts across environments with 
   expect(screen.getByRole('button', { name: 'Pinned, 2', expanded: false })).toBeTruthy()
 })
 
+test('project focus gathers every host\'s settled sessions under one Settled group', async () => {
+  cache.store('/work/app', { rows: [{ sessionId: 's-local', title: 'Local thread' }], total: 1, revision: 0 })
+  cache.store('remote:node-1:/srv/app', { rows: [{ sessionId: 's-remote', title: 'Remote thread' }], total: 1, revision: 0 })
+  cache.storeSettled('/work/app', { rows: [{ sessionId: 'z-local', title: 'Done locally', isSettled: true }], total: 1, revision: 0 })
+  cache.storeSettled('remote:node-1:/srv/app', {
+    rows: [
+      { sessionId: 'z-remote-1', title: 'Done remotely', isSettled: true },
+      { sessionId: 'z-remote-2', title: 'Also done remotely', isSettled: true },
+    ],
+    total: 2,
+    revision: 0,
+  })
+
+  await renderWithTheme(makeView({
+    target: { kind: 'project', folderPath: '/work/app', environmentId: 'env-local', projectKey: '/work/app' },
+  }))
+
+  expect(screen.queryByTestId('settled-session-section')).toBeNull()
+  const heading = screen.getByRole('button', { name: 'Settled, 3', expanded: false })
+  expect(screen.queryByText('Done locally')).toBeNull()
+
+  await act(async () => { fireEvent.press(heading) })
+  const section = screen.getByTestId('focus-settled-section')
+  expect(within(section).getByText('Done locally')).toBeTruthy()
+  expect(within(section).getByText('Done remotely')).toBeTruthy()
+  expect(within(section).getByText('Mac Studio')).toBeTruthy()
+  expect(within(section).getByText('Linux Box')).toBeTruthy()
+})
+
 test('session focus omits pinned and drafts, lists child sessions, and offers pin action', async () => {
   cache.store('/work/app', {
     rows: [

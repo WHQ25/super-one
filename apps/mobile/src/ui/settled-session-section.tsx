@@ -8,19 +8,10 @@ import { SessionRowContent } from './session-row-content'
 import { SwipeSessionRow } from './swipe-session-row'
 import { VirtualSessionList } from './virtual-session-list'
 
-/**
- * Finished sessions under one expanded project. Absent when the project has
- * none, so the group does not ask for attention. Folded until opened; the
- * count is the project's total, not just the page already loaded.
- */
-export function SettledSessionSection(props: {
+type SettledRowsProps = {
   rows: SessionListRow[]
-  total: number
-  open: boolean
-  onToggle: () => void
   busy?: boolean
   loadingMore?: boolean
-  error?: string
   hasMore?: boolean
   onLoadMore?: () => void
   activeSessionId?: string | null
@@ -28,30 +19,56 @@ export function SettledSessionSection(props: {
   onOpenSession: (session: SessionListRow) => void
   onSettleSession: (session: SessionListRow) => void
   onDeleteSession: (session: SessionListRow) => void
+}
+
+/**
+ * Finished sessions under one expanded project. Absent when the project has
+ * none, so the group does not ask for attention. Folded until opened; the
+ * count is the project's total, not just the page already loaded.
+ */
+export function SettledSessionSection(props: SettledRowsProps & {
+  total: number
+  open: boolean
+  onToggle: () => void
+  error?: string
 }) {
+  const { tokens: { colors } } = useMobileTheme()
+  if (!props.error && props.total <= 0 && props.rows.length === 0) return null
+  return <View testID="settled-session-section" style={{ paddingTop: 2 }}>
+    <SettledHeading total={props.total} open={props.open} onToggle={props.onToggle} />
+    {props.error ? <Text style={{ color: colors.error, paddingHorizontal: 12, paddingBottom: 8, fontSize: 13 }}>{props.error}</Text> : null}
+    {props.open ? <SettledRows {...props} /> : null}
+  </View>
+}
+
+/** The folded Settled heading: a check glyph and the total while closed, a chevron while open. */
+export function SettledHeading(props: { total: number; open: boolean; onToggle: () => void }) {
   const { tokens: { colors, radius } } = useMobileTheme()
   const { t } = useMobileLocale()
-  if (!props.error && props.total <= 0 && props.rows.length === 0) return null
   const label = props.open || props.total <= 0 ? t('Settled') : `${t('Settled')}, ${props.total}`
-  return <View testID="settled-session-section" style={{ paddingTop: 2 }}>
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ expanded: props.open }}
-      accessibilityLabel={label}
-      onPress={props.onToggle}
-      style={({ pressed }) => ({
-        minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12,
-        borderRadius: radius.md, backgroundColor: pressed ? colors.muted : 'transparent',
-      })}
-    >
-      {props.open
-        ? <ChevronDown size={14} color={colors.mutedForeground} />
-        : <CircleCheck size={14} color={colors.mutedForeground} />}
-      <Text style={{ color: colors.mutedForeground, fontSize: 12, fontWeight: '500' }}>{t('Settled')}</Text>
-      {!props.open && props.total > 0 ? <Text style={{ marginLeft: 'auto', color: colors.mutedForeground, fontSize: 11, fontVariant: ['tabular-nums'] }}>{props.total}</Text> : null}
-    </Pressable>
-    {props.error ? <Text style={{ color: colors.error, paddingHorizontal: 12, paddingBottom: 8, fontSize: 13 }}>{props.error}</Text> : null}
-    {props.open && props.rows.length > 0 ? <VirtualSessionList
+  return <Pressable
+    accessibilityRole="button"
+    accessibilityState={{ expanded: props.open }}
+    accessibilityLabel={label}
+    onPress={props.onToggle}
+    style={({ pressed }) => ({
+      minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12,
+      borderRadius: radius.md, backgroundColor: pressed ? colors.muted : 'transparent',
+    })}
+  >
+    {props.open
+      ? <ChevronDown size={14} color={colors.mutedForeground} />
+      : <CircleCheck size={14} color={colors.mutedForeground} />}
+    <Text style={{ color: colors.mutedForeground, fontSize: 12, fontWeight: '500' }}>{t('Settled')}</Text>
+    {!props.open && props.total > 0 ? <Text style={{ marginLeft: 'auto', color: colors.mutedForeground, fontSize: 11, fontVariant: ['tabular-nums'] }}>{props.total}</Text> : null}
+  </Pressable>
+}
+
+/** One checkout's settled rows: swipe to Unsettle or Delete, paged like the active list. */
+export function SettledRows(props: SettledRowsProps) {
+  const { tokens: { colors } } = useMobileTheme()
+  return <>
+    {props.rows.length > 0 ? <VirtualSessionList
       testID="settled-session-list"
       count={props.rows.length}
       getKey={(index) => props.rows[index]?.sessionId ?? index}
@@ -79,6 +96,6 @@ export function SettledSessionSection(props: {
         </SwipeSessionRow>
       }}
     /> : null}
-    {props.open && props.busy && props.rows.length === 0 ? <ActivityIndicator style={{ padding: 12 }} color={colors.mutedForeground} /> : null}
-  </View>
+    {props.busy && props.rows.length === 0 ? <ActivityIndicator style={{ padding: 12 }} color={colors.mutedForeground} /> : null}
+  </>
 }

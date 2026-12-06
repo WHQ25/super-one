@@ -245,7 +245,7 @@ describe('node terminal_* tools', () => {
     expect(confirm).not.toHaveBeenCalled()
     const listed = await tools.call('s1', 'terminal_tabs', { action: 'list', environmentId: 'env-desktop' })
     expect(listed.isError).toBe(true)
-    expect(await tools.gate({ sessionId: 's1', args: { action: 'run', command: 'uname -s', environmentId: 'env-desktop' } })).toEqual({ status: 'allowed' })
+    expect(await tools.gate({ sessionId: 's1', args: { action: 'run', command: 'uname -s', environmentId: 'env-desktop' }, signal: new AbortController().signal })).toEqual({ status: 'allowed' })
 
     // This node's own id and `localhost` stay here.
     expect(parse(await run('s1', 'echo here', { environmentId: 'env-node' })).status).toBe('ok')

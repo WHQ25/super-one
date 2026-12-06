@@ -11,14 +11,11 @@ import {
   meetsContentQueryThreshold,
   normalizeEnvironmentFilter,
   normalizeProjectFilter,
-  parseGlobalSearchQuery,
-  resolveEffectiveFilters,
   resolveTargetFileProjects,
   resolveTargetSessionEnvs,
   searchMobileBots,
   searchMobileSettingsCatalog,
   splitFilePath,
-  stripInlineFlagsFromQuery,
 } from './global-search-state'
 
 function makeProject(
@@ -79,55 +76,6 @@ const buckets: MobileEnvironmentBucket[] = [
   makeBucket('env-off', 'conn-off', 'Offline Box', { connection: 'offline', projects: [offlineRepo] }),
 ]
 
-describe('parseGlobalSearchQuery', () => {
-  it('parses -e, --env, -p, --project flags with spaces, equals, commas, and quotes', () => {
-    const parsed = parseGlobalSearchQuery('auth -e local,"Linux Node" --project=app,api login')
-    expect(parsed.textQuery).toBe('auth login')
-    expect(parsed.envTokens).toEqual(['local', 'Linux Node'])
-    expect(parsed.projectTokens).toEqual(['app', 'api'])
-    expect(parsed.hasEnvFlag).toBe(true)
-    expect(parsed.hasProjectFlag).toBe(true)
-  })
-
-  it('handles trailing bare flags without consuming subsequent flags', () => {
-    const parsed = parseGlobalSearchQuery('-e -p app query')
-    expect(parsed.envTokens).toEqual([])
-    expect(parsed.projectTokens).toEqual(['app'])
-    expect(parsed.textQuery).toBe('query')
-  })
-
-  it('strips inline flags cleanly by kind', () => {
-    expect(stripInlineFlagsFromQuery('auth -e local -p app', 'env')).toBe('auth -p app')
-    expect(stripInlineFlagsFromQuery('auth -e local -p app', 'project')).toBe('auth -e local')
-    expect(stripInlineFlagsFromQuery('auth -e local -p app', 'all')).toBe('auth')
-  })
-})
-
-describe('resolveEffectiveFilters', () => {
-  it('merges inline flags with filter sheet selections', () => {
-    const eff = resolveEffectiveFilters('bug -e "Linux Node" -p web', ['env-local'], 'default', buckets)
-    expect(eff.textQuery).toBe('bug')
-    expect(eff.environmentFilter).toEqual(['env-local', 'env-node'])
-    expect(eff.projectFilter).toEqual([nodeWeb.key])
-    expect(eff.filterUnmatched).toBe(false)
-  })
-
-  it('marks filterUnmatched when flag tokens match no known environment or project', () => {
-    const effEnv = resolveEffectiveFilters('bug -e nonexistent', 'all', 'default', buckets)
-    expect(effEnv.envUnmatched).toBe(true)
-    expect(effEnv.filterUnmatched).toBe(true)
-
-    const effProj = resolveEffectiveFilters('bug -p unknown-repo', 'all', 'default', buckets)
-    expect(effProj.projectUnmatched).toBe(true)
-    expect(effProj.filterUnmatched).toBe(true)
-  })
-
-  it('scopes -p matching to active environments', () => {
-    const eff = resolveEffectiveFilters('route -e "Linux Node" -p api', 'all', 'default', buckets)
-    expect(eff.projectFilter).toEqual([nodeApi.key])
-  })
-})
-
 describe('resolveTargetSessionEnvs and resolveTargetFileProjects', () => {
   it('excludes offline and unreachable environments', () => {
     const unreachable = makeBucket('env-drop', 'conn-drop', 'Dropped', {
@@ -158,11 +106,6 @@ describe('resolveTargetSessionEnvs and resolveTargetFileProjects', () => {
     const scopedFiles = resolveTargetFileProjects(manyBuckets, ['env-local'], 'default', manyProjects[5]!.key)
     expect(scopedFiles).toHaveLength(MAX_MULTI_PROJECT_FILE_SEARCH)
     expect(scopedFiles[0]!.key).toBe(manyProjects[5]!.key)
-  })
-
-  it('returns empty targets when filterUnmatched is true', () => {
-    expect(resolveTargetSessionEnvs(buckets, 'all', 'default', localApp.key, true)).toEqual([])
-    expect(resolveTargetFileProjects(buckets, 'all', 'default', localApp.key, true)).toEqual([])
   })
 })
 

@@ -1,9 +1,8 @@
-import { useCallback, useMemo, useState } from 'react'
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
+import { useCallback, useMemo } from 'react'
+import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native'
 import { ArrowLeft, ListFilter, Search, SearchX, X } from 'lucide-react-native'
 import type { RelayClient } from '@superone/relay-client'
 import {
-  availableScopes,
   type EnvironmentFilterValue,
   type GlobalSearchBotInput,
   type GlobalSearchFileItem,
@@ -19,13 +18,12 @@ import type { MobileEnvironmentBucket } from '../multi-device-state'
 import { useGlobalSearch } from '../navigation/use-global-search'
 import type { SessionListRow } from '../session-list-state'
 import { useMobileTheme } from '../theme/context'
-import { GlobalSearchFilterSheet } from '../ui/global-search-filter-sheet'
+import { useMenuAnchor } from '../ui/anchored-menu'
+import { GlobalSearchFilterMenu } from '../ui/global-search-filter-menu'
 import { GlobalSearchFilters } from '../ui/global-search-filters'
 import { GlobalSearchResultRow } from '../ui/global-search-result-row'
 import { SessionRowContent } from '../ui/session-row-content'
 import { Text } from '../ui/text'
-
-const MONO_FONT = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' })
 
 export interface SessionSearchScreenProps {
   client: RelayClient | null
@@ -91,11 +89,10 @@ export function SessionSearchScreen(props: SessionSearchScreenProps) {
       botsEnabled={props.botsEnabled}
       buckets={search.buckets}
       showEnvironment={search.showEnvironment}
-      environmentFilter={search.effectiveEnvironmentFilter}
-      projectFilter={search.effectiveProjectFilter}
+      environmentFilter={search.environmentFilter}
+      projectFilter={search.projectFilter}
       currentProjectKey={props.currentProjectKey}
       activeFilterCount={search.activeFilterCounts.total}
-      filterUnmatched={search.filterUnmatched}
       onToggleEnvironment={search.toggleEnvironment}
       onToggleProject={search.toggleProject}
       onClearEnvironmentFilter={search.clearEnvironmentFilter}
@@ -129,7 +126,6 @@ export interface SessionSearchViewProps {
   projectFilter?: ProjectFilterValue
   currentProjectKey?: string | null
   activeFilterCount?: number
-  filterUnmatched?: boolean
   onToggleEnvironment?: (environmentId: string) => void
   onToggleProject?: (projectKey: string) => void
   onClearEnvironmentFilter?: () => void
@@ -138,109 +134,11 @@ export interface SessionSearchViewProps {
   onSelectResult?: (item: GlobalSearchResultItem) => void
 }
 
-function GlobalSearchHelpGuide({
-  botsEnabled,
-  onSelectScope,
-  onInsertExample,
-}: {
-  botsEnabled: boolean
-  onSelectScope?: (scope: GlobalSearchScope) => void
-  onInsertExample: (example: string) => void
-}) {
-  const { tokens } = useMobileTheme()
-  const { colors, radius, spacing } = tokens
-  const { t } = useMobileLocale()
-  const quickScopes = availableScopes(botsEnabled).filter((s) => s !== 'all')
-  const scopeLabels: Record<Exclude<GlobalSearchScope, 'all'>, string> = {
-    sessions: 'Sessions',
-    files: 'Files',
-    settings: 'Settings',
-    bots: 'Bots',
-  }
-
-  return (
-    <View testID="global-search-help" style={{ paddingHorizontal: spacing.lg, paddingVertical: spacing.lg, gap: spacing.lg }}>
-      <View style={{ gap: spacing.xs }}>
-        <Text style={{ fontSize: 13, fontWeight: '600', color: colors.foreground }}>{t('Usage')}</Text>
-        <Text style={{ fontSize: 13, fontFamily: MONO_FONT, color: colors.mutedForeground }}>
-          {'<query> [options]'}
-        </Text>
-      </View>
-
-      <View style={{ gap: spacing.sm }}>
-        <Text style={{ fontSize: 13, fontWeight: '600', color: colors.foreground }}>{t('Options')}</Text>
-        <View style={{ gap: spacing.xs }}>
-          <Text style={{ fontSize: 12, fontFamily: MONO_FONT, color: colors.foreground }}>{'-e, --env <name,...>'}</Text>
-          <Text style={{ fontSize: 12, color: colors.mutedForeground }}>{t('Filter by environment (comma-separated)')}</Text>
-        </View>
-        <View style={{ gap: spacing.xs }}>
-          <Text style={{ fontSize: 12, fontFamily: MONO_FONT, color: colors.foreground }}>{'-p, --project <name,...>'}</Text>
-          <Text style={{ fontSize: 12, color: colors.mutedForeground }}>{t('Filter by project (comma-separated)')}</Text>
-        </View>
-      </View>
-
-      <View style={{ gap: spacing.sm }}>
-        <Text style={{ fontSize: 13, fontWeight: '600', color: colors.foreground }}>{t('Examples')}</Text>
-        {[
-          { cmd: 'auth -e local', desc: t('Search “auth” on this machine') },
-          { cmd: 'route -p app,api', desc: t('Search “route” in multiple projects') },
-          { cmd: 'bug -e env1,env2 -p app', desc: t('Combine environment and project filters') },
-        ].map((ex) => (
-          <Pressable
-            key={ex.cmd}
-            accessibilityRole="button"
-            onPress={() => onInsertExample(ex.cmd)}
-            style={({ pressed }) => ({
-              paddingHorizontal: spacing.sm,
-              paddingVertical: spacing.xs + 2,
-              borderRadius: radius.md,
-              backgroundColor: colors.surface,
-              borderWidth: StyleSheet.hairlineWidth,
-              borderColor: colors.border,
-              opacity: pressed ? 0.7 : 1,
-              gap: 2,
-            })}
-          >
-            <Text style={{ fontSize: 12, fontFamily: MONO_FONT, color: colors.foreground }}>{ex.cmd}</Text>
-            <Text style={{ fontSize: 12, color: colors.mutedForeground }}>{ex.desc}</Text>
-          </Pressable>
-        ))}
-      </View>
-
-      {onSelectScope ? (
-        <View style={{ gap: spacing.sm }}>
-          <Text style={{ fontSize: 13, fontWeight: '600', color: colors.foreground }}>{t('Quick scopes')}</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
-            {quickScopes.map((id) => (
-              <Pressable
-                key={id}
-                accessibilityRole="button"
-                onPress={() => onSelectScope(id)}
-                style={({ pressed }) => ({
-                  paddingHorizontal: 12,
-                  paddingVertical: 7,
-                  borderRadius: radius.pill,
-                  backgroundColor: colors.muted,
-                  opacity: pressed ? 0.7 : 1,
-                })}
-              >
-                <Text style={{ fontSize: 13, color: colors.foreground, fontWeight: '500' }}>
-                  {t(scopeLabels[id])}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      ) : null}
-    </View>
-  )
-}
-
 export function SessionSearchView(props: SessionSearchViewProps) {
   const { tokens } = useMobileTheme()
   const { colors, radius, spacing } = tokens
   const { t } = useMobileLocale()
-  const [filterSheetOpen, setFilterSheetOpen] = useState(false)
+  const filterMenu = useMenuAnchor()
 
   const dim = colors.mutedForeground
   const isGlobalMode = props.groups !== undefined
@@ -330,10 +228,11 @@ export function SessionSearchView(props: SessionSearchViewProps) {
 
         {canOpenFilters ? (
           <Pressable
+            ref={filterMenu.ref}
             testID="global-search-filter-button"
             accessibilityRole="button"
             accessibilityLabel={t('Open filters')}
-            onPress={() => setFilterSheetOpen(true)}
+            onPress={filterMenu.open}
             style={({ pressed }) => ({
               flexDirection: 'row',
               alignItems: 'center',
@@ -372,7 +271,7 @@ export function SessionSearchView(props: SessionSearchViewProps) {
           onClearEnvironment={props.onClearEnvironmentFilter}
           onClearProject={props.onClearProjectFilter}
           onClearAllFilters={props.onClearAllFilters}
-          onOpenFilterSheet={canOpenFilters ? () => setFilterSheetOpen(true) : undefined}
+          onOpenFilters={canOpenFilters ? filterMenu.open : undefined}
         />
       ) : null}
 
@@ -381,11 +280,9 @@ export function SessionSearchView(props: SessionSearchViewProps) {
       {isGlobalMode ? (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: spacing.xl, flexGrow: 1 }}>
           {!effectiveQuery ? (
-            <GlobalSearchHelpGuide
-              botsEnabled={Boolean(props.botsEnabled)}
-              onSelectScope={props.onScopeChange}
-              onInsertExample={props.onQuery}
-            />
+            <Text testID="global-search-idle" style={{ color: dim, fontSize: 13, textAlign: 'center', paddingTop: 48, paddingHorizontal: spacing.xl }}>
+              {t('Type to search sessions, files, folders, and settings')}
+            </Text>
           ) : groups.length === 0 ? (
             <View style={{ alignItems: 'center', justifyContent: 'center', gap: spacing.md, paddingTop: 56, paddingHorizontal: spacing.xl }}>
               {props.busy ? (
@@ -458,10 +355,10 @@ export function SessionSearchView(props: SessionSearchViewProps) {
         </>
       )}
 
-      {canOpenFilters ? (
-        <GlobalSearchFilterSheet
-          visible={filterSheetOpen}
-          onDismiss={() => setFilterSheetOpen(false)}
+      {canOpenFilters && filterMenu.anchor ? (
+        <GlobalSearchFilterMenu
+          anchor={filterMenu.anchor}
+          onDismiss={filterMenu.close}
           buckets={buckets}
           environmentFilter={props.environmentFilter ?? 'all'}
           projectFilter={props.projectFilter ?? 'default'}

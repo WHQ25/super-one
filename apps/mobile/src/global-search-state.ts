@@ -15,8 +15,7 @@ export const GLOBAL_SEARCH_LRU_CAPACITY = 64
 export type GlobalSearchScope = 'all' | 'sessions' | 'files' | 'settings' | 'bots'
 export type EnvironmentFilterValue = 'all' | string[]
 export type ProjectFilterValue = 'default' | 'current' | 'all' | string[]
-export type SearchFlagKind = 'env' | 'project'
-export type FilterSheetTab = 'selected' | 'environments' | 'projects'
+export type FilterMenuTab = 'selected' | 'environments' | 'projects'
 export type GlobalSearchSettingId = 'appearance' | 'language' | 'devices-mesh' | 'pairing' | 'voice-notifications' | 'about'
 export type GlobalSearchSettingIconKey = 'appearance' | 'language' | 'mesh' | 'devices' | 'voice' | 'about'
 
@@ -70,24 +69,8 @@ export interface GlobalSearchResultGroup {
 }
 
 export interface HighlightSegment { text: string; matched: boolean }
-export interface ParsedFlagSpan { kind: SearchFlagKind; start: number; end: number; values: string[] }
-export interface ParsedGlobalSearchQuery {
-  rawQuery: string; textQuery: string; envTokens: string[]; projectTokens: string[]
-  hasEnvFlag: boolean; hasProjectFlag: boolean; flags: ParsedFlagSpan[]
-}
-export interface EffectiveGlobalSearchFilters {
-  parsed: ParsedGlobalSearchQuery; textQuery: string; environmentFilter: EnvironmentFilterValue
-  projectFilter: ProjectFilterValue; envUnmatched: boolean; projectUnmatched: boolean; filterUnmatched: boolean
-}
 export interface SessionSearchTarget { bucket: MobileEnvironmentBucket; hostPaths: string[] | undefined }
 export interface BoundedLruCache<T> { get: (key: string) => T | undefined; set: (key: string, value: T) => void; clear: () => void; readonly size: number }
-
-const FLAG_KIND: Record<string, SearchFlagKind> = {
-  '-e': 'env',
-  '--env': 'env',
-  '-p': 'project',
-  '--project': 'project',
-}
 
 const MOBILE_SETTINGS_CATALOG: ReadonlyArray<{
   id: GlobalSearchSettingId
@@ -104,61 +87,6 @@ const MOBILE_SETTINGS_CATALOG: ReadonlyArray<{
   { id: 'voice-notifications', parentKey: 'Voice & Notifications', titleKey: 'Voice & Notifications', descriptionKey: 'Manage voice input and notification alerts.', iconKey: 'voice', keywords: ['voice', 'audio', 'mic', 'dictation', 'notification', 'notifications', 'alert', '语音', '通知'] },
   { id: 'about', parentKey: 'About', titleKey: 'Version & Updates', descriptionKey: 'Check the app version and look for updates.', iconKey: 'about', keywords: ['about', 'version', 'build', 'update', 'updates', '关于', '版本', '更新'] },
 ]
-
-const isWs = (ch: string) => ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r'
-
-function matchFlagToken(token: string): { kind: SearchFlagKind; inlineOffset: number } | null {
-  const eq = token.indexOf('=')
-  const kind = FLAG_KIND[eq === -1 ? token : token.slice(0, eq)]
-  return kind ? { kind, inlineOffset: eq === -1 ? -1 : eq + 1 } : null
-}
-
-function readTokenEnd(input: string, start: number): number {
-  let i = start
-  let quote: '"' | "'" | null = null
-  for (; i < input.length; i += 1) {
-    const ch = input[i]!
-    if (quote) {
-      if (ch === '\\' && i + 1 < input.length) i += 1
-      else if (ch === quote) quote = null
-    } else if (ch === '"' || ch === "'") {
-      quote = ch
-    } else if (isWs(ch)) {
-      break
-    }
-  }
-  return i
-}
-
-function unquoteValue(raw: string): string {
-  if (!raw) return ''
-  const first = raw[0]
-  if (first !== '"' && first !== "'") return raw.trim()
-  const end = raw.length >= 2 && raw[raw.length - 1] === first && raw[raw.length - 2] !== '\\' ? raw.length - 1 : raw.length
-  return raw.slice(1, end).replace(/\\(["'\\])/g, '$1').trim()
-}
-
-function splitCommaValues(input: string, start: number, end: number): string[] {
-  const values: string[] = []
-  let segStart = start
-  let quote: '"' | "'" | null = null
-  for (let i = start; i < end; i += 1) {
-    const ch = input[i]!
-    if (quote) {
-      if (ch === '\\' && i + 1 < end) i += 1
-      else if (ch === quote) quote = null
-    } else if (ch === '"' || ch === "'") {
-      quote = ch
-    } else if (ch === ',') {
-      const cleaned = unquoteValue(input.slice(segStart, i))
-      if (cleaned) values.push(cleaned)
-      segStart = i + 1
-    }
-  }
-  const last = unquoteValue(input.slice(segStart, end))
-  if (last) values.push(last)
-  return values
-}
 
 export function availableScopes(botsEnabled: boolean): GlobalSearchScope[] {
   return botsEnabled ? ['all', 'sessions', 'files', 'settings', 'bots'] : ['all', 'sessions', 'files', 'settings']
@@ -181,99 +109,6 @@ export function normalizeProjectFilter(input?: 'default' | 'current' | 'all' | s
   return deduped.length === 0 ? 'default' : deduped
 }
 
-export function parseGlobalSearchQuery(rawQuery: string): ParsedGlobalSearchQuery {
-  const flags: ParsedFlagSpan[] = []
-  const textParts: string[] = []
-  const envTokens: string[] = []
-  const projectTokens: string[] = []
-  const recordFlag = (kind: SearchFlagKind, start: number, end: number, values: string[]) => {
-    flags.push({ kind, start, end, values })
-    if (kind === 'env') envTokens.push(...values)
-    else projectTokens.push(...values)
-  }
-  let i = 0
-  while (i < rawQuery.length) {
-    while (i < rawQuery.length && isWs(rawQuery[i]!)) i += 1
-    if (i >= rawQuery.length) break
-    const start = i
-    const end = readTokenEnd(rawQuery, start)
-    const matched = matchFlagToken(rawQuery.slice(start, end))
-    if (!matched) { textParts.push(rawQuery.slice(start, end)); i = end; continue }
-    if (matched.inlineOffset !== -1) {
-      const valueStart = start + matched.inlineOffset
-      recordFlag(matched.kind, start, end, end > valueStart ? splitCommaValues(rawQuery, valueStart, end) : [])
-      i = end
-      continue
-    }
-    let next = end
-    while (next < rawQuery.length && isWs(rawQuery[next]!)) next += 1
-    if (next >= rawQuery.length) { recordFlag(matched.kind, start, next, []); i = next; continue }
-    const nextEnd = readTokenEnd(rawQuery, next)
-    if (matchFlagToken(rawQuery.slice(next, nextEnd))) { recordFlag(matched.kind, start, end, []); i = next; continue }
-    recordFlag(matched.kind, start, nextEnd, splitCommaValues(rawQuery, next, nextEnd))
-    i = nextEnd
-  }
-  return { rawQuery, textQuery: textParts.join(' '), envTokens, projectTokens, hasEnvFlag: envTokens.length > 0, hasProjectFlag: projectTokens.length > 0, flags }
-}
-
-export function stripInlineFlagsFromQuery(rawQuery: string, kind: 'env' | 'project' | 'all'): string {
-  const spans = parseGlobalSearchQuery(rawQuery).flags.filter((flag) => kind === 'all' || flag.kind === kind)
-  if (spans.length === 0) return rawQuery
-  let out = ''
-  let cursor = 0
-  for (const span of spans) {
-    out += rawQuery.slice(cursor, span.start)
-    cursor = span.end
-  }
-  return `${out}${rawQuery.slice(cursor)}`.replace(/\s{2,}/g, ' ').trim()
-}
-
-export function matchEnvironmentToken(token: string, buckets: readonly MobileEnvironmentBucket[]): MobileEnvironmentBucket | null {
-  const needle = token.trim().toLowerCase()
-  if (!needle) return null
-  return (
-    buckets.find((b) => b.environmentId.toLowerCase() === needle)
-    ?? buckets.find((b) => b.connectionId.toLowerCase() === needle)
-    ?? buckets.find((b) => b.label.toLowerCase() === needle)
-    ?? (needle === 'local' ? buckets.find((b) => b.isLocalHost) ?? null : null)
-  )
-}
-
-export function matchProjectToken(token: string, projects: readonly MobileEnvironmentProject[]): MobileEnvironmentProject[] {
-  const needle = token.trim().toLowerCase()
-  if (!needle) return []
-  const byKey = projects.filter((p) => p.key.toLowerCase() === needle)
-  if (byKey.length > 0) return byKey
-  const byPath = projects.filter((p) => p.project.path.toLowerCase() === needle)
-  return byPath.length > 0 ? byPath : projects.filter((p) => p.project.name.toLowerCase() === needle)
-}
-
-export function resolveEffectiveFilters(
-  rawQuery: string,
-  sheetEnv: EnvironmentFilterValue,
-  sheetProject: ProjectFilterValue,
-  buckets: readonly MobileEnvironmentBucket[],
-): EffectiveGlobalSearchFilters {
-  const parsed = parseGlobalSearchQuery(rawQuery)
-  const flagEnvIds = [...new Set(
-    parsed.envTokens.map((t) => matchEnvironmentToken(t, buckets)?.environmentId).filter((id): id is string => Boolean(id)),
-  )]
-  const envUnmatched = parsed.hasEnvFlag && flagEnvIds.length === 0
-  const environmentFilter: EnvironmentFilterValue = parsed.hasEnvFlag
-    ? normalizeEnvironmentFilter([...(sheetEnv === 'all' ? [] : sheetEnv), ...flagEnvIds])
-    : sheetEnv
-
-  const activeEnvSet = environmentFilter === 'all' ? null : new Set(environmentFilter)
-  const projectPool = buckets.filter((b) => !activeEnvSet || activeEnvSet.has(b.environmentId)).flatMap((b) => b.projects)
-  const flagProjectKeys = [...new Set(parsed.projectTokens.flatMap((t) => matchProjectToken(t, projectPool).map((p) => p.key)))]
-  const projectUnmatched = parsed.hasProjectFlag && flagProjectKeys.length === 0
-  const projectFilter: ProjectFilterValue = parsed.hasProjectFlag && flagProjectKeys.length > 0
-    ? normalizeProjectFilter([...(Array.isArray(sheetProject) ? sheetProject : []), ...flagProjectKeys])
-    : sheetProject
-
-  return { parsed, textQuery: parsed.textQuery, environmentFilter, projectFilter, envUnmatched, projectUnmatched, filterUnmatched: envUnmatched || projectUnmatched }
-}
-
 function matchesEnvFilter(bucket: MobileEnvironmentBucket, allowed: ReadonlySet<string> | null): boolean {
   return !allowed || allowed.has(bucket.environmentId) || allowed.has(bucket.connectionId)
 }
@@ -283,9 +118,7 @@ export function resolveTargetSessionEnvs(
   environmentFilter: EnvironmentFilterValue,
   projectFilter: ProjectFilterValue,
   currentProjectKey: string | null | undefined,
-  filterUnmatched = false,
 ): SessionSearchTarget[] {
-  if (filterUnmatched) return []
   const allowed = environmentFilter === 'all' ? null : new Set(environmentFilter)
   const scoped = buckets.filter((b) => isBucketSearchable(b) && matchesEnvFilter(b, allowed))
   const byKey = new Map(scoped.flatMap((b) => b.projects.map((p) => [p.key, p] as const)))
@@ -325,9 +158,7 @@ export function resolveTargetFileProjects(
   environmentFilter: EnvironmentFilterValue,
   projectFilter: ProjectFilterValue,
   currentProjectKey: string | null | undefined,
-  filterUnmatched = false,
 ): MobileEnvironmentProject[] {
-  if (filterUnmatched) return []
   const allowed = environmentFilter === 'all' ? null : new Set(environmentFilter)
   const active = buckets
     .filter((b) => isBucketSearchable(b) && matchesEnvFilter(b, allowed))

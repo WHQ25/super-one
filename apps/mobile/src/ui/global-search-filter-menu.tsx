@@ -1,33 +1,34 @@
 import { useMemo, useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
-import { Check, Folder, ListFilter } from 'lucide-react-native'
+import { Pressable, View } from 'react-native'
+import { Check, Folder } from 'lucide-react-native'
 import {
   countActiveFilters,
   isBucketSearchable,
   type EnvironmentFilterValue,
-  type FilterSheetTab,
+  type FilterMenuTab,
   type ProjectFilterValue,
 } from '../global-search-state'
 import { useMobileLocale } from '../i18n/context'
 import { isBucketUnreachable, type MobileEnvironmentBucket, type MobileEnvironmentProject } from '../multi-device-state'
 import { useMobileTheme } from '../theme/context'
 import { EnvironmentKindIcon } from './environment-kind-icon'
-import { Sheet } from './primitives'
+import { AnchoredMenu } from './anchored-menu'
+import type { AnchorRect } from './popover-layout'
 import { Text } from './text'
 
-export type FilterSheetEntry =
+export type FilterMenuEntry =
   | { kind: 'env'; key: string; bucket: MobileEnvironmentBucket; selected: boolean; disabled: boolean }
   | { kind: 'project'; key: string; project: MobileEnvironmentProject; environmentLabel: string; selected: boolean; isCurrent: boolean; disabled: boolean }
 
-export function buildFilterSheetEntries(
-  tab: FilterSheetTab,
+export function buildFilterMenuEntries(
+  tab: FilterMenuTab,
   buckets: readonly MobileEnvironmentBucket[],
   environmentFilter: EnvironmentFilterValue,
   projectFilter: ProjectFilterValue,
   currentProjectKey?: string | null,
-): FilterSheetEntry[] {
+): FilterMenuEntry[] {
   const selectedEnvSet = new Set(environmentFilter === 'all' ? [] : environmentFilter)
-  const envEntries: Array<Extract<FilterSheetEntry, { kind: 'env' }>> = buckets.map((bucket) => ({
+  const envEntries: Array<Extract<FilterMenuEntry, { kind: 'env' }>> = buckets.map((bucket) => ({
     kind: 'env',
     key: `env:${bucket.environmentId}`,
     bucket,
@@ -59,7 +60,7 @@ export function buildFilterSheetEntries(
       ? new Set([currentProjectKey])
       : new Set<string>()
 
-  const projectEntries: Array<Extract<FilterSheetEntry, { kind: 'project' }>> = orderedProjects.map(({ project, environmentLabel }) => ({
+  const projectEntries: Array<Extract<FilterMenuEntry, { kind: 'project' }>> = orderedProjects.map(({ project, environmentLabel }) => ({
     kind: 'project',
     key: `project:${project.key}`,
     project,
@@ -74,8 +75,9 @@ export function buildFilterSheetEntries(
   return [...envEntries.filter((entry) => entry.selected), ...projectEntries.filter((entry) => entry.selected)]
 }
 
-export interface GlobalSearchFilterSheetProps {
-  visible: boolean
+export interface GlobalSearchFilterMenuProps {
+  /** The filter button's frame; `null` keeps the menu closed. */
+  anchor: AnchorRect | null
   onDismiss: () => void
   buckets: readonly MobileEnvironmentBucket[]
   environmentFilter: EnvironmentFilterValue
@@ -88,8 +90,9 @@ export interface GlobalSearchFilterSheetProps {
   onClearAll: () => void
 }
 
-export function GlobalSearchFilterSheet({
-  visible,
+/** A compact popover under the filter button — touch-sized rows, no sheet. */
+export function GlobalSearchFilterMenu({
+  anchor,
   onDismiss,
   buckets,
   environmentFilter,
@@ -100,20 +103,20 @@ export function GlobalSearchFilterSheet({
   onClearEnvironment,
   onClearProject,
   onClearAll,
-}: GlobalSearchFilterSheetProps) {
+}: GlobalSearchFilterMenuProps) {
   const { tokens } = useMobileTheme()
   const { colors, radius, spacing } = tokens
   const { t } = useMobileLocale()
   const counts = countActiveFilters(environmentFilter, projectFilter, currentProjectKey)
-  const [activeTab, setActiveTab] = useState<FilterSheetTab>(() => (counts.total > 0 ? 'selected' : 'environments'))
+  const [activeTab, setActiveTab] = useState<FilterMenuTab>(() => (counts.total > 0 ? 'selected' : 'environments'))
 
   const entries = useMemo(
-    () => buildFilterSheetEntries(activeTab, buckets, environmentFilter, projectFilter, currentProjectKey),
+    () => buildFilterMenuEntries(activeTab, buckets, environmentFilter, projectFilter, currentProjectKey),
     [activeTab, buckets, environmentFilter, projectFilter, currentProjectKey],
   )
   const showEnvironmentLabel = buckets.length > 1
 
-  const tabs: Array<{ id: FilterSheetTab; label: string; count: number }> = [
+  const tabs: Array<{ id: FilterMenuTab; label: string; count: number }> = [
     { id: 'selected', label: t('Selected'), count: counts.total },
     { id: 'environments', label: t('Environments'), count: counts.envCount },
     { id: 'projects', label: t('Projects'), count: counts.projectCount },
@@ -132,9 +135,21 @@ export function GlobalSearchFilterSheet({
   }
 
   return (
-    <Sheet visible={visible} title="Filters" icon={ListFilter} onDismiss={onDismiss}>
-      <View testID="global-search-filter-sheet" style={{ gap: spacing.md }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm }}>
+    <AnchoredMenu anchor={anchor} title="Filters" onDismiss={onDismiss} width={300}
+      titleAccessory={activeTabCount > 0 ? (
+        <Pressable
+          testID="global-search-filter-clear-all"
+          accessibilityRole="button"
+          onPress={handleClearActive}
+          style={({ pressed }) => ({ marginLeft: 'auto', paddingHorizontal: 8, paddingVertical: 6, opacity: pressed ? 0.6 : 1 })}
+        >
+          <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '500' }}>
+            {activeTab === 'selected' ? t('Clear all') : t('Clear')}
+          </Text>
+        </Pressable>
+      ) : null}
+    >
+      <View testID="global-search-filter-menu" style={{ gap: spacing.xs, paddingHorizontal: 4, paddingBottom: 4 }}>
           <View
             accessibilityRole="tablist"
             style={{
@@ -144,7 +159,6 @@ export function GlobalSearchFilterSheet({
               borderRadius: radius.md,
               padding: 3,
               gap: 2,
-              flexShrink: 1,
             }}
           >
             {tabs.map((tab) => {
@@ -157,16 +171,18 @@ export function GlobalSearchFilterSheet({
                   accessibilityState={{ selected: active }}
                   onPress={() => setActiveTab(tab.id)}
                   style={{
+                    flex: 1,
                     flexDirection: 'row',
                     alignItems: 'center',
+                    justifyContent: 'center',
                     gap: 4,
-                    paddingHorizontal: 10,
-                    paddingVertical: 6,
+                    paddingHorizontal: 6,
+                    minHeight: 32,
                     borderRadius: radius.sm,
                     backgroundColor: active ? colors.surface : 'transparent',
                   }}
                 >
-                  <Text style={{ fontSize: 13, fontWeight: active ? '600' : '500', color: active ? colors.foreground : colors.mutedForeground }}>
+                  <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: active ? '600' : '500', color: active ? colors.foreground : colors.mutedForeground }}>
                     {tab.label}
                   </Text>
                   {tab.count > 0 ? (
@@ -177,23 +193,10 @@ export function GlobalSearchFilterSheet({
             })}
           </View>
 
-          {activeTabCount > 0 ? (
-            <Pressable
-              testID="global-search-filter-clear-all"
-              accessibilityRole="button"
-              onPress={handleClearActive}
-              style={({ pressed }) => ({ paddingHorizontal: 8, paddingVertical: 6, opacity: pressed ? 0.6 : 1 })}
-            >
-              <Text style={{ fontSize: 13, color: colors.primary, fontWeight: '500' }}>
-                {activeTab === 'selected' ? t('Clear all') : t('Clear')}
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
 
         {entries.length === 0 ? (
-          <View testID="global-search-filter-empty" style={{ alignItems: 'center', paddingVertical: spacing.xl, gap: spacing.xs }}>
-            <Text style={{ fontSize: 14, color: colors.mutedForeground }}>
+          <View testID="global-search-filter-empty" style={{ alignItems: 'center', paddingVertical: spacing.lg, paddingHorizontal: spacing.sm, gap: spacing.xs }}>
+            <Text style={{ fontSize: 13, color: colors.mutedForeground }}>
               {activeTab === 'selected' ? t('No filters selected') : t('No available items')}
             </Text>
             {activeTab === 'selected' ? (
@@ -203,9 +206,8 @@ export function GlobalSearchFilterSheet({
             ) : null}
           </View>
         ) : (
-          <View style={{ borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, overflow: 'hidden' }}>
-            {entries.map((entry, idx) => {
-              const isLast = idx === entries.length - 1
+          <View>
+            {entries.map((entry) => {
               const handlePress = () => {
                 if (entry.disabled) return
                 if (entry.kind === 'env') onToggleEnvironment(entry.bucket.environmentId)
@@ -223,13 +225,12 @@ export function GlobalSearchFilterSheet({
                     flexDirection: 'row',
                     alignItems: 'center',
                     gap: spacing.sm,
-                    minHeight: 46,
-                    paddingHorizontal: spacing.md,
-                    paddingVertical: 10,
-                    backgroundColor: entry.selected ? colors.muted : colors.surface,
-                    opacity: entry.disabled ? 0.45 : pressed ? 0.75 : 1,
-                    borderBottomWidth: isLast ? 0 : StyleSheet.hairlineWidth,
-                    borderBottomColor: colors.border,
+                    minHeight: 44,
+                    paddingHorizontal: 8,
+                    paddingVertical: 6,
+                    borderRadius: radius.sm,
+                    backgroundColor: pressed ? colors.muted : 'transparent',
+                    opacity: entry.disabled ? 0.45 : 1,
                   })}
                 >
                   <View
@@ -256,7 +257,7 @@ export function GlobalSearchFilterSheet({
                         unreachable={isBucketUnreachable(entry.bucket)}
                         size={15}
                       />
-                      <Text numberOfLines={1} style={{ fontSize: 14, color: colors.foreground, flexShrink: 1 }}>
+                      <Text numberOfLines={1} style={{ fontSize: 13, color: colors.foreground, flexShrink: 1 }}>
                         {entry.bucket.label}
                       </Text>
                       {entry.disabled ? (
@@ -270,7 +271,7 @@ export function GlobalSearchFilterSheet({
                       <Folder size={15} color={colors.mutedForeground} />
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          <Text numberOfLines={1} style={{ fontSize: 14, color: colors.foreground, flexShrink: 1 }}>
+                          <Text numberOfLines={1} style={{ fontSize: 13, color: colors.foreground, flexShrink: 1 }}>
                             {entry.project.project.name}
                           </Text>
                           {entry.isCurrent ? (
@@ -293,6 +294,6 @@ export function GlobalSearchFilterSheet({
           </View>
         )}
       </View>
-    </Sheet>
+    </AnchoredMenu>
   )
 }

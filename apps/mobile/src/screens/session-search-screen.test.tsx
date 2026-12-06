@@ -1,14 +1,20 @@
-import { expect, jest, test } from '@jest/globals'
-import { fireEvent, screen } from '@testing-library/react-native'
-import { StyleSheet } from 'react-native'
+import { beforeAll, expect, jest, test } from '@jest/globals'
+import { fireEvent, render, screen } from '@testing-library/react-native'
+import { StyleSheet, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import type { GlobalSearchResultGroup } from '../global-search-state'
 import type { MobileEnvironmentBucket } from '../multi-device-state'
 import type { SessionListRow } from '../session-list-state'
 import { renderWithTheme } from '../test-render'
+import { MobileThemeProvider } from '../theme/context'
 import { SessionSearchScreen, SessionSearchView } from './session-search-screen'
 
 const INSET_TOP = 59
+
+beforeAll(() => {
+  const measure = View.prototype.measureInWindow as jest.Mock<typeof View.prototype.measureInWindow>
+  measure.mockImplementation((callback: (x: number, y: number, width: number, height: number) => void) => callback(330, 70, 40, 40))
+})
 
 const row: SessionListRow = {
   sessionId: 'one',
@@ -218,28 +224,23 @@ test('a failed search shows the host error', async () => {
   expect(screen.getByText('Search failed')).toBeTruthy()
 })
 
-test('empty global search renders usage guide with inline flag tips and scope pills', async () => {
+test('empty global search shows only scope tabs and an idle line, no flag syntax', async () => {
   const onScopeChange = jest.fn()
-  const onQuery = jest.fn()
   await renderWithTheme(page({
     query: '',
     groups: [],
     scope: 'all',
     onScopeChange,
-    onQuery,
     botsEnabled: false,
     buckets: sampleBuckets,
   }))
-  expect(screen.getByTestId('global-search-help')).toBeTruthy()
-  expect(screen.getByText('-e, --env <name,...>')).toBeTruthy()
-  expect(screen.getByText('-p, --project <name,...>')).toBeTruthy()
+  expect(screen.getByTestId('global-search-idle')).toBeTruthy()
+  expect(screen.queryByText('-e, --env <name,...>')).toBeNull()
+  expect(screen.queryByText('Quick Scopes')).toBeNull()
   expect(screen.queryByTestId('global-search-scope-bots')).toBeNull()
 
   await fireEvent.press(screen.getByTestId('global-search-scope-files'))
   expect(onScopeChange).toHaveBeenCalledWith('files')
-
-  await fireEvent.press(screen.getByText('auth -e local'))
-  expect(onQuery).toHaveBeenCalledWith('auth -e local')
 })
 
 test('renders grouped cross-device results with environment labels and routes selection', async () => {
@@ -275,12 +276,13 @@ test('renders grouped cross-device results with environment labels and routes se
   expect(onSelectResult).toHaveBeenCalledWith(expect.objectContaining({ kind: 'setting', settingId: 'appearance' }))
 })
 
-test('opens filter sheet with tabs, disables offline environments, and toggles selections', async () => {
+test('opens the filter popover with tabs, disables offline environments, and toggles selections', async () => {
   const onToggleEnvironment = jest.fn()
   const onToggleProject = jest.fn()
   const onClearAllFilters = jest.fn()
 
-  await renderWithTheme(page({
+  // The popover paints in the theme's MenuHost, which reads safe-area insets.
+  await render(wrap(<MobileThemeProvider colorScheme="dark" locale="en">{page({
     query: 'auth',
     textQuery: 'auth',
     groups: sampleGroups,
@@ -296,11 +298,11 @@ test('opens filter sheet with tabs, disables offline environments, and toggles s
     onClearEnvironmentFilter: () => {},
     onClearProjectFilter: () => {},
     onClearAllFilters,
-  }))
+  })}</MobileThemeProvider>))
 
   expect(screen.getByTestId('global-search-filter-badge').props.children).toBe(1)
   await fireEvent.press(screen.getByTestId('global-search-filter-button'))
-  expect(screen.getByTestId('global-search-filter-sheet')).toBeTruthy()
+  expect(screen.getByTestId('global-search-filter-menu')).toBeTruthy()
 
   await fireEvent.press(screen.getByTestId('global-search-filter-tab-environments'))
   expect(screen.getByTestId('global-search-filter-option-env:env-off').props.accessibilityState).toMatchObject({ disabled: true })

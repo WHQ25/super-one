@@ -9,12 +9,10 @@ import {
   meetsContentQueryThreshold,
   normalizeEnvironmentFilter,
   normalizeProjectFilter,
-  resolveEffectiveFilters,
   resolveTargetFileProjects,
   resolveTargetSessionEnvs,
   searchMobileBots,
   searchMobileSettingsCatalog,
-  stripInlineFlagsFromQuery,
   type EnvironmentFilterValue,
   type GlobalSearchBotInput,
   type GlobalSearchFileItem,
@@ -63,9 +61,6 @@ export interface GlobalSearchController {
   setScope: (scope: GlobalSearchScope) => void
   environmentFilter: EnvironmentFilterValue
   projectFilter: ProjectFilterValue
-  effectiveEnvironmentFilter: EnvironmentFilterValue
-  effectiveProjectFilter: ProjectFilterValue
-  filterUnmatched: boolean
   activeFilterCounts: { envCount: number; projectCount: number; total: number }
   buckets: readonly MobileEnvironmentBucket[]
   showEnvironment: boolean
@@ -171,11 +166,7 @@ export function useGlobalSearch(options: UseGlobalSearchOptions): GlobalSearchCo
     fileCacheRef.current.clear()
   }, [])
 
-  const effective = useMemo(
-    () => resolveEffectiveFilters(query, environmentFilter, projectFilter, buckets),
-    [query, environmentFilter, projectFilter, buckets],
-  )
-  const textQuery = effective.textQuery.trim()
+  const textQuery = query.trim()
   const highlightTerms = useMemo(() => tokenizeSearchQuery(textQuery), [textQuery])
 
   const includeSessions = scope === 'all' || scope === 'sessions'
@@ -184,14 +175,8 @@ export function useGlobalSearch(options: UseGlobalSearchOptions): GlobalSearchCo
   const includeBots = botsEnabled && (scope === 'all' || scope === 'bots')
 
   const targetSessionEnvs = useMemo(
-    () => resolveTargetSessionEnvs(
-      buckets,
-      effective.environmentFilter,
-      effective.projectFilter,
-      currentProjectKey,
-      effective.filterUnmatched,
-    ),
-    [buckets, effective.environmentFilter, effective.projectFilter, currentProjectKey, effective.filterUnmatched],
+    () => resolveTargetSessionEnvs(buckets, environmentFilter, projectFilter, currentProjectKey),
+    [buckets, environmentFilter, projectFilter, currentProjectKey],
   )
   const targetSessionEnvsKey = useMemo(
     () => targetSessionEnvs.map(({ bucket, hostPaths }) => `${bucket.environmentId}:${hostPaths?.join(',') ?? '*'}`).join('|'),
@@ -200,14 +185,8 @@ export function useGlobalSearch(options: UseGlobalSearchOptions): GlobalSearchCo
   const targetSessionEnvsRef = useLatestRef(targetSessionEnvs)
 
   const targetFileProjects = useMemo(
-    () => resolveTargetFileProjects(
-      buckets,
-      effective.environmentFilter,
-      effective.projectFilter,
-      currentProjectKey,
-      effective.filterUnmatched,
-    ),
-    [buckets, effective.environmentFilter, effective.projectFilter, currentProjectKey, effective.filterUnmatched],
+    () => resolveTargetFileProjects(buckets, environmentFilter, projectFilter, currentProjectKey),
+    [buckets, environmentFilter, projectFilter, currentProjectKey],
   )
   const targetFileProjectsKey = useMemo(
     () => targetFileProjects.map((p) => p.key).join('|'),
@@ -396,23 +375,20 @@ export function useGlobalSearch(options: UseGlobalSearchOptions): GlobalSearchCo
 
   const clearEnvironmentFilter = useCallback(() => {
     setEnvironmentFilter('all')
-    setQuery((prev) => stripInlineFlagsFromQuery(prev, 'env'))
   }, [])
 
   const clearProjectFilter = useCallback(() => {
     setProjectFilter('default')
-    setQuery((prev) => stripInlineFlagsFromQuery(prev, 'project'))
   }, [])
 
   const clearAllFilters = useCallback(() => {
     setEnvironmentFilter('all')
     setProjectFilter('default')
-    setQuery((prev) => stripInlineFlagsFromQuery(prev, 'all'))
   }, [])
 
   const activeFilterCounts = useMemo(
-    () => countActiveFilters(effective.environmentFilter, effective.projectFilter, currentProjectKey),
-    [effective.environmentFilter, effective.projectFilter, currentProjectKey],
+    () => countActiveFilters(environmentFilter, projectFilter, currentProjectKey),
+    [environmentFilter, projectFilter, currentProjectKey],
   )
 
   return {
@@ -423,9 +399,6 @@ export function useGlobalSearch(options: UseGlobalSearchOptions): GlobalSearchCo
     setScope,
     environmentFilter,
     projectFilter,
-    effectiveEnvironmentFilter: effective.environmentFilter,
-    effectiveProjectFilter: effective.projectFilter,
-    filterUnmatched: effective.filterUnmatched,
     activeFilterCounts,
     buckets,
     showEnvironment: buckets.length > 1,

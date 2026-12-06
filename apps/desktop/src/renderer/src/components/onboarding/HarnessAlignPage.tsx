@@ -11,6 +11,7 @@ import { Button } from '@superone/ui/components/ui/button'
 import logoUrl from '@/assets/logo-text-inline.png'
 import { resolveSessionIcon } from '@superone/ui/components/harness/resolve-session-icon'
 import { useAppStore } from '@/stores/app'
+import { ResolvedIcon } from '@/components/chat/composer/resolved-icon'
 
 export type HarnessAlignProgress = {
   harnessId: string
@@ -55,7 +56,7 @@ export function HarnessAlignView({
           {downloading ? (
             <>
               {HarnessIcon ? (
-                <HarnessIcon status="default" size={28} renderLevel="compact" />
+                <ResolvedIcon icon={HarnessIcon} status="default" size={28} renderLevel="compact" />
               ) : (
                 <Loader2 className="size-5 animate-spin text-primary" />
               )}
@@ -126,10 +127,8 @@ export function HarnessAlignPage(): React.JSX.Element {
     }
   }, [])
 
-  const runAlign = useCallback(async () => {
-    setBusy(true)
-    setError('')
-    setProgress(null)
+  // Sets state only after awaiting the download; `runAlign` resets the view first.
+  const align = useCallback(async () => {
     try {
       const result = await window.app.alignEnabledHarnesses()
       if (!aliveRef.current) return
@@ -149,9 +148,26 @@ export function HarnessAlignPage(): React.JSX.Element {
     }
   }, [finishHarnessAlign, t])
 
+  const runAlign = useCallback(() => {
+    setBusy(true)
+    setError('')
+    setProgress(null)
+    void align()
+  }, [align])
+
+  // Every (re)start of the automatic run begins from a reset view, applied while rendering.
+  const [alignedWith, setAlignedWith] = useState({ finishHarnessAlign, t })
+  if (alignedWith.finishHarnessAlign !== finishHarnessAlign || alignedWith.t !== t) {
+    setAlignedWith({ finishHarnessAlign, t })
+    setBusy(true)
+    setError('')
+    setProgress(null)
+  }
+
   useEffect(() => {
-    void runAlign()
-  }, [runAlign])
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- align sets state only after awaiting the runtime download
+    void align()
+  }, [align])
 
   return (
     <HarnessAlignView

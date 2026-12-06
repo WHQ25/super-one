@@ -58,9 +58,8 @@ export function OnboardingDiscover(): React.JSX.Element {
   const [progress, setProgress] = useState<Record<string, ProgressState>>({})
   const [error, setError] = useState('')
 
-  const scan = useCallback(async () => {
-    setScanning(true)
-    setError('')
+  // Sets state only after awaiting the scan; `scan` resets the view first.
+  const fetchScan = useCallback(async () => {
     try {
       const result = await window.app.scanHarnessClis()
       setHits(result.hits)
@@ -92,9 +91,16 @@ export function OnboardingDiscover(): React.JSX.Element {
     }
   }, [])
 
+  const scan = useCallback(() => {
+    setScanning(true)
+    setError('')
+    void fetchScan()
+  }, [fetchScan])
+
   useEffect(() => {
-    void scan()
-  }, [scan])
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetchScan sets state only after awaiting the CLI scan
+    void fetchScan()
+  }, [fetchScan])
 
   useEffect(() => {
     const unsub = window.app.onHarnessInstallProgress?.((event) => {

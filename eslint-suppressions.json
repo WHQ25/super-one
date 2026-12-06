@@ -27,19 +27,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/onboarding/HarnessAlignPage.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    },
-    "react-hooks/static-components": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/onboarding/OnboardingDiscover.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/review/ReviewDiffCanvas.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1

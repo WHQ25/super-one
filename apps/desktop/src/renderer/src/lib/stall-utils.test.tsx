@@ -15,7 +15,7 @@ describe('useStallLevel with a lazy source', () => {
   afterEach(() => vi.useRealTimers())
 
   it('reads the getter on each tick rather than on each render', () => {
-    let now = Date.now()
+    const now = Date.now()
     vi.setSystemTime(now)
     const read = vi.fn(() => now)
 

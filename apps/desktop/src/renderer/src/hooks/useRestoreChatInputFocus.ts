@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useInsertionEffect, useRef, useState, type RefObject } from 'react'
 import { useChatStore, type SessionWriteTarget } from '@/stores/chat'
 import { noteChatInputFocused } from '@/lib/composer/decision-composer-policy'
 
@@ -12,7 +12,11 @@ export function useRestoreChatInputFocus(
   const wasFocusedRef = useRef(false)
   const editorFocusedRef = useRef(false)
   const activeRef = useRef(active)
-  activeRef.current = active
+  // Before DOM mutations: an autofocus in this commit can blur the editor before
+  // layout effects run, and that focusout must already see the new `active`.
+  useInsertionEffect(() => {
+    activeRef.current = active
+  })
   const prevActiveRef = useRef(false)
   const projectPath = target?.projectPath
   const sessionId = target?.sessionId

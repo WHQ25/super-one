@@ -1,8 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { handleMiniAppMessage } from './miniapp-message-handler'
-import * as externalLink from '@/lib/external-link'
-import * as clipboardLib from '@/lib/miniapp-clipboard'
 
 const mockMiniapp = {
   showItemInFolder: vi.fn(),
@@ -50,8 +48,7 @@ vi.mock('@/stores/miniapp-media', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
-  ;(window as any).miniapp = mockMiniapp
-  ;(window as any).app = mockApp
+  Object.assign(window, { miniapp: mockMiniapp, app: mockApp })
 })
 
 describe('handleMiniAppMessage', () => {

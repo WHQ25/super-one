@@ -36,15 +36,11 @@ export function useModelCatalog(): {
   useEffect(() => {
     listeners.add(setCatalog)
     let alive = true
-    if (cache) {
-      setCatalog(cache)
-      setLoading(false)
-    } else {
-      setLoading(true)
-      load()
-        .then((c) => { if (alive) { setCatalog(c); setLoading(false) } })
-        .catch(() => { if (alive) setLoading(false) })
-    }
+    // Resolves from the cache when it is already loaded, including a load that
+    // finished after this hook's first render read it.
+    load()
+      .then((c) => { if (alive) { setCatalog(c); setLoading(false) } })
+      .catch(() => { if (alive) setLoading(false) })
     return () => { alive = false; listeners.delete(setCatalog) }
   }, [])
 

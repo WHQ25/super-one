@@ -16,8 +16,6 @@ vi.mock('@/stores/chat', () => ({
   useChatStore: { getState: () => ({ setDraftText: vi.fn() }) },
 }))
 
-import { toast } from 'sonner'
-
 const mockMiniapp = {
   toolResult: vi.fn(),
   fsRequest: vi.fn(() => Promise.resolve()),
@@ -28,7 +26,7 @@ const mockMiniapp = {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  ;(window as any).miniapp = mockMiniapp
+  Object.assign(window, { miniapp: mockMiniapp })
 })
 
 describe('miniapp-ui-toast', () => {

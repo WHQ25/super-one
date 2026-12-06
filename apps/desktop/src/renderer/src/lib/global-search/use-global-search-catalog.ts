@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { EnvironmentListItem } from '@superone/shared/environment'
 import { parseRemoteProjectKey, remoteProjectKey } from '@superone/shared/remote-resource-key'
@@ -29,16 +29,21 @@ export function useGlobalSearchCatalog(open: boolean): {
   const currentFolder = useAppStore((s) => s.currentFolder)
   const experimentalRemoteNodesEnabled = useAppStore((s) => s.experimentalRemoteNodesEnabled)
   const multiHostBuckets = useMultiHostSidebarStore((s) => s.environments)
+  const hostsListed = open && experimentalRemoteNodesEnabled
   const [hostItems, setHostItems] = useState<EnvironmentListItem[]>(() => (
-    experimentalRemoteNodesEnabled ? (getCachedEnvironmentItems() ?? []) : []
+    hostsListed ? (getCachedEnvironmentItems() ?? []) : []
   ))
   const [fallbackRemoteProjects, setFallbackRemoteProjects] = useState<GlobalSearchProjectOption[]>([])
 
+  // Closing the palette (or turning remote nodes off) drops the host list during render.
+  const [hostsWereListed, setHostsWereListed] = useState(hostsListed)
+  if (hostsWereListed !== hostsListed) {
+    setHostsWereListed(hostsListed)
+    if (!hostsListed) setHostItems((prev) => (prev.length === 0 ? prev : []))
+  }
+
   useEffect(() => {
-    if (!open || !experimentalRemoteNodesEnabled) {
-      setHostItems((prev) => (prev.length === 0 ? prev : []))
-      return
-    }
+    if (!open || !experimentalRemoteNodesEnabled) return
     let cancelled = false
     void loadEnvironmentItems()
       .then((items) => {
@@ -106,13 +111,19 @@ export function useGlobalSearchCatalog(open: boolean): {
       .join(',')
   }, [experimentalRemoteNodesEnabled, multiHostBuckets, environments])
 
+  const fallbackKey = open ? missingConnectedIds : ''
+  const [fallbackFor, setFallbackFor] = useState(fallbackKey)
+  if (fallbackFor !== fallbackKey) {
+    setFallbackFor(fallbackKey)
+    if (!fallbackKey) setFallbackRemoteProjects((prev) => (prev.length === 0 ? prev : []))
+  }
+
+  // Keyed on the id list, not on every new `environments` array.
+  const fallbackTargets = useEffectEvent((ids: ReadonlySet<string>) => environments.filter((env) => ids.has(env.connectionId)))
+
   useEffect(() => {
-    if (!open || !missingConnectedIds) {
-      setFallbackRemoteProjects((prev) => (prev.length === 0 ? prev : []))
-      return
-    }
-    const ids = new Set(missingConnectedIds.split(','))
-    const targets = environments.filter((env) => ids.has(env.connectionId))
+    if (!open || !missingConnectedIds) return
+    const targets = fallbackTargets(new Set(missingConnectedIds.split(',')))
     let cancelled = false
     void Promise.allSettled(
       targets.map(async (env) => {

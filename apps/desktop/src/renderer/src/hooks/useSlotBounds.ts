@@ -72,9 +72,11 @@ export function useSlotBounds(
   const onUnregisterRef = useRef(onUnregister)
   const continuousRef = useRef(continuous)
   const scheduleRef = useRef<() => void>(() => {})
-  onBoundsRef.current = onBounds
-  onUnregisterRef.current = onUnregister
-  continuousRef.current = continuous
+  useLayoutEffect(() => {
+    onBoundsRef.current = onBounds
+    onUnregisterRef.current = onUnregister
+    continuousRef.current = continuous
+  })
 
   useLayoutEffect(() => {
     const el = ref.current

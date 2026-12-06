@@ -1,4 +1,4 @@
-import { useMiniAppStore } from '@/stores/miniapp'
+
 import { useMiniAppMediaStore } from '@/stores/miniapp-media'
 import type { MiniAppMediaKind, MiniAppTooltipRequest, MiniAppContextMenuRequest, MiniAppPopoverShowRequest } from '@superone/shared/miniapp-types'
 

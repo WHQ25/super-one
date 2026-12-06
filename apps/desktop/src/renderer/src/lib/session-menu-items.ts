@@ -5,7 +5,7 @@ import type { AgentStatus, SessionForkMode, SessionHistoryEntry } from '@superon
 import { acpAgentIdForHarness, isAcpProtocolHarness, isAntigravityAcpAgent, isGrokAcpAgent, resolveLegacyHarnessId } from '@superone/shared/acp-brand'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { providerSessionIdFromResume } from '@superone/shared/environment'
-import type { AdaptiveMenuEntry } from '@/lib/native-context-menu'
+import type { AdaptiveMenuEntry, IconComponent } from '@/lib/native-context-menu'
 import type { ResolvedMenuItem } from '@superone/client-kernel'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { enterMiniWindow } from '@/stores/window-mini-mode'
@@ -73,7 +73,7 @@ export function resolvedMenuItemsToAdaptiveEntries(items: readonly ResolvedMenuI
         kind: 'submenu',
         id: entry.id,
         label: entry.label,
-        ...(entry.icon ? { icon: entry.icon as AdaptiveMenuEntry & { icon?: never } extends never ? never : any } : {}),
+        ...(entry.icon ? { icon: entry.icon as IconComponent } : {}),
         items: resolvedMenuItemsToAdaptiveEntries(entry.submenu),
       }
     }
@@ -81,7 +81,7 @@ export function resolvedMenuItemsToAdaptiveEntries(items: readonly ResolvedMenuI
       kind: 'item',
       id: entry.id,
       label: entry.label,
-      ...(entry.icon ? { icon: entry.icon as any } : {}),
+      ...(entry.icon ? { icon: entry.icon as IconComponent } : {}),
       ...(entry.disabled ? { disabled: true } : {}),
       ...(entry.destructive ? { destructive: true } : {}),
       onSelect: entry.onSelect,

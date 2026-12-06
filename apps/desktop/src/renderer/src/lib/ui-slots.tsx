@@ -136,7 +136,7 @@ export interface SidebarDrawerSlotProps {
   open?: boolean
 }
 
-export interface SidebarFooterActionSlotProps {}
+export type SidebarFooterActionSlotProps = Record<string, never>
 
 export interface SidebarSessionRowTrailingSlotProps {
   sessionId: string

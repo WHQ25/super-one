@@ -19,11 +19,7 @@ import {
   lspClientKey,
   normalizeLspWorkspaceRoot,
   registerLspClientDisposer,
-  resolveEnabledLspServer,
   setLspClientStatus,
-  type LspClientEntryStatus,
-  type LspClientPhase,
-  type ResolvedLspServer,
 } from './lsp-status-store'
 import { openNewFileTab } from '@/lib/activity/activity-panel-api'
 
@@ -236,6 +232,7 @@ function createIpcTransport(serverId: string, workspaceRoot: string): Transport 
           return
         }
       } catch {
+        // not JSON-RPC we intercept: hand the raw message to the handlers below
       }
       for (const handler of handlers) {
         handler(payload.message)

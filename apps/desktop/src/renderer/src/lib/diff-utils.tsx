@@ -349,12 +349,13 @@ export const DiffView = forwardRef<HTMLDivElement, {
     }
   }, [scrollToLine])
 
+  const totalSize = virtualizer.getTotalSize()
   useLayoutEffect(() => {
     if (!autoScrollBottom) return
     const el = scrollRef.current
     if (!el) return
     el.scrollTop = el.scrollHeight
-  }, [autoScrollBottom, lines.length, virtualizer.getTotalSize()])
+  }, [autoScrollBottom, lines.length, totalSize])
 
   const outerClassName = useMemo(() =>
     cn(
@@ -367,7 +368,6 @@ export const DiffView = forwardRef<HTMLDivElement, {
     [autoScrollBottom, maxHeight, hideScrollbar, className],
   )
   const virtualItems = virtualizer.getVirtualItems()
-  const totalSize = virtualizer.getTotalSize()
 
   return (
     <div ref={scrollRef} className={outerClassName} style={{ contain: 'inline-size' }}>

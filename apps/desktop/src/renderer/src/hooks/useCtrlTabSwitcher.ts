@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
 interface ItemsSnapshot {
   count: number
@@ -29,7 +29,9 @@ const CLOSED: SwitcherState = { isOpen: false, selectedIndex: 0, itemCount: 0, c
 export function useCtrlTabSwitcher({ scopeRef, getItems, onCommit, enabled = true, claimWhenUnfocused = false }: UseCtrlTabSwitcherOptions): SwitcherApi {
   const [state, setState] = useState<SwitcherState>(CLOSED)
   const stateRef = useRef(state)
-  stateRef.current = state
+  useLayoutEffect(() => {
+    stateRef.current = state
+  })
 
   const close = useCallback(() => {
     setState((s) => (s.isOpen ? CLOSED : s))

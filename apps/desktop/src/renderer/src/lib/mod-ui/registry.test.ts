@@ -31,7 +31,7 @@ const ops = () => modUi.mock.calls.map(([connection, session, op]) => `${connect
 const firstRead = deferred<AppSettings>()
 getAppSettings.mockReturnValue(firstRead.promise)
 
-const { disposeModUiClient, getModUiClient, routeModEvent } = await import('./registry')
+const { getModUiClient, routeModEvent } = await import('./registry')
 
 beforeEach(() => {
   modUi.mockClear()

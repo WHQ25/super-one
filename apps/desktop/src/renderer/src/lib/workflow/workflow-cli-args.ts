@@ -236,10 +236,7 @@ export function parseCliArgsTail(tail: string): CliParseResult {
     }
 
     const valueEnd = i
-    const complete = value.length > 0 || t[valueStart - 1] === '=' // key= with empty → incomplete prefer inValue
-    // key= with empty value and end: already handled
     // key= followed by space: empty string value complete
-    const nextIsSpaceOrEnd = i >= n || /\s/.test(t[i]!)
     if (value === '' && i < n && /\s/.test(t[i]!)) {
       // key=  (space after) → empty value complete
       pairs.push({

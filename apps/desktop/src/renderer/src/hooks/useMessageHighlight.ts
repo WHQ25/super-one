@@ -51,9 +51,18 @@ export function useMessageHighlight(scopeKey?: string | null) {
     }, MESSAGE_HIGHLIGHT_DURATION_MS)
   }, [])
 
+  // A new scope drops the highlight during render; its pending timer goes after commit.
+  const [highlightScope, setHighlightScope] = useState(scopeKey)
+  if (highlightScope !== scopeKey) {
+    setHighlightScope(scopeKey)
+    setHighlight(null)
+  }
   useEffect(() => {
-    clearHighlight()
-  }, [scopeKey, clearHighlight])
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+  }, [scopeKey])
 
   useEffect(() => () => {
     if (timerRef.current !== null) {

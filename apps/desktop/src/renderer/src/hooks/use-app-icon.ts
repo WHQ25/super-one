@@ -81,19 +81,28 @@ export function useAppIcon(bundleId?: string | null): string | undefined {
     return cached ?? undefined
   })
 
-  useEffect(() => {
+  // A new bundle id shows its cached icon (or none) at once; a cache miss keeps
+  // the previous icon until the lookup below lands.
+  const [uriFor, setUriFor] = useState(bundleId)
+  if (uriFor !== bundleId) {
+    setUriFor(bundleId)
     if (!bundleId) {
       setUri(undefined)
-      return
-    }
-    const cached = readCache(bundleId)
-    if (cached !== undefined) {
+    } else {
       // Hit (success or still-valid miss). Misses expire via NEGATIVE_CACHE_MS on next mount.
-      setUri(cached ?? undefined)
-      return
+      const cached = readCache(bundleId)
+      if (cached !== undefined) setUri(cached ?? undefined)
     }
+  }
+
+  useEffect(() => {
+    if (!bundleId) return
     let cancelled = false
-    window.app?.trace?.('computer-use.icon', 'lookup_start', { bundleId }, bundleId)
+    // A hit resolves from the cache without IPC; it only matters if the cache
+    // filled after this render read it.
+    if (readCache(bundleId) === undefined) {
+      window.app?.trace?.('computer-use.icon', 'lookup_start', { bundleId }, bundleId)
+    }
     void lookup(bundleId).then((next) => {
       if (!cancelled) setUri(next ?? undefined)
     })

@@ -29,7 +29,7 @@ export function computeNameMatchIndices(relPath: string, fullIndices: number[]):
 
 export function meetsContentQueryThreshold(query: string): boolean {
   if (!query) return false
-  if (/[^\x00-\x7f]/.test(query)) return true
+  if (/\P{ASCII}/u.test(query)) return true
   return query.length >= 2
 }
 

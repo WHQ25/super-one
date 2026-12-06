@@ -74,7 +74,7 @@ describe('handoffToNewSession', () => {
     ])
     expect(proj._sessions['src-1'].draftText).toBe('unsent note')
 
-    const serialized = serializeComposerDocument(next.draftJson as any, next.draftText, [])
+    const serialized = serializeComposerDocument(next.draftJson as Parameters<typeof serializeComposerDocument>[0], next.draftText, [])
     expect(serialized.segments).toEqual([
       {
         text: '<superone-session><title>Auth Debug</title><sessionId>src-1</sessionId><upToMessageId>msg-2</upToMessageId></superone-session>',
@@ -105,7 +105,7 @@ describe('handoffToNewSession', () => {
       { kind: 'session', value: 'src-1', displayName: 'Auth Debug' },
     ])
 
-    const serialized = serializeComposerDocument(next.draftJson as any, next.draftText, [])
+    const serialized = serializeComposerDocument(next.draftJson as Parameters<typeof serializeComposerDocument>[0], next.draftText, [])
     expect(serialized.segments).toEqual([
       {
         text: '<superone-session><title>Auth Debug</title><sessionId>src-1</sessionId></superone-session>',

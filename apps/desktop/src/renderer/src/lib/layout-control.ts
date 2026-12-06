@@ -10,7 +10,6 @@ import {
   type LayoutChatPosition,
   type LayoutControlCaller,
   type LayoutControlSession,
-  type LayoutDirection,
   type LayoutGroup,
   type LayoutSizes,
   type LayoutSnapshot,

@@ -11,12 +11,17 @@ export function useRemoteStatus(enabled = true): RemoteStatus {
   const [relayConnected, setRelayConnected] = useState(false)
   const [lanActive, setLanActive] = useState(false)
 
-  useEffect(() => {
+  const [wasEnabled, setWasEnabled] = useState(enabled)
+  if (wasEnabled !== enabled) {
+    setWasEnabled(enabled)
     if (!enabled) {
       setRelayConnected(false)
       setLanActive(false)
-      return
     }
+  }
+
+  useEffect(() => {
+    if (!enabled) return
     let cancelled = false
     window.app.getHostname().then((name) => {
       if (!cancelled) setHostname(name)

@@ -61,16 +61,18 @@ export function useResolvedMediaSrc(src: string | undefined): {
     return () => { cancelled = true }
   }, [localPath])
 
-  useEffect(() => {
-    if (!src || !isRemoteMediaUrl(src)) {
-      setRemoteSrc(undefined)
-      setLoading(false)
-      setFailed(false)
-      return
-    }
-    let cancelled = false
-    setLoading(true)
+  // A new source restarts resolution during render, before the effect below runs.
+  const [resolvingFor, setResolvingFor] = useState(src)
+  if (resolvingFor !== src) {
+    setResolvingFor(src)
+    if (!src || !isRemote) setRemoteSrc(undefined)
+    setLoading(!!src && isRemote)
     setFailed(false)
+  }
+
+  useEffect(() => {
+    if (!src || !isRemoteMediaUrl(src)) return
+    let cancelled = false
     void resolveDisplayMediaSrc(src).then((resolved) => {
       if (cancelled) return
       if (!resolved) {

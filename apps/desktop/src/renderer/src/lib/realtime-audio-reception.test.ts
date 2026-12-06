@@ -76,8 +76,7 @@ afterEach(async () => {
 const stream = { getAudioTracks: () => [{}] } as unknown as MediaStream
 
 it('keeps receiving in order while the output audio graph is suspended and requires explicit resume', async () => {
-  let playback!: BufferedVoicePlayback
-  playback = new BufferedVoicePlayback(() => playback.pause(), error => { throw error })
+  const playback: BufferedVoicePlayback = new BufferedVoicePlayback(() => playback.pause(), error => { throw error })
   try {
     await playback.connect(stream)
     contexts[0]!.state = 'suspended'; contexts[0]!.onstatechange?.()

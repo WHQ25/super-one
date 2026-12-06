@@ -7,6 +7,6 @@ describe('cn', () => {
   })
 
   it('handles falsy inputs while composing class names', () => {
-    expect(cn('font-semibold', undefined, false && 'hidden', 'text-sm')).toBe('font-semibold text-sm')
+    expect(cn('font-semibold', undefined, false, 'text-sm')).toBe('font-semibold text-sm')
   })
 })

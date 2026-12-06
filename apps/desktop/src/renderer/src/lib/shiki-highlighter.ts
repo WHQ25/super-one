@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, startTransition } from 'react'
+import { useState, useEffect, useMemo, useSyncExternalStore, startTransition } from 'react'
 import { createHighlighter, type Highlighter, type ThemedToken, type GrammarState, type BundledLanguage, type BundledTheme, type LanguageRegistration } from 'shiki'
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
 import { codePlugin, codePluginLight } from '@/components/chat/chat-shared'
@@ -78,7 +78,25 @@ export function getFileHighlighterSync(theme: string, lang: string): Highlighter
   return fileHLResolved
 }
 
-export async function getFileHighlighter(theme: string, lang: string): Promise<Highlighter> {
+const fileHLListeners = new Set<() => void>()
+
+function subscribeFileHighlighter(listener: () => void): () => void {
+  fileHLListeners.add(listener)
+  return () => { fileHLListeners.delete(listener) }
+}
+
+function notifyFileHighlighter(): void {
+  for (const listener of fileHLListeners) listener()
+}
+
+export function getFileHighlighter(theme: string, lang: string): Promise<Highlighter> {
+  const loading = loadFileHighlighter(theme, lang)
+  // A theme or language may have become available to getFileHighlighterSync.
+  loading.then(notifyFileHighlighter, notifyFileHighlighter)
+  return loading
+}
+
+async function loadFileHighlighter(theme: string, lang: string): Promise<Highlighter> {
   const required = langsToLoad(lang)
   if (!fileHLPromise) {
     fileHLPromise = createHighlighter({
@@ -151,31 +169,63 @@ export interface UseHighlightedTokensOptions {
   cache?: HighlightCache | null
 }
 
+/** One highlight of `code`; `pending` when no cached or empty result settles it while rendering. */
+interface HighlightRequest {
+  code: string
+  language: string
+  isDark: boolean
+  cache: HighlightCache | null
+  pending: boolean
+}
+
+interface HighlightState {
+  request: HighlightRequest
+  tokens: HLToken[][] | null
+}
+
+/** A request for these inputs, plus the tokens it settles on without highlighting (`undefined` keeps the current ones). */
+function startHighlight(
+  code: string,
+  language: string,
+  isDark: boolean,
+  cache: HighlightCache | null,
+): { request: HighlightRequest; tokens: HLToken[][] | null | undefined } {
+  const settled = (tokens: HLToken[][] | null) => ({ request: { code, language, isDark, cache, pending: false }, tokens })
+  if (!code || code.split('\n').length > HIGHLIGHT_LINE_LIMIT) return settled(null)
+  if (cache) {
+    const { theme, lang } = getShikiTarget(isDark, language)
+    const hit = cache.get(buildHighlightKey(theme, lang, code))
+    if (hit) return settled(hit)
+  }
+  return { request: { code, language, isDark, cache, pending: true }, tokens: undefined }
+}
+
 export function useHighlightedTokens(code: string, language: string, options?: UseHighlightedTokensOptions): HLToken[][] | null {
-  const [tokens, setTokens] = useState<HLToken[][] | null>(null)
   const isDark = useIsDark()
-  const plugin = isDark ? codePlugin : codePluginLight
-  const currentSeqRef = useRef(0)
-  const committedSeqRef = useRef(0)
   const cache = options?.cache ?? null
+  const [state, setState] = useState<HighlightState>(() => {
+    const { request, tokens } = startHighlight(code, language, isDark, cache)
+    return { request, tokens: tokens ?? null }
+  })
+  const { request } = state
+
+  // New inputs settle from the cache (or clear) in this render; a miss keeps the
+  // previous tokens on screen until the effect below highlights the new code.
+  if (request.code !== code || request.language !== language || request.isDark !== isDark || request.cache !== cache) {
+    const next = startHighlight(code, language, isDark, cache)
+    setState((prev) => ({ request: next.request, tokens: next.tokens === undefined ? prev.tokens : next.tokens }))
+  }
 
   useEffect(() => {
-    if (!code) { setTokens(null); return }
+    if (!request.pending) return
+    const { code, cache } = request
+    const { theme, lang } = getShikiTarget(request.isDark, request.language)
     const lineCount = code.split('\n').length
-    if (lineCount > HIGHLIGHT_LINE_LIMIT) { setTokens(null); return }
-    const mySeq = ++currentSeqRef.current
-    const lang = resolveHighlightLanguage(plugin, language)
-    const theme = (isDark ? 'github-dark' : 'github-light') as BundledTheme
     const needsCompanions = hasCompanions(lang)
     const cacheKey = cache ? buildHighlightKey(theme, lang, code) : null
-
-    if (cache && cacheKey) {
-      const hit = cache.get(cacheKey)
-      if (hit) {
-        committedSeqRef.current = mySeq
-        setTokens(hit)
-        return
-      }
+    // Only the current request writes, so a late result never replaces newer tokens.
+    const commit = (tokens: HLToken[][]): void => {
+      setState((prev) => (prev.request === request ? { request, tokens } : prev))
     }
 
     if (lineCount <= HIGHLIGHT_CHUNK_SIZE && !needsCompanions) {
@@ -183,11 +233,9 @@ export function useHighlightedTokens(code: string, language: string, options?: U
       getFileHighlighter(theme, lang).then((hl) => {
         if (cancelled) return
         const highlighted = hl.codeToTokensBase(code, { lang: lang as BundledLanguage, theme })
-        if (mySeq < committedSeqRef.current) return
-        committedSeqRef.current = mySeq
         const result = toHLTokens(highlighted)
         if (cache && cacheKey) cache.set(cacheKey, result)
-        setTokens(result)
+        commit(result)
       }).catch(() => {})
       return () => { cancelled = true }
     }
@@ -221,7 +269,10 @@ export function useHighlightedTokens(code: string, language: string, options?: U
           gramState = hl.getLastGrammarState(tokens) as GrammarState | undefined
           const extracted = toHLTokens(tokens)
           for (let i = 0; i < extracted.length; i++) accumulated[start + i] = extracted[i]
-          if (!cancelled) startTransition(() => setTokens([...accumulated] as HLToken[][]))
+          if (!cancelled) {
+            const snapshot = [...accumulated] as HLToken[][]
+            startTransition(() => commit(snapshot))
+          }
           if (end >= codeLines.length) {
             if (!cancelled && cache && cacheKey) {
               cache.set(cacheKey, accumulated as HLToken[][])
@@ -238,94 +289,103 @@ export function useHighlightedTokens(code: string, language: string, options?: U
       for (const idleId of idleIds) cancelIdleCallback(idleId)
       idleIds.clear()
     }
-  }, [code, language, isDark, plugin, cache])
+  }, [request])
 
-  return tokens
+  return state.tokens
+}
+
+/**
+ * Per-hook tokenizer state for `useIncrementalHighlightedLines`: a pure append
+ * continues from the previous grammar state instead of re-highlighting every
+ * line. A memo cache: the same lines always yield the same tokens.
+ */
+class IncrementalHighlight {
+  private prevLines: string[] = []
+  private prevTokens: HLToken[][] | null = null
+  private prevEndState: GrammarState | undefined = undefined
+  private theme: BundledTheme | null = null
+  private lang: string | null = null
+
+  highlight(lines: string[], hl: Highlighter | null, theme: BundledTheme, lang: string): HLToken[][] | null {
+    if (lines.length === 0 || lines.length > HIGHLIGHT_LINE_LIMIT) {
+      this.prevLines = []
+      this.prevTokens = null
+      this.prevEndState = undefined
+      this.theme = null
+      this.lang = null
+      return null
+    }
+
+    if (!hl) return this.prevTokens
+
+    const prevLines = this.prevLines
+    const prevTokens = this.prevTokens
+    const canReuse = this.theme === theme &&
+      this.lang === lang &&
+      prevTokens !== null
+
+    if (canReuse && prevLines.length === lines.length) {
+      let identical = true
+      for (let i = 0; i < prevLines.length; i++) {
+        if (prevLines[i] !== lines[i]) { identical = false; break }
+      }
+      if (identical) return prevTokens
+    }
+
+    let isPureAppend = false
+    if (canReuse && prevTokens && lines.length > prevLines.length) {
+      isPureAppend = true
+      for (let i = 0; i < prevLines.length; i++) {
+        if (prevLines[i] !== lines[i]) { isPureAppend = false; break }
+      }
+    }
+
+    let nextTokens: HLToken[][]
+    let endState: GrammarState | undefined
+    if (isPureAppend && prevTokens) {
+      const appendedCode = lines.slice(prevLines.length).join('\n')
+      const raw = hl.codeToTokensBase(appendedCode, {
+        lang: lang as BundledLanguage,
+        theme,
+        grammarState: this.prevEndState,
+      })
+      endState = hl.getLastGrammarState(raw) as GrammarState | undefined
+      nextTokens = prevTokens.concat(toHLTokens(raw))
+    } else {
+      const raw = hl.codeToTokensBase(lines.join('\n'), {
+        lang: lang as BundledLanguage,
+        theme,
+      })
+      endState = hl.getLastGrammarState(raw) as GrammarState | undefined
+      nextTokens = toHLTokens(raw)
+    }
+
+    this.prevLines = lines
+    this.prevTokens = nextTokens
+    this.prevEndState = endState
+    this.theme = theme
+    this.lang = lang
+
+    window.app?.trace?.('highlight.incremental', isPureAppend ? 'append' : 'full', {
+      lines: nextTokens.length,
+      language: lang,
+      appended: isPureAppend ? lines.length - prevLines.length : lines.length,
+    })
+
+    return nextTokens
+  }
 }
 
 export function useIncrementalHighlightedLines(lines: string[], language: string): HLToken[][] | null {
   const isDark = useIsDark()
   const { theme, lang } = getShikiTarget(isDark, language)
-
-  const prevLinesRef = useRef<string[]>([])
-  const prevTokensRef = useRef<HLToken[][] | null>(null)
-  const prevEndStateRef = useRef<GrammarState | undefined>(undefined)
-  const themeRef = useRef<BundledTheme | null>(null)
-  const langRef = useRef<string | null>(null)
-  const [, setReadyTick] = useState(0)
+  const [incremental] = useState(() => new IncrementalHighlight())
+  const hl = useSyncExternalStore(subscribeFileHighlighter, () => getFileHighlighterSync(theme, lang))
 
   useMemo(() => {
     if (getFileHighlighterSync(theme, lang)) return
-    getFileHighlighter(theme, lang).then(() => {
-      setReadyTick((t) => t + 1)
-    }).catch(() => {})
+    getFileHighlighter(theme, lang).catch(() => {})
   }, [theme, lang])
 
-  if (lines.length === 0 || lines.length > HIGHLIGHT_LINE_LIMIT) {
-    prevLinesRef.current = []
-    prevTokensRef.current = null
-    prevEndStateRef.current = undefined
-    themeRef.current = null
-    langRef.current = null
-    return null
-  }
-
-  const hl = getFileHighlighterSync(theme, lang)
-  if (!hl) return prevTokensRef.current
-
-  const prevLines = prevLinesRef.current
-  const prevTokens = prevTokensRef.current
-  const canReuse = themeRef.current === theme &&
-    langRef.current === lang &&
-    prevTokens !== null
-
-  if (canReuse && prevLines.length === lines.length) {
-    let identical = true
-    for (let i = 0; i < prevLines.length; i++) {
-      if (prevLines[i] !== lines[i]) { identical = false; break }
-    }
-    if (identical) return prevTokens
-  }
-
-  let isPureAppend = false
-  if (canReuse && prevTokens && lines.length > prevLines.length) {
-    isPureAppend = true
-    for (let i = 0; i < prevLines.length; i++) {
-      if (prevLines[i] !== lines[i]) { isPureAppend = false; break }
-    }
-  }
-
-  let nextTokens: HLToken[][]
-  let endState: GrammarState | undefined
-  if (isPureAppend && prevTokens) {
-    const appendedCode = lines.slice(prevLines.length).join('\n')
-    const raw = hl.codeToTokensBase(appendedCode, {
-      lang: lang as BundledLanguage,
-      theme,
-      grammarState: prevEndStateRef.current,
-    })
-    endState = hl.getLastGrammarState(raw) as GrammarState | undefined
-    nextTokens = prevTokens.concat(toHLTokens(raw))
-  } else {
-    const raw = hl.codeToTokensBase(lines.join('\n'), {
-      lang: lang as BundledLanguage,
-      theme,
-    })
-    endState = hl.getLastGrammarState(raw) as GrammarState | undefined
-    nextTokens = toHLTokens(raw)
-  }
-
-  prevLinesRef.current = lines
-  prevTokensRef.current = nextTokens
-  prevEndStateRef.current = endState
-  themeRef.current = theme
-  langRef.current = lang
-
-  window.app?.trace?.('highlight.incremental', isPureAppend ? 'append' : 'full', {
-    lines: nextTokens.length,
-    language: lang,
-    appended: isPureAppend ? lines.length - prevLines.length : lines.length,
-  })
-
-  return nextTokens
+  return incremental.highlight(lines, hl, theme, lang)
 }

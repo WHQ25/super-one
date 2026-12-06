@@ -164,7 +164,7 @@ export async function handleSideChatTabRemoved(sessionId: string | undefined): P
  * is skipped entirely once the user has ticked "don't ask again".
  */
 export async function requestCloseSideChat(): Promise<void> {
-  const { closeSideChat, shouldSkipCloseConfirm, useSideChatStore } = await import('@/stores/side-chat')
+  const { shouldSkipCloseConfirm, useSideChatStore } = await import('@/stores/side-chat')
   const { closeSideChatTab } = await import('@/lib/activity/activity-panel-api')
   if (!useSideChatStore.getState().current) {
     closeSideChatTab()

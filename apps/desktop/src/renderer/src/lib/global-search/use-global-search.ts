@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { BotSummary } from '@superone/shared/bot'
 import type { BotMessageSearchHit } from '@superone/shared/bot-management'
@@ -42,6 +42,28 @@ type BotMessageItem = Extract<GlobalSearchResultItem, { kind: 'bot-message' }>
 interface AsyncSlice<T> {
   items: T[]
   loading: boolean
+}
+
+const EMPTY_SLICE: AsyncSlice<never> = { items: [], loading: false }
+
+/**
+ * Starts a slice's search in the render whose inputs changed (`inputsKey`): an
+ * inactive search (`cacheKey` null) clears, a cached one shows its hits, and any
+ * other marks loading while the slice's effect fetches.
+ */
+function useSliceStart<T>(
+  inputsKey: string,
+  cacheKey: string | null,
+  cache: ReadonlyMap<string, T[]>,
+  setSlice: Dispatch<SetStateAction<AsyncSlice<T>>>,
+): void {
+  const [startedFor, setStartedFor] = useState<string | null>(null)
+  if (startedFor === inputsKey) return
+  setStartedFor(inputsKey)
+  const cached = cacheKey === null ? undefined : cache.get(cacheKey)
+  if (cacheKey === null) setSlice((prev) => (prev.items.length === 0 && !prev.loading ? prev : EMPTY_SLICE))
+  else if (cached) setSlice({ items: cached, loading: false })
+  else setSlice((prev) => (prev.loading ? prev : { ...prev, loading: true }))
 }
 
 export interface GlobalSearchResults {
@@ -97,30 +119,41 @@ export function useGlobalSearch({
   const fileGenRef = useRef(0)
   const botMsgGenRef = useRef(0)
 
-  const titleCacheRef = useRef(new Map<string, SessionTitleItem[]>())
-  const contentCacheRef = useRef(new Map<string, SessionContentItem[]>())
-  const fileCacheRef = useRef(new Map<string, FileItem[]>())
-  const botMsgCacheRef = useRef(new Map<string, BotMessageItem[]>())
+  // Hits per query for this palette opening; read while rendering, written by the fetches.
+  const [caches] = useState(() => ({
+    title: new Map<string, SessionTitleItem[]>(),
+    content: new Map<string, SessionContentItem[]>(),
+    file: new Map<string, FileItem[]>(),
+    botMsg: new Map<string, BotMessageItem[]>(),
+  }))
 
   useEffect(() => {
     if (open) return
-    titleCacheRef.current.clear()
-    contentCacheRef.current.clear()
-    fileCacheRef.current.clear()
-    botMsgCacheRef.current.clear()
-  }, [open])
+    caches.title.clear()
+    caches.content.clear()
+    caches.file.clear()
+    caches.botMsg.clear()
+  }, [open, caches])
 
+  const prewarmPathKey = currentProject && !currentProject.missing ? currentProject.pathKey : null
   useEffect(() => {
-    if (!open || !currentProject || currentProject.missing) return
-    void window.environment?.searchFiles?.(currentProject.pathKey, '').catch(() => {})
-  }, [open, currentProject?.pathKey])
+    if (!open || prewarmPathKey === null) return
+    void window.environment?.searchFiles?.(prewarmPathKey, '').catch(() => {})
+  }, [open, prewarmPathKey])
 
-  useEffect(() => {
-    if (!open || !botsEnabled || !window.app?.bots) {
+  // Closing the palette or turning bots off drops their lists during render.
+  const botsListed = open && botsEnabled && !!window.app?.bots
+  const [botsWereListed, setBotsWereListed] = useState(botsListed)
+  if (botsWereListed !== botsListed) {
+    setBotsWereListed(botsListed)
+    if (!botsListed) {
       setBotList([])
       setRoomList([])
-      return
     }
+  }
+
+  useEffect(() => {
+    if (!open || !botsEnabled || !window.app?.bots) return
     let cancelled = false
     void Promise.allSettled([
       window.app.bots.list(),
@@ -146,8 +179,8 @@ export function useGlobalSearch({
     return searchSettingsCatalog(trimmed, t, { botsEnabled, computerUseSupported, limit })
   }, [open, includeSettings, scope, trimmed, t, botsEnabled, computerUseSupported])
 
-  const botsByIdRef = useRef<Map<string, BotSummary>>(new Map())
-  botsByIdRef.current = useMemo(() => new Map(botList.map((b) => [b.id, b])), [botList])
+  const botsById = useMemo(() => new Map(botList.map((b) => [b.id, b])), [botList])
+  const readBotsById = useEffectEvent(() => botsById)
 
   const bots = useMemo<Array<Extract<GlobalSearchResultItem, { kind: 'bot' | 'bot-room' }>>>(() => {
     if (!open || !includeBots || !trimmed) return []
@@ -198,8 +231,7 @@ export function useGlobalSearch({
     () => targetSessionEnvs.map(({ env, hostPaths }) => `${env.connectionId}:${hostPaths?.join(',') ?? '*'}`).join('|'),
     [targetSessionEnvs],
   )
-  const targetSessionEnvsRef = useRef(targetSessionEnvs)
-  targetSessionEnvsRef.current = targetSessionEnvs
+  const readTargetSessionEnvs = useEffectEvent(() => targetSessionEnvs)
 
   const targetFileProjects = useMemo(
     () => resolveTargetFileProjects(environments, projects, environmentId, projectPath, currentProject, filterUnmatched),
@@ -210,23 +242,24 @@ export function useGlobalSearch({
     () => targetFileProjects.map((p) => p.pathKey).join('|'),
     [targetFileProjects],
   )
-  const targetFileProjectsRef = useRef(targetFileProjects)
-  targetFileProjectsRef.current = targetFileProjects
+  const readTargetFileProjects = useEffectEvent(() => targetFileProjects)
+
+  const titleCacheKey = open && includeSessions && trimmed && targetSessionEnvs.length > 0
+    ? `${scope}\0${targetSessionEnvsKey}\0${trimmed}`
+    : null
+  useSliceStart(
+    [open, includeSessions, trimmed, scope, targetSessionEnvsKey].join('\0'),
+    titleCacheKey,
+    caches.title,
+    setSessionTitleSlice,
+  )
 
   useEffect(() => {
     const gen = ++sessionGenRef.current
-    const targets = targetSessionEnvsRef.current
-    if (!open || !includeSessions || !trimmed || targets.length === 0) {
-      setSessionTitleSlice((prev) => (prev.items.length === 0 && !prev.loading ? prev : { items: [], loading: false }))
-      return
-    }
+    const targets = readTargetSessionEnvs()
+    if (!open || !includeSessions || !trimmed || targets.length === 0) return
     const cacheKey = `${scope}\0${targetSessionEnvsKey}\0${trimmed}`
-    const cached = titleCacheRef.current.get(cacheKey)
-    if (cached) {
-      setSessionTitleSlice({ items: cached, loading: false })
-      return
-    }
-    setSessionTitleSlice((prev) => (prev.loading ? prev : { ...prev, loading: true }))
+    if (caches.title.has(cacheKey)) return
     const hasRemote = targets.some((t) => t.env.connectionId !== 'local')
     const delay = !trimmed ? 0 : hasRemote ? TITLE_DEBOUNCE_REMOTE_MS : TITLE_DEBOUNCE_LOCAL_MS
     const timer = setTimeout(() => {
@@ -262,33 +295,37 @@ export function useGlobalSearch({
           merged.sort((a, b) => (Date.parse(b.lastActiveAt) || 0) - (Date.parse(a.lastActiveAt) || 0))
         }
         const sliced = merged.slice(0, scope === 'sessions' ? 30 : 12)
-        writeLru(titleCacheRef.current, cacheKey, sliced)
+        writeLru(caches.title, cacheKey, sliced)
         setSessionTitleSlice({ items: sliced, loading: false })
       })
     }, delay)
     return () => clearTimeout(timer)
-  }, [open, includeSessions, trimmed, scope, targetSessionEnvsKey])
+  }, [open, includeSessions, trimmed, scope, targetSessionEnvsKey, caches])
+
+  const contentSearchable = open
+    && includeSessions
+    && meetsContentQueryThreshold(trimmed)
+    && targetSessionEnvs.length > 0
+    && !!window.environment?.searchSessionContent
+  useSliceStart(
+    [open, includeSessions, trimmed, scope, targetSessionEnvsKey].join('\0'),
+    contentSearchable ? `${scope}\0${targetSessionEnvsKey}\0${trimmed}` : null,
+    caches.content,
+    setSessionContentSlice,
+  )
 
   useEffect(() => {
     const gen = ++contentGenRef.current
-    const targets = targetSessionEnvsRef.current
+    const targets = readTargetSessionEnvs()
     if (
       !open
       || !includeSessions
       || !meetsContentQueryThreshold(trimmed)
       || targets.length === 0
       || !window.environment?.searchSessionContent
-    ) {
-      setSessionContentSlice((prev) => (prev.items.length === 0 && !prev.loading ? prev : { items: [], loading: false }))
-      return
-    }
+    ) return
     const cacheKey = `${scope}\0${targetSessionEnvsKey}\0${trimmed}`
-    const cached = contentCacheRef.current.get(cacheKey)
-    if (cached) {
-      setSessionContentSlice({ items: cached, loading: false })
-      return
-    }
-    setSessionContentSlice((prev) => (prev.loading ? prev : { ...prev, loading: true }))
+    if (caches.content.has(cacheKey)) return
     const hasRemote = targets.some((t) => t.env.connectionId !== 'local')
     const delay = hasRemote ? CONTENT_DEBOUNCE_REMOTE_MS : CONTENT_DEBOUNCE_LOCAL_MS
     const timer = setTimeout(() => {
@@ -330,27 +367,28 @@ export function useGlobalSearch({
           }))
           .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || b.createdAt.localeCompare(a.createdAt))
         const sliced = merged.slice(0, scope === 'sessions' ? 24 : 10)
-        writeLru(contentCacheRef.current, cacheKey, sliced)
+        writeLru(caches.content, cacheKey, sliced)
         setSessionContentSlice({ items: sliced, loading: false })
       })
     }, delay)
     return () => clearTimeout(timer)
-  }, [open, includeSessions, trimmed, scope, targetSessionEnvsKey])
+  }, [open, includeSessions, trimmed, scope, targetSessionEnvsKey, caches])
+
+  useSliceStart(
+    [open, includeFiles, trimmed, scope, targetFileProjectsKey].join('\0'),
+    open && includeFiles && trimmed && targetFileProjects.length > 0
+      ? `${scope}\0${targetFileProjectsKey}\0${trimmed}`
+      : null,
+    caches.file,
+    setFileSlice,
+  )
 
   useEffect(() => {
     const gen = ++fileGenRef.current
-    const targets = targetFileProjectsRef.current
-    if (!open || !includeFiles || !trimmed || targets.length === 0) {
-      setFileSlice((prev) => (prev.items.length === 0 && !prev.loading ? prev : { items: [], loading: false }))
-      return
-    }
+    const targets = readTargetFileProjects()
+    if (!open || !includeFiles || !trimmed || targets.length === 0) return
     const cacheKey = `${scope}\0${targetFileProjectsKey}\0${trimmed}`
-    const cached = fileCacheRef.current.get(cacheKey)
-    if (cached) {
-      setFileSlice({ items: cached, loading: false })
-      return
-    }
-    setFileSlice((prev) => (prev.loading ? prev : { ...prev, loading: true }))
+    if (caches.file.has(cacheKey)) return
     const hasRemote = targets.some((p) => p.connectionId !== 'local')
     const delay = hasRemote ? FILE_DEBOUNCE_REMOTE_MS : FILE_DEBOUNCE_LOCAL_MS
     const timer = setTimeout(() => {
@@ -386,32 +424,33 @@ export function useGlobalSearch({
           .sort((a, b) => b.score - a.score)
           .map((entry) => entry.item)
         const sliced = merged.slice(0, scope === 'files' ? 40 : 12)
-        writeLru(fileCacheRef.current, cacheKey, sliced)
+        writeLru(caches.file, cacheKey, sliced)
         setFileSlice({ items: sliced, loading: false })
       })
     }, delay)
     return () => clearTimeout(timer)
-  }, [open, includeFiles, trimmed, scope, targetFileProjectsKey])
+  }, [open, includeFiles, trimmed, scope, targetFileProjectsKey, caches])
+
+  useSliceStart(
+    [open, includeBots, trimmed, scope].join('\0'),
+    open && includeBots && meetsContentQueryThreshold(trimmed) && window.app?.bots?.searchMessages
+      ? `${scope}\0${trimmed}`
+      : null,
+    caches.botMsg,
+    setBotMessageSlice,
+  )
 
   useEffect(() => {
     const gen = ++botMsgGenRef.current
-    if (!open || !includeBots || !meetsContentQueryThreshold(trimmed) || !window.app?.bots?.searchMessages) {
-      setBotMessageSlice((prev) => (prev.items.length === 0 && !prev.loading ? prev : { items: [], loading: false }))
-      return
-    }
+    if (!open || !includeBots || !meetsContentQueryThreshold(trimmed) || !window.app?.bots?.searchMessages) return
     const cacheKey = `${scope}\0${trimmed}`
-    const cached = botMsgCacheRef.current.get(cacheKey)
-    if (cached) {
-      setBotMessageSlice({ items: cached, loading: false })
-      return
-    }
-    setBotMessageSlice((prev) => (prev.loading ? prev : { ...prev, loading: true }))
+    if (caches.botMsg.has(cacheKey)) return
     const timer = setTimeout(() => {
       const limit = scope === 'bots' ? 24 : 8
       void window.app.bots.searchMessages!(trimmed, limit)
         .then((hits: BotMessageSearchHit[]) => {
           if (gen !== botMsgGenRef.current) return
-          const botsById = botsByIdRef.current
+          const botsById = readBotsById()
           const mapped = hits.map<BotMessageItem>((hit, idx) => {
             const bot = hit.botId ? botsById.get(hit.botId) : undefined
             return {
@@ -433,7 +472,7 @@ export function useGlobalSearch({
               score: hit.score,
             }
           })
-          writeLru(botMsgCacheRef.current, cacheKey, mapped)
+          writeLru(caches.botMsg, cacheKey, mapped)
           setBotMessageSlice({ items: mapped, loading: false })
         })
         .catch(() => {
@@ -442,7 +481,7 @@ export function useGlobalSearch({
         })
     }, CONTENT_DEBOUNCE_LOCAL_MS)
     return () => clearTimeout(timer)
-  }, [open, includeBots, trimmed, scope])
+  }, [open, includeBots, trimmed, scope, caches])
 
   return {
     settings,

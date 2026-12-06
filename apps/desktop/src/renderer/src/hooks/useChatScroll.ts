@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect, useLayoutEffect, useCallback } from 'react'
+import { useRef, useState, useEffect, useEffectEvent, useLayoutEffect, useCallback } from 'react'
 import { useActiveSession, useSessionScope } from '@/stores/chat'
 import { EMPTY_CODEX_REALTIME_SESSION_VIEW, useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
 
@@ -125,6 +125,13 @@ export function useChatScroll({ scrollViewportRef }: UseChatScrollOptions): UseC
   const rootHeightRef = useRef(0)
   const allowStationaryBottomResumeRef = useRef(false)
   const [showScrollButton, setShowScrollButton] = useState(false)
+  // A session or view switch starts at the bottom, so the button hides in the same render.
+  const switchKey = `${sessionKey}\0${viewKey}`
+  const [shownFor, setShownFor] = useState(switchKey)
+  if (shownFor !== switchKey) {
+    setShownFor(switchKey)
+    setShowScrollButton(false)
+  }
 
   const sessionSwitchRef = useRef(false)
   const sessionSwitchTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -183,13 +190,16 @@ export function useChatScroll({ scrollViewportRef }: UseChatScrollOptions): UseC
     pinToBottom(el, revealedRef.current)
   }, [settleTail])
 
+  const traceSessionSwitch = useEffectEvent((el: HTMLElement) => {
+    window.app.trace?.('scroll', 'session_switch', { sessionId, scrollHeight: el.scrollHeight, scrollTop: el.scrollTop, clientHeight: el.clientHeight, msgCount: messages.length })
+  })
+
   useLayoutEffect(() => {
     followRef.current = true
     allowStationaryBottomResumeRef.current = false
     seenUserTailRef.current = null
     sessionSwitchRef.current = true
     revealedRef.current = false
-    setShowScrollButton(false)
     clearTimeout(sessionSwitchTimerRef.current)
     const el = scrollViewportRef.current
     if (el) {
@@ -201,11 +211,9 @@ export function useChatScroll({ scrollViewportRef }: UseChatScrollOptions): UseC
       settleTail(el)
       pinToBottom(el, false)
       pausedScrollTopRef.current = el.scrollTop
-      if (import.meta.env.DEV) {
-        window.app.trace?.('scroll', 'session_switch', { sessionId, scrollHeight: el.scrollHeight, scrollTop: el.scrollTop, clientHeight: el.clientHeight, msgCount: messages.length })
-      }
+      if (import.meta.env.DEV) traceSessionSwitch(el)
     }
-  }, [sessionKey, viewKey, scrollViewportRef])
+  }, [sessionKey, viewKey, scrollViewportRef, settleTail])
 
   const prevPlanApprovalRef = useRef(pendingPlanApproval)
   useLayoutEffect(() => {
@@ -351,14 +359,15 @@ export function useChatScroll({ scrollViewportRef }: UseChatScrollOptions): UseC
 
   const tail = messages.length > 0 ? messages[messages.length - 1] : undefined
   const lastMsgIsUser = !showRealtime && tail !== undefined && tail.role === 'user'
-  // Sending jumps once. Later patches of that same user message, including the
-  // gap before the assistant row, must not turn follow back on.
-  const newUserSend = tail !== undefined && lastMsgIsUser && tail.id !== seenUserTailRef.current
+  const realtimeTimeline = showRealtime ? realtime : null
 
   useLayoutEffect(() => {
     const el = scrollViewportRef.current
     if (!el) return
-    if (newUserSend && tail) seenUserTailRef.current = tail.id
+    // Sending jumps once. Later patches of that same user message, including the
+    // gap before the assistant row, must not turn follow back on.
+    const newUserSend = tail !== undefined && lastMsgIsUser && tail.id !== seenUserTailRef.current
+    if (newUserSend) seenUserTailRef.current = tail.id
     const shouldScroll = followRef.current || newUserSend
     // DEV-only: `messages` churns on every streaming delta, so this effect runs
     // ~30x/s. Reading scrollHeight from a layout effect forces a synchronous
@@ -377,7 +386,7 @@ export function useChatScroll({ scrollViewportRef }: UseChatScrollOptions): UseC
       pausedScrollTopRef.current = el.scrollTop
       setShowScrollButton(false)
     }
-  }, [messages, showRealtime ? realtime : null, viewKey, lastMsgIsUser, newUserSend, scrollViewportRef, followTail])
+  }, [messages, tail, realtimeTimeline, viewKey, lastMsgIsUser, scrollViewportRef, followTail])
 
   useEffect(() => {
     const viewport = scrollViewportRef.current

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { useChatStore } from '@/stores/chat'
 import type { StallLevel } from '@superone/chat-view/presenters/stall-color'
 
@@ -77,13 +77,15 @@ function readActiveLastEventAt(): number {
 export function useStallLevel(active: boolean, lastEventAt?: number | (() => number)): StallLevel {
   const [level, setLevel] = useState<StallLevel>('normal')
   const lastEventAtRef = useRef(lastEventAt)
-  lastEventAtRef.current = lastEventAt
+  useLayoutEffect(() => {
+    lastEventAtRef.current = lastEventAt
+  })
+
+  // Going inactive settles back to normal in the same render.
+  if (!active && level !== 'normal') setLevel('normal')
 
   useEffect(() => {
-    if (!active) {
-      setLevel('normal')
-      return
-    }
+    if (!active) return
     const tick = (): void => {
       const source = lastEventAtRef.current
       const ts = typeof source === 'function'

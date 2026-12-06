@@ -38,42 +38,35 @@ export function useHostProjects(options?: UseHostProjectsOptions): UseHostProjec
   const paused = options?.paused ?? false
   const selectedHostConnectionId = useAppStore((s) => s.selectedHostConnectionId)
   const recentFolders = useAppStore((s) => s.recentFolders)
+  const isLocal = selectedHostConnectionId === 'local'
   const [remoteProjects, setRemoteProjects] = useState<RecentFolder[]>([])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(!isLocal && !paused)
   const [error, setError] = useState<string | null>(null)
   const [retryNonce, setRetryNonce] = useState(0)
   /** Consumed by the next load; a forced reload skips the main-process cache. */
   const forceNextRef = useRef(false)
 
-  const isLocal = selectedHostConnectionId === 'local'
-
-  // Host switch drops the previous host's list; a retry on the *same* host must
-  // not, so this clearing lives in its own effect keyed only on the host id.
-  useEffect(() => {
-    setRemoteProjects([])
-  }, [selectedHostConnectionId])
-
-  useEffect(() => {
-    let cancelled = false
-
+  // Each (re)load starts during render, before the fetch effect below runs.
+  const [loadFor, setLoadFor] = useState({ host: selectedHostConnectionId, retryNonce, paused })
+  if (loadFor.host !== selectedHostConnectionId || loadFor.retryNonce !== retryNonce || loadFor.paused !== paused) {
+    setLoadFor({ host: selectedHostConnectionId, retryNonce, paused })
+    // Host switch drops the previous host's list; a retry on the *same* host must not.
+    if (loadFor.host !== selectedHostConnectionId) setRemoteProjects([])
     if (isLocal) {
       setRemoteProjects([])
       setError(null)
       setLoading(false)
-      return () => {
-        cancelled = true
-      }
-    }
-
-    if (paused) {
+    } else if (paused) {
       setLoading(false)
-      return () => {
-        cancelled = true
-      }
+    } else {
+      setLoading(true)
+      setError(null)
     }
+  }
 
-    setLoading(true)
-    setError(null)
+  useEffect(() => {
+    if (isLocal || paused) return
+    let cancelled = false
 
     void (async () => {
       try {

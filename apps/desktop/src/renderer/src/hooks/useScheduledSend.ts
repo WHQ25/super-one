@@ -58,19 +58,21 @@ export function useScheduledSend(
 ): ScheduledSendControls {
   const served = useEnvironmentServes(projectPath, 'session.scheduledSend.get')
   const [scheduled, setScheduled] = useState<ScheduledSend | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!!sessionId && !!projectPath)
   const [deliveredNonce, setDeliveredNonce] = useState(0)
 
-  useEffect(() => {
-    // Drop the previous session's row before the read for this one resolves.
-    // Holding it across the switch would block sending in a session that has
-    // nothing queued, and could write the old row's time onto the new one.
+  // Drop the previous session's row before the read for this one resolves.
+  // Holding it across the switch would block sending in a session that has
+  // nothing queued, and could write the old row's time onto the new one.
+  const [readFor, setReadFor] = useState({ sessionId, projectPath, served })
+  if (readFor.sessionId !== sessionId || readFor.projectPath !== projectPath || readFor.served !== served) {
+    setReadFor({ sessionId, projectPath, served })
     setScheduled(null)
-    if (!sessionId || !projectPath) {
-      setLoading(false)
-      return
-    }
-    setLoading(true)
+    setLoading(!!sessionId && !!projectPath)
+  }
+
+  useEffect(() => {
+    if (!sessionId || !projectPath) return
     let alive = true
     let pushed = false
     void callSession(projectPath, sessionId, 'session.scheduledSend.get', {}).then(

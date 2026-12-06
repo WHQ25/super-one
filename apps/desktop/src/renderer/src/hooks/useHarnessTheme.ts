@@ -14,7 +14,6 @@ import {
   resolveTokenLCH,
   type DesignToken,
   type LCH,
-  type LCHChannel,
   type TokenOverrides,
 } from '@superone/shared/harness-brand'
 import { shouldApplyLiquidGlassClass } from '@/lib/liquid-glass-platform'
@@ -136,11 +135,13 @@ export function usePaneHarnessTheme(ref: RefObject<HTMLElement | null>): void {
   const dark = useDarkClass()
   const harness = useActiveHarness()
   const scope = useSessionScope()
+  const projectPath = scope?.projectPath
+  const sessionId = scope?.sessionId
   const brandHue = useAppStore((s) => (dark ? s.darkBrandHues : s.brandHues)[harness])
   const overrides = useAppStore((s) => (dark ? s.darkTokenOverrides : s.tokenOverrides)[harness])
   const themeScope = useMemo(
-    () => (scope ? { projectPath: scope.projectPath, sessionId: scope.sessionId, harness } : { harness }),
-    [scope?.projectPath, scope?.sessionId, harness],
+    () => (projectPath !== undefined && sessionId !== undefined ? { projectPath, sessionId, harness } : { harness }),
+    [projectPath, sessionId, harness],
   )
   const kernelOverrides = useThemeOverrides(themeScope)
 

@@ -24,7 +24,6 @@ import {
   parseXaiSessionNotificationEnvelope,
   resetTurnTokens,
   skipEventSeqDedup,
-  str,
   strField,
   type XaiCorrelationState,
 } from './xai-state'
@@ -1393,6 +1392,7 @@ function mapFollowUps(u: Record<string, unknown>): AgentEvent[] {
     const rec = asRecord(s)
     const label = (rec ? strField(rec, 'label') : typeof s === 'string' ? s : undefined)?.trim()
     if (!label) continue
+    // eslint-disable-next-line no-control-regex -- strips control characters from untrusted workflow labels
     const cleaned = label.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 256).trim()
     if (!cleaned) continue
     labels.push(cleaned)

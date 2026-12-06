@@ -21,14 +21,6 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return value as Record<string, unknown>
 }
 
-function strField(record: Record<string, unknown>, camel: string, snake: string): string | undefined {
-  const camelValue = record[camel]
-  if (typeof camelValue === 'string' && camelValue.trim()) return camelValue.trim()
-  const snakeValue = record[snake]
-  if (typeof snakeValue === 'string' && snakeValue.trim()) return snakeValue.trim()
-  return undefined
-}
-
 function numField(record: Record<string, unknown>, camel: string, snake: string): number | undefined {
   const camelValue = record[camel]
   if (typeof camelValue === 'number' && Number.isFinite(camelValue)) return camelValue

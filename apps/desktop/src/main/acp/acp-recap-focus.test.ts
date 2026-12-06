@@ -9,7 +9,6 @@ import { controlLeaseAuthority } from '../control-lease.test-fixtures'
 import { runWindowControl } from '../session/control-context'
 import { SessionLease } from '../session/session-lease'
 import {
-  AWAY_RECAP_POLL_MS,
   LOSE_DEBOUNCE_MS,
   claimAutoRecapDispatch,
   finishAutoRecapDispatch,

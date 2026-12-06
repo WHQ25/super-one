@@ -180,7 +180,9 @@ describe('ACP concurrent prompts', () => {
       const safeClose = (w: WritableStream<Uint8Array>) => {
         try {
           if (!w.locked) void w.close().catch(() => undefined)
-        } catch {}
+        } catch {
+          // The test stream may already be closed.
+        }
       }
       return {
         stream: clientStream,
@@ -269,7 +271,9 @@ describe('ACP concurrent prompts', () => {
       const safeClose = (w: WritableStream<Uint8Array>) => {
         try {
           if (!w.locked) void w.close().catch(() => undefined)
-        } catch {}
+        } catch {
+          // The test stream may already be closed.
+        }
       }
       return {
         stream: clientStream,

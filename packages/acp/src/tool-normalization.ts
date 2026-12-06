@@ -1,12 +1,10 @@
 import type { ContentBlock } from '@superone/shared/agent-types'
 import type { ToolCall, ToolCallUpdate } from '@agentclientprotocol/sdk'
-import { getBuiltinCapability } from '@superone/shared/capability-prompt-tags'
 import {
   applyDescriptionPersonaLabel,
   claudeMcpToolRuleName,
   isSuperoneMcpServerName,
   normalizeCustomBuiltinInput,
-  normalizeToolIdKey,
   parseMcpToolName,
   resolveCustomVariantToolName,
   uiToolNameFromId,
@@ -105,10 +103,6 @@ function extractFilePath(
   )
 }
 
-function normalizeToolId(id: string): string {
-  return normalizeToolIdKey(id)
-}
-
 function nameFromToolId(id: string | undefined | null): string | null {
   return uiToolNameFromId(id)
 }
@@ -190,7 +184,7 @@ function resolveMappedToolName(
         raw.glob != null
         || raw.glob_pattern != null
         || raw.globPattern != null
-        || (typeof raw.pattern === 'string' && /[*?\[\]{}]/.test(raw.pattern) && raw.path == null && raw.query == null)
+        || (typeof raw.pattern === 'string' && /[*?[\]{}]/.test(raw.pattern) && raw.path == null && raw.query == null)
       ) {
         return 'Glob'
       }

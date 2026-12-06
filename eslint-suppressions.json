@@ -27,32 +27,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/review/ReviewDiffCanvas.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/review/ReviewLspHoverCard.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/review/ReviewPanel.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 4
-    }
-  },
-  "apps/desktop/src/renderer/src/components/review/useReviewLsp.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/rooms/RoomDialogs.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1

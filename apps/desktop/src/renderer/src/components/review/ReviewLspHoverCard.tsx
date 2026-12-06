@@ -34,23 +34,27 @@ function splitMarkdownCodeBlocks(markdown: string): ParsedSegment[] {
 
 function HighlightedHoverCode({ code, lang, isDark }: { code: string; lang: string; isDark: boolean }) {
   const [tokens, setTokens] = useState<Array<Array<{ content: string; color?: string }>> | null>(null)
-
-  useEffect(() => {
-    let active = true
+  // A loaded highlighter tokenizes while rendering; otherwise the effect loads one.
+  const [tokensFor, setTokensFor] = useState<{ code: string; lang: string; isDark: boolean; sync: boolean } | null>(null)
+  if (tokensFor?.code !== code || tokensFor.lang !== lang || tokensFor.isDark !== isDark) {
     const target = getShikiTarget(isDark, lang)
     const syncHl = getFileHighlighterSync(target.theme, target.lang)
-    if (syncHl) {
-      const res = syncHl.codeToTokens(code, { lang: target.lang as BundledLanguage, theme: target.theme })
-      setTokens(res.tokens)
-      return
-    }
+    setTokensFor({ code, lang, isDark, sync: syncHl != null })
+    if (syncHl) setTokens(syncHl.codeToTokens(code, { lang: target.lang as BundledLanguage, theme: target.theme }).tokens)
+  }
+  const highlightedSync = tokensFor?.sync ?? false
+
+  useEffect(() => {
+    if (highlightedSync) return
+    let active = true
+    const target = getShikiTarget(isDark, lang)
     void getFileHighlighter(target.theme, target.lang).then((hl) => {
       if (!active) return
       const res = hl.codeToTokens(code, { lang: target.lang as BundledLanguage, theme: target.theme })
       setTokens(res.tokens)
     })
     return () => { active = false }
-  }, [code, lang, isDark])
+  }, [code, lang, isDark, highlightedSync])
 
   return (
     <pre className="overflow-x-auto rounded bg-muted/60 px-2 py-1.5 font-mono text-[11px] leading-relaxed">

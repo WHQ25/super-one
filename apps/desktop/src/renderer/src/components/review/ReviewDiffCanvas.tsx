@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { parsePatchFiles, type FileDiffMetadata } from '@pierre/diffs'
+import { shallow } from 'zustand/shallow'
 import {
   FileDiff,
   type SelectedLineRange,
@@ -131,18 +132,20 @@ export function ReviewDiffCanvas({
     content: null,
     matchesDisk: false,
   })
-  const cacheVersionRef = useRef(0)
+  // Bumped while rendering whenever the diff changes, so its highlight cache key does too.
+  const [diffVersion, setDiffVersion] = useState({ path: file.path, patch: file.patch, scope, version: 0 })
+  if (diffVersion.path !== file.path || diffVersion.patch !== file.patch || diffVersion.scope !== scope) {
+    setDiffVersion({ path: file.path, patch: file.patch, scope, version: diffVersion.version + 1 })
+  }
+  const cacheVersion = diffVersion.version
+
+  // Without lazy mounting the diff is always in view; collapsing a lazy one leaves it.
+  const lazyObserved = lazyViewport && typeof IntersectionObserver !== 'undefined'
+  if (!lazyObserved && !hasEnteredViewport) setHasEnteredViewport(true)
+  if (lazyObserved && collapsed && hasEnteredViewport) setHasEnteredViewport(false)
 
   useLayoutEffect(() => {
-    if (!lazyViewport || typeof IntersectionObserver === 'undefined') {
-      setHasEnteredViewport(true)
-      return
-    }
-    if (collapsed) {
-      setHasEnteredViewport(false)
-      return
-    }
-    if (hasEnteredViewport) return
+    if (!lazyObserved || collapsed || hasEnteredViewport) return
     const el = hostRef.current
     if (!el) return
     const rootEl = scrollRootRef?.current ?? null
@@ -163,16 +166,22 @@ export function ReviewDiffCanvas({
     )
     observer.observe(el)
     return () => observer.disconnect()
-  }, [collapsed, hasEnteredViewport, lazyViewport, scrollRootRef])
+  }, [collapsed, hasEnteredViewport, lazyObserved, scrollRootRef])
 
   useEffect(() => {
     selectedLinesRef.current = null
-    cacheVersionRef.current += 1
   }, [file.path, file.patch, scope])
+
+  // A new file, patch, or visibility drops the last disk read while rendering.
+  const diskInputs = { collapsed, hasEnteredViewport, workspaceRoot, path: file.path, patch: file.patch, isBinary: file.isBinary, status: file.status }
+  const [diskReadFor, setDiskReadFor] = useState(diskInputs)
+  if (!shallow(diskReadFor, diskInputs)) {
+    setDiskReadFor(diskInputs)
+    setDiskState({ content: null, matchesDisk: false })
+  }
 
   useEffect(() => {
     let cancelled = false
-    setDiskState({ content: null, matchesDisk: false })
     if (collapsed || !hasEnteredViewport || !workspaceRoot || !file.path || file.isBinary || file.status === 'deleted') return
     if (typeof window.app?.getReviewFileContents !== 'function') return
 
@@ -187,10 +196,10 @@ export function ReviewDiffCanvas({
   const parsedFileDiff = useMemo<FileDiffMetadata | null>(() => {
     if (collapsed || !file.patch.trim() || file.isBinary) return null
     const parsed = parsePatchFiles(file.patch, {
-      cacheKeyPrefix: `review-${scope}-${file.path}-${cacheVersionRef.current}`,
+      cacheKeyPrefix: `review-${scope}-${file.path}-${cacheVersion}`,
     })
     return parsed[0]?.files[0] ?? null
-  }, [collapsed, file.patch, file.isBinary, file.path, scope])
+  }, [collapsed, file.patch, file.isBinary, file.path, scope, cacheVersion])
 
   const lsp = useReviewLsp({
     workspaceRoot,
@@ -304,6 +313,7 @@ export function ReviewDiffCanvas({
     lsp.onTokenClick,
     scope,
     loadDiffFiles,
+    selectContentForRange,
   ])
 
   const fullPath = useMemo(

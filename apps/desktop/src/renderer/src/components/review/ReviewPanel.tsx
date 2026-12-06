@@ -85,7 +85,7 @@ export function ReviewPanel({
   const [wordWrap, setWordWrap] = useState(false)
   const [richPreview, setRichPreview] = useState(false)
   const [collapsedFiles, setCollapsedFiles] = useState<Set<string>>(() => new Set())
-  const initializedScopeKeyRef = useRef<string | null>(null)
+  const [initializedScopeKey, setInitializedScopeKey] = useState<string | null>(null)
   const fileRowRefs = useRef<Map<string, HTMLDivElement>>(new Map())
 
   const [sessionData, setSessionData] = useState<ReviewSessionData | null>(initialSessionData ?? null)
@@ -118,7 +118,8 @@ export function ReviewPanel({
   }, [])
 
   useEffect(() => {
-    const el = diffPaneEl
+    // The ref holds the same element as `diffPaneEl`, whose change re-runs this.
+    const el = diffPaneRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
     let timer: ReturnType<typeof setTimeout> | null = null
     const readViewportWidth = () => {
@@ -152,16 +153,18 @@ export function ReviewPanel({
 
   const isMocked = initialSessionData !== undefined || initialWorkspaceData !== undefined
 
-  useEffect(() => {
+  // A new working directory drops the picked repository while rendering.
+  const [repoPickFor, setRepoPickFor] = useState(sessionCwd)
+  if (repoPickFor !== sessionCwd) {
+    setRepoPickFor(sessionCwd)
     setSelectedRepoPath(null)
-  }, [sessionCwd])
+  }
 
   const workspaceTarget = selectedRepoPath || sessionCwd
 
-  const loadData = useCallback(async () => {
+  // Sets state only after awaiting the reads; `loadData` raises the loading state first.
+  const fetchData = useCallback(async () => {
     if (isMocked || !sessionCwd) return
-    setLoading(true)
-    setError(null)
     try {
       const [wsRes, sessRes] = await Promise.all([
         typeof window.app?.getReviewWorkspace === 'function'
@@ -190,9 +193,27 @@ export function ReviewPanel({
     }
   }, [isMocked, sessionCwd, workspaceTarget, workspaceMode, selectedCommitSha, sessionId, sessionMessages, t])
 
+  const loadData = useCallback(async () => {
+    if (isMocked || !sessionCwd) return
+    setLoading(true)
+    setError(null)
+    await fetchData()
+  }, [isMocked, sessionCwd, fetchData])
+
+  // Every new set of inputs reloads; the loading state is raised while rendering.
+  const [fetchedWith, setFetchedWith] = useState<typeof fetchData | null>(null)
+  if (fetchedWith !== fetchData) {
+    setFetchedWith(() => fetchData)
+    if (!isMocked && sessionCwd) {
+      setLoading(true)
+      setError(null)
+    }
+  }
+
   useEffect(() => {
-    void loadData()
-  }, [loadData])
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetchData sets state only after awaiting the review reads
+    void fetchData()
+  }, [fetchData])
 
   useEffect(() => {
     if (isMocked) return
@@ -259,19 +280,23 @@ export function ReviewPanel({
 
   const scopeCollapseKey = `${scope}:${workspaceMode}:${selectedCommitSha ?? ''}:${workspaceTarget}:${activeTurn?.turnIndex ?? ''}`
 
-  useEffect(() => {
+  // A new file list keeps a valid selection, and a new scope starts with all but the
+  // first file collapsed; both adopted while rendering.
+  const [filesFor, setFilesFor] = useState<{ activeFiles: ReviewFileDiff[]; scopeCollapseKey: string } | null>(null)
+  if (filesFor?.activeFiles !== activeFiles || filesFor.scopeCollapseKey !== scopeCollapseKey) {
+    setFilesFor({ activeFiles, scopeCollapseKey })
     if (activeFiles.length === 0) {
       setSelectedFilePath(null)
-      return
+    } else {
+      if (initializedScopeKey !== scopeCollapseKey) {
+        setInitializedScopeKey(scopeCollapseKey)
+        setCollapsedFiles(new Set(activeFiles.slice(1).map((f) => f.path)))
+      }
+      setSelectedFilePath((prev) =>
+        prev && activeFiles.some((f) => f.path === prev) ? prev : activeFiles[0].path,
+      )
     }
-    if (initializedScopeKeyRef.current !== scopeCollapseKey) {
-      initializedScopeKeyRef.current = scopeCollapseKey
-      setCollapsedFiles(new Set(activeFiles.slice(1).map((f) => f.path)))
-    }
-    setSelectedFilePath((prev) =>
-      prev && activeFiles.some((f) => f.path === prev) ? prev : activeFiles[0].path,
-    )
-  }, [activeFiles, scopeCollapseKey])
+  }
 
   const allCollapsed = activeFiles.length > 0 && activeFiles.every((f) => collapsedFiles.has(f.path))
 

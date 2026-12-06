@@ -88,14 +88,9 @@ export function useReviewLsp({
     setHoverCard(null)
   }, [cancelHoverTimer])
 
+  // The previous document is torn down (and `lspReady` cleared) by the cleanup below,
+  // which runs before every re-run of this effect.
   useEffect(() => {
-    clearUnderline()
-    clearHover()
-    clientRef.current = null
-    uriRef.current = null
-    rootRef.current = null
-    setLspReady(false)
-
     if (!workspaceRoot || !filePath || !matchesDisk || diskContent === null) return
     if (parseRemoteProjectKey(workspaceRoot)) return
 
@@ -124,6 +119,7 @@ export function useReviewLsp({
       rootRef.current = null
       clearUnderline()
       clearHover()
+      setLspReady(false)
     }
   }, [workspaceRoot, filePath, diskContent, matchesDisk, restartNonce, clearUnderline, clearHover])
 

@@ -21,6 +21,7 @@ function renderBashAnsiText(text: string): ReactNode {
 
 export function BashTerminalView({
   renderFileTool,
+  onExpandedChange,
   ...props
 }: BashToolPresenterProps & { renderFileTool: (row: BashEditToolUse) => ReactNode }) {
   const bashOutput = useBashOutput(props.toolUseId)
@@ -35,8 +36,8 @@ export function BashTerminalView({
 
   const handleExpandedChange = useCallback((next: boolean) => {
     setExpanded(next)
-    props.onExpandedChange?.(next)
-  }, [props.onExpandedChange])
+    onExpandedChange?.(next)
+  }, [onExpandedChange])
 
   const liveOutputPath = bashOutput?.outputPath || taskProgress?.outputFile || props.resultOutputPath
   const taskCompleted = taskProgress?.completed === true || bashOutput?.finished === true

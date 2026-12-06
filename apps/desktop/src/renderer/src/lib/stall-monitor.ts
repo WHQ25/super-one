@@ -199,5 +199,6 @@ export function startRendererStallMonitor(): void {
       if (entry.duration >= REPORT_MS) report(formatEventStall(entry as unknown as EventTimingEntry))
     }, { durationThreshold: REPORT_MS })
   } catch {
+    // PerformanceObserver throws when this browser has no long-animation-frame or event timing.
   }
 }

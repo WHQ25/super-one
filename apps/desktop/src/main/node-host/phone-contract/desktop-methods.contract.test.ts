@@ -5,6 +5,16 @@ import type { RpcContext } from '@superone/runtime/server'
 vi.mock('../../logger', () => ({ default: { info: () => {}, warn: () => {}, debug: () => {}, error: () => {} } }))
 vi.mock('../../remote/mobile-log', () => ({ appendMobileLog: (deviceId: string, entries: unknown[]) => (deviceId === 'phone-1' ? entries.length : -1) }))
 vi.mock('../../session/history-navigation', () => ({ loadSessionHistoryIndex: (sessionId: string) => ({ sessionId, turns: [] }) }))
+const clonePaths = vi.hoisted(() => ({ value: {} as Record<string, string> }))
+vi.mock('../../app-settings-service', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../app-settings-service')>(),
+  readAppSettings: () => ({ defaultClonePaths: clonePaths.value }),
+  saveAppSettings: (patch: { defaultClonePaths?: Record<string, string> }) => { clonePaths.value = { ...clonePaths.value, ...patch.defaultClonePaths } },
+}))
+vi.mock('../../environment/environment-host', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../environment/environment-host')>(),
+  getEnvironmentHost: () => ({ listEnvironments: async () => [{ connectionId: 'local' }, { connectionId: 'node-1' }] }),
+}))
 
 import { createPhoneMethods, type PhoneMethodHost } from '../../remote/phone-methods'
 import { connectPhone, phoneDomain } from '../phone-endpoint-test-fixtures'
@@ -108,5 +118,18 @@ describe('phone endpoint: desktop methods', () => {
     expect(agent.remoteUpload).toHaveBeenLastCalledWith(expect.objectContaining({ uploadId: 'u1', transport: 'relay' }))
     await relay.rpc('files.uploadComplete', { uploadId: 'u1' })
     expect(agent.remoteUploadComplete).toHaveBeenCalledWith('u1')
+  })
+
+  it("keys the remembered clone parent by the target connection, as the desktop dialog does", async () => {
+    const { domain, methods } = methodsDomain()
+    const ctx = { ...domain.clientContext(), client: { clientSessionId: 'phone:phone-1', scopes: ['session:read', 'node:admin'] } } as RpcContext
+    clonePaths.value = { local: '/Users/me/Code' }
+    expect(await methods.dispatch('git.defaultClonePath', {}, ctx)).toEqual({ result: { path: '/Users/me/Code' } })
+    expect(await methods.dispatch('git.defaultClonePath', { connectionId: 'node-1' }, ctx)).toEqual({ result: { path: null } })
+    expect(await methods.dispatch('git.setDefaultClonePath', { connectionId: 'node-1', path: ' /srv/projects ' }, ctx)).toEqual({ result: { ok: true } })
+    expect(clonePaths.value).toEqual({ local: '/Users/me/Code', 'node-1': '/srv/projects' })
+    expect(await methods.dispatch('git.defaultClonePath', { connectionId: 'node-1' }, ctx)).toEqual({ result: { path: '/srv/projects' } })
+    expect(await methods.dispatch('git.setDefaultClonePath', { connectionId: 'gone', path: '/x' }, ctx)).toMatchObject({ error: { code: 'not_found' } })
+    expect(clonePaths.value).not.toHaveProperty('gone')
   })
 })

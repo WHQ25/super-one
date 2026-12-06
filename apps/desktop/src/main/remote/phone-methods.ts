@@ -76,6 +76,22 @@ function fileInput(p: Record<string, unknown>) {
   return { path: text(p, 'path'), root: optionalText(p, 'root'), sessionId: optionalText(p, 'sessionId') }
 }
 
+/**
+ * The connection whose clone parent a phone reads or saves. The desktop keys
+ * `defaultClonePaths` by connection, as its add-project dialog does: `local`
+ * for itself, a node's connection id for that node.
+ */
+async function clonePathConnection(p: Record<string, unknown>): Promise<string> {
+  const connectionId = optionalText(p, 'connectionId') ?? 'local'
+  if (connectionId === 'local') return connectionId
+  const { getEnvironmentHost } = await import('../environment/environment-host')
+  const environments = await getEnvironmentHost().listEnvironments()
+  if (!environments.some((item) => item.connectionId === connectionId)) {
+    throw Object.assign(new Error('environment not found'), { code: 'not_found' })
+  }
+  return connectionId
+}
+
 function assertMeshFileAllowed(ctx: RpcContext, targetPath: string | undefined): void {
   if (!targetPath || ctx.client.mesh !== true || !ctx.mesh?.nodeHome) return
   if (meshFilePathRefused(targetPath, ctx.mesh.nodeHome)) {
@@ -306,16 +322,17 @@ function createHandlers(host: PhoneMethodHost): Record<string, Handler> {
       const { getWorktreeInfo } = await import('../git/worktree-ops')
       return await getWorktreeInfo(projectPath(ctx, text(p, 'projectId'))) ?? { isWorktree: false, currentBranch: '', entries: [] }
     },
-    'git.defaultClonePath': async () => {
-      // A phone drives the desktop's own environment, which the sidebar keys `local`.
+    'git.defaultClonePath': async (p) => {
+      const connectionId = await clonePathConnection(p)
       const { readAppSettings } = await import('../app-settings-service')
-      const saved = readAppSettings().defaultClonePaths?.local
+      const saved = readAppSettings().defaultClonePaths?.[connectionId]
       return { path: saved?.trim() ? saved.trim() : null }
     },
     'git.setDefaultClonePath': async (p) => {
-      const { saveAppSettings } = await import('../app-settings-service')
       if (typeof p.path !== 'string') throw new InvalidArgument('path must be a string')
-      saveAppSettings({ defaultClonePaths: { local: p.path.trim() } })
+      const connectionId = await clonePathConnection(p)
+      const { saveAppSettings } = await import('../app-settings-service')
+      saveAppSettings({ defaultClonePaths: { [connectionId]: p.path.trim() } })
       return { ok: true }
     },
     'widget.saveTemplate': async (p, ctx) => {

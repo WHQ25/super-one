@@ -185,7 +185,7 @@ import { useOrientationLock } from './use-orientation-lock'
 import { useDesktopUpgrade } from './use-desktop-upgrade'
 import { useMultiDeviceEnvironments } from './use-multi-device-environments'
 import { useMobileMultiDeviceActions } from './use-mobile-multi-device-actions'
-import { resolveEnvironmentCacheScope } from './multi-device-action-helpers'
+import { resolveEnvironmentCacheScope, routeAddProjectCall } from './multi-device-action-helpers'
 import { environmentProjectKey, findBucketForProjectKey, parseEnvironmentProjectKey } from '../multi-device-state'
 import { WorkspaceDeviceScreen } from '../screens/workspace-device-screen'
 import { WorkspaceDevicePopover } from '../ui/workspace-device-popover'
@@ -2174,14 +2174,8 @@ export function MobileApp() {
     rpc: (method, payload) => {
       const client = workspaceClientRef.current
       if (!client) throw new Error('Connect to a desktop to browse projects')
-      const envId = addProjectEnvIdRef.current
-      const routeToEnv = Boolean(
-        envId
-        && method !== 'git.searchGithub'
-        && method !== 'git.defaultClonePath'
-        && method !== 'git.setDefaultClonePath',
-      )
-      return client.rpc(method, payload, routeToEnv ? { environmentId: envId! } : {})
+      const route = routeAddProjectCall(multiDeviceRef.current.buckets, addProjectEnvIdRef.current, method, payload ?? {})
+      return client.rpc(method, route.payload, route.environmentId ? { environmentId: route.environmentId } : {})
     },
     onAdded: (path) => {
       const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path

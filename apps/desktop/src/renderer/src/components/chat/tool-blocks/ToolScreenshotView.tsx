@@ -46,13 +46,15 @@ export function ToolScreenshotView({
   const [downloadStatus, setDownloadStatus] = useState<string | null>(null)
   const menuItems = useImageMenuItems({ savedPath: path, downloadable: true })
 
-  useEffect(() => {
-    if (!open) setEditing(false)
-  }, [open])
+  // Closing the viewer leaves edit mode; editing is only entered from inside it.
+  if (!open && editing) setEditing(false)
 
-  useEffect(() => {
+  // Another screenshot drops the previous edit, reset during render.
+  const [overrideFor, setOverrideFor] = useState(path)
+  if (overrideFor !== path) {
+    setOverrideFor(path)
     setOverrideSrc(null)
-  }, [path])
+  }
 
   const activeSrc = overrideSrc ?? dataUri
 

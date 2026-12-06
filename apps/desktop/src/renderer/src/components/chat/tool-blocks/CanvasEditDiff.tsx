@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { gutterWidth, inferLanguage, useIncrementalHighlightedLines, type HLToken } from '@/lib/diff-utils'
 import { getMonoCharWidth, MONO_FONT_FAMILY } from '@/lib/pretext-utils'
 import { useIsDark } from '@/hooks/use-is-dark'
@@ -128,9 +128,9 @@ const MAX_CANVAS_LINES = 40
 export const IDLE_FRAME_MS = 50
 
 function useStableTokens(current: HLToken[][] | null): HLToken[][] | null {
-  const ref = useRef<HLToken[][] | null>(null)
-  if (current) ref.current = current
-  return current ?? ref.current
+  const [last, setLast] = useState(current)
+  if (current && current !== last) setLast(current)
+  return current ?? last
 }
 
 export interface AnimatedLine {
@@ -417,7 +417,7 @@ export function CanvasEditDiff({ params }: CanvasEditDiffProps) {
   }, [displayLines])
 
   const inEditPhaseRef = useRef(inEditPhase)
-  inEditPhaseRef.current = inEditPhase
+  useLayoutEffect(() => { inEditPhaseRef.current = inEditPhase }, [inEditPhase])
 
   useEffect(() => {
     let last = performance.now()

@@ -30,10 +30,10 @@ export function ToolErrorText({ children, className }: { children: ReactNode; cl
 
 /** Lazily prettify a JS snippet with Prettier (loaded on demand). Falls back to the raw source. */
 function usePrettyJs(code: string): string {
-  const [pretty, setPretty] = useState(code)
+  // The formatted copy belongs to the code it came from; other code shows raw until formatted.
+  const [formatted, setFormatted] = useState({ code, pretty: code })
   useEffect(() => {
     let cancelled = false
-    setPretty(code)
     if (!code.trim()) return
     void (async () => {
       try {
@@ -47,14 +47,14 @@ function usePrettyJs(code: string): string {
           plugins: [babel.default ?? babel, estree.default ?? estree],
           printWidth: 100,
         })
-        if (!cancelled) setPretty(out.trimEnd())
+        if (!cancelled) setFormatted({ code, pretty: out.trimEnd() })
       } catch {
-        if (!cancelled) setPretty(code)
+        if (!cancelled) setFormatted({ code, pretty: code })
       }
     })()
     return () => { cancelled = true }
   }, [code])
-  return pretty
+  return formatted.code === code ? formatted.pretty : code
 }
 
 /** Expanded view for browser_evaluate: the JS expression that ran, then its result. */

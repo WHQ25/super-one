@@ -55,21 +55,19 @@ function patchHtmlForShadow(html: string): string {
 }
 
 function useThrottledValue<T>(value: T, ms: number): T {
-  const snapshotRef = useRef(value)
-  const lastTimeRef = useRef(0)
+  const [snapshot, setSnapshot] = useState({ value, at: 0 })
 
   if (ms <= 0) {
-    snapshotRef.current = value
+    if (snapshot.value !== value) setSnapshot({ value, at: snapshot.at })
     return value
   }
 
+  if (snapshot.value === value) return value
+  // eslint-disable-next-line react-hooks/purity -- throttling is time-based: each render samples the clock to decide whether the snapshot may advance
   const now = Date.now()
-  if (now - lastTimeRef.current >= ms) {
-    lastTimeRef.current = now
-    snapshotRef.current = value
-  }
-
-  return snapshotRef.current
+  if (now - snapshot.at < ms) return snapshot.value
+  setSnapshot({ value, at: now })
+  return value
 }
 
 function ShadowWidget({ html, isSVG }: { html: string; isSVG: boolean }) {
@@ -241,15 +239,15 @@ export function WidgetBlock({ data, toolUseId, streaming, onRequestInput, compos
   const displayCode = useThrottledValue(data.widget_code, streaming ? THROTTLE_MS : 0)
   const finalSrcdoc = useMemo(() => buildWidgetSrcdoc(data.widget_code, data.isSVG), [data.widget_code, data.isSVG])
   const [iframeReady, setIframeReady] = useState(false)
-  const [mountIframe, setMountIframe] = useState(!streaming)
+  // The iframe mounts once streaming ends; until it is ready the shadow preview stays.
+  const mountIframe = !streaming
   const [saveOpen, setSaveOpen] = useState(false)
   const [collapsed, setCollapsed] = useTranscriptState(`widget-collapsed-${toolUseId || data.title}`, false)
   const gateNotifiedRef = useRef(false)
 
   useEffect(() => {
-    if (streaming) { setMountIframe(false); return }
+    if (streaming) return
     window.app.trace?.('widget.ui', 'mount_iframe', { title: data.title })
-    setMountIframe(true)
   }, [streaming, data.title])
 
   const handleIframeReady = useCallback(() => {

@@ -634,42 +634,6 @@
       "count": 3
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/tool-blocks/ActionRecordingView.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/tool-blocks/AppToolGroup.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/tool-blocks/CanvasEditDiff.tsx": {
-    "react-hooks/refs": {
-      "count": 3
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/tool-blocks/ToolScreenshotView.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/tool-blocks/WidgetBlock.tsx": {
-    "react-hooks/purity": {
-      "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 5
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/tool-blocks/tool-result-views.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/use-mcp-server-icon.ts": {
     "react-hooks/exhaustive-deps": {
       "count": 2

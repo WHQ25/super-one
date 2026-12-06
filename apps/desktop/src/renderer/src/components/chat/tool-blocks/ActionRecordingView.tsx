@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { useMediaUrl } from '@/hooks/use-media-server-port'
 
@@ -44,7 +44,12 @@ export function ActionRecordingView({
   const src = useMediaUrl(recording.savedPath)
   const [failed, setFailed] = useState(false)
 
-  useEffect(() => setFailed(false), [src])
+  // A new source gets a fresh attempt, reset during render.
+  const [failedFor, setFailedFor] = useState(src)
+  if (failedFor !== src) {
+    setFailedFor(src)
+    setFailed(false)
+  }
 
   if (!src || failed) {
     return (

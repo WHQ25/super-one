@@ -27,7 +27,7 @@ export function AppToolGroup({ appId, blocks, sealed = false }: AppToolGroupProp
   useEffect(() => {
     if (sealed && !wasSealed.current) setExpanded(false)
     wasSealed.current = sealed
-  }, [sealed])
+  }, [sealed, setExpanded])
 
   useEffect(() => {
     const el = scrollRef.current

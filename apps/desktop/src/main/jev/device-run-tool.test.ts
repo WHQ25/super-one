@@ -3,7 +3,7 @@ const state = vi.hoisted(() => ({ settings: { jevFastLoopEnabled: false }, ask: 
 vi.mock('../app-settings-service', () => ({ readAppSettings: () => state.settings }))
 vi.mock('./jev-api-key', () => ({ getJevApiKey: () => 'test-only-key' }))
 vi.mock('./run-tool-common', async (original) => ({
-  ...await original<typeof import('./run-tool-common')>(), jevClient: () => ({ ask: state.ask }),
+  ...await original<typeof import('./run-tool-common')>(), jevClient: async () => ({ ask: state.ask }),
 }))
 vi.mock('../ios-simulator', () => ({ getIosSimulatorManager: () => ({ devicesOf: () => [] }) }))
 vi.mock('../device/android', () => ({ getAndroidDeviceManager: () => null }))
@@ -14,8 +14,8 @@ import { requestDeviceControl } from '../device-agent/control'
 import { FakeDeviceBackend } from '../device-agent/fake-backend.test-support'
 import { executeDeviceRun } from './device-run-tool'
 import { clearPausedRuns, storePausedRun } from './run-store'
-import { noul, pick } from './test-fixtures'
-import type { JevRequest } from './typesafe-client'
+import { probability, pick } from './test-fixtures'
+import type { DecisionRequest } from '../decision/decide'
 
 afterEach(() => { clearPausedRuns(); state.settings.jevFastLoopEnabled = false; vi.clearAllMocks() })
 
@@ -52,8 +52,8 @@ describe('device_run tool boundary', () => {
       { ref: '@e1', role: 'button', label: 'Publish', bounds: [0.1, 0.2, 0.5, 0.1] },
     ] }])
     setDeviceAgentBackendFactory(() => backend)
-    state.ask.mockImplementation(async (request: JevRequest) => ({ answers: {
-      goal_satisfied: noul(0), still_loading: noul(0), action: pick('none_useful', Object.keys(request.questions.action.criteria!)),
+    state.ask.mockImplementation(async (request: DecisionRequest) => ({ answers: {
+      goal_satisfied: probability(0), still_loading: probability(0), action: pick('none_useful', Object.keys(request.questions.action.criteria!)),
     }, model: 'test', usage: {}, latencyMs: 1 }))
     const paused = JSON.parse((await executeDeviceAgentTool('test', 'device_run', { description: 'test', goal: 'Publish' })).content[0].text)
     expect(paused.status).toBe('paused')

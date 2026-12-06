@@ -9,8 +9,8 @@ import { buildActionSpace, clickVerb } from './action-space'
 import { FastRun, StaleObservation } from './loop'
 import { buildRequest } from './questions'
 import { setSettleClockForTests, type SettleClock } from './settle'
-import { noul, pick } from './test-fixtures'
-import type { JevRequest } from './typesafe-client'
+import { probability, pick } from './test-fixtures'
+import type { DecisionRequest } from '../decision/decide'
 
 // Polling sleeps 150ms and holds an unchanged page for 600ms. This file only
 // checks the verdict, so the clock moves without waiting.
@@ -40,10 +40,10 @@ function fixture(tier: CapabilityTier = 'full') {
   const service = new ComputerUseService({ adapter: backend })
   service.policy.setEnabled(true)
   service.policy.grantSession({ app: 'Notes', bundleId: 'com.test.notes', tier })
-  const ask = vi.fn(async (request: JevRequest) => {
+  const ask = vi.fn(async (request: DecisionRequest) => {
     const choices = Object.keys(request.questions.action.criteria ?? {})
     const fields = Object.keys(request.questions.type_text_target?.criteria ?? {})
-    return { answers: { goal_satisfied: noul(0), still_loading: noul(0), action: pick(fields.length ? 'type_text' : 'none_useful', choices), type_text_target: pick(fields[0], fields) }, model: 'test', usage: {}, latencyMs: 1 }
+    return { answers: { goal_satisfied: probability(0), still_loading: probability(0), action: pick(fields.length ? 'type_text' : 'none_useful', choices), type_text_target: pick(fields[0], fields) }, model: 'test', usage: {}, latencyMs: 1 }
   })
   const adapter = createComputerAdapter({ service, ask, resolve: async () => (await service.resolveTargetRoot()).rootId })
   adapter.trace = () => {}
@@ -74,7 +74,7 @@ describe('computer fast-loop adapter', () => {
     const service = new ComputerUseService({ adapter: backend })
     service.policy.setEnabled(true)
     service.policy.grantSession({ app: 'Editor', bundleId: 'com.test.editor', tier: 'full' })
-    const ask = vi.fn(async (request: JevRequest) => ({ answers: { goal_satisfied: noul(0), still_loading: noul(0), action: pick('click', Object.keys(request.questions.action.criteria!)), click_target: pick('1', Object.keys(request.questions.click_target.criteria!)) }, model: 'test', usage: {}, latencyMs: 1 }))
+    const ask = vi.fn(async (request: DecisionRequest) => ({ answers: { goal_satisfied: probability(0), still_loading: probability(0), action: pick('click', Object.keys(request.questions.action.criteria!)), click_target: pick('1', Object.keys(request.questions.click_target.criteria!)) }, model: 'test', usage: {}, latencyMs: 1 }))
     const adapter = createComputerAdapter({ service, ask, doneWhen: { kind: 'newRoot', title: 'Fonts' }, resolve: async () => (await service.resolveTargetRoot()).rootId })
     adapter.trace = () => {}
     const run = new FastRun({ ...options, goal: 'Show Fonts', presets: [], hasDoneWhen: true }, adapter)

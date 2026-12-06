@@ -72,7 +72,7 @@ export async function executeComputerRun(
   const doneWhen = parseCondition(args.done_when)
   const adapter = createComputerAdapter({
     service, root: args.root, doneWhen, sessionId, ownWindows: ownWindows(), resolve: (signal) => resolve(args, signal),
-    ask: (request, signal) => jevClient().ask(request, signal),
+    ask: async (request, signal) => (await jevClient()).ask(request, signal),
   })
   const run = new FastRun(runOptions(args), adapter)
   reportRun(sessionId, 'computer', run)

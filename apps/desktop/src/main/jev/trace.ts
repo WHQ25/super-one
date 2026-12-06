@@ -2,7 +2,7 @@ import { appendFileSync, mkdirSync } from 'fs'
 import { join } from 'path'
 import log from '../logger'
 import type { Preset } from './questions'
-import type { JevAnswer } from './typesafe-client'
+import type { DecisionAnswer } from '../decision/decide'
 
 /**
  * One JSONL line per step, per run. Threshold calibration, pause-reason
@@ -49,7 +49,7 @@ export function traceRequestState(state: unknown, presets: readonly Preset[]): u
   }
 }
 
-export function topChoiceProbabilities(answers: Record<string, JevAnswer>): NonNullable<TraceStep['topChoices']> {
+export function topChoiceProbabilities(answers: Record<string, DecisionAnswer>): NonNullable<TraceStep['topChoices']> {
   return Object.fromEntries(Object.entries(answers).flatMap(([key, answer]) => answer?.type === 'choice'
     ? [[key, Object.entries(answer.probabilities ?? {}).filter(([, probability]) => Number.isFinite(probability))
       .sort((a, b) => b[1] - a[1]).slice(0, 3).map(([choice, probability]) => ({ choice, probability }))]]

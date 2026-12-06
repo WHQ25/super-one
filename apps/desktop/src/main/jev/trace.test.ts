@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { topChoiceProbabilities, traceRequestState } from './trace'
-import { noul, pick } from './test-fixtures'
+import { probability, pick } from './test-fixtures'
 
 describe('decision trace evidence', () => {
   it('retains passive display text and the exact preceding action', () => {
@@ -20,7 +20,7 @@ describe('decision trace evidence', () => {
 
   it('records the three highest probabilities without losing their candidate keys', () => {
     const choice = { ...pick('b', ['a', 'b', 'c', 'd']), probabilities: { a: 0.1, b: 0.6, c: 0.25, d: 0.05 } }
-    expect(topChoiceProbabilities({ click_target: choice, goal_satisfied: noul(0.1) })).toEqual({ click_target: [
+    expect(topChoiceProbabilities({ click_target: choice, goal_satisfied: probability(0.1) })).toEqual({ click_target: [
       { choice: 'b', probability: 0.6 }, { choice: 'c', probability: 0.25 }, { choice: 'a', probability: 0.1 },
     ] })
   })

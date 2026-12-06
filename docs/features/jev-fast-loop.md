@@ -77,7 +77,7 @@ loop. Actions the caller hands over at a capability pause run as approved.
 
 ## Thresholds and model pin
 
-`typesafe-client.ts#JEV_MODEL` pins `jev-1.13.0`. `policy.ts#THRESHOLDS` is
+`run-tool-common.ts#JEV_MODEL` pins `jev-1.13.0`. `policy.ts#THRESHOLDS` is
 calibrated against that version (`goalSatisfied` 0.7, `goalSatisfiedIdle` 0.4,
 `stillLoading` 0.7, `write` 0.7, `presetMatch` 0.7, `overrideNone` 0.8, `risk` 0.5);
 clicks have no confidence gate. Bump the model only together with a recalibration.
@@ -123,6 +123,37 @@ Jev decides completion from the observation text:
   `(picture-only: X)` for pictures. The shared `goal` description asks for the end
   state in the same terms ("Report.txt is listed inside Archive", not "drag
   Report.txt onto Archive").
+
+## Decision client
+
+The loop asks through `apps/desktop/src/main/decision/`, which puts every
+System One model behind the AI SDK's `Experimental_DecisionModelV4`:
+
+- `model.ts#createDecisionModel` turns a wire protocol, a key and a model id into
+  a model, using the vendor's AI SDK provider. It adds a 10 s per-attempt timeout
+  and, for the wires that restrict question ids, sends free-text ids as `q0`,
+  `q1`, … and maps the answers back.
+- `decide.ts#createDecisionClient` asks with `experimental_decide` behind a
+  pre-flight token budget, and holds the strict answer readers
+  (`readProbability`, `validateChoice`).
+
+| Wire | Provider | Spoken by |
+|---|---|---|
+| `typesafe-systemone` | `@ai-sdk/typesafe-ai` | TypeSafe |
+| `openai-decisions` | `@ai-sdk/openai` | OpenAI |
+| `google-decisions` | `@ai-sdk/google` | Google |
+
+A request is all or nothing: a refused or malformed answer fails the call and
+the run with it, so the policy never acts on a partial set of heads (an
+unanswered `next_step_risk` would otherwise read as no risk). Rate limits and
+server errors are retried twice with the AI SDK's backoff. Vendors define `confidence`
+differently, so it is not read; the policy gates on probabilities only. The
+decision-model contract is experimental upstream and may change in a patch
+release, so those packages move only through the lockfile.
+
+The loop itself runs on `typesafe-systemone` with the pinned Jev model, and its
+request body is unchanged by the AI SDK. The other two wires are covered by
+tests against the providers with a stubbed `fetch`, not by live calls.
 
 ## Adapters
 

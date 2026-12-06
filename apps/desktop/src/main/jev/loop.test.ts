@@ -3,8 +3,8 @@ import type { JevRunAction } from '@superone/shared/agent-types'
 import type { PageObservation } from './browser-page'
 import { FastRun, RunPaused, StaleObservation, type RunDeps, type RunOptions } from './loop'
 import { NONE } from './questions'
-import { el, noul, page, pick } from './test-fixtures'
-import type { JevAnswer, JevRequest } from './typesafe-client'
+import { el, probability, page, pick } from './test-fixtures'
+import type { DecisionAnswer, DecisionRequest } from '../decision/decide'
 
 const HOME = page([
   el({ node: 1, role: 'link', label: 'Issues', href: 'https://github.com/x/issues' }),
@@ -19,7 +19,7 @@ const FILLED = page([
 ], { url: 'https://github.com/x/issues/new', text: 'New issue filled' })
 const CREATED = page([], { url: 'https://github.com/x/issues/42', text: 'Hello #42' })
 
-type Script = (request: JevRequest) => Record<string, JevAnswer>
+type Script = (request: DecisionRequest) => Record<string, DecisionAnswer>
 
 /** Fake browser: a queue of pages to observe, plus an answer script per step. */
 function harness(pages: PageObservation[], script: Script) {
@@ -52,13 +52,13 @@ function opts(overrides: Partial<RunOptions> = {}): RunOptions {
   return { goal: 'Create an issue titled Hello', presets: [], maxSteps: 30, maxWallMs: 60_000, ...overrides }
 }
 
-function actionsOf(request: JevRequest): string[] {
+function actionsOf(request: DecisionRequest): string[] {
   return Object.keys((request.questions.action as { criteria: Record<string, unknown> }).criteria)
 }
-function clicksOf(request: JevRequest): string[] {
+function clicksOf(request: DecisionRequest): string[] {
   return Object.keys((request.questions.click_target as { criteria: Record<string, unknown> }).criteria)
 }
-function typesOf(request: JevRequest): string[] {
+function typesOf(request: DecisionRequest): string[] {
   return Object.keys((request.questions.type_text_target as { criteria: Record<string, unknown> }).criteria)
 }
 
@@ -68,8 +68,8 @@ describe('FastRun', () => {
     const after = page([el({ node: 1, role: 'button', label: 'Delete', ref: '@e1' })])
     let round = 0
     const { deps, next } = harness([before, after], (request) => ++round === 1
-      ? { goal_satisfied: noul(0), still_loading: noul(0), action: pick('needs_input', actionsOf(request)) }
-      : { goal_satisfied: noul(1) })
+      ? { goal_satisfied: probability(0), still_loading: probability(0), action: pick('needs_input', actionsOf(request)) }
+      : { goal_satisfied: probability(1) })
     const act = vi.fn(async () => {})
     deps.act = act
     deps.reobserveOnResume = native
@@ -92,7 +92,7 @@ describe('FastRun', () => {
     const { deps } = harness(pages, (request) => {
       states.push(request.state as typeof states[number])
       return {
-        still_loading: noul(states.length === 1 ? 1 : 0), goal_satisfied: noul(0), next_step_risk: noul(0),
+        still_loading: probability(states.length === 1 ? 1 : 0), goal_satisfied: probability(0), next_step_risk: probability(0),
         action: pick('click', actionsOf(request)), click_target: pick('1', clicksOf(request)),
       }
     })
@@ -104,7 +104,7 @@ describe('FastRun', () => {
     expect(states.at(-1)?.completed_actions).toEqual(Array.from({ length: 8 }, (_, i) => `Click Step ${i + 1}`))
     deps.ask = async (request) => {
       expect((request.state as typeof states[number]).completed_actions).toEqual(Array.from({ length: 8 }, (_, i) => `Click Step ${i + 2}`))
-      return { answers: { goal_satisfied: noul(1) }, model: 'test', usage: {}, latencyMs: 1 }
+      return { answers: { goal_satisfied: probability(1) }, model: 'test', usage: {}, latencyMs: 1 }
     }
     await run.resume({ questionId: paused.question!.id, choice: 'continue' })
   })
@@ -125,11 +125,11 @@ describe('FastRun', () => {
   it('runs plain steps, asks before the submit Jev rates irreversible, executes it on resume, and finishes on done_when', async () => {
     const { deps, acts, guard } = harness([HOME, FORM, FILLED, CREATED], (request) => {
       const state = request.state as { page: { url: string }; elements: Array<{ label: string; value?: string }> }
-      const base = { still_loading: noul(0.05), goal_satisfied: noul(0.1), next_step_risk: noul(0.05) }
+      const base = { still_loading: probability(0.05), goal_satisfied: probability(0.1), next_step_risk: probability(0.05) }
       if (state.page.url.endsWith('jev-ultrafast')) return { ...base, action: pick('click', actionsOf(request)), click_target: pick('1', clicksOf(request)) }
       if (!state.elements[0].value) return { ...base, action: pick('type_text', actionsOf(request)), type_text_target: pick('1', typesOf(request)) }
       // Submitting the issue is the irreversible step: Jev says so itself.
-      return { ...base, next_step_risk: noul(0.9), action: pick('click', actionsOf(request)), click_target: pick('2', clicksOf(request)) }
+      return { ...base, next_step_risk: probability(0.9), action: pick('click', actionsOf(request)), click_target: pick('2', clicksOf(request)) }
     })
     const run = new FastRun(opts({ presets: [{ key: 'Title', value: 'Hello', field: 'title' }], hasDoneWhen: true }), deps)
     const reported: JevRunAction[] = []
@@ -158,7 +158,7 @@ describe('FastRun', () => {
 
   it('keeps the answer through guard drift when the same node is still there, and discards it once the target is gone', async () => {
     const script: Script = (request) => ({
-      still_loading: noul(0), goal_satisfied: noul(0), next_step_risk: noul(0.9), action: pick('click', actionsOf(request)), click_target: pick('2', clicksOf(request)),
+      still_loading: probability(0), goal_satisfied: probability(0), next_step_risk: probability(0.9), action: pick('click', actionsOf(request)), click_target: pick('2', clicksOf(request)),
     })
     // Guard drift only (the form's surroundings changed): same node, same label → still executed.
     const drifted = harness([FORM, FORM], script)
@@ -184,7 +184,7 @@ describe('FastRun', () => {
   })
 
   it('aborts on request and refuses a mismatched question id', async () => {
-    const { deps } = harness([FORM], (request) => ({ still_loading: noul(0), goal_satisfied: noul(0), next_step_risk: noul(0.9), action: pick('click', actionsOf(request)), click_target: pick('2', clicksOf(request)) }))
+    const { deps } = harness([FORM], (request) => ({ still_loading: probability(0), goal_satisfied: probability(0), next_step_risk: probability(0.9), action: pick('click', actionsOf(request)), click_target: pick('2', clicksOf(request)) }))
     const run = new FastRun(opts({ hasDoneWhen: true }), deps)
     const paused = await run.start()
     expect((await run.resume({ questionId: 'q99', choice: '2' })).status).toBe('aborted')
@@ -198,7 +198,7 @@ describe('FastRun', () => {
   it('pauses on budget and continues with a fresh step budget', async () => {
     const scrolled = (n: number) => page(HOME.elements, { text: `scrolled ${n}`, scroll: { y: n * 560, height: 5000, viewport: 800 } })
     const { deps, acts } = harness([HOME, scrolled(1), scrolled(2), scrolled(3), scrolled(4)], (request) => ({
-      still_loading: noul(0), goal_satisfied: noul(0), next_step_risk: noul(0), action: pick('scroll_down', actionsOf(request)),
+      still_loading: probability(0), goal_satisfied: probability(0), next_step_risk: probability(0), action: pick('scroll_down', actionsOf(request)),
     }))
     const run = new FastRun(opts({ maxSteps: 2, hasDoneWhen: true }), deps)
     const paused = await run.start()
@@ -217,8 +217,8 @@ describe('FastRun', () => {
     let blocked = true
     const { deps } = harness([HOME, CREATED], (request) => {
       const state = request.state as { page: { url: string } }
-      if (/\/issues\/\d+$/.test(state.page.url)) return { still_loading: noul(0), goal_satisfied: noul(0.9), next_step_risk: noul(0), action: pick('none_useful', actionsOf(request)) }
-      return { still_loading: noul(0), goal_satisfied: noul(0), next_step_risk: noul(0), action: pick('click', actionsOf(request)), click_target: pick('1', clicksOf(request)) }
+      if (/\/issues\/\d+$/.test(state.page.url)) return { still_loading: probability(0), goal_satisfied: probability(0.9), next_step_risk: probability(0), action: pick('none_useful', actionsOf(request)) }
+      return { still_loading: probability(0), goal_satisfied: probability(0), next_step_risk: probability(0), action: pick('click', actionsOf(request)), click_target: pick('1', clicksOf(request)) }
     })
     const click = deps.click
     deps.click = async (node) => {
@@ -234,7 +234,7 @@ describe('FastRun', () => {
   })
 
   it('finishes as done when the caller accepts a no-progress pause', async () => {
-    const { deps } = harness([HOME], (request) => ({ still_loading: noul(0), goal_satisfied: noul(0.3), next_step_risk: noul(0), action: pick('none_useful', actionsOf(request)), click_target: pick(NONE, clicksOf(request)) }))
+    const { deps } = harness([HOME], (request) => ({ still_loading: probability(0), goal_satisfied: probability(0.3), next_step_risk: probability(0), action: pick('none_useful', actionsOf(request)), click_target: pick(NONE, clicksOf(request)) }))
     deps.checkDone = async () => false
     // HOME scrolls, so the first none_useful scrolls; the second pauses.
     const run = new FastRun(opts(), deps)
@@ -245,8 +245,8 @@ describe('FastRun', () => {
 
   it('pauses with no-progress after three unchanged actions', async () => {
     const { deps } = harness([HOME], (request) => request.questions.click_target
-      ? { still_loading: noul(0), goal_satisfied: noul(0), next_step_risk: noul(0), action: pick('click', actionsOf(request)), click_target: pick('1', clicksOf(request)) }
-      : { still_loading: noul(0), goal_satisfied: noul(0), next_step_risk: noul(0), action: pick('scroll_down', actionsOf(request)) })
+      ? { still_loading: probability(0), goal_satisfied: probability(0), next_step_risk: probability(0), action: pick('click', actionsOf(request)), click_target: pick('1', clicksOf(request)) }
+      : { still_loading: probability(0), goal_satisfied: probability(0), next_step_risk: probability(0), action: pick('scroll_down', actionsOf(request)) })
     // Every click leaves the same page; the stuck rule drops [1] after the first
     // miss, so the next steps have no click candidate and scroll instead.
     const run = new FastRun(opts({ hasDoneWhen: true }), deps)
@@ -257,23 +257,23 @@ describe('FastRun', () => {
   })
 
   it('offers every element to Jev, never the NONE sentinel as one, and asks the risk question each step', async () => {
-    let seen: JevRequest | null = null
+    let seen: DecisionRequest | null = null
     const { deps } = harness([FORM], (request) => {
       seen = request
-      return { still_loading: noul(0), goal_satisfied: noul(0), next_step_risk: noul(0), action: pick('none_useful', actionsOf(request)) }
+      return { still_loading: probability(0), goal_satisfied: probability(0), next_step_risk: probability(0), action: pick('none_useful', actionsOf(request)) }
     })
     await new FastRun(opts({ hasDoneWhen: true }), deps).start()
-    const request = seen as unknown as JevRequest
+    const request = seen as unknown as DecisionRequest
     expect(clicksOf(request).sort()).toEqual(['2', NONE, 'open:1'].sort())
-    expect(request.questions.next_step_risk?.type).toBe('noul')
+    expect(request.questions.next_step_risk?.type).toBe('boolean')
   })
 
   it('re-observes when the target vanishes under a decision instead of failing the run', async () => {
     // npm search: the results page replaced the form between observe and click.
     const { deps, acts } = harness([FORM, CREATED], (request) => {
       const state = request.state as { page: { url: string } }
-      if (/\/issues\/\d+$/.test(state.page.url)) return { still_loading: noul(0), goal_satisfied: noul(0.95), next_step_risk: noul(0), action: pick('none_useful', actionsOf(request)) }
-      return { still_loading: noul(0), goal_satisfied: noul(0), next_step_risk: noul(0), action: pick('click', actionsOf(request)), click_target: pick('2', clicksOf(request)) }
+      if (/\/issues\/\d+$/.test(state.page.url)) return { still_loading: probability(0), goal_satisfied: probability(0.95), next_step_risk: probability(0), action: pick('none_useful', actionsOf(request)) }
+      return { still_loading: probability(0), goal_satisfied: probability(0), next_step_risk: probability(0), action: pick('click', actionsOf(request)), click_target: pick('2', clicksOf(request)) }
     })
     const click = deps.click
     deps.click = async (node) => {
@@ -295,8 +295,8 @@ describe('FastRun', () => {
     const { deps, acts } = harness([HOME, CREATED], (request) => {
       const state = request.state as { page: { url: string } }
       asked.push(1)
-      if (/\/issues\/\d+$/.test(state.page.url)) return { still_loading: noul(0), goal_satisfied: noul(0.95), next_step_risk: noul(0), action: pick('none_useful', actionsOf(request)) }
-      return { still_loading: noul(0.9), goal_satisfied: noul(0), next_step_risk: noul(0), action: pick('none_useful', actionsOf(request)) }
+      if (/\/issues\/\d+$/.test(state.page.url)) return { still_loading: probability(0), goal_satisfied: probability(0.95), next_step_risk: probability(0), action: pick('none_useful', actionsOf(request)) }
+      return { still_loading: probability(0.9), goal_satisfied: probability(0), next_step_risk: probability(0), action: pick('none_useful', actionsOf(request)) }
     })
     let current = HOME
     deps.observe = async () => current
@@ -318,7 +318,7 @@ describe('FastRun', () => {
     const asked: string[] = []
     const { deps } = harness([HOME], (request) => {
       asked.push('ask')
-      return { still_loading: noul(0.95), goal_satisfied: noul(0), next_step_risk: noul(0), action: pick('click', actionsOf(request)), click_target: pick('1', clicksOf(request)) }
+      return { still_loading: probability(0.95), goal_satisfied: probability(0), next_step_risk: probability(0), action: pick('click', actionsOf(request)), click_target: pick('1', clicksOf(request)) }
     })
     let clock = 0
     deps.now = () => clock
@@ -334,8 +334,8 @@ describe('FastRun', () => {
     const settles: Array<{ node?: number }> = []
     const { deps } = harness([HOME, CREATED], (request) => {
       const state = request.state as { page: { url: string } }
-      if (/\/issues\/\d+$/.test(state.page.url)) return { still_loading: noul(0), goal_satisfied: noul(0.95), next_step_risk: noul(0), action: pick('none_useful', actionsOf(request)) }
-      return { still_loading: noul(0), goal_satisfied: noul(0), next_step_risk: noul(0), action: pick('scroll_down', actionsOf(request)) }
+      if (/\/issues\/\d+$/.test(state.page.url)) return { still_loading: probability(0), goal_satisfied: probability(0.95), next_step_risk: probability(0), action: pick('none_useful', actionsOf(request)) }
+      return { still_loading: probability(0), goal_satisfied: probability(0), next_step_risk: probability(0), action: pick('scroll_down', actionsOf(request)) }
     })
     deps.settle = async (_page, opts) => { settles.push(opts); return { changed: true } }
     deps.checkDone = async () => false
@@ -355,8 +355,8 @@ describe('FastRun', () => {
     const list = page([el({ node: 1, role: 'button', label: 'Open Library' })], { text: 'Macintosh HD' })
     const { deps } = harness([list, CREATED], (request) => {
       const state = request.state as { page: { url: string } }
-      if (/\/issues\/\d+$/.test(state.page.url)) return { still_loading: noul(0), goal_satisfied: noul(0.95), next_step_risk: noul(0), action: pick('none_useful', actionsOf(request)) }
-      return { still_loading: noul(0), goal_satisfied: noul(0), next_step_risk: noul(0), action: pick('click', actionsOf(request)), click_target: pick('1', clicksOf(request)) }
+      if (/\/issues\/\d+$/.test(state.page.url)) return { still_loading: probability(0), goal_satisfied: probability(0.95), next_step_risk: probability(0), action: pick('none_useful', actionsOf(request)) }
+      return { still_loading: probability(0), goal_satisfied: probability(0), next_step_risk: probability(0), action: pick('click', actionsOf(request)), click_target: pick('1', clicksOf(request)) }
     })
     const click = deps.click
     deps.now = () => now
@@ -376,7 +376,7 @@ describe('FastRun', () => {
     const { deps } = harness([NARROW, OPENED], (request) => {
       const criteria = request.questions.click_target ? JSON.stringify((request.questions.click_target as { criteria: unknown }).criteria) : ''
       seen.push({ criteria, completed: (request.state as { completed_actions: string[] }).completed_actions })
-      return { still_loading: noul(0), goal_satisfied: noul(0), next_step_risk: noul(0), action: pick('click', actionsOf(request)), click_target: pick('1', clicksOf(request)) }
+      return { still_loading: probability(0), goal_satisfied: probability(0), next_step_risk: probability(0), action: pick('click', actionsOf(request)), click_target: pick('1', clicksOf(request)) }
     })
     deps.checkDone = async () => false
     await new FastRun(opts({ maxSteps: 2 }), deps).start()
@@ -389,7 +389,7 @@ describe('FastRun', () => {
     const verdicts: number[] = []
     const { deps, acts } = harness([CREATED], (request) => {
       const p = verdicts.shift() ?? 0
-      return { still_loading: noul(0), goal_satisfied: noul(p), next_step_risk: noul(0), action: pick('none_useful', actionsOf(request)) }
+      return { still_loading: probability(0), goal_satisfied: probability(p), next_step_risk: probability(0), action: pick('none_useful', actionsOf(request)) }
     })
     // Sure once, then not: the run keeps going instead of finishing on a glimpse.
     verdicts.push(0.95, 0.2, 0.95, 0.96)
@@ -405,7 +405,7 @@ describe('FastRun', () => {
     let offered: string[] = []
     const chosen = harness([FILLED, CREATED], (request) => {
       offered = clicksOf(request)
-      return { still_loading: noul(0), goal_satisfied: noul(0), next_step_risk: noul(0.1), action: pick('click', actionsOf(request)), click_target: pick('submit:1', clicksOf(request)) }
+      return { still_loading: probability(0), goal_satisfied: probability(0), next_step_risk: probability(0.1), action: pick('click', actionsOf(request)), click_target: pick('submit:1', clicksOf(request)) }
     })
     const run = new FastRun(opts({ hasDoneWhen: true }), chosen.deps)
     const done = await run.start()
@@ -414,7 +414,7 @@ describe('FastRun', () => {
     expect(done.status).toBe('done')
     expect(done.progress.completed).toEqual([{ label: 'Press Enter in [1] Add a title', outcome: 'worked', op: 'press', target: 'Add a title' }])
 
-    const risky = harness([FILLED, CREATED], (request) => ({ still_loading: noul(0), goal_satisfied: noul(0), next_step_risk: noul(0.9), action: pick('click', actionsOf(request)), click_target: pick('submit:1', clicksOf(request)) }))
+    const risky = harness([FILLED, CREATED], (request) => ({ still_loading: probability(0), goal_satisfied: probability(0), next_step_risk: probability(0.9), action: pick('click', actionsOf(request)), click_target: pick('submit:1', clicksOf(request)) }))
     const run2 = new FastRun(opts({ hasDoneWhen: true }), risky.deps)
     const paused = await run2.start()
     expect(paused.question).toMatchObject({ reason: 'risky' })
@@ -438,9 +438,9 @@ describe('FastRun', () => {
     const { deps, acts, next } = harness([DOC, DOC, APPENDED], (request) => {
       heads.push(Object.keys(request.questions))
       const actions = actionsOf(request)
-      if (heads.length === 1) return { still_loading: noul(0), goal_satisfied: noul(0), next_step_risk: noul(0), action: pick('scroll_down', actions), scroll_area: pick('2', Object.keys(request.questions.scroll_area!.criteria!)) }
-      if (heads.length === 2) return { still_loading: noul(0), goal_satisfied: noul(0), next_step_risk: noul(0), action: pick('append', actions), append_target: pick('3', Object.keys(request.questions.append_target!.criteria!)), field_for_Line: pick('3', typesOf(request)) }
-      return { still_loading: noul(0), goal_satisfied: noul(0.95), next_step_risk: noul(0), action: pick('none_useful', actions) }
+      if (heads.length === 1) return { still_loading: probability(0), goal_satisfied: probability(0), next_step_risk: probability(0), action: pick('scroll_down', actions), scroll_area: pick('2', Object.keys(request.questions.scroll_area!.criteria!)) }
+      if (heads.length === 2) return { still_loading: probability(0), goal_satisfied: probability(0), next_step_risk: probability(0), action: pick('append', actions), append_target: pick('3', Object.keys(request.questions.append_target!.criteria!)), field_for_Line: pick('3', typesOf(request)) }
+      return { still_loading: probability(0), goal_satisfied: probability(0.95), next_step_risk: probability(0), action: pick('none_useful', actions) }
     })
     deps.checkDone = async () => false
     deps.scrollArea = async (node, delta) => { acts.push(`scrollArea:${node}:${delta}`); next() }
@@ -448,7 +448,7 @@ describe('FastRun', () => {
     const run = new FastRun(opts({ goal: 'Add a second line', presets: [{ key: 'Line', value: '\nSecond line' }], maxSteps: 6 }), deps)
     const result = await run.start()
     expect(heads[0]).toEqual(expect.arrayContaining(['scroll_area', 'append_target']))
-    expect(actionsOf({ questions: { action: { criteria: Object.fromEntries(['append'].map((k) => [k, ''])) } } } as unknown as JevRequest)).toEqual(['append'])
+    expect(actionsOf({ questions: { action: { criteria: Object.fromEntries(['append'].map((k) => [k, ''])) } } } as unknown as DecisionRequest)).toEqual(['append'])
     expect(acts).toEqual(['scrollArea:2:560', 'append:3:\nSecond line'])
     expect(result.status).toBe('done')
     expect(result.progress.completed).toEqual([{ label: 'Scroll down in [2] Text starting at First line', outcome: 'didnt', op: 'scroll', target: 'down' }, { label: 'Append presets.Line → [3] First line', outcome: 'worked', op: 'type', target: 'First line' }])
@@ -456,7 +456,7 @@ describe('FastRun', () => {
     const browser = harness([HOME], (request) => {
       heads.push(Object.keys(request.questions))
       expect(actionsOf(request)).not.toContain('append')
-      return { still_loading: noul(0), goal_satisfied: noul(0.95), next_step_risk: noul(0), action: pick('none_useful', actionsOf(request)) }
+      return { still_loading: probability(0), goal_satisfied: probability(0.95), next_step_risk: probability(0), action: pick('none_useful', actionsOf(request)) }
     })
     await new FastRun(opts(), browser.deps).start()
     expect(heads.at(-1)).not.toEqual(expect.arrayContaining(['scroll_area']))
@@ -473,9 +473,9 @@ describe('FastRun', () => {
     const { deps, acts, next } = harness([SHEET, SHEET, DOC], (request) => {
       step++
       const actions = actionsOf(request)
-      if (step === 1) return { still_loading: noul(0), goal_satisfied: noul(0), next_step_risk: noul(0.9), action: pick('escape', actions) }
-      if (step === 2) return { still_loading: noul(0), goal_satisfied: noul(0), next_step_risk: noul(0), action: pick('switch', actions), switch_target: pick('2', Object.keys(request.questions.switch_target!.criteria!)) }
-      return { still_loading: noul(0), goal_satisfied: noul(0.95), next_step_risk: noul(0), action: pick('none_useful', actions) }
+      if (step === 1) return { still_loading: probability(0), goal_satisfied: probability(0), next_step_risk: probability(0.9), action: pick('escape', actions) }
+      if (step === 2) return { still_loading: probability(0), goal_satisfied: probability(0), next_step_risk: probability(0), action: pick('switch', actions), switch_target: pick('2', Object.keys(request.questions.switch_target!.criteria!)) }
+      return { still_loading: probability(0), goal_satisfied: probability(0.95), next_step_risk: probability(0), action: pick('none_useful', actions) }
     })
     deps.checkDone = async () => false
     deps.dismiss = async () => { acts.push('escape') }
@@ -495,8 +495,8 @@ describe('FastRun', () => {
     let turn = 0
     const menu = harness([LIST, MENU], (request) => {
       turn++
-      if (turn === 1) return { still_loading: noul(0), goal_satisfied: noul(0), next_step_risk: noul(0), action: pick('context_menu', actionsOf(request)), context_menu_target: pick('1', Object.keys(request.questions.context_menu_target!.criteria!)) }
-      return { still_loading: noul(0), goal_satisfied: noul(0.95), next_step_risk: noul(0), action: pick('none_useful', actionsOf(request)) }
+      if (turn === 1) return { still_loading: probability(0), goal_satisfied: probability(0), next_step_risk: probability(0), action: pick('context_menu', actionsOf(request)), context_menu_target: pick('1', Object.keys(request.questions.context_menu_target!.criteria!)) }
+      return { still_loading: probability(0), goal_satisfied: probability(0.95), next_step_risk: probability(0), action: pick('none_useful', actionsOf(request)) }
     })
     menu.deps.checkDone = async () => false
     menu.deps.contextMenu = async (node) => { menu.acts.push(`context_menu:${node}`); menu.next() }
@@ -514,8 +514,8 @@ describe('FastRun', () => {
     let round = 0
     const drag = harness([LIST2, LIST2, MOVED], (request) => {
       round++
-      if (round === 1) return { still_loading: noul(0), goal_satisfied: noul(0), next_step_risk: noul(0.8), action: pick('drag', actionsOf(request)), drag_target_for_Report_pdf: pick('2', Object.keys(request.questions.drag_target_for_Report_pdf!.criteria!)) }
-      return { still_loading: noul(0), goal_satisfied: noul(0.95), next_step_risk: noul(0), action: pick('none_useful', actionsOf(request)) }
+      if (round === 1) return { still_loading: probability(0), goal_satisfied: probability(0), next_step_risk: probability(0.8), action: pick('drag', actionsOf(request)), drag_target_for_Report_pdf: pick('2', Object.keys(request.questions.drag_target_for_Report_pdf!.criteria!)) }
+      return { still_loading: probability(0), goal_satisfied: probability(0.95), next_step_risk: probability(0), action: pick('none_useful', actionsOf(request)) }
     })
     drag.deps.checkDone = async () => false
     drag.deps.drag = async (node, target) => { drag.acts.push(`drag:${node}->${target}`); drag.next(); drag.next() }
@@ -530,7 +530,7 @@ describe('FastRun', () => {
     let offered: string[] = []
     const browser = harness([HOME], (request) => {
       offered = actionsOf(request)
-      return { still_loading: noul(0), goal_satisfied: noul(0.95), next_step_risk: noul(0), action: pick('none_useful', offered) }
+      return { still_loading: probability(0), goal_satisfied: probability(0.95), next_step_risk: probability(0), action: pick('none_useful', offered) }
     })
     await new FastRun(opts(), browser.deps).start()
     expect(offered).not.toContain('escape')
@@ -545,7 +545,7 @@ describe('FastRun', () => {
     const { deps, acts } = harness([HOME, FORM, FORM], (request) => {
       const goal = request.state && (request.state as { page: { text: string } }).page.text === 'New issue' ? 0.42 : 0.03
       return {
-        still_loading: noul(0.08), goal_satisfied: noul(goal), next_step_risk: noul(0.9),
+        still_loading: probability(0.08), goal_satisfied: probability(goal), next_step_risk: probability(0.9),
         action: pick('click', actionsOf(request)), click_target: pick(request.questions.click_target ? clicksOf(request)[0]! : NONE, clicksOf(request)),
       }
     })
@@ -585,9 +585,9 @@ describe('FastRun', () => {
       const state = request.state as { presets?: Array<{ key: string }>; elements: Array<{ value?: string }> }
       const presets = state.presets ?? []
       // First: a point is needed. Once a caption preset exists, type it; then nothing more.
-      if (asked === 1) return { still_loading: noul(0), goal_satisfied: noul(0.05), next_step_risk: noul(0.1), action: pick('needs_input', actionsOf(request)), hand_target: pick('1', Object.keys((request.questions.hand_target as { criteria: Record<string, unknown> }).criteria)), input_kind: pick('position', ['position', 'path', 'text', 'value', 'other']) }
-      if (presets.some((p) => p.key === 'Caption') && !state.elements[1]?.value) return { still_loading: noul(0), goal_satisfied: noul(0.1), next_step_risk: noul(0), action: pick('type_text', actionsOf(request)), type_text_target: pick('2', typesOf(request)), field_for_Caption: pick('2', typesOf(request), 0.95) }
-      return { still_loading: noul(0), goal_satisfied: noul(0.9), next_step_risk: noul(0), action: pick('none_useful', actionsOf(request), 0.95) }
+      if (asked === 1) return { still_loading: probability(0), goal_satisfied: probability(0.05), next_step_risk: probability(0.1), action: pick('needs_input', actionsOf(request)), hand_target: pick('1', Object.keys((request.questions.hand_target as { criteria: Record<string, unknown> }).criteria)), input_kind: pick('position', ['position', 'path', 'text', 'value', 'other']) }
+      if (presets.some((p) => p.key === 'Caption') && !state.elements[1]?.value) return { still_loading: probability(0), goal_satisfied: probability(0.1), next_step_risk: probability(0), action: pick('type_text', actionsOf(request)), type_text_target: pick('2', typesOf(request)), field_for_Caption: pick('2', typesOf(request), 0.95) }
+      return { still_loading: probability(0), goal_satisfied: probability(0.9), next_step_risk: probability(0), action: pick('none_useful', actionsOf(request), 0.95) }
     })
     deps.checkDone = async () => false
     deps.capture = async () => ({ image: { path: '/tmp/shot.png', width: 400, height: 300 } })
@@ -613,7 +613,7 @@ describe('FastRun', () => {
 
     // An answer with neither is refused; a platform without act says so in the schema and takes presets only.
     asked = 0
-    const plain = harness([CANVAS], (request) => ({ still_loading: noul(0), goal_satisfied: noul(0), next_step_risk: noul(0), action: pick('needs_input', actionsOf(request)), hand_target: pick(NONE, Object.keys((request.questions.hand_target as { criteria: Record<string, unknown> }).criteria)), input_kind: pick('text', ['position', 'path', 'text', 'value', 'other']) }))
+    const plain = harness([CANVAS], (request) => ({ still_loading: probability(0), goal_satisfied: probability(0), next_step_risk: probability(0), action: pick('needs_input', actionsOf(request)), hand_target: pick(NONE, Object.keys((request.questions.hand_target as { criteria: Record<string, unknown> }).criteria)), input_kind: pick('text', ['position', 'path', 'text', 'value', 'other']) }))
     plain.deps.checkDone = async () => false
     const second = new FastRun(opts(), plain.deps)
     const pausedPlain = await second.start()

@@ -39,7 +39,7 @@ export async function executeDeviceRun(
   const target = resolve(args.device)
   const adapter = createDeviceAdapter({
     ...target, doneWhen,
-    ask: (request, signal) => jevClient().ask(request, signal),
+    ask: async (request, signal) => (await jevClient()).ask(request, signal),
   })
   const run = new FastRun(runOptions(args), adapter)
   reportRun(sessionId, 'device', run)

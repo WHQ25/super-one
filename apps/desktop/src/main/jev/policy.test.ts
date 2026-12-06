@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildActionSpace } from './action-space'
 import { decide, type DecideInput, THRESHOLDS } from './policy'
 import { NONE } from './questions'
-import { el, noul, page, pick } from './test-fixtures'
+import { el, probability, page, pick } from './test-fixtures'
 
 const elements = [
   el({ node: 1, role: 'link', label: 'Issues', href: 'https://github.com/x/issues' }),
@@ -13,7 +13,7 @@ const space = buildActionSpace({ page: page(elements), history: [] })
 const ACTIONS = ['click', 'type_text', 'scroll_down', 'needs_input', 'none_useful']
 const CLICKS = [...space.clickCandidates, NONE]
 const TYPES = [...space.typeCandidates, NONE]
-const calm = { still_loading: noul(0.1), goal_satisfied: noul(0.1), next_step_risk: noul(0.05) }
+const calm = { still_loading: probability(0.1), goal_satisfied: probability(0.1), next_step_risk: probability(0.05) }
 
 function input(overrides: Partial<DecideInput>): DecideInput {
   return {
@@ -62,7 +62,7 @@ describe('decide', () => {
       ...calm,
       action: pick('type_text', ACTIONS),
       type_text_target: pick(NONE, [...filled.typeCandidates, NONE]),
-      click_target: { type: 'choice' as const, choice: 'submit:2', confidence: 0.66,
+      click_target: { type: 'choice' as const, choice: 'submit:2',
         probabilities: { 'submit:2': 0.66, '1': 0.14, 'open:2': 0.1, [NONE]: 0.1 } },
     }
     expect(decide(input({ answers, space: filled }))).toMatchObject({ kind: 'click', key: 'submit:2' })
@@ -78,19 +78,19 @@ describe('decide', () => {
       ...calm,
       action: pick('click', ACTIONS),
       click_target: pick(NONE, CLICKS),
-      type_text_target: { type: 'choice' as const, choice: '2', confidence: 0.5, probabilities: { '2': 0.5, [NONE]: 0.5 } },
+      type_text_target: { type: 'choice' as const, choice: '2', probabilities: { '2': 0.5, [NONE]: 0.5 } },
     }
     expect(decide(input({ answers, presets: [{ key: 'Query', value: 'About' }] })).kind).toBe('scroll')
   })
 
   it('waits while Jev sees loading, but at most three times in a row', () => {
-    const answers = { ...calm, still_loading: noul(0.9), action: pick('click', ACTIONS), click_target: pick('1', CLICKS) }
+    const answers = { ...calm, still_loading: probability(0.9), action: pick('click', ACTIONS), click_target: pick('1', CLICKS) }
     expect(decide(input({ answers })).kind).toBe('wait')
     expect(decide(input({ answers, consecutiveWaits: 3 })).kind).toBe('click')
   })
 
   it('finishes on Jev\'s completion verdict, and says so when the caller\'s own condition never matched', () => {
-    const answers = { ...calm, goal_satisfied: noul(0.8), action: pick('click', ACTIONS), click_target: pick('1', CLICKS) }
+    const answers = { ...calm, goal_satisfied: probability(0.8), action: pick('click', ACTIONS), click_target: pick('1', CLICKS) }
     expect(decide(input({ answers }))).toMatchObject({ kind: 'done', probability: 0.8 })
     // The loop checks done_when before every ask, so reaching here means it did
     // not match — often because its ref names an element the app has replaced.
@@ -99,7 +99,7 @@ describe('decide', () => {
     expect(decide(input({ answers, doneWhenGiven: true }))).toMatchObject({
       kind: 'done', why: 'goal_satisfied 0.80 (done_when never matched)',
     })
-    expect(decide(input({ answers: { ...answers, goal_satisfied: noul(THRESHOLDS.goalSatisfied - 0.01) } })).kind).toBe('click')
+    expect(decide(input({ answers: { ...answers, goal_satisfied: probability(THRESHOLDS.goalSatisfied - 0.01) } })).kind).toBe('click')
   })
 
   it('clicks the chosen target whether Jev is sure or not, as long as the step is safe', () => {
@@ -112,14 +112,14 @@ describe('decide', () => {
 
   it('finishes when Jev has no action left and the goal already reads satisfied', () => {
     // arXiv: the abstract page reads 0.63, and scrolling on would scroll the evidence away.
-    const idle = { ...calm, goal_satisfied: noul(0.63), action: pick('none_useful', ACTIONS, 0.98) }
+    const idle = { ...calm, goal_satisfied: probability(0.63), action: pick('none_useful', ACTIONS, 0.98) }
     expect(decide(input({ answers: idle }))).toMatchObject({ kind: 'done', probability: 0.63 })
     // A weak completion verdict still scrolls rather than finishing. Desktop
     // finished pages read as low as 0.45 (TextEdit after an append / an
     // Escape), unfinished ones at most 0.18; the line sits between.
-    const unsure = { ...idle, goal_satisfied: noul(THRESHOLDS.goalSatisfiedIdle - 0.05) }
+    const unsure = { ...idle, goal_satisfied: probability(THRESHOLDS.goalSatisfiedIdle - 0.05) }
     expect(decide(input({ answers: unsure }))).toMatchObject({ kind: 'scroll' })
-    expect(decide(input({ answers: { ...idle, goal_satisfied: noul(0.45) } }))).toMatchObject({ kind: 'done', probability: 0.45 })
+    expect(decide(input({ answers: { ...idle, goal_satisfied: probability(0.45) } }))).toMatchObject({ kind: 'done', probability: 0.45 })
     // So does an action head that is not sure the page is exhausted.
     const wavering = { ...idle, action: pick('none_useful', ACTIONS, 0.6) }
     expect(decide(input({ answers: wavering }))).toMatchObject({ kind: 'scroll' })
@@ -128,13 +128,13 @@ describe('decide', () => {
   })
 
   it('asks before a step Jev rates irreversible, offering that step first', () => {
-    const answers = { ...calm, next_step_risk: noul(0.8), action: pick('click', ACTIONS), click_target: pick('3', CLICKS, 0.9) }
+    const answers = { ...calm, next_step_risk: probability(0.8), action: pick('click', ACTIONS), click_target: pick('3', CLICKS, 0.9) }
     const d = decide(input({ answers })) as { question: { reason: string; options: Array<{ key: string; label: string }> }; element: { index: string } }
     expect(d).toMatchObject({ kind: 'pause', mode: 'click', question: { reason: 'risky' }, element: { index: '3' } })
     expect(d.question.options[0]).toMatchObject({ key: '3', label: 'click button Create' })
     expect(d.question.options.at(-1)?.key).toBe('abort')
     // The same verdict on a typed step keeps the matched preset for the resume.
-    const typed = { ...calm, next_step_risk: noul(0.6), action: pick('type_text', ACTIONS), type_text_target: pick('2', TYPES, 0.9) }
+    const typed = { ...calm, next_step_risk: probability(0.6), action: pick('type_text', ACTIONS), type_text_target: pick('2', TYPES, 0.9) }
     expect(decide(input({ answers: typed, presets: [{ key: 'Title', value: 'Hello', field: 'title' }] }))).toMatchObject({ kind: 'pause', mode: 'type_text', presetKey: 'Title', question: { reason: 'risky' } })
   })
 
@@ -166,7 +166,7 @@ describe('decide', () => {
   it('translates the heads into the pause\'s why, never inferring beyond them', () => {
     const answers = {
       ...calm,
-      goal_satisfied: noul(0.45),
+      goal_satisfied: probability(0.45),
       action: pick('none_useful', ACTIONS, 0.64),
       click_target: pick(NONE, CLICKS, 0.98),
       type_text_target: pick(NONE, TYPES, 0.67),
@@ -183,13 +183,13 @@ describe('decide', () => {
   })
 
   it('treats an invalid answer as none_useful rather than acting on it', () => {
-    const answers = { ...calm, action: { type: 'choice', choice: 'launch_missiles', probabilities: { launch_missiles: 1 }, confidence: 1 } as never }
+    const answers = { ...calm, action: { type: 'choice', choice: 'launch_missiles', probabilities: { launch_missiles: 1 } } as never }
     expect(decide(input({ answers, scrolledSinceChange: true }))).toMatchObject({ kind: 'pause', question: { reason: 'no-progress' } })
   })
 
   it('lets the caller finish a no-progress pause when the page already shows the goal', () => {
     // Below the idle threshold, so Jev's own completion path does not fire.
-    const paused = decide(input({ answers: { ...calm, goal_satisfied: noul(0.3), action: pick('none_useful', ACTIONS), click_target: pick(NONE, CLICKS) }, scrolledSinceChange: true }))
+    const paused = decide(input({ answers: { ...calm, goal_satisfied: probability(0.3), action: pick('none_useful', ACTIONS), click_target: pick(NONE, CLICKS) }, scrolledSinceChange: true }))
     expect((paused as { question: { options: Array<{ key: string }> } }).question.options.slice(-2).map((o) => o.key)).toEqual(['accept', 'abort'])
   })
 
@@ -236,7 +236,7 @@ describe('decide', () => {
     // The caller can also say the page already shows the goal, or take over.
     expect(point.question.options?.map((o) => o.key)).toEqual(['accept', 'abort'])
     // Text for a field: the same shape, another sentence; a risky step says so.
-    const text = decide(input({ space: canvas, answers: { ...base, next_step_risk: noul(0.8), hand_target: pick('2', HANDS), input_kind: pick('text', KINDS) } }))
+    const text = decide(input({ space: canvas, answers: { ...base, next_step_risk: probability(0.8), hand_target: pick('2', HANDS), input_kind: pick('text', KINDS) } }))
     if (text.kind !== 'pause') throw new Error('expected pause')
     expect(text.question.context.why).toMatch(/^Text for \[2\] Add a title is needed and no preset holds it — /)
     expect(text.question.context.risk).toContain('next_step_risk 0.80')
@@ -286,7 +286,7 @@ describe('decide', () => {
 
     it('presses Escape on Jev\'s word, asking first only when it rates the cancel irreversible', () => {
       expect(decide(input({ space: desktop, answers: { ...calm, action: pick('escape', DESKTOP_ACTIONS) } }))).toEqual({ kind: 'escape', risk: 0.05 })
-      const risky = decide(input({ space: desktop, answers: { ...calm, next_step_risk: noul(0.8), action: pick('escape', DESKTOP_ACTIONS) } }))
+      const risky = decide(input({ space: desktop, answers: { ...calm, next_step_risk: probability(0.8), action: pick('escape', DESKTOP_ACTIONS) } }))
       expect(risky).toMatchObject({ kind: 'pause', mode: 'escape', question: { reason: 'risky', options: [{ key: 'escape', label: 'press Escape', probability: 0.9 }, { key: 'abort' }] } })
       // A browser page never offers it; an answer naming it is invalid there.
       expect(decide(input({ answers: { ...calm, action: pick('escape', [...ACTIONS, 'escape']) } })).kind).not.toBe('escape')
@@ -296,7 +296,7 @@ describe('decide', () => {
       expect(decide(input({ space: desktop, answers: { ...calm, action: pick('context_menu', DESKTOP_ACTIONS), context_menu_target: pick('6', MENUS) } })))
         .toMatchObject({ kind: 'context_menu', element: { index: '6' }, probability: 0.9 })
       expect(decide(input({ space: desktop, answers: { ...calm, action: pick('context_menu', DESKTOP_ACTIONS), context_menu_target: pick(NONE, MENUS) } })).kind).toBe('scroll')
-      expect(decide(input({ space: desktop, answers: { ...calm, next_step_risk: noul(0.6), action: pick('context_menu', DESKTOP_ACTIONS), context_menu_target: pick('6', MENUS) } })))
+      expect(decide(input({ space: desktop, answers: { ...calm, next_step_risk: probability(0.6), action: pick('context_menu', DESKTOP_ACTIONS), context_menu_target: pick('6', MENUS) } })))
         .toMatchObject({ kind: 'pause', mode: 'context_menu', question: { reason: 'risky', options: [expect.objectContaining({ key: '6', label: 'right-click button Select Report.pdf' }), expect.objectContaining({ key: 'abort' })] } })
       expect(decide(input({ answers: { ...calm, action: pick('context_menu', [...ACTIONS, 'context_menu']) } })).kind).not.toBe('context_menu')
     })
@@ -308,7 +308,7 @@ describe('decide', () => {
       expect(decide(input({ space: desktop, answers: { ...calm, action: pick('drag', DESKTOP_ACTIONS), drag_target_for_Notes_txt: pick('8', DROPS) } })))
         .toMatchObject({ kind: 'drag', element: { index: '7' }, target: { index: '8' }, probability: 0.9 })
       expect(decide(input({ space: desktop, answers: { ...calm, action: pick('drag', DESKTOP_ACTIONS), drag_target_for_Notes_txt: pick(NONE, DROPS) } })).kind).toBe('scroll')
-      const risky = decide(input({ space: desktop, answers: { ...calm, next_step_risk: noul(0.7), action: pick('drag', DESKTOP_ACTIONS), drag_target_for_Notes_txt: pick('9', DROPS) } }))
+      const risky = decide(input({ space: desktop, answers: { ...calm, next_step_risk: probability(0.7), action: pick('drag', DESKTOP_ACTIONS), drag_target_for_Notes_txt: pick('9', DROPS) } }))
       expect(risky).toMatchObject({ kind: 'pause', mode: 'drag', element: { index: '7' }, target: { index: '9' }, question: { reason: 'risky', options: [expect.objectContaining({ key: '9', label: 'drag Notes.txt onto button Select Desktop' }), expect.objectContaining({ key: '8' }), expect.objectContaining({ key: 'abort' })] } })
       // Nothing selected on a browser page: drag is never offered there.
       expect(decide(input({ answers: { ...calm, action: pick('drag', [...ACTIONS, 'drag']) } })).kind).not.toBe('drag')
@@ -319,7 +319,7 @@ describe('decide', () => {
         .toMatchObject({ kind: 'switch', element: { index: '5', root: '@r1' }, probability: 0.9 })
       expect(decide(input({ space: desktop, answers: { ...calm, action: pick('switch', DESKTOP_ACTIONS), switch_target: pick(NONE, ROOTS) } })))
         .toMatchObject({ kind: 'scroll' })
-      expect(decide(input({ space: desktop, answers: { ...calm, next_step_risk: noul(0.7), action: pick('switch', DESKTOP_ACTIONS), switch_target: pick('5', ROOTS) } })))
+      expect(decide(input({ space: desktop, answers: { ...calm, next_step_risk: probability(0.7), action: pick('switch', DESKTOP_ACTIONS), switch_target: pick('5', ROOTS) } })))
         .toMatchObject({ kind: 'pause', mode: 'switch', element: { index: '5' }, question: { reason: 'risky', options: [expect.objectContaining({ key: '5', label: 'switch to window Document' }), expect.objectContaining({ key: 'abort' })] } })
     })
 
@@ -342,7 +342,7 @@ describe('decide', () => {
       expect(decide(input({ space: desktop, presets, answers: sure }))).toMatchObject({ kind: 'append', element: { index: '3' }, text: '\nSecond line', presetKey: 'Line' })
       const unsure = { ...sure, append_target: pick('3', APPENDS, THRESHOLDS.write - 0.1) }
       expect(decide(input({ space: desktop, presets, answers: unsure }))).toMatchObject({ kind: 'pause', mode: 'append', presetKey: 'Line', question: { reason: 'uncertain' } })
-      const risky = { ...sure, next_step_risk: noul(0.9) }
+      const risky = { ...sure, next_step_risk: probability(0.9) }
       expect(decide(input({ space: desktop, presets, answers: risky }))).toMatchObject({ kind: 'pause', mode: 'append', question: { reason: 'risky', options: [expect.objectContaining({ key: '3', label: 'append to textbox First line' }), expect.objectContaining({ key: 'abort' })] } })
       // No preset names the area: the caller supplies the text.
       expect(decide(input({ space: desktop, presets: [], answers: { ...calm, action: pick('append', DESKTOP_ACTIONS), append_target: pick('3', APPENDS) } }))).toMatchObject({ kind: 'pause', mode: 'append', question: { type: 'value' } })

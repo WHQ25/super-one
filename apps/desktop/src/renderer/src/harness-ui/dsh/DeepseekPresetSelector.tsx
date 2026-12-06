@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { createElement, useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Boxes, Braces, Check, ChevronDown, Feather, Layers, Puzzle } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import type { DeepseekPresetInfo } from '@superone/shared/agent-types'
+import type { DeepseekPresetInfo, DeepseekPresetRoster } from '@superone/shared/agent-types'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -73,16 +73,19 @@ export function useDeepseekPresetSelection() {
   const [current, setCurrent] = useState<string | null>(null)
   const [switchable, setSwitchable] = useState(true)
 
-  const load = useCallback(async () => {
-    const roster = await window.app.listDeepseekPresets(sessionId ?? undefined)
+  const fetchRoster = useCallback(
+    () => window.app.listDeepseekPresets(sessionId ?? undefined),
+    [sessionId],
+  )
+  const applyRoster = useCallback((roster: DeepseekPresetRoster) => {
     setPresets(roster.presets)
     setCurrent(roster.current)
     setSwitchable(roster.switchable)
-  }, [sessionId])
+  }, [])
 
   useEffect(() => {
-    void load()
-  }, [load])
+    void fetchRoster().then(applyRoster)
+  }, [fetchRoster, applyRoster])
 
   // On a blank session (e.g. prewarmed on default), the user's draft pick
   // wins; once a turn has started, the durable log's composition is authoritative.
@@ -93,8 +96,8 @@ export function useDeepseekPresetSelection() {
   const choose = useCallback(async (preset: DeepseekPresetInfo) => {
     if (preset.id === selectedId) return
     await setPreset(preset.id)
-    await load()
-  }, [selectedId, sessionId, current, setPreset, load])
+    applyRoster(await fetchRoster())
+  }, [selectedId, setPreset, fetchRoster, applyRoster])
 
   return { presets, selectedId, selectedCopy, switchable: switchable && !hasStarted, choose }
 }
@@ -111,7 +114,6 @@ export function useDeepseekPresetSelection() {
 export function DeepseekPresetSelector({ onCloseAutoFocus }: { onCloseAutoFocus?: (e: Event) => void } = {}) {
   const { t } = useTranslation()
   const { presets, selectedId, selectedCopy, switchable, choose } = useDeepseekPresetSelection()
-  const SelectedIcon = deepseekPresetIcon(selectedId)
 
   if (presets.length === 0) return null
 
@@ -125,7 +127,7 @@ export function DeepseekPresetSelector({ onCloseAutoFocus }: { onCloseAutoFocus?
         )}
         title={switchable ? undefined : t('chatDshPreset.locked')}
       >
-        <SelectedIcon className="size-3.5 shrink-0" />
+        {createElement(deepseekPresetIcon(selectedId), { className: 'size-3.5 shrink-0' })}
         <span className="truncate">{selectedCopy?.name ?? t('chatDshPreset.label')}</span>
         {/* Radix stamps `data-state` on the trigger, so the caret follows the
             menu without this component tracking its open state. */}

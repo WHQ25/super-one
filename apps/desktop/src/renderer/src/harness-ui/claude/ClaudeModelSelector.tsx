@@ -14,6 +14,8 @@ import { activeClaudeModelEnv, claudeEffortLevelsForProvider, resolveClaudeDispl
 import { GroupedModelEffortSelector, type SelectorCatalogParam, type SelectorEffortOption, type SelectorModelOption } from '@/components/chat/model-selector/GroupedModelEffortSelector'
 import { useSelectorProviders } from '@/components/chat/model-selector/useSelectorProviders'
 
+const REMOTE_FALLBACK_EFFORT_LEVELS: readonly string[] = ['low', 'medium', 'high', 'xhigh', 'max']
+
 interface Props {
   onCloseAutoFocus?: (e: Event) => void
 }
@@ -131,18 +133,13 @@ export function ClaudeModelSelector({ onCloseAutoFocus }: Props) {
     [entries],
   )
 
-  const effortLevels = useMemo((): readonly string[] => {
-    const levels = claudeEffortLevelsForProvider(currentModel, activeModelEnv)
-    if (levels.length > 0) return levels
-    // The node's provider table omits effort. Claude Code still accepts these.
-    if (!activeModelEnv && isRemoteProject && currentModel) return ['low', 'medium', 'high', 'xhigh', 'max']
-    return levels
-  }, [activeModelEnv, currentModel, isRemoteProject])
+  const providerEffortLevels = claudeEffortLevelsForProvider(currentModel, activeModelEnv)
+  // The node's provider table omits effort. Claude Code still accepts these.
+  const effortLevels: readonly string[] = providerEffortLevels.length === 0 && !activeModelEnv && isRemoteProject && currentModel
+    ? REMOTE_FALLBACK_EFFORT_LEVELS
+    : providerEffortLevels
 
-  const effortOptions = useMemo<SelectorEffortOption[]>(
-    () => effortLevels.map((level) => ({ value: level, label: formatEffortLabel(level) })),
-    [effortLevels],
-  )
+  const effortOptions: SelectorEffortOption[] = effortLevels.map((level) => ({ value: level, label: formatEffortLabel(level) }))
 
   // Claude Code offers Ultracode where dynamic workflows run on a model with xhigh effort.
   const ultracodeAvailable = effortLevels.includes('xhigh')
@@ -155,7 +152,7 @@ export function ClaudeModelSelector({ onCloseAutoFocus }: Props) {
   useEffect(() => {
     if (claudeFastMode && currentModel && !fastAvailable) setClaudeFastMode(false)
   }, [claudeFastMode, currentModel, fastAvailable, setClaudeFastMode])
-  const optionParams = useMemo<SelectorCatalogParam[]>(() => ultracodeAvailable
+  const optionParams: SelectorCatalogParam[] = ultracodeAvailable
     ? [{
         id: 'ultracode',
         label: 'Ultracode',
@@ -164,7 +161,7 @@ export function ClaudeModelSelector({ onCloseAutoFocus }: Props) {
         selected: ultracode ? 'true' : 'false',
         description: t('tooltips.ultracodeHint'),
       }]
-    : [], [ultracodeAvailable, ultracode, t])
+    : []
   const modelOptions = [...optionParams, ...(fastAvailable ? [claudeFastModeOption(claudeFastMode ?? (fastModeState === 'on' || fastModeState === 'cooldown'))] : [])]
 
   const eggName = (currentModelName ?? 'Model').toUpperCase()

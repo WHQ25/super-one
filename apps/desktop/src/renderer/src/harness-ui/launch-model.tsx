@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CodexReasoningEffort, EffortLevel, HarnessId, ModelOption, SessionAgentProfile } from '@superone/shared/agent-types'
 import { formatEffortOptionLabel } from '@superone/shared/effort-labels'
@@ -180,8 +180,6 @@ export function useLaunchProviders(args: {
   const navigateTo = useAppStore((s) => s.navigateTo)
   const setSettingsTab = useAppStore((s) => s.setSettingsTab)
   const experimentalClaudeOpenAiChatEnabled = useAppStore((s) => s.experimentalClaudeOpenAiChatEnabled)
-  const onChangeRef = useRef(args.onChange)
-  onChangeRef.current = args.onChange
 
   useProviderScopeSync()
 
@@ -217,7 +215,7 @@ export function useLaunchProviders(args: {
     selector: args.hideApiProvider || !consumer ? { selectedProviderId } : {
       providers,
       selectedProviderId,
-      onSelectProvider: (id: string | null) => onChangeRef.current({ apiProviderId: id }),
+      onSelectProvider: (id: string | null) => args.onChange({ apiProviderId: id }),
       onManageProviders: () => {
         setSettingsTab?.('providers')
         navigateTo?.('settings')

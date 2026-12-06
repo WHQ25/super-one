@@ -33,7 +33,7 @@ const PLUGIN_SDK_BUILD = resolve(
   '../../../../../../../packages/plugin-sdk/src/build.ts',
 )
 
-let tempRoots: string[] = []
+const tempRoots: string[] = []
 
 beforeEach(() => {
   resetSuperoneSharedForTest()
@@ -149,7 +149,7 @@ describe('Phase B microkernel end-to-end sample plugin & Mosaic isolation', () =
               />
               <SlotHoc
                 name="chat.message.row"
-                component={DefaultRow as any}
+                component={DefaultRow as never}
                 props={{ messageId: 'm1', role: 'assistant', isStreaming: false, sessionId: 's-dsh', projectPath: '/repo' }}
               >
                 <span>row-content</span>
@@ -167,7 +167,7 @@ describe('Phase B microkernel end-to-end sample plugin & Mosaic isolation', () =
               />
               <SlotHoc
                 name="chat.message.row"
-                component={DefaultRow as any}
+                component={DefaultRow as never}
                 props={{ messageId: 'm2', role: 'assistant', isStreaming: false, sessionId: 's-claude', projectPath: '/repo' }}
               >
                 <span>row-content</span>
@@ -222,8 +222,8 @@ describe('Phase B microkernel end-to-end sample plugin & Mosaic isolation', () =
             <SlotScopeProvider active scope={{ supportsUiPlugins: HARNESS_CAPABILITIES.claude.supportsUiPlugins }}>
               <PluginDockPanel
                 params={{ panelKey: 'review' }}
-                api={{ title: 'Review' } as any}
-                containerApi={{} as any}
+                api={{ title: 'Review' } as never}
+                containerApi={{} as never}
               />
             </SlotScopeProvider>
           </div>

@@ -5,6 +5,7 @@ import type { OpenCodeAgentOption } from '@superone/shared/agent-types'
 import { OpenCodeAgentPicker, OpenCodeAgentSelector } from './OpenCodeAgentSelector'
 import { useChatStore, createDefaultProjectState, createDefaultPerSessionState } from '@/stores/chat'
 import { PermissionModePopover } from '@/components/chat/PermissionModePopover'
+import { MountAfterSeed } from '@/components/chat/__fixtures__/mount-after-seed'
 
 const agents: OpenCodeAgentOption[] = [
   { id: 'build', name: 'Build', description: 'Implement changes using your configured permissions.' },
@@ -50,7 +51,6 @@ export default meta
 type Story = StoryObj<typeof OpenCodeAgentPicker>
 
 function LiveSessionCatalog({ busy = false }: { busy?: boolean }) {
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     const prior = useChatStore.getState(), environment = window.environment
     const path = '/storybook-opencode-catalog', sid = 'catalog-session'
@@ -70,10 +70,9 @@ function LiveSessionCatalog({ busy = false }: { busy?: boolean }) {
       useChatStore.getState().handleAgentEvent({ type: 'session_agents', projectPath: path, sessionId: sid, agents, commands } as never)
       return { opencode: { ...catalog, agents, commands } }
     } } as typeof environment
-    setReady(true)
     return () => { clearTimeout(timer); window.environment = environment; useChatStore.setState(prior) }
   }, [busy])
-  return ready ? <div className="flex min-h-96 w-72 items-end rounded-lg border bg-background p-4"><OpenCodeAgentSelector /></div> : null
+  return <MountAfterSeed><div className="flex min-h-96 w-72 items-end rounded-lg border bg-background p-4"><OpenCodeAgentSelector /></div></MountAfterSeed>
 }
 export const LiveCatalogRefresh: Story = { render: () => <LiveSessionCatalog />, globals: { harness: 'opencode' } }
 export const BusyCatalogRefresh: Story = { render: () => <LiveSessionCatalog busy />, globals: { harness: 'opencode' } }

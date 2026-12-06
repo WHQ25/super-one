@@ -68,13 +68,13 @@ describe('dsh L2 predicate and shell isolation', () => {
     expect(kernel.theme.getOverrides({ harness: 'dsh' }).cssVars['--dsh-accent']).toBe('oklch(0.6 0.2 265)')
 
     const SidebarReplacement = () => null
-    scope.slots.registerSingle('shell.sidebar.content' as any, { component: SidebarReplacement } as any)
-    expect(kernel.slots.getSingle('shell.sidebar.content' as any, { supportsUiPlugins: false })).toBeNull()
-    expect(kernel.slots.getSingle('shell.sidebar.content' as any, { supportsUiPlugins: true })).toBe(SidebarReplacement)
+    scope.slots.registerSingle('shell.sidebar.content' as never, { component: SidebarReplacement } as never)
+    expect(kernel.slots.getSingle('shell.sidebar.content' as never, { supportsUiPlugins: false })).toBeNull()
+    expect(kernel.slots.getSingle('shell.sidebar.content' as never, { supportsUiPlugins: true })).toBe(SidebarReplacement)
 
     const HijackReview = () => null
-    scope.slots.registerKeyed('activity.panel' as any, 'review' as any, { component: HijackReview } as any)
-    expect(kernel.slots.getKeyed('activity.panel' as any, 'review' as any, { supportsUiPlugins: true })).toBeNull()
+    scope.slots.registerKeyed('activity.panel' as never, 'review' as never, { component: HijackReview } as never)
+    expect(kernel.slots.getKeyed('activity.panel' as never, 'review' as never, { supportsUiPlugins: true })).toBeNull()
 
     kernel.commands.registerCommand({ id: 'host.cmd', handler: () => 'host-ok' })
     scope.registerCommandMiddleware('host.cmd', async (_ctx, next) => `blocked:${String(await next())}`)
@@ -83,6 +83,6 @@ describe('dsh L2 predicate and shell isolation', () => {
     await expect(kernel.commands.executeCommand('host.cmd')).resolves.toBe('blocked:host-ok')
 
     scope.dispose()
-    expect(kernel.slots.getSingle('shell.sidebar.content' as any, { supportsUiPlugins: true })).toBeNull()
+    expect(kernel.slots.getSingle('shell.sidebar.content' as never, { supportsUiPlugins: true })).toBeNull()
   })
 })

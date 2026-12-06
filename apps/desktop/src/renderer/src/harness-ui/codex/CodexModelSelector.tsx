@@ -30,7 +30,7 @@ export function CodexModelSelector({ onCloseAutoFocus }: Props) {
   const refreshCodexModels = useChatStore((s) => s.refreshCodexModels)
   const providerProps = useSelectorProviders('codex')
 
-  useEffect(() => { void refreshCodexModels() }, [])
+  useEffect(() => { void refreshCodexModels() }, [refreshCodexModels])
 
   const selectedCodexModelOption = codexModels.find((m) => m.id === selectedCodexModel)
   const currentCodexModelName = selectedCodexModelOption
@@ -38,15 +38,15 @@ export function CodexModelSelector({ onCloseAutoFocus }: Props) {
     : selectedCodexModel
       ? formatCodexModelName(undefined, selectedCodexModel)
       : null
-  const codexReasoningEfforts = selectedCodexModelOption?.supportedReasoningEfforts ?? []
   const shownCodexReasoningEffort = currentCodexReasoningEffort(selectedCodexModelOption, selectedCodexReasoningEffort)
 
   const models = useMemo<SelectorModelOption[]>(
     () => codexModels.map((m) => ({ id: m.id, name: formatCodexModelName(m.name, m.id), description: m.description })),
     [codexModels],
   )
+  const codexReasoningEfforts = selectedCodexModelOption?.supportedReasoningEfforts
   const effortOptions = useMemo<SelectorEffortOption[]>(
-    () => codexReasoningEfforts.map((o) => ({ value: o.value, label: formatReasoningEffortLabel(o.value), description: o.description })),
+    () => (codexReasoningEfforts ?? []).map((o) => ({ value: o.value, label: formatReasoningEffortLabel(o.value), description: o.description })),
     [codexReasoningEfforts],
   )
   const optionParams = useMemo<SelectorCatalogParam[]>(() => {

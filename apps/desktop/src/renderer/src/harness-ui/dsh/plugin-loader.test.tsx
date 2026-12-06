@@ -52,7 +52,7 @@ function makeToolPorts(): ToolBlockPresenterPorts {
   }
 }
 
-let tempRoots: string[] = []
+const tempRoots: string[] = []
 
 beforeEach(() => {
   resetSuperoneSharedForTest()
@@ -364,7 +364,7 @@ describe('dsh client UI plugin loader & Mosaic isolation', () => {
     })
     manager.dispose()
     resolveImport({
-      default: (ctx: any) => {
+      default: (ctx: { slots: { registerList: (slot: string, entry: unknown) => void } }) => {
         ctx.slots.registerList('session.header.actions', { id: 'leaked', component: () => null })
       },
     })

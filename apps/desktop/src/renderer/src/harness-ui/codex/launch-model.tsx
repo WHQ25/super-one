@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Zap } from 'lucide-react'
 import type { ModelOption } from '@superone/shared/agent-types'
@@ -46,30 +46,42 @@ function codexEffortFor(model: ModelOption | undefined, current: string | null |
 /** Codex lists models per API key, so a local launch asks app-server for the selected key's catalog. */
 function useCodexLaunchCatalog(enabled: boolean, apiProviderId: string | null) {
   const activeProject = useChatStore((s) => s.activeProject)
+  const canLoad = enabled && !!activeProject && typeof window.app?.codexListModels === 'function'
   const [models, setModels] = useState<ModelOption[]>(NO_MODELS)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(canLoad)
   const requestId = useRef(0)
 
-  const load = useCallback(async (force: boolean) => {
+  // A new key or project starts a load (or clears the list) in the same render.
+  const [inputs, setInputs] = useState({ enabled, activeProject, apiProviderId })
+  if (inputs.enabled !== enabled || inputs.activeProject !== activeProject || inputs.apiProviderId !== apiProviderId) {
+    setInputs({ enabled, activeProject, apiProviderId })
+    if (canLoad) setLoading(true)
+    else setModels(NO_MODELS)
+  }
+
+  const fetchModels = useCallback((force: boolean) => {
     const listModels = window.app?.codexListModels
-    if (!enabled || !activeProject || typeof listModels !== 'function') {
+    if (!enabled || !activeProject || typeof listModels !== 'function') return
+    const id = ++requestId.current
+    const isLatest = () => id === requestId.current
+    void (async () => listModels(activeProject, apiProviderId, force))()
+      .then(
+        (next) => { if (isLatest()) setModels(Array.isArray(next) ? next : NO_MODELS) },
+        () => { if (isLatest()) setModels(NO_MODELS) },
+      )
+      .finally(() => { if (isLatest()) setLoading(false) })
+  }, [enabled, activeProject, apiProviderId])
+
+  useEffect(() => { fetchModels(false) }, [fetchModels])
+  const refresh = () => {
+    if (!canLoad) {
       setModels(NO_MODELS)
       return
     }
-    const id = ++requestId.current
     setLoading(true)
-    try {
-      const next = await listModels(activeProject, apiProviderId, force)
-      if (id === requestId.current) setModels(Array.isArray(next) ? next : NO_MODELS)
-    } catch {
-      if (id === requestId.current) setModels(NO_MODELS)
-    } finally {
-      if (id === requestId.current) setLoading(false)
-    }
-  }, [enabled, activeProject, apiProviderId])
-
-  useEffect(() => { void load(false) }, [load])
-  return { models, loading, refresh: enabled ? () => { void load(true) } : undefined }
+    fetchModels(true)
+  }
+  return { models, loading, refresh: enabled ? refresh : undefined }
 }
 
 export function CodexLaunchModel({
@@ -104,8 +116,7 @@ export function CodexLaunchModel({
     { onRefreshModels: live.refresh, modelsLoading: live.loading },
     { onRefreshModels, modelsLoading },
   )
-  const onChangeRef = useRef(onChange)
-  onChangeRef.current = onChange
+  const emitChange = useEffectEvent(onChange)
 
   // When the catalog for the selected key arrives, keep the pick valid.
   useEffect(() => {
@@ -116,7 +127,7 @@ export function CodexLaunchModel({
       profile?.models.find((entry) => entry.id === model),
       { fastMode, serviceTier },
     )
-    onChangeRef.current({
+    emitChange({
       model: next.id,
       ...(nextEffort ? { effort: nextEffort } : {}),
       ...(offerFastMode ? codexModelSwitchSpeedPatch(next, currentTier) : {}),

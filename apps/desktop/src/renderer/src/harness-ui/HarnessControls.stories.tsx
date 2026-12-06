@@ -1,11 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import type { HarnessId, ModelOption, SessionAgentProfile } from '@superone/shared/agent-types'
 import { useChatStore } from '@/stores/chat'
 import type { ChatStore } from '@/stores/chat-store/types'
 import { HARNESS_CONTROLS } from './controls'
 import type { LaunchModelPatch } from './launch-model'
 import { mockIpc } from '../../../../.storybook/mock-ipc'
+import { MountAfterSeed } from '@/components/chat/__fixtures__/mount-after-seed'
 
 const PROJECT = '/storybook/harness-controls'
 
@@ -61,21 +62,20 @@ function seed(harness: HarnessId, empty: boolean, scopedCatalog: boolean): void 
 }
 
 function Preview({ harness, empty = false, compact = false, scopedCatalog = false }: { harness: HarnessId; empty?: boolean; compact?: boolean; scopedCatalog?: boolean }) {
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     const previous = useChatStore.getState()
     seed(harness, empty, scopedCatalog)
-    setReady(true)
     return () => useChatStore.setState(previous)
   }, [harness, empty, scopedCatalog])
-  if (!ready) return null
   const { ModelControl, PermissionControl } = HARNESS_CONTROLS[harness]
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-border bg-background p-3" style={{ width: compact ? 300 : 560 }}>
-      <ModelControl />
-      <span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-border" />
-      <PermissionControl compact={compact} />
-    </div>
+    <MountAfterSeed>
+      <div className="flex items-center gap-2 rounded-lg border border-border bg-background p-3" style={{ width: compact ? 300 : 560 }}>
+        <ModelControl />
+        <span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-border" />
+        <PermissionControl compact={compact} />
+      </div>
+    </MountAfterSeed>
   )
 }
 
@@ -146,7 +146,6 @@ function LaunchRow({ harness, remote }: { harness: HarnessId; remote: boolean })
 
 /** Launch rows (collab / automation confirm) for every harness, before a session exists. */
 function LaunchPreview({ remote = false, empty = false }: { remote?: boolean; empty?: boolean }) {
-  const [ready, setReady] = useState(false)
   useEffect(() => {
     const previous = useChatStore.getState()
     useChatStore.setState({
@@ -155,14 +154,14 @@ function LaunchPreview({ remote = false, empty = false }: { remote?: boolean; em
         ? { claude: null, codex: null, 'acp-grok': null, 'acp-antigravity': null }
         : { ...CATALOGS, acp: ACP_RESOURCES }) as unknown as ChatStore['harnessResources'],
     })
-    setReady(true)
     return () => useChatStore.setState(previous)
   }, [empty])
-  if (!ready) return null
   return (
-    <div className="flex flex-col gap-2" style={{ width: 560 }}>
-      {LAUNCH_HARNESSES.map((harness) => <LaunchRow key={harness} harness={harness} remote={remote} />)}
-    </div>
+    <MountAfterSeed>
+      <div className="flex flex-col gap-2" style={{ width: 560 }}>
+        {LAUNCH_HARNESSES.map((harness) => <LaunchRow key={harness} harness={harness} remote={remote} />)}
+      </div>
+    </MountAfterSeed>
   )
 }
 

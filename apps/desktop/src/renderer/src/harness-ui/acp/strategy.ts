@@ -1,4 +1,4 @@
-import { acpAgentIdForHarness, isAntigravityAcpAgent, isGrokAcpAgent } from '@superone/shared/acp-brand'
+import { acpAgentIdForHarness, isGrokAcpAgent } from '@superone/shared/acp-brand'
 import { isAcpEffortConfigId } from '@superone/shared/effort-labels'
 import { acpEffortOptionsForModel, acpModeCatalog, clampAcpEffortForModel } from '@superone/shared/harness/acp-mode-catalog'
 import { acpAgentDefaultsFor } from '@superone/shared/harness/session-defaults'

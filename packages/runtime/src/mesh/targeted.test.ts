@@ -158,7 +158,7 @@ describe('targeted host actions', () => {
     await expect(output).rejects.toThrow(/outputs land in browser\/node-b/)
     const computer = channel.request({
       sessionId: 's1',
-      toolName: 'computer_click',
+      toolName: 'computer_act',
       toolGroup: 'computer',
       args: { environmentId: 'node-b' },
       deadlineMs: 60_000,

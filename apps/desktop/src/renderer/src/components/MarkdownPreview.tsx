@@ -13,6 +13,14 @@ export function FileContentView({ code, language }: { code: string; language: st
   const [fg, setFg] = useState<string | undefined>(undefined)
   const prevKey = useRef('')
 
+  // An unsupported language shows the plain code; drop tokens from an earlier language.
+  const supported = codePlugin.supportsLanguage((language.trim().toLowerCase() || 'md') as never)
+  const [wasSupported, setWasSupported] = useState(supported)
+  if (wasSupported !== supported) {
+    setWasSupported(supported)
+    if (!supported) setLines(null)
+  }
+
   useEffect(() => {
     const themes = codePlugin.getThemes()
     const lang = language.trim().toLowerCase() || 'md'
@@ -20,10 +28,7 @@ export function FileContentView({ code, language }: { code: string; language: st
     if (key === prevKey.current) return
     prevKey.current = key
 
-    if (!codePlugin.supportsLanguage(lang as never)) {
-      setLines(null)
-      return
-    }
+    if (!codePlugin.supportsLanguage(lang as never)) return
 
     const apply = (res: { fg?: string; tokens: Array<Array<{ content: string; color?: string; htmlStyle?: Record<string, string> }>> }) => {
       setFg(res.fg)

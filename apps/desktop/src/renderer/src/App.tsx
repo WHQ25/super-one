@@ -93,6 +93,9 @@ import { projectSessionKey } from '@superone/shared/remote-resource-key'
 
 export { LAYOUT }
 
+const { MIN_MAIN, MIN_SIDEBAR, MAX_SIDEBAR, MIN_AP, CARD_GUTTER } = LAYOUT
+const ENTER_ANIMATION = { animation: 'fade-in 300ms ease-out' }
+
 const SettingsLayout = lazy(() => import('@/components/settings/SettingsLayout').then((m) => ({ default: m.SettingsLayout })))
 const GlobalSearchDialog = lazy(() => import('@/components/search/GlobalSearchDialog').then((m) => ({ default: m.GlobalSearchDialog })))
 
@@ -135,7 +138,11 @@ function AppContent(): React.JSX.Element {
   const cardTopMargin = isFullscreen ? 'mt-0' : 'mt-[5px]'
   const shellRef = useRef<HTMLDivElement>(null)
   useWindowChromeSync(shellRef)
-  const initialTransition = useRef(true)
+  // The app fades in once, when it first leaves the loading screen.
+  const [entering, setEntering] = useState(true)
+  const onEnterAnimationEnd = (event: React.AnimationEvent<HTMLDivElement>) => {
+    if (event.target === event.currentTarget) setEntering(false)
+  }
 
   // Collapse/expand the activity panel while keeping browsers & mini-apps mounted
   // (showPanel just hides the host layers, same as mosaic mode). No-op in mosaic,
@@ -461,12 +468,13 @@ function AppContent(): React.JSX.Element {
     window.app.setMinWindowSize(minW, minH)
   }, [view, showSidebar, showActivityPanel, activityFillsWindow, mosaicMinW, mosaicMinH, inMiniWindow])
 
-  const { MIN_MAIN, MIN_SIDEBAR, MAX_SIDEBAR, MIN_AP, CARD_GUTTER } = LAYOUT
   // In mosaic mode the main area can't shrink below what the current split needs,
   // so the sidebar resize/clamp logic must reserve mosaicMinW (not just MIN_MAIN).
   const mainMinW = Math.max(MIN_MAIN, mosaicMinW)
   const mainMinWRef = useRef(mainMinW)
-  mainMinWRef.current = mainMinW
+  useLayoutEffect(() => {
+    mainMinWRef.current = mainMinW
+  }, [mainMinW])
   const clampPanelsRef = useRef<() => void>(() => {})
   const sidebarRef = useRef<HTMLDivElement>(null)
   const sidebarInnerRef = useRef<HTMLDivElement>(null)
@@ -672,8 +680,7 @@ function AppContent(): React.JSX.Element {
     )
   }
 
-  const enterAnimation = initialTransition.current ? { animation: 'fade-in 300ms ease-out' } : undefined
-  initialTransition.current = false
+  const enterAnimation = entering ? ENTER_ANIMATION : undefined
 
   // Non-main views: keep simple titlebar layout.
   // macOS: empty h-11 row clears traffic lights + hosts MiniAppMediaIndicator.
@@ -682,7 +689,7 @@ function AppContent(): React.JSX.Element {
   if (view !== 'main') {
     return (
       <>
-        <div className="flex h-screen flex-col bg-background text-foreground" style={enterAnimation}>
+        <div className="flex h-screen flex-col bg-background text-foreground" style={enterAnimation} onAnimationEnd={entering ? onEnterAnimationEnd : undefined}>
           <SlotScopeProvider active={false}>
             <WindowsTitleBar actions={<MiniAppMediaIndicator />} />
           </SlotScopeProvider>
@@ -726,6 +733,7 @@ function AppContent(): React.JSX.Element {
         compactMiniShell ? (liquidGlass ? 'bg-transparent' : 'bg-card') : 'bg-sidebar',
       )}
       style={modChromeTint ? { ...enterAnimation, '--mod-backdrop-tint': modChromeTint } as React.CSSProperties : enterAnimation}
+      onAnimationEnd={entering ? onEnterAnimationEnd : undefined}
     >
       <div className="group/coding relative flex min-h-0 flex-1 overflow-hidden">
       <GitAutoRefresh />

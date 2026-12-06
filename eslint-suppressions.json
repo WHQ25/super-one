@@ -4,29 +4,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/App.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    },
-    "react-hooks/refs": {
-      "count": 3
-    }
-  },
-  "apps/desktop/src/renderer/src/components/DayScheduleSection.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/MarkdownPreview.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/TightCombine.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/settings/ArchivedProjectsStorageSection.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1

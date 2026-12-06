@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { DayScheduleEntry } from '@superone/shared/agent-types'
@@ -30,11 +30,11 @@ export function DayScheduleSection({
   const { t } = useTranslation()
   const [focusedDay, setFocusedDay] = useState<number>(entries[0]?.day ?? options[0]!.value)
 
-  useEffect(() => {
-    if (!entries.some((entry) => entry.day === focusedDay)) {
-      setFocusedDay(entries[0]?.day ?? options[0]!.value)
-    }
-  }, [entries, focusedDay, options])
+  // A removed day hands focus to the first remaining one in the same render.
+  const fallbackDay = entries[0]?.day ?? options[0]!.value
+  if (focusedDay !== fallbackDay && !entries.some((entry) => entry.day === focusedDay)) {
+    setFocusedDay(fallbackDay)
+  }
 
   const activeEntry = entries.find((entry) => entry.day === focusedDay) ?? entries[0]
   const totalSlots = entries.reduce((sum, entry) => sum + entry.times.length, 0)

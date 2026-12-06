@@ -78,12 +78,7 @@ export function WorkspaceDevicePopover(props: WorkspaceDevicePopoverProps) {
     anchor,
     width,
     maxHeight,
-    buckets,
-    currentEnvironmentId,
-    currentProject,
     isGitRepo,
-    hasStartedSession,
-    initialView,
     initialTab,
     branches,
     currentBranch,
@@ -93,10 +88,6 @@ export function WorkspaceDevicePopover(props: WorkspaceDevicePopoverProps) {
     worktreeInfo,
     worktreeDirty,
     checkedOutBranches,
-    onViewChange,
-    onSelectEnvironmentCheckout,
-    onCloneToEnvironment,
-    onBrowseEnvironmentProjects,
     onSwitchBranch,
     onCreateBranch,
     onWorktreeSelectionChange,
@@ -104,10 +95,6 @@ export function WorkspaceDevicePopover(props: WorkspaceDevicePopoverProps) {
     onOpenFullWorktreePicker,
   } = props
 
-  const hasViewChange = Boolean(onViewChange)
-  const hasSelectCheckout = Boolean(onSelectEnvironmentCheckout)
-  const hasClone = Boolean(onCloneToEnvironment)
-  const hasBrowse = Boolean(onBrowseEnvironmentProjects)
   const hasSwitchBranch = Boolean(onSwitchBranch)
   const hasCreateBranch = Boolean(onCreateBranch)
   const hasWorktreeChange = Boolean(onWorktreeSelectionChange)
@@ -127,13 +114,7 @@ export function WorkspaceDevicePopover(props: WorkspaceDevicePopoverProps) {
         maxHeight={maxHeight ?? DEFAULT_POPOVER_MAX_HEIGHT}
         onDismiss={() => latestRef.current.onDismiss()}
         panelProps={{
-          visible,
-          buckets,
-          currentEnvironmentId,
-          currentProject,
           isGitRepo,
-          hasStartedSession,
-          initialView,
           initialTab,
           branches,
           currentBranch,
@@ -143,18 +124,6 @@ export function WorkspaceDevicePopover(props: WorkspaceDevicePopoverProps) {
           worktreeInfo,
           worktreeDirty,
           checkedOutBranches,
-          onViewChange: hasViewChange
-            ? (view) => latestRef.current.onViewChange?.(view)
-            : undefined,
-          onSelectEnvironmentCheckout: hasSelectCheckout
-            ? (bucket, matched) => latestRef.current.onSelectEnvironmentCheckout?.(bucket, matched)
-            : undefined,
-          onCloneToEnvironment: hasClone
-            ? (bucket, originUrl) => latestRef.current.onCloneToEnvironment?.(bucket, originUrl)
-            : undefined,
-          onBrowseEnvironmentProjects: hasBrowse
-            ? (bucket) => latestRef.current.onBrowseEnvironmentProjects?.(bucket)
-            : undefined,
           onSwitchBranch: hasSwitchBranch
             ? (branch) => latestRef.current.onSwitchBranch!(branch)
             : undefined,
@@ -181,12 +150,7 @@ export function WorkspaceDevicePopover(props: WorkspaceDevicePopoverProps) {
     anchor,
     width,
     maxHeight,
-    buckets,
-    currentEnvironmentId,
-    currentProject,
     isGitRepo,
-    hasStartedSession,
-    initialView,
     initialTab,
     branches,
     currentBranch,
@@ -196,10 +160,6 @@ export function WorkspaceDevicePopover(props: WorkspaceDevicePopoverProps) {
     worktreeInfo,
     worktreeDirty,
     checkedOutBranches,
-    hasViewChange,
-    hasSelectCheckout,
-    hasClone,
-    hasBrowse,
     hasSwitchBranch,
     hasCreateBranch,
     hasWorktreeChange,

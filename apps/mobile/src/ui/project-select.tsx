@@ -1,8 +1,6 @@
 import { ChevronDown, Folder } from 'lucide-react-native'
 import { Pressable, View } from 'react-native'
-import type { MobileEnvironmentConnection, MobileEnvironmentKind } from '../multi-device-state'
 import { useMobileTheme } from '../theme/context'
-import { EnvironmentKindIcon } from './environment-kind-icon'
 import { Text } from './text'
 
 const MAX_WIDTH = 320
@@ -11,18 +9,9 @@ export function ProjectSelect(props: {
   name?: string
   onOpen: () => void
   disabled?: boolean
-  environmentLabel?: string
-  environmentKind?: MobileEnvironmentKind
-  environmentConnection?: MobileEnvironmentConnection
-  environmentActivePath?: string | null
-  environmentUnreachable?: boolean
-  showEnvironmentBadge?: boolean
 }) {
   const { tokens: { colors, radius } } = useMobileTheme()
-  const showDevice = Boolean(props.showEnvironmentBadge && props.environmentLabel)
-  const accessibilityLabel = showDevice
-    ? `Project: ${props.name ?? 'none'}, ${props.environmentLabel}`
-    : `Project: ${props.name ?? 'none'}`
+  const accessibilityLabel = `Project: ${props.name ?? 'none'}`
 
   return (
     <View style={{ maxWidth: MAX_WIDTH }}>
@@ -61,39 +50,6 @@ export function ProjectSelect(props: {
         >
           {props.name ?? 'No project'}
         </Text>
-        {showDevice ? (
-          <View
-            testID="project-select-device-badge"
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 4,
-              maxWidth: 120,
-              paddingHorizontal: 6,
-              paddingVertical: 2,
-              borderRadius: radius.pill,
-              backgroundColor: colors.muted,
-              flexShrink: 1,
-            }}
-          >
-            <EnvironmentKindIcon
-              kind={props.environmentKind ?? 'local'}
-              connection={props.environmentConnection}
-              activePath={props.environmentActivePath}
-              unreachable={props.environmentUnreachable}
-              size={11}
-              color={colors.mutedForeground}
-              showUpgradeBadge={false}
-            />
-            <Text
-              numberOfLines={1}
-              ellipsizeMode="tail"
-              style={{ fontSize: 11, color: colors.mutedForeground, flexShrink: 1 }}
-            >
-              {props.environmentLabel}
-            </Text>
-          </View>
-        ) : null}
         <ChevronDown size={18} color={colors.mutedForeground} />
       </Pressable>
     </View>

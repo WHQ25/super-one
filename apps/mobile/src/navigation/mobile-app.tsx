@@ -189,6 +189,7 @@ import { useMobileMultiDeviceActions } from './use-mobile-multi-device-actions'
 import { resolveEnvironmentCacheScope, routeAddProjectCall } from './multi-device-action-helpers'
 import { environmentProjectKey, findBucketForProjectKey, parseEnvironmentProjectKey } from '../multi-device-state'
 import { WorkspaceDeviceScreen } from '../screens/workspace-device-screen'
+import { WorkspaceDeviceMenu } from '../ui/workspace-device-menu'
 import { WorkspaceDevicePopover } from '../ui/workspace-device-popover'
 const kv = mobileKv
 /** Host-side `git worktree add` plus a transcript clone; comfortably past the 15 s read default. */
@@ -2868,14 +2869,7 @@ export function MobileApp() {
     ? Math.max(0, safeInsets.bottom - foldGlassBottomInset(safeInsets.bottom))
     : 0
   const workspaceDevicePanelProps = {
-    buckets: multiDevice.buckets,
-    currentEnvironmentId: multiDeviceActions.activeEnvironment?.environmentId ?? null,
-    currentProject: multiDeviceActions.currentEnvironmentProject ?? project,
     isGitRepo,
-    hasStartedSession: !!sessionId,
-    onSelectEnvironmentCheckout: multiDeviceActions.onSelectEnvironmentCheckout,
-    onCloneToEnvironment: multiDeviceActions.onCloneToEnvironment,
-    onBrowseEnvironmentProjects: multiDeviceActions.onBrowseEnvironmentProjects,
     branches,
     currentBranch: gitInfo?.branch,
     dirty: gitInfo?.dirty,
@@ -2925,6 +2919,9 @@ export function MobileApp() {
       environment={multiDeviceActions.headerEnvironment}
       multiHostVisible={multiDevice.multiHostVisible}
       onPressWorkspaceIndicator={project || multiDeviceActions.headerEnvironment ? multiDeviceActions.onOpenWorkspaceDevice : undefined}
+      newSessionDevice={!sessionId && multiDevice.multiHostVisible && multiDeviceActions.activeEnvironment
+        ? { environment: multiDeviceActions.activeEnvironment, onPress: multiDeviceActions.onOpenDeviceMenu }
+        : null}
       onOpenBranch={openGitPage}
       onBack={back}
       onSwitchSession={() => { if (!tabletMultiPane) setSessionSwitcherOpen(true) }}
@@ -3254,10 +3251,6 @@ export function MobileApp() {
             dirtyFiles: gitInfo?.dirty?.files,
             onWorktree: () => { setWorktreeDraft(worktreeSelection); setScreen('worktree'); void loadShellDetails(selectedProvider, project, false, true) },
             onBranch: openGitPage,
-            multiHostVisible: multiDevice.multiHostVisible,
-            activeEnvironment: multiDeviceActions.activeEnvironment,
-            isGitRepo,
-            onOpenWorkspaceDevice: multiDeviceActions.onOpenWorkspaceDevice,
           } : undefined}
           selection={{ model: selectedModel, models, providerName: harnessSelection.activeProviderName,
             activeProvider: harnessSelection.activeProvider, onRefresh: refreshModels,
@@ -3431,8 +3424,7 @@ export function MobileApp() {
           buckets={multiDevice.buckets}
           activeEnvironmentId={multiDeviceActions.activeEnvironment?.environmentId ?? null}
           activeProjectKey={multiDeviceActions.currentProjectKey}
-          initialFilterEnvironmentId={multiDeviceActions.projectPickerEnvFilter}
-          onFilterEnvironmentChange={multiDeviceActions.setProjectPickerEnvFilter}
+          environmentId={multiDeviceActions.projectPickerEnvFilter ?? multiDeviceActions.activeEnvironment?.environmentId ?? null}
           onSelect={chooseProject}
           onSelectEnvironmentProject={multiDeviceActions.onSelectEnvironmentProject}
         />
@@ -3561,6 +3553,19 @@ export function MobileApp() {
           onDismiss: () => void runUiAction(desktopUpgrade.dismiss, setStatus, 'Could not close the workspace') }}
       />
       {suggestedTasks.sheet ? <SuggestedTaskLaunchSheet {...suggestedTasks.sheet} /> : null}
+      {multiDeviceActions.deviceMenuAnchor ? (
+        <WorkspaceDeviceMenu
+          anchor={multiDeviceActions.deviceMenuAnchor}
+          onDismiss={multiDeviceActions.onDismissDeviceMenu}
+          buckets={multiDevice.buckets}
+          currentEnvironmentId={multiDeviceActions.activeEnvironment?.environmentId ?? null}
+          currentProject={multiDeviceActions.currentEnvironmentProject ?? project}
+          isGitRepo={isGitRepo}
+          onSelectEnvironmentCheckout={multiDeviceActions.onSelectEnvironmentCheckout}
+          onCloneToEnvironment={multiDeviceActions.onCloneToEnvironment}
+          onBrowseEnvironmentProjects={multiDeviceActions.onBrowseEnvironmentProjects}
+        />
+      ) : null}
       <WorkspaceDevicePopover
         {...workspaceDevicePanelProps}
         visible={multiDeviceActions.workspaceDevicePopoverOpen}

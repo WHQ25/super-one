@@ -1863,6 +1863,7 @@ export type Messages = {
           makeAdmin: string
           removeAdmin: string
           handoverTitle: string
+          joinMesh: string
           handoverDescription: string
           handoverConfirm: string
           removeButton: string
@@ -8493,6 +8494,7 @@ export const en: Messages = {
           makeAdmin: 'Make Admin',
           removeAdmin: 'Remove Admin',
           handoverTitle: 'Hand Over Ownership',
+          joinMesh: 'Join Mesh',
           handoverDescription: 'Transfer mesh ownership to {{name}}. This cannot be undone from this device.',
           handoverConfirm: 'Transfer Ownership',
           removeButton: 'Remove from Mesh',

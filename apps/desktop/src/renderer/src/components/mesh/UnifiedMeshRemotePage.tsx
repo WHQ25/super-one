@@ -416,6 +416,14 @@ export function UnifiedMeshRemotePage() {
           onUpgradeEnv: (connectionId) => {
             void window.environment.upgradeNode(connectionId).then(() => refreshAll(true)).catch((err) => toast.error(String(err)))
           },
+          onJoinSshEnv: (connectionId) => {
+            void runMeshAction(async () => {
+              const next = await window.app.joinSshNodeToMesh(connectionId)
+              toast.success(t('settings.remote.mesh.admit.admittedSuccess'))
+              void refreshAll(true)
+              return next
+            })
+          },
           onForgetEnv: (connectionId, label) => {
             if (!window.confirm(t('settings.environments.forgetConfirm', { label }))) return
             void window.environment.forget(connectionId).then(() => refreshAll(true)).catch((err) => toast.error(String(err)))

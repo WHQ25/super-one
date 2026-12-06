@@ -391,5 +391,29 @@ describe('UnifiedMeshRemotePage', () => {
     expect(await screen.findByText(/An admin phone of the joining desktop/)).toBeInTheDocument()
     expect(document.querySelector('[data-mesh-admin-phone-qr] svg')).toBeInTheDocument()
   })
+
+  it('lets an admin join an existing legacy SSH node to the mesh from its drawer and menu', async () => {
+    const user = userEvent.setup()
+    vi.mocked(loadEnvironmentItems).mockResolvedValue([
+      {
+        connectionId: 'conn-legacy-ssh',
+        environmentId: 'env-legacy-ssh',
+        label: 'Legacy SSH',
+        kind: 'remote',
+        state: 'connected',
+        activePath: 'ssh',
+        endpointProfiles: [{ id: 'ep-ssh', kind: 'ssh-forward', host: '10.0.0.2', port: 22 }],
+      },
+    ] as never)
+    render(<UnifiedMeshRemotePage />)
+    await user.click(await screen.findByText('Legacy SSH'))
+    await user.click(await screen.findByRole('button', { name: 'Join Mesh' }))
+    await waitFor(() => expect(window.app.joinSshNodeToMesh).toHaveBeenCalledWith('conn-legacy-ssh'))
+
+    await user.click(screen.getByRole('button', { name: 'More Actions' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Join Mesh' }))
+    await waitFor(() => expect(window.app.joinSshNodeToMesh).toHaveBeenCalledTimes(2))
+    vi.mocked(loadEnvironmentItems).mockResolvedValue([])
+  })
 })
 

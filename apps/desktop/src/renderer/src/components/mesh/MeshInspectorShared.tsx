@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { Loader2, Plug, RefreshCw, Unplug, type LucideIcon } from 'lucide-react'
+import { Link2, Loader2, Plug, RefreshCw, Unplug, type LucideIcon } from 'lucide-react'
 import type { EnvironmentListItem } from '@superone/shared/environment'
 import { CAPABILITY_IDS, type CapabilityId } from '@superone/shared/environment/capability-catalog'
 import type { MeshDevicesSnapshot, MeshGrantRow } from '@superone/shared/mesh/devices-view'
@@ -35,6 +35,7 @@ export interface MeshNodeInspectorActions {
   onDisconnectEnv: (connectionId: string) => void
   onRetryEnv: (connectionId: string) => void
   onUpgradeEnv: (connectionId: string) => void
+  onJoinSshEnv: (connectionId: string) => void
   onForgetEnv: (connectionId: string, label: string) => void
 }
 
@@ -68,9 +69,10 @@ export function ControlledPanel(props: {
   node: MeshTreeNode
   busy: boolean
   actions: MeshNodeInspectorActions
+  canJoinMesh?: boolean
 }) {
   const { t } = useTranslation()
-  const { node, busy, actions } = props
+  const { node, busy, actions, canJoinMesh } = props
   const env = node.environment
   const offered = node.member?.offeredCapabilities ?? []
   const harnesses = env?.capabilities?.harnessIds ?? []
@@ -79,6 +81,17 @@ export function ControlledPanel(props: {
 
   return (
     <div className="space-y-3" data-mesh-controlled-panel="">
+      {canJoinMesh && env && (
+        <Button
+          size="sm"
+          className="h-8 w-full gap-1.5 text-xs"
+          disabled={busy}
+          onClick={() => actions.onJoinSshEnv(env.connectionId)}
+        >
+          <Link2 className="size-3.5" />
+          {t('settings.remote.mesh.inspector.joinMesh')}
+        </Button>
+      )}
       {primary && (
         <Button
           size="sm"

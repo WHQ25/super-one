@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import type { MeshDevicesSnapshot } from '@superone/shared/mesh/devices-view'
+import { meshCanAdmit } from './MeshAddDeviceMenu'
 import {
   ControlledPanel,
   PassedOnGrantsList,
@@ -41,7 +42,12 @@ export function MeshRemoteNodeInspector(props: {
 
   return (
     <div data-mesh-inspector="legacy" data-mesh-category="node">
-      <ControlledPanel node={node} busy={busy} actions={actions} />
+      <ControlledPanel
+        node={node}
+        busy={busy}
+        actions={actions}
+        canJoinMesh={node.nodeKind === 'legacy-environment' && node.channelLabel === 'SSH' && meshCanAdmit(props.mesh)}
+      />
     </div>
   )
 }

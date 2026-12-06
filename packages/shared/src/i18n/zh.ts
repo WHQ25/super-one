@@ -1908,6 +1908,7 @@ export const zh: Messages = {
           makeAdmin: '设为管理员',
           removeAdmin: '取消管理员',
           handoverTitle: '移交所有权',
+          joinMesh: '加入 Mesh',
           handoverDescription: '将设备网络的所有权移交给 {{name}}。此操作不可从本机撤销。',
           handoverConfirm: '确认移交',
           removeButton: '从网络中移除',

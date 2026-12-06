@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { ArrowUpCircle, Copy, Crown, MoreHorizontal, Pause, Play, RefreshCw, ShieldCheck, ShieldOff, Trash2, type LucideIcon } from 'lucide-react'
+import { ArrowUpCircle, Copy, Crown, Link2, MoreHorizontal, Pause, Play, RefreshCw, ShieldCheck, ShieldOff, Trash2, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import type { MeshDevicesSnapshot } from '@superone/shared/mesh/devices-view'
 import {
@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from '@superone/ui/components/ui/dropdown-menu'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
+import { meshCanAdmit } from './MeshAddDeviceMenu'
 import type { MeshNodeInspectorActions } from './MeshInspectorShared'
 import { resolveDeviceCategory, type MeshTreeNode } from './mesh-tree-model'
 
@@ -36,6 +37,9 @@ export function meshNodeMenuItems(
     routine.push({ key: 'retry', label: t('settings.environments.retryNow'), icon: RefreshCw, run: () => actions.onRetryEnv(env.connectionId) })
   }
   if (env && node.channelLabel === 'SSH') {
+    if (node.nodeKind === 'legacy-environment' && meshCanAdmit(mesh)) {
+      routine.push({ key: 'join-mesh', label: t('settings.remote.mesh.inspector.joinMesh'), icon: Link2, run: () => actions.onJoinSshEnv(env.connectionId) })
+    }
     routine.push({ key: 'upgrade', label: t('settings.environments.upgradeNode'), icon: ArrowUpCircle, run: () => actions.onUpgradeEnv(env.connectionId) })
   }
 

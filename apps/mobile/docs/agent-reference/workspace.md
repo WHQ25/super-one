@@ -158,6 +158,23 @@ readout, not a link. There is **no project-settings screen**: every control it
 held is already on the chat surface (model, effort, permission mode, sandbox) or
 the new-session landing (harness, branch, worktree); `settings` is now the
 app-settings placeholder.
+Global search is touch-first: the field is plain text (no `-e`/`-p` flags or
+usage guide), and device/project filters open as a compact `AnchoredMenu`.
+
+With more than one host (mesh), each environment heading keeps only its expand
+chevron; new session, search, add project and — for remote hosts — **Turn off**
+sit behind a swipe on the heading (`HeaderSwipeRow`), and a project heading
+swipes to new session and search. Turn off is phone-local: `applyMutedEnvironments`
+draws the host offline, the phone stops following its feed and reading its
+projects, and the set persists per pairing (`mutedEnvironmentsKey`). The host itself
+is untouched, and a session already open on it stays open. Focusing a project
+gathers every host's settled sessions into one **Settled** group at the end
+(`FocusSettledSection`), labelled per host once more than one has rows. The
+working device is chosen only from the chip under the new-session title
+(`WorkspaceDeviceMenu`): a host with the same repo switches checkout, one that can
+clone offers Clone Here, any other opens its projects. The project picker lists
+that device's projects only, and the landing shows project then branch/worktree.
+The offline preview's **Hosts: mesh** toolbar toggle renders these states.
 Pinned rows are additionally promoted inside a project's list, which the desktop
 does not do — a pinned session below the loaded page will not surface until its
 page arrives. They carry **no pin glyph**: the Pinned section states it once, and

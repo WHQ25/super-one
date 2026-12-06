@@ -27,32 +27,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/rooms/RoomDialogs.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/rooms/RoomView.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/rooms/use-room-scroll.ts": {
-    "react-hooks/refs": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/rooms/use-rooms.ts": {
-    "react-hooks/refs": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
   "apps/desktop/src/renderer/src/components/schema-form/SchemaFormComposer.tsx": {
     "react-hooks/refs": {
       "count": 2

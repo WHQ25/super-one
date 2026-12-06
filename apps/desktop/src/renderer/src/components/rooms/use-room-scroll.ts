@@ -22,8 +22,10 @@ export function useRoomScroll(
   const [seenSeq, setSeenSeq] = useState(0)
   const loadedRef = useRef(false)
   const lastSeqRef = useRef(0)
-  const suppressInitialScrollRef = useRef(Boolean(options?.suppressInitialScroll))
-  suppressInitialScrollRef.current = Boolean(options?.suppressInitialScroll)
+  const suppressInitialScroll = Boolean(options?.suppressInitialScroll)
+  const suppressInitialScrollRef = useRef(suppressInitialScroll)
+  // Declared before the layout effect below that reads it.
+  useLayoutEffect(() => { suppressInitialScrollRef.current = suppressInitialScroll })
   const lastSeq = messages?.at(-1)?.seq ?? 0
 
   const setBottom = useCallback((value: boolean) => {
@@ -88,9 +90,8 @@ export function useRoomScroll(
     return () => observer.disconnect()
   }, [pin])
 
-  useEffect(() => {
-    if (atBottom) setSeenSeq(lastSeq)
-  }, [atBottom, lastSeq])
+  // At the end, everything arrived so far counts as seen; adopted while rendering.
+  if (atBottom && seenSeq !== lastSeq) setSeenSeq(lastSeq)
 
   const newCount = atBottom || !messages ? 0 : messages.filter((message) => message.seq > seenSeq).length
   return { viewportRef, contentRef, atBottom, reading: atBottom && focused, newCount, scrollToBottom, pauseAutoScroll }

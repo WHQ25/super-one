@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RoomMessage, RoomSummary } from '@superone/shared/bot-rooms'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
 
@@ -8,11 +8,10 @@ const NO_ROOMS: RoomSummary[] = []
 /** Every room, re-read when any room changes. Empty while bots are off. */
 export function useRooms(enabled: boolean, api: BotManagementAPI | undefined = window.app?.bots): RoomSummary[] {
   const [rooms, setRooms] = useState<RoomSummary[]>(NO_ROOMS)
+  // Disabled reads as empty, reset while rendering; the effect below stops writing then.
+  if ((!enabled || !api) && rooms !== NO_ROOMS) setRooms(NO_ROOMS)
   useEffect(() => {
-    if (!enabled || !api) {
-      setRooms(NO_ROOMS)
-      return
-    }
+    if (!enabled || !api) return
     let alive = true
     const load = () => { void api.rooms().then((next) => { if (alive) setRooms(next) }).catch(() => {}) }
     load()
@@ -29,7 +28,7 @@ export function useRoom(roomId: string, api: BotManagementAPI) {
   const [summary, setSummary] = useState<RoomSummary | null>(null)
   const [error, setError] = useState<string | null>(null)
   const shown = useRef(roomId)
-  shown.current = roomId
+  useLayoutEffect(() => { shown.current = roomId })
   const load = useCallback(async () => {
     try {
       const [log, rooms] = await Promise.all([api.roomMessages(roomId), api.rooms()])
@@ -41,10 +40,16 @@ export function useRoom(roomId: string, api: BotManagementAPI) {
       if (shown.current === roomId) setError(err instanceof Error ? err.message : String(err))
     }
   }, [api, roomId])
-  useEffect(() => {
+  // Another room (or API) starts from an empty log, reset while rendering.
+  const [loadedFor, setLoadedFor] = useState({ api, roomId })
+  if (loadedFor.api !== api || loadedFor.roomId !== roomId) {
+    setLoadedFor({ api, roomId })
     setMessages(null)
     setSummary(null)
     setError(null)
+  }
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load sets state only after awaiting the room reads
     void load()
     return api.onRoomsChanged((changed) => { if (changed === roomId) void load() })
   }, [api, roomId, load])

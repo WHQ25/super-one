@@ -41,10 +41,13 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
   const [forwardOpen, setForwardOpen] = useState(false)
   const [quotes, setQuotes] = useState<string[]>([])
   const [replyComments, setReplyComments] = useState<ReplyComment[]>([])
-  useEffect(() => {
+  // Another room starts without this one's quotes and comments, reset while rendering.
+  const [draftsFor, setDraftsFor] = useState(roomId)
+  if (draftsFor !== roomId) {
+    setDraftsFor(roomId)
     setQuotes([])
     setReplyComments([])
-  }, [roomId])
+  }
   const replyCommentStore = useMemo(() => ({
     comments: replyComments,
     add: (comment: ReplyComment) => setReplyComments((prev) => [...prev, comment]),

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -42,9 +42,12 @@ export function RoomEditorDialog({
   const [editing, setEditing] = useState<RoomDraft | null>(draft)
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => {
+  // A new draft replaces the one being edited, adopted while rendering.
+  const [draftFor, setDraftFor] = useState(draft)
+  if (draftFor !== draft) {
+    setDraftFor(draft)
     setEditing(draft)
-  }, [draft])
+  }
 
   const toggle = (botId: string, checked: boolean) => {
     setEditing((current) => {

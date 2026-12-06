@@ -34,6 +34,7 @@ import { AUTOMATION_RPC_METHODS, dispatchAutomationRpc } from '@superone/runtime
 import { CODEX_RPC_METHODS, dispatchCodexRpc } from './codex-handlers'
 import { dispatchSessionProviderRpc, SESSION_PROVIDER_RPC_METHODS } from '@superone/runtime/server/rpc-session-providers'
 import { dispatchHarnessResourcesRpc, HARNESS_RESOURCES_RPC_METHODS } from './harness-resources-handlers'
+import { dispatchHarnessCatalogRpc, HARNESS_CATALOG_RPC_METHODS } from './harness-catalog-handlers'
 import { createClaudeAccountMethods } from '@superone/runtime/server/rpc-claude-accounts'
 import { listNodeClaudeAccounts, setNodeDefaultClaudeAccount } from '../session/claude-accounts'
 import { dispatchVoiceRpc, VOICE_RPC_METHODS } from './voice-handlers'
@@ -107,6 +108,7 @@ export const CLI_EXTENSION_METHODS: ReadonlySet<string> = new Set([
   ...AUTOMATION_RPC_METHODS,
   ...SESSION_PROVIDER_RPC_METHODS,
   ...HARNESS_RESOURCES_RPC_METHODS,
+  ...HARNESS_CATALOG_RPC_METHODS,
   ...CODEX_RPC_METHODS,
   ...claudeAccounts.methods,
   ...VOICE_RPC_METHODS,
@@ -178,15 +180,20 @@ export async function dispatchCliRpc(method: string, payload: unknown, ctx: RpcC
   })
   if (sessionProviders) return sessionProviders
 
-  const harnessResources = await dispatchHarnessResourcesRpc(method, payload, {
-    client: ctx.client,
-    projects: ctx.projects,
-    providers: ctx.providers,
-    harnesses: ctx.harnesses,
-    experimentalClaudeOpenAiChatEnabled:
-      loadNodeAgentSettings(ctx.settingsConfigPath).experimentalClaudeOpenAiChatEnabled,
-  })
-  if (harnessResources) return harnessResources
+  if (HARNESS_RESOURCES_RPC_METHODS.has(method) || HARNESS_CATALOG_RPC_METHODS.has(method)) {
+    const agentSettings = loadNodeAgentSettings(ctx.settingsConfigPath)
+    const harnessCtx = {
+      client: ctx.client,
+      projects: ctx.projects,
+      providers: ctx.providers,
+      harnesses: ctx.harnesses,
+      experimentalClaudeOpenAiChatEnabled: agentSettings.experimentalClaudeOpenAiChatEnabled,
+      agentSettings: () => agentSettings,
+    }
+    const harnessResult = await dispatchHarnessResourcesRpc(method, payload, harnessCtx)
+      ?? await dispatchHarnessCatalogRpc(method, payload, harnessCtx)
+    if (harnessResult) return harnessResult
+  }
 
   const codex = await dispatchCodexRpc(method, payload, {
     nodeHome: configDirname(ctx.settingsConfigPath),

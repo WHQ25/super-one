@@ -11,7 +11,7 @@ import {
   type AuthScope,
   type RpcErrorCode,
 } from '@superone/shared/environment'
-import { collectHarnessResources } from '@superone/runtime/session'
+import { collectHarnessResources, type HarnessResourcesBundle } from '@superone/runtime/session'
 import type { ModelOption } from '@superone/shared/agent-types'
 import type { AuthenticatedClient } from '../auth/auth-service'
 import type { ProjectRegistry } from '../workspace/project-registry'
@@ -135,6 +135,85 @@ function mapThrown(err: unknown): HarnessResourcesRpcResult {
   return { error: { code, message: e.message || 'internal error' } }
 }
 
+export interface NodeHarnessResourcesRequest {
+  /** Fill only this harness's section; null fills every section. */
+  harnessId: string | null
+  /** Bound credential; null asks the node's own login, undefined is unspecified. */
+  apiProviderId?: string | null
+  force?: boolean
+}
+
+/** The node's catalog for one project: models, account, slash commands, skills and agents. */
+export async function collectNodeHarnessResources(
+  ctx: HarnessResourcesRpcContext,
+  projectPath: string,
+  request: NodeHarnessResourcesRequest,
+): Promise<HarnessResourcesBundle> {
+  const providerOptions = {
+    experimentalClaudeOpenAiChatEnabled:
+      ctx.experimentalClaudeOpenAiChatEnabled ?? false,
+  }
+  const openCodeProvider = !request.harnessId || request.harnessId === 'opencode' ? resolveNodeOpenCodeProvider(ctx.providers, request.apiProviderId) : null
+  const nativeOpenCode = !ctx.probeModels && (!request.harnessId || request.harnessId === 'opencode')
+    ? await discoverOpenCodeV2Resources(projectPath, { harnesses: ctx.harnesses, env: openCodeProvider?.env })
+    : null
+
+  const listModels = (hid: string, apiId?: string | null): ModelOption[] => {
+    if (hid === 'opencode' && openCodeProvider) return openCodeProvider.models
+    return listHarnessProviderModels(
+      ctx.providers,
+      hid,
+      apiId ?? null,
+      providerOptions,
+    ) as ModelOption[]
+  }
+
+  const force = request.force === true
+  const claudeCatalog = !request.harnessId || request.harnessId === 'claude'
+    ? claudeCatalogFor(ctx, request.apiProviderId ?? null, projectPath, force)
+    : null
+
+  // No bound credential: ask the harness on this node what it serves. A
+  // built-in slug table (Codex only) stands in when that probe comes back empty.
+  const probeModels = async (hid: string): Promise<ModelOption[]> => {
+    if (hid === 'opencode' && nativeOpenCode) return nativeOpenCode.models
+    const probe = ctx.probeModels ?? defaultProbeModels(ctx, request.apiProviderId ?? null, claudeCatalog, force)
+    const probed = await probe(hid, projectPath)
+    if (probed.length > 0) return probed
+    const fallback = listHarnessModels(
+      ctx.providers,
+      hid,
+      request.apiProviderId ?? null,
+      providerOptions,
+    ) as ModelOption[]
+    // Substituting the built-in slug table is a lie the client cannot detect —
+    // it looks like a real catalog. Say so here so `journalctl -u superone`
+    // explains a stale or empty picker instead of leaving it to guesswork.
+    console.warn(
+      `[harness.resources] ${hid} probe returned no models; ${fallback.length > 0 ? 'serving the built-in fallback table' : 'serving none'}`,
+    )
+    return fallback
+  }
+
+  const bundle = await collectHarnessResources({
+    projectPath,
+    homeDir: ctx.homeDir,
+    listModels,
+    probeModels,
+    ...(claudeCatalog ? {
+      probeAccount: async () => (await claudeCatalog()).account,
+      probeSlashCommands: async () => (await claudeCatalog()).slashCommands,
+      probeOutputStyles: async () => (await claudeCatalog()).outputStyles,
+    } : {}),
+    apiProviderId: request.apiProviderId ?? null,
+    harnessId: request.harnessId,
+  })
+
+  if (nativeOpenCode) bundle.opencode = { ...nativeOpenCode, ...(openCodeProvider ? { models: openCodeProvider.models } : {}), permissionModes: [] }
+
+  return bundle
+}
+
 export const HARNESS_RESOURCES_RPC_METHODS: ReadonlySet<string> = new Set(['harness.resources', 'harness.connect'])
 
 /**
@@ -179,68 +258,11 @@ async function handleHarnessResources(
         : p.apiProviderId === null
           ? null
           : undefined
-    const providerOptions = {
-      experimentalClaudeOpenAiChatEnabled:
-        ctx.experimentalClaudeOpenAiChatEnabled ?? false,
-    }
-    const openCodeProvider = !harnessId || harnessId === 'opencode' ? resolveNodeOpenCodeProvider(ctx.providers, apiProviderId) : null
-    const nativeOpenCode = !ctx.probeModels && (!harnessId || harnessId === 'opencode')
-      ? await discoverOpenCodeV2Resources(project.path, { harnesses: ctx.harnesses, env: openCodeProvider?.env })
-      : null
-
-    const listModels = (hid: string, apiId?: string | null): ModelOption[] => {
-      if (hid === 'opencode' && openCodeProvider) return openCodeProvider.models
-      return listHarnessProviderModels(
-        ctx.providers,
-        hid,
-        apiId ?? null,
-        providerOptions,
-      ) as ModelOption[]
-    }
-
-    const force = p.force === true
-    const claudeCatalog = !harnessId || harnessId === 'claude'
-      ? claudeCatalogFor(ctx, apiProviderId ?? null, project.path, force)
-      : null
-
-    // No bound credential: ask the harness on this node what it serves. A
-    // built-in slug table (Codex only) stands in when that probe comes back empty.
-    const probeModels = async (hid: string): Promise<ModelOption[]> => {
-      if (hid === 'opencode' && nativeOpenCode) return nativeOpenCode.models
-      const probe = ctx.probeModels ?? defaultProbeModels(ctx, apiProviderId ?? null, claudeCatalog, force)
-      const probed = await probe(hid, project.path)
-      if (probed.length > 0) return probed
-      const fallback = listHarnessModels(
-        ctx.providers,
-        hid,
-        apiProviderId ?? null,
-        providerOptions,
-      ) as ModelOption[]
-      // Substituting the built-in slug table is a lie the client cannot detect —
-      // it looks like a real catalog. Say so here so `journalctl -u superone`
-      // explains a stale or empty picker instead of leaving it to guesswork.
-      console.warn(
-        `[harness.resources] ${hid} probe returned no models; ${fallback.length > 0 ? 'serving the built-in fallback table' : 'serving none'}`,
-      )
-      return fallback
-    }
-
-    const bundle = await collectHarnessResources({
-      projectPath: project.path,
-      homeDir: ctx.homeDir,
-      listModels,
-      probeModels,
-      ...(claudeCatalog ? {
-        probeAccount: async () => (await claudeCatalog()).account,
-        probeSlashCommands: async () => (await claudeCatalog()).slashCommands,
-        probeOutputStyles: async () => (await claudeCatalog()).outputStyles,
-      } : {}),
-      apiProviderId: apiProviderId ?? null,
+    const bundle = await collectNodeHarnessResources(ctx, project.path, {
       harnessId,
+      apiProviderId,
+      force: p.force === true,
     })
-
-    if (nativeOpenCode) bundle.opencode = { ...nativeOpenCode, ...(openCodeProvider ? { models: openCodeProvider.models } : {}), permissionModes: [] }
-
     return { result: bundle }
   } catch (err) {
     return mapThrown(err)

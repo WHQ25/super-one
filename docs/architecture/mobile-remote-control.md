@@ -126,6 +126,17 @@ source; it does not translate application commands. Capabilities are exact
 served methods in the target descriptor. Local-only client methods remain on
 the paired desktop, while resource methods retain their target environment.
 
+A CLI node serves the phone's composer catalogs itself
+(`apps/cli/src/rpc/harness-catalog-handlers.ts`). `harness.options` lists its
+enabled, ready harnesses. `harness.systemInfo` builds from the node's catalog
+and agent settings with the builder the desktop uses
+(`@superone/runtime/harness/remote-system-info`), and refuses a harness the
+node cannot start. Claude, Codex and OpenCode carry node models; ACP, Cursor
+and DeepSeek fall back to the harness's own default model. The phone reads
+`harness.options` per environment and keeps the desktop's list for a node that
+predates it. A node's `session.list` includes settled and hidden rows, so the
+phone filters them at display time and pages on raw rows.
+
 A mesh credential changes only the channel handshake
 ([relay-crypto.md](relay-crypto.md#mesh-channel)). Scanning a
 `superone://mesh` pairing QR runs `startPhoneMeshJoin`. When the room returns

@@ -28,9 +28,11 @@ describe('watchHarnessCatalogStamp', () => {
     })
     try {
       ids = ['acp', 'claude']
-      writeFileSync(nodePaths(dir).harnessCatalogStamp, `${Date.now()}\n`)
+      // watch() returns before FSEvents is armed, so one immediate write is
+      // dropped. Rewrite until the first event lands.
       const deadline = Date.now() + 1000
       while (published.length === 0 && Date.now() < deadline) {
+        writeFileSync(nodePaths(dir).harnessCatalogStamp, `${Date.now()}\n`)
         await new Promise((resolve) => setTimeout(resolve, 20))
       }
       expect(published).toEqual([['acp', 'claude']])

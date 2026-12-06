@@ -48,10 +48,7 @@ type EnvironmentSessionRow = {
   botControl?: SessionHistoryEntry['botControl']
 }
 
-/** Active sidebar rows. Hidden system rows and settled sessions stay out of a project list. */
-export function isListedSession(session: { isHidden?: boolean; isSettled?: boolean }): boolean {
-  return session.isHidden !== true && session.isSettled !== true
-}
+export { isListedSession } from '@superone/shared/session-list-visibility'
 
 export function withSessionBotControl(
   sessions: SessionHistoryEntry[],

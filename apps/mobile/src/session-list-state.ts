@@ -20,6 +20,8 @@ export type SessionListRow = {
   /** Collaboration parent (`session_collab_start` spawn); groups the row on desktop. */
   parentSessionId?: string | null
   isPinned?: boolean
+  /** System row a node lists alongside the user's; never shown in a project list. */
+  isHidden?: boolean
   /** Finished. Leaves the active list and sits in that project's Settled group. */
   isSettled?: boolean
   /** Started by an automation; the idle icon shows it, as on desktop. */

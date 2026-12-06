@@ -62,11 +62,12 @@ import { EXCLUDED_DIRS, type AgentEntry } from './fuzzy-file-search'
 import { searchFilesCached, searchMentionsCached } from './file-search-cache'
 import { type Session as SessionContract } from '../session/types';
 import { installAcpRecapFocus } from '../acp/acp-recap-focus';
-import { harnessProviderCatalog } from './remote-selector-catalog'
+import { harnessProviderCatalog } from '@superone/runtime/harness/remote-selector-catalog'
 import { defaultChatProviderId } from './default-chat-provider'
 import { listAccounts as listClaudeAccounts } from '../claude/claude-account-service'
 import { getCurrentLocale } from '../i18n'
-import { buildRemoteHarnessSystemInfo } from './remote-harness-system-info'
+import { buildRemoteHarnessSystemInfo } from '@superone/runtime/harness/remote-system-info'
+import { deriveSessionCatalog } from '@superone/acp/config-map'
 
 /** Resolve a path to its git common directory (shared across worktrees). */
 function getGitRoot(cwd: string): string {
@@ -559,6 +560,7 @@ export class AgentService {
       : []
     const info = await buildRemoteHarnessSystemInfo(projectPath, provider, {
       settings,
+      deriveAcpSessionCatalog: deriveSessionCatalog,
       acpAgentId,
       currentLocale: getCurrentLocale(),
       getCachedResources: getCachedHarnessResources,

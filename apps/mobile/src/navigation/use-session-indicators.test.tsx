@@ -1,5 +1,6 @@
 import { expect, test } from '@jest/globals'
 import { act, screen } from '@testing-library/react-native'
+import { useLayoutEffect } from 'react'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { renderWithTheme } from '../test-render'
 import { GoalChip } from '../ui/goal-chip'
@@ -18,8 +19,9 @@ const source: SessionIndicatorSource = {
 const noop = () => {}
 let indicators: ReturnType<typeof useSessionIndicators>
 function Probe() {
-  indicators = useSessionIndicators()
-  return <GoalChip goal={indicators.sessionGoal} capability={HARNESS_CAPABILITIES.claude.goal!}
+  const value = useSessionIndicators()
+  useLayoutEffect(() => { indicators = value })
+  return <GoalChip goal={value.sessionGoal} capability={HARNESS_CAPABILITIES.claude.goal!}
     onEdit={noop} onClear={noop} onPause={noop} onResume={noop} onDismiss={noop} />
 }
 

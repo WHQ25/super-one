@@ -1,5 +1,6 @@
 import { expect, test, jest } from '@jest/globals'
 import { act, screen } from '@testing-library/react-native'
+import { useLayoutEffect } from 'react'
 import type { RelayClient } from '@superone/relay-client'
 import type { SessionActivity } from '@superone/shared/session-activity'
 import { renderWithTheme } from '../test-render'
@@ -13,9 +14,10 @@ function activityClient(snapshot: () => Promise<unknown>, seen = jest.fn()) {
   return { rpc: async (method: string, payload: unknown) => method === 'client.markSeen' ? seen(method, payload) : snapshot() } as unknown as RelayClient
 }
 function Probe({ client, connected = true, viewed = null }: { client: RelayClient; connected?: boolean; viewed?: string | null }) {
-  current = useWorkspaceActivity(client, connected, viewed)
-  return <SessionActivityContext.Provider value={current.sessions}>
-    <WorkspaceButton pendingCount={current.pendingCount} onPress={() => {}} />
+  const activity = useWorkspaceActivity(client, connected, viewed)
+  useLayoutEffect(() => { current = activity })
+  return <SessionActivityContext.Provider value={activity.sessions}>
+    <WorkspaceButton pendingCount={activity.pendingCount} onPress={() => {}} />
     <SessionRowContent item={{ session: { sessionId: row.sessionId, title: 'Background session' }, child: false, hasChildren: false, collapsed: false }} />
   </SessionActivityContext.Provider>
 }

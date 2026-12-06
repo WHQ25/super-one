@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals'
 import { act, render } from '@testing-library/react-native'
+import { useLayoutEffect } from 'react'
 import type { SessionCacheExpiry } from '@superone/shared/session-continuation'
 import { useSessionContinuationHint } from './use-session-continuation-hint'
 
@@ -9,7 +10,8 @@ const clientRef = { current: { rpc } as never }
 
 let hint: ReturnType<typeof useSessionContinuationHint>
 function Probe(props: { sessionId: string | null; expiry: SessionCacheExpiry | null; idle?: boolean; connected?: boolean }) {
-  hint = useSessionContinuationHint({ clientRef, connected: true, idle: true, ...props })
+  const value = useSessionContinuationHint({ clientRef, connected: true, idle: true, ...props })
+  useLayoutEffect(() => { hint = value })
   return null
 }
 

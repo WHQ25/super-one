@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { ImageAttachment, ScheduledSend } from '@superone/shared/agent-types'
 import type { RelayClient } from '@superone/relay-client'
 import type { ChatRuntime } from '../runtime'
 import type { useComposerDraft } from './use-composer-draft'
 import { MobileScheduledSend, scheduledSessionKey, type ScheduledSendState } from '../scheduled-send-state'
+import { useDepsChanged } from '../use-deps-changed'
+import { useLatestRef } from '../use-latest-ref'
 
 export type ScheduledSendControls = {
   scheduled: ScheduledSend | null
@@ -32,58 +34,61 @@ type Options = {
   onError: (message: string) => void
 }
 const fingerprint = (message: string | null, attachments: ImageAttachment[]) => JSON.stringify([message, attachments])
+const capture = (opts: Options) => {
+  const draft = opts.composer.capture()
+  return { message: draft.text.trim() || null, attachments: opts.attachments.slice() }
+}
 
 /** Host-owned scheduling; local draft edits are mirrored only after an explicit edit. */
 export function useScheduledSend(options: Options) {
-  const latest = useRef(options)
-  latest.current = options
+  const latest = useLatestRef(options)
   const queued = useRef<{ key: string; sendAt: number; fingerprint: string; attachments: ImageAttachment[] } | null>(null)
   const [state, setState] = useState<ScheduledSendState>({ key: '', scheduled: null, supported: false, loading: false, busy: false, error: '' })
-  const [controller] = useState(() => new MobileScheduledSend(state => setState(state), (previous, next) => {
-    const saved = queued.current
-    if (!saved || previous?.sendAt !== saved.sendAt || next?.armed) return
-    const opts = latest.current
-    const runtime = opts.runtimeRef.current
-    if (!runtime || saved.key !== scheduledSessionKey(runtime.sourceEnvironmentId ?? opts.client?.environmentId ?? '', runtime.sessionId)) return
-    const draft = opts.composer.capture()
-    if (saved.fingerprint !== fingerprint(draft.text.trim() || null, opts.attachments)) return
-    opts.composer.clearSent(draft.revision)
-    opts.clearAttachments(saved.attachments)
-    queued.current = null
-  }))
+  // The controller outlives renders; a sent schedule clears the draft it captured.
+  const live = useLatestRef({
+    scheduledChanged: (previous: ScheduledSend | null, next: ScheduledSend | null) => {
+      const saved = queued.current
+      if (!saved || previous?.sendAt !== saved.sendAt || next?.armed) return
+      const opts = latest.current
+      const runtime = opts.runtimeRef.current
+      if (!runtime || saved.key !== scheduledSessionKey(runtime.sourceEnvironmentId ?? opts.client?.environmentId ?? '', runtime.sessionId)) return
+      const draft = opts.composer.capture()
+      if (saved.fingerprint !== fingerprint(draft.text.trim() || null, opts.attachments)) return
+      opts.composer.clearSent(draft.revision)
+      opts.clearAttachments(saved.attachments)
+      queued.current = null
+    },
+  })
+  const [controller] = useState(() => new MobileScheduledSend(state => setState(state), (previous, next) => live.current.scheduledChanged(previous, next)))
   const [preparing, setPreparing] = useState(false)
   const [actionError, setActionError] = useState('')
   const active = useRef(false)
   const scope = JSON.stringify([options.client?.environmentId, options.projectPath, options.sessionId, options.sourceEnvironmentId])
-  const currentScope = useRef(scope)
-  currentScope.current = scope
+  const currentScope = useLatestRef(scope)
+  const scopeChanged = useDepsChanged([scope])
+  if (scopeChanged && actionError) setActionError('')
   // The shell publishes an optimistic id before draft preparation and host creation.
   // Session reads must wait until that id belongs to a created runtime.
   const sessionReady = !options.sessionId || (options.runtimeRef.current?.sessionId === options.sessionId
     && !options.runtimeRef.current.isCreatingSession)
-  useEffect(() => setActionError(''), [scope])
 
+  const { client, connected, projectPath, sessionId, sourceEnvironmentId } = options
+  const reportError = useEffectEvent((message: string) => options.onError(message))
   useEffect(() => {
-    const { client, connected, projectPath, sessionId, sourceEnvironmentId } = options
     let alive = true
     if (client && connected && projectPath && sessionReady) {
       void (async () => {
         const environmentId = sourceEnvironmentId ?? (await client.resolveProject(projectPath)).environmentId
         if (alive) {
           await controller.connect(client, environmentId, sessionId)
-          if (alive && controller.state.error) options.onError(controller.state.error)
+          if (alive && controller.state.error) reportError(controller.state.error)
         }
-      })().catch(error => { if (alive) options.onError(error instanceof Error ? error.message : String(error)) })
+      })().catch(error => { if (alive) reportError(error instanceof Error ? error.message : String(error)) })
     } else controller.disconnect()
     return () => { alive = false }
-  }, [controller, options.client, options.connected, options.projectPath, options.sessionId, options.sourceEnvironmentId, sessionReady])
+  }, [controller, client, connected, projectPath, sessionId, sourceEnvironmentId, sessionReady])
   useEffect(() => () => controller.disconnect(), [controller])
 
-  const capture = () => {
-    const opts = latest.current
-    const draft = opts.composer.capture()
-    return { message: draft.text.trim() || null, attachments: opts.attachments.slice() }
-  }
   const action = async (run: () => Promise<void>) => {
     const startedScope = currentScope.current
     if (active.current) return
@@ -113,7 +118,7 @@ export function useScheduledSend(options: Options) {
     }
     await opts.composer.editorRef.current?.prepareSubmit()
     if (before !== currentScope.current) return
-    const draft = capture()
+    const draft = capture(latest.current)
     const runtime = await opts.prepareSession()
     if (!runtime?.sessionId || runtime !== opts.runtimeRef.current || runtime.projectPath !== opts.projectPath || latest.current.client !== opts.client) return
     const environmentId = runtime.sourceEnvironmentId ?? opts.client.environmentId
@@ -127,8 +132,8 @@ export function useScheduledSend(options: Options) {
   })
 
   useEffect(() => {
-    if (!state.scheduled?.armed || !options.connected) return
-    let previous = queued.current?.key === state.key ? queued.current.fingerprint : fingerprint(capture().message, latest.current.attachments)
+    if (!state.scheduled?.armed || !connected) return
+    let previous = queued.current?.key === state.key ? queued.current.fingerprint : fingerprint(capture(latest.current).message, latest.current.attachments)
     let retryAfter = 0
     let reportedError = ''
     const timer = setInterval(() => {
@@ -136,7 +141,7 @@ export function useScheduledSend(options: Options) {
       const runtime = opts.runtimeRef.current
       if (!runtime || controller.state.key !== scheduledSessionKey(runtime.sourceEnvironmentId ?? opts.client?.environmentId ?? '', runtime.sessionId)
         || controller.state.busy || active.current || Date.now() < retryAfter) return
-      const draft = capture()
+      const draft = capture(latest.current)
       const next = fingerprint(draft.message, draft.attachments)
       if (previous === next) return
       previous = next
@@ -154,7 +159,7 @@ export function useScheduledSend(options: Options) {
       })
     }, 800)
     return () => clearInterval(timer)
-  }, [controller, state.key, state.scheduled?.armed, options.connected])
+  }, [controller, state.key, state.scheduled?.armed, connected, latest])
 
   const current = sessionReady && state.key === scheduledSessionKey(options.sourceEnvironmentId ?? options.client?.environmentId ?? '', options.sessionId)
   const controls: ScheduledSendControls = {

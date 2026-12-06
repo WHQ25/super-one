@@ -52,7 +52,7 @@ export function WorkspaceProjectRow(props: WorkspaceProjectRowProps) {
   // too. Without the gate every project would fetch the moment the drawer
   // opened. A list already in the cache arms for free — it is not a request.
   const [armed, setArmed] = useState(props.expanded || needsAttention || props.cache.get(props.project.path) !== undefined)
-  useEffect(() => { if (props.expanded || needsAttention) setArmed(true) }, [props.expanded, needsAttention])
+  if ((props.expanded || needsAttention) && !armed) setArmed(true)
   // Only a tap on this row plays the unfold. The list opens the active project
   // on its own every time the drawer mounts, and rows sliding in on an
   // expansion nobody asked for read as the list being re-fetched.
@@ -84,7 +84,7 @@ export function WorkspaceProjectRow(props: WorkspaceProjectRowProps) {
     const paths = new Set(props.cache.settledOpenPaths)
     if (next) paths.add(props.project.path)
     else paths.delete(props.project.path)
-    props.cache.settledOpenPaths = paths
+    props.cache.rememberFolds({ settledOpenPaths: paths })
     setSettledOpen(next)
   }
   const { expanded } = props

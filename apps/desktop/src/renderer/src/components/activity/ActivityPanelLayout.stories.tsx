@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useLayoutEffect, useState } from 'react'
+import { useLayoutEffect } from 'react'
 import { expect, waitFor, within } from 'storybook/test'
 import { WindowsTitlebarBrand } from '@/components/shell/WindowsTitleBar'
 import { LayoutToggle, WindowLayoutControls } from '@/components/coding/LayoutToggle'
@@ -7,6 +7,7 @@ import { useAppStore } from '@/stores/app'
 import { useActivityPanelStore } from '@/stores/activity-panel'
 import { ActivityPanel } from './ActivityPanel'
 import { getDockApi, maximizeActivityTab, openNewFileTab, splitActivityTab } from '@/lib/activity/activity-panel-api'
+import { MountAfterSeed } from '../chat/__fixtures__/mount-after-seed'
 
 interface PreviewProps {
   platform?: 'darwin' | 'win32'
@@ -18,7 +19,6 @@ interface PreviewProps {
 }
 
 function Preview({ platform = 'darwin', fullscreen = false, sidebarOpen = false, width = 1000 }: PreviewProps) {
-  const [ready, setReady] = useState(false)
   const showSidebar = useAppStore((s) => s.showSidebar)
   useLayoutEffect(() => {
     const original = window.app
@@ -41,35 +41,35 @@ function Preview({ platform = 'darwin', fullscreen = false, sidebarOpen = false,
     })
     useAppStore.setState({ showSidebar: sidebarOpen, currentFolder: '/storybook/project' })
     useActivityPanelStore.setState({ showPanel: true, side: 'left', panelWidth: width - (sidebarOpen ? 180 : 0), maximized: false, maximizedGroupId: null })
-    setReady(true)
     return () => {
       window.app = original
       useAppStore.setState({ showSidebar: previous.showSidebar, currentFolder: previous.currentFolder })
     }
   }, [platform, fullscreen, sidebarOpen, width])
 
-  if (!ready) return null
   return (
-    <div data-split-header-preview="" className="flex h-[520px] w-full flex-col overflow-hidden rounded-lg border border-border bg-card" style={{ maxWidth: width }}>
-      <div className="relative flex min-h-0 flex-1">
-        {showSidebar && (
-          <aside className="flex w-[180px] shrink-0 flex-col bg-sidebar text-sidebar-foreground">
-            {platform === 'win32' && (
-              <div className="flex h-11 items-center gap-3 pl-3 pr-2">
-                <WindowsTitlebarBrand showLayoutControls />
-                <LayoutToggle placement="sidebar" />
-              </div>
-            )}
-            <div className="p-3">Sidebar</div>
-          </aside>
-        )}
-        <div className="relative flex min-w-0 flex-1">
-          <ActivityPanel getMaxWidth={() => width} transitionMs={0} />
-          <WindowLayoutControls scope="card" isFullscreen={fullscreen} onSidebar={showSidebar} />
+    <MountAfterSeed>
+      <div data-split-header-preview="" className="flex h-[520px] w-full flex-col overflow-hidden rounded-lg border border-border bg-card" style={{ maxWidth: width }}>
+        <div className="relative flex min-h-0 flex-1">
+          {showSidebar && (
+            <aside className="flex w-[180px] shrink-0 flex-col bg-sidebar text-sidebar-foreground">
+              {platform === 'win32' && (
+                <div className="flex h-11 items-center gap-3 pl-3 pr-2">
+                  <WindowsTitlebarBrand showLayoutControls />
+                  <LayoutToggle placement="sidebar" />
+                </div>
+              )}
+              <div className="p-3">Sidebar</div>
+            </aside>
+          )}
+          <div className="relative flex min-w-0 flex-1">
+            <ActivityPanel getMaxWidth={() => width} transitionMs={0} />
+            <WindowLayoutControls scope="card" isFullscreen={fullscreen} onSidebar={showSidebar} />
+          </div>
+          <WindowLayoutControls scope="window" isFullscreen={fullscreen} onSidebar={showSidebar} />
         </div>
-        <WindowLayoutControls scope="window" isFullscreen={fullscreen} onSidebar={showSidebar} />
       </div>
-    </div>
+    </MountAfterSeed>
   )
 }
 

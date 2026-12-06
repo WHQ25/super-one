@@ -76,11 +76,14 @@ export function useActivityLaunchTypes(): ActivityLaunchType[] {
   })
 
   const [diskHasSwarm, setDiskHasSwarm] = useState(false)
+  // No board to probe drops the last probe's answer during render.
+  const [probeFor, setProbeFor] = useState({ supportsSwarmBoard, activeSessionId, hasSwarmInMessages })
+  if (probeFor.supportsSwarmBoard !== supportsSwarmBoard || probeFor.activeSessionId !== activeSessionId || probeFor.hasSwarmInMessages !== hasSwarmInMessages) {
+    setProbeFor({ supportsSwarmBoard, activeSessionId, hasSwarmInMessages })
+    if (!supportsSwarmBoard || !activeSessionId || hasSwarmInMessages) setDiskHasSwarm(false)
+  }
   useEffect(() => {
-    if (!supportsSwarmBoard || !activeSessionId || hasSwarmInMessages) {
-      setDiskHasSwarm(false)
-      return
-    }
+    if (!supportsSwarmBoard || !activeSessionId || hasSwarmInMessages) return
     if (typeof window.app?.readSwarmBoard !== 'function') return
     let cancelled = false
     void window.app.readSwarmBoard(activeSessionId).then((res) => {

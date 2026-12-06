@@ -1,6 +1,5 @@
-import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { mcpAppPresentationIcon } from '@superone/shared/mcp-apps-metadata'
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useCallback, useLayoutEffect, useSyncExternalStore } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useTranslation } from 'react-i18next'
 import type { IDockviewPanelHeaderProps } from 'dockview-core'
@@ -22,6 +21,7 @@ import { BrowserFavicon } from '@/components/browser/BrowserFavicon'
 import { browserSetMuted } from '@/components/browser/browser-host-api'
 import { useDeviceTabActions } from '@/components/device/device-tab-actions'
 import { deviceFamilyIcon } from '@/components/device/device-icons'
+import { ResolvedIcon } from '@/components/chat/composer/resolved-icon'
 import { closeActivityTerminalTab, closeBrowserTab, closeDeviceTab, closeReviewTab, closeSwarmBoardTab, closeToolUiPreviewTab, closeTrajectoryTab, toggleMaximizedActivityGroup } from '@/lib/activity/activity-panel-api'
 import { useTerminalAgentControl } from '@/hooks/useTerminalAgentControl'
 import { requestCloseSideChat } from '@/lib/side-chat-actions'
@@ -69,24 +69,21 @@ function useRevealActiveTab(api: IDockviewPanelHeaderProps['api'], active: boole
 
 /** Every tab reads its active state here, which is also what keeps it revealed. */
 function useIsActive(api: IDockviewPanelHeaderProps['api']) {
-  const [active, setActive] = useState(api.isActive)
-  useEffect(() => {
-    setActive(api.isActive)
-    const d = api.onDidActiveChange((e) => setActive(e.isActive))
+  const subscribe = useCallback((onChange: () => void) => {
+    const d = api.onDidActiveChange(onChange)
     return () => d.dispose()
   }, [api])
+  const active = useSyncExternalStore(subscribe, () => api.isActive)
   useRevealActiveTab(api, active)
   return active
 }
 
 function usePanelTitle(api: IDockviewPanelHeaderProps['api']) {
-  const [title, setTitle] = useState(api.title)
-  useEffect(() => {
-    setTitle(api.title)
-    const d = api.onDidTitleChange((e) => setTitle(e.title))
+  const subscribe = useCallback((onChange: () => void) => {
+    const d = api.onDidTitleChange(onChange)
     return () => d.dispose()
   }, [api])
-  return title
+  return useSyncExternalStore(subscribe, () => api.title)
 }
 
 /**
@@ -333,7 +330,7 @@ export function DeviceTab(props: IDockviewPanelHeaderProps<{ instanceId: string 
   return (
     <div className={tabChipClass(active)}>
       <HoverCloseSlot onClose={() => closeDeviceTab(props.params.instanceId)}>
-        <Icon className="size-3.5 shrink-0" />
+        <ResolvedIcon icon={Icon} className="size-3.5 shrink-0" />
       </HoverCloseSlot>
       <TabTitle>{device?.name || title || t('activity.device.title')}</TabTitle>
       {actions && (
@@ -494,7 +491,8 @@ export function BotSessionTab(
             ? <MessageSquare className="size-3.5 shrink-0" />
             : <AudioLines className="size-3.5 shrink-0" />
         ) : HarnessIcon ? (
-          <HarnessIcon
+          <ResolvedIcon
+            icon={HarnessIcon}
             status={harnessStatus}
             active={active}
             renderLevel="compact"

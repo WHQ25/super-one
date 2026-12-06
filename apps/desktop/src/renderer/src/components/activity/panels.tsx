@@ -54,11 +54,11 @@ function TerminalHostPanel(props: IDockviewPanelProps<{ terminalId: string }>) {
 }
 
 function TrajectoryDockPanel(props: IDockviewPanelProps<{ sessionId: string }>) {
-  return <PluginDockPanel {...(props as any)} params={{ ...props.params, panelKey: 'trajectory' }} />
+  return <PluginDockPanel api={props.api} containerApi={props.containerApi} params={{ ...props.params, panelKey: 'trajectory' }} />
 }
 
 function SwarmBoardDockPanel(props: IDockviewPanelProps<{ sessionId: string }>) {
-  return <PluginDockPanel {...(props as any)} params={{ ...props.params, panelKey: 'swarm-board' }} />
+  return <PluginDockPanel api={props.api} containerApi={props.containerApi} params={{ ...props.params, panelKey: 'swarm-board' }} />
 }
 
 function SideChatDockPanel(props: IDockviewPanelProps<{ projectPath: string; sessionId: string }>) {
@@ -79,7 +79,7 @@ function ModPaneDockPanel(props: IDockviewPanelProps<ModPaneTabParams>) {
 function ReviewDockPanel(
   props: IDockviewPanelProps<{ sessionId?: string; projectPath?: string; initialScope?: ReviewScope }>,
 ) {
-  return <PluginDockPanel {...(props as any)} params={{ ...props.params, panelKey: 'review' }} />
+  return <PluginDockPanel api={props.api} containerApi={props.containerApi} params={{ ...props.params, panelKey: 'review' }} />
 }
 
 function BotHomeDockPanel(props: IDockviewPanelProps<{ botId: string }>) {

@@ -1,11 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import type { IDockviewPanelHeaderProps } from 'dockview-core'
 import { expect, userEvent } from 'storybook/test'
 import { TooltipProvider } from '@superone/ui/components/ui/tooltip'
 import { useCodexRealtimeViewStore, type CodexConversationView } from '@/stores/codex-realtime-view'
 import { BotSessionTab } from '@/components/activity/ActivityTab'
 import { fakeTabApi } from '@/components/activity/activity-tab-story-api'
+import { MountAfterSeed } from '../chat/__fixtures__/mount-after-seed'
 
 function VoiceTabPreview({
   sessionId,
@@ -18,8 +19,6 @@ function VoiceTabPreview({
   title?: string
   active?: boolean
 }) {
-  const [ready, setReady] = useState(false)
-
   useEffect(() => {
     const store = useCodexRealtimeViewStore.getState()
     store.setTimeline(sessionId, {
@@ -29,33 +28,32 @@ function VoiceTabPreview({
       hasTimeline: true,
     })
     store.setView(sessionId, initialView)
-    setReady(true)
     return () => {
       useCodexRealtimeViewStore.setState({ sessions: {} })
     }
   }, [initialView, sessionId])
 
-  if (!ready) return null
-
   return (
-    <TooltipProvider>
-      <BotSessionTab
-        {...({
-          api: fakeTabApi(title, active),
-          params: {
-            projectPath: '/bots/ci',
-            sessionId,
-            preferVoiceView: true,
-            readOnly: true,
-          },
-        } as unknown as IDockviewPanelHeaderProps<{
-          projectPath: string
-          sessionId: string
-          preferVoiceView?: boolean
-          readOnly?: boolean
-        }>)}
-      />
-    </TooltipProvider>
+    <MountAfterSeed>
+      <TooltipProvider>
+        <BotSessionTab
+          {...({
+            api: fakeTabApi(title, active),
+            params: {
+              projectPath: '/bots/ci',
+              sessionId,
+              preferVoiceView: true,
+              readOnly: true,
+            },
+          } as unknown as IDockviewPanelHeaderProps<{
+            projectPath: string
+            sessionId: string
+            preferVoiceView?: boolean
+            readOnly?: boolean
+          }>)}
+        />
+      </TooltipProvider>
+    </MountAfterSeed>
   )
 }
 

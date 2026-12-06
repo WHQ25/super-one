@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useLayoutEffect, useState } from 'react'
+import { useLayoutEffect } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { SidebarFrame } from '@/components/sidebar/SidebarFrame'
 import { LayoutToggle } from '@/components/coding/LayoutToggle'
@@ -9,6 +9,7 @@ import { useAppStore } from '@/stores/app'
 import { useActivityPanelStore } from '@/stores/activity-panel'
 import { ActivityPanel } from './ActivityPanel'
 import { cn } from '@superone/ui/lib/utils'
+import { MountAfterSeed } from '../chat/__fixtures__/mount-after-seed'
 
 interface PreviewProps {
   side: 'left' | 'right'
@@ -20,7 +21,6 @@ function SidebarTogglePreview({ side, initialSidebarOpen = true, width = 1280 }:
   const showSidebar = useAppStore((s) => s.showSidebar)
   const sidebarWidth = useAppStore((s) => s.sidebarWidth)
   const lockedChatWidth = useActivityPanelStore((s) => s.lockedChatWidth)
-  const [ready, setReady] = useState(false)
 
   useLayoutEffect(() => {
     const prevApp = useAppStore.getState()
@@ -36,7 +36,6 @@ function SidebarTogglePreview({ side, initialSidebarOpen = true, width = 1280 }:
       chatFloating: false,
       lockedChatWidth: null,
     })
-    setReady(true)
     return () => {
       cancelSidebarChatLock()
       useAppStore.setState({ showSidebar: prevApp.showSidebar, sidebarWidth: prevApp.sidebarWidth })
@@ -52,59 +51,59 @@ function SidebarTogglePreview({ side, initialSidebarOpen = true, width = 1280 }:
     }
   }, [side, initialSidebarOpen])
 
-  if (!ready) return null
-
   return (
-    <div
-      className="flex h-[520px] overflow-hidden bg-sidebar text-foreground"
-      style={{ width }}
-    >
-      <div className="relative flex shrink-0">
-        <SidebarFrame open={showSidebar} width={sidebarWidth}>
-          <div className="flex h-full flex-col p-3 text-xs text-sidebar-foreground">
-            <div className="mb-3 flex items-center justify-between">
-              <span className="font-medium">Sidebar</span>
-              <LayoutToggle />
-            </div>
-            <div className="rounded-md bg-muted/40 p-2 text-muted-foreground">Projects & Sessions</div>
-          </div>
-        </SidebarFrame>
-      </div>
-
+    <MountAfterSeed>
       <div
-        data-main-content=""
-        data-card-inset="true"
-        style={{
-          transition: `margin-left ${ACTIVITY_PANEL_TRANSITION.durationMs}ms ${ACTIVITY_PANEL_TRANSITION.easing}`,
-        }}
-        className={cn(
-          'relative flex min-w-0 flex-1 overflow-hidden rounded-xl bg-card my-[5px] mr-[5px]',
-          !showSidebar && 'ml-[5px]',
-        )}
+        className="flex h-[520px] overflow-hidden bg-sidebar text-foreground"
+        style={{ width }}
       >
-        <ActivityPanel getMaxWidth={() => width - (showSidebar ? sidebarWidth : 0) - LAYOUT.MIN_MAIN} />
+        <div className="relative flex shrink-0">
+          <SidebarFrame open={showSidebar} width={sidebarWidth}>
+            <div className="flex h-full flex-col p-3 text-xs text-sidebar-foreground">
+              <div className="mb-3 flex items-center justify-between">
+                <span className="font-medium">Sidebar</span>
+                <LayoutToggle />
+              </div>
+              <div className="rounded-md bg-muted/40 p-2 text-muted-foreground">Projects & Sessions</div>
+            </div>
+          </SidebarFrame>
+        </div>
+
         <div
-          data-main-area=""
-          className={cn(
-            'relative flex min-w-0 flex-1 flex-col overflow-hidden p-4',
-            side === 'left' ? 'border-l border-border' : 'border-r border-border',
-          )}
+          data-main-content=""
+          data-card-inset="true"
           style={{
-            order: 1,
-            minWidth: LAYOUT.MIN_MAIN,
-            ...(lockedChatWidth !== null ? { flex: `0 1 ${lockedChatWidth}px` } : {}),
+            transition: `margin-left ${ACTIVITY_PANEL_TRANSITION.durationMs}ms ${ACTIVITY_PANEL_TRANSITION.easing}`,
           }}
+          className={cn(
+            'relative flex min-w-0 flex-1 overflow-hidden rounded-xl bg-card my-[5px] mr-[5px]',
+            !showSidebar && 'ml-[5px]',
+          )}
         >
-          <div className="mb-3 flex items-center gap-2">
-            {!showSidebar && side === 'right' && <LayoutToggle />}
-            <span className="text-sm font-medium">Docked Chat</span>
+          <ActivityPanel getMaxWidth={() => width - (showSidebar ? sidebarWidth : 0) - LAYOUT.MIN_MAIN} />
+          <div
+            data-main-area=""
+            className={cn(
+              'relative flex min-w-0 flex-1 flex-col overflow-hidden p-4',
+              side === 'left' ? 'border-l border-border' : 'border-r border-border',
+            )}
+            style={{
+              order: 1,
+              minWidth: LAYOUT.MIN_MAIN,
+              ...(lockedChatWidth !== null ? { flex: `0 1 ${lockedChatWidth}px` } : {}),
+            }}
+          >
+            <div className="mb-3 flex items-center gap-2">
+              {!showSidebar && side === 'right' && <LayoutToggle />}
+              <span className="text-sm font-medium">Docked Chat</span>
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Toggling the sidebar should only resize the activity panel while keeping this docked chat column completely steady without width jitter.
+            </p>
           </div>
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            Toggling the sidebar should only resize the activity panel while keeping this docked chat column completely steady without width jitter.
-          </p>
         </div>
       </div>
-    </div>
+    </MountAfterSeed>
   )
 }
 

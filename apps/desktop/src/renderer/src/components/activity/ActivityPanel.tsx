@@ -1,5 +1,5 @@
 import { useRef, useCallback, useEffect, useState } from 'react'
-import { useSlot, useSlotVersion } from '@superone/ui-slots/react'
+import { SlotSingle, useSlot, useSlotVersion } from '@superone/ui-slots/react'
 import { PluginSlotErrorBoundary } from '@/lib/ui-slots'
 import { Plus } from 'lucide-react'
 import { DockviewReact } from 'dockview-react'
@@ -102,8 +102,6 @@ function ActivityWatermark({ group }: IWatermarkPanelProps) {
 }
 
 function ActivityNewTabAction({ group }: IDockviewHeaderActionsProps) {
-  const openRoomId = useAppStore((s) => s.openRoomId)
-  const experimentalBotsEnabled = useAppStore((s) => Boolean(s.experimentalBotsEnabled))
   const types = useActivityLaunchTypes()
   return (
     <div className="flex h-full items-center px-1.5" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
@@ -132,10 +130,12 @@ function ActivityNewTabAction({ group }: IDockviewHeaderActionsProps) {
 
 export function ActivityPanel({ getMaxWidth, floatChatOnResizeOverflow, transitionMs, className }: ActivityPanelProps) {
   const { t } = useTranslation()
-  const { side, panelWidth, setPanelWidthByUser, maximized, setFloatDropPreview, lockedChatWidth } = useActivityPanelStore()
+  const { side, panelWidth, setPanelWidthByUser, setFloatDropPreview, lockedChatWidth } = useActivityPanelStore()
   const fillsWindow = useActivityPanelStore(selectPanelFillsWindow)
   const visible = useActivityPanelOnScreen()
   const activeBot = useActiveBot()
+  const activeBotId = activeBot?.id
+  const activeBotName = activeBot?.name
   const showPanel = useActivityPanelStore((s) => s.showPanel)
   const hasPanels = useActivityPanelStore((s) => s.hasPanels)
   const openRoomId = useAppStore((s) => s.openRoomId)
@@ -384,8 +384,8 @@ export function ActivityPanel({ getMaxWidth, floatChatOnResizeOverflow, transiti
       openRoomHomeTab(openRoomId, t('rooms.home.title'), { reveal: false })
       return
     }
-    if (activeBot) openBotHomeTab(activeBot.id, activeBot.name, { reveal: false })
-  }, [showPanel, activeBot?.id, activeBot?.name, headerApi, hasPanels, openRoomId, experimentalBotsEnabled, t])
+    if (activeBotId !== undefined && activeBotName !== undefined) openBotHomeTab(activeBotId, activeBotName, { reveal: false })
+  }, [showPanel, activeBotId, activeBotName, headerApi, hasPanels, openRoomId, experimentalBotsEnabled, t])
 
   useEffect(() => {
     if (showPanel || !headerApi || !hasPanels || isLayoutSwapping()) return
@@ -450,7 +450,7 @@ export function ActivityPanel({ getMaxWidth, floatChatOnResizeOverflow, transiti
             </div>
             {ActivityOverride && (
               <PluginSlotErrorBoundary resetKey={String(activitySlotVersion)} fallback={dockContent}>
-                <ActivityOverride visible={visible} />
+                <SlotSingle name="shell.activity.content" props={{ visible }} />
               </PluginSlotErrorBoundary>
             )}
             {showOverlayCaptionControls && (

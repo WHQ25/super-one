@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { formatTerminalTitle } from '@superone/shared/terminal-title'
 import { useChatStore } from '@/stores/chat'
 import { SelectionMenu } from '@/components/chat/SelectionContextMenu'
@@ -47,12 +47,15 @@ export function ActivityTerminalPanel({ terminalId, api }: Props) {
     inst?.xterm.focus()
   }, [terminalId])
 
-  openFindRef.current = () => {
-    const sel = getActivityTermInstance(terminalId)?.xterm.getSelection().trim()
-    setFind((prev) => (sel ? sel : (prev ?? '')))
-    requestAnimationFrame(() => findInputRef.current?.select())
-  }
-  shortcutStateRef.current = { find, runSearch, closeFind }
+  // The terminal's key handler reads these at keypress time; sync them after every commit.
+  useLayoutEffect(() => {
+    openFindRef.current = () => {
+      const sel = getActivityTermInstance(terminalId)?.xterm.getSelection().trim()
+      setFind((prev) => (sel ? sel : (prev ?? '')))
+      requestAnimationFrame(() => findInputRef.current?.select())
+    }
+    shortcutStateRef.current = { find, runSearch, closeFind }
+  })
 
   // Own PTY listener, filtered by id. The bottom panel's global listener never
   // matches these ids (their instances live in a separate registry).

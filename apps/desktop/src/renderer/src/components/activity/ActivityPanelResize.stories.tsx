@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { expect, waitFor } from 'storybook/test'
 import { ChatContent } from '@/components/chat/transcript/ChatContent'
 import { ChatPanel } from '@/components/chat/ChatPanel'
@@ -8,6 +8,7 @@ import { selectPanelFillsWindow, useActivityPanelStore } from '@/stores/activity
 import { useChatStore } from '@/stores/chat'
 import { ActivityPanel } from './ActivityPanel'
 import { ChatFloatDropOverlay } from './ChatFloatDropOverlay'
+import { MountAfterSeed } from '../chat/__fixtures__/mount-after-seed'
 
 const START_WIDTH = LAYOUT.MIN_AP + 24
 
@@ -15,13 +16,11 @@ function ResizePreview({ side }: { side: 'left' | 'right' }) {
   const workspaceRef = useRef<HTMLDivElement>(null)
   const chatScrollRef = useRef<HTMLDivElement>(null)
   const fillsWindow = useActivityPanelStore(selectPanelFillsWindow)
-  const [ready, setReady] = useState(false)
 
   useLayoutEffect(() => {
     const { showPanel, panelWidth, userResized, side: previousSide, maximized, maximizedGroupId, chatFloating } = useActivityPanelStore.getState()
     const { isOpen } = useChatStore.getState()
     useActivityPanelStore.setState({ showPanel: true, panelWidth: START_WIDTH, side, maximized: false, maximizedGroupId: null, chatFloating: false })
-    setReady(true)
     return () => {
       useActivityPanelStore.setState({ showPanel, panelWidth, userResized, side: previousSide, maximized, maximizedGroupId, chatFloating })
       useChatStore.setState({ isOpen })
@@ -30,16 +29,14 @@ function ResizePreview({ side }: { side: 'left' | 'right' }) {
 
   return (
     <div ref={workspaceRef} className="relative flex h-[520px] w-full max-w-[960px] overflow-hidden rounded-lg border border-border bg-card" style={{ minWidth: START_WIDTH + LAYOUT.MIN_MAIN + 24 }}>
-      {ready && (
-        <>
-          <ActivityPanel getMaxWidth={() => workspaceRef.current!.clientWidth - LAYOUT.MIN_MAIN} floatChatOnResizeOverflow transitionMs={0} />
-          <div data-main-area="" className="relative order-1 min-h-0 flex-1 flex-col overflow-hidden" style={{ display: fillsWindow ? 'none' : 'flex', minWidth: LAYOUT.MIN_MAIN }}>
-            <ChatFloatDropOverlay />
-            <ChatContent scrollViewportRef={chatScrollRef} foreground={false} />
-          </div>
-          {fillsWindow && <ChatPanel anchorBoundaryRef={workspaceRef} />}
-        </>
-      )}
+      <MountAfterSeed>
+        <ActivityPanel getMaxWidth={() => workspaceRef.current!.clientWidth - LAYOUT.MIN_MAIN} floatChatOnResizeOverflow transitionMs={0} />
+        <div data-main-area="" className="relative order-1 min-h-0 flex-1 flex-col overflow-hidden" style={{ display: fillsWindow ? 'none' : 'flex', minWidth: LAYOUT.MIN_MAIN }}>
+          <ChatFloatDropOverlay />
+          <ChatContent scrollViewportRef={chatScrollRef} foreground={false} />
+        </div>
+        {fillsWindow && <ChatPanel anchorBoundaryRef={workspaceRef} />}
+      </MountAfterSeed>
     </div>
   )
 }

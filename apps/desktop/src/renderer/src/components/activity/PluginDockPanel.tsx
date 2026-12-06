@@ -21,6 +21,7 @@ export function PluginDockPanel(
   if (!PanelComponent) return <PluginDockPanelFallback />
   return (
     <PluginSlotErrorBoundary resetKey={panelKey} fallback={<PluginDockPanelFallback />}>
+      {/* eslint-disable-next-line react-hooks/static-components -- the slot registry caches resolved components, so identity is stable */}
       <PanelComponent
         panelKey={panelKey}
         pluginId={pluginId}

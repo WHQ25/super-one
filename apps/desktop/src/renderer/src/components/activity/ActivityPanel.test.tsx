@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { StrictMode } from 'react'
-import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/stores/app'
 import { useActivityPanelStore } from '@/stores/activity-panel'
@@ -197,7 +197,7 @@ describe('activity split header controls', () => {
   })
 
   it('hides the bottom split view when maximizing the top group in a vertical split', async () => {
-    const view = await renderSplit('below')
+    await renderSplit('below')
     const api = getDockApi()!
     const topGroup = api.getPanel('file:README.md')!.group
     const bottomGroup = api.getPanel('file:CLAUDE.md')!.group

@@ -59,7 +59,10 @@ Choose **Preview app screens** in the native catalog to inspect production
 page states without a paired desktop: new session, chat, devices, pairing code,
 projects, sessions, settings, files, empty folder, folder error, and terminal.
 The workspace drawer, worktree sheet, model/effort selectors and PDF attachment
-card are available from those pages. The preview keeps the tablet sidebar and
+card are available from those pages. The **Hosts: mesh** toolbar toggle adds a four-host
+mesh (one host switched off on this phone): environment and project swipes, project
+focus with one Settled group across hosts, the device chip under the new-session
+title, and a project picker scoped to the chosen device. The preview keeps the tablet sidebar and
 keyboard frame, and can switch between light and dark themes.
 
 These are deterministic visual fixtures. Sending a message or terminal input in

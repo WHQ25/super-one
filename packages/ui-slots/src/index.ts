@@ -282,7 +282,8 @@ export function createSlotRegistry<M = SlotMap>(): SlotRegistry<M> {
         }
       })
       chainCache.set(slot, resolved)
-      return resolved as readonly ResolvedChainEntry<SlotPropsOf<M, typeof slot>>[]
+      // Entries are stored type-erased; registration typed each one against this slot's props.
+      return resolved as unknown as readonly ResolvedChainEntry<SlotPropsOf<M, typeof slot>>[]
     },
 
     getHoc(slot) {

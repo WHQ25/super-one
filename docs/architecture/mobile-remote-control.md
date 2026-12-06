@@ -148,6 +148,12 @@ A node serves `session.attachment` from the stored message, or from a queued
 turn by its client message id (`apps/cli/src/rpc/session-attachment-handlers.ts`),
 so a phone can open or re-send an attachment the transcript shows as a thumbnail.
 
+Host-file reads (`files.read`, `files.videoPoster`) for a node project go to
+the paired desktop, not the node (`hostFileRpc`, `apps/mobile/src/project-rpc.ts`).
+The phone sends the node project or session root as a `remote:` key. The
+desktop resolves it, fetches the node's file and answers inline or over its
+LAN or relay transfer, as it does for its own window.
+
 A mesh credential changes only the channel handshake
 ([relay-crypto.md](relay-crypto.md#mesh-channel)). Scanning a
 `superone://mesh` pairing QR runs `startPhoneMeshJoin`. When the room returns

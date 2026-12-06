@@ -19,6 +19,16 @@ describe('loadTextFile', () => {
     })
   })
 
+  it("asks the paired desktop for a node project's file, rooted at the node project or session root", async () => {
+    const h = host(() => ({ ok: true, ...META, inline: true, text: 'x' }))
+    await loadTextFile({ ...base, projectPath: 'remote:conn-1:/srv/app', host: h })
+    expect(h.rpc.mock.calls[0][1]).toMatchObject({ path: '/srv/app/docs/notes.md', root: 'remote:conn-1:/srv/app' })
+    expect(h.rpc.mock.calls[0][1]).not.toHaveProperty('projectId')
+    expect(h.rpc.mock.calls[0][2]).not.toHaveProperty('environmentId')
+    await loadTextFile({ ...base, projectPath: 'remote:conn-1:/srv/app', root: '/srv/app-wt', path: 'a.md', host: h })
+    expect(h.rpc.mock.calls[1][1]).toMatchObject({ root: 'remote:conn-1:/srv/app-wt' })
+  })
+
   it('reports tooLarge when the host answers with metadata only, or refuses the size outright', async () => {
     await expect(loadTextFile({ ...base, host: host(() => ({ ok: true, ...META, size: 900_000, statOnly: true })) }))
       .resolves.toEqual({ tooLarge: true, size: 900_000 })

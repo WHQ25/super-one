@@ -21,7 +21,7 @@ import { requestMediaProviderLabels, type ImageGenerationPorts } from '../image-
 import type { ImagePreviewTarget } from '../image-preview-state'
 import { loadInlineImage } from '../inline-images'
 import { resolveRemoteFilePath } from '../shell-state'
-import { projectRpc } from '../project-rpc'
+import { hostFileRpc, projectRpc } from '../project-rpc'
 import { randomId } from '../ids'
 import type { CachedDownload } from '../mcp-app-downloads'
 import { useLatestRef } from '../use-latest-ref'
@@ -162,7 +162,7 @@ export function useFilePreview(ports: FilePreviewPorts) {
     }
     let next: FilePreviewState
     try {
-      const response = await projectRpc(client, effectiveProjectPath, 'files.read', {
+      const response = await hostFileRpc(client, effectiveProjectPath, 'files.read', {
         ...(sessionId ? { sessionId } : {}),
         ...(transfer.root ? { root: transfer.root } : {}),
         path: transfer.path,
@@ -215,7 +215,7 @@ export function useFilePreview(ports: FilePreviewPorts) {
     setState(loading)
     const read = async (preferInline: boolean, statOnly: boolean): Promise<ReadDesktopFileResponse | ReadDesktopFileError> => {
       try {
-        return await projectRpc<ReadDesktopFileResponse | ReadDesktopFileError>(client, effectiveProjectPath, 'files.read', {
+        return await hostFileRpc<ReadDesktopFileResponse | ReadDesktopFileError>(client, effectiveProjectPath, 'files.read', {
           ...(sessionId ? { sessionId } : {}),
           ...(root ? { root } : {}),
           path: target,

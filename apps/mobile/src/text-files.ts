@@ -1,7 +1,6 @@
 import { INLINE_RPC_MAX_BYTES } from '@superone/shared/file-preview'
 import type { ReadDesktopFileError, ReadDesktopFileResponse } from '@superone/shared/agent-types'
-import { resolveRemoteFilePath } from './shell-state'
-import { projectRpc, type ProjectRpcClient } from './project-rpc'
+import { hostFilePath, hostFileRpc, type ProjectRpcClient } from './project-rpc'
 
 /** The answer the chat WebView's files previewer renders. */
 export type TextFileResult =
@@ -39,8 +38,8 @@ const TEXT_TIMEOUT_MS = 60_000
  * the text, so nothing is cached here.
  */
 export async function loadTextFile(req: TextFileRequest): Promise<TextFileResult> {
-  const target = resolveRemoteFilePath(req.projectPath, req.path)
-  const response = await projectRpc(req.host, req.projectPath, 'files.read', {
+  const target = hostFilePath(req.projectPath, req.path)
+  const response = await hostFileRpc(req.host, req.projectPath, 'files.read', {
     ...(req.sessionId ? { sessionId: req.sessionId } : {}),
     ...(req.root ? { root: req.root } : {}),
     path: target,

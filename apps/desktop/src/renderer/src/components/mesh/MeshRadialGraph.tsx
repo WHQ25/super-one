@@ -156,10 +156,13 @@ export function MeshRadialGraph(props: {
     return () => observer.disconnect()
   }, [])
 
-  useEffect(() => {
+  // A new fit re-centres the view, adopted while rendering.
+  const [fittedTo, setFittedTo] = useState<{ pan: typeof fitPan; scale: number } | null>(null)
+  if (fittedTo?.pan !== fitPan || fittedTo.scale !== fitScale) {
+    setFittedTo({ pan: fitPan, scale: fitScale })
     setPan(fitPan)
     setScale(fitScale)
-  }, [fitPan, fitScale])
+  }
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

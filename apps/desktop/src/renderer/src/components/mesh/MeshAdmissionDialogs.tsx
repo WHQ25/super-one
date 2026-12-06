@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -152,11 +152,12 @@ export function MeshJoinDialog(props: {
   const [error, setError] = useState<string | null>(null)
   const carryable = props.carryable ?? []
   const [carry, setCarry] = useState<ReadonlySet<string>>(new Set())
-  // All selected by default each time the dialog opens.
-  useEffect(() => {
+  // All selected by default each time the dialog opens, adopted while rendering.
+  const [openFor, setOpenFor] = useState(false)
+  if (openFor !== props.open) {
+    setOpenFor(props.open)
     if (props.open) setCarry(new Set(carryable.map((member) => member.key)))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.open])
+  }
 
   const handleSubmit = async () => {
     setError(null)
@@ -316,9 +317,12 @@ export function MeshLeaveDialog(props: {
 }) {
   const { t } = useTranslation()
   const [mode, setMode] = useState<MeshLeaveMode>('alone')
-  useEffect(() => {
+  // Each opening starts from leaving alone, reset while rendering.
+  const [openFor, setOpenFor] = useState(false)
+  if (openFor !== props.open) {
+    setOpenFor(props.open)
     if (props.open) setMode('alone')
-  }, [props.open])
+  }
   const preview = props.preview
   const names = (list: readonly string[]) => list.join(', ')
   const option = (value: MeshLeaveMode, label: string, detail: string | null) => (

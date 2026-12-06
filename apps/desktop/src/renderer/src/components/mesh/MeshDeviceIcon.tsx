@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 import { Monitor, Server, Smartphone } from 'lucide-react'
+import { ResolvedIcon } from '@/components/chat/composer/resolved-icon'
 import type { MeshTreeNode } from './mesh-tree-model'
 import {
   AlmaLinuxIcon,
@@ -75,6 +76,5 @@ export function resolveMeshDeviceIcon(node: MeshTreeNode): ComponentType<IconPro
 }
 
 export function MeshDeviceIcon(props: { node: MeshTreeNode; className?: string }) {
-  const Icon = resolveMeshDeviceIcon(props.node)
-  return <Icon className={props.className} />
+  return <ResolvedIcon icon={resolveMeshDeviceIcon(props.node)} className={props.className} />
 }

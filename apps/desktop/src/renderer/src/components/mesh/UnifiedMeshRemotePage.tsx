@@ -80,6 +80,7 @@ export function UnifiedMeshRemotePage() {
   }, [])
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- refreshAll sets state only after awaiting its reads
     void refreshAll()
     const unsubEnv = subscribeEnvironmentList(() => void refreshAll())
     const unsubHost = window.app.onNodeHostChanged(() => void refreshAll())
@@ -124,11 +125,10 @@ export function UnifiedMeshRemotePage() {
   const localHarnessIds = environments.find((item) => item.kind === 'local')?.capabilities?.harnessIds
   const viewMode = viewModeOverride ?? 'graph'
 
-  useEffect(() => {
-    if (selectedNodeId && !tree.allNodes.has(selectedNodeId)) {
-      setSelectedNodeId(null)
-    }
-  }, [tree.allNodes, selectedNodeId])
+  // A selection whose node left the tree is dropped while rendering.
+  if (selectedNodeId && !tree.allNodes.has(selectedNodeId)) {
+    setSelectedNodeId(null)
+  }
 
   const runMeshAction = useCallback(async (action: () => Promise<MeshDevicesSnapshot>) => {
     setBusy(true)

@@ -27,34 +27,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/mesh/MeshAdmissionDialogs.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/mesh/MeshDeviceIcon.tsx": {
-    "react-hooks/static-components": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/mesh/MeshRadialGraph.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/mesh/UnifiedMeshRemotePage.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/mesh/mesh-graph-layout.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "apps/desktop/src/renderer/src/components/miniapp/InstallPermissionDialog.tsx": {
     "@typescript-eslint/no-unused-expressions": {
       "count": 1

@@ -226,9 +226,11 @@ test('groups projects by environment in multi-device mode and enters focus on lo
   expect(screen.queryByTestId('sidebar-device-summary')).toBeNull()
   expect(screen.queryByLabelText('Search Environment')).toBeNull()
 
-  const addButtons = screen.getAllByLabelText('Add Project')
-  expect(addButtons).toHaveLength(2)
-  await act(async () => { fireEvent.press(addButtons[1]!) })
+  // Add project moved off the heading into its swipe actions.
+  expect(screen.queryByLabelText('Add Project')).toBeNull()
+  await act(async () => {
+    fireEvent(screen.getByTestId('environment-header-env-remote'), 'accessibilityAction', { nativeEvent: { actionName: 'add-project' } })
+  })
   expect(onAddProjectForEnvironment).toHaveBeenCalledWith('env-remote')
 
   await act(async () => { fireEvent(screen.getByTestId('environment-header-env-remote'), 'longPress') })

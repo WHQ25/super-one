@@ -37,6 +37,24 @@ const row = (overrides: Partial<WorkspaceProjectRowProps> = {}) => (
   />
 )
 
+test('the project heading keeps its chevron and offers new session and search behind a swipe', async () => {
+  const onNewSession = jest.fn()
+  const onSearch = jest.fn()
+  const onToggle = jest.fn()
+  await renderWithTheme(row({ onNewSession, onSearch, onToggle }))
+  type Node = { props: Record<string, unknown>; parent: Node | null }
+  let node: Node | null = screen.getByText('repo') as unknown as Node
+  while (node && !node.props.onAccessibilityAction) node = node.parent
+  const swipe = node!
+  expect((swipe.props.accessibilityActions as Array<{ name: string }>).map((action) => action.name)).toEqual(['activate', 'new-session', 'search'])
+  await act(async () => { fireEvent(swipe as never, 'accessibilityAction', { nativeEvent: { actionName: 'new-session' } }) })
+  expect(onNewSession).toHaveBeenCalledTimes(1)
+  await act(async () => { fireEvent(swipe as never, 'accessibilityAction', { nativeEvent: { actionName: 'search' } }) })
+  expect(onSearch).toHaveBeenCalledTimes(1)
+  await act(async () => { fireEvent(swipe as never, 'accessibilityAction', { nativeEvent: { actionName: 'activate' } }) })
+  expect(onToggle).toHaveBeenCalledTimes(1)
+})
+
 test('does not mount a list for a project that has never been expanded', async () => {
   await renderWithTheme(row())
   expect(screen.getByText('repo')).toBeTruthy()

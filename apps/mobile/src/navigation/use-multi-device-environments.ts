@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { RelayClient } from '@superone/relay-client'
+import type { Kv, RelayClient } from '@superone/relay-client'
 import type { Locale } from '@superone/shared/agent-types'
 import {
   applyEnvironmentProjectsError,
+  applyMutedEnvironments,
   applyEnvironmentProjectsLoading,
   applyEnvironmentProjectsSuccess,
   canLoadBucketProjects,
   computeRemoteFeedDiff,
   multiHostChromeVisible,
+  mutedEnvironmentsKey,
   normalizeEnvironmentBuckets,
+  parseMutedEnvironments,
   partitionEnvironmentBuckets,
   reconcileActiveEnvironmentId,
   type MobileEnvironmentBucket,
@@ -20,8 +23,10 @@ import {
   resolveMeshNameFromRoster,
   type MeshRosterReply,
 } from './workspace-data'
+import { useLatestRef } from '../use-latest-ref'
 
 export const ENVIRONMENT_LOAD_TIMEOUT_MS = 12_000
+const NO_MUTED: ReadonlySet<string> = new Set()
 
 export interface UseMultiDeviceEnvironmentsOptions {
   client: RelayClient | null
@@ -30,6 +35,9 @@ export interface UseMultiDeviceEnvironmentsOptions {
   initialEnvironmentId?: string | null
   locale?: Locale
   timeoutMs?: number
+  /** Where the phone keeps the hosts it switched off, per paired desktop. */
+  kv?: Kv
+  pairingId?: string | null
 }
 
 export interface MultiDeviceEnvironmentsState {
@@ -42,6 +50,9 @@ export interface MultiDeviceEnvironmentsState {
   setActiveEnvironmentId: (environmentId: string | null) => void
   refreshEnvironments: () => Promise<void>
   refreshEnvironment: (environmentId: string) => Promise<void>
+  mutedEnvironmentIds: ReadonlySet<string>
+  /** Phone-only: stops (or resumes) following that host's events. The host stays connected to the desktop. */
+  setEnvironmentMuted: (environmentId: string, muted: boolean) => void
 }
 
 export function useMultiDeviceEnvironments({
@@ -51,8 +62,13 @@ export function useMultiDeviceEnvironments({
   initialEnvironmentId = null,
   locale = 'en',
   timeoutMs = ENVIRONMENT_LOAD_TIMEOUT_MS,
+  kv,
+  pairingId = null,
 }: UseMultiDeviceEnvironmentsOptions): MultiDeviceEnvironmentsState {
-  const [buckets, setBuckets] = useState<MobileEnvironmentBucket[]>([])
+  const [rawBuckets, setBuckets] = useState<MobileEnvironmentBucket[]>([])
+  const [muted, setMuted] = useState<ReadonlySet<string>>(NO_MUTED)
+  const mutedRef = useLatestRef(muted)
+  const buckets = useMemo(() => applyMutedEnvironments(rawBuckets, muted), [rawBuckets, muted])
   const [meshRoster, setMeshRoster] = useState<MeshRosterReply | null>(null)
   const [activeEnvironmentId, setActiveEnvironmentIdState] = useState<string | null>(initialEnvironmentId)
   const generationRef = useRef(0)
@@ -129,22 +145,53 @@ export function useMultiDeviceEnvironments({
       const { environmentId: localEnvId, environments } = await readEnvironmentList(client, timeoutMs)
       if (!mountedRef.current || generationRef.current !== generation) return
       const normalized = normalizeEnvironmentBuckets(environments, localEnvId, fallbackLocalLabel)
+      const visible = applyMutedEnvironments(normalized, mutedRef.current)
       setBuckets(normalized)
-      setActiveEnvironmentIdState((current) => reconcileActiveEnvironmentId(normalized, current, localEnvId))
-      syncRemoteFeeds(client, normalized)
-      const loadable = normalized.filter(canLoadBucketProjects)
+      setActiveEnvironmentIdState((current) => reconcileActiveEnvironmentId(visible, current, localEnvId))
+      const loadable = visible.filter(canLoadBucketProjects)
       await Promise.all(loadable.map((bucket) => loadProjectsForBucket(client, bucket.environmentId, generation)))
     } catch {
       if (!mountedRef.current || generationRef.current !== generation) return
     }
     await meshPromise
-  }, [client, connected, fallbackLocalLabel, loadProjectsForBucket, stopAllRemoteFeeds, syncRemoteFeeds, timeoutMs])
+  }, [client, connected, fallbackLocalLabel, loadProjectsForBucket, mutedRef, stopAllRemoteFeeds, timeoutMs])
 
   const refreshEnvironment = useCallback(async (environmentId: string) => {
-    if (!client || !connected) return
+    if (!client || !connected || mutedRef.current.has(environmentId)) return
     const generation = generationRef.current
     await loadProjectsForBucket(client, environmentId, generation)
-  }, [client, connected, loadProjectsForBucket])
+  }, [client, connected, loadProjectsForBucket, mutedRef])
+
+  // Feeds follow the overlaid list, so muting or unmuting a host — or the
+  // stored set arriving after the first catalog read — starts or stops its feed.
+  useEffect(() => {
+    if (client && connected) syncRemoteFeeds(client, buckets)
+  }, [client, connected, buckets, syncRemoteFeeds])
+
+  const [seenPairing, setSeenPairing] = useState<{ kv?: Kv; pairingId: string | null }>({ kv, pairingId })
+  if (seenPairing.kv !== kv || seenPairing.pairingId !== pairingId) {
+    setSeenPairing({ kv, pairingId })
+    setMuted(NO_MUTED)
+  }
+  useEffect(() => {
+    if (!kv || !pairingId) return
+    let cancelled = false
+    kv.get(mutedEnvironmentsKey(pairingId))
+      .then((raw) => { if (!cancelled) setMuted(parseMutedEnvironments(raw)) })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [kv, pairingId])
+
+  const setEnvironmentMuted = useCallback((environmentId: string, next: boolean) => {
+    const current = mutedRef.current
+    if (current.has(environmentId) === next) return
+    const updated = new Set(current)
+    if (next) updated.add(environmentId)
+    else updated.delete(environmentId)
+    setMuted(updated)
+    if (kv && pairingId) void kv.set(mutedEnvironmentsKey(pairingId), JSON.stringify([...updated])).catch(() => {})
+    if (!next && client && connected) void loadProjectsForBucket(client, environmentId, generationRef.current)
+  }, [client, connected, kv, loadProjectsForBucket, mutedRef, pairingId])
 
   const [seenClient, setSeenClient] = useState(client)
   const [seenConnected, setSeenConnected] = useState(connected)
@@ -178,6 +225,11 @@ export function useMultiDeviceEnvironments({
   const setActiveEnvironmentId = useCallback((environmentId: string | null) => {
     setActiveEnvironmentIdState(environmentId)
   }, [])
+  // A muted active host falls back to the local one.
+  const resolvedActiveEnvironmentId = useMemo(
+    () => (buckets.length > 0 ? reconcileActiveEnvironmentId(buckets, activeEnvironmentId, null) : activeEnvironmentId),
+    [buckets, activeEnvironmentId],
+  )
 
   const { live: liveBuckets, offline: offlineBuckets } = useMemo(
     () => partitionEnvironmentBuckets(buckets),
@@ -191,10 +243,12 @@ export function useMultiDeviceEnvironments({
     liveBuckets,
     offlineBuckets,
     multiHostVisible,
-    activeEnvironmentId,
+    activeEnvironmentId: resolvedActiveEnvironmentId,
     meshName,
     setActiveEnvironmentId,
     refreshEnvironments,
     refreshEnvironment,
+    mutedEnvironmentIds: muted,
+    setEnvironmentMuted,
   }
 }

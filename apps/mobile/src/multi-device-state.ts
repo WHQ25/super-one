@@ -40,6 +40,8 @@ export interface MobileEnvironmentBucket {
   projects: MobileEnvironmentProject[]
   projectsError?: string
   capabilities?: Record<string, boolean>
+  /** Switched off on this phone: drawn offline, never followed or read. The host itself is untouched. */
+  muted?: boolean
 }
 
 const UNREACHABLE_ERROR_RE = /(?:^|:\s*)(?:Error:\s*)?(?:environment is )?not connected\s*$/i
@@ -325,10 +327,44 @@ export function reconcileActiveEnvironmentId(
   currentId: string | null,
   preferredId?: string | null,
 ): string | null {
-  if (currentId && buckets.some((bucket) => bucket.environmentId === currentId)) return currentId
-  if (preferredId && buckets.some((bucket) => bucket.environmentId === preferredId)) return preferredId
+  const usable = (id: string) => buckets.some((bucket) => bucket.environmentId === id && !bucket.muted)
+  if (currentId && usable(currentId)) return currentId
+  if (preferredId && usable(preferredId)) return preferredId
   const local = buckets.find((bucket) => bucket.isLocalHost)
   return local?.environmentId ?? buckets[0]?.environmentId ?? null
+}
+
+/**
+ * Overlays the hosts the user switched off on this phone. A muted host reads
+ * as offline everywhere downstream — feeds, project reads, search, pinned —
+ * while `muted` tells it apart from a host that is really unreachable. The
+ * local host cannot be muted.
+ */
+export function applyMutedEnvironments(
+  buckets: MobileEnvironmentBucket[],
+  muted: ReadonlySet<string>,
+): MobileEnvironmentBucket[] {
+  if (muted.size === 0) return buckets
+  return buckets.map((bucket) => (
+    !bucket.isLocalHost && muted.has(bucket.environmentId)
+      ? { ...bucket, muted: true, connection: 'offline' }
+      : bucket
+  ))
+}
+
+/** Phone-local, per paired desktop: not workspace cache metadata, which may be evicted. */
+export function mutedEnvironmentsKey(pairingId: string): string {
+  return `muted-environments.v1.${pairingId}`
+}
+
+export function parseMutedEnvironments(raw: string | null | undefined): Set<string> {
+  if (!raw) return new Set()
+  try {
+    const value: unknown = JSON.parse(raw)
+    return new Set(Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string' && id.length > 0) : [])
+  } catch {
+    return new Set()
+  }
 }
 
 export function computeRemoteFeedDiff(

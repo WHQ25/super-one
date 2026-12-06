@@ -26,6 +26,10 @@ export const sidebarFocusEnglish = {
   '{{online}} of {{total}} environments online': '{{online}} of {{total}} environments online',
   'All {{total}} environments online': 'All {{total}} environments online',
   '{{count}} offline': '{{count}} offline',
+  'Search': 'Search',
+  'Turn off': 'Turn Off',
+  'Turn on': 'Turn On',
+  'Off on this phone': 'Off on this phone',
 }
 
 export const sidebarFocusChinese: Record<keyof typeof sidebarFocusEnglish, string> = {
@@ -56,4 +60,8 @@ export const sidebarFocusChinese: Record<keyof typeof sidebarFocusEnglish, strin
   '{{online}} of {{total}} environments online': '{{online}}/{{total}} 个环境在线',
   'All {{total}} environments online': '全部 {{total}} 个环境在线',
   '{{count}} offline': '{{count}} 个离线',
+  'Search': '搜索',
+  'Turn off': '关闭',
+  'Turn on': '开启',
+  'Off on this phone': '已在本机关闭',
 }

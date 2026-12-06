@@ -315,6 +315,8 @@ export function SidebarFocusView(props: SidebarFocusViewProps) {
                   expanded={props.expandedPaths.has(envProject.key)} onToggle={() => props.onToggleProject(envProject.key)}
                   seed={envProject.key === props.activeProjectKey ? props.seedSessions : undefined} activeSessionId={props.activeSessionId}
                   visible={props.visible} listRevision={props.listRevision}
+                  onNewSession={() => { void props.onNewSession(envProject.project, bucket.isLocalHost ? null : bucket.environmentId) }}
+                  onSearch={props.onSearchProject ? () => props.onSearchProject!(envProject.project, bucket.isLocalHost ? null : bucket.environmentId) : undefined}
                   onFocusProject={() => props.onFocusChange(focusProject(target, envProject.project.path, bucket.environmentId, envProject.key))}
                   onFocusSession={(session) => props.onFocusChange(focusSession(target, envProject.project.path, session.sessionId, bucket.environmentId, envProject.key))}
                   {...actionsForProject(envProject.project, bucket.isLocalHost ? null : bucket.environmentId)} />

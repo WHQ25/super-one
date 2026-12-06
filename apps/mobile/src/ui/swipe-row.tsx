@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useReportSwipeReveal } from './swipe-reveal-scope'
 import type { LucideIcon } from 'lucide-react-native'
-import { Alert, Animated, Pressable, StyleSheet, View } from 'react-native'
+import { Alert, Animated, Pressable, StyleSheet, View, type AccessibilityState, type StyleProp, type ViewStyle } from 'react-native'
 import { Text } from './text'
 import { useMobileTheme } from '../theme/context'
 import { useMobileLocale } from '../i18n/context'
@@ -38,6 +38,17 @@ export type SwipeAction = {
  * that now abuts the action strip; a row that kept its corner radius there would
  * leave a rounded notch against the strip's straight edge.
  */
+export type SwipeContentState = { revealed: boolean; pressed: boolean }
+
+/** Lets the row itself be the heading — one accessible element, not a button inside a button. */
+type SwipeContentProps = {
+  testID?: string
+  accessibilityLabel?: string
+  accessibilityState?: AccessibilityState
+  onLongPress?: () => void
+  contentStyle?: (state: SwipeContentState) => StyleProp<ViewStyle>
+}
+
 export function SwipeRow(props: {
   subject: string
   actions: SwipeAction[]
@@ -48,9 +59,9 @@ export function SwipeRow(props: {
    * the declared order left to right. Device rows keep the default.
    */
   alignActions?: 'content' | 'start'
-  children: (state: { revealed: boolean }) => ReactNode
+  children: (state: SwipeContentState) => ReactNode
   onPress: () => void
-}) {
+} & SwipeContentProps) {
   const styles = useStyles()
   const { tokens } = useMobileTheme()
   const { t } = useMobileLocale()
@@ -168,11 +179,44 @@ export function SwipeRow(props: {
             else props.onPress()
           }}
           onPress={() => opened.current ? settle(false) : props.onPress()}
+          onLongPress={props.onLongPress ? () => { if (!opened.current) props.onLongPress!() } : undefined}
+          testID={props.testID}
+          accessibilityLabel={props.accessibilityLabel}
+          accessibilityState={props.accessibilityState}
+          style={props.contentStyle ? ({ pressed }) => props.contentStyle!({ revealed, pressed }) : undefined}
         >
-          {props.children({ revealed })}
+          {({ pressed }) => props.children({ revealed, pressed })}
         </Pressable>
       </Animated.View>
     </View>
+  )
+}
+
+/**
+ * A list heading — host or project — whose common actions sit behind the same
+ * rightward swipe as a session row. With no actions it claims no drag at all,
+ * so an offline row cannot swallow the drawer's close gesture.
+ */
+export function HeaderSwipeRow(props: SwipeContentProps & {
+  subject: string
+  actions: SwipeAction[]
+  onPress?: () => void
+  children: (state: SwipeContentState) => ReactNode
+}) {
+  const { subject, actions, onPress, children, contentStyle, ...content } = props
+  if (actions.length === 0) {
+    return (
+      <Pressable accessibilityRole="button" {...content} onPress={onPress}
+        style={contentStyle ? ({ pressed }) => contentStyle({ revealed: false, pressed }) : undefined}>
+        {({ pressed }) => children({ revealed: false, pressed })}
+      </Pressable>
+    )
+  }
+  return (
+    <SwipeRow subject={subject} variant="floating" alignActions="start" actions={actions} onPress={onPress ?? (() => {})}
+      contentStyle={contentStyle} {...content}>
+      {children}
+    </SwipeRow>
   )
 }
 

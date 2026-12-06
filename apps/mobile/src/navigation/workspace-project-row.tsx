@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
-import { ChevronRight, Folder, LoaderCircle } from 'lucide-react-native'
+import { ChevronRight, Folder, LoaderCircle, Search, SquarePen } from 'lucide-react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import type { RelayClient } from '@superone/relay-client'
 import { useMobileLocale } from '../i18n/context'
@@ -15,6 +15,7 @@ import { SESSION_UNFOLD } from '../ui/session-unfold'
 import { sessionListLayout, sessionRowEntering, sessionRowExiting } from '../ui/session-unfold-motion'
 import { SettledSessionSection } from '../ui/settled-session-section'
 import { SpinningIcon } from '../ui/spinning-icon'
+import { HeaderSwipeRow, type SwipeAction } from '../ui/swipe-row'
 import { Text } from '../ui/text'
 import { useIconMotion } from '../ui/use-icon-motion'
 import { SESSION_CHILD_LIST_MAX_HEIGHT, VirtualSessionList } from '../ui/virtual-session-list'
@@ -38,12 +39,15 @@ export type WorkspaceProjectRowProps = SessionListActions & {
   cacheKey?: string
   onFocusProject?: (project: Project) => void
   onFocusSession?: (session: SessionListRow) => void
+  /** Swipe actions on the project heading. */
+  onNewSession?: () => void
+  onSearch?: () => void
   hideHeader?: boolean
   hideSettled?: boolean
 }
 
 export function WorkspaceProjectRow(props: WorkspaceProjectRowProps) {
-  const { tokens: { colors } } = useMobileTheme()
+  const { tokens: { colors, radius } } = useMobileTheme()
   const activity = useContext(SessionActivityContext)
   const storageKey = props.cacheKey ?? resolveWorkspaceCacheKey(props.project.path, props.environmentId)
   const needsAttention = projectHasAttention(activity, storageKey)
@@ -89,27 +93,36 @@ export function WorkspaceProjectRow(props: WorkspaceProjectRowProps) {
   const settledFold = useSettledFold(props.cache, storageKey)
 
   const loading = expanded && (sessions.busy || !sessions.loaded)
+  const toggle = () => { setTapped(true); props.onToggle() }
+  const headerActions: SwipeAction[] = [
+    ...(props.onNewSession ? [{ key: 'new-session', label: 'New session', icon: SquarePen, onPress: props.onNewSession }] : []),
+    ...(props.onSearch ? [{ key: 'search', label: 'Search', icon: Search, onPress: props.onSearch }] : []),
+  ]
   const showList = expanded || sessions.items.length > 0
   return <View>
     {!props.hideHeader ? (
-      <Pressable
-        accessibilityRole="button"
+      <HeaderSwipeRow
+        subject={props.project.name}
+        actions={headerActions}
         accessibilityState={{ expanded, busy: loading }}
-        onPress={() => { setTapped(true); props.onToggle() }}
+        onPress={toggle}
         onLongPress={props.onFocusProject ? () => {
           triggerFocusHaptic()
           props.onFocusProject!(props.project)
         } : undefined}
-        style={{ minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12 }}
+        contentStyle={({ revealed }) => ({ minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12,
+          borderRadius: radius.md, backgroundColor: revealed ? colors.background : colors.surface })}
       >
-        <View testID={loading ? 'project-list-loading' : 'project-list-icon'} accessible={false} style={{ width: 18, height: 18 }}>
-          {loading
-            ? <SpinningIcon icon={LoaderCircle} size={18} color={colors.mutedForeground} />
-            : <Folder size={18} color={colors.mutedForeground} />}
-        </View>
-        <Text numberOfLines={1} style={{ color: colors.foreground, fontSize: 15, flex: 1 }}>{props.project.name}</Text>
-        <ProjectChevron expanded={expanded} animate={animate} color={colors.mutedForeground} />
-      </Pressable>
+        {() => <>
+          <View testID={loading ? 'project-list-loading' : 'project-list-icon'} accessible={false} style={{ width: 18, height: 18 }}>
+            {loading
+              ? <SpinningIcon icon={LoaderCircle} size={18} color={colors.mutedForeground} />
+              : <Folder size={18} color={colors.mutedForeground} />}
+          </View>
+          <Text numberOfLines={1} style={{ color: colors.foreground, fontSize: 15, flex: 1 }}>{props.project.name}</Text>
+          <ProjectChevron expanded={expanded} animate={animate} color={colors.mutedForeground} />
+        </>}
+      </HeaderSwipeRow>
     ) : null}
     {armed ? <View style={{ paddingLeft: props.hideHeader ? 0 : 8, paddingBottom: showList ? 4 : 0 }}>
       {props.onFocusSession ? (

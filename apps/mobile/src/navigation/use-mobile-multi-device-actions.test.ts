@@ -4,6 +4,7 @@ import {
   deriveActiveEnvironmentBucket,
   resolveEnvironmentCacheScope,
   resolveEnvironmentProjectTarget,
+  routeAddProjectCall,
 } from './multi-device-action-helpers'
 import { resolveWorkspaceDevicePresentation } from './use-mobile-multi-device-actions'
 
@@ -53,6 +54,17 @@ const remoteBucket: MobileEnvironmentBucket = {
 }
 
 describe('multi-device-action-helpers', () => {
+  it('routes add-project calls to the target and keeps the clone parent on the desktop, keyed by connection', () => {
+    const buckets = [localBucket, remoteBucket]
+    expect(routeAddProjectCall(buckets, 'env-remote', 'git.clone', { remoteUrl: 'u' })).toEqual({ payload: { remoteUrl: 'u' }, environmentId: 'env-remote' })
+    expect(routeAddProjectCall(buckets, 'env-remote', 'git.searchGithub', { mode: 'mine' })).toEqual({ payload: { mode: 'mine' } })
+    expect(routeAddProjectCall(buckets, 'env-remote', 'git.defaultClonePath', {})).toEqual({ payload: { connectionId: 'conn-1' } })
+    expect(routeAddProjectCall(buckets, 'env-remote', 'git.setDefaultClonePath', { path: '/srv' })).toEqual({ payload: { path: '/srv', connectionId: 'conn-1' } })
+    expect(routeAddProjectCall(buckets, 'env-local', 'git.setDefaultClonePath', { path: '/x' })).toEqual({ payload: { path: '/x' } })
+    expect(routeAddProjectCall(buckets, null, 'fs.listDir', { path: '/' })).toEqual({ payload: { path: '/' } })
+  })
+
+
   it('resolves local and remote project targets with environment-qualified keys', () => {
     const localTarget = resolveEnvironmentProjectTarget(
       [localBucket, remoteBucket],

@@ -64,3 +64,25 @@ export function resolveEnvironmentCacheScope(
   const bucket = buckets.find((item) => item.environmentId === environmentId)
   return bucket?.connectionId ?? environmentId
 }
+
+/** Methods the add-project flow asks the paired desktop, whichever environment it adds to. */
+const DESKTOP_ADD_PROJECT_METHODS: ReadonlySet<string> = new Set(['git.searchGithub', 'git.defaultClonePath', 'git.setDefaultClonePath'])
+
+/**
+ * Where an add-project call goes. Browsing, opening and cloning run on the
+ * target environment. GitHub search and the remembered clone parent stay on
+ * the desktop, which keys the parent by connection as its own dialog does.
+ */
+export function routeAddProjectCall(
+  buckets: readonly MobileEnvironmentBucket[],
+  environmentId: string | null,
+  method: string,
+  payload: Record<string, unknown>,
+): { payload: Record<string, unknown>; environmentId?: string } {
+  if (!environmentId) return { payload }
+  if (!DESKTOP_ADD_PROJECT_METHODS.has(method)) return { payload, environmentId }
+  const bucket = buckets.find((item) => item.environmentId === environmentId)
+  return method !== 'git.searchGithub' && bucket && !bucket.isLocalHost
+    ? { payload: { ...payload, connectionId: bucket.connectionId } }
+    : { payload }
+}

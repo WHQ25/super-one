@@ -6,10 +6,9 @@ export interface SessionIconProps {
   size?: number
 }
 
-export function LegacyClaudeSessionIcon({ status, active = false, size }: SessionIconProps) {
+export function LegacyClaudeSessionIcon({ status, size }: SessionIconProps) {
   const bodyColor = '#E07B4A'
   const eyeColor = '#1a1a1a'
-  const activeEyeColor = active ? '#ffffff' : '#f4f4f5'
 
   const viewBox =
     status === 'unseen'

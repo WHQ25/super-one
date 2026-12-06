@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   advanceAnimations,
   buildDisplayLines,
@@ -68,8 +68,10 @@ function buildSettledLines(seed: number): AnimatedLine[] {
 const Cell = memo(function Cell({ strategy, seed, isDark }: { strategy: Strategy; seed: number; isDark: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
+  // The canvas effect reads the latest lines without restarting on a new seed.
+  const settledLines = useMemo(() => buildSettledLines(seed), [seed])
   const linesRef = useRef<AnimatedLine[]>([])
-  linesRef.current = useMemo(() => buildSettledLines(seed), [seed])
+  useLayoutEffect(() => { linesRef.current = settledLines })
 
   useEffect(() => {
     const canvas = canvasRef.current

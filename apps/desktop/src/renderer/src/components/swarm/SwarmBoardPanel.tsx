@@ -74,13 +74,17 @@ export function SwarmBoardPanel({ sessionId, initialSnapshot }: SwarmBoardPanelP
     }
   }, [sessionId, initialSnapshot])
 
+  // Another session or fixture snapshot resets the board during render.
+  const [boardFor, setBoardFor] = useState({ sessionId, initialSnapshot })
+  if (boardFor.sessionId !== sessionId || boardFor.initialSnapshot !== initialSnapshot) {
+    setBoardFor({ sessionId, initialSnapshot })
+    if (initialSnapshot !== undefined) setSnapshot(initialSnapshot)
+    setLoading(initialSnapshot === undefined)
+  }
+
   useEffect(() => {
-    if (initialSnapshot !== undefined) {
-      setSnapshot(initialSnapshot)
-      setLoading(false)
-      return
-    }
-    setLoading(true)
+    if (initialSnapshot !== undefined) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loadSnapshot sets state only after awaiting the board read
     void loadSnapshot()
     void window.app.watchSwarmBoard(sessionId, true)
     const unsubscribe = window.app.onSwarmBoardChanged((changedId) => {
@@ -97,11 +101,6 @@ export function SwarmBoardPanel({ sessionId, initialSnapshot }: SwarmBoardPanelP
       void window.app.watchSwarmBoard(sessionId, false)
     }
   }, [sessionId, initialSnapshot, loadSnapshot])
-
-  const handleSelectMemberForBoard = useCallback((memberName: string | null) => {
-    setSelectedSender(memberName)
-    setActiveTab('board')
-  }, [])
 
   if (loading && !snapshot) {
     return (

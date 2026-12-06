@@ -157,29 +157,26 @@ export function ComputerUsePermissionFloat(): JSX.Element {
     })
   }, [flow])
 
-  useEffect(() => {
+  // A newly granted permission advances the phase during render. The initial phase
+  // already reflects the boot status, so only changes need handling.
+  const [phaseFor, setPhaseFor] = useState({ accessibility: status.accessibility, screenRecording: status.screenRecording })
+  if (phaseFor.accessibility !== status.accessibility || phaseFor.screenRecording !== status.screenRecording) {
+    setPhaseFor({ accessibility: status.accessibility, screenRecording: status.screenRecording })
     const ax = status.accessibility === 'granted'
     const screen = status.screenRecording === 'granted'
-
     if (flow === 'single') {
-      const pane = boot.pane
-      const granted = pane === 'accessibility' ? ax : screen
+      const granted = boot.pane === 'accessibility' ? ax : screen
       if (granted) setPhase('done')
-      return
-    }
-
-    // guided
-    if (ax && screen) {
+    } else if (ax && screen) {
+      // guided
       setPhase('done')
-      return
-    }
-    if (ax) {
+    } else if (ax) {
       setPhase((prev) => {
         if (prev === 'accessibility') return 'accessibility_done'
         return prev
       })
     }
-  }, [status.accessibility, status.screenRecording, flow, boot.pane])
+  }
 
   function finishFileDrag() {
     setDragEpoch((n) => n + 1)

@@ -144,9 +144,10 @@ export function ComputerUsePictureInPicture() {
     return () => window.clearTimeout(timer)
   }, [frame?.height, frame?.width, layout, showPip, target?.sessionId, target?.windowId])
 
+  const targetSessionId = target?.sessionId
   const focusPreview = useCallback(() => {
-    if (target?.sessionId) void window.app.focusComputerUseViewfinder(target.sessionId)
-  }, [target?.sessionId])
+    if (targetSessionId) void window.app.focusComputerUseViewfinder(targetSessionId)
+  }, [targetSessionId])
 
   const { onPointerDown: onPreviewPointerDown, startResize } = usePipInteraction({
     bounds,

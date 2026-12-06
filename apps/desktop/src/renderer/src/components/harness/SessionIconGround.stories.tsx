@@ -21,6 +21,7 @@ import {
   resolveTokenLCH,
 } from '@superone/shared/harness-brand'
 import type { LCHPartial } from '@superone/shared/harness-brand'
+import type { HarnessId } from '@superone/shared/session-types'
 import { resolveSessionIcon } from '@superone/ui/components/harness/resolve-session-icon'
 import type { SessionIconProps } from '@superone/ui/components/harness/resolve-session-icon'
 
@@ -221,6 +222,15 @@ function TokenReadout() {
  * still see them — and it means whatever you dial in here is expressible as a
  * real default in `buildHarnessDefaults`.
  */
+/** Drops the story's sidebar-accent override so the global store is left as found. */
+function resetSidebarAccent(harness: HarnessId) {
+  useAppStore.setState((s) => {
+    const next = { ...s.tokenOverrides[harness] }
+    delete next['--sidebar-accent']
+    return { tokenOverrides: { ...s.tokenOverrides, [harness]: next } }
+  })
+}
+
 function FillEditor() {
   const harness = useActiveHarness()
   const hue = useAppStore((s) => s.brandHues[harness]) ?? HARNESS_DEFAULT_BRAND_HUE[harness]
@@ -247,16 +257,11 @@ function FillEditor() {
       },
     }))
 
-  const reset = () =>
-    useAppStore.setState((s) => {
-      const next = { ...s.tokenOverrides[harness] }
-      delete next['--sidebar-accent']
-      return { tokenOverrides: { ...s.tokenOverrides, [harness]: next } }
-    })
+  const reset = () => resetSidebarAccent(harness)
 
   // Leave the store as found — these overrides are global and would follow the
   // reader into every other story.
-  useEffect(() => reset, [harness])
+  useEffect(() => () => resetSidebarAccent(harness), [harness])
 
   return (
     <div className="w-fit space-y-3 rounded-md border border-border p-3">

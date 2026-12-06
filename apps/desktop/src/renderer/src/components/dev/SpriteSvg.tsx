@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useEffectEvent, useRef, useState } from 'react'
 
 interface BakeResult {
   url: string
@@ -148,39 +148,43 @@ export function SpriteSvg({
   const [result, setResult] = useState<BakeResult | null>(() => cache.get(key) ?? null)
   const [error, setError] = useState<string | null>(null)
   const ref = useRef<HTMLSpanElement>(null)
-  const onBakeRef = useRef(onBake)
-  onBakeRef.current = onBake
+  // A bake that finished elsewhere for this key is adopted during render.
+  const cached = result ? undefined : cache.get(key)
+  if (cached) setResult(cached)
 
+  const reportBake = useEffectEvent((baked: BakeResult) => {
+    onBake?.({ frames: baked.frames, loopMs: baked.loopMs, bytes: baked.bytes, ms: baked.ms })
+  })
   useEffect(() => {
-    if (result) onBakeRef.current?.({ frames: result.frames, loopMs: result.loopMs, bytes: result.bytes, ms: result.ms })
+    if (result) reportBake(result)
   }, [result])
 
   useEffect(() => {
     if (result) return
     if (typeof window === 'undefined') return
-    const cached = cache.get(key)
-    if (cached) {
-      setResult(cached)
-      return
-    }
-    const svg = ref.current?.querySelector('svg') as SVGSVGElement | null
-    if (!svg) return
-    const childW = svg.clientWidth || width
-    const childH = svg.clientHeight || height
-    let cancelled = false
-    let task = inflight.get(key)
+    // Baked between this render and the effect: adopt it like a finished task.
+    const bakedSinceRender = cache.get(key)
+    let task = bakedSinceRender ? Promise.resolve(bakedSinceRender) : undefined
     if (!task) {
-      const animName = `sprite_${key.replace(/[^a-zA-Z0-9]/g, '_')}`
-      task = bake(svg, width, height, dpr, fps, maxFrames, objectFit, childW, childH, animName)
-        .then((res) => {
-          cache.set(key, res)
-          return res
-        })
-        .finally(() => {
-          inflight.delete(key)
-        })
-      inflight.set(key, task)
+      const svg = ref.current?.querySelector('svg') as SVGSVGElement | null
+      if (!svg) return
+      task = inflight.get(key)
+      if (!task) {
+        const childW = svg.clientWidth || width
+        const childH = svg.clientHeight || height
+        const animName = `sprite_${key.replace(/[^a-zA-Z0-9]/g, '_')}`
+        task = bake(svg, width, height, dpr, fps, maxFrames, objectFit, childW, childH, animName)
+          .then((res) => {
+            cache.set(key, res)
+            return res
+          })
+          .finally(() => {
+            inflight.delete(key)
+          })
+        inflight.set(key, task)
+      }
     }
+    let cancelled = false
     task
       .then((res) => {
         if (!cancelled) setResult(res)

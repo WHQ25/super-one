@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
@@ -43,8 +43,9 @@ export function CodeCommentNoteHost() {
   const { t } = useTranslation()
   const isDark = useIsDark()
   const note = useSyncExternalStore(subscribeCodeCommentNote, getCodeCommentNote, getCodeCommentNote)
+  // Handlers read the committed note; save() clears it so a second commit is a no-op.
   const noteRef = useRef(note)
-  noteRef.current = note
+  useLayoutEffect(() => { noteRef.current = note })
   const boxRef = useRef<HTMLDivElement>(null)
   const comments = useChatStore((s) => replyCommentsFor(s, note?.target))
   const actions = useChatStore(useShallow((s) => ({

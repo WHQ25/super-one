@@ -131,11 +131,12 @@ export function SwarmGraphTab({ snapshot, memberColorMap = {} }: SwarmGraphTabPr
   const totalPosts = snapshot.messages.length
   const [cursor, setCursor] = useState<number>(totalPosts)
 
-  useEffect(() => {
-    if (!playing) {
-      setCursor(totalPosts)
-    }
-  }, [totalPosts, playing])
+  // Stopping playback, or a new post while stopped, jumps the cursor to the latest post during render.
+  const [cursorFor, setCursorFor] = useState({ totalPosts, playing })
+  if (cursorFor.totalPosts !== totalPosts || cursorFor.playing !== playing) {
+    setCursorFor({ totalPosts, playing })
+    if (!playing) setCursor(totalPosts)
+  }
 
   useEffect(() => {
     if (!playing || totalPosts === 0) return

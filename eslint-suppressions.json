@@ -27,11 +27,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/annotations/CodeCommentNoteHost.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/automation/AutomationComposer.stories.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -291,29 +286,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/computer-use/ComputerUsePictureInPicture.tsx": {
-    "react-hooks/preserve-manual-memoization": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/dev/CanvasEditDiffBench.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/dev/SpriteSvg.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/dev/legacy/LegacyClaudeSessionIcon.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/device/DeviceCaptureControls.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -375,11 +347,6 @@
   },
   "apps/desktop/src/renderer/src/components/device/ios/IosSimulatorCreateDialog.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/harness/SessionIconGround.stories.tsx": {
-    "react-hooks/exhaustive-deps": {
       "count": 1
     }
   },
@@ -937,21 +904,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/shell/ComputerUsePermissionFloat.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/shell/WindowsCaptionControls.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/shell/WindowsTitleBar.stories.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/sidebar/ActiveSessionList.tsx": {
     "react-hooks/incompatible-library": {
       "count": 1
@@ -1183,19 +1135,6 @@
   },
   "apps/desktop/src/renderer/src/components/sidebar/useSessionMenuItems.ts": {
     "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/swarm/SwarmBoardPanel.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/swarm/SwarmGraphTab.tsx": {
-    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },

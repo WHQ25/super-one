@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useLayoutEffect, useState } from 'react'
+import { useLayoutEffect } from 'react'
 import { useAppStore } from '@/stores/app'
 import { WindowsTitleBar } from './WindowsTitleBar'
+import { MountAfterSeed } from '../chat/__fixtures__/mount-after-seed'
 
 interface PreviewProps {
   glass?: boolean
@@ -9,7 +10,6 @@ interface PreviewProps {
 }
 
 function Preview({ glass = false, width = 800 }: PreviewProps) {
-  const [ready, setReady] = useState(false)
 
   useLayoutEffect(() => {
     const original = window.app
@@ -31,7 +31,6 @@ function Preview({ glass = false, width = 800 }: PreviewProps) {
     root.dataset.platform = 'win32'
     root.classList.toggle('liquid-glass', glass)
     useAppStore.setState({ liquidGlass: glass })
-    setReady(true)
     return () => {
       window.app = original
       if (originalPlatform === undefined) delete root.dataset.platform
@@ -41,12 +40,13 @@ function Preview({ glass = false, width = 800 }: PreviewProps) {
     }
   }, [glass])
 
-  if (!ready) return null
   return (
-    <div data-windows-titlebar-preview className="flex h-64 w-full flex-col overflow-hidden rounded-lg border border-border bg-background" style={{ maxWidth: width }}>
-      <WindowsTitleBar />
-      <div className="flex-1 p-4 text-sm text-muted-foreground">Settings / Startup view</div>
-    </div>
+    <MountAfterSeed>
+      <div data-windows-titlebar-preview className="flex h-64 w-full flex-col overflow-hidden rounded-lg border border-border bg-background" style={{ maxWidth: width }}>
+        <WindowsTitleBar />
+        <div className="flex-1 p-4 text-sm text-muted-foreground">Settings / Startup view</div>
+      </div>
+    </MountAfterSeed>
   )
 }
 

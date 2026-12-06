@@ -68,7 +68,7 @@ export function PlanLineReview({
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const [note, setNote] = useState<OpenNote | null>(null)
+  const [note, setNoteState] = useState<OpenNote | null>(null)
   /** commentId → viewport pin corner */
   const [pinPos, setPinPos] = useState<Record<string, ViewportCorner>>({})
   const [notePos, setNotePos] = useState<ViewportCorner | null>(null)
@@ -77,8 +77,14 @@ export function PlanLineReview({
     Array<{ key: string; bands: HighlightBand[]; swatch: StickySwatch }>
   >([])
   const [mdTick, setMdTick] = useState(0)
+  // Mirrors each update as it is requested, not when it renders: the editor's
+  // blur commits while it unmounts, before any effect of that commit has run.
   const noteRef = useRef<OpenNote | null>(null)
-  useLayoutEffect(() => { noteRef.current = note }, [note])
+  const setNote = useCallback((next: OpenNote | null | ((current: OpenNote | null) => OpenNote | null)) => {
+    const value = typeof next === 'function' ? next(noteRef.current) : next
+    noteRef.current = value
+    setNoteState(value)
+  }, [])
   const saveNoteRef = useRef<(current: OpenNote) => void>(() => {})
   const markElsRef = useRef<Record<string, HTMLElement>>({})
 
@@ -199,7 +205,7 @@ export function PlanLineReview({
     setNotePos(null)
     window.getSelection()?.removeAllRanges()
     setMdTick((n) => n + 1)
-  }, [])
+  }, [setNote])
 
   const openExisting = useCallback((c: PlanLineComment) => {
     setNote({
@@ -214,7 +220,7 @@ export function PlanLineReview({
       setMdTick((n) => n + 1)
       inputRef.current?.focus()
     })
-  }, [planContent])
+  }, [planContent, setNote])
 
   useEffect(() => {
     const root = contentRef.current
@@ -263,7 +269,7 @@ export function PlanLineReview({
     setNote(null)
     setNotePos(null)
     setMdTick((n) => n + 1)
-  }, [comments, idPrefix, onCommentsChange])
+  }, [comments, idPrefix, onCommentsChange, setNote])
   useLayoutEffect(() => { saveNoteRef.current = saveNote }, [saveNote])
 
   const removeComment = useCallback((id: string) => {
@@ -273,7 +279,7 @@ export function PlanLineReview({
       setNotePos(null)
     }
     setMdTick((n) => n + 1)
-  }, [comments, onCommentsChange, note?.commentId])
+  }, [comments, onCommentsChange, note?.commentId, setNote])
 
   const openCreateFromSelection = useCallback(() => {
     const root = contentRef.current
@@ -308,7 +314,7 @@ export function PlanLineReview({
       setMdTick((n) => n + 1)
       inputRef.current?.focus()
     })
-  }, [note, planContent])
+  }, [note, planContent, setNote])
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null

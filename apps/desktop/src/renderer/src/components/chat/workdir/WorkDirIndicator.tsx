@@ -585,15 +585,19 @@ function WorkDirIndicatorExperiment({ compact = false, isGitRepo, onRepositoryRe
   const modeValue: LocationMode = isGitRepo === false ? 'checkout' : mode
   const query = search.trim()
   const lowerQuery = query.toLowerCase()
-  const filteredExisting = modeValue !== 'worktree' || !lowerQuery
-    ? existingEntries
-    : existingEntries.filter((entry) => {
+  /* eslint-disable react-hooks/preserve-manual-memoization -- React Compiler skips this component (try/finally is unsupported), so these memos are what keep the filtered lists stable */
+  const filteredExisting = useMemo(() => {
+    if (modeValue !== 'worktree' || !lowerQuery) return existingEntries
+    return existingEntries.filter((entry) => {
       const meta = wtMetas[entry.path]
       return [entry.branch, meta?.shortHead, entry.path].filter(Boolean).join(' ').toLowerCase().includes(lowerQuery)
     })
-  const filteredLocal = !lowerQuery
-    ? branchLists.local
-    : branchLists.local.filter((branch) => branch.toLowerCase().includes(lowerQuery))
+  }, [existingEntries, wtMetas, lowerQuery, modeValue])
+  const filteredLocal = useMemo(() => {
+    if (!lowerQuery) return branchLists.local
+    return branchLists.local.filter((branch) => branch.toLowerCase().includes(lowerQuery))
+  }, [branchLists.local, lowerQuery])
+  /* eslint-enable react-hooks/preserve-manual-memoization */
 
   const pending = location.selection.kind === 'create' ? location.selection : null
   const isPending = !!pending

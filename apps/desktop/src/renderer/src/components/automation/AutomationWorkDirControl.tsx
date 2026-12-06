@@ -69,9 +69,12 @@ export function AutomationWorkDirControl() {
     bucket.environmentId === currentEnvironmentId || bucket.connectionId === currentEnvironmentId,
   )
 
-  useEffect(() => {
+  // Another project drops the last environment error during render, before it paints.
+  const [errorProjectPath, setErrorProjectPath] = useState(projectPath)
+  if (errorProjectPath !== projectPath) {
+    setErrorProjectPath(projectPath)
     setEnvironmentError(null)
-  }, [projectPath])
+  }
 
   const handleOpenChange = useCallback((open: boolean) => {
     setPopoverOpen(open)
@@ -96,7 +99,8 @@ export function AutomationWorkDirControl() {
     void updateActiveAutomationAgent({ worktree: undefined })
   }, [isGitRepo])
 
-  const handleSelectBase = useCallback((baseBranch: string) => {
+  // Seeds the pending worktree from a base branch; the store owns the selection.
+  const prepareWorktreeCreate = useCallback((baseBranch: string) => {
     const previous = selection.kind === 'create' ? selection : null
     void updateActiveAutomationAgent({
       worktree: {
@@ -107,15 +111,20 @@ export function AutomationWorkDirControl() {
         carryLocalChanges: previous?.carryLocalChanges ?? false,
       },
     })
+  }, [selection])
+
+  const handleSelectBase = useCallback((baseBranch: string) => {
+    prepareWorktreeCreate(baseBranch)
     setBranchesOpen(false)
     setSearch('')
-  }, [selection])
+  }, [prepareWorktreeCreate])
 
   useEffect(() => {
     if (!popoverOpen || mode !== 'worktree' || isGitRepo === false) return
     if (selection.kind !== 'local' || resolvedFolder !== projectPath) return
-    handleSelectBase(mainBranch || 'HEAD')
-  }, [popoverOpen, mode, isGitRepo, selection.kind, resolvedFolder, projectPath, mainBranch, handleSelectBase])
+    // Opening the tab already cleared the search and closed the branch list.
+    prepareWorktreeCreate(mainBranch || 'HEAD')
+  }, [popoverOpen, mode, isGitRepo, selection.kind, resolvedFolder, projectPath, mainBranch, prepareWorktreeCreate])
 
   const handleToggleCarry = useCallback(() => {
     if (selection.kind !== 'create') return

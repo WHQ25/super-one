@@ -12,13 +12,19 @@ export function useAutomationWorkDirData(projectPath: string | null, selectedExi
   const [mainBranch, setMainBranch] = useState<string | null>(null)
   const [mainDirty, setMainDirty] = useState<GitDirtyStatus | undefined>(undefined)
   const [activeDirty, setActiveDirty] = useState<GitDirtyStatus | undefined>(undefined)
-  const [resolvedFolder, setResolvedFolder] = useState<string | null>(null)
+  // Without git (no project, or a host without the API) the folder resolves to itself.
+  const [resolvedFolder, setResolvedFolder] = useState<string | null>(() => (
+    !projectPath || typeof window.app?.getGitInfo !== 'function' ? projectPath : null
+  ))
   const [worktreeInfo, setWorktreeInfo] = useState<WorktreeInfo | null>(null)
   const [wtMetas, setWtMetas] = useState<Record<string, WtMeta>>({})
   const [branchLists, setBranchLists] = useState<GitBranchLists>(EMPTY_BRANCH_LISTS)
   const [branchesLoading, setBranchesLoading] = useState(false)
 
-  useEffect(() => {
+  // Another project drops the last project's git state during render, before it paints.
+  const [gitStateFor, setGitStateFor] = useState(projectPath)
+  if (gitStateFor !== projectPath) {
+    setGitStateFor(projectPath)
     setWorktreeInfo(null)
     setWtMetas({})
     setBranchLists(EMPTY_BRANCH_LISTS)
@@ -27,8 +33,11 @@ export function useAutomationWorkDirData(projectPath: string | null, selectedExi
       setMainBranch(null)
       setMainDirty(undefined)
       setResolvedFolder(projectPath)
-      return
     }
+  }
+
+  useEffect(() => {
+    if (!projectPath || typeof window.app?.getGitInfo !== 'function') return
     let cancelled = false
     void window.app.getGitInfo(projectPath).then((info) => {
       if (cancelled) return
@@ -49,11 +58,15 @@ export function useAutomationWorkDirData(projectPath: string | null, selectedExi
     }
   }, [projectPath])
 
+  // No checkout to inspect drops the last dirty state during render.
+  const [dirtyFor, setDirtyFor] = useState({ projectPath, selectedExistingPath })
+  if (dirtyFor.projectPath !== projectPath || dirtyFor.selectedExistingPath !== selectedExistingPath) {
+    setDirtyFor({ projectPath, selectedExistingPath })
+    if (!projectPath || !selectedExistingPath || typeof window.app?.getGitInfo !== 'function') setActiveDirty(undefined)
+  }
+
   useEffect(() => {
-    if (!projectPath || !selectedExistingPath || typeof window.app?.getGitInfo !== 'function') {
-      setActiveDirty(undefined)
-      return
-    }
+    if (!projectPath || !selectedExistingPath || typeof window.app?.getGitInfo !== 'function') return
     let cancelled = false
     const gitPath = remoteActiveFileRoot(projectPath, selectedExistingPath)
     void window.app.getGitInfo(gitPath).then((info) => {

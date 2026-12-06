@@ -10,9 +10,13 @@ export function AutomationPane() {
   const containerRef = useRef<HTMLDivElement>(null)
   const densityStyle = useChatDensityScale(containerRef)
   const draft = useAutomationComposerStore((state) => state.active)
+  const scopeProjectPath = draft?.projectPath
+  const scopeDraftId = draft?.id
   const scope = useMemo(
-    () => (draft ? { projectPath: draft.projectPath, sessionId: `automation-draft:${draft.id}` } : null),
-    [draft?.projectPath, draft?.id],
+    () => (scopeProjectPath !== undefined && scopeDraftId !== undefined
+      ? { projectPath: scopeProjectPath, sessionId: `automation-draft:${scopeDraftId}` }
+      : null),
+    [scopeProjectPath, scopeDraftId],
   )
 
   if (!draft || !scope) return null

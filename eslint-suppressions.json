@@ -27,53 +27,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/automation/AutomationComposer.stories.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/automation/AutomationLanding.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 3
-    }
-  },
-  "apps/desktop/src/renderer/src/components/automation/AutomationPane.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/automation/AutomationPromptComposer.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/immutability": {
-      "count": 1
-    },
-    "react-hooks/preserve-manual-memoization": {
-      "count": 4
-    },
-    "react-hooks/refs": {
-      "count": 10
-    }
-  },
-  "apps/desktop/src/renderer/src/components/automation/AutomationViewBody.tsx": {
-    "react-hooks/preserve-manual-memoization": {
-      "count": 3
-    }
-  },
-  "apps/desktop/src/renderer/src/components/automation/AutomationWorkDirControl.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/automation/use-automation-workdir-data.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
   "apps/desktop/src/renderer/src/components/bots/BotAccessPanel.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1

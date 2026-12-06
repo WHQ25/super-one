@@ -1,4 +1,3 @@
-import { useMemo } from 'react'
 import { format } from 'date-fns'
 import { CalendarClock, Loader2, PenLine, Play } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -27,17 +26,17 @@ export function AutomationViewBody() {
   const draft = useAutomationComposerStore((state) => state.active)
   const environments = useMultiHostSidebarStore((state) => state.environments)
 
-  const promptMessage = useMemo<ChatMessageModel | null>(() => {
-    if (!draft?.editAutomation) return null
-    return {
-      id: `automation-prompt:${draft.editAutomation.id}`,
-      role: 'user',
-      status: 'complete',
-      content: [{ type: 'text', text: draft.prompt, isPaste: false }],
-      createdAt: draft.editAutomation.updatedAt,
-      providerId: draft.agent.harnessId,
-    }
-  }, [draft?.editAutomation, draft?.prompt, draft?.agent.harnessId])
+  // The compiler memoizes this on the fields it reads.
+  const promptMessage: ChatMessageModel | null = draft?.editAutomation
+    ? {
+        id: `automation-prompt:${draft.editAutomation.id}`,
+        role: 'user',
+        status: 'complete',
+        content: [{ type: 'text', text: draft.prompt, isPaste: false }],
+        createdAt: draft.editAutomation.updatedAt,
+        providerId: draft.agent.harnessId,
+      }
+    : null
 
   if (!draft || !draft.editAutomation || !promptMessage) return null
 

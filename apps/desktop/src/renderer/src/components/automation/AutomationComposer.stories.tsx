@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import type { Automation } from '@superone/shared/agent-types'
 import type { HarnessInstallationStatus } from '@superone/shared/environment'
 import { mockIpc } from '../../../../../.storybook/mock-ipc'
@@ -12,6 +12,7 @@ import { focusEnvironments, focusLocal, focusRemote } from '@/components/sidebar
 import { AutomationTitleHeader } from './AutomationTitleHeader'
 import { AutomationHeaderActions } from './AutomationHeaderActions'
 import { AutomationPane } from './AutomationPane'
+import { MountAfterSeed } from '../chat/__fixtures__/mount-after-seed'
 
 const catalog: HarnessInstallationStatus[] = [
   { id: 'claude', enabled: true, state: 'ready', runtimeSource: 'managed', requiresAuth: true },
@@ -34,7 +35,6 @@ const sampleAutomation: Automation = {
 type Scenario = 'create' | 'view' | 'edit' | 'worktree' | 'error' | 'offline' | 'busy' | 'narrow'
 
 function AutomationComposerPreview({ scenario }: { scenario: Scenario }) {
-  const [ready, setReady] = useState(false)
   const isView = scenario === 'view'
   const isEdit = scenario === 'edit'
   const isExisting = isView || isEdit
@@ -104,7 +104,6 @@ function AutomationComposerPreview({ scenario }: { scenario: Scenario }) {
       running: false,
       error: scenario === 'error' ? 'Failed to reach remote execution host.' : null,
     })
-    setReady(true)
 
     return () => {
       useAutomationComposerStore.getState().setActive(prevAuto)
@@ -113,7 +112,7 @@ function AutomationComposerPreview({ scenario }: { scenario: Scenario }) {
       useChatStore.setState(prevChat)
       useAppStore.setState(prevApp)
     }
-  }, [isEdit, isOffline, projectPath, scenario])
+  }, [isEdit, isExisting, isOffline, isView, projectPath, scenario])
 
   return (
     <div
@@ -121,11 +120,11 @@ function AutomationComposerPreview({ scenario }: { scenario: Scenario }) {
       style={{ width: scenario === 'narrow' ? 360 : 680, height: 500, maxWidth: '100%' }}
     >
       <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
-        {ready && <AutomationTitleHeader />}
-        {ready && <AutomationHeaderActions />}
+        <MountAfterSeed><AutomationTitleHeader /></MountAfterSeed>
+        <MountAfterSeed><AutomationHeaderActions /></MountAfterSeed>
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        {ready && <AutomationPane />}
+        <MountAfterSeed><AutomationPane /></MountAfterSeed>
       </div>
     </div>
   )

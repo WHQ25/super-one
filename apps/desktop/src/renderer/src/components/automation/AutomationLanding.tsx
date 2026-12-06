@@ -1,4 +1,4 @@
-import { useMemo, useState, type MouseEvent } from 'react'
+import { useCallback, useMemo, useState, type MouseEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Check, ChevronDown, Folder, FolderOpen } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -70,13 +70,13 @@ export function AutomationLanding() {
   const targetHost = draft ? parseRemoteProjectKey(draft.projectPath)?.connectionId : undefined
   const harnessCatalog = useProjectHarnessCatalog(localHarnessCatalog, targetHost ?? 'local')
 
-  const isAllowed = (provider: ChatProvider, agentId?: string | null) => (
+  const isAllowed = useCallback((provider: ChatProvider, agentId?: string | null) => (
     supportsAutomationHarness(provider)
     && isPickerHarnessEnabled(harnessCatalog, provider, agentId, {
       enabledExperimentalAgents,
       legacyExperimentalAgentsEnabled: experimentalAgentsEnabled,
     })
-  )
+  ), [harnessCatalog, enabledExperimentalAgents, experimentalAgentsEnabled])
 
   const visibleAcpAgents = useMemo(() => {
     const all = [...grokAgents, ...antiAgents].map((agent) => {
@@ -91,7 +91,7 @@ export function AutomationLanding() {
       (isGrokAcpAgent(agent.id) || isAntigravityAcpAgent(agent.id))
       && isAllowed(acpHarnessForAgent(agent.id), agent.id)
     ))
-  }, [grokAgents, antiAgents, harnessCatalog, enabledExperimentalAgents, experimentalAgentsEnabled])
+  }, [grokAgents, antiAgents, harnessCatalog, isAllowed])
 
   const orderedHarnesses = useMemo(
     () => orderSuggestionHarnesses({
@@ -106,11 +106,12 @@ export function AutomationLanding() {
       defaultHarness: null,
       secondaryHarness: null,
     }),
-    [visibleAcpAgents, harnessCatalog, enabledExperimentalAgents, experimentalAgentsEnabled],
+    [visibleAcpAgents, isAllowed],
   )
 
+  const draftProjectPath = draft?.projectPath
   const projectOptions = useMemo<ProjectOption[]>(() => {
-    const activeConnectionId = draft ? parseRemoteProjectKey(draft.projectPath)?.connectionId ?? 'local' : 'local'
+    const activeConnectionId = draftProjectPath !== undefined ? parseRemoteProjectKey(draftProjectPath)?.connectionId ?? 'local' : 'local'
     const bucket = environments.find((entry) => entry.connectionId === activeConnectionId)
     if (bucket && bucket.checkouts.length > 0) {
       return bucket.checkouts.map((checkout): ProjectOption => ({
@@ -126,7 +127,7 @@ export function AutomationLanding() {
         name: folder.name,
         disabled: folder.missing === true,
       }))
-  }, [draft?.projectPath, environments, recentFolders])
+  }, [draftProjectPath, environments, recentFolders])
 
   if (!draft) return null
 

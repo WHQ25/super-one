@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import { Paperclip } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -24,6 +24,7 @@ import { PasteChipNode } from '@/components/chat/composer/paste-chip-node'
 import { WebLinkDecoration } from '@/components/chat/composer/web-link-decoration'
 import { COMPOSER_EDITOR_ATTRIBUTES, createComposerBaseExtensions } from '@/components/chat/composer/chat-input/composerEditorConfig'
 import { computeMatchingSlashCommands } from '@/components/chat/composer/chat-input/computeMatchingSlashCommands'
+import { patchExtensionStorage } from '@/components/chat/composer/chat-input/extension-storage'
 import { resolveComposerMentionAttrs } from '@/components/chat/composer/chat-input/resolveComposerMention'
 import { segmentsText } from '@/components/chat/composer/chat-input/segments-text'
 import { serializeComposerDocument } from '@/components/chat/composer/chat-input/serializeComposerDocument'
@@ -58,11 +59,14 @@ export function AutomationPromptComposer() {
   const draftId = draft?.id ?? 0
   const draftMode = draft?.mode ?? 'create'
   const isView = draftMode === 'view'
-  const isViewRef = useRef(isView)
-  isViewRef.current = isView
   const placeholder = t('resources.automation.promptPlaceholder')
+  // Read from the editor's callbacks, which are created once.
+  const isViewRef = useRef(isView)
   const placeholderRef = useRef(placeholder)
-  placeholderRef.current = placeholder
+  useLayoutEffect(() => {
+    isViewRef.current = isView
+    placeholderRef.current = placeholder
+  })
 
   useEffect(() => {
     void loadEnvironmentMentionCandidates(projectPath)
@@ -71,9 +75,16 @@ export function AutomationPromptComposer() {
   const [mentionActive, setMentionActive] = useState(false)
   const [slashIndex, setSlashIndex] = useState(-1)
   const [slashDismissed, setSlashDismissed] = useState(false)
-  const slashItemRefs = useRef<Map<number, HTMLButtonElement>>(new Map())
+  // Slash rows register their buttons here so the selection can scroll into view.
+  const [slashItemElements] = useState(() => new Map<number, HTMLButtonElement>())
   const mentionRef = useRef<MentionPopupHandle>(null)
+  // The open mention: the ref serves the editor's callbacks, the query state the popup.
   const mentionInfoRef = useRef<{ atPos: number; query: string } | null>(null)
+  const [mentionQuery, setMentionQuery] = useState<string | null>(null)
+  const setMentionInfo = useCallback((info: { atPos: number; query: string } | null) => {
+    mentionInfoRef.current = info
+    setMentionQuery(info?.query ?? null)
+  }, [])
   const mentionEmptyByAtRef = useRef<Map<number, string>>(new Map())
   const mentionDismissedAtRef = useRef<Set<number>>(new Set())
   const editorRef = useRef<Editor | null>(null)
@@ -91,6 +102,7 @@ export function AutomationPromptComposer() {
 
   const editor = useEditor({
     extensions: [
+      // eslint-disable-next-line react-hooks/refs -- the getter runs when ProseMirror draws the placeholder, never during render
       ...createComposerBaseExtensions(() => placeholderRef.current, { showOnlyWhenEditable: false }),
       SlashDecoration.configure({ slashCommands: [] }),
       MentionNode,
@@ -134,43 +146,42 @@ export function AutomationPromptComposer() {
           const absAtPos = $from.pos - afterAt.length - 1
           if (mentionDismissedAtRef.current.has(absAtPos)) {
             setMentionActive(false)
-            mentionInfoRef.current = null
+            setMentionInfo(null)
             return
           }
           const emptyPrefix = mentionEmptyByAtRef.current.get(absAtPos)
           if (emptyPrefix !== undefined && afterAt.startsWith(emptyPrefix)) {
             setMentionActive(false)
-            mentionInfoRef.current = { atPos: absAtPos, query: afterAt }
+            setMentionInfo({ atPos: absAtPos, query: afterAt })
             return
           }
-          mentionInfoRef.current = { atPos: absAtPos, query: afterAt }
+          setMentionInfo({ atPos: absAtPos, query: afterAt })
           setMentionActive(true)
           return
         }
       }
       setMentionActive(false)
-      mentionInfoRef.current = null
+      setMentionInfo(null)
     },
   })
 
-  editorRef.current = editor
+  useLayoutEffect(() => { editorRef.current = editor })
 
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
-    const storage = (editor.storage as unknown as { slashDecoration?: { slashCommands: SlashCommandInfo[] } }).slashDecoration
-    if (storage) {
-      storage.slashCommands = activeSlashCommands
+    if (patchExtensionStorage<{ slashCommands: SlashCommandInfo[] }>(editor, 'slashDecoration', { slashCommands: activeSlashCommands })) {
       editor.view.dispatch(editor.state.tr)
     }
   }, [editor, activeSlashCommands])
 
   useEffect(() => {
     if (slashIndex >= 0) {
-      slashItemRefs.current.get(slashIndex)?.scrollIntoView({ block: 'nearest' })
+      slashItemElements.get(slashIndex)?.scrollIntoView({ block: 'nearest' })
     }
-  }, [slashIndex])
+  }, [slashIndex, slashItemElements])
 
-  useEffect(() => {
+  // Seeds the editor when the draft or mode switches; typing updates the prompt, not this.
+  const seedEditor = useEffectEvent(() => {
     if (!editor || editor.isDestroyed || !draft) return
     editor.setEditable(!isView, false)
     if (isView) {
@@ -184,7 +195,8 @@ export function AutomationPromptComposer() {
       editor.commands.setContent(nextText ? plainTextToTiptapDoc(nextText) : '', { emitUpdate: false })
     }
     editor.commands.focus('end')
-  }, [editor, draftId, isView])
+  })
+  useEffect(() => { seedEditor() }, [editor, draftId, isView])
 
   useEffect(() => {
     if (!editor || editor.isDestroyed || !draftId || isView) return
@@ -205,7 +217,7 @@ export function AutomationPromptComposer() {
         .deleteRange({ from: info.atPos + 1, to: info.atPos + 1 + info.query.length })
         .insertContentAt(info.atPos + 1, [{ type: 'text', text: value }])
         .run()
-      mentionInfoRef.current = { atPos: info.atPos, query: value }
+      setMentionInfo({ atPos: info.atPos, query: value })
       mentionRef.current?.resetSelection?.()
       return
     }
@@ -217,11 +229,11 @@ export function AutomationPromptComposer() {
       .insertContentAt(info.atPos, [{ type: 'mention', attrs: { kind, value: mentionValue, displayName } }])
       .run()
     setMentionActive(false)
-    mentionInfoRef.current = null
+    setMentionInfo(null)
     mentionEmptyByAtRef.current.clear()
     mentionDismissedAtRef.current.clear()
     syncPortalMentionDismissed(ed, mentionDismissedAtRef.current)
-  }, [])
+  }, [setMentionInfo])
 
   const handleMentionResultState = useCallback((query: string, isEmpty: boolean) => {
     const info = mentionInfoRef.current
@@ -267,8 +279,8 @@ export function AutomationPromptComposer() {
     if (atPos !== undefined) mentionDismissedAtRef.current.add(atPos)
     syncPortalMentionDismissed(editorRef.current, mentionDismissedAtRef.current)
     setMentionActive(false)
-    mentionInfoRef.current = null
-  }, [])
+    setMentionInfo(null)
+  }, [setMentionInfo])
 
   const selectSlashCommand = useCallback((cmd: SlashCommandInfo) => {
     const ed = editorRef.current
@@ -294,7 +306,7 @@ export function AutomationPromptComposer() {
     setSlashDismissed(name.includes(' '))
   }, [setPrompt])
 
-  handleKeyDownRef.current = (event: KeyboardEvent) => {
+  const handleKeyDownCore = (event: KeyboardEvent) => {
     if (event.isComposing || isViewRef.current) return false
 
     if (showSlashPopup) {
@@ -369,6 +381,8 @@ export function AutomationPromptComposer() {
 
     return false
   }
+  // The editor's key handler reads this at keypress time; sync it after every commit.
+  useLayoutEffect(() => { handleKeyDownRef.current = handleKeyDownCore })
 
   if (!draft) return null
 
@@ -392,16 +406,16 @@ export function AutomationPromptComposer() {
                   commands={matchingCommands}
                   selectedIndex={slashIndex}
                   onSelect={selectSlashCommand}
-                  itemRefs={slashItemRefs.current}
+                  itemRefs={slashItemElements}
                 />
               </div>
             </div>
           )}
-          {mentionInfoRef.current && mentionActive && (
+          {mentionQuery !== null && mentionActive && (
             <MentionPopup
               key={draft.projectPath}
               ref={mentionRef}
-              query={mentionInfoRef.current.query}
+              query={mentionQuery}
               onSelect={handleMentionSelect}
               onResultState={handleMentionResultState}
               onClose={handleMentionClose}

@@ -110,7 +110,13 @@ export function SchemaFormComposer({ form: requestedForm, requester, onSubmit, o
   const [typed, setTyped] = useState('')
   const typedTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const showChoice = (index: number) => rootRef.current?.querySelector(`[data-choice="${index}"]`)?.scrollIntoView?.({ block: 'nearest' })
-  useEffect(() => { clearTimeout(typedTimer.current); setTyped('') }, [stepIndex])
+  // Each step starts with no digits typed: cleared while rendering, its timer after commit.
+  const [typedFor, setTypedFor] = useState(stepIndex)
+  if (typedFor !== stepIndex) {
+    setTypedFor(stepIndex)
+    setTyped('')
+  }
+  useEffect(() => { clearTimeout(typedTimer.current) }, [stepIndex])
   useEffect(() => () => clearTimeout(typedTimer.current), [])
 
   const reveal = (names: readonly string[]) => setTouched(current => new Set([...current, ...names]))
@@ -160,47 +166,51 @@ export function SchemaFormComposer({ form: requestedForm, requester, onSubmit, o
   }
   // The pause, Enter or the next key settles a number still waiting for a digit.
   const commitTyped = useRef(() => {})
-  commitTyped.current = () => {
-    const read = readNumberedPick(typed, choiceCount)
-    if (read.kind === 'none') typeDigits('')
-    else pickNumber(read.index)
-  }
+  useLayoutEffect(() => {
+    commitTyped.current = () => {
+      const read = readNumberedPick(typed, choiceCount)
+      if (read.kind === 'none') typeDigits('')
+      else pickNumber(read.index)
+    }
+  })
 
   const onKey = useRef<(event: KeyboardEvent) => void>(() => {})
-  onKey.current = (event) => {
-    if (!active || disabled || event.defaultPrevented || event.isComposing) return
-    const focused = document.activeElement
-    if (!isFocusInChat(focused, chatRootRef?.current)) return
-    const editing = isEditable(focused)
-    // The chat composer and other inputs in this pane keep their own keys.
-    if (editing && !rootRef.current?.contains(focused)) return
-    if (typed) {
-      if (event.key === 'Escape') { event.preventDefault(); typeDigits(''); return }
-      if (event.key === 'Backspace') { event.preventDefault(); typeDigits(typed.slice(0, -1)); return }
-      if (event.key === 'Enter') { event.preventDefault(); commitTyped.current(); return }
+  useLayoutEffect(() => {
+    onKey.current = (event) => {
+      if (!active || disabled || event.defaultPrevented || event.isComposing) return
+      const focused = document.activeElement
+      if (!isFocusInChat(focused, chatRootRef?.current)) return
+      const editing = isEditable(focused)
+      // The chat composer and other inputs in this pane keep their own keys.
+      if (editing && !rootRef.current?.contains(focused)) return
+      if (typed) {
+        if (event.key === 'Escape') { event.preventDefault(); typeDigits(''); return }
+        if (event.key === 'Backspace') { event.preventDefault(); typeDigits(typed.slice(0, -1)); return }
+        if (event.key === 'Enter') { event.preventDefault(); commitTyped.current(); return }
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        // Leaving a field keeps focus in the form, so the next Esc or digit still lands here.
+        if (editing) rootRef.current?.focus()
+        else onCancel()
+        return
+      }
+      if (!form.supported) return
+      if (event.key === 'Enter' && !event.shiftKey && !event.altKey) {
+        // A focused action button (Back, Decline, a picker) does its own thing; options move on.
+        if (focused instanceof HTMLButtonElement && !focused.matches('[role=radio], [role=checkbox]')) return
+        event.preventDefault()
+        next()
+        return
+      }
+      if (!editing && choiceCount && /^\d$/.test(event.key)) {
+        event.preventDefault()
+        const { digits, read } = typeNumberedPick(typed, event.key, choiceCount)
+        if (read.kind === 'pick') pickNumber(read.index)
+        else typeDigits(read.kind === 'wait' ? digits : '')
+      }
     }
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      // Leaving a field keeps focus in the form, so the next Esc or digit still lands here.
-      if (editing) rootRef.current?.focus()
-      else onCancel()
-      return
-    }
-    if (!form.supported) return
-    if (event.key === 'Enter' && !event.shiftKey && !event.altKey) {
-      // A focused action button (Back, Decline, a picker) does its own thing; options move on.
-      if (focused instanceof HTMLButtonElement && !focused.matches('[role=radio], [role=checkbox]')) return
-      event.preventDefault()
-      next()
-      return
-    }
-    if (!editing && choiceCount && /^\d$/.test(event.key)) {
-      event.preventDefault()
-      const { digits, read } = typeNumberedPick(typed, event.key, choiceCount)
-      if (read.kind === 'pick') pickNumber(read.index)
-      else typeDigits(read.kind === 'wait' ? digits : '')
-    }
-  }
+  })
   useEffect(() => {
     const listener = (event: KeyboardEvent) => onKey.current(event)
     window.addEventListener('keydown', listener)

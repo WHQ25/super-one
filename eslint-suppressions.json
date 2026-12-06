@@ -27,24 +27,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/schema-form/SchemaFormComposer.tsx": {
-    "react-hooks/refs": {
-      "count": 2
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/schema-form/SchemaFormResourceField.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/schema-form/use-mcp-form-resources.ts": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/search/GlobalSearchDialog.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 3

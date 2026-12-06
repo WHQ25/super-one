@@ -8,21 +8,24 @@ import { useSessionScope } from '@/stores/chat-store/session-scope'
 /** Same pane/session as the permission; a remote project never opens this machine's picker. */
 export function useMcpFormResources(requestId: string | undefined, enabled: boolean): McpFormResourceActions | undefined {
   const route = useMcpAppFileRoute(useSessionScope())
+  // Keyed on the route's fields: a new object for the same session keeps the actions.
+  const projectPath = route?.projectPath
+  const sessionId = route?.sessionId
   return useMemo(() => {
     const api = window.environment
-    if (!enabled || !route || !requestId || parseRemoteProjectKey(route.projectPath)
+    if (!enabled || projectPath === undefined || sessionId === undefined || !requestId || parseRemoteProjectKey(projectPath)
       || !api?.mcpFormPickResources || !api.mcpFormPreviewResource) return undefined
     return {
       pick: async field => {
-        const result = await api.mcpFormPickResources(route.sessionId, requestId, field)
+        const result = await api.mcpFormPickResources(sessionId, requestId, field)
         if (!result.ok) throw new McpAppsError(result.error.code, result.error.message)
         return result.value
       },
       preview: async (field, optionUri) => {
-        const result = await api.mcpFormPreviewResource(route.sessionId, requestId, field, optionUri)
+        const result = await api.mcpFormPreviewResource(sessionId, requestId, field, optionUri)
         if (!result.ok) throw new McpAppsError(result.error.code, result.error.message)
         return result.value
       },
     }
-  }, [route?.projectPath, route?.sessionId, requestId, enabled])
+  }, [projectPath, sessionId, requestId, enabled])
 }

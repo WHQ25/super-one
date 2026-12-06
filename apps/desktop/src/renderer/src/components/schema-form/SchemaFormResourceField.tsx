@@ -48,7 +48,11 @@ export function SchemaFormResourceField({ field, value, invalid, describedBy, on
   const [preview, setPreview] = useState<{ uri: string; loading?: boolean; result?: McpAppReadResult; error?: string }>()
   const alive = useRef(true)
   const previewVersion = useRef(0)
-  useEffect(() => { alive.current = true; return () => { alive.current = false; previewVersion.current++ } }, [])
+  useEffect(() => {
+    alive.current = true
+    const versions = previewVersion
+    return () => { alive.current = false; versions.current++ }
+  }, [])
   const pick = async () => {
     if (!resources || picking) return
     setPicking(true); setError(undefined)

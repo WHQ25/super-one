@@ -304,17 +304,6 @@
       "count": 2
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/composer/RoomChatInput.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    },
-    "react-hooks/preserve-manual-memoization": {
-      "count": 5
-    },
-    "react-hooks/refs": {
-      "count": 16
-    }
-  },
   "apps/desktop/src/renderer/src/components/coding/CodeFileEditor.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1

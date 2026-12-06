@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import { ArrowUp, Loader2, Square } from 'lucide-react'
@@ -16,6 +16,7 @@ import { useAppStore } from '@/stores/app'
 import { useMiniAppStore } from '@/stores/miniapp'
 import { cachedEnvironmentMentionLabels, loadEnvironmentMentionCandidates } from '@/lib/environment-mention-catalog'
 import { COMPOSER_EDITOR_ATTRIBUTES, createComposerBaseExtensions } from './chat-input/composerEditorConfig'
+import { patchExtensionStorage } from './chat-input/extension-storage'
 import { resolveComposerMentionAttrs } from './chat-input/resolveComposerMention'
 import { segmentsText } from './chat-input/segments-text'
 import { serializeComposerDocument } from './chat-input/serializeComposerDocument'
@@ -67,7 +68,6 @@ export function RoomChatInput({
   const { t } = useTranslation()
   const placeholder = t('rooms.composerPlaceholder')
   const placeholderRef = useRef(placeholder)
-  placeholderRef.current = placeholder
   const { projectPath: mentionProject } = useMentionContext()
   const recentFolders = useAppStore((s) => s.recentFolders)
   const sessionProjectOptions = useMemo(
@@ -75,7 +75,6 @@ export function RoomChatInput({
     [recentFolders, mentionProject],
   )
   const mentionProjectRef = useRef(mentionProject)
-  mentionProjectRef.current = mentionProject
   useEffect(() => { void loadEnvironmentMentionCandidates(mentionProject) }, [mentionProject])
 
   const [draft, setDraft] = useState('')
@@ -83,24 +82,35 @@ export function RoomChatInput({
   const [mentionActive, setMentionActive] = useState(false)
   const [sending, setSending] = useState(false)
   const sendingRef = useRef(sending)
-  sendingRef.current = sending
   const onSendRef = useRef(onSend)
-  onSendRef.current = onSend
   const quotesRef = useRef(quotes)
-  quotesRef.current = quotes
   const onClearQuotesRef = useRef(onClearQuotes)
-  onClearQuotesRef.current = onClearQuotes
   const replyCommentsRef = useRef(replyComments)
-  replyCommentsRef.current = replyComments
   const onClearReplyCommentsRef = useRef(onClearReplyComments)
-  onClearReplyCommentsRef.current = onClearReplyComments
   const editorRef = useRef<Editor | null>(null)
   const mentionRef = useRef<MentionPopupHandle>(null)
+  // The open mention: the ref serves the editor's callbacks, the query state the popup.
   const mentionInfoRef = useRef<{ atPos: number; query: string } | null>(null)
+  const [mentionQuery, setMentionQuery] = useState<string | null>(null)
+  const setMentionInfo = useCallback((info: { atPos: number; query: string } | null) => {
+    mentionInfoRef.current = info
+    setMentionQuery(info?.query ?? null)
+  }, [])
   const mentionActiveRef = useRef(mentionActive)
-  mentionActiveRef.current = mentionActive
   const mentionEmptyByAtRef = useRef<Map<number, string>>(new Map())
   const mentionDismissedAtRef = useRef<Set<number>>(new Set())
+  // Latest props and state for the editor's callbacks, which outlive each render.
+  useLayoutEffect(() => {
+    placeholderRef.current = placeholder
+    mentionProjectRef.current = mentionProject
+    sendingRef.current = sending
+    onSendRef.current = onSend
+    quotesRef.current = quotes
+    onClearQuotesRef.current = onClearQuotes
+    replyCommentsRef.current = replyComments
+    onClearReplyCommentsRef.current = onClearReplyComments
+    mentionActiveRef.current = mentionActive
+  })
 
   const handleMentionSelect = useCallback(
     (value: string, action: 'navigate' | 'select', kindHint?: MentionKind, displayNameHint?: string) => {
@@ -114,7 +124,7 @@ export function RoomChatInput({
           .deleteRange({ from: info.atPos + 1, to: info.atPos + 1 + info.query.length })
           .insertContentAt(info.atPos + 1, [{ type: 'text', text: value }])
           .run()
-        mentionInfoRef.current = { atPos: info.atPos, query: value }
+        setMentionInfo({ atPos: info.atPos, query: value })
         mentionRef.current?.resetSelection?.()
         return
       }
@@ -129,12 +139,12 @@ export function RoomChatInput({
         .run()
 
       setMentionActive(false)
-      mentionInfoRef.current = null
+      setMentionInfo(null)
       mentionEmptyByAtRef.current.clear()
       mentionDismissedAtRef.current.clear()
       syncPortalMentionDismissed(editorRef.current, mentionDismissedAtRef.current)
     },
-    [],
+    [setMentionInfo],
   )
 
   const handleMentionClose = useCallback(() => {
@@ -142,8 +152,8 @@ export function RoomChatInput({
     if (dismissedAt !== undefined) mentionDismissedAtRef.current.add(dismissedAt)
     syncPortalMentionDismissed(editorRef.current, mentionDismissedAtRef.current)
     setMentionActive(false)
-    mentionInfoRef.current = null
-  }, [])
+    setMentionInfo(null)
+  }, [setMentionInfo])
 
   const handleMentionResultState = useCallback((q: string, isEmpty: boolean) => {
     const info = mentionInfoRef.current
@@ -201,7 +211,7 @@ export function RoomChatInput({
       setDraft('')
       setHasPasteChips(false)
       setMentionActive(false)
-      mentionInfoRef.current = null
+      setMentionInfo(null)
       mentionEmptyByAtRef.current.clear()
       mentionDismissedAtRef.current.clear()
     } catch (err) {
@@ -209,10 +219,10 @@ export function RoomChatInput({
     } finally {
       setSending(false)
     }
-  }, [t])
+  }, [t, setMentionInfo])
 
   const handleKeyDownRef = useRef<(event: KeyboardEvent) => boolean>(() => false)
-  handleKeyDownRef.current = (e: KeyboardEvent) => {
+  const handleKeyDown = (e: KeyboardEvent) => {
     if (e.isComposing) return false
     if (mentionInfoRef.current && mentionActiveRef.current) {
       const count = mentionRef.current?.getItemCount() ?? 0
@@ -244,7 +254,7 @@ export function RoomChatInput({
         if (dismissedAt !== undefined) mentionDismissedAtRef.current.add(dismissedAt)
         syncPortalMentionDismissed(editorRef.current, mentionDismissedAtRef.current)
         setMentionActive(false)
-        mentionInfoRef.current = null
+        setMentionInfo(null)
         return true
       }
     }
@@ -260,9 +270,11 @@ export function RoomChatInput({
     }
     return false
   }
+  useLayoutEffect(() => { handleKeyDownRef.current = handleKeyDown })
 
   const editor = useEditor({
     extensions: [
+      // eslint-disable-next-line react-hooks/refs -- the getter runs when ProseMirror draws the placeholder, never during render
       ...createComposerBaseExtensions(() => placeholderRef.current),
       MentionNode,
       PasteChipNode,
@@ -342,14 +354,14 @@ export function RoomChatInput({
           if (mentionDismissedAtRef.current.has(atPos)) {
             if (dismissChanged) syncPortalMentionDismissed(ed, mentionDismissedAtRef.current)
             setMentionActive(false)
-            mentionInfoRef.current = null
+            setMentionInfo(null)
             return
           }
           if (dismissChanged) syncPortalMentionDismissed(ed, mentionDismissedAtRef.current)
           if (ed.view.composing) {
             if (!mentionActiveRef.current) mentionRef.current?.resetSelection?.()
             setMentionActive(true)
-            mentionInfoRef.current = { atPos, query: afterAt }
+            setMentionInfo({ atPos, query: afterAt })
             return
           }
           const firstEmptyQuery = mentionEmptyByAtRef.current.get(atPos)
@@ -359,17 +371,17 @@ export function RoomChatInput({
           const stillEmpty = mentionEmptyByAtRef.current.get(atPos)
           if (stillEmpty !== undefined && afterAt.startsWith(stillEmpty)) {
             setMentionActive(false)
-            mentionInfoRef.current = null
+            setMentionInfo(null)
           } else {
             if (!mentionActiveRef.current) mentionRef.current?.resetSelection?.()
             setMentionActive(true)
-            mentionInfoRef.current = { atPos, query: afterAt }
+            setMentionInfo({ atPos, query: afterAt })
           }
           return
         }
       }
       setMentionActive(false)
-      mentionInfoRef.current = null
+      setMentionInfo(null)
       mentionEmptyByAtRef.current.clear()
       if (mentionDismissedAtRef.current.size > 0) {
         mentionDismissedAtRef.current.clear()
@@ -378,11 +390,10 @@ export function RoomChatInput({
     },
   })
 
-  editorRef.current = editor
+  useLayoutEffect(() => { editorRef.current = editor }, [editor])
 
   useEffect(() => {
-    if (editor && !editor.isDestroyed && (editor.storage as unknown as { sessionMentionDecoration?: { context: unknown } }).sessionMentionDecoration) {
-      ;(editor.storage as unknown as { sessionMentionDecoration: { context: unknown } }).sessionMentionDecoration.context = sessionProjectOptions
+    if (editor && !editor.isDestroyed && patchExtensionStorage(editor, 'sessionMentionDecoration', { context: sessionProjectOptions })) {
       editor.view.dispatch(editor.state.tr)
     }
   }, [sessionProjectOptions, editor])
@@ -423,12 +434,12 @@ export function RoomChatInput({
           </div>
         )}
         <RoomMentionMembersProvider members={members}>
-          {mentionInfoRef.current && mentionActive && (
+          {mentionQuery !== null && mentionActive && (
             <MentionPopup
               ref={mentionRef}
               roomMembers={members}
               roomBots={bots}
-              query={mentionInfoRef.current.query}
+              query={mentionQuery}
               onSelect={handleMentionSelect}
               onResultState={handleMentionResultState}
               onClose={handleMentionClose}

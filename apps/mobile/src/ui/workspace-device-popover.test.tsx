@@ -1,96 +1,14 @@
 import { describe, expect, it, jest } from '@jest/globals'
-import { fireEvent, render, waitFor } from '@testing-library/react-native'
+import { fireEvent, render } from '@testing-library/react-native'
 import { BackHandler } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
-import type { MobileEnvironmentBucket, MobileEnvironmentProject } from '../multi-device-state'
 import { MobileThemeProvider } from '../theme/context'
 import { computeWorkspacePopoverFrame, WorkspaceDevicePopover } from './workspace-device-popover'
-
-const ORIGIN = 'git:https://github.com/org/super-one.git'
 
 const TABLET_SAFE_AREA = {
   frame: { x: 0, y: 0, width: 1024, height: 768 },
   insets: { top: 24, left: 0, right: 0, bottom: 20 },
 }
-
-function makeProject(
-  envId: string,
-  connId: string,
-  path: string,
-  name: string,
-  repoIdentity: string | null = ORIGIN,
-): MobileEnvironmentProject {
-  const isLocalHost = connId === 'local'
-  return {
-    key: isLocalHost ? path : `remote:${connId}:${path}`,
-    environmentId: envId,
-    connectionId: connId,
-    isLocalHost,
-    project: { path, name, repoIdentity, git: { branch: 'main' } },
-  }
-}
-
-const localProject = makeProject('env-local', 'local', '/w/super-one', 'super-one')
-const remoteProject = makeProject('env-r1', 'conn-r1', '/srv/super-one', 'super-one')
-const upgradeProject = makeProject('env-r2', 'conn-r2', '/old/super-one', 'super-one')
-
-const buckets: MobileEnvironmentBucket[] = [
-  {
-    environmentId: 'env-local',
-    connectionId: 'local',
-    label: 'Mac Studio',
-    kind: 'local',
-    connection: 'connected',
-    activePath: null,
-    isLocalHost: true,
-    projectsStatus: 'ready',
-    projects: [localProject],
-  },
-  {
-    environmentId: 'env-r1',
-    connectionId: 'conn-r1',
-    label: 'Linux Node',
-    kind: 'cli-node',
-    connection: 'connected',
-    activePath: 'lan',
-    isLocalHost: false,
-    projectsStatus: 'ready',
-    projects: [remoteProject],
-  },
-  {
-    environmentId: 'env-r2',
-    connectionId: 'conn-r2',
-    label: 'Old Node',
-    kind: 'cli-node',
-    connection: 'needs-upgrade',
-    activePath: 'relay',
-    isLocalHost: false,
-    projectsStatus: 'ready',
-    projects: [upgradeProject],
-  },
-  {
-    environmentId: 'env-r3',
-    connectionId: 'conn-r3',
-    label: 'Fresh Node',
-    kind: 'remote-desktop',
-    connection: 'connected',
-    activePath: 'tailscale',
-    isLocalHost: false,
-    projectsStatus: 'ready',
-    projects: [],
-  },
-  {
-    environmentId: 'env-r4',
-    connectionId: 'conn-r4',
-    label: 'Offline Node',
-    kind: 'cli-node',
-    connection: 'offline',
-    activePath: null,
-    isLocalHost: false,
-    projectsStatus: 'idle',
-    projects: [],
-  },
-]
 
 function renderPopover(ui: React.ReactElement) {
   return render(
@@ -142,10 +60,6 @@ describe('WorkspaceDevicePopover', () => {
         visible
         anchor={{ x: 400, y: 60, width: 160, height: 24 }}
         onDismiss={onDismiss}
-        buckets={buckets}
-        currentEnvironmentId="env-local"
-        currentProject={localProject}
-        hasStartedSession
         branches={['main', 'feat/ui']}
         currentBranch="main"
         onSwitchBranch={jest.fn(async () => {})}
@@ -154,10 +68,8 @@ describe('WorkspaceDevicePopover', () => {
     )
 
     expect(view.getByTestId('workspace-device-popover-card')).toBeTruthy()
-    expect(view.getByTestId('workspace-panel-env-row-readonly')).toBeTruthy()
-    expect(view.queryByTestId('workspace-panel-env-chevron')).toBeNull()
-    expect(view.queryByTestId('workspace-panel-device-list')).toBeNull()
-    expect(view.getByText('Device locked for active session.')).toBeTruthy()
+    expect(view.getByTestId('workspace-panel-tab-local')).toBeTruthy()
+    expect(view.queryByTestId('workspace-panel-env-row')).toBeNull()
 
     await fireEvent.press(view.getByTestId('workspace-device-popover-backdrop'))
     expect(onDismiss).toHaveBeenCalledTimes(1)
@@ -168,88 +80,12 @@ describe('WorkspaceDevicePopover', () => {
     backSpy.mockRestore()
   })
 
-  it('expands inline device dropdown on the same page to switch checkout, upgrade-warned checkout, clone, and browse projects', async () => {
-    const onDismiss = jest.fn()
-    const onSelectCheckout = jest.fn<
-      (bucket: MobileEnvironmentBucket, matched: MobileEnvironmentProject) => Promise<void>
-    >(async () => {})
-    const onClone = jest.fn<
-      (bucket: MobileEnvironmentBucket, originUrl: string) => Promise<void>
-    >(async () => {})
-    const onBrowse = jest.fn<(bucket: MobileEnvironmentBucket) => void>()
-
-    const view = await renderPopover(
-      <WorkspaceDevicePopover
-        visible
-        anchor={{ x: 400, y: 60, width: 160, height: 24 }}
-        onDismiss={onDismiss}
-        buckets={buckets}
-        currentEnvironmentId="env-local"
-        currentProject={localProject}
-        hasStartedSession={false}
-        onSelectEnvironmentCheckout={onSelectCheckout}
-        onCloneToEnvironment={onClone}
-        onBrowseEnvironmentProjects={onBrowse}
-      />,
-    )
-
-    expect(view.getByTestId('workspace-panel-env-row').props.accessibilityState.expanded).toBe(false)
-    expect(view.queryByTestId('workspace-panel-device-list')).toBeNull()
-
-    await fireEvent.press(view.getByTestId('workspace-panel-env-row'))
-    expect(view.getByTestId('workspace-panel-env-row').props.accessibilityState.expanded).toBe(true)
-    expect(view.getByTestId('workspace-panel-device-list')).toBeTruthy()
-    expect(view.queryByTestId('workspace-panel-back')).toBeNull()
-    expect(view.queryByRole('button', { name: 'Back' })).toBeNull()
-    expect(view.getByTestId('workspace-panel-tab-local')).toBeTruthy()
-    expect(view.getByTestId('workspace-panel-tab-worktree')).toBeTruthy()
-    expect(view.getByTestId('workspace-device-check-env-local')).toBeTruthy()
-    expect(view.getByText('Needs upgrade')).toBeTruthy()
-    expect(view.getByTestId('workspace-device-clone-badge-env-r3')).toBeTruthy()
-    expect(view.getByTestId('workspace-device-option-env-r4').props.accessibilityState.disabled).toBe(true)
-
-    await fireEvent.press(view.getByTestId('workspace-panel-env-row'))
-    expect(view.getByTestId('workspace-panel-env-row').props.accessibilityState.expanded).toBe(false)
-    expect(view.queryByTestId('workspace-panel-device-list')).toBeNull()
-
-    await fireEvent.press(view.getByTestId('workspace-panel-env-row'))
-    await fireEvent.press(view.getByTestId('workspace-device-option-env-r1'))
-    await waitFor(() => {
-      expect(onSelectCheckout).toHaveBeenCalledWith(buckets[1], remoteProject)
-      expect(onDismiss).toHaveBeenCalled()
-    })
-    expect(view.queryByTestId('workspace-panel-device-list')).toBeNull()
-
-    onDismiss.mockClear()
-    await fireEvent.press(view.getByTestId('workspace-panel-env-row'))
-    await fireEvent.press(view.getByTestId('workspace-device-option-env-r2'))
-    await waitFor(() => {
-      expect(onSelectCheckout).toHaveBeenCalledWith(buckets[2], upgradeProject)
-      expect(onDismiss).toHaveBeenCalled()
-    })
-
-    onDismiss.mockClear()
-    await fireEvent.press(view.getByTestId('workspace-panel-env-row'))
-    await fireEvent.press(view.getByTestId('workspace-device-option-env-r3'))
-    await waitFor(() => {
-      expect(onClone).toHaveBeenCalledWith(buckets[3], 'https://github.com/org/super-one.git')
-      expect(onDismiss).toHaveBeenCalled()
-    })
-
-    await fireEvent.press(view.getByTestId('workspace-panel-env-row'))
-    await fireEvent.press(view.getByTestId('workspace-device-browse-env-r3'))
-    expect(onBrowse).toHaveBeenCalledWith(buckets[3])
-  })
-
   it('renders nothing when visible is false', async () => {
     const view = await renderPopover(
       <WorkspaceDevicePopover
         visible={false}
         anchor={null}
         onDismiss={jest.fn()}
-        buckets={buckets}
-        currentEnvironmentId="env-local"
-        currentProject={localProject}
       />,
     )
 

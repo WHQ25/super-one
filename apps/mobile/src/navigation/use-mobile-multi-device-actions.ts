@@ -92,6 +92,7 @@ export function useMobileMultiDeviceActions({
   const [searchInitialScope, setSearchInitialScope] = useState<GlobalSearchInitialScope | undefined>(undefined)
   const [workspaceDevicePopoverOpen, setWorkspaceDevicePopoverOpen] = useState(false)
   const [workspaceDeviceAnchor, setWorkspaceDeviceAnchor] = useState<MenuAnchor | null>(null)
+  const [deviceMenuAnchor, setDeviceMenuAnchor] = useState<MenuAnchor | null>(null)
   const [projectPickerEnvFilter, setProjectPickerEnvFilter] = useState<string | null>(null)
   const [addProjectEnvId, setAddProjectEnvId] = useState<string | null>(null)
   const [searchBots, setSearchBots] = useState<GlobalSearchBotInput[]>([])
@@ -104,6 +105,7 @@ export function useMobileMultiDeviceActions({
       setFocusTarget(null)
       setWorkspaceDevicePopoverOpen(false)
       setWorkspaceDeviceAnchor(null)
+      setDeviceMenuAnchor(null)
       setProjectPickerEnvFilter(null)
       setAddProjectEnvId(null)
       setSearchBots([])
@@ -209,6 +211,12 @@ export function useMobileMultiDeviceActions({
     setWorkspaceDeviceAnchor(null)
     onOpenWorkspaceDeviceScreen()
   }, [onLoadShellDetails, onOpenWorkspaceDeviceScreen, sidebarVisible])
+
+  /** The new-session device chip; an unmeasured chip still opens the menu, at the top. */
+  const onOpenDeviceMenu = useCallback((anchor?: MenuAnchor | null) => {
+    setDeviceMenuAnchor(anchor ?? { x: 0, y: 0, width: 0, height: 0 })
+  }, [])
+  const onDismissDeviceMenu = useCallback(() => setDeviceMenuAnchor(null), [])
 
   const onSelectEnvironmentCheckout = useCallback((
     bucket: MobileEnvironmentBucket,
@@ -396,6 +404,9 @@ export function useMobileMultiDeviceActions({
     onSearchEnvironment,
     onSearchProject,
     onOpenWorkspaceDevice,
+    deviceMenuAnchor,
+    onOpenDeviceMenu,
+    onDismissDeviceMenu,
     onSelectEnvironmentCheckout,
     onCloneToEnvironment,
     onBrowseEnvironmentProjects,

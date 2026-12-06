@@ -67,30 +67,24 @@ describe('ProjectPickerScreen', () => {
     expect(onSelect).toHaveBeenCalledWith({ path: '/w/app', name: 'my-app' })
   })
 
-  it('groups projects by device, filters by device chip, shows offline indicator, and emits environment selection', async () => {
+  it('lists only the chosen device\'s projects, with no device chips or heading, and emits environment selection', async () => {
     const onSelectEnvironmentProject = jest.fn()
-    const onFilterEnvironmentChange = jest.fn()
     const view = await renderWithTheme(
       <ProjectPickerScreen
         projects={[]}
         buckets={buckets}
+        environmentId="env-linux"
         activeEnvironmentId="env-local"
         activeProjectKey="/w/local-app"
         onSelect={jest.fn()}
-        onFilterEnvironmentChange={onFilterEnvironmentChange}
         onSelectEnvironmentProject={onSelectEnvironmentProject}
       />,
     )
 
-    expect(view.getByTestId('project-picker-device-chips')).toBeTruthy()
-    expect(view.getByTestId('project-picker-section-env-local')).toBeTruthy()
-    expect(view.getByTestId('project-picker-section-env-linux')).toBeTruthy()
-    expect(view.getByTestId('project-picker-offline-env-off')).toBeTruthy()
-
-    await fireEvent.press(view.getByTestId('project-picker-filter-env-linux'))
-    expect(onFilterEnvironmentChange).toHaveBeenCalledWith('env-linux')
+    expect(view.queryByTestId('project-picker-device-chips')).toBeNull()
     expect(view.queryByTestId('project-picker-section-env-local')).toBeNull()
     expect(view.getByTestId('project-picker-section-env-linux')).toBeTruthy()
+    expect(view.queryByText('Linux Node')).toBeNull()
 
     await fireEvent.press(view.getByText('remote-api'))
     expect(onSelectEnvironmentProject).toHaveBeenCalledWith({
@@ -99,8 +93,19 @@ describe('ProjectPickerScreen', () => {
       connectionId: 'conn-linux',
       key: 'remote:conn-linux:/srv/remote-api',
     })
+  })
 
-    await fireEvent.press(view.getByTestId('project-picker-filter-all'))
-    expect(onFilterEnvironmentChange).toHaveBeenLastCalledWith(null)
+  it('defaults to the local device and says so when the chosen device is offline', async () => {
+    const local = await renderWithTheme(
+      <ProjectPickerScreen projects={[]} buckets={buckets} onSelect={jest.fn()} />,
+    )
+    expect(local.getByText('local-app')).toBeTruthy()
+    expect(local.queryByText('remote-api')).toBeNull()
+    local.unmount()
+
+    const offline = await renderWithTheme(
+      <ProjectPickerScreen projects={[]} buckets={buckets} environmentId="env-off" onSelect={jest.fn()} />,
+    )
+    expect(offline.getByTestId('project-picker-offline-env-off')).toBeTruthy()
   })
 })

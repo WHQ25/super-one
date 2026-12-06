@@ -59,6 +59,8 @@ export function MobileHeader(props: {
   environment?: SessionMetaEnvironment | null
   multiHostVisible?: boolean
   onPressWorkspaceIndicator?: (anchor?: MenuAnchor | null) => void
+  /** Before the first message: the device the new session will run on, and the menu that changes it. */
+  newSessionDevice?: { environment: SessionMetaEnvironment; onPress: (anchor?: MenuAnchor | null) => void } | null
   onBack: () => void
   onSwitchSession: () => void
   onOpenTerminal: () => void
@@ -132,6 +134,12 @@ export function MobileHeader(props: {
             environment={props.environment}
             multiHostVisible={props.multiHostVisible}
             onPressWorkspaceIndicator={props.onPressWorkspaceIndicator}
+          />
+        ) : chat && props.newSessionDevice ? (
+          <SessionMetaRow
+            environment={props.newSessionDevice.environment}
+            multiHostVisible
+            onPressWorkspaceIndicator={props.newSessionDevice.onPress}
           />
         ) : null}
       </View>

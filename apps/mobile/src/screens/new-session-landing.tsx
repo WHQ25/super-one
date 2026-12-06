@@ -6,17 +6,10 @@ import type {
   WorktreeInfo,
 } from '@superone/shared/agent-types'
 import { useMobileLocale } from '../i18n/context'
-import { isBucketUnreachable, type MobileEnvironmentBucket } from '../multi-device-state'
 import { poweredByHint } from '../provider-state'
 import { useMobileTheme } from '../theme/context'
 import { GitChips, HarnessIcon, HarnessTabs, ProjectSelect, ProviderBrand } from '../ui'
 import { Text } from '../ui/text'
-import {
-  useWorkspaceAnchorPress,
-  WorkspaceDeviceIndicator,
-  type MenuAnchor,
-} from '../ui/workspace-device-indicator'
-import { computeLocationChipDisplay } from '../workspace-device-state'
 import type { NewSessionWorktreeSelection } from '../worktree-state'
 
 export type NewSessionLandingProps = {
@@ -33,36 +26,13 @@ export type NewSessionLandingProps = {
   dirtyFiles?: number
   onWorktree: () => void
   onBranch: () => void
-  multiHostVisible?: boolean
-  activeEnvironment?: MobileEnvironmentBucket | null
-  isGitRepo?: boolean | null
-  onOpenWorkspaceDevice?: (anchor?: MenuAnchor | null) => void
 }
 
 export function NewSessionLanding(props: NewSessionLandingProps) {
   const { tokens: { colors } } = useMobileTheme()
   const { t } = useMobileLocale()
-  const { buttonRef, handlePress } = useWorkspaceAnchorPress(props.onOpenWorkspaceDevice)
   const hint = poweredByHint(props.provider, props.activeProvider)
   const activeHarness = props.harnessOptions.find((option) => option.key === props.activeHarnessKey)
-  const activeEnvironment = props.activeEnvironment ?? null
-  const showWorkspaceIndicator = Boolean(
-    activeEnvironment && (props.multiHostVisible || props.onOpenWorkspaceDevice),
-  )
-  const indicatorDisplay = showWorkspaceIndicator && activeEnvironment
-    ? (() => {
-        const display = computeLocationChipDisplay({
-          bucket: activeEnvironment,
-          isGitRepo: props.isGitRepo,
-          selection: props.worktreeSelection,
-          worktreeInfo: props.worktreeInfo,
-          branch: props.branch,
-          dirtyFiles: props.dirtyFiles,
-        })
-        return props.projectName ? display : { ...display, locationLabel: '' }
-      })()
-    : null
-
   return (
     <ScrollView
       testID="new-session-landing-scroll"
@@ -99,30 +69,9 @@ export function NewSessionLanding(props: NewSessionLandingProps) {
           onChange={props.onHarness}
         />
       </View>
-      <ProjectSelect
-        name={props.projectName}
-        onOpen={props.onOpenProject}
-        environmentLabel={activeEnvironment?.label}
-        environmentKind={activeEnvironment?.kind}
-        environmentConnection={activeEnvironment?.connection}
-        environmentActivePath={activeEnvironment?.activePath}
-        environmentUnreachable={activeEnvironment ? isBucketUnreachable(activeEnvironment) : false}
-        showEnvironmentBadge={false}
-      />
-      {showWorkspaceIndicator && activeEnvironment && indicatorDisplay ? (
-        <WorkspaceDeviceIndicator
-          buttonRef={buttonRef}
-          display={indicatorDisplay}
-          environmentKind={activeEnvironment.kind}
-          environmentConnection={activeEnvironment.connection}
-          activePath={activeEnvironment.activePath}
-          unreachable={isBucketUnreachable(activeEnvironment)}
-          multiHostVisible={props.multiHostVisible}
-          showEnvironment
-          onPress={props.onOpenWorkspaceDevice ? handlePress : props.onWorktree}
-          testID="landing-workspace-device-indicator"
-        />
-      ) : props.projectName ? (
+      {/* The device is chosen under the new-session title; below the project sits only its checkout. */}
+      <ProjectSelect name={props.projectName} onOpen={props.onOpenProject} />
+      {props.projectName ? (
         <GitChips
           selection={props.worktreeSelection}
           worktreeInfo={props.worktreeInfo}

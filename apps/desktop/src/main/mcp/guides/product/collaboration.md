@@ -270,11 +270,44 @@ Set `cwd` only because this launch targets a genuinely different project root. T
 Every mode works with another connected machine: `session_collab_list_agents` lists them under `environments[]` with the agents each one can run, and the launch passes that `environmentId` as `environment`. Use it for a heavy job or a toolchain this machine lacks.
 
 - A `spawn` child or `handoff` session works in a fresh worktree and branch of the same repository on that machine, cloned there when missing. A project without an origin remote cannot run elsewhere.
-- It sees only what is pushed. The approval card warns about unpushed commits and uncommitted files; push them first when the session needs them. `cwd`, `worktree` (including `branchName`) and `carryLocalChanges` do not apply: the host names the branch from the grant. An `apiProviderId` must be one of that machine's own (`session_collab_list_agents({ id, environment })` → `apiProviders[]`); omit it for that machine's default.
-- Ask a child to push its branch (or open a PR) and report the branch name, then fetch the branch here to verify.
+- It starts from what is pushed. The approval card warns about unpushed commits and uncommitted files. `cwd`, `worktree` (including `branchName`) and `carryLocalChanges` do not apply: the host names the branch from the grant. An `apiProviderId` must be one of that machine's own (`session_collab_list_agents({ id, environment })` → `apiProviders[]`); omit it for that machine's default.
+- Unpushed work it needs, and the results it produces, travel as described in [Moving code between machines](#moving-code-between-machines).
 - The mailbox works as for a local child. `session_collab_retrieve` reports its `state` from that machine, or `unreachable` while it is offline.
 - A `link` to a session on another machine passes its `sessionId` with that `environment`. The peer's mailbox moves here: it messages you and its other links here, cannot launch sessions on its machine, and cannot be linked from a session there. A session that already has collaboration peers on its own machine cannot be linked from here, and a desktop node cannot link its sessions out.
 - A remote child cannot launch children.
+
+### Moving code between machines
+
+Move code yourself; do not hand the transfer to the user. Tracked code moves as commits on a branch, so deletions and renames arrive and nothing on the other side is overwritten. Choose the transport by what is moving:
+
+| Moving | Transport |
+|--------|-----------|
+| Work ready for review or CI | Push the branch to the shared remote (or open a PR), report the branch name, and fetch it on the other machine. |
+| Unfinished work, or work not meant for the remote yet | Direct git between the two checkouts over SSH. A Tailscale address is an SSH route too. |
+| Files git does not track: ignored config, build output, data, a folder that is not a repository | `scp <file> <host>:<path>`, or `rsync -a <dir>/ <host>:<dir>/` for a directory, over the same SSH route. |
+| Unfinished work when neither machine can SSH to the other | Push it to the shared remote as a `wip/<topic>` branch and delete that branch once the peer has fetched it. When the user has said the work stays off the remote, report that the machines have no route. |
+
+Direct git needs one machine that can SSH to the other. The session on that machine runs both directions:
+
+1. Learn the peer's checkout. `session_collab_start` returns a remote child's `config.cwd` and `config.branch`. Otherwise exchange the repository path (`git rev-parse --show-toplevel`; a worktree path works), the branch and `git rev-parse HEAD` over the mailbox.
+2. Find the route: a host in `~/.ssh/config`, or the peer's name in `tailscale status`. Confirm it is that checkout: `ssh -o BatchMode=yes <host> git -C <repo path> rev-parse HEAD` must print the sha the peer reported. `BatchMode` fails instead of prompting. Do not guess hosts or install keys. If it fails, let the peer try towards you.
+3. Only commits travel. On a branch the session owns, commit. In the user's checkout, leave their uncommitted work off their branch: `git stash create` prints a snapshot commit of the tracked changes and leaves the working tree, index and HEAD alone. It skips untracked files and prints nothing for a clean tree. Push that sha in place of `HEAD`.
+
+```bash
+# Take the peer's branch. It lands in a remote-tracking ref, so no local branch moves.
+git fetch <host>:<repo path> <branch>:refs/remotes/<peer>/<branch>
+git merge --ff-only <peer>/<branch>
+
+# Give the peer your work. Use a name that is not checked out there: git refuses to push to a checked-out branch.
+git push <host>:<repo path> HEAD:refs/heads/<new-branch>
+```
+
+After a push, send the peer the branch name; it runs `git merge --ff-only <new-branch>`. When a fast-forward is refused the branches have diverged: rebase or merge on purpose, and never force-push or reset the peer's branch.
+
+A child starts working as soon as it receives `task`, on the pushed base:
+
+- **Spawn:** when the child needs unpushed work, say in `task` that its base arrives as `<new-branch>` and that it waits for your message before editing. Push, then message it.
+- **Handoff:** the receiver cannot be messaged. Push the work before the launch, or put this machine's host, repository path and branch in the brief so the receiver fetches it itself.
 
 ## Permission and sandbox
 

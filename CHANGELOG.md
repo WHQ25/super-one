@@ -16,21 +16,58 @@ Every alpha release keeps its own notes on its GitHub Release.
 ### Added
 
 - Automation: move automation creation and editing into an inline pane and composer with multi-slot daily schedules, per-run worktree targeting (`local`, `existing`, `create`), and node-local execution and approval gating.
-- Device Mesh: archive meshes as switchable profiles (`Switch` / `Forget` on desktop and `superone mesh profiles|switch|forget` in CLI); let owners and admins move members across meshes, let admin phones join a mesh desktop into another mesh, promote members to admins, support Wi-Fi-first LAN/mDNS phone pairing and relay-optional local invites with `lan > tailscale ~ ssh > relay` route priority, route by fewest relay legs while preserving CLI node relay rooms, enforce device-level capability limits, and split Add Device actions by device kind.
+- Device Mesh: archive meshes as switchable profiles (`Switch` / `Forget` on desktop and `superone mesh profiles|switch|forget` in CLI); let owners and admins move members across meshes, let admin phones join a mesh desktop into another mesh, promote members to admins, support Wi-Fi-first LAN/mDNS phone pairing and relay-optional local invites with `lan > tailscale ~ ssh > relay` route priority, route by fewest relay legs while preserving CLI node relay rooms, enforce device-level capability limits, split Add Device actions by device kind, and add Join Mesh for legacy SSH nodes.
+- Phone: focus the sidebar on a device, project, or session, switch that project's checkout across paired environments, and search sessions and files from the focus.
 - Desktop (Windows & Tray): unify Windows with macOS's single-row floating card header via in-card caption controls, add system tray controls, allow choosing between minimize-to-tray and close confirmation dialogs, and default Windows terminals to PowerShell with polished tab titles and icons.
 - Chat: give Claude Code's PowerShell tool a distinct square-terminal icon.
+- Desktop: log 50–400 ms scroll-jank bursts to main.log when a scroll frame stays under the 500 ms stall threshold.
 
 ### Changed
 
 - Device Mesh: remove Remote Control pairing conversion and legacy ID compatibility (`BREAKING CHANGE`: mesh join signatures and roster hashes no longer cover `legacy`; update all devices, leave older meshes, and rejoin by code).
+- Chat: change the composer placeholder to "Make a wish".
 
 ### Fixed
 
 - Files & Media: preview local files, remote file chips, `@native/files-previewer` cards, and inline chat media from any absolute path outside workspace roots (including agent git worktrees) while keeping built-in browser roots restricted; normalize Windows `file://` URI decoding in one shared helper (`fileUriToPath`).
 - Runtime & Chat: forward Codex Responses `namespace` MCP and subagent tools through remote node chat proxies; rank `@` mention popup sections and apps by match tier and top-row score across desktop and mobile.
 - Desktop (Windows & Linux): use web context menus in Windows liquid glass mode, tint native context-menu icons to match the theme on Windows and Linux, and fall back to recursive copies when Windows lacks symlink permissions during Chrome extension staging.
-- Device Mesh (CLI & Mobile): turn on `experimentalMeshEnabled` automatically when a CLI node joins a mesh, reject unreadable roster keys on mobile, and preserve target desktop names and distinct mesh pairings across relay/LAN routes.
+- Device Mesh: turn on `experimentalMeshEnabled` automatically when a CLI node joins a mesh, reject unreadable roster keys on mobile, preserve target desktop names and distinct mesh pairings across relay/LAN routes, authorize `harness.options` and `harness.projectResources` as session reads, hide harnesses a mesh peer cannot see, and refuse a peer host action when local grant limits cannot be read.
+- Swarm: keep earlier workspaces and workers when replaying a multi-phase plan that overwrites plan.json, and keep the replay cursor pinned while paused.
+- Chat: keep a late syntax highlight on a plain code block instead of clearing it on the next edit.
+- ACP: make remote-node sessions match desktop for permission prompts, x.ai pause, failure, and goal subagents, usage, mode, and skills, MCP tool envelopes, and model names that would otherwise repeat.
 - Bots: reset empty bot hook arrays to shared constants to prevent render loops.
+
+### Performance
+
+- Desktop: tail-read bash output logs on demand and stop watching them in Bot DMs.
+- Bots: virtualize the room log and trim bot transcript render work.
+
+## [0.89.0-alpha.2] - 2026-12-06
+
+### Added
+
+- Phone: focus the sidebar on a device, project, or session, switch that project's checkout across paired environments, and search sessions and files from the focus.
+- Device Mesh: add Join Mesh for legacy SSH nodes.
+- Chat: change the composer placeholder to "Make a wish". The Android mention field uses the same hint.
+- Desktop: log 50–400 ms scroll-jank bursts to main.log. Frames under the 500 ms stall threshold, and wheel events excluded from Event Timing, left no record.
+
+### Fixed
+
+- Device Mesh: treat `harness.options` and `harness.projectResources` as session reads under the agent capability, hide harnesses a mesh peer is not allowed to see, and refuse a peer host action when this desktop cannot read its own grant limits.
+- Swarm: keep earlier workspaces and workers when replaying a multi-phase plan that overwrites plan.json, and keep the replay cursor pinned while paused.
+- Chat: keep a late highlight on a plain code block instead of clearing it on the next edit.
+- Desktop: drop a network capture from the pending set once it settles.
+- ACP: make remote-node sessions match desktop for permission prompts (normalized tool name, input, and path), x.ai pause, failure, and goal subagents, usage, mode, and skills, unwrapped MCP tool envelopes with per-mapper tool memory, and de-duplicated model names.
+
+### Performance
+
+- Desktop: tail-read bash output logs on demand and stop watching them in Bot DMs.
+- Bots: virtualize the room log and trim bot transcript render work.
+
+### CI
+
+- Lint every workspace with the recommended ESLint rules, including the React Compiler hooks rules, and remove the bulk suppressions file.
 
 ## [0.89.0-alpha.1] - 2026-12-06
 

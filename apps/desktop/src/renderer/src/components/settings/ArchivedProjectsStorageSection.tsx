@@ -18,7 +18,7 @@ export function ArchivedProjectsStorageRows({ locked = false, onPurged }: {
 }) {
   const { t } = useTranslation()
   const [state, setState] = useState<State>(() => (
-    window.app.getStorageArchivedProjects ? { status: 'loading' } : { status: 'ready', projects: [] }
+    typeof window.app.getStorageArchivedProjects === 'function' ? { status: 'loading' } : { status: 'ready', projects: [] }
   ))
   const [pending, setPending] = useState<StorageArchivedProject[] | null>(null)
   const [purging, setPurging] = useState(false)

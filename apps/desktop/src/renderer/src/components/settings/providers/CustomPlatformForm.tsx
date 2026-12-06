@@ -106,8 +106,6 @@ export function CustomPlatformForm({ onDone }: { onDone: (createdId?: string) =>
     lastIdentityKey.current = key
     setIdentityUrl(relaySiteRoot(trimmed) || trimmed)
     setIdentityBusy(true)
-    // The `finally` below compares against `pending`; it only runs after the
-    // first await, so the binding is initialized by then.
     const pending: Promise<void> = (async () => {
       try {
         const identity = await window.app.resolveSiteIdentity(trimmed, isDark)
@@ -119,13 +117,13 @@ export function CustomPlatformForm({ onDone }: { onDone: (createdId?: string) =>
         setSiteIcon(null)
         setSiteName(null)
       } finally {
-        if (gen === identityGen.current) {
-          setIdentityBusy(false)
-          if (identityPromise.current === pending) identityPromise.current = null
-        }
+        if (gen === identityGen.current) setIdentityBusy(false)
       }
     })()
     identityPromise.current = pending
+    void pending.finally(() => {
+      if (identityPromise.current === pending) identityPromise.current = null
+    })
     return pending
   }, [isDark, resetIdentity])
 

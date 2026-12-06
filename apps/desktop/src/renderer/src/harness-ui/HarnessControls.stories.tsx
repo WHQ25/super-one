@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import type { HarnessId, ModelOption, SessionAgentProfile } from '@superone/shared/agent-types'
 import { useChatStore } from '@/stores/chat'
 import type { ChatStore } from '@/stores/chat-store/types'

@@ -177,7 +177,7 @@ export function CursorAuthSettings({
   const [cloudAgentsWanted, setCloudAgentsWanted] = useState(false)
   if (cloudAgentsWanted !== wantCloudAgents) {
     setCloudAgentsWanted(wantCloudAgents)
-    if (wantCloudAgents && window.app.cursorListAgents) setCloudAgentsLoading(true)
+    if (wantCloudAgents && typeof window.app.cursorListAgents === 'function') setCloudAgentsLoading(true)
   }
 
   // Local selections follow the store whenever it publishes a new list.
@@ -198,7 +198,7 @@ export function CursorAuthSettings({
   }, [refreshAuthStatus, loadBaseConfig, initializeHarness])
 
   useEffect(() => {
-    if (wantCloudAgents && window.app.cursorListAgents) void fetchCloudAgents()
+    if (wantCloudAgents && typeof window.app.cursorListAgents === 'function') void fetchCloudAgents()
   }, [wantCloudAgents, fetchCloudAgents])
 
   const disabledSet = useMemo(() => new Set(disabledModelIds), [disabledModelIds])

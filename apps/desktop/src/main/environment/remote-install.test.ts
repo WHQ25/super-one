@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -50,6 +50,8 @@ function writeFakeNode(binPath: string, version: string): string {
   return binPath
 }
 
+const PROBE_TOOLS = ['dirname', 'head', 'sed', 'tail', 'tr', 'uname']
+
 function runProbe(home: string, extraEnv: Record<string, string> = {}): RemoteHostProbe {
   const bin = join(home, 'bin')
   mkdirSync(bin, { recursive: true })
@@ -69,11 +71,17 @@ function runProbe(home: string, extraEnv: Record<string, string> = {}): RemoteHo
     ].join('\n'),
   )
   chmodSync(bash, 0o755)
+  // Only the tools the probe needs: a Node or npm on the host's PATH would
+  // otherwise win over the fake installs under test.
+  for (const tool of PROBE_TOOLS) {
+    const target = ['/usr/bin', '/bin'].map((dir) => join(dir, tool)).find((path) => existsSync(path))
+    if (target) symlinkSync(target, join(bin, tool))
+  }
   const stdout = execFileSync('/bin/bash', ['-c', remoteProbeScript()], {
     env: {
       ...process.env,
       HOME: home,
-      PATH: `${bin}:/usr/bin:/bin`,
+      PATH: bin,
       ...extraEnv,
     },
     encoding: 'utf8',

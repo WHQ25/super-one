@@ -1,6 +1,5 @@
 import type { ReadVideoPosterResponse } from '@superone/shared/agent-types'
-import { resolveRemoteFilePath } from './shell-state'
-import { projectRpc, type ProjectRpcClient } from './project-rpc'
+import { hostFilePath, hostFileRpc, type ProjectRpcClient } from './project-rpc'
 
 /** The answer the chat WebView's `PortableHostVideo` paints. */
 export interface VideoPosterResult {
@@ -53,14 +52,14 @@ export function resetVideoPosterCache(): void {
  * (or is too old to answer); the transcript keeps its icon chip.
  */
 export async function loadVideoPoster(req: VideoPosterRequest): Promise<VideoPosterResult | null> {
-  const target = resolveRemoteFilePath(req.projectPath, req.path)
+  const target = hostFilePath(req.projectPath, req.path)
   // Two sessions can hold the same absolute path meaning different files, so
   // the root is part of the identity, not just the project.
   const key = `${req.root ?? ''}\0${req.projectPath}\0${target}`
   const cached = cache.get(key)
   if (cached !== undefined) return cached
 
-  const response = await projectRpc(req.host, req.projectPath, 'files.videoPoster', {
+  const response = await hostFileRpc(req.host, req.projectPath, 'files.videoPoster', {
     ...(req.sessionId ? { sessionId: req.sessionId } : {}),
     ...(req.root ? { root: req.root } : {}),
     path: target,

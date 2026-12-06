@@ -1,7 +1,6 @@
 import { bytesToBase64String, type TransportKind } from '@superone/relay-client'
 import type { ReadDesktopFileError, ReadDesktopFileResponse } from '@superone/shared/agent-types'
-import { resolveRemoteFilePath } from './shell-state'
-import { projectRpc, type ProjectRpcClient } from './project-rpc'
+import { hostFilePath, hostFileRpc, type ProjectRpcClient } from './project-rpc'
 
 function isInlineBase64(response: ReadDesktopFileResponse): response is ReadDesktopFileResponse & { inline: true; base64: string } {
   return 'inline' in response && 'base64' in response
@@ -63,7 +62,7 @@ export function resetInlineImageCache(): void {
 }
 
 function readFile(req: InlineImageRequest, target: string, statOnly: boolean): Promise<ReadDesktopFileResponse | ReadDesktopFileError> {
-  return projectRpc(req.host, req.projectPath, 'files.read', {
+  return hostFileRpc(req.host, req.projectPath, 'files.read', {
     ...(req.sessionId ? { sessionId: req.sessionId } : {}),
     ...(req.root ? { root: req.root } : {}),
     path: target,
@@ -90,7 +89,7 @@ function dataUriFromInline(response: ReadDesktopFileResponse & { inline: true; b
  * throws; the row then keeps its preview chip.
  */
 export async function loadInlineImage(req: InlineImageRequest): Promise<InlineImageResult> {
-  const target = resolveRemoteFilePath(req.projectPath, req.path)
+  const target = hostFilePath(req.projectPath, req.path)
   // Two sessions can hold the same absolute path meaning different files, so
   // the root is part of the identity, not just the project.
   const key = `${req.root ?? ''}\0${req.projectPath}\0${target}`

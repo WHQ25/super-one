@@ -32,7 +32,7 @@ export interface GlobalSearchFiltersProps {
   onClearEnvironment?: () => void
   onClearProject?: () => void
   onClearAllFilters?: () => void
-  onOpenFilterSheet?: () => void
+  onOpenFilters?: () => void
 }
 
 export function GlobalSearchFilters({
@@ -47,7 +47,7 @@ export function GlobalSearchFilters({
   onClearEnvironment,
   onClearProject,
   onClearAllFilters,
-  onOpenFilterSheet,
+  onOpenFilters,
 }: GlobalSearchFiltersProps) {
   const { tokens } = useMobileTheme()
   const { colors, radius, spacing } = tokens
@@ -160,7 +160,7 @@ export function GlobalSearchFilters({
                 backgroundColor: colors.surface,
               }}
             >
-              <Pressable accessibilityRole="button" onPress={onOpenFilterSheet} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Pressable accessibilityRole="button" onPress={onOpenFilters} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                 <Monitor size={12} color={colors.primary} />
                 <Text numberOfLines={1} style={{ fontSize: 12, color: colors.foreground, maxWidth: 140 }}>{envLabel}</Text>
               </Pressable>
@@ -193,7 +193,7 @@ export function GlobalSearchFilters({
                 backgroundColor: colors.surface,
               }}
             >
-              <Pressable accessibilityRole="button" onPress={onOpenFilterSheet} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Pressable accessibilityRole="button" onPress={onOpenFilters} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                 <Folder size={12} color={colors.primary} />
                 <Text numberOfLines={1} style={{ fontSize: 12, color: colors.foreground, maxWidth: 140 }}>{projectLabel}</Text>
               </Pressable>

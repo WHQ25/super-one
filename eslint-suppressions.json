@@ -304,17 +304,6 @@
       "count": 2
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/composer/ComposerSwitch.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    },
-    "react-hooks/refs": {
-      "count": 22
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/composer/RoomChatInput.tsx": {
     "react-hooks/immutability": {
       "count": 1

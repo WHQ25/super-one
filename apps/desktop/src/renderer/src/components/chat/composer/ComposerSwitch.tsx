@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type AnimationEvent, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type AnimationEvent, type ReactNode } from 'react'
 import { cn } from '@superone/ui/lib/utils'
 
 type Phase = 'steady' | 'leaving' | 'entering'
@@ -45,18 +45,21 @@ export function ComposerSwitch<K extends string>({ kind, transitionKey = kind, r
   const stageRef = useRef<HTMLDivElement>(null)
   // Keep the outgoing request's props intact until it drops out. Reading the
   // latest render closure would replace its contents before the animation starts.
-  const shownRender = useRef(render)
-  const shownMaxHeight = useRef(maxHeight)
+  // The snapshot follows the props while the entry is steady, during render.
+  const [shownProps, setShownProps] = useState({ render, maxHeight })
   const sameEntry = kind === shown && transitionKey === shownKey
-  const heightCap = sameEntry ? maxHeight : shownMaxHeight.current
+  if (phase === 'steady' && sameEntry && (shownProps.render !== render || shownProps.maxHeight !== maxHeight)) {
+    setShownProps({ render, maxHeight })
+  }
+  const heightCap = sameEntry ? maxHeight : shownProps.maxHeight
   // Height of each composer as last seen at rest. The commit that flips `kind` can
   // also be the commit that empties the outgoing composer (hanging up drops the
   // call store to idle, and the voice mark reads that store), so measuring at
   // hand-off time would pin a collapsed slot. Measure only while nothing is
   // changing hands.
-  const restingHeights = useRef<Partial<Record<K, number>>>({})
-  const initialKind = useRef(kind)
-  const base = align?.to ?? initialKind.current
+  const [restingHeights, setRestingHeights] = useState<Partial<Record<K, number>>>({})
+  const [initialKind] = useState(kind)
+  const base = align?.to ?? initialKind
   // The base composer at rest updates the baseline. It can grow without a render
   // (an editor wrapping a line), so the observer measures it, not a commit.
   const baseAtRest = useRef(false)
@@ -64,15 +67,15 @@ export function ComposerSwitch<K extends string>({ kind, transitionKey = kind, r
   // pane can wrap its placeholder). Every composer, the base one growing with its
   // draft included, reports overhang against it, so history keeps one baseline.
   const baseline = useRef<{ width: number; height: number } | null>(null)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- measures after every commit, as a resting composer can change height in any of them; the update bails out when the height is unchanged
   useLayoutEffect(() => {
     baseAtRest.current = phase === 'steady' && sameEntry && shown === base
     if (phase === 'steady' && sameEntry && stageRef.current) {
-      shownRender.current = render
-      shownMaxHeight.current = maxHeight
-      restingHeights.current[shown] = stageRef.current.offsetHeight
+      const height = stageRef.current.offsetHeight
+      setRestingHeights((heights) => (heights[shown] === height ? heights : { ...heights, [shown]: height }))
     }
   })
-  const floor = align?.kind === shown ? restingHeights.current[align.to] : undefined
+  const floor = align?.kind === shown ? restingHeights[align.to] : undefined
 
   // Observe the untransformed stage, never animation frames. A fixed baseline
   // leaves the transcript laid out and painted underneath the moving composer.
@@ -100,29 +103,22 @@ export function ComposerSwitch<K extends string>({ kind, transitionKey = kind, r
 
   useLayoutEffect(() => () => onOverhangChange?.(0), [onOverhangChange])
 
-  useEffect(() => {
-    if (sameEntry) {
-      // Flipped back before the exit finished: nothing to hand off any more.
-      if (phase === 'leaving') setPhase('steady')
-      return
-    }
-    if (!motionEnabled()) {
-      shownRender.current = render
-      shownMaxHeight.current = maxHeight
-      setShown(kind)
-      setShownKey(transitionKey)
-      setPhase('steady')
-      return
-    }
-    if (phase === 'steady') {
-      setPhase('leaving')
-    }
-  }, [kind, transitionKey, phase, shown, sameEntry, render])
+  // A new target starts its hand-off during render.
+  if (sameEntry) {
+    // Flipped back before the exit finished: nothing to hand off any more.
+    if (phase === 'leaving') setPhase('steady')
+  } else if (!motionEnabled()) {
+    setShownProps({ render, maxHeight })
+    setShown(kind)
+    setShownKey(transitionKey)
+    setPhase('steady')
+  } else if (phase === 'steady') {
+    setPhase('leaving')
+  }
 
   const advance = () => {
     if (phase === 'leaving') {
-      shownRender.current = render
-      shownMaxHeight.current = maxHeight
+      setShownProps({ render, maxHeight })
       setShown(kind)
       setShownKey(transitionKey)
       setPhase('entering')
@@ -135,9 +131,10 @@ export function ComposerSwitch<K extends string>({ kind, transitionKey = kind, r
   }
   // An animation that never ends (hidden window, display:none) must not strand
   // the wrong composer on screen; the deadline sits well past the longest step.
+  const advanceAtDeadline = useEffectEvent(advance)
   useEffect(() => {
     if (phase === 'steady') return
-    const deadline = window.setTimeout(advance, ANIMATION_DEADLINE_MS)
+    const deadline = window.setTimeout(advanceAtDeadline, ANIMATION_DEADLINE_MS)
     return () => window.clearTimeout(deadline)
   }, [phase, kind, transitionKey]) // the deadline follows the latest target
 
@@ -152,7 +149,7 @@ export function ComposerSwitch<K extends string>({ kind, transitionKey = kind, r
       style={{
         // Native image mode absorbs the full text composer (including its status
         // bar). Use its measured height so wrapping and chat density stay aligned.
-        ...(base === undefined || restingHeights.current[base] === undefined ? {} : { '--composer-base-height': `${restingHeights.current[base]}px` }),
+        ...(base === undefined || restingHeights[base] === undefined ? {} : { '--composer-base-height': `${restingHeights[base]}px` }),
         // Clip the slide at the bottom without cutting off the empty chat's
         // directory hint (absolute bottom-full) before it can leave with the box.
         ...(phase === 'steady' ? {} : { clipPath: 'inset(-100vh 0 0)' }),
@@ -182,7 +179,7 @@ export function ComposerSwitch<K extends string>({ kind, transitionKey = kind, r
           phase === 'entering' && 'animate-[composer-rise_240ms_ease-out]',
         )}
       >
-        {(phase === 'steady' && sameEntry ? render : shownRender.current)(shown)}
+        {(phase === 'steady' && sameEntry ? render : shownProps.render)(shown)}
       </div>
     </div>
   )

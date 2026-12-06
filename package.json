@@ -84,7 +84,7 @@
     "test:mobile:ui": "bun --filter @superone/mobile test:ui"
   },
   "dependencies": {
-    "@lobehub/icons": "^5.16.0",
+    "@lobehub/icons": "^5.23.1",
     "@musistudio/llms": "1.0.53",
     "lowlight-mermaid": "^0.0.0",
     "remark-math": "^6.0.0"
@@ -95,10 +95,10 @@
     "@typescript/typescript6": "^6.0.2",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "globals": "^16.4.0",
-    "react": "^19.2.4",
-    "react-dom": "^19.2.4",
-    "typescript-eslint": "^8.67.0"
+    "globals": "^16.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript-eslint": "^8.74.0"
   },
   "patchedDependencies": {
     "@xterm/addon-webgl@0.19.0": "patches/@xterm%2Faddon-webgl@0.19.0.patch",

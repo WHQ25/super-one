@@ -611,11 +611,30 @@ Slices, one pull request each, in order:
 - **D. Terminals across members.** Routed `terminal_*` runs on the target's
   own PTYs under `terminal:operate`, with the approval raised on the session
   host.
-- **E. File tools.** `files_read` and `files_write` on another member's
-  `fs.read` / `fs.write` under `workspace:read` / `workspace:write`.
+- **E, deferred.** `files_read` and `files_write` are not agent tools, and no
+  host serves `fs.read` / `fs.write`; they exist only in the routing table
+  (`packages/runtime/src/mesh/target.ts`) and its tests. Routed terminals (D)
+  already read and write another member's files, one approved command at a
+  time. Adding the two tools is a new agent tool surface, left for later.
 - **F. Collaboration launches from a node.** A node session asks its
   controller desktop to launch on another machine, checked against that
-  machine's `agent` grant.
+  machine's `agent` grant. Today the mailbox lives with a desktop parent, the
+  desktop knows no parent on another machine, request and start need a live
+  local parent, and launch planning runs git in the parent's folder. Smallest
+  design, in two or three pull requests:
+  1. The node forwards `session_collab_list_agents` to its controller, which
+     answers with its machines, each filtered by the `agent` grant.
+  2. A node session that launches on another machine moves its whole mailbox
+     to the controller (refused when it already has channels on the node), and
+     forwards request, start, detach, send and retrieve there. The desktop's
+     grant config gains a remote parent endpoint, `remoteCollabTarget`
+     resolves it, and wakes reach it with `sendToRemoteSession`.
+  3. The confirmation opens on the node session through a new
+     `session.requestAgentsConfirm` RPC. Grant creation and the launch
+     re-check stay on the desktop. Repository facts come from the parent node
+     (project snapshot, `git` status); the clone URL is the node checkout's
+     `origin`, and a launch without one is refused. The forwarded request
+     outlives the 120-second Host Action deadline, as `session_cleanup` does.
 - **B, deferred.** `invocation.wake` and `connectInvocation`, for members
   with no connection between them.
 

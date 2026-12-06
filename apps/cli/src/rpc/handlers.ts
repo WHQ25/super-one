@@ -40,6 +40,7 @@ import { listNodeClaudeAccounts, setNodeDefaultClaudeAccount } from '../session/
 import { dispatchVoiceRpc, VOICE_RPC_METHODS } from './voice-handlers'
 import { BOT_TOOLS_RPC_METHODS, dispatchBotToolsRpc } from './bot-tools-handlers'
 import { dispatchMentionSearchRpc, MENTION_SEARCH_RPC_METHODS } from './mention-search-handlers'
+import { dispatchSessionAttachmentRpc, SESSION_ATTACHMENT_RPC_METHODS } from './session-attachment-handlers'
 import type { NodeBotToolsReloader } from '../session/node-bot-tools'
 
 const claudeAccounts = createClaudeAccountMethods(listNodeClaudeAccounts, setNodeDefaultClaudeAccount)
@@ -104,6 +105,7 @@ const CLI_CAPABILITY_FLAGS: HostCapabilityFlags = {
 export const CLI_EXTENSION_METHODS: ReadonlySet<string> = new Set([
   'workspace.mentionCatalog',
   ...MENTION_SEARCH_RPC_METHODS,
+  ...SESSION_ATTACHMENT_RPC_METHODS,
   ...SUGGESTED_TASK_RPC_METHODS,
   ...SESSION_ARCHIVE_RPC_METHODS,
   ...RESOURCE_RPC_METHODS,
@@ -161,6 +163,8 @@ export async function dispatchCliRpc(method: string, payload: unknown, ctx: RpcC
   }
   const mentions = dispatchMentionSearchRpc(method, payload, ctx)
   if (mentions) return mentions
+  const attachment = dispatchSessionAttachmentRpc(method, payload, ctx)
+  if (attachment) return attachment
   const voice = await dispatchVoiceRpc(method, payload, ctx)
   if (voice) return voice
   const suggestedTask = await dispatchSuggestedTaskRpc(method, payload, ctx)

@@ -66,3 +66,18 @@ it('refuses an original outside the session zone or not there', async () => {
   expect(turns).toHaveLength(0)
   client.close()
 })
+
+it('serves a sent attachment to a phone opening it, and refuses one the message does not hold', async () => {
+  const { client, sessionId, lease, turns } = await setup()
+  await client.rpc('session.send', { sessionId, text: 'look', ...lease,
+    options: { images: [{ id: 'img-1', name: 'shot.png', mimeType: 'image/png', base64: PNG }] } })
+  await expect.poll(() => turns.length).toBe(1)
+  const page = (await client.rpc('session.messages.list', { sessionId })) as { messages?: Array<{ id: string; role: string }> }
+  const messageId = page.messages?.find((message) => message.role === 'user')?.id
+  expect(messageId).toBeTruthy()
+  expect(await client.rpc('session.attachment', { sessionId, messageId, attachmentId: 'img-1', name: 'shot.png' }))
+    .toEqual({ attachment: expect.objectContaining({ name: 'shot.png', mimeType: 'image/png', base64: PNG }) })
+  await expect(client.rpc('session.attachment', { sessionId, messageId, attachmentId: 'gone', name: 'gone.png' }))
+    .rejects.toMatchObject({ code: 'not_found' })
+  client.close()
+})

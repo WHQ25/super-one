@@ -1,4 +1,5 @@
 import { MAX_ATTACHMENT_BYTES } from '@superone/shared/attachment-validation'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import * as DocumentPicker from 'expo-document-picker'
 import { File } from 'expo-file-system'
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator'
@@ -7,6 +8,7 @@ import { Alert } from 'react-native'
 import { MAX_UPLOAD_BYTES, type HttpPut, type RelayClient } from '@superone/relay-client'
 import type { ImageAttachment } from '@superone/shared/agent-types'
 import { randomId } from './ids'
+import { hostProjectRoot, uploadToNodeProject } from './node-project-files'
 import { classifyAttachmentSize } from './attachment-limits'
 import { CHAT_IMAGE_JPEG_QUALITY, chatImageFileName, planChatImage, sniffChatImageMime } from './chat-image-encoding'
 
@@ -112,6 +114,10 @@ export async function pickAndUploadProjectFile(opts: {
   const asset = result.assets[0]
   if (!asset) return null
   const file = new File(asset.uri)
+  if (parseRemoteProjectKey(opts.projectPath)) {
+    return uploadToNodeProject(opts.client, opts.projectPath, opts.targetDir ?? hostProjectRoot(opts.projectPath),
+      { name: asset.name, size: Math.max(asset.size ?? 0, file.size), base64: () => file.base64() })
+  }
   if ((asset.size ?? 0) > MAX_UPLOAD_BYTES || file.size > MAX_UPLOAD_BYTES) {
     throw new Error('File too large to upload (max 100 MB)')
   }

@@ -103,6 +103,7 @@ import { getMobileDeviceName } from '../mobile-device-name'
 import { loadOrCreateMobileId, mobileKv } from '../storage'
 import { addPhoneMeshTargets, storedPhoneMeshCredential } from '../mesh-channel'
 import { registerFatalChatViewError } from '../chat-view-recovery'
+import { hostProjectRoot, makeDirectory } from '../node-project-files'
 import { pickAndUploadProjectFile, pickChatImages, pickChatPdf, showAttachmentMenu } from '../attachments'
 import { ConnectedAppSettingsScreen } from '../screens/app-settings-screen'
 import { describeSessionGit } from '../session-git-status'
@@ -986,10 +987,10 @@ export function MobileApp() {
     },
     openFile: async (path) => {
       if (!project) throw new Error('no active project')
-      const target = resolveRemoteFilePath(project.path, path)
+      const target = resolveRemoteFilePath(hostProjectRoot(project.path), path)
       setFilesOrigin('session')
       setScreen('files')
-      if (!await loadDirectory(parentRemotePath(target))) throw new Error(`cannot open ${path}`)
+      if (!await loadDirectory(parentRemotePath(target), project.path)) throw new Error(`cannot open ${path}`)
       setStatus(`Opened ${target}`)
     },
   }
@@ -1698,7 +1699,7 @@ export function MobileApp() {
     setBrowserKind('project')
     setFinderOpen(false)
     setScreen('files')
-    runUiAction(() => loadDirectory(p.path), setStatus, 'failed to load directory')
+    runUiAction(() => loadDirectory(hostProjectRoot(p.path), p.path), setStatus, 'failed to load directory')
     // Colours are a nicety, so a repo-less folder or a git hiccup must not stop the
     // listing from appearing — this deliberately does not go through runUiAction.
     void gitStatus.refresh(p.path).catch(() => {})
@@ -1712,8 +1713,7 @@ export function MobileApp() {
   const createFolder = (name: string) => {
     const client = clientRef.current
     if (!client) return
-    void client.rpc('files.mkdir', { path: directoryPath, name }).then((response) => {
-      const error = (response as { error?: string }).error
+    void makeDirectory(client, directoryPath, name, directory.project()).then((error) => {
       if (error) { setFolderPrompt((current) => current && { ...current, error }); return }
       setFolderPrompt(null)
       runUiAction(() => directory.load(joinRemotePath(directoryPath, name)), setStatus, 'failed to open folder')
@@ -2748,7 +2748,7 @@ export function MobileApp() {
   }) : null
   const browserMode: FileBrowserMode = browserKind === 'computer'
     ? { kind: 'computer', name: deviceName }
-    : { kind: 'project', root: project?.path ?? '', name: project?.name ?? 'Files' }
+    : { kind: 'project', root: project ? hostProjectRoot(project.path) : '', name: project?.name ?? 'Files' }
   const fileSearch = useFileSearch(clientRef, browserKind === 'project' ? project?.path ?? '' : '')
   const pathCompletion = usePathAutocomplete(clientRef, gotoPath, finderOpen && browserKind === 'computer')
   const closeFinder = () => {
@@ -2790,16 +2790,16 @@ export function MobileApp() {
     onSettleSession: sessionListActions.onSettleSession,
     onDeleteSession: sessionListActions.onDeleteSession,
     onPreviewFile: previewFile,
-    onOpenDirectory: (dirPath, _targetProject, isRemote) => {
+    onOpenDirectory: (dirPath, targetProject, isRemote) => {
       if (isRemote) {
-        chooseProject(_targetProject)
+        chooseProject(targetProject)
         return
       }
       setFilesOrigin('session')
       setBrowserKind('project')
       setFinderOpen(false)
       setScreen('files')
-      runUiAction(() => loadDirectory(dirPath), setStatus, 'failed to load directory')
+      runUiAction(() => loadDirectory(dirPath, targetProject.path), setStatus, 'failed to load directory')
     },
     onLoadShellDetails: () => { void loadShellDetails(selectedProvider, project, false, true) },
   })

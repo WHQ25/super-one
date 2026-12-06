@@ -72,6 +72,7 @@ export function TrajectoryLedger({
     return steps
   }, [projection])
 
+  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual returns a mutable instance the compiler cannot memoize; this list stays uncompiled
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
@@ -114,12 +115,15 @@ export function TrajectoryLedger({
   // effect keys on the nonce so it runs once per request; `rows` is read, not
   // depended on, because a streaming append must not re-scroll.
   const rowsRef = useRef(rows)
-  rowsRef.current = rows
+  useLayoutEffect(() => { rowsRef.current = rows })
+  const revealId = reveal?.id
+  const revealNonce = reveal?.nonce
   useEffect(() => {
-    if (reveal === null) return
-    const index = rowsRef.current.findIndex((row) => row.kind === 'record' && row.record.id === reveal.id)
+    if (revealId === undefined) return
+    const index = rowsRef.current.findIndex((row) => row.kind === 'record' && row.record.id === revealId)
     if (index >= 0) virtualizer.scrollToIndex(index, { align: 'center' })
-  }, [reveal?.id, reveal?.nonce, virtualizer])
+    // `revealNonce` re-runs a repeated request for the same record.
+  }, [revealId, revealNonce, virtualizer])
 
   const renderRow = useCallback((row: LedgerRow) => {
     if (row.kind === 'earlier') {

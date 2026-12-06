@@ -611,34 +611,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/trajectory/TrajectoryLedger.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/incompatible-library": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/trajectory/TrajectoryPanel.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/trajectory/TrajectoryPanel.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/trajectory/TrajectoryPayloadView.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/trajectory/use-trajectory.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/harness-ui/HarnessControls.stories.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2

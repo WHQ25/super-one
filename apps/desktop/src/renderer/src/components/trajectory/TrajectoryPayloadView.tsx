@@ -35,12 +35,14 @@ export function Payload({
   const [failed, setFailed] = useState(false)
 
   // A new selection reuses this component; its predecessor's text must not
-  // survive into it.
-  useEffect(() => {
+  // survive into it. Reset while rendering.
+  const [payloadFor, setPayloadFor] = useState({ recordId, field })
+  if (payloadFor.recordId !== recordId || payloadFor.field !== field) {
+    setPayloadFor({ recordId, field })
     setFull(null)
     setLoading(false)
     setFailed(false)
-  }, [recordId, field])
+  }
 
   const expand = useCallback(async () => {
     if (recordId === null) return
@@ -101,10 +103,16 @@ export function TrajectoryImage({
   const [dataUrl, setDataUrl] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
 
-  useEffect(() => {
-    let cancelled = false
+  // Another image starts blank, reset while rendering.
+  const [imageFor, setImageFor] = useState({ sessionId, image })
+  if (imageFor.sessionId !== sessionId || imageFor.image !== image) {
+    setImageFor({ sessionId, image })
     setDataUrl(null)
     setFailed(false)
+  }
+
+  useEffect(() => {
+    let cancelled = false
     void window.app.readDeepseekTrajectoryPayload(sessionId, { kind: 'image', image }).then((result) => {
       if (cancelled) return
       if (result.ok && result.kind === 'image') setDataUrl(result.dataUrl)

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Loader2, Route } from 'lucide-react'
 import { Button } from '@superone/ui/components/ui/button'
@@ -54,11 +54,14 @@ export function TrajectoryPanel({ sessionId }: TrajectoryPanelProps) {
 
   const projection = load.status === 'ready' ? load.projection : null
 
-  useEffect(() => {
+  // Another session starts unselected and unzoomed, reset while rendering.
+  const [viewFor, setViewFor] = useState(sessionId)
+  if (viewFor !== sessionId) {
+    setViewFor(sessionId)
     setSelection(null)
     setRange(null)
     setViewport(null)
-  }, [sessionId])
+  }
 
   const timeline = useMemo(() => (projection === null ? null : buildTimeline(projection)), [projection])
 

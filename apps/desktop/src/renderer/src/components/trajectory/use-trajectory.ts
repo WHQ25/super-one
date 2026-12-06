@@ -136,8 +136,8 @@ export function useTrajectory(sessionId: string): TrajectoryStore {
   // state updater — an updater that fires twice would fetch the page twice.
   const firstIndexRef = useRef(0)
 
-  const read = useCallback(async (fromCursor: number | null) => {
-    setRefreshing(true)
+  // Sets state only after awaiting the log; `read` raises `refreshing` first.
+  const fetchRead = useCallback(async (fromCursor: number | null) => {
     const result = await window.app.readDeepseekTrajectory(sessionId, fromCursor ?? undefined)
     setRefreshing(false)
     if (!result.ok) {
@@ -162,16 +162,29 @@ export function useTrajectory(sessionId: string): TrajectoryStore {
       : current)
   }, [sessionId])
 
+  const read = useCallback(async (fromCursor: number | null) => {
+    setRefreshing(true)
+    await fetchRead(fromCursor)
+  }, [fetchRead])
+
   const refresh = useCallback(() => {
     cursorRef.current = null
     void read(null)
   }, [read])
 
+  // Each session starts loading from scratch, raised while rendering.
+  const [loadingFor, setLoadingFor] = useState<string | null>(null)
+  if (loadingFor !== sessionId) {
+    setLoadingFor(sessionId)
+    setLoad({ status: 'loading' })
+    setRefreshing(true)
+  }
+
   useEffect(() => {
     cursorRef.current = null
-    setLoad({ status: 'loading' })
-    void read(null)
-  }, [read])
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetchRead sets state only after awaiting the session log
+    void fetchRead(null)
+  }, [fetchRead])
 
   // Follow the session log itself, not the agent event stream: the records a
   // trajectory exists to show — the prompt snapshot, injected context, a preset

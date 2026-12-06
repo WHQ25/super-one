@@ -1,4 +1,6 @@
 import type {
+  AcpAgentConfigCatalog,
+  AcpSessionCatalog,
   AppSettings,
   DeepseekPresetRoster,
   HarnessId,
@@ -29,20 +31,25 @@ import {
   clampAcpEffortForModel,
   splitAntigravityModelEffort,
 } from '@superone/shared/harness/acp-mode-catalog'
-import { deriveSessionCatalog } from '@superone/acp/config-map'
 import { deepseekModeCatalog, openCodeAgentCatalog } from './remote-selector-catalog'
 
 type ResourceReader = <H extends HarnessId>(harnessId: H) => HarnessResourcesMap[H] | null
 
 export interface RemoteHarnessSystemInfoDependencies {
-  settings: AppSettings
+  /** The host's defaults; a node without a stored preference leaves slots absent. */
+  settings: { agentPreference: AppSettings['agentPreference'] }
+  /**
+   * `@superone/acp`'s `deriveSessionCatalog`. Injected because that package
+   * depends on this one.
+   */
+  deriveAcpSessionCatalog: (catalog: AcpAgentConfigCatalog) => AcpSessionCatalog
   /** Explicit ACP agent requested by the remote client (e.g. `grok-build` vs `antigravity`). */
   acpAgentId?: string | null
   /**
    * Locale already resolved by main (`settings.locale` or the system fallback).
-   * Passed in rather than read here so this module stays free of electron.
+   * Absent on a node, which has no locale of its own; the client keeps its own.
    */
-  currentLocale: Locale
+  currentLocale?: Locale
   getCachedResources: ResourceReader
   fetchClaudeModels: (projectPath: string) => Promise<ModelOption[]>
   listCodexModels?: (projectPath: string) => Promise<ModelOption[]>
@@ -186,7 +193,7 @@ export async function buildRemoteHarnessSystemInfo(
     realtimeVoice: { protocol: 1, supported: HARNESS_CAPABILITIES[harnessId]?.supportsRealtimeVoice === true },
     ...(catalog && info.models ? { models: info.models.map((model) => withCatalogContextWindow(model, catalog)) } : {}),
     brandHue: deps.settings.agentPreference[harnessId]?.brandHue ?? null,
-    locale: deps.currentLocale,
+    ...(deps.currentLocale ? { locale: deps.currentLocale } : {}),
     sandboxSupport: deps.sandboxSupport?.() ?? 'always',
   }
 }
@@ -259,7 +266,7 @@ async function harnessSystemInfo(
       const cached = deps.getCachedResources(harnessId)
       const acpAgentId = present(deps.acpAgentId) ?? acpAgentIdForHarness(harnessId)
       const catalog = cached?.configByAgentId?.[acpAgentId]
-      const sessionCatalog = catalog ? deriveSessionCatalog(catalog) : null
+      const sessionCatalog = catalog ? deps.deriveAcpSessionCatalog(catalog) : null
       const models = sessionCatalog?.models ?? []
       const isAntigravity = harnessId === 'acp-antigravity' || isAntigravityAcpAgent(acpAgentId)
       const acpDefaults = acpAgentDefaultsFor(preferences, harnessId)

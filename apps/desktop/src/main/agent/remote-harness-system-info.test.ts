@@ -9,7 +9,8 @@ import { HARNESS_LAUNCH_OPTIONS } from '@superone/shared/launch-options'
 import {
   buildRemoteHarnessSystemInfo,
   type RemoteHarnessSystemInfoDependencies,
-} from './remote-harness-system-info'
+} from '@superone/runtime/harness/remote-system-info'
+import { deriveSessionCatalog } from '@superone/acp/config-map'
 
 function model(id: string, extra: Partial<ModelOption> = {}): ModelOption {
   return { id, name: id, description: '', ...extra }
@@ -51,6 +52,7 @@ function dependencies(
   )) as RemoteHarnessSystemInfoDependencies['getCachedResources']
   return {
     settings: settings(permissionModes),
+    deriveAcpSessionCatalog: deriveSessionCatalog,
     getCachedResources,
     fetchClaudeModels: vi.fn(async () => []),
     connectOpenCodeResources: vi.fn(async () => resources.opencode ?? { models: [], agents: [], commands: [] }),

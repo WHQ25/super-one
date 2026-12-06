@@ -18,7 +18,8 @@ vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn() } }))
 vi.mock('./opencode-runtime', () => ({ probeOpenCodeResources: probe }))
 
 import { connectOpenCodeResources } from './opencode-resources'
-import { buildRemoteHarnessSystemInfo } from '../agent/remote-harness-system-info'
+import { buildRemoteHarnessSystemInfo } from '@superone/runtime/harness/remote-system-info'
+import { deriveSessionCatalog } from '@superone/acp/config-map'
 
 const resources: OpenCodeResources = {
   models: [{ id: 'openai/gpt', name: 'GPT', description: '', supportedEffortLevels: ['low', 'high'] }],
@@ -36,6 +37,7 @@ describe('OpenCode discovery before any desktop session', () => {
   it('returns models, agents and commands to mobile with an empty desktop cache', async () => {
     const info = await buildRemoteHarnessSystemInfo('/project', 'opencode', {
       settings: { agentPreference: { opencode: {} } } as AppSettings,
+      deriveAcpSessionCatalog: deriveSessionCatalog,
       currentLocale: 'en',
       getCachedResources: () => null,
       fetchClaudeModels: async () => [],

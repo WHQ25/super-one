@@ -43,13 +43,15 @@ export function BrowserOmnibox({ browserId, url, isHome, onNavigate }: BrowserOm
     if (claimNewTabOmniboxFocus(browserId)) inputRef.current?.focus()
   }, [browserId])
 
-  useEffect(() => {
+  // Leaving edit mode or navigating resyncs the draft during render.
+  const [draftFor, setDraftFor] = useState({ url, editing, isHome })
+  if (draftFor.url !== url || draftFor.editing !== editing || draftFor.isHome !== isHome) {
+    setDraftFor({ url, editing, isHome })
     if (!editing) setDraft(isHome ? '' : url)
-  }, [url, editing, isHome])
+  }
 
-  useEffect(() => {
-    if (active >= suggestions.length) setActive(suggestions.length - 1)
-  }, [suggestions.length, active])
+  // A shrunken list clamps the highlight during render.
+  if (active >= suggestions.length) setActive(suggestions.length - 1)
 
   // Blurring is what leaves editing mode, so the field shows the resolved URL
   // instead of the draft — but a bare blur drops focus to <body> and takes the

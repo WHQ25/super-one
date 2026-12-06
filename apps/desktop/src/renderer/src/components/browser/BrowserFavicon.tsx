@@ -28,9 +28,14 @@ export function BrowserFavicon({
 }) {
   const isDark = useIsDark()
   const [resolved, setResolved] = useState<string | null>(null)
+  // Another page or theme drops the last favicon during render, before it paints.
+  const [resolvedFor, setResolvedFor] = useState({ url, isDark })
+  if (resolvedFor.url !== url || resolvedFor.isDark !== isDark) {
+    setResolvedFor({ url, isDark })
+    setResolved(null)
+  }
 
   useEffect(() => {
-    setResolved(null)
     if (!url || !/^https?:\/\//i.test(url)) return
     let cancelled = false
     void window.app.resolveFavicon(url, isDark).then((d) => { if (!cancelled) setResolved(d) })

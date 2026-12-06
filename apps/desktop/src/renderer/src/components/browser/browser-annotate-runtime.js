@@ -1,7 +1,8 @@
+/* eslint-disable-next-line @typescript-eslint/no-unused-expressions -- evaluated as an expression: browser-annotate-script.ts appends the (config) call */
 (function (config) {
   return new Promise(function (resolve) {
     if (window.__superoneAnnotateCancel) {
-      try { window.__superoneAnnotateCancel() } catch (e) {}
+      try { window.__superoneAnnotateCancel() } catch { /* best effort: a stale run may already be torn down */ }
     }
 
     var PREFIX = '__SUPERONE_ANNO__'
@@ -448,7 +449,7 @@
       editor.style.display = 'flex'
       input.value = ''
       updateConfirmState()
-      try { input.focus() } catch (e) {}
+      try { input.focus() } catch { /* best effort: the input may be detached */ }
     }
     function beginEditExisting(id) {
       var entry = marksById.get(id)
@@ -481,7 +482,7 @@
       editor.style.display = 'flex'
       input.value = d.comment || ''
       updateConfirmState()
-      try { input.focus() } catch (e) {}
+      try { input.focus() } catch { /* best effort: the input may be detached */ }
     }
     function closeEditor(keepStyles) {
       if (!keepStyles) revertStyles()
@@ -496,7 +497,7 @@
       confirmBtn.disabled = !input.value.trim() && Object.keys(styleChanges).length === 0 && !shotChk.checked
     }
     function sendPayload(obj) {
-      try { console.log(PREFIX + JSON.stringify(obj)) } catch (e) {}
+      try { console.log(PREFIX + JSON.stringify(obj)) } catch { /* best effort: the page may have replaced console */ }
     }
     function commit() {
       if (!pending) return
@@ -549,12 +550,12 @@
       document.removeEventListener('click', onClick, true)
       document.removeEventListener('keydown', onKey, true)
       document.documentElement.style.overflow = prevOverflow
-      try { host.remove() } catch (e) {}
-      try { delete window.__superoneAnnotateCancel } catch (e) { window.__superoneAnnotateCancel = undefined }
-      try { delete window.__superoneAnnotateHide } catch (e) { window.__superoneAnnotateHide = undefined }
-      try { delete window.__superoneAnnotateShow } catch (e) { window.__superoneAnnotateShow = undefined }
-      try { delete window.__superoneAnnotateRemoveMark } catch (e) { window.__superoneAnnotateRemoveMark = undefined }
-      try { delete window.__superoneAnnotateClearMarks } catch (e) { window.__superoneAnnotateClearMarks = undefined }
+      try { host.remove() } catch { /* best effort: the host may already be removed */ }
+      try { delete window.__superoneAnnotateCancel } catch { window.__superoneAnnotateCancel = undefined }
+      try { delete window.__superoneAnnotateHide } catch { window.__superoneAnnotateHide = undefined }
+      try { delete window.__superoneAnnotateShow } catch { window.__superoneAnnotateShow = undefined }
+      try { delete window.__superoneAnnotateRemoveMark } catch { window.__superoneAnnotateRemoveMark = undefined }
+      try { delete window.__superoneAnnotateClearMarks } catch { window.__superoneAnnotateClearMarks = undefined }
     }
     function finishAll() {
       if (phase === 'editing') revertStyles()
@@ -600,7 +601,7 @@
       try {
         var path = e.composedPath()
         for (var i = 0; i < path.length; i++) { if (path[i] === editor) return true }
-      } catch (err) {}
+      } catch { /* composedPath unavailable: treat as outside */ }
       return false
     }
     function isPinTarget(e) {
@@ -610,7 +611,7 @@
           var n = path[i]
           if (n && n.getAttribute && n.getAttribute('data-anno-pin')) return true
         }
-      } catch (err) {}
+      } catch { /* composedPath unavailable: treat as not a pin */ }
       return false
     }
     function onClick(e) {

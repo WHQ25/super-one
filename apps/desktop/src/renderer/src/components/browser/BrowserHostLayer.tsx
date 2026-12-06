@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { browserPartitionForProfile, DEFAULT_BROWSER_PROFILE_ID } from '@superone/shared/agent-types'
@@ -152,14 +152,13 @@ function PersistentBrowser({ browserId, resizing, baseZIndex }: { browserId: str
   const zoomLevelRef = useRef(0)
   const lastRecordedUrl = useRef<string | null>(null)
   // Read once per partition: a tab moved to another machine reloads where it was.
-  const initialSrcRef = useRef({ partition, src: useBrowserStore.getState().tabs[browserId]?.url || 'about:blank' })
-  if (initialSrcRef.current.partition !== partition) {
-    initialSrcRef.current = { partition, src: useBrowserStore.getState().tabs[browserId]?.url || 'about:blank' }
+  const [initialSrc, setInitialSrc] = useState(() => ({ partition, src: useBrowserStore.getState().tabs[browserId]?.url || 'about:blank' }))
+  if (initialSrc.partition !== partition) {
+    setInitialSrc({ partition, src: useBrowserStore.getState().tabs[browserId]?.url || 'about:blank' })
   }
   const { t } = useTranslation()
   const { handleContextMenu, menuNode } = useBrowserContextMenu(browserId)
-  const contextMenuRef = useRef(handleContextMenu)
-  contextMenuRef.current = handleContextMenu
+  const onWebviewContextMenu = useEffectEvent((wv: Electron.WebviewTag, e: Electron.ContextMenuEvent) => handleContextMenu(wv, e))
 
   useEffect(() => {
     if (!annotating) return
@@ -273,7 +272,7 @@ function PersistentBrowser({ browserId, resizing, baseZIndex }: { browserId: str
       if (e.isMainFrame) patch(browserId, { hasCustomBlankContent: false })
       if (e.isMainFrame && useBrowserStore.getState().tabs[browserId]?.certError) patch(browserId, { certError: null })
     }
-    const onContextMenu = (e: Electron.ContextMenuEvent) => contextMenuRef.current(wv, e)
+    const onContextMenu = (e: Electron.ContextMenuEvent) => onWebviewContextMenu(wv, e)
     const onDomReady = () => {
       void browserExecJs(browserId, ANNOTATE_CTX_TRACKER_SCRIPT).catch(() => {})
       syncCanvas()
@@ -427,7 +426,7 @@ function PersistentBrowser({ browserId, resizing, baseZIndex }: { browserId: str
         <webview
           key={`${browserId}:${partition}`}
           ref={webviewRef}
-          src={initialSrcRef.current.src}
+          src={initialSrc.src}
           partition={partition}
           {...({ allowpopups: 'true' } as Record<string, string>)}
           style={webviewStyle}

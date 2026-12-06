@@ -235,52 +235,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/browser/BrowserFavicon.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/browser/BrowserHostLayer.tsx": {
-    "react-hooks/refs": {
-      "count": 4
-    }
-  },
-  "apps/desktop/src/renderer/src/components/browser/BrowserMoreMenu.tsx": {
-    "react-hooks/refs": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/browser/BrowserNewTab.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/browser/BrowserOmnibox.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/browser/browser-annotate-runtime.js": {
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 12
-    },
-    "no-empty": {
-      "count": 7
-    }
-  },
-  "apps/desktop/src/renderer/src/components/browser/browser-recording.ts": {
-    "prefer-const": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/browser/browser-suggest.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/coding/CodeFileEditor.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1

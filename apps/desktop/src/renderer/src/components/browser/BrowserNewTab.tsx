@@ -33,9 +33,12 @@ function EditBookmarkDialog({ open, onOpenChange, bookmark, onSave }: {
   const [title, setTitle] = useState(bookmark.title)
   const [url, setUrl] = useState(bookmark.url)
 
-  useEffect(() => {
+  // Opening (or a changed bookmark while open) reseeds the fields during render.
+  const [seededFor, setSeededFor] = useState({ open, title: bookmark.title, url: bookmark.url })
+  if (seededFor.open !== open || seededFor.title !== bookmark.title || seededFor.url !== bookmark.url) {
+    setSeededFor({ open, title: bookmark.title, url: bookmark.url })
     if (open) { setTitle(bookmark.title); setUrl(bookmark.url) }
-  }, [open, bookmark.title, bookmark.url])
+  }
 
   const save = () => {
     const nextUrl = url.trim()
@@ -87,7 +90,12 @@ function GroupNameDialog({ open, onOpenChange, mode, initialName, groups, selfId
   const { t } = useTranslation()
   const [name, setName] = useState(initialName)
 
-  useEffect(() => { if (open) setName(initialName) }, [open, initialName])
+  // Opening (or a changed initial name while open) reseeds the field during render.
+  const [seededFor, setSeededFor] = useState({ open, initialName })
+  if (seededFor.open !== open || seededFor.initialName !== initialName) {
+    setSeededFor({ open, initialName })
+    if (open) setName(initialName)
+  }
 
   const trimmed = name.trim()
   const duplicate = trimmed.length > 0 && isDuplicateName(groups, trimmed, selfId)

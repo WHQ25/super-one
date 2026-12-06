@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { MoreHorizontal, Star, Code, Minus, Plus, RotateCcw, ExternalLink, Camera } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@superone/ui/lib/utils'
@@ -26,25 +26,24 @@ export function BrowserMoreMenu({ browserId, isHome, onScreenshot }: { browserId
   const { addBookmark, updateBookmark, removeByUrl } = useBrowserBookmarksStore.getState()
   const [editOpen, setEditOpen] = useState(false)
   const [zoom, setZoom] = useState(1)
-  const editIdRef = useRef<string | null>(null)
+  const [editId, setEditId] = useState<string | null>(null)
 
   useEffect(() => { if (!loaded) void useBrowserBookmarksStore.getState().load() }, [loaded])
 
   const url = tab?.url ?? ''
   const existing = bookmarks.find((b) => b.url === url)
   const isBookmarked = !!existing
-  const current = bookmarks.find((b) => b.id === editIdRef.current)
+  const current = bookmarks.find((b) => b.id === editId)
 
   const openBookmarkEditor = () => {
     if (isHome || !url) return
-    editIdRef.current = existing
+    setEditId(existing
       ? existing.id
-      : addBookmark({ url, title: tab?.title || url, favicon: tab?.favicon ?? null }).id
+      : addBookmark({ url, title: tab?.title || url, favicon: tab?.favicon ?? null }).id)
     setEditOpen(true)
   }
 
-  const openEditorRef = useRef(openBookmarkEditor)
-  openEditorRef.current = openBookmarkEditor
+  const onBookmarkShortcut = useEffectEvent(openBookmarkEditor)
 
   const zoomTip = (label: string, shortcut: string) => (
     <span className="inline-flex items-center gap-1.5">{label}<CommandShortcut>{shortcut}</CommandShortcut></span>
@@ -52,7 +51,7 @@ export function BrowserMoreMenu({ browserId, isHome, onScreenshot }: { browserId
 
   useEffect(() => {
     return window.app.onBrowserBookmarkShortcut((webContentsId) => {
-      if (browserIdByWebContentsId(webContentsId) === browserId) openEditorRef.current()
+      if (browserIdByWebContentsId(webContentsId) === browserId) onBookmarkShortcut()
     })
   }, [browserId])
 

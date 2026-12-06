@@ -15,15 +15,18 @@ export interface OmniboxSuggestion {
 }
 
 const MAX_SUGGESTIONS = 8
+const NO_ENTRIES: BrowserHistoryEntry[] = []
 
 function stripScheme(url: string): string {
   return url.replace(/^https?:\/\//i, '')
 }
 
 function useHistorySuggestions(query: string, enabled: boolean): BrowserHistoryEntry[] {
-  const [entries, setEntries] = useState<BrowserHistoryEntry[]>([])
+  const [entries, setEntries] = useState<BrowserHistoryEntry[]>(NO_ENTRIES)
+  // Disabled: drop the last results during render so re-enabling never shows them.
+  if (!enabled && entries !== NO_ENTRIES) setEntries(NO_ENTRIES)
   useEffect(() => {
-    if (!enabled) { setEntries([]); return }
+    if (!enabled) return
     let cancelled = false
     const timer = setTimeout(() => {
       void window.app.suggestBrowserHistory(query, MAX_SUGGESTIONS).then((res) => {

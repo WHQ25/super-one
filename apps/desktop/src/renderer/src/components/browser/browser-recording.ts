@@ -110,8 +110,7 @@ export async function startBrowserRecording(tabId: string, signal?: AbortSignal)
       )
     })
     recorder.start(250)
-    let recording!: ActiveBrowserRecording
-    recording = {
+    const recording: ActiveBrowserRecording = {
       id: recordingId,
       tabId,
       startedAt: Date.now(),

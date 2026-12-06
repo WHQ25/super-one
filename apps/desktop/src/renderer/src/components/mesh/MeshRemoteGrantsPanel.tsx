@@ -39,7 +39,6 @@ export function MeshRemoteGrantsPanel(props: {
   useEffect(() => { loadRef.current = load }, [load])
   const read = useCallback(() => {
     let current = true
-    setState({ status: 'loading' })
     Promise.resolve()
       .then(() => loadRef.current(memberFingerprint))
       .then((data) => { if (current) setState({ status: 'ready', data }) })
@@ -47,7 +46,13 @@ export function MeshRemoteGrantsPanel(props: {
     return () => { current = false }
   }, [memberFingerprint])
 
+  // The panel is keyed by member, so it mounts already loading.
   useEffect(() => read(), [read])
+
+  const retry = () => {
+    setState({ status: 'loading' })
+    read()
+  }
 
   const onSave = (grants: GrantDraftItem[]) => {
     setSaving(true)
@@ -75,7 +80,7 @@ export function MeshRemoteGrantsPanel(props: {
           <p className="break-words text-xs text-destructive">
             {t('settings.remote.mesh.inspector.remoteGrantsError', { name: memberName, message: state.message })}
           </p>
-          <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={read}>
+          <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={retry}>
             <RefreshCw className="size-3.5" />
             {t('settings.remote.mesh.inspector.remoteGrantsRetry')}
           </Button>

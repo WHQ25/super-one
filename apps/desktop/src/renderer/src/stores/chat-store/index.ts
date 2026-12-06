@@ -5,51 +5,21 @@ import { hasFailedFirstSend } from './helpers/session-liveness'
 import { create } from 'zustand'
 import { useAppStore } from '../app'
 import { switchToProjectSession } from './helpers/switch-to-session'
-import { useActivityViewStateStore } from '../activity-view-state'
-import { buildSlashCommands, extractModeFromSuggestions, findCheckpointTarget } from './helpers/chat-helpers'
+import { buildSlashCommands } from './helpers/chat-helpers'
 import { writeProjectExtraDirs, readProjectExtraDirs, type ProjectExtraDirsSink } from './helpers/project-extra-dirs-write'
 import {
-  accumulateCodexFooterTokens,
-  type CodexCommand,
-  findLatestCodexUsage,
-  formatCodexLoginStart,
-  getCodexUsageStepTokens,
-  getLatestCodexThreadId,
-  hasValidCodexUsageSnapshot,
-  parseCodexCommand,
-  removeCodexItem,
-  resolveCodexModelSelection,
-  resolveCodexReasoningEffort,
-} from './helpers/codex-helpers'
-import {
-  applyDelta,
-  extractSessionTitle,
-  mergeMessagesByMaxSeq,
-} from './helpers/event-helpers'
-import {
-  inferProviderFromHarnessId,
   resolveProvider,
 } from './helpers/provider-routing'
 import { clearUnseenCompleted } from './helpers/unseen-completed'
-import { PERMISSION_MODES } from '@/lib/permission-modes'
-import { extractPartialToolInput, DEFAULT_PROVIDER } from '@superone/chat-core'
-import type { AccountInfo, AgentEvent, AgentInfo, AgentPrewarmHint, AgentStatus, AskUserQuestionRequest, ChatMessage, ChatMessageContext, ClaudeResources, CodexAgentMessageItem, CodexAuthMode, CodexAuthStatus, CodexCollaborationMode, CodexPermissionPreset, CodexPlanApprovalState, CodexReasoningEffort, CodexResources, CodexReviewTarget, CodexThreadItem, CodexUsageInfo, ContentBlock, ContextUsageInfo, EffortLevel, HarnessId, HarnessResourcesMap, ImageAttachment, ModelOption, PlanApprovalRequest, PermissionMode, PermissionRequest, QuestionAnnotations, RewindFilesResult, SandboxInfo, SandboxMode, SessionHistoryEntry, SessionInfo, SkillInfo, SlashCommandInfo, TodoItem, UserQuestion } from '@superone/shared/agent-types'
+import { DEFAULT_PROVIDER } from '@superone/chat-core'
+import type { HarnessId } from '@superone/shared/agent-types'
 import { isAcpProtocolHarness } from '@superone/shared/acp-brand'
-import { stripMiniAppMarkup } from '@superone/shared/miniapp-prompt-tags'
 import { logWorktreeWrite, registerWorktreeSessionReader } from '@superone/shared/session-worktree-log'
 import { isUnsentSession } from './helpers/session-liveness'
 
 import type {
-  ActiveSessionView,
-  ChatProvider,
   ChatStore,
-  Corner,
-  Mention,
-  MiniAppContextSlot,
   PerSessionState,
-  PersistedSessionState,
-  ProjectState,
-  ToolRendererState,
 } from './types'
 export type {
   ChatProvider,
@@ -71,7 +41,6 @@ export type { BrowserAnnotation } from './helpers/browser-annotation'
 export type { ReplyComment } from './helpers/reply-comments'
 export { DEFAULT_PROVIDER }
 export const SESSIONS_PAGE_SIZE = 30
-const CODEX_LAST_SELECTION_STORAGE_KEY = 'super-one.codex.last-selection.v1'
 export const CODEX_REJECT_PLAN_PLACEHOLDER = 'Tell Codex what to do differently'
 
 export const CLAUDE_INTERCEPTED_COMMANDS: Record<string, () => Promise<void>> = {
@@ -103,7 +72,7 @@ export async function runClaudeInterceptedCommand(name: string): Promise<void> {
   if (handler) await handler()
 }
 
-import { createDefaultPerSessionState, createDefaultProjectState, createSessionId, freshSubagentColorPool, getDefaultEffortForModel } from './defaults'
+import { createDefaultPerSessionState, createDefaultProjectState } from './defaults'
 export { createDefaultPerSessionState, createDefaultProjectState, createSessionId, getDefaultEffortForModel } from './defaults'
 export { applyEventToSession } from './event-reducer'
 export { markMessageEventApplied, persistStreamingToolInput } from '@superone/chat-core'
@@ -156,14 +125,9 @@ import {
   getActivePerSession,
   getScopedPerSession,
   triggerPrewarm,
-  schedulePrewarm,
-  cancelPrewarm,
-  inheritMiniAppToolsForNewSession,
   updateProjectState,
   updatePerSession,
-  updateActivePerSession,
   commitPerSession,
-  resolveActiveSessionId,
   resolveWriteScope,
 } from './helpers/store-helpers'
 
@@ -183,16 +147,7 @@ export {
 } from './helpers/codex-helpers'
 
 import {
-  createLocalTextUserMessage,
-  getCodexCompletionEventMeta,
-  getCodexContextTokens,
-  getCodexPlanActionContext,
-  isRunnableCodexCommand,
-  pruneTransientCodexItems,
-  resolveDefaultCodexSelection,
   resolveSessionCodexSelection,
-  updateCodexPlanApproval,
-  type CodexRunnableCommand,
 } from './helpers/codex-helpers'
 
 export {
@@ -230,8 +185,6 @@ import {
   _clearDefaultPrefsCache,
   _loadDefaultSessionPrefs,
   applyCachedCodexPermissionPreset,
-  defaultPrefsCache,
-  sandboxModeToInfo,
 } from './helpers/prefs-cache'
 
 export function invalidateDefaultPermissionModeCache(): Promise<void> {
@@ -278,7 +231,6 @@ import {
   _parkActiveSession,
   _syncAndResumeSession,
   _truncateAtCheckpoint,
-  type ChatStoreSet,
 } from './helpers/lifecycle'
 
 import { approveCodexPlanImpl, rejectCodexPlanImpl } from './codex/plan-actions'
@@ -310,8 +262,7 @@ import {
   togglePlanModeShortcutImpl,
 } from './helpers/interaction'
 import { prepareRemoteSessionStub, restoreColdLocalSession } from './helpers/cold-session-restore'
-import { resetLock } from './helpers/lifecycle'
-import { loadStoredSession, pushSettings } from '@/lib/session-client'
+import { loadStoredSession } from '@/lib/session-client'
 
 // --- Store implementation ---
 

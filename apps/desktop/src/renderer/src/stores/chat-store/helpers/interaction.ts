@@ -26,7 +26,6 @@ import {
 import { resolveProvider } from './provider-routing'
 import {
   commitPerSession,
-  getProject,
   resolveWriteScope,
   updatePerSession,
   updateProjectState,

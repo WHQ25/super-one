@@ -5,7 +5,6 @@ import type {
   CodexReasoningEffort,
   CodexReviewTarget,
   CodexThreadItem,
-  CodexUsageInfo,
   ModelOption,
 } from '@superone/shared/agent-types'
 import { resolveCodexFastServiceTier } from '@superone/shared/codex-fast-mode'
@@ -187,7 +186,9 @@ export function saveLastCodexSelection(modelId: string, reasoningEffort?: CodexR
       CODEX_LAST_SELECTION_STORAGE_KEY,
       JSON.stringify({ modelId, reasoningEffort }),
     )
-  } catch {}
+  } catch {
+    // best effort: storage may be unavailable or full; the selection is only a hint
+  }
 }
 
 export function resolveDefaultCodexSelection(models: ModelOption[]): { modelId: string; reasoningEffort?: CodexReasoningEffort; serviceTier: string | null } {

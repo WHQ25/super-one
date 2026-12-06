@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import type { AccountInfo, ClaudeResources, CodexResources, ModelOption } from '@superone/shared/agent-types'
+import type { CodexResources, ModelOption } from '@superone/shared/agent-types'
 
 const toastMocks = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), success: vi.fn() }))
 vi.mock('sonner', () => ({ toast: toastMocks }))
@@ -140,19 +140,6 @@ function resetStore() {
     isOpen: false,
     corner: 'br',
     _bashOutputs: {},
-  })
-}
-
-function setClaudeResources(partial: Partial<ClaudeResources>) {
-  useChatStore.getState().setHarnessResources('claude', {
-    models: [],
-    account: {} as AccountInfo,
-    slashCommands: [],
-    skills: [],
-    commands: [],
-    agents: [],
-    outputStyles: [],
-    ...partial,
   })
 }
 

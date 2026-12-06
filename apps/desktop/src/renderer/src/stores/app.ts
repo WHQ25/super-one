@@ -1,6 +1,5 @@
 import { create } from 'zustand'
 import type { AppSettings, RecentFolder, RemoteDeviceConfig, SandboxCapability, SandboxProbeResult, SetupEvent, SettingsProvider, StartupData, AppVariant, UpdateEvent, WorktreeMode } from '@superone/shared/agent-types'
-import type { HarnessId } from '@superone/shared/session-types'
 import { isConcreteHarnessId } from '@superone/shared/acp-brand'
 import {
   DEFAULT_SESSION_CONTINUATION_HINT,
@@ -12,7 +11,6 @@ import { loadEnvironmentItems } from '@/lib/environment-list'
 import { resolveProvider } from './chat-store/helpers/provider-routing'
 import type { HarnessCatalogStatus } from '@/lib/harness-visibility'
 import { useFileTreeStore } from './file-tree'
-import { useActivityPanelStore } from './activity-panel'
 import { useSourceControlStore } from './source-control'
 import { disposeHighlightCache } from '@/lib/highlight-cache'
 import {

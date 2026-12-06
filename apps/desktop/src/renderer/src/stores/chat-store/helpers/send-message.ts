@@ -247,7 +247,6 @@ export async function sendMessageImpl(
     mentions.filter((m) => m.kind === 'environment' && m.value),
   )
   let capabilityReminderSuffix = ''
-  let desktopAppReminderSuffix = ''
   let agentContent = expandPathRefTagsForAgent(rawContent)
   if (
     /^\/workflow\s+\S+/i.test(agentContent) &&

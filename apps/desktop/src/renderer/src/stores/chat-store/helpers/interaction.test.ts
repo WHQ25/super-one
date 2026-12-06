@@ -82,13 +82,6 @@ function activeSession() {
   return proj._sessions[proj._activeSessionId!]
 }
 
-/** Drain microtasks so fire-and-forget promises settle under test. */
-async function flushMicrotasks(times = 3) {
-  for (let i = 0; i < times; i++) {
-    await Promise.resolve()
-  }
-}
-
 beforeEach(() => {
   useChatStore.setState({
     projectSessions: {},

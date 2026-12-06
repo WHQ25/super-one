@@ -2,7 +2,7 @@ import { callSession } from '@/lib/session-client'
 import type { CodexAgentMessageItem, PermissionMode, SandboxInfo, UserQuestion } from '@superone/shared/agent-types'
 import type { ChatStore, PerSessionState, ProjectState } from '../types'
 import { _getSessionCwd } from './persistence'
-import { commitPerSession, getProject, resolveActiveSessionId, updateActivePerSession } from './store-helpers'
+import { commitPerSession, getProject } from './store-helpers'
 import { _isBusyStatus, _isLiveSession } from './session-liveness'
 
 export type ChatStoreSet = (

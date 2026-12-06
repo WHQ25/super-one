@@ -1,5 +1,4 @@
 import type {
-  AccountInfo,
   AcpResources,
   AgentEvent,
   AgentInfo,

@@ -464,7 +464,7 @@ export const createEventSlice: StateCreator<ChatStore, [], [], EventSlice> = (se
           ...('status' in delta ? { status: delta.status } : {}),
           ...(event.type === 'message_start' ? { role: event.message.role, messageId: event.message.id } : {}),
           ...('taskProgress' in delta ? { taskProgressKeys: Object.keys(delta.taskProgress ?? {}) } : {}),
-        }, (event as any).messageId)
+        }, 'messageId' in event ? event.messageId : undefined)
         if (event.type === 'message_usage' && event.codexUsage) {
           const stepTokens = getCodexUsageStepTokens(event.codexUsage)
           const footerTokens = accumulateCodexFooterTokens(targetSession.streamingTokens, event.codexUsage, targetSession.codexTurnLastUsage)

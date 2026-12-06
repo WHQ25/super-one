@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { AccountInfo, ClaudeResources, CodexResources, ModelOption } from '@superone/shared/agent-types'
+import type { AccountInfo, ClaudeResources, ModelOption } from '@superone/shared/agent-types'
 
 const localStorageState = new Map<string, string>()
 const mockLocalStorage = {

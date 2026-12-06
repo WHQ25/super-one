@@ -43,8 +43,7 @@ describe('global settings subscribers', () => {
     expect(cached.sort()).toEqual([...mirroredKeys].sort())
   })
 
-  it.each(cases.filter(row => row.path.startsWith('agentPreference.')))
-    ('updates defaults/theming from $path without reloading preferences', ({ path, patch, value }) => {
+  it.each(cases.filter(row => row.path.startsWith('agentPreference.')))('updates defaults/theming from $path without reloading preferences', ({ path, patch, value }) => {
       const saved = saveAppSettings(patch)
       publish(saved)
       expect.soft(readSetting(prefs.defaultPrefsCache, path)).toEqual(value)
@@ -60,14 +59,12 @@ describe('global settings subscribers', () => {
       if (key === 'tokenOverrides') expect.soft(app.useAppStore.getState().tokenOverrides[harness as keyof AppSettings['agentPreference']]).toEqual(value)
     })
 
-  it.each(cases.filter(row => mirroredKeys.includes(row.path as keyof AppSettings)))
-    ('updates mirrored app-store setting $path when its broadcast arrives', ({ path, patch, value }) => {
+  it.each(cases.filter(row => mirroredKeys.includes(row.path as keyof AppSettings)))('updates mirrored app-store setting $path when its broadcast arrives', ({ path, patch, value }) => {
       publish(saveAppSettings(patch))
       expect(readSetting(app.useAppStore.getState(), path)).toEqual(value)
     })
 
-  it.each(['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'])
-    ('keeps supported Codex default effort %s in the subscriber cache', (effort) => {
+  it.each(['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'])('keeps supported Codex default effort %s in the subscriber cache', (effort) => {
       const saved = saveAppSettings(settingPatch('agentPreference.codex.defaultReasoningEffort', effort))
       expect(readSetting(readAppSettings(), 'agentPreference.codex.defaultReasoningEffort')).toBe(effort)
       publish(saved)

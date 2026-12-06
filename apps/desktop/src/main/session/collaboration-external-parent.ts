@@ -4,7 +4,7 @@
  * the parent's machine as Host Actions, and it may not launch children itself.
  */
 
-import { hostActionToolReply, type HostActionToolReply } from '@superone/shared/environment'
+import type { HostActionToolReply } from '@superone/shared/environment'
 import { getDb } from '../db/database'
 import { parseRemoteController } from '../db/db-remote-controlled-sessions'
 
@@ -22,11 +22,6 @@ export async function forwardToExternalParent(
   signal?: AbortSignal,
 ): Promise<HostActionToolReply | null> {
   if (!hasExternalParent(sessionId)) return null
-  const { requestControllerHostAction } = await import('../node-host/node-host-controller')
-  try {
-    return hostActionToolReply(await requestControllerHostAction({ sessionId, toolName, args: args ?? {}, signal }))
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    return { content: [{ type: 'text', text: JSON.stringify({ status: 'error', message }) }], isError: true }
-  }
+  const { hostActionReply } = await import('../mcp/mesh-target-route')
+  return hostActionReply({ sessionId, toolName, args, signal })
 }

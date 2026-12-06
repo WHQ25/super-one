@@ -276,7 +276,7 @@ export async function readDesktopMeshRemoteGrants(memberFingerprint: string): Pr
   return remoteGrantsView(await link.rpc('access.listGrants', {}), self, member.name)
 }
 
-/** Replace what a connected member grants this desktop; the member checks this desktop's `access` there. */
+/** Replace what a connected member grants this desktop, under this desktop's pairing authorization on that member. */
 export async function setDesktopMeshRemoteGrants(input: {
   memberFingerprint: string
   grants: Array<{ capability: string; scope?: Record<string, unknown> | null }>

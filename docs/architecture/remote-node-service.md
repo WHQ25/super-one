@@ -1880,6 +1880,14 @@ a member that has not reported offers nothing. The Devices page edits what a
 connected member grants this desktop with `access.listGrants` /
 `access.setGrants` on that member.
 
+On a desktop session host, a mesh-targeted tool call whose `environmentId`
+names another member does not run in process. It becomes a Host Action of the
+desktop's session host, which checks the member's report and queues it for the
+client session the member bound (`apps/desktop/src/main/mcp/mesh-target-route.ts`).
+A refusal is the tool's error reply. A call that names this desktop or one of
+its aliases, or that this desktop already runs for another session host, runs
+here.
+
 `environment.descriptor` lists members with what they offer and what the
 caller holds. While the mesh is on, `environment_get_info` carries what each
 environment offers and that member list as text columns, so the hardware

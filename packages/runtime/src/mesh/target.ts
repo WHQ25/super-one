@@ -27,6 +27,17 @@ export function isMemberSelectedTool(tool: string): boolean {
   return isMeshTargetedTool(tool) || tool in ROUTED || tool.startsWith('terminal_')
 }
 
+/**
+ * The `environmentId` of a call that names a member other than this host, or
+ * null when it names this host (one of `hostEnvironmentIds`, or `localhost`)
+ * or none.
+ */
+export function namedOtherMember(args: unknown, hostEnvironmentIds: readonly string[] = []): string | null {
+  const member = args && typeof args === 'object' ? (args as { environmentId?: unknown }).environmentId : undefined
+  if (typeof member !== 'string' || !member || member === 'localhost') return null
+  return hostEnvironmentIds.includes(member) ? null : member
+}
+
 export function workspaceRouteCap(toolOrCapability: string): string | null {
   if (toolOrCapability.startsWith('terminal_') || toolOrCapability === 'terminal') return 'terminal:operate'
   if (toolOrCapability === 'files_read' || toolOrCapability === 'fs.read') return 'workspace:read'

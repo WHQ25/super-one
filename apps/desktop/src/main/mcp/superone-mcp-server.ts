@@ -5,10 +5,7 @@ import { bindLocalCallScope } from './local-call-scope'
 import { bindToolErrorLog } from './tool-error-log'
 import { enrichDesktopEntryToolReply } from './superone-mcp-tool-surface'
 import { McpServer, type RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { z } from 'zod'
-import { isMeshTargetedTool } from '@superone/shared/environment/host-action-superone-descriptors'
-import { MESH_ENVIRONMENT_ID_DESCRIPTION } from '@superone/shared/environment/mesh-tool-schema'
-import { meshActiveDomain } from '../node-host/mesh-domain-ref'
+import { bindMeshTargets } from './mesh-target-route'
 import { randomUUID } from 'crypto'
 import { getCompatSession } from '../mcp-apps/compat-registry'
 import { BrowserWindow } from 'electron'
@@ -416,29 +413,6 @@ function bindEntryMemoryEnrichment(server: McpServer, sessionId: string, project
   }
 }
 
-/**
- * While the mesh setting is on and this desktop is in a mesh, each
- * mesh-targeted tool takes the `environmentId` member selector, as
- * `listSuperoneMcpTools` lists it. Otherwise registration is untouched.
- */
-function bindMeshTargetSchemas(server: McpServer): void {
-  if (!meshActiveDomain()) return
-  const originalRegister = server.registerTool.bind(server) as (...args: unknown[]) => RegisteredTool
-  ;(server as unknown as { registerTool: (...args: unknown[]) => RegisteredTool }).registerTool = (...args: unknown[]) => {
-    const [name, config] = args
-    const inputSchema = config && typeof config === 'object' ? (config as { inputSchema?: unknown }).inputSchema : undefined
-    // A raw shape only: a zod schema object carries `_zod` / `_def`.
-    const shape = inputSchema && typeof inputSchema === 'object' && !('_zod' in inputSchema) && !('_def' in inputSchema)
-      ? inputSchema as Record<string, unknown>
-      : null
-    if (typeof name === 'string' && isMeshTargetedTool(name) && shape && !('environmentId' in shape)) {
-      const environmentId = z.string().optional().describe(MESH_ENVIRONMENT_ID_DESCRIPTION)
-      return originalRegister(name, { ...(config as object), inputSchema: { ...shape, environmentId } }, ...args.slice(2))
-    }
-    return originalRegister(...args)
-  }
-}
-
 export function createSuperoneMcpServer(sessionId: string, projectPath?: string): McpSdkServerConfigWithInstance {
   const server = new McpServer({ name: 'superone', version: '1.0.0' })
   // Before a single tool is registered: every call through this instance — SDK,
@@ -447,7 +421,7 @@ export function createSuperoneMcpServer(sessionId: string, projectPath?: string)
   bindLocalCallScope(server, sessionId)
   bindToolErrorLog(server, sessionId)
   bindEntryMemoryEnrichment(server, sessionId, projectPath)
-  bindMeshTargetSchemas(server)
+  bindMeshTargets(server, sessionId)
   registerSuperoneTools(server, {
     ...createEnvironmentArchiveTools(sessionId),
     notifyDevAppReady,

@@ -5,6 +5,7 @@ import type { HarnessId } from '@superone/shared/session-types'
 import { normalizeTerminalCommand } from '@superone/shared/terminal-command-rules'
 import { HOST_ACTION_TERMINAL_DESCRIPTORS, TERMINAL_ACTION_INPUT_SCHEMA } from '@superone/shared/environment/host-action-terminal-descriptors'
 import type { AgentTerminal, TerminalToolHost } from './agent-terminal'
+import { namedOtherMember } from '../mesh/target'
 import { terminalKeySequence } from './terminal-keys'
 import { hasWaitCondition, waitForTerminal, type TerminalWaitConditions } from './terminal-wait'
 import {
@@ -141,7 +142,7 @@ function unknownArgsError(tool: string, args: object, actions?: unknown): Return
     }
     return null
   }
-  // The mesh member selector is checked by `otherMember`.
+  // The mesh member selector is checked by `namedOtherMember`.
   const { environmentId: _member, ...rest } = args as Record<string, unknown>
   const top = check(rest, TERMINAL_ARG_NAMES.get(tool) ?? [], ` for ${tool}`)
   if (top) return top
@@ -155,13 +156,6 @@ function unknownArgsError(tool: string, args: object, actions?: unknown): Return
   return null
 }
 
-/** The `environmentId` of a call that names a member other than this host. */
-function otherMember(args: object, session: Pick<TerminalToolSession, 'hostEnvironmentIds'>): string | null {
-  const member = (args as { environmentId?: unknown }).environmentId
-  if (typeof member !== 'string' || !member || member === 'localhost') return null
-  return session.hostEnvironmentIds?.includes(member) ? null : member
-}
-
 /** Rejects a call meant for another member's terminal, then misspelt options. */
 function argsError(
   tool: string,
@@ -169,7 +163,7 @@ function argsError(
   session: Pick<TerminalToolSession, 'hostEnvironmentIds'>,
   actions?: unknown,
 ): ReturnType<typeof toolResult> | null {
-  const member = otherMember(args, session)
+  const member = namedOtherMember(args, session.hostEnvironmentIds)
   if (member) {
     return toolResult(`[Error] ${tool} drives the terminal tabs of this session's host only; it cannot reach environment ${member}. Omit environmentId.`, true)
   }
@@ -189,7 +183,7 @@ export function resolveTerminalCommandSubject(
   session: Pick<TerminalToolSession, 'sessionId' | 'cwd' | 'hostEnvironmentIds'>,
   args: TerminalTabsArgs,
 ): TerminalCommandSubject | null {
-  if (otherMember(args, session)) return null
+  if (namedOtherMember(args, session.hostEnvironmentIds)) return null
   const description = typeof args.description === 'string' ? args.description : undefined
   if (args.action === 'run') {
     const command = normalizeTerminalCommand(String(args.command ?? ''))

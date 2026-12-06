@@ -63,6 +63,29 @@ export function pruneForeignLibcPackagesInvocation(nodeModulesDir: string): stri
   return `(node -e ${shellQuote(PRUNE_FOREIGN_LIBC_SCRIPT)} ${shellQuote(nodeModulesDir)} || true)`
 }
 
+/**
+ * Node script that deletes npm's retired copies (`.<name>-<hash>`) of a package dir.
+ * npm moves the installed package there before replacing it and deletes the copy
+ * only when the install finishes. The hash derives from the path, so a copy left
+ * by an interrupted install makes every later install fail with ENOTEMPTY.
+ */
+const REMOVE_NPM_RETIRED_SCRIPT = `
+const fs = require('fs'), path = require('path');
+try {
+  const dir = path.dirname(process.argv[1]), prefix = '.' + path.basename(process.argv[1]) + '-';
+  for (const entry of fs.readdirSync(dir)) {
+    if (!entry.startsWith(prefix) || !/^[A-Za-z0-9]{1,8}$/.test(entry.slice(prefix.length))) continue;
+    fs.rmSync(path.join(dir, entry), { recursive: true, force: true });
+    console.error('removed ' + path.join(dir, entry));
+  }
+} catch {}
+`.trim()
+
+/** Remove retired copies of an installed package; never fails the install chain. */
+export function removeNpmRetiredPackageInvocation(packageDir: string): string {
+  return `(node -e ${shellQuote(REMOVE_NPM_RETIRED_SCRIPT)} ${shellQuote(packageDir)} || true)`
+}
+
 export { PUBLIC_CLI_BIN, PUBLIC_CLI_PACKAGE }
 export type { RemoteInstallSource }
 
@@ -357,12 +380,14 @@ async function npmInstallOnRemote(
   const localBin = `${options.remoteHome}/.local/bin`
   const remoteExec = `${prefix}/bin/${PUBLIC_CLI_BIN}`
   const commandLink = `${localBin}/${remoteCliName()}`
+  const packageDir = `${prefix}/lib/node_modules/${PUBLIC_CLI_PACKAGE}`
 
   const chain = [
     ...(steps.before ?? []),
     `mkdir -p ${shellQuote(prefix)} ${shellQuote(localBin)}`,
+    removeNpmRetiredPackageInvocation(packageDir),
     registryNpmInstallInvocation(prefix, spec),
-    pruneForeignLibcPackagesInvocation(`${prefix}/lib/node_modules/${PUBLIC_CLI_PACKAGE}/node_modules`),
+    pruneForeignLibcPackagesInvocation(`${packageDir}/node_modules`),
     `ln -sfn ${shellQuote(remoteExec)} ${shellQuote(commandLink)}`,
     // Prove the launcher is executable; identity is cheap and fails closed.
     `${shellQuote(remoteExec)} identity --home ${shellQuote(`${root}/node`)} >/dev/null`,

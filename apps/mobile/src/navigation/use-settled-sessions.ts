@@ -61,6 +61,7 @@ export function useSettledSessions(options: {
     if (!enabled) return
     const request = ++generation.current
     const held = path ? cache.getSettled(path) : undefined
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the list starts from the shared session cache, read when it is enabled
     setRows(held?.rows ?? [])
     setTotal(held?.total ?? 0)
     setSynced(held?.revision ?? null)
@@ -82,6 +83,7 @@ export function useSettledSessions(options: {
         setError(listErrorFrom(cause, 'Could not load settled sessions'))
       })
       .finally(() => { if (request !== generation.current) return; setBusy(false); setLoaded(true) })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- bumping the live generation is the point: it strands whatever this run left in flight
     return () => { generation.current++ }
   }, [client, path, read, enabled, cache])
 

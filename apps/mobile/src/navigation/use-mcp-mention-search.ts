@@ -26,6 +26,7 @@ export function useMcpMentionSearch(
     const request = ++generation.current
     const relay = client.current
     if (!key || !relay || !projectPath || !sessionId || query === null) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- whether a host can answer is read from the client ref when the search would start
       setState(MCP_MENTION_SEARCH_IDLE)
       return
     }
@@ -38,9 +39,8 @@ export function useMcpMentionSearch(
       })
     }, MENTION_SEARCH_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-    // `projectPath` and `sessionId` are read through `key`.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, query])
+    // `key` already changes with `projectPath` and `sessionId` whenever it is set.
+  }, [client, key, projectPath, query, sessionId])
 
   return state
 }

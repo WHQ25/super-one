@@ -54,8 +54,9 @@ export function useProjectGitInfo(opts: {
     const prev = turnRef.current
     const next = { sessionId, streaming }
     turnRef.current = next
+    // A project change alone repeats the same snapshot, which never ends a turn.
     if (gitTurnEnded(prev, next)) void refresh(projectPath, true).catch(() => {})
-  }, [sessionId, streaming, refresh])
+  }, [sessionId, streaming, projectPath, refresh])
 
   return { gitInfo, refresh, replace }
 }

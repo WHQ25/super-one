@@ -11,7 +11,7 @@ import type { RawElement, RunObservation } from './observation'
 import { decide, type Decision, presetByHint, type Question, type QuestionOption } from './policy'
 import { buildRequest, DESKTOP_WORDS, type Preset, type RunWords } from './questions'
 import { appendJevTrace, topChoiceProbabilities, traceRequestState, type TraceStep } from './trace'
-import { estimateTokens, type JevRequest, type JevResponse } from './typesafe-client'
+import { estimateTokens, type DecisionRequest, type DecisionResponse } from '../decision/decide'
 
 /** An adapter's verdict on whether the page reacted to the action it just dispatched. */
 export interface SettleReport {
@@ -21,7 +21,7 @@ export interface SettleReport {
 }
 
 export interface RunDeps<Page extends RunObservation = RunObservation> {
-  ask(request: JevRequest, signal?: AbortSignal): Promise<JevResponse>
+  ask(request: DecisionRequest, signal?: AbortSignal): Promise<DecisionResponse>
   /** Resolve and retain the platform target inside the adapter. */
   resolveTarget(signal?: AbortSignal): Promise<void>
   observe(signal?: AbortSignal): Promise<Page>
@@ -721,11 +721,11 @@ export class FastRun<Page extends RunObservation = RunObservation> {
     }
   }
 
-  private recordVerdicts(response: JevResponse): void {
+  private recordVerdicts(response: DecisionResponse): void {
     const goal = response.answers.goal_satisfied
     const loading = response.answers.still_loading
-    if (goal?.type === 'noul') this.progress.goal_satisfied = goal.noul
-    if (loading?.type === 'noul') this.progress.still_loading = loading.noul
+    if (goal?.type === 'boolean') this.progress.goal_satisfied = goal.probability
+    if (loading?.type === 'boolean') this.progress.still_loading = loading.probability
   }
 
   private snapshot(page: Page, space: ActionSpace, capture?: PauseCapture & { relevance: 'required' | 'useful' | 'optional' }): RunResult['snapshot'] {

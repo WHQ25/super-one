@@ -55,7 +55,7 @@ export function jevGateError(): string | null {
 function depsFor(sessionId: string, tab: string | undefined, runPrimitive: PrimitiveRunner, doneWhen?: DoneWhen): RunDeps<PageObservation> {
   let target = -1
   return {
-    ask: (request, signal) => jevClient().ask(request, signal),
+    ask: async (request, signal) => (await jevClient()).ask(request, signal),
     resolveTarget: async () => { target = await resolveCdpTarget(sessionId, tab) },
     observe: () => observePage(target),
     isFresh: (page, node) => isFresh(target, page, node),

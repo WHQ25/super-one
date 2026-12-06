@@ -1,14 +1,14 @@
 /**
  * The per-step decision table (research doc §3.6). Pure: answers in, decision out.
  *
- * Thresholds are starting points, calibrated against JEV_MODEL; the trace keeps
+ * Thresholds are starting points, calibrated against `run-tool-common.ts#JEV_MODEL`; the trace keeps
  * every probability so they can be re-fit from real runs.
  */
 
 import { type ActionSpace, clickKindOf, elementByIndex, type SpaceElement } from './action-space'
 
 import { dragHeads, INPUT_KINDS, type InputKind, NONE, type ActionOption, ACTION_OPTIONS, type Preset } from './questions'
-import { type JevAnswer, readNoul, validateChoice } from './typesafe-client'
+import { type DecisionAnswer, readProbability, validateChoice } from '../decision/decide'
 
 export const THRESHOLDS = {
   stillLoading: 0.7,
@@ -94,7 +94,7 @@ export type Decision =
   }
 
 export interface DecideInput {
-  answers: Record<string, JevAnswer>
+  answers: Record<string, DecisionAnswer>
   space: ActionSpace
   presets: readonly Preset[]
   /**
@@ -139,10 +139,10 @@ const ACCEPT: QuestionOption = { key: 'accept', label: 'Finish: the goal is reac
 /** Candidates offered in a no-progress pause; the rest are still visible in the snapshot. */
 const MAX_PAUSE_OPTIONS = 24
 
-function decisionSummary(answers: Record<string, JevAnswer>): Record<string, unknown> {
+function decisionSummary(answers: Record<string, DecisionAnswer>): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const [id, a] of Object.entries(answers)) {
-    out[id] = a.type === 'noul' ? a.noul : { choice: a.choice, confidence: a.confidence, probabilities: a.probabilities }
+    out[id] = a.type === 'boolean' ? a.probability : a.type === 'choice' ? { choice: a.choice, probabilities: a.probabilities } : a
   }
   return out
 }
@@ -157,13 +157,13 @@ const TARGET_HEADS = ['click_target', 'type_text_target', 'append_target', 'scro
  * §11.4). The caller reads this before deciding whether to answer, redirect
  * or take over, and the full tables stay in `decision` beside it.
  */
-export function describeHeads(answers: Record<string, JevAnswer>, space: ActionSpace): string {
+export function describeHeads(answers: Record<string, DecisionAnswer>, space: ActionSpace): string {
   const name = (key: string) => {
     if (key === NONE) return NONE
     const el = elementByIndex(space, key)
     return el ? `[${key}] ${el.label}` : key
   }
-  const ranked = (a: JevAnswer | undefined) => a?.type === 'choice'
+  const ranked = (a: DecisionAnswer | undefined) => a?.type === 'choice'
     ? Object.entries(a.probabilities ?? {}).filter(([, p]) => Number.isFinite(p)).sort((x, y) => y[1] - x[1])
     : []
   const clauses: string[] = []
@@ -176,7 +176,7 @@ export function describeHeads(answers: Record<string, JevAnswer>, space: ActionS
     clauses.push(`${head}: ${name(top[0]![0])} ${top[0]![1].toFixed(2)}${top[0]![0] === NONE && best ? ` (best element ${name(best[0])} ${best[1].toFixed(2)})` : ''}`)
   }
   for (const head of ['goal_satisfied', 'still_loading', 'next_step_risk'] as const) {
-    const p = readNoul(answers[head])
+    const p = readProbability(answers[head])
     if (p != null) clauses.push(`${head} ${p.toFixed(2)}`)
   }
   return clauses.join('; ')
@@ -199,7 +199,7 @@ export function presetByHint(el: SpaceElement, presets: readonly Preset[]): Pres
   return presets.find((p) => hintTokens(p.field ?? p.key).some((t) => label.includes(t)))
 }
 
-export function presetByJev(el: SpaceElement, presets: readonly Preset[], answers: Record<string, JevAnswer>, candidates: string[]): { preset: Preset; probability: number } | undefined {
+export function presetByJev(el: SpaceElement, presets: readonly Preset[], answers: Record<string, DecisionAnswer>, candidates: string[]): { preset: Preset; probability: number } | undefined {
   let best: { preset: Preset; probability: number } | undefined
   for (const preset of presets) {
     const a = validateChoice(answers[`field_for_${preset.key}`], [...candidates, NONE])
@@ -214,7 +214,7 @@ export function decide(input: DecideInput): Decision {
   const { answers, space, presets, doneWhenGiven, consecutiveWaits, page } = input
   const summary = decisionSummary(answers)
   const heads = describeHeads(answers, space)
-  const loading = readNoul(answers.still_loading)
+  const loading = readProbability(answers.still_loading)
   if (loading != null && loading >= THRESHOLDS.stillLoading && consecutiveWaits < 3) {
     return { kind: 'wait', why: `still_loading ${loading.toFixed(2)}` }
   }
@@ -224,11 +224,11 @@ export function decide(input: DecideInput): Decision {
   // never match, and refusing to finish on that basis leaves a run circling a
   // goal it already reached. The verdict still stands; the wording says the
   // caller's condition did not confirm it.
-  const satisfied = readNoul(answers.goal_satisfied)
+  const satisfied = readProbability(answers.goal_satisfied)
   if (satisfied != null && satisfied >= THRESHOLDS.goalSatisfied) {
     return { kind: 'done', why: doneWhy(satisfied, doneWhenGiven), probability: satisfied }
   }
-  const risk = readNoul(answers.next_step_risk) ?? 0
+  const risk = readProbability(answers.next_step_risk) ?? 0
 
   const offered = ACTION_OPTIONS.filter((o) => {
     if (o === 'click') return space.clickCandidates.length > 0

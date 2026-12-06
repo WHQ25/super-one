@@ -5,8 +5,8 @@ import { FakeDeviceBackend } from '../device-agent/fake-backend.test-support'
 import { DeviceAgentError } from '../device-agent/types'
 import { createDeviceAdapter, devicePage, DEVICE_WORDS } from './device-page'
 import { FastRun } from './loop'
-import { noul, pick } from './test-fixtures'
-import type { JevRequest } from './typesafe-client'
+import { probability, pick } from './test-fixtures'
+import type { DecisionRequest } from '../decision/decide'
 
 const node = (ref: string, label: string, role = 'button', extra: Partial<DeviceUiNode> = {}): DeviceUiNode => ({ ref, role, label, bounds: [0.1, 0.3, 0.8, 0.1], ...extra })
 const screen = (children: DeviceUiNode[]): DeviceUiNode => ({ ref: '@e0', role: 'application', bounds: [0, 0, 1, 1], children })
@@ -17,8 +17,8 @@ function fixture(screens: DeviceUiNode[] = [initial, final]) {
   const backend = new FakeDeviceBackend(screens)
   const session = new DeviceAgentSession(backend)
   const assertControl = vi.fn()
-  const ask = vi.fn(async (req: JevRequest) => ({ answers: {
-    goal_satisfied: noul(0), still_loading: noul(0), action: pick('click', Object.keys(req.questions.action.criteria!)),
+  const ask = vi.fn(async (req: DecisionRequest) => ({ answers: {
+    goal_satisfied: probability(0), still_loading: probability(0), action: pick('click', Object.keys(req.questions.action.criteria!)),
     click_target: pick('1', Object.keys(req.questions.click_target.criteria!)),
   }, model: 'test', usage: {}, latencyMs: 1 }))
   const adapter = createDeviceAdapter({ deviceId: 'fake-phone', session, ask, assertControl, doneWhen: { kind: 'exists', label: 'Completed' } })
@@ -31,8 +31,8 @@ describe('device fast-loop adapter', () => {
     const { adapter, backend, ask } = fixture([initial, initial, changed ? screen([node('@e1', 'Delete')]) : initial])
     let round = 0
     ask.mockImplementation(async (req) => ({ answers: ++round === 1
-      ? { goal_satisfied: noul(0), still_loading: noul(0), action: pick('needs_input', Object.keys(req.questions.action.criteria!)), click_target: pick('1', Object.keys(req.questions.click_target.criteria!)) }
-      : { goal_satisfied: noul(1), still_loading: noul(0), action: pick('none_useful', Object.keys(req.questions.action.criteria!)), click_target: pick('1', Object.keys(req.questions.click_target.criteria!)) }, model: 'test', usage: {}, latencyMs: 1 }))
+      ? { goal_satisfied: probability(0), still_loading: probability(0), action: pick('needs_input', Object.keys(req.questions.action.criteria!)), click_target: pick('1', Object.keys(req.questions.click_target.criteria!)) }
+      : { goal_satisfied: probability(1), still_loading: probability(0), action: pick('none_useful', Object.keys(req.questions.action.criteria!)), click_target: pick('1', Object.keys(req.questions.click_target.criteria!)) }, model: 'test', usage: {}, latencyMs: 1 }))
     const run = new FastRun(opts, adapter)
     const paused = await run.start()
     expect(paused.question?.reason).toBe('capability')
@@ -76,7 +76,7 @@ describe('device fast-loop adapter', () => {
 
   it('always re-observes on resume and discards a positional ref that now names another control', async () => {
     const { adapter, backend, ask } = fixture([initial, screen([node('@e2', 'Delete'), node('@e3', 'Publish')])])
-    ask.mockImplementation(async (req) => ({ answers: { goal_satisfied: noul(0), still_loading: noul(0), action: pick('none_useful', Object.keys(req.questions.action.criteria!)) }, model: 'test', usage: {}, latencyMs: 1 }))
+    ask.mockImplementation(async (req) => ({ answers: { goal_satisfied: probability(0), still_loading: probability(0), action: pick('none_useful', Object.keys(req.questions.action.criteria!)) }, model: 'test', usage: {}, latencyMs: 1 }))
     const run = new FastRun(opts, adapter)
     const paused = await run.start()
     const resumed = await run.resume({ questionId: paused.question!.id, choice: '2' })
@@ -88,7 +88,7 @@ describe('device fast-loop adapter', () => {
   it('reuses an answered target only when the re-observed tree is identical', async () => {
     // The pause itself reads the screen once more, for the picture it returns.
     const { adapter, backend, ask } = fixture([initial, initial, initial, final])
-    ask.mockImplementation(async (req) => ({ answers: { goal_satisfied: noul(0), still_loading: noul(0), action: pick('none_useful', Object.keys(req.questions.action.criteria!)) }, model: 'test', usage: {}, latencyMs: 1 }))
+    ask.mockImplementation(async (req) => ({ answers: { goal_satisfied: probability(0), still_loading: probability(0), action: pick('none_useful', Object.keys(req.questions.action.criteria!)) }, model: 'test', usage: {}, latencyMs: 1 }))
     const run = new FastRun({ ...opts, hasDoneWhen: true }, adapter)
     const paused = await run.start()
     expect(paused.snapshot?.image).toMatchObject({ path: expect.any(String), relevance: 'optional' })

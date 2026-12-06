@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { readAppSettings } from '../app-settings-service'
 import { getJevApiKey } from './jev-api-key'
-import { createJevClient, type JevClient } from './typesafe-client'
+import type { DecisionClient } from '../decision/decide'
 import type { RunOptions, RunResult } from './loop'
 import { runReporter } from './run-events'
 import { type PausedRun, storePausedRun, takePausedRun, type RunPlatform } from './run-store'
@@ -51,13 +51,22 @@ export function jevSettingError(): string | null {
   return null
 }
 
-let client: JevClient | null = null
+/** Thresholds in policy.ts are calibrated against this version; bump it only together with a recalibration. */
+export const JEV_MODEL = 'jev-1.13.0'
+
+let client: DecisionClient | null = null
 let clientKey = ''
 
-export function jevClient(): JevClient {
+/** Loads the AI SDK providers on first use: every tool-listing surface imports this file, with the loop on or off. */
+export async function jevClient(): Promise<DecisionClient> {
   const key = getJevApiKey()
   if (!client || clientKey !== key) {
-    client = createJevClient({ apiKey: key })
+    const [{ createDecisionClient }, { createDecisionModel, DECISION_LIMITS }] = await Promise.all([import('../decision/decide'), import('../decision/model')])
+    client = createDecisionClient({
+      model: createDecisionModel({ protocol: 'typesafe-systemone', apiKey: key, modelId: JEV_MODEL }),
+      limits: DECISION_LIMITS['typesafe-systemone'],
+      label: 'Jev', authHint: 'Re-enter it in Settings → General → Experimental.',
+    })
     clientKey = key
   }
   return client

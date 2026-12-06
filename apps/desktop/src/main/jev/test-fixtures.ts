@@ -1,5 +1,5 @@
 import type { PageObservation, RawElement } from './browser-page'
-import type { JevAnswer } from './typesafe-client'
+import type { DecisionAnswer } from '../decision/decide'
 
 export function el(partial: Partial<RawElement> & { node: number; role: string; label: string }): RawElement {
   return { value: '', editable: false, password: false, submit: false, disabled: false, ...partial }
@@ -21,17 +21,17 @@ export function page(elements: RawElement[], overrides: Partial<PageObservation>
   }
 }
 
-export function choice(choice: string, probabilities: Record<string, number>, confidence = 0.9): JevAnswer {
-  return { type: 'choice', choice, probabilities, confidence }
+export function choice(choice: string, probabilities: Record<string, number>): DecisionAnswer {
+  return { type: 'choice', choice, probabilities }
 }
 
 /** Spread probability across every option, putting `mass` on `winner`. */
-export function pick(winner: string, options: readonly string[], mass = 0.9, confidence = 0.9): JevAnswer {
+export function pick(winner: string, options: readonly string[], mass = 0.9): DecisionAnswer {
   const rest = options.length > 1 ? (1 - mass) / (options.length - 1) : 0
   const probabilities = Object.fromEntries(options.map((o) => [o, o === winner ? mass : rest]))
-  return { type: 'choice', choice: winner, probabilities, confidence }
+  return { type: 'choice', choice: winner, probabilities }
 }
 
-export function noul(p: number): JevAnswer {
-  return { type: 'noul', noul: p }
+export function probability(p: number): DecisionAnswer {
+  return { type: 'boolean', probability: p }
 }

@@ -573,6 +573,55 @@ delivery record, its phase machine and rules R1–R7 are not edited.
   `mobile-remote-control.md` on the way.
 - Point code comments at those documents. Delete this plan and the proposal.
 
+### 14. Close the live routing gaps
+
+A live run on 2026-12-06 (a desktop and a CLI node in one mesh, the node
+session controlled by the desktop) showed that the step 11 and 12 pieces are
+tested in isolation but not connected end to end:
+
+- A desktop reaches a node over its pairing (version 1 channel), not a mesh
+  channel. The paired device key is not the member key, so the node could
+  not tell which member its controller is.
+- The session host read its own `capability_grants` rows (what it grants a
+  member) as what that member offers it. Nothing told a session host what
+  another member grants it: the pass-on fabric and `invocation.wake` /
+  `connectInvocation` have no production caller.
+- A grant could be written only on the desktop that shows the Devices page;
+  a CLI node kept only the `access` row from joining.
+- A desktop session host runs every mesh-targeted tool in process and
+  ignores `environmentId`; a desktop target refuses routed `terminal_*`.
+- `files_read` and `files_write` exist only in routing tables and tests.
+
+Slices, one pull request each, in order:
+
+- **A. Member binding and peer reports.** Over the paired connection the
+  desktop signs `mesh.bind` with its member key (bound to the host and its
+  client session). The host keeps the pairing's own authorization and routes
+  that member's targeted actions to that client session. Each side then
+  learns what the other offers and grants it: the desktop reads the host's
+  own descriptor row, and reports its own with `mesh.offers` after every
+  connect and after a grant, offer or block change. The session host builds
+  tool advertisement, `targetAccepts` and claim grants from these reports
+  (`packages/runtime/src/mesh/peer-links.ts`). The Devices page edits what a
+  connected member grants this desktop with `access.listGrants` /
+  `access.setGrants` on that member.
+- **C. Desktop session host routing.** A desktop that hosts the session
+  sends a targeted call to a node over the node's RPC instead of running it
+  in process.
+- **D. Terminals across members.** Routed `terminal_*` runs on the target's
+  own PTYs under `terminal:operate`, with the approval raised on the session
+  host.
+- **E. File tools.** `files_read` and `files_write` on another member's
+  `fs.read` / `fs.write` under `workspace:read` / `workspace:write`.
+- **F. Collaboration launches from a node.** A node session asks its
+  controller desktop to launch on another machine, checked against that
+  machine's `agent` grant.
+- **B, deferred.** `invocation.wake` and `connectInvocation`, for members
+  with no connection between them.
+
+Acceptance: the step 12 acceptance, run from both a desktop session and a node
+session, with the grants set from the Devices page.
+
 ## Verification
 
 - Scoped unit tests per step, run from the affected workspace.

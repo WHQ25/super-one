@@ -52,7 +52,7 @@ import {
 } from '@superone/runtime/workspace'
 import { SessionEventRecorder } from './session-event-recorder'
 import { runRpcControl } from '../session/control-context'
-import { dispatchRpc } from '@superone/runtime/server'
+import { dispatchRpc, hostOfferedCapabilities } from '@superone/runtime/server'
 import type { DesktopSessionRows } from './desktop-session-reads'
 import type { DesktopSessionRow } from '../db/db-remote-controlled-sessions'
 import { desktopNodeHostPaths } from './paths'
@@ -264,6 +264,7 @@ export class DesktopDomain {
         memberFingerprint: identity.publicKeyFingerprint,
         experimentalMeshEnabled: () => deps.agentSettings?.().experimentalMeshEnabled === true,
         inMesh: () => meshStatus(paths.nodeHome).inMesh,
+        offered: () => hostOfferedCapabilities(context),
       })
       return new DesktopDomain(db, events, identity, auth, leases, sessions, recorder, unbindSessions, paths.nodeHome, context, deps.rows, deps.sessions, { terminals: deps.terminals, drafts: deps.drafts, beforeDraftOpen: deps.beforeDraftOpen, phoneMethods: deps.phoneMethods, catalog: deps.catalog, config: deps.config, resources: deps.resources, codex: deps.codex, projectEdits: deps.projectEdits, topicNotices: deps.topicNotices, rpcRouter: deps.rpcRouter }, () => deps.agentSettings?.().experimentalMeshEnabled === true)
     } catch (err) {

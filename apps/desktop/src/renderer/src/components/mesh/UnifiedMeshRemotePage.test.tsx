@@ -54,6 +54,8 @@ beforeEach(() => {
     createMesh: vi.fn().mockResolvedValue(BASE_MESH),
     leaveMesh: vi.fn().mockResolvedValue({ inMesh: false, roster: [], grants: [], dictation: [] }),
     setMeshGrants: vi.fn().mockResolvedValue(BASE_MESH),
+    getMeshRemoteGrants: vi.fn().mockResolvedValue({ grants: [], disabledCapabilities: [] }),
+    setMeshRemoteGrants: vi.fn().mockResolvedValue({ grants: [], disabledCapabilities: [] }),
     removeMeshMember: vi.fn().mockResolvedValue(BASE_MESH),
     setMeshMemberSuspended: vi.fn().mockResolvedValue(BASE_MESH),
     setMeshDisabledCapabilities: vi.fn().mockResolvedValue(BASE_MESH),

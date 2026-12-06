@@ -30,6 +30,13 @@ export interface MeshGrantRow {
   passedOn?: { origin: string; originKey?: string; path: string }
 }
 
+/** What a connected member grants this device, read and written on that member. */
+export interface MeshRemoteGrants {
+  grants: MeshGrantRow[]
+  /** Capabilities that member switched off for everyone; they stay locked. */
+  disabledCapabilities: string[]
+}
+
 /** A mesh this device was in and can return to without a code (docs/proposals/device-mesh.md §5.1). */
 export interface MeshProfileView {
   meshId: string

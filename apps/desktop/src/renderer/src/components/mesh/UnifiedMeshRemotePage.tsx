@@ -372,6 +372,9 @@ export function UnifiedMeshRemotePage() {
             else next.add(capId)
             void runMeshAction(() => window.app.setMeshDisabledCapabilities([...next]))
           },
+          onLoadRemoteGrants: (memberFingerprint: string) => window.app.getMeshRemoteGrants(memberFingerprint),
+          onSaveRemoteGrants: (memberFingerprint: string, grants: GrantDraftItem[]) =>
+            window.app.setMeshRemoteGrants({ memberFingerprint, grants }),
           onSaveGrants: (memberFingerprint: string, grants: GrantDraftItem[], originMember?: string) => {
             void runMeshAction(() => window.app.setMeshGrants({
               memberFingerprint,

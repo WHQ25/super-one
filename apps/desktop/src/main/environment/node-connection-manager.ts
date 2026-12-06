@@ -42,6 +42,8 @@ export interface NodeConnectionManagerOptions {
   loadKnownEnvironments?: () => KnownEnvironmentRecord[]
   deleteKnownEnvironment?: (connectionId: string) => void
   onSupervisorState?: (snapshot: SupervisorSnapshot) => void
+  /** A dial finished: the socket is open and the descriptor identity-checked. */
+  onConnected?: (connectionId: string) => void
   /**
    * Rebuild endpoint plumbing (e.g. SSH local forward) during supervised dials.
    * Pairing skips this on the first attempt only; reconnect/startup uses it from
@@ -138,6 +140,29 @@ export class NodeConnectionManager {
   /** Live RPC client for a connection (Host Action consumer, etc.). */
   getClient(connectionId: string): NodeRpcClient | null {
     return this.lives.get(connectionId)?.client ?? null
+  }
+
+  /** RPC and identity of a connected environment, for device-mesh peer sync; null while not connected. */
+  meshPeerLink(connectionId: string): {
+    nodeKey: string
+    clientSessionId: string
+    rpc(method: string, payload?: unknown): Promise<unknown>
+    refreshDescriptor(): ReturnType<RemoteEnvironmentGateway['refreshDescriptor']>
+  } | null {
+    const live = this.lives.get(connectionId)
+    // Called from `onConnected` too, before the supervisor reports `connected`.
+    if (!live?.client.connected) return null
+    return {
+      nodeKey: live.credential.nodePublicKeyFingerprint,
+      clientSessionId: live.credential.clientSessionId,
+      rpc: (method, payload) => live.client.rpc(method, payload),
+      refreshDescriptor: () => live.gateway.refreshDescriptor(),
+    }
+  }
+
+  /** Connections with an open supervised socket. */
+  connectedIds(): string[] {
+    return [...this.lives.keys()].filter((connectionId) => this.isConnected(connectionId))
   }
 
   /** Whether a connection currently has an open supervised socket. */
@@ -776,6 +801,7 @@ export class NodeConnectionManager {
             if (known && JSON.stringify(known.environmentAliases ?? []) !== JSON.stringify(environmentAliases)) {
               this.updateKnown(known.connectionId, { environmentAliases })
             }
+            this.opts.onConnected?.(credential.connectionId)
             return
           } catch (err) {
             if (!current()) return

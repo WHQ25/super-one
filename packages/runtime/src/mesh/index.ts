@@ -58,6 +58,7 @@ export {
 
 import { meshStatus, syncMeshRecords } from './store'
 import { listCapabilityGrants, recordCapabilityActivity, replaceCapabilityGrants } from './grants'
+import { bindMeshClient, recordMeshPeerReport, verifyMeshBind } from './peer-links'
 import { effectiveCapabilityGrants, readMeshLocalLimits } from './local-limits'
 import { openPeerArtifacts } from './peer-artifact'
 import type { MeshRecord } from '@superone/shared/mesh/roster'
@@ -110,6 +111,12 @@ export function meshRpcPort(nodeHome: string, options: MeshRpcPortOptions = {}) 
     listGrants: () => ({ grants: listCapabilityGrants(nodeHome), limits: readMeshLocalLimits(nodeHome) }),
     setGrants: (input: unknown, writerFingerprint?: string) => replaceCapabilityGrants(nodeHome, input, writerFingerprint),
     grantsFor: (fingerprint: string) => effectiveCapabilityGrants(nodeHome, fingerprint),
+    bind: (clientSessionId: string, proof: unknown) => {
+      const key = verifyMeshBind(nodeHome, proof, clientSessionId)
+      bindMeshClient(nodeHome, clientSessionId, key)
+      return key
+    },
+    recordPeerReport: (memberKey: string, report: unknown) => recordMeshPeerReport(nodeHome, memberKey, report),
     recordActivity: (entry: Parameters<typeof recordCapabilityActivity>[1]) => recordCapabilityActivity(nodeHome, entry),
     peers: openPeerArtifacts(nodeHome),
     nodeHome,

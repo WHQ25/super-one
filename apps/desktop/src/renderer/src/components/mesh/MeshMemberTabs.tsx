@@ -4,6 +4,7 @@ import { ArrowDownLeft, ArrowUpRight } from 'lucide-react'
 import type { MeshDevicesSnapshot } from '@superone/shared/mesh/devices-view'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@superone/ui/components/ui/tabs'
 import { ControlledPanel, MemberSharingPanel, type MeshNodeInspectorActions } from './MeshInspectorShared'
+import { MeshRemoteGrantsPanel } from './MeshRemoteGrantsPanel'
 import type { MeshTreeNode } from './mesh-tree-model'
 
 /** A desktop or node member: what I use on it, and what it may use on this desktop. */
@@ -28,8 +29,21 @@ export function MemberTabs(props: {
           {t('settings.remote.mesh.inspector.tabSharing')}
         </TabsTrigger>
       </TabsList>
-      <TabsContent value="controlled" className="mt-3">
+      <TabsContent value="controlled" className="mt-3 space-y-4">
         <ControlledPanel node={props.node} busy={props.busy} actions={props.actions} />
+        {/* Only a member this desktop has paired with can be asked for its grants. */}
+        {props.node.fingerprint && props.node.environment && props.actions.onLoadRemoteGrants && props.actions.onSaveRemoteGrants && (
+          <MeshRemoteGrantsPanel
+            key={props.node.fingerprint}
+            memberName={props.node.name}
+            memberFingerprint={props.node.fingerprint}
+            harnessIds={props.node.environment.capabilities?.harnessIds}
+            adminRole={props.mesh.isOwner === true || props.mesh.isAdmin === true}
+            busy={props.busy}
+            load={props.actions.onLoadRemoteGrants}
+            save={props.actions.onSaveRemoteGrants}
+          />
+        )}
       </TabsContent>
       <TabsContent value="sharing" className="mt-3">
         <MemberSharingPanel

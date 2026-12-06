@@ -36,9 +36,9 @@ import {
   startHostActionMcpServer,
   type HostActionMcpServerHandle,
 } from './session/host-action-mcp-server'
-import { capabilitiesInEverything, defaultHostProbes, deriveOffered } from '@superone/shared/environment'
+import { defaultHostProbes, deriveOffered } from '@superone/shared/environment'
 import { SHARED_RPC_METHODS } from '@superone/runtime/server'
-import { listCapabilityGrants } from '@superone/runtime/mesh/grants'
+import { boundMeshClient, meshTargetMembers } from '@superone/runtime/mesh/peer-links'
 import { openPeerArtifacts } from '@superone/runtime/mesh/peer-artifact'
 import { meshStatus } from '@superone/runtime/mesh'
 import { CLI_EXTENSION_METHODS } from './rpc/handlers'
@@ -195,16 +195,10 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
       const hostOffers = deriveOffered({ methods: servedMethods, probes: defaultHostProbes() })
         .filter((item) => item.state === 'available')
         .map((item) => item.id)
-      const grants = listCapabilityGrants(config.nodeHome)
-      const expand = (caps: string[]) => caps.flatMap((cap) => (cap === '*' ? [...capabilitiesInEverything()] : [cap]))
       return {
         hostOffers,
-        members: status.members
-          .filter((member) => member.key !== identity.publicKeyFingerprint)
-          .map((member) => {
-            const offers = [...new Set(expand(grants.filter((grant) => grant.memberFingerprint === member.key).map((grant) => grant.capability)))]
-            return { id: member.environmentId, offers, grantsHost: offers.length > 0 }
-          }),
+        members: meshTargetMembers(config.nodeHome, identity.publicKeyFingerprint)
+          .map((member) => ({ id: member.id, offers: member.offers, grantsHost: member.grantsCaller.length > 0, grantsCaller: member.grantsCaller })),
       }
     },
     externalMailbox: (sessionId) => {
@@ -360,32 +354,18 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
           const status = meshStatus(config.nodeHome)
           const found = status.members?.find((row) => row.environmentId === member || row.key === member)
           if (!found) return null
-          const resolved = auth.resolveMeshAuthenticatedClient(found.key)
-          if (!resolved) return null
+          // A member reaches this node over its pairing (bound with `mesh.bind`) or a mesh channel.
+          const clientSessionId = boundMeshClient(config.nodeHome, found.key) ?? auth.resolveMeshAuthenticatedClient(found.key)?.clientSessionId
+          if (!clientSessionId) return null
           const tag = found.key.slice(0, 16)
           return {
-            clientSessionId: resolved.clientSessionId,
+            clientSessionId,
             providerDirectory: `download/${tag}`,
             tag,
             fingerprint: found.key,
           }
         },
-        members: () => {
-          const status = meshStatus(config.nodeHome)
-          if (!status.inMesh || !status.members) return []
-          const grants = listCapabilityGrants(config.nodeHome)
-          const expand = (caps: string[]) => caps.flatMap((cap) => (cap === '*' ? [...capabilitiesInEverything()] : [cap]))
-          const hostCaps = new Set(
-            expand(grants.filter((grant) => grant.memberFingerprint === identity.publicKeyFingerprint).map((grant) => grant.capability)),
-          )
-          return status.members
-            .filter((member) => member.key !== identity.publicKeyFingerprint)
-            .map((member) => {
-              const offers = [...new Set(expand(grants.filter((grant) => grant.memberFingerprint === member.key).map((grant) => grant.capability)))]
-              const grantsCaller = hostCaps.size > 0 ? offers.filter((cap) => hostCaps.has(cap)) : offers
-              return { id: member.environmentId, offers, grantsCaller }
-            })
-        },
+        members: () => meshTargetMembers(config.nodeHome, identity.publicKeyFingerprint),
       },
     },
   )

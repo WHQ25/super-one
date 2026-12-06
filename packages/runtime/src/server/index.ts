@@ -29,7 +29,7 @@ export {
   issueChannelCredential,
   type ChannelCredential,
 } from '@superone/relay-client/secure-channel'
-export { dispatchRpc, clearWatchBuffersForClient, SHARED_RPC_METHODS } from './rpc-dispatch'
+export { dispatchRpc, clearWatchBuffersForClient, hostOfferedCapabilities, SHARED_RPC_METHODS } from './rpc-dispatch'
 export { IdempotencyService } from './idempotency'
 export { unsupportedMethodError } from './unsupported'
 export type {

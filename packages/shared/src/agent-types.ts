@@ -4983,6 +4983,9 @@ export const AgentIpcChannels = {
   MESH_CREATE: 'mesh:create',
   MESH_LEAVE: 'mesh:leave',
   MESH_SET_GRANTS: 'mesh:setGrants',
+  /** What a connected member grants this desktop, read and written on that member. */
+  MESH_REMOTE_GRANTS: 'mesh:remoteGrants',
+  MESH_SET_REMOTE_GRANTS: 'mesh:setRemoteGrants',
   MESH_REMOVE_MEMBER: 'mesh:removeMember',
   MESH_SET_MEMBER_SUSPENDED: 'mesh:setMemberSuspended',
   MESH_SET_DISABLED_CAPABILITIES: 'mesh:setDisabledCapabilities',

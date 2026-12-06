@@ -1867,6 +1867,19 @@ and `workspace:write`. `terminal_*` still requires `terminal:operate`. A
 loopback tunnel stream from a member needs the `agent` grant, read again for
 each stream.
 
+A member that reaches a host over its pairing binds that connection to its
+member key with `mesh.bind`: a proof signed with its identity key that names
+the host and the client session, fresh for five minutes. The connection keeps
+the pairing's authorization; the host routes the member's targeted actions to
+that client session. Grants stay with the provider, so the session host learns
+what a member grants it from that member: the dialing desktop reads the host's
+own descriptor row and reports its own with `mesh.offers` after each connect
+and after a grant, offer or block change. Tool advertisement and
+`targetAccepts` use the latest report (`packages/runtime/src/mesh/peer-links.ts`);
+a member that has not reported offers nothing. The Devices page edits what a
+connected member grants this desktop with `access.listGrants` /
+`access.setGrants` on that member.
+
 `environment.descriptor` lists members with what they offer and what the
 caller holds. While the mesh is on, `environment_get_info` carries what each
 environment offers and that member list as text columns, so the hardware

@@ -589,6 +589,8 @@ interface AppAPI extends WindowLayoutAPI {
   /** Owner only: make a member an admin with the roster key it offered, or a plain member again. */
   setMeshMemberAdmin(memberFingerprint: string, admin: boolean): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   setMeshGrants(input: { memberFingerprint: string; originMember?: string; grants: Array<{ capability: string; scope?: Record<string, unknown> | null }> }): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
+  getMeshRemoteGrants(memberFingerprint: string): Promise<import('@superone/shared/mesh/devices-view').MeshRemoteGrants>
+  setMeshRemoteGrants(input: { memberFingerprint: string; grants: Array<{ capability: string; scope?: Record<string, unknown> | null }> }): Promise<import('@superone/shared/mesh/devices-view').MeshRemoteGrants>
   removeMeshMember(memberFingerprint: string): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   setMeshMemberSuspended(memberFingerprint: string, suspended: boolean): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   setMeshDisabledCapabilities(disabled: string[]): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>

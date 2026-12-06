@@ -391,6 +391,7 @@ export class EnvironmentHost {
       saveKnownEnvironment: (env) => this.saveKnown(env),
       deleteKnownEnvironment: (connectionId) => this.deleteKnown(connectionId),
       onSupervisorState: (snapshot) => this.publishStatus(snapshot),
+      onConnected: (connectionId) => this.syncMeshPeer(connectionId),
       // Existing-connection dials (including first) rebuild tunnels here under the
       // supervisor. Pairing still skips the first resolve so bootstrap adopt() is
       // not raced (see resolveEndpointFromFirstAttempt).
@@ -400,6 +401,26 @@ export class EnvironmentHost {
     })
     this.registry.setConnectionManager(this.connections)
     this.workspaceRouter = new WorkspaceRouter((environmentId) => this.registry.get(environmentId))
+  }
+
+  /** Device mesh: bind to a connected member and exchange what each side offers the other. */
+  private syncMeshPeer(connectionId: string): void {
+    const link = this.connections.meshPeerLink(connectionId)
+    if (!link) return
+    void import('../node-host/mesh-peer-sync')
+      .then(({ syncMeshPeer }) => syncMeshPeer(link))
+      .catch((err) => logMain('warn', `[mesh] peer sync failed for ${connectionId}: ${err instanceof Error ? err.message : String(err)}`))
+  }
+
+  /** RPC on a connected environment, for editing what that mesh member grants this desktop; null while not connected. */
+  meshMemberLink(environmentId: string) {
+    const known = this.connections.listKnown().find((item) => item.environmentId === environmentId)
+    return known ? this.connections.meshPeerLink(known.connectionId) : null
+  }
+
+  /** Re-run the device-mesh exchange on every connected environment, after this desktop's grants or offers changed. */
+  syncMeshPeers(): void {
+    for (const connectionId of this.connections.connectedIds()) this.syncMeshPeer(connectionId)
   }
 
   getLocalGateway(): EnvironmentGateway {

@@ -554,6 +554,8 @@ const HANDLERS: Readonly<Record<string, (payload: unknown, ctx: RpcContext, meth
   'mesh.roster': (_payload, ctx) => ({ result: ctx.mesh?.roster() ?? { inMesh: false } }),
   'mesh.sync': (payload, ctx) => ({ result: ctx.mesh?.sync((payload as { records?: unknown } | null)?.records) ?? { inMesh: false } }),
   'mesh.deliverRemoval': (payload, ctx) => ({ result: ctx.mesh?.deliverRemoval((payload as { records?: unknown } | null)?.records) ?? { inMesh: false } }),
+  'mesh.bind': (payload, ctx, method) => handleMeshBind(payload, ctx, method),
+  'mesh.offers': (payload, ctx, method) => handleMeshOffers(payload, ctx, method),
   'mesh.move': async (payload, ctx, method) => {
     if (!ctx.mesh?.move) return unsupported(method)
     try {
@@ -605,6 +607,33 @@ async function handleInvocationRaiseInteraction(payload: unknown, ctx: RpcContex
   } catch (err) {
     return mapThrown(err)
   }
+}
+
+/**
+ * A paired client proves which mesh member it is, so this host can route that
+ * member's targeted actions to it and read its reports. It keeps the pairing's
+ * own authorization; a version-2 mesh client is already bound by its channel.
+ */
+function handleMeshBind(payload: unknown, ctx: RpcContext, method: string): RpcResult {
+  if (!ctx.mesh?.bind) return unsupported(method)
+  if (ctx.client.mesh === true) {
+    return { error: { code: 'failed_precondition', message: 'a mesh channel is already bound to its member' } }
+  }
+  try {
+    const member = ctx.mesh.bind(ctx.client.clientSessionId, asRecord(payload).proof)
+    ctx.client.meshFingerprint = member
+    return { result: { member } }
+  } catch (err) {
+    return { error: { code: 'forbidden', message: err instanceof Error ? err.message : String(err) } }
+  }
+}
+
+/** A bound member reports what it offers and what it grants this host. */
+function handleMeshOffers(payload: unknown, ctx: RpcContext, method: string): RpcResult {
+  if (!ctx.mesh?.recordPeerReport) return unsupported(method)
+  const member = ctx.client.meshFingerprint
+  if (!member) return { error: { code: 'failed_precondition', message: 'bind this connection to a mesh member first' } }
+  return { result: ctx.mesh.recordPeerReport(member, payload) }
 }
 
 async function handleInvocationWake(payload: unknown, ctx: RpcContext): Promise<RpcResult> {
@@ -862,11 +891,7 @@ async function handleDescriptor(ctx: HostRpcContext): Promise<RpcResult> {
       ...(serves(ctx, 'session.transcriptWindow') ? { transcriptWindowHeader: true as const } : {}),
       harnessIds,
       methods: [...SHARED_RPC_METHODS].filter((method) => serves(ctx, method)).concat([...ctx.extensionMethods ?? []]).sort(),
-      offered: deriveOffered({
-        methods: [...SHARED_RPC_METHODS].filter((method) => serves(ctx, method)).concat([...ctx.extensionMethods ?? []]),
-        probes: ctx.hooks.hostProbes?.() ?? defaultHostProbes(),
-        disabled: ctx.hooks.disabledCapabilities?.(),
-      }),
+      offered: offeredRows(ctx),
     },
     generations: {
       protocol: { ...PROTOCOL_GENERATION },
@@ -879,6 +904,19 @@ async function handleDescriptor(ctx: HostRpcContext): Promise<RpcResult> {
   const members = meshMembersForDescriptor(ctx, descriptor.capabilities.offered)
   if (members) descriptor.members = members
   return { result: descriptor }
+}
+
+function offeredRows(ctx: HostRpcContext) {
+  return deriveOffered({
+    methods: [...SHARED_RPC_METHODS].filter((method) => serves(ctx, method)).concat([...ctx.extensionMethods ?? []]),
+    probes: ctx.hooks.hostProbes?.() ?? defaultHostProbes(),
+    disabled: ctx.hooks.disabledCapabilities?.(),
+  })
+}
+
+/** Capability ids this host offers now, as its descriptor lists them. */
+export function hostOfferedCapabilities(ctx: Omit<HostRpcContext, 'client' | 'streams' | 'requestId' | 'idempotencyKey'>): string[] {
+  return offeredRows(ctx as HostRpcContext).filter((row) => row.state === 'available').map((row) => row.id)
 }
 
 function meshMembersForDescriptor(

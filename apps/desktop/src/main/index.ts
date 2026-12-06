@@ -5268,6 +5268,10 @@ function registerIpcHandlers(): void {
     (await import('./node-host/desktop-mesh-ipc')).setDesktopMeshMemberAdmin(String(fingerprint ?? ''), admin === true))
   ipcMain.handle(AgentIpcChannels.MESH_SET_GRANTS, async (_e, input: unknown) =>
     (await import('./node-host/desktop-mesh-ipc')).setDesktopMeshGrants(input as never))
+  ipcMain.handle(AgentIpcChannels.MESH_REMOTE_GRANTS, async (_e, fingerprint: unknown) =>
+    (await import('./node-host/desktop-mesh-ipc')).readDesktopMeshRemoteGrants(String(fingerprint ?? '')))
+  ipcMain.handle(AgentIpcChannels.MESH_SET_REMOTE_GRANTS, async (_e, input: unknown) =>
+    (await import('./node-host/desktop-mesh-ipc')).setDesktopMeshRemoteGrants(input as never))
   ipcMain.handle(AgentIpcChannels.MESH_REMOVE_MEMBER, async (_e, fingerprint: unknown) =>
     (await import('./node-host/desktop-mesh-ipc')).removeDesktopMeshMember(String(fingerprint ?? '')))
   ipcMain.handle(AgentIpcChannels.MESH_SET_MEMBER_SUSPENDED, async (_e, fingerprint: unknown, suspended: unknown) =>

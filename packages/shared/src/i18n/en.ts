@@ -1857,6 +1857,11 @@ export type Messages = {
           resumeLabel: string
           offersToMe: string
           offersToMeEmpty: string
+          remoteGrantsTitle: string
+          remoteGrantsDescription: string
+          remoteGrantsLoading: string
+          remoteGrantsError: string
+          remoteGrantsRetry: string
           moreActions: string
           copyFingerprint: string
           fingerprintCopied: string
@@ -8489,6 +8494,11 @@ export const en: Messages = {
           resumeLabel: 'Resume Access',
           offersToMe: 'Available to Me',
           offersToMeEmpty: 'This device has not offered anything to you yet.',
+          remoteGrantsTitle: 'What {{name}} Lets Me Use',
+          remoteGrantsDescription: 'Saved on {{name}}. Agents here can use these capabilities on it.',
+          remoteGrantsLoading: 'Reading grants from {{name}}…',
+          remoteGrantsError: 'Could not read grants from {{name}}: {{message}}',
+          remoteGrantsRetry: 'Retry',
           moreActions: 'More Actions',
           copyFingerprint: 'Copy Fingerprint',
           fingerprintCopied: 'Fingerprint copied',

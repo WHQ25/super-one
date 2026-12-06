@@ -4,6 +4,8 @@ export interface MeshDomainRef {
   experimentalMeshEnabled(): boolean
   /** Whether this desktop holds a mesh roster now. */
   inMesh(): boolean
+  /** Capability ids this desktop offers now, as its descriptor lists them. */
+  offered?(): string[]
 }
 
 let active: MeshDomainRef | null = null

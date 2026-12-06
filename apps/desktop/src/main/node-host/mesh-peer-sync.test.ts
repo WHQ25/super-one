@@ -1,0 +1,144 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { generateEd25519KeyPair } from '@superone/runtime/crypto/crypto-util'
+import { ALL_AUTH_SCOPES, type ExecutionEnvironmentDescriptor } from '@superone/shared/environment'
+import { addMeshMember, createMesh, meshRpcPort, rawPublicKeyFromPem } from '@superone/runtime/mesh'
+import { installMeshDocument, readMeshDocument } from '@superone/runtime/mesh/store'
+import { boundMeshClient, meshPeerReport, meshTargetMembers, resetMeshPeerLinksForTests } from '@superone/runtime/mesh/peer-links'
+import type { AuthenticatedClient } from '@superone/runtime/server/auth-service'
+import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
+import { dispatchRpc } from '@superone/runtime/server/rpc-dispatch'
+import type { HostRpcContext } from '@superone/runtime/server/rpc-context'
+import { setActiveMeshDomain } from './mesh-domain-ref'
+import { syncMeshPeer, type MeshPeerLink } from './mesh-peer-sync'
+
+const dirs: string[] = []
+afterEach(() => {
+  setActiveMeshDomain(null)
+  resetMeshPeerLinksForTests()
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
+/** This desktop in a mesh with one node member, granting that node Agent. */
+function desktopWithNode() {
+  const nodeHome = mkdtempSync(join(tmpdir(), 'superone-peer-sync-'))
+  dirs.push(nodeHome)
+  createMesh(nodeHome, { name: 'desktop', kind: 'desktop' })
+  const node = generateEd25519KeyPair()
+  addMeshMember(nodeHome, { key: node.fingerprint, publicKey: node.publicKeyRaw.toString('hex'), environmentId: 'env-node', name: 'node', kind: 'node' })
+  meshRpcPort(nodeHome).setGrants({ memberFingerprint: node.fingerprint, grants: [{ capability: 'agent' }] })
+  setActiveMeshDomain({
+    nodeHome,
+    memberFingerprint: loadOrCreateIdentity(nodeHome).publicKeyFingerprint,
+    experimentalMeshEnabled: () => true,
+    inMesh: () => true,
+    offered: () => ['agent', 'browser'],
+  })
+  return { nodeHome, nodeKey: node.fingerprint }
+}
+
+function link(nodeKey: string, descriptorMembers: ExecutionEnvironmentDescriptor['members']) {
+  const rpc = vi.fn(async () => ({}))
+  const value: MeshPeerLink = {
+    nodeKey,
+    clientSessionId: 'paired-1',
+    rpc,
+    refreshDescriptor: async () => ({ members: descriptorMembers } as ExecutionEnvironmentDescriptor),
+  }
+  return { value, rpc }
+}
+
+describe('syncMeshPeer', () => {
+  it('binds, records what the node grants this desktop, and reports what this desktop grants it', async () => {
+    const { nodeHome, nodeKey } = desktopWithNode()
+    const self = loadOrCreateIdentity(nodeHome).publicKeyFingerprint
+    const { value, rpc } = link(nodeKey, [
+      { environmentId: 'env-node', name: 'node', kind: 'node', key: nodeKey, offered: ['agent', 'browser'], callerGrants: ['agent'] },
+    ])
+
+    await expect(syncMeshPeer(value)).resolves.toBe(true)
+
+    expect(rpc).toHaveBeenNthCalledWith(1, 'mesh.bind', {
+      proof: expect.objectContaining({ typ: 'bind', member: self, host: nodeKey, client: 'paired-1', sig: expect.any(String) }),
+    })
+    expect(meshPeerReport(nodeHome, nodeKey)).toEqual({ offered: ['agent', 'browser'], granted: ['agent'] })
+    expect(rpc).toHaveBeenNthCalledWith(2, 'mesh.offers', { offered: ['agent', 'browser'], granted: ['agent'] })
+  })
+
+  it('leaves an environment outside the mesh alone', async () => {
+    desktopWithNode()
+    const { value, rpc } = link('ee'.repeat(32), [])
+    await expect(syncMeshPeer(value)).resolves.toBe(false)
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('does nothing while the mesh is off', async () => {
+    const { nodeKey } = desktopWithNode()
+    setActiveMeshDomain(null)
+    const { value, rpc } = link(nodeKey, [])
+    await expect(syncMeshPeer(value)).resolves.toBe(false)
+    expect(rpc).not.toHaveBeenCalled()
+  })
+})
+
+describe('syncMeshPeer against a real node host', () => {
+  it('binds on the node, reads its grant from its descriptor, and leaves the node a report it routes by', async () => {
+    const desktopHome = mkdtempSync(join(tmpdir(), 'superone-peer-sync-desktop-'))
+    const nodeHome = mkdtempSync(join(tmpdir(), 'superone-peer-sync-node-'))
+    dirs.push(desktopHome, nodeHome)
+    createMesh(desktopHome, { name: 'desktop', kind: 'desktop' })
+    const node = loadOrCreateIdentity(nodeHome)
+    addMeshMember(desktopHome, {
+      key: node.publicKeyFingerprint,
+      publicKey: Buffer.from(rawPublicKeyFromPem(node.publicKeyPem)).toString('hex'),
+      environmentId: node.environmentId,
+      name: 'node',
+      kind: 'node',
+    })
+    installMeshDocument(nodeHome, readMeshDocument(desktopHome)!)
+    const desktop = loadOrCreateIdentity(desktopHome)
+    // Each side grants the other one capability.
+    meshRpcPort(desktopHome).setGrants({ memberFingerprint: node.publicKeyFingerprint, grants: [{ capability: 'browser' }] })
+    meshRpcPort(nodeHome).setGrants({ memberFingerprint: desktop.publicKeyFingerprint, grants: [{ capability: 'agent' }] })
+    setActiveMeshDomain({
+      nodeHome: desktopHome,
+      memberFingerprint: desktop.publicKeyFingerprint,
+      experimentalMeshEnabled: () => true,
+      inMesh: () => true,
+      offered: () => ['agent', 'browser'],
+    })
+
+    // The desktop's pairing on the node: every scope, not a mesh channel.
+    const paired: AuthenticatedClient = { clientSessionId: 'paired-1', scopes: [...ALL_AUTH_SCOPES], devicePublicKeyFingerprint: 'device-key', devicePublicKeyPem: 'pem' }
+    const nodeCtx = {
+      client: paired,
+      mesh: meshRpcPort(nodeHome),
+      identity: { environmentId: node.environmentId, label: 'node', publicKeyFingerprint: node.publicKeyFingerprint },
+      capabilities: { coldSessionResume: false, turnReattach: false, hostActionV1: false },
+      hooks: { experimentalMeshEnabled: () => true, resolveReleaseVersion: () => 'test' },
+    } as unknown as HostRpcContext
+    const call = async (method: string, payload?: unknown) => {
+      const reply = await dispatchRpc(method, payload ?? {}, nodeCtx)
+      if (reply.error) throw new Error(`${method}: ${reply.error.message}`)
+      return reply.result
+    }
+
+    await expect(syncMeshPeer({
+      nodeKey: node.publicKeyFingerprint,
+      clientSessionId: 'paired-1',
+      rpc: call,
+      refreshDescriptor: async () => (await call('environment.descriptor')) as ExecutionEnvironmentDescriptor,
+    })).resolves.toBe(true)
+
+    // The desktop learned the node's grant to it from the node's own row.
+    expect(meshPeerReport(desktopHome, node.publicKeyFingerprint)?.granted).toEqual(['agent'])
+    expect(meshPeerReport(desktopHome, node.publicKeyFingerprint)?.offered).toContain('agent')
+    // The node routes the desktop's targeted actions to the pairing, and sees Browser granted.
+    expect(boundMeshClient(nodeHome, desktop.publicKeyFingerprint)).toBe('paired-1')
+    expect(meshTargetMembers(nodeHome, node.publicKeyFingerprint)).toEqual([
+      { id: desktop.environmentId, key: desktop.publicKeyFingerprint, offers: ['agent', 'browser'], grantsCaller: ['browser'] },
+    ])
+  })
+})

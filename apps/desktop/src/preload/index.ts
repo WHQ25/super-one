@@ -2033,6 +2033,10 @@ const appAPI = {
     ipcRenderer.invoke(AgentIpcChannels.MESH_SET_MEMBER_ADMIN, memberFingerprint, admin),
   setMeshGrants: (input: { memberFingerprint: string; originMember?: string; grants: Array<{ capability: string; scope?: Record<string, unknown> | null }> }) =>
     ipcRenderer.invoke(AgentIpcChannels.MESH_SET_GRANTS, input),
+  getMeshRemoteGrants: (memberFingerprint: string) =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_REMOTE_GRANTS, memberFingerprint),
+  setMeshRemoteGrants: (input: { memberFingerprint: string; grants: Array<{ capability: string; scope?: Record<string, unknown> | null }> }) =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_SET_REMOTE_GRANTS, input),
   removeMeshMember: (memberFingerprint: string) =>
     ipcRenderer.invoke(AgentIpcChannels.MESH_REMOVE_MEMBER, memberFingerprint),
   setMeshMemberSuspended: (memberFingerprint: string, suspended: boolean) =>

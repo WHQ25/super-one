@@ -26,6 +26,7 @@ import type {
   MeshJoinInput,
   MeshLeaveMode,
   MeshLeavePreview,
+  MeshRemoteGrants,
 } from '@superone/shared/mesh/devices-view'
 import { readAppSettings } from '../app-settings-service'
 import { extractJsonObject } from '../environment/ssh-bootstrap'
@@ -75,6 +76,13 @@ function localDesktopName(): string {
 function desktopMeshNodeHome(): string {
   installDesktopMeshHooks()
   return desktopNodeHostPaths(app.getPath('userData')).nodeHome
+}
+
+/** Tell connected members what this desktop now offers and grants them. */
+function resyncMeshPeers(): void {
+  void import('../environment/environment-host')
+    .then(({ getEnvironmentHost }) => getEnvironmentHost().syncMeshPeers())
+    .catch(() => {})
 }
 
 function assertMeshFeatureEnabled(): void {
@@ -224,7 +232,65 @@ export function setDesktopMeshGrants(input: {
     grants: Array.isArray(input.grants) ? input.grants : [],
   }, identity.publicKeyFingerprint)
   if (!result.ok) throw new Error(result.reason ?? 'Could not update grants')
+  resyncMeshPeers()
   return readMeshDevicesView(nodeHome, localDesktopName())
+}
+
+function remoteMember(memberFingerprint: string) {
+  const nodeHome = desktopMeshNodeHome()
+  const key = String(memberFingerprint ?? '').toLowerCase()
+  const member = meshStatus(nodeHome).members?.find((row) => row.key === key)
+  if (!member) throw new Error('Member not found in mesh')
+  return { nodeHome, member, self: loadOrCreateIdentity(nodeHome).publicKeyFingerprint }
+}
+
+async function remoteLink(environmentId: string) {
+  const { getEnvironmentHost } = await import('../environment/environment-host')
+  const link = getEnvironmentHost().meshMemberLink(environmentId)
+  if (!link) throw new Error('This device is not connected to that member')
+  return link
+}
+
+function remoteGrantsView(raw: unknown, self: string, memberName: string): MeshRemoteGrants {
+  const body = (raw && typeof raw === 'object' ? raw : {}) as {
+    grants?: Array<{ memberFingerprint?: string; originMember?: string; capability: string; scope?: Record<string, unknown> | null; writtenBy?: string }>
+    limits?: { disabledCapabilities?: string[] }
+  }
+  const grants = (body.grants ?? [])
+    .filter((grant) => grant.memberFingerprint?.toLowerCase() === self && !grant.originMember)
+    .map((grant) => ({
+      member: localDesktopName(),
+      memberFingerprint: self,
+      capability: grant.capability,
+      scope: grant.scope ? JSON.stringify(grant.scope) : null,
+      writtenBy: grant.writtenBy === self ? localDesktopName() : memberName,
+    }))
+  return { grants, disabledCapabilities: body.limits?.disabledCapabilities ?? [] }
+}
+
+/** What a connected member grants this desktop, read on that member. */
+export async function readDesktopMeshRemoteGrants(memberFingerprint: string): Promise<MeshRemoteGrants> {
+  assertMeshFeatureEnabled()
+  const { member, self } = remoteMember(memberFingerprint)
+  const link = await remoteLink(member.environmentId)
+  return remoteGrantsView(await link.rpc('access.listGrants', {}), self, member.name)
+}
+
+/** Replace what a connected member grants this desktop; the member checks this desktop's `access` there. */
+export async function setDesktopMeshRemoteGrants(input: {
+  memberFingerprint: string
+  grants: Array<{ capability: string; scope?: Record<string, unknown> | null }>
+}): Promise<MeshRemoteGrants> {
+  assertMeshFeatureEnabled()
+  const { member, self } = remoteMember(input.memberFingerprint)
+  const link = await remoteLink(member.environmentId)
+  const result = await link.rpc('access.setGrants', {
+    memberFingerprint: self,
+    grants: Array.isArray(input.grants) ? input.grants : [],
+  }) as { ok?: boolean; reason?: string }
+  if (result?.ok === false) throw new Error(result.reason ?? 'Could not update grants')
+  resyncMeshPeers()
+  return remoteGrantsView(await link.rpc('access.listGrants', {}), self, member.name)
 }
 
 export async function removeDesktopMeshMember(memberFingerprint: string): Promise<MeshDevicesSnapshot> {
@@ -271,6 +337,7 @@ export function setDesktopMeshDisabledCapabilities(disabled: readonly string[]):
   assertMeshFeatureEnabled()
   const nodeHome = desktopMeshNodeHome()
   writeMeshDisabledCapabilities(nodeHome, disabled)
+  resyncMeshPeers()
   return readMeshDevicesView(nodeHome, localDesktopName())
 }
 
@@ -278,6 +345,7 @@ export function setDesktopMeshMemberBlocks(memberFingerprint: string, blocked: r
   assertMeshFeatureEnabled()
   const nodeHome = desktopMeshNodeHome()
   setMeshMemberBlocks(nodeHome, memberFingerprint, blocked)
+  resyncMeshPeers()
   return readMeshDevicesView(nodeHome, localDesktopName())
 }
 

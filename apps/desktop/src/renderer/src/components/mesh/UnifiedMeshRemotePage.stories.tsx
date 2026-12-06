@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import type { NodeHostController, PairedDevice } from '@superone/shared/agent-types'
-import type { MeshDevicesSnapshot, MeshLeavePreview } from '@superone/shared/mesh/devices-view'
+import type { MeshDevicesSnapshot, MeshLeavePreview, MeshRemoteGrants } from '@superone/shared/mesh/devices-view'
 import { mockIpc } from '../../../../../.storybook/mock-ipc'
 import { useAppStore } from '@/stores/app'
 import { ENVIRONMENT_ITEMS, mockEnvironmentApi } from '../settings/environments/story-fixtures'
@@ -181,6 +181,26 @@ const meta: Meta<typeof UnifiedMeshRemotePage> = {
       }
     })
     mockIpc('app', 'joinSshNodeToMesh', async () => currentMesh)
+    // What the Studio grants this desktop, kept on the Studio.
+    let remoteGrants: MeshRemoteGrants = {
+      grants: [{ member: 'Hangqi MacBook Pro', memberFingerprint: SELF_KEY, capability: 'agent', scope: null, writtenBy: 'Hangqis-Studio' }],
+      disabledCapabilities: ['computer'],
+    }
+    mockIpc('app', 'getMeshRemoteGrants', async () => remoteGrants)
+    mockIpc('app', 'setMeshRemoteGrants', async (input: unknown) => {
+      const { grants } = input as { grants: Array<{ capability: string; scope?: Record<string, unknown> | null }> }
+      remoteGrants = {
+        ...remoteGrants,
+        grants: grants.map((grant) => ({
+          member: 'Hangqi MacBook Pro',
+          memberFingerprint: SELF_KEY,
+          capability: grant.capability,
+          scope: grant.scope ? JSON.stringify(grant.scope) : null,
+          writtenBy: 'Hangqi MacBook Pro',
+        })),
+      }
+      return remoteGrants
+    })
     mockIpc('app', 'cancelMeshAdmit', async () => undefined)
     mockIpc('app', 'onMeshAdmitEvent', () => () => {})
     mockIpc('app', 'joinMesh', async () => currentMesh)
@@ -254,12 +274,13 @@ async function openGrants(canvasElement: HTMLElement, name?: string) {
   return canvas
 }
 
-/** I Control It: one action for the connection, then what the Studio offers. */
+/** I Control It: one action for the connection, what the Studio offers, and what it lets this desktop use. */
 export const MemberControlTab: Story = {
   parameters: { devices: LEGACY_PHONES },
   play: async ({ canvasElement }) => {
     const canvas = await openStudio(canvasElement)
     await expect(await canvas.findByRole('button', { name: 'Disconnect' })).toBeInTheDocument()
+    await expect(await canvas.findByText('What Hangqis-Studio Lets Me Use')).toBeInTheDocument()
   },
 }
 

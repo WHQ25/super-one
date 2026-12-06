@@ -4,7 +4,7 @@ import type { TFunction } from 'i18next'
 import { Link2, Loader2, Plug, RefreshCw, Unplug, type LucideIcon } from 'lucide-react'
 import type { EnvironmentListItem } from '@superone/shared/environment'
 import { CAPABILITY_IDS, type CapabilityId } from '@superone/shared/environment/capability-catalog'
-import type { MeshDevicesSnapshot, MeshGrantRow } from '@superone/shared/mesh/devices-view'
+import type { MeshDevicesSnapshot, MeshGrantRow, MeshRemoteGrants } from '@superone/shared/mesh/devices-view'
 import { Badge } from '@superone/ui/components/ui/badge'
 import { Button } from '@superone/ui/components/ui/button'
 import { MeshGrantsEditor, type GrantDraftItem } from './MeshGrantsEditor'
@@ -20,6 +20,9 @@ export interface MeshNodeInspectorActions {
   onRequestLeaveMesh: () => void
   onToggleOfferedCapability: (capability: string, enabled: boolean) => void
   onSaveGrants: (memberFingerprint: string, grants: GrantDraftItem[], originMember?: string) => void
+  /** What a connected member grants this desktop, read and written on that member; absent hides the editor. */
+  onLoadRemoteGrants?: (memberFingerprint: string) => Promise<MeshRemoteGrants>
+  onSaveRemoteGrants?: (memberFingerprint: string, grants: GrantDraftItem[]) => Promise<MeshRemoteGrants>
   onSetMemberBlocks: (memberFingerprint: string, blocked: string[]) => void
   onSetMemberAdmin: (memberFingerprint: string, admin: boolean) => void
   onSwitchProfile: (meshId: string) => void

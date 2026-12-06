@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { useEffect, useLayoutEffect } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { act, fireEvent, render, screen, waitFor, within, cleanup } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ToolAppAttachment } from '@superone/shared/mcp-apps'
@@ -15,7 +15,12 @@ vi.mock('@/hooks/use-is-dark', () => ({ useIsDark: () => false }))
 // window chrome; browser and native tests cover those surfaces.
 vi.mock('./McpAppPip', () => ({ McpAppPip: () => null }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }))
-vi.mock('./McpAppFrame', () => ({ default: (props: McpAppFrameProps) => { frame.props = props; useEffect(() => { frame.initialized.push(props); props.onInitialized(frame.modes) }, []); return <div data-testid="frame" /> } }))
+vi.mock('./McpAppFrame', () => ({ default: function McpAppFrameMock(props: McpAppFrameProps) {
+  frame.props = props
+  const [mounted] = useState(props)
+  useEffect(() => { frame.initialized.push(mounted); mounted.onInitialized(frame.modes) }, [mounted])
+  return <div data-testid="frame" />
+} }))
 import McpAppView from './McpAppView'
 import { McpAppHostLayer } from './McpAppHostLayer'
 import { McpAppConsentComposer } from './McpAppConsent'
@@ -23,9 +28,9 @@ import { retainMcpAppTranscript, useMcpAppLayout } from '@/stores/mcp-app-layout
 import { McpAppTranscriptRetention } from './transcript-retention'
 vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
 vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 600, height: 240 } as DOMRect)
-Object.defineProperty(HTMLElement.prototype, 'checkVisibility', { configurable: true, value() {
-  for (let element: HTMLElement | null = this; element; element = element.parentElement) if (element.hidden || element.style.display === 'none') return false
-  return true
+Object.defineProperty(HTMLElement.prototype, 'checkVisibility', { configurable: true, value(this: HTMLElement): boolean {
+  if (this.hidden || this.style.display === 'none') return false
+  return this.parentElement?.checkVisibility() ?? true
 } })
 const app: ToolAppAttachment = { appInstanceId: 'v', binding: { node: 'local', session: 'original', server: 'fixture', configGeneration: 0, configFingerprint: 'config' }, origin: { providerSessionId: 'thread' }, resourceUri: 'ui://fixture/view', status: 'result' }
 const prepared = { state: 'ready', document: { id: 'doc', url: 'superone-mcp-app://origin/view', origin: 'superone-mcp-app://origin', appInstanceId: 'v' }, active: false, meta: {} } as const
@@ -283,7 +288,7 @@ describe('MCP App desktop View lifecycle', () => {
     expect(document.querySelector('[data-embedded-tool-toggle]')).toBeNull()
   })
   it('releases a late registration when its shell has already unmounted', async () => {
-    const s = setup(); let finish!: (value: any) => void
+    const s = setup(); let finish!: (value: Awaited<ReturnType<McpAppDesktopApi['mcpAppRegister']>>) => void
     vi.mocked(s.api.mcpAppRegister).mockImplementation(() => new Promise(resolve => { finish = resolve }))
     s.mount().unmount(); await act(async () => finish({ ok: true, value: prepared }))
     expect(s.api.mcpAppRelease).toHaveBeenCalledWith('doc')

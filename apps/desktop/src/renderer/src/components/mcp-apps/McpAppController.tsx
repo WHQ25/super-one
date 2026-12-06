@@ -1,6 +1,7 @@
 import { mcpAppHeaderTitle, mcpAppServerTitle, mcpAppPresentationIcon, mcpAppPreferredDisplayMode, mcpAppResourceModes } from '@superone/shared/mcp-apps-metadata'
 import { lazy, Suspense, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { shallow } from 'zustand/shallow'
 import { useTranslation } from 'react-i18next'
 import { McpAppsError, mcpAppOmittedMessage } from '@superone/shared/mcp-apps'
 import type { McpAppPreparedDocument } from '@superone/shared/mcp-apps-desktop'
@@ -17,7 +18,6 @@ import { useMcpServerIcon } from '@/components/chat/use-mcp-server-icon'
 import { getToolDisplay } from '@superone/chat-view/presenters/tool-display'
 import { useIsDark } from '@/hooks/use-is-dark'
 import { useActivityPanelStore } from '@/stores/activity-panel'
-import { useChatStore } from '@/stores/chat'
 import { miniAppPipViewport } from '@/components/miniapp/miniapp-pip-layout'
 import { hasActiveActivityPanelTab } from '@/lib/activity/mcp-app-tabs'
 import { markMcpAppAutoOpenHandled, useMcpAppLayout, wasMcpAppAutoOpenHandled, type McpAppOwner } from '@/stores/mcp-app-layout'
@@ -79,12 +79,21 @@ export function McpAppController({ owner }: { owner: McpAppOwner }) {
   }, [emphasize])
   const consent = useCallback<McpAppConsent>((prompt, signal) => requestMcpAppConsent(route.sessionId, prompt, signal), [route.sessionId])
   const connection = parseRemoteProjectKey(route.projectPath)?.connectionId ?? 'local'
+  const appIdentity = JSON.stringify([app.binding, app.origin, app.resourceUri])
+  const isOmitted = !!omitted
+  // Each registration starts from a clean slate, reset while rendering; only a
+  // registration that can proceed reaches the effect below.
+  const registration = { api, projectPath: route.projectPath, sessionId: route.sessionId, appInstanceId: app.appInstanceId, appIdentity, generation, isOmitted }
+  const [registeredFor, setRegisteredFor] = useState<typeof registration | null>(null)
+  if (!registeredFor || !shallow(registeredFor, registration)) {
+    setRegisteredFor(registration)
+    setLoading(!isOmitted && !!route.sessionId); setError(null); setReady(null); setRevoked(false); setTornDown(false); setUnknown(false); setInitialized(false)
+    if (!isOmitted && !route.sessionId) onError(new McpAppsError('not_connected', 'MCP App session route unavailable'))
+  }
   useEffect(() => {
+    if (isOmitted || !route.sessionId) return
     let cancelled = false
     let documentId: string | undefined
-    setLoading(true); setError(null); setReady(null); setRevoked(false); setTornDown(false); setUnknown(false); setInitialized(false)
-    if (omitted) { setLoading(false); return }
-    if (!route.sessionId) { onError(new McpAppsError('not_connected', 'MCP App session route unavailable')); setLoading(false); return }
     void api.mcpAppRegister(route.projectPath, route.sessionId, { appInstanceId: app.appInstanceId }).then(result => {
       if (!result.ok) { if (result.error.code === 'approval_required') throw new McpAppsError('denied', 'MCP App preparation requires approval'); throw new McpAppsError(result.error.code, result.error.message) }
       if (result.value.state === 'ready') {
@@ -94,7 +103,8 @@ export function McpAppController({ owner }: { owner: McpAppOwner }) {
       } else if (!cancelled) setActive(false)
     }).catch(value => { if (!cancelled) onError(value) }).finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true; if (documentId) void api.mcpAppRelease(documentId).catch(() => {}) }
-  }, [api, route.projectPath, route.sessionId, app.appInstanceId, JSON.stringify([app.binding, app.origin, app.resourceUri]), generation, onError, !!omitted])
+    // `appIdentity` re-registers when the App behind the same instance changes.
+  }, [api, route.projectPath, route.sessionId, app.appInstanceId, appIdentity, generation, onError, isOmitted])
   const activate = async (authenticate = false) => {
     setLoading(true); setError(null); setActivationError(null)
     try {
@@ -127,22 +137,27 @@ export function McpAppController({ owner }: { owner: McpAppOwner }) {
     const observer = new ResizeObserver(measure); observer.observe(element)
     return () => observer.disconnect()
   }, [owner.row, ready])
+  const { file: appFile, harnessCallId, toolName: appToolName, toolDescriptor } = app
   const context = useMemo(() => {
     const css = getComputedStyle(document.documentElement)
     const panelInnerHeight = panelHeight ? Math.max(0, panelHeight - 34) : undefined
     return mcpAppHostContext({ theme: isDark ? 'dark' : 'light', platform: 'desktop', locale: i18n.language,
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, toolInfo: mcpAppToolInfo(app), displayMode: mode,
-      availableDisplayModes: app.file ? ['fullscreen'] : mcpAppResourceModes(ready?.meta) ?? ['inline', 'fullscreen', 'pip'],
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, toolInfo: mcpAppToolInfo({ harnessCallId, toolName: appToolName, toolDescriptor }), displayMode: mode,
+      availableDisplayModes: appFile ? ['fullscreen'] : mcpAppResourceModes(ready?.meta) ?? ['inline', 'fullscreen', 'pip'],
       width: mode === 'inline' ? inlineWidth : surface === 'fullscreen' ? fullscreenWidth : surface === 'pip' ? viewport.width : undefined,
       height: surface === 'fullscreen' ? panelInnerHeight : undefined,
       maxHeight: surface === 'pip' ? viewport.height : undefined,
       colors: { background: css.getPropertyValue('--background').trim(), foreground: css.getPropertyValue('--foreground').trim(), muted: css.getPropertyValue('--muted').trim(), mutedForeground: css.getPropertyValue('--muted-foreground').trim(), border: css.getPropertyValue('--border').trim(), primary: css.getPropertyValue('--primary').trim() },
       fontFamily: css.fontFamily, monoFontFamily: css.getPropertyValue('--font-mono').trim(), radius: css.getPropertyValue('--radius').trim(),
     })
-  }, [isDark, i18n.language, mode, surface, inlineWidth, fullscreenWidth, panelHeight, viewport, ready?.meta, app.file, app.harnessCallId, app.toolName, app.toolDescriptor])
-  const executor = useMemo(() => ready ? createDesktopMcpAppExecutor({ api, route, app, document: ready.document, consent, displayMode: requestMode,
+  }, [isDark, i18n.language, mode, surface, inlineWidth, fullscreenWidth, panelHeight, viewport, ready?.meta, appFile, harnessCallId, appToolName, toolDescriptor])
+  // The executor reads only the instance id, so it keeps the attachment it was built
+  // with until that changes rather than rebuilding on every attachment update.
+  const [executorApp, setExecutorApp] = useState(app)
+  if (executorApp.appInstanceId !== app.appInstanceId) setExecutorApp(app)
+  const executor = useMemo(() => ready ? createDesktopMcpAppExecutor({ api, route, app: executorApp, document: ready.document, consent, displayMode: requestMode,
     navigate: navigateMcpAppSession,
-  }) : null, [api, route, app.appInstanceId, ready, consent, requestMode])
+  }) : null, [api, route, executorApp, ready, consent, requestMode])
   const onMode = (next: typeof mode) => { void requestMode(next, new AbortController().signal) }
   useEffect(() => {
     if (surface !== 'fullscreen' || !ready) return

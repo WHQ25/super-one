@@ -13,16 +13,20 @@ export function useMcpMentionSearch(route: McpAppRoute | null, query: string, en
   const key = route && enabled ? routeKey(route) : ''
   const [state, setState] = useState<McpMentionSearchState>(MCP_MENTION_SEARCH_IDLE)
   const generation = useRef(0)
+  // Each new search shows as started (or idle without a route) while rendering.
+  const [searchedFor, setSearchedFor] = useState<{ key: string; query: string } | null>(null)
+  if (!searchedFor || searchedFor.key !== key || searchedFor.query !== query) {
+    setSearchedFor({ key, query })
+    setState(previous => key ? mcpMentionSearchStarted(key, previous) : MCP_MENTION_SEARCH_IDLE)
+  }
 
   useEffect(() => {
     const gen = ++generation.current
-    if (!key || !route) {
-      setState(MCP_MENTION_SEARCH_IDLE)
-      return
-    }
-    setState(previous => mcpMentionSearchStarted(key, previous))
+    if (!key) return
+    // `route` is read through `key`: a new object for the same session must not refetch.
+    const [projectPath, sessionId] = JSON.parse(key) as [string, string]
     const timer = setTimeout(() => {
-      void window.environment.mcpAppMentionSearch(route.projectPath, route.sessionId, query).then(result => {
+      void window.environment.mcpAppMentionSearch(projectPath, sessionId, query).then(result => {
         if (gen !== generation.current) return
         if (!result.ok) throw new Error(result.error.message)
         rememberMcpMentionIcons(result.value.sources)
@@ -33,8 +37,6 @@ export function useMcpMentionSearch(route: McpAppRoute | null, query: string, en
       })
     }, MENTION_SEARCH_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-    // `route` is read through `key`; a new object for the same session must not refetch.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, query])
 
   return state

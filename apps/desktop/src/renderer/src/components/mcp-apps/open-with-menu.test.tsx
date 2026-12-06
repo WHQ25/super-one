@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { useLayoutEffect } from 'react'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ToolAppAttachment } from '@superone/shared/mcp-apps'
@@ -28,8 +29,9 @@ afterEach(() => { cleanup(); useMcpAppLayout.setState({ views: {} }) })
 
 let latest: { entries: AdaptiveMenuEntry[]; prefetch: () => void }
 function Menu({ scope, path }: { scope: { projectPath: string; sessionId: string }; path: string }) {
-  latest = useOpenWithMenu(path, { scope, openInSuperOne: () => {} })
-  return <>{latest.entries.map(entry => entry.kind === 'submenu' ? entry.items.map(item => item.kind === 'item' ? <span key={item.id}>{item.label}</span> : null) : null)}</>
+  const menu = useOpenWithMenu(path, { scope, openInSuperOne: () => {} })
+  useLayoutEffect(() => { latest = menu })
+  return <>{menu.entries.map(entry => entry.kind === 'submenu' ? entry.items.map(item => item.kind === 'item' ? <span key={item.id}>{item.label}</span> : null) : null)}</>
 }
 
 describe('Open With an MCP App', () => {

@@ -35,24 +35,30 @@ function mcpAppDesktopCapabilities(app: ToolAppAttachment, localSession: boolean
 export default function McpAppFrame(props: McpAppFrameProps) {
   const hostRef = useRef<McpAppHost | null>(null)
   const slot = useRef<ReturnType<typeof createMcpAppHostSlot> | null>(null)
-  const latest = useRef(props); latest.current = props
+  const latest = useRef(props)
+  // Declared first so the mount below already reads this render's props.
+  useLayoutEffect(() => { latest.current = props })
+  const registrationId = props.registration.id
+  const api = props.api
   useLayoutEffect(() => {
+    // The frame is built once per registration from the props it mounts with.
+    const { app, meta, registration, localSession } = latest.current
     const element = window.document.createElement('iframe')
-    element.title = `${props.app.binding.server} MCP App`
-    element.dataset.mcpAppFrame = props.app.appInstanceId
+    element.title = `${app.binding.server} MCP App`
+    element.dataset.mcpAppFrame = app.appInstanceId
     element.sandbox.value = 'allow-scripts allow-same-origin allow-forms'
     element.allow = ''; element.referrerPolicy = 'no-referrer'
     element.className = 'block h-full w-full border-0'
-    const releaseFrame = useMcpAppLayout.getState().frame(props.app.appInstanceId, element, () => {
+    const releaseFrame = useMcpAppLayout.getState().frame(app.appInstanceId, element, () => {
       hostRef.current?.revoke(); latest.current.onRevoked()
-      void props.api.mcpAppRelease(props.registration.id).catch(() => {})
+      void api.mcpAppRelease(registration.id).catch(() => {})
     })
     const document = createMcpAppDocument()
-    const host = createMcpAppHost({ app: latest.current.app, resourceMeta: props.meta, executor: latest.current.executor,
-      transport: createMcpAppTransport(element.contentWindow!, props.registration.origin, window, document), document,
+    const host = createMcpAppHost({ app, resourceMeta: meta, executor: latest.current.executor,
+      transport: createMcpAppTransport(element.contentWindow!, registration.origin, window, document), document,
       restored: !latest.current.active, context: latest.current.context,
       // Permissions are deliberately ungranted, even if the resource requests them.
-      capabilities: { ...mcpAppDesktopCapabilities(props.app, props.localSession), serverTools: {}, serverResources: {}, openLinks: {}, logging: {}, sandbox: { permissions: {}, csp: mcpAppCspDomains(props.meta.csp) } },
+      capabilities: { ...mcpAppDesktopCapabilities(app, localSession), serverTools: {}, serverResources: {}, openLinks: {}, logging: {}, sandbox: { permissions: {}, csp: mcpAppCspDomains(meta.csp) } },
       onInitialized: () => latest.current.onInitialized(host.appCapabilities()?.availableDisplayModes ?? ['inline', 'fullscreen']),
       onError: error => latest.current.onError(error), onUnknownOutcome: () => latest.current.onUnknown(),
       onRequestTeardown: () => latest.current.onRequestTeardown?.(),
@@ -61,12 +67,12 @@ export default function McpAppFrame(props: McpAppFrameProps) {
     })
     slot.current ??= createMcpAppHostSlot()
     slot.current.replace(host); hostRef.current = host; latest.current.onHost(host)
-    const unsubscribeRevoked = props.api.onMcpAppDocumentRevoked(event => {
-      if (event.url !== props.registration.url) return
+    const unsubscribeRevoked = api.onMcpAppDocumentRevoked(event => {
+      if (event.url !== registration.url) return
       host.revoke(); latest.current.onRevoked()
     })
-    const unsubscribeUpdates = props.app.file ? props.api.onMcpAppResourceUpdated?.(event => {
-      if (event.appInstanceId === props.app.appInstanceId) host.resourceUpdated(event.uri)
+    const unsubscribeUpdates = app.file ? api.onMcpAppResourceUpdated?.(event => {
+      if (event.appInstanceId === app.appInstanceId) host.resourceUpdated(event.uri)
     }) : undefined
     const unsubscribe = () => { unsubscribeRevoked(); unsubscribeUpdates?.() }
     const load = () => {
@@ -74,14 +80,15 @@ export default function McpAppFrame(props: McpAppFrameProps) {
       if (!document.loaded()) { host.revoke(); latest.current.onRevoked() }
     }
     element.addEventListener('load', load)
-    void host.connect().then(() => { if (document.active) element.src = props.registration.url }).catch(error => latest.current.onError(error))
+    void host.connect().then(() => { if (document.active) element.src = registration.url }).catch(error => latest.current.onError(error))
     return () => {
       unsubscribe(); element.removeEventListener('load', load)
       host.revoke(); void slot.current!.release(host)
       hostRef.current = null; latest.current.onHost(null)
       releaseFrame()
     }
-  }, [props.registration.id, props.api])
+    // `registrationId` rebuilds the frame for a new registration.
+  }, [registrationId, api])
   useLayoutEffect(() => { if (props.active) hostRef.current?.activate() }, [props.active])
   useLayoutEffect(() => { void hostRef.current?.update(props.app).catch(props.onError) }, [props.app, props.onError])
   useLayoutEffect(() => { hostRef.current?.updateContext(props.context) }, [props.context])

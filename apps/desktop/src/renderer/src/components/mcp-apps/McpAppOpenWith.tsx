@@ -19,7 +19,12 @@ interface OpenWithProps {
 
 function useHandlers({ absolutePath, scope }: OpenWithProps, passive: boolean): { route: McpAppRoute | null; state: McpAppFileHandlersState | undefined } {
   const route = useMcpAppFileRoute(scope)
-  useEffect(() => { prefetchMcpAppFileHandlers(route, absolutePath, { passive }) }, [route?.projectPath, route?.sessionId, absolutePath, passive])
+  // Keyed on the route's fields: a new object for the same session must not prefetch again.
+  const projectPath = route?.projectPath
+  const sessionId = route?.sessionId
+  useEffect(() => {
+    prefetchMcpAppFileHandlers(projectPath !== undefined && sessionId !== undefined ? { projectPath, sessionId } : null, absolutePath, { passive })
+  }, [projectPath, sessionId, absolutePath, passive])
   return { route, state: useMcpAppFileHandlers(route, absolutePath) }
 }
 

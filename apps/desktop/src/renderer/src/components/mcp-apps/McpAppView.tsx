@@ -18,7 +18,10 @@ export default function McpAppView({ app: rawApp, route: explicitRoute, api: exp
   const app = useMemo(() => boundedToolAppAttachment(rawApp, true), [rawApp])
   const scope = useSessionScope()
   const projectPath = useChatStore(state => Object.entries(state.projectSessions).find(([, project]) => !!project._sessions[app.binding.session])?.[0])
-  const route = useMemo(() => explicitRoute ?? { projectPath: scope?.sessionId === app.binding.session ? scope.projectPath : projectPath ?? '', sessionId: app.binding.session }, [explicitRoute, scope?.sessionId, scope?.projectPath, projectPath, app.binding.session])
+  const scopeSessionId = scope?.sessionId
+  const scopeProjectPath = scope?.projectPath
+  const session = app.binding.session
+  const route = useMemo(() => explicitRoute ?? { projectPath: scopeSessionId === session && scopeProjectPath !== undefined ? scopeProjectPath : projectPath ?? '', sessionId: session }, [explicitRoute, scopeSessionId, scopeProjectPath, projectPath, session])
   const api = explicitApi ?? window.environment
   const row = useRef<HTMLDivElement>(null)
   const retention = useContext(McpAppTranscriptRetention)

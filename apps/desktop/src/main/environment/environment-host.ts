@@ -604,7 +604,7 @@ export class EnvironmentHost {
     connect: boolean
     named?: { actionId: string; capability: string; via: string; reported: readonly string[] }
   }): Promise<void> {
-    return (input.connect ? this.memberInvocations.connect(input.host) : Promise.resolve()).then(() => {
+    return (input.connect ? this.memberInvocations.connect(input.host, input.named?.via) : Promise.resolve()).then(() => {
       // Another member asked for one action of that host: this desktop runs that action, and no other, for it.
       // Kept once the host is reached, so the time the action has to be claimed is not spent on the dial.
       if (input.named) this.memberInvocations.named.name(input.host, input.named.actionId, input.named)

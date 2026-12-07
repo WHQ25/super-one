@@ -683,6 +683,15 @@ async function handleInvocationWake(payload: unknown, ctx: RpcContext): Promise<
     if (!actionId) return { error: { code: 'invalid_argument', message: 'actionId required when a call is sent on for another member' } }
     host = origin
   }
+  if (host !== caller) {
+    // Who asked first is the caller's word. It is taken only for a member of this mesh that can host a session,
+    // and decides whom this device connects to and whose action it is, never whether anything runs.
+    const roster = ctx.mesh?.roster() as { members?: Array<{ key: string; kind?: string }> } | undefined
+    const named = roster?.members?.find((row) => row.key === host)
+    if (!named || named.kind === 'phone' || host === ctx.identity.publicKeyFingerprint) {
+      return { error: { code: 'invalid_argument', message: 'the session host is no member of this mesh that hosts sessions' } }
+    }
+  }
   if (!ctx.hooks.connectInvocation) {
     return { error: { code: 'unavailable', message: 'this device runs no tools for other members' } }
   }

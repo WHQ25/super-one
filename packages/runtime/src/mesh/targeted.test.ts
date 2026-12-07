@@ -576,7 +576,10 @@ describe('invocation.wake', () => {
     client: { clientSessionId: 'exec-b', scopes: ['session:operate'], meshFingerprint: 'node-b', devicePublicKeyFingerprint: 'fp', devicePublicKeyPem: 'pem', ...overrides.client },
     identity: { environmentId: 'env', label: 'node', publicKeyFingerprint: 'fp' },
     hooks: { experimentalMeshEnabled: () => true, ...('connect' in overrides ? { connectInvocation: overrides.connect } : {}) },
-    mesh: { grantsFor: () => overrides.grants ?? [{ capability: 'browser' }] },
+    mesh: {
+      grantsFor: () => overrides.grants ?? [{ capability: 'browser' }],
+      roster: () => ({ members: [{ key: 'fp', kind: 'desktop' }, { key: 'node-b', kind: 'node' }, { key: 'node-c', kind: 'node' }, { key: 'host-m', kind: 'desktop' }, { key: 'phone-p', kind: 'phone' }] }),
+    },
     capabilities: {},
     startedAt: 0,
   } as unknown as RpcContext)
@@ -607,6 +610,10 @@ describe('invocation.wake', () => {
     expect((await wake({ connect, reported: ['host-m'] })).error).toMatchObject({ code: 'invalid_argument' })
     expect((await wake({ connect, reported: ['host-m'], body: { actionId: 'not an id' } })).error).toMatchObject({ code: 'invalid_argument' })
     expect((await wake({ connect, reported: Array.from({ length: 16 }, (_, index) => `member-${index}`), body: { actionId: 'action-3' } })).error).toMatchObject({ code: 'unavailable' })
+    // The member it names is one of this mesh that can host a session, and not this device.
+    for (const named of ['host-gone', 'phone-p', 'fp']) {
+      expect((await wake({ connect, reported: [named], body: { actionId: 'action-3' } })).error).toMatchObject({ code: 'invalid_argument', message: 'the session host is no member of this mesh that hosts sessions' })
+    }
     expect(connect).toHaveBeenCalledTimes(2)
     // A member that asks for itself is its own session host, with or without an action id.
     await wake({ connect, body: { actionId: 'action-4' } })

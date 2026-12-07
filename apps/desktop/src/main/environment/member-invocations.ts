@@ -80,8 +80,14 @@ export interface MemberInvocationsOptions {
   redialDelaysMs?: readonly number[]
   /** The ways to a member; defaults to the listeners and relay rooms its route hints and roster entry name. */
   routesOf?: (member: RosterMember, members: readonly RosterMember[]) => MeshMemberRoute[]
+  /** Dials one member may ask for to session hosts other than itself, within a minute. */
+  dialsPerMinute?: number
   log?: { info(message: string): void; warn(message: string): void }
 }
+
+/** A member that asks for another member makes this desktop open a connection; this is how often it may. */
+const DIALS_PER_WINDOW = 6
+const DIAL_WINDOW_MS = 60_000
 
 type RosterMember = NonNullable<ReturnType<typeof meshStatus>['members']>[number]
 
@@ -104,22 +110,40 @@ export class MemberInvocations {
   private readonly opening = new Map<string, Promise<void>>()
   /** The actions other members asked this desktop to run for session hosts it grants nothing itself. */
   readonly named = new NamedInvocations()
+  /** When each member last made this desktop dial a session host other than itself. */
+  private readonly asked = new Map<string, number[]>()
   /** Tries made for files owed, and the wait before the next, per connection. */
   private readonly redials = new Map<string, { tries: number; timer: ReturnType<typeof setTimeout> | null }>()
 
   constructor(private readonly options: MemberInvocationsOptions) {}
 
-  /** Connect to a member of this desktop's mesh and run the consumer there. Resolves once it runs; rejects when the member cannot be reached. */
-  connect(hostKey: string): Promise<void> {
+  /**
+   * Connect to a member of this desktop's mesh and run the consumer there.
+   * Resolves once it runs; rejects when the member cannot be reached.
+   * `askedBy`: the member that asked, when it asks for another member; how
+   * often it makes this desktop dial is limited.
+   */
+  connect(hostKey: string, askedBy?: string): Promise<void> {
     const key = hostKey.toLowerCase()
     const running = this.opening.get(key)
     if (running) return running
-    const work = this.open(key).finally(() => { this.opening.delete(key) })
+    const work = this.open(key, askedBy?.toLowerCase()).finally(() => { this.opening.delete(key) })
     this.opening.set(key, work)
     return work
   }
 
-  private async open(hostKey: string): Promise<void> {
+  /** Whether a member may make this desktop dial another session host now; counts the dial when it may. */
+  private paced(askedBy: string): boolean {
+    const now = Date.now()
+    const recent = (this.asked.get(askedBy) ?? []).filter((at) => now - at < DIAL_WINDOW_MS)
+    if (recent.length >= (this.options.dialsPerMinute ?? DIALS_PER_WINDOW)) return false
+    recent.push(now)
+    if (this.asked.size >= 256) this.asked.clear()
+    this.asked.set(askedBy, recent)
+    return true
+  }
+
+  private async open(hostKey: string, askedBy?: string): Promise<void> {
     const domain = meshActiveDomain()
     if (!domain) throw unavailable('this device is in no mesh')
     const members = meshStatus(domain.nodeHome).members ?? []
@@ -132,6 +156,7 @@ export class MemberInvocations {
       if (await answers(existing.connection)) return
       this.end(existing, 'stale')
     }
+    if (askedBy && askedBy !== hostKey && !this.paced(askedBy)) throw unavailable('asked to connect to session hosts too often')
     const { connection, route } = await dialMeshMember({
       nodeHome: domain.nodeHome,
       member,

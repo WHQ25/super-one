@@ -189,6 +189,22 @@ describe('a session host that asked this desktop to run tools', () => {
     expect(invocations.resolve(connectionId)).toBeNull()
   }, 30_000)
 
+  it('is dialed for another member that asks only so often, and for itself whenever it asks', async () => {
+    const { host, invocations, reachable, dials } = await setup()
+    reachable.value = false
+    const dialed = (askedBy?: string) => invocations.connect(host.key, askedBy).then(() => null, (error: { message?: string }) => error.message)
+    // Six dials for one member within a minute, each tried; the seventh is not.
+    for (let index = 0; index < 6; index += 1) expect(await dialed('Between-Key')).toBe('the member names no way to reach it')
+    expect(dials()).toBe(6)
+    expect(await dialed('between-key')).toBe('asked to connect to session hosts too often')
+    expect(dials()).toBe(6)
+    // Another member's requests, and the session host's own, are counted apart.
+    expect(await dialed('elsewhere-key')).toBe('the member names no way to reach it')
+    expect(await dialed(host.key)).toBe('the member names no way to reach it')
+    expect(await dialed()).toBe('the member names no way to reach it')
+    expect(dials()).toBe(9)
+  })
+
   it('is refused when it is no member of this desktop\'s mesh, cannot be reached, or this desktop is in no mesh', async () => {
     const { desktop, host, executor, invocations, reachable, opens } = await setup()
     await expect(invocations.connect('ab'.repeat(32))).rejects.toMatchObject({ code: 'unavailable', message: 'the session host is no member of this mesh' })

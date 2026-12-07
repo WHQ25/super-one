@@ -2,10 +2,12 @@ import type { MeshUpstream } from '@superone/runtime/mesh/vouchers'
 
 /**
  * This desktop's link to another member, for a voucher it asks its granter
- * for and a withdrawal it passes on: the node it is connected to, or a
- * session host it runs tools for. Null while there is neither.
+ * for and a withdrawal it passes on: the node it is connected to, a session
+ * host it runs tools for, or a member it dialed itself. Null while there is
+ * none.
  */
 export const desktopMeshUpstream: MeshUpstream = async (member) => {
   const { getEnvironmentHost } = await import('../environment/environment-host')
-  return getEnvironmentHost().meshMemberLink(member.environmentId)
+  const host = getEnvironmentHost()
+  return host.meshMemberLink(member.environmentId) ?? host.memberLinks.open(member.environmentId)
 }

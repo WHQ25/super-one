@@ -175,6 +175,13 @@ export interface MeshMemberLinksOptions {
   routesOf?: (member: RosterMember, members: readonly RosterMember[]) => MeshMemberRoute[]
   /** Opens a socket to a member's listener at an address its hints name. */
   openListener?: (url: string) => NodeSocket
+  /**
+   * Whether this device reaches the member another way it keeps itself (a
+   * desktop's pairing with a node). Such a member is told and called over
+   * that connection: it is never dialed to keep a link or to be told, and a
+   * dial `reach` asks for takes nothing away from what is held over it.
+   */
+  linked?(member: { key: string; environmentId: string }): boolean
   log?: { info(message: string): void; warn(message: string): void }
   /** How often members without a link are looked at again. */
   intervalMs?: number
@@ -303,8 +310,8 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
     if (refusedBy(err) === 'removed') state.refusedAt = meshStatus(nodeHome).rosterHash ?? ''
     state.failures += 1
     state.retryAt = Date.now() + Math.min(RETRY_BASE_MS * 2 ** (state.failures - 1), RETRY_MAX_MS)
-    // Nothing this member passed can be reached without a link to it.
-    dropMeshPeerPaths(nodeHome, state.key)
+    // Nothing this member passed can be reached without a link to it, unless it is reached another way.
+    if (!options.linked?.(state)) dropMeshPeerPaths(nodeHome, state.key)
     options.log?.warn(`[mesh-link] ${state.key.slice(0, 8)}: ${err instanceof Error ? err.message : String(err)}`)
   }
 
@@ -435,6 +442,11 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
     await Promise.all([...members.values()].map(async (member) => {
       if (member.kind === 'phone') return
       const state = stateOf(member)
+      if (options.linked?.(member)) {
+        // Reached another way: only a link `reach` asked for is kept, and for as long as it is asked for.
+        if (state.connection && now >= state.reachedUntil) drop(state)
+        return
+      }
       const every = orderMemberRoutes(routesOf(member, status.members!), state.measured)
       // A listener address that did not answer is left alone until its turn comes again.
       const due = every.filter((route) => route.relayLegs > 0 || now >= (state.probes.get(route.id)?.retryAt ?? 0))

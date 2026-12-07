@@ -1524,6 +1524,8 @@ async function applyNodeHostSettings(settings: AppSettings): Promise<void> {
     changed: (resource, lease) => environmentHost.publishPhoneControl(resource, lease),
     meshHome: () => meshActiveDomain()?.nodeHome ?? null,
     pairedClients: true,
+    // A read for a provider this desktop holds through other members may go to the provider itself, as on a node.
+    direct: { linkFor: (held, through) => environmentHost.memberLinks.linkFor(held, through) },
   })
   agentService.setRoutedSessionRelease(sessionId => phoneRpcRouter!.releaseSessions(sessionId))
   const phonePorts: NonNullable<Parameters<typeof apply>[2]>['phonePorts'] = {
@@ -1617,6 +1619,8 @@ async function applyNodeHostSettings(settings: AppSettings): Promise<void> {
     },
     onPhoneDisconnected: (deviceId) => remoteControlService.dropMeshPhoneLinks(deviceId),
   })
+  // With the listener up, this desktop dials the members it has no pairing with.
+  void environmentHost.memberLinks.current()?.sync()
 }
 
 async function applyAppSettingsPatch(patch: AppSettingsPatch): Promise<AppSettings> {

@@ -19,6 +19,7 @@ import { networkAddressScope } from '@superone/shared/private-network-address'
 import { createMeshChannelAccept, meshStatus, pemFromRawPublicKey, syncMeshRecords } from '@superone/runtime/mesh'
 import { keepMeshRouteHints, listenerMeshRoutes } from '@superone/runtime/mesh/route-hints'
 import { keepMeshWithdrawals } from '@superone/runtime/mesh/vouchers'
+import { noteDesktopMeshConsumer } from './desktop-mesh-targets'
 import type { DesktopDomain } from './desktop-domain'
 import { desktopMeshUpstream } from './mesh-upstream'
 import type { DesktopSessionHost } from './desktop-session-host'
@@ -146,8 +147,13 @@ export class DesktopNodeHost {
         }),
       },
       ...(listen.allowRemoteAddress ? { allowRemoteAddress: listen.allowRemoteAddress } : {}),
-      onClientConnected: () => listen.onControllersChanged?.(),
+      onClientConnected: (clientSessionId) => {
+        // A member that is a desktop runs its Host Action consumer on the connection it opened here.
+        if (auth.meshKind(clientSessionId) === 'desktop') noteDesktopMeshConsumer(clientSessionId, true)
+        listen.onControllersChanged?.()
+      },
       onClientDisconnected: (clientSessionId) => {
+        noteDesktopMeshConsumer(clientSessionId, false)
         domain.releaseClientDrafts(clientSessionId)
         cancelMcpAppsInvocationsForClient(clientSessionId)
         void cancelCodexAccountLoginForClient(clientSessionId)

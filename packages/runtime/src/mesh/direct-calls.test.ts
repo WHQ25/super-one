@@ -166,6 +166,29 @@ describe('reads sent to the provider itself', () => {
     expect(refused.provider.calls.length).toBe(before)
   })
 
+  it('reach the other methods of a link whose client is an object of a class', async () => {
+    class Client {
+      private readonly name = 'through'
+      rpc = (async (method: string) => method === 'mesh.vouch' ? { voucher: {}, countersigns: [], relayLegs: 0 } : this.name) as MemberLink['client']['rpc']
+      subscribeDetail(): Promise<never> { return Promise.reject(new Error(`${this.name}: no streams`)) }
+      async unsubscribeDetail(): Promise<void> {}
+      onControlLost(): () => void { return () => { void this.name } }
+    }
+    const { direct, held, settle } = holding()
+    const followed: unknown[] = []
+    const through: MemberLink = { environmentId: 'env-B', relayLegs: 1, client: new Client(), follow: async (input) => { followed.push(input); return { close() {}, update: async () => {} } } }
+    await direct.linkFor(held, through).client.rpc('session.list', {})
+    await settle()
+    const link = direct.linkFor(held, through)
+    expect(link).not.toBe(through)
+    expect(await link.client.rpc('session.list', {})).toBe('from the provider')
+    await expect(link.client.subscribeDetail({ sessionId: 's', detailRef: 'd', subscriptionId: 'x' }, () => {})).rejects.toThrow('through: no streams')
+    await link.client.unsubscribeDetail({ sessionId: 's', subscriptionId: 'x' })
+    expect(typeof link.client.onControlLost!(() => {})).toBe('function')
+    await link.follow({ topics: [] } as never, {} as never)
+    expect(followed).toHaveLength(1)
+  })
+
   it('are not held up by a provider that went quiet: the read goes through the chain after a short wait', async () => {
     const { through, read, settle } = holding({ answerMs: 20, provider: (method) => method === 'mesh.chain' ? { remainingMs: 30_000 } : new Promise(() => {}) })
     await read()

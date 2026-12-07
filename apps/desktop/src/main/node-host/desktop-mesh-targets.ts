@@ -2,6 +2,15 @@ import { meshTargetMembers, resolveMeshTarget } from '@superone/runtime/mesh/pee
 import { meshStatus } from '@superone/runtime/mesh'
 import type { HostActionChannelDeps } from '@superone/runtime/session'
 
+/** Client sessions of members whose Host Action consumer is connected to this desktop now. */
+const consumers = new Set<string>()
+
+/** A member's connection to this desktop opened or closed. Only a desktop runs a consumer on it. */
+export function noteDesktopMeshConsumer(clientSessionId: string, live: boolean): void {
+  if (live) consumers.add(clientSessionId)
+  else consumers.delete(clientSessionId)
+}
+
 export function desktopMeshTargets(domain: {
   nodeHome: string
   identity: { environmentId: string; publicKeyFingerprint: string }
@@ -15,13 +24,18 @@ export function desktopMeshTargets(domain: {
     sessionHostId: domain.identity.environmentId,
     enabled: () => domain.experimentalMeshEnabled() && meshStatus(domain.nodeHome).inMesh === true,
     resolve(member) {
-      // A desktop opens no link of its own to a member, so one that is not bound here cannot be asked to connect.
+      // A member reaches this desktop over a pairing bound to it, or over a mesh channel it opens when asked to.
       return resolveMeshTarget({
         nodeHome: domain.nodeHome,
         selfKey: domain.identity.publicKeyFingerprint,
         member,
         auth: domain.auth,
-        connected: () => false,
+        connected: (clientSessionId) => consumers.has(clientSessionId),
+        // Asked over a link this desktop opens to the member with its own member key.
+        wake: async (target, capability) => {
+          const { getEnvironmentHost } = await import('../environment/environment-host')
+          await getEnvironmentHost().memberLinks.wake(target.environmentId, capability)
+        },
       })
     },
     members() {

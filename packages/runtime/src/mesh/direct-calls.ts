@@ -57,16 +57,22 @@ export function createMeshDirectCalls(options: MeshDirectCallsOptions): MeshDire
       if (held.chain.length < 2) return through
       const lease = route.leaseFor(held, through)
       if (!lease) return through
+      const client = through.client
+      // The client may be an object of a class: its other methods are called on it, not copied from it.
       return {
-        ...through,
+        environmentId: through.environmentId,
+        ...(through.relayLegs !== undefined ? { relayLegs: through.relayLegs } : {}),
         client: {
-          ...through.client,
           rpc: <T = unknown>(method: string, payload?: unknown, environmentId?: string, commandKey?: string, reported?: readonly string[]): Promise<T> => route.call(
             held, lease,
             () => lease.link.client.rpc<T>(method, payload, environmentId, commandKey, reported),
-            () => through.client.rpc<T>(method, payload, environmentId, commandKey, reported),
+            () => client.rpc<T>(method, payload, environmentId, commandKey, reported),
           ),
+          subscribeDetail: (input, onUpdate) => client.subscribeDetail(input, onUpdate),
+          unsubscribeDetail: (input) => client.unsubscribeDetail(input),
+          ...(client.onControlLost ? { onControlLost: (listener) => client.onControlLost!(listener) } : {}),
         },
+        follow: (input, handlers) => through.follow(input, handlers),
       }
     },
     stop: () => route.stop(),

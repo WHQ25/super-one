@@ -2029,6 +2029,16 @@ leaves any pairing alone.
   over the link is set aside and calls already on it are answered.
 - A link a node dialed carries calls only; topics and details are refused.
   Every call over it has one 60 s deadline.
+- A desktop opens the same links
+  (`apps/desktop/src/main/environment/desktop-member-links.ts`), with one
+  difference: a member it is paired with is reached over that pairing, and
+  is never dialed to keep a link or to be told (`linked`). So a desktop
+  dials the members it has no pairing with: another desktop, or a node it
+  never paired. A link to a paired member is opened only when the desktop
+  must call it as a member (`reach`: the provider of a chain, a member asked
+  to run a tool), is closed 2 min after it was last asked for, and a failed
+  dial takes nothing from what is held over the pairing. The links start
+  with the desktop's listener and follow the mesh the desktop is in.
 - An envelope for an environment that is no other member of the node's mesh
   is still answered `environment_mismatch`.
 
@@ -2140,8 +2150,9 @@ on (`packages/runtime/src/mesh/direct-calls.ts`), and a phone for its own
   reaches the provider through the node gets what the node passes it. The
   provider logs the node as its caller, the chain it verified, and the
   members the node reports the call came through.
-- A desktop opens no links to members of its own, so what it sends on goes
-  from member to member.
+- A desktop makes the same choice for what it sends on, over its own links
+  (below). Its link to the member that passed the chain on is its pairing
+  with that node.
 
 A phone makes the same choice for the reads it addresses to an environment
 behind the desktop it is connected to:
@@ -2242,7 +2253,9 @@ member to connect, and queues the action only after it answered:
 
 - A CLI node sends `invocation.wake { capability }` over its own link to
   the member (it keeps one to every member it holds a capability from). A
-  desktop opens no link of its own, so there the call fails at once.
+  desktop sends it over a link it opens to the member with its member key
+  (`DesktopMemberLinks.wake`), and knows a member's consumer is connected
+  from the member's connection to its listener.
 - The member checks that it grants the caller that capability, whatever the
   caller connected with, and that the caller is a member. It answers
   `forbidden`, or `unavailable` where nothing runs tools for other members

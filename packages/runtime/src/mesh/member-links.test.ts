@@ -428,6 +428,49 @@ describe('members that dial each other', () => {
     await vi.waitFor(() => expect(linked(links, D)).toBe(true), { timeout: 15_000 })
   }, 60_000)
 
+  it('never dials a member it reaches another way, and a dial it is asked for takes nothing from what is held over that', async () => {
+    const { D, B } = mesh('D', 'B')
+    await node(D)
+    expect(grant(D, B, [{ capability: 'agent' }])).toEqual({ ok: true })
+    // B is paired with D, as a desktop is with its node: what D passes it was told over that connection.
+    recordMeshPeerReport(B.home, D.key, { offered: ['agent'], granted: ['agent'], chains: meshOfferChains(D.home, B.key) })
+    expect(holds(B, D)).toEqual([[D.key, B.key]])
+    const paired = (routesOf: (member: { key: string }) => MeshMemberRoute[]) => {
+      const links = createMeshMemberLinks({
+        nodeHome: B.home, enabled: () => true, offered: () => ['agent'], routesOf,
+        linked: (member) => member.key === D.key, intervalMs: 60_000, connectTimeoutMs: 2_000,
+      })
+      closers.push(() => links.stop())
+      return links
+    }
+
+    // Held from D and with something to tell it, and still not dialed: neither to keep a link nor to be told.
+    const unreachable = paired(() => [{ id: 'closed', relayLegs: 0, open: () => { opens += 1; return new WebSocket('ws://127.0.0.1:1/ws') } }])
+    await unreachable.sync()
+    expect(opens).toBe(0)
+    expect(linked(unreachable, D)).toBe(false)
+    // Asked for, the dial fails, and what the pairing carries stays.
+    await expect(unreachable.reach(D.environmentId)).rejects.toMatchObject({ code: 'unavailable' })
+    expect(opens).toBe(1)
+    expect(holds(B, D)).toEqual([[D.key, B.key]])
+    unreachable.stop()
+
+    // Asked for and answered, the link is kept while it is asked for and no longer.
+    const reachable = paired(direct)
+    const link = await reachable.reach(D.environmentId)
+    expect(ids(await link.client.rpc('session.list', { limit: 10, offset: 0 }))).toEqual(['claude-1', 'codex-1'])
+    await reachable.sync()
+    expect(linked(reachable, D)).toBe(true)
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 3 * 60_000 })
+    try {
+      await reachable.sync()
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(linked(reachable, D)).toBe(false)
+    expect(holds(B, D)).toEqual([[D.key, B.key]])
+  }, 30_000)
+
   it('reaches a member through its relay room: the room is its key, the link counts one relay leg, and the relay reads nothing', async () => {
     const relay = await startTestRelay()
     closers.push(() => relay.close())

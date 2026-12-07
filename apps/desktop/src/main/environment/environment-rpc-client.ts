@@ -11,7 +11,7 @@ export interface TopicStream {
 /** Resource methods shared by network and in-process callers of the domain. */
 export abstract class EnvironmentRpcClient {
   onControlLost(_listener: (event: import('@superone/shared/environment').ControlLostEvent) => void): () => void { return () => {} }
-  abstract rpc<T = unknown>(method: string, payload?: unknown, environmentId?: string, commandKey?: string): Promise<T>
+  abstract rpc<T = unknown>(method: string, payload?: unknown, environmentId?: string, commandKey?: string, reported?: readonly string[]): Promise<T>
   abstract getDescriptor(): Promise<ExecutionEnvironmentDescriptor>
   abstract readonly tier: 'relay' | 'lan'
   abstract subscribeEvents(input: Omit<TopicSubscribeInput, 'subscriptionId'>, handlers: RpcStreamHandlers): Promise<TopicStream>

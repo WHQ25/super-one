@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { TunnelMux } from '@superone/shared/environment/loopback-tunnel'
 import { ALL_AUTH_SCOPES, DATABASE_SCHEMA_GENERATION, PROTOCOL_GENERATION } from '@superone/shared/environment'
 import { generateEd25519KeyPair } from '../crypto/crypto-util'
-import { addMeshMember, createMesh, meshRpcPort, meshStatus, removeMeshMember } from '../mesh'
+import { addMeshMember, createMesh, listCapabilityActivity, meshRpcPort, meshStatus, removeMeshMember } from '../mesh'
 import type { AuthenticatedClient } from './auth-service'
 import { createConnectionRpc } from './connection-rpc'
 import { ReceivedTunnelFrame } from './connection-wire'
@@ -432,6 +432,27 @@ describe('mesh grant gate', () => {
     } finally {
       await new Promise<void>((resolve) => target.close(() => resolve()))
     }
+  })
+
+  it('logs the chain a paired member reports with a call it sends on, and authorizes nothing by it', async () => {
+    const nodeHome = mkdtempSync(join(tmpdir(), 'superone-mesh-grant-'))
+    dirs.push(nodeHome)
+    const base = host(nodeHome)
+    const paired = { ...client('member-a'), mesh: false }
+    // The pairing authorizes the call; with no reported chain it is the member's own and is not logged.
+    await dispatchRpc('mesh.roster', {}, { ...base, client: paired } as HostRpcContext)
+    await dispatchRpc('session.list', {}, { ...base, client: paired } as HostRpcContext)
+    expect(listCapabilityActivity(nodeHome)).toEqual([])
+    await dispatchRpc('session.list', {}, { ...base, client: paired, reportedChain: ['aaaa1111'] } as HostRpcContext)
+    expect(listCapabilityActivity(nodeHome)).toEqual([
+      expect.objectContaining({ capability: 'agent', directCaller: 'member-a', reported: ['aaaa1111'], outcome: 'ok' }),
+    ])
+    // A mesh member's own grants decide, whatever it reports.
+    const refused = await dispatchRpc('session.list', { limit: 1, offset: 0 }, { ...base, client: client('member-b'), reportedChain: ['member-a'] } as HostRpcContext)
+    expect(refused.error).toMatchObject({ code: 'forbidden' })
+    expect(listCapabilityActivity(nodeHome, 1)).toEqual([
+      expect.objectContaining({ directCaller: 'member-b', reported: ['member-a'], outcome: 'denied' }),
+    ])
   })
 
   it('requires an agent grant matching the session harness to view session artifacts', async () => {

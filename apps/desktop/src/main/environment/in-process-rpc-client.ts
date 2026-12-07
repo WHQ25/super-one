@@ -49,11 +49,11 @@ export class InProcessRpcClient extends EnvironmentRpcClient {
     })
   }
 
-  rpc<T = unknown>(method: string, payload: unknown = {}, environmentId = this.domain.identity.environmentId, commandKey?: string): Promise<T> {
+  rpc<T = unknown>(method: string, payload: unknown = {}, environmentId = this.domain.identity.environmentId, commandKey?: string, reported?: readonly string[]): Promise<T> {
     if (environmentId !== this.domain.identity.environmentId && !this.domain.identity.aliases?.includes(environmentId)) {
       return Promise.reject(Object.assign(new Error('environment identity mismatch'), { code: 'identity_conflict' }))
     }
-    return this.connection.request<T>(method, payload, { environmentId,
+    return this.connection.request<T>(method, payload, { environmentId, reported,
       ...(isNodeMutatingCall(method, payload) ? { idempotencyKey: commandKey ?? randomUUID() } : {}) })
   }
 

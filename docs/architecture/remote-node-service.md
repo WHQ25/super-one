@@ -1934,6 +1934,14 @@ decides only its own step, on every call
 - A target outside the roster has no chain; only `*` reaches it. A paired
   client that is no mesh member routes only on a host whose pairing is the
   authorization (a desktop's paired phones). `mesh.*` is never sent on.
+- A host that sends a member's call on names that member in the envelope's
+  `reported` list, after whatever the member itself reported, so the list
+  reads first caller first. The provider logs its direct caller, which it
+  authenticated, and that list as the caller's word
+  (`capability_activity.reported_chain_json`); a paired member's call is
+  logged when it reports a chain. Each host on the way logs its own caller,
+  the provider and what that caller reported. Nothing is authorized by the
+  list, and one that is not a short list of member keys reads as none.
 - Under a grant narrowed to some harnesses the host judges a call that names
   a session by that session's harness, which it reads from the next hop;
   cuts `session.list`, `session.listPinned` and `session.searchTitle` to the

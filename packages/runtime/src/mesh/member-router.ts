@@ -6,6 +6,7 @@ import { isNodeMutatingCall } from '@superone/shared/environment/rpc-mutating-me
 import { TRANSCRIPT_WINDOW_METHOD, type TranscriptWindowResult } from '@superone/shared/environment/transcript-window'
 import { readTopicRef, type TopicRef } from '@superone/shared/environment/topics'
 import type { RpcStreamHandlers } from '@superone/shared/environment/rpc-connection'
+import { extendReportedChain } from '@superone/shared/environment/rpc'
 import { authorizeMeshCall, capabilityIsNarrowed, harnessForMeshCall, narrowedRouteMode } from '@superone/shared/environment/capability-registry'
 import type { AuthenticatedClient } from '../server/auth-service'
 import type { RpcContext, RpcResult } from '../server/rpc-context'
@@ -13,6 +14,7 @@ import { ConnectionDelivery, detailMessageId } from '../stream'
 import { RoutedControl, type RoutedGrant } from './member-route-control'
 import { RoutedDelivery } from './member-route-delivery'
 import { RoutedGrants, type RoutedGrantOwner } from './member-route-grants'
+import { recordCapabilityActivity } from './grants'
 import { watchMeshSteps } from './grant-watch'
 import { routedPaths } from './route-authority'
 
@@ -27,7 +29,8 @@ export interface MemberLinkStream { close(): void; update(topics: TopicRef[]): P
 export interface MemberLink {
   environmentId: string
   client: {
-    rpc<T = unknown>(method: string, payload?: unknown, environmentId?: string, commandKey?: string): Promise<T>
+    /** `reported`: the members the call came through before this host, sent with it for the provider's log. */
+    rpc<T = unknown>(method: string, payload?: unknown, environmentId?: string, commandKey?: string, reported?: readonly string[]): Promise<T>
     subscribeDetail(input: { sessionId: string; detailRef: string; subscriptionId: string }, onUpdate: (update: DetailUpdate) => void): Promise<DetailUpdate>
     unsubscribeDetail(input: { sessionId: string; subscriptionId: string }): Promise<void>
     onControlLost?(listener: (event: ControlLostEvent) => void): () => void
@@ -36,7 +39,7 @@ export interface MemberLink {
 }
 type Target = MemberLink
 /** What a routed call needs of its request context: the caller's push streams and the command key. */
-export type MemberRouteContext = Pick<RpcContext, 'streams' | 'idempotencyKey'>
+export type MemberRouteContext = Pick<RpcContext, 'streams' | 'idempotencyKey' | 'reportedChain'>
 export interface MemberRpcRoute {
   dispatch(environmentId: string, method: string, payload: unknown, ctx: MemberRouteContext): Promise<RpcResult>
   close(): void
@@ -134,7 +137,7 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
        * provider is, and the harnesses a narrowed grant allows (null when it
        * is not narrowed).
        */
-      const admit = async (environmentId: string, method: string, payload: Record<string, unknown>): Promise<{ target: MemberLink; hops: number; allowed: ReadonlySet<string> | null }> => {
+      const admit = async (environmentId: string, method: string, payload: Record<string, unknown>, reported?: readonly string[]): Promise<{ target: MemberLink; hops: number; allowed: ReadonlySet<string> | null }> => {
         const linkTo = async (nextHop: string) => {
           const link = await resolve(nextHop)
           if (link.environmentId !== nextHop) throw error('identity_conflict', 'Route reached another environment')
@@ -148,6 +151,11 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
         const capability = authorizeMeshCall({ method, payload, grants: [] }).capability || method
         if (!home) throw notGranted(capability)
         stopSteps ??= watchMeshSteps(home, member, (origin, reason) => { void endRoutes(origin, reason) })
+        /** This host's own log of what it sends on: the caller, the provider, and what the caller reported. */
+        const logged = (outcome: 'ok' | 'denied' | 'unavailable', provider: string | null = null) => {
+          if (method === 'environment.descriptor' || method === 'environment.health') return
+          recordCapabilityActivity(home, { capability, directCaller: member, ...(reported?.length ? { reported: reported.slice(0, -1) } : {}), ...(provider ? { originMember: provider } : {}), outcome })
+        }
         let refusal: unknown = notGranted(capability)
         for (const path of routedPaths(home, member, environmentId)) {
           if (!path.reachable) {
@@ -170,7 +178,7 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
             authorizeMeshCall({ method, payload, grants: path.grants, lookupHarness: (sessionId) => { wanted.add(sessionId); return undefined } })
             for (const sessionId of wanted) {
               if (known(sessionId)) continue
-              const found = await target.client.rpc<{ harnessId?: unknown } | null>('session.get', { sessionId, includeTranscript: false }, environmentId).catch(() => null)
+              const found = await target.client.rpc<{ harnessId?: unknown } | null>('session.get', { sessionId, includeTranscript: false }, environmentId, undefined, reported).catch(() => null)
               if (typeof found?.harnessId !== 'string') continue
               if (harnesses.size >= HARNESS_CACHE_LIMIT) harnesses.clear()
               harnesses.set(harnessKey(environmentId, sessionId), found.harnessId)
@@ -188,8 +196,10 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
             continue
           }
           providers.set(environmentId, path.targetKey)
+          logged('ok', path.targetKey)
           return { target, hops: path.hops, allowed: narrowed ? new Set(decision.filterHarnesses ?? []) : null }
         }
+        logged((refusal as { code?: string }).code === 'forbidden' && (refusal as { details?: { reason?: string } }).details?.reason !== 'unavailable' ? 'denied' : 'unavailable')
         throw refusal
       }
       /** A step ended: what this caller reaches from that provider closes; null is every provider. */
@@ -251,6 +261,8 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
           let detailIntent: { environmentId: string; sessionId: string; nativeId?: string; target?: Target } | undefined
           const p = record(payload)
           const subscriptionId = String(p.subscriptionId ?? '')
+          // Whoever sends a member's call on names it; the next hop logs that as this host's word.
+          const reported = member ? extendReportedChain(ctx.reportedChain, member) : undefined
           try {
             if (closed) throw error('unavailable', 'Phone connection closed')
             // Cancellation is local and must retire an intent even while its target is resolving.
@@ -267,7 +279,7 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
               if (!current) throw error('not_found', 'No routed subscription')
               const topics = topicsOf(environmentId, p.topics)
               // New topics are admitted as a new subscription would be.
-              await admit(environmentId, method, p)
+              await admit(environmentId, method, p, reported)
               if (subscriptions.get(subscriptionId) !== current) throw error('unavailable', 'Phone subscription cancelled')
               await current.stream.update(topics)
               return { result: { ok: true } }
@@ -311,7 +323,9 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
               || method.startsWith('terminal.') && method !== 'terminal.create' || method === 'mcpApps.request')
             // Capture before resolving a target or waiting for its queue; never substitute a later grant.
             const grant = captured = fenced && !acquire ? control.capture(actor, environmentId, kind, p, renew || release) : undefined
-            const admitted = await admit(environmentId, method, p)
+            const admitted = await admit(environmentId, method, p, reported)
+            /** A call to the next hop for this caller, with the chain this host reports for it. */
+            const send = <T = unknown>(name: string, body: unknown, key?: string) => admitted.target.client.rpc<T>(name, body, environmentId, key, reported)
             if (admitted.hops > 1 && (acquire || fenced || ONE_HOP_METHODS.has(method))) {
               throw error('unavailable', 'Streams and control through more than one member are not served yet')
             }
@@ -333,18 +347,18 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
               const resource = kind === 'session' ? { environmentId, sessionId: id } : { environmentId, terminalId: id }
               return await grants.run(resource, async () => {
                 if (closed) throw error('unavailable', 'Phone connection closed')
-                const lease = await target.client.rpc<ControlLease>(method, { ...p, delegate: actor, yields: false }, environmentId, commandKey)
+                const lease = await send<ControlLease>(method, { ...p, delegate: actor, yields: false }, commandKey)
                 const held = control.remember(actor, environmentId, kind, id, lease)
-                await grants.attach(held, owner, () => target.client.rpc(`${kind}.releaseControl`, {
+                await grants.attach(held, owner, () => send(`${kind}.releaseControl`, {
                   leaseId: held.lease.leaseId, generation: held.lease.generation, delegate: actor,
-                }, environmentId, randomUUID()))
+                }, randomUUID()))
                 return { result: lease }
               })
             }
             if (renew && grant) {
               return await grants.run(grant.lease.resource, async () => {
                 control.assertCurrent(grant)
-                const lease = await target.client.rpc<ControlLease>(method, p, environmentId, commandKey)
+                const lease = await send<ControlLease>(method, p, commandKey)
                 control.renewed(grant, lease)
                 grants.renewed(grant)
                 return { result: lease }
@@ -358,16 +372,16 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
               // This hop and the phone receive different reader projections.
               const auxiliary = restoreCache.view(environmentId, String(p.sessionId))
               const { haveRestore, ...rest } = p
-              const upstream = await target.client.rpc<TranscriptWindowResult>(method, {
+              const upstream = await send<TranscriptWindowResult>(method, {
                 ...rest, holder: actor, ...(p.includeState !== false && auxiliary.revision ? { haveRestore: auxiliary.revision } : {}),
-              }, environmentId)
+              })
               const loaded = auxiliary.read(upstream)
               if (closed) throw error('unavailable', 'Phone connection closed')
               auxiliary.remember(upstream)
               return { result: omitHeldRestoreData(views.window(environmentId, loaded, deliveryFor(environmentId, ctx), actor), haveRestore) }
             }
             if (method === 'session.load') {
-              const loaded = await target.client.rpc<SessionLoadResult>(method, p, environmentId)
+              const loaded = await send<SessionLoadResult>(method, p)
               if (closed) throw error('unavailable', 'Phone connection closed')
               return { result: views.load(environmentId, loaded, deliveryFor(environmentId, ctx), p.includeState !== false) }
             }
@@ -422,7 +436,7 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
                 try { return { result: views.detail(environmentId, { sessionId, detailRef, subscriptionId }, delivery) } }
                 catch (err) {
                   if ((err as { code?: string }).code !== 'not_found') throw err
-                  const loaded = await target.client.rpc<SessionLoadResult>('session.load', { sessionId, anchorId: detailMessageId(detailRef), limit: 1, includeState: false }, environmentId)
+                  const loaded = await send<SessionLoadResult>('session.load', { sessionId, anchorId: detailMessageId(detailRef), limit: 1, includeState: false })
                   if (closed || details.get(subscriptionId) !== current) throw error('unavailable', 'Detail subscription cancelled')
                   views.load(environmentId, loaded, delivery, false)
                   return { result: views.detail(environmentId, { sessionId, detailRef, subscriptionId }, delivery) }
@@ -434,12 +448,12 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
               // allowed sessions behind others. Ask for the provider's widest page and page here.
               const limit = typeof p.limit === 'number' && Number.isFinite(p.limit) ? Math.max(Math.floor(p.limit), 0) : null
               const offset = typeof p.offset === 'number' && Number.isFinite(p.offset) ? Math.max(Math.floor(p.offset), 0) : 0
-              const listed = await target.client.rpc(method, limit === null ? p : { ...p, limit: ROWS_WINDOW, ...('offset' in p ? { offset: 0 } : {}) }, environmentId, commandKey)
+              const listed = await send(method, limit === null ? p : { ...p, limit: ROWS_WINDOW, ...('offset' in p ? { offset: 0 } : {}) }, commandKey)
               const rows = allowedRows(listed, admitted.allowed)
               if (rows === null) throw notGranted('agent', 'unavailable')
               return { result: limit === null ? rows : rows.slice(offset, offset + limit) }
             }
-            const result = await target.client.rpc(method, p, environmentId, commandKey)
+            const result = await send(method, p, commandKey)
             if (method === 'terminal.attach' && result && typeof result === 'object' && 'terminal' in result) {
               return { result: { ...result, terminal: { ...(result.terminal as object), writableByMe: control.owns(actor, environmentId, 'terminal', String(p.terminalId ?? '')) } } }
             }

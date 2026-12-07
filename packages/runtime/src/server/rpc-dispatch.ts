@@ -244,7 +244,14 @@ const MESH_EITHER_METHODS = new Set([
 
 /** A mesh member's call on this host refused by its grants here, or null. */
 export function denyMeshGrant(method: string, payload: unknown, ctx: HostRpcContext): RpcResult | null {
-  if (ctx.client.mesh !== true) return null
+  if (ctx.client.mesh !== true) {
+    // A paired member is authorized by its pairing. A call it sends on for others is still logged with the chain it reports.
+    if (ctx.client.meshFingerprint && ctx.reportedChain?.length) {
+      const capability = authorizeMeshCall({ method, payload, grants: [] }).capability
+      if (capability) ctx.mesh?.recordActivity?.({ capability, directCaller: ctx.client.meshFingerprint, reported: ctx.reportedChain, outcome: 'ok' })
+    }
+    return null
+  }
   let binding = MESH_BINDING_METHODS.has(method)
   if (!binding && MESH_EITHER_METHODS.has(method)) {
     const sessionId = String(asRecord(payload).sessionId ?? '')
@@ -276,6 +283,7 @@ export function denyMeshGrant(method: string, payload: unknown, ctx: HostRpcCont
       ctx.mesh?.recordActivity?.({
         capability: decision.capability,
         directCaller: ctx.client.meshFingerprint,
+        ...(ctx.reportedChain?.length ? { reported: ctx.reportedChain } : {}),
         outcome: 'ok',
       })
     }
@@ -285,6 +293,7 @@ export function denyMeshGrant(method: string, payload: unknown, ctx: HostRpcCont
     ctx.mesh?.recordActivity?.({
       capability: decision.capability,
       directCaller: ctx.client.meshFingerprint,
+      ...(ctx.reportedChain?.length ? { reported: ctx.reportedChain } : {}),
       outcome: decision.reason === 'unavailable' ? 'unavailable' : 'denied',
     })
   }

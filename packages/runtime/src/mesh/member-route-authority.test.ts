@@ -122,10 +122,10 @@ function host(member: Member, links: Record<string, MemberLink> = {}) {
     })
     const ready = rpc(() => ({ type: 'handshake', requestId: 'h', payload: { protocol: { ...PROTOCOL_GENERATION }, databaseSchema: { ...DATABASE_SCHEMA_GENERATION } } }))
     let next = 0
-    const call = async <T = unknown>(method: string, payload: unknown = {}, environmentId = member.environmentId): Promise<T> => {
+    const call = async <T = unknown>(method: string, payload: unknown = {}, environmentId = member.environmentId, reported?: readonly string[]): Promise<T> => {
       await ready
       const requestId = `r${next += 1}`
-      await rpc(() => ({ type: 'rpc', requestId, protocolVersion: PROTOCOL_GENERATION.current, environmentId, method, payload, idempotencyKey: requestId }))
+      await rpc(() => ({ type: 'rpc', requestId, protocolVersion: PROTOCOL_GENERATION.current, environmentId, method, payload, idempotencyKey: requestId, reported }))
       const reply = replies.get(requestId)
       if (!reply) throw new Error(`no reply to ${method}`)
       if (reply.error) throw Object.assign(new Error(reply.error.message), reply.error)
@@ -138,7 +138,7 @@ function host(member: Member, links: Record<string, MemberLink> = {}) {
     const connection = connect(caller)
     return {
       environmentId: member.environmentId,
-      client: { rpc: (method, payload, environmentId) => connection.call(method, payload, environmentId), subscribeDetail: vi.fn(), unsubscribeDetail: vi.fn() },
+      client: { rpc: (method, payload, environmentId, _commandKey, reported) => connection.call(method, payload, environmentId, reported), subscribeDetail: vi.fn(), unsubscribeDetail: vi.fn() },
       follow,
     }
   }
@@ -167,13 +167,22 @@ function chain(steps: { toB: unknown; toA: unknown; toPhone: unknown }) {
 }
 
 describe('a call for a provider several members away', () => {
-  it('goes one hop at a time, and the provider logs the member that called it', async () => {
-    const { D, B, onPhone } = chain({ toB: { capability: 'agent' }, toA: { capability: 'agent' }, toPhone: { capability: 'agent' } })
+  it('goes one hop at a time, and the provider logs the member that called it with the chain that member reports', async () => {
+    const { D, B, A, phone, onPhone } = chain({ toB: { capability: 'agent' }, toA: { capability: 'agent' }, toPhone: { capability: 'agent' } })
     expect(ids(await onPhone.call('session.list', { limit: 10, offset: 0 }, D.environmentId))).toEqual(['claude-1', 'codex-1'])
     expect(await onPhone.call('session.get', { sessionId: 'claude-1', includeTranscript: false }, D.environmentId)).toMatchObject({ harnessId: 'claude' })
     const logged = listCapabilityActivity(D.home)
     expect(logged.length).toBeGreaterThan(0)
     expect(new Set(logged.map((entry) => entry.directCaller))).toEqual(new Set([B.key]))
+    // B is the caller D knows; the rest is B's word, first caller first.
+    expect(logged.map((entry) => entry.reported)).toEqual(logged.map(() => [phone.key, A.key]))
+    // Each member on the way logs its own caller, the provider, and what that caller reported.
+    expect(listCapabilityActivity(B.home, 1)).toEqual([expect.objectContaining({ directCaller: A.key, reported: [phone.key], originMember: D.key, outcome: 'ok' })])
+    expect(listCapabilityActivity(A.home, 1)).toEqual([expect.objectContaining({ directCaller: phone.key, reported: [], originMember: D.key, outcome: 'ok' })])
+    // What a caller reports is logged and nothing more: a phone that names others gains nothing and is named after them.
+    await onPhone.call('session.list', { limit: 10, offset: 0 }, D.environmentId, [D.key, 'not a key'])
+    await onPhone.call('session.list', { limit: 10, offset: 0 }, D.environmentId, [D.key])
+    expect(listCapabilityActivity(D.home, 2).map((entry) => entry.reported)).toEqual([[D.key, phone.key, A.key], [phone.key, A.key]])
   })
 
   it('gives the caller only what every step leaves: a middle member narrows what it sends on', async () => {

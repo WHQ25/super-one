@@ -33,6 +33,8 @@ export interface RpcRequestOptions {
   environmentId: string
   /** Required by the server for mutating methods. */
   idempotencyKey?: string
+  /** Members this call came through before the sender, when it sends another member's call on. */
+  reported?: readonly string[]
   /** No deadline when omitted. */
   timeoutMs?: number
   /** Told when the deadline passes, after the request rejected. */
@@ -172,6 +174,7 @@ export class RpcConnection {
       environmentId: options.environmentId,
       protocolVersion: this.opts.protocolVersion,
       idempotencyKey: options.idempotencyKey,
+      ...(options.reported?.length ? { reported: options.reported } : {}),
     }, (message) => {
       try { this.send(message) }
       catch (err) { throw err instanceof Error ? err : new Error(String(err)) }

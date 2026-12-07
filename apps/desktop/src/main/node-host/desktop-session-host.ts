@@ -748,6 +748,11 @@ export class DesktopSessionHost extends DesktopSessionReads<DesktopSessionRow> i
     return this.hostActions.consumerPolling(clientSessionId)
   }
 
+  /** A client session's connection closed: what was kept of its consumer goes with it. */
+  forgetHostActionConsumer(clientSessionId: string): void {
+    this.hostActions.forgetConsumer(clientSessionId)
+  }
+
   claimHostAction(input: Parameters<SessionHostPort['claimHostAction']>[0]): ReturnType<SessionHostPort['claimHostAction']> {
     return this.hostActions.claim(input)
   }

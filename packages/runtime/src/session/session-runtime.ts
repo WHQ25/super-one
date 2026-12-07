@@ -2626,6 +2626,7 @@ export class SessionRuntime {
   noteHostActionConsumer(clientSessionId: string, live: boolean): void {
     this.notedConsumers ??= new Map()
     this.notedConsumers.set(clientSessionId, live)
+    if (!live) this.hostActionChannel?.forgetConsumer(clientSessionId)
   }
 
   private notedConsumers: Map<string, boolean> | null = null

@@ -15,11 +15,12 @@ import { createMemberRpcRouter, type MemberLink, type MemberRpcRouter } from './
 import { dropMeshPeerPaths, meshHeldPaths, recordMeshPeerReport, resetMeshPeerLinksForTests, signMeshBind, verifyPresentedChain } from './peer-links'
 import { routedPaths } from './route-authority'
 import { rawPublicKeyFromPem, signMeshRecord } from './sign'
-import { addMeshMember, createMesh, installMeshDocument, readMeshDocument } from './store'
+import { addMeshMember, createMesh, installMeshDocument, readMeshDocument, removeMeshMember } from './store'
 import {
   acceptMeshLease,
   countersignMeshVoucher,
   keepMeshWithdrawals,
+  meshWithdrawalsKeptForTests,
   resetMeshVouchersForTests,
   signMeshWithdrawal,
   stampMeshVoucher,
@@ -1019,6 +1020,18 @@ describe('a voucher asked of the members of a chain', () => {
     sent.length = 0
     for (const to of [A.key, null, B.key]) expect(port.withdraw(signMeshWithdrawal(phone.home, { origin: D.key, to }), phone.key)).toEqual({ fresh: true })
     await vi.waitFor(() => expect(sent.map((item) => item.to)).toEqual([A.key, null, B.key]), { timeout: 5_000 })
+  })
+
+  it('forgets what was withdrawn about a member that is no longer in the mesh', () => {
+    const { D, B, A, phone } = mesh('D', 'B', 'A', 'phone')
+    const port = meshRpcPort(D.home)
+    expect(port.withdraw(signMeshWithdrawal(B.home, { origin: D.key, to: A.key }), B.key)).toEqual({ fresh: true })
+    expect(port.withdraw(signMeshWithdrawal(B.home, { origin: D.key, to: phone.key }), B.key)).toEqual({ fresh: true })
+    expect(meshWithdrawalsKeptForTests(D.home)).toBe(2)
+    removeMeshMember(D.home, { key: phone.key, epoch: 1 })
+    installMeshDocument(B.home, readMeshDocument(D.home)!)
+    expect(port.withdraw(signMeshWithdrawal(B.home, { origin: D.key, to: A.key }), B.key)).toEqual({ fresh: true })
+    expect(meshWithdrawalsKeptForTests(D.home)).toBe(1)
   })
 
   it('ends at once when a member takes its step back: the withdrawal goes from member to member to the provider', async () => {

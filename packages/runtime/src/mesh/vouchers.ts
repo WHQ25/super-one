@@ -105,7 +105,13 @@ const processStart = Date.now()
 interface HomeState {
   /** The stamp of the last voucher signed here. */
   lastStamp: number
-  /** Withdrawals taken, by issuer, provider and receiver: the newest one's date, and the last stamp signed before one arrived. */
+  /**
+   * Withdrawals taken, by issuer, provider and receiver: the newest one's
+   * date, and the last stamp signed before one arrived. Kept in this
+   * process only, for current members. Nothing is lost with it at a
+   * restart: a voucher stamped before the restart is refused for that
+   * alone (`start`), so no chain it barred can be presented again.
+   */
   withdrawn: Map<string, { issuedAt: number; barred: number }>
   leases: Set<LiveLease>
 }
@@ -256,6 +262,11 @@ export function acceptMeshWithdrawal(nodeHome: string, value: unknown, now = Dat
   const last = state.withdrawn.get(key)
   const provider = lower(withdrawal.origin) === loadOrCreateIdentity(nodeHome).publicKeyFingerprint
   if ((last?.issuedAt ?? -1) >= withdrawal.issuedAt) return { withdrawal, fresh: false, provider }
+  // A step that names a member no longer in the roster is in no chain that verifies: it is forgotten.
+  for (const kept of [...state.withdrawn.keys()]) {
+    const [issuer, origin, to] = kept.split('>') as [string, string, string]
+    if (!member(issuer) || !member(origin) || (to !== '*' && !member(to))) state.withdrawn.delete(kept)
+  }
   state.withdrawn.set(key, { issuedAt: withdrawal.issuedAt, barred: Math.max(last?.barred ?? -1, provider ? state.lastStamp : -1) })
   if (provider) {
     for (const lease of [...state.leases]) {
@@ -644,6 +655,11 @@ export function keepMeshWithdrawals(opts: { nodeHome: string; enabled(): boolean
       // unreadable mesh state: nothing was passed on from it
     }
   })
+}
+
+/** Test seam: how many withdrawals this host remembers. */
+export function meshWithdrawalsKeptForTests(nodeHome: string): number {
+  return stateOf(nodeHome).withdrawn.size
 }
 
 /** Test seam: forget every stamp, withdrawal and lease. */

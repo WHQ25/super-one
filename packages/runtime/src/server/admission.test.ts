@@ -572,6 +572,9 @@ describe('mesh admission', () => {
       expect(runtime.hostActionConsumerConnected('member')).toBe(true)
       runtime.noteHostActionConsumer('member', false)
       expect(runtime.hostActionConsumerConnected('member')).toBe(false)
+      // What was kept of its polling went with the connection: back again, it is a consumer only once it asks again.
+      runtime.noteHostActionConsumer('member', true)
+      expect(runtime.hostActionConsumerConnected('member')).toBe(false)
 
       const snap = await runtime.pollHostActions({ controllerClientSessionId: 'desk' })
       expect(snap.outstanding ?? []).toEqual([])

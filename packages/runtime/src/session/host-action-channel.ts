@@ -93,6 +93,8 @@ interface HostActionWaiter {
 
 /** How long after a poll was answered the next one may take to arrive before the consumer counts as gone. */
 const POLL_GAP_MS = 5_000
+/** How many consumers are remembered before the ones that stopped asking are dropped. */
+const MAX_POLLED = 64
 
 function coded(message: string, code: string): Error {
   return Object.assign(new Error(message), { code })
@@ -332,6 +334,11 @@ export class HostActionChannel {
     return last !== undefined && now < last.at + last.waitMs + POLL_GAP_MS
   }
 
+  /** A client session ended: what was kept of its consumer goes with it. */
+  forgetConsumer(clientSessionId: string): void {
+    this.polled.delete(clientSessionId)
+  }
+
   /**
    * Controller-scoped long-poll. Without afterSequence: outstanding snapshot + cursor.
    * With afterSequence: durable state changes after the cursor (waits up to waitMs).
@@ -349,7 +356,12 @@ export class HostActionChannel {
     const limit = Math.min(Math.max(input.limit ?? 100, 1), 500)
     const waitMs = Math.min(Math.max(input.waitMs ?? 0, 0), 30_000)
     const hasCursor = input.afterSequence != null && input.afterSequence !== ''
-    this.polled.set(input.controllerClientSessionId, { at: Date.now(), waitMs: hasCursor ? waitMs : 0 })
+    const asked = Date.now()
+    // A consumer that stopped asking without its session ending is forgotten once others have taken its place.
+    if (this.polled.size >= MAX_POLLED) {
+      for (const id of [...this.polled.keys()]) if (!this.consumerPolling(id, asked)) this.polled.delete(id)
+    }
+    this.polled.set(input.controllerClientSessionId, { at: asked, waitMs: hasCursor ? waitMs : 0 })
 
     if (!hasCursor) {
       const outstanding = this.store.listOutstanding(input.controllerClientSessionId)

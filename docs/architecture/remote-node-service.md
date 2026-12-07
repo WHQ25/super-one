@@ -2031,6 +2031,14 @@ leaves any pairing alone.
   Every call over it has one 60 s deadline.
 - An envelope for an environment that is no other member of the node's mesh
   is still answered `environment_mismatch`.
+- A desktop opens the same links
+  (`apps/desktop/src/main/environment/desktop-member-links.ts`), with one
+  difference: a member it is paired with is reached over that pairing and
+  is never dialed (`linked`); a link dialed before the pairing is closed,
+  and what is held over the pairing stays. So a desktop dials the members
+  it has no pairing with: another desktop, or a node it never paired. The
+  links start with the desktop's listener and follow the mesh the desktop
+  is in.
 
 **Route hints** (`packages/runtime/src/mesh/route-hints.ts`) say where a
 member can be reached. They are not part of the roster.
@@ -2105,7 +2113,9 @@ member to connect, and queues the action only after it answered:
 
 - A CLI node sends `invocation.wake { capability }` over its own link to
   the member (it keeps one to every member it holds a capability from). A
-  desktop opens no link of its own, so there the call fails at once.
+  desktop sends it over the link it dialed to the member with its member
+  key (`DesktopMemberLinks.wake`), and knows a member's consumer is
+  connected from the member's connection to its listener.
 - The member checks that it grants the caller that capability, whatever the
   caller connected with, and that the caller is a member. It answers
   `forbidden`, or `unavailable` where nothing runs tools for other members

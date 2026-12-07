@@ -279,6 +279,31 @@ describe('members that dial each other', () => {
     await vi.waitFor(() => expect(linked(links, D)).toBe(true), { timeout: 15_000 })
   }, 60_000)
 
+  it('never dials a member it reaches another way, and closes a link it dialed before that', async () => {
+    const { D, B } = mesh('D', 'B')
+    await node(D)
+    expect(grant(D, B, [{ capability: 'agent' }])).toEqual({ ok: true })
+    let paired = false
+    const links = createMeshMemberLinks({
+      nodeHome: B.home, enabled: () => true, offered: () => ['agent'], routesOf: direct,
+      linked: (member) => paired && member.key === D.key, intervalMs: 60_000, connectTimeoutMs: 2_000,
+    })
+    closers.push(() => links.stop())
+    await links.sync()
+    expect(linked(links, D)).toBe(true)
+    expect(holds(B, D)).toEqual([[D.key, B.key]])
+
+    // B pairs with D, as a desktop does with a node: the link it dialed closes, and what D passes it stays.
+    paired = true
+    opens = 0
+    await links.sync()
+    expect(linked(links, D)).toBe(false)
+    expect(holds(B, D)).toEqual([[D.key, B.key]])
+    // Held from D and with something to tell it, and still not dialed: neither to keep a link nor to be told.
+    await links.sync()
+    expect(opens).toBe(0)
+  }, 30_000)
+
   it('reaches a member through its relay room: the room is its key, the link counts one relay leg, and the relay reads nothing', async () => {
     const relay = await startTestRelay()
     closers.push(() => relay.close())

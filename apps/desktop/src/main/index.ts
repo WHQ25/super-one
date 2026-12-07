@@ -1618,6 +1618,8 @@ async function applyNodeHostSettings(settings: AppSettings): Promise<void> {
     },
     onPhoneDisconnected: (deviceId) => remoteControlService.dropMeshPhoneLinks(deviceId),
   })
+  // With the listener up, this desktop dials the members it has no pairing with.
+  void environmentHost.memberLinks.current()?.sync()
 }
 
 async function applyAppSettingsPatch(patch: AppSettingsPatch): Promise<AppSettings> {

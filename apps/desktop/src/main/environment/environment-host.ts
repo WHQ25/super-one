@@ -150,6 +150,7 @@ import {
 import { flushPendingDraftItem } from '../pending-draft-flush'
 import { RemoteEnvironmentGateway } from './remote-environment-gateway'
 import { MemberInvocations } from './member-invocations'
+import { DesktopMemberLinks } from './desktop-member-links'
 import { isMemberInvocation } from './member-invocation-id'
 import {
   RemoteHostActionConsumer,
@@ -310,6 +311,11 @@ export class EnvironmentHost {
   private readonly hostActionConsumers = new Map<string, RemoteHostActionConsumer>()
   /** Connections this desktop dialed to session hosts that asked it to run tools; none of them is a pairing. */
   private readonly memberInvocations: MemberInvocations
+  /** This desktop's own links to members it has no pairing with, dialed with its member key. */
+  readonly memberLinks = new DesktopMemberLinks({
+    paired: (environmentId) => this.connections.listKnown().some((item) => item.environmentId === environmentId),
+    log: { info: (line) => logMain('info', line), warn: (line) => logMain('warn', line) },
+  })
   /**
    * Deferred artifact uploads (session-sync-zone.md §8.6); one worker per live
    * connection, started and stopped with its Host Action consumer. Null until
@@ -456,6 +462,8 @@ export class EnvironmentHost {
 
   /** Re-run the device-mesh exchange on every connected environment, after this desktop's grants or offers changed. */
   syncMeshPeers(exceptNodeKey?: string): void {
+    // Its own links look at every member again too; this also starts them once the desktop is in a mesh.
+    void this.memberLinks.current()?.sync()
     for (const connectionId of this.connections.connectedIds()) {
       if (exceptNodeKey && this.connections.nodeKeyOf(connectionId)?.toLowerCase() === exceptNodeKey) continue
       this.syncMeshPeer(connectionId)
@@ -4294,6 +4302,7 @@ export class EnvironmentHost {
       this.stopHostActionConsumer(id, 'dispose')
     }
     this.memberInvocations.stopAll('dispose')
+    this.memberLinks.stop()
     this.transfers?.stopAll()
     for (const id of this.connections.listKnown().map((known) => known.connectionId)) {
       this.abortConnectionSessionDrains(id, 'dispose')

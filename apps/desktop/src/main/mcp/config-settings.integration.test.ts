@@ -105,6 +105,22 @@ describe('agent settings resource approval and persistence', () => {
     expect(getBinding('decision')?.credentialId).toBe(stored.id)
   })
 
+  it('enables a decision model on the endpoint named for a multi-endpoint platform', async () => {
+    const create = configApplyHandler({ resource: {
+      resource: 'ai-provider', operation: 'create',
+      values: { platformId: 'openai', planId: 'api', name: 'Work', secret: 'sk-openai-secret', endpointId: 'decisions', models: [{ id: 'gpt-6-luna', tasks: ['decision'] }] },
+    } }, deps)
+    approve('accept')
+    expect(parse(await create).status).toBe('applied')
+    const [stored] = storedKeys()
+    const bind = configApplyHandler({ resource: { resource: 'default-provider', operation: 'update', recordId: 'decision', values: { credentialId: stored.id } } }, deps)
+    approve('accept')
+    expect(parse(await bind).status).toBe('applied')
+    // Chat is untouched: the key enabled nothing but a decision model.
+    const image = await configApplyHandler({ resource: { resource: 'default-provider', operation: 'update', recordId: 'media:image', values: { credentialId: stored.id } } }, deps)
+    expect(parse(image).status).toBe('error')
+  })
+
   it('does not persist an approved key when the turn is interrupted before the write', async () => {
     const controller = new AbortController()
     const pending = configApplyHandler({ resource: typesafeKey('sk-not-written') }, { ...deps, signal: controller.signal })

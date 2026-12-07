@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Switch } from '@superone/ui/components/ui/switch'
-import { DefaultProviderRow } from './providers/DefaultProviderRow'
+import { DefaultProviderRow, type ProviderRowSource } from './providers/DefaultProviderRow'
 import { SettingsRow } from './SettingsSection'
 
 /**
@@ -13,15 +13,34 @@ import { SettingsRow } from './SettingsSection'
  *
  * Keys and models live in Providers; this only picks among the keys that have
  * a decision model enabled. Unbound, the first such key is used, which is the
- * one the row shows.
+ * one the row shows. The loop always runs on this machine, so the row reads
+ * and binds this machine's keys even while the settings store follows a chat
+ * on another one.
  *
  * Self-contained like `SessionStorageSection`: reads its own setting, keeps
  * `AppSettingsPage` a layout file.
  */
+function useLocalProviders(): ProviderRowSource {
+  const [data, setData] = useState<Pick<ProviderRowSource, 'platforms' | 'credentials' | 'bindings'>>({ platforms: [], credentials: [], bindings: [] })
+  const load = useCallback(async () => {
+    const [platforms, credentials, bindings] = await Promise.all([
+      window.app.listPlatforms(), window.app.listCredentials(), window.app.listBindings(),
+    ])
+    setData({ platforms, credentials, bindings })
+  }, [])
+  useEffect(() => { void load() }, [load])
+  return useMemo(() => ({
+    ...data,
+    setBinding: async (binding) => { await window.app.setBinding(binding); await load() },
+    clearBinding: async (consumer) => { await window.app.clearBinding(consumer); await load() },
+  }), [data, load])
+}
+
 export function JevFastLoopSetting() {
   const { t } = useTranslation()
   const [loading, setLoading] = useState(true)
   const [enabled, setEnabled] = useState(false)
+  const providers = useLocalProviders()
 
   useEffect(() => {
     let mounted = true
@@ -53,6 +72,7 @@ export function JevFastLoopSetting() {
           description={t('settings.general.experimentalJev.provider.description')}
           fallback={t('settings.general.experimentalJev.provider.auto')}
           allowClear={false}
+          source={providers}
         />
       )}
     </>

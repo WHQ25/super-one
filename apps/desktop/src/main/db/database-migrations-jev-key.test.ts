@@ -1,12 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
 import Database from 'better-sqlite3'
-import { JEV_KEY_MOVED_META_KEY, moveJevApiKeyToProvidersOnce } from './database-migrations'
+import { JEV_KEY_MOVED_META_KEY, moveJevApiKeyToProvidersOnce, runDatabaseMigrations } from './database-migrations'
+import { encryptSecret } from '../crypto/secret-store'
+import { resolveDecisionProvider } from '../decision/provider'
+
+const live = vi.hoisted(() => ({ db: null as unknown }))
+vi.mock('./database', () => ({ getDb: () => live.db, maskApiKey: (key: string) => (key ? `***${key.slice(-6)}` : '') }))
 
 vi.mock('electron', () => ({
   app: { getPath: () => '/tmp', getVersion: () => '0.0.0-test', isReady: () => true, quit: vi.fn() },
   dialog: { showErrorBox: vi.fn(), showMessageBoxSync: vi.fn(() => 1) },
   safeStorage: {
-    isEncryptionAvailable: () => false,
+    isEncryptionAvailable: () => true,
     encryptString: (value: string) => Buffer.from(value),
     decryptString: (value: Buffer) => value.toString(),
   },
@@ -79,5 +84,23 @@ describe('moveJevApiKeyToProvidersOnce', () => {
 
     expect(credentials(db)).toEqual([])
     expect(db.prepare('SELECT value FROM app_meta WHERE key = ?').get(JEV_KEY_MOVED_META_KEY)).toEqual({ value: 'none' })
+  })
+
+  it('carries a key the previous build stored through the real schema to the loop', () => {
+    const db = new Database(':memory:')
+    live.db = db
+    // The database as the previous build left it: migrated, with a Jev key and no marker.
+    runDatabaseMigrations(db)
+    db.prepare('DELETE FROM app_meta WHERE key = ?').run(JEV_KEY_MOVED_META_KEY)
+    db.prepare("INSERT INTO app_meta (key, value) VALUES ('jev.apiKey', ?)").run(encryptSecret('ts-live-key'))
+
+    runDatabaseMigrations(db)
+
+    expect(resolveDecisionProvider()).toMatchObject({
+      protocol: 'typesafe-systemone',
+      apiKey: 'ts-live-key',
+      baseURL: 'https://api.typesafe.ai/v1',
+      modelId: 'jev-1.13.0',
+    })
   })
 })

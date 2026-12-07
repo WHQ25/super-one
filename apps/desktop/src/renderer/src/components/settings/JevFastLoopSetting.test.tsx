@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { BUILTIN_PLATFORMS, type Credential } from '@superone/shared/platform-registry'
+import { BUILTIN_PLATFORMS, type ConsumerBinding, type Credential } from '@superone/shared/platform-registry'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSettingsStore } from '@/stores/settings'
 
@@ -15,10 +15,18 @@ Object.defineProperties(HTMLElement.prototype, {
 
 const getAppSettings = vi.fn()
 const saveAppSettings = vi.fn()
+const setBinding = vi.fn()
+let credentials: Credential[] = []
+let bindings: ConsumerBinding[] = []
 
 Object.defineProperty(window, 'app', {
   configurable: true,
-  value: { getAppSettings, saveAppSettings },
+  value: {
+    getAppSettings, saveAppSettings, setBinding,
+    listPlatforms: async () => platforms,
+    listCredentials: async () => credentials,
+    listBindings: async () => bindings,
+  },
 })
 
 const { JevFastLoopSetting } = await import('./JevFastLoopSetting')
@@ -39,11 +47,18 @@ const OPENAI = credential({
 })
 const CHAT_ONLY = credential({ id: 'chat', platformId: 'openai', name: 'Chat only', overrides: {} })
 
-const setBinding = vi.fn()
+/** What the settings store holds while the focused chat runs on another machine. */
+const REMOTE = credential({
+  id: 'remote', platformId: 'typesafe', name: 'Remote node key',
+  overrides: { systemone: { models: [{ id: 'jev-1.13.0', name: 'Jev 1.13', tasks: ['decision'] }] } },
+})
+const storeSetBinding = vi.fn()
 
-async function renderSetting(enabled: boolean, credentials: Credential[] = []) {
+async function renderSetting(enabled: boolean, local: Credential[] = []) {
   getAppSettings.mockResolvedValue({ jevFastLoopEnabled: enabled })
-  useSettingsStore.setState({ platforms, credentials, bindings: [], fetchProviderData: async () => {}, setBinding })
+  credentials = local
+  bindings = []
+  useSettingsStore.setState({ platforms, credentials: [REMOTE], bindings: [], fetchProviderData: async () => {}, setBinding: storeSetBinding })
   const view = render(<JevFastLoopSetting />)
   await waitFor(() => expect(loopSwitch().getAttribute('data-disabled')).toBeNull())
   return view
@@ -57,9 +72,8 @@ function loopSwitch(): HTMLElement {
 beforeEach(() => {
   getAppSettings.mockReset()
   saveAppSettings.mockReset()
-  setBinding.mockReset().mockImplementation(async (binding) => {
-    useSettingsStore.setState({ bindings: [binding] })
-  })
+  storeSetBinding.mockReset()
+  setBinding.mockReset().mockImplementation(async (binding: ConsumerBinding) => { bindings = [binding] })
 })
 
 afterEach(() => {
@@ -85,16 +99,18 @@ describe('JevFastLoopSetting', () => {
     expect(await screen.findByText('No Decision Model Enabled')).toBeInTheDocument()
   })
 
-  it('offers only keys with a decision model and binds the chosen one', async () => {
+  it('offers only this machine\'s keys with a decision model and binds the chosen one here', async () => {
     await renderSetting(true, [JEV, OPENAI, CHAT_ONLY])
     // Unbound: the first usable key is the one in use.
     const trigger = await screen.findByRole('button', { name: /TypeSafe/ })
 
     await userEvent.click(trigger)
     const items = await screen.findAllByRole('menuitem')
+    // Neither the chat-only key nor the other machine's key is offered.
     expect(items).toHaveLength(2)
     await userEvent.click(items[1])
 
     expect(setBinding).toHaveBeenCalledWith({ consumer: 'decision', credentialId: 'oa' })
+    expect(storeSetBinding).not.toHaveBeenCalled()
   })
 })

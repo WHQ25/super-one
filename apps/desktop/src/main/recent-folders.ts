@@ -9,6 +9,7 @@ import { parseProjectExtraDirs, resolveProjectExtraDirs, type ProjectExtraDirsPa
 import { normalizeProjectExtraDirs } from '@superone/runtime/workspace/project-extra-dirs'
 import { notifyProjectList } from './session/session-list-watch'
 import { notBotOwnedSql } from './db/db-bots'
+import { REMOTE_ENDPOINT_PROJECT_PREFIX } from './db/remote-endpoint-project'
 
 const removingProjectIds = new Set<string>()
 const removingPaths = new Set<string>()
@@ -159,10 +160,10 @@ export function listHiddenProjects(): StorageArchivedProject[] {
     FROM projects p
     LEFT JOIN sessions s ON s.project_id = p.id
     LEFT JOIN chat_messages cm ON cm.session_id = s.id
-    WHERE p.hidden_at IS NOT NULL
+    WHERE p.hidden_at IS NOT NULL AND substr(p.path, 1, ?) <> ?
     GROUP BY p.id, p.name, p.path, p.hidden_at
     ORDER BY p.hidden_at DESC
-  `).all() as Array<{
+  `).all(REMOTE_ENDPOINT_PROJECT_PREFIX.length, REMOTE_ENDPOINT_PROJECT_PREFIX) as Array<{
     id: string
     name: string
     path: string

@@ -123,7 +123,7 @@ vi.mock('../mcp/superone-mcp-server', () => ({
   getTerminalToolDeps: () => ({ manager: { routed: true } }),
   dispatchAppToolCall: vi.fn(),
   getAppToolDefs: () => new Map(),
-  getSessionHost: () => null,
+  getSessionHost: () => nodeCollab.sessionHost,
   getAppSettingsApplier: () => () => {},
   notifyDevAppReady: vi.fn(),
 }))
@@ -146,6 +146,11 @@ const collab = vi.hoisted(() => ({
   } as { reply: { content: Array<{ type: 'text'; text: string }>; isError?: boolean }; onResponded?: () => void })),
 }))
 vi.mock('../session/session-collaboration', () => collab)
+const nodeCollab = vi.hoisted(() => ({
+  sessionHost: null as object | null,
+  runNodeSessionCollabTool: vi.fn(async (..._args: unknown[]) => ({ content: [{ type: 'text', text: '{"status":"approved"}' }] }) as { content: Array<{ type: 'text'; text: string }>; isError?: boolean }),
+}))
+vi.mock('../session/collaboration-node-session', () => nodeCollab)
 const botNotify = vi.hoisted(() => ({
   notifyUserFromNode: vi.fn((..._args: unknown[]) => ({ content: [{ type: 'text', text: '{"status":"ok"}' }] }) as { content: Array<{ type: 'text'; text: string }>; isError?: boolean }),
 }))
@@ -413,16 +418,32 @@ describe('desktopHostActionExecutor', () => {
     // getSessionHost returns null — browser path does not require a desktop Session.
   })
 
-  it('rejects session_collab_* with failed_precondition (node-local)', async () => {
-    const action = claimed({
-      toolName: 'session_collab_list_agents',
-      toolGroup: 'superone',
-      sessionId: 'node-session-uuid-xyz',
-    })
-    const ac = new AbortController()
-    const out = await desktopHostActionExecutor(action, ac.signal, 'conn-1')
-    expect(out.outcome).toBe('failed')
-    expect(out.error).toMatchObject({ code: 'failed_precondition' })
+  it('hands a node session\'s launch tools to the node-session collaboration path', async () => {
+    nodeCollab.sessionHost = { host: true }
+    try {
+      const out = await desktopHostActionExecutor(
+        claimed({ toolName: 'session_collab_request', toolGroup: 'superone', sessionId: 'node-session-uuid-xyz', args: { launches: [] } }),
+        new AbortController().signal,
+        'conn-1',
+      )
+      expect(out.outcome).toBe('succeeded')
+      expect(nodeCollab.runNodeSessionCollabTool).toHaveBeenCalledWith(
+        { sessionId: 'node-session-uuid-xyz', environmentId: 'env-1', connectionId: 'conn-1', actionId: 'a1' },
+        'session_collab_request',
+        { launches: [] },
+        { host: true },
+        expect.any(AbortSignal),
+      )
+      nodeCollab.runNodeSessionCollabTool.mockResolvedValueOnce({ content: [{ type: 'text', text: '{"status":"error"}' }], isError: true })
+      const refused = await desktopHostActionExecutor(
+        claimed({ toolName: 'session_collab_list_agents', toolGroup: 'superone', sessionId: 'node-session-uuid-xyz' }),
+        new AbortController().signal,
+        'conn-1',
+      )
+      expect(refused.outcome).toBe('failed')
+    } finally {
+      nodeCollab.sessionHost = null
+    }
     expect(browser.executeBrowserTool).not.toHaveBeenCalled()
     expect(envHost.renameSession).not.toHaveBeenCalled()
   })

@@ -1,7 +1,6 @@
 import type { AgentEvent, SessionAgentRequestPayload } from '@superone/shared/agent-types'
+import { SESSION_AGENTS_CONFIRM_TIMEOUT_MS } from '@superone/shared/collab-agent-catalog'
 import { HostConfirmRegistry } from './host-confirm-registry'
-
-const CONFIRM_TIMEOUT_MS = 10 * 60_000
 
 export interface SessionAgentsConfirmOutcome {
   action: 'accept' | 'decline' | 'cancel'
@@ -10,7 +9,7 @@ export interface SessionAgentsConfirmOutcome {
 
 const confirms = new HostConfirmRegistry<SessionAgentsConfirmOutcome>({
   idPrefix: 'sessionagents',
-  timeoutMs: CONFIRM_TIMEOUT_MS,
+  timeoutMs: SESSION_AGENTS_CONFIRM_TIMEOUT_MS,
   timeoutError: () => new Error('Agent session request timed out'),
 })
 

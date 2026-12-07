@@ -567,10 +567,12 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
     return this.client.rpc('git.fetch', { projectId, remote })
   }
 
-  async gitStatus(projectId: string, opts?: { cwd?: string }): Promise<unknown> {
+  /** `divergence`: also the tracked ref and how many commits are not pushed. */
+  async gitStatus(projectId: string, opts?: { cwd?: string; divergence?: boolean }): Promise<unknown> {
     return this.client.rpc('git.status', {
       projectId,
       ...(opts?.cwd ? { cwd: opts.cwd } : {}),
+      ...(opts?.divergence ? { divergence: true } : {}),
     })
   }
 
@@ -1813,6 +1815,16 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
     configConfirm: ConfigConfirmPayload
   }): Promise<{ action: string; reason?: string }> {
     return (await this.client.rpc('session.requestConfigConfirm', input)) as { action: string; reason?: string }
+  }
+
+  /** The confirm card of a `session_collab_request` a session here forwarded as Host Action `actionId`. */
+  async requestAgentsConfirm(input: {
+    sessionId: string
+    actionId: string
+    launches: unknown[]
+    profiles: unknown[]
+  }): Promise<{ action: string; content?: Record<string, unknown> }> {
+    return (await this.client.rpc('session.requestAgentsConfirm', input)) as { action: string; content?: Record<string, unknown> }
   }
 
   async syncBotSecrets(botId: string, secrets: Record<string, string>): Promise<void> {

@@ -1,5 +1,6 @@
 import type { ClaimHostActionResult } from '@superone/shared/environment'
 import { SESSION_CLEANUP_HOST_ACTION_DEADLINE_MS } from '@superone/shared/session-cleanup'
+import { FORWARDED_COLLAB_HOST_ACTION_DEADLINE_MS } from '@superone/shared/collab-agent-catalog'
 import { recordProducedPath } from '@superone/runtime/mesh/produced-path'
 import { meshStatus } from '@superone/runtime/mesh/store'
 import { runTargetedTool } from '@superone/runtime/mesh/target'
@@ -20,12 +21,20 @@ import { homedir, hostname } from 'node:os'
 
 const REMOTE_SESSION_SCOPED_TOOLS = new Set(['session_rename', 'session_tag', 'session_cleanup'])
 
-const NODE_LOCAL_COLLAB_TOOLS = new Set([
+/**
+ * Collaboration tools a node session sends here to launch on other machines
+ * through this desktop (`session/collaboration-node-session.ts`); refused
+ * outside the mesh rules there.
+ */
+const NODE_SESSION_COLLAB_TOOLS = new Set([
   'session_collab_list_agents',
   'session_collab_request',
   'session_collab_start',
   'session_collab_detach',
 ])
+
+/** A forwarded request waits on its confirm card; a forwarded start may clone on another machine. */
+const FORWARDED_COLLAB_LONG_TOOLS = new Set(['session_collab_request', 'session_collab_start'])
 
 /**
  * Terminal tabs are PTYs on the node that runs the session; a node that still
@@ -115,7 +124,8 @@ export const desktopHostActionExecutor: HostActionExecutor = async (
   const routedTerminal = !!claimed.meshGrants && NODE_LOCAL_TERMINAL_TOOLS.has(claimed.toolName)
   const executionTimeoutMs = claimed.toolName === 'session_cleanup'
     ? SESSION_CLEANUP_HOST_ACTION_DEADLINE_MS
-    : routedTerminal ? ROUTED_TERMINAL_DEADLINE_MS : HOST_ACTION_EXECUTION_TIMEOUT_MS
+    : FORWARDED_COLLAB_LONG_TOOLS.has(claimed.toolName) ? FORWARDED_COLLAB_HOST_ACTION_DEADLINE_MS
+      : routedTerminal ? ROUTED_TERMINAL_DEADLINE_MS : HOST_ACTION_EXECUTION_TIMEOUT_MS
   const runAbort = new AbortController()
   const onOuterAbort = () => runAbort.abort()
   signal.addEventListener('abort', onOuterAbort, { once: true })
@@ -126,16 +136,8 @@ export const desktopHostActionExecutor: HostActionExecutor = async (
   try {
     const work = (async (): Promise<ExecutorResult> => {
       try {
-        if (NODE_LOCAL_COLLAB_TOOLS.has(claimed.toolName)) {
-          return {
-            outcome: 'failed',
-            error: {
-              code: 'failed_precondition',
-              message:
-                `${claimed.toolName} is node-local (SessionRuntime collab). `
-                + 'It is not advertised as a Host Action; upgrade the remote node.',
-            },
-          }
+        if (NODE_SESSION_COLLAB_TOOLS.has(claimed.toolName)) {
+          return await runNodeSessionCollabTool(claimed, args, connectionId, runAbort.signal)
         }
 
         if (routedTerminal) return await runRoutedTerminal(claimed, args, connectionId, runAbort.signal)
@@ -353,6 +355,28 @@ async function runRemoteChildMailboxTool(
   return reply.isError
     ? { outcome: 'failed', error: reply, result: reply }
     : { outcome: 'succeeded', result: reply, ...(onResponded ? { onResponded } : {}) }
+}
+
+async function runNodeSessionCollabTool(
+  claimed: ClaimHostActionResult,
+  args: Record<string, unknown>,
+  connectionId: string,
+  signal: AbortSignal,
+): Promise<ExecutorResult> {
+  const { getEnvironmentHost } = await import('./environment-host')
+  const environmentId = getEnvironmentHost().environmentIdOf(connectionId)
+  const { getSessionHost } = await import('../mcp/superone-mcp-server')
+  const host = getSessionHost()
+  if (!host) return { outcome: 'failed', error: { code: 'unavailable', message: 'Session host is unavailable' } }
+  const { runNodeSessionCollabTool: run } = await import('../session/collaboration-node-session')
+  const reply = await run(
+    { sessionId: claimed.sessionId, environmentId, connectionId, actionId: claimed.actionId },
+    claimed.toolName,
+    args,
+    host as import('../session/types').SessionManager,
+    signal,
+  )
+  return reply.isError ? { outcome: 'failed', error: reply, result: reply } : { outcome: 'succeeded', result: reply }
 }
 
 async function runNodeBotNotify(

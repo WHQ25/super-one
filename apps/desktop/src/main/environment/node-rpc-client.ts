@@ -126,7 +126,10 @@ const LIVENESS_PROBE_MS = 5_000
 function rpcTimeoutMs(method: string, payload?: unknown): number | undefined {
   // Native provider deadlines still bound server work; user input has no deadline.
   // Heartbeats/close reject a lost transport without resending an App operation.
-  if (method === 'mcpApps.provider' || method === 'codex.completeMcpOauth' || method === 'session.cleanup') return undefined
+  if (
+    method === 'mcpApps.provider' || method === 'codex.completeMcpOauth' || method === 'session.cleanup'
+    || method === 'session.requestAgentsConfirm'
+  ) return undefined
   // Only truly long mutators get 5 minutes — status/branches must not sit on 300s.
   // `git.fetch` is the remote-collab caller and already a mutating git, not a status read.
   if (

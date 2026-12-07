@@ -96,6 +96,7 @@ export function environmentHostCollaborationPort(): RemoteCollaborationPort {
         harnessId?: string
         providerId?: string
         acpAgentId?: string | null
+        cwd?: string | null
       } | null
       if (!record) return null
       return {
@@ -106,7 +107,18 @@ export function environmentHostCollaborationPort(): RemoteCollaborationPort {
         ...(record.harnessId ? { harnessId: record.harnessId } : {}),
         ...(record.providerId ? { providerId: record.providerId } : {}),
         ...(record.acpAgentId ? { acpAgentId: record.acpAgentId } : {}),
+        ...(record.cwd ? { cwd: record.cwd } : {}),
       }
+    },
+    async gitDivergence(connectionId, projectId, cwd) {
+      return await (await gateway(connectionId)).gitStatus(projectId, { ...(cwd ? { cwd } : {}), divergence: true }) as {
+        upstream?: string | null
+        unpushedCommits?: number
+        porcelain?: string
+      }
+    },
+    async requestAgentsConfirm(connectionId, input) {
+      return (await gateway(connectionId)).requestAgentsConfirm(input)
     },
     linkExternalPeer: (connectionId, input) => host.linkCollaborationPeer(connectionId, input),
   }

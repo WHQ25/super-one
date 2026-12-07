@@ -38,6 +38,7 @@ import { applyDesktopSessionSettings } from '../node-host/desktop-session-mutati
 import { findSessionAgentProfile, listSessionAgentProfiles, resolveProviderRowId } from './agent-profiles'
 import { collaborationStore as store, notifyCollaborationMailboxChanged } from './collaboration-mailbox'
 import { ensureChildProject, isManagedWorktreePath, resolveBotWorkProjectPath, resolveCwd } from './collaboration-child-project'
+import { ensureRemoteEndpointRow } from './collaboration-remote-endpoint'
 import {
   bindRemoteLinkPeer,
   sendToRemoteChild,
@@ -515,6 +516,11 @@ async function startSessionAgentImpl(
   })
 }
 
+/** The machine the parent of a remote launch runs on: this desktop, unless it keeps the mailbox of a parent elsewhere. */
+function parentEnvironmentId(config: SessionAgentLaunchConfig): string {
+  return config.remoteParent?.environmentId ?? localSessionEnvironmentId()
+}
+
 /**
  * A spawn child on another machine: created there through the gateway (clone,
  * worktree, session), then given its task under this desktop's lease. A retry
@@ -527,8 +533,9 @@ async function startRemoteSpawn(grant: GrantRow, callerSessionId: string, host: 
   let childSessionId = grant.child_session_id
   let started: StartedRemoteChild | null = null
   if (!childSessionId) {
-    const parent = host.getSession(callerSessionId)
-    if (!parent) {
+    // A parent on another machine has no session here; its endpoint row is enough.
+    const parent = config.remoteParent ? null : host.getSession(callerSessionId)
+    if (!parent && !config.remoteParent) {
       return toolResult({ status: 'error', message: 'Parent session is not available' }, true)
     }
     try {
@@ -546,8 +553,12 @@ async function startRemoteSpawn(grant: GrantRow, callerSessionId: string, host: 
     childSessionId = started.sessionId
     // The mailbox keys its endpoints by local session rows; this hidden row is
     // the child's endpoint here (the sidebar lists the child under its machine).
-    createSessionRecord(parent.projectPath, childSessionId, peer.title)
-    hideSession(childSessionId, true)
+    if (parent) {
+      createSessionRecord(parent.projectPath, childSessionId, peer.title)
+      hideSession(childSessionId, true)
+    } else {
+      ensureRemoteEndpointRow(childSessionId, config.remote, peer.title)
+    }
     // Record where it landed: retries and wakes route by this, not by the plan.
     const landed = {
       ...config,
@@ -568,11 +579,11 @@ async function startRemoteSpawn(grant: GrantRow, callerSessionId: string, host: 
     try {
       await sendToRemoteChild(childSessionId, grant.task, {
         clientMessageId: `collaboration-task-${grant.grant_id.slice(0, 16)}`,
-        // Named and linked as this desktop's session: the child's host is not where it lives.
+        // Named and linked as the parent's machine's session: the child's host is not where it lives.
         collaboration: {
           kind: 'initial_task',
           fromSessionId: grant.parent_session_id,
-          fromEnvironmentId: localSessionEnvironmentId(),
+          fromEnvironmentId: parentEnvironmentId(config),
           ...(parentTitle ? { fromSessionTitle: parentTitle } : {}),
         },
       })
@@ -617,7 +628,7 @@ async function startRemoteHandoff(grant: GrantRow, host: SessionManager) {
   const reused = Boolean(config.handoffSessionId)
   let sessionId = config.handoffSessionId
   if (!sessionId) {
-    if (!host.getSession(grant.parent_session_id)) {
+    if (!config.remoteParent && !host.getSession(grant.parent_session_id)) {
       return toolResult({ status: 'error', message: 'Parent session is not available' }, true)
     }
     let started: StartedRemoteChild
@@ -653,7 +664,7 @@ async function startRemoteHandoff(grant: GrantRow, host: SessionManager) {
           collaboration: {
             kind: 'initial_task',
             fromSessionId: grant.parent_session_id,
-            fromEnvironmentId: localSessionEnvironmentId(),
+            fromEnvironmentId: parentEnvironmentId(config),
             ...(parentTitle ? { fromSessionTitle: parentTitle } : {}),
           },
         },

@@ -4,7 +4,8 @@
  * already runs there. The mailbox stays here: a spawn child (created with an
  * external parent) and a linked peer send their mailbox tools back as Host
  * Actions, and this desktop reaches them with `session.send` under the
- * control lease it holds.
+ * control lease it holds. A node session that launched through this desktop
+ * (a grant's `remoteParent`) is reached the same way.
  */
 
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
@@ -14,6 +15,7 @@ import type {
   SessionAgentLaunchConfig,
   SessionAgentProfile,
   SessionAgentRemoteLaunch,
+  SessionAgentRemoteParent,
   SessionAgentRemotePeer,
 } from '@superone/shared/agent-types'
 import type { CollaborationGrantRow } from '@superone/runtime/collaboration'
@@ -44,6 +46,8 @@ export interface RemoteSessionState {
   harnessId?: string
   providerId?: string
   acpAgentId?: string | null
+  /** Where the session runs on its machine; absent where the node does not say. */
+  cwd?: string | null
 }
 
 /** What remote collaboration needs from the environment layer; production adapts EnvironmentHost. */
@@ -113,6 +117,25 @@ export interface RemoteCollaborationPort {
   }): Promise<void>
   getSession(connectionId: string, sessionId: string): Promise<RemoteSessionState | null>
   /**
+   * `git` status of a node project at `cwd` with what is not pushed yet
+   * (`git.status` with `divergence`). Absent on a test double that has none.
+   */
+  gitDivergence?(connectionId: string, projectId: string, cwd?: string): Promise<{
+    upstream?: string | null
+    unpushedCommits?: number
+    porcelain?: string
+  }>
+  /**
+   * Open the confirm card of the `session_collab_request` that `sessionId` on
+   * that node forwarded here as Host Action `actionId`; resolves with the answer.
+   */
+  requestAgentsConfirm?(connectionId: string, input: {
+    sessionId: string
+    actionId: string
+    launches: unknown[]
+    profiles: unknown[]
+  }): Promise<{ action: string; content?: Record<string, unknown> }>
+  /**
    * `peerSessionId` here linked `sessionId` there: its mailbox tools come here
    * from now on. Rejects unsupported on a machine that cannot (a desktop node).
    */
@@ -180,8 +203,14 @@ export async function remoteAgentProfiles(environmentId: string, force = false):
   return profiles ? { supported: true, profiles } : { supported: false }
 }
 
-/** Connected machines with the base profiles they can run, from their own catalog where they serve it. */
-export async function listRemoteAgentEnvironments(localProfiles: SessionAgentProfile[]): Promise<Array<{
+/**
+ * Connected machines with the base profiles they can run, from their own
+ * catalog where they serve it. `accepts` leaves out the machines it refuses.
+ */
+export async function listRemoteAgentEnvironments(
+  localProfiles: SessionAgentProfile[],
+  accepts: (environmentId: string) => boolean = () => true,
+): Promise<Array<{
   environmentId: string
   label: string
   agents: Array<Pick<SessionAgentProfile, 'id' | 'name' | 'harnessId' | 'brandKey' | 'models' | 'efforts' | 'apiProviders'> & {
@@ -195,7 +224,7 @@ export async function listRemoteAgentEnvironments(localProfiles: SessionAgentPro
   } catch {
     return []
   }
-  return Promise.all(environments.filter((env) => env.connected).map(async (env) => {
+  return Promise.all(environments.filter((env) => env.connected && accepts(env.environmentId)).map(async (env) => {
     // A node that cannot list its catalog runs the harnesses it reports ready, on its own defaults.
     const remote = await listBaseProfiles(env).catch(() => null)
     const profiles = remote
@@ -226,9 +255,23 @@ async function git(cwd: string, args: string[]): Promise<string | null> {
   }
 }
 
-/** What the parent's checkout has that a remote child will not see. */
-async function localDivergence(cwd: string): Promise<{ upstream: string | null; unpushedCommits: number; uncommittedChanges: number }> {
-  const [status, upstream] = await Promise.all([
+/**
+ * What a remote child needs of its parent's checkout: where to clone it from,
+ * and the work there it will not see.
+ */
+export interface ParentRepoFacts {
+  /** The checkout's `origin` URL; null without one. */
+  cloneUrl: string | null
+  /** The tracked ref (`origin/main`); null when the branch tracks none. */
+  upstream: string | null
+  unpushedCommits: number
+  uncommittedChanges: number
+}
+
+/** Facts of a parent checkout on this machine. */
+export async function localRepoFacts(cwd: string): Promise<ParentRepoFacts> {
+  const [cloneUrl, status, upstream] = await Promise.all([
+    git(cwd, ['config', '--get', 'remote.origin.url']),
     git(cwd, ['status', '--porcelain']),
     git(cwd, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']),
   ])
@@ -236,9 +279,34 @@ async function localDivergence(cwd: string): Promise<{ upstream: string | null; 
     ? await git(cwd, ['rev-list', '--count', '@{u}..HEAD'])
     : await git(cwd, ['rev-list', '--count', 'HEAD', '--not', '--remotes'])
   return {
+    cloneUrl: cloneUrl || null,
     upstream,
     unpushedCommits: Number(ahead) || 0,
     uncommittedChanges: status ? status.split('\n').filter(Boolean).length : 0,
+  }
+}
+
+/**
+ * Facts of a parent checkout on the node behind `connectionId`, from that
+ * node: the project's `origin` identity and its `git` status at `cwd`.
+ */
+export async function nodeRepoFacts(
+  connectionId: string,
+  project: Pick<ProjectSnapshot, 'projectId' | 'repoIdentity'>,
+  cwd?: string | null,
+): Promise<ParentRepoFacts> {
+  const p = await remotePort()
+  if (!p.gitDivergence) throw failed('That machine cannot report its checkout; update SuperOne there.')
+  const status = await p.gitDivergence(connectionId, project.projectId, cwd ?? undefined)
+  const identity = project.repoIdentity
+  if (typeof status.unpushedCommits !== 'number') {
+    throw failed('That machine could not tell which commits are not pushed yet, so the launch cannot show what the child will miss.')
+  }
+  return {
+    cloneUrl: identity?.startsWith('git:') ? identity.slice(4) : null,
+    upstream: status.upstream ?? null,
+    unpushedCommits: status.unpushedCommits,
+    uncommittedChanges: status.porcelain ? status.porcelain.split('\n').filter(Boolean).length : 0,
   }
 }
 
@@ -247,27 +315,28 @@ function matchProject(projects: ProjectSnapshot[], repository: string): ProjectS
 }
 
 /**
- * Resolve where a spawn child of the session at `cwd` runs on `environmentId`:
- * the target's checkout of the same origin, or a clone into its projects
- * directory. A project without an origin remote cannot run elsewhere.
+ * Resolve where a spawn child of a parent checkout (`facts`) runs on
+ * `environmentId`: the target's checkout of the same origin, or a clone into
+ * its projects directory. A project without an origin remote cannot run
+ * elsewhere.
  */
-export async function planRemoteLaunch(cwd: string, environmentId: string): Promise<SessionAgentRemoteLaunch> {
+export async function planRemoteLaunch(facts: Promise<ParentRepoFacts>, environmentId: string): Promise<SessionAgentRemoteLaunch> {
   const env = await connectedEnvironment(environmentId)
-  const cloneUrl = await git(cwd, ['config', '--get', 'remote.origin.url'])
+  const parent = await facts
+  const cloneUrl = parent.cloneUrl
   const repository = normalizeGitRemoteUrl(cloneUrl)
   if (!cloneUrl || !repository) {
     throw failed(
       'This project has no origin remote, so another machine cannot get its code. '
-      + 'Push it to a remote first, or launch the child on this machine.',
+      + 'Push it to a remote first, or launch the child on its own machine.',
     )
   }
   const p = await remotePort()
-  const [projects, divergence] = await Promise.all([p.listProjects(env.connectionId), localDivergence(cwd)])
-  const project = matchProject(projects, repository)
+  const project = matchProject(await p.listProjects(env.connectionId), repository)
   // The child sees what is pushed: the branch's upstream, else the remote's default branch.
-  const baseRef = divergence.upstream?.startsWith('origin/') ? divergence.upstream : 'origin/HEAD'
+  const baseRef = parent.upstream?.startsWith('origin/') ? parent.upstream : 'origin/HEAD'
   return {
-    environmentId,
+    environmentId: env.environmentId,
     label: env.label,
     repository,
     cloneUrl,
@@ -275,8 +344,8 @@ export async function planRemoteLaunch(cwd: string, environmentId: string): Prom
       ? { projectId: project.projectId, projectPath: project.path }
       : { cloneInto: await p.projectsDir(env.connectionId) }),
     baseRef,
-    unpushedCommits: divergence.unpushedCommits,
-    uncommittedChanges: divergence.uncommittedChanges,
+    unpushedCommits: parent.unpushedCommits,
+    uncommittedChanges: parent.uncommittedChanges,
   }
 }
 
@@ -498,8 +567,18 @@ function remoteLinkGrants(sessionId: string): Array<{ grant: CollaborationGrantR
 }
 
 /**
+ * The machine of `sessionId` when it is a parent that runs there and keeps its
+ * mailbox here (any grant it holds, started or not); null otherwise.
+ */
+export function remoteParentOf(sessionId: string): SessionAgentRemoteParent | null {
+  const grant = collaborationStore().latestParentGrantWith(sessionId, 'remoteParent')
+  return grant ? parseGrantConfig(grant.config_json).remoteParent ?? null : null
+}
+
+/**
  * Where `sessionId` runs when it is a collaboration endpoint on another
- * machine (a spawn child launched there or a linked peer); null otherwise.
+ * machine (a spawn child launched there, a linked peer, or a parent there
+ * that keeps its mailbox here); null otherwise.
  */
 export function remoteCollabTarget(sessionId: string): RemoteCollabTarget | null {
   const grant = collaborationStore().spawnGrantForChild(sessionId)
@@ -507,7 +586,7 @@ export function remoteCollabTarget(sessionId: string): RemoteCollabTarget | null
   if (grant && remote) {
     return { environmentId: remote.environmentId, label: remote.label, projectPath: remote.projectPath, providerId: grant.agent_id }
   }
-  const peer = remoteLinkGrants(sessionId)[0]?.peer
+  const peer = remoteLinkGrants(sessionId)[0]?.peer ?? remoteParentOf(sessionId)
   return peer ? { environmentId: peer.environmentId, label: peer.label, projectPath: peer.projectPath } : null
 }
 

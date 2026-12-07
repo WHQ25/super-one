@@ -511,8 +511,9 @@ describe('members that dial each other', () => {
       expect(running.map((item) => item.decision.ok)).toEqual([true, true])
       const waiting = queued().find((row) => row.state === 'pending')!.actionId
       const askedAgain = () => askedOf(S).filter((wake) => (wake.payload as { actionId?: string }).actionId === waiting)
-      // It was asked for once. More than a minute passes at S, and M asks again each time before S would let it go.
-      expect(askedAgain()).toHaveLength(1)
+      const others = () => asks.filter((id) => id !== waiting).length
+      const claimedAsked = others()
+      // More than a minute passes at S, and M asks for it again each time before S would let it go.
       for (const ms of [20_000, 40_000, 60_000, 80_000]) {
         ahead.ms = ms
         const before = askedAgain().length
@@ -520,8 +521,8 @@ describe('members that dial each other', () => {
       }
       // Asked again the way it was asked: through A, as M is then, connected.
       expect(askedAgain().at(-1)).toEqual({ at: S.key, caller: A.key, reported: [expect.any(String)], payload: { capability: 'browser', actionId: waiting, connect: false } })
-      // The two it claimed are not asked for again.
-      expect(new Set(asks.filter((id) => id !== waiting)).size).toBe(asks.filter((id) => id !== waiting).length)
+      // The two S claimed are asked for no more.
+      expect(others()).toBe(claimedAsked)
 
       // The two end, and the third runs.
       await answer(running)

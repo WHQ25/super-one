@@ -333,8 +333,13 @@ export class HostActionChannel {
         // the way it was asked, so a member in between that no longer passes its step on ends the wait.
         let asking = false
         const again = setInterval(() => {
-          const now = this.store.get(row.actionId)
           if (asking) return
+          let now: HostActionRow | null = null
+          try {
+            now = this.store.get(row.actionId)
+          } catch {
+            // The store closed under a host that is stopping.
+          }
           // Once claimed it is the run's: what was asked for is not asked for again.
           if (now?.state !== 'pending' || now.version !== row.version) return clearInterval(again)
           asking = true

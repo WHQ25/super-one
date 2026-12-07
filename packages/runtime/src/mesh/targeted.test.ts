@@ -582,5 +582,12 @@ describe('invocation.wake', () => {
     expect(runTargetedTool({ tool: 'device_list', grants: [...narrowed, { capability: '*' }] })).toEqual({ ok: true, capability: 'device' })
     expect(acceptInvocationWake({ capability: 'access', grants: [{ capability: '*' }] })).toEqual({ connect: false, reason: 'not_granted' })
   })
+
+  it('takes a grant whose scope it cannot enforce as no grant', () => {
+    const unknown = [{ capability: 'browser', scope: { profile: 'work' } }]
+    expect(runTargetedTool({ tool: 'browser_snapshot', grants: unknown })).toEqual({ ok: false, message: 'not granted: browser' })
+    expect(acceptInvocationWake({ capability: 'browser', grants: unknown })).toEqual({ connect: false, reason: 'not_granted' })
+    expect(runTargetedTool({ tool: 'browser_snapshot', grants: [...unknown, { capability: 'browser' }] }).ok).toBe(true)
+  })
 })
 

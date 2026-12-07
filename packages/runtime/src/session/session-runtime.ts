@@ -2626,13 +2626,19 @@ export class SessionRuntime {
   noteHostActionConsumer(clientSessionId: string, live: boolean): void {
     this.notedConsumers ??= new Map()
     this.notedConsumers.set(clientSessionId, live)
+    if (!live) this.hostActionChannel?.forgetConsumer(clientSessionId)
   }
 
   private notedConsumers: Map<string, boolean> | null = null
 
-  /** Whether a member's Host Action consumer is known to be connected now. */
+  /**
+   * Whether a member's Host Action consumer is connected now: the member is
+   * connected and something on its connections asks for its actions. A
+   * member also connects to tell this host what it offers, and runs no
+   * consumer on that.
+   */
   hostActionConsumerConnected(clientSessionId: string): boolean {
-    return this.notedConsumers?.get(clientSessionId) === true
+    return this.notedConsumers?.get(clientSessionId) === true && this.hostActionChannel?.consumerPolling(clientSessionId) === true
   }
 
   private hostActionConsumerLive(clientSessionId: string): boolean {

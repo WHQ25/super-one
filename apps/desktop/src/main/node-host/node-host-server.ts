@@ -145,6 +145,7 @@ export class DesktopNodeHost {
       },
       onClientDisconnected: (clientSessionId) => {
         noteDesktopMeshConsumer(clientSessionId, false)
+        domain.sessions.forgetHostActionConsumer(clientSessionId)
         domain.releaseClientDrafts(clientSessionId)
         cancelMcpAppsInvocationsForClient(clientSessionId)
         void cancelCodexAccountLoginForClient(clientSessionId)

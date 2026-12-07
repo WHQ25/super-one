@@ -1,5 +1,5 @@
 import { capabilityIsNarrowed, capabilityOfTool, type CapabilityId } from '@superone/shared/environment/capability-registry'
-import type { ScopedGrant } from '@superone/shared/environment/capability-scope'
+import { scopeEnforceable, type ScopedGrant } from '@superone/shared/environment/capability-scope'
 import { isMeshTargetedTool, withMeshTargets } from '@superone/shared/environment/host-action-superone-descriptors'
 
 export interface MeshTargetMember {
@@ -182,8 +182,10 @@ export function confirmationDeadlineRuns(pending: boolean): boolean {
  * covers no tool.
  */
 function grantsInvocation(grants: readonly ScopedGrant[], capability: string): boolean {
-  const held = grants.some((grant) => grant.capability === capability || (grant.capability === '*' && capability !== 'access'))
-  return held && !capabilityIsNarrowed(grants, capability)
+  // A grant whose scope cannot be enforced covers nothing.
+  const covering = grants.filter((grant) => (grant.capability === capability || (grant.capability === '*' && capability !== 'access'))
+    && scopeEnforceable(grant.capability, grant.scope))
+  return covering.length > 0 && !capabilityIsNarrowed(covering, capability)
 }
 
 export function runTargetedTool(input: {

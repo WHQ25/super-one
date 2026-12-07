@@ -565,6 +565,17 @@ describe('mesh admission', () => {
         expect(caught?.message).toBe('no live executor')
         expect(caught?.code).toBe('unavailable')
       }
+      // A member that is connected runs a consumer once it asks for its actions, not before.
+      runtime.noteHostActionConsumer('member', true)
+      expect(runtime.hostActionConsumerConnected('member')).toBe(false)
+      await runtime.pollHostActions({ controllerClientSessionId: 'member' })
+      expect(runtime.hostActionConsumerConnected('member')).toBe(true)
+      runtime.noteHostActionConsumer('member', false)
+      expect(runtime.hostActionConsumerConnected('member')).toBe(false)
+      // What was kept of its polling went with the connection: back again, it is a consumer only once it asks again.
+      runtime.noteHostActionConsumer('member', true)
+      expect(runtime.hostActionConsumerConnected('member')).toBe(false)
+
       const snap = await runtime.pollHostActions({ controllerClientSessionId: 'desk' })
       expect(snap.outstanding ?? []).toEqual([])
       const count = db.prepare(`SELECT COUNT(*) AS n FROM host_actions`).get() as { n: number }

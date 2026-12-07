@@ -19,6 +19,8 @@ export function desktopMeshTargets(domain: {
     upsertMeshSession(input: { fingerprint: string; publicKeyPem: string; kind: string }): { clientSessionId: string }
     meshSessionHold(fingerprint: string): { suspended: boolean; paused: boolean } | null
   }
+  /** Whether a consumer of that client session is asking the session host for its actions now. */
+  consumerPolling(clientSessionId: string): boolean
 }): NonNullable<HostActionChannelDeps['meshTargets']> {
   return {
     sessionHostId: domain.identity.environmentId,
@@ -30,7 +32,8 @@ export function desktopMeshTargets(domain: {
         selfKey: domain.identity.publicKeyFingerprint,
         member,
         auth: domain.auth,
-        connected: (clientSessionId) => consumers.has(clientSessionId),
+        // A member also connects to tell this desktop what it offers: its consumer is here when it asks for its actions.
+        connected: (clientSessionId) => consumers.has(clientSessionId) && domain.consumerPolling(clientSessionId),
         // Asked over a link this desktop opens to the member with its own member key.
         wake: async (target, capability) => {
           const { getEnvironmentHost } = await import('../environment/environment-host')

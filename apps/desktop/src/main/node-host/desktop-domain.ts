@@ -230,6 +230,7 @@ export class DesktopDomain {
           identity,
           experimentalMeshEnabled: () => deps.agentSettings?.().experimentalMeshEnabled === true,
           auth,
+          consumerPolling: (clientSessionId): boolean => sessions.hostActionConsumerPolling(clientSessionId),
         }),
         peers: openPeerArtifacts(paths.nodeHome),
       })

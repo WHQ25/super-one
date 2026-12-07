@@ -1984,7 +1984,10 @@ A member that reaches a host over its pairing binds that connection to its
 member key with `mesh.bind`: a proof signed with its identity key that names
 the host and the client session, fresh for five minutes. The connection keeps
 the pairing's authorization; the host routes the member's targeted actions to
-that client session. Grants stay with the provider, so the session host learns
+that client session. A call such a client sends on for another environment
+is admitted as that member's from the call after the proof, on a host that
+routes for members only (a CLI node): the router reads the member key for
+every call. On a desktop, where a pairing routes by itself, it still does. Grants stay with the provider, so the session host learns
 what a member grants it from that member: the dialing desktop reads the host's
 own descriptor row and reports its own with `mesh.offers` after each connect
 and after a grant, offer or block change. Tool advertisement and
@@ -2010,10 +2013,18 @@ leaves any pairing alone.
   own link to that member is up. Without one, calls answer `unavailable` and
   nothing is sent.
 - Both sides exchange `mesh.offers` on the link. The host tells the dialing
-  member with `mesh_offers_changed` when what it offers changes.
+  member with `mesh_offers_changed` when what it offers changes. Changes
+  within 500 ms of one that was told are told together when that time is
+  up (`notifyMeshOffersChanged`), and one exchange runs with a member at a
+  time: what changes while it runs is told by one more after it.
 - A link closed with 4003 is dialed again at once, so a withdrawal is
-  learned and told onward as one. Any other close sets what the member
-  passed aside, withdraws nothing, and is retried with a backoff. A member
+  learned and told onward as one. A member that closes a link that way
+  again within 30 s of taking it is dialed after a wait that doubles from
+  1 s to 60 s. Any other close sets what the member passed aside,
+  withdraws nothing, and is retried with a backoff.
+- What a member passed is also set aside when a pairing it had with this
+  node closes. While this node's own link to that member is up it asks
+  again over it, and holds again what the member still passes. A member
   whose listener answers that this node was removed is not dialed again
   until this node's roster changes; one that does not know this node yet
   was handed its roster in that handshake and is tried again.
@@ -2056,11 +2067,18 @@ chain on that connection, on a lease the chain has to renew.
 - `mesh.chain { chain, voucher, countersigns }` presents them. The provider
   checks the chain as it checks an offer (its own step first, the caller
   last, current members, scopes that only narrow and that it enforces), that
-  its first step is still its grant, that the voucher is its own, for that
+  its first step is one it grants that member today, the same capability
+  and scope and not one a current grant merely covers (`grantsStepNow`),
+  that the voucher is its own, for that
   step, from this run, not ahead of its clock, and stamped less than 30 s
   ago, and that each further step is countersigned under that voucher. It
   answers with the capability, the scope every step leaves, and the time
   left. Only a mesh channel presents a chain; a pairing does not.
+- The limits set on the provider itself apply to a chain as to a grant.
+  What the provider switched off, or blocks for the member that presents
+  the chain or for a member the chain runs through, is taken off what the
+  chain gives, when it is presented, on every call and before every tool
+  (`leaseGrantsOf`). A chain they leave nothing of is refused.
 - The lease belongs to the connection it was presented on. For a call the
   member sends, another connection of the same member gets nothing from
   it. Presenting the same chain with a newer voucher moves its end.
@@ -2094,7 +2112,10 @@ chain on that connection, on a lease the chain has to renew.
   served. Only the provider's clock is compared. A withdrawal is taken only
   from a current member's signature, naming current members, dated at most
   10 min ahead, and newer than the last one from that member about the
-  same provider and receiver, so one sent again ends nothing.
+  same provider and receiver, so one sent again ends nothing. What was
+  withdrawn is remembered in the process, for current members only. A
+  restart loses nothing by it: a voucher stamped before the restart is
+  refused for that alone.
 - `mesh.vouch { chain }` is how a member gets the voucher: it asks the
   member that granted it the last step, over the link it has to it. That
   member answers only for a chain it offers the caller as it stands now, its
@@ -2114,7 +2135,10 @@ chain on that connection, on a lease the chain has to renew.
   capabilities through. A host that takes a withdrawal new to it, about
   another member's capabilities, sends it on the same way, but not back to
   the member it came from. Nothing waits for it: a link that is down loses
-  it, and the lease then ends when its voucher runs out.
+  it, and the lease then ends when its voucher runs out. Each withdrawal
+  is taken at once. Sending on what one member keeps signing is paced: the
+  first goes at once, then four every 250 ms, the newest for each step,
+  and none is dropped.
 - `mesh.vouch`, `mesh.chain` and `mesh.withdraw` need no grant, are never
   routed to another environment, and are not logged as a use of a
   capability.
@@ -2197,7 +2221,10 @@ member can be reached. They are not part of the roster.
   current members and takes the other's. So a member learns the address of
   one it has no link to. A phone is handed none. New hints are sent on to
   every member but the one they came from, through the same change notice
-  as offers.
+  as offers. A newer hint is always kept, and is told onward only when it
+  names other addresses than the one before. One member's changes are told
+  onward at most every 10 s; one that comes sooner is told when that time
+  is up, with what the member says last.
 - A hint is taken only if the member it is about signed it as it stands,
   that member is on this device's roster of the same mesh, and it is newer
   than the one held. A device takes no hint about itself. Hints dated more
@@ -2213,6 +2240,12 @@ member can be reached. They are not part of the roster.
   relay on its roster entry, or once another member hands its hints over.
 - Every member that exchanges offers learns the private addresses of the
   members that publish them.
+- A member chooses the addresses it signs. Other members that want a link
+  to it open a WebSocket to each, up to 8, in the private or Tailscale
+  ranges, and stop at a handshake the member cannot complete. So a member
+  can make the others try addresses on their own networks. This is the
+  cost of learning addresses from the member itself; only members of the
+  mesh can do it.
 
 The Devices view lists what this device holds from other members
 (`MeshDevicesSnapshot.held`: capability, scope, the members it comes

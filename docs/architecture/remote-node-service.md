@@ -1233,8 +1233,9 @@ would make and the window refreshes as after its own IPC:
 
 Agent collaboration runs within one environment, except that a desktop may
 spawn a child or hand off to a session on a node it controls (desktop or CLI),
-and link a session that runs on a CLI node. The mailbox stays with the
-initiator's desktop: a spawn child is created with `externalParent` and the
+and link a session that runs on a CLI node, and a session on a CLI node may
+launch on another machine through that desktop (below). The mailbox stays
+with the initiator's desktop: a spawn child is created with `externalParent` and the
 collaboration prompt (`session.create`); a handoff gets neither, only its task.
 A link binds the existing session with `collaboration.linkExternalPeer` under
 the session's control lease, which records the desktop peer in the session's
@@ -1289,6 +1290,32 @@ also reads persisted interruption provenance when deciding whether an interrupte
 recipient can accept new collaboration mail after startup reconciliation.
 Before cutting the child's worktree the node fetches `origin` (`git.fetch`);
 an existing checkout is fetched too.
+
+A session on a CLI node launches on another machine through the desktop that
+controls it, only under the mesh rules of §19. The node forwards
+`session_collab_request` to that desktop as an `unsafe` Host Action whose
+deadline outlives the confirm card (`FORWARDED_COLLAB_HOST_ACTION_DEADLINE_MS`);
+a launch that names no machine is sent as one on the node. The confirm card
+opens on the node session through `session.requestAgentsConfirm`, bound to
+that Host Action: the node withdraws the card when the action ends, and the
+desktop creates no grant for an answer that arrives after it gave up. Grant
+creation and the launch re-check stay on the desktop. Its repository facts
+come from the node (the project's `repoIdentity` and `git.status` with
+`divergence`); the clone URL is that checkout's `origin`, and a launch without
+one is refused. The card shows the commits not pushed and the uncommitted
+changes there, as for a desktop parent; a node that cannot count them is
+refused. On approval the node records the
+desktop in the session's `mailboxHost` and from then forwards request, start,
+detach, send and retrieve there, later launches on the node included; it
+refuses the move while the session has collaboration channels on the node,
+and tells another controller where the mailbox is. The desktop records the
+node session as the grants' `remoteParent`, an endpoint row in a hidden
+per-machine project (`superone-remote-endpoint:<environmentId>`), so a child's
+mail and stop wakes reach the parent with `session.send` like a linked peer.
+`session_collab_list_agents` on the node adds the desktop's machines. Link
+mode and launching on the desktop itself are not offered to a node session.
+(`apps/cli/src/session/collab-mailbox-forward.ts`,
+`apps/desktop/src/main/session/collaboration-node-session.ts`.)
 
 Recovery guarantees are advertised per environment (`coldSessionResume`,
 `turnReattach`, §9.3). Parity means equivalent supported behavior, not identical
@@ -1889,6 +1916,14 @@ its aliases, or that this desktop already runs for another session host, runs
 here. `terminal_*` naming a node this desktop dialed goes over that node's
 `terminal.tool` instead (`terminal:operate`, Agent granted by the node), as
 [terminal-agent-tools.md](../features/terminal-agent-tools.md) describes.
+
+A node session's collaboration launch through its controller desktop (§13.1)
+is checked there and fails closed: the mesh must be on and the desktop in a
+mesh, the node a roster member this desktop granted `agent`, and each target
+machine's latest report must offer `agent` and grant it to this desktop
+(`apps/desktop/src/main/session/collaboration-mesh-check.ts`). The machines
+`session_collab_list_agents` returns are filtered the same way, and start is
+checked again. The node asks only while its own mesh setting is on.
 
 `environment.descriptor` lists members with what they offer and what the
 caller holds. While the mesh is on, `environment_get_info` carries what each

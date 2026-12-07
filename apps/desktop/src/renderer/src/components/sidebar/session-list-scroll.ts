@@ -1,4 +1,5 @@
 import { observeElementRect } from '@tanstack/react-virtual'
+import { SESSION_LIST_CAP_PX, shareListRoom } from '@superone/shared/list-room-share'
 import { environmentSections } from '@/lib/multi-host/group-projects'
 import type { EnvironmentBucket, SidebarSort } from '@/lib/multi-host/types'
 
@@ -15,8 +16,8 @@ export const SESSION_ROW_ESTIMATE = 32
 const SESSION_LIST_SCROLL_BEHAVIOR =
   'sidebar-scroll min-h-0 min-w-0 [&_[data-slot=scroll-area-viewport]]:max-h-[inherit] [&_[data-slot=scroll-area-viewport]]:overscroll-contain [&_[data-slot=scroll-area-viewport]>div]:block!'
 
-/** Tailwind `max-h-64` at the default 16px root. Keep this aligned with that class. */
-export const SESSION_LIST_CAP_PX = 256
+/** Tailwind `max-h-64` at the default 16px root. Keep that class aligned with it. */
+export { SESSION_LIST_CAP_PX }
 
 /** Root rows that fill the cap. A longer loaded list can take leftover pane height. */
 export const SESSION_LIST_CAP_ROWS = SESSION_LIST_CAP_PX / SESSION_ROW_ESTIMATE
@@ -117,22 +118,6 @@ export interface MultiHostSectionSize extends MultiHostSectionMeasure {
   open: boolean
 }
 
-function shareRoom(demands: readonly number[], room: number): number[] {
-  const shares = demands.map((demand) => Math.min(demand, SESSION_LIST_CAP_PX))
-  let left = Math.max(0, room - shares.reduce((sum, share) => sum + share, 0))
-  const need = (index: number) => demands[index]! - shares[index]!
-  const order = demands.map((_, index) => index).sort((a, b) => need(a) - need(b))
-  order.forEach((index, rank) => {
-    const even = rank === order.length - 1 ? left : Math.floor(left / (order.length - rank))
-    const given = Math.min(need(index), even)
-    shares[index] = shares[index]! + given
-    left -= given
-  })
-  const cut = demands.map((demand, index) => shares[index]! < demand)
-  const level = Math.max(0, ...shares.filter((_, index) => cut[index]))
-  return shares.map((share, index) => (cut[index] ? share : Math.max(level, share + left)))
-}
-
 function sectionDemand(section: MultiHostSectionMeasure): number {
   return section.sessions.reduce((sum, list) => sum + list.contentPx, section.fixedPx)
 }
@@ -154,11 +139,11 @@ export function multiHostProjectListMaxHeights(
   const sessions = new Map<string, number>()
   if (!(paneHeight > 0)) return { projects, sessions }
   const open = sections.filter((section) => section.open)
-  const devices = shareRoom(open.map(sectionDemand), paneHeight - sections.length * MULTI_HOST_CHROME_ROW_PX)
+  const devices = shareListRoom(open.map(sectionDemand), paneHeight - sections.length * MULTI_HOST_CHROME_ROW_PX)
   open.forEach((section, index) => {
     const device = devices[index]!
     projects.set(section.environmentId, pixelCap(device))
-    const lists = shareRoom(section.sessions.map((list) => list.contentPx), device - section.fixedPx)
+    const lists = shareListRoom(section.sessions.map((list) => list.contentPx), device - section.fixedPx)
     section.sessions.forEach((list, listIndex) => {
       const maxHeight = lists[listIndex]!
       if (maxHeight > SESSION_LIST_CAP_PX) sessions.set(list.key, maxHeight)

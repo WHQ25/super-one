@@ -1,6 +1,12 @@
 import {
+  grantCoversCall,
+  grantLimits,
+  intersectScopes,
+  scopeCoversCall,
+  unionScopes,
+} from '@superone/shared/environment/capability-scope'
+import {
   acceptDelegationChain,
-  canonicalJson,
   type MeshDelegation,
   type MeshVerifier,
   type RosterMember,
@@ -38,76 +44,16 @@ export interface PassOnPath {
 const NOT_SERVED = new Set<string>(UNSERVED_AI_METHODS)
 const FILTERED_METHODS = new Set(['session.list', 'sessionList.page', 'session.events'])
 
-function open(scope: Scope | undefined): boolean {
-  return scope == null || Object.keys(scope).length === 0
-}
-
-function asList(value: unknown): unknown[] {
-  return Array.isArray(value) ? value : [value]
-}
-
-function same(left: unknown, right: unknown): boolean {
-  return canonicalJson(left) === canonicalJson(right)
-}
-
 function lower(value: string): string {
   return value.toLowerCase()
 }
 
-export function intersectScopes(parent: Scope | undefined, child: Scope | undefined): Scope | undefined {
-  if (open(parent)) return open(child) ? null : { ...child }
-  if (open(child)) return { ...parent }
-  const out: Record<string, unknown> = {}
-  for (const key of new Set([...Object.keys(parent!), ...Object.keys(child!)])) {
-    if (!(key in parent!)) {
-      out[key] = child![key]
-      continue
-    }
-    if (!(key in child!)) {
-      out[key] = parent![key]
-      continue
-    }
-    const allowed = new Set(asList(child![key]).map((item) => canonicalJson(item)))
-    const kept = asList(parent![key]).filter((item) => allowed.has(canonicalJson(item)))
-    if (kept.length === 0) return undefined
-    out[key] = kept.length === 1 ? kept[0] : kept
-  }
-  return out
-}
-
-export function unionScopes(scopes: readonly Scope[]): Scope {
-  if (scopes.length === 0 || scopes.some((scope) => open(scope))) return null
-  const out: Record<string, unknown> = {}
-  for (const key of new Set(scopes.flatMap((scope) => Object.keys(scope!)))) {
-    const present = scopes.filter((scope) => scope && key in scope)
-    if (present.length !== scopes.length) return null
-    const values: unknown[] = []
-    for (const scope of present) {
-      for (const item of asList(scope![key])) {
-        if (!values.some((kept) => same(kept, item))) values.push(item)
-      }
-    }
-    out[key] = values.length === 1 ? values[0] : values
-  }
-  return out
-}
-
-export function scopeCoversCall(grant: Scope | undefined, needed: Scope | undefined): boolean {
-  if (needed == null || open(grant)) return true
-  for (const [key, value] of Object.entries(grant!)) {
-    if (!(key in needed)) return false
-    const allowed = new Set(asList(value).map((item) => canonicalJson(item)))
-    if (!asList(needed[key]).every((item) => allowed.has(canonicalJson(item)))) return false
-  }
-  return true
-}
-
+/** What a chain leaves of its capability: the intersection of every step, or undefined when that is nothing. */
 export function chainScope(chain: readonly MeshDelegation[]): Scope | undefined {
-  let current: Scope = null
+  let current: Scope | undefined = null
   for (const hop of chain) {
-    const next = intersectScopes(current, hop.scope ?? null)
-    if (next === undefined) return undefined
-    current = next
+    current = intersectScopes(hop.capability, current, hop.scope ?? null)
+    if (current === undefined) return undefined
   }
   return current
 }
@@ -128,15 +74,16 @@ function namesRemoved(chain: readonly MeshDelegation[], gone: ReadonlySet<string
 }
 
 export function choosePassOnPath(paths: readonly PassOnPath[], capability: string, needed: Scope | undefined): PassOnPath | null {
-  const covering = paths.filter((path) => path.capability === capability && path.reachable && scopeCoversCall(path.scope, needed))
+  const covering = paths.filter((path) => path.capability === capability && path.reachable && scopeCoversCall(capability, path.scope, needed))
   covering.sort((left, right) => left.path.length - right.path.length || left.origin.localeCompare(right.origin))
   return covering[0] ?? null
 }
 
 export function filterRowsByScope<T extends { harness?: string; harnessId?: string }>(rows: readonly T[], scope: Scope | undefined): T[] {
-  if (open(scope) || !scope || !('harness' in scope)) return [...rows]
-  const allowed = new Set(asList(scope.harness).map((item) => canonicalJson(item)))
-  return rows.filter((row) => allowed.has(canonicalJson(row.harness ?? row.harnessId ?? 'claude')))
+  const allowed = grantLimits({ capability: 'agent', scope }, 'agent')
+  if (!allowed) return []
+  const harnesses = allowed.get('harness')
+  return harnesses ? rows.filter((row) => harnesses.has(row.harness ?? row.harnessId ?? 'claude')) : [...rows]
 }
 
 export interface PassOnCall {
@@ -261,7 +208,7 @@ export function createPassOnFabric(options: PassOnFabricOptions) {
     if (call.capability === 'access' && !grants.some((row) => row.member === caller && row.capability === 'access')) {
       return { ok: false, reason: 'access_not_passed' }
     }
-    const grant = grants.find((row) => row.member === caller && grantCovers(row, call.capability) && scopeCoversCall(row.scope, call.needed))
+    const grant = grants.find((row) => row.member === caller && grantCovers(row, call.capability) && grantCoversCall(row, call.capability, call.needed))
     if (!grant || (call.capability === 'access' && grant.capability !== 'access')) {
       return { ok: false, reason: call.capability === 'access' ? 'access_not_passed' : 'not_granted' }
     }
@@ -273,7 +220,7 @@ export function createPassOnFabric(options: PassOnFabricOptions) {
     if (active && namesRemoved(chosen?.chain ?? [], removed) && !via) return { ok: false, reason: 'removed_member' }
     if (active && active.path.some((member) => removed.has(member))) return { ok: false, reason: 'removed_member' }
     const scope = active?.scope ?? grant.scope
-    if (!scopeCoversCall(scope, call.needed)) return { ok: false, reason: 'not_granted' }
+    if (!(active ? scopeCoversCall(call.capability, scope, call.needed) : grantCoversCall(grant, call.capability, call.needed))) return { ok: false, reason: 'not_granted' }
 
     const seen = call.method === 'client.markSeen' || call.method === 'client.markUnseen' || call.method === 'client.appendLog'
     const host = seen ? options.sessionHost?.(String(call.payload?.sessionId ?? '')) ?? null : null
@@ -370,7 +317,7 @@ export function createPassOnFabric(options: PassOnFabricOptions) {
       return offersFor(holder).map((offer) => ({ ...offer, chain: [...offer.chain], path: [...offer.path] }))
     },
     onwardScope(holder: string, capability: string): Scope {
-      return unionScopes(offersFor(holder).filter((offer) => offer.capability === capability).map((offer) => offer.scope))
+      return unionScopes(capability, offersFor(holder).filter((offer) => offer.capability === capability).map((offer) => offer.scope)) ?? null
     },
     call(call: PassOnCall) {
       return dispatch(call)

@@ -1873,6 +1873,14 @@ Grants are rows in `capability_grants`, one member fingerprint at a time.
 `access` and does not pass `access` on. An empty grant admits nothing. A
 revoked grant closes that member's socket with `4003`.
 
+A scope narrows a grant along the dimensions its capability registers
+(`harness` for `agent`, `deviceKind` for `device`); a `*` grant narrows each
+capability along that capability's own dimensions. A scope with any other
+key, or a value that is not a string or a list of strings, cannot be
+enforced. Writing such a grant is refused, a stored one admits nothing, and
+a delegation chain that carries one is not accepted
+(`packages/shared/src/environment/capability-scope.ts`).
+
 Passing a capability on checks each hop's grant, drops a chain that already
 names the member, and refuses a removed member. Two members that grant each
 other everything form no loop and offer nothing unless one calls `provide`.

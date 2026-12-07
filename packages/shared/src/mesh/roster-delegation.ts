@@ -1,42 +1,11 @@
+import { scopeEnforceable, scopeNarrows } from '../environment/capability-scope'
 import {
-  canonicalJson,
   hexToBytes,
   verifyWith,
   type MeshDelegation,
   type MeshVerifier,
   type RosterMember,
 } from './roster-encoding'
-
-function asScopeItems(value: unknown): string[] | null {
-  if (value === '*') return null
-  const list = Array.isArray(value) ? value : [value]
-  return list.map((item) => canonicalJson(item))
-}
-
-export function scopeNarrows(
-  parent: Record<string, unknown> | null | undefined,
-  child: Record<string, unknown> | null | undefined,
-): boolean {
-  const restrictions = (scope: Record<string, unknown> | null | undefined) => {
-    if (!scope) return null
-    const active = Object.entries(scope).filter(([, value]) => value !== undefined && value !== '*')
-    return active.length === 0 ? null : Object.fromEntries(active)
-  }
-  const left = restrictions(parent)
-  const right = restrictions(child)
-  if (!left) return true
-  if (!right) return false
-  for (const [key, value] of Object.entries(left)) {
-    if (!(key in right)) return false
-    const allowedItems = asScopeItems(value)
-    if (!allowedItems) continue
-    const childItems = asScopeItems(right[key])
-    if (!childItems) return false
-    const allowed = new Set(allowedItems)
-    if (!childItems.every((item) => allowed.has(item))) return false
-  }
-  return true
-}
 
 export function acceptDelegationChain(
   chain: readonly MeshDelegation[],
@@ -69,7 +38,8 @@ export function acceptDelegationChain(
     if (!signer || !raw || record.issuer.toLowerCase() !== signer.key || !verifyWith(verifier, raw, record)) {
       return { ok: false, reason: 'invalid_signature' }
     }
-    if (started && !scopeNarrows(previous, record.scope)) return { ok: false, reason: 'scope_widened' }
+    if (!scopeEnforceable(baseCapability, record.scope)) return { ok: false, reason: 'scope_unregistered' }
+    if (started && !scopeNarrows(baseCapability, previous, record.scope)) return { ok: false, reason: 'scope_widened' }
     previous = record.scope ?? null
     started = true
   }

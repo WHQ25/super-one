@@ -9,13 +9,8 @@ import type { RpcContext } from '../server/rpc-context'
 import { admitForwardedUse, createForwardConsumer, createMeshForwarder } from './forward'
 import { createNodePhoneEntry } from './phone-entry-methods'
 import { createPhoneEntry } from './phone-link'
-import {
-  chainScope,
-  createPassOnFabric,
-  delegationAllowed,
-  intersectScopes,
-  scopeCoversCall,
-} from './pass-on'
+import { intersectScopes, scopeCoversCall } from '@superone/shared/environment/capability-scope'
+import { chainScope, createPassOnFabric, delegationAllowed } from './pass-on'
 import { nodeMeshVerifier, rawPublicKeyFromPem, signMeshRecord } from './sign'
 import { dictationProviderChoices, UNSERVED_AI_METHODS } from './speech'
 
@@ -191,24 +186,24 @@ describe('cross-member mesh', () => {
       },
       onMarkSeen: (input) => marks.push({ host: input.host, directCaller: input.directCaller, reported: input.reported }),
     })
-    fabric.provide(provider.fingerprint, 'session')
+    fabric.provide(provider.fingerprint, 'agent')
     fabric.provide(provider.fingerprint, 'ai.provider')
-    fabric.grant({ member: middle.fingerprint, origin: provider.fingerprint, capability: 'session', scope: { harness: ['codex', 'claude'] }, writtenBy: provider.fingerprint })
-    fabric.grant({ member: desktop.fingerprint, origin: provider.fingerprint, capability: 'session', scope: { harness: ['codex', 'claude'] }, writtenBy: middle.fingerprint })
-    fabric.grant({ member: desktop.fingerprint, origin: middle.fingerprint, capability: 'session', scope: { harness: ['codex', 'claude'] }, writtenBy: middle.fingerprint })
-    fabric.grant({ member: phone.fingerprint, origin: provider.fingerprint, capability: 'session', scope: null, writtenBy: desktop.fingerprint })
+    fabric.grant({ member: middle.fingerprint, origin: provider.fingerprint, capability: 'agent', scope: { harness: ['codex', 'claude'] }, writtenBy: provider.fingerprint })
+    fabric.grant({ member: desktop.fingerprint, origin: provider.fingerprint, capability: 'agent', scope: { harness: ['codex', 'claude'] }, writtenBy: middle.fingerprint })
+    fabric.grant({ member: desktop.fingerprint, origin: middle.fingerprint, capability: 'agent', scope: { harness: ['codex', 'claude'] }, writtenBy: middle.fingerprint })
+    fabric.grant({ member: phone.fingerprint, origin: provider.fingerprint, capability: 'agent', scope: null, writtenBy: desktop.fingerprint })
     fabric.grant({ member: phone.fingerprint, origin: provider.fingerprint, capability: 'ai.provider', scope: null, writtenBy: desktop.fingerprint })
 
-    const wide = delegation(provider, middle.fingerprint, 'session', { harness: ['codex', 'claude'] })
-    const narrow = delegation(middle, desktop.fingerprint, 'session', { harness: ['codex'] })
+    const wide = delegation(provider, middle.fingerprint, 'agent', { harness: ['codex', 'claude'] })
+    const narrow = delegation(middle, desktop.fingerprint, 'agent', { harness: ['codex'] })
     const accepted = fabric.acceptOffer(desktop.fingerprint, [wide, narrow])
     expect(accepted.ok).toBe(true)
     if (accepted.ok) {
-      expect(scopeCoversCall(accepted.scope, { harness: 'codex' })).toBe(true)
-      expect(scopeCoversCall(accepted.scope, { harness: 'claude' })).toBe(false)
+      expect(scopeCoversCall('agent', accepted.scope, { harness: 'codex' })).toBe(true)
+      expect(scopeCoversCall('agent', accepted.scope, { harness: 'claude' })).toBe(false)
     }
-    expect(scopeCoversCall(intersectScopes({ harness: ['codex', 'claude'] }, { harness: 'codex' }), { harness: 'claude' })).toBe(false)
-    expect(chainScope([wide, narrow]) && scopeCoversCall(chainScope([wide, narrow]), { harness: 'codex' })).toBe(true)
+    expect(scopeCoversCall('agent', intersectScopes('agent', { harness: ['codex', 'claude'] }, { harness: 'codex' }), { harness: 'claude' })).toBe(false)
+    expect(chainScope([wide, narrow]) && scopeCoversCall('agent', chainScope([wide, narrow]), { harness: 'codex' })).toBe(true)
 
     const forged = { ...wide, sig: `${wide.sig.slice(0, 8)}${wide.sig[8] === 'A' ? 'B' : 'A'}${wide.sig.slice(9)}` }
     expect(fabric.acceptOffer(desktop.fingerprint, [forged, narrow]).ok).toBe(false)
@@ -217,7 +212,7 @@ describe('cross-member mesh', () => {
     const listed = await fabric.call({
       on: desktop.fingerprint,
       caller: phone.fingerprint,
-      capability: 'session',
+      capability: 'agent',
       method: 'session.list',
     })
     expect(listed.ok).toBe(true)
@@ -230,16 +225,16 @@ describe('cross-member mesh', () => {
       reported: [phone.fingerprint, desktop.fingerprint],
     })
 
-    const longWide = delegation(provider, middle.fingerprint, 'session', { harness: ['codex', 'claude'] })
-    const longNext = delegation(middle, desktop.fingerprint, 'session', { harness: ['codex', 'claude'] })
-    fabric.acceptOffer(desktop.fingerprint, [delegation(provider, desktop.fingerprint, 'session', { harness: ['codex'] })])
+    const longWide = delegation(provider, middle.fingerprint, 'agent', { harness: ['codex', 'claude'] })
+    const longNext = delegation(middle, desktop.fingerprint, 'agent', { harness: ['codex', 'claude'] })
+    fabric.acceptOffer(desktop.fingerprint, [delegation(provider, desktop.fingerprint, 'agent', { harness: ['codex'] })])
     fabric.acceptOffer(desktop.fingerprint, [longWide, longNext])
-    expect(scopeCoversCall(fabric.onwardScope(desktop.fingerprint, 'session'), { harness: 'codex' })).toBe(true)
-    expect(scopeCoversCall(fabric.onwardScope(desktop.fingerprint, 'session'), { harness: 'claude' })).toBe(true)
+    expect(scopeCoversCall('agent', fabric.onwardScope(desktop.fingerprint, 'agent'), { harness: 'codex' })).toBe(true)
+    expect(scopeCoversCall('agent', fabric.onwardScope(desktop.fingerprint, 'agent'), { harness: 'claude' })).toBe(true)
     const claude = await fabric.call({
       on: desktop.fingerprint,
       caller: phone.fingerprint,
-      capability: 'session',
+      capability: 'agent',
       method: 'session.list',
       needed: { harness: 'claude' },
     })
@@ -253,7 +248,7 @@ describe('cross-member mesh', () => {
     const seen = await fabric.call({
       on: desktop.fingerprint,
       caller: phone.fingerprint,
-      capability: 'session',
+      capability: 'agent',
       method: 'client.markSeen',
       payload: { sessionId: 'codex-1' },
       needed: { harness: 'codex' },
@@ -268,12 +263,12 @@ describe('cross-member mesh', () => {
     expect(fabric.window(middle.fingerprint, 'codex-1')).toEqual({ cursor: 12 })
     expect(fabric.detail(middle.fingerprint, 'codex-1')).toEqual({ open: true })
 
-    fabric.revoke({ member: middle.fingerprint, origin: provider.fingerprint, capability: 'session' })
+    fabric.revoke({ member: middle.fingerprint, origin: provider.fingerprint, capability: 'agent' })
     expect(fabric.offers(desktop.fingerprint).every((offer) => !offer.path.includes(middle.fingerprint))).toBe(true)
     const cut = await fabric.call({
       on: desktop.fingerprint,
       caller: phone.fingerprint,
-      capability: 'session',
+      capability: 'agent',
       method: 'session.list',
       needed: { harness: 'claude' },
     })
@@ -284,7 +279,7 @@ describe('cross-member mesh', () => {
     const named = await fabric.call({
       on: provider.fingerprint,
       caller: desktop.fingerprint,
-      capability: 'session',
+      capability: 'agent',
       method: 'session.send',
       payload: { text: 'hi' },
       reported: [other.fingerprint],
@@ -292,7 +287,7 @@ describe('cross-member mesh', () => {
     expect(named.ok).toBe(false)
     if (!named.ok) expect(named.reason).toBe('removed_member')
 
-    const loop = [delegation(desktop, middle.fingerprint, 'session', null), delegation(middle, desktop.fingerprint, 'session', null)]
+    const loop = [delegation(desktop, middle.fingerprint, 'agent', null), delegation(middle, desktop.fingerprint, 'agent', null)]
     expect(fabric.acceptOffer(desktop.fingerprint, loop)).toMatchObject({ ok: false, reason: 'loop' })
     const peers = createPassOnFabric({ verifier, roster })
     peers.grant({ member: middle.fingerprint, origin: desktop.fingerprint, capability: '*', scope: null, writtenBy: desktop.fingerprint })
@@ -300,7 +295,7 @@ describe('cross-member mesh', () => {
     expect(peers.acceptOffer(desktop.fingerprint, loop)).toMatchObject({ ok: false, reason: 'loop' })
     expect(peers.offers(desktop.fingerprint)).toEqual([])
     expect(peers.offers(middle.fingerprint)).toEqual([])
-    const mutual = await peers.call({ on: desktop.fingerprint, caller: middle.fingerprint, capability: 'session', method: 'session.list' })
+    const mutual = await peers.call({ on: desktop.fingerprint, caller: middle.fingerprint, capability: 'agent', method: 'session.list' })
     expect(mutual.ok).toBe(false)
     if (!mutual.ok) expect(mutual.reason).toBe('no_provider')
 

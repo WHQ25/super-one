@@ -136,11 +136,12 @@ export function UnifiedMeshRemotePage() {
       const next = await action()
       setMesh(next)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      const message = err instanceof Error ? err.message : String(err)
+      toast.error(/\bnot_held\b/.test(message) ? t('settings.remote.mesh.grants.notHeldError') : message)
     } finally {
       setBusy(false)
     }
-  }, [])
+  }, [t])
 
   const openAdmitDialog = useCallback(async (kind: MeshAdmitKind) => {
     setAdmitKind(kind)

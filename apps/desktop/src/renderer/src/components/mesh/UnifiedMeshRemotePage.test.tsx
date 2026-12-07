@@ -40,6 +40,11 @@ const BASE_MESH: MeshDevicesSnapshot = {
   grants: [
     { member: 'Mac Studio', memberFingerprint: STUDIO_KEY, capability: 'browser', scope: null, writtenBy: 'My Mac' },
   ],
+  // The node lets this desktop run Codex sessions and use its AI providers.
+  held: [
+    { origin: 'GPU Node', originKey: NODE_KEY, capability: 'agent', scope: JSON.stringify({ harness: 'codex' }), path: ['GPU Node', 'My Mac'], pathKeys: [NODE_KEY, SELF_KEY], reachable: true },
+    { origin: 'GPU Node', originKey: NODE_KEY, capability: 'ai.provider', scope: null, path: ['GPU Node', 'My Mac'], pathKeys: [NODE_KEY, SELF_KEY], reachable: true },
+  ],
   dictation: [{ id: 'local', name: 'My Mac', kind: 'local', available: true }],
 }
 
@@ -263,7 +268,7 @@ describe('UnifiedMeshRemotePage', () => {
     expect(screen.queryByRole('menuitem', { name: 'Hand Over Ownership' })).not.toBeInTheDocument()
   })
 
-  it('allows sharing specific downstream nodes to a controlling desktop or phone', async () => {
+  it('passes on what this device holds from another member, at the scope it holds it', async () => {
     const user = userEvent.setup()
     render(<UnifiedMeshRemotePage />)
     await user.click(await screen.findByText('Mac Studio'))
@@ -273,7 +278,10 @@ describe('UnifiedMeshRemotePage', () => {
     expect(advanced).toHaveAttribute('aria-expanded', 'false')
     await user.click(advanced)
 
-    expect(await screen.findByText('Shared Downstream Devices')).toBeInTheDocument()
+    expect(await screen.findByText('Pass On From Other Devices')).toBeInTheDocument()
+    expect(screen.getByText('Path: GPU Node → My Mac → Mac Studio')).toBeInTheDocument()
+    // Only a member this device holds something from is listed.
+    expect(screen.queryByRole('switch', { name: 'Mesh iPhone' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('switch', { name: 'GPU Node' }))
 
     await waitFor(() => {
@@ -281,7 +289,7 @@ describe('UnifiedMeshRemotePage', () => {
         memberFingerprint: STUDIO_KEY,
         originMember: NODE_KEY,
         grants: [
-          { capability: 'agent', scope: null },
+          { capability: 'agent', scope: { harness: 'codex' } },
           { capability: 'ai.provider', scope: null },
         ],
       })

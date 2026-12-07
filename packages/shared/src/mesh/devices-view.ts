@@ -27,7 +27,27 @@ export interface MeshGrantRow {
   scope: string | null
   fullTrust?: boolean
   writtenBy: string
-  passedOn?: { origin: string; originKey?: string; path: string }
+  /**
+   * Set on a step this device passes on from another member. `path` names the
+   * members it goes through, provider first and the receiver last. `held` is
+   * false when this device holds no chain that covers the step now, so the
+   * receiver is offered nothing by it.
+   */
+  passedOn?: { origin: string; originKey?: string; path: string; held?: boolean }
+}
+
+/** A capability this device holds from another member by a verified chain, and may pass on. */
+export interface MeshHeldCapability {
+  origin: string
+  originKey: string
+  /** A capability id, or `*` for everything that member passes on. */
+  capability: string
+  scope: string | null
+  /** Members it is passed on through, provider first and this device last. Calls take the same way. */
+  path: string[]
+  pathKeys: string[]
+  /** False while the link to the member that passes it on is closed. */
+  reachable: boolean
 }
 
 /** What a connected member grants this device, read and written on that member. */
@@ -152,6 +172,8 @@ export interface MeshDevicesSnapshot {
   selectedDictationId?: string
   roster: MeshDevice[]
   grants: MeshGrantRow[]
+  /** What this device holds from other members and may pass on. */
+  held?: MeshHeldCapability[]
   dictation: MeshDictationChoice[]
   activity?: MeshActivityEntry[]
 }

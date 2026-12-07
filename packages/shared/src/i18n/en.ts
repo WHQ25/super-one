@@ -1904,6 +1904,11 @@ export type Messages = {
           passedOnPath: string
           forwardedTitle: string
           forwardedDescription: string
+          heldThrough: string
+          heldUnreachable: string
+          notHeld: string
+          stepNotCovered: string
+          notHeldError: string
           originNode: string
           originDesktop: string
           writtenBy: string
@@ -8539,8 +8544,13 @@ export const en: Messages = {
           passedOnTitle: 'Passed-On Capabilities',
           passedOnOrigin: 'Origin',
           passedOnPath: 'Path',
-          forwardedTitle: 'Shared Downstream Devices',
-          forwardedDescription: 'Choose which remote nodes and desktops connected to this device {{name}} may also use.',
+          forwardedTitle: 'Pass On From Other Devices',
+          forwardedDescription: 'Capabilities this device holds from other devices. {{name}} uses them through the devices on the path, which can see that traffic.',
+          heldThrough: 'Path: {{path}}',
+          heldUnreachable: 'not connected now',
+          notHeld: 'This device holds nothing from {{name}} now. Nothing is passed on until it does.',
+          stepNotCovered: 'Not covered by what this device holds now',
+          notHeldError: 'This device does not hold that capability from the other device, so it cannot pass it on.',
           originNode: 'Remote Node',
           originDesktop: 'Full Client',
           writtenBy: 'Written by {{name}}',

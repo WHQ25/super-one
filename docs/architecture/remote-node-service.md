@@ -1993,6 +1993,16 @@ a member that has not reported offers nothing. The Devices page edits what a
 connected member grants this desktop with `access.listGrants` /
 `access.setGrants` on that member.
 
+The Devices view lists what this device holds from other members
+(`MeshDevicesSnapshot.held`: capability, scope, the members it comes
+through, and whether that link is open), and a member's grant editor offers
+exactly that to pass on, at the scope it is held. `access` is passed on only
+by its own switch. A step names its whole path, provider first and receiver
+last; calls go through those members, which can see them. A step that no
+held chain covers any more is marked and stays listed so it can be removed
+(`apps/desktop/src/main/node-host/mesh-devices-view.ts`,
+`MeshGrantsEditor.tsx`).
+
 `mesh.offers` also carries the chains: the request has those the dialing
 member offers the host, the reply those the host offers it. Each side keeps
 the chains that verify as what it holds from the other, in memory with the

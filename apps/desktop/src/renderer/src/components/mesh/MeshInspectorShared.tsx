@@ -163,7 +163,14 @@ export function PassedOnGrantsList(props: { grants: MeshGrantRow[] }) {
             <span className="font-medium text-foreground">
               {t(`settings.remote.mesh.grants.capabilityNames.${grant.capability}`, { defaultValue: grant.capability })}
             </span>
-            {grant.passedOn && <span className="text-[11px] text-muted-foreground">{grant.passedOn.path}</span>}
+            {grant.passedOn && (
+              <span className="text-right text-[11px] text-muted-foreground">
+                {grant.passedOn.path}
+                {grant.passedOn.held === false && (
+                  <span className="block text-warning">{t('settings.remote.mesh.grants.stepNotCovered')}</span>
+                )}
+              </span>
+            )}
           </li>
         ))}
       </ul>
@@ -200,6 +207,7 @@ export function MemberSharingPanel(props: {
         passedOnGrants={node.passedOnGrants}
         otherMembers={mesh.roster}
         allGrants={mesh.grants}
+        held={mesh.held ?? []}
         harnessIds={props.localHarnessIds}
         busy={busy}
         onSaveGrants={(grants, originMember) => actions.onSaveGrants(fingerprint, grants, originMember)}

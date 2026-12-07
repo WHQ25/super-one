@@ -4,13 +4,17 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { generateEd25519KeyPair } from '@superone/runtime/crypto/crypto-util'
 import { openNodeDatabase } from '@superone/runtime/db/database'
-import { addMeshMember, createMesh } from '@superone/runtime/mesh/store'
+import { meshOfferChains, writeMeshGrants } from '@superone/runtime/mesh/delegations'
+import { dropMeshPeerPaths, recordMeshPeerReport, resetMeshPeerLinksForTests } from '@superone/runtime/mesh/peer-links'
+import { rawPublicKeyFromPem } from '@superone/runtime/mesh/sign'
+import { addMeshMember, createMesh, installMeshDocument, readMeshDocument } from '@superone/runtime/mesh/store'
 import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
 import { readMeshDevicesView } from './mesh-devices-view'
 
 const homes: string[] = []
 
 afterEach(() => {
+  resetMeshPeerLinksForTests()
   for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true })
 })
 
@@ -59,4 +63,53 @@ describe('readMeshDevicesView', () => {
       id: 'env-phone', name: 'Phone', kind: 'member', available: true,
     })
   })
+
+  it('lists what this device holds from another member and names the path of each step it passes on', () => {
+    const [desk, node, phone] = ['Studio', 'GPU Node', 'Phone'].map((name) => {
+      const dir = home()
+      const identity = loadOrCreateIdentity(dir)
+      return { name, home: dir, identity, key: identity.publicKeyFingerprint }
+    }) as [Member, Member, Member]
+    createMesh(desk.home, { name: desk.name, kind: 'desktop' })
+    for (const [member, kind] of [[node, 'node'], [phone, 'phone']] as const) {
+      addMeshMember(desk.home, {
+        key: member.key,
+        publicKey: Buffer.from(rawPublicKeyFromPem(member.identity.publicKeyPem)).toString('hex'),
+        environmentId: member.identity.environmentId,
+        name: member.name,
+        kind,
+      })
+    }
+    installMeshDocument(node.home, readMeshDocument(desk.home)!)
+    const report = () => recordMeshPeerReport(desk.home, node.key, { offered: ['agent'], granted: [], chains: meshOfferChains(node.home, desk.key) })
+
+    // Nothing held: nothing to pass on.
+    expect(readMeshDevicesView(desk.home, desk.name).held).toBeUndefined()
+
+    writeMeshGrants(node.home, { memberFingerprint: desk.key, grants: [{ capability: 'agent', scope: { harness: ['codex', 'claude'] } }] })
+    report()
+    // The mesh owner also holds `access` on the node from its role; it is listed, and passed on only by name.
+    const held = () => readMeshDevicesView(desk.home, desk.name).held ?? []
+    expect(held().map((row) => row.capability).sort()).toEqual(['access', 'agent'])
+    expect(held().find((row) => row.capability === 'agent')).toEqual({
+      origin: 'GPU Node', originKey: node.key, capability: 'agent', scope: JSON.stringify({ harness: ['claude', 'codex'] }),
+      path: ['GPU Node', 'Studio'], pathKeys: [node.key, desk.key], reachable: true,
+    })
+
+    expect(writeMeshGrants(desk.home, { memberFingerprint: phone.key, originMember: node.key, grants: [{ capability: 'agent', scope: { harness: 'codex' } }] })).toEqual({ ok: true })
+    const step = () => readMeshDevicesView(desk.home, desk.name).grants.find((grant) => grant.passedOn)?.passedOn
+    expect(step()).toEqual({ origin: 'GPU Node', originKey: node.key, path: 'GPU Node → Studio → Phone', held: true })
+
+    // The link closes: still held, not reachable.
+    dropMeshPeerPaths(desk.home, node.key)
+    expect(held().map((row) => row.reachable)).toEqual([false, false])
+    expect(step()).toMatchObject({ held: true })
+
+    // The node narrows its grant below the step: the step is no longer covered.
+    writeMeshGrants(node.home, { memberFingerprint: desk.key, grants: [{ capability: 'agent', scope: { harness: 'claude' } }] })
+    report()
+    expect(step()).toEqual({ origin: 'GPU Node', originKey: node.key, path: 'GPU Node → Studio → Phone', held: false })
+  })
 })
+
+interface Member { name: string; home: string; identity: ReturnType<typeof loadOrCreateIdentity>; key: string }

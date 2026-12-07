@@ -664,6 +664,8 @@ export interface RpcContext {
     recordPeerReport?(memberKey: string, report: unknown): import('../mesh/peer-links').MeshPeerReport
     /** The signed chains this host offers a member: its own capabilities and those it passes on. */
     offerChains?(memberKey: string): import('@superone/shared/mesh/roster').MeshDelegation[][]
+    /** Takes the signed route hints a member hands over and returns the ones this host hands it. */
+    exchangeRouteHints?(memberKey: string, hints: unknown): import('../mesh/route-hints').MeshRouteHints[]
     /** A client session closed; what its member passed to this host is dropped. */
     unbind?(clientSessionId: string): void
     recordActivity?(entry: {

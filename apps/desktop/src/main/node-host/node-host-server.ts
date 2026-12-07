@@ -17,6 +17,7 @@ import { cancelCodexAccountLoginForClient } from '@superone/runtime/server/rpc-c
 import type { NodeHostController, NodeHostControllerPath, NodeHostPairingToken } from '@superone/shared/agent-types'
 import { networkAddressScope } from '@superone/shared/private-network-address'
 import { createMeshChannelAccept, meshStatus, pemFromRawPublicKey, syncMeshRecords } from '@superone/runtime/mesh'
+import { keepMeshRouteHints, listenerMeshRoutes } from '@superone/runtime/mesh/route-hints'
 import type { DesktopDomain } from './desktop-domain'
 import type { DesktopSessionHost } from './desktop-session-host'
 import { DESKTOP_NODE_LOOPBACK_HOST } from './paths'
@@ -73,6 +74,8 @@ function controllerLeases(leases: ControlLeaseService): RpcContext['leases'] {
  */
 export class DesktopNodeHost {
   private meshRelayRoomId: string | null
+  /** Where other members reach this desktop: its listener's private addresses, and its mesh room on its relay. */
+  private readonly meshRouteHints: ReturnType<typeof keepMeshRouteHints>
 
   private constructor(
     readonly domain: DesktopDomain,
@@ -84,6 +87,14 @@ export class DesktopNodeHost {
     meshRelayRoomId: string | null,
   ) {
     this.meshRelayRoomId = meshRelayRoomId
+    this.meshRouteHints = keepMeshRouteHints({
+      nodeHome: domain.nodeHome,
+      enabled: () => domain.experimentalMeshEnabled(),
+      routes: () => [
+        ...listenerMeshRoutes(listen.bindHost ?? DESKTOP_NODE_LOOPBACK_HOST, this.port),
+        ...(this.meshRelay && listen.relayUrl ? [{ kind: 'relay' as const, url: listen.relayUrl }] : []),
+      ],
+    })
   }
 
   static async start(domain: DesktopDomain, listen: DesktopNodeHostListen): Promise<DesktopNodeHost> {
@@ -276,9 +287,10 @@ export class DesktopNodeHost {
         this.meshRelay = null
         this.meshRelayRoomId = null
       }
+      this.meshRouteHints.refresh()
       return
     }
-    if (this.meshRelay && this.meshRelayRoomId === meshOwnerInfo.roomId) return
+    if (this.meshRelay && this.meshRelayRoomId === meshOwnerInfo.roomId) return this.meshRouteHints.refresh()
     this.meshRelay?.stop()
     this.meshRelayRoomId = meshOwnerInfo.roomId
     this.meshRelay = new RelayNodeHost({
@@ -291,6 +303,7 @@ export class DesktopNodeHost {
       log: this.listen.log,
     })
     this.meshRelay.start()
+    this.meshRouteHints.refresh()
   }
 
   async stop(): Promise<void> {
@@ -298,6 +311,7 @@ export class DesktopNodeHost {
     this.meshRelay?.stop()
     this.meshRelay = null
     this.meshRelayRoomId = null
+    this.meshRouteHints.stop()
     this.auth.onRevoke = null
     this.auth.onPaired = null
     // No controller can answer a Host Action until the listener is back.

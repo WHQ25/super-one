@@ -647,7 +647,10 @@ function handleMeshOffers(payload: unknown, ctx: RpcContext, method: string): Rp
       offered: report.offered,
       granted: report.granted,
       accepted: report.held.length,
-      host: { chains: ctx.mesh.offerChains?.(member) ?? [] },
+      host: {
+        chains: ctx.mesh.offerChains?.(member) ?? [],
+        routes: ctx.mesh.exchangeRouteHints?.(member, asRecord(payload).routes) ?? [],
+      },
     },
   }
 }

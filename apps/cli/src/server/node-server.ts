@@ -14,7 +14,8 @@ import {
 import { createMeshMemberLinks } from '@superone/runtime/mesh/member-links'
 import { createMemberRpcRouter } from '@superone/runtime/mesh/member-router'
 import { runInstructedJoin } from '@superone/runtime/mesh/move'
-import { keepMeshRelayRoom } from '@superone/runtime/mesh/relay-room'
+import { keepMeshRelayRoom, ownMeshRelayRoute } from '@superone/runtime/mesh/relay-room'
+import { keepMeshRouteHints, listenerMeshRoutes } from '@superone/runtime/mesh/route-hints'
 import { openPairSocket } from '../mesh-command'
 import { cliHostOffers } from '../mesh-offers'
 import type { AuthService } from '../auth/auth-service'
@@ -176,8 +177,19 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
     enabled: () => hooks.experimentalMeshEnabled?.() === true,
     onSocket: (socket) => server.acceptChannelSocket(socket),
   })
+  // Where other members reach this node: its listener's private addresses, and its mesh room on its relay.
+  const listenPort = Number(new URL(server.url).port)
+  const meshRouteHints = keepMeshRouteHints({
+    nodeHome: opts.identity.nodeHome,
+    enabled: () => hooks.experimentalMeshEnabled?.() === true,
+    routes: () => {
+      const relay = ownMeshRelayRoute(opts.identity.nodeHome)
+      return [...listenerMeshRoutes(opts.bindHost, listenPort), ...(relay ? [{ kind: 'relay' as const, url: relay }] : [])]
+    },
+  })
   const close = server.close.bind(server)
   server.close = async () => {
+    meshRouteHints.stop()
     meshRelayRoom.stop()
     memberLinks.stop()
     memberRouter.close()

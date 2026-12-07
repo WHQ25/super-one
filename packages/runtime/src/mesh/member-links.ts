@@ -1,3 +1,4 @@
+import WebSocket from 'ws'
 import type { ExecutionEnvironmentDescriptor } from '@superone/shared/environment'
 import { loadOrCreateIdentity } from '../server/identity'
 import type { NodeSocket } from '../server/node-socket'
@@ -7,13 +8,15 @@ import { watchMeshOffers } from './grant-watch'
 import { connectMeshMember, type MeshMemberConnection, type MeshMemberRefusal } from './member-client'
 import type { MemberLink } from './member-router'
 import { dropMeshPeerPaths, grantedToMember, meshPeerReport, meshSetAsidePaths, recordMeshPeerReport, type MeshPeerReport } from './peer-links'
+import { acceptMeshRouteHints, knownMeshRouteHints, meshRouteAddressesOf, ownMeshRouteHintsIssuedAt, relayRouteId } from './route-hints'
 import { meshStatus } from './store'
 
 /**
  * Tell a member what this device offers it and take what it offers back, over
  * a connection this device holds to it: capabilities, grants, and the signed
  * chains each passes to the other. What verifies is recorded as held from
- * that member.
+ * that member. Both also hand over the route hints they know, so each
+ * learns where to reach members it has no link to.
  */
 export async function exchangeMeshOffers(input: {
   nodeHome: string
@@ -29,7 +32,9 @@ export async function exchangeMeshOffers(input: {
     offered: input.offered,
     granted: grantedToMember(input.nodeHome, key),
     chains: meshOfferChains(input.nodeHome, key),
-  }) as { host?: { chains?: unknown } } | null
+    routes: knownMeshRouteHints(input.nodeHome),
+  }) as { host?: { chains?: unknown; routes?: unknown } } | null
+  acceptMeshRouteHints(input.nodeHome, key, reply?.host?.routes)
   const row = (await input.descriptor()).members?.find((member) => member.key.toLowerCase() === key)
   return recordMeshPeerReport(input.nodeHome, key, {
     offered: row?.offered ?? [],
@@ -51,12 +56,36 @@ type RosterMember = NonNullable<ReturnType<typeof meshStatus>['members']>[number
 export function relayRoutesOf(member: Pick<RosterMember, 'key' | 'routes'>, dialRelay = (input: { relayUrl: string; roomId: string }) => createRelayNodeDialer(input)('')): MeshMemberRoute[] {
   const seen = new Set<string>()
   return (member.routes ?? []).flatMap((route) => {
-    let url: URL
-    try { url = new URL(route.url) } catch { return [] }
-    if (!/^(wss?|https?):$/.test(url.protocol) || seen.has(route.url)) return []
-    seen.add(route.url)
-    return [{ id: `relay:${route.url}`, relayLegs: 1, open: () => dialRelay({ relayUrl: route.url, roomId: member.key }) }]
+    const relay = relayRouteId(route.url)
+    if (!relay || seen.has(relay)) return []
+    seen.add(relay)
+    return [{ id: `relay:${relay}`, relayLegs: 1, open: () => dialRelay({ relayUrl: route.url, roomId: member.key }) }]
   })
+}
+
+/**
+ * Every way to a member this device may open: the listener addresses the
+ * member names in its route hints, then its mesh room on each relay its
+ * roster entry or its hints name. A relay only a hint names is used when
+ * this device already knows that relay, from a roster entry or as its own,
+ * so a hint never makes it connect to a host it had no reason to.
+ */
+export function memberRoutesOf(
+  nodeHome: string,
+  member: RosterMember,
+  members: readonly RosterMember[],
+  openListener = (url: string): NodeSocket => new WebSocket(`${url}/ws`),
+): MeshMemberRoute[] {
+  const relayOf = (route: { kind: string; url: string }) => route.kind === 'relay'
+  const known = new Set([
+    ...members.flatMap((row) => row.routes ?? []).map((route) => relayRouteId(route.url)),
+    ...meshRouteAddressesOf(nodeHome, loadOrCreateIdentity(nodeHome).publicKeyFingerprint).filter(relayOf).map((route) => route.url),
+  ])
+  const hinted = meshRouteAddressesOf(nodeHome, member.key)
+  return [
+    ...hinted.filter((route) => !relayOf(route)).map((route) => ({ id: `${route.kind}:${route.url}`, relayLegs: 0, open: () => openListener(route.url) })),
+    ...relayRoutesOf({ key: member.key, routes: [...(member.routes ?? []), ...hinted.filter((route) => relayOf(route) && known.has(route.url))] }),
+  ]
 }
 
 /** Fewest relay legs first, then the route that answered fastest last time; untried routes keep their listed order. */
@@ -75,8 +104,10 @@ export interface MeshMemberLinksOptions {
   enabled(): boolean
   /** Capabilities this device offers now, as its descriptor lists them. */
   offered(): string[]
-  /** The ways to a member; defaults to the relay rooms its roster entry names. */
-  routesOf?: (member: RosterMember) => MeshMemberRoute[]
+  /** The ways to a member; defaults to `memberRoutesOf`. */
+  routesOf?: (member: RosterMember, members: readonly RosterMember[]) => MeshMemberRoute[]
+  /** Opens a socket to a member's listener at an address its hints name. */
+  openListener?: (url: string) => NodeSocket
   log?: { info(message: string): void; warn(message: string): void }
   /** How often members without a link are looked at again. */
   intervalMs?: number
@@ -107,11 +138,19 @@ interface MemberState {
   announced: string | null
   announcedAt: number
   measured: Map<string, number>
+  /** Listener addresses that did not answer, and when each is tried again. */
+  probes: Map<string, { failures: number; retryAt: number }>
 }
 
 const RETRY_BASE_MS = 1_000
 const RETRY_MAX_MS = 60_000
 const REANNOUNCE_MS = 10 * 60_000
+/** How long a listener address is given to answer. A member on another network names addresses that never will, and the relay must not wait for them. */
+const LISTENER_CONNECT_TIMEOUT_MS = 3_000
+const PROBE_BASE_MS = 30_000
+const PROBE_MAX_MS = 10 * 60_000
+/** How long a replaced connection is kept for the calls already on it: the deadline of a call over a link. */
+const RETIRE_MS = 60_000
 const unavailable = (message: string) => Object.assign(new Error(message), { code: 'unavailable' })
 
 /**
@@ -127,10 +166,17 @@ const unavailable = (message: string) => Object.assign(new Error(message), { cod
  * A link closed because this device's grant there changed (4003) is dialed
  * again at once, so what was withdrawn is learned and told onward instead of
  * read as a dropped link.
+ *
+ * Routes are tried fewest relay legs first. A member's listener addresses
+ * are tried together and briefly, and one that does not answer is left alone
+ * for a while. A link over a relay moves to a listener address once one
+ * answers: the new connection takes over before the old one is closed, so
+ * nothing held over the link is lost on the way.
  */
 export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemberLinks {
   const { nodeHome } = options
-  const routesOf = options.routesOf ?? ((member: RosterMember) => relayRoutesOf(member))
+  const routesOf = options.routesOf
+    ?? ((member: RosterMember, members: readonly RosterMember[]) => memberRoutesOf(nodeHome, member, members, options.openListener))
   const states = new Map<string, MemberState>()
   let stopped = false
   let running: Promise<void> | null = null
@@ -147,7 +193,7 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
     if (!state) {
       state = {
         key: member.key, environmentId: member.environmentId, connection: null, link: null, dialing: null,
-        refusedAt: null, failures: 0, retryAt: 0, announced: null, announcedAt: 0, measured: new Map(),
+        refusedAt: null, failures: 0, retryAt: 0, announced: null, announcedAt: 0, measured: new Map(), probes: new Map(),
       }
       states.set(member.key, state)
     }
@@ -162,8 +208,9 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
   }
   const holdsFrom = (key: string) => (meshPeerReport(nodeHome, key)?.held.length ?? 0) > 0
     || meshSetAsidePaths(nodeHome).some((path) => path.path[path.path.length - 2] === key)
-  // What this device offers a member, without the signatures: a step with no stored row is signed anew each time it is read.
+  // What this device offers a member and where it says it is, without the signatures: a step with no stored row is signed anew each time it is read.
   const offersTo = (key: string) => JSON.stringify([
+    ownMeshRouteHintsIssuedAt(nodeHome),
     options.offered(),
     grantedToMember(nodeHome, key),
     meshOfferChains(nodeHome, key).map((chain) => chain.map((step) => [step.from, step.to, step.capability, step.scope ?? null])),
@@ -182,11 +229,11 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
     state.announcedAt = Date.now()
   }
 
+  const refusedBy = (err: unknown) => (err as { refused?: MeshMemberRefusal } | null)?.refused
   const failed = (state: MemberState, err: unknown) => {
     // Only a removal is final for this roster. A listener that does not know this device yet was just
     // handed its roster, and a suspension lifts without a roster record: those are tried again.
-    const refused = (err as { refused?: MeshMemberRefusal } | null)?.refused
-    if (refused === 'removed') state.refusedAt = meshStatus(nodeHome).rosterHash ?? ''
+    if (refusedBy(err) === 'removed') state.refusedAt = meshStatus(nodeHome).rosterHash ?? ''
     state.failures += 1
     state.retryAt = Date.now() + Math.min(RETRY_BASE_MS * 2 ** (state.failures - 1), RETRY_MAX_MS)
     // Nothing this member passed can be reached without a link to it.
@@ -194,72 +241,145 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
     options.log?.warn(`[mesh-link] ${state.key.slice(0, 8)}: ${err instanceof Error ? err.message : String(err)}`)
   }
 
-  const dial = (state: MemberState, member: RosterMember): Promise<void> => state.dialing ??= (async () => {
+  const missed = (state: MemberState, route: MeshMemberRoute) => {
+    state.measured.delete(route.id)
+    if (route.relayLegs > 0) return
+    const failures = (state.probes.get(route.id)?.failures ?? 0) + 1
+    state.probes.set(route.id, { failures, retryAt: Date.now() + Math.min(PROBE_BASE_MS * 2 ** (failures - 1), PROBE_MAX_MS) })
+  }
+  const connect = async (state: MemberState, member: RosterMember, route: MeshMemberRoute) => {
+    const listener = route.relayLegs === 0
     try {
-      let last: unknown = unavailable('the member names no way to reach it')
-      for (const route of orderMemberRoutes(routesOf(member), state.measured)) {
-        let connection: MeshMemberConnection
-        try {
-          connection = await connectMeshMember({
-            nodeHome, member, open: route.open, relayLegs: route.relayLegs,
-            ...(options.connectTimeoutMs ? { connectTimeoutMs: options.connectTimeoutMs } : {}),
+      const connection = await connectMeshMember({
+        nodeHome, member, open: route.open, relayLegs: route.relayLegs,
+        ...(listener
+          ? { connectTimeoutMs: Math.min(LISTENER_CONNECT_TIMEOUT_MS, options.connectTimeoutMs ?? LISTENER_CONNECT_TIMEOUT_MS) }
+          : options.connectTimeoutMs ? { connectTimeoutMs: options.connectTimeoutMs } : {}),
+      })
+      state.measured.set(route.id, connection.connectMs)
+      state.probes.delete(route.id)
+      return { connection, route }
+    } catch (err) {
+      // A listener that turns this device away did answer.
+      if (!refusedBy(err)) missed(state, route)
+      throw err
+    }
+  }
+
+  /** The first of these routes that answers, in order; the listener addresses, which come first, are tried together. */
+  const open = async (state: MemberState, member: RosterMember, routes: readonly MeshMemberRoute[]) => {
+    let last: unknown = unavailable('the member names no way to reach it')
+    const listeners = routes.filter((route) => route.relayLegs === 0).map((route) => connect(state, member, route))
+    if (listeners.length > 0) {
+      const settled = await new Promise<Awaited<ReturnType<typeof connect>> | null>((resolve) => {
+        let left = listeners.length
+        for (const attempt of listeners) {
+          attempt.then(resolve, (err) => {
+            // A member that does not take this device says so on every route.
+            if (!refusedBy(last)) last = err
+            if ((left -= 1) === 0) resolve(null)
           })
-        } catch (err) {
-          last = err
-          state.measured.delete(route.id)
-          // A member that does not take this device says so on every route.
-          if ((err as { refused?: unknown } | null)?.refused) break
-          continue
         }
-        state.measured.set(route.id, connection.connectMs)
+      })
+      if (settled) {
+        for (const attempt of listeners) void attempt.then((other) => { if (other !== settled) other.connection.close() }, () => {})
+        return settled
+      }
+    }
+    for (const route of routes) {
+      if (route.relayLegs === 0 || refusedBy(last)) continue
+      try { return await connect(state, member, route) } catch (err) { last = err }
+    }
+    throw last
+  }
+
+  /** A connection another took over from: new calls leave over the new one, and this one is closed once those it carries have had their time. */
+  const retiring = new Map<MeshMemberConnection, ReturnType<typeof setTimeout>>()
+  const retire = (connection: MeshMemberConnection) => {
+    const timer = setTimeout(() => { retiring.delete(connection); connection.close() }, RETIRE_MS)
+    timer.unref?.()
+    retiring.set(connection, timer)
+    connection.onClose(() => { clearTimeout(timer); retiring.delete(connection) })
+  }
+
+  /** Make a connection the link to its member. One it replaces stays open for the calls already on it, so the link is never down in between. */
+  const adopt = (state: MemberState, member: RosterMember, connection: MeshMemberConnection, route: MeshMemberRoute) => {
+    const replaced = state.connection
+    state.connection = connection
+    state.link = {
+      environmentId: member.environmentId,
+      relayLegs: connection.relayLegs,
+      client: {
+        rpc: (method, payload, environmentId, commandKey, reported) => connection.rpc(method, payload, environmentId, commandKey, reported),
+        subscribeDetail: () => Promise.reject(unavailable('Streams are not served over a link this device dialed')),
+        unsubscribeDetail: async () => {},
+      },
+      follow: () => Promise.reject(unavailable('Streams are not served over a link this device dialed')),
+    }
+    const lost = () => { if (state.connection === connection) drop(state) }
+    connection.onOffersChanged(() => {
+      if (state.connection !== connection) return
+      void exchange(state, connection).then(() => { if (!holdsFrom(state.key)) lost() }).catch(lost)
+    })
+    connection.onClose((code) => {
+      if (state.connection !== connection) return
+      state.connection = null
+      state.link = null
+      if (stopped) return
+      if (code === 4003) {
+        // The grant this device held there changed: ask again now, so a withdrawal is told onward as one.
+        state.retryAt = 0
+        void sync()
+        return
+      }
+      failed(state, unavailable(`link closed (${code})`))
+      schedule(state.retryAt - Date.now())
+    })
+    if (replaced) retire(replaced)
+    options.log?.info(`[mesh-link] ${state.key.slice(0, 8)}: linked over ${route.id} (${connection.connectMs} ms)`)
+  }
+
+  /**
+   * Open a link to a member over the first route that answers and exchanges.
+   * With a link already up (`routes` are then the better ones), failing
+   * leaves that link as it is.
+   */
+  const dial = (state: MemberState, member: RosterMember, routes: readonly MeshMemberRoute[]): Promise<void> => state.dialing ??= (async () => {
+    const upgrading = state.connection !== null
+    try {
+      let left = [...routes]
+      for (;;) {
+        let found: Awaited<ReturnType<typeof connect>>
+        try {
+          found = await open(state, member, left)
+        } catch (err) {
+          if (!upgrading) failed(state, err)
+          return
+        }
+        const { connection, route } = found
         if (stopped) return connection.close()
         try {
           await exchange(state, connection)
         } catch (err) {
           connection.close()
-          last = err
-          continue
+          missed(state, route)
+          left = left.filter((item) => item !== route)
+          if (left.length > 0) continue
+          if (!upgrading) failed(state, err)
+          return
         }
         state.failures = 0
         state.retryAt = 0
         state.refusedAt = null
         if (!holdsFrom(state.key)) {
-          // Told; nothing is held from it, so there is nothing to call over this connection.
+          // Told; nothing is held from it, so there is nothing to call over a connection to it.
           connection.close()
+          drop(state)
           return
         }
-        state.connection = connection
-        state.link = {
-          environmentId: member.environmentId,
-          relayLegs: connection.relayLegs,
-          client: {
-            rpc: (method, payload, environmentId, commandKey, reported) => connection.rpc(method, payload, environmentId, commandKey, reported),
-            subscribeDetail: () => Promise.reject(unavailable('Streams are not served over a link this device dialed')),
-            unsubscribeDetail: async () => {},
-          },
-          follow: () => Promise.reject(unavailable('Streams are not served over a link this device dialed')),
-        }
-        connection.onOffersChanged(() => {
-          void exchange(state, connection).then(() => { if (!holdsFrom(state.key)) drop(state) }).catch(() => drop(state))
-        })
-        connection.onClose((code) => {
-          if (state.connection !== connection) return
-          state.connection = null
-          state.link = null
-          if (stopped) return
-          if (code === 4003) {
-            // The grant this device held there changed: ask again now, so a withdrawal is told onward as one.
-            state.retryAt = 0
-            void sync()
-            return
-          }
-          failed(state, unavailable(`link closed (${code})`))
-          schedule(state.retryAt - Date.now())
-        })
-        options.log?.info(`[mesh-link] ${state.key.slice(0, 8)}: linked over ${route.id} (${connection.connectMs} ms)`)
+        adopt(state, member, connection, route)
         return
       }
-      failed(state, last)
     } finally {
       state.dialing = null
     }
@@ -281,15 +401,26 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
     }
     const now = Date.now()
     await Promise.all([...members.values()].map(async (member) => {
-      if (member.kind === 'phone' || routesOf(member).length === 0) return
+      if (member.kind === 'phone') return
       const state = stateOf(member)
-      if (state.connection && !state.connection.closed) return
+      const every = orderMemberRoutes(routesOf(member, status.members!), state.measured)
+      // A listener address that did not answer is left alone until its turn comes again.
+      const due = every.filter((route) => route.relayLegs > 0 || now >= (state.probes.get(route.id)?.retryAt ?? 0))
+      if (state.connection && !state.connection.closed) {
+        const legs = state.connection.relayLegs
+        const better = due.filter((route) => route.relayLegs < legs)
+        if (better.length > 0) await dial(state, member, better)
+        return
+      }
+      // With no other way to the member, its listeners are tried as often as the member is.
+      const routes = due.length > 0 ? due : every
+      if (routes.length === 0) return
       if (state.refusedAt !== null && state.refusedAt === (status.rosterHash ?? '')) return
       if (now < state.retryAt) return
       const wanted = holdsFrom(member.key)
         || state.announced !== offersTo(member.key)
         || now - state.announcedAt >= REANNOUNCE_MS
-      if (wanted) await dial(state, member)
+      if (wanted) await dial(state, member, routes)
     }))
   }
 
@@ -354,6 +485,10 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
       stopWatch()
       clearInterval(timer)
       if (soon) clearTimeout(soon)
+      for (const [connection, timer] of [...retiring]) {
+        clearTimeout(timer)
+        connection.close()
+      }
       for (const state of states.values()) drop(state)
       states.clear()
     },

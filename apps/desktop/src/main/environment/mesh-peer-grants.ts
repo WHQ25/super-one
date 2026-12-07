@@ -3,7 +3,7 @@ import { capabilityOfTool } from '@superone/shared/environment/capability-regist
 import { recordCapabilityActivity } from '@superone/runtime/mesh/grants'
 import { effectiveCapabilityGrants } from '@superone/runtime/mesh/local-limits'
 import { meshStatus } from '@superone/runtime/mesh/store'
-import { runMemberTool } from '@superone/runtime/mesh/target'
+import { invocationDigest, runMemberTool } from '@superone/runtime/mesh/target'
 import log from '../logger'
 import { getActiveMeshDomain } from '../node-host/mesh-domain-ref'
 
@@ -37,7 +37,8 @@ export async function checkLocalMeshPeerGrants(
     const peer = envId ? status.members?.find((member) => member.environmentId === envId) : undefined
     if (!peer) return refused('the caller is no member of this mesh')
     peerKey = peer.key
-    const named = host.namedMemberInvocation(peerKey, claimed.actionId)
+    // What the action is, as it was received: a later claim of this id is taken only for the same action.
+    const named = host.claimMemberInvocation(peerKey, claimed.actionId, invocationDigest(claimed))
     reported = named?.reported ?? []
     decision = runMemberTool({
       tool: claimed.toolName,
@@ -66,7 +67,7 @@ export async function checkLocalMeshPeerGrants(
   return decision.ok ? { ok: true } : decision
 }
 
-/** An action run for another member was answered: what a member asked for it is no longer kept. */
+/** The run of an action for another member ended, answered or not: what a member asked for it is no longer kept. */
 export async function forgetMeshNamedAction(claimed: ClaimHostActionResult, connectionId: string): Promise<void> {
   const domain = getActiveMeshDomain()
   if (!domain) return

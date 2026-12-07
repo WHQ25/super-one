@@ -14,6 +14,7 @@ import type { RpcContext } from '../server/rpc-context'
 import {
   acceptInvocationWake,
   advertiseMeshTool,
+  invocationDigest,
   NamedInvocations,
   providerConfirmation,
   routeWorkspaceTool,
@@ -629,24 +630,65 @@ describe('invocation.wake', () => {
     expect(run('browser_snapshot', { between: [{ capability: '*' }] }).ok).toBe(true)
   })
 
-  it('keeps an action a member asked for until it is answered or its time is up, for that session host only', () => {
+  it('keeps an action a member asked for a short time to be claimed, and then for the one action it was claimed as', () => {
     let now = 1_000
-    const kept = new NamedInvocations({ ttlMs: 100, limit: 2, now: () => now })
-    kept.name('Host-M', 'action-1', { capability: 'browser', via: 'Between', reported: ['host-m'] })
-    expect(kept.of('host-m', 'action-1')).toEqual({ capability: 'browser', via: 'between', reported: ['host-m'] })
-    // Claimed again after a lost claim, it is still there.
-    expect(kept.of('host-m', 'action-1')).not.toBeNull()
-    expect(kept.of('host-x', 'action-1')).toBeNull()
-    expect(kept.of('host-m', 'action-2')).toBeNull()
-    kept.forget('host-m', 'action-1')
-    expect(kept.of('host-m', 'action-1')).toBeNull()
+    const kept = new NamedInvocations({ unclaimedMs: 30_000, runningMs: 600_000, perHost: 2, now: () => now })
+    const asked = { capability: 'browser', via: 'Between', reported: ['host-m'] }
+    const snapshot = invocationDigest({ sessionId: 's1', toolName: 'browser_snapshot', args: { environmentId: 'env-s' } })
+    const other = invocationDigest({ sessionId: 's1', toolName: 'browser_snapshot', args: { environmentId: 'env-s', url: 'https://example.com' } })
+    expect(other).not.toBe(snapshot)
 
-    kept.name('host-m', 'action-2', { capability: 'browser', via: 'between' })
-    now += 100
-    expect(kept.of('host-m', 'action-2')).toBeNull()
-    // No more are kept than the limit: the ones named first go.
+    // Claimed in time, by the session host it was asked for and no other.
+    kept.name('Host-M', 'action-1', asked)
+    now += 29_000
+    expect(kept.claim('host-x', 'action-1', snapshot)).toBeNull()
+    expect(kept.claim('host-m', 'action-2', snapshot)).toBeNull()
+    expect(kept.claim('host-m', 'action-1', snapshot)).toEqual({ capability: 'browser', via: 'between', reported: ['host-m'] })
+    // Claimed, it outlives the time it had to be claimed in, as that action only: the same id with other arguments is another action.
+    now += 60_000
+    expect(kept.claim('host-m', 'action-1', snapshot)).not.toBeNull()
+    expect(kept.claim('host-m', 'action-1', other)).toBeNull()
+    // Asked for again while it runs, it stays what it was claimed as.
+    kept.name('host-m', 'action-1', asked)
+    expect(kept.claim('host-m', 'action-1', other)).toBeNull()
+    // Its run ended, however it ended: the id is asked for again before anything runs under it, same arguments or not.
+    kept.forget('host-m', 'action-1')
+    expect(kept.claim('host-m', 'action-1', snapshot)).toBeNull()
+    expect(kept.claim('host-m', 'action-1', other)).toBeNull()
+
+    // Not claimed in time, it is gone.
+    kept.name('host-m', 'action-3', asked)
+    now += 30_000
+    expect(kept.claim('host-m', 'action-3', snapshot)).toBeNull()
+  })
+
+  it('keeps one member\'s requests for one session host up to a limit, and lets that member take back what no run claimed', () => {
+    const kept = new NamedInvocations({ perHost: 2 })
+    const digest = invocationDigest({ toolName: 'browser_snapshot' })
+    const held = (host: string, ids: string[]) => ids.map((id) => kept.claim(host, id, digest) !== null)
+    // More than the limit pushes out that member's oldest for that host, and nobody else's.
+    kept.name('host-n', 'n1', { capability: 'browser', via: 'between' })
+    kept.name('host-m', 'other', { capability: 'browser', via: 'elsewhere' })
     for (const id of ['a', 'b', 'c']) kept.name('host-m', id, { capability: 'browser', via: 'between' })
-    expect(['a', 'b', 'c'].map((id) => kept.of('host-m', id) !== null)).toEqual([false, true, true])
+    expect(held('host-m', ['a', 'b', 'c', 'other'])).toEqual([false, true, true, true])
+    expect(held('host-n', ['n1'])).toEqual([true])
+
+    // A member takes back what it asked for, for the member a call came through; what a run claimed stays.
+    const fresh = new NamedInvocations()
+    fresh.name('host-m', 'm1', { capability: 'browser', via: 'between', reported: ['host-m'] })
+    fresh.name('host-m', 'm2', { capability: 'browser', via: 'between', reported: ['host-m'] })
+    fresh.name('host-n', 'n1', { capability: 'browser', via: 'between', reported: ['host-n', 'middle'] })
+    fresh.name('host-m', 'e1', { capability: 'browser', via: 'elsewhere', reported: ['host-m'] })
+    expect(fresh.claim('host-m', 'm2', digest)).not.toBeNull()
+    expect(fresh.drop('elsewhere', 'host-n')).toBe(0)
+    expect(fresh.drop('Between', 'Host-M')).toBe(1)
+    expect(fresh.claim('host-m', 'm1', digest)).toBeNull()
+    expect(fresh.claim('host-m', 'm2', digest)).not.toBeNull()
+    expect(fresh.claim('host-m', 'e1', digest)).not.toBeNull()
+    // By a member its reported chain names, and by itself for everything it asked.
+    expect(fresh.drop('between', 'middle')).toBe(1)
+    fresh.name('host-n', 'n2', { capability: 'browser', via: 'between' })
+    expect(fresh.drop('between', 'between')).toBe(1)
   })
 
   it('answers unavailable where nothing runs tools for other members, or the session host cannot be reached', async () => {

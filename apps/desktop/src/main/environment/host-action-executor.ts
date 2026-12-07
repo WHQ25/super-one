@@ -435,8 +435,10 @@ async function runNodeBotSecretRequest(
 }
 
 export const desktopHostActionExecutor: HostActionExecutor = async (claimed, signal, connectionId) => {
-  const outcome = await runHostAction(claimed, signal, connectionId)
-  // An action a member asked this desktop to run is answered once; one whose claim was lost may be claimed again.
-  if ((claimed.meshGrants || isMemberInvocation(connectionId)) && !signal.aborted) await forgetMeshNamedAction(claimed, connectionId)
-  return outcome
+  try {
+    return await runHostAction(claimed, signal, connectionId)
+  } finally {
+    // An action a member asked this desktop to run is run once: answered, failed or given up, it is asked for again.
+    if (claimed.meshGrants || isMemberInvocation(connectionId)) await forgetMeshNamedAction(claimed, connectionId)
+  }
 }

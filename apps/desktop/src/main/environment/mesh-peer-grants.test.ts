@@ -22,11 +22,12 @@ vi.mock('@superone/runtime/mesh/grants', () => ({ recordCapabilityActivity: mesh
 vi.mock('./environment-host', () => ({
   getEnvironmentHost: () => ({
     environmentIdOf: () => mesh.envId,
-    namedMemberInvocation: (host: string, actionId: string) => { mesh.asked.push([host, actionId]); return mesh.named },
+    claimMemberInvocation: (host: string, actionId: string, digest: string) => { mesh.asked.push([host, actionId, digest]); return mesh.named },
     forgetMemberInvocation: (host: string, actionId: string) => { mesh.forgotten.push([host, actionId]) },
   }),
 }))
 
+import { invocationDigest } from '@superone/runtime/mesh/target'
 import { checkLocalMeshPeerGrants, forgetMeshNamedAction } from './mesh-peer-grants'
 
 function claimed(toolName: string, actionId = 'action-1'): ClaimHostActionResult {
@@ -48,7 +49,8 @@ describe('checkLocalMeshPeerGrants', () => {
     // The session host is granted nothing here; the member that passes the browser on is.
     mesh.grants.mockImplementation((_home, member) => (member === 'between-key' ? [{ capability: 'browser' }] : []))
     await expect(checkLocalMeshPeerGrants(claimed('browser_snapshot'), 'conn')).resolves.toEqual({ ok: false, message: 'not granted: browser' })
-    expect(mesh.asked).toEqual([['peer-key', 'action-1']])
+    // Asked with what the action is, so the same id is not taken for another action later.
+    expect(mesh.asked).toEqual([['peer-key', 'action-1', invocationDigest({ toolName: 'browser_snapshot' })]])
 
     mesh.named = { capability: 'browser', via: 'between-key', reported: ['peer-key'] }
     await expect(checkLocalMeshPeerGrants(claimed('browser_snapshot'), 'conn')).resolves.toEqual({ ok: true })

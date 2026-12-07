@@ -604,17 +604,19 @@ export class EnvironmentHost {
     connect: boolean
     named?: { actionId: string; capability: string; via: string; reported: readonly string[] }
   }): Promise<void> {
-    // Another member asked for one action of that host: this desktop runs that action, and no other, for it.
-    if (input.named) this.memberInvocations.named.name(input.host, input.named.actionId, input.named)
-    return input.connect ? this.memberInvocations.connect(input.host) : Promise.resolve()
+    return (input.connect ? this.memberInvocations.connect(input.host) : Promise.resolve()).then(() => {
+      // Another member asked for one action of that host: this desktop runs that action, and no other, for it.
+      // Kept once the host is reached, so the time the action has to be claimed is not spent on the dial.
+      if (input.named) this.memberInvocations.named.name(input.host, input.named.actionId, input.named)
+    })
   }
 
-  /** The member that asked this desktop to run an action for a session host, if one did. */
-  namedMemberInvocation(hostKey: string, actionId: string): NamedInvocation | null {
-    return this.memberInvocations.named.of(hostKey, actionId)
+  /** Take an action for a run: the member that asked this desktop to run it for that session host, if one did and it is that same action. */
+  claimMemberInvocation(hostKey: string, actionId: string, digest: string): NamedInvocation | null {
+    return this.memberInvocations.named.claim(hostKey, actionId, digest)
   }
 
-  /** An action another member asked for was answered. */
+  /** The run of an action another member asked for ended. */
   forgetMemberInvocation(hostKey: string, actionId: string): void {
     this.memberInvocations.named.forget(hostKey, actionId)
   }

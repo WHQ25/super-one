@@ -29,7 +29,7 @@ import { HostActionChannel } from '../session/host-action-channel'
 import { createSqliteHostActionStore } from '../session/host-action-store'
 import { effectiveCapabilityGrants } from './local-limits'
 import { bindMeshClient, meshHeldPaths, meshTargetMembers, recordMeshPeerReport, resetMeshPeerLinksForTests, resolveMeshTarget, unbindMeshClient } from './peer-links'
-import { NamedInvocations, runMemberTool } from './target'
+import { invocationDigest, NamedInvocations, runMemberTool } from './target'
 import { createMeshTargetWake } from './target-wake'
 import { routedPaths } from './route-authority'
 import { acceptMeshRouteHints, knownMeshRouteHints, meshRouteAddressesOf, publishMeshRouteHints, resetMeshRouteHintsForTests } from './route-hints'
@@ -364,11 +364,12 @@ describe('members that dial each other', () => {
 
       // S, asked for a session host, keeps the action it was asked for and dials that host as itself.
       let consumer: MeshMemberConnection | null = null
-      const named = new NamedInvocations()
+      /** How far S's clock is ahead, to let time pass for what it keeps. */
+      const ahead = { ms: 0 }
+      const named = new NamedInvocations({ now: () => Date.now() + ahead.ms })
       const studio = await node(S, { connectInvocation: async (input) => {
+        if (input.connect && !(consumer && !consumer.closed)) consumer = await dial(S, Object.values(members).find((member) => member.key === input.host)!)
         if (input.named) named.name(input.host, input.named.actionId, { ...input.named, capability: input.capability })
-        if (!input.connect || (consumer && !consumer.closed)) return
-        consumer = await dial(S, Object.values(members).find((member) => member.key === input.host)!)
       } })
       type Claim = { actionId: string; claimToken: string; toolName: string; decision: ReturnType<typeof runMemberTool> }
       /** S's consumer claims every action queued for it and decides as a desktop does before it runs a tool. */
@@ -376,14 +377,14 @@ describe('members that dial each other', () => {
         const polled = await consumer!.rpc<{ outstanding: Array<{ actionId: string; version: number; state: string }> }>('session.hostActionsPoll', { waitMs: 0, limit: 10 })
         const claims: Claim[] = []
         for (const action of polled.outstanding.filter((row) => row.state === 'pending')) {
-          const claimed = await consumer!.rpc<{ claimToken: string; toolName: string }>('session.claimHostAction', { actionId: action.actionId, expectedVersion: action.version }, undefined, `claim-${action.actionId}-${action.version}`)
+          const claimed = await consumer!.rpc<{ claimToken: string; toolName: string; sessionId: string; args: unknown }>('session.claimHostAction', { actionId: action.actionId, expectedVersion: action.version }, undefined, `claim-${action.actionId}-${action.version}`)
           claims.push({
             actionId: action.actionId,
             ...claimed,
             decision: runMemberTool({
               tool: claimed.toolName,
               grants: effectiveCapabilityGrants(S.home, M.key),
-              named: named.of(M.key, action.actionId),
+              named: named.claim(M.key, action.actionId, invocationDigest(claimed)),
               grantsOf: (member) => effectiveCapabilityGrants(S.home, member),
             }),
           })
@@ -429,7 +430,7 @@ describe('members that dial each other', () => {
       await vi.waitFor(() => expect(linked(host.links, A)).toBe(true), { timeout: 10_000 })
       const snapshot = () => channel.request({ sessionId: 's1', toolName: 'browser_snapshot', toolGroup: 'browser', args: { environmentId: S.environmentId } })
       const queued = () => actions.listOutstanding(host.auth.upsertMeshSession({ fingerprint: S.key, publicKeyPem: S.identity.publicKeyPem, kind: 'desktop' }).clientSessionId)
-      return { ...members, studio, middle, host, channel, snapshot, queued, claim, answer, serve, named, connected: () => consumer !== null && !consumer.closed }
+      return { ...members, studio, middle, host, channel, snapshot, queued, claim, answer, serve, named, ahead, connected: () => consumer !== null && !consumer.closed }
     }
     const settled = (pending: Promise<unknown>) => pending.then((value) => value, (error: { code?: string; message?: string }) => ({ code: error.code, message: error.message }))
     const askedOf = (member: Member) => wakes.filter((wake) => wake.at === member.key)
@@ -470,24 +471,23 @@ describe('members that dial each other', () => {
     }, 60_000)
 
     it('is not run for a session host that asks the provider itself, or for an action no member asked for', async () => {
-      const { S, A, M, host, named, snapshot, queued, serve } = await hosted()
+      const { S, A, M, host, named, ahead, snapshot, queued, serve } = await hosted()
       // M says A sent it: S decides by what it grants the member that calls it, and M is granted nothing.
       const own = await dial(M, S)
       const forged = own.rpc('invocation.wake', { capability: 'browser', actionId: 'forged-1' }, undefined, undefined, [A.key])
       expect(await settled(forged)).toMatchObject({ code: 'forbidden' })
-      expect(named.of(M.key, 'forged-1')).toBeNull()
-      expect(named.of(A.key, 'forged-1')).toBeNull()
+      expect(named.claim(M.key, 'forged-1', 'any')).toBeNull()
+      expect(named.claim(A.key, 'forged-1', 'any')).toBeNull()
 
       // A sends on only what it passes on whole: nothing for a capability it passes no step of.
       const through = host.links.link(A.environmentId)
       expect(await settled(through.client.rpc('invocation.wake', { capability: 'computer', actionId: 'other-1' }, S.environmentId))).toMatchObject({ code: 'forbidden' })
       expect(askedOf(S).filter((wake) => wake.caller === A.key)).toEqual([])
 
-      // An action S was asked for runs; one queued for it that no member asked for is refused.
+      // An action S was asked for is claimed soon after or not run: asked for and left for longer, it is refused.
       const first = snapshot()
       await vi.waitFor(() => expect(queued()).toHaveLength(1), { timeout: 10_000 })
-      const asked = queued()[0]!.actionId
-      named.forget(M.key, asked)
+      ahead.ms = 31_000
       expect(await serve()).toEqual([{ ok: false, message: 'not granted: browser' }])
       expect(await settled(first)).toMatchObject({ state: 'failed', error: { code: 'forbidden' } })
     }, 60_000)

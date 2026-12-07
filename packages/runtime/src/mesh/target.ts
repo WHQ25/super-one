@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { capabilityIsNarrowed, capabilityOfTool, type CapabilityId } from '@superone/shared/environment/capability-registry'
 import { scopeEnforceable, type ScopedGrant } from '@superone/shared/environment/capability-scope'
 import { isMeshTargetedTool, withMeshTargets } from '@superone/shared/environment/host-action-superone-descriptors'
@@ -205,26 +206,49 @@ export interface NamedInvocation {
   reported: readonly string[]
 }
 
-/** How long an action a member named may still be claimed: past the longest deadline of a tool run for another member. */
-const NAMED_TTL_MS = 5 * 60_000
-const NAMED_LIMIT = 256
+/** How long an action a member asked for waits to be claimed. The host queues it as soon as it has the answer. */
+const NAMED_UNCLAIMED_MS = 30_000
+/** How long a claimed action is kept when its end is never reported. */
+const NAMED_RUNNING_MS = 10 * 60_000
+/** Actions kept for one session host as one member asked for them. */
+const NAMED_PER_HOST = 32
+
+interface NamedEntry extends NamedInvocation {
+  host: string
+  until: number
+  /** What the action was when it was first claimed; unset until then. */
+  claimed?: string
+}
+
+/** What an action is, to tell a later claim of the same id from another action: its session, its tool and its arguments as received. */
+export function invocationDigest(action: { sessionId?: string; toolName: string; args?: unknown }): string {
+  return createHash('sha256').update(JSON.stringify([action.sessionId ?? null, action.toolName, action.args ?? null])).digest('hex')
+}
 
 /**
  * The actions this device was asked to run for a session host it grants
  * nothing itself (`invocation.wake` sent on by the members between them).
- * Each names one action of one host and the member that asked. It is kept
- * until that action is answered, at most `ttlMs`, so an action claimed
- * again after a lost claim still runs; `limit` bounds how many are kept.
+ * Each names one action of one host and the member that asked.
+ *
+ * An action is claimed within `unclaimedMs` of the request or not at all.
+ * The first claim binds it to what the action is (`invocationDigest`): a
+ * later claim of the same id is taken only for that same action, and the
+ * entry goes when the run ends, however it ends. A member takes back what
+ * it asked for with `drop`. One member's requests for one host are kept up
+ * to `perHost`; more push out the oldest of that member for that host and
+ * nobody else's.
  */
 export class NamedInvocations {
-  private readonly named = new Map<string, NamedInvocation & { until: number }>()
-  private readonly ttlMs: number
-  private readonly limit: number
+  private readonly named = new Map<string, NamedEntry>()
+  private readonly unclaimedMs: number
+  private readonly runningMs: number
+  private readonly perHost: number
   private readonly now: () => number
 
-  constructor(options: { ttlMs?: number; limit?: number; now?: () => number } = {}) {
-    this.ttlMs = options.ttlMs ?? NAMED_TTL_MS
-    this.limit = options.limit ?? NAMED_LIMIT
+  constructor(options: { unclaimedMs?: number; runningMs?: number; perHost?: number; now?: () => number } = {}) {
+    this.unclaimedMs = options.unclaimedMs ?? NAMED_UNCLAIMED_MS
+    this.runningMs = options.runningMs ?? NAMED_RUNNING_MS
+    this.perHost = options.perHost ?? NAMED_PER_HOST
     this.now = options.now ?? Date.now
   }
 
@@ -236,20 +260,50 @@ export class NamedInvocations {
     const now = this.now()
     for (const [key, entry] of this.named) if (entry.until <= now) this.named.delete(key)
     const key = this.key(host, actionId)
+    // An action that is running stays what it was claimed as.
+    if (this.named.get(key)?.claimed) return
     this.named.delete(key)
-    // The oldest goes first: a host that names more than it has answered loses the ones it named first.
-    while (this.named.size >= this.limit) this.named.delete(this.named.keys().next().value!)
-    this.named.set(key, { capability: asked.capability, via: asked.via.toLowerCase(), reported: [...asked.reported ?? []], until: now + this.ttlMs })
+    const via = asked.via.toLowerCase()
+    const mine = [...this.named].filter(([, entry]) => entry.via === via && entry.host === host.toLowerCase())
+    for (const [oldest] of mine.slice(0, Math.max(0, mine.length - this.perHost + 1))) this.named.delete(oldest)
+    this.named.set(key, { host: host.toLowerCase(), capability: asked.capability, via, reported: [...asked.reported ?? []], until: now + this.unclaimedMs })
   }
 
-  of(host: string, actionId: string): NamedInvocation | null {
+  /** Take an action for a run: the member that asked for it, or null when none did, its time is up, or it was claimed as another action. */
+  claim(host: string, actionId: string, digest: string): NamedInvocation | null {
     const entry = this.named.get(this.key(host, actionId))
-    if (!entry || entry.until <= this.now()) return null
+    const now = this.now()
+    if (!entry || entry.until <= now) return null
+    if (entry.claimed === undefined) {
+      entry.claimed = digest
+      entry.until = now + this.runningMs
+    } else if (entry.claimed !== digest) {
+      return null
+    }
     return { capability: entry.capability, via: entry.via, reported: entry.reported }
   }
 
+  /** The run of an action ended. */
   forget(host: string, actionId: string): void {
     this.named.delete(this.key(host, actionId))
+  }
+
+  /**
+   * A member takes back what it asked for and no run has claimed: every
+   * such action, or those for a member the call came through (`through`:
+   * the session host, or a member its reported chain names). Returns how
+   * many went.
+   */
+  drop(via: string, through: string): number {
+    const [caller, member] = [via.toLowerCase(), through.toLowerCase()]
+    let dropped = 0
+    for (const [key, entry] of this.named) {
+      if (entry.via !== caller || entry.claimed !== undefined) continue
+      if (member !== caller && entry.host !== member && !entry.reported.includes(member)) continue
+      this.named.delete(key)
+      dropped += 1
+    }
+    return dropped
   }
 }
 

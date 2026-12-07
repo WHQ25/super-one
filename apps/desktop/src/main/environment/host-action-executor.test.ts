@@ -62,7 +62,7 @@ const node = vi.hoisted(() => {
 const envHost = vi.hoisted(() => ({
   environmentIdOf: (connectionId: string) => (connectionId === 'conn-1' || connectionId === 'member:env-1' ? 'env-1' : null),
   meshMemberLink: vi.fn(),
-  namedMemberInvocation: vi.fn((_host: string, _actionId: string) => null as { capability: string; via: string; reported: string[] } | null),
+  claimMemberInvocation: vi.fn((_host: string, _actionId: string, _digest: string) => null as { capability: string; via: string; reported: string[] } | null),
   forgetMemberInvocation: vi.fn(),
   renameSession: vi.fn(async (_connectionId: string, _sessionId: string, title: string) => ({
     title,
@@ -346,15 +346,21 @@ describe('a tool run for another member', () => {
       expect(await run('browser_snapshot', 'member:env-1')).toEqual(refusal('not granted: browser'))
       expect(browser.executeBrowserTool).not.toHaveBeenCalled()
       // The member that passes the browser on asked for it: it runs, and is then no longer kept.
-      envHost.namedMemberInvocation.mockReturnValue({ capability: 'browser', via: between.fingerprint, reported: [] })
+      envHost.claimMemberInvocation.mockReturnValue({ capability: 'browser', via: between.fingerprint, reported: [] })
       envHost.forgetMemberInvocation.mockClear()
       expect((await run('browser_snapshot', 'member:env-1')).outcome).toBe('succeeded')
       expect(browser.executeBrowserTool).toHaveBeenCalledTimes(1)
       expect(envHost.forgetMemberInvocation).toHaveBeenCalledTimes(1)
-      // Asked for the browser, it runs no computer tool.
+      // Asked for the browser, it runs no computer tool; a run that is refused ends what was asked for as well.
       expect(await run('computer_snapshot', 'member:env-1')).toEqual(refusal('not granted: computer'))
+      expect(envHost.forgetMemberInvocation).toHaveBeenCalledTimes(2)
+      // And so does one given up before it ran.
+      const gone = new AbortController()
+      gone.abort()
+      await desktopHostActionExecutor(claimed({ toolName: 'browser_snapshot', toolGroup: 'browser', sessionId: 'node-session' }), gone.signal, 'member:env-1')
+      expect(envHost.forgetMemberInvocation).toHaveBeenCalledTimes(3)
     } finally {
-      envHost.namedMemberInvocation.mockReturnValue(null)
+      envHost.claimMemberInvocation.mockReturnValue(null)
     }
   })
 

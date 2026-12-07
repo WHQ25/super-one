@@ -1294,8 +1294,9 @@ an existing checkout is fetched too.
 A session on a CLI node launches on another machine through the desktop that
 controls it, only under the mesh rules of §19. The node forwards
 `session_collab_request` to that desktop as an `unsafe` Host Action whose
-deadline outlives the confirm card (`FORWARDED_COLLAB_HOST_ACTION_DEADLINE_MS`);
-a launch that names no machine is sent as one on the node. The confirm card
+deadline outlives the confirm card (`FORWARDED_COLLAB_HOST_ACTION_DEADLINE_MS`).
+A launch that names no machine, or the node, stays on the node, and one
+request may not mix the two; the agent asks once for each. The confirm card
 opens on the node session through `session.requestAgentsConfirm`, bound to
 that Host Action: the node withdraws the card when the action ends, and the
 desktop creates no grant for an answer that arrives after it gave up. Grant
@@ -1305,10 +1306,15 @@ come from the node (the project's `repoIdentity` and `git.status` with
 one is refused. The card shows the commits not pushed and the uncommitted
 changes there, as for a desktop parent; a node that cannot count them is
 refused. On approval the node records the
-desktop in the session's `mailboxHost` and from then forwards request, start,
-detach, send and retrieve there, later launches on the node included; it
-refuses the move while the session has collaboration channels on the node,
-and tells another controller where the mailbox is. The desktop records the
+desktop in the session's `mailboxHost`, and the session's mailbox is split:
+its collaborators on the node stay in the node's mailbox, those on other
+machines are in the desktop's. Start and detach go to the side that holds the
+launch or child they name, and a send to the side that holds `to`; a send
+without `to` goes to both. Retrieve reads the node's mail and then the
+desktop's, each in its own order, with `from` split between them; when the
+desktop cannot be reached it returns the node's mail and says the rest could
+not be read. A continuation of the session carries `mailboxHost` with its
+channels. Another controller is told which desktop holds the rest. The desktop records the
 node session as the grants' `remoteParent`, an endpoint row in a hidden
 per-machine project (`superone-remote-endpoint:<environmentId>`), so a child's
 mail and stop wakes reach the parent with `session.send` like a linked peer.

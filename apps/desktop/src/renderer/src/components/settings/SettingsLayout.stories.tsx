@@ -21,7 +21,6 @@ function mockStoryIpc(): void {
     appSettings = { ...appSettings, ...(patch as Record<string, unknown>) }
     return { ...appSettings }
   })
-  mockIpc('app', 'getJevApiKeyStatus', async () => ({ configured: false, masked: '' }))
   mockIpc('app', 'getSyncZoneUsage', async () => ({
     root: '/Users/dev/Library/Application Support/SuperOne/sync',
     totalBytes: 3.2 * GB,

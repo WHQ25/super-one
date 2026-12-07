@@ -16,6 +16,7 @@ export const FAMILY_LABEL_KEY: Record<ProtocolFamily, string> = {
   newapi: 'resources.providers.familyNewapi',
   google: 'resources.providers.familyGoogle',
   elevenlabs: 'resources.providers.familyElevenlabs',
+  typesafe: 'resources.providers.familyTypesafe',
 }
 
 export const PROTOCOL_LABEL_KEY: Record<WireProtocol, string> = {
@@ -31,4 +32,7 @@ export const PROTOCOL_LABEL_KEY: Record<WireProtocol, string> = {
   'google-generative': 'resources.providers.protocolGoogleGenerative',
   'google-video': 'resources.providers.protocolGoogleVideo',
   'elevenlabs-audio': 'resources.providers.protocolElevenlabsAudio',
+  'typesafe-systemone': 'resources.providers.protocolTypesafeSystemone',
+  'openai-decisions': 'resources.providers.protocolOpenaiDecisions',
+  'google-decisions': 'resources.providers.protocolGoogleDecisions',
 }

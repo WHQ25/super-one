@@ -624,10 +624,6 @@ interface AppAPI extends WindowLayoutAPI {
   devMintNodePairingCode(): Promise<string>
   /** OS Downloads folder — the effective target when `browserDownloadDir` is unset. */
   getDefaultDownloadDir(): Promise<string>
-  /** Whether a Jev (TypeSafe) API key is stored for the experimental browser fast loop; never the key itself. */
-  getJevApiKeyStatus(): Promise<{ configured: boolean; masked: string }>
-  /** Store a Jev API key (empty string clears). Rejects when secure storage refuses. */
-  setJevApiKey(key: string): Promise<{ configured: boolean; masked: string }>
   /** Doubao speech key status, speaker, and which voice frontend the composer uses. Never returns the key. */
   getDoubaoVoiceSettings(): Promise<import('@superone/shared/desktop-voice-route').DesktopVoiceSettings>
   setDoubaoVoiceSettings(patch: { preference?: import('@superone/shared/desktop-voice-route').DesktopVoicePreference; speaker?: string; geminiVoice?: string; apiKey?: string; geminiApiKey?: string }): Promise<import('@superone/shared/desktop-voice-route').DesktopVoiceSettings>

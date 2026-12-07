@@ -4471,7 +4471,7 @@ export function resolveMappedClaudeModelId(
 }
 
 // Consumer-facing capability, orthogonal to wire protocol. See @superone/shared/platform-registry.
-export type CapabilityTask = 'chat' | 'image' | 'video' | 'tts' | 'asr'
+export type CapabilityTask = 'chat' | 'image' | 'video' | 'tts' | 'asr' | 'decision'
 
 export interface MediaProviderStatus {
   id: string
@@ -5032,9 +5032,6 @@ export const AgentIpcChannels = {
   NODE_HOST_DEV_MINT_CODE: 'nodeHost:devMintCode',
   /** Resolved OS Downloads folder, shown as the placeholder for an unset download directory. */
   APP_DEFAULT_DOWNLOAD_DIR: 'app:default-download-dir',
-  /** Jev (TypeSafe) API key for the experimental browser fast loop: configured? / replace. */
-  JEV_API_KEY_STATUS: 'app:jev-api-key-status',
-  JEV_API_KEY_SET: 'app:jev-api-key-set',
   DOUBAO_VOICE_SETTINGS_GET: 'app:doubao-voice-settings-get',
   DOUBAO_VOICE_SETTINGS_SET: 'app:doubao-voice-settings-set',
   /** What the session sync zone holds and what a sweep would free; the sweep itself. */
@@ -6271,9 +6268,9 @@ export interface AppSettings {
   cdpMockEnabled: boolean
   cdpEmulateEnabled: boolean
   /**
-   * Experimental Jev fast inner loop for `browser_run` (TypeSafe System One).
-   * Requires CDP and a stored Jev API key (kept encrypted in the main process,
-   * never in this settings object). Default off.
+   * Experimental fast inner loop (`browser_run` / `computer_run` / `device_run`),
+   * driven by the System One decision model bound to the `decision` consumer in
+   * Providers. Default off.
    */
   jevFastLoopEnabled: boolean
   /** Who owns session timers (cron, wakeups, `/loop`); see `SchedulingProvider`. Default `native`. */

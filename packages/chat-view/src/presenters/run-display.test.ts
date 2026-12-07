@@ -96,9 +96,9 @@ describe('parseRunView', () => {
   })
 
   it('treats a failed or unparseable result as an error segment, and a sealed call without a result as interrupted', () => {
-    const failed = parseRunView([{ params: { goal: 'g' }, result: '[Error] No Jev API key is stored. Enter one in Settings.', isStreaming: false, isError: true }])
+    const failed = parseRunView([{ params: { goal: 'g' }, result: '[Error] No decision model is configured. Add a key in Settings.', isStreaming: false, isError: true }])
     expect(failed.status).toBe('error')
-    expect(failed.segments[0].end).toEqual({ kind: 'error', message: 'No Jev API key is stored. Enter one in Settings.' })
+    expect(failed.segments[0].end).toEqual({ kind: 'error', message: 'No decision model is configured. Add a key in Settings.' })
     const sealed = parseRunView([{ params: { goal: 'g' }, isStreaming: false }])
     expect(sealed.status).toBe('aborted')
   })

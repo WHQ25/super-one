@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { readAppSettings } from '../app-settings-service'
-import { getJevApiKey } from './jev-api-key'
+import { resolveDecisionProvider } from '../decision/provider'
 import type { DecisionClient } from '../decision/decide'
+import { DECISION_LIMITS } from '../decision/wires'
 import type { RunOptions, RunResult } from './loop'
 import { runReporter } from './run-events'
 import { type PausedRun, storePausedRun, takePausedRun, type RunPlatform } from './run-store'
@@ -46,26 +47,32 @@ export function isJevFastLoopEnabled(): boolean {
 }
 
 export function jevSettingError(): string | null {
-  if (!isJevFastLoopEnabled()) return "The 'Jev fast inner loop' is disabled. Enable it in Settings → General → Experimental."
-  if (!getJevApiKey()) return 'No Jev API key is stored. Enter one in Settings → General → Experimental → Jev fast inner loop.'
+  if (!isJevFastLoopEnabled()) return "The 'Fast inner loop' is disabled. Enable it in Settings → General → Experimental."
+  if (!resolveDecisionProvider()) return NO_DECISION_MODEL
   return null
 }
 
-/** Thresholds in policy.ts are calibrated against this version; bump it only together with a recalibration. */
-export const JEV_MODEL = 'jev-1.13.0'
+export const NO_DECISION_MODEL = 'No decision model is configured. Add a key and enable a decision model in Settings → Providers, then choose it in Settings → General → Experimental.'
 
 let client: DecisionClient | null = null
 let clientKey = ''
 
-/** Loads the AI SDK providers on first use: every tool-listing surface imports this file, with the loop on or off. */
-export async function jevClient(): Promise<DecisionClient> {
-  const key = getJevApiKey()
+/**
+ * The client for the configured decision model, rebuilt when the provider, key
+ * or model changes. Loads the AI SDK providers on first use: every tool-listing
+ * surface imports this file, with the loop on or off.
+ */
+export async function decisionClient(): Promise<DecisionClient> {
+  const provider = resolveDecisionProvider()
+  if (!provider) throw new Error(NO_DECISION_MODEL)
+  const key = JSON.stringify(provider)
   if (!client || clientKey !== key) {
-    const [{ createDecisionClient }, { createDecisionModel, DECISION_LIMITS }] = await Promise.all([import('../decision/decide'), import('../decision/model')])
+    const [{ createDecisionClient }, { createDecisionModel }] = await Promise.all([import('../decision/decide'), import('../decision/model')])
     client = createDecisionClient({
-      model: createDecisionModel({ protocol: 'typesafe-systemone', apiKey: key, modelId: JEV_MODEL }),
-      limits: DECISION_LIMITS['typesafe-systemone'],
-      label: 'Jev', authHint: 'Re-enter it in Settings → General → Experimental.',
+      model: createDecisionModel(provider),
+      limits: DECISION_LIMITS[provider.protocol],
+      label: provider.modelId,
+      authHint: 'Check the key in Settings → Providers.',
     })
     clientKey = key
   }

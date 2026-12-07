@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 const settings = vi.hoisted(() => ({ jevFastLoopEnabled: false, computerUseEnabled: true }))
 vi.mock('../app-settings-service', () => ({ readAppSettings: () => settings }))
-vi.mock('./jev-api-key', () => ({ getJevApiKey: () => 'test-only-key' }))
+vi.mock('../decision/provider', () => ({ resolveDecisionProvider: () => ({ credentialId: 'c', protocol: 'typesafe-systemone', apiKey: 'test-only-key', modelId: 'jev-1.13.0' }) }))
 import { ComputerUseService } from '../computer-use/computer-use-service'
 import { FakePlatformBackend } from '../computer-use/platform/fake-backend'
 import { executeComputerUseTool, setComputerUseEnabledForTests } from '../computer-use/tools'

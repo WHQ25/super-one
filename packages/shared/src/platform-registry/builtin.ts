@@ -159,6 +159,20 @@ const GEMINI_SPEECH_MODELS: EndpointModel[] = [
   { id: 'gemini-3.5-transcribe', name: 'Gemini 3.5 Transcribe', tasks: ['asr'] },
 ]
 
+/** Own endpoints, like audio: decision models are not in the catalog and never serve chat. */
+const JEV_MODELS: EndpointModel[] = [
+  { id: 'jev-1.13.0', name: 'Jev 1.13', tasks: ['decision'] },
+  { id: 'jev-1.14.0', name: 'Jev 1.14', tasks: ['decision'] },
+]
+
+const OPENAI_DECISION_MODELS: EndpointModel[] = [
+  { id: 'gpt-6-luna', name: 'GPT-6 Luna (Decisions)', tasks: ['decision'] },
+]
+
+const GEMINI_DECISION_MODELS: EndpointModel[] = [
+  { id: 'gemini-decision-1', name: 'Gemini Decision 1', tasks: ['decision'] },
+]
+
 const ELEVENLABS_MODELS: EndpointModel[] = [
   { id: 'eleven_v4', name: 'Eleven v4', tasks: ['tts'] },
   { id: 'eleven_v4_turbo', name: 'Eleven v4 Turbo', tasks: ['tts'] },
@@ -1152,6 +1166,11 @@ export const BUILTIN_PLATFORMS: Platform[] = [
             protocols: ['openai-video'],
             models: SORA_MODELS,
           },
+          {
+            id: 'decisions',
+            protocols: ['openai-decisions'],
+            models: OPENAI_DECISION_MODELS,
+          },
         ],
       },
     ],
@@ -1184,6 +1203,11 @@ export const BUILTIN_PLATFORMS: Platform[] = [
             protocols: ['google-generative'],
             models: GEMINI_SPEECH_MODELS,
           },
+          {
+            id: 'decisions',
+            protocols: ['google-decisions'],
+            models: GEMINI_DECISION_MODELS,
+          },
         ],
       },
     ],
@@ -1205,6 +1229,27 @@ export const BUILTIN_PLATFORMS: Platform[] = [
             id: 'elevenlabs',
             protocols: ['elevenlabs-audio'],
             models: ELEVENLABS_MODELS,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'typesafe',
+    brand: 'typesafe',
+    name: 'TypeSafe',
+    description: 'TypeSafe System One decision models (Jev)',
+    plans: [
+      {
+        id: 'api',
+        name: 'API',
+        auth: 'api-key',
+        baseUrl: 'https://api.typesafe.ai',
+        endpoints: [
+          {
+            id: 'systemone',
+            protocols: ['typesafe-systemone'],
+            models: JEV_MODELS,
           },
         ],
       },

@@ -9,7 +9,7 @@
 
 import { APICallError, experimental_decide, RetryError, type Experimental_DecisionState } from 'ai'
 import type { Experimental_DecisionModelV4, Experimental_DecisionModelV4Answer, Experimental_DecisionModelV4Question } from '@ai-sdk/provider'
-import type { DecisionLimits } from './model'
+import type { DecisionLimits } from './wires'
 
 /** The question types callers ask today; `score` and `box` join here when one needs them. */
 export type DecisionQuestion = Extract<Experimental_DecisionModelV4Question, { type: 'boolean' | 'choice' }>

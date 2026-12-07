@@ -1262,7 +1262,7 @@ describe('compact browser surface', () => {
     // A thread that snapshotted the list while the loop was on reaches the union executor.
     const reply = await executeBrowserTool('sess-1', 'browser_run', { description: 'Open the issues tab', goal: 'open the issues tab' })
     expect(reply.isError).toBe(true)
-    expect(resultText(reply)).toContain("'Jev fast inner loop' experimental tool is disabled")
+    expect(resultText(reply)).toContain("'Fast inner loop' experimental tool is disabled")
   })
 
   it('lists browser_run once Jev is on but still requires CDP to run', async () => {

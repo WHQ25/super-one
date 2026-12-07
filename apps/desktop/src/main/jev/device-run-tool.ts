@@ -3,7 +3,7 @@ import { conditionSchema, parseCondition } from '../device-agent/conditions'
 import type { DeviceAgentSession } from '../device-agent/execute'
 import { createDeviceAdapter } from './device-page'
 import { FastRun } from './loop'
-import { finishRun, jevClient, resumeRun, runInputShape, runOptions, reportRun } from './run-tool-common'
+import { decisionClient, finishRun, resumeRun, runInputShape, runOptions, reportRun } from './run-tool-common'
 
 export const DEVICE_RUN_DESCRIPTION =
   'Experimental (Jev setting): pursue a multi-step touch-device goal with taps, typing, swipes on the list that needs them, going back and long-presses chosen without a model turn per step. '
@@ -39,7 +39,7 @@ export async function executeDeviceRun(
   const target = resolve(args.device)
   const adapter = createDeviceAdapter({
     ...target, doneWhen,
-    ask: async (request, signal) => (await jevClient()).ask(request, signal),
+    ask: async (request, signal) => (await decisionClient()).ask(request, signal),
   })
   const run = new FastRun(runOptions(args), adapter)
   reportRun(sessionId, 'device', run)

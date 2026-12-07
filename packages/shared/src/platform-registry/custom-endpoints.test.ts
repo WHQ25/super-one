@@ -168,7 +168,7 @@ describe('protocolsForSlot', () => {
 describe('slotTasks', () => {
   it('reports a video wire as video-only and a family as its non-video union', () => {
     expect(slotTasks('ark-video')).toEqual(['video'])
-    expect(slotTasks('openai')).toEqual(['chat', 'image', 'tts', 'asr'])
+    expect(slotTasks('openai')).toEqual(['chat', 'image', 'tts', 'asr', 'decision'])
     expect(slotTasks('volcengine')).toEqual(['image'])
   })
 })

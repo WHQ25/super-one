@@ -227,6 +227,9 @@ function modelServesTask(m: CatalogProvider['models'][number], task: CapabilityT
       return out.has('audio')
     case 'asr':
       return inp.has('audio') && out.has('text')
+    case 'decision':
+      // The catalog's modalities cannot tell a decision model from a chat model; curated lists only.
+      return false
   }
 }
 

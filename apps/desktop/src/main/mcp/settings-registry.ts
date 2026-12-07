@@ -155,9 +155,9 @@ const ALL_SETTINGS_DOMAINS: SettingsDomainDef[] = [
       },
       {
         key: 'jevFastLoopEnabled',
-        label: 'Jev Fast Inner Loop',
+        label: 'Fast Inner Loop',
         type: 'boolean',
-        note: 'Experimental browser_run / computer_run / device_run tools driven by TypeSafe Jev. Needs a Jev API key entered in Settings → General → Experimental; browser runs also need CDP.',
+        note: 'Experimental browser_run / computer_run / device_run tools driven by a System One decision model. Needs an ai-provider key with a decision model enabled (TypeSafe Jev is the calibrated one), selected through the default-provider record `decision`; browser runs also need CDP.',
         read: (s) => s.jevFastLoopEnabled,
         toPatch: (v) => ({ jevFastLoopEnabled: v as boolean }),
       },

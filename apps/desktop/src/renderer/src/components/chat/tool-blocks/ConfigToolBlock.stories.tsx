@@ -580,7 +580,7 @@ export const SettingsResources: Story = {
   render: () => <div className="space-y-5">{[
     resourcePayload('update', [field({ key: 'credentialId', label: 'Credential ID', type: 'string', currentValue: null, proposedValue: RELAY_KEY.id })], { resource: 'default-provider', recordId: 'media:image', title: 'Default Image Provider', subtitle: 'Automatic → My Relay / Personal Key', context: undefined }),
     resourcePayload('update', [field({ key: 'outputStyle', label: 'Output Style', type: 'string', currentValue: '', proposedValue: 'Learning' })], { resource: 'project-claude', recordId: '/tmp/project', title: 'Claude Project Preferences', subtitle: '/tmp/project', context: undefined }),
-    resourcePayload('update', [field({ key: 'apiKey', label: 'Jev API Key', type: 'string', secret: true, currentValue: '***oldkey', proposedValue: 'example-key-for-story-only' })], { resource: 'jev', recordId: 'jev', title: 'Jev API Key', subtitle: undefined, context: undefined }),
+    resourcePayload('update', [field({ key: 'secret', label: 'Secret / API Key', type: 'string', secret: true, currentValue: '***oldkey', proposedValue: 'example-key-for-story-only' })], { resource: 'ai-provider', recordId: 'typesafe-key', title: 'Jev', subtitle: 'typesafe / api', context: undefined }),
     resourcePayload('update', [field({ key: 'filePath', label: 'Image File', type: 'string', currentValue: '/tmp/icon.png', proposedValue: null })], { resource: 'app-icon', recordId: 'app-icon', title: 'Application Icon', subtitle: undefined, context: undefined }),
   ].map((payload) => <ConfigPermissionPrompt key={payload.resource?.resource} payload={payload} />)}</div>,
 };

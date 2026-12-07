@@ -129,11 +129,28 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
   return {
     open(client) {
       const actor = client.clientSessionId
-      const member = client.meshFingerprint?.toLowerCase()
       let stopSteps: (() => void) | undefined
       let streams: MemberRouteContext['streams']
       /** The provider behind each environment this caller was admitted to; null is one outside the roster. */
       const providers = new Map<string, string | null>()
+      let routedAs: string | undefined
+      /**
+       * The member this caller routes as now, read for every call: a paired
+       * client proves which member it is after it connected (`mesh.bind`).
+       * Where a pairing is an authorization of its own it stays one, bound
+       * to a member or not.
+       */
+      const memberNow = (): string | undefined => {
+        const member = client.mesh !== true && options.pairedClients === true ? undefined : client.meshFingerprint?.toLowerCase()
+        if (member !== routedAs) {
+          // What was kept for the member it was before is not this member's.
+          stopSteps?.()
+          stopSteps = undefined
+          providers.clear()
+          routedAs = member
+        }
+        return member
+      }
       /**
        * Decide a call before it leaves: the link it takes, how far the
        * provider is, and the harnesses a narrowed grant allows (null when it
@@ -145,6 +162,7 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
           if (link.environmentId !== nextHop) throw error('identity_conflict', 'Route reached another environment')
           return link
         }
+        const member = memberNow()
         if (!member) {
           if (client.mesh === true || options.pairedClients !== true) throw notGranted(method)
           return { target: await linkTo(environmentId), hops: 1, allowed: null }
@@ -264,6 +282,7 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
           const p = record(payload)
           const subscriptionId = String(p.subscriptionId ?? '')
           // Whoever sends a member's call on names it; the next hop logs that as this host's word.
+          const member = memberNow()
           const reported = member ? extendReportedChain(ctx.reportedChain, member) : undefined
           try {
             if (closed) throw error('unavailable', 'Phone connection closed')

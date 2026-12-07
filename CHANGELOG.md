@@ -16,8 +16,11 @@ Every alpha release keeps its own notes on its GitHub Release.
 ### Added
 
 - Automation: move automation creation and editing into an inline pane and composer with multi-slot daily schedules, per-run worktree targeting (`local`, `existing`, `create`), and node-local execution and approval gating.
-- Device Mesh: archive meshes as switchable profiles (`Switch` / `Forget` on desktop and `superone mesh profiles|switch|forget` in CLI); let owners and admins move members across meshes, let admin phones join a mesh desktop into another mesh, promote members to admins, support Wi-Fi-first LAN/mDNS phone pairing and relay-optional local invites with `lan > tailscale ~ ssh > relay` route priority, route by fewest relay legs while preserving CLI node relay rooms, enforce device-level capability limits, split Add Device actions by device kind, and add Join Mesh for legacy SSH nodes.
-- Phone: focus the sidebar on a device, project, or session, switch that project's checkout across paired environments, and search sessions and files from the focus.
+- Device Mesh: archive meshes as switchable profiles (`Switch` / `Forget` on desktop and `superone mesh profiles|switch|forget` in CLI); let owners and admins move members across meshes, let admin phones join a mesh desktop into another mesh, promote members to admins, support Wi-Fi-first LAN/mDNS phone pairing and relay-optional local invites with `lan > tailscale ~ ssh > relay` route priority, route by fewest relay legs while preserving CLI node relay rooms, let members dial each other directly with member keys and signed grant chains, run cross-member terminal calls and controller-desktop agent launches for node sessions, deliver provider files to the session host, enforce device-level capability limits, split Add Device actions by device kind, and add Join Mesh for legacy SSH nodes.
+- Phone: focus the sidebar on a device, project, or session, switch that project's checkout across paired environments, search sessions and files with touch-first global search, pick the target device in new-session creation, swipe for host/project actions, and scroll each device's projects independently in a shared-room list.
+- CLI (Node): serve phone composer catalogs, `@` search, and attachment originals on a routed node.
+- Global Search: match session tags in `Cmd+K` search.
+- System One: route System One model calls through the AI SDK and allow picking the fast loop's decision model in Providers.
 - Desktop (Windows & Tray): unify Windows with macOS's single-row floating card header via in-card caption controls, add system tray controls, allow choosing between minimize-to-tray and close confirmation dialogs, and default Windows terminals to PowerShell with polished tab titles and icons.
 - Chat: give Claude Code's PowerShell tool a distinct square-terminal icon.
 - Desktop: log 50–400 ms scroll-jank bursts to main.log when a scroll frame stays under the 500 ms stall threshold.
@@ -30,11 +33,12 @@ Every alpha release keeps its own notes on its GitHub Release.
 ### Fixed
 
 - Files & Media: preview local files, remote file chips, `@native/files-previewer` cards, and inline chat media from any absolute path outside workspace roots (including agent git worktrees) while keeping built-in browser roots restricted; normalize Windows `file://` URI decoding in one shared helper (`fileUriToPath`).
-- Runtime & Chat: forward Codex Responses `namespace` MCP and subagent tools through remote node chat proxies; rank `@` mention popup sections and apps by match tier and top-row score across desktop and mobile.
+- Runtime & Chat: forward Codex Responses `namespace` MCP and subagent tools through remote node chat proxies; rank `@` mention popup sections and apps by match tier and top-row score across desktop and mobile; open a new assistant row when a harness continues a turn.
 - Desktop (Windows & Linux): use web context menus in Windows liquid glass mode, tint native context-menu icons to match the theme on Windows and Linux, and fall back to recursive copies when Windows lacks symlink permissions during Chrome extension staging.
-- Device Mesh: turn on `experimentalMeshEnabled` automatically when a CLI node joins a mesh, reject unreadable roster keys on mobile, preserve target desktop names and distinct mesh pairings across relay/LAN routes, authorize `harness.options` and `harness.projectResources` as session reads, hide harnesses a mesh peer cannot see, and refuse a peer host action when local grant limits cannot be read.
+- Device Mesh: turn on `experimentalMeshEnabled` automatically when a CLI node joins a mesh, reject unreadable roster keys on mobile, preserve target desktop names and distinct mesh pairings across relay/LAN routes, authorize `harness.options` and `harness.projectResources` as session reads, hide harnesses a mesh peer cannot see, fail closed on unregistered scope keys and origin/provider grant checks, keep a node session's own launches local, and refuse invalid cross-member actions or unreadable grant limits.
+- Mobile & CLI: offer a routed node's own harnesses on new sessions, keep settled node sessions out of the active list, separate a node's clone parent from the desktop's, browse/upload/read node project files properly, and clear retired npm package dirs before remote node install.
 - Swarm: keep earlier workspaces and workers when replaying a multi-phase plan that overwrites plan.json, and keep the replay cursor pinned while paused.
-- Chat: keep a late syntax highlight on a plain code block instead of clearing it on the next edit.
+- Chat & Sessions: keep a late syntax highlight on a plain code block instead of clearing it on the next edit, and exclude `issue-*` / `pr-*` ref tags from the 8-tag cap.
 - ACP: make remote-node sessions match desktop for permission prompts, x.ai pause, failure, and goal subagents, usage, mode, and skills, MCP tool envelopes, and model names that would otherwise repeat.
 - Bots: reset empty bot hook arrays to shared constants to prevent render loops.
 
@@ -42,6 +46,27 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 - Desktop: tail-read bash output logs on demand and stop watching them in Bot DMs.
 - Bots: virtualize the room log and trim bot transcript render work.
+
+## [0.89.0-alpha.3] - 2026-12-08
+
+### Added
+
+- Device Mesh: let desktops and nodes dial each other directly with member keys, exchange self-signed route hints, route calls along signed grant chains, deliver provider files to the session host, run cross-member terminal calls from desktop or node sessions, launch agents for a node session on its controller desktop under mesh grants, bind paired members with mutual grants, and retry/pace waiting actions and redials.
+- Mobile: make global search touch-first, group a focused project's settled sessions together, move host and project actions behind swipe gestures, pick the target device under the new-session title, scroll each device's projects independently in a shared-room list, and add a mesh mode to the offline preview.
+- CLI (Node): serve phone composer catalogs, `@` search, and attachment originals on a routed node.
+- Global Search: match session tags in global search (`Cmd+K`).
+- System One: route System One model calls through the AI SDK and allow selecting the fast loop's decision model in Providers.
+
+### Fixed
+
+- Device Mesh: fail closed on unregistered scope keys, evaluate grants by origin and provider grants, block cross-member terminal calls and stale routed approvals, keep a node session's own launches local without asking the desktop, and type mesh port reports and chains strictly.
+- Mobile: offer a routed node's own harnesses on new sessions, exclude settled node sessions from the active list, separate a node's clone parent from the desktop's, browse/upload/read node project files on the node or via the paired desktop, and keep search filter menu refs out of render.
+- Chat & CLI: open a new assistant row when a harness continues a turn, type the node catalog resource reader per harness, and clear retired npm package dirs before remote node install.
+- Session & Desktop: exclude `issue-*` / `pr-*` ref tags from the 8-tag cap, and move JEV decision provider and remote grants state initialization out of render effects.
+
+### Tests
+
+- Device Mesh, Mobile & CLI: cover waiting-action claims, member file-writing tool returns, member exchange waits, targeted local-session routing, phone host switching, CLI terminal abort signals, and isolated remote probe tests.
 
 ## [0.89.0-alpha.2] - 2026-12-06
 

@@ -22,6 +22,7 @@ import {
 import { startMeshAdmit, startMeshJoin } from '../mesh/join'
 import { leaveMesh, listMeshProfiles, replaceMeshDocument, writeActiveMeshMeta } from '../mesh/store'
 import { setMeshMemberBlocks } from '../mesh/local-limits'
+import { meshRpcPort } from '../mesh/index'
 import { applyMovedLeave, commitMovedJoin, prepareMovedJoin, signMoveJoins, signMoveLeaves, verifyMoveInstruction } from '../mesh/move'
 import { rawPublicKeyFromPem } from '../mesh/sign'
 import { readSessionLog, readSessionSeen } from '../mesh/client-state'
@@ -411,6 +412,14 @@ describe('mesh admission', () => {
     expect(phone?.offered).toEqual(['agent', 'browser'])
     expect(phone?.callerGrants).toEqual(['browser'])
     expect(members?.find((member) => member.key === owner.publicKeyFingerprint)?.callerGrants).toEqual(['ai.provider', 'browser'])
+
+    // What the caller holds is what this host enforces: a step it passes on and its role's `access` count, a capability it blocks does not.
+    replaceCapabilityGrants(home, { memberFingerprint: owner.publicKeyFingerprint, originMember: other.fingerprint, grants: [{ capability: 'agent' }] })
+    setMeshMemberBlocks(home, owner.publicKeyFingerprint, ['browser'])
+    const limited = await dispatchRpc('environment.descriptor', {}, { ...descriptorContext(home, owner.publicKeyFingerprint, owner.environmentId, owner.label), mesh: meshRpcPort(home) })
+    const limitedMembers = (limited.result as ExecutionEnvironmentDescriptor).members
+    expect(limitedMembers?.find((member) => member.environmentId === 'env-other')?.callerGrants).toEqual(['agent'])
+    expect(limitedMembers?.find((member) => member.key === owner.publicKeyFingerprint)?.callerGrants).toEqual(['ai.provider', 'access'])
     const hidden = await dispatchRpc('environment.descriptor', {}, {
       ...descriptorContext(home, owner.publicKeyFingerprint, owner.environmentId, owner.label),
       hooks: { experimentalMeshEnabled: () => false, resolveReleaseVersion: () => 'test' },

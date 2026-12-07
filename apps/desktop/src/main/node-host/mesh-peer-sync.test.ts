@@ -132,8 +132,8 @@ describe('syncMeshPeer against a real node host', () => {
       refreshDescriptor: async () => (await call('environment.descriptor')) as ExecutionEnvironmentDescriptor,
     })).resolves.toBe(true)
 
-    // The desktop learned the node's grant to it from the node's own row.
-    expect(meshPeerReport(desktopHome, node.publicKeyFingerprint)?.granted).toEqual(['agent'])
+    // The desktop learned the node's grant to it from the node's own row; as the mesh owner it also holds `access` there.
+    expect(meshPeerReport(desktopHome, node.publicKeyFingerprint)?.granted).toEqual(['agent', 'access'])
     expect(meshPeerReport(desktopHome, node.publicKeyFingerprint)?.offered).toContain('agent')
     // The node routes the desktop's targeted actions to the pairing, and sees Browser granted.
     expect(boundMeshClient(nodeHome, desktop.publicKeyFingerprint)).toBe('paired-1')

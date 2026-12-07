@@ -107,6 +107,8 @@ const PROBE_BASE_MS = 30_000
 const PROBE_MAX_MS = 10 * 60_000
 /** How long a replaced connection is kept for the calls already on it: the deadline of a call over a link. */
 const RETIRE_MS = 60_000
+/** How long a link to a member this device calls itself is kept after it was last asked for. */
+const REACH_KEEP_MS = 2 * 60_000
 const unavailable = (message: string) => Object.assign(new Error(message), { code: 'unavailable' })
 const refusedBy = (err: unknown) => (err as { refused?: MeshMemberRefusal } | null)?.refused
 
@@ -182,6 +184,13 @@ export interface MeshMemberLinksOptions {
 export interface MeshMemberLinks {
   /** The live link to a member's environment. Throws `unavailable` when there is none; it never waits for a dial. */
   link(environmentId: string): MemberLink
+  /**
+   * A link to a member this device calls itself, though it holds nothing
+   * from it directly: the provider of a chain. It is opened when there is
+   * none and kept while it is asked for. Rejects `unavailable` when the
+   * member cannot be reached now.
+   */
+  reach(environmentId: string): Promise<MemberLink>
   /** Whether the environment belongs to another member of this device's mesh. */
   knows(environmentId: string): boolean
   /** Look at every member now: dial, exchange, close what is no longer wanted. */
@@ -202,6 +211,8 @@ interface MemberState {
   /** What this device last told the member it offers it; a member that passes nothing back is told again only when this changes. */
   announced: string | null
   announcedAt: number
+  /** Until when a link is kept to a member this device calls itself (`reach`). */
+  reachedUntil: number
   measured: Map<string, number>
   /** Listener addresses that did not answer, and when each is tried again. */
   probes: Map<string, { failures: number; retryAt: number }>
@@ -248,7 +259,7 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
     if (!state) {
       state = {
         key: member.key, environmentId: member.environmentId, connection: null, link: null, dialing: null,
-        refusedAt: null, failures: 0, retryAt: 0, announced: null, announcedAt: 0, measured: new Map(), probes: new Map(),
+        refusedAt: null, failures: 0, retryAt: 0, announced: null, announcedAt: 0, reachedUntil: 0, measured: new Map(), probes: new Map(),
       }
       states.set(member.key, state)
     }
@@ -263,6 +274,8 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
   }
   const holdsFrom = (key: string) => (meshPeerReport(nodeHome, key)?.held.length ?? 0) > 0
     || meshSetAsidePaths(nodeHome).some((path) => path.path[path.path.length - 2] === key)
+  /** Whether a link to the member has a use: something is held from it, or this device calls it itself. */
+  const keeps = (state: MemberState) => holdsFrom(state.key) || Date.now() < state.reachedUntil
   // What this device offers a member and where it says it is, without the signatures: a step with no stored row is signed anew each time it is read.
   const offersTo = (key: string) => JSON.stringify([
     ownMeshRouteHintsIssuedAt(nodeHome),
@@ -338,7 +351,7 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
     const lost = () => { if (state.connection === connection) drop(state) }
     connection.onOffersChanged(() => {
       if (state.connection !== connection) return
-      void exchange(state, connection).then(() => { if (!holdsFrom(state.key)) lost() }).catch(lost)
+      void exchange(state, connection).then(() => { if (!keeps(state)) lost() }).catch(lost)
     })
     connection.onClose((code) => {
       if (state.connection !== connection) return
@@ -390,7 +403,7 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
         state.failures = 0
         state.retryAt = 0
         state.refusedAt = null
-        if (!holdsFrom(state.key)) {
+        if (!keeps(state)) {
           // Told; nothing is held from it, so there is nothing to call over a connection to it.
           connection.close()
           drop(state)
@@ -426,6 +439,8 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
       // A listener address that did not answer is left alone until its turn comes again.
       const due = every.filter((route) => route.relayLegs > 0 || now >= (state.probes.get(route.id)?.retryAt ?? 0))
       if (state.connection && !state.connection.closed) {
+        // A member this device called itself for a while, and no longer does.
+        if (!keeps(state)) return drop(state)
         const legs = state.connection.relayLegs
         const better = due.filter((route) => route.relayLegs < legs)
         if (better.length > 0) await dial(state, member, better)
@@ -436,7 +451,7 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
       if (routes.length === 0) return
       if (state.refusedAt !== null && state.refusedAt === (status.rosterHash ?? '')) return
       if (now < state.retryAt) return
-      const wanted = holdsFrom(member.key)
+      const wanted = keeps(state)
         || state.announced !== offersTo(member.key)
         || now - state.announcedAt >= REANNOUNCE_MS
       if (wanted) await dial(state, member, routes)
@@ -491,6 +506,22 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
         break
       }
       throw unavailable('This device is not connected to that member')
+    },
+    async reach(environmentId) {
+      const status = roster()
+      const me = self()
+      const member = status?.members!.find((row) => row.environmentId === environmentId && row.key !== me && row.kind !== 'phone')
+      if (!status || !member) throw unavailable('That member cannot be dialed')
+      const state = stateOf(member)
+      state.reachedUntil = Date.now() + REACH_KEEP_MS
+      const live = () => state.link && state.connection && !state.connection.closed ? state.link : null
+      // A member that just failed to answer is not dialed again for every call.
+      if (!live() && Date.now() >= state.retryAt) {
+        await dial(state, member, orderMemberRoutes(routesOf(member, status.members!), state.measured))
+      }
+      const link = live()
+      if (!link) throw unavailable('This device is not connected to that member')
+      return link
     },
     knows(environmentId) {
       const status = roster()

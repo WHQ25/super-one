@@ -159,7 +159,7 @@ function ensureCapabilityGrantDelegations(db: NodeDatabase): void {
 
 function ensureCapabilityActivityColumns(db: NodeDatabase): void {
   const cols = new Set((db.prepare(`PRAGMA table_info(capability_activity)`).all() as Array<{ name: string }>).map((c) => c.name))
-  if (!cols.has('chain_verified')) db.exec(`ALTER TABLE capability_activity ADD COLUMN chain_verified INTEGER NOT NULL DEFAULT 0`)
+  if (!cols.has('verified_chain_json')) db.exec(`ALTER TABLE capability_activity ADD COLUMN verified_chain_json TEXT NOT NULL DEFAULT '[]'`)
 }
 
 function ensureClientSessionColumns(db: NodeDatabase): void {

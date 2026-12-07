@@ -22,14 +22,14 @@ export interface StoredCapabilityActivity {
   at: number
   capability: string
   directCaller: string
-  /**
-   * Members the call came through: behind the direct caller as it reports
-   * them, first caller first; or, when `verified`, the members between this
-   * host and the caller, in the order the capability was passed on.
-   */
+  /** Members the call came through before the direct caller, as that caller reports them, first caller first. */
   reported: string[]
-  /** The caller presented a signed chain that this host checked; `reported` is that chain's members. */
-  verified: boolean
+  /**
+   * The members between this host and the direct caller, in the order the
+   * capability was passed on, when the caller was served on a signed chain
+   * this host checked. Empty when it was served on its own grant.
+   */
+  verified: string[]
   originMember: string
   outcome: string
 }
@@ -222,7 +222,7 @@ export function recordCapabilityActivity(
     capability: string
     directCaller: string
     reported?: readonly string[]
-    verified?: boolean
+    verified?: readonly string[]
     originMember?: string
     outcome: string
     at?: number
@@ -232,7 +232,7 @@ export function recordCapabilityActivity(
     const db = openNodeDatabase(resolveMeshDbPath(nodeHome))
     try {
       db.prepare(
-        `INSERT INTO capability_activity (at, capability_id, direct_caller, reported_chain_json, origin_member, outcome, chain_verified)
+        `INSERT INTO capability_activity (at, capability_id, direct_caller, reported_chain_json, origin_member, outcome, verified_chain_json)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         entry.at ?? Date.now(),
@@ -241,7 +241,7 @@ export function recordCapabilityActivity(
         JSON.stringify(entry.reported ?? []),
         entry.originMember ?? '',
         entry.outcome,
-        entry.verified ? 1 : 0,
+        JSON.stringify(entry.verified ?? []),
       )
     } finally {
       db.close()
@@ -256,7 +256,7 @@ export function listCapabilityActivity(nodeHome: string, limit = 50): StoredCapa
     const db = openNodeDatabase(resolveMeshDbPath(nodeHome))
     try {
       const rows = db.prepare(
-        `SELECT id, at, capability_id, direct_caller, reported_chain_json, origin_member, outcome, chain_verified
+        `SELECT id, at, capability_id, direct_caller, reported_chain_json, origin_member, outcome, verified_chain_json
          FROM capability_activity
          ORDER BY id DESC
          LIMIT ?`,
@@ -268,23 +268,26 @@ export function listCapabilityActivity(nodeHome: string, limit = 50): StoredCapa
         reported_chain_json: string
         origin_member: string
         outcome: string
-        chain_verified: number
+        verified_chain_json: string
       }>
-      return rows.map((row) => {
-        let reported: string[] = []
+      // A malformed list reads as none.
+      const keys = (json: string): string[] => {
         try {
-          const parsed = JSON.parse(row.reported_chain_json) as unknown
-          if (Array.isArray(parsed)) reported = parsed.filter((item): item is string => typeof item === 'string')
+          const parsed = JSON.parse(json) as unknown
+          return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : []
         } catch {
-          // malformed chain: report none
+          return []
         }
+      }
+      return rows.map((row) => {
+        const reported = keys(row.reported_chain_json)
         return {
           id: row.id,
           at: row.at,
           capability: row.capability_id,
           directCaller: row.direct_caller,
           reported,
-          verified: row.chain_verified === 1,
+          verified: keys(row.verified_chain_json),
           originMember: row.origin_member,
           outcome: row.outcome,
         }

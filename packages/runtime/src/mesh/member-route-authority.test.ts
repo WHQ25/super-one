@@ -515,9 +515,12 @@ describe('a chain served on a direct connection', () => {
     // D names A as its caller, and the members between them as a chain it verified, whatever A reports.
     await onA.call('session.list', { limit: 10, offset: 0 }, D.environmentId, ['not a key'])
     expect(listCapabilityActivity(D.home, 2)).toEqual([
-      expect.objectContaining({ directCaller: A.key, reported: [B.key], verified: true, outcome: 'ok' }),
-      expect.objectContaining({ directCaller: A.key, reported: [B.key], verified: true, outcome: 'ok' }),
+      expect.objectContaining({ directCaller: A.key, reported: [], verified: [B.key], outcome: 'ok' }),
+      expect.objectContaining({ directCaller: A.key, reported: [], verified: [B.key], outcome: 'ok' }),
     ])
+    // Members A says the call came through are logged as A's word, beside the chain D checked.
+    await onA.call('session.list', { limit: 10, offset: 0 }, D.environmentId, [D.key])
+    expect(listCapabilityActivity(D.home, 1)).toEqual([expect.objectContaining({ directCaller: A.key, reported: [D.key], verified: [B.key] })])
     // What changes state, takes control or opens a terminal is not served on a chain.
     expect(await refusal(onA.call('session.acquireControl', { sessionId: 'claude-1' }))).toEqual(notGranted)
     expect(await refusal(onA.call('session.create', { harnessId: 'claude', projectId: 'p1' }))).toEqual(notGranted)
@@ -546,14 +549,14 @@ describe('a chain served on a direct connection', () => {
   })
 
   it('adds to what the member holds itself, and logs a call as the chain\'s only when the chain was needed', async () => {
-    const { D, A, proof, onA } = direct({ capability: 'agent' }, { capability: 'agent', scope: { harness: 'claude' } })
+    const { D, B, A, proof, onA } = direct({ capability: 'agent' }, { capability: 'agent', scope: { harness: 'claude' } })
     expect(grant(D, A, [{ capability: 'agent', scope: { harness: 'codex' } }])).toEqual({ ok: true })
     expect(ids(await list(onA))).toEqual(['codex-1'])
     await onA.call('mesh.chain', proof())
     expect(ids(await list(onA))).toEqual(['claude-1', 'codex-1'])
-    expect(listCapabilityActivity(D.home, 1)).toEqual([expect.objectContaining({ verified: true })])
+    expect(listCapabilityActivity(D.home, 1)).toEqual([expect.objectContaining({ verified: [B.key] })])
     await onA.call('session.get', { sessionId: 'codex-1', includeTranscript: false })
-    expect(listCapabilityActivity(D.home, 1)).toEqual([expect.objectContaining({ directCaller: A.key, reported: [], verified: false })])
+    expect(listCapabilityActivity(D.home, 1)).toEqual([expect.objectContaining({ directCaller: A.key, reported: [], verified: [] })])
   })
 
   it('stops at the next call when the provider takes its own step back', async () => {
@@ -618,7 +621,7 @@ describe('a chain served on a direct connection', () => {
     }
     expect(await onPhone.call('mesh.chain', { chain: steps, voucher, countersigns: [fromA, fromB] })).toMatchObject({ capability: 'agent', scope: { harness: 'codex' } })
     expect(ids(await list(onPhone))).toEqual(['codex-1'])
-    expect(listCapabilityActivity(D.home, 1)).toEqual([expect.objectContaining({ directCaller: phone.key, reported: [B.key, A.key], verified: true })])
+    expect(listCapabilityActivity(D.home, 1)).toEqual([expect.objectContaining({ directCaller: phone.key, reported: [], verified: [B.key, A.key] })])
     // The member next to the provider withdrawing from its receiver ends the phone's lease too.
     expect(await provider.connect(B).call('mesh.withdraw', { withdrawal: signMeshWithdrawal(B.home, { origin: D.key, to: A.key }) })).toEqual({ taken: true })
     expect(await refusal(list(onPhone))).toEqual(notGranted)
@@ -643,9 +646,9 @@ describe('a chain served on a direct connection', () => {
       await onA.call('mesh.chain', { chain: steps, voucher, countersigns: [countersignMeshVoucher(middle.home, voucher, steps[1]!)] })
     }
     await onA.call('session.get', { sessionId: 'claude-1', includeTranscript: false })
-    expect(listCapabilityActivity(D.home, 1)).toEqual([expect.objectContaining({ reported: [E.key], verified: true })])
+    expect(listCapabilityActivity(D.home, 1)).toEqual([expect.objectContaining({ verified: [E.key] })])
     await onA.call('session.get', { sessionId: 'codex-1', includeTranscript: false })
-    expect(listCapabilityActivity(D.home, 1)).toEqual([expect.objectContaining({ reported: [B.key], verified: true })])
+    expect(listCapabilityActivity(D.home, 1)).toEqual([expect.objectContaining({ verified: [B.key] })])
     expect(ids(await list(onA))).toEqual(['claude-1', 'codex-1'])
   })
 
@@ -782,7 +785,7 @@ describe('a voucher asked of the members of a chain', () => {
     expect(vouched.relayLegs).toBe(1)
     expect(await present()).toMatchObject({ capability: 'agent', scope: { harness: 'codex' } })
     expect(ids(await list())).toEqual(['codex-1'])
-    expect(listCapabilityActivity(D.home, 1)).toEqual([expect.objectContaining({ directCaller: phone.key, reported: [B.key, A.key], verified: true })])
+    expect(listCapabilityActivity(D.home, 1)).toEqual([expect.objectContaining({ directCaller: phone.key, reported: [], verified: [B.key, A.key] })])
     // Asking is no use of the capability: D logged the phone's call and nothing for B.
     expect(listCapabilityActivity(D.home).every((entry) => entry.directCaller === phone.key)).toBe(true)
   })

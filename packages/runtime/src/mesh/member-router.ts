@@ -7,7 +7,7 @@ import { TRANSCRIPT_WINDOW_METHOD, type TranscriptWindowResult } from '@superone
 import { readTopicRef, type TopicRef } from '@superone/shared/environment/topics'
 import type { RpcStreamHandlers } from '@superone/shared/environment/rpc-connection'
 import { extendReportedChain } from '@superone/shared/environment/rpc'
-import { authorizeMeshCall, capabilityIsNarrowed, harnessForMeshCall, narrowedRouteMode } from '@superone/shared/environment/capability-registry'
+import { authorizeMeshCall, capabilityIsNarrowed, chainServesCall, harnessForMeshCall, narrowedRouteMode } from '@superone/shared/environment/capability-registry'
 import type { AuthenticatedClient } from '../server/auth-service'
 import type { RpcContext, RpcResult } from '../server/rpc-context'
 import { ConnectionDelivery, detailMessageId } from '../stream'
@@ -16,6 +16,7 @@ import { RoutedDelivery } from './member-route-delivery'
 import { RoutedGrants, type RoutedGrantOwner } from './member-route-grants'
 import { recordCapabilityActivity } from './grants'
 import { watchMeshSteps } from './grant-watch'
+import type { MeshDirectCalls } from './direct-calls'
 import { routedPaths } from './route-authority'
 
 /** A topic stream this host follows on a link, for one routed reader. */
@@ -72,6 +73,12 @@ export interface MemberRouterOptions {
    * then its authorization, as for the phones paired with a desktop.
    */
   pairedClients?: boolean
+  /**
+   * Sends a read for a provider several members away to the provider
+   * itself, on the chain this host holds, where that route is the better
+   * one (`direct-calls.ts`). Absent: every call goes from member to member.
+   */
+  direct?: Pick<MeshDirectCalls, 'linkFor'>
 }
 
 /** The widest page a provider serves of a session list. */
@@ -172,6 +179,10 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
             refusal = failure
             continue
           }
+          // The step this host passes to the caller is decided here either way; only where a read is sent may differ.
+          const via = (through: MemberLink) => options.direct && path.held && path.hops > 1 && chainServesCall(method, payload)
+            ? options.direct.linkFor(path.held, through)
+            : through
           const known = (sessionId: string) => harnesses.get(harnessKey(environmentId, sessionId))
           const narrowed = capabilityIsNarrowed(path.grants, capability)
           const wanted = new Set<string>()
@@ -199,7 +210,7 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
           }
           providers.set(environmentId, path.targetKey)
           logged('ok', path.targetKey)
-          return { target, hops: path.hops, allowed: narrowed ? new Set(decision.filterHarnesses ?? []) : null }
+          return { target: via(target), hops: path.hops, allowed: narrowed ? new Set(decision.filterHarnesses ?? []) : null }
         }
         logged((refusal as { code?: string }).code === 'forbidden' && (refusal as { details?: { reason?: string } }).details?.reason !== 'unavailable' ? 'denied' : 'unavailable')
         throw refusal

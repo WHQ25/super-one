@@ -1,5 +1,5 @@
 import { grantScopeFor, intersectScopes, scopeEnforceable, type ScopedGrant } from '@superone/shared/environment/capability-scope'
-import { chainCapability } from '@superone/shared/mesh/roster'
+import { chainCapability, type MeshHeldPath } from '@superone/shared/mesh/roster'
 import { loadOrCreateIdentity } from '../server/identity'
 import { listCapabilityGrants } from './grants'
 import { applyLocalLimits, effectivePassedOnGrants, limitedCapabilities, readMeshLocalLimits } from './local-limits'
@@ -29,6 +29,8 @@ export interface RoutedPath {
   grants: ScopedGrant[]
   /** False while the link to the member that passed the capability on is closed: nothing was withdrawn, and nothing goes through. */
   reachable: boolean
+  /** The chain this host holds the capability by; absent for a target outside the roster. */
+  held?: MeshHeldPath
 }
 
 /** The paths a member's call for `environmentId` may take through this host, open links first and then shortest; none when it is not admitted. */
@@ -67,7 +69,7 @@ export function routedPaths(nodeHome: string, callerKey: string, environmentId: 
       const scope = intersectScopes(capability, grantScopeFor(path, capability), grantScopeFor(grant, capability))
       return scope === undefined ? [] : [{ capability, scope }]
     })
-    if (grants.length > 0) paths.push({ nextHop: next.environmentId, hops: path.path.length - 1, targetKey: target.key, grants, reachable })
+    if (grants.length > 0) paths.push({ nextHop: next.environmentId, hops: path.path.length - 1, targetKey: target.key, grants, reachable, held: path })
   }
   return paths.sort((left, right) => Number(right.reachable) - Number(left.reachable) || left.hops - right.hops)
 }

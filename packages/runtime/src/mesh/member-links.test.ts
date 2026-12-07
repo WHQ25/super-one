@@ -23,6 +23,8 @@ import { meshRpcPort } from './index'
 import { connectMeshMember, type MeshMemberConnection } from './member-client'
 import { createMeshMemberLinks, dialMeshMember, orderMemberRoutes, relayRoutesOf, type MeshMemberLinks, type MeshMemberRoute } from './member-links'
 import { createMemberRpcRouter } from './member-router'
+import { createMeshDirectCalls } from './direct-calls'
+import { keepMeshWithdrawals, resetMeshVouchersForTests, type MeshUpstream } from './vouchers'
 import { watchMeshSteps } from './grant-watch'
 import { meshHeldPaths, recordMeshPeerReport, resetMeshPeerLinksForTests } from './peer-links'
 import { routedPaths } from './route-authority'
@@ -41,6 +43,7 @@ afterEach(async () => {
   listenerOpens.length = 0
   addresses.clear()
   for (const close of closers.splice(0).reverse()) await close()
+  resetMeshVouchersForTests()
   resetMeshPeerLinksForTests()
   resetMeshRouteHintsForTests()
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
@@ -113,7 +116,13 @@ let offers = 0
  * `dispatchRpc` on its home, its own links to other members, and the member
  * router over those links.
  */
-async function node(member: Member, options: { routesOf?: (member: { key: string }) => MeshMemberRoute[]; relay?: string; connectInvocation?: (input: { capability: string; host: string }) => Promise<void> } = {}) {
+async function node(member: Member, options: {
+  routesOf?: (member: { key: string }) => MeshMemberRoute[]
+  relay?: string
+  connectInvocation?: (input: { capability: string; host: string }) => Promise<void>
+  /** Send reads for a provider held through other members to the provider itself, as a CLI node does. */
+  direct?: boolean
+} = {}) {
   const auth = new AuthService(openNodeDatabase(join(member.home, 'state.sqlite')), member.identity)
   const rows = [sessionRow('claude-1', 'claude'), sessionRow('codex-1', 'codex')]
   const links = createMeshMemberLinks({
@@ -125,9 +134,19 @@ async function node(member: Member, options: { routesOf?: (member: { key: string
     intervalMs: 60_000,
     connectTimeoutMs: 5_000,
   })
+  // This node's own link to a member, for a voucher it asks its granter for and a withdrawal it passes on.
+  const upstream: MeshUpstream = (target) => {
+    const link = links.link(target.environmentId)
+    return { rpc: (method, payload) => link.client.rpc(method, payload), ...(link.relayLegs !== undefined ? { relayLegs: link.relayLegs } : {}) }
+  }
+  const directCalls = options.direct
+    ? createMeshDirectCalls({ nodeHome: member.home, enabled: () => true, reach: (environmentId) => links.reach(environmentId), retryMs: 100 })
+    : null
+  closers.push(keepMeshWithdrawals({ nodeHome: member.home, enabled: () => true, upstream }))
   const router = createMemberRpcRouter((environmentId) => links.link(environmentId), {
     knows: (environmentId) => links.knows(environmentId),
     meshHome: () => member.home,
+    ...(directCalls ? { direct: directCalls } : {}),
   })
   const server: NodeServerHandle = await startNodeServer<HostRpcContext>({
     identity: member.identity,
@@ -141,7 +160,7 @@ async function node(member: Member, options: { routesOf?: (member: { key: string
     },
     createRpcContext: () => ({
       hooks: { experimentalMeshEnabled: () => true, ...(options.connectInvocation ? { connectInvocation: options.connectInvocation } : {}) },
-      mesh: meshRpcPort(member.home),
+      mesh: meshRpcPort(member.home, { upstream }),
       identity: member.identity,
       projects: { list: () => [], get: () => null },
       sessions: { list: () => rows, get: (sessionId: string) => rows.find((row) => row.sessionId === sessionId) ?? null },
@@ -167,6 +186,7 @@ async function node(member: Member, options: { routesOf?: (member: { key: string
     closers.push(() => room.stop())
   }
   closers.push(async () => {
+    directCalls?.stop()
     links.stop()
     router.close()
     listeners.delete(member.key)
@@ -252,6 +272,78 @@ describe('members that dial each other', () => {
     await Promise.all([provider.links.sync(), middle.links.sync(), near.links.sync()])
     expect(opens).toBe(settled)
   }, 60_000)
+
+  describe('a read for a provider held through other members', () => {
+    /** A route to a member's listener that counts as one relay leg, as its relay room would. */
+    const relayed = (member: { key: string }): MeshMemberRoute[] => direct(member).map((route) => ({ ...route, id: `relay:${route.id}`, relayLegs: 1 }))
+    /** D grants B, B passes it to A, A to the phone narrowed to Codex. `toB` and `toD` are A's routes to those two. */
+    async function chained(routes: { toB: typeof direct; toD: typeof direct }) {
+      const members = mesh('D', 'B', 'A', 'phone')
+      const { D, B, A, phone } = members
+      const [provider, middle] = [await node(D), await node(B)]
+      const near = await node(A, { direct: true, routesOf: (member) => member.key === B.key ? routes.toB(member) : member.key === D.key ? routes.toD(member) : direct(member) })
+      expect(grant(D, B, [{ capability: 'agent' }])).toEqual({ ok: true })
+      await vi.waitFor(() => expect(linked(middle.links, D)).toBe(true), { timeout: 10_000 })
+      expect(grant(B, A, [{ capability: 'agent' }], D)).toEqual({ ok: true })
+      await vi.waitFor(() => expect(linked(near.links, B)).toBe(true), { timeout: 10_000 })
+      await vi.waitFor(() => expect(holds(A, D)).toEqual([[D.key, B.key, A.key]]), { timeout: 10_000 })
+      expect(grant(A, phone, [{ capability: 'agent', scope: { harness: 'codex' } }], D)).toEqual({ ok: true })
+      const onPhone = await dial(phone, A)
+      const list = () => onPhone.rpc('session.list', { limit: 10, offset: 0 }, D.environmentId)
+      /** Who D served the phone's last read for. */
+      const served = async () => {
+        expect(ids(await list())).toEqual(['codex-1'])
+        const [entry] = listCapabilityActivity(D.home, 1)
+        return { caller: entry!.directCaller, reported: entry!.reported, verified: entry!.verified }
+      }
+      return { ...members, provider, middle, near, onPhone, list, served }
+    }
+
+    it('goes to the provider itself once the route through the chain crosses a relay, and back through the chain when a member withdraws', async () => {
+      const { D, B, A, phone, near, onPhone, list, served } = await chained({ toB: relayed, toD: direct })
+      // The first read goes from member to member; nothing waits for the direct route.
+      expect(await served()).toEqual({ caller: B.key, reported: [phone.key, A.key], verified: [] })
+      // A asked B for D's voucher, reached D with no relay leg, and presented the chain: D now serves A itself.
+      await vi.waitFor(async () => expect(await served()).toEqual({ caller: A.key, reported: [phone.key], verified: [B.key] }), { timeout: 10_000 })
+      expect(linked(near.links, D)).toBe(true)
+      // A still enforces the step it passed to the phone: D served A's whole chain, the phone sees Codex only.
+      expect(await refusal(onPhone.rpc('session.get', { sessionId: 'claude-1' }, D.environmentId))).toMatchObject({ code: 'forbidden', message: 'not granted: agent' })
+      // What changes state still goes from member to member: D is asked by B, whatever it then makes of the call.
+      const newest = () => listCapabilityActivity(D.home, 1)[0]!
+      const read = newest().id
+      await onPhone.rpc('session.create', { harnessId: 'codex', projectId: 'p1' }, D.environmentId, 'create-1').catch(() => {})
+      expect(newest().id).toBeGreaterThan(read)
+      expect(newest()).toMatchObject({ directCaller: B.key, reported: [phone.key, A.key], verified: [] })
+
+      // B takes A's step back: D stops serving A at once, and through B the phone is refused too.
+      expect(grant(B, A, [], D)).toEqual({ ok: true })
+      await vi.waitFor(async () => expect(await refusal(list())).toMatchObject({ code: 'forbidden' }), { timeout: 10_000 })
+      // Refused by B, the call never reaches D.
+      const last = newest().id
+      expect(await refusal(list())).toMatchObject({ code: 'forbidden' })
+      expect(newest().id).toBe(last)
+
+      // Granted again, A is served through B, asks for a new voucher, and is served directly again.
+      expect(grant(B, A, [{ capability: 'agent' }], D)).toEqual({ ok: true })
+      await vi.waitFor(() => expect(holds(A, D)).toEqual([[D.key, B.key, A.key]]), { timeout: 10_000 })
+      await vi.waitFor(async () => expect((await served()).caller).toBe(A.key), { timeout: 10_000 })
+    }, 60_000)
+
+    it('stays with the chain while that route crosses no relay, and while the provider cannot be reached directly', async () => {
+      for (const routes of [{ toB: direct, toD: direct }, { toB: relayed, toD: () => [] }]) {
+        const { B, A, phone, near, served } = await chained(routes)
+        for (let i = 0; i < 4; i += 1) {
+          expect(await served()).toEqual({ caller: B.key, reported: [phone.key, A.key], verified: [] })
+          // Long enough for A to have asked for a voucher and looked at the route.
+          await new Promise((resolve) => setTimeout(resolve, 150))
+        }
+        expect(linked(near.links, B)).toBe(true)
+        for (const close of closers.splice(0).reverse()) await close()
+        resetMeshVouchersForTests()
+        resetMeshPeerLinksForTests()
+      }
+    }, 60_000)
+  })
 
   it('links to a member whose roster did not have it yet: the first dial hands the roster over, the next one is taken', async () => {
     const { O, D } = mesh('O', 'D')

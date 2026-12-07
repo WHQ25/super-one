@@ -50,6 +50,18 @@ export function compareMeshRoutes(left: MeshRoute, right: MeshRoute): number {
 }
 
 /**
+ * Whether a member that holds a capability through other members calls the
+ * provider itself. While the route from member to member crosses no relay
+ * it stays there, where every member of the chain sees what passes. Once it
+ * crosses one, that cost is paid anyway: the provider is called directly
+ * when it is reached with at most one relay leg. `directRelayLegs` is null
+ * while the provider cannot be reached directly.
+ */
+export function callsProviderDirectly(input: { chainRelayLegs: number; directRelayLegs: number | null }): boolean {
+  return input.directRelayLegs !== null && input.chainRelayLegs >= 1 && input.directRelayLegs <= 1
+}
+
+/**
  * Relay links a mesh offers: two members with relay access meet through the
  * relay when at least one of them owns a room there (a phone owns none).
  */

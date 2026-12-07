@@ -17,6 +17,7 @@ import { runInstructedJoin } from '@superone/runtime/mesh/move'
 import { keepMeshRelayRoom, ownMeshRelayRoute } from '@superone/runtime/mesh/relay-room'
 import { keepMeshRouteHints, listenerMeshRoutes } from '@superone/runtime/mesh/route-hints'
 import { keepMeshWithdrawals, type MeshUpstream } from '@superone/runtime/mesh/vouchers'
+import { createMeshDirectCalls } from '@superone/runtime/mesh/direct-calls'
 import { openPairSocket } from '../mesh-command'
 import type { AuthService } from '../auth/auth-service'
 import type { NodeIdentity } from '../identity'
@@ -122,9 +123,15 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
   // the member that passed the capability to it. An environment that is no
   // other member of its mesh is answered as not this node.
   const { memberLinks } = opts
+  // A read for a provider this node holds through other members goes to the provider itself once that route crosses a relay.
+  const directCalls = createMeshDirectCalls({
+    nodeHome: opts.identity.nodeHome,
+    enabled: () => hooks.experimentalMeshEnabled?.() === true,
+    reach: (environmentId) => memberLinks.reach(environmentId),
+  })
   const memberRouter = createMemberRpcRouter(
     (environmentId) => memberLinks.link(environmentId),
-    { knows: (environmentId) => memberLinks.knows(environmentId), meshHome: () => opts.identity.nodeHome },
+    { knows: (environmentId) => memberLinks.knows(environmentId), meshHome: () => opts.identity.nodeHome, direct: directCalls },
   )
 
   const server = await startRuntimeNodeServer<RpcContext>({
@@ -202,6 +209,7 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
   server.close = async () => {
     meshRouteHints.stop()
     stopMeshWithdrawals()
+    directCalls.stop()
     meshRelayRoom.stop()
     memberLinks.stop()
     memberRouter.close()

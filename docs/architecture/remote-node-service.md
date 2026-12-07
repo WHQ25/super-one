@@ -2063,10 +2063,11 @@ chain on that connection, on a lease the chain has to renew.
   the member's own grants on that connection, so a list is cut to the
   harnesses either allows.
 - The provider logs such a call with the caller it authenticated and the
-  members between them, in the order the capability was passed on, marked
-  as a chain it verified (`capability_activity.chain_verified`). What the
-  caller reports is not mixed into it. A call the member's own grants would
-  have served the same is logged as before.
+  members between them, in the order the capability was passed on, as the
+  chain it verified (`capability_activity.verified_chain_json`). The members
+  the caller says the call came through before it stay in their own column,
+  as the caller's word. A call the member's own grants would have served
+  the same is logged with no verified chain.
 - The lease ends when the voucher's 30 s run out, when the provider's first
   step is taken away or narrowed (checked on every call), when a member on
   the chain leaves the mesh, and when a member withdraws. The provider then
@@ -2105,6 +2106,38 @@ chain on that connection, on a lease the chain has to renew.
 - `mesh.vouch`, `mesh.chain` and `mesh.withdraw` need no grant, are never
   routed to another environment, and are not logged as a use of a
   capability.
+
+**Which way a call goes** (`packages/runtime/src/mesh/direct-calls.ts`). A
+CLI node that sends a member's call on for a provider it holds through
+other members chooses between the two ways for each read:
+
+- From member to member, as above, while that route crosses no relay. Every
+  member of the chain then sees what passes.
+- To the provider itself once that route crosses a relay, when the node
+  reaches the provider with at most one relay leg (`callsProviderDirectly`).
+  The relay legs of the route through the chain are the node's own link to
+  its granter plus what `mesh.vouch` reports of the links behind it.
+- The node asks its granter for the voucher, opens its own link to the
+  provider (`MeshMemberLinks.reach`, kept for 2 min after it was last asked
+  for), and presents the chain there. While it keeps calling it presents a
+  newer voucher every 10 s. A chain left unused runs out and is presented
+  again on the next call.
+- No call waits for that: a read goes from member to member until the
+  lease is served. It also does whenever the direct call cannot be made:
+  the provider is not reached, a member does not vouch, the provider
+  refuses the chain, does not serve the method, answers `forbidden` or
+  `unavailable`, or does not answer within 8 s. The route is then looked at
+  again after 30 s. What the
+  provider answers about the thing asked for (`not_found`,
+  `invalid_argument`) is the answer.
+- Only reads go this way (`chainServesCall`). Control, mutations, streams
+  and session files keep the rules above.
+- The node still decides its own step for its caller, so a member that
+  reaches the provider through the node gets what the node passes it. The
+  provider logs the node as its caller, the chain it verified, and the
+  members the node reports the call came through.
+- A desktop opens no links to members of its own, so what it sends on goes
+  from member to member.
 
 **Route hints** (`packages/runtime/src/mesh/route-hints.ts`) say where a
 member can be reached. They are not part of the roster.

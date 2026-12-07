@@ -367,7 +367,7 @@ CREATE TABLE IF NOT EXISTS capability_activity (
   reported_chain_json TEXT NOT NULL,
   origin_member TEXT NOT NULL,
   outcome TEXT NOT NULL,
-  chain_verified INTEGER NOT NULL DEFAULT 0
+  verified_chain_json TEXT NOT NULL DEFAULT '[]'
 );
 
 CREATE TABLE IF NOT EXISTS mesh_roster (

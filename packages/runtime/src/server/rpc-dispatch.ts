@@ -308,8 +308,9 @@ export function denyMeshGrant(method: string, payload: unknown, ctx: HostRpcCont
       ctx.mesh?.recordActivity?.({
         capability: decision.capability,
         directCaller: ctx.client.meshFingerprint,
-        // A chain this host checked is logged as that; what the caller reports is not mixed into it.
-        ...(chain ? { reported: chain, verified: true } : ctx.reportedChain?.length ? { reported: ctx.reportedChain } : {}),
+        ...(ctx.reportedChain?.length ? { reported: ctx.reportedChain } : {}),
+        // A chain this host checked is logged apart from what the caller reports.
+        ...(chain ? { verified: chain } : {}),
         outcome: 'ok',
       })
     }

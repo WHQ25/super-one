@@ -685,8 +685,8 @@ export interface RpcContext {
       capability: string
       directCaller: string
       reported?: readonly string[]
-      /** `reported` is a signed chain this host checked, not what the caller says. */
-      verified?: boolean
+      /** The members between this host and the caller, from a signed chain this host checked. */
+      verified?: readonly string[]
       originMember?: string
       outcome: string
     }): void

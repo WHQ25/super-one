@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { chooseMeshRoute, reachableOnlyThrough, relayLinks, type MeshLink } from './route-choice'
+import { callsProviderDirectly, chooseMeshRoute, reachableOnlyThrough, relayLinks, type MeshLink } from './route-choice'
+
+describe('calling a provider held through other members', () => {
+  it('stays with the chain while it crosses no relay, and goes direct with at most one relay leg once it does', () => {
+    const direct = (chainRelayLegs: number, directRelayLegs: number | null) => callsProviderDirectly({ chainRelayLegs, directRelayLegs })
+    expect(direct(0, 0)).toBe(false)
+    expect(direct(0, 1)).toBe(false)
+    expect(direct(1, 0)).toBe(true)
+    // The relay is paid either way; the direct route has fewer members on it.
+    expect(direct(1, 1)).toBe(true)
+    expect(direct(3, 1)).toBe(true)
+    expect(direct(2, 2)).toBe(false)
+    expect(direct(1, null)).toBe(false)
+  })
+})
 
 describe('mesh route choice', () => {
   // A reaches node B over public SSH and desktop C through the relay; A and D meet through the relay.

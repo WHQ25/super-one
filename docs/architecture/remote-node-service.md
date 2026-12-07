@@ -2096,15 +2096,49 @@ here. `terminal_*` naming a node this desktop dialed goes over that node's
 `terminal.tool` instead (`terminal:operate`, Agent granted by the node), as
 [terminal-agent-tools.md](../features/terminal-agent-tools.md) describes.
 
-**What a provider runs.** For an action a session host marks as another
-member's, the desktop decides by what it grants the member the connection
-reaches, after its own limits
-(`apps/desktop/src/main/environment/mesh-peer-grants.ts`). What the session
-host says is granted never stands in for it. A caller the desktop cannot
-place in its mesh is refused, the mesh being off included. A grant narrowed
-to a harness or a device kind covers no tool, since a tool run for another
-member is not held to either. Each decision is written to the activity log
-with the member.
+**A target that is not connected.** A session host addresses a targeted
+action to the member's client session: the one it bound over its pairing
+while that is connected, else the session its member key gets on a mesh
+channel (`resolveMeshTarget`, `packages/runtime/src/mesh/peer-links.ts`).
+When no consumer of that session is connected, the host first asks the
+member to connect, and queues the action only after it answered:
+
+- A CLI node sends `invocation.wake { capability }` over its own link to
+  the member (it keeps one to every member it holds a capability from). A
+  desktop opens no link of its own, so there the call fails at once.
+- The member checks that it grants the caller that capability, whatever the
+  caller connected with, and that the caller is a member. It answers
+  `forbidden`, or `unavailable` where nothing runs tools for other members
+  or the session host cannot be reached.
+- A desktop then dials the session host with its member key
+  (`apps/desktop/src/main/environment/member-invocations.ts`): a mesh
+  channel over the host's listeners and relay rooms, as a node dials. It
+  runs the Host Action consumer on that connection. The connection is no
+  pairing: it is listed nowhere, controls no session and takes no session
+  lease. It ends when the transport closes, and the host asks again for
+  its next action. Asked while a connection is open, the desktop keeps it
+  only if the host still answers on it.
+- The session host serves such a member the Host Action calls, the
+  confirmation call, and files under the member's own directory of the
+  session's zone (`<producer>/<tag>/<name>`), with no grant of its own to
+  that member. The desktop's uploader does not name a tool's files that way
+  yet, so a tool that writes files returns its result without them on such
+  a connection.
+- A call the member does not take fails the tool call at once with
+  `unavailable` and the member's name; nothing waits for the deadline.
+
+**What a provider runs.** The desktop decides by what it grants the member
+the connection reaches, after its own limits
+(`apps/desktop/src/main/environment/mesh-peer-grants.ts`), for every action
+a session host marks as another member's and for every action on a
+connection it dialed as a member. What the session host says is granted
+never stands in for it. A caller the desktop cannot place in its mesh is
+refused, the mesh being off included. A grant narrowed to a harness or a
+device kind covers no tool, since a tool run for another member is not held
+to either. On a connection it dialed as a member the desktop runs only the
+tools a session addresses to a member; the controller's own tools (session
+rename, collaboration, mailbox) are refused there. Each decision is written
+to the activity log with the member.
 
 A node session's collaboration launch through its controller desktop (§13.1)
 is checked there and fails closed: the mesh must be on and the desktop in a

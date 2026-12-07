@@ -21,7 +21,7 @@ import { meshOfferChains, writeMeshGrants } from './delegations'
 import { listCapabilityActivity } from './grants'
 import { meshRpcPort } from './index'
 import { connectMeshMember, type MeshMemberConnection } from './member-client'
-import { createMeshMemberLinks, orderMemberRoutes, relayRoutesOf, type MeshMemberLinks, type MeshMemberRoute } from './member-links'
+import { createMeshMemberLinks, dialMeshMember, orderMemberRoutes, relayRoutesOf, type MeshMemberLinks, type MeshMemberRoute } from './member-links'
 import { createMemberRpcRouter } from './member-router'
 import { watchMeshSteps } from './grant-watch'
 import { meshHeldPaths, recordMeshPeerReport, resetMeshPeerLinksForTests } from './peer-links'
@@ -113,7 +113,7 @@ let offers = 0
  * `dispatchRpc` on its home, its own links to other members, and the member
  * router over those links.
  */
-async function node(member: Member, options: { routesOf?: (member: { key: string }) => MeshMemberRoute[]; relay?: string } = {}) {
+async function node(member: Member, options: { routesOf?: (member: { key: string }) => MeshMemberRoute[]; relay?: string; connectInvocation?: (input: { capability: string; host: string }) => Promise<void> } = {}) {
   const auth = new AuthService(openNodeDatabase(join(member.home, 'state.sqlite')), member.identity)
   const rows = [sessionRow('claude-1', 'claude'), sessionRow('codex-1', 'codex')]
   const links = createMeshMemberLinks({
@@ -140,7 +140,7 @@ async function node(member: Member, options: { routesOf?: (member: { key: string
       return dispatchRpc(method, payload, ctx)
     },
     createRpcContext: () => ({
-      hooks: { experimentalMeshEnabled: () => true },
+      hooks: { experimentalMeshEnabled: () => true, ...(options.connectInvocation ? { connectInvocation: options.connectInvocation } : {}) },
       mesh: meshRpcPort(member.home),
       identity: member.identity,
       projects: { list: () => [], get: () => null },
@@ -353,6 +353,45 @@ describe('members that dial each other', () => {
     expect(linked(links, D)).toBe(false)
     // What D passed is set aside, not reachable.
     expect(holds(B, D)).toEqual([])
+  }, 30_000)
+
+  it('asks a member it holds a capability from to connect, and that member dials it back as itself', async () => {
+    const { D, B } = mesh('O', 'D', 'B')
+    const asked: Array<{ capability: string; host: string }> = []
+    let back: MeshMemberConnection | null = null
+    // D runs tools for other members: asked, it connects to the session host that asked.
+    await node(D, {
+      connectInvocation: async (input) => {
+        asked.push(input)
+        const host = meshStatus(D.home).members!.find((row) => row.key === input.host)!
+        back = (await dialMeshMember({ nodeHome: D.home, member: host, routes: direct(host) })).connection
+        closers.push(() => back?.close())
+      },
+    })
+    const host = await node(B)
+    grant(D, B, [{ capability: 'browser' }])
+    await vi.waitFor(() => expect(linked(host.links, D)).toBe(true), { timeout: 10_000 })
+    const link = host.links.link(D.environmentId)
+    expect(host.server.connectedClients()).toEqual([])
+
+    expect(await link.client.rpc('invocation.wake', { capability: 'browser' })).toEqual({ connected: true, capability: 'browser' })
+    // D learned who asked from the channel the call came on, and is now connected to it.
+    expect(asked).toEqual([{ capability: 'browser', host: B.key }])
+    expect(back!.environmentId).toBe(B.environmentId)
+    expect(host.server.connectedClients()).toHaveLength(1)
+
+    // A capability D does not grant B opens nothing.
+    expect(await refusal(link.client.rpc('invocation.wake', { capability: 'computer' }))).toMatchObject({ code: 'forbidden', message: 'not granted: computer' })
+    expect(asked).toHaveLength(1)
+  }, 30_000)
+
+  it('answers a session host it cannot reach, or one where nothing runs tools for others, at once', async () => {
+    const { D, B } = mesh('O', 'D', 'B')
+    await node(D)
+    const host = await node(B)
+    grant(D, B, [{ capability: 'browser' }])
+    await vi.waitFor(() => expect(linked(host.links, D)).toBe(true), { timeout: 10_000 })
+    expect(await refusal(host.links.link(D.environmentId).client.rpc('invocation.wake', { capability: 'browser' }))).toMatchObject({ code: 'unavailable', message: 'this device runs no tools for other members' })
   }, 30_000)
 
   describe('with route hints', () => {

@@ -2630,6 +2630,11 @@ export class SessionRuntime {
 
   private notedConsumers: Map<string, boolean> | null = null
 
+  /** Whether a member's Host Action consumer is known to be connected now. */
+  hostActionConsumerConnected(clientSessionId: string): boolean {
+    return this.notedConsumers?.get(clientSessionId) === true
+  }
+
   private hostActionConsumerLive(clientSessionId: string): boolean {
     return this.notedConsumers?.get(clientSessionId) ?? true
   }

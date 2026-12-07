@@ -56,7 +56,7 @@ const node = vi.hoisted(() => {
 })
 
 const envHost = vi.hoisted(() => ({
-  environmentIdOf: (connectionId: string) => (connectionId === 'conn-1' ? 'env-1' : null),
+  environmentIdOf: (connectionId: string) => (connectionId === 'conn-1' || connectionId === 'member:env-1' ? 'env-1' : null),
   meshMemberLink: vi.fn(),
   renameSession: vi.fn(async (_connectionId: string, _sessionId: string, title: string) => ({
     title,
@@ -279,7 +279,7 @@ function claimed(partial: Partial<ClaimHostActionResult> & Pick<ClaimHostActionR
   }
 }
 
-/** This desktop in a mesh whose roster holds the member behind `conn-1`, granting it these capabilities. */
+/** This desktop in a mesh whose roster holds the member behind `conn-1` and `member:env-1`, granting it these capabilities. */
 async function inMeshWith(grants: Array<{ capability: string; scope?: Record<string, unknown> }>, homes: string[]) {
   const { addMeshMember, createMesh, meshRpcPort } = await import('@superone/runtime/mesh')
   const { generateEd25519KeyPair } = await import('@superone/runtime/crypto/crypto-util')
@@ -326,6 +326,17 @@ describe('a tool run for another member', () => {
     await inMeshWith([{ capability: 'browser' }], homes)
     expect(await run('browser_snapshot', 'conn-2', [{ capability: 'browser' }])).toEqual(refusal('the caller is no member of this mesh'))
     expect(browser.executeBrowserTool).not.toHaveBeenCalled()
+  })
+
+  it('checks every call on a connection it dialed as a member, whatever the claim carries', async () => {
+    await inMeshWith([{ capability: 'browser' }, { capability: 'agent' }], homes)
+    expect((await run('browser_snapshot', 'member:env-1')).outcome).toBe('succeeded')
+    browser.executeBrowserTool.mockClear()
+    expect(await run('computer_snapshot', 'member:env-1')).toEqual(refusal('not granted: computer'))
+    // A tool no session addresses to a member is the controller's alone, whatever is granted.
+    expect(await run('session_rename', 'member:env-1')).toEqual(refusal("session_rename runs only for the session's controller"))
+    expect(browser.executeBrowserTool).not.toHaveBeenCalled()
+    expect(envHost.renameSession).not.toHaveBeenCalled()
   })
 
   it('runs no tool under a grant narrowed to part of its capability', async () => {

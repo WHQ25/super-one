@@ -3,7 +3,7 @@ import { SESSION_CLEANUP_HOST_ACTION_DEADLINE_MS } from '@superone/shared/sessio
 import { FORWARDED_COLLAB_HOST_ACTION_DEADLINE_MS } from '@superone/shared/collab-agent-catalog'
 import { recordProducedPath } from '@superone/runtime/mesh/produced-path'
 import { meshStatus } from '@superone/runtime/mesh/store'
-import { runTargetedTool } from '@superone/runtime/mesh/target'
+import { isMemberSelectedTool, runTargetedTool } from '@superone/runtime/mesh/target'
 import type { HostActionExecutor } from './remote-host-action-consumer'
 import {
   mapHostActionInputs,
@@ -14,6 +14,7 @@ import {
 } from './host-action-sync'
 import { executeRemoteSessionScopedTool } from './host-action-session-tools'
 import { checkLocalMeshPeerGrants } from './mesh-peer-grants'
+import { isMemberInvocation } from './member-invocation-id'
 import { releaseHeldDeliveries } from '../mcp/artifact-registry'
 import { getActiveMeshDomain } from '../node-host/mesh-domain-ref'
 import { ROUTED_TERMINAL_DEADLINE_MS, runRoutedTerminalTool } from '@superone/runtime/terminal/routed'
@@ -105,8 +106,15 @@ export const desktopHostActionExecutor: HostActionExecutor = async (
       error: { code: 'aborted', message: 'host action aborted before execution' },
     }
   }
-  if (claimed.meshGrants) {
-    const decision = runTargetedTool({ tool: claimed.toolName, grants: claimed.meshGrants })
+  // A call for another member's session: one the session host marked as such, and every call on a
+  // connection this desktop dialed as a member, whatever the claim says.
+  const memberConnection = isMemberInvocation(connectionId)
+  // Such a connection controls no session: only a tool a session addresses to a member runs on it.
+  if (memberConnection && !isMemberSelectedTool(claimed.toolName)) {
+    return { outcome: 'failed', error: { code: 'forbidden', message: `${claimed.toolName} runs only for the session's controller` } }
+  }
+  if (claimed.meshGrants || memberConnection) {
+    const decision = claimed.meshGrants ? runTargetedTool({ tool: claimed.toolName, grants: claimed.meshGrants }) : { ok: true as const }
     if (!decision.ok) {
       return { outcome: 'failed', error: { code: 'forbidden', message: decision.message } }
     }
@@ -121,7 +129,7 @@ export const desktopHostActionExecutor: HostActionExecutor = async (
       ? (claimed.args as Record<string, unknown>)
       : {}
 
-  const routedTerminal = !!claimed.meshGrants && NODE_LOCAL_TERMINAL_TOOLS.has(claimed.toolName)
+  const routedTerminal = (!!claimed.meshGrants || memberConnection) && NODE_LOCAL_TERMINAL_TOOLS.has(claimed.toolName)
   const executionTimeoutMs = claimed.toolName === 'session_cleanup'
     ? SESSION_CLEANUP_HOST_ACTION_DEADLINE_MS
     : FORWARDED_COLLAB_LONG_TOOLS.has(claimed.toolName) ? FORWARDED_COLLAB_HOST_ACTION_DEADLINE_MS

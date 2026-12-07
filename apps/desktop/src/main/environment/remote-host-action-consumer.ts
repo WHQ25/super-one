@@ -27,7 +27,12 @@ import type {
   RespondHostActionResult,
 } from '@superone/shared/environment'
 import { DEFAULT_HOST_ACTION_CLAIM_TTL_MS } from '@superone/runtime/session/host-action-store'
-import type { NodeRpcClient } from './node-rpc-client'
+
+/** The connection a consumer polls and answers on: a paired node connection, or one this desktop dialed as a mesh member. */
+export interface HostActionConsumerClient {
+  readonly connected: boolean
+  rpc<T = unknown>(method: string, payload?: unknown, environmentId?: string, commandKey?: string): Promise<T>
+}
 
 /** Renew well inside the claim TTL, so one slow round trip does not lose it. */
 const CLAIM_RENEW_INTERVAL_MS = Math.floor(DEFAULT_HOST_ACTION_CLAIM_TTL_MS / 3)
@@ -57,7 +62,7 @@ export type HostActionExecutor = (
 
 export interface RemoteHostActionConsumerOptions {
   connectionId: string
-  client: NodeRpcClient
+  client: HostActionConsumerClient
   executor: HostActionExecutor
   /** Bounded concurrency for in-flight executions. Default / minimum: 2. */
   concurrency?: number
@@ -104,7 +109,7 @@ class BoundedScheduler {
  */
 export class RemoteHostActionConsumer {
   private readonly connectionId: string
-  private readonly client: NodeRpcClient
+  private readonly client: HostActionConsumerClient
   private readonly executor: HostActionExecutor
   private readonly scheduler: BoundedScheduler
   private readonly pollWaitMs: number
@@ -143,7 +148,7 @@ export class RemoteHostActionConsumer {
   }
 
   /** True when this loop is already attached to the live RPC client. */
-  isBoundTo(client: NodeRpcClient): boolean {
+  isBoundTo(client: HostActionConsumerClient): boolean {
     return this.client === client
   }
 

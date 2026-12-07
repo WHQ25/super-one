@@ -2122,8 +2122,9 @@ member to connect, and queues the action only after it answered:
   confirmation call, and files under the member's own directory of the
   session's zone (`<producer>/<tag>/<name>`), with no grant of its own to
   that member. The desktop's uploader does not name a tool's files that way
-  yet, so a tool that writes files returns its result without them on such
-  a connection.
+  yet, so on such a connection a tool that writes a file still returns its
+  result, with a note that the file was not delivered. The file is not
+  sent again.
 - A call the member does not take fails the tool call at once with
   `unavailable` and the member's name; nothing waits for the deadline.
 

@@ -160,6 +160,11 @@ export class NodeConnectionManager {
     }
   }
 
+  /** Roster key of the environment behind a connection, connected or not. */
+  nodeKeyOf(connectionId: string): string | null {
+    return this.lives.get(connectionId)?.credential.nodePublicKeyFingerprint ?? null
+  }
+
   /** Connections with an open supervised socket. */
   connectedIds(): string[] {
     return [...this.lives.keys()].filter((connectionId) => this.isConnected(connectionId))

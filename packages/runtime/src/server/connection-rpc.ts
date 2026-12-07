@@ -13,7 +13,7 @@ import { denyMeshGrant } from './rpc-dispatch'
 import { ConnectionDelivery } from '../stream/delivery/connection-delivery'
 import { deliveryPolicy, type ClientSurface, type ConnectionRoute } from '../stream/delivery-policy'
 import type { ControlLeaseService } from '../lease/control-lease'
-import { watchMeshGrants } from '../mesh/grant-watch'
+import { watchMeshGrants, watchMeshOffers } from '../mesh/grant-watch'
 import { authorizeMeshCall } from '@superone/shared/environment/capability-registry'
 import type { ControlLease } from '@superone/shared/environment'
 import { TRANSCRIPT_WINDOW_METHOD } from '@superone/shared/environment/transcript-window'
@@ -113,7 +113,11 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
     },
   }
   const meshPort = (opts.context as {
-    mesh?: { nodeHome?: string; grantsFor?(fingerprint: string): Array<{ capability: string; scope?: Record<string, unknown> | null }> }
+    mesh?: {
+      nodeHome?: string
+      grantsFor?(fingerprint: string): Array<{ capability: string; scope?: Record<string, unknown> | null }>
+      unbind?(clientSessionId: string): void
+    }
   }).mesh
   const nodeHome = meshPort?.nodeHome
   // A mesh member holds every scope, so the host's scope check passes it. A
@@ -129,6 +133,16 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
         streams.fail?.(reason)
         opts.control?.revokeHolder?.(client.clientSessionId)
         opts.close(4003, 'grant_revoked')
+      })
+    : undefined
+  // A paired client that bound a member exchanges offers with this host: tell
+  // it to ask again when what this host offers changes. A mesh channel reads
+  // what it holds from the descriptor.
+  const stopOfferWatch = nodeHome
+    ? watchMeshOffers(nodeHome, (except) => {
+        if (client.mesh !== true && client.meshFingerprint && client.meshFingerprint !== except) {
+          wire.push({ type: 'client', event: { type: 'mesh_offers_changed' } })
+        }
       })
     : undefined
 
@@ -306,6 +320,8 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
   return Object.assign(handle, {
     dispose: () => {
       stopGrantWatch?.()
+      stopOfferWatch?.()
+      if (client.mesh !== true && client.meshFingerprint) meshPort?.unbind?.(client.clientSessionId)
       stopControl?.()
       granted.clear()
       for (const stream of openStreams.values()) stream.close()

@@ -407,9 +407,34 @@ export class EnvironmentHost {
   private syncMeshPeer(connectionId: string): void {
     const link = this.connections.meshPeerLink(connectionId)
     if (!link) return
+    this.watchMeshOffers(connectionId)
     void import('../node-host/mesh-peer-sync')
-      .then(({ syncMeshPeer }) => syncMeshPeer(link))
+      .then(({ syncMeshPeer, watchLocalMeshOffers }) => {
+        watchLocalMeshOffers((except) => this.syncMeshPeers(except))
+        return syncMeshPeer(link)
+      })
       .catch((err) => logMain('warn', `[mesh] peer sync failed for ${connectionId}: ${err instanceof Error ? err.message : String(err)}`))
+  }
+
+  private readonly meshOfferClients = new WeakSet<object>()
+
+  /** A member says what it offers this desktop changed: exchange with it again. One subscription per live client. */
+  private watchMeshOffers(connectionId: string): void {
+    const client = this.connections.getClient(connectionId)
+    if (!client || this.meshOfferClients.has(client)) return
+    this.meshOfferClients.add(client)
+    client.onClientEvent((event) => {
+      if (event.type === 'mesh_offers_changed') this.syncMeshPeer(connectionId)
+    })
+  }
+
+  /** A member's connection closed: what it passed to this desktop is unreachable until it is back. */
+  private dropMeshPeer(connectionId: string): void {
+    const nodeKey = this.connections.nodeKeyOf(connectionId)
+    if (!nodeKey) return
+    void import('../node-host/mesh-peer-sync')
+      .then(({ meshPeerDisconnected }) => meshPeerDisconnected(nodeKey))
+      .catch(() => {})
   }
 
   /** RPC on a connected environment, for editing what that mesh member grants this desktop; null while not connected. */
@@ -419,8 +444,11 @@ export class EnvironmentHost {
   }
 
   /** Re-run the device-mesh exchange on every connected environment, after this desktop's grants or offers changed. */
-  syncMeshPeers(): void {
-    for (const connectionId of this.connections.connectedIds()) this.syncMeshPeer(connectionId)
+  syncMeshPeers(exceptNodeKey?: string): void {
+    for (const connectionId of this.connections.connectedIds()) {
+      if (exceptNodeKey && this.connections.nodeKeyOf(connectionId)?.toLowerCase() === exceptNodeKey) continue
+      this.syncMeshPeer(connectionId)
+    }
   }
 
   getLocalGateway(): EnvironmentGateway {
@@ -4152,6 +4180,7 @@ export class EnvironmentHost {
       ? previous != null && previous.state !== 'connected'
       : snapshot.state !== 'connecting' && snapshot.state !== 'synchronizing'
     if (dropRemoteGitReads) invalidateRemoteGitReadsForConnection(snapshot.connectionId)
+    if (previous?.state === 'connected' && snapshot.state !== 'connected') this.dropMeshPeer(snapshot.connectionId)
     // Structured diagnostics (no secrets) → electron-log file (main.log / dev.log).
     // Lazy import: a static import of ../logger pulls @electron-toolkit/utils and
     // breaks unit tests that only partial-mock `electron`. console.info alone never

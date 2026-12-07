@@ -32,3 +32,31 @@ export function notifyAllMeshGrantsRevoked(nodeHome: string, reason = 'grant rev
     for (const fail of [...set]) fail(reason)
   }
 }
+
+/**
+ * Told when what this device offers its peers may have changed: a grant, a
+ * limit, or a capability it holds from another member. `except` is the member
+ * whose own report caused the change; what it is offered did not change.
+ */
+const offerWatches = new Map<string, Set<(except?: string) => void>>()
+
+/** Register one listener. The returned function detaches it. */
+export function watchMeshOffers(nodeHome: string, changed: (except?: string) => void): () => void {
+  const set = offerWatches.get(nodeHome) ?? new Set()
+  set.add(changed)
+  offerWatches.set(nodeHome, set)
+  return () => {
+    set.delete(changed)
+    if (set.size === 0) offerWatches.delete(nodeHome)
+  }
+}
+
+export function notifyMeshOffersChanged(nodeHome: string, except?: string): void {
+  for (const changed of [...offerWatches.get(nodeHome) ?? []]) {
+    try {
+      changed(except)
+    } catch {
+      // one listener must not keep the others from hearing
+    }
+  }
+}

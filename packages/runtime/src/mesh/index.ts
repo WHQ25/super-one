@@ -57,8 +57,9 @@ export {
 } from './local-limits'
 
 import { meshStatus, syncMeshRecords } from './store'
-import { listCapabilityGrants, recordCapabilityActivity, replaceCapabilityGrants } from './grants'
-import { bindMeshClient, recordMeshPeerReport, verifyMeshBind } from './peer-links'
+import { listCapabilityGrants, recordCapabilityActivity } from './grants'
+import { bindMeshClient, recordMeshPeerReport, unbindMeshClient, verifyMeshBind } from './peer-links'
+import { meshOfferChains, writeMeshGrants } from './delegations'
 import { effectiveCapabilityGrants, effectivePassedOnGrants, readMeshLocalLimits } from './local-limits'
 import { openPeerArtifacts } from './peer-artifact'
 import type { MeshRecord } from '@superone/shared/mesh/roster'
@@ -109,7 +110,7 @@ export function meshRpcPort(nodeHome: string, options: MeshRpcPortOptions = {}) 
     move: (input: unknown) => handleMeshMove(nodeHome, input, options),
     /** Local limits are listed so a remote editor shows them locked; they are never written through the mesh. */
     listGrants: () => ({ grants: listCapabilityGrants(nodeHome), limits: readMeshLocalLimits(nodeHome) }),
-    setGrants: (input: unknown, writerFingerprint?: string) => replaceCapabilityGrants(nodeHome, input, writerFingerprint),
+    setGrants: (input: unknown, writerFingerprint?: string) => writeMeshGrants(nodeHome, input, writerFingerprint),
     grantsFor: (fingerprint: string) => effectiveCapabilityGrants(nodeHome, fingerprint),
     passedOnTo: (fingerprint: string) => effectivePassedOnGrants(nodeHome, fingerprint),
     bind: (clientSessionId: string, proof: unknown) => {
@@ -118,6 +119,8 @@ export function meshRpcPort(nodeHome: string, options: MeshRpcPortOptions = {}) 
       return key
     },
     recordPeerReport: (memberKey: string, report: unknown) => recordMeshPeerReport(nodeHome, memberKey, report),
+    offerChains: (memberKey: string) => meshOfferChains(nodeHome, memberKey),
+    unbind: (clientSessionId: string) => unbindMeshClient(nodeHome, clientSessionId),
     recordActivity: (entry: Parameters<typeof recordCapabilityActivity>[1]) => recordCapabilityActivity(nodeHome, entry),
     peers: openPeerArtifacts(nodeHome),
     nodeHome,

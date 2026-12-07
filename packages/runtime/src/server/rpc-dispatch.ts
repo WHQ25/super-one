@@ -630,12 +630,24 @@ function handleMeshBind(payload: unknown, ctx: RpcContext, method: string): RpcR
   }
 }
 
-/** A bound member reports what it offers and what it grants this host. */
+/**
+ * A bound member reports what it offers and what it passes to this host,
+ * with the signed chains. The reply carries the chains this host offers that
+ * member, so one exchange tells each side what it holds from the other.
+ */
 function handleMeshOffers(payload: unknown, ctx: RpcContext, method: string): RpcResult {
   if (!ctx.mesh?.recordPeerReport) return unsupported(method)
   const member = ctx.client.meshFingerprint
   if (!member) return { error: { code: 'failed_precondition', message: 'bind this connection to a mesh member first' } }
-  return { result: ctx.mesh.recordPeerReport(member, payload) }
+  const report = ctx.mesh.recordPeerReport(member, payload)
+  return {
+    result: {
+      offered: report.offered,
+      granted: report.granted,
+      accepted: report.held.length,
+      host: { chains: ctx.mesh.offerChains?.(member) ?? [] },
+    },
+  }
 }
 
 async function handleInvocationWake(payload: unknown, ctx: RpcContext): Promise<RpcResult> {

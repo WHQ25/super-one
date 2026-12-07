@@ -1,12 +1,12 @@
 import {
   grantCoversCall,
   grantLimits,
-  intersectScopes,
   scopeCoversCall,
   unionScopes,
 } from '@superone/shared/environment/capability-scope'
 import {
   acceptDelegationChain,
+  chainScope,
   type MeshDelegation,
   type MeshVerifier,
   type RosterMember,
@@ -46,16 +46,6 @@ const FILTERED_METHODS = new Set(['session.list', 'sessionList.page', 'session.e
 
 function lower(value: string): string {
   return value.toLowerCase()
-}
-
-/** What a chain leaves of its capability: the intersection of every step, or undefined when that is nothing. */
-export function chainScope(chain: readonly MeshDelegation[]): Scope | undefined {
-  let current: Scope | undefined = null
-  for (const hop of chain) {
-    current = intersectScopes(hop.capability, current, hop.scope ?? null)
-    if (current === undefined) return undefined
-  }
-  return current
 }
 
 export function delegationAllowed(held: readonly string[], capability: string): boolean {

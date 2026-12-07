@@ -23,7 +23,7 @@ import { meshRpcPort } from './index'
 import { connectMeshMember, type MeshMemberConnection } from './member-client'
 import { createMeshMemberLinks, dialMeshMember, orderMemberRoutes, relayRoutesOf, type MeshMemberLinks, type MeshMemberRoute } from './member-links'
 import { createMemberRpcRouter } from './member-router'
-import { watchMeshSteps } from './grant-watch'
+import { resetMeshOfferNoticesForTests, watchMeshSteps } from './grant-watch'
 import Database from 'better-sqlite3'
 import { HostActionChannel } from '../session/host-action-channel'
 import { createSqliteHostActionStore } from '../session/host-action-store'
@@ -33,7 +33,7 @@ import { NamedInvocations, runMemberTool } from './target'
 import { createMeshTargetWake } from './target-wake'
 import { routedPaths } from './route-authority'
 import { acceptMeshRouteHints, knownMeshRouteHints, meshRouteAddressesOf, publishMeshRouteHints, resetMeshRouteHintsForTests } from './route-hints'
-import { pemFromRawPublicKey, rawPublicKeyFromPem } from './sign'
+import { pemFromRawPublicKey, rawPublicKeyFromPem, signMeshRecord } from './sign'
 import { addMeshMember, createMesh, installMeshDocument, meshStatus, readMeshDocument, removeMeshMember, syncMeshRecords } from './store'
 
 beforeAll(() => { setCryptoBackend(nodeChannelCrypto()) })
@@ -50,6 +50,7 @@ afterEach(async () => {
   for (const close of closers.splice(0).reverse()) await close()
   resetMeshPeerLinksForTests()
   resetMeshRouteHintsForTests()
+  resetMeshOfferNoticesForTests()
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
@@ -278,6 +279,45 @@ describe('members that dial each other', () => {
     await Promise.all([provider.links.sync(), middle.links.sync(), near.links.sync()])
     await Promise.all([provider.links.sync(), middle.links.sync(), near.links.sync()])
     expect(opens).toBe(settled)
+  }, 60_000)
+
+  it('tells a member\'s hints on once, not each time that member signs the same addresses anew', async () => {
+    const { D, B, A, X } = mesh('D', 'B', 'A', 'X')
+    const [provider, middle, near] = [await node(D), await node(B), await node(A)]
+    expect(grant(D, B, [{ capability: 'agent' }])).toEqual({ ok: true })
+    await vi.waitFor(() => expect(holds(B, D)).toEqual([[D.key, B.key]]), { timeout: 10_000 })
+    expect(grant(B, A, [{ capability: 'agent' }], D)).toEqual({ ok: true })
+    await vi.waitFor(() => expect(holds(A, D)).toEqual([[D.key, B.key, A.key]]), { timeout: 10_000 })
+    await vi.waitFor(() => expect(linked(near.links, B) && linked(middle.links, D) && linked(provider.links, B)).toBe(true), { timeout: 10_000 })
+    const quiet = async () => {
+      for (let round = 0; round < 3; round += 1) {
+        await Promise.all([provider, middle, near].map((item) => item.links.sync()))
+        await new Promise((resolve) => setTimeout(resolve, 200))
+      }
+    }
+
+    // X, which holds nothing and grants nothing, tells B where it listens. B tells the members it talks to.
+    const onX = await dial(X, B)
+    const meshId = meshStatus(X.home).meshId!
+    const start = Date.now()
+    const hint = (address: string, issuedAt: number) =>
+      signMeshRecord(X.identity.privateKeyPem, { typ: 'routes' as const, meshId, issuer: X.key, issuedAt, routes: [{ kind: 'lan' as const, url: `ws://${address}:4870` }] })
+    const say = (address: string, issuedAt: number) => onX.rpc('mesh.offers', { offered: [], granted: [], chains: [], routes: [hint(address, issuedAt)] })
+    await say('10.0.0.9', start)
+    await vi.waitFor(() => expect(meshRouteAddressesOf(D.home, X.key)).toEqual([{ kind: 'lan', url: 'ws://10.0.0.9:4870' }]), { timeout: 10_000 })
+    await quiet()
+
+    // The same address signed anew twenty times is twenty calls from X, and no exchange between the others.
+    const before = offers
+    for (let index = 1; index <= 20; index += 1) await say('10.0.0.9', start + index)
+    await quiet()
+    expect(offers - before).toBe(20)
+
+    // Addresses that do change are all taken, and what X says last is what the others end up knowing.
+    await say('10.0.0.10', start + 21)
+    await say('10.0.0.11', start + 22)
+    expect(meshRouteAddressesOf(B.home, X.key)).toEqual([{ kind: 'lan', url: 'ws://10.0.0.11:4870' }])
+    await vi.waitFor(() => expect(meshRouteAddressesOf(D.home, X.key)).toEqual([{ kind: 'lan', url: 'ws://10.0.0.11:4870' }]), { timeout: 20_000 })
   }, 60_000)
 
   it('links to a member whose roster did not have it yet: the first dial hands the roster over, the next one is taken', async () => {

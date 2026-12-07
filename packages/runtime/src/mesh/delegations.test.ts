@@ -10,7 +10,7 @@ import { loadOrCreateIdentity } from '../server/identity'
 import { dispatchRpc } from '../server/rpc-dispatch'
 import type { HostRpcContext } from '../server/rpc-context'
 import { meshOfferChains, writeMeshGrants } from './delegations'
-import { watchMeshGrants, watchMeshOffers, watchMeshSteps } from './grant-watch'
+import { resetMeshOfferNoticesForTests, watchMeshGrants, watchMeshOffers, watchMeshSteps } from './grant-watch'
 import { listCapabilityGrants, listPassedOnGrants } from './grants'
 import { meshRpcPort } from './index'
 import { setMeshMemberBlocks } from './local-limits'
@@ -29,6 +29,7 @@ import { addMeshMember, createMesh, installMeshDocument, readMeshDocument } from
 const dirs: string[] = []
 afterEach(() => {
   resetMeshPeerLinksForTests()
+  resetMeshOfferNoticesForTests()
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
@@ -140,6 +141,8 @@ describe('passing a capability on with signed steps', () => {
     watchMeshSteps(middle.home, consumer.key, (_origin, reason) => revoked.push(reason))
     watchMeshGrants(middle.home, consumer.key, (reason) => closed.push(reason))
     watchMeshOffers(middle.home, (except) => changes.push(except))
+    // Changes that follow one another in a moment are told together; each step here is told by itself.
+    resetMeshOfferNoticesForTests()
 
     // The same report again changes nothing.
     report(provider, middle)
@@ -147,6 +150,7 @@ describe('passing a capability on with signed steps', () => {
 
     // The provider narrows below the step: the consumer's streams end and the step is no longer offered.
     give({ harness: 'claude' })
+    resetMeshOfferNoticesForTests()
     report(provider, middle)
     expect(revoked).toEqual(['grant revoked'])
     expect(changes).toEqual([provider.key])
@@ -247,9 +251,11 @@ describe('passing a capability on with signed steps', () => {
     })
 
     // Its own report changes what the middle member holds, not what it is offered.
+    resetMeshOfferNoticesForTests()
     report(provider, middle)
     expect(pushed).toEqual([])
     // A grant to another member may change what this one is offered.
+    resetMeshOfferNoticesForTests()
     writeMeshGrants(middle.home, { memberFingerprint: consumer.key, originMember: provider.key, grants: [{ capability: 'agent' }] })
     expect(pushed).toEqual([{ type: 'client', event: { type: 'mesh_offers_changed' } }])
 

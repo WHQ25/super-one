@@ -16,6 +16,8 @@ import { WorkspaceGitService } from '@superone/runtime/workspace/git-service'
 import { normalizeNodeAgentSettings } from '@superone/runtime/settings'
 import { createSessionProviderStore, type TurnRunner } from '@superone/runtime/session'
 import { CollaborationService } from './collaboration'
+import { forwardExternalMailboxCollab, nodeMailboxHost } from './collab-mailbox-forward'
+import type { HostActionRequestFn, NodeCollabToolHandlers } from './host-action-mcp-core'
 import { createSqliteSessionStore } from '@superone/runtime/session'
 import type { NodeDatabase } from '../db/database'
 
@@ -775,6 +777,55 @@ describe('a session linked from another machine', () => {
       parentSessionId: local.sessionId,
       launches: [{ mode: 'link', sessionId: linked.sessionId, summary: 'Sync' }],
     })).rejects.toThrow(/holds its mailbox/)
+  })
+})
+
+describe('a session sharing its mailbox with its desktop', () => {
+  it('is linked from a session on this node, and the link carries mail both ways without the desktop', async () => {
+    const { collab, sessions, projects } = bootCollab()
+    const projectDir = mkdtempSync(join(tmpdir(), 'collab-link-'))
+    dirs.push(projectDir)
+    const projectId = projects.open(projectDir).projectId
+    const initiator = sessions.create({ projectId, harnessId: 'claude', title: 'initiator' })
+    const shared = sessions.create({ projectId, harnessId: 'claude', title: 'shared' })
+    sessions.setMailboxHost(shared.sessionId, { clientSessionId: 'desk-1' })
+
+    const req = await collab.request({ parentSessionId: initiator.sessionId, launches: [{ mode: 'link', sessionId: shared.sessionId, summary: 'Sync' }] })
+    if (req.status !== 'approved') throw new Error('expected approved')
+    await collab.start({ callerSessionId: initiator.sessionId, launchId: req.launches[0].launchId, task: 'Confirm the API shape.' })
+
+    // The shared session's tools, as its node serves them; the desktop holds nothing of this link.
+    const requestHostAction = vi.fn<HostActionRequestFn>(async () => ({
+      actionId: 'a1', state: 'succeeded',
+      result: { content: [{ type: 'text', text: JSON.stringify({ status: 'empty', messages: [], peers: [] }) }] },
+    }) as never)
+    const local = {
+      listAgents: () => [],
+      request: async () => ({}),
+      start: async () => ({}),
+      send: async (sessionId: string, args: unknown) => collab.send({ sessionId, ...(args as { to?: string; content: string }) }),
+      retrieve: async (sessionId: string, args: unknown) => collab.retrieve({ sessionId, ...(args as { from?: string[] }) }),
+    } as NodeCollabToolHandlers
+    const tools = forwardExternalMailboxCollab(local, requestHostAction, (id) => (sessions.get(id)?.mailboxHost ? 'host' : null), nodeMailboxHost({
+      environmentId: 'env-test',
+      meshEnabled: () => true,
+      session: (id) => sessions.get(id),
+      hasChannels: (id) => collab.hasChannels(id),
+      hasPeer: (id, peer) => collab.hasPeer(id, peer),
+      hasLaunch: (id, launchId) => collab.hasLaunch(id, launchId),
+      isSpawnChild: (id) => collab.isSpawnChild(id),
+      setMailboxHost: (id, host) => sessions.setMailboxHost(id, host),
+    }))
+
+    const read = await tools.retrieve(shared.sessionId, {}) as { messages: Array<{ content: string }>; peers: Array<{ sessionId: string }>; unavailable?: string }
+    expect(read.unavailable).toMatch(/could not be read now/)
+    expect(read.messages.map((message) => message.content)).toEqual(['Confirm the API shape.'])
+    expect(read.peers).toEqual([expect.objectContaining({ sessionId: initiator.sessionId, relation: 'link' })])
+    const sent = await tools.send(shared.sessionId, { to: initiator.sessionId, content: 'Shape confirmed' }) as { status: string }
+    expect(sent.status).toBe('sent')
+    // No desktop controls the session in this test, so the desktop's part is reported unreadable; the link needs none of it.
+    expect(requestHostAction).not.toHaveBeenCalled()
+    expect(collab.retrieve({ sessionId: initiator.sessionId }).messages.map((message) => message.content)).toEqual(['Shape confirmed'])
   })
 })
 

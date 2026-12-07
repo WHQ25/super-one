@@ -109,6 +109,12 @@ export const MIXED_LAUNCH_REQUEST =
   'Launches on this node and launches on other machines are approved separately. '
   + 'Call session_collab_request once for the launches here (no `environment`) and once for those on other machines.'
 
+/** A launchId both this node and the desktop approved: which one to start is unknowable. */
+export function duplicateLaunchMessage(launchId: string): string {
+  return `Launch ${launchId} was approved both on this node and on the desktop for other machines, so neither is started. `
+    + 'Request the launch again with a launchId you have not used before.'
+}
+
 function failed(message: string): Error {
   return Object.assign(new Error(message), { code: 'failed_precondition' })
 }
@@ -276,6 +282,10 @@ export function forwardExternalMailboxCollab(
       if (elsewhere === 0) return local.request(id, args, signal)
       if (elsewhere < launches.length) throw failed(MIXED_LAUNCH_REQUEST)
       if (!mailboxHost) throw failed('Launching on another machine is only available from the SuperOne desktop app')
+      const heldHere = launches.map((launch) => trimmedString(launch.launchId)).find((launchId) => launchId && mailboxHost.hasLaunch(id, launchId))
+      if (heldHere) {
+        throw failed(`Launch ${heldHere} is already approved on this node. Use a launchId you have not used before for launches on other machines.`)
+      }
       if (relation !== 'host') {
         const refused = mailboxHost.refuseMove(id)
         if (refused) throw failed(refused)
@@ -290,8 +300,26 @@ export function forwardExternalMailboxCollab(
     start: async (id, args) => {
       const relation = externalMailbox(id)
       if (relation === 'parent' || relation === 'link') refuse(relation)
-      if (relation !== 'host' || mailboxHost?.hasLaunch(id, trimmedString(argsRecord(args).launchId))) return local.start(id, args)
-      return forward('session_collab_start', id, args, { deadlineMs: FORWARDED_COLLAB_HOST_ACTION_DEADLINE_MS })
+      if (relation !== 'host' || !mailboxHost) return local.start(id, args)
+      const launchId = trimmedString(argsRecord(args).launchId)
+      if (!mailboxHost.hasLaunch(id, launchId)) {
+        return forward('session_collab_start', id, args, { deadlineMs: FORWARDED_COLLAB_HOST_ACTION_DEADLINE_MS })
+      }
+      // Approved here; the desktop must not hold the same launchId, or which one is meant is unknowable.
+      let held: unknown
+      try {
+        const reply = (await forward('session_collab_start', id, { launchId, probe: true }, { deadlineMs: FORWARDED_LIST_DEADLINE_MS })).reply
+        const body = replyBody(reply)
+        held = !body ? replyError(reply)
+          : body.status === 'held' || body.status === 'absent' ? body.status
+            : String(body.message ?? body.status)
+      } catch (error) {
+        held = errorMessage(error)
+      }
+      if (held === 'absent') return local.start(id, args)
+      if (held === 'held') throw failed(duplicateLaunchMessage(launchId))
+      throw failed(`Could not check that launch ${launchId} is not also approved on the desktop (${String(held)}), so it was not started. `
+        + 'Try again once the desktop is reachable.')
     },
     send: async (id, args) => {
       const relation = externalMailbox(id)

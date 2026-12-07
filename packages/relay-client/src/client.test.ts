@@ -85,6 +85,31 @@ describe('native RelayClient socket adapter', () => {
     expect(onEvents).not.toHaveBeenCalled()
     expect(client.releaseBuffer().batches).toEqual([])
   })
+  it('hands every call to the routing hook, which answers it or sends it over this connection', async () => {
+    const routed: string[] = []
+    const { client, sockets } = fixture({
+      routeRpc: (call, send) => {
+        routed.push(`${call.method}:${call.options.environmentId ?? ''}`)
+        return call.options.environmentId === 'elsewhere' ? Promise.resolve('answered elsewhere' as never) : send()
+      },
+    })
+    await client.connectRelay(RELAY)
+    // Answered by the hook: nothing waits for this connection's channel.
+    expect(await client.rpc('session.list', {}, { environmentId: 'elsewhere' })).toBe('answered elsewhere')
+    const sent = client.rpc('project.list')
+    const host = completeHandshake(sockets[0]!, TEST_LINK, 'Desk', NATIVE_TEST_HOST)
+    const handshake = host.readRpc(sockets[0]!).at(-1)!
+    host.sendRpc(sockets[0]!, { type: 'handshake_ok', requestId: handshake.requestId,
+      result: { protocol: 3, databaseSchema: 1, environmentId: 'desk' } }, { plain: true })
+    await client.verifyHost()
+    const requests: Record<string, unknown>[] = []
+    await vi.waitFor(() => { requests.push(...host.readRpc(sockets[0]!)); expect(requests).toHaveLength(1) })
+    expect(requests[0]).toMatchObject({ type: 'rpc', method: 'project.list' })
+    host.sendRpc(sockets[0]!, { type: 'rpc_result', requestId: requests[0]!.requestId, result: { projects: [] } })
+    expect(await sent).toEqual({ projects: [] })
+    expect(routed).toEqual(['session.list:elsewhere', 'project.list:'])
+  })
+
   it('follows a handshake restart while a read is still waiting for the channel', async () => {
     const { client, sockets } = fixture()
     await client.connectRelay(RELAY)

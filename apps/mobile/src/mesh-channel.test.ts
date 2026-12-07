@@ -1,11 +1,12 @@
 import { createHash, createPublicKey, verify } from 'node:crypto'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { joinPairRoom, memoryKv, type RelayClient, type SocketLike } from '@superone/relay-client'
 import { meshSigningBytes } from '@superone/shared/mesh'
 import { TEST_LINK } from '../../../packages/relay-client/src/test-host-link'
 import { fakePairRoom } from '../../../packages/relay-client/src/test-pair-room'
 import { createMobileRelayConnection } from './mobile-relay-connection'
-import { PHONE_MESH_CHANNEL_KEY, phoneMeshCredentialFromStored } from './mesh-channel'
+import { PHONE_MESH_CHANNEL_KEY, phoneMeshCredentialFromStored, phoneMeshMemberKeyOf, storedPhoneMeshId } from './mesh-channel'
+import { dialPhoneMeshMember } from './side-connection'
 import { parsePhoneMeshJoinQr, startPhoneMeshJoin } from './mesh-join'
 import { EXPERIMENTAL_MESH_STORAGE_KEY, experimentalMeshFromStored } from './mesh-setting'
 
@@ -61,6 +62,57 @@ class HelloSocket implements SocketLike {
   send(data: string) { this.sent.push(data) }
   close() { this.onclose?.() }
 }
+
+describe('a member this phone dials itself', () => {
+  const publicKey = 'ef'.repeat(32)
+  const key = createHash('sha256').update(Buffer.from(publicKey, 'hex')).digest('hex')
+  const provider = { key, publicKey, environmentId: 'env-D', relayUrl: 'wss://relay.d.example' }
+  const identity = { deviceId: 'phone-1', deviceName: 'Phone' }
+
+  it('is named by the key its public key stands for, in the mesh the phone joined while the setting is on', async () => {
+    expect(phoneMeshMemberKeyOf(publicKey)).toBe(key)
+    expect(phoneMeshMemberKeyOf('ab')).toBeNull()
+    expect(phoneMeshMemberKeyOf('not hex')).toBeNull()
+    const kv = memoryKv()
+    expect(await storedPhoneMeshId(kv)).toBeNull()
+    await kv.set(PHONE_MESH_CHANNEL_KEY, JSON.stringify(credential))
+    expect(await storedPhoneMeshId(kv)).toBeNull()
+    await kv.set(EXPERIMENTAL_MESH_STORAGE_KEY, '1')
+    expect(await storedPhoneMeshId(kv)).toBe('mesh-1')
+    await kv.set(PHONE_MESH_CHANNEL_KEY, JSON.stringify({ ...credential, v: 1 }))
+    expect(await storedPhoneMeshId(kv)).toBeNull()
+  })
+
+  it('is dialed in the relay room its key names with a version-2 hello, and not at all without a mesh credential', async () => {
+    const urls: string[] = []
+    const sockets: HelloSocket[] = []
+    const openSocket = (url: string) => {
+      urls.push(url)
+      const socket = new HelloSocket()
+      sockets.push(socket)
+      queueMicrotask(() => socket.onopen?.())
+      return socket
+    }
+    const kv = memoryKv()
+    await expect(dialPhoneMeshMember({ meshId: 'mesh-1', provider, relayUrl: 'wss://relay.example', identity, kv, openSocket })).rejects.toThrow('no mesh credential')
+    expect(urls).toEqual([])
+
+    await kv.set(PHONE_MESH_CHANNEL_KEY, JSON.stringify(credential))
+    await kv.set(EXPERIMENTAL_MESH_STORAGE_KEY, '1')
+    const dialing = dialPhoneMeshMember({ meshId: 'mesh-1', provider, relayUrl: 'wss://relay.example', identity, kv, openSocket })
+    await vi.waitFor(() => expect(sockets[0]?.sent.length).toBe(1))
+    // The relay its roster entry names, the room its key names, and a hello for that member.
+    expect(urls[0]).toContain('relay.d.example')
+    expect(urls[0]).toContain(key)
+    const hello = JSON.parse(sockets[0]!.sent[0]!).msg
+    expect(hello).toMatchObject({ v: 2, meshId: 'mesh-1', to: key })
+    expect(JSON.parse((await kv.get(PHONE_MESH_CHANNEL_KEY))!).targets[key]).toEqual({ to: key, serverPublicKey: publicKey })
+    // The member does not answer: the dial fails and nothing is redialed.
+    sockets[0]!.close()
+    await expect(dialing).rejects.toThrow()
+    expect(sockets).toHaveLength(1)
+  })
+})
 
 describe('mobile mesh dial', () => {
   it('sends a version-2 hello only when the dial hook returns a credential', async () => {

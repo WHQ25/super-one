@@ -102,7 +102,9 @@ import { suggestionHarnessKey } from '@superone/shared/suggestion-harness-order'
 import { fileBrowserHome, joinRemotePath, parentRemotePath, resolveRemoteFilePath, type FileBrowserMode } from '../shell-state'
 import { getMobileDeviceName } from '../mobile-device-name'
 import { loadOrCreateMobileId, mobileKv } from '../storage'
-import { addPhoneMeshTargets, storedPhoneMeshCredential } from '../mesh-channel'
+import { addPhoneMeshTargets, phoneMeshMemberKeyOf, storedPhoneMeshCredential, storedPhoneMeshId } from '../mesh-channel'
+import { createPhoneDirectCalls, type PhoneDirectCalls } from '@superone/relay-client/mesh-direct-calls'
+import { dialPhoneMeshMember } from '../side-connection'
 import { registerFatalChatViewError } from '../chat-view-recovery'
 import { makeDirectory } from '../node-project-files'
 import { pickAndUploadProjectFile, pickChatImages, pickChatPdf, showAttachmentMenu } from '../attachments'
@@ -504,6 +506,8 @@ export function MobileApp() {
     ),
   })
   const reconnectControllerRef = useRef<ReconnectController | null>(null)
+  /** The reads the active connection sends to a provider itself; replaced with the connection. */
+  const meshDirectRef = useRef<PhoneDirectCalls | null>(null)
   const connectionRef = useRef<{ state: 'connected' | 'reconnecting' | 'offline'; epoch: number }>({ state: 'connected', epoch: 0 })
   const sessionTransitionRef = useRef(new SessionTransition())
   const chatViewStatesRef = useRef<Record<string, ChatViewState>>({})
@@ -1306,10 +1310,22 @@ export function MobileApp() {
       },
       suppressDisconnect: () => suppressReconnectRef.current,
       meshChannel: () => storedPhoneMeshCredential(mobileKv, link, desktopDeviceId),
+      routeRpc: (call, send) => meshDirect.route(call, send),
     }
     const connection = preparedConnection ?? createMobileRelayConnection(connectionHooks)
     if (preparedConnection) preparedConnection.adoptHooks(connectionHooks)
     const { client, reconnectController, dial } = connection
+    meshDirectRef.current?.stop()
+    const meshDirect = meshDirectRef.current = createPhoneDirectCalls({
+      meshId: () => storedPhoneMeshId(mobileKv),
+      active: {
+        rpc: (method, payload, options) => client.rpc(method, payload, options),
+        relayLegs: () => client.transport === 'relay' ? 1 : 0,
+        environmentId: () => client.environmentId,
+      },
+      dial: (meshId, provider) => dialPhoneMeshMember({ meshId, provider, relayUrl, identity: connectionHooks.endpoint.identity, kv: mobileKv }),
+      keyOf: phoneMeshMemberKeyOf,
+    })
     bindHarnessPersistence(client, persisted)
     reconnectControllerRef.current = reconnectController
     adoptClient(client)

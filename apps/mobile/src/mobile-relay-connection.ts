@@ -46,6 +46,8 @@ export type MobileRelayConnectionHooks = {
    * A null result clears a credential set on an earlier dial.
    */
   meshChannel?: () => Promise<MeshChannelCredential | null> | MeshChannelCredential | null
+  /** Sends a call another way when there is one; see `RelayClient`'s `routeRpc`. */
+  routeRpc?: NonNullable<ConstructorParameters<typeof RelayClient>[0]>['routeRpc']
 }
 
 export function createMobileRelayConnection(hooks: MobileRelayConnectionHooks): {
@@ -281,6 +283,7 @@ export function createMobileRelayConnection(hooks: MobileRelayConnectionHooks): 
       wakeRestore?.()
     },
     ...(hooks.openSocket ? { openSocket: hooks.openSocket } : {}),
+    routeRpc: (call, send) => hooks.routeRpc ? hooks.routeRpc(call, send) : send(),
   })
 
   return { client, reconnectController, dial, adoptHooks: next => { hooks = next } }

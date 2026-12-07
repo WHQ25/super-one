@@ -8,6 +8,7 @@ import { hexToBytes } from '@noble/ciphers/utils.js'
 import { LINK_CHANNEL_FRAME, PHONE_RPC_ENVELOPE, openLinkFrame, sealLinkFrame, type LinkHostInfo } from './phone-link'
 import { handleChannelReady, startMeshClientHandshake, type MeshChannelCredential, type MeshChannelReady } from './mesh-channel'
 import { DesktopUpgradeRequiredError, PhoneProtocol, type PhoneRpcOptions, type PhoneTopicStream } from './phone-protocol'
+import type { PhoneCall } from './mesh-direct-calls'
 import { requirePhoneDesktop } from './phone-version'
 import type { TopicSubscribeInput } from '@superone/shared/environment/events'
 import type { RpcStreamHandlers } from '@superone/shared/environment/rpc-connection'
@@ -151,6 +152,11 @@ export class RelayClient {
       /** Fatal authenticated-host contract failures, before disconnect status is reported. */
       onConnectionError?: (error: Error) => void
       openSocket?: OpenSocket
+      /**
+       * Sends a call another way when there is one: `send` is the call over
+       * this connection, and what the hook returns is the call's answer.
+       */
+      routeRpc?: <T>(call: PhoneCall, send: () => Promise<T>) => Promise<T>
       /** Test seam only; production keeps the shared relay heartbeat cadence. */
       heartbeat?: { intervalMs: number; timeoutMs: number }
     } = {},
@@ -220,6 +226,12 @@ export class RelayClient {
   }
 
   async rpc<T = unknown>(method: string, payload: unknown = {}, options: PhoneRpcOptions = {}): Promise<T> {
+    const send = () => this.send<T>(method, payload, options)
+    return this.hooks.routeRpc ? this.hooks.routeRpc({ method, payload, options }, send) : send()
+  }
+
+  /** One call over this connection. */
+  private async send<T>(method: string, payload: unknown, options: PhoneRpcOptions): Promise<T> {
     const signal = options.signal
     if (signal?.aborted) throw abortError()
     // A request already on the wire fails when `peer_connected` restarts the

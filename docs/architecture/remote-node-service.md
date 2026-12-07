@@ -2107,9 +2107,11 @@ chain on that connection, on a lease the chain has to renew.
   routed to another environment, and are not logged as a use of a
   capability.
 
-**Which way a call goes** (`packages/runtime/src/mesh/direct-calls.ts`). A
-CLI node that sends a member's call on for a provider it holds through
-other members chooses between the two ways for each read:
+**Which way a call goes** (`packages/shared/src/mesh/direct-route.ts`). A
+device that holds a provider's capability through other members chooses
+between the two ways for each read. A CLI node does for the calls it sends
+on (`packages/runtime/src/mesh/direct-calls.ts`), and a phone for its own
+(`packages/relay-client/src/mesh-direct-calls.ts`). The node's case:
 
 - From member to member, as above, while that route crosses no relay. Every
   member of the chain then sees what passes.
@@ -2127,7 +2129,8 @@ other members chooses between the two ways for each read:
   the provider is not reached, a member does not vouch, the provider
   refuses the chain, does not serve the method, answers `forbidden` or
   `unavailable`, or does not answer within 8 s. The route is then looked at
-  again after 30 s. What the
+  again after 30 s. A read the provider answers `forbidden` and the chain
+  refuses too was refused for what it asked: the lease is kept. What the
   provider answers about the thing asked for (`not_found`,
   `invalid_argument`) is the answer.
 - Only reads go this way (`chainServesCall`). Control, mutations, streams
@@ -2138,6 +2141,28 @@ other members chooses between the two ways for each read:
   members the node reports the call came through.
 - A desktop opens no links to members of its own, so what it sends on goes
   from member to member.
+
+A phone makes the same choice for the reads it addresses to an environment
+behind the desktop it is connected to:
+
+- It asks that desktop for the chains it offers the phone (`mesh.offers`)
+  and the roster (`mesh.roster`), again after 60 s of use, and takes the
+  chains of two steps or more whose provider has a roster entry. An entry is
+  used only when its public key hashes to its member key, so an entry cannot
+  send the phone to another member's room.
+- The route through the chain counts one relay leg when the phone reaches
+  its desktop over the relay, plus what `mesh.vouch` reports. The phone
+  dials the provider in the relay room its key names, on the relay its
+  entry names (`dialPhoneMeshMember`), with its mesh credential only. That
+  connection carries nothing but these reads, is closed 2 min after the
+  last one, and is dialed again by the next read after it is lost. A member
+  that cannot be dialed is tried again after 1 min, then 2, up to 10.
+- The client's `routeRpc` hook hands every call to this choice. A call for
+  the desktop's own environment, a call that changes state, a stream and
+  the calls that close one stay on the phone's connection to the desktop.
+- A phone connection is served by a desktop only. A CLI node takes no
+  phone connection, so a chain whose provider is a node is read through
+  the desktop.
 
 **Route hints** (`packages/runtime/src/mesh/route-hints.ts`) say where a
 member can be reached. They are not part of the roster.

@@ -61,6 +61,13 @@ fall back to `expo-camera`. Android geometry tests run with
   `startPhoneMeshJoin` calls `persistPhoneMeshJoin` only after the pairing room
   returns this phone's signed entry. Absent, or any other stored value, the
   handshake stays version 1. There is no native phone X25519 or Ed25519 backend.
+- With a mesh credential, the active client's `routeRpc` hook
+  (`createPhoneDirectCalls`, wired in `mobile-app.tsx`) may send a read for an
+  environment behind the desktop to that member itself, over a second client
+  opened by `dialPhoneMeshMember`. That client carries reads only, restores
+  nothing and is not redialed; the hook falls back to the active client. Rules:
+  [remote-node-service.md](../../../../docs/architecture/remote-node-service.md)
+  (Which way a call goes).
 - Every socket runs the channel handshake with this phone's own pairing credential
   ([relay-crypto.md](../../../../docs/architecture/relay-crypto.md#phone-link));
   requests wait for it, and a relay phone repeats it on each `peer_connected`.

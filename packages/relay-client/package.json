@@ -9,6 +9,7 @@
     "./crypto": "./src/crypto.ts",
     "./secure-channel": "./src/secure-channel.ts",
     "./mesh-channel": "./src/mesh-channel.ts",
+    "./mesh-direct-calls": "./src/mesh-direct-calls.ts",
     "./node-crypto": "./src/node-crypto.ts",
     "./phone-link": "./src/phone-link.ts",
     "./phone-protocol": "./src/phone-protocol.ts",

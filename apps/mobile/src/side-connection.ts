@@ -1,7 +1,8 @@
-import { hostLinkOf, type Kv, type MobileIdentity, type RelayClient, type SavedPairing } from '@superone/relay-client'
+import { hostLinkOf, type Kv, type MobileIdentity, type OpenSocket, type RelayClient, type SavedPairing } from '@superone/relay-client'
 import type { LanAddress } from './device-discovery'
 import { createMobileRelayConnection } from './mobile-relay-connection'
-import { storedPhoneMeshCredential } from './mesh-channel'
+import { addPhoneMeshTargets, storedPhoneMeshCredential } from './mesh-channel'
+import type { PhoneDialedLink, PhoneMeshProvider } from '@superone/relay-client/mesh-direct-calls'
 
 export type SideConnection = ReturnType<typeof createMobileRelayConnection>
 
@@ -57,5 +58,54 @@ export async function requestSavedDesktop(opts: {
     return await connection.client.rpc(opts.method, opts.payload, { timeoutMs: opts.timeoutMs, ...(opts.pairing.environmentId ? { environmentId: opts.pairing.environmentId } : {}) })
   } finally {
     closeSideConnection(connection)
+  }
+}
+
+/**
+ * This phone's own connection to a member of its mesh it never paired with,
+ * for the reads it sends there on a chain (`@superone/relay-client/mesh-direct-calls`). The
+ * member is dialed in the relay room its key names, on the mesh channel only:
+ * with no mesh credential nothing is dialed.
+ */
+export async function dialPhoneMeshMember(opts: {
+  meshId: string
+  provider: PhoneMeshProvider
+  /** The relay to dial when the member's roster entry names none. */
+  relayUrl: string
+  identity: MobileIdentity
+  kv: Kv
+  openSocket?: OpenSocket
+}): Promise<PhoneDialedLink> {
+  const { provider, kv } = opts
+  await addPhoneMeshTargets(opts.meshId, [{ key: provider.key, publicKey: provider.publicKey }], kv)
+  const link = { credential: { keyId: `mesh:${provider.key.slice(0, 16)}`, secretHex: '' }, roomId: provider.key }
+  let open = true
+  const closed = () => { open = false }
+  const connection = createMobileRelayConnection({
+    endpoint: { relayUrl: provider.relayUrl ?? opts.relayUrl, link, identity: opts.identity },
+    onEvents: () => {}, onTerminal: () => {}, restore: async () => 0, currentEpoch: () => 0,
+    onConnection: () => {}, onStatus: () => {}, onShutdown: closed, onKicked: closed,
+    resolveLan: async () => null,
+    // A lost connection is not redialed here: the next read that wants it dials again.
+    suppressDisconnect: () => { closed(); return true },
+    meshChannel: async () => {
+      const credential = await storedPhoneMeshCredential(kv, link)
+      if (!credential) throw new Error('This phone holds no mesh credential for that member')
+      return credential
+    },
+    ...(opts.openSocket ? { openSocket: opts.openSocket } : {}),
+  })
+  try {
+    await connection.dial(null)
+    await connection.client.verifyHost()
+  } catch (error) {
+    closeSideConnection(connection)
+    throw error
+  }
+  return {
+    rpc: (method, payload, options) => connection.client.rpc(method, payload, options),
+    relayLegs: () => connection.client.transport === 'relay' ? 1 : 0,
+    open: () => open && connection.client.connected,
+    close: () => { closed(); closeSideConnection(connection) },
   }
 }

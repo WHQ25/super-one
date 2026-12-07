@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -5,6 +6,7 @@ import { join } from 'node:path'
 import WebSocket from 'ws'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { setCryptoBackend } from '@superone/relay-client'
+import { createPhoneDirectCalls } from '@superone/relay-client/mesh-direct-calls'
 import { nodeChannelCrypto } from '@superone/relay-client/node-crypto'
 import { verifyPayload } from '../crypto/crypto-util'
 import { openNodeDatabase } from '../db/database'
@@ -327,6 +329,61 @@ describe('members that dial each other', () => {
       expect(grant(B, A, [{ capability: 'agent' }], D)).toEqual({ ok: true })
       await vi.waitFor(() => expect(holds(A, D)).toEqual([[D.key, B.key, A.key]]), { timeout: 10_000 })
       await vi.waitFor(async () => expect((await served()).caller).toBe(A.key), { timeout: 10_000 })
+    }, 60_000)
+
+    it('lets a phone that reaches its desktop over a relay read from the provider on its own connection, until a member withdraws', async () => {
+      // The members are on one LAN, so A sends on from member to member; only the phone's link to A crosses a relay.
+      const members = await chained({ toB: direct, toD: direct })
+      const { D, B, A, phone, onPhone } = members
+      // The phone app's direct calls over the phone's own connections: the one to A, and one it opens to a provider.
+      const dialed: string[] = []
+      const calls = createPhoneDirectCalls({
+        meshId: async () => meshStatus(phone.home).meshId ?? null,
+        active: { rpc: (method, payload, options) => onPhone.rpc(method, payload, options?.environmentId), relayLegs: () => 1, environmentId: () => A.environmentId },
+        dial: async (_meshId, provider) => {
+          dialed.push(provider.key)
+          const connection = await dial(phone, Object.values(members).find((member) => 'key' in member && member.key === provider.key) as Member)
+          let open = true
+          return { rpc: (method, payload, options) => connection.rpc(method, payload, options?.environmentId), relayLegs: () => 1, open: () => open, close: () => { open = false; connection.close() } }
+        },
+        keyOf: (publicKey) => createHash('sha256').update(Buffer.from(publicKey, 'hex')).digest('hex'),
+        retryMs: 100,
+      })
+      closers.push(() => calls.stop())
+      const call = <T = unknown>(method: string, payload: unknown, idempotencyKey?: string) => calls.route<T>(
+        { method, payload, options: { environmentId: D.environmentId } },
+        () => onPhone.rpc<T>(method, payload, D.environmentId, idempotencyKey),
+      )
+      const list = () => call('session.list', { limit: 10, offset: 0 })
+      /** Who D served the phone's last read for. */
+      const served = async () => {
+        expect(ids(await list())).toEqual(['codex-1'])
+        const [entry] = listCapabilityActivity(D.home, 1)
+        return { caller: entry!.directCaller, reported: entry!.reported, verified: entry!.verified }
+      }
+
+      // The first read goes from member to member; nothing waits for the direct route.
+      expect(await served()).toEqual({ caller: B.key, reported: [phone.key, A.key], verified: [] })
+      // The phone asked A for its chain and for D's voucher, dialed D and presented both: D serves the phone itself,
+      // on a chain it checked through B and A, and cuts it to Codex as A's step says.
+      await vi.waitFor(async () => expect(await served()).toEqual({ caller: phone.key, reported: [], verified: [B.key, A.key] }), { timeout: 10_000 })
+      expect(dialed).toEqual([D.key])
+      expect(await refusal(call('session.get', { sessionId: 'claude-1' }))).toMatchObject({ code: 'forbidden' })
+      // Both refused that read, so the phone still reads from D.
+      expect((await served()).caller).toBe(phone.key)
+      // What changes state still goes from member to member.
+      const newest = () => listCapabilityActivity(D.home, 1)[0]!
+      const read = newest().id
+      await call('session.create', { harnessId: 'codex', projectId: 'p1' }, 'create-1').catch(() => {})
+      expect(newest().id).toBeGreaterThan(read)
+      expect(newest()).toMatchObject({ directCaller: B.key, reported: [phone.key, A.key], verified: [] })
+
+      // B takes A's step back: D stops serving the phone at once, and through A and B it is refused too.
+      expect(grant(B, A, [], D)).toEqual({ ok: true })
+      await vi.waitFor(async () => expect(await refusal(list())).toMatchObject({ code: 'forbidden' }), { timeout: 10_000 })
+      // The phone still asks D until its lease runs out, and D refuses it in its own name.
+      expect(await refusal(list())).toMatchObject({ code: 'forbidden' })
+      expect(newest()).toMatchObject({ directCaller: phone.key, outcome: 'denied' })
     }, 60_000)
 
     it('stays with the chain while that route crosses no relay, and while the provider cannot be reached directly', async () => {

@@ -1,6 +1,6 @@
 import { ed25519Key, sha256Bytes, type HostLink, type Kv } from '@superone/relay-client'
 import type { MeshChannelCredential } from '@superone/relay-client/mesh-channel'
-import { mergeRoster, type MeshVerifier } from '@superone/shared/mesh/roster'
+import { fingerprintRaw, mergeRoster, type MeshVerifier } from '@superone/shared/mesh/roster'
 import { EXPERIMENTAL_MESH_STORAGE_KEY, experimentalMeshFromStored, experimentalMeshStoredValue } from './mesh-setting'
 
 function hexToBytes(hex: string): Uint8Array {
@@ -23,7 +23,28 @@ export function mobileMeshVerifier(): MeshVerifier {
   }
 }
 
+/** The member key a public key stands for; null when it is no key. */
+export function phoneMeshMemberKeyOf(publicKeyHex: string): string | null {
+  try {
+    const raw = hexToBytes(publicKeyHex)
+    return raw.length === 32 ? fingerprintRaw(mobileMeshVerifier(), raw) : null
+  } catch {
+    return null
+  }
+}
+
 export const PHONE_MESH_CHANNEL_KEY = 'phoneMeshChannel'
+
+/** The mesh this phone dials members of: the one it joined, while the mesh setting is on. */
+export async function storedPhoneMeshId(kv: Kv): Promise<string | null> {
+  if (!experimentalMeshFromStored(await kv.get(EXPERIMENTAL_MESH_STORAGE_KEY))) return null
+  try {
+    const parsed = JSON.parse((await kv.get(PHONE_MESH_CHANNEL_KEY)) ?? '') as Record<string, unknown>
+    return parsed.v === 2 && typeof parsed.meshId === 'string' ? parsed.meshId : null
+  } catch {
+    return null
+  }
+}
 
 /**
  * The mesh credential to dial `link` with, or null to stay on its pairing key.
@@ -139,9 +160,9 @@ export async function readStoredPhoneRosterKeyPair(
 }
 
 /**
- * Remember how to reach other desktops of this phone's mesh: each serves a
+ * Remember how to reach other members of this phone's mesh: each serves a
  * relay room named by its key, so the phone dials it directly instead of
- * through the desktop it joined by (docs/proposals/device-mesh.md §9).
+ * through the desktop it joined by.
  */
 export async function addPhoneMeshTargets(
   meshId: string,

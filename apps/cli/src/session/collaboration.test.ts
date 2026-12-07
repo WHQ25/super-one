@@ -852,6 +852,8 @@ describe('continuing a session in a new one', () => {
     expect(collab.hasPeer(parent.sessionId, childId)).toBe(true)
     expect(collab.hasLaunch(parent.sessionId, launchId)).toBe(true)
     expect(collab.hasLaunch(parent.sessionId, 'launched-elsewhere')).toBe(false)
+    expect(collab.isSpawnChild(childId)).toBe(true)
+    expect(collab.isSpawnChild(parent.sessionId)).toBe(false)
     const successor = create()
 
     collab.continueSession(parent.sessionId, successor.sessionId)

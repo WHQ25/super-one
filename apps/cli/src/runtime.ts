@@ -225,6 +225,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
       hasChannels: (sessionId) => collaborationRef?.hasChannels(sessionId) ?? false,
       hasPeer: (sessionId, peerSessionId) => collaborationRef?.hasPeer(sessionId, peerSessionId) ?? false,
       hasLaunch: (sessionId, launchId) => collaborationRef?.hasLaunch(sessionId, launchId) ?? false,
+      isSpawnChild: (sessionId) => collaborationRef?.isSpawnChild(sessionId) ?? true,
       setMailboxHost: (sessionId, host) => sessionsRef?.setMailboxHost(sessionId, host),
     }),
     terminal: terminalTools,

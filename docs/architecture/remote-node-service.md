@@ -1313,8 +1313,11 @@ launch or child they name, and a send to the side that holds `to`; a send
 without `to` goes to both. Retrieve reads the node's mail and then the
 desktop's, each in its own order, with `from` split between them; when the
 desktop cannot be reached it returns the node's mail and says the rest could
-not be read. A continuation of the session carries `mailboxHost` with its
-channels. Another controller is told which desktop holds the rest. The desktop records the
+not be read. A collaboration child of a session on the node launches nothing
+elsewhere. A continuation of the session carries `mailboxHost` with its
+channels; when the desktop continues it, the desktop moves its own channels to
+the successor too, and the successor's wakes do not wait for a first run there
+(as for a linked peer, which the desktop does not watch either). Another controller is told which desktop holds the rest. The desktop records the
 node session as the grants' `remoteParent`, an endpoint row in a hidden
 per-machine project (`superone-remote-endpoint:<environmentId>`), so a child's
 mail and stop wakes reach the parent with `session.send` like a linked peer.

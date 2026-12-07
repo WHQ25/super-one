@@ -49,8 +49,8 @@ interface MailboxHostSession {
 }
 
 /**
- * The node's rules for sharing a session's mailbox: only in a mesh and only
- * for a session a desktop controls. The desktop that approved holds the mail
+ * The node's rules for sharing a session's mailbox: only in a mesh, only for
+ * a session a desktop controls, and never for a collaboration child. The desktop that approved holds the mail
  * from other machines; another controller is told where it is.
  */
 export function nodeMailboxHost(deps: {
@@ -60,6 +60,8 @@ export function nodeMailboxHost(deps: {
   hasChannels(sessionId: string): boolean
   hasPeer(sessionId: string, peerSessionId: string): boolean
   hasLaunch(sessionId: string, launchId: string): boolean
+  /** True for a collaboration child of a session on this node; it launches nothing. */
+  isSpawnChild(sessionId: string): boolean
   setMailboxHost(sessionId: string, host: SessionMailboxHost): void
 }): MailboxHostPort {
   return {
@@ -78,6 +80,7 @@ export function nodeMailboxHost(deps: {
         return 'No SuperOne desktop controls this session. Open it from the desktop, then launch on another machine.'
       }
       if (session.botOwner) return 'A bot\'s session launches only on the machine its bot lives on.'
+      if (deps.isSpawnChild(sessionId)) return NESTED_COLLABORATION_UNSUPPORTED
       return null
     },
     moved(sessionId) {

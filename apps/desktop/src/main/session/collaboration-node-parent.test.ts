@@ -45,6 +45,7 @@ import { remoteCollabTarget, setRemoteCollaborationPort, type RemoteCollaboratio
 import { collaborationWakeQueue, stopCollaborationWakes } from './collaboration-wakes'
 import { runRemoteChildMailboxTool } from './session-collaboration'
 import { runNodeSessionCollabTool } from './collaboration-node-session'
+import { continueRemoteChild } from './collaboration-remote-continuation'
 import { SESSION_AGENT_LAUNCHES_FIELD } from '@superone/shared/agent-types'
 
 function createSchema(db: Database.Database): void {
@@ -57,8 +58,8 @@ function createSchema(db: Database.Database): void {
       id TEXT PRIMARY KEY,
       project_id TEXT NOT NULL REFERENCES projects(id),
       title TEXT, created_at TEXT, last_user_message_at TEXT,
-      provider_id TEXT, provider TEXT, acp_agent_id TEXT, api_provider_id TEXT, selected_model TEXT, selected_effort TEXT,
-      is_worktree INTEGER DEFAULT 0, worktree_path TEXT, is_hidden INTEGER DEFAULT 0, remote_controller_json TEXT, bot_id TEXT
+      provider_id TEXT, provider TEXT, provider_session_id TEXT, acp_agent_id TEXT, api_provider_id TEXT, selected_model TEXT, selected_effort TEXT,
+      is_worktree INTEGER DEFAULT 0, git_branch TEXT, worktree_path TEXT, is_hidden INTEGER DEFAULT 0, remote_controller_json TEXT, bot_id TEXT
     );
     CREATE TABLE session_collaboration_grants (
       credential_hash TEXT PRIMARY KEY, credential_secret TEXT, credential_hint TEXT NOT NULL,
@@ -228,6 +229,31 @@ describe('a parent on a node that keeps its mailbox here', () => {
     expect(resultJson(reply.reply).status).toBe('sent')
     await vi.waitFor(() => expect(sends).toHaveLength(2))
     expect(sends[1]).toMatchObject({ connectionId: 'conn-b', sessionId: 'child-b' })
+  })
+
+  it('moves the parent\'s channels here to the session that continues it on its node', async () => {
+    seedRemoteFamily()
+    collaborationWakeQueue(state.sessionHost as SessionManager)
+    setRemoteCollaborationPort({ ...fakePort(), getSession: async () => ({ status: 'idle', pendingInteraction: null }) })
+
+    const created = await continueRemoteChild('conn-a', 'node-parent', async (launch) => {
+      // A parent is no child: its successor gets no parent link or prompt.
+      expect(launch).toEqual({})
+      return { sessionId: 'node-parent-2' }
+    })
+    expect(created.sessionId).toBe('node-parent-2')
+    expect(remoteCollabTarget('node-parent-2')).toEqual({ environmentId: 'env-a', label: 'Node A', projectPath: '/a/app' })
+    const row = state.db!.prepare(`
+      SELECT s.is_hidden, p.hidden_at FROM sessions s JOIN projects p ON p.id = s.project_id WHERE s.id = 'node-parent-2'
+    `).get() as { is_hidden: number; hidden_at: string | null }
+    expect(row.is_hidden).toBe(1)
+    expect(row.hidden_at).not.toBeNull()
+
+    await runRemoteChildMailboxTool('env-b', 'child-b', 'session_collab_send', { content: 'Done' })
+    await vi.waitFor(() => expect(sends).toHaveLength(1))
+    expect(sends[0]).toMatchObject({ connectionId: 'conn-a', sessionId: 'node-parent-2' })
+    const read = await runRemoteChildMailboxTool('env-a', 'node-parent-2', 'session_collab_retrieve', {})
+    expect(resultJson(read.reply).messages.map((m: { content: string }) => m.content)).toEqual(['Done'])
   })
 
   it('refuses the parent\'s mailbox to any other machine', async () => {

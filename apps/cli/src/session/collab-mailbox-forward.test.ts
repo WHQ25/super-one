@@ -18,7 +18,7 @@ const textReply = (value: unknown, isError = false) => ({
  * A node with one desktop-controlled session `s1`, the controller `desk-1`.
  * `local-c` is a child of `s1` in this node's mailbox, from launch `l-here`.
  */
-function harness(options: { meshEnabled?: boolean; hasChannels?: boolean; controller?: string | null } = {}) {
+function harness(options: { meshEnabled?: boolean; hasChannels?: boolean; controller?: string | null; spawnChild?: boolean } = {}) {
   const sessions = new Map<string, { controllerClientSessionId: string | null; mailboxHost?: SessionMailboxHost | null }>([
     ['s1', { controllerClientSessionId: options.controller === undefined ? 'desk-1' : options.controller }],
   ])
@@ -62,6 +62,7 @@ function harness(options: { meshEnabled?: boolean; hasChannels?: boolean; contro
     hasChannels: () => localPeers.size > 0,
     hasPeer: (_id, peer) => localPeers.has(peer),
     hasLaunch: (_id, launchId) => localLaunches.has(launchId),
+    isSpawnChild: () => options.spawnChild ?? false,
     setMailboxHost: (id, host) => { sessions.get(id)!.mailboxHost = host },
   })
   const call = async (name: string, args: Record<string, unknown>, sessionId = 's1') => {
@@ -200,8 +201,8 @@ describe('a node session launching on another machine', () => {
     expect(local.request).not.toHaveBeenCalled()
   })
 
-  it('is refused before asking outside a mesh or without a controlling desktop', async () => {
-    for (const options of [{ meshEnabled: false }, { controller: null }]) {
+  it('is refused before asking outside a mesh, without a controlling desktop, or as a child of a session here', async () => {
+    for (const options of [{ meshEnabled: false }, { controller: null }, { spawnChild: true }]) {
       const { requestHostAction, call } = harness(options)
       const refused = await call('session_collab_request', elsewhere)
       expect(refused.isError).toBe(true)

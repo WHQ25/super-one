@@ -1,8 +1,9 @@
 /**
- * Continuing a spawn child or a linked peer that runs on another machine
- * (docs/features/session-continuation.md). Its node creates the successor and
- * moves the session's parent and links to it; this desktop holds the grants,
- * so it moves the channels and points a child watch at the successor's events.
+ * Continuing a spawn child, a linked peer or a parent that runs on another
+ * machine (docs/features/session-continuation.md). Its node creates the
+ * successor and moves the session's parent, links and mailbox host to it; this
+ * desktop holds the grants, so it moves the channels and points a child watch
+ * at the successor's events.
  */
 
 import {
@@ -71,6 +72,9 @@ export async function continueRemoteChild<T extends { sessionId: string }>(
     hideSession(created.sessionId, true)
   }
   continueCollaboration(store, wakes(), from, created.sessionId, state)
+  // A child's watch sees the successor run and lets its mail through; nothing
+  // here watches a parent or a linked peer on another machine, so its mail does not wait.
+  if (!grant) wakes().resume(created.sessionId)
   // Read the grant again: the parent may have detached the child while this awaited.
   const current = grant ? store.grantById(grant.grant_id) : null
   if (remote && current?.child_session_id === created.sessionId) {

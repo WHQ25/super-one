@@ -137,12 +137,14 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
         opts.close(4003, 'grant_revoked')
       })
     : undefined
-  // A paired client that bound a member exchanges offers with this host: tell
-  // it to ask again when what this host offers changes. A mesh channel reads
-  // what it holds from the descriptor.
+  // A member that exchanges offers with this host over this connection, a
+  // paired client that bound its key or a node's or desktop's own link, is
+  // told to ask again when what this host offers changes. A phone reads what
+  // it holds from the descriptor.
   const stopOfferWatch = nodeHome
     ? watchMeshOffers(nodeHome, (except) => {
-        if (client.mesh !== true && client.meshFingerprint && client.meshFingerprint !== except) {
+        const exchanges = client.mesh !== true || client.meshKind === 'node' || client.meshKind === 'desktop'
+        if (exchanges && client.meshFingerprint && client.meshFingerprint !== except) {
           wire.push({ type: 'client', event: { type: 'mesh_offers_changed' } })
         }
       })

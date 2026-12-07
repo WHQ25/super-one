@@ -11,10 +11,12 @@ import {
   pemFromRawPublicKey,
   syncMeshRecords,
 } from '@superone/runtime/mesh'
+import { createMeshMemberLinks } from '@superone/runtime/mesh/member-links'
 import { createMemberRpcRouter } from '@superone/runtime/mesh/member-router'
 import { runInstructedJoin } from '@superone/runtime/mesh/move'
 import { keepMeshRelayRoom } from '@superone/runtime/mesh/relay-room'
 import { openPairSocket } from '../mesh-command'
+import { cliHostOffers } from '../mesh-offers'
 import type { AuthService } from '../auth/auth-service'
 import type { NodeIdentity } from '../identity'
 import type { NodeTerminalManager } from '../terminal/manager'
@@ -100,11 +102,17 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
     },
   })
 
-  // Where a call for another environment goes out. This node holds no link to
-  // another environment yet, so every such call is answered as not this node.
+  // Where a call for another environment goes out: over this node's own link to
+  // the member that passed the capability to it. An environment that is no
+  // other member of its mesh is answered as not this node.
+  const memberLinks = createMeshMemberLinks({
+    nodeHome: opts.identity.nodeHome,
+    enabled: () => hooks.experimentalMeshEnabled?.() === true,
+    offered: cliHostOffers,
+  })
   const memberRouter = createMemberRpcRouter(
-    () => { throw Object.assign(new Error('environmentId does not match this node'), { code: 'environment_mismatch' }) },
-    { knows: () => false, meshHome: () => opts.identity.nodeHome },
+    (environmentId) => memberLinks.link(environmentId),
+    { knows: (environmentId) => memberLinks.knows(environmentId), meshHome: () => opts.identity.nodeHome },
   )
 
   const server = await startRuntimeNodeServer<RpcContext>({
@@ -171,6 +179,7 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
   const close = server.close.bind(server)
   server.close = async () => {
     meshRelayRoom.stop()
+    memberLinks.stop()
     memberRouter.close()
     await close()
   }

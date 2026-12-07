@@ -1,8 +1,8 @@
 import type { ExecutionEnvironmentDescriptor } from '@superone/shared/environment'
 import { meshStatus } from '@superone/runtime/mesh'
-import { meshOfferChains } from '@superone/runtime/mesh/delegations'
 import { watchMeshOffers } from '@superone/runtime/mesh/grant-watch'
-import { dropMeshPeerPaths, grantedToMember, recordMeshPeerReport, signMeshBind } from '@superone/runtime/mesh/peer-links'
+import { exchangeMeshOffers } from '@superone/runtime/mesh/member-links'
+import { dropMeshPeerPaths, signMeshBind } from '@superone/runtime/mesh/peer-links'
 import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
 import { meshActiveDomain } from './mesh-domain-ref'
 
@@ -36,18 +36,13 @@ export async function syncMeshPeer(link: MeshPeerLink): Promise<boolean> {
     client: link.clientSessionId,
   })
   await link.rpc('mesh.bind', { proof })
-  const reply = await link.rpc('mesh.offers', {
+  await exchangeMeshOffers({
+    nodeHome: domain.nodeHome,
+    memberKey: hostKey,
     offered: domain.offered(),
-    granted: grantedToMember(domain.nodeHome, hostKey),
-    chains: meshOfferChains(domain.nodeHome, hostKey),
-  }) as { host?: { chains?: unknown } } | null
-  // Read after binding: the descriptor's own row then names what it grants this member.
-  const descriptor = await link.refreshDescriptor()
-  const row = descriptor.members?.find((member) => member.key.toLowerCase() === hostKey)
-  recordMeshPeerReport(domain.nodeHome, hostKey, {
-    offered: row?.offered ?? [],
-    granted: row?.callerGrants ?? [],
-    chains: reply?.host?.chains ?? [],
+    rpc: (method, payload) => link.rpc(method, payload),
+    // Read after binding: the descriptor's own row then names what it grants this member.
+    descriptor: () => link.refreshDescriptor(),
   })
   return true
 }

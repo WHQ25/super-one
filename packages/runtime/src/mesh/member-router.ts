@@ -28,6 +28,8 @@ export interface MemberLinkStream { close(): void; update(topics: TopicRef[]): P
  */
 export interface MemberLink {
   environmentId: string
+  /** Relay legs of the transport this link runs over, when the host knows it. */
+  relayLegs?: number
   client: {
     /** `reported`: the members the call came through before this host, sent with it for the provider's log. */
     rpc<T = unknown>(method: string, payload?: unknown, environmentId?: string, commandKey?: string, reported?: readonly string[]): Promise<T>

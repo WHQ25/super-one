@@ -53,6 +53,7 @@ import { logGitFailure, logSlowGit } from './git/git-diagnostics'
 import { AsyncCoalescer } from '@superone/runtime/async-coalescer'
 import { deferredPhoneConnection } from './node-host/deferred-phone-connection'
 import type { PhoneConnection, PhoneLink } from './node-host/phone-endpoint'
+import { meshActiveDomain } from './node-host/mesh-domain-ref'
 import { countAddedLines } from './git/git-added-lines'
 import { activateWorktree, assignBranch, getCheckedOutBranches, getHandoffPreview, getWorktreeInfo, gitErrorMessage, handoffToLocal } from './git/worktree-ops'
 import { invalidateLocalGitReads, mainCheckoutOfLinkedWorktree } from './git/git-read-cache'
@@ -1520,8 +1521,11 @@ async function applyNodeHostSettings(settings: AppSettings): Promise<void> {
   setLegacyScheduleCancellation(sessionId => scheduledSendService.clear(sessionId))
   const environmentHost = getEnvironmentHost()
   nodeOwnsSchedules = connectionId => environmentHost.servesScheduledSends(connectionId)
-  phoneRpcRouter ??= createMemberRpcRouter(environmentId => environmentHost.phoneRouteTarget(environmentId),
-    (resource, lease) => environmentHost.publishPhoneControl(resource, lease))
+  phoneRpcRouter ??= createMemberRpcRouter(environmentId => environmentHost.phoneRouteTarget(environmentId), {
+    changed: (resource, lease) => environmentHost.publishPhoneControl(resource, lease),
+    meshHome: () => meshActiveDomain()?.nodeHome ?? null,
+    pairedClients: true,
+  })
   agentService.setRoutedSessionRelease(sessionId => phoneRpcRouter!.releaseSessions(sessionId))
   const phonePorts: NonNullable<Parameters<typeof apply>[2]>['phonePorts'] = {
       rpcRouter: phoneRpcRouter,

@@ -86,6 +86,13 @@ export class RoutedGrants {
     })
   }
 
+  /** A caller lost what it reached in one environment: its control there ends, told to it and released upstream. */
+  async revokeActor(actor: string, environmentId: string): Promise<void> {
+    await Promise.all([...this.bindings.values()]
+      .filter(({ grant }) => grant.actor === actor && grant.lease.resource.environmentId === environmentId)
+      .map(binding => this.run(binding.grant.lease.resource, () => this.retire(binding, true))))
+  }
+
   async releaseSessions(sessionId?: string): Promise<void> {
     await Promise.all([...this.bindings.values()].filter(({ grant }) => 'sessionId' in grant.lease.resource
       && (!sessionId || grant.lease.resource.sessionId === sessionId)).map(binding =>

@@ -10,7 +10,7 @@ const client: AuthenticatedClient = { clientSessionId: 'paired-1', scopes: [...A
 describe('member router on a host with no link', () => {
   it('answers every envelope for another environment as not this host, before any other check', async () => {
     const resolve = vi.fn((): MemberLink => { throw new Error('no link') })
-    const route = createMemberRpcRouter(resolve, undefined, () => false).open(client)
+    const route = createMemberRpcRouter(resolve, { knows: () => false }).open(client)
     const ctx = {} as RpcContext
     // A read, a mutation with no idempotency key, a method the router keeps on the entry, and a fenced call.
     for (const [method, payload] of [
@@ -29,7 +29,7 @@ describe('member router on a host with no link', () => {
 
   it('keeps the connection answering environment_mismatch as it did with no router', async () => {
     const replies: Array<{ type?: string; requestId?: string; error?: { code?: string } }> = []
-    const router = createMemberRpcRouter(() => { throw new Error('no link') }, undefined, () => false)
+    const router = createMemberRpcRouter(() => { throw new Error('no link') }, { knows: () => false })
     const route = router.open(client)
     const rpc = createConnectionRpc<RpcContext>({
       identity: { environmentId: 'env-node', aliases: [] },

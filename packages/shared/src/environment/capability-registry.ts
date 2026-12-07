@@ -389,11 +389,6 @@ export function authorizeMeshCall(input: {
   grants: readonly MeshGrantView[]
   binding?: boolean
   lookupHarness?: (sessionId: string) => string | null | undefined
-  /**
-   * The call runs in another environment, whose sessions this host cannot
-   * look up: a scoped capability then needs a grant that is not narrowed.
-   */
-  remote?: boolean
 }): MeshAuthz {
   const cases = methodCases(input.method, input.payload)
   if (cases.length === 0) return { ok: false, capability: '', reason: 'unmapped' }
@@ -437,7 +432,6 @@ function decideCase(
     binding?: boolean
     payload?: unknown
     lookupHarness?: (sessionId: string) => string | null | undefined
-    remote?: boolean
     topicIndex?: number
   },
 ): MeshAuthz {
@@ -449,9 +443,6 @@ function decideCase(
   if (grants.length === 0) return { ok: false, capability: row.capability, reason: 'not_granted' }
   if (row.scopeMode === 'unavailable' && grants.every((grant) => isNarrowed(grant, row.capability))) {
     return { ok: false, capability: row.capability, reason: 'unavailable' }
-  }
-  if (input.remote && grants.every((grant) => isNarrowed(grant, row.capability))) {
-    return { ok: false, capability: row.capability, reason: 'not_granted' }
   }
   if (row.scopeMode === 'input') {
     const value = scopeValue(row, input.payload, input.lookupHarness, input.topicIndex)
@@ -475,6 +466,36 @@ function grantsFor(grants: readonly MeshGrantView[], capability: string): MeshGr
 function isNarrowed(grant: MeshGrantView, capability: string): boolean {
   const limits = grantLimits(grant, capability)
   return !limits || limits.size > 0
+}
+
+/**
+ * Whether every grant that covers the capability narrows it. Then only part
+ * of what the capability reaches is granted.
+ */
+export function capabilityIsNarrowed(grants: readonly MeshGrantView[], capability: string): boolean {
+  const covering = grantsFor(grants, capability)
+  return covering.length > 0 && covering.every((grant) => isNarrowed(grant, capability))
+}
+
+/** Session lists whose result is nothing but rows that name their harness. */
+const SESSION_ROWS = new Set(['session.list', 'session.listPinned', 'session.searchTitle'])
+
+/** Calls that never list or name sessions; narrowing by harness does not limit them. */
+const NARROWED_PASS = /^(project|fs|files|workspace|git|terminal)\.|^environment\.(descriptor|health)$/
+
+/**
+ * What a host that passes a narrowed `agent` grant on does with a call it
+ * sends on for another member. `input` calls are decided before they are
+ * sent. `rows` results are session rows, cut to the allowed harnesses.
+ * `pass` calls are not about sessions. `refuse` calls would need filtering
+ * only the provider can do: paged or counted lists, feeds, snapshots.
+ */
+export function narrowedRouteMode(method: string, payload?: unknown): 'input' | 'rows' | 'refuse' | 'pass' {
+  const cases = selectCases(method, payload, methodCases(method, payload))
+  if (cases.length === 0 || cases.some((row) => row.capability !== 'agent' || row.auth === 'binding')) return 'refuse'
+  if (cases.every((row) => row.scopeMode === 'input')) return 'input'
+  if (SESSION_ROWS.has(method)) return 'rows'
+  return cases.every((row) => row.scopeMode === 'filter') && NARROWED_PASS.test(method) ? 'pass' : 'refuse'
 }
 
 export function grantCoversCapabilityScope(grant: MeshGrantView, capability: string, value: string): boolean {

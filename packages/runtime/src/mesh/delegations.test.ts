@@ -10,7 +10,7 @@ import { loadOrCreateIdentity } from '../server/identity'
 import { dispatchRpc } from '../server/rpc-dispatch'
 import type { HostRpcContext } from '../server/rpc-context'
 import { meshOfferChains, writeMeshGrants } from './delegations'
-import { watchMeshGrants, watchMeshOffers } from './grant-watch'
+import { watchMeshGrants, watchMeshOffers, watchMeshSteps } from './grant-watch'
 import { listCapabilityGrants, listPassedOnGrants } from './grants'
 import { meshRpcPort } from './index'
 import { setMeshMemberBlocks } from './local-limits'
@@ -136,7 +136,9 @@ describe('passing a capability on with signed steps', () => {
     writeMeshGrants(middle.home, { memberFingerprint: consumer.key, originMember: provider.key, grants: [{ capability: 'agent', scope: { harness: 'codex' } }] })
     const revoked: string[] = []
     const changes: Array<string | undefined> = []
-    watchMeshGrants(middle.home, consumer.key, (reason) => revoked.push(reason))
+    const closed: string[] = []
+    watchMeshSteps(middle.home, consumer.key, (_origin, reason) => revoked.push(reason))
+    watchMeshGrants(middle.home, consumer.key, (reason) => closed.push(reason))
     watchMeshOffers(middle.home, (except) => changes.push(except))
 
     // The same report again changes nothing.
@@ -179,6 +181,8 @@ describe('passing a capability on with signed steps', () => {
     report(provider, middle)
     expect(meshOfferChains(middle.home, consumer.key)).toEqual([])
     expect(revoked).toEqual(['grant revoked', 'limited on this device', 'grant revoked'])
+    // Only the device's own block ended the consumer's connection; a withdrawn step ends what it reached.
+    expect(closed).toEqual(['limited on this device'])
   })
 
   it('drops what a member passed when its bound client session closes, unless a newer one is bound', () => {

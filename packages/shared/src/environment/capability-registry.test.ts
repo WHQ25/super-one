@@ -5,12 +5,14 @@ import {
   CAPABILITY_IDS,
   authorizeMeshCall,
   builtinToolClass,
+  capabilityIsNarrowed,
   capabilitiesInEverything,
   capabilityOfTool,
   deriveOffered,
   grantCoversCapabilityScope,
   harnessForMeshCall,
   methodCases,
+  narrowedRouteMode,
 } from './capability-registry'
 
 const FULL_TRUST = new Set([
@@ -185,6 +187,45 @@ describe('capability registry', () => {
     expect(authorizeMeshCall({ method: 'session.list', payload: {}, grants: [{ capability: '*', scope: { project: 'a' } }] }))
       .toMatchObject({ ok: false, reason: 'not_granted' })
     expect(grantCoversCapabilityScope(unregistered[0]!, 'agent', 'codex')).toBe(false)
+  })
+
+  it('tells a host that passes a narrowed agent grant on what to do with each call', () => {
+    const codex = [{ capability: 'agent', scope: { harness: 'codex' } }]
+    expect(capabilityIsNarrowed(codex, 'agent')).toBe(true)
+    expect(capabilityIsNarrowed([...codex, { capability: '*' }], 'agent')).toBe(false)
+    expect(capabilityIsNarrowed([{ capability: '*', scope: { harness: 'codex' } }], 'agent')).toBe(true)
+    expect(capabilityIsNarrowed([{ capability: '*', scope: { harness: 'codex' } }], 'access')).toBe(false)
+    expect(capabilityIsNarrowed([], 'agent')).toBe(false)
+
+    // Decided before the call is sent, by the session's harness.
+    for (const method of ['session.get', 'session.send', 'session.create', 'session.load', 'session.messages.list']) {
+      expect(narrowedRouteMode(method, { sessionId: 's' })).toBe('input')
+    }
+    expect(narrowedRouteMode('topic.subscribe', { topics: [{ kind: 'session', sessionId: 's' }] })).toBe('input')
+    expect(narrowedRouteMode('session.archive', { tool: 'session_read', args: { sessionId: 's' } })).toBe('input')
+    // Plain session rows: cut to the allowed harnesses.
+    for (const method of ['session.list', 'session.listPinned', 'session.searchTitle']) expect(narrowedRouteMode(method, {})).toBe('rows')
+    // Not about sessions.
+    for (const method of ['project.list', 'files.read', 'git.status', 'terminal.write', 'workspace.tree', 'environment.descriptor']) {
+      expect(narrowedRouteMode(method, {})).toBe('pass')
+    }
+    // Feeds, snapshots, paged or counted lists and anything else only the provider can filter.
+    for (const [method, payload] of [
+      ['session.events', {}], ['session.snapshot', {}], ['session.listSettled', {}], ['session.activity', {}],
+      ['session.linkMetadata', {}], ['session.linkResolve', {}],
+      ['sessionList.page', {}], ['sessionList.pinned', {}], ['sessionList.settled', {}], ['sessionList.search', {}],
+      ['sessionList.find', {}], ['sessionList.scheduledSends', {}],
+      ['session.cleanup', {}], ['draft.list', {}], ['collaboration.listProfiles', {}],
+      ['session.archive', { tool: 'project_list' }], ['session.archive', { tool: 'search' }],
+      ['topic.subscribe', { topics: [{ kind: 'sessionList' }] }],
+      ['topic.subscribe', { topics: [{ kind: 'session', sessionId: '*' }] }],
+      ['topic.subscribe', { topics: [{ kind: 'session', sessionId: 's' }, { kind: 'projects' }] }],
+      ['mcpApps.request', { operation: 'load' }], ['automation.list', {}], ['harness.options', {}],
+      ['environment.list', {}], ['environment.mentionTargets', {}],
+      ['session.hostActionsPoll', {}], ['access.listGrants', {}], ['speech.transcribe', {}], ['no.such.method', {}],
+    ] as const) {
+      expect(narrowedRouteMode(method, payload), method).toBe('refuse')
+    }
   })
 
   it('requires a matching capability in grantCoversCapabilityScope', () => {

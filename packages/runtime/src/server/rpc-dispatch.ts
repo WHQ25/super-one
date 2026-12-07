@@ -242,17 +242,11 @@ const MESH_EITHER_METHODS = new Set([
   'session.notifyArtifactCompleted',
 ])
 
-/**
- * A mesh member's call refused by its grants on this host, or null. `routed`
- * is a call this host forwards to another environment with its own
- * credentials: no session binding of this host applies there, and a grant
- * narrowed to some harnesses cannot be checked against that environment's
- * sessions, so only a grant that is not narrowed admits it.
- */
-export function denyMeshGrant(method: string, payload: unknown, ctx: HostRpcContext, routed = false): RpcResult | null {
+/** A mesh member's call on this host refused by its grants here, or null. */
+export function denyMeshGrant(method: string, payload: unknown, ctx: HostRpcContext): RpcResult | null {
   if (ctx.client.mesh !== true) return null
-  let binding = !routed && MESH_BINDING_METHODS.has(method)
-  if (!routed && !binding && MESH_EITHER_METHODS.has(method)) {
+  let binding = MESH_BINDING_METHODS.has(method)
+  if (!binding && MESH_EITHER_METHODS.has(method)) {
     const sessionId = String(asRecord(payload).sessionId ?? '')
     if (sessionId) {
       if (ctx.client.meshFingerprint && ctx.mesh?.peers?.lookup(sessionId, ctx.client.meshFingerprint)) {
@@ -268,8 +262,7 @@ export function denyMeshGrant(method: string, payload: unknown, ctx: HostRpcCont
     payload,
     grants,
     binding,
-    lookupHarness: (sessionId) => (routed ? undefined : ctx.sessions?.get(sessionId)?.harnessId),
-    remote: routed,
+    lookupHarness: (sessionId) => ctx.sessions?.get(sessionId)?.harnessId,
   })
   if (decision.ok) {
     ctx.client.meshHarnessAllow = decision.filterHarnesses

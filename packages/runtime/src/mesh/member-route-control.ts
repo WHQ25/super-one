@@ -49,6 +49,10 @@ export class RoutedControl {
   }
   forget(grant: RoutedGrant): void { if (this.grants.get(grant.key) === grant) this.grants.delete(grant.key) }
   clear(): void { this.grants.clear() }
+  /** Environments in which an actor holds delegated control. */
+  environmentsOf(actor: string): string[] {
+    return [...new Set([...this.grants.values()].filter(grant => grant.actor === actor).map(grant => grant.lease.resource.environmentId))]
+  }
   owns(actor: string, environmentId: string, kind: 'session' | 'terminal', id: string): boolean {
     const grant = this.grants.get(key(actor, environmentId, kind, id))
     return !!grant && Date.parse(grant.lease.expiresAt) > Date.now()

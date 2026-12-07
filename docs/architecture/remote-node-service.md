@@ -1885,10 +1885,10 @@ A row with an origin member is a step this device passes on: a capability
 it holds from that member, granted to another. Such a row gives its holder
 nothing on this device itself, and it is read apart from the device's own
 grants (`listPassedOnGrants`, `effectivePassedOnGrants`). The device's local
-limits apply to both. Removing or narrowing a step ends that member's live
-streams as removing an own grant does, and removing a member drops every
-step passed on from it. A descriptor reports what the caller holds after
-those limits.
+limits apply to both. Removing or narrowing a step ends what that member
+reaches through this device from that provider, and leaves its connection
+open; removing a member drops every step passed on from it. A descriptor
+reports what the caller holds after those limits.
 
 Every grant is a step its granter signs with its member key: capability,
 scope and receiver. The step is signed when the grant is written and kept
@@ -1913,12 +1913,44 @@ one that covers the call. `speech.transcribe` is served when granted.
 
 The version-2 channel is [relay-crypto.md](relay-crypto.md#mesh-channel).
 An accepted member gets a mesh client session. The RPC surface is `phone`
-only when that entry's kind is `phone`. A member's call that a host routes
-to another environment with its own credentials (the desktop phone link) is
-checked against the member's grants on that host first, without that host's
-session bindings; a grant narrowed to some harnesses does not reach another
-environment. A desktop or node that offers a
+only when that entry's kind is `phone`. A desktop or node that offers a
 capability keeps its listener up with no controller. A phone does not.
+
+A host sends a member's call for another environment on, hop by hop, with
+its own credentials (`packages/runtime/src/mesh/member-router.ts`). It
+decides only its own step, on every call
+(`packages/runtime/src/mesh/route-authority.ts`):
+
+- The call is admitted by a step the host passes on to the caller with the
+  target as its provider, or by `*` the host grants the caller. A named grant
+  of the host's own capability says nothing about another member's.
+- Either way the host must hold the capability from the target by a verified
+  chain; its pairing with the target is not one. So a node grants `agent` to
+  a desktop before that desktop's mesh phones reach the node through it. The caller gets what both leave: the step inside the chain's scope.
+  The call goes to the member that passed the capability to the host, which
+  decides its own step the same way, so the provider checks only its direct
+  caller. The shortest held path whose link is up and whose scope covers the
+  call is taken.
+- A target outside the roster has no chain; only `*` reaches it. A paired
+  client that is no mesh member routes only on a host whose pairing is the
+  authorization (a desktop's paired phones). `mesh.*` is never sent on.
+- Under a grant narrowed to some harnesses the host judges a call that names
+  a session by that session's harness, which it reads from the next hop;
+  cuts `session.list`, `session.listPinned` and `session.searchTitle` to the
+  allowed harnesses; sends on what is not about sessions (projects, files,
+  git, terminals); and refuses the rest as `unavailable`: feeds, snapshots,
+  paged or counted lists, the session-list topic, and a session call that
+  names no session. It pages the cut lists itself, from the provider's
+  widest page (500 rows).
+- Streams and control (topics, `session.load`, transcript windows, details,
+  leases and fenced commands) reach one hop only. Over more hops they are
+  refused as `unavailable`; plain calls pass.
+- Withdrawing a step, losing the chain behind it, or removing the provider
+  closes what the member follows from that provider with `grant_revoked` for
+  each subscription, and releases its delegated control there. The member's
+  connection and what it reaches from other providers stay. While the link
+  to the member that passes a capability on is closed, nothing is withdrawn
+  and calls through it answer `unavailable`.
 
 A CLI node serving a phone entry handles `session.restore`, `session.list`,
 `session.send` and `session.attachment` in

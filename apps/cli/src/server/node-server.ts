@@ -104,8 +104,7 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
   // another environment yet, so every such call is answered as not this node.
   const memberRouter = createMemberRpcRouter(
     () => { throw Object.assign(new Error('environmentId does not match this node'), { code: 'environment_mismatch' }) },
-    undefined,
-    () => false,
+    { knows: () => false, meshHome: () => opts.identity.nodeHome },
   )
 
   const server = await startRuntimeNodeServer<RpcContext>({

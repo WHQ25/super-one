@@ -8,8 +8,7 @@ import { ReceivedTunnelFrame, type ConnectionWire } from './connection-wire'
 import { createLoopbackTunnelServer, type LoopbackTunnelServer } from './loopback-tunnel'
 import type { EventStreamHandle } from './event-stream'
 import type { NodeIdentity } from './identity'
-import type { HostRpcContext, RpcContext, RpcResult, RpcStreams } from './rpc-context'
-import { denyMeshGrant } from './rpc-dispatch'
+import type { RpcContext, RpcResult, RpcStreams } from './rpc-context'
 import { ConnectionDelivery } from '../stream/delivery/connection-delivery'
 import { deliveryPolicy, type ClientSurface, type ConnectionRoute } from '../stream/delivery-policy'
 import type { ControlLeaseService } from '../lease/control-lease'
@@ -283,14 +282,11 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
         idempotencyKey: msg.idempotencyKey,
         streams,
       } as C
-      // A local call meets the grant check in dispatch; a routed one would go out
-      // with this host's credentials, so a mesh member's grants here decide first.
-      const routedDenied = !local && client.mesh === true
-        ? denyMeshGrant(method, msg.payload, context as unknown as HostRpcContext, true)
-        : null
+      // A local call meets the grant check in dispatch. A routed one goes out with
+      // this host's credentials, so the route decides who may send it (`mesh/member-router.ts`).
       const result = local
         ? await opts.dispatch(method, msg.payload, context)
-        : routedDenied ?? await opts.routeRpc!(msg.environmentId!, method, msg.payload, context)
+        : await opts.routeRpc!(msg.environmentId!, method, msg.payload, context)
       if (local && opts.control && !result.error && result.result
         && (method === 'session.acquireControl' || method === 'terminal.acquireControl')) {
         const lease = result.result as ControlLease

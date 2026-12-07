@@ -109,6 +109,15 @@ export class CollaborationStore {
     `).get(parentSessionId, launchId) as CollaborationGrantRow | undefined) ?? null
   }
 
+  /** The newest grant of `parentSessionId` whose config has `key`; started or not. */
+  latestParentGrantWith(parentSessionId: string, key: string): CollaborationGrantRow | null {
+    return (this.db.prepare(`
+      SELECT ${GRANT_COLUMNS} FROM session_collaboration_grants
+      WHERE parent_session_id = ? AND json_extract(config_json, '$.' || ?) IS NOT NULL
+      ORDER BY created_at DESC, rowid DESC LIMIT 1
+    `).get(parentSessionId, key) as CollaborationGrantRow | undefined) ?? null
+  }
+
   /** True when `sessionId` is a spawn child (nested collaboration is unsupported). */
   isSpawnChild(sessionId: string): boolean {
     return Boolean(this.db.prepare(`

@@ -79,6 +79,22 @@ describe('WorkspaceGitService worktree activate', () => {
     expect((st.insertions ?? 0) + (st.deletions ?? 0)).toBeGreaterThan(0)
   })
 
+  it('reports unpushed work on request, with and without an upstream', async () => {
+    expect(await svc.status('p1')).not.toHaveProperty('unpushedCommits')
+    // No upstream: commits on no remote count as unpushed.
+    expect(await svc.status('p1', { divergence: true })).toMatchObject({ upstream: null, unpushedCommits: 1 })
+    const origin = mkdtempSync(join(tmpdir(), 's1-origin-'))
+    try {
+      git(origin, ['init', '-q', '--bare'])
+      git(dir, ['remote', 'add', 'origin', origin])
+      git(dir, ['push', '-q', '-u', 'origin', 'main'])
+      git(dir, ['commit', '-q', '--allow-empty', '-m', 'local'])
+      expect(await svc.statusAt('p1', null, { divergence: true })).toMatchObject({ upstream: 'origin/main', unpushedCommits: 1 })
+    } finally {
+      rmSync(origin, { recursive: true, force: true })
+    }
+  })
+
   it('names the detached commit instead of presenting HEAD as a branch', async () => {
     git(dir, ['checkout', '--detach'])
     const head = execFileSync('git', ['-C', dir, 'rev-parse', '--short=7', 'HEAD'], { encoding: 'utf8' }).trim()

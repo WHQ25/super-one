@@ -140,7 +140,8 @@ export interface WorkspaceGitPort {
    */
   readonly servedMethods?: ReadonlySet<string>
   status(projectId: string): Promise<unknown>
-  statusAt(projectId: string, absolutePath?: string | null): Promise<unknown>
+  /** `divergence`: also the tracked ref and the unpushed commit count (`GitStatusOptions`). */
+  statusAt(projectId: string, absolutePath?: string | null, opts?: { divergence?: boolean }): Promise<unknown>
   resolveHeadTarget?(projectId: string, absolutePath?: string | null): Promise<{ dir: string; file: string } | null>
   diff(projectId: string, opts?: { staged?: boolean; path?: string; cwd?: string }): Promise<unknown>
   branches(projectId: string, absolutePath?: string | null): Promise<unknown>
@@ -386,6 +387,14 @@ export interface SessionHostPort {
   /** Opens the session_cleanup delete card. Omitted by the desktop session host. */
   requestCleanupConfirm?(input: SessionCleanupConfirmInput): Promise<CleanupConfirmOutcome>
   requestConfigConfirm?(input: SessionConfigConfirmInput): Promise<CleanupConfirmOutcome>
+  /** Opens the confirm card of a `session_collab_request` the session forwarded to its controller. */
+  requestHostActionAgentsConfirm?(input: {
+    sessionId: string
+    actionId: string
+    callerClientSessionId: string
+    launches: unknown[]
+    profiles: unknown[]
+  }): Promise<{ action: 'accept' | 'decline' | 'cancel'; content?: Record<string, unknown> }>
   close(sessionId: string): void | Promise<void>
   remove(sessionId: string): NodeSessionRecord | null | Promise<NodeSessionRecord | null>
 

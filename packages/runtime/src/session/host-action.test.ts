@@ -737,6 +737,49 @@ describe('SessionRuntime host actions', () => {
     release()
   })
 
+  it('withdraws the confirm card of a forwarded session_collab_request when its action ends', async () => {
+    let release!: () => void
+    const held = new Promise<void>((r) => { release = r })
+    const runner: TurnRunner = async ({ signal }) => {
+      await new Promise<void>((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+        held.then(() => resolve())
+      })
+      return { finalText: 'done' }
+    }
+    const { runtime, hostActions } = boot(runner)
+    const session = createBoundSession(runtime)
+    await holdTurn(runtime, session.sessionId, { released: held })
+    const forwarded = runtime.requestHostAction({
+      sessionId: session.sessionId,
+      toolName: 'session_collab_request',
+      toolGroup: HOST_ACTION_TOOL_GROUPS.superone,
+      args: { launches: [{ agentId: 'claude-base', environment: 'env-b' }] },
+      replayPolicy: 'unsafe',
+      deadlineMs: 150,
+    })
+    const actionId = hostActions.listOutstanding('client-A')[0]!.actionId
+    const card = { sessionId: session.sessionId, actionId, launches: [{ launchId: 'l1' }], profiles: [] }
+
+    // Only the controller the action was sent to opens its card, and only for that action.
+    await expect(runtime.requestHostActionAgentsConfirm({ ...card, callerClientSessionId: 'client-B' }))
+      .rejects.toMatchObject({ code: 'forbidden' })
+    await expect(runtime.requestHostActionAgentsConfirm({ ...card, sessionId: 'other', callerClientSessionId: 'client-A' }))
+      .rejects.toMatchObject({ code: 'forbidden' })
+
+    const answer = runtime.requestHostActionAgentsConfirm({ ...card, callerClientSessionId: 'client-A' })
+    await new Promise((r) => setTimeout(r, 10))
+    expect(runtime.get(session.sessionId)?.pendingInteraction?.kind).toBe('session_agents_confirm')
+
+    // The deadline passes with the card still open: the card goes, and its answer is a cancel.
+    expect((await forwarded).state).toBe('cancelled')
+    expect(await answer).toEqual({ action: 'cancel' })
+    expect(runtime.get(session.sessionId)?.pendingInteraction ?? null).toBeNull()
+    await expect(runtime.requestHostActionAgentsConfirm({ ...card, callerClientSessionId: 'client-A' }))
+      .rejects.toMatchObject({ code: 'failed_precondition' })
+    release()
+  })
+
   it('node restart reconciliation cancels outstanding actions', async () => {
     const db = openDb()
     const events = new EventLog(db as never, 'env-ha')

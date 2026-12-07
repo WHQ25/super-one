@@ -31,3 +31,15 @@ export function unknownCollabAgentMessage(id: string, environment?: string): str
     ? `Agent ${id} is not available on environment ${environment}. Call session_collab_list_agents without id and pick one from environments[].agents.`
     : `Unknown agent ${id}. Call session_collab_list_agents without id to see the available agents.`
 }
+
+/** How long the user has to answer a `session_collab_request` confirm card. */
+export const SESSION_AGENTS_CONFIRM_TIMEOUT_MS = 10 * 60_000
+
+/**
+ * Host Action deadline of a `session_collab_request` or `session_collab_start`
+ * a node session forwards to its controlling desktop. A request outlasts its
+ * confirm card; a start may clone and cut a worktree on another machine. The
+ * node cancels the action at this deadline, and a card still open then is
+ * withdrawn without a launch.
+ */
+export const FORWARDED_COLLAB_HOST_ACTION_DEADLINE_MS = SESSION_AGENTS_CONFIRM_TIMEOUT_MS + 60_000

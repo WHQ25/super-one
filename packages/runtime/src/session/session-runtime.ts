@@ -1,3 +1,4 @@
+import { SESSION_AGENTS_CONFIRM_TIMEOUT_MS } from '@superone/shared/collab-agent-catalog'
 import { SessionInteractionQueue } from './interaction-queue'
 import { createMcpAppResourceGc } from '../mcp-apps/resource-gc'
 import type { McpAppResourceStore, McpAppResourceSnapshot } from '@superone/shared/mcp-app-resource'
@@ -70,6 +71,7 @@ import {
   type NodeSessionRecord,
   type SessionExternalLink,
   type SessionExternalParent,
+  type SessionMailboxHost,
   type SessionBotOwner,
   type NodeSessionSettings,
   type PendingInteraction,
@@ -89,7 +91,7 @@ import {
 } from './runtime-policy'
 
 /** Default wall-clock wait for multi-launch agent confirm (ms). Desktop: 10 min. */
-export const DEFAULT_AGENTS_CONFIRM_TIMEOUT_MS = 10 * 60_000
+export const DEFAULT_AGENTS_CONFIRM_TIMEOUT_MS = SESSION_AGENTS_CONFIRM_TIMEOUT_MS
 
 // TurnImageAttachment used by TurnOpts / send queue.
 
@@ -804,6 +806,14 @@ export class SessionRuntime {
     const links = session.externalLinks ?? []
     if (links.some((item) => item.grantId === link.grantId)) return
     session.externalLinks = [...links, { sessionId: link.sessionId, grantId: link.grantId }]
+    this.persist(session)
+  }
+
+  /** `sessionId` launched agents through its controlling desktop, which keeps its mailbox from now on. */
+  setMailboxHost(sessionId: string, host: SessionMailboxHost): void {
+    const session = this.live.get(sessionId)
+    if (!session) throw Object.assign(new Error('session not found'), { code: 'not_found' })
+    session.mailboxHost = { clientSessionId: host.clientSessionId }
     this.persist(session)
   }
 
@@ -2925,6 +2935,47 @@ export class SessionRuntime {
     const session = this.live.get(input.sessionId)
     if (!session) return Promise.reject(Object.assign(new Error('session not found'), { code: 'not_found' }))
     return this.queueInteraction<AgentsConfirmOutcome>(session, input.signal, { action: 'cancel' }, signal => this.presentAgentsConfirm({ ...input, signal }))
+  }
+
+  /**
+   * The controller opens the confirm card of a `session_collab_request` this
+   * session forwarded to it (`actionId`). The card is withdrawn when that
+   * action ends, its deadline included, so a late answer approves nothing.
+   */
+  async requestHostActionAgentsConfirm(input: {
+    sessionId: string
+    actionId: string
+    callerClientSessionId: string
+    launches: unknown[]
+    profiles: unknown[]
+  }): Promise<AgentsConfirmOutcome> {
+    const store = this.hostActions
+    const row = store?.get(input.actionId)
+    if (
+      !store || !row || row.sessionId !== input.sessionId || row.toolName !== 'session_collab_request'
+      || row.controllerClientSessionId !== input.callerClientSessionId
+    ) {
+      throw Object.assign(new Error('not a session_collab_request of this session from this controller'), { code: 'forbidden' })
+    }
+    if (row.state !== 'pending' && row.state !== 'claimed') {
+      throw Object.assign(new Error(`host action is ${row.state}`), { code: 'failed_precondition' })
+    }
+    const ended = new AbortController()
+    const unsubscribe = store.subscribe((change) => {
+      if (change.actionId === input.actionId && change.state !== 'pending' && change.state !== 'claimed') ended.abort()
+    })
+    const timer = setTimeout(() => ended.abort(), Math.max(0, row.deadline - Date.now()))
+    try {
+      return await this.requestAgentsConfirm({
+        sessionId: input.sessionId,
+        launches: input.launches,
+        profiles: input.profiles,
+        signal: ended.signal,
+      })
+    } finally {
+      clearTimeout(timer)
+      unsubscribe()
+    }
   }
 
   private presentAgentsConfirm(input: SessionAgentsConfirmInput): Promise<AgentsConfirmOutcome> {

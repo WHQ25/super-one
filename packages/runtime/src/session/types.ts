@@ -51,6 +51,15 @@ export interface SessionExternalLink {
 }
 
 /**
+ * The controlling desktop that keeps a session's mailbox after the session
+ * launched agents on another machine through it. `clientSessionId` is that
+ * desktop's pairing client session here.
+ */
+export interface SessionMailboxHost {
+  clientSessionId: string
+}
+
+/**
  * A session a bot owns, created by the desktop the bot lives on
  * (docs/features/bots.md §On a paired node). `notify_user` reaches that
  * desktop as a Host Action for the bot's own sessions (not `work`).
@@ -158,6 +167,12 @@ export interface NodeSessionRecord {
    * to the controller as Host Actions and it launches nothing here.
    */
   externalLinks?: SessionExternalLink[]
+  /**
+   * Set once this session launched agents on another machine through its
+   * controlling desktop: its whole mailbox lives there from then on, and every
+   * collaboration tool of the session goes there as a Host Action.
+   */
+  mailboxHost?: SessionMailboxHost | null
   /** Set for a session of a bot that lives on the controlling desktop. */
   botOwner?: SessionBotOwner | null
   botSource?: SessionBotSource

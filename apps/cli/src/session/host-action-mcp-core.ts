@@ -28,7 +28,6 @@ import {
 } from '@superone/shared/environment'
 import { supportsShortWidgetResult } from '@superone/shared/harness/harness-capabilities'
 import { readWidgetShowArgs, widgetShowShortContent } from '@superone/shared/generative-ui/widget-data'
-import { EXTERNALLY_LINKED_LAUNCH_UNSUPPORTED, NESTED_COLLABORATION_UNSUPPORTED } from '@superone/runtime/collaboration'
 import type { SessionAgentProfile } from '@superone/shared/agent-types'
 import { collabAgentDetail, collabAgentSummary, unknownCollabAgentMessage } from '@superone/shared/collab-agent-catalog'
 import { SESSION_CLEANUP_HOST_ACTION_DEADLINE_MS } from '@superone/shared/session-cleanup'
@@ -41,6 +40,9 @@ import type { SessionBotOwner } from '@superone/runtime/session'
 import { executeSessionHostTool } from '@superone/runtime/mesh'
 import { advertisedHostTools } from '@superone/runtime/mesh/target'
 import { jsonSchemaToZodShape } from './json-schema-to-zod'
+import { ForwardedReply, forwardExternalMailboxCollab, type ExternalMailboxLookup, type MailboxHostPort } from './collab-mailbox-forward'
+
+export type { ExternalMailboxLookup, MailboxHostPort }
 
 /** Public MCP server name harnesses attach as. */
 export const HOST_ACTION_MCP_NAME = 'superone'
@@ -59,6 +61,8 @@ export type HostActionRequestFn = (input: {
 export interface NodeCollabToolHandlers {
   suggestTask?: (sessionId: string, args: unknown) => unknown | Promise<unknown>
   listAgents: (sessionId: string) => Promise<SessionAgentProfile[]> | SessionAgentProfile[]
+  /** The controlling desktop's machines this session may launch on (`environments`), or one agent there. */
+  listRemoteAgents?: (sessionId: string, args: unknown) => Promise<ForwardedReply>
   request: (
     sessionId: string,
     args: unknown,
@@ -105,10 +109,14 @@ export interface CreateHostActionMcpServerOptions {
   /**
    * Where another machine holds a session's mailbox: `parent` for a
    * collaboration child launched from there, `link` for a session linked from
-   * there; null when its mailbox is here. Such a session's mailbox tools go to
-   * the controller as Host Actions and it launches nothing.
+   * there, `host` for a session that launched on another machine through its
+   * controller; null when its mailbox is here. A `parent` or `link` session's
+   * mailbox tools go to the controller as Host Actions and it launches nothing;
+   * a `host` session's collaboration tools all go there.
    */
   externalMailbox?: ExternalMailboxLookup
+  /** Launching on another machine through the controlling desktop; absent where the node cannot. */
+  mailboxHost?: MailboxHostPort
   /**
    * The bot a session belongs to (docs/features/bots.md §On a paired node).
    * A bot's own sessions get `notify_user` and the room tools, answered by the
@@ -191,11 +199,12 @@ export function createHostActionMcpServer(
   // A bot keeps widget templates of its own in its home here, so every session of a bot may save one.
   if (owner) registerHostTool(server, superoneSessionId, requestHostAction, WIDGET_SAVE_DESCRIPTOR, 'unsafe')
   if (opts?.collab) {
-    const external = opts.externalMailbox
     registerNodeCollabTools(
       server,
       superoneSessionId,
-      external ? forwardExternalMailboxCollab(opts.collab, requestHostAction, external) : opts.collab,
+      opts.externalMailbox || opts.mailboxHost
+        ? forwardExternalMailboxCollab(opts.collab, requestHostAction, opts.externalMailbox, opts.mailboxHost)
+        : opts.collab,
     )
   }
   return server
@@ -350,58 +359,6 @@ function registerHostTool(
   )
 }
 
-/** See {@link HostActionMcpCoreOptions.externalMailbox}. */
-export type ExternalMailboxLookup = (sessionId: string) => 'parent' | 'link' | null
-
-/**
- * Collab handlers of a session whose mailbox may live on another machine (a
- * child launched from there, or a session linked from there). For such a
- * session, send and retrieve run on the controller (which owns the mailbox)
- * and launching is refused: its children's mail would land here, unread.
- */
-function forwardExternalMailboxCollab(
-  local: NodeCollabToolHandlers,
-  requestHostAction: HostActionRequestFn,
-  externalMailbox: ExternalMailboxLookup,
-): NodeCollabToolHandlers {
-  const refuse = (relation: 'parent' | 'link'): never => {
-    throw Object.assign(
-      new Error(relation === 'parent' ? NESTED_COLLABORATION_UNSUPPORTED : EXTERNALLY_LINKED_LAUNCH_UNSUPPORTED),
-      { code: 'failed_precondition' },
-    )
-  }
-  const forward = async (toolName: string, sessionId: string, args: unknown) =>
-    new ForwardedReply(hostActionToolReply(await requestHostAction({
-      sessionId,
-      toolName,
-      toolGroup: HOST_ACTION_TOOL_GROUPS.superone,
-      args: args ?? {},
-      // A replayed send is deduplicated by clientMessageId; a replayed retrieve would drain twice.
-      replayPolicy: 'unsafe',
-    })))
-  const guard = <A extends unknown[], R>(run: (id: string, ...args: A) => R) =>
-    (id: string, ...args: A): R => {
-      const relation = externalMailbox(id)
-      return relation ? refuse(relation) : run(id, ...args)
-    }
-  return {
-    ...(local.suggestTask ? { suggestTask: guard(local.suggestTask) } : {}),
-    listAgents: local.listAgents,
-    request: guard(local.request),
-    start: guard(local.start),
-    send: (id, args) => (externalMailbox(id) ? forward('session_collab_send', id, args) : local.send(id, args)),
-    retrieve: (id, args) =>
-      externalMailbox(id) ? forward('session_collab_retrieve', id, args) : local.retrieve(id, args),
-    // Its children would be this machine's; it has none to detach.
-    ...(local.detach ? {
-      detach: (id: string, args: unknown) => {
-        if (!externalMailbox(id)) return local.detach!(id, args)
-        throw Object.assign(new Error('You have no spawn children to detach.'), { code: 'failed_precondition' })
-      },
-    } : {}),
-  }
-}
-
 /**
  * Register terminal_* as in-process tools: the tabs are PTYs on this node, so
  * the call never becomes a Host Action on the controlling desktop.
@@ -436,9 +393,16 @@ export function registerNodeAutomationTools(
   }
 }
 
-/** A tool reply produced by the controller, returned to the agent as is. */
-class ForwardedReply {
-  constructor(readonly reply: HostActionToolReply) {}
+/** The `environments` of the controller's agent list; nothing when it refused. */
+function forwardedEnvironments(forwarded: ForwardedReply): unknown[] | undefined {
+  const text = forwarded.reply.content?.[0]
+  if (forwarded.reply.isError || text?.type !== 'text') return undefined
+  try {
+    const environments = (JSON.parse(text.text) as { environments?: unknown }).environments
+    return Array.isArray(environments) ? environments : undefined
+  } catch {
+    return undefined
+  }
 }
 
 function collabDescriptor(name: string): {
@@ -479,6 +443,7 @@ export function registerNodeCollabTools(
       try {
         const { id, environment } = (args ?? {}) as { id?: string; environment?: string }
         if (environment?.trim()) {
+          if (collab.listRemoteAgents) return (await collab.listRemoteAgents(superoneSessionId, args ?? {})).reply
           return collabErrorResult(Object.assign(
             new Error('Agents on other machines are only listed from the SuperOne desktop app.'),
             { code: 'failed_precondition' },
@@ -486,7 +451,13 @@ export function registerNodeCollabTools(
         }
         const agents = (await collab.listAgents(superoneSessionId)) as SessionAgentProfile[]
         const wanted = id?.trim()
-        if (!wanted) return toolResultJson({ agents: agents.map(collabAgentSummary) })
+        if (!wanted) {
+          // This node's agents always; the controller's machines when it answers.
+          const environments = collab.listRemoteAgents
+            ? await collab.listRemoteAgents(superoneSessionId, {}).then(forwardedEnvironments, () => undefined)
+            : undefined
+          return toolResultJson({ agents: agents.map(collabAgentSummary), ...(environments?.length ? { environments } : {}) })
+        }
         const agent = agents.find((profile) => profile.id === wanted)
         return agent
           ? toolResultJson(collabAgentDetail(agent))
@@ -507,6 +478,7 @@ export function registerNodeCollabTools(
     async (args, extra) => {
       try {
         const result = await collab.request(superoneSessionId, args ?? {}, extra?.signal)
+        if (result instanceof ForwardedReply) return result.reply
         const status =
           result && typeof result === 'object' && 'status' in result
             ? String((result as { status: unknown }).status)
@@ -529,7 +501,7 @@ export function registerNodeCollabTools(
     async (args) => {
       try {
         const result = await collab.start(superoneSessionId, args ?? {})
-        return toolResultJson(result)
+        return result instanceof ForwardedReply ? result.reply : toolResultJson(result)
       } catch (err) {
         return collabErrorResult(err)
       }
@@ -559,7 +531,10 @@ export function registerNodeCollabTools(
       'session_collab_detach',
       { description: detachDesc.description, inputSchema: jsonSchemaToZodShape(detachDesc.inputSchema) },
       async (args) => {
-        try { return toolResultJson(await collab.detach!(superoneSessionId, args ?? {})) }
+        try {
+          const result = await collab.detach!(superoneSessionId, args ?? {})
+          return result instanceof ForwardedReply ? result.reply : toolResultJson(result)
+        }
         catch (err) { return collabErrorResult(err) }
       },
     )

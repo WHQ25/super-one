@@ -526,6 +526,7 @@ const HANDLERS: Readonly<Record<string, (payload: unknown, ctx: RpcContext, meth
   'session.setUiFlags': (payload, ctx) => handleSessionSetUiFlags(payload, ctx),
   'session.appendBotNotice': (payload, ctx) => handleSessionAppendBotNotice(payload, ctx),
   'session.requestConfigConfirm': (payload, ctx) => handleSessionRequestConfigConfirm(payload, ctx),
+  'session.requestAgentsConfirm': (payload, ctx) => handleSessionRequestAgentsConfirm(payload, ctx),
   'bot.setPaused': (payload, ctx) => handleBotSetPaused(payload, ctx),
   'session.cleanup': (payload, ctx) => handleSessionCleanup(payload, ctx),
   'collaboration.listProfiles': (payload, ctx) => handleCollaborationListProfiles(payload, ctx),
@@ -1694,6 +1695,7 @@ async function handleGitStatus(payload: unknown, ctx: RpcContext): Promise<RpcRe
   try {
     const projectId = String(p.projectId ?? '')
     const cwd = typeof p.cwd === 'string' ? p.cwd : null
+    if (p.divergence === true) return { result: await ctx.workspaceGit.statusAt(projectId, cwd, { divergence: true }) }
     return {
       result: cwd
         ? await ctx.workspaceGit.statusAt(projectId, cwd)
@@ -2914,6 +2916,35 @@ async function handleSessionRequestConfigConfirm(payload: unknown, ctx: RpcConte
         ...(p.input && typeof p.input === 'object' && !Array.isArray(p.input) ? { input: p.input as Record<string, unknown> } : {}),
         message,
         configConfirm,
+      }),
+    }
+  } catch (err) {
+    return mapThrown(err)
+  }
+}
+
+/**
+ * The controller opens the confirm card of a `session_collab_request` this
+ * session forwarded to it as a Host Action; the action names the card.
+ */
+async function handleSessionRequestAgentsConfirm(payload: unknown, ctx: RpcContext): Promise<RpcResult> {
+  const denied = requireScopes(ctx.client, OPERATION_SCOPES.operateSession)
+  if (denied) return denied
+  if (typeof ctx.sessions.requestHostActionAgentsConfirm !== 'function') return unsupported('session.requestAgentsConfirm')
+  const p = asRecord(payload)
+  const sessionId = typeof p.sessionId === 'string' ? p.sessionId.trim() : ''
+  const actionId = typeof p.actionId === 'string' ? p.actionId.trim() : ''
+  if (!sessionId || !actionId || !Array.isArray(p.launches) || p.launches.length === 0) {
+    return { error: { code: 'invalid_argument', message: 'sessionId, actionId, and launches are required' } }
+  }
+  try {
+    return {
+      result: await ctx.sessions.requestHostActionAgentsConfirm({
+        sessionId,
+        actionId,
+        callerClientSessionId: ctx.client.clientSessionId,
+        launches: p.launches,
+        profiles: Array.isArray(p.profiles) ? p.profiles : [],
       }),
     }
   } catch (err) {

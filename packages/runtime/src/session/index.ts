@@ -36,7 +36,7 @@ export {
   getRuntimeIdleTimeoutMs,
   SESSION_RUNTIME_REAPER_INTERVAL_MS,
 } from './runtime-policy'
-export type { TurnImageAttachment, AmbientInteractionHost, HarnessOperationHost, HarnessSteerInput, HarnessSteerDelivery, SessionBotOwner } from './types'
+export type { TurnImageAttachment, AmbientInteractionHost, HarnessOperationHost, HarnessSteerInput, HarnessSteerDelivery, SessionBotOwner, SessionMailboxHost } from './types'
 export { SESSION_BOT_ROLES } from './types'
 export { EventLog } from './event-log'
 export {

@@ -36,6 +36,7 @@ import {
   startHostActionMcpServer,
   type HostActionMcpServerHandle,
 } from './session/host-action-mcp-server'
+import { nodeMailboxHost } from './session/collab-mailbox-forward'
 import { defaultHostProbes, deriveOffered, HOST_ACTION_TOOL_GROUPS, hostActionToolReply } from '@superone/shared/environment'
 import { ROUTED_TERMINAL_DEADLINE_MS } from '@superone/runtime/terminal/routed'
 import { SHARED_RPC_METHODS } from '@superone/runtime/server'
@@ -213,8 +214,17 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     },
     externalMailbox: (sessionId) => {
       const session = sessionsRef?.get(sessionId)
+      if (session?.mailboxHost) return 'host'
       return session?.externalParent ? 'parent' : session?.externalLinks?.length ? 'link' : null
     },
+    // The controlling desktop launches on other machines for a session here and keeps its mailbox.
+    mailboxHost: nodeMailboxHost({
+      environmentId: identity.environmentId,
+      meshEnabled: meshTargetsEnabled,
+      session: (sessionId) => sessionsRef?.get(sessionId),
+      hasChannels: (sessionId) => collaborationRef?.hasChannels(sessionId) ?? false,
+      setMailboxHost: (sessionId, host) => sessionsRef?.setMailboxHost(sessionId, host),
+    }),
     terminal: terminalTools,
     automation: automationTools,
     resolveBotOwner: (sessionId) => sessionsRef?.get(sessionId)?.botOwner,
@@ -251,12 +261,6 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
             role: string
             config?: Record<string, unknown>
           }>
-        }
-        if (a.launches?.some((launch) => (launch as { environment?: unknown }).environment)) {
-          // The mailbox and machine list live in the desktop app that controls this node.
-          throw Object.assign(new Error('Launching on another machine is only available from the SuperOne desktop app'), {
-            code: 'failed_precondition',
-          })
         }
         return collaborationRef.request({
           parentSessionId: sessionId,

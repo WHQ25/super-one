@@ -69,6 +69,15 @@ export interface GitStatusResult {
   /** Tracked diff shortstat (0 when clean / unavailable). */
   insertions?: number
   deletions?: number
+  /** With `divergence`: the tracked ref (`origin/main`); null when the branch tracks none. */
+  upstream?: string | null
+  /** With `divergence`: commits not on `upstream`, or on no remote when there is none. */
+  unpushedCommits?: number
+}
+
+export interface GitStatusOptions {
+  /** Also report what the checkout has that its remote lacks (one more `git` call without an upstream). */
+  divergence?: boolean
 }
 
 export interface GitDiffResult {
@@ -140,25 +149,25 @@ export class WorkspaceGitService {
     return p.path
   }
 
-  async status(projectId: string): Promise<GitStatusResult> {
+  async status(projectId: string, opts?: GitStatusOptions): Promise<GitStatusResult> {
     const cwd = this.root(projectId)
-    const result = await this.statusForCwd(cwd)
+    const result = await this.statusForCwd(cwd, opts)
     if (result.isRepo) this.projects.touch(projectId)
     return result
   }
 
   /** Status for an arbitrary allowed worktree path of this project (or project root). */
-  async statusAt(projectId: string, absolutePath?: string | null): Promise<GitStatusResult> {
-    if (!absolutePath) return this.status(projectId)
+  async statusAt(projectId: string, absolutePath?: string | null, opts?: GitStatusOptions): Promise<GitStatusResult> {
+    if (!absolutePath) return this.status(projectId, opts)
     const cwd = await this.assertRepoWorktreePath(projectId, absolutePath)
-    return this.statusForCwd(cwd)
+    return this.statusForCwd(cwd, opts)
   }
 
   /**
    * Fast path for status-bar / file-tree: one `git status -b --porcelain` (no --ignored).
    * --ignored walks the whole tree of ignored paths and dominates remote latency.
    */
-  private async statusForCwd(cwd: string): Promise<GitStatusResult> {
+  private async statusForCwd(cwd: string, opts?: GitStatusOptions): Promise<GitStatusResult> {
     if (!existsSync(join(cwd, '.git')) && !(await this.isGitWorktree(cwd))) {
       return { isRepo: false, branch: null, dirty: false, ahead: 0, behind: 0, porcelain: '' }
     }
@@ -181,6 +190,7 @@ export class WorkspaceGitService {
         porcelain: parsed.porcelain,
         insertions: shortstat.insertions,
         deletions: shortstat.deletions,
+        ...(opts?.divergence ? await this.divergenceAt(cwd, raw, parsed.ahead) : {}),
       }
     } catch (err) {
       // stderr carries the reason the desktop status bar shows (license,
@@ -188,6 +198,22 @@ export class WorkspaceGitService {
       throw Object.assign(new Error(gitErrorMessage(err) || 'git status failed'), {
         code: 'internal',
       })
+    }
+  }
+
+  /**
+   * What the checkout has that its remote lacks: commits ahead of the tracked
+   * ref, or, without one, commits on no remote at all. A failed count stays
+   * unknown (absent) rather than reading as nothing unpushed.
+   */
+  private async divergenceAt(cwd: string, raw: string, ahead: number): Promise<{ upstream: string | null; unpushedCommits?: number }> {
+    const upstream = parseBranchUpstream(raw)
+    if (upstream) return { upstream, unpushedCommits: ahead }
+    try {
+      const count = Number((await this.read(cwd, ['rev-list', '--count', 'HEAD', '--not', '--remotes'])).trim())
+      return { upstream: null, ...(Number.isSafeInteger(count) ? { unpushedCommits: count } : {}) }
+    } catch {
+      return { upstream: null }
     }
   }
 
@@ -607,6 +633,13 @@ export class WorkspaceGitService {
  *   ## main...origin/main [ahead 1, behind 2]
  *   ## HEAD (no branch)
  */
+/** `origin/main` of a `## main...origin/main [ahead 1]` status header; null when the branch tracks none. */
+export function parseBranchUpstream(raw: string): string | null {
+  const header = raw.startsWith('## ') ? raw.slice(3, raw.indexOf('\n') === -1 ? undefined : raw.indexOf('\n')) : ''
+  const upstream = header.split('...')[1]?.split(/\s+/)[0]
+  return upstream || null
+}
+
 export function parseBranchPorcelain(raw: string): {
   branch: string | null
   ahead: number

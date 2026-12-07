@@ -1274,6 +1274,21 @@ export interface SessionAgentLaunchConfig {
   remote?: SessionAgentRemoteLaunch
   /** Host-resolved machine of a link peer on another machine. Not agent- or user-editable. */
   remotePeer?: SessionAgentRemotePeer
+  /**
+   * Host-resolved machine of a parent session that runs on another machine
+   * and keeps its mailbox here. Not agent- or user-editable.
+   */
+  remoteParent?: SessionAgentRemoteParent
+}
+
+/** A parent session on another machine whose mailbox this host keeps. */
+export interface SessionAgentRemoteParent {
+  environmentId: string
+  /** Name of the parent's machine. */
+  label: string
+  /** The parent's project directory on that machine. */
+  projectPath?: string
+  title?: string | null
 }
 
 /** Where a link peer on another machine lives; its mailbox stays with the initiator. */

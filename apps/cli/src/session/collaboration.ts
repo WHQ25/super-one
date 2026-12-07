@@ -293,7 +293,7 @@ export class CollaborationService {
     if (session.botOwner) {
       throw new CollaborationError('A bot\'s session cannot be linked from another machine.', 'failed_precondition')
     }
-    const alreadyExternal = session.externalParent || session.externalLinks?.length
+    const alreadyExternal = session.externalParent || session.externalLinks?.length || session.mailboxHost
     if (!alreadyExternal && this.ctx.store.channelsFor(input.sessionId).length > 0) {
       throw new CollaborationError(
         `Session ${input.sessionId} already collaborates with sessions on its own machine; `
@@ -303,6 +303,11 @@ export class CollaborationService {
     }
     this.deps.sessions.addExternalLink(input.sessionId, { sessionId: input.peerSessionId, grantId: input.grantId })
     return { sessionId: input.sessionId }
+  }
+
+  /** True while `sessionId` has a mailbox channel on this node. */
+  hasChannels(sessionId: string): boolean {
+    return this.ctx.store.channelsFor(sessionId).length > 0
   }
 
   /** The session `sessionId` was continued in; null when it was not. */

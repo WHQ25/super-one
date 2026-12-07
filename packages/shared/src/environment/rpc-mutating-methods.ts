@@ -102,6 +102,7 @@ const NODE_MUTATING_METHODS: ReadonlySet<string> = new Set([
   'session.setUiFlags', // pin/hide/settle
   'session.appendBotNotice', // a desktop bot's review row
   'session.requestConfigConfirm',
+  'session.requestAgentsConfirm', // a forwarded session_collab_request's confirm card
   'bot.setPaused', // the desktop a bot lives on paused or resumed it
   'bot.syncSecrets',
   'bot.reloadTools',

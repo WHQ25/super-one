@@ -1,6 +1,6 @@
 import { useEffect, useMemo, type ReactNode } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
-import { type ConsumerId, type Credential } from '@superone/shared/platform-registry'
+import { type ConsumerBinding, type ConsumerId, type Credential, type Platform } from '@superone/shared/platform-registry'
 import { Badge } from '@superone/ui/components/ui/badge'
 import {
   DropdownMenu,
@@ -11,6 +11,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@superone/ui/components/ui/dropdown-menu'
+import { useShallow } from 'zustand/react/shallow'
 import { useSettingsStore } from '@/stores/settings'
 import { useAppStore } from '@/stores/app'
 import { credentialsForConsumer, providerDisplayForCredential } from '@/lib/provider-resolve'
@@ -39,9 +40,21 @@ export function SubscriptionAccountOptionLabel({ brandKey, name }: { brandKey: s
   )
 }
 
+/** Provider data a row reads and writes instead of the settings store's. */
+export interface ProviderRowSource {
+  platforms: Platform[]
+  credentials: Credential[]
+  bindings: ConsumerBinding[]
+  setBinding: (binding: ConsumerBinding) => Promise<void>
+  clearBinding: (consumer: ConsumerId) => Promise<void>
+}
+
 /**
  * Global default-provider selector for a resolvable consumer, backed by the `consumer_bindings` table.
  * Consumers with selectable built-in accounts can supply those choices for the unbound state.
+ *
+ * The settings store follows the machine the focused chat runs on. A consumer that is always
+ * resolved on this machine passes its own `source`, so the row never binds another machine's keys.
  */
 export function DefaultProviderRow({
   consumer,
@@ -51,6 +64,7 @@ export function DefaultProviderRow({
   allowClear = true,
   fallbackChoices,
   disabled,
+  source,
 }: {
   consumer: ConsumerId
   title: string
@@ -63,18 +77,18 @@ export function DefaultProviderRow({
     onSelect: (id: string) => void
   }
   disabled?: boolean
+  source?: ProviderRowSource
 }) {
-  const platforms = useSettingsStore((s) => s.platforms)
-  const credentials = useSettingsStore((s) => s.credentials)
-  const bindings = useSettingsStore((s) => s.bindings)
-  const setBinding = useSettingsStore((s) => s.setBinding)
-  const clearBinding = useSettingsStore((s) => s.clearBinding)
+  const store = useSettingsStore(useShallow((s) => ({
+    platforms: s.platforms, credentials: s.credentials, bindings: s.bindings, setBinding: s.setBinding, clearBinding: s.clearBinding,
+  })))
+  const { platforms, credentials, bindings, setBinding, clearBinding } = source ?? store
   const fetchProviderData = useSettingsStore((s) => s.fetchProviderData)
   const experimentalClaudeOpenAiChatEnabled = useAppStore((s) => s.experimentalClaudeOpenAiChatEnabled)
 
   useEffect(() => {
-    void fetchProviderData()
-  }, [fetchProviderData])
+    if (!source) void fetchProviderData()
+  }, [fetchProviderData, source])
 
   const candidates = useMemo(
     () => credentialsForConsumer(platforms, credentials, consumer, { experimentalClaudeOpenAiChatEnabled }),

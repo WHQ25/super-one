@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ReactElement } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
 import { BUILTIN_PLATFORMS, type ConsumerBinding, type Credential } from '@superone/shared/platform-registry'
-import { useSettingsStore } from '@/stores/settings'
 import { mockIpc } from '../../../../../.storybook/mock-ipc'
 import { JevFastLoopSetting } from './JevFastLoopSetting'
 
@@ -24,27 +23,28 @@ const OPENAI = credential({
 const CHAT_ONLY = credential({ id: 'chat', platformId: 'openai', name: 'Chat only', overrides: {} })
 
 let settings = { jevFastLoopEnabled: false }
+let credentials: Credential[] = []
+let bindings: ConsumerBinding[] = []
 
-/** Registered per story because the preview resets IPC mocks. */
+/** Registered per story because the preview resets IPC mocks. The row reads this machine's keys over IPC, not the store. */
 function mockStoryIpc(): void {
   mockIpc('app', 'getAppSettings', async () => settings)
   mockIpc('app', 'saveAppSettings', async (patch: unknown) => {
     settings = { ...settings, ...(patch as Partial<typeof settings>) }
     return settings
   })
+  mockIpc('app', 'listPlatforms', async () => platforms)
+  mockIpc('app', 'listCredentials', async () => credentials)
+  mockIpc('app', 'listBindings', async () => bindings)
+  mockIpc('app', 'setBinding', async (binding: unknown) => { bindings = [binding as ConsumerBinding] })
 }
 
 /** The rows read their state on mount, so a story seeds it during render — before that effect runs. */
-function seed(enabled: boolean, credentials: Credential[] = [], binding?: ConsumerBinding) {
+function seed(enabled: boolean, keys: Credential[] = [], binding?: ConsumerBinding) {
   return (Story: () => ReactElement) => {
     settings = { jevFastLoopEnabled: enabled }
-    useSettingsStore.setState({
-      platforms,
-      credentials,
-      bindings: binding ? [binding] : [],
-      fetchProviderData: async () => {},
-      setBinding: async (next) => { useSettingsStore.setState({ bindings: [next] }) },
-    })
+    credentials = keys
+    bindings = binding ? [binding] : []
     return <Story />
   }
 }
@@ -89,7 +89,7 @@ export const SwitchProvider: Story = {
     // The chat-only key is not offered.
     await expect(items).toHaveLength(2)
     await userEvent.click(items[1])
-    await expect(useSettingsStore.getState().bindings).toEqual([{ consumer: 'decision', credentialId: 'oa' }])
+    await expect(bindings).toEqual([{ consumer: 'decision', credentialId: 'oa' }])
   },
 }
 

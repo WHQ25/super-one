@@ -50,4 +50,29 @@ record:
 }
 ```
 
+The fast inner loop (`jevFastLoopEnabled` in `general`) asks the decision model
+bound to the `decision` record. To set one up, create an `ai-provider` key on a
+platform with a decision endpoint and enable a model on it, then select that key:
+
+```json
+{
+  "resource": {
+    "resource": "ai-provider",
+    "operation": "create",
+    "values": {
+      "platformId": "typesafe",
+      "planId": "api",
+      "name": "Jev",
+      "secret": "<key>",
+      "models": [{ "id": "jev-1.13.0", "tasks": ["decision"] }]
+    }
+  }
+}
+```
+
+`typesafe` has one endpoint. On `openai` and `gemini` the decision models live on
+the `decisions` endpoint, so pass `"endpointId": "decisions"` with `models`
+(`gpt-6-luna`, `gemini-decision-1`). The loop's thresholds are calibrated on
+`jev-1.13.0`; other models run on the same thresholds, unvalidated.
+
 Default bindings do not replace explicit per-session provider overrides.

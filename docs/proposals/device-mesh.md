@@ -457,22 +457,34 @@ Rules:
       the verified chain. The members on the chain do not see the traffic.
   - Scopes only narrow along a chain: the phone gets the intersection of what
     D gave B, B gave A and A gave the phone.
+  - A member limits what it passes on only by what it signs: a narrower
+    scope in a registered dimension, or withdrawal. A provider refuses a
+    direct chain that carries a scope key it does not enforce.
   - A member ignores an offer whose chain already contains itself, so a loop
     cannot form, and a capability exists only while a chain back to its
     provider does.
-  - Removing a grant anywhere on the chain cuts off everything behind it at
-    once. Hop by hop, every call passes through that member. Direct, the
-    member sends its signed withdrawal to the provider over its own link
-    toward it, and the provider closes the direct connections that depend on
-    that step. A direct connection also lives only while the chain does:
-    each member on it stays connected toward the provider and vouches for its
-    step, and when a link on the chain drops, the provider closes the
-    connections that depended on it. A middle member switched off cuts off
-    what it passed on either way. For a full-trust
-    capability this is not the whole story: its holder may have used it to
-    stay on the provider (a grant written through `access`, a process started
-    through `terminal`), and withdrawing the step does not undo that. The
-    grant matrix shows who wrote each grant.
+  - Removing a grant anywhere on the chain cuts off everything behind it.
+    Hop by hop, every call passes through that member, so this is at once. A
+    direct connection lives on a lease that the chain renews:
+    - The provider signs a voucher for its own step, stamped with its own
+      clock. Each member asks its granter for the current voucher over the
+      link it holds toward the provider, and adds its signature for the
+      exact signed step it granted. A member signs only while that step is
+      its current grant and it is not suspended, paused or switched off.
+    - The consumer presents the vouchers when it opens the direct connection
+      and every 10 s. The provider serves the chain for 30 s after its stamp,
+      then closes the connection and ends the leases held under it. It
+      refuses a stamp from the future or from an earlier start.
+    - A member that withdraws a step also sends the signed withdrawal toward
+      the provider, and each member passes it up. The provider then closes
+      at once.
+    - So a dropped link, a middle member that is off, or a lost withdrawal
+      ends a direct connection within 30 s. The relay can only delay a
+      voucher, which ends the connection sooner.
+  - For a full-trust capability, cutting off is not the whole story: its
+    holder may have used it to stay on the provider (a grant written through
+    `access`, a process started through `terminal`), and withdrawing the step
+    does not undo that. The grant matrix shows who wrote each grant.
   - When a member holds the same capability by several paths, it uses the
     shortest reachable one whose scope covers the call, and offers onward the
     union of what its paths cover.
@@ -561,9 +573,11 @@ Two limits of the model, stated instead of hidden:
   route has no relay leg, so every link on the chain is LAN, Tailscale or
   SSH. Once the hop-by-hop route has a relay leg, that cost is paid anyway:
   the consumer calls the provider directly, by the route choice above, with
-  at most one relay leg and the chain as its authority. A route through the
-  chain with a relay leg is used only when the provider cannot be reached
-  directly.
+  at most one relay leg and the chain as its authority, if the provider
+  serves the methods the call needs and enforces every scope on the chain.
+  Otherwise, or when the provider cannot be reached directly, it stays hop
+  by hop. While it calls directly, the consumer keeps its link to its
+  granter, which carries the vouchers (§8).
 - Each connection applies the delivery policy of its own link, so a member
   that relays re-serves at the tier of each side. A consumer that connects
   through a forwarder says so when it opens the connection, and the host
@@ -655,8 +669,11 @@ uploader must classify (§11.2).
   desktop being used; through a relaying member they fail at once. Until the
   GUI phase, desktop-resource tools of such a session run on the member that
   calls H directly, which may not be the desktop in front of the person.
-  When C calls H directly with the chain (§9), C holds the lease itself under
-  that chain, Host Actions are addressed to C, and nothing is re-served.
+  The lease is named by the chain, not by the route: when C calls H
+  directly (§9), A still holds it with C as its delegate, so moving between
+  routes is not a takeover, and Host Actions stay addressed to the same
+  executor. Only topic streams and session files reach C directly instead of
+  being re-served.
 - **Target.** For a targeted call, the action is addressed to the provider's
   client session instead of the controller's. Only the target may poll, claim
   or see it.
@@ -776,8 +793,8 @@ agents. Dictation does not use the zone.
   every member it holds a grant on or that a member passes on to it.
 - **Control between members.** A member that holds a grant on the host is a
   principal of its own there, and a member that reaches it through another
-  member is that member's delegate; one that calls the host directly with a
-  chain is a principal under that chain. Taking a session another principal holds
+  member is that member's delegate, whether its calls go through that member
+  or directly (§9). Taking a session another principal holds
   is explicit and names the holder, as between two controller desktops today.
 - **Client state.** A session's seen state belongs to the session and is kept
   by its host. `client.markSeen` through a chain is passed on to the host, so
@@ -861,7 +878,7 @@ offline, denied, needs-upgrade, long-roster and narrow states.
 | Reach | Fewest relay legs, then fewest hops. Any member that offers `forward` carries frames when that route is shorter than every direct one. CLI nodes own relay rooms. |
 | Who picks the provider for an agent call | The agent, with `environmentId`. Omitted means the session's host. No binding table. |
 | Authorization | Per member and per capability, optionally narrowed by scope, configured on the provider. No runtime confirmation. Limits set on the device itself cannot be lifted remotely, by admins included. |
-| Passing on | A member may grant on what it holds from others, over any number of hops. Each member controls its own step and signs it. Hop by hop the provider checks only its caller; when the route through the chain has a relay leg, the consumer calls the provider directly with the chain, and the provider checks all of it. `access` is granted only by name. |
+| Passing on | A member may grant on what it holds from others, over any number of hops. Each member controls its own step and signs it. Hop by hop the provider checks only its caller; when the route through the chain has a relay leg, the consumer calls the provider directly with the chain, and the provider checks all of it. A direct connection lives on vouchers the chain renews: a withdrawal closes it at once, a dropped link within 30 s. `access` is granted only by name. |
 | Entry expiry | None. Grants on each provider bound what a member may do. |
 | Default grants | None for ordinary members. The owner and admins hold `access` on every member through their role, unless that member blocks it. |
 | Principal of an agent call | The member that hosts the session. No check of the controller. |
@@ -938,14 +955,11 @@ Superseded when this is accepted:
    devices (printed or in a password manager), it would be a second authority
    that can replace a lost or stolen owner. Without it both cases end in
    creating the mesh again.
-2. **Keeping a direct chain live.** How a member deep in a chain vouches for
-   its step to the provider over links it does not hold itself (a renewal
-   relayed up the chain, or a lease per direct connection), and how fast the
-   provider notices a dropped link.
-3. **Limits a middle member cannot sign.** A filter a member applies to what
-   it relays that is not a scope dimension does not reach the provider on a
-   direct call. Either it becomes a scope dimension, or such a capability is
-   used only hop by hop.
+2. **Lease timing.** Renewal every 10 s and a 30 s lease are proposed, not
+   measured on a phone over a relay leg.
+3. **Keeping traffic in view.** A member that wants to read what it passes on
+   cannot forbid direct calls. A signed "through me only" mark on a step would
+   do it; it waits for a use.
 
 ## 17. Acceptance
 
@@ -973,8 +987,9 @@ Superseded when this is accepted:
   back to a member already on its chain, are both ignored.
 - The same chain, with the phone reaching A over the relay: the phone calls
   D directly with one relay leg. D's log names the phone and the verified
-  chain, and A and B see none of the traffic. B withdrawing its step, or B
-  going offline, closes the phone's connection to D at once.
+  chain, and A and B see none of the traffic. B withdrawing its step closes
+  the phone's connection to D at once; B going offline closes it within
+  30 s.
 - Dictation on the phone runs on a model served by another member.
 - An agent on a CLI node drives the browser on one desktop and the simulator on
   another in one turn and reads both screenshots, while a phone that is

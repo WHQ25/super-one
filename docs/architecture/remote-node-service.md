@@ -1959,10 +1959,11 @@ the chains that verify as what it holds from the other, in memory with the
 report. When what a host offers changes (a grant, a local limit, or a
 capability it holds from another member) it sends `mesh_offers_changed` to
 the paired clients that bound a member, and a desktop exchanges again with
-its connected members. A chain that is gone or narrowed ends the live
-streams of every member the capability was passed on to. When a bound
-client's connection closes, on either side, the chains that member passed
-are dropped until it connects and reports again.
+its connected members. A report that leaves a chain out, or narrows it,
+ends the live streams of every member the capability was passed on to. When
+a bound client's connection closes, on either side, the chains that member
+passed are no longer offered onward until it connects and reports again;
+that ends no stream, and they are compared with the next report.
 
 On a desktop session host, a mesh-targeted tool call whose `environmentId`
 names another member does not run in process. It becomes a Host Action of the

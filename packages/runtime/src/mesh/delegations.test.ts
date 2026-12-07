@@ -163,11 +163,22 @@ describe('passing a capability on with signed steps', () => {
     setMeshMemberBlocks(middle.home, consumer.key, [])
     expect(meshOfferChains(middle.home, consumer.key)).toHaveLength(1)
 
-    // The link to the provider closes.
+    // The link to the provider closes: the step is no longer offered, and no stream is ended for it.
     dropMeshPeerPaths(middle.home, provider.key)
     expect(meshHeldPaths(middle.home)).toEqual([])
     expect(meshOfferChains(middle.home, consumer.key)).toEqual([])
-    expect(revoked).toHaveLength(3)
+    expect(revoked).toHaveLength(2)
+    // Back with the same chain, nothing was withdrawn.
+    report(provider, middle)
+    expect(meshOfferChains(middle.home, consumer.key)).toHaveLength(1)
+    expect(revoked).toHaveLength(2)
+
+    // The provider removes the step while the link is down: the consumer is cut off when it reports again.
+    dropMeshPeerPaths(middle.home, provider.key)
+    writeMeshGrants(provider.home, { memberFingerprint: middle.key, grants: [] })
+    report(provider, middle)
+    expect(meshOfferChains(middle.home, consumer.key)).toEqual([])
+    expect(revoked).toEqual(['grant revoked', 'limited on this device', 'grant revoked'])
   })
 
   it('drops what a member passed when its bound client session closes, unless a newer one is bound', () => {

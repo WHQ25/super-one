@@ -6600,6 +6600,7 @@ export const zh: Messages = {
     noResults: '未找到匹配结果',
     emptyHint: '输入关键词搜索会话、文件、文件夹和设置',
     searchEnvironment: '搜索环境',
+    searchTag: '搜索带有「{{tag}}」标签的会话',
     scopes: {
       all: '全部',
       sessions: '会话',

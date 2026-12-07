@@ -221,7 +221,7 @@ export async function searchSessionTitlesAcrossEnvs(
 
   const settled = await Promise.allSettled(
     liveTargets.map(async ({ bucket, hostPaths }) => {
-      const rows = await searchSessions(client, query, limitPerEnv, hostPaths, bucket.environmentId)
+      const rows = await searchSessions(client, query, limitPerEnv, hostPaths, bucket.environmentId, { matchTags: true })
       return rows.map<GlobalSearchSessionTitleItem>((row) => {
         const rawPath = row.projectPath ?? ''
         const folderPath = rawPath ? environmentProjectKey(bucket.connectionId, rawPath, bucket.isLocalHost) : ''

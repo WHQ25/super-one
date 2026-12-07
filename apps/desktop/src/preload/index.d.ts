@@ -13,6 +13,7 @@ import type { ComputerUseDisplayInfo, ComputerUseViewfinderClaim, ComputerUseVie
 import type { AttachmentOriginalStatus, OpenCodeResources, StageAttachmentOriginalRequest } from '@superone/shared/agent-types'
 import type { DshPluginList, DshPluginInstallResult, DshPluginInstallSource } from '@superone/shared/agent-types'
 import type { CodexPluginCategoryResult, CodexPluginDetailResult, CodexPluginDirectoryResult, CodexPluginInstallTarget, CodexPluginShelfListResult } from '@superone/shared/codex-plugin-shelf'
+import type { SessionTitleSearchOptions } from '@superone/shared/session-title-search'
 import type { AgentEvent, AgentInfo, AgentPrewarmHint, AppSettings, AppSettingsPatch, ControllerPairingEvent, NodeHostController, NodePairingEvent, NodeHostStatus, Automation, AutomationRunStatus, BashOutputEvent, BrowserAudioState, BrowserCertError, BrowserDownloadItem, BrowserOpenTabRequest, BrowserHistoryEntry, ChatMessage, ClaudePreferences, ClaudeResources, CodexAccountStatus, CodexAuthStatus, CodexConfigRequirements, CodexHookGroup, CodexMarketplaceAddRequest, CodexMarketplaceAddResult, CodexMarketplaceUpgradeResult, CodexRateLimits, CodexRateLimitResetOutcome, CodexMcpOauthLoginResult, CodexMcpOauthLoginOptions, CodexExternalAgentItem, CodexExternalAgentImportResult, CodexAccountUsage, CodexServerDiagnostics, CodexRealtimeVoiceCatalog, ClaudeAccount, ClaudeRateLimits, ProviderRateLimits, CodexResources, CodexSetAuthRequest, CreateAutomationRequest, DiscoverModelsResult, FileEntryKind, FileOpResult, FileSearchResult, FileTreeEntry, NativeContextMenuItemSpec, GitDirtyStatus, GitFileContent, GitFileDiff, GitInfoResult, GitLogEntry, GitResult, GitStatusFile, HarnessId, HookConfig, HookSavePayload, ListDirEntry, Locale, MarketplacePlugin, MarketplacePluginDetail, MarketplaceScope, McpCheckResult, McpLibraryEntry, McpServerConfig, McpServerInfo, McpServerMeta, McpToolPermission, MediaProviderStatus, SpeechSpeakRequest, SpeechSpeakClip, SpeechSpeakResult, SpeechSavedResult, SpeechVoiceCatalogResult, SpeechVoicePreviewResult, MentionSearchItem, ModelOption, PermissionMode, PinnedSessionEntry, PluginDetail, PluginInfo, PluginModReview, PluginUserConfig, ProviderEndpointTestResponse, ScheduledSend, RecentFolder, RemoteDeviceConfig, ResourceScope, SandboxInfo, SandboxProbeResult, SessionSettingsPatch, SettledSessionPage, SetupEvent, SkillDetail, SkillInfo, SlashCommandInfo, StartupData, TerminalEvent, TerminalListItem, TerminalSnapshot, ThemeMode, UpdateAutomationRequest, UpdateEvent, WorktreeActivateRequest, WorktreeInfo, WorktreeHandoffResult, WorktreeAssignResult, BranchImportResult, CheckoutFromSourceRequest, CheckoutProgress, CheckoutSource, CheckoutSourceBranchesResult, CheckoutSourcesInfo, LocalBranchSource, WindowFoldStep, WindowMiniMode, RealtimeVoiceStartRequest, RealtimeTimelineResult } from '@superone/shared/agent-types'
 import type { MiniAppEntry, MiniAppHostLogEvent, MiniAppInstallMeta, MiniAppInstallResult, MiniAppPackResult, MiniAppPreviewResult, MiniAppToolInterceptOpenRequest, DevRegistryEntry, DevRegistryView } from '@superone/shared/miniapp-types'
 import type { McpbInstallRequest, McpbInstalledEntry, McpbPreview } from '@superone/shared/mcpb-types'
@@ -1283,12 +1284,14 @@ export interface EnvironmentAPI extends MediaComposerAPI {
    * Session titles on one environment. Empty `query` is the recent list.
    * `projectPaths` are host-local folder paths; omit them to span the host.
    * Order is the host's: contains matches, then subsequence, then recency.
+   * `matchTags` also matches query words against session tags (global search).
    */
   searchSessionsByTitle(
     connectionId: string,
     query: string,
     limit?: number,
     projectPaths?: string[],
+    options?: SessionTitleSearchOptions,
   ): Promise<PinnedSessionEntry[]>
   searchSessionContent(
     connectionId: string,

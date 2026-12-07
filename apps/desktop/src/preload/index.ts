@@ -1,4 +1,5 @@
 import type { CodexVoicePreviews } from '@superone/shared/codex-voice-previews'
+import type { SessionTitleSearchOptions } from '@superone/shared/session-title-search'
 import { windowLayoutAPI } from './window-layout-api'
 import { superonePluginAPI } from './superone-plugin-api'
 import { BOT_CHANNELS, type BotManagementAPI } from '@superone/shared/bot-management'
@@ -608,6 +609,7 @@ const environmentAPI = {
     query: string,
     limit?: number,
     projectPaths?: string[],
+    options?: SessionTitleSearchOptions,
   ) =>
     ipcRenderer.invoke(
       AgentIpcChannels.ENVIRONMENT_SEARCH_SESSIONS,
@@ -615,6 +617,7 @@ const environmentAPI = {
       query,
       limit,
       projectPaths,
+      options,
     ) as Promise<PinnedSessionEntry[]>,
   searchSessionContent: (
     connectionId: string,

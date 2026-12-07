@@ -1657,6 +1657,7 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
           ...(options?.projectPaths && options.projectPaths.length > 0
             ? { projectPaths: options.projectPaths }
             : {}),
+          ...(options?.matchTags ? { matchTags: true } : {}),
         })
         return Array.isArray(rows) ? rows : []
       },

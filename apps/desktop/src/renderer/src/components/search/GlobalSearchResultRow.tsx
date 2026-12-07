@@ -5,6 +5,7 @@ import {
   Brain,
   Code2,
   Cpu,
+  Folder,
   Globe,
   HardDrive,
   LayoutGrid,
@@ -23,8 +24,10 @@ import { HighlightedText } from '@superone/ui/components/ui/highlighted-text'
 import { BotMascotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
 import { formatCompactAge } from '@superone/shared/relative-time'
 import { findAllHighlightIndices } from '@superone/shared/search-match'
+import { sessionTagHits } from '@superone/shared/session-title-search'
 import { cn } from '@superone/ui/lib/utils'
 import type { GlobalSearchResultItem, SettingsIconKey } from '@/lib/global-search/types'
+import { EnvironmentKindIcon } from '@/components/sidebar/multi-host/EnvironmentKindIcon'
 
 const SETTINGS_ICONS: Record<SettingsIconKey, typeof Settings> = {
   general: Settings,
@@ -40,6 +43,49 @@ const SETTINGS_ICONS: Record<SettingsIconKey, typeof Settings> = {
   editor: Code2,
   apps: LayoutGrid,
   remote: Smartphone,
+}
+
+const MAX_VISIBLE_SESSION_TAGS = 3
+
+const metaChipClass = 'inline-flex items-center gap-1 rounded px-1.5 text-[11px] leading-4'
+const plainMetaChipClass = cn(metaChipClass, 'bg-foreground/8 text-muted-foreground')
+
+/**
+ * Tags a query word hit come first with the hit highlighted like the title,
+ * so a tag-only match explains itself; a tag the query names in full is tinted
+ * whole. Chips show in full and only truncate
+ * when the row runs out of room; tags the query missed give way first.
+ */
+function SessionTagChips({ tags, query }: { tags: readonly string[]; query: string }) {
+  const hits = sessionTagHits(tags, query)
+  const ordered = [...tags.filter((tag) => hits.has(tag)), ...tags.filter((tag) => !hits.has(tag))]
+  const visible = ordered.slice(0, MAX_VISIBLE_SESSION_TAGS)
+  const overflow = ordered.slice(MAX_VISIBLE_SESSION_TAGS)
+  return (
+    <span className="flex min-w-0 items-center gap-1" data-global-search-session-tags>
+      {visible.map((tag) => {
+        const hitLength = hits.get(tag) ?? 0
+        const whole = hitLength === tag.length
+        return (
+          <HighlightedText
+            key={tag}
+            text={tag}
+            indices={Array.from({ length: hitLength }, (_, i) => i)}
+            highlightClassName="font-semibold text-primary"
+            className={cn(
+              metaChipClass,
+              'block min-w-0 truncate',
+              whole ? 'bg-primary/12 text-primary' : 'bg-foreground/8 text-muted-foreground',
+              hitLength === 0 && 'shrink-[6]',
+            )}
+          />
+        )
+      })}
+      {overflow.length > 0 && (
+        <span className="shrink-0 tabular-nums" title={overflow.join(', ')}>+{overflow.length}</span>
+      )}
+    </span>
+  )
 }
 
 export interface GlobalSearchResultRowProps {
@@ -162,14 +208,22 @@ export const GlobalSearchResultRow = memo(function GlobalSearchResultRow({
               className="min-w-0 flex-1 truncate text-[13px] font-medium"
             />
           </div>
-          <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
-            <span className="truncate">{item.folderName}</span>
+          <div className="mt-1 flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground">
+            <span className={cn(plainMetaChipClass, 'min-w-0')} data-global-search-session-project>
+              <Folder className="size-3 shrink-0" aria-hidden />
+              <span className="truncate">{item.folderName}</span>
+            </span>
             {showEnvironment && (
-              <>
-                <span className="shrink-0 opacity-45">·</span>
-                <span className="shrink-0">{item.environmentLabel}</span>
-              </>
+              <span className={cn(plainMetaChipClass, 'shrink-0')} data-global-search-session-environment>
+                <EnvironmentKindIcon
+                  kind={item.environmentKind ?? (item.connectionId === 'local' ? 'local' : 'cli-node')}
+                  path={item.environmentPath}
+                  className="size-3 shrink-0"
+                />
+                <span className="max-w-28 truncate">{item.environmentLabel}</span>
+              </span>
             )}
+            {item.tags && item.tags.length > 0 && <SessionTagChips tags={item.tags} query={highlightQuery} />}
           </div>
         </div>
         {age && <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{age}</span>}

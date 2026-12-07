@@ -398,4 +398,58 @@ describe('GlobalSearchDialogView', () => {
     const highlightedNodes = Array.from(document.body.querySelectorAll('span.font-semibold.text-primary'))
     expect(highlightedNodes.map((node) => node.textContent)).toEqual(['git push', 'git'])
   })
+
+  it('shows session tags after project and environment, hit tags first with only the hit highlighted', () => {
+    const tagResults: GlobalSearchResults = {
+      ...baseResults,
+      settings: [],
+      files: [],
+      bots: [],
+      sessionTitles: [
+        {
+          ...baseResults.sessionTitles[0]!,
+          title: 'Fix loopback reconnect',
+          tags: ['bugfix', 'tunnel', 'remote-node', 'networking', 'pr-296'],
+        },
+      ],
+    }
+
+    const view = (query: string) => (
+      <GlobalSearchDialogView
+        open
+        onOpenChange={vi.fn()}
+        query={query}
+        onQueryChange={vi.fn()}
+        scope="all"
+        onScopeChange={vi.fn()}
+        environmentId="all"
+        onEnvironmentChange={vi.fn()}
+        projectPath="default"
+        onProjectChange={vi.fn()}
+        botsEnabled={false}
+        environments={multiEnvironments}
+        projects={multiProjects}
+        currentProject={multiProjects[0]!}
+        results={tagResults}
+        onActivate={vi.fn()}
+      />
+    )
+    const { rerender } = render(view('-e local remote'))
+
+    const meta = document.body.querySelector('[data-global-search-session-project]')?.parentElement
+    expect(Array.from(meta?.children ?? []).map((node) => node.getAttribute('data-global-search-session-project') !== null
+      ? 'project'
+      : node.getAttribute('data-global-search-session-environment') !== null ? 'environment' : 'tags')).toEqual(['project', 'environment', 'tags'])
+    const chips = document.body.querySelector('[data-global-search-session-tags]')
+    const labels = Array.from(chips?.children ?? []).map((node) => node.textContent)
+    expect(labels).toEqual(['remote-node', 'bugfix', 'tunnel', '+2'])
+    expect(Array.from(chips?.querySelectorAll('.font-semibold') ?? []).map((node) => node.textContent)).toEqual(['remote'])
+    expect(chips?.querySelector('.bg-primary\\/12')).toBeNull()
+    expect(chips?.lastElementChild).toHaveAttribute('title', 'networking, pr-296')
+
+    rerender(view('remote-node'))
+    const whole = document.body.querySelector('[data-global-search-session-tags]')?.firstElementChild
+    expect(whole?.textContent).toBe('remote-node')
+    expect(whole?.className).toContain('bg-primary/12')
+  })
 })

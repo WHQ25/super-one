@@ -6528,6 +6528,7 @@ export type Messages = {
     noResults: string
     emptyHint: string
     searchEnvironment: string
+    searchTag: string
     scopes: {
       all: string
       sessions: string
@@ -13212,6 +13213,7 @@ export const en: Messages = {
     noResults: 'No matching results found',
     emptyHint: 'Type to search sessions, files, folders, and settings',
     searchEnvironment: 'Search Environment',
+    searchTag: 'Search sessions tagged "{{tag}}"',
     scopes: {
       all: 'All',
       sessions: 'Sessions',

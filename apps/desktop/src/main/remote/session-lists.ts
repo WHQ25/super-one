@@ -14,7 +14,7 @@ export type SessionListQuery =
   | { kind: 'page'; projectPath: string; limit?: number; offset?: number }
   | { kind: 'pinned' }
   | { kind: 'settled'; projectPath: string; limit?: number; offset?: number }
-  | { kind: 'search'; query: string; limit?: number; projectPaths?: readonly string[] }
+  | { kind: 'search'; query: string; limit?: number; projectPaths?: readonly string[]; matchTags?: boolean }
   | { kind: 'find'; sessionId: string }
 
 /** Bounded native sidebar paging, validated before any storage reads. */
@@ -83,7 +83,7 @@ export function readRemoteSessionList(command: SessionListQuery, manager?: { get
   }
   if (command.kind !== 'page') {
     const rows = command.kind === 'search'
-      ? searchSessionsByTitle(command.query, command.limit, command.projectPaths)
+      ? searchSessionsByTitle(command.query, command.limit, command.projectPaths, { matchTags: command.matchTags === true })
       : listPinnedSessions()
     return { sessions: rows.map(crossProject) }
   }

@@ -180,13 +180,13 @@ export interface SessionGateway {
   /**
    * Title search across every project in one environment. Empty `query` is the
    * recent list. `projectPaths` are host-local folder paths; omit them to span
-   * the environment. Optional: older nodes have no such RPC and the caller
-   * renders nothing.
+   * the environment. `matchTags` also matches session tags; older nodes ignore
+   * it. Optional: older nodes have no such RPC and the caller renders nothing.
    */
   searchTitle?(
     environmentId: string,
     query: string,
-    options?: { limit?: number; projectPaths?: string[] },
+    options?: { limit?: number; projectPaths?: string[]; matchTags?: boolean },
   ): Promise<unknown[]>
   send(input: SendMessageInput): Promise<void>
   /**

@@ -4,6 +4,7 @@ import type { EnvironmentListItem } from '@superone/shared/environment/client-vi
 import type { ProjectSnapshot } from '@superone/shared/environment/events'
 import { isUnservedMethod } from '@superone/shared/environment/transcript-window'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
+import type { SessionTitleSearchOptions } from '@superone/shared/session-title-search'
 import { projectRpc } from '../project-rpc'
 import type { SessionListRow } from '../session-list-state'
 
@@ -260,11 +261,13 @@ export async function searchSessions(
   limit = 50,
   projectPaths?: readonly string[],
   environmentId?: string,
+  options: SessionTitleSearchOptions = {},
 ): Promise<SessionListRow[]> {
   const payload = {
     query,
     limit,
     ...(projectPaths && projectPaths.length > 0 ? { projectPaths } : {}),
+    ...(options.matchTags ? { matchTags: true } : {}),
   }
   if (isRemoteTarget(client, environmentId)) {
     try {

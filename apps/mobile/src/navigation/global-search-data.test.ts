@@ -150,6 +150,8 @@ describe('multi-device search data fan-out', () => {
       ['env-remote', 'rem-1'],
     ])
     expect(client.rpc).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), { environmentId: 'env-off' })
+    expect(client.rpc).toHaveBeenCalledWith('sessionList.search', expect.objectContaining({ matchTags: true }), expect.anything())
+    expect(client.rpc).toHaveBeenCalledWith('session.searchTitle', expect.objectContaining({ matchTags: true }), { environmentId: 'env-remote' })
   })
 
   it('gates session content search on session.archive capability and swallows not_found errors', async () => {

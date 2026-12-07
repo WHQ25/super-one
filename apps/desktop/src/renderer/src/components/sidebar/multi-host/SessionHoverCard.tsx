@@ -45,6 +45,7 @@ import {
 import { sessionTabCounts, type SessionTabCount } from '@/lib/session-bound-tabs'
 import { useActivityViewStateStore } from '@/stores/activity-view-state'
 import { useBrowserStore } from '@/stores/browser'
+import { useGlobalSearchStore } from '@/stores/global-search'
 import { EnvironmentKindIcon } from './EnvironmentKindIcon'
 import { SessionHoverCardTrigger, SidebarHoverCard, sidebarHoverCardRowClass } from './SidebarHoverCard'
 
@@ -230,7 +231,7 @@ export function SessionHoverBody({
   tabs?: SessionTabCount[]
   refStates?: SessionRefStateMap
 }) {
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation()
   const age = formatCompactAge(model.lastActiveAt, { locale: i18n.language })
   const openTabs = useSessionTabCounts(model, tabs)
   const { issues, prs, labels } = splitSessionHoverTags(model.tags)
@@ -263,7 +264,18 @@ export function SessionHoverBody({
       {labels.length > 0 && (
         <div className="flex flex-wrap gap-1" data-session-hover-tags>
           {labels.map((tag) => (
-            <span key={tag} className="rounded bg-muted px-1.5 py-px text-[11px]">{tag}</span>
+            <button
+              key={tag}
+              type="button"
+              title={t('globalSearch.searchTag', { tag })}
+              className="cursor-pointer rounded bg-muted px-1.5 py-px text-[11px] transition-colors hover:bg-primary/12 hover:text-primary"
+              onClick={(event) => {
+                event.stopPropagation()
+                useGlobalSearchStore.getState().openSearch({ scope: 'sessions', projectPath: 'all', query: tag })
+              }}
+            >
+              {tag}
+            </button>
           ))}
         </div>
       )}

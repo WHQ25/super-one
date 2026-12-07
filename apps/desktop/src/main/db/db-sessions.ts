@@ -5,7 +5,13 @@ import { serializeMessageContent, rowToChatMessage, deriveHarnessId, deriveAcpAg
 import { activityHarnessKind, recordSessionStarted, recordMessageCounts } from '../usage-stats-service'
 import type { ChatMessage, EffortLevel, HarnessId, SessionBotSource, SessionHistoryEntry, PinnedSessionEntry, SettledSessionPage, SessionRemoteControllerInfo } from '@superone/shared/agent-types'
 import { parseTagsJson } from '@superone/shared/session-tags'
-import { sessionTitleLikePatterns } from '@superone/shared/session-title-search'
+import {
+  sessionTagTermLikePatterns,
+  sessionTagTerms,
+  sessionTitleLikePatterns,
+  type SessionTagTerm,
+  type SessionTitleSearchOptions,
+} from '@superone/shared/session-title-search'
 import log from '../logger'
 import { notifyBotList, notifySessionList, notifySessionsDeleted } from '../session/session-list-watch'
 import { incrementBotUnread, isBotControlledSession, notBotOwnedSql, resetBotUnread } from './db-bots'
@@ -747,18 +753,19 @@ const NOT_BOT_OWNED = notBotOwnedSql({ project: 'p', session: 's' })
 const CROSS_PROJECT_SESSION_SELECT = `
     SELECT s.id, s.title, s.created_at, s.is_worktree, s.is_pinned, s.is_settled, s.is_automation, s.automation_id,
            s.provider_session_id, s.provider_id, s.provider, s.acp_agent_id, s.seen_completed_message_id,
-           s.bot_id, s.bot_role, s.bot_control,
+           s.bot_id, s.bot_role, s.bot_control, s.tags_json,
            p.path AS folder_path, p.name AS folder_name,
            COALESCE(s.last_user_message_at, s.created_at) AS last_user_msg_at
     FROM sessions s
     JOIN projects p ON p.id = s.project_id`
 
-type CrossProjectSessionRow = { id: string; title: string | null; created_at: string; last_user_msg_at: string; is_worktree: number | null; is_pinned: number | null; is_settled: number | null; is_automation: number | null; automation_id: string | null; provider_session_id: string | null; provider_id: string | null; provider: string | null; acp_agent_id: string | null; seen_completed_message_id: string | null; bot_id?: string | null; bot_role?: string | null; bot_control?: string | null; folder_path: string; folder_name: string }
+type CrossProjectSessionRow = { id: string; title: string | null; created_at: string; last_user_msg_at: string; is_worktree: number | null; is_pinned: number | null; is_settled: number | null; is_automation: number | null; automation_id: string | null; provider_session_id: string | null; provider_id: string | null; provider: string | null; acp_agent_id: string | null; seen_completed_message_id: string | null; bot_id?: string | null; bot_role?: string | null; bot_control?: string | null; tags_json: string | null; folder_path: string; folder_name: string }
 
 function mapCrossProjectSession(r: CrossProjectSessionRow, botSources: ReadonlyMap<string, SessionBotSource>): PinnedSessionEntry {
   const acpAgentId = deriveAcpAgentId(r)
   const botSource = resolveRowBotSource(r, botSources)
   const botControl = resolveRowBotControl(r)
+  const tags = parseTagsJson(r.tags_json)
   return {
     sessionId: r.id,
     title: r.title ?? 'Untitled',
@@ -772,6 +779,7 @@ function mapCrossProjectSession(r: CrossProjectSessionRow, botSources: ReadonlyM
     ...(r.automation_id ? { automationId: r.automation_id } : {}),
     ...(r.provider_session_id ? { providerSessionId: r.provider_session_id } : {}),
     ...(acpAgentId ? { acpAgentId } : {}),
+    ...(tags.length ? { tags } : {}),
     ...(botSource ? { botSource } : {}),
     ...(botControl ? { botControl } : {}),
     ...listedUnread(r),
@@ -853,21 +861,67 @@ function clampSessionSearchLimit(limit: number | undefined): number {
   return Math.max(1, Math.min(n, 200))
 }
 
+interface SqlFragment {
+  sql: string
+  params: string[]
+}
+
+const SESSION_TAG_VALUES = `json_each(CASE WHEN json_valid(s.tags_json) THEN s.tags_json ELSE '[]' END)`
+const NO_SQL_MATCH: SqlFragment = { sql: '0', params: [] }
+const NO_TAG_MATCH = { match: NO_SQL_MATCH, exact: NO_SQL_MATCH }
+
+function sessionTagHitSql(term: SessionTagTerm): SqlFragment {
+  return term.refTags
+    ? { sql: `EXISTS (SELECT 1 FROM ${SESSION_TAG_VALUES} WHERE value IN (?, ?))`, params: [...term.refTags] }
+    : {
+        sql: `EXISTS (SELECT 1 FROM ${SESSION_TAG_VALUES} WHERE value LIKE ? ESCAPE '\\')`,
+        params: [sessionTagTermLikePatterns(term).tagPrefix],
+      }
+}
+
+/**
+ * SQL form of `sessionTagMatchTier`: `match` is any tag tier, `exact` is tier 0.
+ */
+function sessionTagMatchSql(query: string): { match: SqlFragment; exact: SqlFragment } {
+  const terms = sessionTagTerms(query)
+  if (terms.length === 0) return NO_TAG_MATCH
+  const hits = terms.map(sessionTagHitSql)
+  const titleContains = `LOWER(COALESCE(s.title, '')) LIKE ? ESCAPE '\\'`
+  const every = terms.map((term, i) => ({
+    sql: `(${hits[i]!.sql} OR ${titleContains})`,
+    params: [...hits[i]!.params, sessionTagTermLikePatterns(term).titleContains],
+  }))
+  const match: SqlFragment = {
+    sql: `(${every.map((f) => f.sql).join(' AND ')} AND (${hits.map((f) => f.sql).join(' OR ')}))`,
+    params: [...every.flatMap((f) => f.params), ...hits.flatMap((f) => f.params)],
+  }
+  const only = terms.length === 1 ? terms[0]! : null
+  const exact: SqlFragment = !only
+    ? NO_SQL_MATCH
+    : only.refTags
+      ? hits[0]!
+      : { sql: `EXISTS (SELECT 1 FROM ${SESSION_TAG_VALUES} WHERE value = ?)`, params: [only.text] }
+  return { match, exact }
+}
+
 /**
  * Title search across projects on this machine.
  *
  * A title matches when the query is a case-insensitive subsequence. Order is
  * `mentionMatchTier`: prefix, then a word separator, then a substring, then
- * subsequence-only. Recency breaks ties. An empty query is the recent list,
- * with no pattern. `projectPaths` (host folder paths) limits the search to
- * those projects; omit it to span every project.
+ * subsequence-only. With `matchTags`, query words also match session tags, by
+ * the rule in `@superone/shared/session-title-search` (`sessionSearchTier`). Recency
+ * breaks ties. An empty query is the recent list, with no pattern.
+ * `projectPaths` (host folder paths) limits the search to those projects;
+ * omit it to span every project.
  *
- * Titles only — the transcript-wide search with snippets is `session_search`.
+ * Titles and tags only — the transcript-wide search with snippets is `session_search`.
  */
 export function searchSessionsByTitle(
   query: string,
   limit = 50,
   projectPaths?: readonly string[],
+  options: SessionTitleSearchOptions = {},
 ): PinnedSessionEntry[] {
   const cap = clampSessionSearchLimit(limit)
   const paths = (projectPaths ?? []).filter((path) => path.length > 0)
@@ -885,26 +939,30 @@ export function searchSessionsByTitle(
     return rows.map((row) => mapCrossProjectSession(row, botSources))
   }
   const patterns = sessionTitleLikePatterns(needle)
+  const tagMatch = options.matchTags ? sessionTagMatchSql(needle) : NO_TAG_MATCH
   const titleLike = `LOWER(COALESCE(s.title, '')) LIKE ? ESCAPE '\\'`
   const wordLike = patterns.wordPrefix.map(() => titleLike).join(' OR ')
   const db = getDb()
   const rows = db.prepare(`
     ${CROSS_PROJECT_SESSION_SELECT}
     WHERE COALESCE(s.is_hidden, 0) = 0 AND ${NOT_BOT_OWNED}
-      AND ${titleLike}${pathClause}
+      AND (${titleLike} OR ${tagMatch.match.sql})${pathClause}
     ORDER BY CASE
-      WHEN ${titleLike} THEN 0
+      WHEN ${titleLike} OR ${tagMatch.exact.sql} THEN 0
       WHEN ${wordLike} THEN 1
-      WHEN ${titleLike} THEN 2
+      WHEN ${titleLike} OR ${tagMatch.match.sql} THEN 2
       ELSE 3
     END, last_user_msg_at DESC
     LIMIT ?
   `).all(
     patterns.subsequence,
+    ...tagMatch.match.params,
     ...paths,
     patterns.prefix,
+    ...tagMatch.exact.params,
     ...patterns.wordPrefix,
     patterns.contains,
+    ...tagMatch.match.params,
     cap,
   ) as CrossProjectSessionRow[]
   const botSources = loadBotSourcesMap(db, rows)

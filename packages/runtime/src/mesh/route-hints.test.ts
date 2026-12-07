@@ -1,9 +1,9 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir, type networkInterfaces } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { loadOrCreateIdentity } from '../server/identity'
-import { watchMeshOffers } from './grant-watch'
+import { notifyMeshOffersChanged, resetMeshOfferNoticesForTests, watchMeshOffers } from './grant-watch'
 import { memberRoutesOf } from './member-links'
 import {
   acceptMeshRouteHints,
@@ -25,8 +25,10 @@ import { addMeshMember, createMesh, installMeshDocument, meshStatus, readMeshDoc
 const dirs: string[] = []
 const closers: Array<() => void> = []
 afterEach(() => {
+  vi.useRealTimers()
   for (const close of closers.splice(0)) close()
   resetMeshRouteHintsForTests()
+  resetMeshOfferNoticesForTests()
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
@@ -206,13 +208,65 @@ describe('route hints', () => {
     const { A, B } = mesh(['O', 'A', 'B'])
     const told: Array<string | undefined> = []
     closers.push(watchMeshOffers(B.home, (except) => { told.push(except) }))
+    vi.useFakeTimers()
     publishMeshRouteHints(A.home, [LAN])
     publishMeshRouteHints(B.home, [TAILNET])
     expect(told).toEqual([undefined])
+    vi.advanceTimersByTime(1_000)
     acceptMeshRouteHints(B.home, A.key, knownMeshRouteHints(A.home))
     expect(told).toEqual([undefined, A.key])
     acceptMeshRouteHints(B.home, A.key, knownMeshRouteHints(A.home))
+    vi.advanceTimersByTime(60_000)
     expect(told).toHaveLength(2)
+  })
+
+  it('tells nobody of the same addresses signed anew, keeps the newest, and tells one member\'s changes on at a pace', () => {
+    vi.useFakeTimers()
+    const { A, B } = mesh(['O', 'A', 'B'])
+    const told: Array<string | undefined> = []
+    closers.push(watchMeshOffers(B.home, (except) => { told.push(except) }))
+    const meshId = meshStatus(A.home).meshId!
+    const signed = (routes: MeshRouteAddress[], issuedAt: number) =>
+      signMeshRecord(A.identity.privateKeyPem, { typ: 'routes' as const, meshId, issuer: A.key, issuedAt, routes })
+    const start = Date.now()
+    expect(acceptMeshRouteHints(B.home, A.key, [signed([LAN], start)])).toBe(1)
+    // The same addresses under a later date, as often as A cares to sign them.
+    for (let index = 1; index <= 20; index += 1) expect(acceptMeshRouteHints(B.home, A.key, [signed([LAN], start + index)])).toBe(0)
+    vi.advanceTimersByTime(60_000)
+    expect(told).toEqual([A.key])
+    expect(knownMeshRouteHints(B.home).map((hints) => hints.issuedAt)).toEqual([start + 20])
+
+    // Other addresses are told at once, and further changes when A's time is up: once, with what it says last.
+    expect(acceptMeshRouteHints(B.home, A.key, [signed([TAILNET], start + 21)])).toBe(1)
+    for (let index = 22; index <= 40; index += 1) expect(acceptMeshRouteHints(B.home, A.key, [signed([index % 2 ? TAILNET : LAN], start + index)])).toBe(0)
+    expect(told).toEqual([A.key, A.key])
+    expect(knownMeshRouteHints(B.home)[0]).toMatchObject({ issuedAt: start + 40, routes: [LAN] })
+    vi.advanceTimersByTime(9_000)
+    expect(told).toHaveLength(2)
+    vi.advanceTimersByTime(2_000)
+    expect(told).toEqual([A.key, A.key, undefined])
+    vi.advanceTimersByTime(60_000)
+    expect(told).toHaveLength(3)
+  })
+
+  it('tells a burst of changes as the first and one more, leaving a member out only when every change does', () => {
+    vi.useFakeTimers()
+    const { A, B } = mesh(['O', 'A', 'B'])
+    const told: Array<string | undefined> = []
+    closers.push(watchMeshOffers(B.home, (except) => { told.push(except) }))
+    for (let index = 0; index < 10; index += 1) notifyMeshOffersChanged(B.home, A.key)
+    expect(told).toEqual([A.key])
+    vi.advanceTimersByTime(600)
+    expect(told).toEqual([A.key, A.key])
+    // Changes that leave out different members are told to all.
+    vi.advanceTimersByTime(5_000)
+    notifyMeshOffersChanged(B.home, A.key)
+    notifyMeshOffersChanged(B.home, A.key)
+    notifyMeshOffersChanged(B.home)
+    vi.advanceTimersByTime(600)
+    expect(told).toEqual([A.key, A.key, A.key, undefined])
+    vi.advanceTimersByTime(60_000)
+    expect(told).toHaveLength(4)
   })
 
   it('hands a member every hint it holds in an exchange, and a phone none', () => {

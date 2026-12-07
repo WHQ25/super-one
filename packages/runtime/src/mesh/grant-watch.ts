@@ -111,7 +111,29 @@ export function watchMeshOffers(nodeHome: string, changed: (except?: string) => 
   }
 }
 
+/**
+ * How long further changes are gathered after one was told. Every listener
+ * answers by exchanging with each of its peers, and a member's report can
+ * be what changed, so a burst is told as its first change and one more for
+ * the rest, not once each.
+ */
+const OFFERS_GATHER_MS = 500
+const gathering = new Map<string, { timer: ReturnType<typeof setTimeout>; rest: { except: string | undefined } | null }>()
+
 export function notifyMeshOffersChanged(nodeHome: string, except?: string): void {
+  const open = gathering.get(nodeHome)
+  if (open) {
+    // A member is left out only when every change gathered leaves it out.
+    open.rest = open.rest && open.rest.except !== except ? { except: undefined } : { except }
+    return
+  }
+  const timer = setTimeout(() => {
+    const rest = gathering.get(nodeHome)?.rest
+    gathering.delete(nodeHome)
+    if (rest) notifyMeshOffersChanged(nodeHome, rest.except)
+  }, OFFERS_GATHER_MS)
+  timer.unref?.()
+  gathering.set(nodeHome, { timer, rest: null })
   for (const changed of [...offerWatches.get(nodeHome) ?? []]) {
     try {
       changed(except)
@@ -119,4 +141,10 @@ export function notifyMeshOffersChanged(nodeHome: string, except?: string): void
       // one listener must not keep the others from hearing
     }
   }
+}
+
+/** Test seam: forget the changes being gathered. */
+export function resetMeshOfferNoticesForTests(): void {
+  for (const open of gathering.values()) clearTimeout(open.timer)
+  gathering.clear()
 }

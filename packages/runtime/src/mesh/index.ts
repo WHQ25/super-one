@@ -60,7 +60,7 @@ import { meshStatus, syncMeshRecords } from './store'
 import { listCapabilityGrants, recordCapabilityActivity } from './grants'
 import { bindMeshClient, recordMeshPeerReport, unbindMeshClient, verifyMeshBind } from './peer-links'
 import { meshOfferChains, writeMeshGrants } from './delegations'
-import { acceptMeshWithdrawal, meshLeaseGrants, passMeshWithdrawal, presentMeshLease, vouchMeshChain, type MeshUpstream } from './vouchers'
+import { acceptMeshWithdrawal, forwardMeshWithdrawal, meshLeaseGrants, presentMeshLease, vouchMeshChain, type MeshUpstream } from './vouchers'
 import { effectiveCapabilityGrants, effectivePassedOnGrants, readMeshLocalLimits } from './local-limits'
 import { openPeerArtifacts } from './peer-artifact'
 import { exchangeMeshRouteHints } from './route-hints'
@@ -141,7 +141,7 @@ export function meshRpcPort(nodeHome: string, options: MeshRpcPortOptions = {}) 
       if (!taken) return null
       // New here and about another member's capabilities: it goes on toward that provider.
       if (taken.fresh && !taken.provider && options.upstream) {
-        passMeshWithdrawal(nodeHome, taken.withdrawal, options.upstream, from)
+        forwardMeshWithdrawal(nodeHome, taken.withdrawal, options.upstream, from)
       }
       return { fresh: taken.fresh }
     },

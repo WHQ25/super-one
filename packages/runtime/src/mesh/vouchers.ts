@@ -577,6 +577,50 @@ export function passMeshWithdrawal(nodeHome: string, withdrawal: MeshWithdrawal,
   }
 }
 
+/** How often what one member withdrew is sent on once the first went, and how many go each time. */
+const FORWARD_EVERY_MS = 250
+const FORWARD_AT_ONCE = 4
+type Forward = { withdrawal: MeshWithdrawal; upstream: MeshUpstream; except: string | undefined }
+const forwarding = new Map<string, { timer: ReturnType<typeof setTimeout>; waiting: Map<string, Forward> }>()
+
+/**
+ * Send on a withdrawal another member signed. It was taken here already;
+ * only the sending on is paced, by the member that signed it, since each
+ * one a member signs is new and goes to every member toward the provider.
+ * The first goes at once. While more keep coming they go a few at a time,
+ * the newest for each step, and none is dropped: a withdrawal that follows
+ * a new grant is not the one before it.
+ */
+export function forwardMeshWithdrawal(nodeHome: string, withdrawal: MeshWithdrawal, upstream: MeshUpstream, except?: string): void {
+  const id = `${nodeHome}\0${lower(withdrawal.issuer)}`
+  const open = forwarding.get(id)
+  if (open) {
+    const key = withdrawnKey(withdrawal.issuer, withdrawal.origin, withdrawal.to)
+    const waiting = open.waiting.get(key)
+    if (!waiting || waiting.withdrawal.issuedAt < withdrawal.issuedAt) open.waiting.set(key, { withdrawal, upstream, except })
+    return
+  }
+  passMeshWithdrawal(nodeHome, withdrawal, upstream, except)
+  const waiting = new Map<string, Forward>()
+  const later = () => {
+    const timer = setTimeout(() => {
+      const next = [...waiting].slice(0, FORWARD_AT_ONCE)
+      if (next.length === 0) {
+        forwarding.delete(id)
+        return
+      }
+      for (const [key, item] of next) {
+        waiting.delete(key)
+        passMeshWithdrawal(nodeHome, item.withdrawal, item.upstream, item.except)
+      }
+      forwarding.set(id, { timer: later(), waiting })
+    }, FORWARD_EVERY_MS)
+    timer.unref?.()
+    return timer
+  }
+  forwarding.set(id, { timer: later(), waiting })
+}
+
 /**
  * Tell the providers whenever this host stops passing something on: a step
  * removed or narrowed, a limit set here, a chain it no longer holds. Each
@@ -611,4 +655,6 @@ export function resetMeshVouchersForTests(): void {
     }
   }
   homes.clear()
+  for (const open of forwarding.values()) clearTimeout(open.timer)
+  forwarding.clear()
 }

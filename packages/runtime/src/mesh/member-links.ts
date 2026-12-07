@@ -223,6 +223,8 @@ interface MemberState {
   measured: Map<string, number>
   /** Listener addresses that did not answer, and when each is tried again. */
   probes: Map<string, { failures: number; retryAt: number }>
+  /** The exchange running with the member now, and whether something changed while it ran. */
+  exchanging: { connection: MeshMemberConnection; again: boolean; done: Promise<void> } | null
 }
 
 
@@ -267,6 +269,7 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
       state = {
         key: member.key, environmentId: member.environmentId, connection: null, link: null, dialing: null,
         refusedAt: null, failures: 0, retryAt: 0, announced: null, announcedAt: 0, reachedUntil: 0, measured: new Map(), probes: new Map(),
+        exchanging: null,
       }
       states.set(member.key, state)
     }
@@ -291,7 +294,32 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
     meshOfferChains(nodeHome, key).map((chain) => chain.map((step) => [step.from, step.to, step.capability, step.scope ?? null])),
   ])
 
-  const exchange = async (state: MemberState, connection: MeshMemberConnection) => {
+  /**
+   * Tell a member what this device offers it and take what it offers back.
+   * One exchange runs with a member at a time: whatever changes while it
+   * runs is told by one more after it, however many changes there were.
+   */
+  const exchange = (state: MemberState, connection: MeshMemberConnection): Promise<void> => {
+    const running = state.exchanging
+    if (running && running.connection === connection) {
+      running.again = true
+      return running.done
+    }
+    const run = { connection, again: false, done: Promise.resolve() }
+    run.done = (async () => {
+      try {
+        do {
+          run.again = false
+          await exchangeOnce(state, connection)
+        } while (run.again && !stopped && !connection.closed)
+      } finally {
+        if (state.exchanging === run) state.exchanging = null
+      }
+    })()
+    state.exchanging = run
+    return run.done
+  }
+  const exchangeOnce = async (state: MemberState, connection: MeshMemberConnection) => {
     const offers = offersTo(state.key)
     await exchangeMeshOffers({
       nodeHome,

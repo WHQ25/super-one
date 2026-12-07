@@ -13,12 +13,14 @@ import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
 import { dispatchRpc } from '@superone/runtime/server/rpc-dispatch'
 import type { HostRpcContext } from '@superone/runtime/server/rpc-context'
 import { setActiveMeshDomain } from './mesh-domain-ref'
+import { resetMeshOfferNoticesForTests } from '@superone/runtime/mesh/grant-watch'
 import { meshPeerDisconnected, resetMeshPeerSyncForTests, syncMeshPeer, watchLocalMeshOffers, type MeshPeerLink } from './mesh-peer-sync'
 
 const dirs: string[] = []
 afterEach(() => {
   setActiveMeshDomain(null)
   resetMeshPeerSyncForTests()
+  resetMeshOfferNoticesForTests()
   resetMeshPeerLinksForTests()
   resetMeshRouteHintsForTests()
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
@@ -88,9 +90,12 @@ describe('syncMeshPeer', () => {
       port.setGrants({ memberFingerprint: nodeKey, grants: [{ capability: 'agent' }, { capability: 'browser' }] })
       port.setGrants({ memberFingerprint: nodeKey, grants: [{ capability: 'browser' }] })
       expect(resync).not.toHaveBeenCalled()
-      await vi.advanceTimersByTimeAsync(60)
+      // Changes that follow one another in a moment are told together, a moment later.
+      await vi.advanceTimersByTimeAsync(700)
       expect(resync).toHaveBeenCalledTimes(1)
       expect(resync).toHaveBeenCalledWith(undefined)
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(resync).toHaveBeenCalledTimes(1)
     } finally {
       vi.useRealTimers()
     }

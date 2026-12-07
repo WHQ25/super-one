@@ -44,6 +44,27 @@ const BRIDGE_INTERFACE = /^(docker\d*|br-[0-9a-f]+|veth.*|virbr\d*)$/
 /** A hint dated further ahead than this is not taken: it would outrank every later one. */
 const MAX_AHEAD_MS = 10 * 60_000
 
+/**
+ * How often one member's change of addresses is told onward. Telling it
+ * makes every member exchange with every other, and any member can sign
+ * new hints for itself, so a member that changes them faster is heard at
+ * once and told on at this pace.
+ */
+const HINT_ANNOUNCE_MS = 10_000
+
+/** When each member's change was last told onward, and the changes kept back for the next telling. */
+interface Announced {
+  at: Map<string, number>
+  waiting: Set<string>
+  timer: ReturnType<typeof setTimeout> | null
+}
+const announcedByHome = new Map<string, Announced>()
+const announcedOf = (nodeHome: string) => {
+  let found = announcedByHome.get(nodeHome)
+  if (!found) announcedByHome.set(nodeHome, found = { at: new Map(), waiting: new Set(), timer: null })
+  return found
+}
+
 const hintsByHome = new Map<string, Map<string, MeshRouteHints>>()
 const hintsOf = (nodeHome: string) => {
   let found = hintsByHome.get(nodeHome)
@@ -103,8 +124,11 @@ function readHints(value: unknown): MeshRouteHints | null {
 
 /**
  * Take the hints a member handed over: each must be signed by the current
- * member of this mesh it is about, and newer than what is known. Returns
- * how many were new.
+ * member of this mesh it is about, and newer than what is known. A newer
+ * hint is always kept. It is told onward only when it names other
+ * addresses than the one before, and for one member no more often than
+ * every `HINT_ANNOUNCE_MS`: a change that comes sooner is told when that
+ * time is up. Returns how many are told onward now.
  */
 export function acceptMeshRouteHints(nodeHome: string, from: string, value: unknown, now = Date.now()): number {
   if (!Array.isArray(value)) return 0
@@ -112,6 +136,7 @@ export function acceptMeshRouteHints(nodeHome: string, from: string, value: unkn
   if (!status.inMesh || !status.meshId || !status.members) return 0
   const self = loadOrCreateIdentity(nodeHome).publicKeyFingerprint
   const known = hintsOf(nodeHome)
+  const announced = announcedOf(nodeHome)
   const verifier = nodeMeshVerifier()
   let taken = 0
   for (const item of value.slice(0, 512)) {
@@ -127,10 +152,33 @@ export function acceptMeshRouteHints(nodeHome: string, from: string, value: unkn
     if (current && current.issuedAt >= hints.issuedAt) continue
     if (!verifier.verify(publicKey, meshSigningBytes(hints), signature)) continue
     known.set(hints.issuer, hints)
+    // The same addresses under a newer date are nothing to tell anyone.
+    if (current && canonicalJson(current.routes) === canonicalJson(hints.routes)) continue
+    const last = announced.at.get(hints.issuer)
+    if (last !== undefined && now - last < HINT_ANNOUNCE_MS) {
+      announced.waiting.add(hints.issuer)
+      continue
+    }
+    announced.at.set(hints.issuer, now)
     taken += 1
   }
   // New ways to reach a member: links look again, and the hints go on to every member but the one they came from.
   if (taken > 0) notifyMeshOffersChanged(nodeHome, from.toLowerCase())
+  if (announced.waiting.size > 0 && !announced.timer) {
+    const due = Math.min(...[...announced.waiting].map((issuer) => (announced.at.get(issuer) ?? 0) + HINT_ANNOUNCE_MS))
+    announced.timer = setTimeout(() => {
+      announced.timer = null
+      const at = Date.now()
+      for (const issuer of announced.waiting) announced.at.set(issuer, at)
+      announced.waiting.clear()
+      notifyMeshOffersChanged(nodeHome)
+    }, Math.max(due - now, 0))
+    announced.timer.unref?.()
+  }
+  // What is kept is bounded by the roster.
+  if (announced.at.size > status.members.length) {
+    for (const issuer of [...announced.at.keys()]) if (!status.members.some((row) => row.key === issuer)) announced.at.delete(issuer)
+  }
   return taken
 }
 
@@ -254,4 +302,6 @@ export function keepMeshRouteHints(opts: {
 /** Test seam: forget every hint. */
 export function resetMeshRouteHintsForTests(): void {
   hintsByHome.clear()
+  for (const announced of announcedByHome.values()) if (announced.timer) clearTimeout(announced.timer)
+  announcedByHome.clear()
 }

@@ -990,6 +990,37 @@ describe('a voucher asked of the members of a chain', () => {
     expect(atD.withdraw(signMeshWithdrawal(B.home, { origin: D.key, to: A.key }), B.key)).toEqual({ fresh: true })
   })
 
+  it('takes each withdrawal a member keeps signing at once, and sends them on a few at a time, the newest for each step', async () => {
+    const { D, B, A, phone } = mesh('D', 'B', 'A', 'phone')
+    for (const middle of [B, phone]) {
+      expect(grant(D, middle, [{ capability: 'agent' }])).toEqual({ ok: true })
+      report(D, middle)
+      expect(grant(middle, A, [{ capability: 'agent' }], D)).toEqual({ ok: true })
+      report(middle, A)
+    }
+    const sent: Array<{ to: string | null; issuedAt: number }> = []
+    const port = meshRpcPort(A.home, {
+      upstream: (member) => member.key !== B.key ? null : {
+        rpc: async (_method, payload) => {
+          const { to, issuedAt } = (payload as { withdrawal: { to: string | null; issuedAt: number } }).withdrawal
+          sent.push({ to, issuedAt })
+        },
+      },
+    })
+    // The phone withdraws one step twenty times over, each signed later than the one before.
+    const signed = Array.from({ length: 20 }, () => signMeshWithdrawal(phone.home, { origin: D.key, to: A.key })!)
+    for (const withdrawal of signed) expect(port.withdraw(withdrawal, phone.key)).toEqual({ fresh: true })
+    // The first goes on at once, then the last: it says all the ones between did.
+    await vi.waitFor(() => expect(sent.map((item) => item.issuedAt)).toEqual([signed[0]!.issuedAt, signed[19]!.issuedAt]), { timeout: 5_000 })
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(sent).toHaveLength(2)
+
+    // Withdrawals of different steps are different things to say: every one goes on.
+    sent.length = 0
+    for (const to of [A.key, null, B.key]) expect(port.withdraw(signMeshWithdrawal(phone.home, { origin: D.key, to }), phone.key)).toEqual({ fresh: true })
+    await vi.waitFor(() => expect(sent.map((item) => item.to)).toEqual([A.key, null, B.key]), { timeout: 5_000 })
+  })
+
   it('ends at once when a member takes its step back: the withdrawal goes from member to member to the provider', async () => {
     const { D, B, A, phone, middle, near, present, list, atD } = asked()
     middle.withdraws()

@@ -491,6 +491,13 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
       if (state.connection && !state.connection.closed) {
         // A member this device called itself for a while, and no longer does.
         if (!keeps(state)) return drop(state)
+        // What it passes was set aside when another connection of it closed, a pairing it had here. This link
+        // to it is up, so it is asked again: what it still passes is held again, and the rest is let go.
+        if (meshSetAsidePaths(nodeHome).some((path) => path.path[path.path.length - 2] === state.key)) {
+          const connection = state.connection
+          await exchange(state, connection).catch(() => { if (state.connection === connection) drop(state) })
+          if (!state.connection || state.connection.closed) return
+        }
         const legs = state.connection.relayLegs
         const better = due.filter((route) => route.relayLegs < legs)
         if (better.length > 0) await dial(state, member, better)

@@ -758,6 +758,20 @@ describe('members that dial each other', () => {
     expect(holds(B, D)).toEqual([])
   }, 30_000)
 
+  it('still holds what a member passes over its own link to it when that member\'s pairing here closes', async () => {
+    const { S, A } = mesh('S', 'A')
+    const [, near] = [await node(S), await node(A)]
+    expect(grant(S, A, [{ capability: 'agent' }])).toEqual({ ok: true })
+    await vi.waitFor(() => expect(linked(near.links, S)).toBe(true), { timeout: 10_000 })
+    expect(holds(A, S)).toEqual([[S.key, A.key]])
+    // S is also paired with A and proved which member it is; then that connection closes.
+    bindMeshClient(A.home, 'paired-session', S.key)
+    unbindMeshClient(A.home, 'paired-session')
+    // A's own link to S is up: what S passes is asked for again over it, not left aside until S pairs again.
+    await vi.waitFor(() => expect(holds(A, S)).toEqual([[S.key, A.key]]), { timeout: 5_000 })
+    expect(linked(near.links, S)).toBe(true)
+  }, 30_000)
+
   it('dials a member that keeps closing its link over a changed grant later each time, not at once', async () => {
     const { D, B } = mesh('D', 'B')
     const [, middle] = [await node(D), await node(B)]

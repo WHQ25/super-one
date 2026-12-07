@@ -24,7 +24,13 @@ import { connectMeshMember, type MeshMemberConnection } from './member-client'
 import { createMeshMemberLinks, dialMeshMember, orderMemberRoutes, relayRoutesOf, type MeshMemberLinks, type MeshMemberRoute } from './member-links'
 import { createMemberRpcRouter } from './member-router'
 import { watchMeshSteps } from './grant-watch'
-import { meshHeldPaths, recordMeshPeerReport, resetMeshPeerLinksForTests } from './peer-links'
+import Database from 'better-sqlite3'
+import { HostActionChannel } from '../session/host-action-channel'
+import { createSqliteHostActionStore } from '../session/host-action-store'
+import { effectiveCapabilityGrants } from './local-limits'
+import { bindMeshClient, meshHeldPaths, meshTargetMembers, recordMeshPeerReport, resetMeshPeerLinksForTests, resolveMeshTarget, unbindMeshClient } from './peer-links'
+import { NamedInvocations, runMemberTool } from './target'
+import { createMeshTargetWake } from './target-wake'
 import { routedPaths } from './route-authority'
 import { acceptMeshRouteHints, knownMeshRouteHints, meshRouteAddressesOf, publishMeshRouteHints, resetMeshRouteHintsForTests } from './route-hints'
 import { pemFromRawPublicKey, rawPublicKeyFromPem } from './sign'
@@ -38,6 +44,7 @@ afterEach(async () => {
   relayUrl = null
   opens = 0
   offers = 0
+  wakes.length = 0
   listenerOpens.length = 0
   addresses.clear()
   for (const close of closers.splice(0).reverse()) await close()
@@ -107,13 +114,22 @@ function publishListener(member: Member, address: string, answers = true) {
 }
 /** `mesh.offers` calls every node of the test answered, to see an exchange settle. */
 let offers = 0
+/** Every `invocation.wake` a node of the test was asked itself: who called it, who that caller said asked first, and for what. */
+const wakes: Array<{ at: string; caller: string | undefined; reported: readonly string[]; payload: unknown }> = []
+type WakeInput = Parameters<NonNullable<HostRpcContext['hooks']['connectInvocation']>>[0]
 
 /**
  * A member running as a node does: a real listener that takes mesh channels,
  * `dispatchRpc` on its home, its own links to other members, and the member
  * router over those links.
  */
-async function node(member: Member, options: { routesOf?: (member: { key: string }) => MeshMemberRoute[]; relay?: string; connectInvocation?: (input: { capability: string; host: string }) => Promise<void> } = {}) {
+async function node(member: Member, options: {
+  routesOf?: (member: { key: string }) => MeshMemberRoute[]
+  relay?: string
+  connectInvocation?: (input: WakeInput) => Promise<void>
+  /** The action queue of the sessions this member hosts, served to a member that connected to run their tools. */
+  hostActions?: () => HostActionChannel
+} = {}) {
   const auth = new AuthService(openNodeDatabase(join(member.home, 'state.sqlite')), member.identity)
   const rows = [sessionRow('claude-1', 'claude'), sessionRow('codex-1', 'codex')]
   const links = createMeshMemberLinks({
@@ -137,14 +153,24 @@ async function node(member: Member, options: { routesOf?: (member: { key: string
     verifyDeviceProof: verifyPayload,
     dispatchRpc: (method, payload, ctx) => {
       if (method === 'mesh.offers') offers += 1
+      if (method === 'invocation.wake') wakes.push({ at: member.key, caller: ctx.client.meshFingerprint, reported: ctx.reportedChain ?? [], payload })
       return dispatchRpc(method, payload, ctx)
     },
     createRpcContext: () => ({
       hooks: { experimentalMeshEnabled: () => true, ...(options.connectInvocation ? { connectInvocation: options.connectInvocation } : {}) },
       mesh: meshRpcPort(member.home),
       identity: member.identity,
+      idempotency: { payloadHash: () => 'hash', runExclusive: (_client: string, _method: string, _key: string, _hash: string, run: () => Promise<unknown>) => run() },
       projects: { list: () => [], get: () => null },
-      sessions: { list: () => rows, get: (sessionId: string) => rows.find((row) => row.sessionId === sessionId) ?? null },
+      sessions: {
+        list: () => rows,
+        get: (sessionId: string) => rows.find((row) => row.sessionId === sessionId) ?? null,
+        ...(options.hostActions ? {
+          pollHostActions: (input: Parameters<HostActionChannel['poll']>[0]) => options.hostActions!().poll(input),
+          claimHostAction: (input: Parameters<HostActionChannel['claim']>[0]) => options.hostActions!().claim(input),
+          respondHostAction: (input: Parameters<HostActionChannel['respond']>[0]) => options.hostActions!().respond(input),
+        } : {}),
+      },
     }) as never,
     onClientDisconnected: () => {},
     meshChannel: createMeshChannelAccept({
@@ -170,9 +196,10 @@ async function node(member: Member, options: { routesOf?: (member: { key: string
     links.stop()
     router.close()
     listeners.delete(member.key)
-    await server.close()
+    // A test may have closed it already, to take the member away.
+    await server.close().catch(() => {})
   })
-  return { member, links, server }
+  return { member, links, server, auth }
 }
 
 /** A member's own client to another member's listener, as a phone opens one. */
@@ -278,6 +305,181 @@ describe('members that dial each other', () => {
     expect(grant(D, B, [{ capability: 'agent' }])).toEqual({ ok: true })
     await vi.waitFor(() => expect(linked(links, D)).toBe(true), { timeout: 15_000 })
   }, 60_000)
+
+  describe('a tool asked of a provider held through another member', () => {
+    /**
+     * A studio S grants node A its browser, and A passes it to M, which hosts
+     * a session. M is a real session host: the action queue, the target
+     * rules and the wake are the ones a node and a desktop run. S takes the
+     * request A sends on, connects to M when asked to, and answers each
+     * action with the decision a desktop makes before it runs a tool.
+     */
+    async function hosted() {
+      const members = mesh('S', 'A', 'M')
+      const { S, A, M } = members
+      const db = new Database(':memory:')
+      closers.push(() => { db.close() })
+      const actions = createSqliteHostActionStore(db)
+      const ref = {} as { channel: HostActionChannel }
+
+      // S, asked for a session host, keeps the action it was asked for and dials that host as itself.
+      let consumer: MeshMemberConnection | null = null
+      const named = new NamedInvocations()
+      const studio = await node(S, { connectInvocation: async (input) => {
+        if (input.named) named.name(input.host, input.named.actionId, { ...input.named, capability: input.capability })
+        if (!input.connect || (consumer && !consumer.closed)) return
+        consumer = await dial(S, Object.values(members).find((member) => member.key === input.host)!)
+      } })
+      type Claim = { actionId: string; claimToken: string; toolName: string; decision: ReturnType<typeof runMemberTool> }
+      /** S's consumer claims every action queued for it and decides as a desktop does before it runs a tool. */
+      const claim = async (): Promise<Claim[]> => {
+        const polled = await consumer!.rpc<{ outstanding: Array<{ actionId: string; version: number; state: string }> }>('session.hostActionsPoll', { waitMs: 0, limit: 10 })
+        const claims: Claim[] = []
+        for (const action of polled.outstanding.filter((row) => row.state === 'pending')) {
+          const claimed = await consumer!.rpc<{ claimToken: string; toolName: string }>('session.claimHostAction', { actionId: action.actionId, expectedVersion: action.version }, undefined, `claim-${action.actionId}-${action.version}`)
+          claims.push({
+            actionId: action.actionId,
+            ...claimed,
+            decision: runMemberTool({
+              tool: claimed.toolName,
+              grants: effectiveCapabilityGrants(S.home, M.key),
+              named: named.of(M.key, action.actionId),
+              grantsOf: (member) => effectiveCapabilityGrants(S.home, member),
+            }),
+          })
+        }
+        return claims
+      }
+      /** And answers each: the tool's result, or the refusal. */
+      const answer = async (claims: Claim[]) => {
+        for (const { actionId, claimToken, toolName, decision } of claims) {
+          await consumer!.rpc('session.respondHostAction', decision.ok
+            ? { actionId, claimToken, outcome: 'succeeded', result: { ran: toolName } }
+            : { actionId, claimToken, outcome: 'failed', error: { code: 'forbidden', message: decision.message } },
+          undefined, `respond-${actionId}`)
+          named.forget(M.key, actionId)
+        }
+        return claims.map((item) => item.decision)
+      }
+      const serve = async () => answer(await claim())
+
+      const middle = await node(A)
+      const host = await node(M, { hostActions: () => ref.channel })
+      const channel: HostActionChannel = ref.channel = new HostActionChannel({
+        store: actions,
+        session: () => ({ controllerClientSessionId: 'local', hostActionCapabilityVersion: 1, hostActionToolGroups: ['browser'], closed: false, streaming: true }),
+        meshTargets: {
+          sessionHostId: M.environmentId,
+          resolve: (member) => resolveMeshTarget({
+            nodeHome: M.home, selfKey: M.key, member, auth: host.auth,
+            // As a session host knows it: the member is connected, and something on its connections asks for its actions.
+            connected: (clientSessionId) => host.server.connectedClients().some((client) => client.clientSessionId === clientSessionId) && ref.channel.consumerPolling(clientSessionId),
+            wake: createMeshTargetWake({ nodeHome: M.home, link: (environmentId) => host.links.link(environmentId) }),
+          }),
+          members: () => meshTargetMembers(M.home, M.key),
+        },
+      })
+      closers.push(() => channel.shutdown('test'))
+
+      expect(grant(S, A, [{ capability: 'browser' }])).toEqual({ ok: true })
+      await vi.waitFor(() => expect(linked(middle.links, S)).toBe(true), { timeout: 10_000 })
+      expect(grant(A, M, [{ capability: 'browser' }], S)).toEqual({ ok: true })
+      await vi.waitFor(() => expect(holds(M, S)).toEqual([[S.key, A.key, M.key]]), { timeout: 10_000 })
+      // M's own link to A: what it asks of S leaves over it.
+      await vi.waitFor(() => expect(linked(host.links, A)).toBe(true), { timeout: 10_000 })
+      const snapshot = () => channel.request({ sessionId: 's1', toolName: 'browser_snapshot', toolGroup: 'browser', args: { environmentId: S.environmentId } })
+      const queued = () => actions.listOutstanding(host.auth.upsertMeshSession({ fingerprint: S.key, publicKeyPem: S.identity.publicKeyPem, kind: 'desktop' }).clientSessionId)
+      return { ...members, studio, middle, host, channel, snapshot, queued, claim, answer, serve, named, connected: () => consumer !== null && !consumer.closed }
+    }
+    const settled = (pending: Promise<unknown>) => pending.then((value) => value, (error: { code?: string; message?: string }) => ({ code: error.code, message: error.message }))
+    const askedOf = (member: Member) => wakes.filter((wake) => wake.at === member.key)
+
+    it('is run for each action the member in between sends on, and no longer once that member takes its step back', async () => {
+      const { S, A, M, snapshot, queued, serve, claim, answer, connected } = await hosted()
+      // S grants M nothing itself, and M lists it for the browser by the chain it holds.
+      expect(effectiveCapabilityGrants(S.home, M.key)).toEqual([])
+      expect(meshTargetMembers(M.home, M.key).find((member) => member.key === S.key)).toMatchObject({ offers: expect.arrayContaining(['browser']), grantsCaller: ['browser'] })
+
+      // M asks A, A sends it on to S as itself, S connects to M, and only then is the action queued, under the id S was told.
+      const first = snapshot()
+      await vi.waitFor(() => expect(queued()).toHaveLength(1), { timeout: 10_000 })
+      expect(connected()).toBe(true)
+      expect(askedOf(S)).toEqual([{ at: S.key, caller: A.key, reported: [M.key], payload: { capability: 'browser', actionId: queued()[0]!.actionId, connect: true } }])
+      expect(askedOf(A)).toEqual([])
+      expect(await serve()).toEqual([{ ok: true, capability: 'browser', via: A.key }])
+      expect(await first).toMatchObject({ state: 'succeeded', result: { ran: 'browser_snapshot' } })
+
+      // S is connected now, and is still asked for the next action: it runs what it was asked for and nothing else.
+      const second = snapshot()
+      await vi.waitFor(() => expect(queued()).toHaveLength(1), { timeout: 10_000 })
+      expect(askedOf(S)).toHaveLength(2)
+      expect(askedOf(S)[1]).toMatchObject({ caller: A.key, payload: { actionId: queued()[0]!.actionId, connect: false } })
+      // Claimed and decided while the chain stands, it runs to its end though A takes M's step back meanwhile.
+      const running = await claim()
+      expect(running.map((item) => item.decision.ok)).toEqual([true])
+      expect(grant(A, M, [], S)).toEqual({ ok: true })
+      await answer(running)
+      expect(await second).toMatchObject({ state: 'succeeded' })
+
+      // The next action stops at A, which sends nothing on: S is not asked, and nothing is queued for it.
+      await vi.waitFor(async () => expect(await settled(snapshot())).toMatchObject({ code: 'forbidden' }), { timeout: 10_000 })
+      expect(askedOf(S)).toHaveLength(2)
+      expect(queued()).toHaveLength(0)
+      // M learns of it, and no longer names S for the browser.
+      await vi.waitFor(() => expect(meshTargetMembers(M.home, M.key).find((member) => member.key === S.key)).toMatchObject({ grantsCaller: [] }), { timeout: 10_000 })
+    }, 60_000)
+
+    it('is not run for a session host that asks the provider itself, or for an action no member asked for', async () => {
+      const { S, A, M, host, named, snapshot, queued, serve } = await hosted()
+      // M says A sent it: S decides by what it grants the member that calls it, and M is granted nothing.
+      const own = await dial(M, S)
+      const forged = own.rpc('invocation.wake', { capability: 'browser', actionId: 'forged-1' }, undefined, undefined, [A.key])
+      expect(await settled(forged)).toMatchObject({ code: 'forbidden' })
+      expect(named.of(M.key, 'forged-1')).toBeNull()
+      expect(named.of(A.key, 'forged-1')).toBeNull()
+
+      // A sends on only what it passes on whole: nothing for a capability it passes no step of.
+      const through = host.links.link(A.environmentId)
+      expect(await settled(through.client.rpc('invocation.wake', { capability: 'computer', actionId: 'other-1' }, S.environmentId))).toMatchObject({ code: 'forbidden' })
+      expect(askedOf(S).filter((wake) => wake.caller === A.key)).toEqual([])
+
+      // An action S was asked for runs; one queued for it that no member asked for is refused.
+      const first = snapshot()
+      await vi.waitFor(() => expect(queued()).toHaveLength(1), { timeout: 10_000 })
+      const asked = queued()[0]!.actionId
+      named.forget(M.key, asked)
+      expect(await serve()).toEqual([{ ok: false, message: 'not granted: browser' }])
+      expect(await settled(first)).toMatchObject({ state: 'failed', error: { code: 'forbidden' } })
+    }, 60_000)
+
+    it('stops when the member in between is away, and is asked without a new connection when it is paired with the host', async () => {
+      const { S, M, middle, host, snapshot, serve, queued } = await hosted()
+      const first = snapshot()
+      await vi.waitFor(() => expect(queued()).toHaveLength(1), { timeout: 10_000 })
+      await serve()
+      expect(await first).toMatchObject({ state: 'succeeded' })
+
+      // Paired with M as well, S is addressed over the pairing and still asked for each action; it is not asked to connect.
+      const ask = vi.fn(async () => {})
+      bindMeshClient(M.home, 'paired-session', S.key)
+      const bound = resolveMeshTarget({ nodeHome: M.home, selfKey: M.key, member: S.environmentId, auth: host.auth, connected: () => false, wake: ask })
+      expect(bound).toMatchObject({ clientSessionId: 'paired-session' })
+      await bound!.wake!('browser', 'action-9')
+      expect(ask).toHaveBeenCalledWith({ key: S.key, environmentId: S.environmentId }, 'browser', { connected: true, actionId: 'action-9' })
+      const sent = vi.fn(async () => ({}))
+      await createMeshTargetWake({ nodeHome: M.home, link: () => ({ client: { rpc: sent } }) })({ key: S.key, environmentId: S.environmentId }, 'browser', { connected: true, actionId: 'action-9' })
+      expect(sent).toHaveBeenCalledWith('invocation.wake', { capability: 'browser', actionId: 'action-9', connect: false }, S.environmentId)
+      unbindMeshClient(M.home, 'paired-session')
+
+      // A goes away: nothing is sent on, and the next action fails at once.
+      const before = askedOf(S).length
+      await middle.server.close()
+      middle.links.stop()
+      await vi.waitFor(async () => expect((await settled(snapshot()) as { code?: string }).code).toMatch(/^(forbidden|unavailable)$/), { timeout: 15_000 })
+      expect(askedOf(S)).toHaveLength(before)
+      expect(queued()).toHaveLength(0)
+    }, 60_000)
+  })
 
   it('never dials a member it reaches another way, and closes a link it dialed before that', async () => {
     const { D, B } = mesh('D', 'B')
@@ -402,7 +604,7 @@ describe('members that dial each other', () => {
 
     expect(await link.client.rpc('invocation.wake', { capability: 'browser' })).toEqual({ connected: true, capability: 'browser' })
     // D learned who asked from the channel the call came on, and is now connected to it.
-    expect(asked).toEqual([{ capability: 'browser', host: B.key }])
+    expect(asked).toEqual([{ capability: 'browser', host: B.key, connect: true }])
     expect(back!.environmentId).toBe(B.environmentId)
     expect(host.server.connectedClients()).toHaveLength(1)
 

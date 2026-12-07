@@ -258,23 +258,44 @@ export interface MeshTargetMemberView {
 }
 
 /**
+ * The chains this host holds a member's capability through other members
+ * by, whole: a tool run for another member is not held to part of a
+ * capability, so a narrowed chain is none for a tool.
+ */
+export function meshChainsFrom(nodeHome: string, providerKey: string): MeshHeldPath[] {
+  const provider = lower(providerKey)
+  return meshHeldPaths(nodeHome).filter((path) =>
+    path.origin === provider && path.chain.length >= 2 && Object.keys(path.scope ?? {}).length === 0)
+}
+
+/** The chain among `meshChainsFrom` that gives a capability, by name or by everything. */
+export function meshChainFor(nodeHome: string, providerKey: string, capability: string): MeshHeldPath | null {
+  return meshChainsFrom(nodeHome, providerKey)
+    .find((path) => path.capability === capability || (path.capability === '*' && capability !== 'access')) ?? null
+}
+
+/**
  * Every other member as the session host sees it: what it offers and what it
- * grants this host, from its latest report. A member that has not reported
- * offers nothing.
+ * grants this host. That is its latest report, and what this host holds of
+ * it through other members: a chain names a capability the provider gave
+ * out, so it counts as offered and as granted. A member that has not
+ * reported and is held through no chain offers nothing.
  */
 export function meshTargetMembers(nodeHome: string, selfKey: string): MeshTargetMemberView[] {
   const status = meshStatus(nodeHome)
   if (!status.inMesh || !status.members) return []
+  const everything = capabilitiesInEverything()
   return status.members
     .filter((member) => member.key !== lower(selfKey))
     .map((member) => {
       const report = meshPeerReport(nodeHome, member.key)
-      const offers = report?.offered ?? []
+      const chained = meshChainsFrom(nodeHome, member.key).flatMap((path) => path.capability === '*' ? everything : [path.capability])
+      const offers = [...new Set([...report?.offered ?? [], ...chained])]
       return {
         id: member.environmentId,
         key: member.key,
         offers,
-        grantsCaller: (report?.granted ?? []).filter((capability) => offers.includes(capability)),
+        grantsCaller: [...new Set([...report?.granted ?? [], ...chained])].filter((capability) => offers.includes(capability)),
       }
     })
 }
@@ -284,7 +305,7 @@ export interface MeshTargetResolution {
   providerDirectory: string
   tag: string
   fingerprint: string
-  wake?: (capability: string) => Promise<void>
+  wake?: (capability: string, actionId: string) => Promise<void>
 }
 
 /**
@@ -292,7 +313,10 @@ export interface MeshTargetResolution {
  * this host. A member bound over its pairing is connected. Any other is
  * addressed by the session its member key gets on a mesh channel, and is
  * asked to connect (`wake`) unless a consumer of that session is connected
- * already. A host with no way to ask answers that at once.
+ * already. A member this host holds something of through other members is
+ * asked before every action, connected or not: it grants this host nothing
+ * itself, and runs only the action it was asked for. A host with no way to
+ * ask answers that at once.
  */
 export function resolveMeshTarget(input: {
   nodeHome: string
@@ -305,8 +329,12 @@ export function resolveMeshTarget(input: {
   }
   /** Whether a Host Action consumer of that client session is connected now. */
   connected(clientSessionId: string): boolean
-  /** Asks a member to connect and run its consumer here. */
-  wake?(member: { key: string; environmentId: string }, capability: string): Promise<void>
+  /**
+   * Asks a member to run its consumer here for a capability: to connect when
+   * `connected` is false, and to run the action `actionId` when this host
+   * holds the capability only through other members.
+   */
+  wake?(member: { key: string; environmentId: string }, capability: string, ask: { connected: boolean; actionId: string }): Promise<void>
 }): MeshTargetResolution | null {
   const row = meshStatus(input.nodeHome).members?.find(
     (item) => (item.environmentId === input.member || item.key === input.member) && item.key !== lower(input.selfKey),
@@ -316,8 +344,18 @@ export function resolveMeshTarget(input: {
   if (hold?.suspended || hold?.paused) return null
   const tag = row.key.slice(0, 16)
   const target = { providerDirectory: `download/${tag}`, tag, fingerprint: row.key }
+  const ask = input.wake
+  const member = { key: row.key, environmentId: row.environmentId }
+  const chained = meshChainsFrom(input.nodeHome, row.key).length > 0
   const bound = boundMeshClient(input.nodeHome, row.key)
-  if (bound) return { ...target, clientSessionId: bound }
+  // A pairing is connected; a member held through others is still asked for each action.
+  if (bound) {
+    return {
+      ...target,
+      clientSessionId: bound,
+      ...(chained && ask ? { wake: (capability: string, actionId: string) => ask(member, capability, { connected: true, actionId }) } : {}),
+    }
+  }
   let clientSessionId: string
   try {
     clientSessionId = input.auth.upsertMeshSession({
@@ -328,13 +366,13 @@ export function resolveMeshTarget(input: {
   } catch {
     return null
   }
-  if (input.connected(clientSessionId)) return { ...target, clientSessionId }
-  const ask = input.wake
+  const connected = input.connected(clientSessionId)
+  if (connected && !chained) return { ...target, clientSessionId }
   return {
     ...target,
     clientSessionId,
     wake: ask
-      ? (capability) => ask({ key: row.key, environmentId: row.environmentId }, capability)
+      ? (capability, actionId) => ask(member, capability, { connected, actionId })
       : () => Promise.reject(new Error('this host cannot ask a member that is not connected to it')),
   }
 }

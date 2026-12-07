@@ -151,6 +151,7 @@ import { flushPendingDraftItem } from '../pending-draft-flush'
 import { RemoteEnvironmentGateway } from './remote-environment-gateway'
 import { MemberInvocations } from './member-invocations'
 import { DesktopMemberLinks } from './desktop-member-links'
+import type { NamedInvocation } from '@superone/runtime/mesh/target'
 import { isMemberInvocation } from './member-invocation-id'
 import {
   RemoteHostActionConsumer,
@@ -314,6 +315,11 @@ export class EnvironmentHost {
   /** This desktop's own links to members it has no pairing with, dialed with its member key. */
   readonly memberLinks = new DesktopMemberLinks({
     paired: (environmentId) => this.connections.listKnown().some((item) => item.environmentId === environmentId),
+    pairing: (environmentId) => {
+      const known = this.connections.listKnown().find((item) => item.environmentId === environmentId)
+      const link = known ? this.connections.meshPeerLink(known.connectionId) : null
+      return link ? { client: { rpc: (method, payload, target) => link.rpc(method, payload, target) } } : null
+    },
     log: { info: (line) => logMain('info', line), warn: (line) => logMain('warn', line) },
   })
   /**
@@ -591,8 +597,24 @@ export class EnvironmentHost {
    * A member asked this desktop to run tools for its sessions (`invocation.wake`):
    * connect to it as a member and run the Host Action consumer there.
    */
-  connectMemberInvocation(hostKey: string): Promise<void> {
-    return this.memberInvocations.connect(hostKey)
+  connectMemberInvocation(input: {
+    host: string
+    connect: boolean
+    named?: { actionId: string; capability: string; via: string; reported: readonly string[] }
+  }): Promise<void> {
+    // Another member asked for one action of that host: this desktop runs that action, and no other, for it.
+    if (input.named) this.memberInvocations.named.name(input.host, input.named.actionId, input.named)
+    return input.connect ? this.memberInvocations.connect(input.host) : Promise.resolve()
+  }
+
+  /** The member that asked this desktop to run an action for a session host, if one did. */
+  namedMemberInvocation(hostKey: string, actionId: string): NamedInvocation | null {
+    return this.memberInvocations.named.of(hostKey, actionId)
+  }
+
+  /** An action another member asked for was answered. */
+  forgetMemberInvocation(hostKey: string, actionId: string): void {
+    this.memberInvocations.named.forget(hostKey, actionId)
   }
 
   /** Subscribe to supervisor state changes; returns an unsubscribe function. */

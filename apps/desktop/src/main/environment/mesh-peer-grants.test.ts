@@ -5,8 +5,11 @@ const mesh = vi.hoisted(() => ({
   domain: null as { nodeHome: string; experimentalMeshEnabled: () => boolean } | null,
   members: [{ environmentId: 'env-peer', key: 'peer-key' }],
   envId: 'env-peer' as string | null,
-  grants: vi.fn(() => [{ capability: 'browser' }] as { capability: string }[]),
+  grants: vi.fn((_home?: string, _member?: string) => [{ capability: 'browser' }] as { capability: string }[]),
   record: vi.fn(),
+  named: null as { capability: string; via: string; reported: string[] } | null,
+  asked: [] as string[][],
+  forgotten: [] as string[][],
 }))
 
 vi.mock('../logger', () => ({ default: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
@@ -17,13 +20,17 @@ vi.mock('@superone/runtime/mesh/store', () => ({
 vi.mock('@superone/runtime/mesh/local-limits', () => ({ effectiveCapabilityGrants: mesh.grants }))
 vi.mock('@superone/runtime/mesh/grants', () => ({ recordCapabilityActivity: mesh.record }))
 vi.mock('./environment-host', () => ({
-  getEnvironmentHost: () => ({ environmentIdOf: () => mesh.envId }),
+  getEnvironmentHost: () => ({
+    environmentIdOf: () => mesh.envId,
+    namedMemberInvocation: (host: string, actionId: string) => { mesh.asked.push([host, actionId]); return mesh.named },
+    forgetMemberInvocation: (host: string, actionId: string) => { mesh.forgotten.push([host, actionId]) },
+  }),
 }))
 
-import { checkLocalMeshPeerGrants } from './mesh-peer-grants'
+import { checkLocalMeshPeerGrants, forgetMeshNamedAction } from './mesh-peer-grants'
 
-function claimed(toolName: string): ClaimHostActionResult {
-  return { toolName } as ClaimHostActionResult
+function claimed(toolName: string, actionId = 'action-1'): ClaimHostActionResult {
+  return { toolName, actionId } as ClaimHostActionResult
 }
 
 describe('checkLocalMeshPeerGrants', () => {
@@ -32,6 +39,31 @@ describe('checkLocalMeshPeerGrants', () => {
     mesh.envId = 'env-peer'
     mesh.grants.mockReset().mockReturnValue([{ capability: 'browser' }])
     mesh.record.mockReset()
+    mesh.named = null
+    mesh.asked = []
+    mesh.forgotten = []
+  })
+
+  it('runs for a member it grants nothing the one action a member it grants the capability asked for', async () => {
+    // The session host is granted nothing here; the member that passes the browser on is.
+    mesh.grants.mockImplementation((_home, member) => (member === 'between-key' ? [{ capability: 'browser' }] : []))
+    await expect(checkLocalMeshPeerGrants(claimed('browser_snapshot'), 'conn')).resolves.toEqual({ ok: false, message: 'not granted: browser' })
+    expect(mesh.asked).toEqual([['peer-key', 'action-1']])
+
+    mesh.named = { capability: 'browser', via: 'between-key', reported: ['peer-key'] }
+    await expect(checkLocalMeshPeerGrants(claimed('browser_snapshot'), 'conn')).resolves.toEqual({ ok: true })
+    // Logged as that member's call, with the session host it said asked first.
+    expect(mesh.record).toHaveBeenLastCalledWith('/node', expect.objectContaining({ directCaller: 'between-key', reported: ['peer-key'], capability: 'browser', outcome: 'allowed' }))
+    // Asked for the browser, it runs no tool of another capability.
+    await expect(checkLocalMeshPeerGrants(claimed('computer_click'), 'conn')).resolves.toEqual({ ok: false, message: 'not granted: computer' })
+    // What that member is granted is read now: taken from it, the action no longer runs.
+    mesh.grants.mockReturnValue([])
+    await expect(checkLocalMeshPeerGrants(claimed('browser_snapshot'), 'conn')).resolves.toEqual({ ok: false, message: 'not granted: browser' })
+    expect(mesh.record).toHaveBeenLastCalledWith('/node', expect.objectContaining({ directCaller: 'peer-key', outcome: 'denied' }))
+
+    // Answered, the action is no longer kept for the member the connection reaches.
+    await forgetMeshNamedAction(claimed('browser_snapshot', 'action-2'), 'conn')
+    expect(mesh.forgotten).toEqual([['peer-key', 'action-2']])
   })
 
   it('allows a granted tool and records the activity', async () => {

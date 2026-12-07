@@ -2108,8 +2108,10 @@ here. `terminal_*` naming a node this desktop dialed goes over that node's
 action to the member's client session: the one it bound over its pairing
 while that is connected, else the session its member key gets on a mesh
 channel (`resolveMeshTarget`, `packages/runtime/src/mesh/peer-links.ts`).
-When no consumer of that session is connected, the host first asks the
-member to connect, and queues the action only after it answered:
+A consumer is connected while the member's connection asks for its actions:
+a member also connects to tell the host what it offers, and runs no consumer
+on that. When no consumer of that session is connected, the host first asks
+the member to connect, and queues the action only after it answered:
 
 - A CLI node sends `invocation.wake { capability }` over its own link to
   the member (it keeps one to every member it holds a capability from). A
@@ -2135,15 +2137,58 @@ member to connect, and queues the action only after it answered:
   yet, so on such a connection a tool that writes a file still returns its
   result, with a note that the file was not delivered. The file is not
   sent again.
-- A call the member does not take fails the tool call at once with
-  `unavailable` and the member's name; nothing waits for the deadline.
+- A call the member does not take fails the tool call at once with the
+  member's name: `forbidden` when the member, or one that passes its
+  capability on, refuses, and `unavailable` when it cannot be reached.
+  Nothing waits for the deadline.
+
+**A target held through other members.** A session host may hold a member's
+capability only through a chain: the provider grants it nothing itself.
+The host lists such a member for the capabilities of a whole chain
+(`meshChainsFrom`; a narrowed chain covers no tool), and asks for every
+action, connected or not (`packages/runtime/src/mesh/target-wake.ts`):
+
+- The host picks the action's id first and sends `invocation.wake
+  { capability, actionId, connect }` to the member that passed the
+  capability on, addressed to the provider. `connect` is false when the
+  provider's consumer is connected already, or the provider is paired with
+  the host.
+- Each member of the chain sends it on as it sends any call on
+  (`member-router.ts`): only on a step it still passes on, and only on a
+  whole one. A member that took its step back answers `forbidden`; one
+  that is away sends nothing on. Either way the next action fails at once.
+- The provider takes the request from the member that calls it, on what it
+  grants that member, exactly as a call that member sends on. The session
+  host is the first member the reported chain names; the provider uses it
+  to know whom to connect to and whose action this is, never to decide
+  whether it runs. A request without an action id, or through so many
+  members that the first is no longer named, is refused.
+- The provider keeps the action it was asked for (`NamedInvocations`:
+  session host, action id, capability, the member that asked) until it is
+  answered, at most 5 min, and connects to the session host when asked to.
+  The host queues the action only after the provider answered, so a
+  connected consumer never sees an action its member was not asked for.
+- Only the action and its files go over the provider's connection to the
+  session host. Nothing else is granted by the request.
+- An action already claimed runs to its end. One whose claim was lost may
+  be claimed again while it is kept.
+
+Calls that go from a member straight to the provider of a chain, without
+the members between, are deferred until a backend account system exists.
+Every call for a provider held through other members goes from member to
+member.
 
 **What a provider runs.** The desktop decides by what it grants the member
 the connection reaches, after its own limits
 (`apps/desktop/src/main/environment/mesh-peer-grants.ts`), for every action
 a session host marks as another member's and for every action on a
 connection it dialed as a member. What the session host says is granted
-never stands in for it. A caller the desktop cannot place in its mesh is
+never stands in for it. For a session host it grants nothing, it runs only
+an action a member asked it to run for that host (`runMemberTool`): the
+tool must belong to the capability that member asked for, and the desktop
+must grant that member the capability when the tool starts, so a grant
+taken from that member stops the action. The activity log then names that
+member as the caller and the session host as reported. A caller the desktop cannot place in its mesh is
 refused, the mesh being off included. A grant narrowed to a harness or a
 device kind covers no tool, since a tool run for another member is not held
 to either. On a connection it dialed as a member the desktop runs only the

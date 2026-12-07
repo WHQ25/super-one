@@ -62,6 +62,8 @@ const node = vi.hoisted(() => {
 const envHost = vi.hoisted(() => ({
   environmentIdOf: (connectionId: string) => (connectionId === 'conn-1' || connectionId === 'member:env-1' ? 'env-1' : null),
   meshMemberLink: vi.fn(),
+  namedMemberInvocation: vi.fn((_host: string, _actionId: string) => null as { capability: string; via: string; reported: string[] } | null),
+  forgetMemberInvocation: vi.fn(),
   renameSession: vi.fn(async (_connectionId: string, _sessionId: string, title: string) => ({
     title,
   })),
@@ -330,6 +332,30 @@ describe('a tool run for another member', () => {
     await inMeshWith([{ capability: 'browser' }], homes)
     expect(await run('browser_snapshot', 'conn-2', [{ capability: 'browser' }])).toEqual(refusal('the caller is no member of this mesh'))
     expect(browser.executeBrowserTool).not.toHaveBeenCalled()
+  })
+
+  it('runs for a session host it grants nothing the action a member it grants the capability asked for, once', async () => {
+    await inMeshWith([], homes)
+    const { addMeshMember, meshRpcPort } = await import('@superone/runtime/mesh')
+    const { generateEd25519KeyPair } = await import('@superone/runtime/crypto/crypto-util')
+    const between = generateEd25519KeyPair()
+    addMeshMember(homes.at(-1)!, { key: between.fingerprint, publicKey: between.publicKeyRaw.toString('hex'), environmentId: 'env-between', name: 'between', kind: 'node' })
+    meshRpcPort(homes.at(-1)!).setGrants({ memberFingerprint: between.fingerprint, grants: [{ capability: 'browser' }] })
+    try {
+      // Nobody asked for this action: the session host itself is granted nothing.
+      expect(await run('browser_snapshot', 'member:env-1')).toEqual(refusal('not granted: browser'))
+      expect(browser.executeBrowserTool).not.toHaveBeenCalled()
+      // The member that passes the browser on asked for it: it runs, and is then no longer kept.
+      envHost.namedMemberInvocation.mockReturnValue({ capability: 'browser', via: between.fingerprint, reported: [] })
+      envHost.forgetMemberInvocation.mockClear()
+      expect((await run('browser_snapshot', 'member:env-1')).outcome).toBe('succeeded')
+      expect(browser.executeBrowserTool).toHaveBeenCalledTimes(1)
+      expect(envHost.forgetMemberInvocation).toHaveBeenCalledTimes(1)
+      // Asked for the browser, it runs no computer tool.
+      expect(await run('computer_snapshot', 'member:env-1')).toEqual(refusal('not granted: computer'))
+    } finally {
+      envHost.namedMemberInvocation.mockReturnValue(null)
+    }
   })
 
   it('checks every call on a connection it dialed as a member, whatever the claim carries', async () => {

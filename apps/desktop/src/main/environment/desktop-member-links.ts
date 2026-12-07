@@ -1,5 +1,6 @@
 import { createMeshMemberLinks, type MeshMemberLinks, type MeshMemberLinksOptions } from '@superone/runtime/mesh/member-links'
 import type { MemberLink } from '@superone/runtime/mesh/member-router'
+import { createMeshTargetWake, type MeshTargetLink, type MeshTargetWake } from '@superone/runtime/mesh/target-wake'
 import { getActiveMeshDomain, meshActiveDomain } from '../node-host/mesh-domain-ref'
 
 const unavailable = (message: string) => Object.assign(new Error(message), { code: 'unavailable' })
@@ -7,6 +8,8 @@ const unavailable = (message: string) => Object.assign(new Error(message), { cod
 export interface DesktopMemberLinksOptions {
   /** Whether this desktop has a pairing with the environment: that member is reached over it and never dialed here. */
   paired(environmentId: string): boolean
+  /** This desktop's pairing with a member's environment, for a call it sends as that pairing's member; null while not connected. */
+  pairing(environmentId: string): MeshTargetLink | null
   /** The ways to a member; defaults to the listeners and relay rooms its route hints and roster entry name. */
   routesOf?: MeshMemberLinksOptions['routesOf']
   log?: { info(message: string): void; warn(message: string): void }
@@ -23,6 +26,7 @@ export interface DesktopMemberLinksOptions {
  */
 export class DesktopMemberLinks {
   private links: MeshMemberLinks | null = null
+  private asks: MeshTargetWake | null = null
   private home: string | null = null
 
   constructor(private readonly options: DesktopMemberLinksOptions) {}
@@ -44,6 +48,8 @@ export class DesktopMemberLinks {
       ...(this.options.routesOf ? { routesOf: this.options.routesOf } : {}),
       ...(this.options.log ? { log: this.options.log } : {}),
     })
+    // A member is asked over this desktop's pairing with it where it has one, else over the link it dialed.
+    this.asks = createMeshTargetWake({ nodeHome, link: (environmentId) => this.options.pairing(environmentId) ?? this.link(environmentId) })
     return this.links
   }
 
@@ -54,14 +60,20 @@ export class DesktopMemberLinks {
     return links.link(environmentId)
   }
 
-  /** Ask a member to connect to this desktop and run its tools for a session here. */
-  async wake(environmentId: string, capability: string): Promise<void> {
-    await this.link(environmentId).client.rpc('invocation.wake', { capability })
+  /**
+   * Ask a member to run its tools for a session here: to connect when it is
+   * not connected, and, when this desktop holds the capability only through
+   * other members, to run the one action `ask` names.
+   */
+  wake(member: { key: string; environmentId: string }, capability: string, ask: { connected: boolean; actionId: string }): Promise<void> {
+    this.current()
+    return this.asks ? this.asks(member, capability, ask) : Promise.reject(unavailable('This device is in no mesh'))
   }
 
   stop(): void {
     this.links?.stop()
     this.links = null
+    this.asks = null
     this.home = null
   }
 }

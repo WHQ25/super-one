@@ -2,6 +2,7 @@ import type { ExecutionEnvironmentDescriptor } from '@superone/shared/environmen
 import { dialMeshMember, memberRoutesOf, orderMemberRoutes, type MeshMemberRoute } from '@superone/runtime/mesh/member-links'
 import type { MeshMemberConnection } from '@superone/runtime/mesh/member-client'
 import { meshStatus } from '@superone/runtime/mesh/store'
+import { NamedInvocations } from '@superone/runtime/mesh/target'
 import { meshActiveDomain } from '../node-host/mesh-domain-ref'
 import { EnvironmentRpcClient } from './environment-rpc-client'
 import { memberInvocationId } from './member-invocation-id'
@@ -92,6 +93,8 @@ type RosterMember = NonNullable<ReturnType<typeof meshStatus>['members']>[number
 export class MemberInvocations {
   private readonly live = new Map<string, Invocation>()
   private readonly opening = new Map<string, Promise<void>>()
+  /** The actions other members asked this desktop to run for session hosts it grants nothing itself. */
+  readonly named = new NamedInvocations()
 
   constructor(private readonly options: MemberInvocationsOptions) {}
 

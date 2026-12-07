@@ -13,7 +13,7 @@ import {
   type ToolReply,
 } from './host-action-sync'
 import { executeRemoteSessionScopedTool } from './host-action-session-tools'
-import { checkLocalMeshPeerGrants } from './mesh-peer-grants'
+import { checkLocalMeshPeerGrants, forgetMeshNamedAction } from './mesh-peer-grants'
 import { isMemberInvocation } from './member-invocation-id'
 import { releaseHeldDeliveries } from '../mcp/artifact-registry'
 import { getActiveMeshDomain } from '../node-host/mesh-domain-ref'
@@ -95,7 +95,7 @@ async function runRoutedTerminal(
 
 const HOST_ACTION_EXECUTION_TIMEOUT_MS = 120_000
 
-export const desktopHostActionExecutor: HostActionExecutor = async (
+const runHostAction: HostActionExecutor = async (
   claimed,
   signal,
   connectionId,
@@ -434,3 +434,9 @@ async function runNodeBotSecretRequest(
   return reply.isError ? { outcome: 'failed', error: reply, result: reply } : { outcome: 'succeeded', result: reply }
 }
 
+export const desktopHostActionExecutor: HostActionExecutor = async (claimed, signal, connectionId) => {
+  const outcome = await runHostAction(claimed, signal, connectionId)
+  // An action a member asked this desktop to run is answered once; one whose claim was lost may be claimed again.
+  if ((claimed.meshGrants || isMemberInvocation(connectionId)) && !signal.aborted) await forgetMeshNamedAction(claimed, connectionId)
+  return outcome
+}

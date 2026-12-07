@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type {
   ClaimHostActionResult,
   HostActionChange,
@@ -60,15 +61,18 @@ export interface HostActionChannelDeps {
     enabled?: () => boolean
     /**
      * The member's client session on this host. `wake` is set when the member
-     * runs no consumer here now: it asks the member to connect, and rejects
-     * when the member cannot be asked or does not take the call.
+     * must be asked before the action is queued: to connect, when it runs no
+     * consumer here now, and to run this one action, when this host holds
+     * the capability only through other members. It is told the id the
+     * action will get, and rejects when the member cannot be asked or does
+     * not take the call.
      */
     resolve(member: string): {
       clientSessionId: string
       providerDirectory: string
       tag: string
       fingerprint?: string
-      wake?: (capability: string) => Promise<void>
+      wake?: (capability: string, actionId: string) => Promise<void>
     } | null
     members(): { id: string; offers: readonly string[]; grantsCaller: readonly string[] }[]
   }
@@ -173,6 +177,8 @@ export class HostActionChannel {
     let executingClientSessionId = session.controllerClientSessionId
     let target: { member: string; fingerprint: string; clientSessionId: string; zonePaths: string[]; tag: string } | undefined
     let wake: (() => Promise<void>) | undefined
+    /** Chosen before the action exists, so a member asked to run it is told which one. */
+    const actionId = randomUUID()
     if (namedMember && mesh && meshOn && namedMember !== mesh.sessionHostId) {
       const routed = routeWorkspaceTool({
         tool: input.toolName,
@@ -196,7 +202,7 @@ export class HostActionChannel {
         // A member that is not connected is asked to connect for a capability it grants; a tool with none cannot be asked for.
         if (!capability) return Promise.reject(coded(`${namedMember} is not connected to this session's host`, 'unavailable'))
         const ask = resolved.wake
-        wake = () => ask(capability)
+        wake = () => ask(capability, actionId)
       }
       executingClientSessionId = resolved.clientSessionId
       target = {
@@ -228,10 +234,11 @@ export class HostActionChannel {
     }
 
     if (wake) {
-      // Asked before the action exists: a member that does not answer fails the call now, not at its deadline.
+      // Asked before the action exists: a member that does not answer fails the call now, not at its deadline,
+      // and a consumer that is connected already never sees an action its member was not asked for yet.
       const member = target?.member ?? ''
       return wake().then(
-        () => this.enqueue(input, executingClientSessionId, target),
+        () => this.enqueue(input, executingClientSessionId, target, actionId),
         (error: unknown) => {
           const reason = error instanceof Error ? error.message : String(error)
           // A member, or one that passes its capability on, said no: that is not a member that could not be reached.
@@ -249,6 +256,7 @@ export class HostActionChannel {
     input: Parameters<HostActionChannel['request']>[0],
     executingClientSessionId: string | null | undefined,
     target: { member: string; fingerprint: string; clientSessionId: string; zonePaths: string[]; tag: string } | undefined,
+    actionId?: string,
   ): Promise<HostActionTerminalResult> {
     if (this.shutDown || this.deps.isDisposing?.()) {
       return Promise.reject(coded('runtime is shutting down', 'failed_precondition'))
@@ -267,6 +275,7 @@ export class HostActionChannel {
       replayPolicy: input.replayPolicy ?? 'safe',
       deadlineMs,
       ...(target ? { target: { member: target.member, clientSessionId: target.clientSessionId, zonePaths: target.zonePaths } } : {}),
+      ...(actionId ? { actionId } : {}),
     })
     if (target) {
       this.deps.peers?.notePair({

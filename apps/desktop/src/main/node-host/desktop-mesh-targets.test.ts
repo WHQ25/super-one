@@ -10,7 +10,7 @@ import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
 import { createSqliteHostActionStore, HostActionChannel } from '@superone/runtime/session'
 import { desktopMeshTargets, noteDesktopMeshConsumer } from './desktop-mesh-targets'
 
-const wake = vi.hoisted(() => vi.fn(async (_environmentId: string, _capability: string) => {}))
+const wake = vi.hoisted(() => vi.fn(async (_member: { key: string; environmentId: string }, _capability: string, _ask: { connected: boolean; actionId: string }) => {}))
 vi.mock('../environment/environment-host', () => ({ getEnvironmentHost: () => ({ memberLinks: { wake } }) }))
 
 const dirs: string[] = []
@@ -75,7 +75,8 @@ describe('desktop session host mesh targets', () => {
     const settled = call()
     settled.catch(() => {})
     await vi.waitFor(() => expect(store.listOutstanding('unclaimed').map((row) => row.sessionId)).toEqual(['local-1']))
-    expect(wake).toHaveBeenCalledWith('env-den', 'browser')
+    // Asked with the id the action then got.
+    expect(wake).toHaveBeenCalledWith(expect.objectContaining({ environmentId: 'env-den' }), 'browser', { connected: false, actionId: store.listOutstanding('unclaimed')[0]!.actionId })
 
     wake.mockRejectedValueOnce(Object.assign(new Error('This device is not connected to that member'), { code: 'unavailable' }))
     await expect(call()).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('did not connect') })

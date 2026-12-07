@@ -17,6 +17,7 @@ import { RoutedGrants, type RoutedGrantOwner } from './member-route-grants'
 import { recordCapabilityActivity } from './grants'
 import { watchMeshSteps } from './grant-watch'
 import { routedPaths } from './route-authority'
+import { acceptInvocationWake } from './target'
 
 /** A topic stream this host follows on a link, for one routed reader. */
 export interface MemberLinkStream { close(): void; update(topics: TopicRef[]): Promise<void> }
@@ -114,7 +115,10 @@ function allowedRows(result: unknown, allowed: ReadonlySet<string>): unknown[] |
  * the member reaches from that provider and leaves its connection open.
  *
  * Calls reach a provider several members away one hop at a time; streams and
- * control reach one hop only.
+ * control reach one hop only. A session host's request that a provider run
+ * one action (`invocation.wake`) is such a call: each host sends it on
+ * while the step it passes on stands, so a step taken back, or a host that
+ * is away, stops the next action.
  */
 export function createMemberRpcRouter(resolve: (environmentId: string) => Promise<MemberLink> | MemberLink,
   options: MemberRouterOptions = {}): MemberRpcRouter {
@@ -183,6 +187,9 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
             if (authorizeMeshCall({ method, payload, grants: path.grants }).ok) refusal = error('unavailable', 'The member that passes this capability on is not connected')
             continue
           }
+          // A tool run for another member is held to no part of a capability: the provider takes the request on
+          // a whole grant only, and this host sends it on only on a whole step.
+          if (method === 'invocation.wake' && !acceptInvocationWake({ capability, grants: path.grants }).connect) continue
           let target: MemberLink
           try {
             target = await linkTo(path.nextHop)

@@ -32,6 +32,16 @@ export function extendReportedChain(reported: readonly string[] | undefined, cal
   return [...reported ?? [], caller.toLowerCase()].slice(-REPORTED_CHAIN_LIMIT)
 }
 
+/**
+ * The member a reported chain says the call started at: its first entry.
+ * Null for no chain, and for one at its length limit, where earlier callers
+ * may have been cut off.
+ */
+export function reportedOrigin(reported: readonly string[] | undefined): string | null {
+  if (!reported || reported.length === 0 || reported.length >= REPORTED_CHAIN_LIMIT) return null
+  return reported[0]!
+}
+
 export interface RpcCommandReceipt<T = unknown> {
   requestId: string
   /** Echo of the idempotency key when present. */

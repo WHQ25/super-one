@@ -61,6 +61,8 @@ export interface CreateHostActionInput {
    * Poll, claim, and the change log then admit only that member.
    */
   target?: { member: string; clientSessionId: string; zonePaths?: string[] }
+  /** The id the action gets, when the caller told someone of it before creating it. */
+  actionId?: string
 }
 
 export interface ClaimHostActionStoreResult {
@@ -414,7 +416,7 @@ export function createSqliteHostActionStore(db: SqliteDatabase): HostActionStore
       const deadlineMs = input.deadlineMs ?? DEFAULT_HOST_ACTION_DEADLINE_MS
       const executing = input.target?.clientSessionId
       const row: HostActionRow = {
-        actionId: randomUUID(),
+        actionId: input.actionId ?? randomUUID(),
         sessionId: input.sessionId,
         turnId: input.turnId ?? null,
         controllerClientSessionId: executing || input.controllerClientSessionId,

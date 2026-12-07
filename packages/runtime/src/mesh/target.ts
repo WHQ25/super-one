@@ -198,6 +198,82 @@ export function runTargetedTool(input: {
   return { ok: true, capability }
 }
 
+/** A member that asked this device to run one action of a capability for a session host, and the members it says the call came through. */
+export interface NamedInvocation {
+  capability: string
+  via: string
+  reported: readonly string[]
+}
+
+/** How long an action a member named may still be claimed: past the longest deadline of a tool run for another member. */
+const NAMED_TTL_MS = 5 * 60_000
+const NAMED_LIMIT = 256
+
+/**
+ * The actions this device was asked to run for a session host it grants
+ * nothing itself (`invocation.wake` sent on by the members between them).
+ * Each names one action of one host and the member that asked. It is kept
+ * until that action is answered, at most `ttlMs`, so an action claimed
+ * again after a lost claim still runs; `limit` bounds how many are kept.
+ */
+export class NamedInvocations {
+  private readonly named = new Map<string, NamedInvocation & { until: number }>()
+  private readonly ttlMs: number
+  private readonly limit: number
+  private readonly now: () => number
+
+  constructor(options: { ttlMs?: number; limit?: number; now?: () => number } = {}) {
+    this.ttlMs = options.ttlMs ?? NAMED_TTL_MS
+    this.limit = options.limit ?? NAMED_LIMIT
+    this.now = options.now ?? Date.now
+  }
+
+  private key(host: string, actionId: string): string {
+    return `${host.toLowerCase()}\0${actionId}`
+  }
+
+  name(host: string, actionId: string, asked: { capability: string; via: string; reported?: readonly string[] }): void {
+    const now = this.now()
+    for (const [key, entry] of this.named) if (entry.until <= now) this.named.delete(key)
+    const key = this.key(host, actionId)
+    this.named.delete(key)
+    // The oldest goes first: a host that names more than it has answered loses the ones it named first.
+    while (this.named.size >= this.limit) this.named.delete(this.named.keys().next().value!)
+    this.named.set(key, { capability: asked.capability, via: asked.via.toLowerCase(), reported: [...asked.reported ?? []], until: now + this.ttlMs })
+  }
+
+  of(host: string, actionId: string): NamedInvocation | null {
+    const entry = this.named.get(this.key(host, actionId))
+    if (!entry || entry.until <= this.now()) return null
+    return { capability: entry.capability, via: entry.via, reported: entry.reported }
+  }
+
+  forget(host: string, actionId: string): void {
+    this.named.delete(this.key(host, actionId))
+  }
+}
+
+/**
+ * Whether this device runs a tool for a session host: on what it grants the
+ * host itself, else because a member it grants the tool's capability asked
+ * it to run this action, for that capability, for that host. `grantsOf` is
+ * read now, so a grant taken from that member since it asked stops the
+ * action. An action named for one capability runs no tool of another.
+ * `via` is that member; null for the host's own grant.
+ */
+export function runMemberTool(input: {
+  tool: string
+  grants: readonly ScopedGrant[]
+  named: NamedInvocation | null
+  grantsOf(member: string): readonly ScopedGrant[]
+}): { ok: true; capability: string; via: string | null } | { ok: false; message: string } {
+  const own = runTargetedTool({ tool: input.tool, grants: input.grants })
+  if (own.ok) return { ...own, via: null }
+  if (!input.named) return own
+  const asked = runTargetedTool({ tool: input.tool, grants: input.grantsOf(input.named.via) })
+  return asked.ok && asked.capability === input.named.capability ? { ...asked, via: input.named.via } : own
+}
+
 export function acceptInvocationWake(input: {
   capability: string
   grants: readonly ScopedGrant[]

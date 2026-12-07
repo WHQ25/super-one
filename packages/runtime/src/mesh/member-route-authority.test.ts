@@ -19,7 +19,10 @@ import { addMeshMember, createMesh, installMeshDocument, readMeshDocument } from
 
 const dirs: string[] = []
 const routers: MemberRpcRouter[] = []
+/** Every request to run a session host's tools a host of the test took, as its hook was given it. */
+const asked: Array<Record<string, unknown>> = []
 afterEach(() => {
+  asked.length = 0
   for (const router of routers.splice(0)) router.close()
   resetMeshPeerLinksForTests()
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
@@ -78,7 +81,7 @@ function host(member: Member, links: Record<string, MemberLink> = {}, options: {
   }, { meshHome: () => member.home, pairedClients: options.pairedClients ?? true })
   routers.push(router)
   const context = {
-    hooks: { experimentalMeshEnabled: () => true },
+    hooks: { experimentalMeshEnabled: () => true, connectInvocation: (input: Record<string, unknown>) => { asked.push({ at: member.name, ...input }) } },
     mesh: meshRpcPort(member.home),
     identity: { environmentId: member.environmentId, aliases: [] },
     projects: { list: () => [{ projectId: 'p1', name: 'p1', path: '/p1' }], get: () => null },
@@ -260,6 +263,30 @@ describe('a call for a provider several members away', () => {
     expect(ids(await sessions(own))).toHaveLength(2)
     await own.call('mesh.bind', bind(B, `own@${A.name}`))
     expect(ids(await sessions(own))).toHaveLength(2)
+  })
+
+  it('sends a request to run one action on while every step stands whole, and the provider takes it from the member that calls it', async () => {
+    const whole = { capability: 'device' }
+    const { D, B, A, phone, onPhone } = chain({ toB: whole, toA: whole, toPhone: whole })
+    const env = D.environmentId
+    const ask = (actionId: string, capability = 'device') => onPhone.call('invocation.wake', { capability, actionId }, env)
+    expect(await ask('action-1')).toEqual({ connected: true, capability: 'device' })
+    // D is called by B, and is told the phone asked first: it runs that one action for the phone.
+    expect(asked).toEqual([{ at: 'D', capability: 'device', host: phone.key, connect: true, named: { actionId: 'action-1', via: B.key, reported: [phone.key, A.key] } }])
+
+    // A capability no step passes on goes nowhere.
+    expect(await refusal(ask('action-2', 'browser'))).toMatchObject({ code: 'forbidden' })
+    // A step narrowed to part of the capability covers no tool: the host that holds it sends nothing on.
+    expect(grant(B, A, [{ capability: 'device', scope: { deviceKind: 'phone' } }], D)).toEqual({ ok: true })
+    report(B, A)
+    expect(await refusal(ask('action-3'))).toMatchObject({ code: 'forbidden' })
+    // Whole again, it goes through; taken back, it stops at the host that took it back.
+    expect(grant(B, A, [whole], D)).toEqual({ ok: true })
+    report(B, A)
+    expect(await ask('action-4')).toEqual({ connected: true, capability: 'device' })
+    expect(grant(A, phone, [], D)).toEqual({ ok: true })
+    expect(await refusal(ask('action-5'))).toMatchObject({ code: 'forbidden' })
+    expect(asked.map((item) => (item.named as { actionId: string }).actionId)).toEqual(['action-1', 'action-4'])
   })
 
   it('never sends roster or offer exchange on for another member', async () => {

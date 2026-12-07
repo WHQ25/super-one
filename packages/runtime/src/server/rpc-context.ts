@@ -488,10 +488,18 @@ export interface RpcHostHooks {
   /** Transcribe audio for `speech.transcribe`. Absent means no speech model. */
   transcribe?(audio: Uint8Array): Promise<string> | string
   /**
-   * Open a connection for `invocation.wake`. Called only after the caller's
-   * grant for that capability is checked.
+   * Take an `invocation.wake` for a session host. Called only after the
+   * caller's grant for that capability is checked. `connect`: open a
+   * connection to the host and run the consumer there; false when the host
+   * says one is connected. `named`: the caller is another member (`via`)
+   * that sent the call on, and asks for one action of that host.
    */
-  connectInvocation?(input: { capability: string; host: string }): Promise<void> | void
+  connectInvocation?(input: {
+    capability: string
+    host: string
+    connect: boolean
+    named?: { actionId: string; via: string; reported: readonly string[] }
+  }): Promise<void> | void
   listHarnessModels(
     store: ProvidersPort,
     harness: string,

@@ -14,8 +14,10 @@ import type { RpcContext } from '../server/rpc-context'
 import {
   acceptInvocationWake,
   advertiseMeshTool,
+  NamedInvocations,
   providerConfirmation,
   routeWorkspaceTool,
+  runMemberTool,
   runTargetedTool,
 } from './target'
 import { bindMeshClient, resetMeshPeerLinksForTests, resolveMeshTarget } from './peer-links'
@@ -381,7 +383,7 @@ describe('invocation and tool grants', () => {
 })
 
 describe('a member that is not connected to the session host', () => {
-  function channelTo(resolved: { wake?: (capability: string) => Promise<void> }) {
+  function channelTo(resolved: { wake?: (capability: string, actionId: string) => Promise<void> }) {
     const actions = store()
     const channel = new HostActionChannel({
       store: actions,
@@ -401,8 +403,9 @@ describe('a member that is not connected to the session host', () => {
 
   it('is asked to connect for the capability before the action exists, and then finds it', async () => {
     let asked: string[] = []
+    let named: string[] = []
     let answer: () => void = () => {}
-    const { actions, request } = channelTo({ wake: (capability) => { asked = [...asked, capability]; return new Promise((resolve) => { answer = resolve }) } })
+    const { actions, request } = channelTo({ wake: (capability, actionId) => { asked = [...asked, capability]; named = [...named, actionId]; return new Promise((resolve) => { answer = resolve }) } })
     const pending = request()
     await Promise.resolve()
     expect(asked).toEqual(['browser'])
@@ -410,6 +413,8 @@ describe('a member that is not connected to the session host', () => {
     expect(outstanding(actions)).toBe(0)
     answer()
     await vi.waitFor(() => expect(outstanding(actions)).toBe(1))
+    // The member was told the id the action then got.
+    expect(actions.listOutstanding('exec-b').map((row) => row.actionId)).toEqual(named)
     void pending.catch(() => {})
   })
 
@@ -446,10 +451,10 @@ describe('a member that is not connected to the session host', () => {
 
     const away = resolve()
     expect(away).toMatchObject({ clientSessionId: 'mesh-session', fingerprint: member.publicKeyFingerprint, tag: member.publicKeyFingerprint.slice(0, 16) })
-    await away!.wake!('browser')
-    expect(wake).toHaveBeenCalledWith({ key: member.publicKeyFingerprint, environmentId: member.environmentId }, 'browser')
+    await away!.wake!('browser', 'action-1')
+    expect(wake).toHaveBeenCalledWith({ key: member.publicKeyFingerprint, environmentId: member.environmentId }, 'browser', { connected: false, actionId: 'action-1' })
     // A host with no link of its own to members cannot ask.
-    await expect(resolve(false)!.wake!('browser')).rejects.toThrow('cannot ask a member that is not connected')
+    await expect(resolve(false)!.wake!('browser', 'action-2')).rejects.toThrow('cannot ask a member that is not connected')
 
     connected = true
     expect(resolve()!.wake).toBeUndefined()
@@ -545,7 +550,8 @@ describe('a member that connected because it was asked', () => {
 })
 
 describe('invocation.wake', () => {
-  const wake = (overrides: { capability?: string; client?: Record<string, unknown>; grants?: Array<{ capability: string; scope?: Record<string, unknown> }>; connect?: (input: unknown) => unknown } = {}) => dispatchRpc('invocation.wake', { capability: overrides.capability ?? 'browser' }, {
+  const wake = (overrides: { capability?: string; client?: Record<string, unknown>; grants?: Array<{ capability: string; scope?: Record<string, unknown> }>; connect?: (input: unknown) => unknown; body?: Record<string, unknown>; reported?: string[] } = {}) => dispatchRpc('invocation.wake', { capability: overrides.capability ?? 'browser', ...overrides.body }, {
+    ...(overrides.reported ? { reportedChain: overrides.reported } : {}),
     client: { clientSessionId: 'exec-b', scopes: ['session:operate'], meshFingerprint: 'node-b', devicePublicKeyFingerprint: 'fp', devicePublicKeyPem: 'pem', ...overrides.client },
     identity: { environmentId: 'env', label: 'node', publicKeyFingerprint: 'fp' },
     hooks: { experimentalMeshEnabled: () => true, ...('connect' in overrides ? { connectInvocation: overrides.connect } : {}) },
@@ -557,13 +563,70 @@ describe('invocation.wake', () => {
   it('connects to the member that asked, and to no caller that is not one', async () => {
     const connect = vi.fn()
     expect((await wake({ connect })).result).toEqual({ connected: true, capability: 'browser' })
-    expect(connect).toHaveBeenCalledWith({ capability: 'browser', host: 'node-b' })
+    expect(connect).toHaveBeenCalledWith({ capability: 'browser', host: 'node-b', connect: true })
     // A paired client that bound no member key names no session host to connect to.
     expect((await wake({ connect, client: { meshFingerprint: undefined } })).error).toMatchObject({ code: 'failed_precondition' })
     // The grant is checked for a paired member as for one on a mesh channel.
     expect((await wake({ connect, grants: [] })).error).toMatchObject({ code: 'forbidden' })
     expect((await wake({ connect, capability: 'device', grants: [{ capability: 'device', scope: { deviceKind: 'phone' } }] })).error).toMatchObject({ code: 'forbidden' })
     expect(connect).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes a call another member sends on as a request for one action of the member that asked first', async () => {
+    const connect = vi.fn()
+    const sent = { reported: ['host-m'], body: { actionId: 'action-1' } }
+    expect((await wake({ connect, ...sent })).result).toEqual({ connected: true, capability: 'browser' })
+    expect(connect).toHaveBeenLastCalledWith({ capability: 'browser', host: 'host-m', connect: true, named: { actionId: 'action-1', via: 'node-b', reported: ['host-m'] } })
+    // Through more members, the first of them is still the session host.
+    await wake({ connect, reported: ['host-m', 'node-c'], body: { actionId: 'action-2', connect: false } })
+    expect(connect).toHaveBeenLastCalledWith({ capability: 'browser', host: 'host-m', connect: false, named: { actionId: 'action-2', via: 'node-b', reported: ['host-m', 'node-c'] } })
+    // It is decided by what this device grants the member that calls it, whoever that member says asked.
+    expect((await wake({ connect, ...sent, grants: [] })).error).toMatchObject({ code: 'forbidden' })
+    // Sent on, it names an action; and a chain too long to say who asked first names no host.
+    expect((await wake({ connect, reported: ['host-m'] })).error).toMatchObject({ code: 'invalid_argument' })
+    expect((await wake({ connect, reported: ['host-m'], body: { actionId: 'not an id' } })).error).toMatchObject({ code: 'invalid_argument' })
+    expect((await wake({ connect, reported: Array.from({ length: 16 }, (_, index) => `member-${index}`), body: { actionId: 'action-3' } })).error).toMatchObject({ code: 'unavailable' })
+    expect(connect).toHaveBeenCalledTimes(2)
+    // A member that asks for itself is its own session host, with or without an action id.
+    await wake({ connect, body: { actionId: 'action-4' } })
+    expect(connect).toHaveBeenLastCalledWith({ capability: 'browser', host: 'node-b', connect: true })
+  })
+
+  it('runs a tool for a session host on its own grant, else only the action a member it grants the capability asked for', () => {
+    const named = { capability: 'browser', via: 'between', reported: ['host'] }
+    const granted = (grants: Record<string, Array<{ capability: string; scope?: Record<string, unknown> }>>) => (member: string) => grants[member] ?? []
+    const run = (tool: string, input: { own?: Array<{ capability: string }>; named?: typeof named | null; between?: Array<{ capability: string; scope?: Record<string, unknown> }> }) =>
+      runMemberTool({ tool, grants: input.own ?? [], named: input.named === undefined ? named : input.named, grantsOf: granted({ between: input.between ?? [{ capability: 'browser' }] }) })
+    expect(run('browser_snapshot', { own: [{ capability: 'browser' }] })).toEqual({ ok: true, capability: 'browser', via: null })
+    expect(run('browser_snapshot', {})).toEqual({ ok: true, capability: 'browser', via: 'between' })
+    // No member asked for this action.
+    expect(run('browser_snapshot', { named: null })).toEqual({ ok: false, message: 'not granted: browser' })
+    // The member that asked is granted the capability no longer, or only part of it.
+    expect(run('browser_snapshot', { between: [] }).ok).toBe(false)
+    expect(run('device_list', { named: { ...named, capability: 'device' }, between: [{ capability: 'device', scope: { deviceKind: 'phone' } }] }).ok).toBe(false)
+    // An action asked for one capability runs no tool of another, whatever that member is granted.
+    expect(run('computer_click', { between: [{ capability: '*' }] })).toEqual({ ok: false, message: 'not granted: computer' })
+    expect(run('browser_snapshot', { between: [{ capability: '*' }] }).ok).toBe(true)
+  })
+
+  it('keeps an action a member asked for until it is answered or its time is up, for that session host only', () => {
+    let now = 1_000
+    const kept = new NamedInvocations({ ttlMs: 100, limit: 2, now: () => now })
+    kept.name('Host-M', 'action-1', { capability: 'browser', via: 'Between', reported: ['host-m'] })
+    expect(kept.of('host-m', 'action-1')).toEqual({ capability: 'browser', via: 'between', reported: ['host-m'] })
+    // Claimed again after a lost claim, it is still there.
+    expect(kept.of('host-m', 'action-1')).not.toBeNull()
+    expect(kept.of('host-x', 'action-1')).toBeNull()
+    expect(kept.of('host-m', 'action-2')).toBeNull()
+    kept.forget('host-m', 'action-1')
+    expect(kept.of('host-m', 'action-1')).toBeNull()
+
+    kept.name('host-m', 'action-2', { capability: 'browser', via: 'between' })
+    now += 100
+    expect(kept.of('host-m', 'action-2')).toBeNull()
+    // No more are kept than the limit: the ones named first go.
+    for (const id of ['a', 'b', 'c']) kept.name('host-m', id, { capability: 'browser', via: 'between' })
+    expect(['a', 'b', 'c'].map((id) => kept.of('host-m', id) !== null)).toEqual([false, true, true])
   })
 
   it('answers unavailable where nothing runs tools for other members, or the session host cannot be reached', async () => {

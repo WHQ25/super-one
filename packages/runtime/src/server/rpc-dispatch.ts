@@ -45,6 +45,7 @@ import { authorizeMeshCall } from '@superone/shared/environment/capability-regis
 import { clientDeclaresHostActionConsumer } from '../mesh/host-action-role'
 import { appendSessionLog, markSessionSeen } from '../mesh/client-state'
 import { audioBytesFromPayload, transcribeForMember, UNSERVED_AI_METHODS } from '../mesh/speech'
+import { reportedOrigin } from '@superone/shared/environment/rpc'
 import { acceptInvocationWake } from '../mesh/target'
 import { admitPeerArtifact } from '../mesh/peer-artifact'
 import { meshEventVisible, meshHarnessFilterActive, meshProjectPathRefused, meshRows, meshSessionVisible } from './mesh-visibility'
@@ -663,18 +664,35 @@ async function handleInvocationWake(payload: unknown, ctx: RpcContext): Promise<
   if ((UNSERVED_AI_METHODS as readonly string[]).includes(capability)) {
     return { error: { code: 'not_found', message: `not served: ${capability}` } }
   }
-  // The caller is the session host this device would connect to: only a member can be one, whatever it connected with.
-  const host = ctx.client.meshFingerprint
-  if (!host) return { error: { code: 'failed_precondition', message: 'bind this connection to a mesh member first' } }
-  const decision = acceptInvocationWake({ capability, grants: ctx.mesh?.grantsFor?.(host) ?? [] })
+  // Only a member can ask, whatever it connected with, and only for what this device grants that member itself.
+  const caller = ctx.client.meshFingerprint
+  if (!caller) return { error: { code: 'failed_precondition', message: 'bind this connection to a mesh member first' } }
+  const decision = acceptInvocationWake({ capability, grants: ctx.mesh?.grantsFor?.(caller) ?? [] })
   if (!decision.connect) {
     return { error: { code: 'forbidden', message: `not granted: ${capability}`, details: { reason: 'not_granted' } } }
+  }
+  // The session host this device would run tools for is the caller, or, when the caller sends the call on for
+  // another member, the member it says asked first. That member is granted nothing here: the caller names the
+  // one action this device runs for it.
+  const reported = ctx.reportedChain ?? []
+  const actionId = typeof body.actionId === 'string' && /^[\w-]{1,128}$/.test(body.actionId) ? body.actionId : ''
+  let host = caller
+  if (reported.length > 0) {
+    const origin = reportedOrigin(reported)
+    if (!origin) return { error: { code: 'unavailable', message: 'too many members between the session host and this device' } }
+    if (!actionId) return { error: { code: 'invalid_argument', message: 'actionId required when a call is sent on for another member' } }
+    host = origin
   }
   if (!ctx.hooks.connectInvocation) {
     return { error: { code: 'unavailable', message: 'this device runs no tools for other members' } }
   }
   try {
-    await ctx.hooks.connectInvocation({ capability, host })
+    await ctx.hooks.connectInvocation({
+      capability,
+      host,
+      connect: body.connect !== false,
+      ...(host !== caller ? { named: { actionId, via: caller, reported } } : {}),
+    })
   } catch (error) {
     return { error: { code: 'unavailable', message: error instanceof Error ? error.message : 'could not connect to the session host' } }
   }

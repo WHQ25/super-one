@@ -34,10 +34,10 @@ export function desktopMeshTargets(domain: {
         auth: domain.auth,
         // A member also connects to tell this desktop what it offers: its consumer is here when it asks for its actions.
         connected: (clientSessionId) => consumers.has(clientSessionId) && domain.consumerPolling(clientSessionId),
-        // Asked over a link this desktop opens to the member with its own member key.
-        wake: async (target, capability) => {
+        // Asked over this desktop's own links: one it dialed with its member key, or its pairing with a node.
+        wake: async (target, capability, ask) => {
           const { getEnvironmentHost } = await import('../environment/environment-host')
-          await getEnvironmentHost().memberLinks.wake(target.environmentId, capability)
+          await getEnvironmentHost().memberLinks.wake(target, capability, ask)
         },
       })
     },

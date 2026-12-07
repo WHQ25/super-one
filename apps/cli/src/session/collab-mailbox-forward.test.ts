@@ -14,17 +14,26 @@ const textReply = (value: unknown, isError = false) => ({
   ...(isError ? { isError: true } : {}),
 })
 
-/** A node with one desktop-controlled session `s1`, the controller `desk-1`. */
+/**
+ * A node with one desktop-controlled session `s1`, the controller `desk-1`.
+ * `local-c` is a child of `s1` in this node's mailbox, from launch `l-here`.
+ */
 function harness(options: { meshEnabled?: boolean; hasChannels?: boolean; controller?: string | null } = {}) {
   const sessions = new Map<string, { controllerClientSessionId: string | null; mailboxHost?: SessionMailboxHost | null }>([
     ['s1', { controllerClientSessionId: options.controller === undefined ? 'desk-1' : options.controller }],
   ])
+  const localPeers = new Set(options.hasChannels ? ['local-c'] : [])
+  const localLaunches = new Set(options.hasChannels ? ['l-here'] : [])
   const desktopReplies: Record<string, unknown> = {
     session_collab_request: { status: 'approved', launches: [{ launchId: 'l1' }] },
     session_collab_start: { status: 'started', sessionId: 'child-b' },
-    session_collab_send: { status: 'sent' },
-    session_collab_retrieve: { status: 'empty' },
-    session_collab_detach: { status: 'detached' },
+    session_collab_send: { status: 'sent', peerSessionId: 'child-b' },
+    session_collab_retrieve: {
+      status: 'messages',
+      messages: [{ messageId: 'm-b', fromSessionId: 'child-b', content: 'from B' }],
+      peers: [{ sessionId: 'child-b', relation: 'child' }],
+    },
+    session_collab_detach: { status: 'detached', sessionId: 'child-b' },
     session_collab_list_agents: { environments: [{ environmentId: 'env-b', label: 'Node B', agents: [] }] },
   }
   const requestHostAction = vi.fn<HostActionRequestFn>(async (input) => ({
@@ -36,15 +45,23 @@ function harness(options: { meshEnabled?: boolean; hasChannels?: boolean; contro
     listAgents: () => [{ id: 'codex-base', name: 'Codex', harnessId: 'codex' }] as never,
     request: vi.fn(async () => ({ status: 'approved', local: true })),
     start: vi.fn(async () => ({ status: 'started', local: true })),
-    send: vi.fn(async () => ({ status: 'sent', local: true })),
-    retrieve: vi.fn(async () => ({ status: 'empty', local: true })),
+    send: vi.fn(async () => ({ status: 'sent', peerSessionId: 'local-c' })),
+    retrieve: vi.fn(async () => localPeers.size > 0
+      ? {
+          status: 'messages',
+          messages: [{ messageId: 'm-c', fromSessionId: 'local-c', content: 'from C' }],
+          peers: [{ sessionId: 'local-c', relation: 'child' }],
+        }
+      : { status: 'empty', messages: [], peers: [] }),
     detach: vi.fn(async () => ({ status: 'detached', local: true })),
   }
   const mailboxHost = nodeMailboxHost({
     environmentId: 'env-a',
     meshEnabled: () => options.meshEnabled ?? true,
     session: (id) => sessions.get(id),
-    hasChannels: () => options.hasChannels ?? false,
+    hasChannels: () => localPeers.size > 0,
+    hasPeer: (_id, peer) => localPeers.has(peer),
+    hasLaunch: (_id, launchId) => localLaunches.has(launchId),
     setMailboxHost: (id, host) => { sessions.get(id)!.mailboxHost = host },
   })
   const call = async (name: string, args: Record<string, unknown>, sessionId = 's1') => {
@@ -63,48 +80,105 @@ function harness(options: { meshEnabled?: boolean; hasChannels?: boolean; contro
       await client.close()
     }
   }
-  return { sessions, desktopReplies, requestHostAction, local, call }
+  const json = (reply: Reply) => JSON.parse(reply.content[0]!.text) as Record<string, unknown>
+  return { sessions, desktopReplies, requestHostAction, local, call, json }
 }
 
 const elsewhere = { launches: [{ launchId: 'l1', agentId: 'claude-base', environment: 'env-b', summary: 's', title: 'Builder' }] }
+const here = { launches: [{ launchId: 'l-here', agentId: 'codex-base', summary: 's', title: 'Here' }] }
 
 describe('a node session launching on another machine', () => {
-  it('asks its controlling desktop instead of refusing, then keeps its whole mailbox there', async () => {
-    const { sessions, requestHostAction, local, call } = harness()
-    const approved = await call('session_collab_request', {
-      launches: [...elsewhere.launches, { launchId: 'l2', agentId: 'codex-base', summary: 's', title: 'Here' }],
-    })
-    expect(JSON.parse(approved.content[0]!.text)).toMatchObject({ status: 'approved' })
+  it('asks its controlling desktop instead of refusing, and shares its mailbox with it', async () => {
+    const { sessions, requestHostAction, local, call, json } = harness()
+    expect(json(await call('session_collab_request', elsewhere))).toMatchObject({ status: 'approved' })
     expect(requestHostAction).toHaveBeenCalledWith(expect.objectContaining({
       sessionId: 's1',
       toolName: 'session_collab_request',
       replayPolicy: 'unsafe',
       deadlineMs: FORWARDED_COLLAB_HOST_ACTION_DEADLINE_MS,
-      // A launch that names no machine runs on this node, so the desktop is told which one.
-      args: { launches: [expect.objectContaining({ environment: 'env-b' }), expect.objectContaining({ launchId: 'l2', environment: 'env-a' })] },
+      args: elsewhere,
     }))
     expect(local.request).not.toHaveBeenCalled()
     expect(sessions.get('s1')!.mailboxHost).toEqual({ clientSessionId: 'desk-1' })
 
-    // From now on every collaboration tool goes to the desktop, later local launches included.
+    // The child on another machine is the desktop's: its start, mail and detach go there.
     for (const [tool, args] of [
       ['session_collab_start', { launchId: 'l1', task: 'Build it' }],
-      ['session_collab_send', { content: 'hi' }],
-      ['session_collab_retrieve', {}],
+      ['session_collab_send', { to: 'child-b', content: 'hi' }],
       ['session_collab_detach', { sessionId: 'child-b' }],
-      ['session_collab_request', { launches: [{ launchId: 'l3', agentId: 'codex-base', summary: 's', title: 'Local' }] }],
     ] as const) {
       requestHostAction.mockClear()
       const reply = await call(tool, args)
       expect(reply.isError).toBeFalsy()
-      expect(requestHostAction).toHaveBeenCalledWith(expect.objectContaining({ toolName: tool }))
+      expect(requestHostAction).toHaveBeenCalledWith(expect.objectContaining({ toolName: tool, args }))
     }
-    expect(requestHostAction).toHaveBeenCalledWith(expect.objectContaining({
-      args: { launches: [expect.objectContaining({ launchId: 'l3', environment: 'env-a' })] },
-    }))
-    for (const handler of [local.request, local.start, local.send, local.retrieve, local.detach]) {
-      expect(handler).not.toHaveBeenCalled()
+    for (const handler of [local.start, local.send, local.detach]) expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('still launches on this node itself after the move, with no Host Action', async () => {
+    const { requestHostAction, local, call } = harness()
+    await call('session_collab_request', elsewhere)
+    requestHostAction.mockClear()
+    for (const request of [here, { launches: [{ ...here.launches[0], environment: 'env-a' }] }]) {
+      expect((await call('session_collab_request', request)).isError).toBeFalsy()
     }
+    expect(local.request).toHaveBeenCalledTimes(2)
+    expect(requestHostAction).not.toHaveBeenCalled()
+  })
+
+  it('routes start and detach to the side that owns the launch or child', async () => {
+    const { sessions, requestHostAction, local, call } = harness({ hasChannels: true })
+    // Collaborators already on this node do not keep the session from launching elsewhere.
+    await call('session_collab_request', elsewhere)
+    expect(sessions.get('s1')!.mailboxHost).toEqual({ clientSessionId: 'desk-1' })
+    requestHostAction.mockClear()
+    await call('session_collab_start', { launchId: 'l-here', task: 'Here' })
+    await call('session_collab_detach', { sessionId: 'local-c' })
+    expect(local.start).toHaveBeenCalledWith('s1', { launchId: 'l-here', task: 'Here' })
+    expect(local.detach).toHaveBeenCalledWith('s1', { sessionId: 'local-c' })
+    expect(requestHostAction).not.toHaveBeenCalled()
+    await call('session_collab_start', { launchId: 'l1', task: 'There' })
+    await call('session_collab_detach', { sessionId: 'child-b' })
+    expect(requestHostAction.mock.calls.map(([input]) => input.toolName)).toEqual(['session_collab_start', 'session_collab_detach'])
+    expect(local.start).toHaveBeenCalledTimes(1)
+    expect(local.detach).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends to a child on this node here and to a child elsewhere through the desktop; without `to`, to both', async () => {
+    const { requestHostAction, local, call, json } = harness({ hasChannels: true })
+    await call('session_collab_request', elsewhere)
+    requestHostAction.mockClear()
+    expect(json(await call('session_collab_send', { to: 'local-c', content: 'hi C' }))).toMatchObject({ peerSessionId: 'local-c' })
+    expect(requestHostAction).not.toHaveBeenCalled()
+    expect(json(await call('session_collab_send', { to: 'child-b', content: 'hi B' }))).toMatchObject({ peerSessionId: 'child-b' })
+    expect(requestHostAction).toHaveBeenCalledTimes(1)
+    expect(local.send).toHaveBeenCalledTimes(1)
+
+    const both = json(await call('session_collab_send', { content: 'all' }))
+    expect(both).toEqual({ status: 'sent', sent: [{ status: 'sent', peerSessionId: 'local-c' }, { status: 'sent', peerSessionId: 'child-b' }] })
+  })
+
+  it('retrieves from both mailboxes, each in its own order, and routes `from` to the owner', async () => {
+    const { requestHostAction, local, call, json } = harness({ hasChannels: true })
+    await call('session_collab_request', elsewhere)
+    requestHostAction.mockClear()
+    const all = json(await call('session_collab_retrieve', {}))
+    expect(all).toMatchObject({
+      status: 'messages',
+      messages: [{ messageId: 'm-c' }, { messageId: 'm-b' }],
+      peers: [{ sessionId: 'local-c' }, { sessionId: 'child-b' }],
+    })
+
+    requestHostAction.mockClear()
+    await call('session_collab_retrieve', { from: ['local-c'] })
+    expect(local.retrieve).toHaveBeenLastCalledWith('s1', { from: ['local-c'] })
+    expect(requestHostAction).not.toHaveBeenCalled()
+    await call('session_collab_retrieve', { from: ['local-c', 'child-b'] })
+    expect(local.retrieve).toHaveBeenLastCalledWith('s1', { from: ['local-c'] })
+    expect(requestHostAction).toHaveBeenLastCalledWith(expect.objectContaining({ args: { from: ['child-b'] } }))
+    vi.mocked(local.retrieve).mockClear()
+    await call('session_collab_retrieve', { from: ['child-b'] })
+    expect(local.retrieve).not.toHaveBeenCalled()
   })
 
   it('keeps its mailbox here when the desktop does not approve', async () => {
@@ -117,12 +191,13 @@ describe('a node session launching on another machine', () => {
     expect(sessions.get('s1')!.mailboxHost).toBeUndefined()
   })
 
-  it('is refused before asking when the session already has collaborators on this node', async () => {
-    const { requestHostAction, call } = harness({ hasChannels: true })
-    const refused = await call('session_collab_request', elsewhere)
-    expect(refused.isError).toBe(true)
-    expect(refused.content[0]!.text).toMatch(/already collaborates with sessions on this node/)
+  it('refuses a request mixing launches here and elsewhere', async () => {
+    const { requestHostAction, local, call } = harness()
+    const mixed = await call('session_collab_request', { launches: [...elsewhere.launches, ...here.launches] })
+    expect(mixed.isError).toBe(true)
+    expect(mixed.content[0]!.text).toMatch(/approved separately/)
     expect(requestHostAction).not.toHaveBeenCalled()
+    expect(local.request).not.toHaveBeenCalled()
   })
 
   it('is refused before asking outside a mesh or without a controlling desktop', async () => {
@@ -134,14 +209,18 @@ describe('a node session launching on another machine', () => {
     }
   })
 
-  it('tells a different controller where the mailbox is', async () => {
-    const { sessions, requestHostAction, call } = harness()
+  it('keeps this node\'s mail reachable under another controller, and says where the rest is', async () => {
+    const { sessions, requestHostAction, call, json } = harness({ hasChannels: true })
     await call('session_collab_request', elsewhere)
     sessions.get('s1')!.controllerClientSessionId = 'desk-2'
     requestHostAction.mockClear()
-    const refused = await call('session_collab_retrieve', {})
+    const read = json(await call('session_collab_retrieve', {}))
+    expect(read).toMatchObject({ status: 'messages', messages: [{ messageId: 'm-c' }] })
+    expect(read.unavailable).toMatch(/launched them from/)
+    const refused = await call('session_collab_send', { to: 'child-b', content: 'hi' })
     expect(refused.isError).toBe(true)
-    expect(refused.content[0]!.text).toMatch(/mailbox is on the SuperOne desktop it launched agents from/)
+    expect(refused.content[0]!.text).toMatch(/launched them from/)
+    expect((await call('session_collab_send', { to: 'local-c', content: 'hi' })).isError).toBeFalsy()
     expect(requestHostAction).not.toHaveBeenCalled()
   })
 
@@ -162,7 +241,7 @@ describe('a node session launching on another machine', () => {
 
   it('still launches on this node without asking the desktop', async () => {
     const { requestHostAction, local, call } = harness()
-    await call('session_collab_request', { launches: [{ launchId: 'l1', agentId: 'codex-base', summary: 's', title: 'Here' }] })
+    await call('session_collab_request', here)
     expect(local.request).toHaveBeenCalled()
     expect(requestHostAction).not.toHaveBeenCalled()
   })

@@ -773,15 +773,17 @@ export class SessionRuntime {
 
   /**
    * `to` continues `from`, a collaboration endpoint of sessions on another
-   * machine: `to` takes over its parent (with the child prompt) and its links,
-   * and `from` becomes a plain session. No-op when `from` has neither.
+   * machine: `to` takes over its parent (with the child prompt), its links and
+   * the desktop holding its mailbox, and `from` becomes a plain session. No-op
+   * when `from` has none of them.
    */
   moveExternalChannels(from: string, to: string): void {
     const source = this.live.get(from)
     const target = this.live.get(to)
     const parent = source?.externalParent
     const links = source?.externalLinks ?? []
-    if (!source || !target || (!parent && links.length === 0)) return
+    const mailboxHost = source?.mailboxHost
+    if (!source || !target || (!parent && links.length === 0 && !mailboxHost)) return
     if (parent) {
       target.externalParent = { ...parent }
       source.externalParent = null
@@ -791,6 +793,10 @@ export class SessionRuntime {
     if (links.length > 0) {
       target.externalLinks = links.map((link) => ({ ...link }))
       source.externalLinks = []
+    }
+    if (mailboxHost) {
+      target.mailboxHost = { ...mailboxHost }
+      source.mailboxHost = null
     }
     this.persist(target)
     this.persist(source)

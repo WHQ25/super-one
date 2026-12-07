@@ -323,12 +323,16 @@ describe('a session on a node launching through this desktop', () => {
     expect(grants()).toEqual([])
   })
 
-  it('names a launch on this desktop or a link as not supported from a node', async () => {
+  it('names a launch on this desktop, on the caller\'s own node, or a link as not supported from a node', async () => {
     for (const launch of [
       { launchId: 'l1', agentId: 'claude-base', environment: 'env-desk', summary: 's', title: 'Here' },
+      // The node approves launches on itself.
+      { launchId: 'l1', agentId: 'claude-base', environment: 'env-a', summary: 's', title: 'There' },
       { launchId: 'l1', mode: 'link', sessionId: 'x', environment: 'env-b' },
     ]) {
-      expect((await run('session_collab_request', { launches: [launch] })).isError).toBe(true)
+      const reply = await run('session_collab_request', { launches: [launch] })
+      expect(reply.isError).toBe(true)
+      if (launch.environment === 'env-a') expect(reply.content[0]!.text).toMatch(/approved there/)
     }
     expect(confirmCalls).toEqual([])
   })

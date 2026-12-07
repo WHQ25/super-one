@@ -1,11 +1,16 @@
 /**
- * Collaboration tools of a session whose mailbox lives on the controlling
- * desktop. That is a child launched from there (`parent`), a session linked
- * from there (`link`), or a session that launched agents on another machine
- * through it (`host`, docs/architecture/remote-node-service.md §13.1).
+ * Collaboration tools of a session whose mailbox lives, wholly or partly, on
+ * the controlling desktop. That is a child launched from there (`parent`), a
+ * session linked from there (`link`), or a session that launched agents on
+ * another machine through it (`host`, docs/architecture/remote-node-service.md §13.1).
  */
 
-import { EXTERNALLY_LINKED_LAUNCH_UNSUPPORTED, NESTED_COLLABORATION_UNSUPPORTED } from '@superone/runtime/collaboration'
+import {
+  EMPTY_MAILBOX_HINT,
+  EXTERNALLY_LINKED_LAUNCH_UNSUPPORTED,
+  NESTED_COLLABORATION_UNSUPPORTED,
+  NO_PEERS_HINT,
+} from '@superone/runtime/collaboration'
 import { HOST_ACTION_TOOL_GROUPS, hostActionToolReply, type HostActionToolReply } from '@superone/shared/environment'
 import { FORWARDED_COLLAB_HOST_ACTION_DEADLINE_MS } from '@superone/shared/collab-agent-catalog'
 import type { SessionMailboxHost } from '@superone/runtime/session'
@@ -15,18 +20,25 @@ import type { HostActionRequestFn, NodeCollabToolHandlers } from './host-action-
 export type ExternalMailboxLookup = (sessionId: string) => 'parent' | 'link' | 'host' | null
 
 /**
- * Moving a session's mailbox to its controlling desktop, which launches on
- * other machines for it.
+ * A session's mailbox split with its controlling desktop, which launches on
+ * other machines for it. Its children on this node stay in this node's
+ * mailbox; its children elsewhere are in the desktop's.
  */
 export interface MailboxHostPort {
-  /** This node's environmentId: a forwarded launch that names no machine runs here. */
+  /** This node's environmentId: a launch that names it runs here. */
   environmentId: string
-  /** Why `sessionId` cannot move its mailbox to its controller now; null when it can. */
+  /** Why `sessionId` cannot share its mailbox with its controller now; null when it can. */
   refuseMove(sessionId: string): string | null
-  /** The controller approved a launch: it keeps the session's mailbox from now on. */
+  /** The controller approved a launch: it keeps the session's mail from other machines from now on. */
   moved(sessionId: string): void
-  /** Why the session's current controller does not hold its moved mailbox; null when it does. */
+  /** Why the session's current controller does not hold its mailbox; null when it does. */
   refuseController(sessionId: string): string | null
+  /** True while `sessionId` has a channel in this node's mailbox. */
+  hasChannels(sessionId: string): boolean
+  /** True when `peerSessionId` is a peer of `sessionId` in this node's mailbox. */
+  hasPeer(sessionId: string, peerSessionId: string): boolean
+  /** True when this node approved `launchId` for `sessionId`. */
+  hasLaunch(sessionId: string, launchId: string): boolean
 }
 
 /** What {@link nodeMailboxHost} reads of a session. */
@@ -37,20 +49,24 @@ interface MailboxHostSession {
 }
 
 /**
- * The node's rules for moving a session's mailbox: only in a mesh, only for a
- * session a desktop controls, and only while it has no channel here (whose
- * mail would then go unread). The desktop that approved holds the mailbox;
- * another controller is told where it is.
+ * The node's rules for sharing a session's mailbox: only in a mesh and only
+ * for a session a desktop controls. The desktop that approved holds the mail
+ * from other machines; another controller is told where it is.
  */
 export function nodeMailboxHost(deps: {
   environmentId: string
   meshEnabled(): boolean
   session(sessionId: string): MailboxHostSession | null | undefined
   hasChannels(sessionId: string): boolean
+  hasPeer(sessionId: string, peerSessionId: string): boolean
+  hasLaunch(sessionId: string, launchId: string): boolean
   setMailboxHost(sessionId: string, host: SessionMailboxHost): void
 }): MailboxHostPort {
   return {
     environmentId: deps.environmentId,
+    hasChannels: deps.hasChannels,
+    hasPeer: deps.hasPeer,
+    hasLaunch: deps.hasLaunch,
     refuseMove(sessionId) {
       const session = deps.session(sessionId)
       if (!session) return 'session not found'
@@ -62,10 +78,6 @@ export function nodeMailboxHost(deps: {
         return 'No SuperOne desktop controls this session. Open it from the desktop, then launch on another machine.'
       }
       if (session.botOwner) return 'A bot\'s session launches only on the machine its bot lives on.'
-      if (deps.hasChannels(sessionId)) {
-        return 'This session already collaborates with sessions on this node, and its mailbox stays here. '
-          + 'Launch on another machine from a session without collaborators here.'
-      }
       return null
     },
     moved(sessionId) {
@@ -76,8 +88,8 @@ export function nodeMailboxHost(deps: {
       const session = deps.session(sessionId)
       const holder = session?.mailboxHost?.clientSessionId
       if (holder && session?.controllerClientSessionId === holder) return null
-      return 'This session\'s collaboration mailbox is on the SuperOne desktop it launched agents from. '
-        + 'Control the session from that desktop to use the collaboration tools.'
+      return 'Your collaborators on other machines are reached through the SuperOne desktop this session launched them from. '
+        + 'Control the session from that desktop to reach them.'
     },
   }
 }
@@ -90,6 +102,10 @@ export class ForwardedReply {
 /** A list of the controller's machines waits this long at most; the node's own agents never wait. */
 const FORWARDED_LIST_DEADLINE_MS = 15_000
 
+export const MIXED_LAUNCH_REQUEST =
+  'Launches on this node and launches on other machines are approved separately. '
+  + 'Call session_collab_request once for the launches here (no `environment`) and once for those on other machines.'
+
 function failed(message: string): Error {
   return Object.assign(new Error(message), { code: 'failed_precondition' })
 }
@@ -101,42 +117,52 @@ function launchesOf(args: unknown): NonNullable<Launches['launches']> {
   return Array.isArray(launches) ? launches : []
 }
 
-/** True when a launch names a machine other than this node. */
-function launchesElsewhere(args: unknown, here: string): boolean {
-  return launchesOf(args).some((launch) => {
-    const environment = typeof launch.environment === 'string' ? launch.environment.trim() : ''
-    return Boolean(environment) && environment !== 'local' && environment !== here
-  })
+/** True when a launch names no machine, or this node. */
+function launchesHere(launch: { environment?: unknown }, here: string): boolean {
+  const environment = typeof launch.environment === 'string' ? launch.environment.trim() : ''
+  return !environment || environment === 'local' || environment === here
 }
 
-/** On the controller, a launch that names no machine would mean the controller: name this node. */
-function namingThisNode(args: unknown, here: string): unknown {
-  const record = args && typeof args === 'object' ? args as Record<string, unknown> : {}
-  return {
-    ...record,
-    launches: launchesOf(args).map((launch) => {
-      const environment = typeof launch.environment === 'string' ? launch.environment.trim() : ''
-      return !environment || environment === 'local' ? { ...launch, environment: here } : launch
-    }),
-  }
+function argsRecord(args: unknown): Record<string, unknown> {
+  return args && typeof args === 'object' ? args as Record<string, unknown> : {}
 }
 
-function replyStatus(reply: HostActionToolReply): string | null {
+function trimmedString(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+/** The JSON body of a reply the controller did not mark as an error; null otherwise. */
+function replyBody(reply: HostActionToolReply): Record<string, unknown> | null {
   const text = reply.content?.[0]
   if (reply.isError || !text || text.type !== 'text') return null
   try {
-    return String((JSON.parse(text.text) as { status?: unknown }).status ?? '')
+    const body = JSON.parse(text.text) as unknown
+    return body && typeof body === 'object' ? body as Record<string, unknown> : null
   } catch {
     return null
   }
 }
 
+function replyError(reply: HostActionToolReply): string {
+  const text = reply.content?.[0]
+  const raw = text?.type === 'text' ? text.text : ''
+  try {
+    const message = (JSON.parse(raw) as { message?: unknown }).message
+    if (typeof message === 'string' && message) return message
+  } catch { /* plain text */ }
+  return raw.replace(/^\[Error\]\s*/, '') || 'The desktop did not answer.'
+}
+
+const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error)
+
 /**
- * Collab handlers that send a session's mailbox tools to the controller when
- * its mailbox lives there. A child or linked session sends send and retrieve
- * and launches nothing: its children's mail would land here, unread. A session
- * that launches on another machine moves its whole mailbox to the controller
- * on approval, and from then on every collaboration tool goes there.
+ * Collab handlers for a session whose mailbox lives, wholly or partly, on the
+ * controlling desktop. A child or linked session (`parent`, `link`) sends send
+ * and retrieve there and launches nothing: its children's mail would land
+ * here, unread. A session that launched on another machine (`host`) keeps its
+ * children on this node here and its children elsewhere on the desktop: each
+ * tool goes to the side that owns the launch or peer it names, retrieve reads
+ * both, and a send without `to` goes to both.
  */
 export function forwardExternalMailboxCollab(
   local: NodeCollabToolHandlers,
@@ -147,8 +173,10 @@ export function forwardExternalMailboxCollab(
   const refuse = (relation: 'parent' | 'link'): never => {
     throw failed(relation === 'parent' ? NESTED_COLLABORATION_UNSUPPORTED : EXTERNALLY_LINKED_LAUNCH_UNSUPPORTED)
   }
-  const forward = async (toolName: string, sessionId: string, args: unknown, extra: { deadlineMs?: number; signal?: AbortSignal } = {}) =>
-    new ForwardedReply(hostActionToolReply(await requestHostAction({
+  const forward = async (toolName: string, sessionId: string, args: unknown, extra: { deadlineMs?: number; signal?: AbortSignal } = {}) => {
+    const refused = externalMailbox(sessionId) === 'host' ? mailboxHost?.refuseController(sessionId) : null
+    if (refused) throw failed(refused)
+    return new ForwardedReply(hostActionToolReply(await requestHostAction({
       sessionId,
       toolName,
       toolGroup: HOST_ACTION_TOOL_GROUPS.superone,
@@ -157,20 +185,66 @@ export function forwardExternalMailboxCollab(
       replayPolicy: 'unsafe',
       ...extra,
     })))
-  /** The relation of `id`, after checking a moved mailbox is still reachable through its controller. */
-  const relationOf = (id: string) => {
-    const relation = externalMailbox(id)
-    const refused = relation === 'host' ? mailboxHost?.refuseController(id) : null
-    if (refused) throw failed(refused)
-    return relation
   }
   const here = mailboxHost?.environmentId ?? ''
-  const viaHost = <A extends unknown[], R>(toolName: string, run: (id: string, args: unknown, ...rest: A) => R, deadlineMs?: number) =>
-    (id: string, args: unknown, ...rest: A): R | Promise<ForwardedReply> => {
-      const relation = relationOf(id)
-      if (relation === 'host') return forward(toolName, id, args, deadlineMs ? { deadlineMs } : {})
-      return relation ? refuse(relation) : run(id, args, ...rest)
+  /** For a `host` session, whether the peer named by `key` in `args` is in this node's mailbox. */
+  const ownsPeer = (id: string, args: unknown, key: string) =>
+    Boolean(mailboxHost?.hasPeer(id, trimmedString(argsRecord(args)[key])))
+
+  /** Mail of a `host` session from this node's mailbox and the desktop's, each in its own order. */
+  const retrieveBoth = async (id: string, args: unknown) => {
+    const record = argsRecord(args)
+    const from = Array.isArray(record.from) ? record.from.filter((item): item is string => typeof item === 'string') : null
+    const localFrom = from?.filter((peer) => mailboxHost!.hasPeer(id, peer))
+    const remoteFrom = from?.filter((peer) => !mailboxHost!.hasPeer(id, peer))
+    // This node's mail first: a desktop retrieve is acknowledged once it arrives, so it must not be lost to a local failure.
+    const mine = !from || localFrom!.length > 0
+      ? await local.retrieve(id, from ? { ...record, from: localFrom } : record) as Partial<CollabRetrieveBody>
+      : null
+    if (from && remoteFrom!.length === 0) return mine
+    let theirs: Partial<CollabRetrieveBody> | null = null
+    let unavailable: string | null = null
+    try {
+      const reply = (await forward('session_collab_retrieve', id, from ? { ...record, from: remoteFrom } : record)).reply
+      theirs = replyBody(reply)
+      if (!theirs) unavailable = replyError(reply)
+    } catch (error) {
+      unavailable = errorMessage(error)
     }
+    if (!mine) {
+      if (unavailable) throw failed(unavailable)
+      return theirs
+    }
+    const messages = [...(mine.messages ?? []), ...(theirs?.messages ?? [])]
+    const peers = [...(mine.peers ?? []), ...(theirs?.peers ?? [])]
+    return {
+      status: messages.length > 0 ? 'messages' : 'empty',
+      messages,
+      peers,
+      ...(messages.length === 0 ? { hint: peers.length > 0 ? EMPTY_MAILBOX_HINT : NO_PEERS_HINT } : {}),
+      ...(unavailable ? { unavailable: `Mail from other machines could not be read now: ${unavailable}` } : {}),
+    }
+  }
+
+  /** A `host` session's send without `to`: to its peer here and to its peer on the desktop. */
+  const sendBoth = async (id: string, args: unknown) => {
+    const results: unknown[] = []
+    const errors: string[] = []
+    if (mailboxHost!.hasChannels(id)) {
+      try { results.push(await local.send(id, args)) } catch (error) { errors.push(errorMessage(error)) }
+    }
+    try {
+      const reply = (await forward('session_collab_send', id, args)).reply
+      const body = replyBody(reply)
+      if (body) results.push(body)
+      else errors.push(replyError(reply))
+    } catch (error) {
+      errors.push(errorMessage(error))
+    }
+    if (results.length === 0) throw failed(errors.join(' '))
+    if (results.length === 1 && errors.length === 0) return results[0]
+    return { status: 'sent', sent: results, ...(errors.length > 0 ? { failed: errors } : {}) }
+  }
 
   return {
     ...(local.suggestTask
@@ -185,44 +259,65 @@ export function forwardExternalMailboxCollab(
     ...(mailboxHost
       ? {
           listRemoteAgents: async (id: string, args: unknown) => {
-            const relation = relationOf(id)
+            const relation = externalMailbox(id)
             if (relation === 'parent' || relation === 'link') refuse(relation)
             return forward('session_collab_list_agents', id, args, { deadlineMs: FORWARDED_LIST_DEADLINE_MS })
           },
         }
       : {}),
     request: async (id, args, signal) => {
-      const relation = relationOf(id)
+      const relation = externalMailbox(id)
       if (relation === 'parent' || relation === 'link') refuse(relation)
-      const extra = { deadlineMs: FORWARDED_COLLAB_HOST_ACTION_DEADLINE_MS, ...(signal ? { signal } : {}) }
-      if (relation === 'host') return forward('session_collab_request', id, namingThisNode(args, here), extra)
-      if (!launchesElsewhere(args, here)) return local.request(id, args, signal)
+      const launches = launchesOf(args)
+      const elsewhere = launches.filter((launch) => !launchesHere(launch, here)).length
+      if (elsewhere === 0) return local.request(id, args, signal)
+      if (elsewhere < launches.length) throw failed(MIXED_LAUNCH_REQUEST)
       if (!mailboxHost) throw failed('Launching on another machine is only available from the SuperOne desktop app')
-      const refused = mailboxHost.refuseMove(id)
-      if (refused) throw failed(refused)
-      const forwarded = await forward('session_collab_request', id, namingThisNode(args, here), extra)
-      if (replyStatus(forwarded.reply) === 'approved') mailboxHost.moved(id)
+      if (relation !== 'host') {
+        const refused = mailboxHost.refuseMove(id)
+        if (refused) throw failed(refused)
+      }
+      const forwarded = await forward('session_collab_request', id, args, {
+        deadlineMs: FORWARDED_COLLAB_HOST_ACTION_DEADLINE_MS,
+        ...(signal ? { signal } : {}),
+      })
+      if (relation !== 'host' && replyBody(forwarded.reply)?.status === 'approved') mailboxHost.moved(id)
       return forwarded
     },
-    start: viaHost('session_collab_start', local.start, FORWARDED_COLLAB_HOST_ACTION_DEADLINE_MS),
-    send: (id, args) => {
-      const relation = relationOf(id)
-      return relation ? forward('session_collab_send', id, args) : local.send(id, args)
+    start: async (id, args) => {
+      const relation = externalMailbox(id)
+      if (relation === 'parent' || relation === 'link') refuse(relation)
+      if (relation !== 'host' || mailboxHost?.hasLaunch(id, trimmedString(argsRecord(args).launchId))) return local.start(id, args)
+      return forward('session_collab_start', id, args, { deadlineMs: FORWARDED_COLLAB_HOST_ACTION_DEADLINE_MS })
     },
-    retrieve: (id, args) => {
-      const relation = relationOf(id)
+    send: async (id, args) => {
+      const relation = externalMailbox(id)
+      if (relation !== 'host') return relation ? forward('session_collab_send', id, args) : local.send(id, args)
+      if (!trimmedString(argsRecord(args).to)) return sendBoth(id, args)
+      return ownsPeer(id, args, 'to') ? local.send(id, args) : forward('session_collab_send', id, args)
+    },
+    retrieve: async (id, args) => {
+      const relation = externalMailbox(id)
+      if (relation === 'host') return retrieveBoth(id, args)
       return relation ? forward('session_collab_retrieve', id, args) : local.retrieve(id, args)
     },
     ...(local.detach
       ? {
-          detach: (id: string, args: unknown) => {
-            const relation = relationOf(id)
+          detach: async (id: string, args: unknown) => {
+            const relation = externalMailbox(id)
+            if (!relation || (relation === 'host' && ownsPeer(id, args, 'sessionId'))) return local.detach!(id, args)
             if (relation === 'host') return forward('session_collab_detach', id, args)
-            if (!relation) return local.detach!(id, args)
             // Its children would be this machine's; it has none to detach.
             throw failed('You have no spawn children to detach.')
           },
         }
       : {}),
   }
+}
+
+/** What a retrieve answers, on either side. */
+interface CollabRetrieveBody {
+  status: string
+  messages: unknown[]
+  peers: unknown[]
 }

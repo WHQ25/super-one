@@ -223,6 +223,8 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
       meshEnabled: meshTargetsEnabled,
       session: (sessionId) => sessionsRef?.get(sessionId),
       hasChannels: (sessionId) => collaborationRef?.hasChannels(sessionId) ?? false,
+      hasPeer: (sessionId, peerSessionId) => collaborationRef?.hasPeer(sessionId, peerSessionId) ?? false,
+      hasLaunch: (sessionId, launchId) => collaborationRef?.hasLaunch(sessionId, launchId) ?? false,
       setMailboxHost: (sessionId, host) => sessionsRef?.setMailboxHost(sessionId, host),
     }),
     terminal: terminalTools,

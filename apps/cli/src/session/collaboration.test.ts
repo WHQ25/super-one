@@ -792,7 +792,7 @@ describe('continuing a session in a new one', () => {
     if (req.status !== 'approved') throw new Error('expected approved')
     const child = await booted.collab.start({ callerSessionId: parent.sessionId, launchId: req.launches[0].launchId, task: 'Do it' })
     const create = () => booted.sessions.create({ projectId: project.projectId, harnessId: 'claude', title: 'next' })
-    return { ...booted, parent, childId: child.sessionId, create }
+    return { ...booted, parent, childId: child.sessionId, launchId: req.launches[0].launchId, create }
   }
 
   it('moves a child\'s channel and prompt to its successor', async () => {
@@ -843,6 +843,24 @@ describe('continuing a session in a new one', () => {
     expect(sessions.get(linked.sessionId)?.externalLinks).toEqual([])
     // A link never brings a collaboration prompt.
     expect(sessions.getSystemPromptAppend(successor.sessionId)).toBeUndefined()
+  })
+
+  it('gives its successor the desktop holding its mail from other machines, and its children here', async () => {
+    const { collab, sessions, parent, childId, launchId, create } = await spawnChild()
+    await vi.waitFor(() => expect(sessions.get(childId)?.status).not.toBe('streaming'))
+    sessions.setMailboxHost(parent.sessionId, { clientSessionId: 'desk-1' })
+    expect(collab.hasPeer(parent.sessionId, childId)).toBe(true)
+    expect(collab.hasLaunch(parent.sessionId, launchId)).toBe(true)
+    expect(collab.hasLaunch(parent.sessionId, 'launched-elsewhere')).toBe(false)
+    const successor = create()
+
+    collab.continueSession(parent.sessionId, successor.sessionId)
+
+    expect(sessions.get(successor.sessionId)?.mailboxHost).toEqual({ clientSessionId: 'desk-1' })
+    expect(sessions.get(parent.sessionId)?.mailboxHost).toBeNull()
+    expect(collab.hasPeer(successor.sessionId, childId)).toBe(true)
+    expect(collab.hasPeer(parent.sessionId, childId)).toBe(false)
+    expect(collab.hasLaunch(successor.sessionId, launchId)).toBe(true)
   })
 
   it('refuses a session that no longer exists', async () => {

@@ -112,7 +112,8 @@ export interface CreateHostActionMcpServerOptions {
    * there, `host` for a session that launched on another machine through its
    * controller; null when its mailbox is here. A `parent` or `link` session's
    * mailbox tools go to the controller as Host Actions and it launches nothing;
-   * a `host` session's collaboration tools all go there.
+   * a `host` session's tools go there for its collaborators on other machines
+   * and stay here for those on this node.
    */
   externalMailbox?: ExternalMailboxLookup
   /** Launching on another machine through the controlling desktop; absent where the node cannot. */

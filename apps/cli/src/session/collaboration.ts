@@ -20,6 +20,7 @@ import {
   CollaborationWakeDeferredError,
   CollaborationWakeQueue,
   continueCollaboration,
+  listMailboxChannels,
   parseGrantConfig,
   type ContinuedSessionState,
 } from '@superone/runtime/collaboration'
@@ -308,6 +309,17 @@ export class CollaborationService {
   /** True while `sessionId` has a mailbox channel on this node. */
   hasChannels(sessionId: string): boolean {
     return this.ctx.store.channelsFor(sessionId).length > 0
+  }
+
+  /** True when `peerSessionId`, or the session it continued in, is a peer of `sessionId` in this node's mailbox. */
+  hasPeer(sessionId: string, peerSessionId: string): boolean {
+    const peer = this.ctx.store.currentSessionFor(peerSessionId.trim())
+    return listMailboxChannels(this.ctx.store, sessionId, () => null).some((channel) => channel.peer.sessionId === peer)
+  }
+
+  /** True when this node approved `launchId` for `sessionId`. */
+  hasLaunch(sessionId: string, launchId: string): boolean {
+    return this.ctx.store.grantForLaunch(sessionId, launchId.trim()) !== null
   }
 
   /** The session `sessionId` was continued in; null when it was not. */

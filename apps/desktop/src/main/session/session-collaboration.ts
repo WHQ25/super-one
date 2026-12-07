@@ -727,7 +727,11 @@ export async function requestNodeSessionAgents(input: {
     if (!environment || isLocalEnvironment(environment, localEnvironmentId)) {
       throw new Error('A session on another machine cannot launch on this desktop yet. Pick a machine from session_collab_list_agents → environments[].')
     }
-    return { ...launch, environment: (await connectedEnvironment(environment)).environmentId }
+    const environmentId = (await connectedEnvironment(environment)).environmentId
+    if (environmentId === caller.environmentId) {
+      throw new Error('A launch on the session\'s own machine is approved there; request it without `environment`.')
+    }
+    return { ...launch, environment: environmentId }
   }))
   const targets = resolved.map((launch) => launch.environment)
   const refused = input.check(targets)

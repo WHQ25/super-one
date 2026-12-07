@@ -6,12 +6,15 @@ import { isNodeMutatingCall } from '@superone/shared/environment/rpc-mutating-me
 import { TRANSCRIPT_WINDOW_METHOD, type TranscriptWindowResult } from '@superone/shared/environment/transcript-window'
 import { readTopicRef, type TopicRef } from '@superone/shared/environment/topics'
 import type { RpcStreamHandlers } from '@superone/shared/environment/rpc-connection'
+import { authorizeMeshCall, capabilityIsNarrowed, harnessForMeshCall, narrowedRouteMode } from '@superone/shared/environment/capability-registry'
 import type { AuthenticatedClient } from '../server/auth-service'
 import type { RpcContext, RpcResult } from '../server/rpc-context'
 import { ConnectionDelivery, detailMessageId } from '../stream'
 import { RoutedControl, type RoutedGrant } from './member-route-control'
 import { RoutedDelivery } from './member-route-delivery'
 import { RoutedGrants, type RoutedGrantOwner } from './member-route-grants'
+import { watchMeshSteps } from './grant-watch'
+import { routedPaths } from './route-authority'
 
 /** A topic stream this host follows on a link, for one routed reader. */
 export interface MemberLinkStream { close(): void; update(topics: TopicRef[]): Promise<void> }
@@ -45,24 +48,175 @@ export interface MemberRpcRouter {
 }
 const error = (code: string, message: string) => Object.assign(new Error(message), { code })
 const record = (payload: unknown): Record<string, unknown> => payload && typeof payload === 'object' && !Array.isArray(payload) ? payload as Record<string, unknown> : {}
+const notGranted = (what: string, reason: 'not_granted' | 'unavailable' = 'not_granted') =>
+  Object.assign(error('forbidden', `not granted: ${what}`), { details: { reason } })
+
+export interface MemberRouterOptions {
+  /** A caller's delegated control of a resource was taken, renewed or ended. */
+  changed?: ConstructorParameters<typeof RoutedGrants>[1]
+  /** Whether this host has a link to the environment; one it has none to is answered as not this host. */
+  knows?: (environmentId: string) => boolean
+  /**
+   * Home of this host's mesh state while the mesh is on and the host is in
+   * one, null otherwise. A mesh member's call is admitted against it
+   * (`route-authority.ts`); with no mesh, a member's call is refused.
+   */
+  meshHome?: () => string | null
+  /**
+   * Whether a paired client that is no mesh member may route. Its pairing is
+   * then its authorization, as for the phones paired with a desktop.
+   */
+  pairedClients?: boolean
+}
+
+/** The widest page a provider serves of a session list. */
+const ROWS_WINDOW = 500
+
+/** Sessions whose harness a router remembers before it starts over. */
+const HARNESS_CACHE_LIMIT = 4096
+
+/** Calls that read this host's own feed of the next hop or hold control there; they reach one hop only. */
+const ONE_HOP_METHODS: ReadonlySet<string> = new Set([
+  'topic.subscribe', 'session.subscribeDetail', 'session.load', TRANSCRIPT_WINDOW_METHOD,
+])
 
 /**
- * Routes a client's envelopes for another environment over this host's link
- * to it. This host authenticates the caller, calls the next hop as itself
- * with the caller as its lease delegate, and re-serves its own feed of that
- * environment to the caller.
+ * Cut session rows to the allowed harnesses. Null when the result is not
+ * rows that each name a harness, so the caller refuses what it cannot judge.
+ */
+function allowedRows(result: unknown, allowed: ReadonlySet<string>): unknown[] | null {
+  if (!Array.isArray(result)) return null
+  const kept: unknown[] = []
+  for (const row of result) {
+    const harness = row && typeof row === 'object' ? (row as { harnessId?: unknown }).harnessId : undefined
+    if (typeof harness !== 'string') return null
+    if (allowed.has(harness)) kept.push(row)
+  }
+  return kept
+}
+
+/**
+ * Routes a client's envelopes for another environment over a link this host
+ * holds. This host decides who may send the call, calls the next hop as
+ * itself with the caller as its lease delegate, and re-serves its own feed
+ * of that environment to the caller.
+ *
+ * A mesh member is admitted by what this host passes on to it
+ * (`route-authority.ts`), checked again on every call. When that is narrowed
+ * to some harnesses, this host looks up a session's harness on the next hop
+ * before sending a call about it, cuts session lists to the allowed
+ * harnesses, and refuses what it cannot filter. Withdrawing a step ends what
+ * the member reaches from that provider and leaves its connection open.
+ *
+ * Calls reach a provider several members away one hop at a time; streams and
+ * control reach one hop only.
  */
 export function createMemberRpcRouter(resolve: (environmentId: string) => Promise<MemberLink> | MemberLink,
-  changed?: ConstructorParameters<typeof RoutedGrants>[1],
-  /** Whether this host has a link to the environment; one it has none to is answered as not this host. */
-  knows?: (environmentId: string) => boolean): MemberRpcRouter {
+  options: MemberRouterOptions = {}): MemberRpcRouter {
+  const { changed, knows } = options
   const control = new RoutedControl()
   const grants = new RoutedGrants(control, changed)
   const upstream = new Map<string, { client: Target['client']; stop(): void }>()
   const routes = new Set<MemberRpcRoute>()
+  /** A session's harness does not change, so one lookup on the next hop serves every later call. */
+  const harnesses = new Map<string, string>()
+  const harnessKey = (environmentId: string, sessionId: string) => JSON.stringify([environmentId, sessionId])
   return {
     open(client) {
       const actor = client.clientSessionId
+      const member = client.meshFingerprint?.toLowerCase()
+      let stopSteps: (() => void) | undefined
+      let streams: MemberRouteContext['streams']
+      /** The provider behind each environment this caller was admitted to; null is one outside the roster. */
+      const providers = new Map<string, string | null>()
+      /**
+       * Decide a call before it leaves: the link it takes, how far the
+       * provider is, and the harnesses a narrowed grant allows (null when it
+       * is not narrowed).
+       */
+      const admit = async (environmentId: string, method: string, payload: Record<string, unknown>): Promise<{ target: MemberLink; hops: number; allowed: ReadonlySet<string> | null }> => {
+        const linkTo = async (nextHop: string) => {
+          const link = await resolve(nextHop)
+          if (link.environmentId !== nextHop) throw error('identity_conflict', 'Route reached another environment')
+          return link
+        }
+        if (!member) {
+          if (client.mesh === true || options.pairedClients !== true) throw notGranted(method)
+          return { target: await linkTo(environmentId), hops: 1, allowed: null }
+        }
+        const home = options.meshHome?.() ?? null
+        const capability = authorizeMeshCall({ method, payload, grants: [] }).capability || method
+        if (!home) throw notGranted(capability)
+        stopSteps ??= watchMeshSteps(home, member, (origin, reason) => { void endRoutes(origin, reason) })
+        let refusal: unknown = notGranted(capability)
+        for (const path of routedPaths(home, member, environmentId)) {
+          if (!path.reachable) {
+            // Nothing was withdrawn; the member that passes this on is away.
+            if (authorizeMeshCall({ method, payload, grants: path.grants }).ok) refusal = error('unavailable', 'The member that passes this capability on is not connected')
+            continue
+          }
+          let target: MemberLink
+          try {
+            target = await linkTo(path.nextHop)
+          } catch (failure) {
+            refusal = failure
+            continue
+          }
+          const known = (sessionId: string) => harnesses.get(harnessKey(environmentId, sessionId))
+          const narrowed = capabilityIsNarrowed(path.grants, capability)
+          const wanted = new Set<string>()
+          if (narrowed) {
+            // Under a narrowed grant a session is judged by its harness, which only the provider knows.
+            authorizeMeshCall({ method, payload, grants: path.grants, lookupHarness: (sessionId) => { wanted.add(sessionId); return undefined } })
+            for (const sessionId of wanted) {
+              if (known(sessionId)) continue
+              const found = await target.client.rpc<{ harnessId?: unknown } | null>('session.get', { sessionId, includeTranscript: false }, environmentId).catch(() => null)
+              if (typeof found?.harnessId !== 'string') continue
+              if (harnesses.size >= HARNESS_CACHE_LIMIT) harnesses.clear()
+              harnesses.set(harnessKey(environmentId, sessionId), found.harnessId)
+            }
+          }
+          const decision = authorizeMeshCall({ method, payload, grants: path.grants, lookupHarness: known })
+          const mode = narrowed && capability === 'agent' ? narrowedRouteMode(method, payload) : null
+          const blocked = !decision.ok ? decision.reason === 'unavailable' ? 'unavailable' : 'not_granted'
+            : [...wanted].some((sessionId) => !known(sessionId)) ? 'not_granted'
+              : mode === 'refuse' ? 'unavailable'
+                // A call the registry judges by its session, naming none, is not sent on for this host to answer for.
+                : mode === 'input' && wanted.size === 0 && harnessForMeshCall(method, payload, () => undefined) === null ? 'unavailable' : null
+          if (blocked) {
+            refusal = notGranted(decision.capability || capability, blocked)
+            continue
+          }
+          providers.set(environmentId, path.targetKey)
+          return { target, hops: path.hops, allowed: narrowed ? new Set(decision.filterHarnesses ?? []) : null }
+        }
+        throw refusal
+      }
+      /** A step ended: what this caller reaches from that provider closes; null is every provider. */
+      const endRoutes = async (origin: string | null, reason: string) => {
+        const reaches = (environmentId: string) => origin === null || providers.get(environmentId) === origin
+        for (const [subscriptionId, subscription] of [...subscriptions]) {
+          if (!reaches(subscription.environmentId)) continue
+          try { owner.push?.({ type: 'client', event: { type: 'grant_revoked', reason, subscriptionId } }) } catch { /* closed wire */ }
+          if (streams) streams.close(subscriptionId)
+          else subscription.stream.close()
+        }
+        for (const [subscriptionId, pending] of [...opening]) {
+          if (!reaches(pending.environmentId)) continue
+          pending.active = false
+          opening.delete(subscriptionId)
+        }
+        const ended = new Set<string>()
+        for (const [subscriptionId, detail] of [...details]) {
+          if (!reaches(detail.environmentId)) continue
+          details.delete(subscriptionId)
+          ended.add(detail.environmentId)
+          if (detail.nativeId && detail.target) void detail.target.client.unsubscribeDetail({ sessionId: detail.sessionId, subscriptionId: detail.nativeId }).catch(() => {})
+        }
+        for (const environmentId of new Set([...ended, ...deliveries.keys(), ...control.environmentsOf(actor)])) {
+          if (reaches(environmentId)) await grants.revokeActor(actor, environmentId).catch(() => {})
+        }
+      }
       const owner: RoutedGrantOwner = { active: true }
       const views = new RoutedDelivery()
       const restoreCache = new WindowRestoreCache()
@@ -92,6 +246,7 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
           if (knows && !knows(environmentId)) return { error: { code: 'environment_mismatch', message: 'environmentId does not match this node' } }
           let captured: RoutedGrant | undefined
           owner.push = ctx.streams?.push
+          streams = ctx.streams
           let intent: { environmentId: string; active: boolean } | undefined
           let detailIntent: { environmentId: string; sessionId: string; nativeId?: string; target?: Target } | undefined
           const p = record(payload)
@@ -110,7 +265,11 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
                 return { result: { ok: true } }
               }
               if (!current) throw error('not_found', 'No routed subscription')
-              await current.stream.update(topicsOf(environmentId, p.topics))
+              const topics = topicsOf(environmentId, p.topics)
+              // New topics are admitted as a new subscription would be.
+              await admit(environmentId, method, p)
+              if (subscriptions.get(subscriptionId) !== current) throw error('unavailable', 'Phone subscription cancelled')
+              await current.stream.update(topics)
               return { result: { ok: true } }
             }
             if (method === 'session.unsubscribeDetail') {
@@ -142,6 +301,8 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
             const mutating = isNodeMutatingCall(method, p)
             if (mutating && !ctx.idempotencyKey) throw error('invalid_argument', 'idempotencyKey required for mutating RPC')
             if (method.startsWith('client.') || method.startsWith('composer.') || method === 'session.claimHostAction' || method === 'session.respondHostAction') throw Object.assign(error('not_found', 'Method belongs to the paired desktop'), { details: { unsupported: true, method } })
+            // Roster and offer exchange is between two members that hold a link, never sent on for another.
+            if (method.startsWith('mesh.')) throw Object.assign(error('not_found', 'Mesh methods are not routed'), { details: { unsupported: true, method } })
             const kind = method.startsWith('terminal.') ? 'terminal' : 'session'
             const acquire = method === `${kind}.acquireControl`
             const renew = method === `${kind}.renewControl`
@@ -150,11 +311,14 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
               || method.startsWith('terminal.') && method !== 'terminal.create' || method === 'mcpApps.request')
             // Capture before resolving a target or waiting for its queue; never substitute a later grant.
             const grant = captured = fenced && !acquire ? control.capture(actor, environmentId, kind, p, renew || release) : undefined
-            const target = await resolve(environmentId)
+            const admitted = await admit(environmentId, method, p)
+            if (admitted.hops > 1 && (acquire || fenced || ONE_HOP_METHODS.has(method))) {
+              throw error('unavailable', 'Streams and control through more than one member are not served yet')
+            }
+            const target = admitted.target
             if (closed) throw error('unavailable', 'Phone connection closed')
             if (intent && (!intent.active || opening.get(subscriptionId) !== intent)) throw error('unavailable', 'Phone subscription cancelled')
             if (detailIntent && details.get(subscriptionId) !== detailIntent) throw error('unavailable', 'Detail subscription cancelled')
-            if (target.environmentId !== environmentId) throw error('identity_conflict', 'Route reached another environment')
             if (grant) control.assertCurrent(grant)
             const commandKey = ctx.idempotencyKey ? JSON.stringify([actor, ctx.idempotencyKey]) : undefined
             if (acquire) {
@@ -265,6 +429,16 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
                 }
               } catch (err) { if (details.get(subscriptionId) === current) details.delete(subscriptionId); throw err }
             }
+            if (admitted.allowed && narrowedRouteMode(method, p) === 'rows') {
+              // The provider pages what it lists before this host cuts it, so a page could hide
+              // allowed sessions behind others. Ask for the provider's widest page and page here.
+              const limit = typeof p.limit === 'number' && Number.isFinite(p.limit) ? Math.max(Math.floor(p.limit), 0) : null
+              const offset = typeof p.offset === 'number' && Number.isFinite(p.offset) ? Math.max(Math.floor(p.offset), 0) : 0
+              const listed = await target.client.rpc(method, limit === null ? p : { ...p, limit: ROWS_WINDOW, ...('offset' in p ? { offset: 0 } : {}) }, environmentId, commandKey)
+              const rows = allowedRows(listed, admitted.allowed)
+              if (rows === null) throw notGranted('agent', 'unavailable')
+              return { result: limit === null ? rows : rows.slice(offset, offset + limit) }
+            }
             const result = await target.client.rpc(method, p, environmentId, commandKey)
             if (method === 'terminal.attach' && result && typeof result === 'object' && 'terminal' in result) {
               return { result: { ...result, terminal: { ...(result.terminal as object), writableByMe: control.owns(actor, environmentId, 'terminal', String(p.terminalId ?? '')) } } }
@@ -284,6 +458,7 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
         close() {
           if (closed) return
           closed = true
+          stopSteps?.()
           grants.detach(owner)
           for (const subscription of subscriptions.values()) subscription.stream.close()
           subscriptions.clear()

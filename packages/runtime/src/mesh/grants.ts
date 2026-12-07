@@ -3,7 +3,7 @@ import { scopeEnforceable, scopeNarrows } from '@superone/shared/environment/cap
 import { openNodeDatabase } from '../db/database'
 import { resolveMeshDbPath } from './db-path'
 import type { MeshDelegation } from '@superone/shared/mesh/roster'
-import { notifyMeshGrantsRevoked, notifyMeshOffersChanged } from './grant-watch'
+import { notifyAllMeshStepsRevoked, notifyMeshGrantsRevoked, notifyMeshOffersChanged, notifyMeshStepsRevoked } from './grant-watch'
 
 const KNOWN_CAPABILITIES = new Set<string>(['*', ...CAPABILITY_IDS])
 
@@ -178,16 +178,22 @@ export function replaceCapabilityGrants(
     throw err
   }
   db.close()
-  // A removed or narrowed step ends the member's live streams, whether it is this device's own or passed on.
+  // A removed or narrowed grant of this device's own ends the member's connection; a passed-on step
+  // ends only what the member reaches through this device from that provider.
   const after = listGrantsOfOrigin(nodeHome, memberKey, originMember)
-  if (grantWasRemoved(before, after)) notifyMeshGrantsRevoked(nodeHome, memberKey)
+  if (grantWasRemoved(before, after)) {
+    if (originMember === '') notifyMeshGrantsRevoked(nodeHome, memberKey)
+    else notifyMeshStepsRevoked(nodeHome, memberKey, originMember)
+  }
   notifyMeshOffersChanged(nodeHome)
   return { ok: true }
 }
 
 /**
  * Drop everything a removed member held here, and every step passed on from
- * it: a capability exists only while a chain back to its provider does.
+ * it: a capability exists only while a chain back to its provider does. Its
+ * own connection ends; the other members lose only what they reached from it
+ * through this device.
  */
 export function deleteCapabilityGrants(nodeHome: string, fingerprint: string): void {
   const before = readGrantRows(nodeHome, `WHERE member_fingerprint = ? OR origin_member = ?`, [fingerprint, fingerprint])
@@ -197,7 +203,9 @@ export function deleteCapabilityGrants(nodeHome: string, fingerprint: string): v
   } finally {
     db.close()
   }
-  for (const member of new Set(before.map((row) => row.member_fingerprint))) notifyMeshGrantsRevoked(nodeHome, member)
+  if (before.some((row) => row.member_fingerprint === fingerprint)) notifyMeshGrantsRevoked(nodeHome, fingerprint)
+  // Whoever reached the removed member through this device, by a step or by "everything", is cut off from it.
+  notifyAllMeshStepsRevoked(nodeHome, fingerprint)
   if (before.length > 0) notifyMeshOffersChanged(nodeHome)
 }
 

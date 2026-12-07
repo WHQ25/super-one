@@ -202,7 +202,7 @@ describe('pushed session stream against a node', () => {
         afterSequence, signal, topics: handlers.interest.current(), ...handlers }) }, ref.environmentId)
     cleanup.push(() => feed.close())
     const router = createMemberRpcRouter(() => ({ environmentId: ref.environmentId, client,
-      follow: (input, handlers) => feed.followTopics(input, handlers, () => client.rpc<SessionStreamFrame>('topic.catchUp', input, ref.environmentId)) }))
+      follow: (input, handlers) => feed.followTopics(input, handlers, () => client.rpc<SessionStreamFrame>('topic.catchUp', input, ref.environmentId)) }), { pairedClients: true })
     const root = phoneDomain(cleanup, { rpcRouter: router })
     const lost = vi.fn()
     const ports = { ...defaultChatCorePorts, streaming: createStreamingToolInputStore() }
@@ -366,7 +366,7 @@ describe('pushed session stream against a node', () => {
         afterSequence, signal, topics: handlers.interest.current(), ...handlers }) }, ref.environmentId)
     cleanup.push(() => feed.close())
     const router = createMemberRpcRouter(() => ({ environmentId: ref.environmentId, client,
-      follow: (input, handlers) => feed.followTopics(input, handlers, () => client.rpc<SessionStreamFrame>('topic.catchUp', input, ref.environmentId)) }))
+      follow: (input, handlers) => feed.followTopics(input, handlers, () => client.rpc<SessionStreamFrame>('topic.catchUp', input, ref.environmentId)) }), { pairedClients: true })
     const root = phoneDomain(cleanup, { rpcRouter: router })
     // What the phone holds of its window, read and patched as the phone chat does.
     let sync: TranscriptWindowSync | null = null

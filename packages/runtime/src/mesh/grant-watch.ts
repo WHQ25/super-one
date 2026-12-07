@@ -17,8 +17,42 @@ export function watchMeshGrants(nodeHome: string, fingerprint: string, fail: (re
   }
 }
 
-/** End every live stream held through this member's grants. */
+/**
+ * Routes of one member through this device: the calls and streams it reaches
+ * another member's capabilities with. They are told which provider's step
+ * ended; null is every provider, as when the member's own grants change.
+ */
+const stepWatches = new Map<string, Set<(origin: string | null, reason: string) => void>>()
+
+/** Register one route. The returned function detaches it. */
+export function watchMeshSteps(nodeHome: string, fingerprint: string, revoked: (origin: string | null, reason: string) => void): () => void {
+  const key = watchKey(nodeHome, fingerprint)
+  const set = stepWatches.get(key) ?? new Set()
+  set.add(revoked)
+  stepWatches.set(key, set)
+  return () => {
+    set.delete(revoked)
+    if (set.size === 0) stepWatches.delete(key)
+  }
+}
+
+/** End what a member reaches through this device from one provider (null: from every provider). Its connection stays. */
+export function notifyMeshStepsRevoked(nodeHome: string, fingerprint: string, origin: string | null, reason = 'grant revoked'): void {
+  for (const revoked of [...stepWatches.get(watchKey(nodeHome, fingerprint)) ?? []]) revoked(origin, reason)
+}
+
+/** End what every member reaches through this device from one provider (null: from every provider). */
+export function notifyAllMeshStepsRevoked(nodeHome: string, origin: string | null, reason = 'grant revoked'): void {
+  const prefix = `${nodeHome}\0`
+  for (const [key, set] of [...stepWatches]) {
+    if (!key.startsWith(prefix)) continue
+    for (const revoked of [...set]) revoked(origin, reason)
+  }
+}
+
+/** End every live stream held through this member's grants, on this device and through it. */
 export function notifyMeshGrantsRevoked(nodeHome: string, fingerprint: string, reason = 'grant revoked'): void {
+  notifyMeshStepsRevoked(nodeHome, fingerprint, null, reason)
   const set = watches.get(watchKey(nodeHome, fingerprint))
   if (!set) return
   for (const fail of [...set]) fail(reason)
@@ -26,6 +60,7 @@ export function notifyMeshGrantsRevoked(nodeHome: string, fingerprint: string, r
 
 /** End the live streams of every member of this node, as when a capability is switched off for all. */
 export function notifyAllMeshGrantsRevoked(nodeHome: string, reason = 'grant revoked'): void {
+  notifyAllMeshStepsRevoked(nodeHome, null, reason)
   const prefix = `${nodeHome}\0`
   for (const [key, set] of [...watches]) {
     if (!key.startsWith(prefix)) continue

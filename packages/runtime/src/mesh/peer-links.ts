@@ -10,8 +10,7 @@ import {
   type MeshHeldPath,
 } from '@superone/shared/mesh/roster'
 import { loadOrCreateIdentity } from '../server/identity'
-import { notifyMeshGrantsRevoked, notifyMeshOffersChanged } from './grant-watch'
-import { listCapabilityGrants } from './grants'
+import { notifyAllMeshStepsRevoked, notifyMeshOffersChanged } from './grant-watch'
 import { effectiveCapabilityGrants } from './local-limits'
 import { nodeMeshVerifier, signMeshRecord } from './sign'
 import { meshStatus } from './store'
@@ -177,11 +176,16 @@ export function meshHeldPaths(nodeHome: string): MeshHeldPath[] {
   return [...links(nodeHome).reports.values()].flatMap((report) => report.held)
 }
 
+/** What this host held through members whose link is closed now: still granted as far as it knows, not reachable. */
+export function meshSetAsidePaths(nodeHome: string): MeshHeldPath[] {
+  return [...links(nodeHome).unreachable.values()].flat()
+}
+
 /**
  * Replace what one member passes to this host, and tell this host's peers
  * when that changed. A report that leaves a path out, or narrows it, ends
- * the live streams of every member this host passed that provider's
- * capabilities on to. A closed link (`reachable` false) ends nothing: calls
+ * what every member reaches through this host from that provider. A closed
+ * link (`reachable` false) ends nothing: calls
  * through it fail as unavailable, and the paths are compared again when the
  * member reports.
  */
@@ -199,12 +203,8 @@ function setHeldPaths(nodeHome: string, memberKey: string, report: MeshPeerRepor
     const cut = new Set(previous
       .filter((path) => !current.some((kept) => kept.origin === path.origin && pathPassesOn(kept, path)))
       .map((path) => path.origin))
-    if (cut.size > 0) {
-      const dependents = new Set(listCapabilityGrants(nodeHome)
-        .filter((grant) => grant.originMember && cut.has(grant.originMember.toLowerCase()) && grant.memberFingerprint)
-        .map((grant) => grant.memberFingerprint!))
-      for (const member of dependents) notifyMeshGrantsRevoked(nodeHome, member)
-    }
+    // Whoever reaches that provider through this host, by a step or by "everything", is cut off from it.
+    for (const origin of cut) notifyAllMeshStepsRevoked(nodeHome, origin)
   }
   if (before.length !== after.length || before.some((key, index) => key !== after[index])) notifyMeshOffersChanged(nodeHome, memberKey)
 }

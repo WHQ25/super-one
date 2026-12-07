@@ -38,7 +38,7 @@ function link(name: string, relayLegs: number, answer: (method: string) => unkno
 }
 
 /** This host (A) holds D's capability through B. Nothing here is verified: the provider and the members do that. */
-function holding(options: { throughLegs?: number; chainLegs?: number; directLegs?: number; remainingMs?: number; answerMs?: number; provider?: (method: string) => unknown } = {}) {
+function holding(options: { throughLegs?: number; chainLegs?: number; directLegs?: number; remainingMs?: number; answerMs?: number; provider?: (method: string) => unknown; chain?: (method: string) => unknown } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'superone-direct-'))
   dirs.push(home)
   createMesh(home, { name: 'A' })
@@ -54,7 +54,7 @@ function holding(options: { throughLegs?: number; chainLegs?: number; directLegs
   let clock = 1_000_000
   const through = link('env-B', options.throughLegs ?? 1, (method) => method === 'mesh.vouch'
     ? { voucher: { stamped: clock }, countersigns: [], relayLegs: options.chainLegs ?? 0 }
-    : 'through the chain')
+    : options.chain?.(method) ?? 'through the chain')
   const provider = link('env-D', options.directLegs ?? 0, (method) => options.provider?.(method)
     ?? (method === 'mesh.chain' ? { remainingMs: options.remainingMs ?? 30_000 } : 'from the provider'))
   const reach = vi.fn(async (environmentId: string) => {
@@ -142,6 +142,28 @@ describe('reads sent to the provider itself', () => {
       await expect(read()).rejects.toBe(failure)
       expect(through.calls.slice(before)).toEqual([])
     }
+  })
+
+  it('keep the direct route when the chain refuses the same read: the refusal was about the call', async () => {
+    const outOfScope = coded('forbidden', { reason: 'not_granted' })
+    const { through, direct, held, settle } = holding({
+      provider: (method) => method === 'mesh.chain' ? { remainingMs: 30_000 } : method === 'session.get' ? outOfScope : 'from the provider',
+      chain: (method) => method === 'session.get' ? outOfScope : undefined,
+    })
+    const call = (method: string) => direct.linkFor(held, through.link).client.rpc(method, {})
+    await call('session.list')
+    await settle()
+    // Both refuse it, and the next read still goes to the provider.
+    await expect(call('session.get')).rejects.toBe(outOfScope)
+    expect(await call('session.list')).toBe('from the provider')
+    // The chain serves what the provider refused: the provider no longer serves the chain, so the route is left alone.
+    const refused = holding({ provider: (method) => method === 'mesh.chain' ? { remainingMs: 30_000 } : outOfScope })
+    await refused.read()
+    await refused.settle()
+    expect(await refused.read()).toBe('through the chain')
+    const before = refused.provider.calls.length
+    expect(await refused.read()).toBe('through the chain')
+    expect(refused.provider.calls.length).toBe(before)
   })
 
   it('are not held up by a provider that went quiet: the read goes through the chain after a short wait', async () => {

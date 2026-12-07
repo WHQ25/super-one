@@ -94,8 +94,7 @@ export interface MeshLeaseProof {
 
 /** How long a provider serves a chain after the stamp of its voucher. */
 export const VOUCHER_SERVE_MS = 30_000
-/** How often a consumer presents a newer voucher. */
-export const VOUCHER_RENEW_MS = 10_000
+export { VOUCHER_RENEW_MS } from '@superone/shared/mesh/direct-route'
 /** A withdrawal dated further ahead than this is not taken: it would outrank every later one. */
 const MAX_AHEAD_MS = 10 * 60_000
 const MAX_COUNTERSIGNS = 16

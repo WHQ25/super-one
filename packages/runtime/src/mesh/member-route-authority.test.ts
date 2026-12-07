@@ -12,7 +12,7 @@ import { meshOfferChains, writeMeshGrants } from './delegations'
 import { deleteCapabilityGrants, listCapabilityActivity } from './grants'
 import { meshRpcPort } from './index'
 import { createMemberRpcRouter, type MemberLink, type MemberRpcRouter } from './member-router'
-import { dropMeshPeerPaths, meshHeldPaths, recordMeshPeerReport, resetMeshPeerLinksForTests, verifyPresentedChain } from './peer-links'
+import { dropMeshPeerPaths, meshHeldPaths, recordMeshPeerReport, resetMeshPeerLinksForTests, signMeshBind, verifyPresentedChain } from './peer-links'
 import { routedPaths } from './route-authority'
 import { rawPublicKeyFromPem, signMeshRecord } from './sign'
 import { addMeshMember, createMesh, installMeshDocument, readMeshDocument } from './store'
@@ -84,13 +84,13 @@ type Pushed = { type?: string; event?: { type?: string; reason?: string; subscri
  * home, and a call for another environment leaves through its member router
  * over the links it is given.
  */
-function host(member: Member, links: Record<string, MemberLink> = {}) {
+function host(member: Member, links: Record<string, MemberLink> = {}, options: { pairedClients?: boolean } = {}) {
   const rows = [sessionRow('claude-1', 'claude'), sessionRow('codex-1', 'codex')]
   const router = createMemberRpcRouter((environmentId) => {
     const link = links[environmentId]
     if (!link) throw Object.assign(new Error('Remote environment is disconnected'), { code: 'unavailable' })
     return link
-  }, { meshHome: () => member.home, pairedClients: true })
+  }, { meshHome: () => member.home, pairedClients: options.pairedClients ?? true })
   routers.push(router)
   /** This host's links as it asks a granter for a voucher and passes a withdrawal on. */
   const upstream: MeshUpstream = (target) => {
@@ -264,6 +264,38 @@ describe('a call for a provider several members away', () => {
     ] as const) {
       expect(await refusal(onPhone.call(method, payload, env))).toMatchObject({ code: 'unavailable' })
     }
+  })
+
+  it('routes for a paired client as the member it proves to be, from the call after it proved it', async () => {
+    const { D, B, A, phone } = mesh('D', 'B', 'A', 'phone')
+    expect(grant(D, A, [{ capability: 'agent' }])).toEqual({ ok: true })
+    report(D, A)
+    expect(grant(A, phone, [{ capability: 'agent' }], D)).toEqual({ ok: true })
+    const provider = host(D)
+    const env = D.environmentId
+    const sessions = (connection: { call: (method: string, payload?: unknown, environmentId?: string) => Promise<unknown> }) =>
+      connection.call('session.list', { limit: 10, offset: 0 }, env)
+    const bind = (as: Member, client: string) => ({ proof: signMeshBind(as.identity.privateKeyPem, { member: as.key, host: A.key, client }) })
+
+    // A node routes for members only: a pairing alone reaches nobody else through it.
+    const node = host(A, { [env]: provider.linkFor(A) }, { pairedClients: false })
+    const paired = node.connect({ name: 'paired', mesh: false })
+    expect(await refusal(sessions(paired))).toMatchObject({ code: 'forbidden' })
+    // The client proves it is the phone, after it connected: it reaches what A passes on to the phone.
+    await paired.call('mesh.bind', bind(phone, `paired@${A.name}`))
+    expect(ids(await sessions(paired))).toEqual(['claude-1', 'codex-1'])
+    expect(listCapabilityActivity(A.home, 1)).toEqual([expect.objectContaining({ directCaller: phone.key, originMember: D.key, outcome: 'ok' })])
+    // And no more than that: a member A passes nothing to is refused.
+    const other = node.connect({ name: 'other', mesh: false })
+    await other.call('mesh.bind', bind(B, `other@${A.name}`))
+    expect(await refusal(sessions(other))).toMatchObject({ code: 'forbidden', message: 'not granted: agent' })
+
+    // Where a pairing is an authorization of its own, as on a desktop, it stays one whichever member the client proves to be.
+    const desktop = host(A, { [env]: provider.linkFor(A) })
+    const own = desktop.connect({ name: 'own', mesh: false })
+    expect(ids(await sessions(own))).toHaveLength(2)
+    await own.call('mesh.bind', bind(B, `own@${A.name}`))
+    expect(ids(await sessions(own))).toHaveLength(2)
   })
 
   it('never sends roster or offer exchange on for another member', async () => {

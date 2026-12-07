@@ -2309,8 +2309,14 @@ though that member grants the host nothing itself. The lease decides there:
   host stops listing the member for that capability once its roster shows
   the step gone. A member of the chain that cannot be reached vouches for
   nothing: the lease runs out 30 s after the last voucher.
+- A provider that is also paired with the host is addressed over the
+  pairing and shown the chain the same way, on a link the host opens to
+  it; it is not asked to connect.
 - The host must have a link to the member that passed it the chain. While
   it has none, the call fails `unavailable`.
+- A voucher is presented when an action is asked for, not while one
+  waits: an action the provider claims more than 30 s after the last
+  voucher is refused.
 
 **What a provider runs.** The desktop decides by what it grants the member
 the connection reaches, after its own limits, or by a chain that member

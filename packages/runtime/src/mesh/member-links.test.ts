@@ -32,7 +32,7 @@ import Database from 'better-sqlite3'
 import { HostActionChannel } from '../session/host-action-channel'
 import { createSqliteHostActionStore } from '../session/host-action-store'
 import { effectiveCapabilityGrants } from './local-limits'
-import { meshHeldPaths, meshTargetMembers, recordMeshPeerReport, resetMeshPeerLinksForTests, resolveMeshTarget } from './peer-links'
+import { bindMeshClient, meshHeldPaths, meshTargetMembers, recordMeshPeerReport, resetMeshPeerLinksForTests, resolveMeshTarget, unbindMeshClient } from './peer-links'
 import { runMemberTool } from './target'
 import { createMeshTargetWake } from './target-wake'
 import { routedPaths } from './route-authority'
@@ -464,7 +464,7 @@ describe('members that dial each other', () => {
       const db = new Database(':memory:')
       closers.push(() => { db.close() })
       const actions = createSqliteHostActionStore(db)
-      let channel!: HostActionChannel
+      const ref = {} as { channel: HostActionChannel }
 
       // S, asked by a session host, dials it as itself and serves what is queued for it.
       let consumer: MeshMemberConnection | null = null
@@ -492,9 +492,9 @@ describe('members that dial each other', () => {
       }
 
       const middle = await node(A)
-      const host = await node(M, { hostActions: () => channel })
+      const host = await node(M, { hostActions: () => ref.channel })
       const wake = createMeshTargetWake({ nodeHome: M.home, reach: (environmentId) => host.links.reach(environmentId), upstream: host.upstream })
-      channel = new HostActionChannel({
+      const channel: HostActionChannel = ref.channel = new HostActionChannel({
         store: actions,
         session: () => ({ controllerClientSessionId: 'local', hostActionCapabilityVersion: 1, hostActionToolGroups: ['browser'], closed: false, streaming: true }),
         meshTargets: {
@@ -502,7 +502,7 @@ describe('members that dial each other', () => {
           resolve: (member) => resolveMeshTarget({
             nodeHome: M.home, selfKey: M.key, member, auth: host.auth,
             // As a session host knows it: the member is connected, and something on its connections asks for its actions.
-            connected: (clientSessionId) => host.server.connectedClients().some((client) => client.clientSessionId === clientSessionId) && channel.consumerPolling(clientSessionId),
+            connected: (clientSessionId) => host.server.connectedClients().some((client) => client.clientSessionId === clientSessionId) && ref.channel.consumerPolling(clientSessionId),
             wake,
           }),
           members: () => meshTargetMembers(M.home, M.key),
@@ -555,13 +555,22 @@ describe('members that dial each other', () => {
     }, 60_000)
 
     it('stops when the member in between is gone: no new voucher, and the last one runs out', async () => {
-      const { S, M, middle, snapshot, serve, connected } = await hosted()
+      const { S, M, middle, host, snapshot, serve, connected } = await hosted()
       const first = snapshot()
       await vi.waitFor(() => expect(connected()).toBe(true), { timeout: 10_000 })
       await serve()
       expect(await first).toMatchObject({ state: 'succeeded' })
       const served = meshMemberLeaseGrants(S.home, M.key)
       expect(served).toHaveLength(1)
+
+      // Paired with M as well, S is addressed over the pairing and is still shown the chain; it is not asked to connect.
+      const ask = vi.fn(async () => {})
+      bindMeshClient(M.home, 'paired-session', S.key)
+      const bound = resolveMeshTarget({ nodeHome: M.home, selfKey: M.key, member: S.environmentId, auth: host.auth, connected: () => false, wake: ask })
+      expect(bound).toMatchObject({ clientSessionId: 'paired-session' })
+      await bound!.wake!('browser')
+      expect(ask).toHaveBeenCalledWith({ key: S.key, environmentId: S.environmentId }, 'browser', true)
+      unbindMeshClient(M.home, 'paired-session')
 
       await middle.server.close()
       // What S was shown is served for 30 s after its stamp and no longer; a tool claimed after that is refused.

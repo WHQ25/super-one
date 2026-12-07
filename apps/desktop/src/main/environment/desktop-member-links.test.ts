@@ -8,8 +8,10 @@ import { nodeChannelCrypto } from '@superone/relay-client/node-crypto'
 import { verifyPayload } from '@superone/runtime/crypto/crypto-util'
 import { openNodeDatabase } from '@superone/runtime/db/database'
 import { addMeshMember, createMesh, createMeshChannelAccept, meshStatus, pemFromRawPublicKey, rawPublicKeyFromPem } from '@superone/runtime/mesh'
-import { resetMeshPeerLinksForTests } from '@superone/runtime/mesh/peer-links'
+import { meshOfferChains, writeMeshGrants } from '@superone/runtime/mesh/delegations'
+import { meshChainFor, recordMeshPeerReport, resetMeshPeerLinksForTests } from '@superone/runtime/mesh/peer-links'
 import { installMeshDocument, readMeshDocument } from '@superone/runtime/mesh/store'
+import type { MeshUpstream } from '@superone/runtime/mesh/vouchers'
 import { AuthService } from '@superone/runtime/server/auth-service'
 import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
 import { startNodeServer } from '@superone/runtime/server/node-server'
@@ -40,15 +42,19 @@ function home(name: string) {
  * them. The other is a real listener that takes mesh channels and records
  * who called what.
  */
-async function setup(options: { paired?: boolean } = {}) {
+async function setup(options: { paired?: boolean; upstream?: MeshUpstream } = {}) {
   const desktop = home('desktop')
   const studio = home('studio')
+  const between = home('node')
   createMesh(desktop.home, { name: 'desktop', kind: 'desktop' })
-  addMeshMember(desktop.home, {
-    key: studio.key, publicKey: Buffer.from(rawPublicKeyFromPem(studio.identity.publicKeyPem)).toString('hex'),
-    environmentId: studio.environmentId, name: 'studio', kind: 'desktop',
-  })
+  for (const [member, name, kind] of [[studio, 'studio', 'desktop'], [between, 'node', 'node']] as const) {
+    addMeshMember(desktop.home, {
+      key: member.key, publicKey: Buffer.from(rawPublicKeyFromPem(member.identity.publicKeyPem)).toString('hex'),
+      environmentId: member.environmentId, name, kind,
+    })
+  }
   installMeshDocument(studio.home, readMeshDocument(desktop.home)!)
+  installMeshDocument(between.home, readMeshDocument(desktop.home)!)
   let enabled = true
   setActiveMeshDomain({ nodeHome: desktop.home, memberFingerprint: desktop.key, experimentalMeshEnabled: () => enabled, inMesh: () => true, offered: () => ['agent'] })
 
@@ -84,11 +90,11 @@ async function setup(options: { paired?: boolean } = {}) {
   let opens = 0
   const links = new DesktopMemberLinks({
     paired: () => options.paired === true,
-    upstream: () => null,
-    routesOf: () => [{ id: 'listener', relayLegs: 0, open: () => { opens += 1; return new WebSocket(`${server.url.replace(/^http/, 'ws')}/ws`) } }],
+    upstream: options.upstream ?? (() => null),
+    routesOf: (member) => member.key !== studio.key ? [] : [{ id: 'listener', relayLegs: 0, open: () => { opens += 1; return new WebSocket(`${server.url.replace(/^http/, 'ws')}/ws`) } }],
   })
   closers.push(() => links.stop())
-  return { desktop, studio, server, calls, links, opens: () => opens, disable: () => { enabled = false } }
+  return { desktop, studio, between, server, calls, links, opens: () => opens, disable: () => { enabled = false } }
 }
 
 describe('a desktop\'s own links to members of its mesh', () => {
@@ -111,6 +117,38 @@ describe('a desktop\'s own links to members of its mesh', () => {
     expect(opens()).toBe(before)
     await links.open(studio.environmentId)!.rpc('mesh.vouch', { chain: [] })
     expect(calls.at(-1)).toMatchObject({ method: 'mesh.vouch', caller: desktop.key })
+  })
+
+  it('show a member this desktop holds through a node the chain with that node\'s voucher before asking it', async () => {
+    const vouched: unknown[] = []
+    const { desktop, studio, between, calls, links } = await setup({
+      upstream: (member) => member.key !== between.key ? null : {
+        rpc: async (method, payload) => { vouched.push({ method, payload }); return { voucher: 'voucher', countersigns: [] } },
+      },
+    })
+    // The studio grants the node its browser, and the node passes it on to this desktop.
+    expect(writeMeshGrants(studio.home, { memberFingerprint: between.key, grants: [{ capability: 'browser' }] })).toEqual({ ok: true })
+    recordMeshPeerReport(between.home, studio.key, { offered: ['browser'], granted: ['browser'], chains: meshOfferChains(studio.home, between.key) })
+    expect(writeMeshGrants(between.home, { memberFingerprint: desktop.key, grants: [{ capability: 'browser' }], originMember: studio.key })).toEqual({ ok: true })
+    recordMeshPeerReport(desktop.home, between.key, { offered: [], granted: [], chains: meshOfferChains(between.home, desktop.key) })
+    const held = meshChainFor(desktop.home, studio.key, 'browser')
+    expect(held?.path).toEqual([studio.key, between.key, desktop.key])
+
+    const asked = () => calls.filter((call) => call.method === 'mesh.chain' || call.method === 'invocation.wake')
+    await links.wake(studio, 'browser', false)
+    expect(vouched).toEqual([{ method: 'mesh.vouch', payload: { chain: held!.chain } }])
+    expect(asked()).toEqual([
+      { method: 'mesh.chain', payload: { chain: held!.chain, voucher: 'voucher', countersigns: [] }, caller: desktop.key, mesh: true },
+      { method: 'invocation.wake', payload: { capability: 'browser' }, caller: desktop.key, mesh: true },
+    ])
+    // Connected and shown a moment ago: the next action asks for nothing.
+    await links.wake(studio, 'browser', true)
+    expect(vouched).toHaveLength(1)
+    expect(asked()).toHaveLength(2)
+    // A capability the chain does not give is asked for by name alone, and the studio decides.
+    await links.wake(studio, 'computer', false)
+    expect(vouched).toHaveLength(1)
+    expect(asked().at(-1)).toMatchObject({ method: 'invocation.wake', payload: { capability: 'computer' } })
   })
 
   it('never dial a member this desktop is paired with, and close with the mesh setting', async () => {

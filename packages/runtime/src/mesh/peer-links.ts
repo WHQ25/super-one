@@ -374,8 +374,12 @@ export function resolveMeshTarget(input: {
   if (hold?.suspended || hold?.paused) return null
   const tag = row.key.slice(0, 16)
   const target = { providerDirectory: `download/${tag}`, tag, fingerprint: row.key }
+  const ask = input.wake
+  const member = { key: row.key, environmentId: row.environmentId }
+  const chained = meshChainsFrom(input.nodeHome, row.key).length > 0
   const bound = boundMeshClient(input.nodeHome, row.key)
-  if (bound) return { ...target, clientSessionId: bound }
+  // A pairing is connected; a chain is still shown to the member, on a link this host opens to it.
+  if (bound) return { ...target, clientSessionId: bound, ...(chained && ask ? { wake: (capability: string) => ask(member, capability, true) } : {}) }
   let clientSessionId: string
   try {
     clientSessionId = input.auth.upsertMeshSession({
@@ -387,13 +391,12 @@ export function resolveMeshTarget(input: {
     return null
   }
   const connected = input.connected(clientSessionId)
-  if (connected && meshChainsFrom(input.nodeHome, row.key).length === 0) return { ...target, clientSessionId }
-  const ask = input.wake
+  if (connected && !chained) return { ...target, clientSessionId }
   return {
     ...target,
     clientSessionId,
     wake: ask
-      ? (capability) => ask({ key: row.key, environmentId: row.environmentId }, capability, connected)
+      ? (capability) => ask(member, capability, connected)
       : () => Promise.reject(new Error('this host cannot ask a member that is not connected to it')),
   }
 }

@@ -20,6 +20,10 @@ import { meshStatus } from './store'
  * calls it, on what it grants that member, and runs that one action for
  * this host. A member of the chain that took its step back answers
  * `forbidden`; one that is away, `unavailable`.
+ *
+ * The provider keeps an action it was asked for only a while before it is
+ * claimed, so the ask resolves `renew: true` for one: the host asks again,
+ * the same way, while the action still waits in its queue.
  */
 export interface MeshTargetWakeOptions {
   nodeHome: string
@@ -35,7 +39,7 @@ export type MeshTargetWake = (
   member: { key: string; environmentId: string },
   capability: string,
   ask: { connected: boolean; actionId: string },
-) => Promise<void>
+) => Promise<{ renew: boolean }>
 
 const unavailable = (message: string) => Object.assign(new Error(message), { code: 'unavailable' })
 
@@ -45,7 +49,7 @@ export function createMeshTargetWake(options: MeshTargetWakeOptions): MeshTarget
     const held = granted.includes(capability) ? null : meshChainFor(options.nodeHome, member.key, capability)
     if (!held) {
       if (!ask.connected) await options.link(member.environmentId).client.rpc('invocation.wake', { capability })
-      return
+      return { renew: false }
     }
     const granter = meshStatus(options.nodeHome).members?.find((row) => row.key === held.path[held.path.length - 2])
     if (!granter) throw unavailable('the member that passed this capability on is no member of this mesh')
@@ -54,6 +58,7 @@ export function createMeshTargetWake(options: MeshTargetWakeOptions): MeshTarget
       { capability, actionId: ask.actionId, connect: !ask.connected },
       member.environmentId,
     )
+    return { renew: true }
   }
 }
 

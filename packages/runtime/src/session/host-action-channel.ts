@@ -12,6 +12,7 @@ import { builtinToolClass, capabilityOfTool } from '@superone/shared/environment
 import {
   capabilityForTargetedTool,
   isMemberSelectedTool,
+  NAMED_RENEW_MS,
   refuseAgentOutputDir,
   routeWorkspaceTool,
   targetAccepts,
@@ -65,15 +66,18 @@ export interface HostActionChannelDeps {
      * consumer here now, and to run this one action, when this host holds
      * the capability only through other members. It is told the id the
      * action will get, and rejects when the member cannot be asked or does
-     * not take the call.
+     * not take the call. It resolves `renew: true` when the member keeps
+     * the action only a while: it is then asked again, as `renewMs` says,
+     * while the action waits here and nothing has claimed it.
      */
     resolve(member: string): {
       clientSessionId: string
       providerDirectory: string
       tag: string
       fingerprint?: string
-      wake?: (capability: string, actionId: string) => Promise<void>
+      wake?: (capability: string, actionId: string) => Promise<{ renew: boolean } | void>
     } | null
+    renewMs?: number
     members(): { id: string; offers: readonly string[]; grantsCaller: readonly string[] }[]
   }
   /** Records the first targeted action for a provider as an artifact peer. */
@@ -176,7 +180,8 @@ export class HostActionChannel {
     const meshOn = mesh?.enabled?.() !== false
     let executingClientSessionId = session.controllerClientSessionId
     let target: { member: string; fingerprint: string; clientSessionId: string; zonePaths: string[]; tag: string } | undefined
-    let wake: (() => Promise<void>) | undefined
+    let wake: (() => Promise<{ renew: boolean } | void>) | undefined
+    let renew: (() => Promise<boolean>) | undefined
     /** Chosen before the action exists, so a member asked to run it is told which one. */
     const actionId = randomUUID()
     if (namedMember && mesh && meshOn && namedMember !== mesh.sessionHostId) {
@@ -203,6 +208,8 @@ export class HostActionChannel {
         if (!capability) return Promise.reject(coded(`${namedMember} is not connected to this session's host`, 'unavailable'))
         const ask = resolved.wake
         wake = () => ask(capability, actionId)
+        // Asked again as the member is then: connected or not, and still held through others or not.
+        renew = async () => (await mesh.resolve(namedMember)?.wake?.(capability, actionId))?.renew === true
       }
       executingClientSessionId = resolved.clientSessionId
       target = {
@@ -238,7 +245,7 @@ export class HostActionChannel {
       // and a consumer that is connected already never sees an action its member was not asked for yet.
       const member = target?.member ?? ''
       return wake().then(
-        () => this.enqueue(input, executingClientSessionId, target, actionId),
+        (asked) => this.enqueue(input, executingClientSessionId, target, actionId, asked?.renew ? renew : undefined),
         (error: unknown) => {
           const reason = error instanceof Error ? error.message : String(error)
           // A member, or one that passes its capability on, said no: that is not a member that could not be reached.
@@ -257,6 +264,8 @@ export class HostActionChannel {
     executingClientSessionId: string | null | undefined,
     target: { member: string; fingerprint: string; clientSessionId: string; zonePaths: string[]; tag: string } | undefined,
     actionId?: string,
+    /** Asks the member for this action again; false when it no longer needs asking. Rejects `forbidden` when it is refused. */
+    renew?: () => Promise<boolean>,
   ): Promise<HostActionTerminalResult> {
     if (this.shutDown || this.deps.isDisposing?.()) {
       return Promise.reject(coded('runtime is shutting down', 'failed_precondition'))
@@ -299,7 +308,7 @@ export class HostActionChannel {
       }
       const timer = setTimeout(onDeadline, remaining + 50)
 
-      const abortCleanups: Array<() => void> = []
+      const cleanups: Array<() => void> = []
       const onAbort = (reason: string) => {
         this.cancelAction(row.actionId, reason)
       }
@@ -316,13 +325,33 @@ export class HostActionChannel {
         }
         const handler = () => onAbort('aborted')
         sig.addEventListener('abort', handler, { once: true })
-        abortCleanups.push(() => sig.removeEventListener('abort', handler))
+        cleanups.push(() => sig.removeEventListener('abort', handler))
+      }
+
+      if (renew) {
+        // The member keeps what it was asked for only a while: asked again while the action waits here unclaimed,
+        // the way it was asked, so a member in between that no longer passes its step on ends the wait.
+        let asking = false
+        const again = setInterval(() => {
+          const now = this.store.get(row.actionId)
+          if (asking) return
+          // Once claimed it is the run's: what was asked for is not asked for again.
+          if (now?.state !== 'pending' || now.version !== row.version) return clearInterval(again)
+          asking = true
+          renew().then((needed) => needed, (error: unknown) => (error as { code?: unknown } | null)?.code !== 'forbidden')
+            .then((goOn) => {
+              asking = false
+              if (!goOn) clearInterval(again)
+            })
+        }, this.deps.meshTargets?.renewMs ?? NAMED_RENEW_MS)
+        again.unref?.()
+        cleanups.push(() => clearInterval(again))
       }
 
       const waiter: HostActionWaiter = {
         settle: (result) => {
           if (waiter.timer) clearTimeout(waiter.timer)
-          for (const c of abortCleanups) c()
+          for (const c of cleanups) c()
           this.waiters.delete(row.actionId)
           resolve(result)
         },

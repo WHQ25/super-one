@@ -69,7 +69,7 @@ export class DesktopMemberLinks {
    * not connected, and, when this desktop holds the capability only through
    * other members, to run the one action `ask` names.
    */
-  wake(member: { key: string; environmentId: string }, capability: string, ask: { connected: boolean; actionId: string }): Promise<void> {
+  wake(member: { key: string; environmentId: string }, capability: string, ask: { connected: boolean; actionId: string }): ReturnType<MeshTargetWake> {
     this.current()
     return this.asks ? this.asks(member, capability, ask) : Promise.reject(unavailable('This device is in no mesh'))
   }

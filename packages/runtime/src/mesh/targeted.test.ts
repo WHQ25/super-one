@@ -404,7 +404,7 @@ describe('invocation and tool grants', () => {
 })
 
 describe('a member that is not connected to the session host', () => {
-  function channelTo(resolved: { wake?: (capability: string, actionId: string) => Promise<void> }) {
+  function channelTo(resolved: { wake?: (capability: string, actionId: string) => Promise<{ renew: boolean } | void> }, renewMs?: number) {
     const actions = store()
     const channel = new HostActionChannel({
       store: actions,
@@ -414,6 +414,7 @@ describe('a member that is not connected to the session host', () => {
         sessionHostId: 'host-a',
         resolve: () => ({ clientSessionId: 'exec-b', providerDirectory: 'download/node-b', tag: 'node-b', ...resolved }),
         members: () => [{ id: 'node-b', offers: ['browser'], grantsCaller: ['browser'] }],
+        ...(renewMs ? { renewMs } : {}),
       },
     })
     channels.push(channel)
@@ -421,6 +422,48 @@ describe('a member that is not connected to the session host', () => {
     return { actions, channel, request }
   }
   const outstanding = (actions: ReturnType<typeof store>) => actions.listOutstanding('exec-b').length
+
+  it('is asked again for an action it keeps only a while, until the action is claimed or the request is refused', async () => {
+    const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+    const coded = (code: string) => Object.assign(new Error(code), { code })
+    const asked: string[] = []
+    let answer = (): Promise<{ renew: boolean } | void> => Promise.resolve({ renew: true })
+    const wake = (_capability: string, actionId: string) => { asked.push(actionId); return answer() }
+
+    // Waiting unclaimed, it is asked for again and again, under the one id, also while the member cannot be reached.
+    const refused = channelTo({ wake }, 20)
+    void refused.request()
+    await vi.waitFor(() => expect(asked.length).toBeGreaterThan(3))
+    answer = () => Promise.reject(coded('unavailable'))
+    const away = asked.length
+    await vi.waitFor(() => expect(asked.length).toBeGreaterThan(away + 2))
+    expect(new Set(asked).size).toBe(1)
+    // Refused once, it is asked for no more.
+    answer = () => Promise.reject(coded('forbidden'))
+    const before = asked.length
+    await pause(150)
+    expect(asked.length).toBeLessThanOrEqual(before + 1)
+    expect(outstanding(refused.actions)).toBe(1)
+
+    // Claimed, it is the run's, and is asked for no more.
+    asked.length = 0
+    answer = () => Promise.resolve({ renew: true })
+    const claimed = channelTo({ wake }, 20)
+    void claimed.request()
+    await vi.waitFor(() => expect(asked.length).toBeGreaterThan(2))
+    const [row] = claimed.actions.listOutstanding('exec-b')
+    claimed.channel.claim({ actionId: row!.actionId, expectedVersion: row!.version, controllerClientSessionId: 'exec-b' })
+    const atClaim = asked.length
+    await pause(150)
+    expect(asked).toHaveLength(atClaim)
+
+    // A member asked only to connect is asked once.
+    asked.length = 0
+    answer = () => Promise.resolve()
+    void channelTo({ wake }, 20).request()
+    await pause(150)
+    expect(asked).toHaveLength(1)
+  })
 
   it('is asked to connect for the capability before the action exists, and then finds it', async () => {
     let asked: string[] = []

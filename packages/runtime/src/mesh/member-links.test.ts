@@ -362,7 +362,7 @@ describe('members that dial each other', () => {
      * request A sends on, connects to M when asked to, and answers each
      * action with the decision a desktop makes before it runs a tool.
      */
-    async function hosted() {
+    async function hosted(options: { renewMs?: number } = {}) {
       const members = mesh('S', 'A', 'M')
       const { S, A, M } = members
       const db = new Database(':memory:')
@@ -380,11 +380,11 @@ describe('members that dial each other', () => {
         if (input.named) named.name(input.host, input.named.actionId, { ...input.named, capability: input.capability })
       }, cancelInvocations: ({ via, through, route }) => named.drop(via, through, route) })
       type Claim = { actionId: string; claimToken: string; toolName: string; decision: ReturnType<typeof runMemberTool> }
-      /** S's consumer claims every action queued for it and decides as a desktop does before it runs a tool. */
-      const claim = async (): Promise<Claim[]> => {
+      /** S's consumer claims the actions queued for it, as many as it runs at a time, and decides as a desktop does before it runs a tool. */
+      const claim = async (atATime = 10): Promise<Claim[]> => {
         const polled = await consumer!.rpc<{ outstanding: Array<{ actionId: string; version: number; state: string }> }>('session.hostActionsPoll', { waitMs: 0, limit: 10 })
         const claims: Claim[] = []
-        for (const action of polled.outstanding.filter((row) => row.state === 'pending')) {
+        for (const action of polled.outstanding.filter((row) => row.state === 'pending').slice(0, atATime)) {
           const claimed = await consumer!.rpc<{ claimToken: string; toolName: string; sessionId: string; args: unknown }>('session.claimHostAction', { actionId: action.actionId, expectedVersion: action.version }, undefined, `claim-${action.actionId}-${action.version}`)
           claims.push({
             actionId: action.actionId,
@@ -414,6 +414,9 @@ describe('members that dial each other', () => {
 
       const middle = await node(A)
       const host = await node(M, { hostActions: () => ref.channel })
+      /** Every action M asked a member for, each time it asked. */
+      const asks: string[] = []
+      const ask = createMeshTargetWake({ nodeHome: M.home, link: (environmentId) => host.links.link(environmentId) })
       const channel: HostActionChannel = ref.channel = new HostActionChannel({
         store: actions,
         session: () => ({ controllerClientSessionId: 'local', hostActionCapabilityVersion: 1, hostActionToolGroups: ['browser'], closed: false, streaming: true }),
@@ -423,9 +426,14 @@ describe('members that dial each other', () => {
             nodeHome: M.home, selfKey: M.key, member, auth: host.auth,
             // As a session host knows it: the member is connected, and something on its connections asks for its actions.
             connected: (clientSessionId) => host.server.connectedClients().some((client) => client.clientSessionId === clientSessionId) && ref.channel.consumerPolling(clientSessionId),
-            wake: createMeshTargetWake({ nodeHome: M.home, link: (environmentId) => host.links.link(environmentId) }),
+            wake: (target, capability, asked) => {
+              asks.push(asked.actionId)
+              return ask(target, capability, asked)
+            },
           }),
           members: () => meshTargetMembers(M.home, M.key),
+          // An action that waits is asked for again only in the tests that are about it.
+          renewMs: options.renewMs ?? 3_600_000,
         },
       })
       closers.push(() => channel.shutdown('test'))
@@ -438,7 +446,7 @@ describe('members that dial each other', () => {
       await vi.waitFor(() => expect(linked(host.links, A)).toBe(true), { timeout: 10_000 })
       const snapshot = () => channel.request({ sessionId: 's1', toolName: 'browser_snapshot', toolGroup: 'browser', args: { environmentId: S.environmentId } })
       const queued = () => actions.listOutstanding(host.auth.upsertMeshSession({ fingerprint: S.key, publicKeyPem: S.identity.publicKeyPem, kind: 'desktop' }).clientSessionId)
-      return { ...members, studio, middle, host, channel, snapshot, queued, claim, answer, serve, named, ahead, connected: () => consumer !== null && !consumer.closed }
+      return { ...members, studio, middle, host, channel, snapshot, queued, claim, answer, serve, named, ahead, asks, connected: () => consumer !== null && !consumer.closed }
     }
     const settled = (pending: Promise<unknown>) => pending.then((value) => value, (error: { code?: string; message?: string }) => ({ code: error.code, message: error.message }))
     const askedOf = (member: Member) => wakes.filter((wake) => wake.at === member.key)
@@ -493,6 +501,67 @@ describe('members that dial each other', () => {
       expect(await serve()).toEqual([{ ok: false, message: 'not granted: browser' }])
       expect(await settled(asked)).toMatchObject({ state: 'failed', error: { code: 'forbidden' } })
     }, 60_000)
+
+    it('is run after a long wait behind the tools the provider runs, asked for again meanwhile', async () => {
+      const { S, A, snapshot, queued, claim, answer, serve, ahead, asks } = await hosted({ renewMs: 250 })
+      const all = [snapshot(), snapshot(), snapshot()]
+      await vi.waitFor(() => expect(queued()).toHaveLength(3), { timeout: 10_000 })
+      // S runs two tools at a time: the third waits in M's queue, claimed by nothing.
+      const running = await claim(2)
+      expect(running.map((item) => item.decision.ok)).toEqual([true, true])
+      const waiting = queued().find((row) => row.state === 'pending')!.actionId
+      const askedAgain = () => askedOf(S).filter((wake) => (wake.payload as { actionId?: string }).actionId === waiting)
+      // It was asked for once. More than a minute passes at S, and M asks again each time before S would let it go.
+      expect(askedAgain()).toHaveLength(1)
+      for (const ms of [20_000, 40_000, 60_000, 80_000]) {
+        ahead.ms = ms
+        const before = askedAgain().length
+        await vi.waitFor(() => expect(askedAgain().length).toBeGreaterThan(before), { timeout: 10_000 })
+      }
+      // Asked again the way it was asked: through A, as M is then, connected.
+      expect(askedAgain().at(-1)).toEqual({ at: S.key, caller: A.key, reported: [expect.any(String)], payload: { capability: 'browser', actionId: waiting, connect: false } })
+      // The two it claimed are not asked for again.
+      expect(new Set(asks.filter((id) => id !== waiting)).size).toBe(asks.filter((id) => id !== waiting).length)
+
+      // The two end, and the third runs.
+      await answer(running)
+      expect(await serve()).toEqual([{ ok: true, capability: 'browser', via: A.key }])
+      expect((await Promise.all(all)).map((result) => result.state)).toEqual(['succeeded', 'succeeded', 'succeeded'])
+      // Claimed, it is asked for no more.
+      const asked = asks.length
+      await new Promise((resolve) => setTimeout(resolve, 800))
+      expect(asks).toHaveLength(asked)
+    }, 60_000)
+
+    it('is asked for no more, and not run, once the member in between takes its step back during the wait', async () => {
+      const { S, A, M, snapshot, queued, claim, answer, serve, asks } = await hosted({ renewMs: 250 })
+      const all = [snapshot(), snapshot(), snapshot()]
+      await vi.waitFor(() => expect(queued()).toHaveLength(3), { timeout: 10_000 })
+      const running = await claim(2)
+      const waiting = queued().find((row) => row.state === 'pending')!.actionId
+      const askedOfS = () => askedOf(S).filter((wake) => (wake.payload as { actionId?: string }).actionId === waiting).length
+      await vi.waitFor(() => expect(askedOfS()).toBeGreaterThan(2), { timeout: 10_000 })
+
+      // A takes M's step back while the third waits: A sends on no more of what M asks, and M stops asking.
+      expect(grant(A, M, [], S)).toEqual({ ok: true })
+      await vi.waitFor(() => expect(askedOf(S).at(-1)).toMatchObject({ caller: A.key, payload: { capability: 'browser', cancel: M.key } }), { timeout: 10_000 })
+      const reached = askedOfS()
+      let asked = -1
+      await vi.waitFor(async () => {
+        const before = asks.length
+        await new Promise((resolve) => setTimeout(resolve, 800))
+        expect(asks).toHaveLength(asked = before)
+      }, { timeout: 15_000 })
+      expect(askedOfS()).toBe(reached)
+
+      // The two it had claimed end; the third, claimed then, is not run, however long S would have kept it.
+      await answer(running)
+      expect(await serve()).toEqual([{ ok: false, message: 'not granted: browser' }])
+      const results = await Promise.all(all)
+      expect(results.map((result) => result.state).sort()).toEqual(['failed', 'succeeded', 'succeeded'])
+      expect(results.find((result) => result.actionId === waiting)).toMatchObject({ state: 'failed', error: { code: 'forbidden' } })
+      expect(asks).toHaveLength(asked)
+    }, 90_000)
 
     it('is not run for a session host that asks the provider itself, or for an action no member asked for', async () => {
       const { S, A, M, host, named, ahead, snapshot, queued, serve } = await hosted()

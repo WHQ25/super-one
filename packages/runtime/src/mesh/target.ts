@@ -208,6 +208,8 @@ export interface NamedInvocation {
 
 /** How long an action a member asked for waits to be claimed. The host queues it as soon as it has the answer. */
 const NAMED_UNCLAIMED_MS = 30_000
+/** How often a session host asks again for an action that still waits to be claimed: twice may be lost before the wait runs out. */
+export const NAMED_RENEW_MS = NAMED_UNCLAIMED_MS / 3
 /** How long a claimed action is kept when its end is never reported. */
 const NAMED_RUNNING_MS = 10 * 60_000
 /** Actions kept for one session host as one member asked for them. */
@@ -230,7 +232,8 @@ export function invocationDigest(action: { sessionId?: string; toolName: string;
  * nothing itself (`invocation.wake` sent on by the members between them).
  * Each names one action of one host and the member that asked.
  *
- * An action is claimed within `unclaimedMs` of the request or not at all.
+ * An action is claimed within `unclaimedMs` of the request or not at all;
+ * asked for again before it is claimed, it waits that long from then.
  * The first claim binds it to what the action is (`invocationDigest`): a
  * later claim of the same id is taken only for that same action, and the
  * entry goes when the run ends, however it ends. A member takes back what

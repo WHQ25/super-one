@@ -2223,7 +2223,13 @@ action, connected or not (`packages/runtime/src/mesh/target-wake.ts`):
   than itself are limited to six a minute. The host queues the action only
   after the provider answered, so a connected consumer never sees an
   action its member was not asked for.
-- An action is claimed within 30 s of the request or not run. The first
+- An action is claimed within 30 s of the last request for it or not run.
+  While it waits unclaimed in the session host's queue, behind the tools
+  the provider already runs, the host asks for it again every 10 s, the
+  way it asked first, so each member of the chain sends it on only while
+  its step stands; a request refused is not repeated, and one that reaches
+  nobody is tried again. Once claimed it is asked for no more, and its
+  deadline bounds the wait as it does for any action. The first
   claim binds it to what the action is (its session, tool and arguments):
   the same id is not taken for another action. The entry goes when the run
   ends, answered, failed or given up, so nothing runs twice on one request.

@@ -37,7 +37,7 @@ export function desktopMeshTargets(domain: {
         // Asked over this desktop's own links: one it dialed with its member key, or its pairing with a node.
         wake: async (target, capability, ask) => {
           const { getEnvironmentHost } = await import('../environment/environment-host')
-          await getEnvironmentHost().memberLinks.wake(target, capability, ask)
+          return getEnvironmentHost().memberLinks.wake(target, capability, ask)
         },
       })
     },

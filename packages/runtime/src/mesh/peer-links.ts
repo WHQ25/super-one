@@ -306,7 +306,7 @@ export interface MeshTargetResolution {
   providerDirectory: string
   tag: string
   fingerprint: string
-  wake?: (capability: string, actionId: string) => Promise<void>
+  wake?: (capability: string, actionId: string) => Promise<{ renew: boolean } | void>
 }
 
 /**
@@ -333,9 +333,10 @@ export function resolveMeshTarget(input: {
   /**
    * Asks a member to run its consumer here for a capability: to connect when
    * `connected` is false, and to run the action `actionId` when this host
-   * holds the capability only through other members.
+   * holds the capability only through other members. `renew`: the member
+   * keeps that action only a while, and is asked again while it waits.
    */
-  wake?(member: { key: string; environmentId: string }, capability: string, ask: { connected: boolean; actionId: string }): Promise<void>
+  wake?(member: { key: string; environmentId: string }, capability: string, ask: { connected: boolean; actionId: string }): Promise<{ renew: boolean } | void>
 }): MeshTargetResolution | null {
   const row = meshStatus(input.nodeHome).members?.find(
     (item) => (item.environmentId === input.member || item.key === input.member) && item.key !== lower(input.selfKey),

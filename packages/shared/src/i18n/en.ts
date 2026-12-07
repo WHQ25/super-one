@@ -1853,6 +1853,7 @@ export type Messages = {
           activityEmpty: string
           activityDirect: string
           activityReported: string
+          activityVerified: string
           suspendLabel: string
           resumeLabel: string
           offersToMe: string
@@ -8495,6 +8496,7 @@ export const en: Messages = {
           activityEmpty: 'No cross-device capability calls recorded yet.',
           activityDirect: 'Direct caller',
           activityReported: 'Reported chain',
+          activityVerified: 'Verified chain',
           suspendLabel: 'Pause Access',
           resumeLabel: 'Resume Access',
           offersToMe: 'Available to Me',

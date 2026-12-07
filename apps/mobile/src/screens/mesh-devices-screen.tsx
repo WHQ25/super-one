@@ -4,6 +4,7 @@ import { Text } from '../ui/text'
 import { useMobileTheme } from '../theme/context'
 import {
   groupWorkspace,
+  meshActivityLine,
   type MeshActivityEntry,
   type MeshAdminRemoval,
   type MeshAdmissionView,
@@ -126,7 +127,7 @@ export function MeshDevicesScreen(props: MeshDevicesScreenProps) {
       {props.picker?.map((device) => <Text key={device.id} style={ink}>{copy.picker.title}: {device.name}</Text>)}
       {props.denied ? <Text style={ink}>{copy.denied.title}: {props.denied.capability} · {props.denied.provider} · {props.denied.reason}</Text> : null}
       {props.activity?.map((entry, index) => (
-        <Text key={entry.id ?? `${entry.directCaller}-${index}`} style={ink}>{copy.activity.direct} {entry.directCaller}. {copy.activity.reported}: {entry.reported.join(' → ')}</Text>
+        <Text key={entry.id ?? `${entry.directCaller}-${index}`} style={ink}>{meshActivityLine(entry, copy.activity)}</Text>
       ))}
       {props.admission ? (
         <View>

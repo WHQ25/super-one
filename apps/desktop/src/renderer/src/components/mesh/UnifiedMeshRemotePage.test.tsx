@@ -250,6 +250,24 @@ describe('UnifiedMeshRemotePage', () => {
     expect(document.querySelector('[data-mesh-node-drawer] .overflow-y-auto')).toHaveClass('[scrollbar-gutter:stable]')
   })
 
+  it('lists recent calls with the chain this desktop checked apart from the chain the caller reported', async () => {
+    vi.mocked(window.app.getMeshDevicesView).mockResolvedValue({
+      ...BASE_MESH,
+      activity: [
+        { id: '2', directCaller: 'GPU Node', reported: ['Mesh iPhone'], verified: ['Mac Studio'], capability: 'agent' },
+        { id: '1', directCaller: 'Mac Studio', reported: [], capability: 'browser' },
+      ],
+    })
+    render(<UnifiedMeshRemotePage />)
+    fireEvent.click(await screen.findByText('My Mac'))
+    // Collapsed, the newest call is named; opened, every call with its chains.
+    fireEvent.click(await screen.findByRole('button', { name: '2' }))
+    expect(await screen.findByText('Verified chain: Mac Studio')).toBeInTheDocument()
+    expect(screen.getByText('Reported chain: Mesh iPhone')).toBeInTheDocument()
+    expect(screen.getByText('Direct caller: Mac Studio')).toBeInTheDocument()
+    expect(screen.getAllByText(/^(Verified|Reported) chain:/)).toHaveLength(2)
+  })
+
   it('renders unified category views for desktop, node, and phone', async () => {
     const user = userEvent.setup()
     render(<UnifiedMeshRemotePage />)

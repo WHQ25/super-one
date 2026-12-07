@@ -138,6 +138,7 @@ export function readMeshDevicesView(nodeHome: string, localName: string): MeshDe
     id: String(row.id),
     directCaller: nameOfKey(row.directCaller),
     reported: row.reported.map(nameOfKey),
+    ...(row.verified.length > 0 ? { verified: row.verified.map(nameOfKey) } : {}),
     capability: row.capability,
   }))
   const dictation = dictationProviderChoices({

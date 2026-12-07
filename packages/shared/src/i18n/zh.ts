@@ -1898,6 +1898,7 @@ export const zh: Messages = {
           activityEmpty: '还没有跨设备能力调用记录。',
           activityDirect: '直接调用方',
           activityReported: '上报调用链',
+          activityVerified: '已验证调用链',
           suspendLabel: '暂停访问',
           resumeLabel: '恢复访问',
           offersToMe: '它向我开放',

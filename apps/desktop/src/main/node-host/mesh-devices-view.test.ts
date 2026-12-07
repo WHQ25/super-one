@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { generateEd25519KeyPair } from '@superone/runtime/crypto/crypto-util'
 import { openNodeDatabase } from '@superone/runtime/db/database'
 import { meshOfferChains, writeMeshGrants } from '@superone/runtime/mesh/delegations'
+import { recordCapabilityActivity } from '@superone/runtime/mesh/grants'
 import { dropMeshPeerPaths, recordMeshPeerReport, resetMeshPeerLinksForTests } from '@superone/runtime/mesh/peer-links'
 import { rawPublicKeyFromPem } from '@superone/runtime/mesh/sign'
 import { addMeshMember, createMesh, installMeshDocument, readMeshDocument } from '@superone/runtime/mesh/store'
@@ -62,6 +63,31 @@ describe('readMeshDevicesView', () => {
     expect(granted.dictation).toContainEqual({
       id: 'env-phone', name: 'Phone', kind: 'member', available: true,
     })
+  })
+
+  it('names the caller of each logged call, the chain this device checked, and the chain the caller reported', () => {
+    const [desk, node, phone] = ['Studio', 'GPU Node', 'Phone'].map((name) => {
+      const dir = home()
+      const identity = loadOrCreateIdentity(dir)
+      return { name, home: dir, identity, key: identity.publicKeyFingerprint }
+    }) as [Member, Member, Member]
+    createMesh(desk.home, { name: desk.name, kind: 'desktop' })
+    for (const [member, kind] of [[node, 'node'], [phone, 'phone']] as const) {
+      addMeshMember(desk.home, {
+        key: member.key,
+        publicKey: Buffer.from(rawPublicKeyFromPem(member.identity.publicKeyPem)).toString('hex'),
+        environmentId: member.identity.environmentId,
+        name: member.name,
+        kind,
+      })
+    }
+    // Served on the caller's own grant, with what it reports; then on a chain this device checked.
+    recordCapabilityActivity(desk.home, { capability: 'agent', directCaller: node.key, reported: [phone.key], outcome: 'ok' })
+    recordCapabilityActivity(desk.home, { capability: 'agent', directCaller: phone.key, verified: [node.key], outcome: 'ok' })
+    expect(readMeshDevicesView(desk.home, desk.name).activity).toEqual([
+      expect.objectContaining({ directCaller: 'Phone', reported: [], verified: ['GPU Node'], capability: 'agent' }),
+      { id: expect.any(String), directCaller: 'GPU Node', reported: ['Phone'], capability: 'agent' },
+    ])
   })
 
   it('lists what this device holds from another member and names the path of each step it passes on', () => {

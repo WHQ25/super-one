@@ -245,6 +245,11 @@ function SelfDesktopView(props: {
                       </Badge>
                     )}
                   </div>
+                  {entry.verified && entry.verified.length > 0 && (
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      {t('settings.remote.mesh.inspector.activityVerified')}: {entry.verified.join(' → ')}
+                    </p>
+                  )}
                   {entry.reported.length > 0 && (
                     <p className="mt-0.5 text-[11px] text-muted-foreground">
                       {t('settings.remote.mesh.inspector.activityReported')}: {entry.reported.join(' → ')}

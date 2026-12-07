@@ -40,7 +40,7 @@ export interface MeshDevicesMessages {
   workspace: { title: string; online: string; offline: string; mixed: string }
   picker: { title: string }
   denied: { title: string }
-  activity: { title: string; direct: string; reported: string }
+  activity: { title: string; direct: string; reported: string; verified: string }
   dictation: { title: string; thisDevice: string; unavailable: string }
   admission: {
     create: string
@@ -107,7 +107,7 @@ export const meshDevicesEn: MeshDevicesMessages = {
   workspace: { title: 'Workspace', online: 'Online', offline: 'Offline', mixed: 'Some devices offline' },
   picker: { title: 'Choose a Device' },
   denied: { title: 'Not available' },
-  activity: { title: 'Activity', direct: 'Called by', reported: 'Reported chain' },
+  activity: { title: 'Activity', direct: 'Called by', reported: 'Reported chain', verified: 'Verified chain' },
   dictation: { title: 'Dictation', thisDevice: 'This Device', unavailable: 'Unavailable' },
   admission: {
     create: 'Create a Mesh',
@@ -174,7 +174,7 @@ export const meshDevicesZh: MeshDevicesMessages = {
   workspace: { title: '工作区', online: '在线', offline: '离线', mixed: '有设备离线' },
   picker: { title: '选择设备' },
   denied: { title: '不可用' },
-  activity: { title: '活动', direct: '直接调用', reported: '对方报告的链路' },
+  activity: { title: '活动', direct: '直接调用', reported: '对方报告的链路', verified: '已验证的链路' },
   dictation: { title: '听写', thisDevice: '这台设备', unavailable: '不可用' },
   admission: {
     create: '创建设备网格',

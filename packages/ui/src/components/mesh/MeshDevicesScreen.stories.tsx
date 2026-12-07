@@ -81,7 +81,16 @@ export const DeniedCapability: Story = {
   args: { denied: { capability: 'computer', provider: 'Studio', reason: 'not granted' } },
 }
 export const ActivityLog: Story = {
-  args: { activity: [{ directCaller: 'Studio', reported: ['Phone'] }] },
+  args: {
+    activity: [
+      // Served on this device's own grant; Studio says the call came from Phone.
+      { directCaller: 'Studio', reported: ['Phone'] },
+      // Served on a signed chain this device checked: it passed through Studio and Laptop.
+      { directCaller: 'Build Node', reported: ['Phone'], verified: ['Studio', 'Laptop'] },
+      { directCaller: 'Laptop', reported: [], verified: ['Studio'] },
+      { directCaller: 'Phone', reported: [] },
+    ],
+  },
 }
 export const DictationUnavailable: Story = {
   args: {

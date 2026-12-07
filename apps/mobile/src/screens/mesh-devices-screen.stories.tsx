@@ -88,7 +88,15 @@ export const DevicePicker = { args: { picker: long.slice(0, 3) } }
 export const DevicePickerDark = dark(DevicePicker)
 export const DeniedCapability = { args: { denied: { capability: 'computer', provider: 'Studio', reason: 'not granted' } } }
 export const DeniedCapabilityDark = dark(DeniedCapability)
-export const ActivityLog = { args: { activity: [{ directCaller: 'Studio', reported: ['Phone'] }] } }
+export const ActivityLog = {
+  args: {
+    activity: [
+      { directCaller: 'Studio', reported: ['Phone'] },
+      { directCaller: 'Build Node', reported: ['Phone'], verified: ['Studio', 'Laptop'] },
+      { directCaller: 'Phone', reported: [] },
+    ],
+  },
+}
 export const ActivityLogDark = dark(ActivityLog)
 export const DictationUnavailable = {
   args: {

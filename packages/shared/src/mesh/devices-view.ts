@@ -122,9 +122,22 @@ export interface MeshPendingRemoval {
 export interface MeshActivityEntry {
   id?: string
   directCaller: string
+  /** Members the caller says the call came through before it, first caller first. */
   reported: string[]
+  /**
+   * Members between this device and the caller, in the order the capability
+   * was passed on, when the caller was served on a signed chain this device
+   * checked. Absent or empty when it was served on its own grant.
+   */
+  verified?: string[]
   capability?: string
   method?: string
+}
+
+/** One activity entry as a line: who called, the chain this device checked, and the chain the caller reported. */
+export function meshActivityLine(entry: MeshActivityEntry, copy: { direct: string; reported: string; verified: string }): string {
+  const chain = (label: string, members: readonly string[] | undefined) => members?.length ? ` ${label}: ${members.join(' → ')}.` : ''
+  return `${copy.direct} ${entry.directCaller}.${chain(copy.verified, entry.verified)}${chain(copy.reported, entry.reported)}`
 }
 
 export interface MeshDictationChoice {

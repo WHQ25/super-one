@@ -1,6 +1,7 @@
 import type { MeshDevicesMessages } from '@superone/shared/i18n/mesh-devices'
 import {
   groupWorkspace,
+  meshActivityLine,
   type MeshActivityEntry,
   type MeshAdminRemoval,
   type MeshAdmissionView,
@@ -228,7 +229,7 @@ export function MeshDevicesScreen(props: MeshDevicesScreenProps) {
           <ul>
             {props.activity.map((entry, index) => (
               <li key={entry.id ?? `${entry.directCaller}-${entry.reported.join('-')}-${index}`}>
-                {copy.activity.direct} {entry.directCaller}. {copy.activity.reported}: {entry.reported.join(' → ')}
+                {meshActivityLine(entry, copy.activity)}
               </li>
             ))}
           </ul>

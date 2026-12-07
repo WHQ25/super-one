@@ -61,6 +61,9 @@ const RICH_MESH: MeshDevicesSnapshot = {
   activity: [
     { id: '1', directCaller: 'Mac Studio', reported: ['iPhone 16 Pro', 'Mac Studio'], capability: 'browser' },
     { id: '2', directCaller: 'iPhone 16 Pro', reported: ['iPhone 16 Pro'], capability: 'agent' },
+    // Served on a signed chain this desktop checked, with the members the caller reports behind it.
+    { id: '3', directCaller: 'RTX 5090 Node', reported: ['iPhone 16 Pro'], verified: ['Mac Studio'], capability: 'agent' },
+    { id: '4', directCaller: 'Mac Studio', reported: [], capability: 'ai.provider' },
   ],
 }
 
@@ -714,6 +717,18 @@ export const SelfDesktopHubInspector: Story = {
     await userEvent.click(await canvas.findByText('Hangqi MacBook Pro'))
     await expect(await canvas.findByText('Mesh & Connections')).toBeInTheDocument()
     await expect(await canvas.findByText('Capabilities Shared With This Device')).toBeInTheDocument()
+  },
+}
+
+/** The activity log opened: each call with the chain this desktop checked and the chain the caller reported. */
+export const SelfDesktopActivityOpen: Story = {
+  parameters: { withEnvironments: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByText('Hangqi MacBook Pro'))
+    await userEvent.click(await canvas.findByRole('button', { name: '4' }))
+    await expect(await canvas.findByText('Verified chain: Mac Studio')).toBeInTheDocument()
+    await expect(await canvas.findByText('Direct caller: RTX 5090 Node')).toBeInTheDocument()
   },
 }
 

@@ -549,8 +549,15 @@ Two limits of the model, stated instead of hidden:
 
 ## 9. Routing
 
-- Each member publishes signed route hints with its roster entry: the LAN name
-  and port of its node listener, Tailscale address, relay URL and room.
+- Each member signs its own route hints with its member key and exchanges
+  them with its offers: the private or Tailscale IP address and port of its
+  listener, and its relay URL and room. They are kept in memory, not in the
+  roster, so members on different versions still agree on the roster; the
+  newest `issuedAt` wins. A member dials a direct hint only when it is a
+  private or Tailscale IP literal, and a relay hint only on a relay it already
+  knows, so a hint cannot send it to an arbitrary host. A hint only says where
+  to try: the mesh channel still proves who answers. Every member that
+  exchanges offers learns the others' private addresses.
 - A member that offers any capability keeps its listener and its relay room up
   while it is in a mesh. A desktop's listener no longer depends on having a
   controller. A CLI node owns a relay room too, so a member can reach it

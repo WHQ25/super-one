@@ -14,6 +14,7 @@ import {
 } from './capability-catalog'
 import { defaultHostProbes, deriveOfferedWithCases } from './capability-offered'
 import { grantLimits } from './capability-scope'
+import { isNodeMutatingCall } from './rpc-mutating-methods'
 
 export * from './capability-catalog'
 export { defaultHostProbes }
@@ -186,7 +187,7 @@ function legacyOf(method: string): AuthScope | null {
   ) {
     return 'session:operate'
   }
-  if (method === 'mesh.roster' || method === 'mesh.sync' || method === 'mesh.deliverRemoval' || method === 'mesh.move' || method === 'mesh.bind' || method === 'mesh.offers') return null
+  if (method === 'mesh.roster' || method === 'mesh.sync' || method === 'mesh.deliverRemoval' || method === 'mesh.move' || method === 'mesh.bind' || method === 'mesh.offers' || method === 'mesh.chain' || method === 'mesh.withdraw') return null
   if (method === 'access.listGrants' || method === 'access.setGrants') return 'access:manage'
   if (method === 'invocation.wake' || method === 'invocation.raiseInteraction') return 'session:operate'
   return null
@@ -249,6 +250,8 @@ function capabilityOfName(method: string): CapabilityId | null {
     || method === 'mesh.move'
     || method === 'mesh.bind'
     || method === 'mesh.offers'
+    || method === 'mesh.chain'
+    || method === 'mesh.withdraw'
     || method.startsWith('forward.')
   ) {
     return 'agent'
@@ -266,8 +269,10 @@ function one(method: string): MethodAuthorization | null {
   const row = rule(method, capability, 'grant', mode, legacyOf(method))
   // `mesh.move` carries an instruction signed with an owner's or admin's roster key, checked by the moved member.
   // `mesh.bind` carries a proof signed with the caller's member key; `mesh.offers` reports what the bound member grants.
+  // `mesh.chain` and `mesh.withdraw` carry records signed by the members they speak for, checked by the host.
   if (
     method === 'mesh.roster' || method === 'mesh.sync' || method === 'mesh.move' || method === 'mesh.bind' || method === 'mesh.offers'
+    || method === 'mesh.chain' || method === 'mesh.withdraw'
     || method === 'environment.descriptor' || method === 'environment.health'
   ) {
     row.rosterExchange = true
@@ -326,6 +331,25 @@ export function methodCases(method: string, input?: unknown): MethodAuthorizatio
   }
   const row = one(method)
   return row ? [row] : []
+}
+
+/** Scopes a read-only client holds: what a call may need and still be served on a presented chain. */
+const CHAIN_READ_SCOPES: ReadonlySet<AuthScope | null> = new Set(['session:read', 'environment:read', 'project:read', 'workspace:read'])
+
+/** Calls a read-only client may make that still act on the host: they open a connection. */
+const CHAIN_ACTING_READS: ReadonlySet<string> = new Set(['session.connection.reconnect', 'harness.connect'])
+
+/**
+ * Whether a call can be served to a member on a chain it presents to the
+ * provider itself. Only what reads: a call that changes state, takes control
+ * or opens a terminal goes through the members of the chain, each in its
+ * own name. Session files are admitted by their own rule and stay there too.
+ */
+export function chainServesCall(method: string, payload?: unknown): boolean {
+  if (isNodeMutatingCall(method, payload) || CHAIN_ACTING_READS.has(method)) return false
+  if (method === 'topic.unsubscribe' || method === 'session.unsubscribeDetail') return true
+  const cases = selectCases(method, payload, methodCases(method, payload))
+  return cases.length > 0 && cases.every((row) => row.auth === 'grant' && !row.rosterExchange && CHAIN_READ_SCOPES.has(row.legacyScope))
 }
 
 export function capabilityOf(method: string): MethodAuthorization | null {

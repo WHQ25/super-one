@@ -41,6 +41,7 @@ export interface WsTicketResult {
   expiresAt: number
 }
 
+/** One object for each connection a host accepts: what a connection alone holds, such as a presented chain, is kept by it. */
 export interface AuthenticatedClient {
   clientSessionId: string
   scopes: AuthScope[]

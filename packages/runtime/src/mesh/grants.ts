@@ -22,7 +22,14 @@ export interface StoredCapabilityActivity {
   at: number
   capability: string
   directCaller: string
+  /**
+   * Members the call came through: behind the direct caller as it reports
+   * them, first caller first; or, when `verified`, the members between this
+   * host and the caller, in the order the capability was passed on.
+   */
   reported: string[]
+  /** The caller presented a signed chain that this host checked; `reported` is that chain's members. */
+  verified: boolean
   originMember: string
   outcome: string
 }
@@ -215,6 +222,7 @@ export function recordCapabilityActivity(
     capability: string
     directCaller: string
     reported?: readonly string[]
+    verified?: boolean
     originMember?: string
     outcome: string
     at?: number
@@ -224,8 +232,8 @@ export function recordCapabilityActivity(
     const db = openNodeDatabase(resolveMeshDbPath(nodeHome))
     try {
       db.prepare(
-        `INSERT INTO capability_activity (at, capability_id, direct_caller, reported_chain_json, origin_member, outcome)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO capability_activity (at, capability_id, direct_caller, reported_chain_json, origin_member, outcome, chain_verified)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         entry.at ?? Date.now(),
         entry.capability,
@@ -233,6 +241,7 @@ export function recordCapabilityActivity(
         JSON.stringify(entry.reported ?? []),
         entry.originMember ?? '',
         entry.outcome,
+        entry.verified ? 1 : 0,
       )
     } finally {
       db.close()
@@ -247,7 +256,7 @@ export function listCapabilityActivity(nodeHome: string, limit = 50): StoredCapa
     const db = openNodeDatabase(resolveMeshDbPath(nodeHome))
     try {
       const rows = db.prepare(
-        `SELECT id, at, capability_id, direct_caller, reported_chain_json, origin_member, outcome
+        `SELECT id, at, capability_id, direct_caller, reported_chain_json, origin_member, outcome, chain_verified
          FROM capability_activity
          ORDER BY id DESC
          LIMIT ?`,
@@ -259,6 +268,7 @@ export function listCapabilityActivity(nodeHome: string, limit = 50): StoredCapa
         reported_chain_json: string
         origin_member: string
         outcome: string
+        chain_verified: number
       }>
       return rows.map((row) => {
         let reported: string[] = []
@@ -274,6 +284,7 @@ export function listCapabilityActivity(nodeHome: string, limit = 50): StoredCapa
           capability: row.capability_id,
           directCaller: row.direct_caller,
           reported,
+          verified: row.chain_verified === 1,
           originMember: row.origin_member,
           outcome: row.outcome,
         }

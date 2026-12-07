@@ -2032,6 +2032,59 @@ leaves any pairing alone.
 - An envelope for an environment that is no other member of the node's mesh
   is still answered `environment_mismatch`.
 
+**A chain presented to the provider** (`packages/runtime/src/mesh/vouchers.ts`).
+A member that holds a capability through other members may connect to the
+provider itself and present the signed chain. The provider then serves the
+chain on that connection, on a lease the chain has to renew.
+
+- The provider signs a voucher (`typ: 'voucher'`) for its own first step:
+  the step's content, its clock, and its process start. Each stamp is later
+  than the one before. It signs none for a step it no longer grants.
+- Every member after the provider countersigns that voucher
+  (`typ: 'countersign'`) for the step it granted. A step is named by what it
+  says (from, to, capability, scope), not by its signature.
+- `mesh.chain { chain, voucher, countersigns }` presents them. The provider
+  checks the chain as it checks an offer (its own step first, the caller
+  last, current members, scopes that only narrow and that it enforces), that
+  its first step is still its grant, that the voucher is its own, for that
+  step, from this run, not ahead of its clock, and stamped less than 30 s
+  ago, and that each further step is countersigned under that voucher. It
+  answers with the capability, the scope every step leaves, and the time
+  left. Only a mesh channel presents a chain; a pairing does not.
+- The lease belongs to the connection it was presented on. Another
+  connection of the same member gets nothing from it. Presenting the same
+  chain with a newer voucher moves its end.
+- Under a lease the provider serves only calls that read
+  (`chainServesCall`): calls a read-only client may make, the session,
+  session-list, project and environment topics, and unsubscribing. What
+  changes state, takes control, opens a terminal or a tunnel, wakes the
+  provider, edits grants, or reads and writes session files is refused as
+  not granted, and goes through the members of the chain. The lease adds to
+  the member's own grants on that connection, so a list is cut to the
+  harnesses either allows.
+- The provider logs such a call with the caller it authenticated and the
+  members between them, in the order the capability was passed on, marked
+  as a chain it verified (`capability_activity.chain_verified`). What the
+  caller reports is not mixed into it. A call the member's own grants would
+  have served the same is logged as before.
+- The lease ends when the voucher's 30 s run out, when the provider's first
+  step is taken away or narrowed (checked on every call), when a member on
+  the chain leaves the mesh, and when a member withdraws. The provider then
+  closes the streams of that connection with `grant_revoked` and refuses the
+  next call. The connection stays: it also carries the member's own grants
+  and its offer exchange.
+- `mesh.withdraw { withdrawal }` carries a member's signed statement
+  (`typ: 'withdrawal'`) that it withdrew what it passed on from a provider,
+  to one member or to every one. The provider ends every lease with such a
+  step at once, and serves none on a voucher it stamped before the
+  withdrawal arrived; a chain that member countersigns again afterwards is
+  served. Only the provider's clock is compared. A withdrawal is taken only
+  from a current member's signature, naming current members, dated at most
+  10 min ahead, and newer than the last one from that member for the same
+  receiver, so one sent again ends nothing.
+- `mesh.chain` and `mesh.withdraw` need no grant, are never sent on, and are
+  not logged as a use of a capability.
+
 **Route hints** (`packages/runtime/src/mesh/route-hints.ts`) say where a
 member can be reached. They are not part of the roster.
 

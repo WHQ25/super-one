@@ -1,0 +1,427 @@
+import {
+  canonicalJson,
+  hexToBytes,
+  rosterRecordId,
+  verifyWith,
+  type MeshDelegation,
+  type MeshHeldPath,
+} from '@superone/shared/mesh/roster'
+import { loadOrCreateIdentity } from '../server/identity'
+import { watchMeshGrants, watchMeshSteps } from './grant-watch'
+import { effectiveCapabilityGrants } from './local-limits'
+import { pathPassesOn, verifyPresentedChain } from './peer-links'
+import { nodeMeshVerifier, signMeshRecord } from './sign'
+import { meshStatus } from './store'
+
+/**
+ * The lease a direct connection lives on.
+ *
+ * A member that holds a capability through other members may call its
+ * provider directly, with the signed chain as its authority. The members on
+ * the chain do not see those calls, so the chain has to keep saying it
+ * stands:
+ *
+ * - The provider signs a voucher for its own step, stamped with its clock.
+ * - Each member on the chain countersigns that voucher for the step it
+ *   granted, and only while it still grants it.
+ * - The provider serves a chain for `VOUCHER_SERVE_MS` after the stamp of
+ *   the voucher presented with it. The consumer presents a newer one before
+ *   that runs out.
+ * - A member that withdraws a step says so in a signed withdrawal, passed
+ *   toward the provider. The provider then serves no voucher it stamped
+ *   before the withdrawal reached it; a chain the member countersigns again
+ *   afterwards is served as before.
+ *
+ * Only the provider's clock is read: a voucher is fresh by its own stamp,
+ * and a withdrawal counts from when the provider received it.
+ *
+ * A step is named by what it says (from, to, capability, scope), never by
+ * its signature: a step with no stored row is signed anew each time it is
+ * read.
+ */
+export interface MeshStepContent {
+  from: string
+  to: string
+  capability: string
+  scope?: Record<string, unknown> | null
+}
+
+export interface MeshVoucher {
+  typ: 'voucher'
+  meshId: string
+  /** The provider, which signed it. */
+  issuer: string
+  /** The provider's own step this voucher is for. */
+  step: string
+  /** The provider's clock when it signed; later for each voucher it signs. */
+  stampedAt: number
+  /** When the provider's process started: a voucher from before a restart is not served. */
+  start: number
+  sig: string
+}
+
+export interface MeshCountersign {
+  typ: 'countersign'
+  meshId: string
+  /** The member that granted the step, which signed it. */
+  issuer: string
+  /** Id of the voucher this is for. */
+  voucher: string
+  /** The step that member granted. */
+  step: string
+  sig: string
+}
+
+export interface MeshWithdrawal {
+  typ: 'withdrawal'
+  meshId: string
+  /** The member that withdrew, which signed it. */
+  issuer: string
+  /** The provider of what it passed on. */
+  origin: string
+  /** The member it passed that on to; null is every member. */
+  to: string | null
+  issuedAt: number
+  sig: string
+}
+
+export interface MeshLeaseProof {
+  chain: MeshDelegation[]
+  voucher: MeshVoucher
+  countersigns: MeshCountersign[]
+}
+
+/** How long a provider serves a chain after the stamp of its voucher. */
+export const VOUCHER_SERVE_MS = 30_000
+/** How often a consumer presents a newer voucher. */
+export const VOUCHER_RENEW_MS = 10_000
+/** A withdrawal dated further ahead than this is not taken: it would outrank every later one. */
+const MAX_AHEAD_MS = 10 * 60_000
+const MAX_COUNTERSIGNS = 16
+
+const lower = (value: string) => value.toLowerCase()
+const processStart = Date.now()
+
+interface HomeState {
+  /** The stamp of the last voucher signed here. */
+  lastStamp: number
+  /** Withdrawals taken, by issuer and receiver: the newest one's date, and the last stamp signed before it arrived. */
+  withdrawn: Map<string, { issuedAt: number; barred: number }>
+  leases: Set<LiveLease>
+}
+
+const homes = new Map<string, HomeState>()
+const stateOf = (nodeHome: string) => {
+  let found = homes.get(nodeHome)
+  if (!found) homes.set(nodeHome, found = { lastStamp: 0, withdrawn: new Map(), leases: new Set() })
+  return found
+}
+
+/** This host's clock for vouchers: never behind a stamp it already signed. */
+const clockOf = (nodeHome: string, now: number) => Math.max(now, stateOf(nodeHome).lastStamp)
+
+/** A step as its content: the same for every signature of it. */
+export function meshStepId(step: MeshStepContent): string {
+  return canonicalJson([lower(step.from), lower(step.to), step.capability, step.scope ?? null])
+}
+
+export function meshVoucherId(voucher: MeshVoucher): string {
+  return rosterRecordId(nodeMeshVerifier(), voucher)
+}
+
+function signedByMember(record: { issuer: string }, members: readonly { key: string; publicKey: string }[]): boolean {
+  const member = members.find((row) => row.key === lower(record.issuer))
+  const publicKey = member ? hexToBytes(member.publicKey) : null
+  return !!publicKey && verifyWith(nodeMeshVerifier(), publicKey, record)
+}
+
+const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 4096
+const stamp = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value)
+
+function readVoucher(value: unknown): MeshVoucher | null {
+  const raw = value as Partial<MeshVoucher> | null
+  if (!raw || raw.typ !== 'voucher' || !text(raw.meshId) || !text(raw.issuer) || !text(raw.step) || !text(raw.sig) || !stamp(raw.stampedAt) || !stamp(raw.start)) return null
+  return { typ: 'voucher', meshId: raw.meshId, issuer: raw.issuer, step: raw.step, stampedAt: raw.stampedAt, start: raw.start, sig: raw.sig }
+}
+
+function readCountersign(value: unknown): MeshCountersign | null {
+  const raw = value as Partial<MeshCountersign> | null
+  if (!raw || raw.typ !== 'countersign' || !text(raw.meshId) || !text(raw.issuer) || !text(raw.voucher) || !text(raw.step) || !text(raw.sig)) return null
+  return { typ: 'countersign', meshId: raw.meshId, issuer: raw.issuer, voucher: raw.voucher, step: raw.step, sig: raw.sig }
+}
+
+function readWithdrawal(value: unknown): MeshWithdrawal | null {
+  const raw = value as Partial<MeshWithdrawal> | null
+  if (!raw || raw.typ !== 'withdrawal' || !text(raw.meshId) || !text(raw.issuer) || !text(raw.origin) || !text(raw.sig) || !stamp(raw.issuedAt)) return null
+  if (raw.to !== null && !text(raw.to)) return null
+  return { typ: 'withdrawal', meshId: raw.meshId, issuer: raw.issuer, origin: raw.origin, to: raw.to, issuedAt: raw.issuedAt, sig: raw.sig }
+}
+
+/** Whether this host grants the step now, its own limits applied. */
+function grantsStep(nodeHome: string, step: Omit<MeshStepContent, 'from'>): boolean {
+  return effectiveCapabilityGrants(nodeHome, lower(step.to)).some((grant) => pathPassesOn(grant, step))
+}
+
+/**
+ * The provider's voucher for a step it grants now, or null when it does not
+ * grant it (any more). Signed with the provider's member key.
+ */
+export function stampMeshVoucher(nodeHome: string, step: Omit<MeshStepContent, 'from'>, now = Date.now()): MeshVoucher | null {
+  const status = meshStatus(nodeHome)
+  if (!status.inMesh || !status.meshId || !grantsStep(nodeHome, step)) return null
+  const identity = loadOrCreateIdentity(nodeHome)
+  const state = stateOf(nodeHome)
+  state.lastStamp = Math.max(now, state.lastStamp + 1)
+  return signMeshRecord(identity.privateKeyPem, {
+    typ: 'voucher' as const,
+    meshId: status.meshId,
+    issuer: identity.publicKeyFingerprint,
+    step: meshStepId({ ...step, from: identity.publicKeyFingerprint }),
+    stampedAt: state.lastStamp,
+    start: processStart,
+  })
+}
+
+/** This member's signature under a voucher, for a step it grants now. The caller checks that it does. */
+export function countersignMeshVoucher(nodeHome: string, voucher: MeshVoucher, step: Omit<MeshStepContent, 'from'>): MeshCountersign {
+  const identity = loadOrCreateIdentity(nodeHome)
+  return signMeshRecord(identity.privateKeyPem, {
+    typ: 'countersign' as const,
+    meshId: voucher.meshId,
+    issuer: identity.publicKeyFingerprint,
+    voucher: meshVoucherId(voucher),
+    step: meshStepId({ ...step, from: identity.publicKeyFingerprint }),
+  })
+}
+
+const withdrawnKey = (issuer: string, to: string | null) => `${lower(issuer)}>${to === null ? '*' : lower(to)}`
+
+/** This member's statement that it withdrew what it passed on from a provider, to one member or to every one. */
+export function signMeshWithdrawal(nodeHome: string, input: { origin: string; to: string | null }, now = Date.now()): MeshWithdrawal | null {
+  const status = meshStatus(nodeHome)
+  if (!status.inMesh || !status.meshId) return null
+  const identity = loadOrCreateIdentity(nodeHome)
+  const to = input.to === null ? null : lower(input.to)
+  const state = stateOf(nodeHome)
+  const key = withdrawnKey(identity.publicKeyFingerprint, to)
+  // Later than the last one for this receiver, so each is taken where the last was.
+  const issuedAt = Math.max(now, (state.withdrawn.get(key)?.issuedAt ?? 0) + 1)
+  state.withdrawn.set(key, { issuedAt, barred: -1 })
+  return signMeshRecord(identity.privateKeyPem, {
+    typ: 'withdrawal' as const,
+    meshId: status.meshId,
+    issuer: identity.publicKeyFingerprint,
+    origin: lower(input.origin),
+    to,
+    issuedAt,
+  })
+}
+
+function stepWithdrawn(withdrawal: Pick<MeshWithdrawal, 'issuer' | 'to'>, step: MeshStepContent): boolean {
+  return lower(step.from) === lower(withdrawal.issuer) && (withdrawal.to === null || lower(step.to) === lower(withdrawal.to))
+}
+
+/**
+ * Take a withdrawal: it must be signed by a current member of this mesh,
+ * name current members, and be newer than the last one that member sent for
+ * the same receiver, so one that is sent again does nothing. `fresh` says it was new here, and so is
+ * worth passing on toward the provider.
+ *
+ * As the provider it names, this host ends at once every chain it serves
+ * that has such a step, and serves none on a voucher it stamped before.
+ */
+export function acceptMeshWithdrawal(nodeHome: string, value: unknown, now = Date.now()): { withdrawal: MeshWithdrawal; fresh: boolean } | null {
+  const withdrawal = readWithdrawal(value)
+  const status = meshStatus(nodeHome)
+  if (!withdrawal || !status.inMesh || !status.meshId || !status.members) return null
+  if (withdrawal.meshId !== status.meshId || withdrawal.issuedAt > now + MAX_AHEAD_MS || !signedByMember(withdrawal, status.members)) return null
+  // Only steps between current members are remembered, so what is kept is bounded by the roster.
+  const member = (key: string) => status.members!.some((row) => row.key === lower(key))
+  if (!member(withdrawal.origin) || (withdrawal.to !== null && !member(withdrawal.to))) return null
+  const state = stateOf(nodeHome)
+  const key = withdrawnKey(withdrawal.issuer, withdrawal.to)
+  if ((state.withdrawn.get(key)?.issuedAt ?? -1) >= withdrawal.issuedAt) return { withdrawal, fresh: false }
+  const provider = lower(withdrawal.origin) === loadOrCreateIdentity(nodeHome).publicKeyFingerprint
+  state.withdrawn.set(key, { issuedAt: withdrawal.issuedAt, barred: provider ? state.lastStamp : -1 })
+  if (provider) {
+    for (const lease of [...state.leases]) {
+      if (lease.held.chain.some((step) => stepWithdrawn(withdrawal, step))) endLease(lease, 'withdrawn')
+    }
+  }
+  return { withdrawal, fresh: true }
+}
+
+/** Whether a member withdrew a step of the chain after the voucher was stamped. */
+function chainBarred(nodeHome: string, chain: readonly MeshStepContent[], stampedAt: number): boolean {
+  const { withdrawn } = stateOf(nodeHome)
+  return chain.some((step) => [withdrawnKey(step.from, step.to), withdrawnKey(step.from, null)]
+    .some((key) => stampedAt <= (withdrawn.get(key)?.barred ?? -1)))
+}
+
+/**
+ * What a chain and its voucher give the member that presents them to this
+ * host, its provider, and until when. The chain must verify and start at a
+ * step this host still grants. The voucher must be this host's own, for
+ * that step, from this run of it, stamped neither ahead of its clock nor
+ * `serveMs` ago or longer. Every further step must be countersigned under
+ * that voucher by the member that granted it, and none may have been
+ * withdrawn since the stamp.
+ */
+export function acceptMeshLease(
+  nodeHome: string,
+  consumerKey: string,
+  proof: unknown,
+  options: { now?: number; serveMs?: number } = {},
+): { ok: true; held: MeshHeldPath; stampedAt: number; expiresAt: number } | { ok: false; reason: string } {
+  const now = clockOf(nodeHome, options.now ?? Date.now())
+  const serveMs = options.serveMs ?? VOUCHER_SERVE_MS
+  const raw = (proof && typeof proof === 'object' ? proof : {}) as { chain?: unknown; voucher?: unknown; countersigns?: unknown }
+  const voucher = readVoucher(raw.voucher)
+  const countersigns = Array.isArray(raw.countersigns) && raw.countersigns.length <= MAX_COUNTERSIGNS ? raw.countersigns.map(readCountersign) : null
+  if (!voucher || !countersigns || countersigns.some((item) => item === null)) return { ok: false, reason: 'malformed' }
+  const verified = verifyPresentedChain(nodeHome, consumerKey, raw.chain)
+  if (!verified.ok) return verified
+  const { chain } = verified.held
+  const status = meshStatus(nodeHome)
+  const members = status.members ?? []
+  const self = loadOrCreateIdentity(nodeHome).publicKeyFingerprint
+  if (lower(voucher.issuer) !== self || voucher.meshId !== status.meshId || voucher.step !== meshStepId(chain[0]!)) return { ok: false, reason: 'wrong_voucher' }
+  if (!signedByMember(voucher, members)) return { ok: false, reason: 'invalid_signature' }
+  if (voucher.start !== processStart) return { ok: false, reason: 'restarted' }
+  if (voucher.stampedAt > now) return { ok: false, reason: 'future' }
+  if (now - voucher.stampedAt >= serveMs) return { ok: false, reason: 'stale' }
+  const voucherId = meshVoucherId(voucher)
+  for (const step of chain.slice(1)) {
+    const signed = (countersigns as MeshCountersign[]).find((item) => lower(item.issuer) === lower(step.from) && item.voucher === voucherId && item.step === meshStepId(step))
+    if (!signed) return { ok: false, reason: 'not_countersigned' }
+    if (signed.meshId !== status.meshId || !signedByMember(signed, members)) return { ok: false, reason: 'invalid_signature' }
+  }
+  if (chainBarred(nodeHome, chain, voucher.stampedAt)) return { ok: false, reason: 'withdrawn' }
+  return { ok: true, held: verified.held, stampedAt: voucher.stampedAt, expiresAt: voucher.stampedAt + serveMs }
+}
+
+/**
+ * A chain a connection presented, served until `expiresAt`.
+ *
+ * A lease belongs to the connection it was presented on (`owner`: the
+ * client object a host creates for each connection it accepts), and gives
+ * nothing to another connection of the same member. It ends when its voucher runs
+ * out, when a member on the chain withdraws, when this host's own first step
+ * is gone, when a member on the chain leaves the mesh, and with the
+ * connection.
+ */
+interface LiveLease {
+  nodeHome: string
+  owner: object
+  id: string
+  held: MeshHeldPath
+  stampedAt: number
+  expiresAt: number
+  timer: ReturnType<typeof setTimeout> | null
+  stop: Array<() => void>
+}
+
+const leasesByOwner = new WeakMap<object, Map<string, LiveLease>>()
+const endWatches = new WeakMap<object, (reason: string) => void>()
+
+/**
+ * Stop serving a lease and tell its connection. `later` tells it after the
+ * caller is done: a lease found ended while a call or a stream's event is
+ * being judged must not close streams under that judgement.
+ */
+function endLease(lease: LiveLease, reason: string, later = false): void {
+  const owned = leasesByOwner.get(lease.owner)
+  if (owned?.get(lease.id) !== lease) return
+  owned.delete(lease.id)
+  stateOf(lease.nodeHome).leases.delete(lease)
+  if (lease.timer) clearTimeout(lease.timer)
+  for (const stop of lease.stop) stop()
+  const tell = () => endWatches.get(lease.owner)?.(reason)
+  if (later) queueMicrotask(tell)
+  else tell()
+}
+
+/** Told when a lease of this connection ends, with the reason. The returned function detaches it. */
+export function watchMeshLeases(owner: object, ended: (reason: string) => void): () => void {
+  endWatches.set(owner, ended)
+  return () => { if (endWatches.get(owner) === ended) endWatches.delete(owner) }
+}
+
+/**
+ * Take the chain and vouchers a member presents on a connection (`owner`),
+ * and serve the chain on that connection until its voucher runs out.
+ * Presenting the same chain with a newer voucher renews it.
+ */
+export function presentMeshLease(
+  nodeHome: string,
+  owner: object,
+  consumerKey: string,
+  proof: unknown,
+  options: { now?: number; serveMs?: number } = {},
+): { ok: true; capability: string; scope: Record<string, unknown> | null; expiresAt: number } | { ok: false; reason: string } {
+  const accepted = acceptMeshLease(nodeHome, consumerKey, proof, options)
+  if (!accepted.ok) return accepted
+  const { held } = accepted
+  const id = canonicalJson(held.chain.map(meshStepId))
+  let owned = leasesByOwner.get(owner)
+  if (!owned) leasesByOwner.set(owner, owned = new Map())
+  let lease = owned.get(id)
+  if (!lease) {
+    const created: LiveLease = { nodeHome, owner, id, held, stampedAt: accepted.stampedAt, expiresAt: accepted.expiresAt, timer: null, stop: [] }
+    created.stop.push(
+      // This host's own first step: gone when the grant under it is taken away or narrowed.
+      watchMeshGrants(nodeHome, lower(held.chain[0]!.to), () => endLease(created, 'grant revoked')),
+      // A member on the chain left the mesh, or everything this member reaches here ended.
+      watchMeshSteps(nodeHome, lower(consumerKey), (origin, reason) => {
+        if (origin === null || held.path.includes(origin)) endLease(created, reason)
+      }),
+    )
+    owned.set(id, created)
+    stateOf(nodeHome).leases.add(created)
+    lease = created
+  } else if (accepted.stampedAt > lease.stampedAt) {
+    lease.held = held
+    lease.stampedAt = accepted.stampedAt
+    lease.expiresAt = accepted.expiresAt
+  }
+  const live = lease
+  if (live.timer) clearTimeout(live.timer)
+  live.timer = setTimeout(() => endLease(live, 'lease expired'), Math.max(0, live.expiresAt - clockOf(nodeHome, options.now ?? Date.now())))
+  live.timer.unref?.()
+  return { ok: true, capability: live.held.capability, scope: live.held.scope, expiresAt: live.expiresAt }
+}
+
+export interface MeshLeaseGrant {
+  capability: string
+  scope: Record<string, unknown> | null
+  /** Members from this host to the one that presented the chain, both included. */
+  path: string[]
+}
+
+/** What the chains presented on a connection give it now. A lease whose time or first step is gone ends here. */
+export function meshLeaseGrants(owner: object, now = Date.now()): MeshLeaseGrant[] {
+  const grants: MeshLeaseGrant[] = []
+  for (const lease of [...leasesByOwner.get(owner)?.values() ?? []]) {
+    if (clockOf(lease.nodeHome, now) >= lease.expiresAt) endLease(lease, 'lease expired', true)
+    else if (!grantsStep(lease.nodeHome, lease.held.chain[0]!)) endLease(lease, 'grant revoked', true)
+    else grants.push({ capability: lease.held.capability, scope: lease.held.scope, path: lease.held.path })
+  }
+  return grants
+}
+
+/** The connection closed: its leases go with it, and nobody is told. */
+export function dropMeshLeases(owner: object): void {
+  endWatches.delete(owner)
+  for (const lease of [...leasesByOwner.get(owner)?.values() ?? []]) endLease(lease, 'closed')
+}
+
+/** Test seam: forget every stamp, withdrawal and lease. */
+export function resetMeshVouchersForTests(): void {
+  for (const state of homes.values()) {
+    for (const lease of [...state.leases]) {
+      endWatches.delete(lease.owner)
+      endLease(lease, 'reset')
+    }
+  }
+  homes.clear()
+}

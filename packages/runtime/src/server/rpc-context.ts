@@ -668,10 +668,20 @@ export interface RpcContext {
     exchangeRouteHints?(memberKey: string, hints: unknown): import('../mesh/route-hints').MeshRouteHints[]
     /** A client session closed; what its member passed to this host is dropped. */
     unbind?(clientSessionId: string): void
+    /** Takes the chain and vouchers a member presents on a connection, and serves the chain there until its voucher runs out (`mesh.chain`). */
+    presentChain?(connection: object, memberKey: string, proof: unknown):
+      | { ok: true; capability: string; scope: Record<string, unknown> | null; expiresAt: number }
+      | { ok: false; reason: string }
+    /** What the chains presented on a connection give it now, each with the members from this host to the caller. */
+    leaseGrants?(connection: object): Array<{ capability: string; scope: Record<string, unknown> | null; path: string[] }>
+    /** Takes a member's signed withdrawal of a step it passed on (`mesh.withdraw`); null when it is not one to act on. */
+    withdraw?(withdrawal: unknown): { fresh: boolean } | null
     recordActivity?(entry: {
       capability: string
       directCaller: string
       reported?: readonly string[]
+      /** `reported` is a signed chain this host checked, not what the caller says. */
+      verified?: boolean
       originMember?: string
       outcome: string
     }): void

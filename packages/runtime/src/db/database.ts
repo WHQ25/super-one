@@ -53,6 +53,7 @@ export function openNodeDatabase(dbPath: string): NodeDatabase {
   ensureControlLeaseDelegates(db)
   // The step a mesh grant signs for its receiver; an older binary ignores it.
   ensureCapabilityGrantDelegations(db)
+  ensureCapabilityActivityColumns(db)
 
   const row = db.prepare('SELECT value FROM meta WHERE key = ?').get('schema_generation') as
     | { value: string }
@@ -154,6 +155,11 @@ function ensureControlLeaseDelegates(db: NodeDatabase): void {
 function ensureCapabilityGrantDelegations(db: NodeDatabase): void {
   const cols = new Set((db.prepare(`PRAGMA table_info(capability_grants)`).all() as Array<{ name: string }>).map((c) => c.name))
   if (!cols.has('delegation_json')) db.exec(`ALTER TABLE capability_grants ADD COLUMN delegation_json TEXT`)
+}
+
+function ensureCapabilityActivityColumns(db: NodeDatabase): void {
+  const cols = new Set((db.prepare(`PRAGMA table_info(capability_activity)`).all() as Array<{ name: string }>).map((c) => c.name))
+  if (!cols.has('chain_verified')) db.exec(`ALTER TABLE capability_activity ADD COLUMN chain_verified INTEGER NOT NULL DEFAULT 0`)
 }
 
 function ensureClientSessionColumns(db: NodeDatabase): void {

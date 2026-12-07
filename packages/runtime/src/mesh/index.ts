@@ -60,6 +60,7 @@ import { meshStatus, syncMeshRecords } from './store'
 import { listCapabilityGrants, recordCapabilityActivity } from './grants'
 import { bindMeshClient, recordMeshPeerReport, unbindMeshClient, verifyMeshBind } from './peer-links'
 import { meshOfferChains, writeMeshGrants } from './delegations'
+import { acceptMeshWithdrawal, meshLeaseGrants, presentMeshLease } from './vouchers'
 import { effectiveCapabilityGrants, effectivePassedOnGrants, readMeshLocalLimits } from './local-limits'
 import { openPeerArtifacts } from './peer-artifact'
 import { exchangeMeshRouteHints } from './route-hints'
@@ -123,6 +124,12 @@ export function meshRpcPort(nodeHome: string, options: MeshRpcPortOptions = {}) 
     offerChains: (memberKey: string) => meshOfferChains(nodeHome, memberKey),
     exchangeRouteHints: (memberKey: string, hints: unknown) => exchangeMeshRouteHints(nodeHome, memberKey, hints),
     unbind: (clientSessionId: string) => unbindMeshClient(nodeHome, clientSessionId),
+    presentChain: (connection: object, memberKey: string, proof: unknown) => presentMeshLease(nodeHome, connection, memberKey, proof),
+    leaseGrants: (connection: object) => meshLeaseGrants(connection),
+    withdraw: (withdrawal: unknown) => {
+      const taken = acceptMeshWithdrawal(nodeHome, withdrawal)
+      return taken ? { fresh: taken.fresh } : null
+    },
     recordActivity: (entry: Parameters<typeof recordCapabilityActivity>[1]) => recordCapabilityActivity(nodeHome, entry),
     peers: openPeerArtifacts(nodeHome),
     nodeHome,

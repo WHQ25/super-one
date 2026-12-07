@@ -42,7 +42,7 @@ import { getMachineInfo, readLiveStatus, sampleCpuPercent } from '../machine/ind
 import { readSubscriptionUsage } from '../usage/index'
 import { type NodeSessionRecord } from '../session/index'
 import { runSessionCleanup } from '../session/session-cleanup'
-import { authorizeMeshCall } from '@superone/shared/environment/capability-registry'
+import { authorizeMeshCall, chainServesCall, type MeshGrantView } from '@superone/shared/environment/capability-registry'
 import { clientDeclaresHostActionConsumer } from '../mesh/host-action-role'
 import { appendSessionLog, markSessionSeen } from '../mesh/client-state'
 import { audioBytesFromPayload, transcribeForMember, UNSERVED_AI_METHODS } from '../mesh/speech'
@@ -243,6 +243,11 @@ const MESH_EITHER_METHODS = new Set([
   'session.notifyArtifactCompleted',
 ])
 
+function sameHarnesses(left: readonly string[] | null | undefined, right: readonly string[] | null | undefined): boolean {
+  if (!left || !right) return !left === !right
+  return left.length === right.length && left.every((harness) => right.includes(harness))
+}
+
 /** A mesh member's call on this host refused by its grants here, or null. */
 export function denyMeshGrant(method: string, payload: unknown, ctx: HostRpcContext): RpcResult | null {
   if (ctx.client.mesh !== true) {
@@ -264,14 +269,32 @@ export function denyMeshGrant(method: string, payload: unknown, ctx: HostRpcCont
       }
     }
   }
-  const grants = ctx.client.meshFingerprint && ctx.mesh?.grantsFor ? ctx.mesh.grantsFor(ctx.client.meshFingerprint) : []
-  const decision = authorizeMeshCall({
+  const own = ctx.client.meshFingerprint && ctx.mesh?.grantsFor ? ctx.mesh.grantsFor(ctx.client.meshFingerprint) : []
+  const decide = (grants: readonly MeshGrantView[]) => authorizeMeshCall({
     method,
     payload,
     grants,
     binding,
     lookupHarness: (sessionId) => ctx.sessions?.get(sessionId)?.harnessId,
   })
+  let decision = decide(own)
+  // A chain the member presented on this connection adds what it gives, for calls that only read.
+  // The call is the chain's when the member's own grants here would not have served it the same.
+  let chain: readonly string[] | null = null
+  const leased = chainServesCall(method, payload) ? ctx.mesh?.leaseGrants?.(ctx.client) ?? [] : []
+  if (leased.length > 0) {
+    const widened = decide([...own, ...leased])
+    if (widened.ok && (!decision.ok || !sameHarnesses(decision.filterHarnesses, widened.filterHarnesses))) {
+      // Logged with the chain that serves the call by itself; when it takes more than one, with the first.
+      const mine = decision
+      const serves = (lease: (typeof leased)[number]) => {
+        const alone = decide([...own, lease])
+        return alone.ok && (!mine.ok || !sameHarnesses(mine.filterHarnesses, alone.filterHarnesses))
+      }
+      chain = (leased.find(serves) ?? leased[0]!).path.slice(1, -1)
+      decision = widened
+    }
+  }
   if (decision.ok) {
     ctx.client.meshHarnessAllow = decision.filterHarnesses
     if (
@@ -285,7 +308,8 @@ export function denyMeshGrant(method: string, payload: unknown, ctx: HostRpcCont
       ctx.mesh?.recordActivity?.({
         capability: decision.capability,
         directCaller: ctx.client.meshFingerprint,
-        ...(ctx.reportedChain?.length ? { reported: ctx.reportedChain } : {}),
+        // A chain this host checked is logged as that; what the caller reports is not mixed into it.
+        ...(chain ? { reported: chain, verified: true } : ctx.reportedChain?.length ? { reported: ctx.reportedChain } : {}),
         outcome: 'ok',
       })
     }
@@ -561,6 +585,8 @@ const HANDLERS: Readonly<Record<string, (payload: unknown, ctx: RpcContext, meth
   'mesh.deliverRemoval': (payload, ctx) => ({ result: ctx.mesh?.deliverRemoval((payload as { records?: unknown } | null)?.records) ?? { inMesh: false } }),
   'mesh.bind': (payload, ctx, method) => handleMeshBind(payload, ctx, method),
   'mesh.offers': (payload, ctx, method) => handleMeshOffers(payload, ctx, method),
+  'mesh.chain': (payload, ctx, method) => handleMeshChain(payload, ctx, method),
+  'mesh.withdraw': (payload, ctx, method) => handleMeshWithdraw(payload, ctx, method),
   'mesh.move': async (payload, ctx, method) => {
     if (!ctx.mesh?.move) return unsupported(method)
     try {
@@ -654,6 +680,35 @@ function handleMeshOffers(payload: unknown, ctx: RpcContext, method: string): Rp
       },
     },
   }
+}
+
+/**
+ * A member presents the signed chain it holds a capability of this host
+ * through, with the vouchers that say the chain stands now. The chain is
+ * then served on this connection, for calls that only read, until the
+ * voucher runs out; the member presents a newer one to go on.
+ */
+function handleMeshChain(payload: unknown, ctx: RpcContext, method: string): RpcResult {
+  if (!ctx.mesh?.presentChain) return unsupported(method)
+  const member = ctx.client.meshFingerprint
+  // A lease belongs to the member's own channel: a pairing speaks for whoever paired, not for a member key.
+  if (ctx.client.mesh !== true || !member) {
+    return { error: { code: 'failed_precondition', message: 'a chain is presented on a mesh channel' } }
+  }
+  const lease = ctx.mesh.presentChain(ctx.client, member, payload)
+  if (!lease.ok) {
+    return { error: { code: 'forbidden', message: `chain refused: ${lease.reason}`, details: { reason: lease.reason } } }
+  }
+  return { result: { capability: lease.capability, scope: lease.scope, remainingMs: Math.max(0, lease.expiresAt - Date.now()) } }
+}
+
+/** A member says, signed, that it withdrew a step it passed on. This host stops serving chains with that step at once. */
+function handleMeshWithdraw(payload: unknown, ctx: RpcContext, method: string): RpcResult {
+  if (!ctx.mesh?.withdraw) return unsupported(method)
+  if (!ctx.client.meshFingerprint) return { error: { code: 'failed_precondition', message: 'bind this connection to a mesh member first' } }
+  const taken = ctx.mesh.withdraw(asRecord(payload).withdrawal)
+  if (!taken) return { error: { code: 'invalid_argument', message: 'not a withdrawal signed by a member of this mesh' } }
+  return { result: { taken: taken.fresh } }
 }
 
 async function handleInvocationWake(payload: unknown, ctx: RpcContext): Promise<RpcResult> {

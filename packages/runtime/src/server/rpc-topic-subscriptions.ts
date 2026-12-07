@@ -221,7 +221,9 @@ function meshTopicAllow(ctx: RpcContext): { allow?: (event: EnvironmentEventEnve
       if (fingerprint && grantsFor) {
         const now = Date.now()
         if (!cached || now - cached.at >= MESH_GRANT_RECHECK_MS) {
-          cached = { at: now, decision: authorizeMeshCall({ method: 'session.events', grants: grantsFor(fingerprint) }) }
+          // The feed is read, so a chain presented on this connection adds what it gives while its lease lasts.
+          const grants = [...grantsFor(fingerprint), ...(ctx.mesh?.leaseGrants?.(ctx.client) ?? [])]
+          cached = { at: now, decision: authorizeMeshCall({ method: 'session.events', grants }) }
         }
         const decision = cached.decision
         if (!decision.ok) return event.aggregateType !== 'session' && event.aggregateType !== 'interaction'

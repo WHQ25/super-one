@@ -14,13 +14,23 @@ import { meshRpcPort } from './index'
 import { createMemberRpcRouter, type MemberLink, type MemberRpcRouter } from './member-router'
 import { dropMeshPeerPaths, meshHeldPaths, recordMeshPeerReport, resetMeshPeerLinksForTests, verifyPresentedChain } from './peer-links'
 import { routedPaths } from './route-authority'
-import { rawPublicKeyFromPem } from './sign'
+import { rawPublicKeyFromPem, signMeshRecord } from './sign'
 import { addMeshMember, createMesh, installMeshDocument, readMeshDocument } from './store'
+import {
+  acceptMeshLease,
+  countersignMeshVoucher,
+  resetMeshVouchersForTests,
+  signMeshWithdrawal,
+  stampMeshVoucher,
+  VOUCHER_SERVE_MS,
+} from './vouchers'
 
 const dirs: string[] = []
 const routers: MemberRpcRouter[] = []
 afterEach(() => {
   for (const router of routers.splice(0)) router.close()
+  vi.useRealTimers()
+  resetMeshVouchersForTests()
   resetMeshPeerLinksForTests()
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
@@ -62,7 +72,7 @@ function sessionRow(sessionId: string, harnessId: string) {
   }
 }
 
-type Pushed = { type?: string; event?: { type?: string; subscriptionId?: string } }
+type Pushed = { type?: string; event?: { type?: string; reason?: string; subscriptionId?: string } }
 
 /**
  * A member's host: its own methods run through `dispatchRpc` on its node
@@ -85,7 +95,21 @@ function host(member: Member, links: Record<string, MemberLink> = {}) {
     sessions: {
       list: () => rows,
       get: (sessionId: string) => rows.find((row) => row.sessionId === sessionId) ?? null,
+      // One event for each session, for a caller that reads this host's own feed.
+      listEventsAfter: (after: string) => rows
+        .map((row, index) => ({
+          eventId: String(index + 1), sequence: String(index + 1), timestamp: index + 1, aggregateType: 'session', aggregateId: row.sessionId,
+          eventType: 'session.renamed', eventVersion: 1, payload: {}, environmentId: member.environmentId,
+        }))
+        .filter((event) => BigInt(event.sequence) > BigInt(after || '0')),
+      snapshotSequence: () => String(rows.length),
+      streamEpoch: () => 'epoch',
+      streamingAfter: () => [],
+      streamingEvents: () => [],
+      onEventsAppended: () => () => {},
+      viewEvent: (event: unknown) => event,
     },
+    topicNotices: { open: () => ({ close() {}, setTopics() {} }) },
   } as unknown as HostRpcContext
   /** A caller's connection to this host: a mesh member by default. */
   const connect = (caller: Partial<AuthenticatedClient> & { name?: string; key?: string }) => {
@@ -446,3 +470,249 @@ describe('a chain a member presents to its provider', () => {
   })
 })
 
+
+describe('a chain served on a direct connection', () => {
+  /** D grants B, B passes it to A. A holds the chain and calls D itself; it has no grant of its own there. */
+  function direct(toB: unknown = { capability: 'agent' }, toA: unknown = { capability: 'agent' }) {
+    const members = mesh('D', 'B', 'A', 'phone')
+    const { D, B, A } = members
+    expect(grant(D, B, [toB])).toEqual({ ok: true })
+    report(D, B)
+    expect(grant(B, A, [toA], D)).toEqual({ ok: true })
+    report(B, A)
+    const [path] = meshHeldPaths(A.home).filter((item) => item.origin === D.key)
+    const steps = path!.chain
+    /** What A presents: D's voucher for its step, with B's signature for the step B granted. */
+    const proof = () => {
+      const voucher = stampMeshVoucher(D.home, steps[0]!)!
+      return { chain: steps, voucher, countersigns: [countersignMeshVoucher(B.home, voucher, steps[1]!)] }
+    }
+    const provider = host(D)
+    return { ...members, steps, proof, provider, onA: provider.connect(A) }
+  }
+  const list = (connection: { call: (method: string, payload?: unknown) => Promise<unknown> }) => connection.call('session.list', { limit: 10, offset: 0 })
+  const notGranted = { code: 'forbidden', message: 'not granted: agent', reason: 'not_granted' }
+  const revoked = (connection: { pushed: Pushed[] }) => connection.pushed.filter((message) => message.event?.type === 'grant_revoked').length
+
+  it('serves the member what reads, logs the chain it checked, and leaves the rest to the members of the chain', async () => {
+    const { D, B, A, proof, provider, onA } = direct()
+    expect(await refusal(list(onA))).toEqual(notGranted)
+    expect(await onA.call('mesh.chain', proof())).toMatchObject({ capability: 'agent', scope: null, remainingMs: expect.any(Number) })
+    expect(ids(await list(onA))).toEqual(['claude-1', 'codex-1'])
+    expect(await onA.call('session.get', { sessionId: 'claude-1', includeTranscript: false })).toMatchObject({ harnessId: 'claude' })
+    // D names A as its caller, and the members between them as a chain it verified, whatever A reports.
+    await onA.call('session.list', { limit: 10, offset: 0 }, D.environmentId, ['not a key'])
+    expect(listCapabilityActivity(D.home, 2)).toEqual([
+      expect.objectContaining({ directCaller: A.key, reported: [B.key], verified: true, outcome: 'ok' }),
+      expect.objectContaining({ directCaller: A.key, reported: [B.key], verified: true, outcome: 'ok' }),
+    ])
+    // What changes state, takes control or opens a terminal is not served on a chain.
+    expect(await refusal(onA.call('session.acquireControl', { sessionId: 'claude-1' }))).toEqual(notGranted)
+    expect(await refusal(onA.call('session.create', { harnessId: 'claude', projectId: 'p1' }))).toEqual(notGranted)
+    expect(await refusal(onA.call('terminal.create', { cwd: '/p1' }))).toMatchObject({ code: 'forbidden' })
+    expect(await refusal(onA.call('invocation.wake', { capability: 'agent' }))).toMatchObject({ code: 'forbidden' })
+    expect(await refusal(onA.call('access.listGrants'))).toMatchObject({ code: 'forbidden' })
+    // The lease is that connection's: another connection of the same member has to present the chain itself.
+    expect(await refusal(list(provider.connect(A)))).toEqual(notGranted)
+    // A pairing speaks for whoever paired, so it presents no chain.
+    expect(await refusal(provider.connect({ name: 'paired', mesh: false }).call('mesh.chain', proof()))).toMatchObject({ code: 'failed_precondition' })
+  })
+
+  it('enforces what every step leaves, on a list and on a call that names a session', async () => {
+    const { proof, onA } = direct(
+      { capability: '*', scope: { deviceKind: ['ios', 'android'] } },
+      { capability: '*', scope: { harness: 'codex', deviceKind: 'ios' } },
+    )
+    expect(await onA.call('mesh.chain', proof())).toMatchObject({ capability: '*', scope: { harness: 'codex', deviceKind: 'ios' } })
+    expect(ids(await list(onA))).toEqual(['codex-1'])
+    expect(await onA.call('session.get', { sessionId: 'codex-1', includeTranscript: false })).toMatchObject({ sessionId: 'codex-1' })
+    expect(await refusal(onA.call('session.get', { sessionId: 'claude-1' }))).toEqual(notGranted)
+    // The provider filters its own feed, which a member that passes a narrowed grant on cannot do.
+    expect(((await onA.call('session.events', { afterSequence: '0' })) as { events: Array<{ aggregateId: string }> }).events.map((event) => event.aggregateId)).toEqual(['codex-1'])
+    // Everything but `access`: a chain of "everything" does not reach the grants.
+    expect(await refusal(onA.call('access.listGrants'))).toMatchObject({ code: 'forbidden' })
+  })
+
+  it('adds to what the member holds itself, and logs a call as the chain\'s only when the chain was needed', async () => {
+    const { D, A, proof, onA } = direct({ capability: 'agent' }, { capability: 'agent', scope: { harness: 'claude' } })
+    expect(grant(D, A, [{ capability: 'agent', scope: { harness: 'codex' } }])).toEqual({ ok: true })
+    expect(ids(await list(onA))).toEqual(['codex-1'])
+    await onA.call('mesh.chain', proof())
+    expect(ids(await list(onA))).toEqual(['claude-1', 'codex-1'])
+    expect(listCapabilityActivity(D.home, 1)).toEqual([expect.objectContaining({ verified: true })])
+    await onA.call('session.get', { sessionId: 'codex-1', includeTranscript: false })
+    expect(listCapabilityActivity(D.home, 1)).toEqual([expect.objectContaining({ directCaller: A.key, reported: [], verified: false })])
+  })
+
+  it('stops at the next call when the provider takes its own step back', async () => {
+    const { D, B, proof, onA } = direct()
+    const before = proof()
+    await onA.call('mesh.chain', before)
+    expect(ids(await list(onA))).toHaveLength(2)
+    expect(grant(D, B, [])).toEqual({ ok: true })
+    expect(revoked(onA)).toBe(1)
+    expect(await refusal(list(onA))).toEqual(notGranted)
+    // The same vouchers give nothing while the step is gone, and a new voucher is not signed.
+    expect(await refusal(onA.call('mesh.chain', before))).toMatchObject({ code: 'forbidden', reason: 'not_granted' })
+    expect(stampMeshVoucher(D.home, { to: B.key, capability: 'agent' })).toBeNull()
+  })
+
+  it('stops at once when a member on the chain withdraws, until that member signs for the chain again', async () => {
+    const { D, B, A, proof, provider, onA } = direct()
+    const before = proof()
+    await onA.call('mesh.chain', before)
+    const onB = provider.connect(B)
+    const withdrawal = signMeshWithdrawal(B.home, { origin: D.key, to: A.key })
+    expect(await onB.call('mesh.withdraw', { withdrawal })).toEqual({ taken: true })
+    expect(revoked(onA)).toBe(1)
+    expect(await refusal(list(onA))).toEqual(notGranted)
+    // A voucher stamped before the withdrawal arrived is not served again.
+    expect(await refusal(onA.call('mesh.chain', before))).toMatchObject({ code: 'forbidden', reason: 'withdrawn' })
+    // B grants the step again and signs under a new voucher: that one is served.
+    await onA.call('mesh.chain', proof())
+    expect(ids(await list(onA))).toHaveLength(2)
+    // The same withdrawal sent again, by B or by anyone who saw it, ends nothing.
+    expect(await provider.connect(A).call('mesh.withdraw', { withdrawal })).toEqual({ taken: false })
+    expect(ids(await list(onA))).toHaveLength(2)
+    // A withdrawal for every member B passes D's capabilities to reaches the chain as well.
+    expect(await onB.call('mesh.withdraw', { withdrawal: signMeshWithdrawal(B.home, { origin: D.key, to: null }) })).toEqual({ taken: true })
+    expect(await refusal(list(onA))).toEqual(notGranted)
+    // One that no member signed is refused, and so is one that names somebody outside the mesh.
+    expect(await refusal(onB.call('mesh.withdraw', { withdrawal: { ...withdrawal, to: null } }))).toMatchObject({ code: 'invalid_argument' })
+    for (const named of [{ to: 'f'.repeat(64) }, { origin: 'f'.repeat(64) }]) {
+      const stray = signMeshRecord(B.identity.privateKeyPem, { ...withdrawal, ...named, issuedAt: withdrawal!.issuedAt + 10, sig: undefined })
+      expect(await refusal(onB.call('mesh.withdraw', { withdrawal: stray }))).toMatchObject({ code: 'invalid_argument' })
+    }
+    // One about another provider's capabilities ends nothing here.
+    await onA.call('mesh.chain', proof())
+    expect(await onB.call('mesh.withdraw', { withdrawal: signMeshWithdrawal(B.home, { origin: A.key, to: A.key }) })).toEqual({ taken: true })
+    expect(ids(await list(onA))).toHaveLength(2)
+  })
+
+  it('checks every member of a longer chain, and logs them in the order the capability was passed on', async () => {
+    const { D, B, A, phone, provider } = direct()
+    expect(grant(A, phone, [{ capability: 'agent', scope: { harness: 'codex' } }], D)).toEqual({ ok: true })
+    report(A, phone)
+    const [path] = meshHeldPaths(phone.home).filter((item) => item.origin === D.key)
+    const steps = path!.chain
+    expect(steps).toHaveLength(3)
+    const voucher = stampMeshVoucher(D.home, steps[0]!)!
+    const fromB = countersignMeshVoucher(B.home, voucher, steps[1]!)
+    const fromA = countersignMeshVoucher(A.home, voucher, steps[2]!)
+    const onPhone = provider.connect(phone)
+    // Each member signs for its own step: one signature missing, or given for the other's step, is not enough.
+    for (const countersigns of [[fromB], [fromA], [fromB, countersignMeshVoucher(B.home, voucher, steps[2]!)]]) {
+      expect(await refusal(onPhone.call('mesh.chain', { chain: steps, voucher, countersigns }))).toMatchObject({ code: 'forbidden', reason: 'not_countersigned' })
+    }
+    expect(await onPhone.call('mesh.chain', { chain: steps, voucher, countersigns: [fromA, fromB] })).toMatchObject({ capability: 'agent', scope: { harness: 'codex' } })
+    expect(ids(await list(onPhone))).toEqual(['codex-1'])
+    expect(listCapabilityActivity(D.home, 1)).toEqual([expect.objectContaining({ directCaller: phone.key, reported: [B.key, A.key], verified: true })])
+    // The member next to the provider withdrawing from its receiver ends the phone's lease too.
+    expect(await provider.connect(B).call('mesh.withdraw', { withdrawal: signMeshWithdrawal(B.home, { origin: D.key, to: A.key }) })).toEqual({ taken: true })
+    expect(await refusal(list(onPhone))).toEqual(notGranted)
+  })
+
+  it('logs the chain that serves the call when the member presented several', async () => {
+    const { D, B, A, E, provider } = (() => {
+      const members = mesh('D', 'B', 'E', 'A')
+      const { D, B, E, A } = members
+      for (const [middle, harness] of [[B, 'codex'], [E, 'claude']] as const) {
+        expect(grant(D, middle, [{ capability: 'agent' }])).toEqual({ ok: true })
+        report(D, middle)
+        expect(grant(middle, A, [{ capability: 'agent', scope: { harness } }], D)).toEqual({ ok: true })
+        report(middle, A)
+      }
+      return { ...members, provider: host(D) }
+    })()
+    const onA = provider.connect(A)
+    for (const middle of [B, E]) {
+      const steps = meshHeldPaths(A.home).find((item) => item.origin === D.key && item.path.includes(middle.key))!.chain
+      const voucher = stampMeshVoucher(D.home, steps[0]!)!
+      await onA.call('mesh.chain', { chain: steps, voucher, countersigns: [countersignMeshVoucher(middle.home, voucher, steps[1]!)] })
+    }
+    await onA.call('session.get', { sessionId: 'claude-1', includeTranscript: false })
+    expect(listCapabilityActivity(D.home, 1)).toEqual([expect.objectContaining({ reported: [E.key], verified: true })])
+    await onA.call('session.get', { sessionId: 'codex-1', includeTranscript: false })
+    expect(listCapabilityActivity(D.home, 1)).toEqual([expect.objectContaining({ reported: [B.key], verified: true })])
+    expect(ids(await list(onA))).toEqual(['claude-1', 'codex-1'])
+  })
+
+  it('tells the member after refusing the call when a lease is found ended as the call is judged', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const { D, proof, onA } = direct()
+    await onA.call('mesh.chain', proof())
+    await onA.call('topic.subscribe', { subscriptionId: 'sub', afterSequence: '0', topics: [{ kind: 'sessionList', environmentId: D.environmentId }] })
+    // The clock passes the lease's end before its timer runs.
+    vi.setSystemTime(Date.now() + VOUCHER_SERVE_MS)
+    expect(await refusal(list(onA))).toEqual(notGranted)
+    await Promise.resolve()
+    expect(onA.pushed.filter((message) => message.event?.type === 'grant_revoked')).toEqual([
+      expect.objectContaining({ event: expect.objectContaining({ type: 'grant_revoked', reason: 'lease expired', subscriptionId: 'sub' }) }),
+    ])
+  })
+
+  it('stops when a member on the chain leaves the mesh', async () => {
+    const { D, B, proof, onA } = direct()
+    await onA.call('mesh.chain', proof())
+    deleteCapabilityGrants(D.home, B.key)
+    expect(revoked(onA)).toBe(1)
+    expect(await refusal(list(onA))).toEqual(notGranted)
+  })
+
+  it('runs out when no newer voucher is presented, and the connection stays', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const { D, proof, onA } = direct()
+    await onA.call('mesh.chain', proof())
+    await onA.call('topic.subscribe', { subscriptionId: 'sub', afterSequence: '0', topics: [{ kind: 'sessionList', environmentId: D.environmentId }] })
+    // A newer voucher after 10 s moves the end; without another, the lease ends 30 s after that stamp.
+    vi.advanceTimersByTime(10_000)
+    await onA.call('mesh.chain', proof())
+    vi.advanceTimersByTime(VOUCHER_SERVE_MS - 1)
+    expect(ids(await list(onA))).toHaveLength(2)
+    expect(revoked(onA)).toBe(0)
+    vi.advanceTimersByTime(1)
+    // The stream the member followed on the chain ends with it, and the member is told.
+    expect(onA.pushed.filter((message) => message.event?.type === 'grant_revoked')).toEqual([
+      expect.objectContaining({ event: expect.objectContaining({ type: 'grant_revoked', subscriptionId: 'sub' }) }),
+    ])
+    expect(await refusal(list(onA))).toEqual(notGranted)
+    // The channel itself is still the member's: it exchanges offers, and presents the chain again.
+    expect(await onA.call('mesh.offers', { offered: [], granted: [], chains: [] })).toMatchObject({ host: { chains: [] } })
+    await onA.call('mesh.chain', proof())
+    expect(ids(await list(onA))).toHaveLength(2)
+  })
+
+  it('takes only its own fresh voucher, signed under by every member of the chain', () => {
+    const { D, B, A, phone, steps, proof } = direct()
+    const reason = (value: unknown, now?: number, consumer = A) => {
+      const result = acceptMeshLease(D.home, consumer.key, value, now === undefined ? {} : { now })
+      return result.ok ? 'ok' : result.reason
+    }
+    const good = proof()
+    const resign = (member: Member, record: object) => signMeshRecord(member.identity.privateKeyPem, { ...record, sig: undefined })
+    expect(reason(good)).toBe('ok')
+    expect(reason(JSON.parse(JSON.stringify(good)))).toBe('ok')
+    expect(reason(good, good.voucher.stampedAt + VOUCHER_SERVE_MS - 1)).toBe('ok')
+    expect(reason(good, good.voucher.stampedAt + VOUCHER_SERVE_MS)).toBe('stale')
+    expect(reason({ ...good, voucher: resign(D, { ...good.voucher, stampedAt: good.voucher.stampedAt + 60_000 }) })).toBe('future')
+    expect(reason({ ...good, voucher: resign(D, { ...good.voucher, start: good.voucher.start - 1 }) })).toBe('restarted')
+    expect(reason({ ...good, voucher: { ...good.voucher, stampedAt: good.voucher.stampedAt + 1 } })).toBe('invalid_signature')
+    // A voucher is the provider's, for the first step of this chain.
+    expect(reason({ ...good, voucher: resign(B, { ...good.voucher, issuer: B.key }) })).toBe('wrong_voucher')
+    expect(reason({ ...good, voucher: resign(D, { ...good.voucher, step: 'another step' }) })).toBe('wrong_voucher')
+    // Every member after the provider signs under that voucher, for the step it granted.
+    expect(reason({ ...good, countersigns: [] })).toBe('not_countersigned')
+    const other = stampMeshVoucher(D.home, steps[0]!)!
+    expect(reason({ ...good, voucher: other })).toBe('not_countersigned')
+    expect(reason({ ...good, countersigns: [countersignMeshVoucher(B.home, good.voucher, { ...steps[1]!, scope: { harness: 'codex' } })] })).toBe('not_countersigned')
+    expect(reason({ ...good, countersigns: [countersignMeshVoucher(A.home, good.voucher, steps[1]!)] })).toBe('not_countersigned')
+    expect(reason({ ...good, countersigns: [{ ...good.countersigns[0]!, sig: countersignMeshVoucher(B.home, other, steps[1]!).sig }] })).toBe('invalid_signature')
+    // The chain is still checked as a chain, for the member that presents it.
+    expect(reason(good, undefined, phone)).toBe('wrong_recipient')
+    expect(reason({ ...good, chain: steps.slice(1) })).toBe('wrong_provider')
+    expect(reason({ voucher: good.voucher, countersigns: good.countersigns })).toBe('malformed')
+    expect(reason({ ...good, voucher: null })).toBe('malformed')
+    expect(reason({ ...good, countersigns: Array.from({ length: 17 }, () => good.countersigns[0]) })).toBe('malformed')
+    expect(reason(null)).toBe('malformed')
+  })
+})

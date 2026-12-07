@@ -8,6 +8,7 @@ import {
   capabilityIsNarrowed,
   capabilitiesInEverything,
   capabilityOfTool,
+  chainServesCall,
   deriveOffered,
   grantCoversCapabilityScope,
   harnessForMeshCall,
@@ -187,6 +188,38 @@ describe('capability registry', () => {
     expect(authorizeMeshCall({ method: 'session.list', payload: {}, grants: [{ capability: '*', scope: { project: 'a' } }] }))
       .toMatchObject({ ok: false, reason: 'not_granted' })
     expect(grantCoversCapabilityScope(unregistered[0]!, 'agent', 'codex')).toBe(false)
+  })
+
+  it('serves on a presented chain only what reads', () => {
+    for (const [method, payload] of [
+      ['session.list', {}], ['session.get', { sessionId: 's' }], ['session.events', {}], ['session.messages.list', { sessionId: 's' }],
+      ['topic.subscribe', { topics: [{ kind: 'session', sessionId: 's' }, { kind: 'sessionList' }, { kind: 'projects' }] }],
+      ['topic.unsubscribe', { subscriptionId: 'sub' }], ['session.unsubscribeDetail', {}],
+      ['project.list', {}], ['files.read', {}], ['git.status', {}], ['speech.transcribe', {}], ['settings.get', {}],
+      ['session.modUi', { op: 'get' }], ['mcpApps.request', { request: { operation: 'load' } }],
+    ] as const) {
+      expect(chainServesCall(method, payload), method).toBe(true)
+    }
+    for (const [method, payload] of [
+      // Changes state, takes control, or runs something.
+      ['session.send', { sessionId: 's' }], ['session.create', {}], ['session.acquireControl', { sessionId: 's' }],
+      ['terminal.create', {}], ['terminal.write', {}], ['files.upload', {}], ['workspace.writeFile', {}], ['git.fetch', {}],
+      ['access.setGrants', {}], ['access.listGrants', {}], ['settings.patch', {}], ['client.markSeen', {}],
+      ['mcpApps.request', { request: { operation: 'writeResource' } }],
+      // Reads by their scope that still open a connection on the host.
+      ['session.connection.reconnect', { sessionId: 's' }], ['harness.connect', {}],
+      // A terminal's own stream, with the topics a chain may follow or without.
+      ['topic.subscribe', { topics: [{ kind: 'sessionList' }, { kind: 'terminal' }] }],
+      // Bound to a client or a session by their own rules, and exchanges between members.
+      ['session.hostActionsPoll', {}], ['invocation.raiseInteraction', {}], ['invocation.wake', { capability: 'browser' }],
+      ['artifact.get', { sessionId: 's' }], ['artifact.put', { sessionId: 's' }],
+      ['mesh.offers', {}], ['mesh.chain', {}], ['mesh.withdraw', {}], ['environment.descriptor', {}],
+      ['no.such.method', {}],
+    ] as const) {
+      expect(chainServesCall(method, payload), method).toBe(false)
+    }
+    // The exchanges themselves need no grant.
+    for (const method of ['mesh.chain', 'mesh.withdraw']) expect(authorizeMeshCall({ method, grants: [] })).toMatchObject({ ok: true })
   })
 
   it('tells a host that passes a narrowed agent grant on what to do with each call', () => {

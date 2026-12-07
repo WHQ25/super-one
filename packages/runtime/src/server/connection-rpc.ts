@@ -13,6 +13,7 @@ import { ConnectionDelivery } from '../stream/delivery/connection-delivery'
 import { deliveryPolicy, type ClientSurface, type ConnectionRoute } from '../stream/delivery-policy'
 import type { ControlLeaseService } from '../lease/control-lease'
 import { watchMeshGrants, watchMeshOffers } from '../mesh/grant-watch'
+import { dropMeshLeases, watchMeshLeases } from '../mesh/vouchers'
 import { authorizeMeshCall } from '@superone/shared/environment/capability-registry'
 import type { ControlLease } from '@superone/shared/environment'
 import { readReportedChain } from '@superone/shared/environment/rpc'
@@ -137,6 +138,9 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
         opts.close(4003, 'grant_revoked')
       })
     : undefined
+  // A chain the member presented here stopped being served: its streams end, and the member is told why.
+  // The connection stays, since it also carries the member's own grants and its offer exchange.
+  const stopLeaseWatch = client.mesh === true ? watchMeshLeases(client, (reason) => streams.fail?.(reason)) : undefined
   // A member that exchanges offers with this host over this connection, a
   // paired client that bound its key or a node's or desktop's own link, is
   // told to ask again when what this host offers changes. A phone reads what
@@ -323,6 +327,8 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
   return Object.assign(handle, {
     dispose: () => {
       stopGrantWatch?.()
+      stopLeaseWatch?.()
+      dropMeshLeases(client)
       stopOfferWatch?.()
       if (client.mesh !== true && client.meshFingerprint) meshPort?.unbind?.(client.clientSessionId)
       stopControl?.()

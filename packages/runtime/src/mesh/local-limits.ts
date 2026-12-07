@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { CAPABILITY_IDS, capabilitiesInEverything } from '@superone/shared/environment'
+import { grantScopeFor, scopeEnforceable } from '@superone/shared/environment/capability-scope'
 import { notifyAllMeshGrantsRevoked, notifyMeshGrantsRevoked } from './grant-watch'
 import { listCapabilityGrants, type StoredGrant } from './grants'
 import { meshStatus } from './store'
@@ -131,17 +132,18 @@ export function applyLocalLimits<T extends Pick<StoredGrant, 'capability' | 'sco
   return grants.flatMap((grant) => {
     if (limited.has(grant.capability)) return []
     if (grant.capability !== '*') return [grant]
-    return capabilitiesInEverything().filter((id) => !limited.has(id)).map((capability) => ({ ...grant, capability }))
+    return capabilitiesInEverything().filter((id) => !limited.has(id)).map((capability) => ({ ...grant, capability, scope: grantScopeFor(grant, capability) }))
   })
 }
 
 /**
  * What a member may use on this device: its grants, plus `access` when the
- * active roster makes it the owner or an admin, minus the local limits.
+ * active roster makes it the owner or an admin, minus the local limits. A
+ * stored grant whose scope this device cannot enforce admits nothing.
  */
 export function effectiveCapabilityGrants(nodeHome: string, memberKey: string): StoredGrant[] {
   const key = memberKey.toLowerCase()
-  const stored = listCapabilityGrants(nodeHome, key)
+  const stored = listCapabilityGrants(nodeHome, key).filter((grant) => scopeEnforceable(grant.capability, grant.scope))
   const implicit: StoredGrant[] = !stored.some((grant) => grant.capability === 'access') && holdsAdminRole(nodeHome, key)
     ? [{ capability: 'access', scope: null }]
     : []

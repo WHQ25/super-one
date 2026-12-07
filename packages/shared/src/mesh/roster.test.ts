@@ -8,7 +8,6 @@ import {
   mergeRoster,
   meshSigningBytes,
   rosterRecordId,
-  scopeNarrows,
   type MeshDelegation,
   type MeshEntry,
   type MeshHandover,
@@ -359,7 +358,7 @@ describe('mesh roster', () => {
     })
     const delegation = (from: Key, to: string, scope: Record<string, unknown> | null): MeshDelegation => signed(from.pem, {
       typ: 'delegation', meshId: owner.fingerprint, issuer: from.fingerprint, issuedAt: 3,
-      from: from.fingerprint, to, capability: 'session', scope,
+      from: from.fingerprint, to, capability: 'agent', scope,
     })
     const chain = [
       delegation(granter, next.fingerprint, { harness: 'codex' }),
@@ -374,8 +373,8 @@ describe('mesh roster', () => {
     expect(acceptDelegationChain(chain, merged.members, verifier, next.fingerprint)).toEqual({ ok: false, reason: 'loop' })
     const widened = [chain[0]!, delegation(next, owner.fingerprint, null)]
     expect(acceptDelegationChain(widened, merged.members, verifier).ok).toBe(false)
-    expect(scopeNarrows({ harness: 'codex' }, { harness: 'codex' })).toBe(true)
-    expect(scopeNarrows({ harness: 'codex' }, null)).toBe(false)
+    const unregistered = [delegation(granter, next.fingerprint, { project: 'a' }), delegation(next, owner.fingerprint, { project: 'a' })]
+    expect(acceptDelegationChain(unregistered, merged.members, verifier)).toEqual({ ok: false, reason: 'scope_unregistered' })
     const rosterSigned = signed<Omit<MeshDelegation, 'sig'>>(roster.pem, {
       typ: 'delegation', meshId: owner.fingerprint, issuer: granter.fingerprint, issuedAt: 4,
       from: granter.fingerprint, to: next.fingerprint, capability: 'session', scope: null,

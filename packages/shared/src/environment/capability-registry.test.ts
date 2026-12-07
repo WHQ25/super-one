@@ -176,6 +176,17 @@ describe('capability registry', () => {
     expect(disabled.find((row) => row.id === 'agent')).toMatchObject({ state: 'unavailable', reason: 'disabled' })
   })
 
+  it('admits nothing through a grant whose scope has an unregistered key', () => {
+    const unregistered = [{ capability: 'agent', scope: { harness: 'codex', project: 'a' } }]
+    expect(authorizeMeshCall({ method: 'session.create', payload: { harnessId: 'codex' }, grants: unregistered }))
+      .toMatchObject({ ok: false, reason: 'not_granted' })
+    expect(authorizeMeshCall({ method: 'session.list', payload: {}, grants: unregistered }))
+      .toMatchObject({ ok: false, reason: 'not_granted' })
+    expect(authorizeMeshCall({ method: 'session.list', payload: {}, grants: [{ capability: '*', scope: { project: 'a' } }] }))
+      .toMatchObject({ ok: false, reason: 'not_granted' })
+    expect(grantCoversCapabilityScope(unregistered[0]!, 'agent', 'codex')).toBe(false)
+  })
+
   it('requires a matching capability in grantCoversCapabilityScope', () => {
     expect(grantCoversCapabilityScope({ capability: 'browser', scope: null }, 'agent', 'claude')).toBe(false)
     expect(grantCoversCapabilityScope({ capability: '*', scope: null }, 'agent', 'claude')).toBe(true)

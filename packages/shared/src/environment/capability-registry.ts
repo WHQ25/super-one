@@ -13,6 +13,7 @@ import {
   type ScopeMode,
 } from './capability-catalog'
 import { defaultHostProbes, deriveOfferedWithCases } from './capability-offered'
+import { grantLimits } from './capability-scope'
 
 export * from './capability-catalog'
 export { defaultHostProbes }
@@ -466,14 +467,14 @@ function grantMatchesCapability(grant: MeshGrantView, capability: string): boole
   return grant.capability === capability || (grant.capability === '*' && capability !== 'access')
 }
 
+/** Grants that cover the capability. One whose scope cannot be enforced covers nothing. */
 function grantsFor(grants: readonly MeshGrantView[], capability: string): MeshGrantView[] {
-  return grants.filter((grant) => grantMatchesCapability(grant, capability))
+  return grants.filter((grant) => grantMatchesCapability(grant, capability) && grantLimits(grant, capability) !== null)
 }
 
 function isNarrowed(grant: MeshGrantView, capability: string): boolean {
-  const dims = CAPABILITY_BY_ID.get(capability as CapabilityId)?.scopes ?? []
-  if (!grant.scope || dims.length === 0) return false
-  return dims.some((dim) => grant.scope && grant.scope[dim] !== undefined && grant.scope[dim] !== '*')
+  const limits = grantLimits(grant, capability)
+  return !limits || limits.size > 0
 }
 
 export function grantCoversCapabilityScope(grant: MeshGrantView, capability: string, value: string): boolean {
@@ -481,25 +482,13 @@ export function grantCoversCapabilityScope(grant: MeshGrantView, capability: str
 }
 
 function scopeCovers(grant: MeshGrantView, capability: string, value: string): boolean {
-  if (!isNarrowed(grant, capability)) return true
-  const dims = CAPABILITY_BY_ID.get(capability as CapabilityId)?.scopes ?? []
-  return dims.every((dim) => {
-    const allowed = grant.scope?.[dim]
-    if (allowed === undefined || allowed === '*') return true
-    if (Array.isArray(allowed)) return allowed.map(String).includes(value)
-    return String(allowed) === value
-  })
+  const limits = grantLimits(grant, capability)
+  return !!limits && [...limits.values()].every((allowed) => allowed.has(value))
 }
 
 function harnessFilter(grants: MeshGrantView[], capability: string): string[] | null {
   if (grants.some((grant) => !isNarrowed(grant, capability))) return null
-  const values = new Set<string>()
-  for (const grant of grants) {
-    const allowed = grant.scope?.harness
-    if (Array.isArray(allowed)) for (const item of allowed) values.add(String(item))
-    else if (typeof allowed === 'string') values.add(allowed)
-  }
-  return [...values]
+  return [...new Set(grants.flatMap((grant) => [...grantLimits(grant, capability)?.get('harness') ?? []]))]
 }
 
 function extractSessionId(record: Record<string, unknown>, row: MethodAuthorization, topicIndex?: number): string {

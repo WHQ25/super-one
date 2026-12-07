@@ -43,7 +43,7 @@ export {
   type StoredGrant,
 } from './grants'
 export { admitForwardedUse, createForwardConsumer, createMeshForwarder, validateForwardTargetUrl } from './forward'
-export { createPassOnFabric, choosePassOnPath, intersectScopes, scopeCoversCall, unionScopes } from './pass-on'
+export { createPassOnFabric, choosePassOnPath } from './pass-on'
 export { createNodePhoneEntry, nodePhoneEntryPoint, NODE_PHONE_ENTRY_TABLE } from './phone-entry-methods'
 export { createPhoneEntry } from './phone-link'
 export { executeSessionHostTool, readHostConfig, readSessionManual } from './host-tools'

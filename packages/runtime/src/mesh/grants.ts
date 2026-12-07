@@ -1,4 +1,5 @@
 import { CAPABILITY_IDS } from '@superone/shared/environment'
+import { scopeEnforceable, scopeNarrows } from '@superone/shared/environment/capability-scope'
 import { openNodeDatabase } from '../db/database'
 import { resolveMeshDbPath } from './db-path'
 import { notifyMeshGrantsRevoked } from './grant-watch'
@@ -97,6 +98,10 @@ export function replaceCapabilityGrants(
     if (!grant || typeof grant !== 'object') return { ok: false, reason: 'invalid_argument' }
     const capability = (grant as { capability?: unknown }).capability
     if (typeof capability !== 'string' || !KNOWN_CAPABILITIES.has(capability)) {
+      return { ok: false, reason: 'invalid_argument' }
+    }
+    const scope = (grant as { scope?: unknown }).scope
+    if (scope != null && (typeof scope !== 'object' || Array.isArray(scope) || !scopeEnforceable(capability, scope as Record<string, unknown>))) {
       return { ok: false, reason: 'invalid_argument' }
     }
   }
@@ -224,12 +229,7 @@ export function listCapabilityActivity(nodeHome: string, limit = 50): StoredCapa
   }
 }
 
+/** Whether something a member held before is no longer covered: a grant removed, or narrowed. */
 function grantWasRemoved(before: readonly StoredGrant[], after: readonly StoredGrant[]): boolean {
-  return before.some((grant) => !after.some((next) => next.capability === grant.capability && scopeCovers(next.scope, grant.scope)))
-}
-
-function scopeCovers(next: Record<string, unknown> | null | undefined, previous: Record<string, unknown> | null | undefined): boolean {
-  if (next == null) return true
-  if (previous == null) return false
-  return JSON.stringify(next) === JSON.stringify(previous)
+  return before.some((grant) => !after.some((next) => next.capability === grant.capability && scopeNarrows(grant.capability, next.scope, grant.scope)))
 }

@@ -686,6 +686,27 @@ describe('members that dial each other', () => {
     await vi.waitFor(() => expect(scopes()).toEqual([{ harness: 'claude' }]), { timeout: 10_000 })
   }, 60_000)
 
+  it('dials a member that takes its link and closes it later each time, though every dial is answered', async () => {
+    const { D, B } = mesh('D', 'B')
+    const [provider, middle] = [await node(D), await node(B)]
+    expect(grant(D, B, [{ capability: 'agent' }])).toEqual({ ok: true })
+    await vi.waitFor(() => expect(linked(middle.links, D)).toBe(true), { timeout: 10_000 })
+    /** D closes B's link; how long B then waits before it dials, and the link is up again. */
+    const closed = async () => {
+      const before = opens
+      for (const client of provider.server.connectedClients()) provider.server.closeSocketsForClient(client.clientSessionId)
+      const at = Date.now()
+      await vi.waitFor(() => expect(opens).toBeGreaterThan(before), { timeout: 15_000, interval: 20 })
+      const waited = Date.now() - at
+      await vi.waitFor(() => expect(linked(middle.links, D)).toBe(true), { timeout: 10_000 })
+      return waited
+    }
+    const waits = [await closed(), await closed(), await closed()]
+    // Answered each time, and still twice as long each time: 1 s, 2 s, 4 s.
+    expect(waits[1]).toBeGreaterThan(waits[0]! + 500)
+    expect(waits[2]).toBeGreaterThan(waits[1]! + 1_000)
+  }, 60_000)
+
   it('asks a member it holds a capability from to connect, and that member dials it back as itself', async () => {
     const { D, B } = mesh('O', 'D', 'B')
     const asked: Array<{ capability: string; host: string }> = []

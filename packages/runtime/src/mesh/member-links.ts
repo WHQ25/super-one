@@ -100,8 +100,8 @@ export function orderMemberRoutes(routes: readonly MeshMemberRoute[], measured: 
 
 const RETRY_BASE_MS = 1_000
 const RETRY_MAX_MS = 60_000
-/** A link that stayed up this long before the member closed it over a changed grant starts a new run of such closes. */
-const REVOKED_RUN_MS = 30_000
+/** A link that stayed up this long has settled: a close after that starts a new run, and one before it counts on. */
+const LINK_SETTLED_MS = 30_000
 const REANNOUNCE_MS = 10 * 60_000
 /** How long a listener address is given to answer. A member on another network names addresses that never will, and the relay must not wait for them. */
 const LISTENER_CONNECT_TIMEOUT_MS = 3_000
@@ -384,18 +384,18 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
       state.connection = null
       state.link = null
       if (stopped) return
-      // A link that stayed up ends a run of such closes.
-      if (code !== 4003 || Date.now() - adoptedAt >= REVOKED_RUN_MS) state.revokedCloses = 0
-      if (code === 4003 && (state.revokedCloses += 1) === 1) {
+      // A link that stayed up ends a run of closes. One that was taken and closed again does not: a dial that is
+      // answered clears nothing, so a member that keeps closing its link is dialed later each time.
+      const settled = Date.now() - adoptedAt >= LINK_SETTLED_MS
+      if (settled) state.failures = 0
+      if (code !== 4003 || settled) state.revokedCloses = 0
+      if (code === 4003 && (state.revokedCloses += 1) === 1 && state.failures === 0) {
         // The grant this device held there changed: ask again now, so a withdrawal is told onward as one.
         state.retryAt = 0
         void sync()
         return
       }
       failed(state, unavailable(`link closed (${code})`))
-      // A member that keeps closing a link it just took is dialed again as one that does not answer is: later each time.
-      // A dial that is answered clears the failures, so the run of closes is what is counted.
-      if (code === 4003) state.retryAt = Date.now() + Math.min(RETRY_BASE_MS * 2 ** (state.revokedCloses - 2), RETRY_MAX_MS)
       schedule(state.retryAt - Date.now())
     })
     if (replaced) retire(replaced)
@@ -431,11 +431,12 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
           if (!upgrading) failed(state, err)
           return
         }
-        state.failures = 0
         state.retryAt = 0
         state.refusedAt = null
         if (!holdsFrom(state.key)) {
-          // Told; nothing is held from it, so there is nothing to call over a connection to it.
+          // Told; nothing is held from it, so there is nothing to call over a connection to it. This device
+          // closed it, and dials again only when it has something new to tell.
+          state.failures = 0
           connection.close()
           drop(state)
           return
@@ -491,7 +492,8 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
       const routes = due.length > 0 ? due : every
       if (routes.length === 0) return
       if (state.refusedAt !== null && state.refusedAt === (status.rosterHash ?? '')) return
-      if (now < state.retryAt) return
+      // Looked at before its turn: it is looked at again when that comes, not at the next round.
+      if (now < state.retryAt) return schedule(state.retryAt - now)
       const wanted = holdsFrom(member.key)
         || state.announced !== offersTo(member.key)
         || now - state.announcedAt >= REANNOUNCE_MS
@@ -520,8 +522,14 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
   }
 
   let soon: ReturnType<typeof setTimeout> | null = null
+  let soonAt = 0
+  /** Look at the members again after a wait; of several waits asked for, the shortest is kept. */
   const schedule = (delayMs: number) => {
-    if (stopped || soon) return
+    if (stopped) return
+    const at = Date.now() + Math.max(delayMs, 0)
+    if (soon && soonAt <= at) return
+    if (soon) clearTimeout(soon)
+    soonAt = at
     soon = setTimeout(() => { soon = null; void sync() }, Math.max(delayMs, 0))
     soon.unref?.()
   }

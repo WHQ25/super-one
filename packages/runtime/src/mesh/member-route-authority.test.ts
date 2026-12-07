@@ -651,6 +651,25 @@ describe('a chain served on a direct connection', () => {
     ])
   })
 
+  it('keeps what a member withdrew from this provider apart from what it withdrew from another', async () => {
+    const { D, B, A, phone, proof, provider, onA } = direct()
+    const onB = provider.connect(B)
+    const first = proof()
+    await onA.call('mesh.chain', first)
+    // B withdraws D's capabilities from A, and afterwards another provider's: the first still counts.
+    expect(await onB.call('mesh.withdraw', { withdrawal: signMeshWithdrawal(B.home, { origin: D.key, to: A.key }) })).toEqual({ taken: true })
+    expect(await onB.call('mesh.withdraw', { withdrawal: signMeshWithdrawal(B.home, { origin: phone.key, to: A.key }) })).toEqual({ taken: true })
+    expect(await refusal(onA.call('mesh.chain', first))).toMatchObject({ code: 'forbidden', reason: 'withdrawn' })
+    // Signed in one order and delivered in the other: the one about D is still taken.
+    await onA.call('mesh.chain', proof())
+    const aboutD = signMeshWithdrawal(B.home, { origin: D.key, to: A.key })
+    const aboutOther = signMeshRecord(B.identity.privateKeyPem, { ...aboutD, origin: phone.key, issuedAt: aboutD!.issuedAt + 1_000, sig: undefined })
+    expect(await onB.call('mesh.withdraw', { withdrawal: aboutOther })).toEqual({ taken: true })
+    expect(ids(await list(onA))).toHaveLength(2)
+    expect(await onB.call('mesh.withdraw', { withdrawal: aboutD })).toEqual({ taken: true })
+    expect(await refusal(list(onA))).toEqual(notGranted)
+  })
+
   it('stops when a member on the chain leaves the mesh', async () => {
     const { D, B, proof, onA } = direct()
     await onA.call('mesh.chain', proof())

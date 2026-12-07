@@ -2080,8 +2080,8 @@ chain on that connection, on a lease the chain has to renew.
   withdrawal arrived; a chain that member countersigns again afterwards is
   served. Only the provider's clock is compared. A withdrawal is taken only
   from a current member's signature, naming current members, dated at most
-  10 min ahead, and newer than the last one from that member for the same
-  receiver, so one sent again ends nothing.
+  10 min ahead, and newer than the last one from that member about the
+  same provider and receiver, so one sent again ends nothing.
 - `mesh.chain` and `mesh.withdraw` need no grant, are never sent on, and are
   not logged as a use of a capability.
 

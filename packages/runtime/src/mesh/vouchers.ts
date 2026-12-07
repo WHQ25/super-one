@@ -105,7 +105,7 @@ const processStart = Date.now()
 interface HomeState {
   /** The stamp of the last voucher signed here. */
   lastStamp: number
-  /** Withdrawals taken, by issuer and receiver: the newest one's date, and the last stamp signed before it arrived. */
+  /** Withdrawals taken, by issuer, provider and receiver: the newest one's date, and the last stamp signed before one arrived. */
   withdrawn: Map<string, { issuedAt: number; barred: number }>
   leases: Set<LiveLease>
 }
@@ -194,7 +194,7 @@ export function countersignMeshVoucher(nodeHome: string, voucher: MeshVoucher, s
   })
 }
 
-const withdrawnKey = (issuer: string, to: string | null) => `${lower(issuer)}>${to === null ? '*' : lower(to)}`
+const withdrawnKey = (issuer: string, origin: string, to: string | null) => `${lower(issuer)}>${lower(origin)}>${to === null ? '*' : lower(to)}`
 
 /** This member's statement that it withdrew what it passed on from a provider, to one member or to every one. */
 export function signMeshWithdrawal(nodeHome: string, input: { origin: string; to: string | null }, now = Date.now()): MeshWithdrawal | null {
@@ -203,8 +203,8 @@ export function signMeshWithdrawal(nodeHome: string, input: { origin: string; to
   const identity = loadOrCreateIdentity(nodeHome)
   const to = input.to === null ? null : lower(input.to)
   const state = stateOf(nodeHome)
-  const key = withdrawnKey(identity.publicKeyFingerprint, to)
-  // Later than the last one for this receiver, so each is taken where the last was.
+  const key = withdrawnKey(identity.publicKeyFingerprint, input.origin, to)
+  // Later than the last one for this provider and receiver, so each is taken where the last was.
   const issuedAt = Math.max(now, (state.withdrawn.get(key)?.issuedAt ?? 0) + 1)
   state.withdrawn.set(key, { issuedAt, barred: -1 })
   return signMeshRecord(identity.privateKeyPem, {
@@ -223,8 +223,9 @@ function stepWithdrawn(withdrawal: Pick<MeshWithdrawal, 'issuer' | 'to'>, step: 
 
 /**
  * Take a withdrawal: it must be signed by a current member of this mesh,
- * name current members, and be newer than the last one that member sent for
- * the same receiver, so one that is sent again does nothing. `fresh` says it was new here, and so is
+ * name current members, and be newer than the last one that member sent
+ * about the same provider and receiver, so one that is sent again does
+ * nothing. `fresh` says it was new here, and so is
  * worth passing on toward the provider.
  *
  * As the provider it names, this host ends at once every chain it serves
@@ -239,10 +240,11 @@ export function acceptMeshWithdrawal(nodeHome: string, value: unknown, now = Dat
   const member = (key: string) => status.members!.some((row) => row.key === lower(key))
   if (!member(withdrawal.origin) || (withdrawal.to !== null && !member(withdrawal.to))) return null
   const state = stateOf(nodeHome)
-  const key = withdrawnKey(withdrawal.issuer, withdrawal.to)
-  if ((state.withdrawn.get(key)?.issuedAt ?? -1) >= withdrawal.issuedAt) return { withdrawal, fresh: false }
+  const key = withdrawnKey(withdrawal.issuer, withdrawal.origin, withdrawal.to)
+  const last = state.withdrawn.get(key)
+  if ((last?.issuedAt ?? -1) >= withdrawal.issuedAt) return { withdrawal, fresh: false }
   const provider = lower(withdrawal.origin) === loadOrCreateIdentity(nodeHome).publicKeyFingerprint
-  state.withdrawn.set(key, { issuedAt: withdrawal.issuedAt, barred: provider ? state.lastStamp : -1 })
+  state.withdrawn.set(key, { issuedAt: withdrawal.issuedAt, barred: Math.max(last?.barred ?? -1, provider ? state.lastStamp : -1) })
   if (provider) {
     for (const lease of [...state.leases]) {
       if (lease.held.chain.some((step) => stepWithdrawn(withdrawal, step))) endLease(lease, 'withdrawn')
@@ -254,7 +256,8 @@ export function acceptMeshWithdrawal(nodeHome: string, value: unknown, now = Dat
 /** Whether a member withdrew a step of the chain after the voucher was stamped. */
 function chainBarred(nodeHome: string, chain: readonly MeshStepContent[], stampedAt: number): boolean {
   const { withdrawn } = stateOf(nodeHome)
-  return chain.some((step) => [withdrawnKey(step.from, step.to), withdrawnKey(step.from, null)]
+  const origin = loadOrCreateIdentity(nodeHome).publicKeyFingerprint
+  return chain.some((step) => [withdrawnKey(step.from, origin, step.to), withdrawnKey(step.from, origin, null)]
     .some((key) => stampedAt <= (withdrawn.get(key)?.barred ?? -1)))
 }
 

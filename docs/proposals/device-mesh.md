@@ -1,6 +1,6 @@
 # Device mesh and capability sharing
 
-Status: draft · Updated: 2026-12-07
+Status: draft · Updated: 2026-12-08
 Plan: [device-mesh.md](../plans/device-mesh.md)
 
 Scope: every SuperOne device a person owns joins one mesh. Each device declares
@@ -440,7 +440,9 @@ Rules:
     signature and that the scopes only narrow. Nobody can offer a capability
     it was not given.
   - Authority follows the chain; the traffic takes the route §9 chooses. A
-    call goes one of two ways:
+    call goes one of two ways. **Direct calls are deferred** until members
+    share a backend account system: until then every passed-on call goes
+    hop by hop, and the direct design below is kept for that phase.
     - **Hop by hop.** Every member on the chain checks its own grant for its
       caller and then calls the next one as itself, adding the caller to the
       chain it reports. The provider knows its direct caller for certain; the
@@ -576,7 +578,9 @@ Two limits of the model, stated instead of hidden:
   Tailscale link.
 - Forwarding gives reach, not rights: the consumer needs its own grant on the
   target, or a chain that passes one on.
-- **Passed-on capabilities.** The consumer calls hop by hop (§8) while that
+- **Passed-on capabilities.** Deferred with direct calls (§8): until then a
+  passed-on call always goes hop by hop. The intended rule: the consumer
+  calls hop by hop (§8) while that
   route has no relay leg, so every link on the chain is LAN, Tailscale or
   SSH. Once the hop-by-hop route has a relay leg, that cost is paid anyway:
   the consumer calls the provider directly, by the route choice above, with
@@ -666,6 +670,15 @@ uploader must classify (§11.2).
   - *Desktop-specific* (window layout, the collaboration mailbox of the parent
     that launched a remote child): stay addressed to that desktop whoever
     holds control.
+- **A provider that holds no grant from the session host's member directly.**
+  A targeted action for a capability the session host holds through a chain
+  still runs on the provider, which dials the session host back to claim it.
+  Authority stays hop by hop: for each action, the session host sends a wake
+  that names the action along the chain, each member forwards it only while
+  its own step is valid, and the provider claims only actions a wake it
+  received from its direct caller named. A withdrawn step or a middle member
+  that is gone stops the next action; one already claimed runs to its end.
+  Only the action and its files travel over the dial-back connection.
 - **Control through another member.** When C controls a session on H through
   A (§8, passing on), A holds the lease on H with C as its delegate, as a
   desktop does for its phone today, and Host Actions stay addressed to A. In
@@ -885,7 +898,7 @@ offline, denied, needs-upgrade, long-roster and narrow states.
 | Reach | Fewest relay legs, then fewest hops. Any member that offers `forward` carries frames when that route is shorter than every direct one. CLI nodes own relay rooms. |
 | Who picks the provider for an agent call | The agent, with `environmentId`. Omitted means the session's host. No binding table. |
 | Authorization | Per member and per capability, optionally narrowed by scope, configured on the provider. No runtime confirmation. Limits set on the device itself cannot be lifted remotely, by admins included. |
-| Passing on | A member may grant on what it holds from others, over any number of hops. Each member controls its own step and signs it. Hop by hop the provider checks only its caller; when the route through the chain has a relay leg, the consumer calls the provider directly with the chain, and the provider checks all of it. A direct connection lives on vouchers the chain renews: a withdrawal closes it at once, a dropped link within 30 s. `access` is granted only by name. |
+| Passing on | A member may grant on what it holds from others, over any number of hops. Each member controls its own step and signs it. Hop by hop the provider checks only its caller. A chain-held targeted action is authorized by a wake that names it, forwarded hop by hop. Deferred until a backend account system: when the route through the chain has a relay leg, the consumer calls the provider directly with the chain, and the provider checks all of it. A direct connection lives on vouchers the chain renews: a withdrawal closes it at once, a dropped link within 30 s. `access` is granted only by name. |
 | Entry expiry | None. Grants on each provider bound what a member may do. |
 | Default grants | None for ordinary members. The owner and admins hold `access` on every member through their role, unless that member blocks it. |
 | Principal of an agent call | The member that hosts the session. No check of the controller. |
@@ -992,7 +1005,8 @@ Superseded when this is accepted:
   B withdrawing its step removes the capability from A and from the phone at
   once. An offer B invents without D's signed step, and one that would loop
   back to a member already on its chain, are both ignored.
-- The same chain, with the phone reaching A over the relay: the phone calls
+- Deferred with direct calls: the same chain, with the phone reaching A over
+  the relay: the phone calls
   D directly with one relay leg. D's log names the phone and the verified
   chain, and A and B see none of the traffic. B withdrawing its step closes
   the phone's connection to D at once; B going offline closes it within

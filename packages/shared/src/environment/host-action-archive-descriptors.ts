@@ -18,6 +18,7 @@ import {
   SESSION_CLEANUP_DESCRIPTION,
   SESSION_CLEANUP_ACTION_DESCRIPTION
 } from '../superone-tool-descriptions'
+import { SESSION_TAG_INPUT_MAX } from '../session-tags'
 
 /** Detail groups `environment_get_info` can add to the base row. */
 export const ENVIRONMENT_INFO_GROUPS = ['hardware', 'usage'] as const
@@ -52,7 +53,7 @@ export const HOST_ACTION_ARCHIVE_DESCRIPTORS: HostActionSuperoneToolDescriptor[]
           "items": {
             "type": "string"
           },
-          "maxItems": 8,
+          "maxItems": SESSION_TAG_INPUT_MAX,
           "description": "Replace this session's tags (set). Pass 1–4 short kebab-case labels you choose, plus issue-N / pr-N when the session targets a tracker item. Reuse names from session_tag_list when they fit; invent when they don't. Empty array clears. Applied even when the title is user_locked."
         }
       },
@@ -81,19 +82,19 @@ export const HOST_ACTION_ARCHIVE_DESCRIPTORS: HostActionSuperoneToolDescriptor[]
         "add": {
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 8,
+          "maxItems": SESSION_TAG_INPUT_MAX,
           "description": "Tags to add (normalized, de-duped). Mutually exclusive with remove/set."
         },
         "remove": {
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 8,
+          "maxItems": SESSION_TAG_INPUT_MAX,
           "description": "Tags to remove. Mutually exclusive with add/set."
         },
         "set": {
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 8,
+          "maxItems": SESSION_TAG_INPUT_MAX,
           "description": "Replace all tags. Empty array clears. Mutually exclusive with add/remove."
         }
       },

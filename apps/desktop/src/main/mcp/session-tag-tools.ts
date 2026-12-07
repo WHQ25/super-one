@@ -119,7 +119,7 @@ export function sessionTagListHandler(args: SessionTagListArgs, deps: BuiltInSup
   }
 
   const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''
-  // Distinct tags are few (bounded by 8 × sessions in scope), so the ref/label split and
+  // Distinct tags are few (a handful per session in scope), so the ref/label split and
   // pagination run in JS: SQLite has no REGEXP and the pattern must stay one source of truth.
   const rows = getDb().prepare(`
     SELECT je.value AS tag, COUNT(DISTINCT s.id) AS sessions

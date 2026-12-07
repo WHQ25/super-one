@@ -4,7 +4,10 @@
  */
 
 export const SESSION_TAG_MAX_LENGTH = 32
-export const SESSION_TAG_MAX_PER_SESSION = 8
+/** Cap on topic labels per session; issue-N / pr-N ref tags do not count. */
+export const SESSION_TAG_MAX_LABELS = 8
+/** Sanity bound on one tool call's tag array (labels plus refs). */
+export const SESSION_TAG_INPUT_MAX = 32
 export const SESSION_TAG_BULK_MAX = 50
 
 const TAG_CHAR = /^[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*$/u
@@ -36,6 +39,14 @@ export function parseSessionRefTag(tag: string): ParsedSessionRefTag | null {
 
 export function isSessionRefTag(tag: string): boolean {
   return SESSION_REF_TAG_PATTERN.test(tag)
+}
+
+function countSessionLabelTags(tags: readonly string[]): number {
+  return tags.reduce((n, tag) => (isSessionRefTag(tag) ? n : n + 1), 0)
+}
+
+function labelCapError(): string {
+  return `A session can have at most ${SESSION_TAG_MAX_LABELS} label tags (issue-N / pr-N refs are not counted).`
 }
 
 export function parseSessionTagKind(raw: unknown): SessionTagKind | null {
@@ -150,10 +161,8 @@ export function normalizeSessionTagList(
     if (seen.has(tag)) continue
     seen.add(tag)
     out.push(tag)
-    if (out.length > SESSION_TAG_MAX_PER_SESSION) {
-      return { error: `A session can have at most ${SESSION_TAG_MAX_PER_SESSION} tags.` }
-    }
   }
+  if (countSessionLabelTags(out) > SESSION_TAG_MAX_LABELS) return { error: labelCapError() }
   return { tags: out }
 }
 
@@ -278,13 +287,11 @@ export function applySessionTagOp(
     const next = [...current]
     for (const tag of op.tags) {
       if (seen.has(tag)) continue
-      if (next.length >= SESSION_TAG_MAX_PER_SESSION) {
-        return {
-          error: `A session can have at most ${SESSION_TAG_MAX_PER_SESSION} tags. Remove some first.`,
-        }
-      }
       seen.add(tag)
       next.push(tag)
+    }
+    if (countSessionLabelTags(next) > SESSION_TAG_MAX_LABELS) {
+      return { error: `${labelCapError()} Remove some first.` }
     }
     return next
   }

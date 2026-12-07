@@ -16,6 +16,7 @@ const DEFAULT_BASE_URL: Record<ProtocolFamily, string> = {
   newapi: '',
   google: 'https://generativelanguage.googleapis.com',
   elevenlabs: 'https://api.elevenlabs.io/v1',
+  typesafe: 'https://api.typesafe.ai/v1',
 }
 
 const TEST_TIMEOUT_MS = 10000

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { assertWithinBudget, createDecisionClient, readProbability, validateChoice, type DecisionRequest } from './decide'
-import { createDecisionModel, DECISION_LIMITS, type DecisionProtocol } from './model'
+import { createDecisionModel } from './model'
+import { DECISION_LIMITS, type DecisionProtocol } from './wires'
 
 const OPTIONS = ['a', 'b', 'c']
 

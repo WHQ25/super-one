@@ -4,7 +4,7 @@ import type { WireProtocol } from './protocols'
 export type PlanAuth = 'api-key' | 'oauth' | 'aws' | 'gcp'
 
 /** A single consumer-facing capability slot. Maps 1:1 to a resolvable task. */
-export type ConsumerId = 'chat:claude' | 'chat:codex' | 'chat:opencode' | 'chat:dsh' | 'media:image' | 'media:video' | 'tts' | 'asr'
+export type ConsumerId = 'chat:claude' | 'chat:codex' | 'chat:opencode' | 'chat:dsh' | 'media:image' | 'media:video' | 'tts' | 'asr' | 'decision'
 
 export const CONSUMER_TASK: Record<ConsumerId, CapabilityTask> = {
   'chat:claude': 'chat',
@@ -15,9 +15,10 @@ export const CONSUMER_TASK: Record<ConsumerId, CapabilityTask> = {
   'media:video': 'video',
   tts: 'tts',
   asr: 'asr',
+  decision: 'decision',
 }
 
-export const CONSUMER_IDS: ConsumerId[] = ['chat:claude', 'chat:codex', 'chat:opencode', 'chat:dsh', 'media:image', 'media:video', 'tts', 'asr']
+export const CONSUMER_IDS: ConsumerId[] = ['chat:claude', 'chat:codex', 'chat:opencode', 'chat:dsh', 'media:image', 'media:video', 'tts', 'asr', 'decision']
 
 export interface EndpointModel {
   id: string

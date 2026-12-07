@@ -12,12 +12,19 @@ work to `*_act`.
 
 ## Enabling
 
-- Setting: **Settings → General → Experimental → Jev fast inner loop**
+- Setting: **Settings → General → Experimental → Fast inner loop**
   (`AppSettings.jevFastLoopEnabled`, default off; row in
   `apps/desktop/src/renderer/src/components/settings/JevFastLoopSetting.tsx`).
-  Turning it on without a key shows the key form first.
-- The TypeSafe key lives in `app_meta`, encrypted with `safeStorage`, never in
-  `AppSettings` (`jev/jev-api-key.ts`).
+  While on, a second row picks the provider whose decision model drives the loop.
+- Keys and models live in **Settings → Providers**, like every other model: a key
+  on a platform that speaks a decision wire (TypeSafe, OpenAI, Gemini, or a custom
+  platform), with a decision model enabled. The `decision` consumer binding names
+  the key and, in `config.modelId`, the model; unbound, the first key that can
+  serve a decision is used (`decision/provider.ts#resolveDecisionProvider`).
+  Agents reach the same two records through `config_apply`: `ai-provider` and
+  `default-provider` / `decision`.
+- A key from before Providers held it is moved there once, bound to `jev-1.13.0`
+  (`db/database-migrations.ts#moveJevApiKeyToProvidersOnce`).
 - While off, no surface lists the `*_run` tools (`run-tool-common.ts#isJevFastLoopEnabled`).
   Each tool also re-checks at call time, for callers holding a stale tool list
   (Codex snapshots tools once per thread) or a remote node's static catalog.
@@ -77,10 +84,11 @@ loop. Actions the caller hands over at a capability pause run as approved.
 
 ## Thresholds and model pin
 
-`run-tool-common.ts#JEV_MODEL` pins `jev-1.13.0`. `policy.ts#THRESHOLDS` is
-calibrated against that version (`goalSatisfied` 0.7, `goalSatisfiedIdle` 0.4,
-`stillLoading` 0.7, `write` 0.7, `presetMatch` 0.7, `overrideNone` 0.8, `risk` 0.5);
-clicks have no confidence gate. Bump the model only together with a recalibration.
+`policy.ts#THRESHOLDS` is calibrated against `jev-1.13.0`, the model the key
+migration binds (`goalSatisfied` 0.7, `goalSatisfiedIdle` 0.4, `stillLoading` 0.7,
+`write` 0.7, `presetMatch` 0.7, `overrideNone` 0.8, `risk` 0.5); clicks have no
+confidence gate. Any other model runs on the same numbers, unvalidated: that
+includes the risk gate, the loop's only guard on irreversible steps.
 Every step appends to `userData/jev-traces/<runId>.jsonl` with all head
 probabilities, the decision, latency and staleness, so thresholds can be re-fit
 (`trace.ts`).
@@ -151,9 +159,11 @@ differently, so it is not read; the policy gates on probabilities only. The
 decision-model contract is experimental upstream and may change in a patch
 release, so those packages move only through the lockfile.
 
-The loop itself runs on `typesafe-systemone` with the pinned Jev model, and its
-request body is unchanged by the AI SDK. The other two wires are covered by
-tests against the providers with a stubbed `fetch`, not by live calls.
+The wires are `WireProtocol` values of the platform registry
+(`packages/shared/src/platform-registry/protocols.ts`), which is where a key's
+base URL and enabled models come from. On `typesafe-systemone` the request body
+is the one the loop sent before it used the AI SDK. The other two wires are
+covered by tests against the providers with a stubbed `fetch`, not by live calls.
 
 ## Adapters
 

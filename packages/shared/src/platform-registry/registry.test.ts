@@ -20,6 +20,32 @@ import {
 import type { WireProtocol } from './protocols'
 import type { Plan, Platform } from './types'
 
+describe('builtin decision endpoints', () => {
+  const decisionKey = (endpointId: string, modelId: string) => ({ overrides: { [endpointId]: { models: [{ id: modelId }] } } })
+
+  it.each([
+    ['typesafe', 'systemone', 'jev-1.13.0', 'typesafe-systemone', 'https://api.typesafe.ai/v1'],
+    // An empty base leaves the vendor SDK on its own default host.
+    ['openai', 'decisions', 'gpt-6-luna', 'openai-decisions', ''],
+    ['gemini', 'decisions', 'gemini-decision-1', 'google-decisions', ''],
+  ] as const)('%s serves the decision consumer on its %s endpoint', (platformId, endpointId, modelId, protocol, base) => {
+    const plan = findPlan(findPlatform(BUILTIN_PLATFORMS, platformId), 'api')!
+    const endpoint = findEndpoint(plan, endpointId)!
+    expect(endpointTasks(endpoint)).toEqual(['decision'])
+    expect(endpoint.models?.map((m) => m.id)).toContain(modelId)
+    // Opt-in like media: the endpoint resolves only once the key enables a model on it.
+    expect(selectEndpoint(plan, 'decision', undefined, { overrides: {} })).toBeUndefined()
+    expect(selectEndpoint(plan, 'decision', undefined, decisionKey(endpointId, modelId))).toEqual({ endpoint, protocol })
+    expect(endpointBaseUrl(plan.baseUrl, endpoint, protocol)).toBe(base)
+  })
+
+  it('never offers a decision endpoint to a chat harness', () => {
+    const plan = findPlan(findPlatform(BUILTIN_PLATFORMS, 'typesafe'), 'api')!
+    expect(selectEndpoint(plan, 'chat:claude')).toBeUndefined()
+    expect(selectEndpoint(plan, 'chat:codex')).toBeUndefined()
+  })
+})
+
 describe('builtin registry', () => {
   it('passes structural validation (unique ids, known protocols)', () => {
     expect(validateRegistry(BUILTIN_PLATFORMS)).toEqual([])

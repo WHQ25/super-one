@@ -5,7 +5,7 @@ import { ComputerUseError } from '../computer-use/types'
 import { createComputerAdapter } from './computer-page'
 import { ownWindows } from './own-windows'
 import { FastRun } from './loop'
-import { finishRun, jevClient, resumeRun, runInputShape, runOptions, reportRun } from './run-tool-common'
+import { decisionClient, finishRun, resumeRun, runInputShape, runOptions, reportRun } from './run-tool-common'
 
 export const COMPUTER_RUN_DESCRIPTION =
   'Experimental (Jev setting): pursue desktop UI goals with clicks, typing and scrolling chosen without a model turn per step. Start with app (launched in the background if it is not running) or root, and goal; no computer_apps or computer_snapshot call is needed first. If the exact sequence of buttons is already known, use computer_act with a batch instead. Example: presets=[{key:"Query",value:"cats",field:"Search"}], done_when={kind:"valueEquals",ref:"@e7",value:"cats"}. Native computer_wait_for conditions bind at run start. The loop judges each step\'s risk and the goal\'s completion itself; before anything irreversible (save, send, delete, quit, leaving the app) or when unsure it pauses with a question. Resume a pause with runId + answer. Phrase goal as the end state the window will show — a row inside a folder, a text area ending with a line, no sheet open, an icon in a corner of the icon view — since the loop reads state sentences like these off the window; prefer done_when when a condition can say it. Uses existing grants and tiers; skips secure fields. Use computer_act for single steps, drag, shortcuts or pixels.'
@@ -72,7 +72,7 @@ export async function executeComputerRun(
   const doneWhen = parseCondition(args.done_when)
   const adapter = createComputerAdapter({
     service, root: args.root, doneWhen, sessionId, ownWindows: ownWindows(), resolve: (signal) => resolve(args, signal),
-    ask: async (request, signal) => (await jevClient()).ask(request, signal),
+    ask: async (request, signal) => (await decisionClient()).ask(request, signal),
   })
   const run = new FastRun(runOptions(args), adapter)
   reportRun(sessionId, 'computer', run)

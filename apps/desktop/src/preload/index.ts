@@ -2092,10 +2092,6 @@ const appAPI = {
     ipcRenderer.invoke(AgentIpcChannels.NODE_HOST_DEV_MINT_CODE),
   getDefaultDownloadDir: () =>
     ipcRenderer.invoke(AgentIpcChannels.APP_DEFAULT_DOWNLOAD_DIR),
-  getJevApiKeyStatus: () =>
-    ipcRenderer.invoke(AgentIpcChannels.JEV_API_KEY_STATUS),
-  setJevApiKey: (key: string) =>
-    ipcRenderer.invoke(AgentIpcChannels.JEV_API_KEY_SET, key),
   getDoubaoVoiceSettings: () =>
     ipcRenderer.invoke(AgentIpcChannels.DOUBAO_VOICE_SETTINGS_GET) as Promise<import('@superone/shared/desktop-voice-route').DesktopVoiceSettings>,
   setDoubaoVoiceSettings: (patch: { preference?: import('@superone/shared/desktop-voice-route').DesktopVoicePreference; speaker?: string; geminiVoice?: string; apiKey?: string; geminiApiKey?: string }) =>

@@ -2547,7 +2547,7 @@ export type Messages = {
       experimentalJev: {
         label: string
         description: string
-        apiKey: { label: string; description: string; placeholder: string; save: string; cancel: string; change: string }
+        provider: { label: string; description: string; auto: string }
       }
       autoExpandFileDiffs: {
         label: string
@@ -5474,6 +5474,7 @@ export type Messages = {
       familyVolcengine: string
       familyNewapi: string
       familyElevenlabs: string
+      familyTypesafe: string
       enableEndpoint: string
       endpointDisabledHint: string
       endpointSharedWith: string
@@ -5490,11 +5491,15 @@ export type Messages = {
       protocolGoogleGenerative: string
       protocolGoogleVideo: string
       protocolElevenlabsAudio: string
+      protocolTypesafeSystemone: string
+      protocolOpenaiDecisions: string
+      protocolGoogleDecisions: string
       taskChat: string
       taskImage: string
       taskVideo: string
       taskTts: string
       taskAsr: string
+      taskDecision: string
       defaultKeyName: string
       advanced: string
       claudeBaseUrl: string
@@ -5574,6 +5579,7 @@ export type Messages = {
         video: string
         tts: string
         asr: string
+        decision: string
         vision: string
         tools: string
         reasoning: string
@@ -9228,15 +9234,12 @@ export const en: Messages = {
         disabled: 'Device mesh disabled',
       },
       experimentalJev: {
-        label: 'Jev Fast Inner Loop',
-        description: 'Let TypeSafe Jev run multi-step browser, desktop and device tasks. Visible UI text is sent to TypeSafe.',
-        apiKey: {
-          label: 'Jev API Key',
-          description: 'Stored encrypted on this machine and used only from the main process.',
-          placeholder: 'ts-…',
-          save: 'Save Key',
-          cancel: 'Cancel',
-          change: 'Change Key',
+        label: 'Fast Inner Loop',
+        description: 'Let a System One decision model run multi-step browser, desktop and device tasks. Visible UI text is sent to that model\'s provider.',
+        provider: {
+          label: 'Decision Model Provider',
+          description: 'Which provider answers each step. Add a key and enable a decision model in Providers. The loop is calibrated for Jev 1.13; other models run on the same thresholds.',
+          auto: 'No Decision Model Enabled',
         },
       },
       autoExpandFileDiffs: {
@@ -12140,6 +12143,7 @@ export const en: Messages = {
       familyVolcengine: 'Volcengine Ark',
       familyNewapi: 'New API Relay',
       familyElevenlabs: 'ElevenLabs',
+      familyTypesafe: 'TypeSafe',
       enableEndpoint: 'Enable this endpoint',
       endpointDisabledHint: 'This endpoint is off. Its settings are kept and will apply again when you turn it back on.',
       endpointSharedWith: 'Shares this endpoint with {{protocols}} — these settings apply to all of them.',
@@ -12156,11 +12160,15 @@ export const en: Messages = {
       protocolGoogleGenerative: 'generateContent',
       protocolGoogleVideo: 'Veo Video',
       protocolElevenlabsAudio: 'Speech',
+      protocolTypesafeSystemone: 'System One',
+      protocolOpenaiDecisions: 'Decisions',
+      protocolGoogleDecisions: 'Decisions',
       taskChat: 'Chat',
       taskImage: 'Image Generation',
       taskVideo: 'Video Generation',
       taskTts: 'Text-to-Speech',
       taskAsr: 'Speech-to-Text',
+      taskDecision: 'Decision',
       defaultKeyName: 'Key',
       advanced: 'Advanced Settings',
       claudeBaseUrl: 'Base URL (Claude Compatible)',
@@ -12240,6 +12248,7 @@ export const en: Messages = {
         video: 'Video',
         tts: 'TTS',
         asr: 'ASR',
+        decision: 'Decision',
         vision: 'Vision',
         tools: 'Tools',
         reasoning: 'Reasoning',

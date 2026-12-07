@@ -1,35 +1,50 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ReactElement } from 'react'
+import { expect, userEvent, within } from 'storybook/test'
+import { BUILTIN_PLATFORMS, type ConsumerBinding, type Credential } from '@superone/shared/platform-registry'
+import { useSettingsStore } from '@/stores/settings'
 import { mockIpc } from '../../../../../.storybook/mock-ipc'
 import { JevFastLoopSetting } from './JevFastLoopSetting'
 
-type KeyStatus = { configured: boolean; masked: string }
+const platforms = BUILTIN_PLATFORMS.filter((platform) => ['typesafe', 'openai', 'gemini'].includes(platform.id))
+
+function credential(partial: Pick<Credential, 'id' | 'platformId' | 'name' | 'overrides'>): Credential {
+  return { planId: 'api', secret: '', notes: '', sortOrder: 0, ...partial }
+}
+
+const JEV = credential({
+  id: 'jev', platformId: 'typesafe', name: 'Jev',
+  overrides: { systemone: { models: [{ id: 'jev-1.13.0', name: 'Jev 1.13', tasks: ['decision'] }] } },
+})
+const OPENAI = credential({
+  id: 'oa', platformId: 'openai', name: 'Work',
+  overrides: { decisions: { models: [{ id: 'gpt-6-luna', name: 'GPT-6 Luna (Decisions)', tasks: ['decision'] }] } },
+})
+/** A key with chat models only: it must not be offered. */
+const CHAT_ONLY = credential({ id: 'chat', platformId: 'openai', name: 'Chat only', overrides: {} })
 
 let settings = { jevFastLoopEnabled: false }
-let jevKey: KeyStatus = { configured: false, masked: '' }
-let keyStoreFails = false
 
-/** Mocks every story in this file uses; registered per story because the preview resets them. */
+/** Registered per story because the preview resets IPC mocks. */
 function mockStoryIpc(): void {
   mockIpc('app', 'getAppSettings', async () => settings)
   mockIpc('app', 'saveAppSettings', async (patch: unknown) => {
     settings = { ...settings, ...(patch as Partial<typeof settings>) }
     return settings
   })
-  mockIpc('app', 'getJevApiKeyStatus', async () => jevKey)
-  mockIpc('app', 'setJevApiKey', async (key: unknown) => {
-    if (keyStoreFails) throw new Error('Secure storage is unavailable on this machine')
-    jevKey = { configured: true, masked: `***${String(key).slice(-6)}` }
-    return jevKey
-  })
 }
 
-/** The rows read their state on mount, so a story seeds the mocks during render — before that effect runs. */
-function seed(enabled: boolean, key: KeyStatus = { configured: false, masked: '' }, opts: { keyStoreFails?: boolean } = {}) {
+/** The rows read their state on mount, so a story seeds it during render — before that effect runs. */
+function seed(enabled: boolean, credentials: Credential[] = [], binding?: ConsumerBinding) {
   return (Story: () => ReactElement) => {
     settings = { jevFastLoopEnabled: enabled }
-    jevKey = key
-    keyStoreFails = opts.keyStoreFails ?? false
+    useSettingsStore.setState({
+      platforms,
+      credentials,
+      bindings: binding ? [binding] : [],
+      fetchProviderData: async () => {},
+      setBinding: async (next) => { useSettingsStore.setState({ bindings: [next] }) },
+    })
     return <Story />
   }
 }
@@ -55,20 +70,33 @@ const meta: Meta<typeof JevFastLoopSetting> = {
 export default meta
 type Story = StoryObj<typeof JevFastLoopSetting>
 
-/** Off and no key yet — flipping the switch opens the key form instead of enabling. */
-export const NeedsKey: Story = { decorators: [seed(false)] }
+/** Off — a plain toggle; the provider row appears only while the loop is on. */
+export const Disabled: Story = { decorators: [seed(false, [JEV])] }
 
-/** On with a stored key — the masked key and its replace control show under the row. */
-export const Enabled: Story = {
-  decorators: [seed(true, { configured: true, masked: '***k7q2m9' })],
+/** On with no key that has a decision model enabled — the row says so and points at Providers. */
+export const NoDecisionModel: Story = { decorators: [seed(true, [CHAT_ONLY])] }
+
+/** On and unbound — the first key with a decision model is the one in use. */
+export const Enabled: Story = { decorators: [seed(true, [JEV, OPENAI, CHAT_ONLY])] }
+
+/** Bound to one vendor; choosing another key rebinds the loop. */
+export const SwitchProvider: Story = {
+  decorators: [seed(true, [JEV, OPENAI, CHAT_ONLY], { consumer: 'decision', credentialId: 'jev' })],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: /TypeSafe/ }))
+    const items = await within(canvasElement.ownerDocument.body).findAllByRole('menuitem')
+    // The chat-only key is not offered.
+    await expect(items).toHaveLength(2)
+    await userEvent.click(items[1])
+    await expect(useSettingsStore.getState().bindings).toEqual([{ consumer: 'decision', credentialId: 'oa' }])
+  },
 }
 
-/** Key stored but loop switched off — a plain toggle, no form. */
-export const DisabledWithKey: Story = {
-  decorators: [seed(false, { configured: true, masked: '***k7q2m9' })],
-}
-
-/** Secure storage refuses the key — the error shows under the form and the loop stays off. */
-export const KeyStoreError: Story = {
-  decorators: [seed(false, { configured: false, masked: '' }, { keyStoreFails: true })],
+/** Narrow card: the description wraps and the trigger keeps its width. */
+export const Narrow: Story = {
+  decorators: [
+    seed(true, [JEV, OPENAI]),
+    (Story) => <div style={{ width: 360 }}><Story /></div>,
+  ],
 }

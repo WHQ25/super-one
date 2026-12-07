@@ -5,17 +5,17 @@ import {
 } from '@superone/shared/platform-registry'
 import { readAppSettings } from '../../app-settings-service'
 import { readProjectPreferences, saveProjectPreferences } from '../../claude/claude-preferences-service'
-import { getJevApiKeyStatus, setJevApiKey } from '../../jev/jev-api-key'
 import { deleteBinding, getBinding, listCredentials, setBinding } from '../../providers/credential-store'
 import { getPlatforms } from '../../providers/registry'
 import type { ConfigResourceServices } from '../config-resource-services'
 import { type ResourceDef } from './types'
 
-const CONSUMERS: ConsumerId[] = ['chat:claude', 'chat:codex', 'chat:dsh', 'media:image', 'media:video', 'tts', 'asr']
+const CONSUMERS: ConsumerId[] = ['chat:claude', 'chat:codex', 'chat:dsh', 'media:image', 'media:video', 'tts', 'asr', 'decision']
 const CONSUMER_LABELS: Partial<Record<ConsumerId, string>> = {
   'chat:claude': 'Claude Default Provider', 'chat:codex': 'Codex Default Provider', 'chat:dsh': 'DeepSeek Default Provider',
   'media:image': 'Default Image Provider', 'media:video': 'Default Video Provider',
   tts: 'Default Speech Provider', asr: 'Default Transcription Provider',
+  decision: 'Default Decision Model Provider',
 }
 const unsupported = (): never => { throw new Error('This operation is unsupported; use update with the recordId from config_read') }
 
@@ -40,7 +40,7 @@ export function settingsResources(services?: ConfigResourceServices): ResourceDe
   const bindingRecord = (consumer: ConsumerId) => ({ id: consumer, credentialId: getBinding(consumer)?.credentialId ?? null })
   const binding: ResourceDef<ReturnType<typeof bindingRecord>> = {
     resource: 'default-provider', label: 'Default Provider', projectScoped: false,
-    description: 'Default chat, image, video, speech, and transcription provider bindings. Read one consumer record for compatible credential choices. Update credentialId to select a key; null or empty restores automatic selection.',
+    description: 'Default chat, image, video, speech, transcription, and decision model provider bindings. Read one consumer record for compatible credential choices. Update credentialId to select a key; null or empty restores automatic selection.',
     operations: ['update', 'delete'],
     fields: [{ key: 'credentialId', label: 'Credential ID', type: 'string', note: 'A compatible credential id from this record’s availableCredentials. Empty or null clears the binding.' }],
     list: () => CONSUMERS.map(bindingRecord),
@@ -94,21 +94,7 @@ export function settingsResources(services?: ConfigResourceServices): ResourceDe
       return { id, ...saved }
     },
   }
-  const jevRecord = () => ({ id: 'jev', ...getJevApiKeyStatus() })
-  const jev: ResourceDef<ReturnType<typeof jevRecord>> = {
-    resource: 'jev', label: 'Jev API Key', projectScoped: false,
-    description: 'Encrypted Jev API key. Reads return a mask only. Update apiKey; empty string clears it. Enable jevFastLoopEnabled separately in general settings.',
-    operations: ['update'],
-    fields: [{ key: 'apiKey', label: 'Jev API Key', type: 'string', secret: true }],
-    list: () => [jevRecord()], identifyBy: () => ({ title: 'Jev API Key' }),
-    toRecordSummary: (record) => ({ ...record }), readField: (record) => record.masked,
-    validate: (values) => {
-      if (typeof values.apiKey !== 'string' || values.apiKey.startsWith('***')) throw new Error('apiKey must be a new key or empty string to clear it')
-    },
-    create: unsupported, delete: unsupported,
-    update: (_id, values) => ({ id: 'jev', ...setJevApiKey(values.apiKey as string) }),
-  }
-  const resources = [binding, project, jev] as ResourceDef[]
+  const resources = [binding, project] as ResourceDef[]
   if (services?.setAppIcon) {
     const iconRecord = () => ({ id: 'app-icon', filePath: readAppSettings().customAppIconPath ?? null })
     resources.push({

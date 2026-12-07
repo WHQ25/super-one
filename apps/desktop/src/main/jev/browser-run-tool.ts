@@ -1,5 +1,5 @@
 /**
- * `browser_run`: a goal-level browser tool driven by the Jev fast inner loop.
+ * `browser_run`: a goal-level browser tool driven by the fast inner loop.
  * Registered on both browser surfaces; gated at execution time on the
  * experimental setting, CDP, and a stored TypeSafe key (mid-session toggles
  * take effect immediately, matching the other experimental browser tools).
@@ -12,11 +12,11 @@ import { isCdpEnabled, resolveCdpTarget } from '../browser/browser-cdp'
 import { browserErrorReply, browserTextReply, type BrowserToolReply } from '../mcp/browser-mcp-replies'
 import { type PageObservation, type DoneWhen, actOnPage, checkDoneWhen, clickNode, hasDoneWhen, isFresh, observePage, pressEnterInNode, scrollPage, settleAfter, typeIntoNode, waitForDocumentComplete, waitForPageChange } from './browser-page'
 import type { PrimitiveRunner } from '../mcp/browser-act'
-import { getJevApiKey } from './jev-api-key'
+import { resolveDecisionProvider } from '../decision/provider'
 import { type Answer, FastRun, type RunDeps, type RunResult } from './loop'
 import { type PausedRun, storePausedRun, takePausedRun } from './run-store'
 import { runReporter } from './run-events'
-import { isJevFastLoopEnabled, jevClient, PAUSE_NEXT_HINT, reportRun, runInputShape } from './run-tool-common'
+import { decisionClient, isJevFastLoopEnabled, NO_DECISION_MODEL, PAUSE_NEXT_HINT, reportRun, runInputShape } from './run-tool-common'
 import { browserDescriptionField } from '../mcp/browser-tool-registration'
 
 export const BROWSER_RUN_DESCRIPTION =
@@ -45,9 +45,9 @@ const DEFAULT_MAX_STEPS = 30
 const DEFAULT_MAX_WALL_MS = 45_000
 
 export function jevGateError(): string | null {
-  if (!isJevFastLoopEnabled()) return "The 'Jev fast inner loop' experimental tool is disabled. Enable it in Settings → General → Experimental."
+  if (!isJevFastLoopEnabled()) return "The 'Fast inner loop' experimental tool is disabled. Enable it in Settings → General → Experimental."
   if (!isCdpEnabled()) return 'browser_run requires the browser CDP setting. Enable it in Settings → Browser.'
-  if (!getJevApiKey()) return 'No Jev API key is stored. Enter one in Settings → General → Experimental → Jev fast inner loop.'
+  if (!resolveDecisionProvider()) return NO_DECISION_MODEL
   return null
 }
 
@@ -55,7 +55,7 @@ export function jevGateError(): string | null {
 function depsFor(sessionId: string, tab: string | undefined, runPrimitive: PrimitiveRunner, doneWhen?: DoneWhen): RunDeps<PageObservation> {
   let target = -1
   return {
-    ask: async (request, signal) => (await jevClient()).ask(request, signal),
+    ask: async (request, signal) => (await decisionClient()).ask(request, signal),
     resolveTarget: async () => { target = await resolveCdpTarget(sessionId, tab) },
     observe: () => observePage(target),
     isFresh: (page, node) => isFresh(target, page, node),

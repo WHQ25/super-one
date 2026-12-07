@@ -32,9 +32,8 @@ and field names come from the domain's read result.
 
 | Domain | Record | Update |
 |---|---|---|
-| `default-provider` | `chat:claude`, `chat:codex`, `media:image`, `media:video` | `credentialId`; null or empty clears the binding. The record lists compatible `availableCredentials`. |
+| `default-provider` | `chat:claude`, `chat:codex`, `chat:dsh`, `media:image`, `media:video`, `tts`, `asr`, `decision` | `credentialId`; null or empty clears the binding. The record lists compatible `availableCredentials`. |
 | `project-claude` | Current session's project path, returned by the domain read | `outputStyle`; empty restores the project default. Other project settings are preserved. |
-| `jev` | `jev` | `apiKey`; empty clears it. Reads and results are masked; storage is encrypted. Configure the key before enabling `jevFastLoopEnabled` in `general`. |
 | `app-icon` | `app-icon` (development builds only) | `filePath`: absolute local PNG/JPEG path, at most 10 MB. null or empty restores the built-in icon. Use an image prepared with the desired padding and shape. |
 
 For example, after reading the `default-provider` domain and its `media:image`

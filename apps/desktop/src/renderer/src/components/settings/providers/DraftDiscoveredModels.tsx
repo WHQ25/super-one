@@ -5,6 +5,7 @@ import {
   LayoutGrid,
   Loader2,
   MessageSquare,
+  ListChecks,
   Mic,
   RefreshCw,
   Search,
@@ -28,6 +29,7 @@ const TASK_ICON: Record<CapabilityTask, LucideIcon> = {
   video: Video,
   tts: AudioLines,
   asr: Mic,
+  decision: ListChecks,
 }
 
 export function DraftDiscoveredModels({

@@ -1,7 +1,7 @@
 import type { CapabilityTask } from './agent-types'
 import type { CatalogModel } from './model-catalog-types'
 
-export const MODEL_TASK_ORDER: CapabilityTask[] = ['chat', 'image', 'video', 'tts', 'asr']
+export const MODEL_TASK_ORDER: CapabilityTask[] = ['chat', 'image', 'video', 'tts', 'asr', 'decision']
 
 export function modelTasks(model: CatalogModel): CapabilityTask[] {
   const input = new Set(model.inputModalities)

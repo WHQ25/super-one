@@ -19,6 +19,7 @@ export const TASK_LABEL_KEY: Record<CapabilityTask, string> = {
   video: 'resources.providers.taskVideo',
   tts: 'resources.providers.taskTts',
   asr: 'resources.providers.taskAsr',
+  decision: 'resources.providers.taskDecision',
 }
 
 export type CapabilitySelection = { protocols: Set<WireProtocol> }

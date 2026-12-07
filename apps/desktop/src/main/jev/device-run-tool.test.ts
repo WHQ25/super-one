@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 const state = vi.hoisted(() => ({ settings: { jevFastLoopEnabled: false }, ask: vi.fn() }))
 vi.mock('../app-settings-service', () => ({ readAppSettings: () => state.settings }))
-vi.mock('./jev-api-key', () => ({ getJevApiKey: () => 'test-only-key' }))
+vi.mock('../decision/provider', () => ({ resolveDecisionProvider: () => ({ credentialId: 'c', protocol: 'typesafe-systemone', apiKey: 'test-only-key', modelId: 'jev-1.13.0' }) }))
 vi.mock('./run-tool-common', async (original) => ({
-  ...await original<typeof import('./run-tool-common')>(), jevClient: async () => ({ ask: state.ask }),
+  ...await original<typeof import('./run-tool-common')>(), decisionClient: async () => ({ ask: state.ask }),
 }))
 vi.mock('../ios-simulator', () => ({ getIosSimulatorManager: () => ({ devicesOf: () => [] }) }))
 vi.mock('../device/android', () => ({ getAndroidDeviceManager: () => null }))

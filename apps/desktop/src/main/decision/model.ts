@@ -11,22 +11,7 @@ import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { createOpenAI } from '@ai-sdk/openai'
 import type { Experimental_DecisionModelV4 } from '@ai-sdk/provider'
 import { createTypeSafeAi } from '@ai-sdk/typesafe-ai'
-
-/** Wire formats a decision request can be spoken over. */
-export type DecisionProtocol = 'typesafe-systemone' | 'openai-decisions' | 'google-decisions'
-
-/** Token ceilings checked before sending. `perQuestion` covers state + the longest question. */
-export interface DecisionLimits {
-  total: number
-  perQuestion?: number
-}
-
-/** Each wire's documented context ceiling. */
-export const DECISION_LIMITS: Record<DecisionProtocol, DecisionLimits> = {
-  'typesafe-systemone': { total: 64_000, perQuestion: 32_000 },
-  'openai-decisions': { total: 922_000 },
-  'google-decisions': { total: 262_144 },
-}
+import type { DecisionProtocol } from './wires'
 
 export interface DecisionModelConfig {
   protocol: DecisionProtocol

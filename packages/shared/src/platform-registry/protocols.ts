@@ -21,6 +21,11 @@ export type WireProtocol =
   | 'elevenlabs-audio' // tts, asr (ElevenLabs text-to-speech + speech-to-text; SDK base is /v1)
   | 'google-generative' // chat, image, tts, asr (generateContent / speech / transcription)
   | 'google-video' // video (Veo via predictLongRunning + operations poll; same key/base as generateContent)
+  // decision (System One models: typed answers with probabilities instead of text). Three wires, one
+  // AI SDK contract — see apps/desktop/src/main/decision/model.ts.
+  | 'typesafe-systemone' // decision (/systemone — TypeSafe's Jev)
+  | 'openai-decisions' // decision (/decisions)
+  | 'google-decisions' // decision (/decisions under /v1beta)
 
 /** Capabilities each protocol can serve. An endpoint may narrow this set, never widen it. */
 export const PROTOCOL_TASKS: Record<WireProtocol, CapabilityTask[]> = {
@@ -36,6 +41,9 @@ export const PROTOCOL_TASKS: Record<WireProtocol, CapabilityTask[]> = {
   'elevenlabs-audio': ['tts', 'asr'],
   'google-generative': ['chat', 'image', 'tts', 'asr'],
   'google-video': ['video'],
+  'typesafe-systemone': ['decision'],
+  'openai-decisions': ['decision'],
+  'google-decisions': ['decision'],
 }
 
 export function protocolServes(protocol: WireProtocol, task: CapabilityTask): boolean {
@@ -51,9 +59,9 @@ export function protocolServes(protocol: WireProtocol, task: CapabilityTask): bo
  * are Volcengine's own shape, so they are a family of their own rather than filed under `openai`
  * because a relay happens to expose them next to OpenAI's. Same for New API's private video wire.
  */
-export type ProtocolFamily = 'anthropic' | 'openai' | 'volcengine' | 'newapi' | 'google' | 'elevenlabs'
+export type ProtocolFamily = 'anthropic' | 'openai' | 'volcengine' | 'newapi' | 'google' | 'elevenlabs' | 'typesafe'
 
-export const PROTOCOL_FAMILIES: ProtocolFamily[] = ['anthropic', 'openai', 'volcengine', 'newapi', 'google', 'elevenlabs']
+export const PROTOCOL_FAMILIES: ProtocolFamily[] = ['anthropic', 'openai', 'volcengine', 'newapi', 'google', 'elevenlabs', 'typesafe']
 
 /**
  * Protocols each family offers, in selection priority order.
@@ -63,11 +71,12 @@ export const PROTOCOL_FAMILIES: ProtocolFamily[] = ['anthropic', 'openai', 'volc
  */
 export const FAMILY_PROTOCOLS: Record<ProtocolFamily, WireProtocol[]> = {
   anthropic: ['anthropic-messages'],
-  openai: ['openai-responses', 'openai-chat', 'openai-images', 'openai-audio', 'openai-video'],
+  openai: ['openai-responses', 'openai-chat', 'openai-images', 'openai-audio', 'openai-video', 'openai-decisions'],
   volcengine: ['ark-images', 'ark-video'],
   newapi: ['newapi-video'],
-  google: ['google-generative', 'google-video'],
+  google: ['google-generative', 'google-video', 'google-decisions'],
   elevenlabs: ['elevenlabs-audio'],
+  typesafe: ['typesafe-systemone'],
 }
 
 export const PROTOCOL_FAMILY: Record<WireProtocol, ProtocolFamily> = Object.fromEntries(
@@ -79,7 +88,7 @@ export const WIRE_PROTOCOLS: WireProtocol[] = PROTOCOL_FAMILIES.flatMap((f) => F
 /** Protocol priority within an endpoint / plan. selectProtocol() takes the first match. */
 export const PROTOCOL_ORDER: WireProtocol[] = WIRE_PROTOCOLS
 
-export const CAPABILITY_ORDER: CapabilityTask[] = ['chat', 'image', 'video', 'tts', 'asr']
+export const CAPABILITY_ORDER: CapabilityTask[] = ['chat', 'image', 'video', 'tts', 'asr', 'decision']
 
 /**
  * Protocols that must be declared explicitly rather than inferred from a capability.
@@ -161,6 +170,7 @@ export const FAMILY_PATH: Record<ProtocolFamily, string> = {
   newapi: '/v1',
   google: '/v1beta',
   elevenlabs: '/v1',
+  typesafe: '/v1',
 }
 
 /** A root that already carries its version segment (`/v1`, `/api/v3`, `/v1beta`, …). */
@@ -202,6 +212,7 @@ function joinRootAndPrefix(root: string, prefix: string, family: ProtocolFamily)
  * - `ark-images` / `ark-video` — `media-gen/ark/image-model.ts`, `video/ark/video-model.ts`
  * - `newapi-video` — `video/newapi/video-model.ts` (submission path; status rides `/videos/{id}`)
  * - `google-video` — `video/google/video-model.ts`
+ * - `typesafe-systemone` / `openai-decisions` / `google-decisions` — vendor SDK (`decision/model.ts`)
  *
  * Display only. Keep it in step with those files when a route changes — nothing enforces it, because
  * the paths live inside driver template strings and vendor SDKs.
@@ -219,6 +230,9 @@ export const PROTOCOL_ROUTE: Record<WireProtocol, string> = {
   'elevenlabs-audio': '/text-to-speech',
   'google-generative': '/models/{model}:generateContent',
   'google-video': '/models/{model}:predictLongRunning',
+  'typesafe-systemone': '/systemone',
+  'openai-decisions': '/decisions',
+  'google-decisions': '/decisions',
 }
 
 /**

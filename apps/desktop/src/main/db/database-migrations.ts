@@ -37,6 +37,7 @@ import { ensureBotRoomsSchema } from './db-bot-rooms'
 import { ensureBotSecretsSchema } from '../bots/bot-secrets'
 import { ensureSearchIndexSchema } from './db-search-index'
 import { encryptSecretIfAvailable } from '../crypto/secret-store'
+import { randomUUID } from 'crypto'
 import log from '../logger'
 
 /**
@@ -47,7 +48,7 @@ import log from '../logger'
  * every launch); it decides when a pre-migration snapshot is taken and lets a
  * build recognise a database written by a newer build.
  */
-export const SCHEMA_VERSION = 31
+export const SCHEMA_VERSION = 32
 
 /**
  * The oldest schema revision that can still read this database.
@@ -767,6 +768,7 @@ function applyMigrations(db: Database.Database): void {
   ensureSettledSessions(db)
   settleRecentSessionsOnce(db)
   removeSavedAgentProfilesOnce(db)
+  moveJevApiKeyToProvidersOnce(db)
 }
 
 /**
@@ -848,6 +850,40 @@ export function settleRecentSessionsOnce(db: Database.Database): void {
     SETTLED_RECENT_KEEP_META_KEY,
     String(SETTLED_RECENT_KEEP_PER_PROJECT),
   )
+}
+
+/** `app_meta` marker for {@link moveJevApiKeyToProvidersOnce}. Present means the one-shot ran. */
+export const JEV_KEY_MOVED_META_KEY = 'jev.apiKeyMovedToProviders'
+
+/**
+ * One launch only: the Jev key the fast loop kept in `app_meta` becomes a
+ * TypeSafe key in Providers, with the model the loop was pinned to enabled and
+ * bound as the decision model, so a run after the upgrade asks the same model
+ * with the same key.
+ *
+ * The stored value is already ciphertext in the form `credentials.secret`
+ * holds, so it is copied as is. The `app_meta` row stays: an older build
+ * reinstalled over this database still finds its key. The marker keeps a key
+ * the user later deletes from Providers from coming back.
+ */
+export function moveJevApiKeyToProvidersOnce(db: Database.Database): void {
+  const meta = db.prepare('SELECT value FROM app_meta WHERE key = ?')
+  if (meta.get(JEV_KEY_MOVED_META_KEY)) return
+  const secret = (meta.get('jev.apiKey') as { value?: string } | undefined)?.value
+  if (secret) {
+    const id = randomUUID()
+    const now = new Date().toISOString()
+    const model = { id: 'jev-1.13.0', name: 'Jev 1.13', tasks: ['decision'] }
+    const order = (db.prepare('SELECT MAX(sort_order) AS m FROM credentials').get() as { m: number | null } | undefined)?.m ?? -1
+    db.prepare(
+      `INSERT INTO credentials (id, platform_id, plan_id, name, secret, overrides_json, sort_order, created_at, updated_at)
+       VALUES (?, 'typesafe', 'api', 'Jev', ?, ?, ?, ?, ?)`,
+    ).run(id, secret, JSON.stringify({ systemone: { models: [model] } }), order + 1, now, now)
+    db.prepare(
+      "INSERT OR IGNORE INTO consumer_bindings (consumer, credential_id, endpoint_id, config_json) VALUES ('decision', ?, 'systemone', ?)",
+    ).run(id, JSON.stringify({ modelId: model.id }))
+  }
+  db.prepare('INSERT INTO app_meta (key, value) VALUES (?, ?)').run(JEV_KEY_MOVED_META_KEY, secret ? 'moved' : 'none')
 }
 
 /**

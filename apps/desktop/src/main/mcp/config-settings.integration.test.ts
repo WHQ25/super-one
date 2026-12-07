@@ -70,35 +70,48 @@ describe('agent settings resource approval and persistence', () => {
     const result = await configApplyHandler({ resource: { resource: 'default-provider', operation: 'update', recordId: 'media:video', values: { credentialId: credential.id } } }, deps)
     expect(parse(result).status).toBe('error')
     expect(events).toEqual([])
-    expect(parse(await configApplyHandler({ resource: { resource: 'jev', operation: 'create', values: { apiKey: 'x' } } }, deps)).status).toBe('error')
+    expect(parse(await configApplyHandler({ resource: { resource: 'default-provider', operation: 'create', values: { credentialId: credential.id } } }, deps)).status).toBe('error')
     expect(events).toEqual([])
   })
 
-  it.each(['decline', 'cancel'] as const)('does not persist a Jev key on %s', async (action) => {
-    const pending = configApplyHandler({ resource: { resource: 'jev', operation: 'update', recordId: 'jev', values: { apiKey: 'sk-jev-secret-value' } } }, deps)
+  const typesafeKey = (secret: string) => ({
+    resource: 'ai-provider', operation: 'create' as const,
+    values: { platformId: 'typesafe', planId: 'api', name: 'Jev', secret, models: [{ id: 'jev-1.13.0', tasks: ['decision'] }] },
+  })
+  const storedKeys = () => db.prepare('SELECT id, secret FROM credentials').all() as Array<{ id: string; secret: string }>
+
+  it.each(['decline', 'cancel'] as const)('does not persist a provider key on %s', async (action) => {
+    const pending = configApplyHandler({ resource: typesafeKey('sk-jev-secret-value') }, deps)
     approve(action)
     expect(parse(await pending).status).toBe(action === 'decline' ? 'rejected' : 'cancelled')
-    expect(db.prepare('SELECT value FROM app_meta').get()).toBeUndefined()
+    expect(storedKeys()).toEqual([])
   })
 
-  it('encrypts the approved Jev key and never returns its plaintext', async () => {
-    const pending = configApplyHandler({ resource: { resource: 'jev', operation: 'update', recordId: 'jev', values: { apiKey: 'sk-jev-secret-value' } } }, deps)
-    approve('accept', { apiKey: 'sk-jev-edited-value' })
+  it('encrypts the approved provider key, never returns its plaintext, and lets it serve decisions', async () => {
+    const pending = configApplyHandler({ resource: typesafeKey('sk-jev-secret-value') }, deps)
+    approve('accept')
     const result = await pending
     expect(parse(result).status).toBe('applied')
     expect(JSON.stringify(result)).not.toContain('sk-jev-')
-    expect(db.prepare('SELECT value FROM app_meta').get()).toMatchObject({ value: expect.stringMatching(/^enc:v1:/) })
-    const read = configReadHandler({ domain: 'jev', recordId: 'jev' }, deps)
-    expect(parse(read).currentValues.apiKey).toBe('***-value')
+    const [stored] = storedKeys()
+    expect(stored.secret).toMatch(/^enc:v1:/)
+    const read = configReadHandler({ domain: 'ai-provider', recordId: stored.id }, deps)
+    expect(parse(read).currentValues.secret).toBe('***-value')
+
+    // The key has a decision model enabled, so it can be chosen for the fast loop.
+    const bind = configApplyHandler({ resource: { resource: 'default-provider', operation: 'update', recordId: 'decision', values: { credentialId: stored.id } } }, deps)
+    approve('accept')
+    expect(parse(await bind).status).toBe('applied')
+    expect(getBinding('decision')?.credentialId).toBe(stored.id)
   })
 
   it('does not persist an approved key when the turn is interrupted before the write', async () => {
     const controller = new AbortController()
-    const pending = configApplyHandler({ resource: { resource: 'jev', operation: 'update', recordId: 'jev', values: { apiKey: 'sk-not-written' } } }, { ...deps, signal: controller.signal })
+    const pending = configApplyHandler({ resource: typesafeKey('sk-not-written') }, { ...deps, signal: controller.signal })
     approve('accept')
     controller.abort()
     expect(parse(await pending).status).toBe('cancelled')
-    expect(db.prepare('SELECT value FROM app_meta').get()).toBeUndefined()
+    expect(storedKeys()).toEqual([])
   })
 
   it('revalidates a changed provider selection and refuses ambiguous mixed requests', async () => {

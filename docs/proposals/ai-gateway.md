@@ -24,8 +24,8 @@ ordering and metering.
 
 | Piece | Where | State |
 |---|---|---|
-| Platform registry | `packages/shared/src/platform-registry/` | `WireProtocol` × `CapabilityTask` (`chat`, `image`, `video`, `tts`, `asr`) via `PROTOCOL_TASKS` |
-| Consumers | `ConsumerId` in `platform-registry/types.ts` | `chat:claude`, `chat:codex`, `media:image`, `media:video`, `tts`, `asr`; defaults in `consumer_bindings` |
+| Platform registry | `packages/shared/src/platform-registry/` | `WireProtocol` × `CapabilityTask` (`chat`, `image`, `video`, `tts`, `asr`, `decision`) via `PROTOCOL_TASKS` |
+| Consumers | `ConsumerId` in `platform-registry/types.ts` | `chat:claude`, `chat:codex`, `media:image`, `media:video`, `tts`, `asr`, `decision`; defaults in `consumer_bindings` |
 | Endpoint choice | `selectEndpoint` | Credential-aware: a media consumer needs an enabled model tagged for the task |
 | Enabled models / mapping | `credentials.overrides_json[endpointId].models`, `modelMapping` | Per-credential enabled set; harness model routing |
 | Catalog | models.dev (`@opencode-ai/models`) | Keyed by provider; same model appears under several ids |

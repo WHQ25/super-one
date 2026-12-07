@@ -1,30 +1,27 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button } from '@superone/ui/components/ui/button'
-import { Input } from '@superone/ui/components/ui/input'
 import { Switch } from '@superone/ui/components/ui/switch'
+import { DefaultProviderRow } from './providers/DefaultProviderRow'
 import { SettingsRow } from './SettingsSection'
 
-type KeyStatus = { configured: boolean; masked: string }
-
 /**
- * The Jev fast inner loop toggle plus its API key form, rendered as rows of
- * the General → Experimental card. The loop backs browser, desktop and device
- * runs alike, so it lives with the other app-wide experiments rather than
- * under Browser; each run tool checks its own runtime prerequisites (CDP,
- * computer use) when invoked.
+ * The fast inner loop toggle plus the provider whose decision model drives it,
+ * rendered as rows of the General → Experimental card. The loop backs browser,
+ * desktop and device runs alike, so it lives with the other app-wide
+ * experiments rather than under Browser; each run tool checks its own runtime
+ * prerequisites (CDP, computer use) when invoked.
  *
- * Self-contained like `SessionStorageSection`: reads its own settings and key
- * status, keeps `AppSettingsPage` a layout file.
+ * Keys and models live in Providers; this only picks among the keys that have
+ * a decision model enabled. Unbound, the first such key is used, which is the
+ * one the row shows.
+ *
+ * Self-contained like `SessionStorageSection`: reads its own setting, keeps
+ * `AppSettingsPage` a layout file.
  */
 export function JevFastLoopSetting() {
   const { t } = useTranslation()
   const [loading, setLoading] = useState(true)
   const [enabled, setEnabled] = useState(false)
-  const [key, setKey] = useState<KeyStatus>({ configured: false, masked: '' })
-  const [keyEditing, setKeyEditing] = useState(false)
-  const [keyDraft, setKeyDraft] = useState('')
-  const [keyError, setKeyError] = useState<string | null>(null)
 
   useEffect(() => {
     let mounted = true
@@ -33,45 +30,12 @@ export function JevFastLoopSetting() {
       setEnabled(settings.jevFastLoopEnabled)
       setLoading(false)
     })
-    window.app.getJevApiKeyStatus().then((status) => {
-      if (mounted) setKey(status)
-    })
     return () => { mounted = false }
   }, [])
 
-  // Turning the loop on without a key opens the key form instead; the setting
-  // flips only once a key is stored, so "enabled" always means "usable".
   async function handleToggle(next: boolean) {
-    if (next && !key.configured) {
-      setKeyEditing(true)
-      return
-    }
     const result = await window.app.saveAppSettings({ jevFastLoopEnabled: next })
     setEnabled(result.jevFastLoopEnabled)
-  }
-
-  async function saveKey() {
-    const draft = keyDraft.trim()
-    if (!draft) return
-    setKeyError(null)
-    try {
-      const status = await window.app.setJevApiKey(draft)
-      setKey(status)
-      setKeyDraft('')
-      setKeyEditing(false)
-      if (!enabled) {
-        const result = await window.app.saveAppSettings({ jevFastLoopEnabled: true })
-        setEnabled(result.jevFastLoopEnabled)
-      }
-    } catch (err) {
-      setKeyError(err instanceof Error ? err.message : String(err))
-    }
-  }
-
-  function cancelKeyEdit() {
-    setKeyEditing(false)
-    setKeyDraft('')
-    setKeyError(null)
   }
 
   return (
@@ -82,47 +46,13 @@ export function JevFastLoopSetting() {
       >
         <Switch checked={enabled} onCheckedChange={(v) => void handleToggle(v)} disabled={loading} />
       </SettingsRow>
-      {(enabled || keyEditing) && (
-        <SettingsRow
-          label={t('settings.general.experimentalJev.apiKey.label')}
-          description={t('settings.general.experimentalJev.apiKey.description')}
-          footer={(
-            <>
-              {keyEditing ? (
-                <form
-                  className="flex items-center gap-2"
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    void saveKey()
-                  }}
-                >
-                  <Input
-                    type="password"
-                    autoFocus
-                    aria-label={t('settings.general.experimentalJev.apiKey.label')}
-                    placeholder={t('settings.general.experimentalJev.apiKey.placeholder')}
-                    value={keyDraft}
-                    onChange={(e) => setKeyDraft(e.target.value)}
-                    className="h-7 max-w-sm bg-background font-mono text-xs"
-                  />
-                  <Button type="submit" size="sm" className="h-7" disabled={!keyDraft.trim()}>
-                    {t('settings.general.experimentalJev.apiKey.save')}
-                  </Button>
-                  <Button type="button" variant="ghost" size="sm" className="h-7" onClick={cancelKeyEdit}>
-                    {t('settings.general.experimentalJev.apiKey.cancel')}
-                  </Button>
-                </form>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <p className="font-mono text-xs">{key.masked}</p>
-                  <Button variant="outline" size="sm" className="h-7" onClick={() => setKeyEditing(true)}>
-                    {t('settings.general.experimentalJev.apiKey.change')}
-                  </Button>
-                </div>
-              )}
-              {keyError && <p className="mt-1 text-xs text-destructive">{keyError}</p>}
-            </>
-          )}
+      {enabled && (
+        <DefaultProviderRow
+          consumer="decision"
+          title={t('settings.general.experimentalJev.provider.label')}
+          description={t('settings.general.experimentalJev.provider.description')}
+          fallback={t('settings.general.experimentalJev.provider.auto')}
+          allowClear={false}
         />
       )}
     </>

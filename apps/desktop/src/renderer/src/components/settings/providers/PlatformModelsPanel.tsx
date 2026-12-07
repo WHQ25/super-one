@@ -5,6 +5,7 @@ import {
   LayoutGrid,
   Loader2,
   MessageSquare,
+  ListChecks,
   Mic,
   RefreshCw,
   Search,
@@ -65,6 +66,7 @@ const TASK_ICON: Record<CapabilityTask, LucideIcon> = {
   video: Video,
   tts: AudioLines,
   asr: Mic,
+  decision: ListChecks,
 }
 
 function TabButton({ active, onClick, icon: Icon, label, count }: { active: boolean; onClick: () => void; icon: LucideIcon; label: string; count: number }) {

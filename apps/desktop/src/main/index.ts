@@ -5318,8 +5318,6 @@ function registerIpcHandlers(): void {
     ipcMain.handle(AgentIpcChannels.ENVIRONMENT_DEV_PAIR_NODE_CODE, async (_e, code: unknown) => (await desktopPairing()).pairNodeCode(String(code ?? '')))
   }
   ipcMain.handle(AgentIpcChannels.APP_DEFAULT_DOWNLOAD_DIR, () => systemDownloadDir())
-  ipcMain.handle(AgentIpcChannels.JEV_API_KEY_STATUS, async () => (await import('./jev/jev-api-key')).getJevApiKeyStatus())
-  ipcMain.handle(AgentIpcChannels.JEV_API_KEY_SET, async (_e, key: string) => (await import('./jev/jev-api-key')).setJevApiKey(String(key ?? '')))
   ipcMain.handle(AgentIpcChannels.DOUBAO_VOICE_SETTINGS_GET, async () => (await import('./voice/doubao/doubao-speech-settings')).getDoubaoVoiceSettings())
   ipcMain.handle(AgentIpcChannels.DOUBAO_VOICE_SETTINGS_SET, async (_e, patch: unknown) => {
     const body = patch && typeof patch === 'object' ? patch as { preference?: 'doubao' | 'gemini'; speaker?: string; geminiVoice?: string; apiKey?: string; geminiApiKey?: string } : {}

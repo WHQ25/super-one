@@ -1,7 +1,7 @@
 /**
  * The per-step decision table (research doc §3.6). Pure: answers in, decision out.
  *
- * Thresholds are starting points, calibrated against `run-tool-common.ts#JEV_MODEL`; the trace keeps
+ * Thresholds are starting points, calibrated against `jev-1.13.0`; the trace keeps
  * every probability so they can be re-fit from real runs.
  */
 

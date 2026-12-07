@@ -23,6 +23,7 @@ const FAMILY_LABEL: Record<ProtocolFamily, string> = {
   newapi: 'New API',
   google: 'Google',
   elevenlabs: 'ElevenLabs',
+  typesafe: 'TypeSafe',
 }
 
 function asMap(value: unknown): Record<string, unknown> {

@@ -372,7 +372,8 @@ describe('members that dial each other', () => {
     grant(D, B, [{ capability: 'browser' }])
     await vi.waitFor(() => expect(linked(host.links, D)).toBe(true), { timeout: 10_000 })
     const link = host.links.link(D.environmentId)
-    expect(host.server.connectedClients()).toEqual([])
+    // D may still be on B for its own exchange of offers; it holds nothing from B and closes that link.
+    await vi.waitFor(() => expect(host.server.connectedClients()).toEqual([]), { timeout: 10_000 })
 
     expect(await link.client.rpc('invocation.wake', { capability: 'browser' })).toEqual({ connected: true, capability: 'browser' })
     // D learned who asked from the channel the call came on, and is now connected to it.

@@ -1,6 +1,6 @@
 # Device mesh and capability sharing
 
-Status: draft · Updated: 2026-12-04
+Status: draft · Updated: 2026-12-07
 Plan: [device-mesh.md](../plans/device-mesh.md)
 
 Scope: every SuperOne device a person owns joins one mesh. Each device declares
@@ -41,8 +41,9 @@ flowchart LR
   trusts. Node B opens Codex sessions to desktop A. A then has its own
   capabilities and B's Codex. A phone that A grants everything controls Codex
   sessions on B through A, without B knowing the phone. Chains may be longer:
-  if B also holds a capability of node D and passes it to A, the phone
-  reaches D through A and B. Each member on the way decides what it passes on.
+  if B also holds a capability of node D and passes it to A, the phone uses it
+  by the chain through A and B. Each member on the way decides what it passes
+  on.
 
 ## 2. Today (verified 2026-11-14)
 
@@ -431,28 +432,43 @@ Rules:
   holds from others, except `access`, which is only ever granted by name. The
   rules that keep chains sound:
   - Each member decides only its own step. B chooses whether A gets D's
-    capability; D chose only that B gets it, and checks only B when called.
+    capability; D chose only that B gets it. On a call through B it checks
+    only B; on a direct call it checks the whole chain.
   - Every step is signed. The granter signs a delegation that names the
     capability, the scope and the receiver. An offer is the chain of these
     from the provider, and a member accepts it only after checking every
     signature and that the scopes only narrow. Nobody can offer a capability
     it was not given.
-  - A call travels the chain hop by hop. Every member on it checks its own
-    grant for its caller and then calls the next one as itself, adding the
-    caller to the chain it reports. The provider knows its direct caller for
-    certain; the rest of the chain in its activity log is what that caller
-    reports, and is shown as such.
-  - Members on the chain see the traffic. Unlike forwarding, each hop is its
-    own channel, so a member that passes a capability on can read and change
-    what goes through it. The UI names the members a passed-on capability
-    goes through.
+  - Authority follows the chain; the traffic takes the route §9 chooses. A
+    call goes one of two ways:
+    - **Hop by hop.** Every member on the chain checks its own grant for its
+      caller and then calls the next one as itself, adding the caller to the
+      chain it reports. The provider knows its direct caller for certain; the
+      rest of the chain in its activity log is what that caller reports, and
+      is shown as such. Unlike forwarding, each hop is its own channel, so a
+      member that passes a capability on can read and change what goes
+      through it. The UI names the members a passed-on capability goes
+      through.
+    - **Direct.** The consumer connects to the provider as itself and
+      presents the signed chain. The provider checks every signature, that
+      the first step is its own grant, and that the scopes only narrow. It
+      then enforces the intersection itself, filtering lists and the shared
+      feed as a middle member would, and logs the consumer as its caller with
+      the verified chain. The members on the chain do not see the traffic.
   - Scopes only narrow along a chain: the phone gets the intersection of what
     D gave B, B gave A and A gave the phone.
   - A member ignores an offer whose chain already contains itself, so a loop
     cannot form, and a capability exists only while a chain back to its
     provider does.
   - Removing a grant anywhere on the chain cuts off everything behind it at
-    once, because every call passes through that member. For a full-trust
+    once. Hop by hop, every call passes through that member. Direct, the
+    member sends its signed withdrawal to the provider over its own link
+    toward it, and the provider closes the direct connections that depend on
+    that step. A direct connection also lives only while the chain does:
+    each member on it stays connected toward the provider and vouches for its
+    step, and when a link on the chain drops, the provider closes the
+    connections that depended on it. A middle member switched off cuts off
+    what it passed on either way. For a full-trust
     capability this is not the whole story: its holder may have used it to
     stay on the provider (a grant written through `access`, a process started
     through `terminal`), and withdrawing the step does not undo that. The
@@ -461,7 +477,8 @@ Rules:
     shortest reachable one whose scope covers the call, and offers onward the
     union of what its paths cover.
   - Each hop adds its link's delay, about 0.55 s per call where a hop goes
-    over the relay. The UI shows the path, so a slow device is explainable.
+    over the relay, which is why a chain whose route has a relay leg is used
+    directly (§9). The UI shows the path, so a slow device is explainable.
 - A new member starts with no grants anywhere.
 - The `access` capability lets its holder read and edit the provider's grants
   remotely. Owners and admins hold it on every member (§5), so a person can
@@ -539,8 +556,14 @@ Two limits of the model, stated instead of hidden:
   only over A's Tailscale, D reaches B through A: one relay leg and one
   Tailscale link.
 - Forwarding gives reach, not rights: the consumer needs its own grant on the
-  target. A capability passed on by another member is the other indirect
-  path: the consumer calls that member, which calls the provider as itself.
+  target, or a chain that passes one on.
+- **Passed-on capabilities.** The consumer calls hop by hop (§8) while that
+  route has no relay leg, so every link on the chain is LAN, Tailscale or
+  SSH. Once the hop-by-hop route has a relay leg, that cost is paid anyway:
+  the consumer calls the provider directly, by the route choice above, with
+  at most one relay leg and the chain as its authority. A route through the
+  chain with a relay leg is used only when the provider cannot be reached
+  directly.
 - Each connection applies the delivery policy of its own link, so a member
   that relays re-serves at the tier of each side. A consumer that connects
   through a forwarder says so when it opens the connection, and the host
@@ -549,9 +572,9 @@ Two limits of the model, stated instead of hidden:
 - **A phone routes like any member.** It connects to each member whose
   devices it shows or uses, by the route choice above, and closes a
   connection that stays idle. A direct connection needs the phone's own grant
-  on that member; without one, the phone reaches the member's capabilities
-  through a member that passes them on, and that route counts as forwarded
-  for the route choice. A desktop serves the phone's method family from the
+  on that member; without one, the phone uses the member's capabilities
+  that another member passes on to it, by the rule for passed-on
+  capabilities above. A desktop serves the phone's method family from the
   first slice; a node does from the phase after (§15), because today it
   serves none of the methods the phone's lists, files and attachments use.
   Until then a phone reaches a node through a desktop that passes it on.
@@ -632,6 +655,8 @@ uploader must classify (§11.2).
   desktop being used; through a relaying member they fail at once. Until the
   GUI phase, desktop-resource tools of such a session run on the member that
   calls H directly, which may not be the desktop in front of the person.
+  When C calls H directly with the chain (§9), C holds the lease itself under
+  that chain, Host Actions are addressed to C, and nothing is re-served.
 - **Target.** For a targeted call, the action is addressed to the provider's
   client session instead of the controller's. Only the target may poll, claim
   or see it.
@@ -751,7 +776,8 @@ agents. Dictation does not use the zone.
   every member it holds a grant on or that a member passes on to it.
 - **Control between members.** A member that holds a grant on the host is a
   principal of its own there, and a member that reaches it through another
-  member is that member's delegate. Taking a session another principal holds
+  member is that member's delegate; one that calls the host directly with a
+  chain is a principal under that chain. Taking a session another principal holds
   is explicit and names the holder, as between two controller desktops today.
 - **Client state.** A session's seen state belongs to the session and is kept
   by its host. `client.markSeen` through a chain is passed on to the host, so
@@ -809,7 +835,8 @@ Phone and desktop:
   there. "Copy grants from" speeds up a new member. The matrix shows who wrote
   each grant.
 - **Passed on.** A capability held from another member names the members it
-  goes through, who can see its traffic.
+  is passed on through, and whether its traffic goes through them, who can
+  then see it, or directly to the provider.
 - **Full trust.** Full-trust capabilities are marked in the matrix, with one
   sentence on what granting them means.
 - **Denied.** A capability that is not granted shows as unavailable with the
@@ -834,7 +861,7 @@ offline, denied, needs-upgrade, long-roster and narrow states.
 | Reach | Fewest relay legs, then fewest hops. Any member that offers `forward` carries frames when that route is shorter than every direct one. CLI nodes own relay rooms. |
 | Who picks the provider for an agent call | The agent, with `environmentId`. Omitted means the session's host. No binding table. |
 | Authorization | Per member and per capability, optionally narrowed by scope, configured on the provider. No runtime confirmation. Limits set on the device itself cannot be lifted remotely, by admins included. |
-| Passing on | A member may grant on what it holds from others, over any number of hops. Each member controls its own step and signs it; the provider checks only its caller. `access` is granted only by name. |
+| Passing on | A member may grant on what it holds from others, over any number of hops. Each member controls its own step and signs it. Hop by hop the provider checks only its caller; when the route through the chain has a relay leg, the consumer calls the provider directly with the chain, and the provider checks all of it. `access` is granted only by name. |
 | Entry expiry | None. Grants on each provider bound what a member may do. |
 | Default grants | None for ordinary members. The owner and admins hold `access` on every member through their role, unless that member blocks it. |
 | Principal of an agent call | The member that hosts the session. No check of the controller. |
@@ -855,7 +882,7 @@ Superseded when this is accepted:
   ([unified-remote-protocol.md](unified-remote-protocol.md) §7). The phone
   connects to every member it uses, by the shortest route its grants allow.
   Routing through a member as its delegate remains for what that member passes
-  on.
+  on, while that route has no relay leg (§9).
 - "Client-scoped state … are methods and topics of the desktop endpoint the
   phone pairs with, not of every environment"
   ([unified-remote-protocol.md](unified-remote-protocol.md) §7).
@@ -911,6 +938,14 @@ Superseded when this is accepted:
    devices (printed or in a password manager), it would be a second authority
    that can replace a lost or stolen owner. Without it both cases end in
    creating the mesh again.
+2. **Keeping a direct chain live.** How a member deep in a chain vouches for
+   its step to the provider over links it does not hold itself (a renewal
+   relayed up the chain, or a lease per direct connection), and how fast the
+   provider notices a dropped link.
+3. **Limits a middle member cannot sign.** A filter a member applies to what
+   it relays that is not a scope dimension does not reach the provider on a
+   direct call. Either it becomes a scope dimension, or such a capability is
+   used only hop by hop.
 
 ## 17. Acceptance
 
@@ -928,13 +963,18 @@ Superseded when this is accepted:
 - Node B grants desktop A only Codex sessions. A starts a Codex session on B
   and is refused a Claude one. A phone that A grants everything controls that
   session through A; B's log names A, and the phone as A reports it; the
-  phone has no grant on B and is refused when it dials B directly. A session
+  phone has no grant on B and is refused when it dials B without A's signed
+  step. A session
   list read under the narrowed grant shows no Claude session.
-- Node D grants B a capability, B passes it to A, and A to the phone. The
-  phone uses it through A and B, and D's log shows B and the chain B reports.
+- Node D grants B a capability, B passes it to A, and A to the phone, all on
+  one LAN. The phone uses it through A and B, and D's log shows B and the chain B reports.
   B withdrawing its step removes the capability from A and from the phone at
   once. An offer B invents without D's signed step, and one that would loop
   back to a member already on its chain, are both ignored.
+- The same chain, with the phone reaching A over the relay: the phone calls
+  D directly with one relay leg. D's log names the phone and the verified
+  chain, and A and B see none of the traffic. B withdrawing its step, or B
+  going offline, closes the phone's connection to D at once.
 - Dictation on the phone runs on a model served by another member.
 - An agent on a CLI node drives the browser on one desktop and the simulator on
   another in one turn and reads both screenshots, while a phone that is

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ALL_AUTH_SCOPES, DATABASE_SCHEMA_GENERATION, PROTOCOL_GENERATION, type SessionLoadResult } from '@superone/shared/environment'
+import { ADMIN_PAIRING_SCOPES, ALL_AUTH_SCOPES, DATABASE_SCHEMA_GENERATION, PROTOCOL_GENERATION, type SessionLoadResult } from '@superone/shared/environment'
 import type { AuthenticatedClient } from '../server/auth-service'
 import { createConnectionRpc } from '../server/connection-rpc'
 import { loadOrCreateIdentity } from '../server/identity'
@@ -122,8 +122,8 @@ function host(member: Member, links: Record<string, MemberLink> = {}) {
     topicNotices: { open: () => ({ close() {}, setTopics() {} }) },
   } as unknown as HostRpcContext
   /** A caller's connection to this host: a mesh member by default. */
-  const connect = (caller: Partial<AuthenticatedClient> & { name?: string; key?: string }) => {
-    const client: AuthenticatedClient = {
+  const connect = (caller: Partial<AuthenticatedClient> & { name?: string; key?: string; as?: AuthenticatedClient }) => {
+    const client: AuthenticatedClient = caller.as ?? {
       clientSessionId: `${caller.name ?? 'client'}@${member.name}`,
       scopes: [...ALL_AUTH_SCOPES],
       devicePublicKeyFingerprint: caller.key ?? 'device',
@@ -788,6 +788,32 @@ describe('a voucher asked of the members of a chain', () => {
     expect(listCapabilityActivity(D.home, 1)).toEqual([expect.objectContaining({ directCaller: phone.key, reported: [], verified: [B.key, A.key] })])
     // Asking is no use of the capability: D logged the phone's call and nothing for B.
     expect(listCapabilityActivity(D.home).every((entry) => entry.directCaller === phone.key)).toBe(true)
+  })
+
+  it('serves a phone as a desktop names it on its phone link: chains, voucher, presentation and a read', async () => {
+    const { D, B, A, phone, provider, near } = asked()
+    // What a desktop makes of a phone on a mesh channel: the member key from the handshake, and a pairing's scopes.
+    const onPhoneLink = (): AuthenticatedClient => ({
+      clientSessionId: 'phone:device-1',
+      scopes: [...ADMIN_PAIRING_SCOPES],
+      devicePublicKeyFingerprint: phone.key,
+      devicePublicKeyPem: '',
+      mesh: true,
+      meshFingerprint: phone.key,
+      meshKind: 'phone',
+      hostActionConsumer: false,
+    })
+    const atA = near.connect({ as: onPhoneLink() })
+    const atD = provider.connect({ as: onPhoneLink() })
+    // The phone reports nothing of its own and is told the chains A offers it.
+    const offers = await atA.call<{ host: { chains: Array<Array<{ from: string; to: string }>> } }>('mesh.offers', {})
+    const chain = offers.host.chains.find((steps) => steps.length === 3)!
+    expect(chain.map((step) => [step.from, step.to])).toEqual([[D.key, B.key], [B.key, A.key], [A.key, phone.key]])
+    expect(meshHeldPaths(A.home).filter((path) => path.origin === D.key).map((path) => path.path)).toEqual([[D.key, B.key, A.key]])
+    const vouched = await atA.call<{ voucher: unknown; countersigns: unknown[] }>('mesh.vouch', { chain })
+    expect(await atD.call('mesh.chain', { chain, ...vouched })).toMatchObject({ capability: 'agent', scope: { harness: 'codex' } })
+    expect(ids(await atD.call('session.list', { limit: 10, offset: 0 }))).toEqual(['codex-1'])
+    expect(listCapabilityActivity(D.home, 1)).toEqual([expect.objectContaining({ directCaller: phone.key, reported: [], verified: [B.key, A.key] })])
   })
 
   it('is given only by the member that granted the last step, to the member it granted it to', async () => {

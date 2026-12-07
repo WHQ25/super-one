@@ -193,6 +193,9 @@ export function createPhoneDirectCalls(options: PhoneDirectCallsOptions): PhoneD
       const capability = capabilityOf(call.method)?.capability
       const chain = held.find((entry) => entry.provider.environmentId === environmentId && entry.capability === capability)
       if (!chain) return send()
+      // A provider that could not be dialed is not asked about either: a voucher costs every member of the chain a signature.
+      const failed = undialed.get(chain.provider.key)
+      if (failed && now() < failed.retryAt) return send()
       const lease = route.leaseFor(chain, options.active)
       if (!lease) return send()
       const kept = links.get(chain.provider.key)

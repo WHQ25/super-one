@@ -153,7 +153,8 @@ export function createMeshDirectRoute<L, C>(options: MeshDirectRouteOptions<L, C
       try {
         return await answered(direct())
       } catch (err) {
-        if (!fallsBack(err)) throw err
+        // The caller gave the read up: that says nothing of the provider.
+        if ((err as { name?: unknown } | null)?.name === 'AbortError' || !fallsBack(err)) throw err
         refusal = err
       }
       const state = stateOf(chain)

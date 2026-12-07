@@ -1296,11 +1296,13 @@ export function MobileApp() {
       endpoint: { relayUrl, link, identity: { deviceId: activeDeviceId, deviceName: getMobileDeviceName() } },
       resolveLan: () => discovery.resolveLan(pairingId),
       onShutdown: () => {
+        meshDirect.stop()
         setConnectionState('offline')
         setStatus('')
         setScreen('pair')
       },
       onKicked: () => {
+        meshDirect.stop()
         // The desktop no longer accepts this phone's key: removed there, or
         // paired before per-device keys. Only a new pairing brings it back.
         setConnectionState('offline')

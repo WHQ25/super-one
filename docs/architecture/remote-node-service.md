@@ -2130,7 +2130,8 @@ on (`packages/runtime/src/mesh/direct-calls.ts`), and a phone for its own
   refuses the chain, does not serve the method, answers `forbidden` or
   `unavailable`, or does not answer within 8 s. The route is then looked at
   again after 30 s. A read the provider answers `forbidden` and the chain
-  refuses too was refused for what it asked: the lease is kept. What the
+  refuses too was refused for what it asked: the lease is kept, as it is
+  when the caller gives the read up. What the
   provider answers about the thing asked for (`not_found`,
   `invalid_argument`) is the answer.
 - Only reads go this way (`chainServesCall`). Control, mutations, streams
@@ -2152,11 +2153,15 @@ behind the desktop it is connected to:
   send the phone to another member's room.
 - The route through the chain counts one relay leg when the phone reaches
   its desktop over the relay, plus what `mesh.vouch` reports. The phone
-  dials the provider in the relay room its key names, on the relay its
-  entry names (`dialPhoneMeshMember`), with its mesh credential only. That
-  connection carries nothing but these reads, is closed 2 min after the
-  last one, and is dialed again by the next read after it is lost. A member
-  that cannot be dialed is tried again after 1 min, then 2, up to 10.
+  dials the provider in the relay room its key names
+  (`dialPhoneMeshMember`), with its mesh credential only. The relay is the
+  one the phone is on, or the one the provider's entry names when one of
+  the phone's pairings already uses it: the entry came through the desktop
+  and names no relay the phone does not know. That connection carries
+  nothing but these reads, is closed 2 min after the last one, and is
+  dialed again by the next read after it is lost. A member that cannot be
+  dialed is left alone for 1 min, then 2, up to 10, and no voucher is asked
+  for meanwhile.
 - The client's `routeRpc` hook hands every call to this choice. A call for
   the desktop's own environment, a call that changes state, a stream and
   the calls that close one stay on the phone's connection to the desktop.

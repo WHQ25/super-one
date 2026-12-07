@@ -1,4 +1,4 @@
-import { hostLinkOf, type Kv, type MobileIdentity, type OpenSocket, type RelayClient, type SavedPairing } from '@superone/relay-client'
+import { hostLinkOf, loadPairings, type Kv, type MobileIdentity, type OpenSocket, type RelayClient, type SavedPairing } from '@superone/relay-client'
 import type { LanAddress } from './device-discovery'
 import { createMobileRelayConnection } from './mobile-relay-connection'
 import { addPhoneMeshTargets, storedPhoneMeshCredential } from './mesh-channel'
@@ -70,7 +70,7 @@ export async function requestSavedDesktop(opts: {
 export async function dialPhoneMeshMember(opts: {
   meshId: string
   provider: PhoneMeshProvider
-  /** The relay to dial when the member's roster entry names none. */
+  /** The relay this phone is on. A member is dialed there unless its entry names another relay this phone already uses. */
   relayUrl: string
   identity: MobileIdentity
   kv: Kv
@@ -79,10 +79,13 @@ export async function dialPhoneMeshMember(opts: {
   const { provider, kv } = opts
   await addPhoneMeshTargets(opts.meshId, [{ key: provider.key, publicKey: provider.publicKey }], kv)
   const link = { credential: { keyId: `mesh:${provider.key.slice(0, 16)}`, secretHex: '' }, roomId: provider.key }
+  // The entry reached this phone through the desktop it is on: it chooses among the relays the phone uses, and names no new one.
+  const known = provider.relayUrl !== undefined && (await loadPairings(kv)).some((row) => row.relayUrl === provider.relayUrl)
+  const relayUrl = known ? provider.relayUrl! : opts.relayUrl
   let open = true
   const closed = () => { open = false }
   const connection = createMobileRelayConnection({
-    endpoint: { relayUrl: provider.relayUrl ?? opts.relayUrl, link, identity: opts.identity },
+    endpoint: { relayUrl, link, identity: opts.identity },
     onEvents: () => {}, onTerminal: () => {}, restore: async () => 0, currentEpoch: () => 0,
     onConnection: () => {}, onStatus: () => {}, onShutdown: closed, onKicked: closed,
     resolveLan: async () => null,

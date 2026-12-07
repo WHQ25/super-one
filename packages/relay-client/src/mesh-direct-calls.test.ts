@@ -181,26 +181,41 @@ describe('reads a phone sends to a provider itself', () => {
     expect(await call('session.list')).toBe('from the provider')
   })
 
-  it('stay with the desktop when the provider cannot be dialed, and dial it less often each time', async () => {
-    const { call, dialed, tick } = phone({ dial: () => Promise.reject(new Error('offline')) })
+  it('stay with the desktop when the provider cannot be dialed, and ask and dial less often each time', async () => {
+    const { call, dialed, asked, tick } = phone({ dial: () => Promise.reject(new Error('offline')) })
     const read = async () => { const answer = await call('session.list'); await settle(); return answer }
+    const vouchers = () => asked.filter((method) => method === 'mesh.vouch').length
     await read()
     await read()
     expect(dialed).toHaveLength(1)
     expect(await read()).toBe('through the desktop')
-    // The route is looked at again after 30 s, the member dialed again only after a minute, then two.
+    // Nothing is asked of the chain while the member is left alone: again after a minute, then two.
     tick(30_000)
     await read()
-    expect(dialed).toHaveLength(1)
+    expect([dialed.length, vouchers()]).toEqual([1, 1])
     tick(30_000)
     await read()
-    expect(dialed).toHaveLength(2)
+    expect([dialed.length, vouchers()]).toEqual([2, 2])
     tick(60_000)
     await read()
-    expect(dialed).toHaveLength(2)
+    expect([dialed.length, vouchers()]).toEqual([2, 2])
     tick(60_000)
     expect(await read()).toBe('through the desktop')
-    expect(dialed).toHaveLength(3)
+    expect([dialed.length, vouchers()]).toEqual([3, 3])
+  })
+
+  it('keep the direct route when the caller gives a read up', async () => {
+    const aborted = Object.assign(new Error('aborted'), { name: 'AbortError' })
+    let abort = true
+    const { call, served } = phone({ provider: (method) => method === 'mesh.chain' ? { remainingMs: 30_000 } : abort ? aborted : 'from the provider' })
+    await call('session.list')
+    await settle()
+    await call('session.list')
+    await settle()
+    await expect(call('session.list')).rejects.toBe(aborted)
+    abort = false
+    expect(await call('session.list')).toBe('from the provider')
+    expect(served.filter((method) => method === 'session.list')).toHaveLength(2)
   })
 
   it('close the connection to a provider no read used for a while, and every one when stopped', async () => {

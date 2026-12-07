@@ -1,6 +1,6 @@
 import { createHash, createPublicKey, verify } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
-import { joinPairRoom, memoryKv, type RelayClient, type SocketLike } from '@superone/relay-client'
+import { joinPairRoom, memoryKv, savePairings, type RelayClient, type SocketLike } from '@superone/relay-client'
 import { meshSigningBytes } from '@superone/shared/mesh'
 import { TEST_LINK } from '../../../packages/relay-client/src/test-host-link'
 import { fakePairRoom } from '../../../packages/relay-client/src/test-pair-room'
@@ -101,8 +101,9 @@ describe('a member this phone dials itself', () => {
     await kv.set(EXPERIMENTAL_MESH_STORAGE_KEY, '1')
     const dialing = dialPhoneMeshMember({ meshId: 'mesh-1', provider, relayUrl: 'wss://relay.example', identity, kv, openSocket })
     await vi.waitFor(() => expect(sockets[0]?.sent.length).toBe(1))
-    // The relay its roster entry names, the room its key names, and a hello for that member.
-    expect(urls[0]).toContain('relay.d.example')
+    // The phone's own relay, since it uses no pairing on the one the entry names; the room its key names, and a hello for that member.
+    expect(urls[0]).toContain('relay.example')
+    expect(urls[0]).not.toContain('relay.d.example')
     expect(urls[0]).toContain(key)
     const hello = JSON.parse(sockets[0]!.sent[0]!).msg
     expect(hello).toMatchObject({ v: 2, meshId: 'mesh-1', to: key })
@@ -111,6 +112,14 @@ describe('a member this phone dials itself', () => {
     sockets[0]!.close()
     await expect(dialing).rejects.toThrow()
     expect(sockets).toHaveLength(1)
+
+    // A relay one of the phone's pairings is on is used when the entry names it.
+    await savePairings(kv, [{ id: 'other', relayUrl: 'wss://relay.d.example', secret: '', keyId: 'mesh:other', roomId: 'other' }])
+    const again = dialPhoneMeshMember({ meshId: 'mesh-1', provider, relayUrl: 'wss://relay.example', identity, kv, openSocket })
+    await vi.waitFor(() => expect(sockets[1]?.sent.length).toBe(1))
+    expect(urls[1]).toContain('relay.d.example')
+    sockets[1]!.close()
+    await expect(again).rejects.toThrow()
   })
 })
 

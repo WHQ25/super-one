@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { FolderPlus, Search, SquarePen } from 'lucide-react-native'
 import type { RelayClient } from '@superone/relay-client'
+import { deviceListMaxHeights, type DeviceListLayout } from '../device-list-room'
 import { useMobileLocale } from '../i18n/context'
 import {
   canLoadBucketProjects,
@@ -37,6 +38,7 @@ import { OfflineEnvironmentsSection, WorkspaceEnvironmentSection } from './works
 import { WorkspaceProjectRow } from './workspace-project-row'
 
 const EMPTY_ENVIRONMENTS: MobileEnvironmentBucket[] = []
+const LIST_PADDING_BOTTOM = 16
 
 export type WorkspaceListProps = Partial<WorkspaceDraftsProps> & {
   client: RelayClient | null
@@ -121,6 +123,26 @@ export function WorkspaceList(props: WorkspaceListProps) {
       return next
     })
   }
+
+  // Each device's projects scroll in their own list. The drawer measures the
+  // pane and what surrounds those lists, and the lists share the room left.
+  const [deviceLayout, setDeviceLayout] = useState(cache.deviceListLayout)
+  useEffect(() => { cache.rememberFolds({ deviceListLayout: deviceLayout }) }, [cache, deviceLayout])
+  const measureDeviceList = (key: Exclude<keyof DeviceListLayout, 'contentHeights'>, value: number) => {
+    const next = Math.round(value)
+    setDeviceLayout((current) => current[key] === next ? current : { ...current, [key]: next })
+  }
+  const measureDeviceContent = (environmentId: string, height: number) => {
+    setDeviceLayout((current) => current.contentHeights[environmentId] === height
+      ? current
+      : { ...current, contentHeights: { ...current.contentHeights, [environmentId]: height } })
+  }
+  const deviceListMaxes = deviceListMaxHeights(
+    deviceLayout,
+    liveEnvironments.map((bucket) => bucket.environmentId),
+    liveEnvironments.flatMap((bucket) => collapsedEnvironments.has(bucket.environmentId) ? [] : [bucket.environmentId]),
+    LIST_PADDING_BOTTOM,
+  )
 
   const [offlineCollapsed, setOfflineCollapsed] = useState(cache.offlineEnvironmentsCollapsed)
   const toggleOffline = () => {
@@ -377,7 +399,13 @@ export function WorkspaceList(props: WorkspaceListProps) {
         onPress={() => newSession(newSessionProject, props.activeEnvironmentId)} chrome="plain" color={colors.foreground} /> : null}
     </View>
 
-    <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 8, paddingTop: 8, paddingBottom: 16 }}>
+    <ScrollView
+      testID="workspace-list-scroll"
+      style={{ flex: 1 }}
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{ paddingHorizontal: 8, paddingTop: 8, paddingBottom: LIST_PADDING_BOTTOM }}
+      onLayout={(event) => measureDeviceList('paneHeight', event.nativeEvent.layout.height)}
+    >
       <WorkspaceBots
         client={client}
         visible={visible}
@@ -425,7 +453,7 @@ export function WorkspaceList(props: WorkspaceListProps) {
       /> : null}
 
       {multiHostVisible ? (
-        <View testID="workspace-multi-device-list">
+        <View testID="workspace-multi-device-list" onLayout={(event) => measureDeviceList('listTop', event.nativeEvent.layout.y)}>
           {liveEnvironments.map((bucket) => (
             <WorkspaceEnvironmentSection
               key={bucket.environmentId}
@@ -442,6 +470,9 @@ export function WorkspaceList(props: WorkspaceListProps) {
               visible={visible}
               listRevision={props.listRevision}
               inputPathSet={combinedInputPaths}
+              projectListMaxHeight={deviceListMaxes.get(bucket.environmentId)}
+              projectListContentHeight={deviceLayout.contentHeights[bucket.environmentId]}
+              onProjectListContentHeight={(height) => measureDeviceContent(bucket.environmentId, height)}
               onRetry={props.onRetryEnvironment ? () => { void props.onRetryEnvironment!(bucket.environmentId) } : undefined}
               onAddProject={() => addProjectFor(bucket.environmentId)}
               onNewSession={() => handleNewSessionOnEnvironment(bucket)}
@@ -455,13 +486,15 @@ export function WorkspaceList(props: WorkspaceListProps) {
               listActionsFor={handleEnvProjectActions}
             />
           ))}
-          <OfflineEnvironmentsSection
-            buckets={offlineEnvironments}
-            collapsed={offlineCollapsed}
-            onToggle={toggleOffline}
-            onFocusEnvironment={(bucket) => setFocus(focusEnvironment(bucket.environmentId))}
-            onSetMuted={props.onSetEnvironmentMuted ? (bucket, muted) => props.onSetEnvironmentMuted!(bucket.environmentId, muted) : undefined}
-          />
+          <View testID="workspace-offline-devices" onLayout={(event) => measureDeviceList('offlineHeight', event.nativeEvent.layout.height)}>
+            <OfflineEnvironmentsSection
+              buckets={offlineEnvironments}
+              collapsed={offlineCollapsed}
+              onToggle={toggleOffline}
+              onFocusEnvironment={(bucket) => setFocus(focusEnvironment(bucket.environmentId))}
+              onSetMuted={props.onSetEnvironmentMuted ? (bucket, muted) => props.onSetEnvironmentMuted!(bucket.environmentId, muted) : undefined}
+            />
+          </View>
         </View>
       ) : (
         <>

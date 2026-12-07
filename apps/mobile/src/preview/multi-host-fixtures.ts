@@ -26,7 +26,11 @@ export const previewMultiHostBuckets: MobileEnvironmentBucket[] = [
   {
     connectionId: 'node-build', environmentId: 'env-build', label: 'Build server', kind: 'cli-node',
     connection: 'connected', activePath: 'lan', isLocalHost: false, projectsStatus: 'ready',
-    projects: [checkout('env-build', 'node-build', '/srv/super-one', 'super-one', REPO)],
+    // Long enough to overflow its share, so the device list scrolls in the preview.
+    projects: [
+      checkout('env-build', 'node-build', '/srv/super-one', 'super-one', REPO),
+      ...Array.from({ length: 14 }, (_, index) => checkout('env-build', 'node-build', `/srv/service-${index + 1}`, `service-${index + 1}`)),
+    ],
   },
   {
     connectionId: 'node-gpu', environmentId: 'env-gpu', label: 'GPU box', kind: 'cli-node',

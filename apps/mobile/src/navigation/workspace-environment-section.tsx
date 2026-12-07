@@ -17,7 +17,9 @@ import { EnvironmentKindIcon } from '../ui/environment-kind-icon'
 import { SESSION_UNFOLD } from '../ui/session-unfold'
 import { HeaderSwipeRow, type SwipeAction } from '../ui/swipe-row'
 import { Text } from '../ui/text'
+import { CappedScroll } from '../ui/capped-scroll'
 import { useIconMotion } from '../ui/use-icon-motion'
+import { SESSION_LIST_MAX_HEIGHT } from '../ui/virtual-session-list'
 import { CollapsiblePanel } from '../ui/workspace-section-heading'
 import type { WorkspaceListCache } from '../workspace-list-cache'
 import { triggerFocusHaptic } from './sidebar-focus-bar'
@@ -37,6 +39,11 @@ export interface WorkspaceEnvironmentSectionProps {
   visible: boolean
   listRevision: number
   inputPathSet?: ReadonlySet<string>
+  /** The project list scrolls inside this height. Defaults to the session list cap. */
+  projectListMaxHeight?: number
+  /** Full height of the project rows, as last reported through `onProjectListContentHeight`. */
+  projectListContentHeight?: number
+  onProjectListContentHeight?: (height: number) => void
   onRetry?: () => void
   onAddProject?: () => void
   onNewSession?: () => void
@@ -65,6 +72,9 @@ export function WorkspaceEnvironmentSection({
   visible,
   listRevision,
   inputPathSet,
+  projectListMaxHeight = SESSION_LIST_MAX_HEIGHT,
+  projectListContentHeight,
+  onProjectListContentHeight,
   onRetry,
   onAddProject,
   onNewSession,
@@ -174,63 +184,76 @@ export function WorkspaceEnvironmentSection({
       </View>
 
       {open ? (
-        <View testID={`environment-projects-${bucket.environmentId}`} style={{ paddingLeft: 4 }}>
-          {bucket.projectsStatus === 'loading' && bucket.projects.length === 0 ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 8 }}>
-              <ActivityIndicator size="small" color={colors.mutedForeground} />
-              <Text style={{ color: colors.mutedForeground, fontSize: 13 }}>{t('Loading…')}</Text>
-            </View>
-          ) : bucket.projectsStatus === 'error' && bucket.projects.length === 0 ? (
-            <View style={{ paddingHorizontal: 16, paddingVertical: 8, gap: 6 }}>
-              <Text style={{ color: colors.error, fontSize: 13 }}>
-                {bucket.projectsError || t('Could not load projects.')}
+        <CappedScroll
+          testID={`environment-projects-${bucket.environmentId}`}
+          fadeTestID="project-list-fade"
+          height={projectListContentHeight != null ? Math.min(projectListMaxHeight, projectListContentHeight) : undefined}
+          maxHeight={projectListMaxHeight}
+          contentHeight={projectListContentHeight ?? 0}
+          scrollEnabled={projectListContentHeight != null && projectListContentHeight > projectListMaxHeight}
+        >
+          <View
+            testID={`environment-project-rows-${bucket.environmentId}`}
+            style={{ paddingLeft: 4 }}
+            onLayout={(event) => onProjectListContentHeight?.(Math.ceil(event.nativeEvent.layout.height))}
+          >
+            {bucket.projectsStatus === 'loading' && bucket.projects.length === 0 ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 8 }}>
+                <ActivityIndicator size="small" color={colors.mutedForeground} />
+                <Text style={{ color: colors.mutedForeground, fontSize: 13 }}>{t('Loading…')}</Text>
+              </View>
+            ) : bucket.projectsStatus === 'error' && bucket.projects.length === 0 ? (
+              <View style={{ paddingHorizontal: 16, paddingVertical: 8, gap: 6 }}>
+                <Text style={{ color: colors.error, fontSize: 13 }}>
+                  {bucket.projectsError || t('Could not load projects.')}
+                </Text>
+                {onRetry ? (
+                  <Pressable
+                    testID={`environment-retry-${bucket.environmentId}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('Retry')}
+                    onPress={onRetry}
+                    style={({ pressed }) => ({
+                      alignSelf: 'flex-start',
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 6,
+                      paddingHorizontal: 10,
+                      paddingVertical: 6,
+                      borderRadius: radius.sm,
+                      backgroundColor: pressed ? colors.secondary : colors.muted,
+                    })}
+                  >
+                    <RotateCw size={13} color={colors.foreground} />
+                    <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '500' }}>{t('Retry')}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : bucket.projects.length === 0 ? (
+              <Text style={{ color: colors.mutedForeground, fontSize: 13, paddingHorizontal: 16, paddingVertical: 8 }}>
+                {t('No projects on this environment.')}
               </Text>
-              {onRetry ? (
-                <Pressable
-                  testID={`environment-retry-${bucket.environmentId}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('Retry')}
-                  onPress={onRetry}
-                  style={({ pressed }) => ({
-                    alignSelf: 'flex-start',
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 6,
-                    paddingHorizontal: 10,
-                    paddingVertical: 6,
-                    borderRadius: radius.sm,
-                    backgroundColor: pressed ? colors.secondary : colors.muted,
-                  })}
-                >
-                  <RotateCw size={13} color={colors.foreground} />
-                  <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '500' }}>{t('Retry')}</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          ) : bucket.projects.length === 0 ? (
-            <Text style={{ color: colors.mutedForeground, fontSize: 13, paddingHorizontal: 16, paddingVertical: 8 }}>
-              {t('No projects on this environment.')}
-            </Text>
-          ) : (
-            <>
-              {bucket.projectsStatus === 'error' && onRetry ? (
-                <Pressable
-                  testID={`environment-retry-${bucket.environmentId}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('Retry')}
-                  onPress={onRetry}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingBottom: 6 }}
-                >
-                  <RotateCw size={12} color={colors.error} />
-                  <Text style={{ color: colors.error, fontSize: 12 }}>
-                    {bucket.projectsError || t('Could not load projects.')} · {t('Retry')}
-                  </Text>
-                </Pressable>
-              ) : null}
-              {bucket.projects.map((envProject) => renderProjectRow(envProject, expandedPaths.has(envProject.key)))}
-            </>
-          )}
-        </View>
+            ) : (
+              <>
+                {bucket.projectsStatus === 'error' && onRetry ? (
+                  <Pressable
+                    testID={`environment-retry-${bucket.environmentId}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('Retry')}
+                    onPress={onRetry}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingBottom: 6 }}
+                  >
+                    <RotateCw size={12} color={colors.error} />
+                    <Text style={{ color: colors.error, fontSize: 12 }}>
+                      {bucket.projectsError || t('Could not load projects.')} · {t('Retry')}
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {bucket.projects.map((envProject) => renderProjectRow(envProject, expandedPaths.has(envProject.key)))}
+              </>
+            )}
+          </View>
+        </CappedScroll>
       ) : null}
 
       {piercedProjects.length > 0 ? (

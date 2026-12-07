@@ -1,4 +1,5 @@
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
+import { EMPTY_DEVICE_LIST_LAYOUT, type DeviceListLayout } from './device-list-room'
 import { environmentProjectKey } from './multi-device-state'
 import type { PersistedWorkspace } from './persisted-workspace'
 import type { SessionListRow } from './session-list-state'
@@ -40,10 +41,12 @@ export class WorkspaceListCache {
   collapsedEnvironmentIds: ReadonlySet<string> = new Set()
   offlineEnvironmentsCollapsed = true
   focusTarget: SidebarFocus | null = null
+  /** Last measured device list sizes, so a remounted drawer opens at them instead of the cap. */
+  deviceListLayout: DeviceListLayout = EMPTY_DEVICE_LIST_LAYOUT
   private readonly settledLists = new Map<string, CachedSessionList>()
 
-  /** Records the panel's folds so the next mount restores them. */
-  rememberFolds(folds: Partial<Pick<WorkspaceListCache, 'pinnedCollapsed' | 'draftsCollapsed' | 'expandedPaths' | 'settledOpenPaths' | 'collapsedEnvironmentIds' | 'offlineEnvironmentsCollapsed' | 'focusTarget'>>) {
+  /** Records the panel's folds and measured sizes so the next mount restores them. */
+  rememberFolds(folds: Partial<Pick<WorkspaceListCache, 'pinnedCollapsed' | 'draftsCollapsed' | 'expandedPaths' | 'settledOpenPaths' | 'collapsedEnvironmentIds' | 'offlineEnvironmentsCollapsed' | 'focusTarget' | 'deviceListLayout'>>) {
     Object.assign(this, folds)
   }
 

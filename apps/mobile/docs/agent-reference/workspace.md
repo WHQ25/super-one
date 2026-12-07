@@ -164,7 +164,16 @@ usage guide), and device/project filters open as a compact `AnchoredMenu`.
 With more than one host (mesh), each environment heading keeps only its expand
 chevron; new session, search, add project and — for remote hosts — **Turn off**
 sit behind a swipe on the heading (`HeaderSwipeRow`), and a project heading
-swipes to new session and search. Turn off is phone-local: `applyMutedEnvironments`
+swipes to new session and search. Each device's projects scroll in their own
+list, sized as on the desktop (`deviceListMaxHeights` over the shared
+`shareListRoom`): a device keeps what it needs up to 256px, and the room the
+short devices leave goes to the ones that overflow, split evenly. The room is
+the drawer's scroll viewport less the rows above the devices, each device
+heading and the offline group; when it cannot fit every device at the cap, they
+keep the cap and the drawer scrolls. A list that fits has its scroll off, so the
+drag stays with the drawer. Session lists inside keep their 256px. The measured
+sizes live on the workspace cache, so a remounted drawer opens at them. With one
+host the projects stay in the drawer's own scroll. Turn off is phone-local: `applyMutedEnvironments`
 draws the host offline, the phone stops following its feed and reading its
 projects, and the set persists per pairing (`mutedEnvironmentsKey`). The host itself
 is untouched, and a session already open on it stays open. Focusing a project

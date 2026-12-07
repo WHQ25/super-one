@@ -11,6 +11,7 @@ import { existsSync } from 'fs'
 import { writeFile } from 'fs/promises'
 import { join } from 'path'
 import { z } from 'zod'
+import { SESSION_TAG_INPUT_MAX } from '@superone/shared/session-tags'
 import { createMiniApp, cacheAppEntry, registerDevMiniApp, installDevPointer } from '../miniapp/miniapp-service'
 import { packApp } from '../miniapp/miniapp-packager'
 import { generateSuperoneDts } from '../miniapp/miniapp-templates'
@@ -710,7 +711,7 @@ export function registerSuperoneTools(server: McpServer, deps: BuiltInSuperoneTo
       description: RENAME_SESSION_DESCRIPTION,
       inputSchema: {
         title: z.string().min(1).max(80).describe('A concise 4-8 word title describing the current conversation topic.'),
-        tags: z.array(z.string()).max(8).optional()
+        tags: z.array(z.string()).max(SESSION_TAG_INPUT_MAX).optional()
           .describe('Replace this session\'s tags (set). Pass 1–4 short kebab-case labels you choose, plus issue-N / pr-N when the session targets a tracker item. Reuse names from session_tag_list when they fit; invent when they don\'t. Empty array clears. Applied even when the title is user_locked.'),
       },
       _meta: { 'anthropic/alwaysLoad': true },
@@ -727,11 +728,11 @@ export function registerSuperoneTools(server: McpServer, deps: BuiltInSuperoneTo
           .describe('One session to tag. Default: current. Mutually exclusive with sessionIds.'),
         sessionIds: z.array(z.string()).max(50).optional()
           .describe('Bulk target ids (max 50). add required; set/remove not allowed. Mutually exclusive with sessionId.'),
-        add: z.array(z.string()).max(8).optional()
+        add: z.array(z.string()).max(SESSION_TAG_INPUT_MAX).optional()
           .describe('Tags to add (normalized, de-duped). Mutually exclusive with remove/set.'),
-        remove: z.array(z.string()).max(8).optional()
+        remove: z.array(z.string()).max(SESSION_TAG_INPUT_MAX).optional()
           .describe('Tags to remove. Mutually exclusive with add/set.'),
-        set: z.array(z.string()).max(8).optional()
+        set: z.array(z.string()).max(SESSION_TAG_INPUT_MAX).optional()
           .describe('Replace all tags. Empty array clears. Mutually exclusive with add/remove.'),
       },
       _meta: { 'anthropic/alwaysLoad': true },

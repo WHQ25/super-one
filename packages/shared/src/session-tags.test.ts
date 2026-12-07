@@ -37,9 +37,14 @@ describe('normalizeSessionTagList', () => {
     })
   })
 
-  it('rejects more than 8 tags', () => {
+  it('rejects more than 8 label tags', () => {
     const raw = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i']
-    expect(normalizeSessionTagList(raw)).toMatchObject({ error: expect.stringMatching(/at most 8/) })
+    expect(normalizeSessionTagList(raw)).toMatchObject({ error: expect.stringMatching(/at most 8 label/) })
+  })
+
+  it('does not count issue-N / pr-N refs toward the label cap', () => {
+    const raw = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'issue-1', 'pr-2', 'pr-3']
+    expect(normalizeSessionTagList(raw)).toEqual({ tags: raw })
   })
 })
 
@@ -62,7 +67,11 @@ describe('applySessionTagOp', () => {
     expect(applySessionTagOp(['oauth'], { kind: 'add', tags: ['auth'] })).toEqual(['oauth', 'auth'])
     const full = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
     expect(applySessionTagOp(full, { kind: 'add', tags: ['i'] })).toMatchObject({
-      error: expect.stringMatching(/at most 8/),
+      error: expect.stringMatching(/at most 8 label/),
+    })
+    expect(applySessionTagOp(full, { kind: 'add', tags: ['pr-12', 'issue-3'] })).toEqual([...full, 'pr-12', 'issue-3'])
+    expect(applySessionTagOp([...full, 'pr-12'], { kind: 'add', tags: ['i'] })).toMatchObject({
+      error: expect.stringMatching(/at most 8 label/),
     })
   })
 

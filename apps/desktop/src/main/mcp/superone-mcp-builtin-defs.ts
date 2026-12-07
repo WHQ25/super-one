@@ -1,4 +1,5 @@
 import { ENVIRONMENT_GET_INFO_DESCRIPTION, ARCHIVE_ENVIRONMENT_DESCRIPTION } from '@superone/shared/superone-tool-descriptions'
+import { SESSION_TAG_INPUT_MAX } from '@superone/shared/session-tags'
 import { INTERACTION_MEMORY_TOOL_DEFS } from '@superone/shared/interaction-memory'
 import type { SuperoneMcpToolDescriptor } from './superone-mcp-types'
 import { READ_MANUAL_INPUT_SCHEMA } from './manual-tool-defs'
@@ -563,7 +564,7 @@ export const BUILT_IN_SUPERONE_TOOL_DEFS: SuperoneMcpToolDescriptor[] = [
         tags: {
           type: 'array',
           items: { type: 'string' },
-          maxItems: 8,
+          maxItems: SESSION_TAG_INPUT_MAX,
           description: 'Replace this session\'s tags (set). Pass 1–4 short kebab-case labels you choose, plus issue-N / pr-N when the session targets a tracker item. Reuse names from session_tag_list when they fit; invent when they don\'t. Empty array clears. Applied even when the title is user_locked.',
         },
       },
@@ -590,19 +591,19 @@ export const BUILT_IN_SUPERONE_TOOL_DEFS: SuperoneMcpToolDescriptor[] = [
         add: {
           type: 'array',
           items: { type: 'string' },
-          maxItems: 8,
+          maxItems: SESSION_TAG_INPUT_MAX,
           description: 'Tags to add (normalized, de-duped). Mutually exclusive with remove/set.',
         },
         remove: {
           type: 'array',
           items: { type: 'string' },
-          maxItems: 8,
+          maxItems: SESSION_TAG_INPUT_MAX,
           description: 'Tags to remove. Mutually exclusive with add/set.',
         },
         set: {
           type: 'array',
           items: { type: 'string' },
-          maxItems: 8,
+          maxItems: SESSION_TAG_INPUT_MAX,
           description: 'Replace all tags. Empty array clears. Mutually exclusive with add/remove.',
         },
       },

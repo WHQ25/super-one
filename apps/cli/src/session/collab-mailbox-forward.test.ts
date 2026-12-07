@@ -24,6 +24,7 @@ function harness(options: { meshEnabled?: boolean; hasChannels?: boolean; contro
   ])
   const localPeers = new Set(options.hasChannels ? ['local-c'] : [])
   const localLaunches = new Set(options.hasChannels ? ['l-here'] : [])
+  const holdLocally = (launchId: string) => localLaunches.add(launchId)
   const desktopReplies: Record<string, unknown> = {
     session_collab_request: { status: 'approved', launches: [{ launchId: 'l1' }] },
     session_collab_start: { status: 'started', sessionId: 'child-b' },
@@ -35,13 +36,11 @@ function harness(options: { meshEnabled?: boolean; hasChannels?: boolean; contro
     },
     session_collab_detach: { status: 'detached', sessionId: 'child-b' },
     session_collab_list_agents: { environments: [{ environmentId: 'env-b', label: 'Node B', agents: [] }] },
-    /** Whether the desktop holds a launchId the node holds too. */
-    probe: { status: 'absent' },
   }
   const requestHostAction = vi.fn<HostActionRequestFn>(async (input) => ({
     actionId: 'a1',
     state: 'succeeded',
-    result: textReply(desktopReplies[(input.args as { probe?: boolean }).probe ? 'probe' : input.toolName]),
+    result: textReply(desktopReplies[input.toolName]),
   }) as HostActionTerminalResult)
   const local: NodeCollabToolHandlers = {
     listAgents: () => [{ id: 'codex-base', name: 'Codex', harnessId: 'codex' }] as never,
@@ -84,7 +83,7 @@ function harness(options: { meshEnabled?: boolean; hasChannels?: boolean; contro
     }
   }
   const json = (reply: Reply) => JSON.parse(reply.content[0]!.text) as Record<string, unknown>
-  return { sessions, desktopReplies, requestHostAction, local, call, json }
+  return { sessions, desktopReplies, requestHostAction, local, call, json, holdLocally }
 }
 
 const elsewhere = { launches: [{ launchId: 'l1', agentId: 'claude-base', environment: 'env-b', summary: 's', title: 'Builder' }] }
@@ -102,7 +101,8 @@ describe('a node session launching on another machine', () => {
       args: elsewhere,
     }))
     expect(local.request).not.toHaveBeenCalled()
-    expect(sessions.get('s1')!.mailboxHost).toEqual({ clientSessionId: 'desk-1' })
+    // The desktop's approval is recorded: l1 starts there.
+    expect(sessions.get('s1')!.mailboxHost).toEqual({ clientSessionId: 'desk-1', forwardedLaunchIds: ['l1'] })
 
     // The child on another machine is the desktop's: its start, mail and detach go there.
     for (const [tool, args] of [
@@ -133,15 +133,13 @@ describe('a node session launching on another machine', () => {
     const { sessions, requestHostAction, local, call } = harness({ hasChannels: true })
     // Collaborators already on this node do not keep the session from launching elsewhere.
     await call('session_collab_request', elsewhere)
-    expect(sessions.get('s1')!.mailboxHost).toEqual({ clientSessionId: 'desk-1' })
+    expect(sessions.get('s1')!.mailboxHost).toMatchObject({ clientSessionId: 'desk-1' })
     requestHostAction.mockClear()
     await call('session_collab_start', { launchId: 'l-here', task: 'Here' })
     await call('session_collab_detach', { sessionId: 'local-c' })
     expect(local.start).toHaveBeenCalledWith('s1', { launchId: 'l-here', task: 'Here' })
     expect(local.detach).toHaveBeenCalledWith('s1', { sessionId: 'local-c' })
-    // The local start only asked whether the desktop holds the same launchId.
-    expect(requestHostAction.mock.calls.map(([input]) => input.args)).toEqual([{ launchId: 'l-here', probe: true }])
-    requestHostAction.mockClear()
+    expect(requestHostAction).not.toHaveBeenCalled()
     await call('session_collab_start', { launchId: 'l1', task: 'There' })
     await call('session_collab_detach', { sessionId: 'child-b' })
     expect(requestHostAction.mock.calls.map(([input]) => input.toolName)).toEqual(['session_collab_start', 'session_collab_detach'])
@@ -149,22 +147,37 @@ describe('a node session launching on another machine', () => {
     expect(local.detach).toHaveBeenCalledTimes(1)
   })
 
-  it('starts nothing when this node and the desktop both hold the launchId, or the desktop cannot say', async () => {
-    const { desktopReplies, requestHostAction, local, call } = harness({ hasChannels: true })
+  it('starts a launch on this node with no desktop connected and no Host Action', async () => {
+    const { sessions, requestHostAction, local, call } = harness({ hasChannels: true })
+    await call('session_collab_request', elsewhere)
+    sessions.get('s1')!.controllerClientSessionId = null
+    requestHostAction.mockClear()
+    expect((await call('session_collab_start', { launchId: 'l-here', task: 'Here' })).isError).toBeFalsy()
+    expect(local.start).toHaveBeenCalledWith('s1', { launchId: 'l-here', task: 'Here' })
+    expect(requestHostAction).not.toHaveBeenCalled()
+  })
+
+  it('refuses a launch on this node that reuses a launchId the desktop approved', async () => {
+    const { requestHostAction, local, call } = harness()
     await call('session_collab_request', elsewhere)
     requestHostAction.mockClear()
-    desktopReplies.probe = { status: 'held' }
-    const conflict = await call('session_collab_start', { launchId: 'l-here', task: 'Here' })
+    const refused = await call('session_collab_request', { launches: [{ ...here.launches[0], launchId: 'l1' }] })
+    expect(refused.isError).toBe(true)
+    expect(refused.content[0]!.text).toMatch(/l1 is already approved on the desktop/)
+    expect(local.request).not.toHaveBeenCalled()
+    expect(requestHostAction).not.toHaveBeenCalled()
+  })
+
+  it('starts nothing for a launchId held on both sides', async () => {
+    const { requestHostAction, local, call, holdLocally } = harness()
+    await call('session_collab_request', elsewhere)
+    holdLocally('l1')
+    requestHostAction.mockClear()
+    const conflict = await call('session_collab_start', { launchId: 'l1', task: 'Which?' })
     expect(conflict.isError).toBe(true)
     expect(conflict.content[0]!.text).toMatch(/approved both on this node and on the desktop.*launchId you have not used/)
-    // The desktop was asked, never told to start.
-    expect(requestHostAction.mock.calls.map(([input]) => input.args)).toEqual([{ launchId: 'l-here', probe: true }])
-
-    desktopReplies.probe = { status: 'error', message: 'Session host is unavailable' }
-    const unknown = await call('session_collab_start', { launchId: 'l-here', task: 'Here' })
-    expect(unknown.isError).toBe(true)
-    expect(unknown.content[0]!.text).toMatch(/Could not check.*Session host is unavailable/)
     expect(local.start).not.toHaveBeenCalled()
+    expect(requestHostAction).not.toHaveBeenCalled()
   })
 
   it('refuses before asking a launch elsewhere that reuses a launchId approved here', async () => {

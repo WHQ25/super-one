@@ -298,14 +298,6 @@ describe('a session on a node launching through this desktop', () => {
     expect(resultJson(read.reply).messages.map((m: { content: string }) => m.content)).toEqual(['done'])
   })
 
-  it('tells the node whether it holds a launchId without starting anything', async () => {
-    await run('session_collab_request', launchOnB)
-    expect(resultJson(await run('session_collab_start', { launchId: 'l1', probe: true }))).toEqual({ status: 'held' })
-    expect(resultJson(await run('session_collab_start', { launchId: 'l-other', probe: true }))).toEqual({ status: 'absent' })
-    expect(created).toEqual([])
-    expect(sends).toEqual([])
-  })
-
   it('creates nothing and opens no card when the mesh refuses', async () => {
     state.meshRefusal = (_caller, targets) => (targets.includes('env-b') ? 'env-b does not offer agent; would accept: none' : null)
     const refused = await run('session_collab_request', launchOnB)

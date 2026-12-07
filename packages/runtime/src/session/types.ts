@@ -51,12 +51,14 @@ export interface SessionExternalLink {
 }
 
 /**
- * The controlling desktop that keeps a session's mailbox after the session
- * launched agents on another machine through it. `clientSessionId` is that
- * desktop's pairing client session here.
+ * The controlling desktop that keeps the part of a session's mailbox for its
+ * collaborators on other machines, after the session launched agents there
+ * through it. `clientSessionId` is that desktop's pairing client session here.
  */
 export interface SessionMailboxHost {
   clientSessionId: string
+  /** The launchIds that desktop approved for the session; they start there, not here. */
+  forwardedLaunchIds?: string[]
 }
 
 /**
@@ -169,8 +171,8 @@ export interface NodeSessionRecord {
   externalLinks?: SessionExternalLink[]
   /**
    * Set once this session launched agents on another machine through its
-   * controlling desktop: its whole mailbox lives there from then on, and every
-   * collaboration tool of the session goes there as a Host Action.
+   * controlling desktop: its collaborators there are in that desktop's mailbox
+   * from then on, and their tools go there as Host Actions.
    */
   mailboxHost?: SessionMailboxHost | null
   /** Set for a session of a bot that lives on the controlling desktop. */

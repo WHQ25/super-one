@@ -72,8 +72,12 @@ function externalParentOf(raw: unknown): SessionExternalParent | null {
 }
 
 function mailboxHostOf(raw: unknown): SessionMailboxHost | null {
-  const clientSessionId = (raw as { clientSessionId?: unknown } | null)?.clientSessionId
-  return typeof clientSessionId === 'string' && clientSessionId ? { clientSessionId } : null
+  const { clientSessionId, forwardedLaunchIds } = (raw ?? {}) as { clientSessionId?: unknown; forwardedLaunchIds?: unknown }
+  if (typeof clientSessionId !== 'string' || !clientSessionId) return null
+  const launchIds = Array.isArray(forwardedLaunchIds)
+    ? forwardedLaunchIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
+    : []
+  return { clientSessionId, ...(launchIds.length > 0 ? { forwardedLaunchIds: launchIds } : {}) }
 }
 
 function externalLinksOf(raw: unknown): SessionExternalLink[] {

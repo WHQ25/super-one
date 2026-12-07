@@ -1310,11 +1310,12 @@ desktop in the session's `mailboxHost`, and the session's mailbox is split:
 its collaborators on the node stay in the node's mailbox, those on other
 machines are in the desktop's. Start and detach go to the side that holds the
 launch or child they name, and a send to the side that holds `to`; a send
-without `to` goes to both. A launchId may be held by one side only: a
-forwarded request that reuses one the node holds is refused, and a start of a
-launch the node holds first asks the desktop (`session_collab_start` with
-`probe`, which starts nothing) and starts nothing when the desktop holds it
-too or cannot answer. A session on the node may link a session whose mailbox
+without `to` goes to both. The node records the launchIds the desktop
+approved in `mailboxHost`: a recorded launch starts on the desktop, any other
+starts on the node without contacting the desktop. A launchId belongs to one
+side only: a forwarded request reusing one the node holds, or a launch on the
+node reusing a recorded one, is refused, and a start of a launchId on both
+sides starts nothing. A session on the node may link a session whose mailbox
 is split; that link stays in the node's mailbox. Retrieve reads the node's mail and then the
 desktop's, each in its own order, with `from` split between them; when the
 desktop cannot be reached it returns the node's mail and says the rest could

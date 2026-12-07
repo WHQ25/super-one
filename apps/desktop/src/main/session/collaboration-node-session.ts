@@ -152,11 +152,6 @@ export async function runNodeSessionCollabTool(
           ...(signal ? { signal } : {}),
         })
       case 'session_collab_start': {
-        // The node holds this launchId too and asks whether this desktop does; nothing starts.
-        if (args.probe === true) {
-          const launchId = typeof args.launchId === 'string' ? args.launchId.trim() : ''
-          return toolResult({ status: launchId && collaborationStore().grantForLaunch(caller.sessionId, launchId) ? 'held' : 'absent' })
-        }
         const refused = checkStart(caller, args as unknown as SessionStartArgs)
         if (refused) return toolResult({ status: 'error', message: refused }, true)
         return await startSessionAgent(caller.sessionId, args as unknown as SessionStartArgs, host)

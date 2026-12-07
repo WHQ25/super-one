@@ -899,7 +899,7 @@ describe('continuing a session in a new one', () => {
   it('gives its successor the desktop holding its mail from other machines, and its children here', async () => {
     const { collab, sessions, parent, childId, launchId, create } = await spawnChild()
     await vi.waitFor(() => expect(sessions.get(childId)?.status).not.toBe('streaming'))
-    sessions.setMailboxHost(parent.sessionId, { clientSessionId: 'desk-1' })
+    sessions.setMailboxHost(parent.sessionId, { clientSessionId: 'desk-1', forwardedLaunchIds: ['l-desk'] })
     expect(collab.hasPeer(parent.sessionId, childId)).toBe(true)
     expect(collab.hasLaunch(parent.sessionId, launchId)).toBe(true)
     expect(collab.hasLaunch(parent.sessionId, 'launched-elsewhere')).toBe(false)
@@ -909,7 +909,7 @@ describe('continuing a session in a new one', () => {
 
     collab.continueSession(parent.sessionId, successor.sessionId)
 
-    expect(sessions.get(successor.sessionId)?.mailboxHost).toEqual({ clientSessionId: 'desk-1' })
+    expect(sessions.get(successor.sessionId)?.mailboxHost).toEqual({ clientSessionId: 'desk-1', forwardedLaunchIds: ['l-desk'] })
     expect(sessions.get(parent.sessionId)?.mailboxHost).toBeNull()
     expect(collab.hasPeer(successor.sessionId, childId)).toBe(true)
     expect(collab.hasPeer(parent.sessionId, childId)).toBe(false)

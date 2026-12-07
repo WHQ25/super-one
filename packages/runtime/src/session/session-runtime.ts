@@ -795,7 +795,7 @@ export class SessionRuntime {
       source.externalLinks = []
     }
     if (mailboxHost) {
-      target.mailboxHost = { ...mailboxHost }
+      target.mailboxHost = copyMailboxHost(mailboxHost)
       source.mailboxHost = null
     }
     this.persist(target)
@@ -815,11 +815,11 @@ export class SessionRuntime {
     this.persist(session)
   }
 
-  /** `sessionId` launched agents through its controlling desktop, which keeps its mailbox from now on. */
+  /** `sessionId` launched agents through its controlling desktop, which keeps those collaborators and the launchIds it approved. */
   setMailboxHost(sessionId: string, host: SessionMailboxHost): void {
     const session = this.live.get(sessionId)
     if (!session) throw Object.assign(new Error('session not found'), { code: 'not_found' })
-    session.mailboxHost = { clientSessionId: host.clientSessionId }
+    session.mailboxHost = copyMailboxHost(host)
     this.persist(session)
   }
 
@@ -3909,3 +3909,10 @@ export function createSimulatedTurnRunner(opts?: {
 
 /** @deprecated Prefer createSimulatedTurnRunner */
 export const createSimulatedCodexRunner = createSimulatedTurnRunner
+
+function copyMailboxHost(host: SessionMailboxHost): SessionMailboxHost {
+  return {
+    clientSessionId: host.clientSessionId,
+    ...(host.forwardedLaunchIds?.length ? { forwardedLaunchIds: [...host.forwardedLaunchIds] } : {}),
+  }
+}

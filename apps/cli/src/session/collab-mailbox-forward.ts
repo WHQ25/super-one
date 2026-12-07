@@ -29,8 +29,10 @@ export interface MailboxHostPort {
   environmentId: string
   /** Why `sessionId` cannot share its mailbox with its controller now; null when it can. */
   refuseMove(sessionId: string): string | null
-  /** The controller approved a launch: it keeps the session's mail from other machines from now on. */
-  moved(sessionId: string): void
+  /** The controller approved `launchIds`: they start there, and it keeps the session's mail from other machines. */
+  moved(sessionId: string, launchIds: readonly string[]): void
+  /** True when the controller approved `launchId` for `sessionId`. */
+  forwardedLaunch(sessionId: string, launchId: string): boolean
   /** Why the session's current controller does not hold its mailbox; null when it does. */
   refuseController(sessionId: string): string | null
   /** True while `sessionId` has a channel in this node's mailbox. */
@@ -83,9 +85,15 @@ export function nodeMailboxHost(deps: {
       if (deps.isSpawnChild(sessionId)) return NESTED_COLLABORATION_UNSUPPORTED
       return null
     },
-    moved(sessionId) {
-      const controller = deps.session(sessionId)?.controllerClientSessionId
-      if (controller) deps.setMailboxHost(sessionId, { clientSessionId: controller })
+    moved(sessionId, launchIds) {
+      const session = deps.session(sessionId)
+      const holder = session?.mailboxHost?.clientSessionId ?? session?.controllerClientSessionId
+      if (!holder) return
+      const forwarded = new Set([...(session?.mailboxHost?.forwardedLaunchIds ?? []), ...launchIds])
+      deps.setMailboxHost(sessionId, { clientSessionId: holder, forwardedLaunchIds: [...forwarded] })
+    },
+    forwardedLaunch(sessionId, launchId) {
+      return deps.session(sessionId)?.mailboxHost?.forwardedLaunchIds?.includes(launchId) ?? false
     },
     refuseController(sessionId) {
       const session = deps.session(sessionId)
@@ -113,6 +121,10 @@ export const MIXED_LAUNCH_REQUEST =
 export function duplicateLaunchMessage(launchId: string): string {
   return `Launch ${launchId} was approved both on this node and on the desktop for other machines, so neither is started. `
     + 'Request the launch again with a launchId you have not used before.'
+}
+
+function reusedLaunchMessage(launchId: string, where: 'this node' | 'the desktop'): string {
+  return `Launch ${launchId} is already approved on ${where}. Use a launchId you have not used before.`
 }
 
 function failed(message: string): Error {
@@ -160,6 +172,12 @@ function replyError(reply: HostActionToolReply): string {
     if (typeof message === 'string' && message) return message
   } catch { /* plain text */ }
   return raw.replace(/^\[Error\]\s*/, '') || 'The desktop did not answer.'
+}
+
+/** The launchIds of an approved reply. */
+function approvedLaunchIds(body: Record<string, unknown>): string[] {
+  const launches = Array.isArray(body.launches) ? body.launches as Array<{ launchId?: unknown }> : []
+  return launches.map((launch) => trimmedString(launch?.launchId)).filter(Boolean)
 }
 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error)
@@ -279,13 +297,16 @@ export function forwardExternalMailboxCollab(
       if (relation === 'parent' || relation === 'link') refuse(relation)
       const launches = launchesOf(args)
       const elsewhere = launches.filter((launch) => !launchesHere(launch, here)).length
-      if (elsewhere === 0) return local.request(id, args, signal)
+      const launchIds = launches.map((launch) => trimmedString(launch.launchId)).filter(Boolean)
+      if (elsewhere === 0) {
+        const reused = mailboxHost && launchIds.find((launchId) => mailboxHost.forwardedLaunch(id, launchId))
+        if (reused) throw failed(reusedLaunchMessage(reused, 'the desktop'))
+        return local.request(id, args, signal)
+      }
       if (elsewhere < launches.length) throw failed(MIXED_LAUNCH_REQUEST)
       if (!mailboxHost) throw failed('Launching on another machine is only available from the SuperOne desktop app')
-      const heldHere = launches.map((launch) => trimmedString(launch.launchId)).find((launchId) => launchId && mailboxHost.hasLaunch(id, launchId))
-      if (heldHere) {
-        throw failed(`Launch ${heldHere} is already approved on this node. Use a launchId you have not used before for launches on other machines.`)
-      }
+      const heldHere = launchIds.find((launchId) => mailboxHost.hasLaunch(id, launchId))
+      if (heldHere) throw failed(reusedLaunchMessage(heldHere, 'this node'))
       if (relation !== 'host') {
         const refused = mailboxHost.refuseMove(id)
         if (refused) throw failed(refused)
@@ -294,7 +315,8 @@ export function forwardExternalMailboxCollab(
         deadlineMs: FORWARDED_COLLAB_HOST_ACTION_DEADLINE_MS,
         ...(signal ? { signal } : {}),
       })
-      if (relation !== 'host' && replyBody(forwarded.reply)?.status === 'approved') mailboxHost.moved(id)
+      const body = replyBody(forwarded.reply)
+      if (body?.status === 'approved') mailboxHost.moved(id, approvedLaunchIds(body))
       return forwarded
     },
     start: async (id, args) => {
@@ -302,24 +324,11 @@ export function forwardExternalMailboxCollab(
       if (relation === 'parent' || relation === 'link') refuse(relation)
       if (relation !== 'host' || !mailboxHost) return local.start(id, args)
       const launchId = trimmedString(argsRecord(args).launchId)
-      if (!mailboxHost.hasLaunch(id, launchId)) {
-        return forward('session_collab_start', id, args, { deadlineMs: FORWARDED_COLLAB_HOST_ACTION_DEADLINE_MS })
-      }
-      // Approved here; the desktop must not hold the same launchId, or which one is meant is unknowable.
-      let held: unknown
-      try {
-        const reply = (await forward('session_collab_start', id, { launchId, probe: true }, { deadlineMs: FORWARDED_LIST_DEADLINE_MS })).reply
-        const body = replyBody(reply)
-        held = !body ? replyError(reply)
-          : body.status === 'held' || body.status === 'absent' ? body.status
-            : String(body.message ?? body.status)
-      } catch (error) {
-        held = errorMessage(error)
-      }
-      if (held === 'absent') return local.start(id, args)
-      if (held === 'held') throw failed(duplicateLaunchMessage(launchId))
-      throw failed(`Could not check that launch ${launchId} is not also approved on the desktop (${String(held)}), so it was not started. `
-        + 'Try again once the desktop is reachable.')
+      const forwarded = mailboxHost.forwardedLaunch(id, launchId)
+      if (forwarded && mailboxHost.hasLaunch(id, launchId)) throw failed(duplicateLaunchMessage(launchId))
+      if (forwarded) return forward('session_collab_start', id, args, { deadlineMs: FORWARDED_COLLAB_HOST_ACTION_DEADLINE_MS })
+      // Launches on this node start here without the desktop.
+      return local.start(id, args)
     },
     send: async (id, args) => {
       const relation = externalMailbox(id)

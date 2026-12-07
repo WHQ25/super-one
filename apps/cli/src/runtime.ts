@@ -37,13 +37,12 @@ import {
   type HostActionMcpServerHandle,
 } from './session/host-action-mcp-server'
 import { nodeMailboxHost } from './session/collab-mailbox-forward'
-import { defaultHostProbes, deriveOffered, HOST_ACTION_TOOL_GROUPS, hostActionToolReply } from '@superone/shared/environment'
+import { HOST_ACTION_TOOL_GROUPS, hostActionToolReply } from '@superone/shared/environment'
 import { ROUTED_TERMINAL_DEADLINE_MS } from '@superone/runtime/terminal/routed'
-import { SHARED_RPC_METHODS } from '@superone/runtime/server'
 import { boundMeshClient, meshTargetMembers } from '@superone/runtime/mesh/peer-links'
 import { openPeerArtifacts } from '@superone/runtime/mesh/peer-artifact'
 import { meshStatus } from '@superone/runtime/mesh'
-import { CLI_EXTENSION_METHODS } from './rpc/handlers'
+import { cliHostOffers } from './mesh-offers'
 import { loadNodeAgentSettings } from '@superone/runtime/settings'
 import { getMachineInfo } from '@superone/runtime/machine'
 import { memoryActor } from '@superone/shared/interaction-memory'
@@ -202,12 +201,8 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
       if (loadNodeAgentSettings(paths.configJson).experimentalMeshEnabled !== true) return undefined
       const status = meshStatus(config.nodeHome)
       if (!status.inMesh || !status.members) return undefined
-      const servedMethods = [...SHARED_RPC_METHODS, ...CLI_EXTENSION_METHODS]
-      const hostOffers = deriveOffered({ methods: servedMethods, probes: defaultHostProbes() })
-        .filter((item) => item.state === 'available')
-        .map((item) => item.id)
       return {
-        hostOffers,
+        hostOffers: cliHostOffers(),
         members: meshTargetMembers(config.nodeHome, identity.publicKeyFingerprint)
           .map((member) => ({ id: member.id, offers: member.offers, grantsHost: member.grantsCaller.length > 0, grantsCaller: member.grantsCaller })),
       }

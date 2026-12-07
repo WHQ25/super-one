@@ -1993,6 +1993,39 @@ a member that has not reported offers nothing. The Devices page edits what a
 connected member grants this desktop with `access.listGrants` /
 `access.setGrants` on that member.
 
+A node also opens links of its own to other members
+(`packages/runtime/src/mesh/member-links.ts`, `member-client.ts`). A link is a
+mesh channel dialed with the node's member key to a slot in the other
+member's relay room; the room id is that member's key, and the relays are
+the ones its roster entry names. It is a new connection and leaves any
+pairing alone.
+
+- A node dials a member it holds a capability from and keeps that link.
+  Calls for that member, and for providers further along a chain, leave over
+  it. A member it only offers something to is dialed, told, and the
+  connection closed; that member then dials back, because each member calls
+  over a link it opened itself. A mesh owner or admin holds `access` on
+  every member, so it keeps a link to each.
+- A capability a member told this node of is reachable only while the node's
+  own link to that member is up. Without one, calls answer `unavailable` and
+  nothing is sent.
+- Both sides exchange `mesh.offers` on the link. The host tells the dialing
+  member with `mesh_offers_changed` when what it offers changes.
+- A link closed with 4003 is dialed again at once, so a withdrawal is
+  learned and told onward as one. Any other close sets what the member
+  passed aside, withdraws nothing, and is retried with a backoff. A member
+  whose listener answers that this node was removed is not dialed again
+  until this node's roster changes; one that does not know this node yet
+  was handed its roster in that handshake and is tried again.
+- Routes are tried with the fewest relay legs first, then the one that
+  answered fastest last time; the first that answers is kept. Relay legs
+  are counted from the transport that was opened. Links stop when the
+  setting is off, the node leaves, or the member leaves the roster.
+- A link a node dialed carries calls only; topics and details are refused.
+  Every call over it has one 60 s deadline.
+- An envelope for an environment that is no other member of the node's mesh
+  is still answered `environment_mismatch`.
+
 The Devices view lists what this device holds from other members
 (`MeshDevicesSnapshot.held`: capability, scope, the members it comes
 through, and whether that link is open), and a member's grant editor offers

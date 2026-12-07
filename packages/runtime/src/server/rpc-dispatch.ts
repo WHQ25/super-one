@@ -278,7 +278,8 @@ export function denyMeshGrant(method: string, payload: unknown, ctx: HostRpcCont
       decision.capability &&
       method !== 'environment.descriptor' &&
       method !== 'environment.health' &&
-      method !== 'mesh.roster'
+      // Roster and offer exchange between members is not a use of a capability.
+      !method.startsWith('mesh.')
     ) {
       ctx.mesh?.recordActivity?.({
         capability: decision.capability,

@@ -32,6 +32,7 @@ const browser = vi.hoisted(() => ({
 
 /** What a node with a sync zone looks like from the executor: a zone, artifact RPCs, a transfer service. */
 const node = vi.hoisted(() => {
+  const refusal = { current: null as { code: string; message: string } | null }
   const files = new Map<string, Buffer>()
   const parts = new Map<string, Buffer[]>()
   let wakes = 0
@@ -41,7 +42,10 @@ const node = vi.hoisted(() => {
     wakes: () => wakes,
     wake: () => { wakes++ },
     zone: null as { syncRoot: string; os: 'linux' } | null,
+    /** What the node answers a put with instead of taking it. */
+    refusal,
     put: async (_c: string, req: ArtifactPutRequest) => {
+      if (refusal.current) throw Object.assign(new Error(refusal.current.message), { code: refusal.current.code })
       const chunks = parts.get(req.transferId) ?? []
       chunks.push(Buffer.from(req.chunk, 'base64'))
       parts.set(req.transferId, chunks)
@@ -400,6 +404,40 @@ describe('desktopHostActionExecutor', () => {
       expect(JSON.parse(reply.content[0].text).path).toBe('/home/node/.superone/node/sync/node-s/browser/shot.png')
       expect(node.files.get('browser/shot.png')!.toString()).toBe('png-bytes')
       expect(findDeliveryByPath('node-s', shot)).toMatchObject({ phase: 'notifying', outcome: 'done' })
+    })
+
+    it('tells the agent a file was not delivered when the session host does not take it from a provider, and does not retry', async () => {
+      const homes: string[] = []
+      await inMeshWith([{ capability: 'browser' }], homes)
+      node.zone = { syncRoot: '/home/node/.superone/node/sync', os: 'linux' }
+      // A session host takes a provider's file only under that provider's own directory; this one is not named that way.
+      node.refusal.current = { code: 'forbidden', message: 'outside provider directory' }
+      try {
+        const shot = desktopArtifact('node-m', 'browser/shot.png', 'png-bytes')
+        browser.executeBrowserTool.mockImplementationOnce(async () => {
+          const deliveryId = sealZoneFile({ sessionId: 'node-m', path: shot, origin: 'produced', connectionId: 'member:env-1', bytes: 'png-bytes' })!
+          registry.artifacts.push({ path: shot, producer: 'browser', final: true, deliveryId })
+          return { content: [{ type: 'text' as const, text: JSON.stringify({ path: shot, width: 1, height: 1 }) }] }
+        })
+        const out = await desktopHostActionExecutor(
+          claimed({ toolName: 'browser_snapshot', toolGroup: 'browser.read', sessionId: 'node-m' }),
+          new AbortController().signal,
+          'member:env-1',
+        )
+        expect(out.outcome).toBe('succeeded')
+        const reply = out.result as { content: { text: string }[]; sync: { deferred: string[]; stopped: string[] } }
+        expect(reply.sync).toEqual({ deferred: [], stopped: ['/home/node/.superone/node/sync/node-m/browser/shot.png'] })
+        expect(reply.content[1]!.text).toContain('will NOT be retried automatically')
+        expect(node.files.size).toBe(0)
+        // Given up, so the transfer worker has nothing to send again.
+        expect(findDeliveryByPath('node-m', shot)).toMatchObject({ connectionId: 'member:env-1', nextAttemptAt: null, lastError: 'commit unverified: outside provider directory' })
+        expect(findDeliveryByPath('node-m', shot)!.gaveUpAt).toEqual(expect.any(Number))
+      } finally {
+        node.refusal.current = null
+        const { setActiveMeshDomain } = await import('../node-host/mesh-domain-ref')
+        setActiveMeshDomain(null)
+        for (const home of homes) rmSync(home, { recursive: true, force: true })
+      }
     })
 
     it('maps a node zone path in the args to the desktop mirror before the tool runs', async () => {

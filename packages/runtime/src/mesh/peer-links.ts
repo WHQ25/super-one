@@ -12,7 +12,7 @@ import {
 import { loadOrCreateIdentity } from '../server/identity'
 import { notifyAllMeshStepsRevoked, notifyMeshOffersChanged } from './grant-watch'
 import { effectiveCapabilityGrants } from './local-limits'
-import { nodeMeshVerifier, signMeshRecord } from './sign'
+import { nodeMeshVerifier, pemFromRawPublicKey, signMeshRecord } from './sign'
 import { meshStatus } from './store'
 
 /**
@@ -277,6 +277,66 @@ export function meshTargetMembers(nodeHome: string, selfKey: string): MeshTarget
         grantsCaller: (report?.granted ?? []).filter((capability) => offers.includes(capability)),
       }
     })
+}
+
+export interface MeshTargetResolution {
+  clientSessionId: string
+  providerDirectory: string
+  tag: string
+  fingerprint: string
+  wake?: (capability: string) => Promise<void>
+}
+
+/**
+ * A member as the target of a session's tool call: its client session on
+ * this host. A member bound over its pairing is connected. Any other is
+ * addressed by the session its member key gets on a mesh channel, and is
+ * asked to connect (`wake`) unless a consumer of that session is connected
+ * already. A host with no way to ask answers that at once.
+ */
+export function resolveMeshTarget(input: {
+  nodeHome: string
+  selfKey: string
+  /** Environment id or key of the member. */
+  member: string
+  auth: {
+    meshSessionHold(fingerprint: string): { suspended: boolean; paused: boolean } | null
+    upsertMeshSession(input: { fingerprint: string; publicKeyPem: string; kind: string }): { clientSessionId: string }
+  }
+  /** Whether a Host Action consumer of that client session is connected now. */
+  connected(clientSessionId: string): boolean
+  /** Asks a member to connect and run its consumer here. */
+  wake?(member: { key: string; environmentId: string }, capability: string): Promise<void>
+}): MeshTargetResolution | null {
+  const row = meshStatus(input.nodeHome).members?.find(
+    (item) => (item.environmentId === input.member || item.key === input.member) && item.key !== lower(input.selfKey),
+  )
+  if (!row) return null
+  const hold = input.auth.meshSessionHold(row.key)
+  if (hold?.suspended || hold?.paused) return null
+  const tag = row.key.slice(0, 16)
+  const target = { providerDirectory: `download/${tag}`, tag, fingerprint: row.key }
+  const bound = boundMeshClient(input.nodeHome, row.key)
+  if (bound) return { ...target, clientSessionId: bound }
+  let clientSessionId: string
+  try {
+    clientSessionId = input.auth.upsertMeshSession({
+      fingerprint: row.key,
+      publicKeyPem: pemFromRawPublicKey(Buffer.from(row.publicKey, 'hex')),
+      kind: row.kind,
+    }).clientSessionId
+  } catch {
+    return null
+  }
+  if (input.connected(clientSessionId)) return { ...target, clientSessionId }
+  const ask = input.wake
+  return {
+    ...target,
+    clientSessionId,
+    wake: ask
+      ? (capability) => ask({ key: row.key, environmentId: row.environmentId }, capability)
+      : () => Promise.reject(new Error('this host cannot ask a member that is not connected to it')),
+  }
 }
 
 /** Test seam: forget every bind and report. */

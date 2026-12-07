@@ -58,7 +58,18 @@ export interface HostActionChannelDeps {
   meshTargets?: {
     sessionHostId: string
     enabled?: () => boolean
-    resolve(member: string): { clientSessionId: string; providerDirectory: string; tag: string; fingerprint?: string } | null
+    /**
+     * The member's client session on this host. `wake` is set when the member
+     * runs no consumer here now: it asks the member to connect, and rejects
+     * when the member cannot be asked or does not take the call.
+     */
+    resolve(member: string): {
+      clientSessionId: string
+      providerDirectory: string
+      tag: string
+      fingerprint?: string
+      wake?: (capability: string) => Promise<void>
+    } | null
     members(): { id: string; offers: readonly string[]; grantsCaller: readonly string[] }[]
   }
   /** Records the first targeted action for a provider as an artifact peer. */
@@ -154,6 +165,7 @@ export class HostActionChannel {
     const meshOn = mesh?.enabled?.() !== false
     let executingClientSessionId = session.controllerClientSessionId
     let target: { member: string; fingerprint: string; clientSessionId: string; zonePaths: string[]; tag: string } | undefined
+    let wake: (() => Promise<void>) | undefined
     if (namedMember && mesh && meshOn && namedMember !== mesh.sessionHostId) {
       const routed = routeWorkspaceTool({
         tool: input.toolName,
@@ -173,6 +185,12 @@ export class HostActionChannel {
       if (!resolved) return Promise.reject(coded(`member not found: ${namedMember}`, 'not_found'))
       const output = refuseAgentOutputDir(argsRecord, resolved.providerDirectory)
       if (!output.ok) return Promise.reject(coded(output.message, 'invalid_argument'))
+      if (resolved.wake) {
+        // A member that is not connected is asked to connect for a capability it grants; a tool with none cannot be asked for.
+        if (!capability) return Promise.reject(coded(`${namedMember} is not connected to this session's host`, 'unavailable'))
+        const ask = resolved.wake
+        wake = () => ask(capability)
+      }
       executingClientSessionId = resolved.clientSessionId
       target = {
         member: namedMember,
@@ -202,6 +220,29 @@ export class HostActionChannel {
       return Promise.reject(coded('no live executor', 'unavailable'))
     }
 
+    if (wake) {
+      // Asked before the action exists: a member that does not answer fails the call now, not at its deadline.
+      const member = target?.member ?? ''
+      return wake().then(
+        () => this.enqueue(input, executingClientSessionId, target),
+        (error: unknown) => Promise.reject(coded(`${member} did not connect: ${error instanceof Error ? error.message : String(error)}`, 'unavailable')),
+      )
+    }
+    return this.enqueue(input, executingClientSessionId, target)
+  }
+
+  /** Store an admitted action and wait for its terminal state. */
+  private enqueue(
+    input: Parameters<HostActionChannel['request']>[0],
+    executingClientSessionId: string | null | undefined,
+    target: { member: string; fingerprint: string; clientSessionId: string; zonePaths: string[]; tag: string } | undefined,
+  ): Promise<HostActionTerminalResult> {
+    if (this.shutDown || this.deps.isDisposing?.()) {
+      return Promise.reject(coded('runtime is shutting down', 'failed_precondition'))
+    }
+    if (this.deps.session(input.sessionId)?.closed !== false) {
+      return Promise.reject(coded('session is closed', 'failed_precondition'))
+    }
     const deadlineMs = input.deadlineMs ?? DEFAULT_HOST_ACTION_DEADLINE_MS
     const row = this.store.create({
       sessionId: input.sessionId,

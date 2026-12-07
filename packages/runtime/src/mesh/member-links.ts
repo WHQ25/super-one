@@ -98,6 +98,71 @@ export function orderMemberRoutes(routes: readonly MeshMemberRoute[], measured: 
     .map(({ route }) => route)
 }
 
+const RETRY_BASE_MS = 1_000
+const RETRY_MAX_MS = 60_000
+const REANNOUNCE_MS = 10 * 60_000
+/** How long a listener address is given to answer. A member on another network names addresses that never will, and the relay must not wait for them. */
+const LISTENER_CONNECT_TIMEOUT_MS = 3_000
+const PROBE_BASE_MS = 30_000
+const PROBE_MAX_MS = 10 * 60_000
+/** How long a replaced connection is kept for the calls already on it: the deadline of a call over a link. */
+const RETIRE_MS = 60_000
+const unavailable = (message: string) => Object.assign(new Error(message), { code: 'unavailable' })
+const refusedBy = (err: unknown) => (err as { refused?: MeshMemberRefusal } | null)?.refused
+
+/**
+ * Open a mesh channel to a member over the first of these routes that
+ * answers, in order. Its listener addresses, which come first, are tried
+ * together and briefly; its relay rooms one after another. A member that
+ * does not take this device says so on every route, so that ends the try.
+ */
+export async function dialMeshMember(input: {
+  nodeHome: string
+  member: RosterMember
+  routes: readonly MeshMemberRoute[]
+  connectTimeoutMs?: number
+  /** Told of each route tried: how long it took to connect, or null when it did not answer. A refusal is an answer and is not told. */
+  tried?: (route: MeshMemberRoute, connectMs: number | null) => void
+}): Promise<{ connection: MeshMemberConnection; route: MeshMemberRoute }> {
+  const connect = async (route: MeshMemberRoute) => {
+    try {
+      const connection = await connectMeshMember({
+        nodeHome: input.nodeHome, member: input.member, open: route.open, relayLegs: route.relayLegs,
+        ...(route.relayLegs === 0
+          ? { connectTimeoutMs: Math.min(LISTENER_CONNECT_TIMEOUT_MS, input.connectTimeoutMs ?? LISTENER_CONNECT_TIMEOUT_MS) }
+          : input.connectTimeoutMs ? { connectTimeoutMs: input.connectTimeoutMs } : {}),
+      })
+      input.tried?.(route, connection.connectMs)
+      return { connection, route }
+    } catch (err) {
+      if (!refusedBy(err)) input.tried?.(route, null)
+      throw err
+    }
+  }
+  let last: unknown = unavailable('the member names no way to reach it')
+  const listeners = input.routes.filter((route) => route.relayLegs === 0).map(connect)
+  if (listeners.length > 0) {
+    const settled = await new Promise<Awaited<ReturnType<typeof connect>> | null>((resolve) => {
+      let left = listeners.length
+      for (const attempt of listeners) {
+        attempt.then(resolve, (err) => {
+          if (!refusedBy(last)) last = err
+          if ((left -= 1) === 0) resolve(null)
+        })
+      }
+    })
+    if (settled) {
+      for (const attempt of listeners) void attempt.then((other) => { if (other !== settled) other.connection.close() }, () => {})
+      return settled
+    }
+  }
+  for (const route of input.routes) {
+    if (route.relayLegs === 0 || refusedBy(last)) continue
+    try { return await connect(route) } catch (err) { last = err }
+  }
+  throw last
+}
+
 export interface MeshMemberLinksOptions {
   nodeHome: string
   /** The mesh setting; off closes every link. */
@@ -142,16 +207,6 @@ interface MemberState {
   probes: Map<string, { failures: number; retryAt: number }>
 }
 
-const RETRY_BASE_MS = 1_000
-const RETRY_MAX_MS = 60_000
-const REANNOUNCE_MS = 10 * 60_000
-/** How long a listener address is given to answer. A member on another network names addresses that never will, and the relay must not wait for them. */
-const LISTENER_CONNECT_TIMEOUT_MS = 3_000
-const PROBE_BASE_MS = 30_000
-const PROBE_MAX_MS = 10 * 60_000
-/** How long a replaced connection is kept for the calls already on it: the deadline of a call over a link. */
-const RETIRE_MS = 60_000
-const unavailable = (message: string) => Object.assign(new Error(message), { code: 'unavailable' })
 
 /**
  * This device's own links to the other members of its mesh.
@@ -229,7 +284,6 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
     state.announcedAt = Date.now()
   }
 
-  const refusedBy = (err: unknown) => (err as { refused?: MeshMemberRefusal } | null)?.refused
   const failed = (state: MemberState, err: unknown) => {
     // Only a removal is final for this roster. A listener that does not know this device yet was just
     // handed its roster, and a suspension lifts without a roster record: those are tried again.
@@ -247,51 +301,16 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
     const failures = (state.probes.get(route.id)?.failures ?? 0) + 1
     state.probes.set(route.id, { failures, retryAt: Date.now() + Math.min(PROBE_BASE_MS * 2 ** (failures - 1), PROBE_MAX_MS) })
   }
-  const connect = async (state: MemberState, member: RosterMember, route: MeshMemberRoute) => {
-    const listener = route.relayLegs === 0
-    try {
-      const connection = await connectMeshMember({
-        nodeHome, member, open: route.open, relayLegs: route.relayLegs,
-        ...(listener
-          ? { connectTimeoutMs: Math.min(LISTENER_CONNECT_TIMEOUT_MS, options.connectTimeoutMs ?? LISTENER_CONNECT_TIMEOUT_MS) }
-          : options.connectTimeoutMs ? { connectTimeoutMs: options.connectTimeoutMs } : {}),
-      })
-      state.measured.set(route.id, connection.connectMs)
+  /** The first of these routes that answers; what each took, or that it did not answer, is kept for the next choice. */
+  const open = (state: MemberState, member: RosterMember, routes: readonly MeshMemberRoute[]) => dialMeshMember({
+    nodeHome, member, routes,
+    ...(options.connectTimeoutMs ? { connectTimeoutMs: options.connectTimeoutMs } : {}),
+    tried: (route, connectMs) => {
+      if (connectMs === null) return missed(state, route)
+      state.measured.set(route.id, connectMs)
       state.probes.delete(route.id)
-      return { connection, route }
-    } catch (err) {
-      // A listener that turns this device away did answer.
-      if (!refusedBy(err)) missed(state, route)
-      throw err
-    }
-  }
-
-  /** The first of these routes that answers, in order; the listener addresses, which come first, are tried together. */
-  const open = async (state: MemberState, member: RosterMember, routes: readonly MeshMemberRoute[]) => {
-    let last: unknown = unavailable('the member names no way to reach it')
-    const listeners = routes.filter((route) => route.relayLegs === 0).map((route) => connect(state, member, route))
-    if (listeners.length > 0) {
-      const settled = await new Promise<Awaited<ReturnType<typeof connect>> | null>((resolve) => {
-        let left = listeners.length
-        for (const attempt of listeners) {
-          attempt.then(resolve, (err) => {
-            // A member that does not take this device says so on every route.
-            if (!refusedBy(last)) last = err
-            if ((left -= 1) === 0) resolve(null)
-          })
-        }
-      })
-      if (settled) {
-        for (const attempt of listeners) void attempt.then((other) => { if (other !== settled) other.connection.close() }, () => {})
-        return settled
-      }
-    }
-    for (const route of routes) {
-      if (route.relayLegs === 0 || refusedBy(last)) continue
-      try { return await connect(state, member, route) } catch (err) { last = err }
-    }
-    throw last
-  }
+    },
+  })
 
   /** A connection another took over from: new calls leave over the new one, and this one is closed once those it carries have had their time. */
   const retiring = new Map<MeshMemberConnection, ReturnType<typeof setTimeout>>()
@@ -349,7 +368,7 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
     try {
       let left = [...routes]
       for (;;) {
-        let found: Awaited<ReturnType<typeof connect>>
+        let found: Awaited<ReturnType<typeof dialMeshMember>>
         try {
           found = await open(state, member, left)
         } catch (err) {

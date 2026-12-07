@@ -39,7 +39,8 @@ import {
 import { nodeMailboxHost } from './session/collab-mailbox-forward'
 import { HOST_ACTION_TOOL_GROUPS, hostActionToolReply } from '@superone/shared/environment'
 import { ROUTED_TERMINAL_DEADLINE_MS } from '@superone/runtime/terminal/routed'
-import { boundMeshClient, meshTargetMembers } from '@superone/runtime/mesh/peer-links'
+import { createMeshMemberLinks } from '@superone/runtime/mesh/member-links'
+import { meshTargetMembers, resolveMeshTarget } from '@superone/runtime/mesh/peer-links'
 import { openPeerArtifacts } from '@superone/runtime/mesh/peer-artifact'
 import { meshStatus } from '@superone/runtime/mesh'
 import { cliHostOffers } from './mesh-offers'
@@ -159,6 +160,12 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
   })
 
   const meshTargetsEnabled = () => loadNodeAgentSettings(paths.configJson).experimentalMeshEnabled === true && meshStatus(config.nodeHome).inMesh
+  // This node's own links to other members: where a call for another environment goes out, and how a member is asked to connect.
+  const memberLinks = createMeshMemberLinks({
+    nodeHome: config.nodeHome,
+    enabled: () => loadNodeAgentSettings(paths.configJson).experimentalMeshEnabled === true,
+    offered: cliHostOffers,
+  })
 
   // terminal_* run on this node's PTYs; the terminal prompt is a permission on the session.
   const terminalTools = createNodeTerminalTools({
@@ -362,21 +369,18 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
       meshTargets: {
         sessionHostId: identity.environmentId,
         enabled: meshTargetsEnabled,
-        resolve: (member) => {
-          const status = meshStatus(config.nodeHome)
-          const found = status.members?.find((row) => row.environmentId === member || row.key === member)
-          if (!found) return null
-          // A member reaches this node over its pairing (bound with `mesh.bind`) or a mesh channel.
-          const clientSessionId = boundMeshClient(config.nodeHome, found.key) ?? auth.resolveMeshAuthenticatedClient(found.key)?.clientSessionId
-          if (!clientSessionId) return null
-          const tag = found.key.slice(0, 16)
-          return {
-            clientSessionId,
-            providerDirectory: `download/${tag}`,
-            tag,
-            fingerprint: found.key,
-          }
-        },
+        // A member reaches this node over its pairing (bound with `mesh.bind`) or a mesh channel it opens when asked to.
+        resolve: (member) => resolveMeshTarget({
+          nodeHome: config.nodeHome,
+          selfKey: identity.publicKeyFingerprint,
+          member,
+          auth,
+          connected: (clientSessionId) => sessionsRef?.hostActionConsumerConnected(clientSessionId) === true,
+          // Asked over this node's own link to the member: it holds a link to every member it holds a capability from.
+          wake: async (target, capability) => {
+            await memberLinks.link(target.environmentId).client.rpc('invocation.wake', { capability })
+          },
+        }),
         members: () => meshTargetMembers(config.nodeHome, identity.publicKeyFingerprint),
       },
     },
@@ -459,6 +463,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     sessionProviders,
     bindHost: config.bindHost,
     bindPort: config.bindPort,
+    memberLinks,
     startedAt,
     simulatedHarness,
     topicNotices: sessionListNotices.topicNotices,

@@ -491,7 +491,7 @@ export interface RpcHostHooks {
    * Open a connection for `invocation.wake`. Called only after the caller's
    * grant for that capability is checked.
    */
-  connectInvocation?(input: { capability: string; from: string }): Promise<void> | void
+  connectInvocation?(input: { capability: string; host: string }): Promise<void> | void
   listHarnessModels(
     store: ProvidersPort,
     harness: string,

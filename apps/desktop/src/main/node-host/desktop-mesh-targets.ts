@@ -1,5 +1,5 @@
-import { boundMeshClient, meshTargetMembers } from '@superone/runtime/mesh/peer-links'
-import { meshStatus, pemFromRawPublicKey } from '@superone/runtime/mesh'
+import { meshTargetMembers, resolveMeshTarget } from '@superone/runtime/mesh/peer-links'
+import { meshStatus } from '@superone/runtime/mesh'
 import type { HostActionChannelDeps } from '@superone/runtime/session'
 
 export function desktopMeshTargets(domain: {
@@ -15,26 +15,14 @@ export function desktopMeshTargets(domain: {
     sessionHostId: domain.identity.environmentId,
     enabled: () => domain.experimentalMeshEnabled() && meshStatus(domain.nodeHome).inMesh === true,
     resolve(member) {
-      const status = meshStatus(domain.nodeHome)
-      const row = status.members?.find(
-        (item) => (item.environmentId === member || item.key === member) && item.key !== domain.identity.publicKeyFingerprint,
-      )
-      if (!row) return null
-      const hold = domain.auth.meshSessionHold(row.key)
-      if (hold?.suspended || hold?.paused) return null
-      const tag = row.key.slice(0, 16)
-      const bound = boundMeshClient(domain.nodeHome, row.key)
-      if (bound) return { clientSessionId: bound, providerDirectory: `download/${tag}`, tag, fingerprint: row.key }
-      try {
-        const clientSessionId = domain.auth.upsertMeshSession({
-          fingerprint: row.key,
-          publicKeyPem: pemFromRawPublicKey(Buffer.from(row.publicKey, 'hex')),
-          kind: row.kind,
-        }).clientSessionId
-        return { clientSessionId, providerDirectory: `download/${tag}`, tag, fingerprint: row.key }
-      } catch {
-        return null
-      }
+      // A desktop opens no link of its own to a member, so one that is not bound here cannot be asked to connect.
+      return resolveMeshTarget({
+        nodeHome: domain.nodeHome,
+        selfKey: domain.identity.publicKeyFingerprint,
+        member,
+        auth: domain.auth,
+        connected: () => false,
+      })
     },
     members() {
       return meshTargetMembers(domain.nodeHome, domain.identity.publicKeyFingerprint)

@@ -72,7 +72,8 @@ export interface ArtifactGateway {
   stat(input: { sessionId: string; relativePath: string }): Promise<ArtifactStatResult>
   list(input: ArtifactListRequest): Promise<ArtifactListResult>
   get(input: ArtifactGetRequest): Promise<ArtifactGetResult>
-  put(input: ArtifactPutRequest, control: MutatingControlContext): Promise<ArtifactPutResult>
+  /** `control` is the session lease of a controller; a provider that writes its own directory of the zone holds none. */
+  put(input: ArtifactPutRequest, control?: MutatingControlContext): Promise<ArtifactPutResult>
   delete(input: { sessionId: string; relativePath?: string }, control: MutatingControlContext): Promise<ArtifactDeleteResult>
   /**
    * Tell the session's agent that deferred transfers landed (§5.3). No lease —

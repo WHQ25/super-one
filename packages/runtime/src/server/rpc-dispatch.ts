@@ -663,14 +663,21 @@ async function handleInvocationWake(payload: unknown, ctx: RpcContext): Promise<
   if ((UNSERVED_AI_METHODS as readonly string[]).includes(capability)) {
     return { error: { code: 'not_found', message: `not served: ${capability}` } }
   }
-  if (ctx.client.mesh === true) {
-    const grants = ctx.client.meshFingerprint && ctx.mesh?.grantsFor ? ctx.mesh.grantsFor(ctx.client.meshFingerprint) : []
-    const decision = acceptInvocationWake({ capability, grants })
-    if (!decision.connect) {
-      return { error: { code: 'forbidden', message: `not granted: ${capability}`, details: { reason: 'not_granted' } } }
-    }
+  // The caller is the session host this device would connect to: only a member can be one, whatever it connected with.
+  const host = ctx.client.meshFingerprint
+  if (!host) return { error: { code: 'failed_precondition', message: 'bind this connection to a mesh member first' } }
+  const decision = acceptInvocationWake({ capability, grants: ctx.mesh?.grantsFor?.(host) ?? [] })
+  if (!decision.connect) {
+    return { error: { code: 'forbidden', message: `not granted: ${capability}`, details: { reason: 'not_granted' } } }
   }
-  await ctx.hooks.connectInvocation?.({ capability, from: ctx.client.meshFingerprint ?? ctx.client.clientSessionId })
+  if (!ctx.hooks.connectInvocation) {
+    return { error: { code: 'unavailable', message: 'this device runs no tools for other members' } }
+  }
+  try {
+    await ctx.hooks.connectInvocation({ capability, host })
+  } catch (error) {
+    return { error: { code: 'unavailable', message: error instanceof Error ? error.message : 'could not connect to the session host' } }
+  }
   return { result: { connected: true, capability } }
 }
 

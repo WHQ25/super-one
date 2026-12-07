@@ -449,6 +449,11 @@ function desktopRpcHooks(deps: DesktopDomainDeps, nodeHome: string): RpcHostHook
     resolveReleaseVersion: () => deps.appVersion,
     experimentalMeshEnabled: () => deps.agentSettings?.().experimentalMeshEnabled === true,
     disabledCapabilities: () => readMeshDisabledCapabilities(nodeHome),
+    // A member asks this desktop to run tools for its sessions: connect to it and run the Host Action consumer there.
+    connectInvocation: async ({ host }) => {
+      const { getEnvironmentHost } = await import('../environment/environment-host')
+      await getEnvironmentHost().connectMemberInvocation(host)
+    },
     probeHarnessReadiness: deps.hooks.probeHarnessReadiness,
     assertSessionHarnessRuntimeReady: deps.hooks.assertSessionHarnessRuntimeReady,
     enableHarness: deps.hooks.enableHarness,

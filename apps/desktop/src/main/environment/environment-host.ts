@@ -149,6 +149,8 @@ import {
 } from '../db/db-drafts'
 import { flushPendingDraftItem } from '../pending-draft-flush'
 import { RemoteEnvironmentGateway } from './remote-environment-gateway'
+import { MemberInvocations } from './member-invocations'
+import { isMemberInvocation } from './member-invocation-id'
 import {
   RemoteHostActionConsumer,
   type HostActionExecutor,
@@ -306,6 +308,8 @@ export class EnvironmentHost {
   >()
   /** One Host Action consumer per live connectionId. */
   private readonly hostActionConsumers = new Map<string, RemoteHostActionConsumer>()
+  /** Connections this desktop dialed to session hosts that asked it to run tools; none of them is a pairing. */
+  private readonly memberInvocations: MemberInvocations
   /**
    * Deferred artifact uploads (session-sync-zone.md §8.6); one worker per live
    * connection, started and stopped with its Host Action consumer. Null until
@@ -348,6 +352,12 @@ export class EnvironmentHost {
       })
     this.hostActionConcurrency = Math.max(2, options.hostActionConcurrency ?? 2)
     this.hostActionPollWaitMs = options.hostActionPollWaitMs ?? 10_000
+    this.memberInvocations = new MemberInvocations({
+      executor: this.hostActionExecutor,
+      concurrency: this.hostActionConcurrency,
+      pollWaitMs: this.hostActionPollWaitMs,
+      transfers: () => this.transfers,
+    })
     this.registry = new EnvironmentRegistryImpl({
       dataDir,
       listProjects: async () =>
@@ -441,7 +451,7 @@ export class EnvironmentHost {
   /** RPC on a connected environment, for editing what that mesh member grants this desktop; null while not connected. */
   meshMemberLink(environmentId: string) {
     const known = this.connections.listKnown().find((item) => item.environmentId === environmentId)
-    return known ? this.connections.meshPeerLink(known.connectionId) : null
+    return (known ? this.connections.meshPeerLink(known.connectionId) : null) ?? this.memberInvocations.link(environmentId)
   }
 
   /** Re-run the device-mesh exchange on every connected environment, after this desktop's grants or offers changed. */
@@ -563,9 +573,18 @@ export class EnvironmentHost {
     return this.hostActionConsumers.get(connectionId)?.isRunning === true
   }
 
-  /** The environment a paired connection reaches; null for an unknown connection. */
+  /** The environment a connection reaches, paired or dialed as a member; null for an unknown connection. */
   environmentIdOf(connectionId: string): string | null {
+    if (isMemberInvocation(connectionId)) return this.memberInvocations.resolve(connectionId)?.environmentId ?? null
     return this.connections.listKnown().find((k) => k.connectionId === connectionId)?.environmentId ?? null
+  }
+
+  /**
+   * A member asked this desktop to run tools for its sessions (`invocation.wake`):
+   * connect to it as a member and run the Host Action consumer there.
+   */
+  connectMemberInvocation(hostKey: string): Promise<void> {
+    return this.memberInvocations.connect(hostKey)
   }
 
   /** Subscribe to supervisor state changes; returns an unsubscribe function. */
@@ -596,6 +615,11 @@ export class EnvironmentHost {
     environmentId: string
     connectionId: string
   } {
+    if (isMemberInvocation(connectionId)) {
+      const member = this.memberInvocations.resolve(connectionId)
+      if (!member) throw Object.assign(new Error('environment is not connected'), { code: 'failed_precondition' })
+      return { ...member, connectionId }
+    }
     const known = this.connections.listKnown().find((k) => k.connectionId === connectionId)
     if (!known) {
       throw Object.assign(new Error(`unknown connection ${connectionId}`), { code: 'not_found' })
@@ -1211,6 +1235,8 @@ export class EnvironmentHost {
   /** `artifact.put` — one chunk; the session lease is acquired or renewed here. */
   async artifactPut(connectionId: string, input: ArtifactPutRequest): Promise<ArtifactPutResult> {
     const { gateway } = this.resolveRemote(connectionId)
+    // A provider on a member connection writes its own directory of the zone; it controls no session and takes no lease.
+    if (isMemberInvocation(connectionId)) return gateway.artifacts.put(input)
     const control = await this.ensureSessionLease(connectionId, input.sessionId)
     return gateway.artifacts.put(input, control)
   }
@@ -4267,6 +4293,7 @@ export class EnvironmentHost {
     for (const id of [...this.hostActionConsumers.keys()]) {
       this.stopHostActionConsumer(id, 'dispose')
     }
+    this.memberInvocations.stopAll('dispose')
     this.transfers?.stopAll()
     for (const id of this.connections.listKnown().map((known) => known.connectionId)) {
       this.abortConnectionSessionDrains(id, 'dispose')

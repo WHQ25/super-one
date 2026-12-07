@@ -18,6 +18,10 @@ import {
   routeWorkspaceTool,
   runTargetedTool,
 } from './target'
+import { bindMeshClient, resetMeshPeerLinksForTests, resolveMeshTarget } from './peer-links'
+import { rawPublicKeyFromPem } from './sign'
+import { addMeshMember, createMesh } from './store'
+import { loadOrCreateIdentity } from '../server/identity'
 import { createMemoryPeerArtifacts, isCreateOnlyConflict, openPeerArtifacts } from './peer-artifact'
 
 const dbs: Database.Database[] = []
@@ -26,6 +30,7 @@ const dirs: string[] = []
 
 afterEach(() => {
   for (const channel of channels.splice(0)) channel.shutdown('test')
+  resetMeshPeerLinksForTests()
   while (dbs.length) dbs.pop()?.close()
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
@@ -375,8 +380,199 @@ describe('invocation and tool grants', () => {
   })
 })
 
-describe('a grant narrowed to part of a capability', () => {
-  it('is no grant for a tool run for another member', () => {
+describe('a member that is not connected to the session host', () => {
+  function channelTo(resolved: { wake?: (capability: string) => Promise<void> }) {
+    const actions = store()
+    const channel = new HostActionChannel({
+      store: actions,
+      session: () => ({ controllerClientSessionId: 'desktop', hostActionCapabilityVersion: 1, hostActionToolGroups: ['browser'], closed: false, streaming: true }),
+      consumerLive: () => false,
+      meshTargets: {
+        sessionHostId: 'host-a',
+        resolve: () => ({ clientSessionId: 'exec-b', providerDirectory: 'download/node-b', tag: 'node-b', ...resolved }),
+        members: () => [{ id: 'node-b', offers: ['browser'], grantsCaller: ['browser'] }],
+      },
+    })
+    channels.push(channel)
+    const request = () => channel.request({ sessionId: 's1', toolName: 'browser_snapshot', toolGroup: 'browser', args: { environmentId: 'node-b' } })
+    return { actions, channel, request }
+  }
+  const outstanding = (actions: ReturnType<typeof store>) => actions.listOutstanding('exec-b').length
+
+  it('is asked to connect for the capability before the action exists, and then finds it', async () => {
+    let asked: string[] = []
+    let answer: () => void = () => {}
+    const { actions, request } = channelTo({ wake: (capability) => { asked = [...asked, capability]; return new Promise((resolve) => { answer = resolve }) } })
+    const pending = request()
+    await Promise.resolve()
+    expect(asked).toEqual(['browser'])
+    // Nothing to claim until the member said it connects.
+    expect(outstanding(actions)).toBe(0)
+    answer()
+    await vi.waitFor(() => expect(outstanding(actions)).toBe(1))
+    void pending.catch(() => {})
+  })
+
+  it('fails the call at once, naming the member, when it does not take the call', async () => {
+    const { actions, request } = channelTo({ wake: () => Promise.reject(new Error('not granted: browser')) })
+    await expect(request()).rejects.toMatchObject({ code: 'unavailable', message: 'node-b did not connect: not granted: browser' })
+    expect(outstanding(actions)).toBe(0)
+  })
+
+  it('is not asked when its consumer is connected', async () => {
+    const { actions, request } = channelTo({})
+    void request().catch(() => {})
+    expect(outstanding(actions)).toBe(1)
+  })
+
+  it('is addressed by its bound session while it is paired, else by its member session with a way to ask', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'mesh-target-'))
+    const other = mkdtempSync(join(tmpdir(), 'mesh-target-b-'))
+    dirs.push(home, other)
+    createMesh(home, { name: 'host' })
+    const member = loadOrCreateIdentity(other)
+    addMeshMember(home, { key: member.publicKeyFingerprint, publicKey: Buffer.from(rawPublicKeyFromPem(member.publicKeyPem)).toString('hex'), environmentId: member.environmentId, name: 'desktop', kind: 'desktop' })
+    const hold = { suspended: false, paused: false }
+    const wake = vi.fn(async () => {})
+    let connected = false
+    const resolve = (ask = true) => resolveMeshTarget({
+      nodeHome: home,
+      selfKey: loadOrCreateIdentity(home).publicKeyFingerprint,
+      member: member.environmentId,
+      auth: { meshSessionHold: () => hold, upsertMeshSession: () => ({ clientSessionId: 'mesh-session' }) },
+      connected: () => connected,
+      ...(ask ? { wake } : {}),
+    })
+
+    const away = resolve()
+    expect(away).toMatchObject({ clientSessionId: 'mesh-session', fingerprint: member.publicKeyFingerprint, tag: member.publicKeyFingerprint.slice(0, 16) })
+    await away!.wake!('browser')
+    expect(wake).toHaveBeenCalledWith({ key: member.publicKeyFingerprint, environmentId: member.environmentId }, 'browser')
+    // A host with no link of its own to members cannot ask.
+    await expect(resolve(false)!.wake!('browser')).rejects.toThrow('cannot ask a member that is not connected')
+
+    connected = true
+    expect(resolve()!.wake).toBeUndefined()
+    connected = false
+    bindMeshClient(home, 'paired-session', member.publicKeyFingerprint)
+    expect(resolve()).toMatchObject({ clientSessionId: 'paired-session' })
+    expect(resolve()!.wake).toBeUndefined()
+
+    hold.suspended = true
+    expect(resolve()).toBeNull()
+    hold.suspended = false
+    expect(resolveMeshTarget({ nodeHome: home, selfKey: 'self', member: 'env-elsewhere', auth: { meshSessionHold: () => null, upsertMeshSession: () => ({ clientSessionId: 'x' }) }, connected: () => false })).toBeNull()
+  })
+})
+
+describe('a member that connected because it was asked', () => {
+  it('is served by the session host\'s own dispatch with no grant from it: poll, claim, renew, confirm, write its file, respond', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'dial-back-'))
+    dirs.push(root)
+    const zone = new ArtifactZoneService(join(root, 'sync'))
+    const peers = createMemoryPeerArtifacts()
+    const actions = store()
+    const asked: string[] = []
+    const channel = new HostActionChannel({
+      store: actions,
+      session: () => ({ controllerClientSessionId: 'desktop', hostActionCapabilityVersion: 1, hostActionToolGroups: ['browser'], closed: false, streaming: true }),
+      consumerLive: () => false,
+      peers,
+      raiseSessionInteraction: async () => ({ approved: true }),
+      meshTargets: {
+        sessionHostId: 'host-a',
+        resolve: () => ({
+          clientSessionId: 'mesh-session', providerDirectory: 'download/node-b', tag: 'node-b', fingerprint: 'node-b',
+          wake: async (capability) => { asked.push(capability) },
+        }),
+        members: () => [{ id: 'node-b', offers: ['browser'], grantsCaller: ['browser'] }],
+      },
+    })
+    channels.push(channel)
+    // The provider as the session host sees it once it dialed back: a member on a mesh channel that this host grants nothing.
+    const ctx = {
+      client: { clientSessionId: 'mesh-session', scopes: ['session:read', 'session:operate', 'environment:read'], mesh: true, meshFingerprint: 'node-b', devicePublicKeyFingerprint: 'fp', devicePublicKeyPem: 'pem' },
+      identity: { environmentId: 'host-a', label: 'node', publicKeyFingerprint: 'fp' },
+      hooks: { experimentalMeshEnabled: () => true },
+      capabilities: {},
+      startedAt: 0,
+      idempotencyKey: 'key',
+      idempotency: { payloadHash: () => 'hash', runExclusive: (_client: string, _method: string, _key: string, _hash: string, run: () => Promise<unknown>) => run() },
+      artifacts: zone,
+      projects: {},
+      leases: { assertValid() { throw new Error('a provider holds no lease') } },
+      mesh: { grantsFor: () => [], peers },
+      sessions: {
+        get: () => ({ controllerClientSessionId: 'desktop', harnessId: 'claude' }),
+        pollHostActions: (input: Parameters<HostActionChannel['poll']>[0]) => channel.poll(input),
+        claimHostAction: (input: Parameters<HostActionChannel['claim']>[0]) => channel.claim(input),
+        renewHostActionClaim: (input: Parameters<HostActionChannel['renew']>[0]) => channel.renew(input),
+        respondHostAction: (input: Parameters<HostActionChannel['respond']>[0]) => channel.respond(input),
+        raiseHostActionConfirmation: (input: Parameters<HostActionChannel['raiseConfirmation']>[0]) => channel.raiseConfirmation(input),
+      },
+    } as unknown as RpcContext
+    const call = async (method: string, payload: unknown) => {
+      const reply = await dispatchRpc(method, payload, ctx)
+      expect(reply.error, `${method}: ${reply.error?.message}`).toBeUndefined()
+      return reply.result as Record<string, unknown>
+    }
+
+    const pending = channel.request({ sessionId: 's1', toolName: 'browser_snapshot', toolGroup: 'browser', args: { environmentId: 'node-b' } })
+    await vi.waitFor(() => expect(actions.listOutstanding('mesh-session')).toHaveLength(1))
+    expect(asked).toEqual(['browser'])
+
+    const polled = await call('session.hostActionsPoll', { waitMs: 0, limit: 10 }) as { outstanding: Array<{ actionId: string; version: number }> }
+    const [action] = polled.outstanding
+    const claim = await call('session.claimHostAction', { actionId: action!.actionId, expectedVersion: action!.version }) as { claimToken: string; toolName: string; meshGrants: unknown }
+    expect(claim).toMatchObject({ toolName: 'browser_snapshot', meshGrants: [{ capability: 'browser' }] })
+    await call('session.renewHostActionClaim', { actionId: action!.actionId, claimToken: claim.claimToken })
+    expect(await call('invocation.raiseInteraction', { actionId: action!.actionId, question: 'Open the page?' })).toEqual({ approved: true })
+    const body = Buffer.from('png')
+    await call(ARTIFACT_RPC_METHODS.put, {
+      sessionId: 's1', relativePath: 'browser/node-b/shot.png', transferId: 't1', offset: 0, total: body.length, sha256: sha(body), chunk: body.toString('base64'), final: true,
+    })
+    await call('session.respondHostAction', { actionId: action!.actionId, claimToken: claim.claimToken, outcome: 'succeeded', result: { ok: true } })
+    await expect(pending).resolves.toMatchObject({ state: 'succeeded', result: { ok: true } })
+    await call('environment.health', {})
+
+    // It reaches nothing else of the host: no session call, and no file outside its own directory.
+    expect((await dispatchRpc('session.list', {}, ctx)).error).toMatchObject({ code: 'forbidden' })
+    const outside = await dispatchRpc(ARTIFACT_RPC_METHODS.put, {
+      sessionId: 's1', relativePath: 'browser/shot.png', transferId: 't2', offset: 0, total: body.length, sha256: sha(body), chunk: body.toString('base64'), final: true,
+    }, ctx)
+    expect(outside.error).toMatchObject({ code: 'forbidden', message: 'outside provider directory' })
+  })
+})
+
+describe('invocation.wake', () => {
+  const wake = (overrides: { capability?: string; client?: Record<string, unknown>; grants?: Array<{ capability: string; scope?: Record<string, unknown> }>; connect?: (input: unknown) => unknown } = {}) => dispatchRpc('invocation.wake', { capability: overrides.capability ?? 'browser' }, {
+    client: { clientSessionId: 'exec-b', scopes: ['session:operate'], meshFingerprint: 'node-b', devicePublicKeyFingerprint: 'fp', devicePublicKeyPem: 'pem', ...overrides.client },
+    identity: { environmentId: 'env', label: 'node', publicKeyFingerprint: 'fp' },
+    hooks: { experimentalMeshEnabled: () => true, ...('connect' in overrides ? { connectInvocation: overrides.connect } : {}) },
+    mesh: { grantsFor: () => overrides.grants ?? [{ capability: 'browser' }] },
+    capabilities: {},
+    startedAt: 0,
+  } as unknown as RpcContext)
+
+  it('connects to the member that asked, and to no caller that is not one', async () => {
+    const connect = vi.fn()
+    expect((await wake({ connect })).result).toEqual({ connected: true, capability: 'browser' })
+    expect(connect).toHaveBeenCalledWith({ capability: 'browser', host: 'node-b' })
+    // A paired client that bound no member key names no session host to connect to.
+    expect((await wake({ connect, client: { meshFingerprint: undefined } })).error).toMatchObject({ code: 'failed_precondition' })
+    // The grant is checked for a paired member as for one on a mesh channel.
+    expect((await wake({ connect, grants: [] })).error).toMatchObject({ code: 'forbidden' })
+    expect((await wake({ connect, capability: 'device', grants: [{ capability: 'device', scope: { deviceKind: 'phone' } }] })).error).toMatchObject({ code: 'forbidden' })
+    expect(connect).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers unavailable where nothing runs tools for other members, or the session host cannot be reached', async () => {
+    expect((await wake()).error).toMatchObject({ code: 'unavailable', message: 'this device runs no tools for other members' })
+    const unreachable = await wake({ connect: () => Promise.reject(new Error('the member names no way to reach it')) })
+    expect(unreachable.error).toMatchObject({ code: 'unavailable', message: 'the member names no way to reach it' })
+  })
+
+  it('takes a grant narrowed to part of a capability as no grant for a tool', () => {
     const narrowed = [{ capability: 'device', scope: { deviceKind: 'phone' } }, { capability: 'agent', scope: { harness: 'codex' } }]
     expect(runTargetedTool({ tool: 'device_list', grants: narrowed })).toEqual({ ok: false, message: 'not granted: device' })
     expect(runTargetedTool({ tool: 'terminal_tabs', grants: narrowed })).toEqual({ ok: false, message: 'not granted: agent' })
@@ -387,3 +583,4 @@ describe('a grant narrowed to part of a capability', () => {
     expect(acceptInvocationWake({ capability: 'access', grants: [{ capability: '*' }] })).toEqual({ connect: false, reason: 'not_granted' })
   })
 })
+

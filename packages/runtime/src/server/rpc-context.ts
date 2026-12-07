@@ -656,6 +656,8 @@ export interface RpcContext {
     listGrants(): unknown
     setGrants(input: unknown, writerFingerprint?: string): unknown
     grantsFor?(fingerprint: string): Array<{ capability: string; scope?: Record<string, unknown> | null }>
+    /** Steps this host passes on to the member from other members, after this host's local limits. */
+    passedOnTo?(fingerprint: string): Array<{ capability: string; originMember: string; scope?: Record<string, unknown> | null }>
     /** Checks a `mesh.bind` proof for this client session; returns the member key it proves. */
     bind?(clientSessionId: string, proof: unknown): string
     /** Keeps what a bound member reports it offers and grants this host (`mesh.offers`). */

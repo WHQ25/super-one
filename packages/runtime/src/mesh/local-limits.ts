@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
 import { CAPABILITY_IDS, capabilitiesInEverything } from '@superone/shared/environment'
 import { grantScopeFor, scopeEnforceable } from '@superone/shared/environment/capability-scope'
 import { notifyAllMeshGrantsRevoked, notifyMeshGrantsRevoked } from './grant-watch'
-import { listCapabilityGrants, type StoredGrant } from './grants'
+import { listCapabilityGrants, listPassedOnGrants, type StoredGrant } from './grants'
 import { meshStatus } from './store'
 
 /**
@@ -148,4 +148,15 @@ export function effectiveCapabilityGrants(nodeHome: string, memberKey: string): 
     ? [{ capability: 'access', scope: null }]
     : []
   return applyLocalLimits([...stored, ...implicit], limitedCapabilities(readMeshLocalLimits(nodeHome), key))
+}
+
+/**
+ * What a member may use through this device of the capabilities it holds
+ * from other members: the stored steps, minus the same local limits. A role
+ * adds nothing here; `access` is passed on only by name.
+ */
+export function effectivePassedOnGrants(nodeHome: string, memberKey: string): Array<StoredGrant & { originMember: string }> {
+  const key = memberKey.toLowerCase()
+  const stored = listPassedOnGrants(nodeHome, key).filter((grant) => scopeEnforceable(grant.capability, grant.scope))
+  return applyLocalLimits(stored, limitedCapabilities(readMeshLocalLimits(nodeHome), key))
 }

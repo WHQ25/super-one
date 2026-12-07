@@ -1881,6 +1881,15 @@ enforced. Writing such a grant is refused, a stored one admits nothing, and
 a delegation chain that carries one is not accepted
 (`packages/shared/src/environment/capability-scope.ts`).
 
+A row with an origin member is a step this device passes on: a capability
+it holds from that member, granted to another. Such a row gives its holder
+nothing on this device itself, and it is read apart from the device's own
+grants (`listPassedOnGrants`, `effectivePassedOnGrants`). The device's local
+limits apply to both. Removing or narrowing a step ends that member's live
+streams as removing an own grant does, and removing a member drops every
+step passed on from it. A descriptor reports what the caller holds after
+those limits.
+
 Passing a capability on checks each hop's grant, drops a chain that already
 names the member, and refuses a removed member. Two members that grant each
 other everything form no loop and offer nothing unless one calls `provide`.

@@ -929,13 +929,14 @@ function meshMembersForDescriptor(
   if (!status || typeof status !== 'object') return undefined
   const body = status as { inMesh?: unknown; members?: unknown }
   if (body.inMesh !== true || !Array.isArray(body.members)) return undefined
+  const caller = ctx.client.meshFingerprint ?? ctx.client.devicePublicKeyFingerprint
   const listed = ctx.mesh.listGrants()
   const rawGrants = Array.isArray(listed)
     ? listed
     : listed && typeof listed === 'object' && Array.isArray((listed as { grants?: unknown }).grants)
       ? (listed as { grants: unknown[] }).grants
       : []
-  const grants = rawGrants.flatMap((grant) => {
+  const stored = rawGrants.flatMap((grant) => {
     if (!grant || typeof grant !== 'object') return []
     const capability = (grant as { capability?: unknown }).capability
     if (typeof capability !== 'string') return []
@@ -947,6 +948,14 @@ function meshMembersForDescriptor(
       ...(typeof originMember === 'string' && originMember ? { originMember } : {}),
     }]
   })
+  // What the caller holds is what this host enforces: its role and this host's limits included.
+  const held = ctx.mesh.grantsFor
+    ? [
+        ...ctx.mesh.grantsFor(caller).map((grant) => ({ capability: grant.capability, memberFingerprint: caller })),
+        ...(ctx.mesh.passedOnTo?.(caller) ?? []).map((grant) => ({ capability: grant.capability, memberFingerprint: caller, originMember: grant.originMember })),
+      ]
+    : null
+  const grants = held ? [...stored.filter((grant) => grant.memberFingerprint !== caller), ...held] : stored
   const members = body.members.flatMap((member) => {
     if (!member || typeof member !== 'object') return []
     const row = member as { environmentId?: unknown; name?: unknown; kind?: unknown; key?: unknown; offered?: unknown }
@@ -966,7 +975,7 @@ function meshMembersForDescriptor(
     grants,
     hostKey: ctx.identity.publicKeyFingerprint,
     ...(hostOffered ? { hostOffered } : {}),
-    callerKey: ctx.client.meshFingerprint ?? ctx.client.devicePublicKeyFingerprint,
+    callerKey: caller,
   })
 }
 

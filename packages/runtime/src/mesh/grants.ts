@@ -34,52 +34,71 @@ function readScope(value: string | null): Record<string, unknown> | null {
   }
 }
 
-export function listCapabilityGrants(nodeHome: string, fingerprint?: string): StoredGrant[] {
+interface GrantRow {
+  member_fingerprint: string
+  origin_member: string
+  capability_id: string
+  scope_json: string | null
+  written_by: string
+}
+
+function readGrantRows(nodeHome: string, where = '', params: readonly string[] = []): GrantRow[] {
   try {
     const db = openNodeDatabase(resolveMeshDbPath(nodeHome))
     try {
-      if (fingerprint) {
-        const rows = db.prepare(
-          `SELECT capability_id, scope_json, origin_member, written_by
-           FROM capability_grants
-           WHERE member_fingerprint = ? AND (origin_member = '' OR origin_member = ?)
-           ORDER BY capability_id`,
-        ).all(fingerprint, fingerprint) as Array<{
-          capability_id: string
-          scope_json: string | null
-          origin_member: string
-          written_by: string
-        }>
-        return rows.map((row) => ({
-          capability: row.capability_id,
-          scope: readScope(row.scope_json),
-          ...(row.origin_member ? { originMember: row.origin_member } : {}),
-        }))
-      }
-      const rows = db.prepare(
+      return db.prepare(
         `SELECT member_fingerprint, origin_member, capability_id, scope_json, written_by
-         FROM capability_grants
-         ORDER BY member_fingerprint, capability_id`,
-      ).all() as Array<{
-        member_fingerprint: string
-        origin_member: string
-        capability_id: string
-        scope_json: string | null
-        written_by: string
-      }>
-      return rows.map((row) => ({
-        memberFingerprint: row.member_fingerprint,
-        ...(row.origin_member ? { originMember: row.origin_member } : {}),
-        capability: row.capability_id,
-        scope: readScope(row.scope_json),
-        writtenBy: row.written_by,
-      }))
+         FROM capability_grants ${where}
+         ORDER BY member_fingerprint, origin_member, capability_id`,
+      ).all(...params) as GrantRow[]
     } finally {
       db.close()
     }
   } catch {
     return []
   }
+}
+
+/** This device's own capabilities granted to the member: no origin, or the member itself as origin. */
+const OWN = `WHERE member_fingerprint = ? AND (origin_member = '' OR origin_member = ?)`
+/** Capabilities this device holds from another member and passes on to the member. */
+const PASSED_ON = `WHERE member_fingerprint = ? AND origin_member <> '' AND origin_member <> ?`
+
+/**
+ * Stored grants. With a member, what this device grants it of its own
+ * capabilities; steps it passes on from another member are
+ * `listPassedOnGrants`. Without one, every row.
+ */
+export function listCapabilityGrants(nodeHome: string, fingerprint?: string): StoredGrant[] {
+  if (fingerprint) {
+    return readGrantRows(nodeHome, OWN, [fingerprint, fingerprint]).map((row) => ({
+      capability: row.capability_id,
+      scope: readScope(row.scope_json),
+      ...(row.origin_member ? { originMember: row.origin_member } : {}),
+    }))
+  }
+  return readGrantRows(nodeHome).map((row) => ({
+    memberFingerprint: row.member_fingerprint,
+    ...(row.origin_member ? { originMember: row.origin_member } : {}),
+    capability: row.capability_id,
+    scope: readScope(row.scope_json),
+    writtenBy: row.written_by,
+  }))
+}
+
+/** Steps this device passes on to the member, each with the member it holds the capability from. */
+export function listPassedOnGrants(nodeHome: string, fingerprint: string): Array<StoredGrant & { originMember: string }> {
+  return readGrantRows(nodeHome, PASSED_ON, [fingerprint, fingerprint]).map((row) => ({
+    originMember: row.origin_member,
+    capability: row.capability_id,
+    scope: readScope(row.scope_json),
+  }))
+}
+
+/** The rows one `replaceCapabilityGrants` call replaces: the member's own grants, or its steps from one origin. */
+function listGrantsOfOrigin(nodeHome: string, fingerprint: string, originMember: string): StoredGrant[] {
+  if (originMember === '') return listCapabilityGrants(nodeHome, fingerprint)
+  return listPassedOnGrants(nodeHome, fingerprint).filter((grant) => grant.originMember === originMember)
 }
 
 export function replaceCapabilityGrants(
@@ -93,6 +112,8 @@ export function replaceCapabilityGrants(
   }
   const memberKey = body.memberFingerprint
   const originMember = typeof body.originMember === 'string' ? body.originMember : ''
+  // A member is not passed its own capability.
+  if (originMember !== '' && originMember.toLowerCase() === memberKey.toLowerCase()) return { ok: false, reason: 'invalid_argument' }
   const writtenBy = writerFingerprint || 'admin'
   for (const grant of body.grants) {
     if (!grant || typeof grant !== 'object') return { ok: false, reason: 'invalid_argument' }
@@ -105,7 +126,7 @@ export function replaceCapabilityGrants(
       return { ok: false, reason: 'invalid_argument' }
     }
   }
-  const before = listCapabilityGrants(nodeHome, memberKey)
+  const before = listGrantsOfOrigin(nodeHome, memberKey, originMember)
   const db = openNodeDatabase(resolveMeshDbPath(nodeHome))
   const insert = db.prepare(
     `INSERT INTO capability_grants (member_fingerprint, origin_member, capability_id, scope_json, written_by)
@@ -136,20 +157,25 @@ export function replaceCapabilityGrants(
     throw err
   }
   db.close()
-  const after = listCapabilityGrants(nodeHome, memberKey)
+  // A removed or narrowed step ends the member's live streams, whether it is this device's own or passed on.
+  const after = listGrantsOfOrigin(nodeHome, memberKey, originMember)
   if (grantWasRemoved(before, after)) notifyMeshGrantsRevoked(nodeHome, memberKey)
   return { ok: true }
 }
 
+/**
+ * Drop everything a removed member held here, and every step passed on from
+ * it: a capability exists only while a chain back to its provider does.
+ */
 export function deleteCapabilityGrants(nodeHome: string, fingerprint: string): void {
-  const before = listCapabilityGrants(nodeHome, fingerprint)
+  const before = readGrantRows(nodeHome, `WHERE member_fingerprint = ? OR origin_member = ?`, [fingerprint, fingerprint])
   const db = openNodeDatabase(resolveMeshDbPath(nodeHome))
   try {
-    db.prepare(`DELETE FROM capability_grants WHERE member_fingerprint = ?`).run(fingerprint)
+    db.prepare(`DELETE FROM capability_grants WHERE member_fingerprint = ? OR origin_member = ?`).run(fingerprint, fingerprint)
   } finally {
     db.close()
   }
-  if (before.length > 0) notifyMeshGrantsRevoked(nodeHome, fingerprint)
+  for (const member of new Set(before.map((row) => row.member_fingerprint))) notifyMeshGrantsRevoked(nodeHome, member)
 }
 
 export function recordCapabilityActivity(

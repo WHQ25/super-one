@@ -23,6 +23,7 @@ afterEach(async () => {
 type TitleRow = {
   sessionId: string
   title: string
+  tags: string[]
   projectPath: string
   projectName: string
 }
@@ -48,13 +49,14 @@ async function boot() {
     }
   }
 
-  async function createSession(projectId: string, title: string) {
+  async function createSession(projectId: string, title: string, tags?: string[]) {
     const created = (await client.rpc(
       'session.create',
       { projectId, harnessId: 'claude' },
       crypto.randomUUID(),
     )) as { sessionId: string }
     await client.rpc('session.rename', { sessionId: created.sessionId, title })
+    if (tags) await client.rpc('session.setTags', { sessionId: created.sessionId, set: tags })
     return created.sessionId
   }
 
@@ -78,6 +80,26 @@ describe('session.searchTitle', () => {
     expect(rows.map((row) => row.sessionId)).toEqual([newerPrefix, olderPrefix, word, contains, subsequence])
     expect(rows[0]?.projectPath).toBe(project.path)
     expect(rows[0]?.projectName).toBe('alpha')
+  })
+
+  it('matches tags with matchTags: an exact tag ranks with a title prefix, a tag prefix with a substring', async () => {
+    const { openProject, createSession, search } = await boot()
+    const project = await openProject('alpha')
+    const tagPrefix = await createSession(project.projectId, 'sync spike', ['remote-sync'])
+    const exactTag = await createSession(project.projectId, 'fix the tunnel', ['remote-node', 'bugfix'])
+    await createSession(project.projectId, 'unrelated', ['design'])
+    const titlePrefix = await createSession(project.projectId, 'remote probe tests')
+    const ref = await createSession(project.projectId, 'loopback proxy', ['pr-296'])
+
+    const withTags = { matchTags: true }
+    expect((await search('remote-node', withTags)).map((row) => row.sessionId)).toEqual([exactTag])
+    expect((await search('remote', withTags)).map((row) => row.sessionId)).toEqual([titlePrefix, exactTag, tagPrefix])
+    expect((await search('remote tunnel', withTags)).map((row) => row.sessionId)).toEqual([exactTag])
+    const refRows = await search('#296', withTags)
+    expect(refRows.map((row) => row.sessionId)).toEqual([ref])
+    expect(refRows[0]?.tags).toEqual(['pr-296'])
+    // Mentions leave tags out: only the title can match.
+    expect((await search('remote')).map((row) => row.sessionId)).toEqual([titlePrefix])
   })
 
   it('returns newest non-hidden sessions for an empty query, and can stay inside one project', async () => {

@@ -85,6 +85,7 @@ export function useGlobalSearchCatalog(open: boolean): {
           label: bucket.label,
           kind: bucket.kind,
           connected: bucket.connection === 'connected',
+          ...(bucket.path ? { path: bucket.path } : {}),
         })
       }
       for (const item of hostItems) {

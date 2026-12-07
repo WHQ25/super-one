@@ -1,5 +1,6 @@
 import { BOT_HARNESS_IDS } from '@superone/shared/bot'
 import type { HarnessId } from '@superone/shared/agent-types'
+import type { SessionTitleSearchOptions } from '@superone/shared/session-title-search'
 import { getHarnessManager } from './harness/service'
 import { registerAppIconIpc, setAppIconFile } from './app-icon-settings'
 import { getMainPluginHost } from './kernel/main-plugin-host'
@@ -2655,9 +2656,12 @@ function registerIpcHandlers(): void {
       query: string,
       limit?: number,
       projectPaths?: string[],
+      options?: SessionTitleSearchOptions,
     ) => {
       const { getEnvironmentHost } = await import('./environment')
-      return getEnvironmentHost().searchSessionsByTitle(connectionId, query, limit, projectPaths)
+      return getEnvironmentHost().searchSessionsByTitle(connectionId, query, limit, projectPaths, {
+        matchTags: options?.matchTags === true,
+      })
     },
   )
   ipcMain.handle(

@@ -230,6 +230,7 @@ function createHandlers(host: PhoneMethodHost): Record<string, Handler> {
         query: phoneMethodOptionalText(p, 'query'),
         limit: sessionListPageNumber(p.limit, 'limit'),
         projectPaths,
+        matchTags: p.matchTags === true,
       }))
     },
     'sessionList.find': async (p, ctx) => {

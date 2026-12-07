@@ -271,6 +271,7 @@ export function useGlobalSearch({
             trimmed,
             limit,
             hostPaths,
+            { matchTags: true },
           )
           return rows.map<SessionTitleItem>((row) => ({
             kind: 'session-title',
@@ -281,11 +282,14 @@ export function useGlobalSearch({
             folderName: row.folderName,
             connectionId: env.connectionId,
             environmentLabel: env.label,
+            environmentKind: env.kind,
+            ...(env.path ? { environmentPath: env.path } : {}),
             provider: row.provider ?? 'claude',
             acpAgentId: row.acpAgentId ?? undefined,
             lastActiveAt: row.lastActiveAt,
             isPinned: row.isPinned,
             isSettled: row.isSettled,
+            ...(row.tags?.length ? { tags: row.tags } : {}),
           }))
         }),
       ).then((results) => {

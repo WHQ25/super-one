@@ -10,6 +10,7 @@ import { clearSessionRefStateCache, type SessionHoverModel } from '@/lib/multi-h
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
 import { useRealtimeCallStore } from '@/stores/realtime-call'
 import { useScheduledSendsStore } from '@/stores/scheduled-sends'
+import { useGlobalSearchStore } from '@/stores/global-search'
 import { SessionHoverBody, SessionHoverCard, SessionHoverCardTrigger } from './multi-host/SessionHoverCard'
 import { PinnedSessionRow } from './PinnedSessionRow'
 import { SessionRow } from './SessionRow'
@@ -494,6 +495,19 @@ describe('SessionRow hover card', () => {
 
     rerender(<SessionHoverBody model={hoverModel} tabs={[]} />)
     expect(document.querySelector('[data-session-hover-tabs]')).toBeNull()
+  })
+
+  it('opens global search for a label tag clicked in the hover card', () => {
+    useGlobalSearchStore.setState({ open: false, initialQuery: '' })
+    render(<SessionHoverBody model={{ ...hoverModel, tags: ['remote-node', 'pr-9'] }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'remote-node' }))
+    expect(useGlobalSearchStore.getState()).toMatchObject({
+      open: true,
+      scope: 'sessions',
+      projectPath: 'all',
+      initialQuery: 'remote-node',
+    })
+    useGlobalSearchStore.setState({ open: false, initialQuery: '' })
   })
 
   it('extracts issue and pr ref tags into separate rows with state styling and clickable links', async () => {

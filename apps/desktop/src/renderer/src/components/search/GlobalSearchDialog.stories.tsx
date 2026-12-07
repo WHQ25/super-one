@@ -340,3 +340,67 @@ export const MultiTermHighlights: Story = {
     />
   ),
 }
+
+const tagMatchSessions: GlobalSearchResults['sessionTitles'] = [
+  {
+    kind: 'session-title',
+    key: 'st-tag-1',
+    sessionId: 'sid-tag-1',
+    title: 'Remote probe tests isolated from the host node',
+    folderPath: '/work/super-one',
+    folderName: 'super-one',
+    connectionId: 'local',
+    environmentLabel: 'This Mac',
+    provider: 'claude',
+    lastActiveAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+    tags: ['testing', 'remote-node'],
+  },
+  {
+    kind: 'session-title',
+    key: 'st-tag-2',
+    sessionId: 'sid-tag-2',
+    title: 'Fix loopback tunnel reconnect after sleep',
+    folderPath: 'remote:node-prod:/srv/api-gateway',
+    folderName: 'api-gateway',
+    connectionId: 'node-prod',
+    environmentLabel: 'build-box',
+    provider: 'codex',
+    lastActiveAt: new Date(Date.now() - 40 * 60_000).toISOString(),
+    tags: ['bugfix', 'tunnel', 'remote-node', 'networking', 'pr-296'],
+  },
+  {
+    kind: 'session-title',
+    key: 'st-tag-3',
+    sessionId: 'sid-tag-3',
+    title: 'Sync zone cleanup',
+    folderPath: '/work/super-one',
+    folderName: 'super-one',
+    connectionId: 'local',
+    environmentLabel: 'This Mac',
+    provider: 'claude',
+    lastActiveAt: new Date(Date.now() - 3 * 3600_000).toISOString(),
+    tags: ['remote-sync-and-very-long-cleanup-label'],
+  },
+]
+
+/** Words also match session tags: hit tags lead and stand out, the rest collapse into `+N`. */
+export const TagMatches: Story = {
+  render: () => (
+    <InteractiveStory
+      query="remote"
+      environmentId={['local', 'node-prod']}
+      results={{ ...emptyResults, sessionTitles: tagMatchSessions }}
+    />
+  ),
+}
+
+/** A word that names a whole tag tints the whole chip. */
+export const TagExactMatch: Story = {
+  render: () => (
+    <InteractiveStory
+      query="remote-node"
+      environmentId={['local', 'node-prod']}
+      results={{ ...emptyResults, sessionTitles: tagMatchSessions.slice(0, 2) }}
+    />
+  ),
+}

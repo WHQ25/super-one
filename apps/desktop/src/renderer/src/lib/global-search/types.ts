@@ -1,5 +1,6 @@
 import type { HarnessId } from '@superone/shared/agent-types'
 import type { BotAvatar, BotState } from '@superone/shared/bot'
+import type { NodeLinkPath } from '@superone/shared/environment/node-route'
 import type { SettingsTab } from '@/stores/app'
 
 export type GlobalSearchScope = 'all' | 'sessions' | 'files' | 'settings' | 'bots'
@@ -12,6 +13,8 @@ export interface GlobalSearchEnvironmentOption {
   label: string
   kind: 'local' | 'cli-node' | 'remote-desktop'
   connected: boolean
+  /** How a connected remote is reached; picks the sidebar's device icon. */
+  path?: NodeLinkPath
 }
 
 export interface GlobalSearchProjectOption {
@@ -51,11 +54,14 @@ export type GlobalSearchResultItem =
       folderName: string
       connectionId: string
       environmentLabel: string
+      environmentKind?: GlobalSearchEnvironmentOption['kind']
+      environmentPath?: NodeLinkPath
       provider: HarnessId
       acpAgentId?: string
       lastActiveAt: string
       isPinned?: boolean
       isSettled?: boolean
+      tags?: string[]
     }
   | {
       kind: 'session-content'

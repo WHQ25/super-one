@@ -28,7 +28,7 @@ vi.mock('../speech/session-cache', () => ({
   clearSpeechCache: clearSpeechCacheMock,
 }))
 
-import { sessionTitleLikePatterns } from '@superone/shared/session-title-search'
+import { sessionSearchTier, sessionTagTermLikePatterns, sessionTitleLikePatterns } from '@superone/shared/session-title-search'
 import { countMessagesForSessions, deleteSession, deleteSessionsOlderThan, listPinnedSessions, listSessionsForFolder, listSessionsForProjectId, listSettledSessions, saveSessionState, searchSessionsByTitle, settleSession, settleSpawnChildren } from './db-sessions'
 import { watchSessionDeletes } from '../session/session-list-watch'
 
@@ -329,15 +329,22 @@ describe('db-sessions session query + mapping', () => {
       }),
     })
 
+    const tagArgs = (text: string) => {
+      const like = sessionTagTermLikePatterns({ text })
+      return [like.tagPrefix, like.titleContains, like.tagPrefix]
+    }
     const escaped = sessionTitleLikePatterns('a%b')
-    searchSessionsByTitle('a%b', 10)
+    searchSessionsByTitle('a%b', 10, undefined, { matchTags: true })
     expect(calls[0]?.sql).toContain('ORDER BY CASE')
     expect(calls[0]?.sql).toContain('last_user_msg_at DESC')
     expect(calls[0]?.args).toEqual([
       escaped.subsequence,
+      ...tagArgs('a%b'),
       escaped.prefix,
+      'a%b',
       ...escaped.wordPrefix,
       escaped.contains,
+      ...tagArgs('a%b'),
       10,
     ])
 
@@ -358,6 +365,48 @@ describe('db-sessions session query + mapping', () => {
       plain.contains,
       5,
     ])
+  })
+
+  it('searchSessionsByTitle matches tags in SQL by the shared sessionSearchTier rule', () => {
+    const db = new DatabaseSync(':memory:')
+    db.exec(`CREATE TABLE projects (id TEXT, path TEXT, name TEXT, owner_bot_id TEXT);
+      CREATE TABLE sessions (
+        id TEXT, project_id TEXT, title TEXT, created_at TEXT, is_worktree INTEGER, is_pinned INTEGER,
+        is_hidden INTEGER DEFAULT 0, is_settled INTEGER, is_automation INTEGER, automation_id TEXT,
+        provider_session_id TEXT, provider_id TEXT, provider TEXT, acp_agent_id TEXT, tags_json TEXT,
+        seen_completed_message_id TEXT, last_user_message_at TEXT, bot_id TEXT, bot_role TEXT, bot_control TEXT
+      );
+      INSERT INTO projects VALUES ('p', '/work/p', 'p', NULL);`)
+    const sessions: Array<{ id: string; title: string; tags: string[] | string | null }> = [
+      { id: 'tag-exact', title: 'Fix the tunnel', tags: ['remote-node', 'bugfix'] },
+      { id: 'tag-prefix', title: 'Sync spike', tags: ['remote-sync'] },
+      { id: 'title-prefix', title: 'Remote probe tests', tags: null },
+      { id: 'ref', title: 'Review the loopback proxy', tags: ['pr-296'] },
+      { id: 'mixed', title: 'tunnel h2 benchmark', tags: ['remote-node'] },
+      { id: 'bad-json', title: 'Broken tags', tags: '{not json' },
+      { id: 'miss', title: 'Unrelated', tags: ['design'] },
+    ]
+    const insert = db.prepare('INSERT INTO sessions (id, project_id, title, created_at, tags_json, last_user_message_at) VALUES (?, ?, ?, ?, ?, ?)')
+    sessions.forEach((row, i) => {
+      const at = `2026-12-0${7 - i}T00:00:00Z`
+      const tagsJson = row.tags == null ? null : typeof row.tags === 'string' ? row.tags : JSON.stringify(row.tags)
+      insert.run(row.id, 'p', row.title, at, tagsJson, at)
+    })
+    getDbMock.mockReturnValue(db)
+    try {
+      for (const query of ['remote-node', 'remote', '#296', 'pr-29', 'remote tunnel', 'remote zzz', 'tunnel', '#bugfix', 'broken']) {
+        const expected = sessions
+          .map((row, index) => ({ row, index, tier: sessionSearchTier(row.title, Array.isArray(row.tags) ? row.tags : [], query) }))
+          .filter((entry) => entry.tier != null)
+          .sort((a, b) => a.tier! - b.tier! || a.index - b.index)
+          .map((entry) => entry.row.id)
+        expect(searchSessionsByTitle(query, 20, undefined, { matchTags: true }).map((row) => row.sessionId), query).toEqual(expected)
+      }
+      expect(searchSessionsByTitle('remote-node', 20, undefined, { matchTags: true })[0]).toMatchObject({ sessionId: 'tag-exact', tags: ['remote-node', 'bugfix'] })
+      expect(searchSessionsByTitle('#296', 20, undefined, { matchTags: true }).map((row) => row.sessionId)).toEqual(['ref'])
+      // Mentions leave tags out: only the title can match.
+      expect(searchSessionsByTitle('remote', 20).map((row) => row.sessionId)).toEqual(['title-prefix'])
+    } finally { db.close() }
   })
 })
 

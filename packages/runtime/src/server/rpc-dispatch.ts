@@ -30,8 +30,7 @@ import {
 } from '@superone/shared/environment'
 import { meshDescriptorMembers, type MeshDescriptorMember } from '@superone/shared/environment/mesh-tool-schema'
 import { applySessionTagOp, parseSessionTagOp } from '@superone/shared/session-tags'
-import { mentionMatchTier } from '@superone/shared/mention-match-tier'
-import { parseSessionSearchProjectPaths } from '@superone/shared/session-title-search'
+import { parseSessionSearchProjectPaths, sessionSearchTier } from '@superone/shared/session-title-search'
 import { cloneRepository, type CloneRepositoryInput } from '../git/clone'
 import { isGitRemoteName, samePath } from '../git/index'
 import { isGitMentionRefKind } from '@superone/shared/git-mention-query'
@@ -2588,13 +2587,6 @@ function handleSessionListPinned(payload: unknown, ctx: RpcContext): RpcResult {
   }
 }
 
-/**
- * Cross-project title search for `@session` and plain `@` mentions.
- * Same `readSession` gate as `session.listPinned`. Recency is the newest-first
- * order of `sessions.list` (`updatedAt`), which is this node's stand-in for
- * `last_user_msg_at`. Rows sort by `mentionMatchTier`; equal tiers keep that
- * recency order.
- */
 /** Cross-project settled sessions. Same gate and row shape as `session.listPinned`. */
 function handleSessionListSettled(payload: unknown, ctx: RpcContext): RpcResult {
   const denied = requireScopes(ctx.client, OPERATION_SCOPES.readSession)
@@ -2636,6 +2628,13 @@ function handleSessionListSettled(payload: unknown, ctx: RpcContext): RpcResult 
   }
 }
 
+/**
+ * Cross-project title search for `@session`, plain `@` mentions and global search.
+ * Same `readSession` gate as `session.listPinned`. Recency is the newest-first
+ * order of `sessions.list` (`updatedAt`), which is this node's stand-in for
+ * `last_user_msg_at`. Rows sort by `sessionSearchTier`; tags count only with
+ * `matchTags` (global search). Equal tiers keep that recency order.
+ */
 function handleSessionSearchTitle(payload: unknown, ctx: RpcContext): RpcResult {
   const denied = requireScopes(ctx.client, OPERATION_SCOPES.readSession)
   if (denied) return denied
@@ -2653,6 +2652,7 @@ function handleSessionSearchTitle(payload: unknown, ctx: RpcContext): RpcResult 
     return { error: { code: 'invalid_argument', message: 'projectPaths must be a short list of paths' } }
   }
   const pathSet = projectPaths && projectPaths.length > 0 ? new Set(projectPaths) : null
+  const matchTags = p.matchTags === true
   const ranked: Array<{ rank: 0 | 1 | 2 | 3; row: ReturnType<typeof mapSessionRow> & { projectPath: string; projectName: string } }> = []
   for (const session of ctx.sessions.list(undefined)) {
     if (session.isHidden === true) continue
@@ -2660,7 +2660,7 @@ function handleSessionSearchTitle(payload: unknown, ctx: RpcContext): RpcResult 
     const project = session.projectId ? ctx.projects.get(session.projectId) : null
     const projectPath = project?.path ?? session.cwd ?? ''
     if (pathSet && !pathSet.has(projectPath)) continue
-    const rank = mentionMatchTier(session.title ?? '', query)
+    const rank = sessionSearchTier(session.title ?? '', matchTags ? session.tags ?? [] : [], query)
     if (rank == null) continue
     ranked.push({
       rank,

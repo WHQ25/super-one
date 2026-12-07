@@ -132,6 +132,7 @@ import type {
   ProjectSnapshot,
 } from '@superone/shared/environment'
 import type { ScheduledSendPatch, ChatMessage, PinnedSessionEntry, SessionContentSearchHit, SessionHistoryEntry, SettledSessionPage } from '@superone/shared/agent-types'
+import type { SessionTitleSearchOptions } from '@superone/shared/session-title-search'
 import { SESSION_CALL_METHODS, SESSION_CALL_READS, type SessionCallMethod, type SessionCallMethods, type SessionForkRequestInput, type SessionPermissionAnswer, type SessionPlanAnswer, type SessionQuestionAnswer, type SessionSendRequest, type SessionSettingsPatch } from '@superone/shared/environment/session-requests'
 import { getScheduledSend, getScheduledSendRemoteTarget } from '../db/db-scheduled-sends'
 import { parseRemoteProjectKey, remoteProjectKey } from '@superone/shared/remote-resource-key'
@@ -758,9 +759,10 @@ export class EnvironmentHost {
     query: string,
     limit?: number,
     projectPaths?: string[],
+    options: SessionTitleSearchOptions = {},
   ): Promise<PinnedSessionEntry[]> {
     const paths = projectPaths?.filter((path) => path.length > 0)
-    if (connectionId === 'local') return searchLocalSessionsByTitle(query, limit, paths)
+    if (connectionId === 'local') return searchLocalSessionsByTitle(query, limit, paths, options)
 
     const { gateway, environmentId } = this.resolveRemote(connectionId)
     if (typeof gateway.sessions.searchTitle !== 'function') return []
@@ -769,6 +771,7 @@ export class EnvironmentHost {
       rows = await gateway.sessions.searchTitle(environmentId, query, {
         ...(limit != null ? { limit } : {}),
         ...(paths && paths.length > 0 ? { projectPaths: paths } : {}),
+        ...(options.matchTags ? { matchTags: true } : {}),
       })
     } catch (err) {
       if ((err as { code?: string })?.code === 'not_found') return []

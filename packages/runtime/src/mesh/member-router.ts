@@ -1,54 +1,77 @@
 import { omitHeldRestoreData, WindowRestoreCache } from '@superone/shared/transcript-window/restore-data'
 import { randomUUID } from 'node:crypto'
-import type { ControlLease, RpcError, SessionLoadResult, TopicSubscribeInput } from '@superone/shared/environment'
+import type { ControlLease, ControlLostEvent, RpcError, SessionLoadResult, TopicSubscribeInput } from '@superone/shared/environment'
+import type { DetailUpdate } from '@superone/shared/environment/detail'
 import { isNodeMutatingCall } from '@superone/shared/environment/rpc-mutating-methods'
 import { TRANSCRIPT_WINDOW_METHOD, type TranscriptWindowResult } from '@superone/shared/environment/transcript-window'
 import { readTopicRef, type TopicRef } from '@superone/shared/environment/topics'
-import { ConnectionDelivery, detailMessageId } from '@superone/runtime/stream'
-import type { AuthenticatedClient, RpcContext, RpcResult } from '@superone/runtime/server'
-import type { EnvironmentRpcClient } from '../environment/environment-rpc-client'
-import type { RemoteTopicStream } from '../environment/remote-topic-followers'
 import type { RpcStreamHandlers } from '@superone/shared/environment/rpc-connection'
-import { RoutedPhoneControl, type RoutedGrant } from './routed-phone-control'
-import { RoutedPhoneGrants, type RoutedGrantOwner } from './routed-phone-grants'
-import { RoutedPhoneDelivery } from './routed-phone-delivery'
+import type { AuthenticatedClient } from '../server/auth-service'
+import type { RpcContext, RpcResult } from '../server/rpc-context'
+import { ConnectionDelivery, detailMessageId } from '../stream'
+import { RoutedControl, type RoutedGrant } from './member-route-control'
+import { RoutedDelivery } from './member-route-delivery'
+import { RoutedGrants, type RoutedGrantOwner } from './member-route-grants'
 
-type Target = {
+/** A topic stream this host follows on a link, for one routed reader. */
+export interface MemberLinkStream { close(): void; update(topics: TopicRef[]): Promise<void> }
+
+/**
+ * The next hop of a routed call: this host's own connection to another
+ * environment. Calls go out with this host's credentials, and topics are read
+ * from the one feed this host already follows there.
+ */
+export interface MemberLink {
   environmentId: string
-  client: Pick<EnvironmentRpcClient, 'rpc' | 'subscribeDetail' | 'unsubscribeDetail'> & Partial<Pick<EnvironmentRpcClient, 'onControlLost'>>
-  follow(input: Omit<TopicSubscribeInput, 'subscriptionId'>, handlers: RpcStreamHandlers): Promise<RemoteTopicStream>
+  client: {
+    rpc<T = unknown>(method: string, payload?: unknown, environmentId?: string, commandKey?: string): Promise<T>
+    subscribeDetail(input: { sessionId: string; detailRef: string; subscriptionId: string }, onUpdate: (update: DetailUpdate) => void): Promise<DetailUpdate>
+    unsubscribeDetail(input: { sessionId: string; subscriptionId: string }): Promise<void>
+    onControlLost?(listener: (event: ControlLostEvent) => void): () => void
+  }
+  follow(input: Omit<TopicSubscribeInput, 'subscriptionId'>, handlers: RpcStreamHandlers): Promise<MemberLinkStream>
 }
-export interface PhoneRpcRoute {
-  dispatch(environmentId: string, method: string, payload: unknown, ctx: RpcContext): Promise<RpcResult>
+type Target = MemberLink
+/** What a routed call needs of its request context: the caller's push streams and the command key. */
+export type MemberRouteContext = Pick<RpcContext, 'streams' | 'idempotencyKey'>
+export interface MemberRpcRoute {
+  dispatch(environmentId: string, method: string, payload: unknown, ctx: MemberRouteContext): Promise<RpcResult>
   close(): void
 }
-export interface PhoneRpcRouter {
-  open(client: AuthenticatedClient): PhoneRpcRoute
+export interface MemberRpcRouter {
+  open(client: AuthenticatedClient): MemberRpcRoute
   releaseSessions(sessionId?: string): Promise<void>
   close(): void
 }
 const error = (code: string, message: string) => Object.assign(new Error(message), { code })
 const record = (payload: unknown): Record<string, unknown> => payload && typeof payload === 'object' && !Array.isArray(payload) ? payload as Record<string, unknown> : {}
 
-/** Phone envelopes reach configured nodes natively; the root authenticates delegates and shares its existing feed. */
-export function createPhoneRpcRouter(resolve: (environmentId: string) => Promise<Target> | Target,
-  changed?: ConstructorParameters<typeof RoutedPhoneGrants>[1]): PhoneRpcRouter {
-  const control = new RoutedPhoneControl()
-  const grants = new RoutedPhoneGrants(control, changed)
+/**
+ * Routes a client's envelopes for another environment over this host's link
+ * to it. This host authenticates the caller, calls the next hop as itself
+ * with the caller as its lease delegate, and re-serves its own feed of that
+ * environment to the caller.
+ */
+export function createMemberRpcRouter(resolve: (environmentId: string) => Promise<MemberLink> | MemberLink,
+  changed?: ConstructorParameters<typeof RoutedGrants>[1],
+  /** Whether this host has a link to the environment; one it has none to is answered as not this host. */
+  knows?: (environmentId: string) => boolean): MemberRpcRouter {
+  const control = new RoutedControl()
+  const grants = new RoutedGrants(control, changed)
   const upstream = new Map<string, { client: Target['client']; stop(): void }>()
-  const routes = new Set<PhoneRpcRoute>()
+  const routes = new Set<MemberRpcRoute>()
   return {
     open(client) {
       const actor = client.clientSessionId
       const owner: RoutedGrantOwner = { active: true }
-      const views = new RoutedPhoneDelivery()
+      const views = new RoutedDelivery()
       const restoreCache = new WindowRestoreCache()
       const deliveries = new Map<string, ConnectionDelivery>()
-      const subscriptions = new Map<string, { environmentId: string; stream: RemoteTopicStream }>()
+      const subscriptions = new Map<string, { environmentId: string; stream: MemberLinkStream }>()
       const opening = new Map<string, { environmentId: string; active: boolean }>()
       const details = new Map<string, { environmentId: string; sessionId: string; nativeId?: string; target?: Target }>()
       let closed = false
-      const deliveryFor = (environmentId: string, ctx: RpcContext) => {
+      const deliveryFor = (environmentId: string, ctx: MemberRouteContext) => {
         if (!ctx.streams?.delivery) throw error('failed_precondition', 'Routed RPC requires a connection')
         let delivery = deliveries.get(environmentId)
         if (!delivery) deliveries.set(environmentId, delivery = new ConnectionDelivery(ctx.streams.delivery.policy))
@@ -64,8 +87,9 @@ export function createPhoneRpcRouter(resolve: (environmentId: string) => Promise
         }
         return topics as TopicRef[]
       }
-      const route: PhoneRpcRoute = {
+      const route: MemberRpcRoute = {
         async dispatch(environmentId, method, payload, ctx) {
+          if (knows && !knows(environmentId)) return { error: { code: 'environment_mismatch', message: 'environmentId does not match this node' } }
           let captured: RoutedGrant | undefined
           owner.push = ctx.streams?.push
           let intent: { environmentId: string; active: boolean } | undefined
@@ -205,7 +229,7 @@ export function createPhoneRpcRouter(resolve: (environmentId: string) => Promise
               })
               if (closed || !currentIntent.active || opening.get(subscriptionId) !== currentIntent) { stream.close(); throw error('unavailable', 'Phone subscription cancelled') }
               opening.delete(subscriptionId)
-              const wrapped: RemoteTopicStream = { update: next => stream.update(next), close: () => {
+              const wrapped: MemberLinkStream = { update: next => stream.update(next), close: () => {
                 currentIntent.active = false; stream.close()
                 if (subscriptions.get(subscriptionId)?.stream === wrapped) subscriptions.delete(subscriptionId)
               } }

@@ -120,7 +120,7 @@ open, history and detail. Bytes and frames must stay within that baseline.
 ## Sessions on a remote node
 
 The phone reaches another execution environment through its paired desktop.
-`createPhoneRpcRouter` (`apps/desktop/src/main/node-host/routed-phone-rpc.ts`)
+`createMemberRpcRouter` (`packages/runtime/src/mesh/member-router.ts`)
 forwards scoped native methods and streams to that
 source; it does not translate application commands. Capabilities are exact
 served methods in the target descriptor. Local-only client methods remain on
@@ -175,7 +175,7 @@ realigns through an atomic snapshot; recovery does not infer a transcript
 prefix and synthesize missed output. A link reset starts a new native restore.
 
 The authenticated desktop holds a node lease with `phone:<deviceId>` as its
-delegate; its own window uses `yields`. `RoutedPhoneGrants` serializes admission
+delegate; its own window uses `yields`. `RoutedGrants` serializes admission
 and retirement per resource. Overlapping LAN and relay links for one pairing
 share a proof, and only the final link retires it. Exact upstream revocation
 and expiry invalidate the matching proof and notify the SDK. An older loss

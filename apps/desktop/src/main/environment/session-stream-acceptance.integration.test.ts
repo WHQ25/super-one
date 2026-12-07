@@ -31,7 +31,7 @@ import { startNodeRuntime, type NodeRuntime } from '../../../../../apps/cli/src/
 import { createSimulatedTurnRunner, type TurnRunner } from '@superone/runtime/session'
 import { NodeConnectionManager } from './node-connection-manager'
 import { NodeCredentialStore } from './node-credential-store'
-import { createPhoneRpcRouter } from '../node-host/routed-phone-rpc'
+import { createMemberRpcRouter } from '@superone/runtime/mesh/member-router'
 import { phoneDomain } from '../node-host/phone-endpoint-test-fixtures'
 import { encryptedPhone } from '../node-host/encrypted-phone-test-fixtures'
 import type { SessionLoadResult, SessionStreamFrame } from '@superone/shared/environment'
@@ -201,7 +201,7 @@ describe('pushed session stream against a node', () => {
       subscribe: (afterSequence, signal, handlers) => desktop.gateway.subscribeEvents({ environmentId: ref.environmentId,
         afterSequence, signal, topics: handlers.interest.current(), ...handlers }) }, ref.environmentId)
     cleanup.push(() => feed.close())
-    const router = createPhoneRpcRouter(() => ({ environmentId: ref.environmentId, client,
+    const router = createMemberRpcRouter(() => ({ environmentId: ref.environmentId, client,
       follow: (input, handlers) => feed.followTopics(input, handlers, () => client.rpc<SessionStreamFrame>('topic.catchUp', input, ref.environmentId)) }))
     const root = phoneDomain(cleanup, { rpcRouter: router })
     const lost = vi.fn()
@@ -365,7 +365,7 @@ describe('pushed session stream against a node', () => {
       subscribe: (afterSequence, signal, handlers) => desktop.gateway.subscribeEvents({ environmentId: ref.environmentId,
         afterSequence, signal, topics: handlers.interest.current(), ...handlers }) }, ref.environmentId)
     cleanup.push(() => feed.close())
-    const router = createPhoneRpcRouter(() => ({ environmentId: ref.environmentId, client,
+    const router = createMemberRpcRouter(() => ({ environmentId: ref.environmentId, client,
       follow: (input, handlers) => feed.followTopics(input, handlers, () => client.rpc<SessionStreamFrame>('topic.catchUp', input, ref.environmentId)) }))
     const root = phoneDomain(cleanup, { rpcRouter: router })
     // What the phone holds of its window, read and patched as the phone chat does.

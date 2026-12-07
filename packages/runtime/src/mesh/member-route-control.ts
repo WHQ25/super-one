@@ -4,8 +4,8 @@ const fail = (code: string, message: string) => Object.assign(new Error(message)
 const key = (actor: string, environmentId: string, kind: string, id: string) => JSON.stringify([actor, environmentId, kind, id])
 export type RoutedGrant = { actor: string; key: string; lease: ControlLease }
 
-/** The desktop's node credential is shared; each delegated grant belongs to exactly one paired phone. */
-export class RoutedPhoneControl {
+/** This host's credential on the next hop is shared; each delegated grant belongs to exactly one routed caller. */
+export class RoutedControl {
   private readonly grants = new Map<string, RoutedGrant>()
 
   remember(actor: string, environmentId: string, kind: 'session' | 'terminal', id: string, lease: ControlLease): RoutedGrant {

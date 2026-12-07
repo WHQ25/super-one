@@ -5,7 +5,7 @@ import type { TranscriptWindowResult } from '@superone/shared/environment/transc
 import { WindowRestoreCache, omitHeldRestoreData } from '@superone/shared/transcript-window/restore-data'
 import { ConnectionDelivery, deliveryPolicy } from '@superone/runtime/stream'
 import type { AuthenticatedClient, RpcContext } from '@superone/runtime/server'
-import { createPhoneRpcRouter } from './routed-phone-rpc'
+import { createMemberRpcRouter } from '@superone/runtime/mesh/member-router'
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -34,7 +34,7 @@ describe('routed phone subscription cancellation', () => {
     const full: TranscriptWindowResult = { schema: 1, sessionId: 's', messages: [], total: 0, older: null, newer: null,
       state: { realtimeSegments: [{ id: '1', text: 'voice '.repeat(200) }] }, cursor: { epoch: 'e', sequence: '1', version: 1 } }
     f.target.client.rpc.mockImplementation(async (_method, payload) => omitHeldRestoreData(full, payload.haveRestore))
-    const router = createPhoneRpcRouter(() => f.target)
+    const router = createMemberRpcRouter(() => f.target)
     try {
       const alice = router.open(f.client), bob = router.open({ ...f.client, clientSessionId: 'phone:b' })
       const read = async (route: typeof alice, haveRestore?: string) => {
@@ -62,7 +62,7 @@ describe('routed phone subscription cancellation', () => {
     const f = fixture()
     const gate = deferred<typeof f.target>()
     const resolve = vi.fn(() => gate.promise)
-    const router = createPhoneRpcRouter(resolve)
+    const router = createMemberRpcRouter(resolve)
     const route = router.open(f.client)
     const joining = route.dispatch('node', 'topic.subscribe', f.input, f.ctx)
     expect(await route.dispatch('node', 'topic.unsubscribe', { subscriptionId: 'stream' }, f.ctx)).toEqual({ result: { ok: true } })
@@ -77,7 +77,7 @@ describe('routed phone subscription cancellation', () => {
     const gate = deferred<Awaited<ReturnType<typeof f.target.follow>>>()
     let callbacks!: RpcStreamHandlers
     f.target.follow.mockImplementation((_input, handlers) => { callbacks = handlers; return gate.promise })
-    const router = createPhoneRpcRouter(() => f.target)
+    const router = createMemberRpcRouter(() => f.target)
     const route = router.open(f.client)
     const joining = route.dispatch('node', 'topic.subscribe', f.input, f.ctx)
     await vi.waitFor(() => expect(f.target.follow).toHaveBeenCalledTimes(1))
@@ -97,7 +97,7 @@ describe('routed phone subscription cancellation', () => {
     f.target.follow.mockImplementation(async (_input, handlers) => { callbacks.push(handlers); return old })
     const gate = deferred<typeof f.target>()
     let hold = false
-    const router = createPhoneRpcRouter(() => hold ? gate.promise : f.target)
+    const router = createMemberRpcRouter(() => hold ? gate.promise : f.target)
     const route = router.open(f.client)
     await route.dispatch('node', 'topic.subscribe', f.input, f.ctx)
     hold = true
@@ -128,7 +128,7 @@ describe('routed phone subscription cancellation', () => {
       if (!payload.anchorId) return loaded
       return ++pageReads === 1 ? gate.promise : page
     })
-    const router = createPhoneRpcRouter(() => f.target)
+    const router = createMemberRpcRouter(() => f.target)
     const route = router.open(f.client)
     await route.dispatch('node', 'session.load', { sessionId: 's' }, f.ctx)
     const input = { sessionId: 's', subscriptionId: 'detail', detailRef: '["m","thinking",0]' }

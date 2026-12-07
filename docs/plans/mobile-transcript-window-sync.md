@@ -42,7 +42,7 @@ Host side:
 
 - `session.load` is a shared handler (`packages/runtime/src/server/rpc-dispatch.ts:311` → `rpc-session-reads.ts:22`) over `SessionHostPort.load`. There are two implementations. The CLI/node uses `SessionRuntime.load` → `SessionReadModel.snapshot` (`packages/runtime/src/session/read-model.ts:79`). Desktop uses `DesktopSessionReads.load` (`apps/desktop/src/main/node-host/desktop-session-reads.ts:207`).
 - A phone connection is summarized in `deliverLoad` (`packages/runtime/src/server/session-delivery.ts:24`), which runs `projectProgressiveMessage` and then `stripMessagesForRemote`. Thinking and tool bodies become `remoteDetail` refs, but **text blocks stay whole**. `splitTextIntoBlocks` (`packages/runtime/src/stream/delivery/split-text-blocks.ts:11`) splits text at fences, tables and insights **on loads only**, so a loaded message and a live-reduced one have different block lists.
-- Routed phones get the **full** upstream load and keep up to 400 reduced messages (`apps/desktop/src/main/node-host/routed-phone-delivery.ts:12`). This path skips any window budget.
+- Routed phones get the **full** upstream load and keep up to 400 reduced messages (`packages/runtime/src/mesh/member-route-delivery.ts`). This path skips any window budget.
 - No per-message or per-block revision is stored. The event log has `sequence`, `epoch` and a per-session `sessionVersion`. Streaming deltas get a version but no sequence (`event-log.ts:62`), and the read-model checkpoint finds dirty rows by object identity (`read-model.ts:201`).
 - `session.historyIndex` is served only by desktop, as a phone extension (`apps/desktop/src/main/remote/phone-methods.ts:90`).
 - Live traffic on a summarized connection: text deltas pass through and are folded (`session-delivery.ts:75`). `message_complete` carries only `{messageId, metadata}`. `message_start` and `user_message_appended` carry the full projected message.
@@ -115,7 +115,7 @@ New module: `packages/shared/src/environment/transcript-window.ts`.
 - Implement the revision index from 0.3 in `SessionReadModel` and in `DesktopSessionReads`.
 - Add a `session.transcriptWindow` handler to `HANDLERS` (`rpc-dispatch.ts`) on top of `SessionHostPort`. A host that cannot serve it lists it in `unservedMethods`; it is then left out of `capabilities.methods`.
 - Projection order: `projectProgressiveMessage` / `stripMessagesForRemote` first, so detail refs and thumbnails are kept, then fragmenting. Reuse the `session.load` path for state, restore facts and the cursor, read at the same position.
-- Routed phones: `RoutedPhoneDelivery` forwards the window request to the upstream node and relays its bounded result. Never fall back to the 400-message full load while in window mode.
+- Routed phones: `RoutedDelivery` forwards the window request to the upstream node and relays its bounded result. Never fall back to the 400-message full load while in window mode.
 - Serve `session.historyIndex` from the node too, by moving `extendHistoryIndex` over outline messages into a shared handler, so window jumps work on remote sessions.
 - **Tests.** Handler validation; atomic cursor; bodies omitted for an unchanged checkpoint; the append-only range for a growing reply; reconcile after an epoch change or an expired checkpoint; the byte limit always honoured, including on the routed path; the node history index matches desktop for the same transcript.
 

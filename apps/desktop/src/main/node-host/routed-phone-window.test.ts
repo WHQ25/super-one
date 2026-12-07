@@ -4,7 +4,7 @@ import type { EnvironmentEventEnvelope, SessionStreamFrame } from '@superone/sha
 import type { TranscriptWindowResult } from '@superone/shared/environment/transcript-window'
 import { ConnectionDelivery, deliveryPolicy } from '@superone/runtime/stream'
 import { RemoteTopicFollowers } from '../environment/remote-topic-followers'
-import { RoutedPhoneDelivery } from './routed-phone-delivery'
+import { RoutedDelivery } from '@superone/runtime/mesh/member-route-delivery'
 
 const result = (version = 1): TranscriptWindowResult => ({
   sessionId: 's', schema: 1, messages: [], older: null, newer: null, total: 0,
@@ -19,7 +19,7 @@ const types = (out: SessionStreamFrame) => out.events.map((e) => (e.payload as {
 
 describe('routed transcript windows', () => {
   it('relays only this phone\'s window patches in place of content events', () => {
-    const views = new RoutedPhoneDelivery(), delivery = new ConnectionDelivery(deliveryPolicy('relay', 'phone'))
+    const views = new RoutedDelivery(), delivery = new ConnectionDelivery(deliveryPolicy('relay', 'phone'))
     const served = views.window('source', result(), delivery, 'phone-a')
     expect(served).toMatchObject({ summarized: true, state: { status: 'streaming' } })
     expect(views.has('source', 's')).toBe(true)
@@ -38,7 +38,7 @@ describe('routed transcript windows', () => {
   })
 
   it('keeps content events for a session loaded the legacy way', () => {
-    const views = new RoutedPhoneDelivery(), delivery = new ConnectionDelivery(deliveryPolicy('relay', 'phone'))
+    const views = new RoutedDelivery(), delivery = new ConnectionDelivery(deliveryPolicy('relay', 'phone'))
     views.window('source', result(), delivery, 'phone-a')
     views.load('source', { sessionId: 's', state: {}, messages: [], before: null, cursor: { sequence: '2', version: 2, epoch: 'epoch' } }, delivery)
     const out = views.frame('source', frame(envelope({ type: 'content_delta', messageId: 'a', delta: { type: 'text', text: 'hi' } }, 3)), delivery, () => {})
@@ -46,7 +46,7 @@ describe('routed transcript windows', () => {
   })
 
   it('keeps following the window after a read beside it, such as a partial message\'s copy', () => {
-    const views = new RoutedPhoneDelivery(), delivery = new ConnectionDelivery(deliveryPolicy('relay', 'phone'))
+    const views = new RoutedDelivery(), delivery = new ConnectionDelivery(deliveryPolicy('relay', 'phone'))
     views.window('source', result(), delivery, 'phone-a')
     views.load('source', { sessionId: 's', state: {}, messages: [], before: null, cursor: { sequence: '2', version: 2, epoch: 'epoch' } }, delivery, false)
     const out = views.frame('source', frame(

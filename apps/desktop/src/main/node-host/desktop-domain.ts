@@ -60,7 +60,7 @@ import { claudeUsageAccounts, codexUsageAccounts } from '../agent/subscription-u
 import { usageLog } from '../agent/usage-log'
 import type { TerminalLeaseAuthority } from '../terminal/terminal-lease'
 import { controlHolderOf, type ControlHolderNames } from '../session/session-lease'
-import type { PhoneRpcRouter } from './routed-phone-rpc'
+import type { MemberRpcRouter } from '@superone/runtime/mesh/member-router'
 
 /** Policy flags of the desktop node; its methods follow from the ports this host passes. */
 const DESKTOP_NODE_CAPABILITIES: HostCapabilityFlags = {
@@ -122,7 +122,7 @@ export interface DesktopDomainDeps {
   drafts?: DraftsPort & Pick<DraftControl, 'releaseDevice'>
   beforeDraftOpen?(draftId: string): Promise<void>
   topicNotices?: RpcContext['topicNotices']
-  rpcRouter?: PhoneRpcRouter
+  rpcRouter?: MemberRpcRouter
   /** What a client's project changes do beyond the registry, as the window applies them. */
   projectEdits?: DesktopProjectEdits
   /** Desktop methods beyond the shared families (`remote/phone-methods.ts`). */

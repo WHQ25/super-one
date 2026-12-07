@@ -36,13 +36,38 @@ export function watchMeshSteps(nodeHome: string, fingerprint: string, revoked: (
   }
 }
 
+/**
+ * Told whenever this device stops passing something on: to one member or to
+ * every one (`to` null), from one provider or from every one (`origin`
+ * null). Unlike the route watches it is told with no route open: a member
+ * may have asked for something through this device and closed its call.
+ */
+const endedWatches = new Map<string, Set<(to: string | null, origin: string | null) => void>>()
+
+/** Register one listener. The returned function detaches it. */
+export function watchMeshStepsEnded(nodeHome: string, ended: (to: string | null, origin: string | null) => void): () => void {
+  const set = endedWatches.get(nodeHome) ?? new Set()
+  set.add(ended)
+  endedWatches.set(nodeHome, set)
+  return () => {
+    set.delete(ended)
+    if (set.size === 0) endedWatches.delete(nodeHome)
+  }
+}
+
+function notifyEnded(nodeHome: string, to: string | null, origin: string | null): void {
+  for (const ended of [...endedWatches.get(nodeHome) ?? []]) ended(to, origin)
+}
+
 /** End what a member reaches through this device from one provider (null: from every provider). Its connection stays. */
 export function notifyMeshStepsRevoked(nodeHome: string, fingerprint: string, origin: string | null, reason = 'grant revoked'): void {
   for (const revoked of [...stepWatches.get(watchKey(nodeHome, fingerprint)) ?? []]) revoked(origin, reason)
+  notifyEnded(nodeHome, fingerprint, origin)
 }
 
 /** End what every member reaches through this device from one provider (null: from every provider). */
 export function notifyAllMeshStepsRevoked(nodeHome: string, origin: string | null, reason = 'grant revoked'): void {
+  notifyEnded(nodeHome, null, origin)
   const prefix = `${nodeHome}\0`
   for (const [key, set] of [...stepWatches]) {
     if (!key.startsWith(prefix)) continue

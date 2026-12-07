@@ -1,4 +1,7 @@
-import { meshChainFor, meshPeerReport } from './peer-links'
+import { capabilitiesInEverything } from '@superone/shared/environment'
+import { loadOrCreateIdentity } from '../server/identity'
+import { watchMeshStepsEnded } from './grant-watch'
+import { meshChainFor, meshHeldPaths, meshPeerReport } from './peer-links'
 import { meshStatus } from './store'
 
 /**
@@ -52,4 +55,46 @@ export function createMeshTargetWake(options: MeshTargetWakeOptions): MeshTarget
       member.environmentId,
     )
   }
+}
+
+/**
+ * Take back what was asked through this host when it stops passing a step
+ * on. A provider keeps an action it was asked for a short while to be
+ * claimed; a member whose step ended may have asked just before. So this
+ * host tells each provider it holds something of, the way a request goes
+ * (`invocation.wake { capability, cancel }`, sent on by the members
+ * between): drop what came through this host for that member and no run
+ * has claimed. `cancel` names the member the step was taken from, or this
+ * host when it stops passing to everyone.
+ *
+ * It is sent once for each provider and each member this host holds it
+ * through, under a capability it still holds whole there, since only such
+ * a request is sent on. Nothing waits for it and a failure is dropped: an
+ * action not claimed in time is refused anyway.
+ */
+export function keepMeshWakeCancels(options: MeshTargetWakeOptions): () => void {
+  return watchMeshStepsEnded(options.nodeHome, (to, origin) => {
+    const members = meshStatus(options.nodeHome).members ?? []
+    const through = to ?? loadOrCreateIdentity(options.nodeHome).publicKeyFingerprint
+    const told = new Set<string>()
+    for (const held of meshHeldPaths(options.nodeHome)) {
+      if (origin !== null && held.origin !== origin) continue
+      if (Object.keys(held.scope ?? {}).length > 0) continue
+      const granterKey = held.path[held.path.length - 2]
+      const route = `${held.origin}\0${granterKey}`
+      if (!granterKey || told.has(route)) continue
+      const provider = members.find((row) => row.key === held.origin)
+      const granter = members.find((row) => row.key === granterKey)
+      const capability = held.capability === '*' ? capabilitiesInEverything()[0] : held.capability
+      if (!provider || !granter || !capability) continue
+      told.add(route)
+      try {
+        void options.link(granter.environmentId).client
+          .rpc('invocation.wake', { capability, cancel: through }, provider.environmentId)
+          .catch(() => {})
+      } catch {
+        // No link to that member now.
+      }
+    }
+  })
 }

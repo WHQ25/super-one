@@ -571,11 +571,11 @@ describe('a member that connected because it was asked', () => {
 })
 
 describe('invocation.wake', () => {
-  const wake = (overrides: { capability?: string; client?: Record<string, unknown>; grants?: Array<{ capability: string; scope?: Record<string, unknown> }>; connect?: (input: unknown) => unknown; body?: Record<string, unknown>; reported?: string[] } = {}) => dispatchRpc('invocation.wake', { capability: overrides.capability ?? 'browser', ...overrides.body }, {
+  const wake = (overrides: { capability?: string; client?: Record<string, unknown>; grants?: Array<{ capability: string; scope?: Record<string, unknown> }>; connect?: (input: unknown) => unknown; cancel?: (input: unknown) => number; body?: Record<string, unknown>; reported?: string[] } = {}) => dispatchRpc('invocation.wake', { capability: overrides.capability ?? 'browser', ...overrides.body }, {
     ...(overrides.reported ? { reportedChain: overrides.reported } : {}),
     client: { clientSessionId: 'exec-b', scopes: ['session:operate'], meshFingerprint: 'node-b', devicePublicKeyFingerprint: 'fp', devicePublicKeyPem: 'pem', ...overrides.client },
     identity: { environmentId: 'env', label: 'node', publicKeyFingerprint: 'fp' },
-    hooks: { experimentalMeshEnabled: () => true, ...('connect' in overrides ? { connectInvocation: overrides.connect } : {}) },
+    hooks: { experimentalMeshEnabled: () => true, ...('connect' in overrides ? { connectInvocation: overrides.connect } : {}), ...(overrides.cancel ? { cancelInvocations: overrides.cancel } : {}) },
     mesh: {
       grantsFor: () => overrides.grants ?? [{ capability: 'browser' }],
       roster: () => ({ members: [{ key: 'fp', kind: 'desktop' }, { key: 'node-b', kind: 'node' }, { key: 'node-c', kind: 'node' }, { key: 'host-m', kind: 'desktop' }, { key: 'phone-p', kind: 'phone' }] }),
@@ -618,6 +618,18 @@ describe('invocation.wake', () => {
     // A member that asks for itself is its own session host, with or without an action id.
     await wake({ connect, body: { actionId: 'action-4' } })
     expect(connect).toHaveBeenLastCalledWith({ capability: 'browser', host: 'node-b', connect: true })
+  })
+
+  it('lets a member take back what it asked for, and connects to nobody for that', async () => {
+    const connect = vi.fn()
+    const cancel = vi.fn(() => 2)
+    expect((await wake({ connect, cancel, body: { cancel: 'Host-M' } })).result).toEqual({ cancelled: 2 })
+    expect(cancel).toHaveBeenCalledWith({ via: 'node-b', through: 'host-m' })
+    // Only a member this device grants the capability, as for the request itself; a device that keeps nothing drops nothing.
+    expect((await wake({ connect, cancel, grants: [], body: { cancel: 'host-m' } })).error).toMatchObject({ code: 'forbidden' })
+    expect((await wake({ connect, body: { cancel: 'host-m' } })).result).toEqual({ cancelled: 0 })
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(connect).not.toHaveBeenCalled()
   })
 
   it('runs a tool for a session host on its own grant, else only the action a member it grants the capability asked for', () => {

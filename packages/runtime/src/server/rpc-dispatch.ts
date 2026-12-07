@@ -671,6 +671,11 @@ async function handleInvocationWake(payload: unknown, ctx: RpcContext): Promise<
   if (!decision.connect) {
     return { error: { code: 'forbidden', message: `not granted: ${capability}`, details: { reason: 'not_granted' } } }
   }
+  if (typeof body.cancel === 'string') {
+    // The caller takes back what it asked for and no run has claimed, for a member a call came through it for.
+    const cancelled = await ctx.hooks.cancelInvocations?.({ via: caller, through: body.cancel.toLowerCase() }) ?? 0
+    return { result: { cancelled } }
+  }
   // The session host this device would run tools for is the caller, or, when the caller sends the call on for
   // another member, the member it says asked first. That member is granted nothing here: the caller names the
   // one action this device runs for it.

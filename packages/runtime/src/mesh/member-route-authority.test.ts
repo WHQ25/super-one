@@ -81,7 +81,11 @@ function host(member: Member, links: Record<string, MemberLink> = {}, options: {
   }, { meshHome: () => member.home, pairedClients: options.pairedClients ?? true })
   routers.push(router)
   const context = {
-    hooks: { experimentalMeshEnabled: () => true, connectInvocation: (input: Record<string, unknown>) => { asked.push({ at: member.name, ...input }) } },
+    hooks: {
+      experimentalMeshEnabled: () => true,
+      connectInvocation: (input: Record<string, unknown>) => { asked.push({ at: member.name, ...input }) },
+      cancelInvocations: (input: Record<string, unknown>) => { asked.push({ at: member.name, cancel: input }); return 1 },
+    },
     mesh: meshRpcPort(member.home),
     identity: { environmentId: member.environmentId, aliases: [] },
     projects: { list: () => [{ projectId: 'p1', name: 'p1', path: '/p1' }], get: () => null },
@@ -284,9 +288,13 @@ describe('a call for a provider several members away', () => {
     expect(grant(B, A, [whole], D)).toEqual({ ok: true })
     report(B, A)
     expect(await ask('action-4')).toEqual({ connected: true, capability: 'device' })
+    // A member takes back what it asked for the same way: sent on over a whole step, and taken by D from the member that calls it.
+    expect(await onPhone.call('invocation.wake', { capability: 'device', cancel: phone.key }, env)).toEqual({ cancelled: 1 })
+    expect(asked.at(-1)).toEqual({ at: 'D', cancel: { via: B.key, through: phone.key } })
+    expect(await refusal(onPhone.call('invocation.wake', { capability: 'browser', cancel: phone.key }, env))).toMatchObject({ code: 'forbidden' })
     expect(grant(A, phone, [], D)).toEqual({ ok: true })
     expect(await refusal(ask('action-5'))).toMatchObject({ code: 'forbidden' })
-    expect(asked.map((item) => (item.named as { actionId: string }).actionId)).toEqual(['action-1', 'action-4'])
+    expect(asked.flatMap((item) => (item.named ? [(item.named as { actionId: string }).actionId] : []))).toEqual(['action-1', 'action-4'])
   })
 
   it('never sends roster or offer exchange on for another member', async () => {

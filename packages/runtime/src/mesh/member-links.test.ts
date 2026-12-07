@@ -30,7 +30,7 @@ import { createSqliteHostActionStore } from '../session/host-action-store'
 import { effectiveCapabilityGrants } from './local-limits'
 import { bindMeshClient, meshHeldPaths, meshTargetMembers, recordMeshPeerReport, resetMeshPeerLinksForTests, resolveMeshTarget, unbindMeshClient } from './peer-links'
 import { invocationDigest, NamedInvocations, runMemberTool } from './target'
-import { createMeshTargetWake } from './target-wake'
+import { createMeshTargetWake, keepMeshWakeCancels } from './target-wake'
 import { routedPaths } from './route-authority'
 import { acceptMeshRouteHints, knownMeshRouteHints, meshRouteAddressesOf, publishMeshRouteHints, resetMeshRouteHintsForTests } from './route-hints'
 import { pemFromRawPublicKey, rawPublicKeyFromPem, signMeshRecord } from './sign'
@@ -128,6 +128,7 @@ async function node(member: Member, options: {
   routesOf?: (member: { key: string }) => MeshMemberRoute[]
   relay?: string
   connectInvocation?: (input: WakeInput) => Promise<void>
+  cancelInvocations?: (input: { via: string; through: string }) => number
   /** The action queue of the sessions this member hosts, served to a member that connected to run their tools. */
   hostActions?: () => HostActionChannel
 } = {}) {
@@ -158,7 +159,11 @@ async function node(member: Member, options: {
       return dispatchRpc(method, payload, ctx)
     },
     createRpcContext: () => ({
-      hooks: { experimentalMeshEnabled: () => true, ...(options.connectInvocation ? { connectInvocation: options.connectInvocation } : {}) },
+      hooks: {
+        experimentalMeshEnabled: () => true,
+        ...(options.connectInvocation ? { connectInvocation: options.connectInvocation } : {}),
+        ...(options.cancelInvocations ? { cancelInvocations: options.cancelInvocations } : {}),
+      },
       mesh: meshRpcPort(member.home),
       identity: member.identity,
       idempotency: { payloadHash: () => 'hash', runExclusive: (_client: string, _method: string, _key: string, _hash: string, run: () => Promise<unknown>) => run() },
@@ -193,7 +198,10 @@ async function node(member: Member, options: {
     room.start()
     closers.push(() => room.stop())
   }
+  // As a node does: what was asked through it is taken back when it stops passing a step on.
+  const stopCancels = keepMeshWakeCancels({ nodeHome: member.home, link: (environmentId) => links.link(environmentId) })
   closers.push(async () => {
+    stopCancels()
     links.stop()
     router.close()
     listeners.delete(member.key)
@@ -370,7 +378,7 @@ describe('members that dial each other', () => {
       const studio = await node(S, { connectInvocation: async (input) => {
         if (input.connect && !(consumer && !consumer.closed)) consumer = await dial(S, Object.values(members).find((member) => member.key === input.host)!)
         if (input.named) named.name(input.host, input.named.actionId, { ...input.named, capability: input.capability })
-      } })
+      }, cancelInvocations: ({ via, through }) => named.drop(via, through) })
       type Claim = { actionId: string; claimToken: string; toolName: string; decision: ReturnType<typeof runMemberTool> }
       /** S's consumer claims every action queued for it and decides as a desktop does before it runs a tool. */
       const claim = async (): Promise<Claim[]> => {
@@ -464,10 +472,26 @@ describe('members that dial each other', () => {
 
       // The next action stops at A, which sends nothing on: S is not asked, and nothing is queued for it.
       await vi.waitFor(async () => expect(await settled(snapshot())).toMatchObject({ code: 'forbidden' }), { timeout: 10_000 })
-      expect(askedOf(S)).toHaveLength(2)
+      // What S hears from A after the two requests is only that A took back what it had asked for M.
+      expect(askedOf(S).slice(2).map((wake) => wake.payload)).toEqual([{ capability: 'browser', cancel: M.key }])
       expect(queued()).toHaveLength(0)
       // M learns of it, and no longer names S for the browser.
       await vi.waitFor(() => expect(meshTargetMembers(M.home, M.key).find((member) => member.key === S.key)).toMatchObject({ grantsCaller: [] }), { timeout: 10_000 })
+    }, 60_000)
+
+    it('is not run when the member in between takes its step back after it sent the request on and before the action is claimed', async () => {
+      const { S, A, M, snapshot, queued, serve } = await hosted()
+      // S was asked for the action, through A, and M queued it.
+      const asked = snapshot()
+      await vi.waitFor(() => expect(queued()).toHaveLength(1), { timeout: 10_000 })
+      expect(askedOf(S)).toHaveLength(1)
+
+      // A takes M's step back: it tells S, the way the request went, to drop what it sent on for M.
+      expect(grant(A, M, [], S)).toEqual({ ok: true })
+      await vi.waitFor(() => expect(askedOf(S).at(-1)).toMatchObject({ caller: A.key, payload: { capability: 'browser', cancel: M.key } }), { timeout: 10_000 })
+      // S then claims what M queued, and runs nothing.
+      expect(await serve()).toEqual([{ ok: false, message: 'not granted: browser' }])
+      expect(await settled(asked)).toMatchObject({ state: 'failed', error: { code: 'forbidden' } })
     }, 60_000)
 
     it('is not run for a session host that asks the provider itself, or for an action no member asked for', async () => {
@@ -493,7 +517,7 @@ describe('members that dial each other', () => {
     }, 60_000)
 
     it('stops when the member in between is away, and is asked without a new connection when it is paired with the host', async () => {
-      const { S, M, middle, host, snapshot, serve, queued } = await hosted()
+      const { S, M, middle, host, ahead, snapshot, serve, queued } = await hosted()
       const first = snapshot()
       await vi.waitFor(() => expect(queued()).toHaveLength(1), { timeout: 10_000 })
       await serve()
@@ -511,10 +535,17 @@ describe('members that dial each other', () => {
       expect(sent).toHaveBeenCalledWith('invocation.wake', { capability: 'browser', actionId: 'action-9', connect: false }, S.environmentId)
       unbindMeshClient(M.home, 'paired-session')
 
-      // A goes away: nothing is sent on, and the next action fails at once.
-      const before = askedOf(S).length
+      // Asked for while A was there and not claimed before A went away: no word reaches S, and the time it keeps the action runs out.
+      const left = snapshot()
+      await vi.waitFor(() => expect(queued()).toHaveLength(1), { timeout: 10_000 })
       await middle.server.close()
       middle.links.stop()
+      ahead.ms = 31_000
+      expect(await serve()).toEqual([{ ok: false, message: 'not granted: browser' }])
+      expect(await settled(left)).toMatchObject({ state: 'failed', error: { code: 'forbidden' } })
+
+      // With A away nothing is sent on, and the next action fails at once.
+      const before = askedOf(S).length
       await vi.waitFor(async () => expect((await settled(snapshot()) as { code?: string }).code).toMatch(/^(forbidden|unavailable)$/), { timeout: 15_000 })
       expect(askedOf(S)).toHaveLength(before)
       expect(queued()).toHaveLength(0)

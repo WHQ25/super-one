@@ -16,6 +16,7 @@ import { createMemberRpcRouter } from '@superone/runtime/mesh/member-router'
 import { runInstructedJoin } from '@superone/runtime/mesh/move'
 import { keepMeshRelayRoom, ownMeshRelayRoute } from '@superone/runtime/mesh/relay-room'
 import { keepMeshRouteHints, listenerMeshRoutes } from '@superone/runtime/mesh/route-hints'
+import { keepMeshWakeCancels } from '@superone/runtime/mesh/target-wake'
 import { openPairSocket } from '../mesh-command'
 import type { AuthService } from '../auth/auth-service'
 import type { NodeIdentity } from '../identity'
@@ -112,6 +113,8 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
     (environmentId) => memberLinks.link(environmentId),
     { knows: (environmentId) => memberLinks.knows(environmentId), meshHome: () => opts.identity.nodeHome },
   )
+  // What a member asked a provider for through this node is taken back when this node stops passing the step on.
+  const stopWakeCancels = keepMeshWakeCancels({ nodeHome: opts.identity.nodeHome, link: (environmentId) => memberLinks.link(environmentId) })
 
   const server = await startRuntimeNodeServer<RpcContext>({
     identity: opts.identity,
@@ -188,6 +191,7 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
   server.close = async () => {
     meshRouteHints.stop()
     meshRelayRoom.stop()
+    stopWakeCancels()
     memberLinks.stop()
     memberRouter.close()
     await close()

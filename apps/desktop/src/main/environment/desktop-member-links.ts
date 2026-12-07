@@ -1,6 +1,6 @@
 import { createMeshMemberLinks, type MeshMemberLinks, type MeshMemberLinksOptions } from '@superone/runtime/mesh/member-links'
 import type { MemberLink } from '@superone/runtime/mesh/member-router'
-import { createMeshTargetWake, type MeshTargetLink, type MeshTargetWake } from '@superone/runtime/mesh/target-wake'
+import { createMeshTargetWake, keepMeshWakeCancels, type MeshTargetLink, type MeshTargetWake } from '@superone/runtime/mesh/target-wake'
 import { getActiveMeshDomain, meshActiveDomain } from '../node-host/mesh-domain-ref'
 
 const unavailable = (message: string) => Object.assign(new Error(message), { code: 'unavailable' })
@@ -27,6 +27,7 @@ export interface DesktopMemberLinksOptions {
 export class DesktopMemberLinks {
   private links: MeshMemberLinks | null = null
   private asks: MeshTargetWake | null = null
+  private stopCancels: (() => void) | null = null
   private home: string | null = null
 
   constructor(private readonly options: DesktopMemberLinksOptions) {}
@@ -49,7 +50,10 @@ export class DesktopMemberLinks {
       ...(this.options.log ? { log: this.options.log } : {}),
     })
     // A member is asked over this desktop's pairing with it where it has one, else over the link it dialed.
-    this.asks = createMeshTargetWake({ nodeHome, link: (environmentId) => this.options.pairing(environmentId) ?? this.link(environmentId) })
+    const link = (environmentId: string) => this.options.pairing(environmentId) ?? this.link(environmentId)
+    this.asks = createMeshTargetWake({ nodeHome, link })
+    // And what was asked through this desktop is taken back when it stops passing a step on.
+    this.stopCancels = keepMeshWakeCancels({ nodeHome, link })
     return this.links
   }
 
@@ -72,6 +76,8 @@ export class DesktopMemberLinks {
 
   stop(): void {
     this.links?.stop()
+    this.stopCancels?.()
+    this.stopCancels = null
     this.links = null
     this.asks = null
     this.home = null

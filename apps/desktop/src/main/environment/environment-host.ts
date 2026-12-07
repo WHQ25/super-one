@@ -616,6 +616,11 @@ export class EnvironmentHost {
     return this.memberInvocations.named.claim(hostKey, actionId, digest)
   }
 
+  /** A member takes back the actions it asked for that no run has claimed. Returns how many went. */
+  cancelMemberInvocations(via: string, through: string): number {
+    return this.memberInvocations.named.drop(via, through)
+  }
+
   /** The run of an action another member asked for ended. */
   forgetMemberInvocation(hostKey: string, actionId: string): void {
     this.memberInvocations.named.forget(hostKey, actionId)

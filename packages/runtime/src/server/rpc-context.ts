@@ -500,6 +500,13 @@ export interface RpcHostHooks {
     connect: boolean
     named?: { actionId: string; via: string; reported: readonly string[] }
   }): Promise<void> | void
+  /**
+   * A member (`via`) takes back what it asked for with `invocation.wake`
+   * and no run has claimed: for the session host or a member on the way
+   * named by `through`, or everything when it names itself. Returns how
+   * many requests went.
+   */
+  cancelInvocations?(input: { via: string; through: string }): Promise<number> | number
   listHarnessModels(
     store: ProvidersPort,
     harness: string,

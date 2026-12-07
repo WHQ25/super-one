@@ -27,6 +27,9 @@ import { _resetHoldersForTests, isHolderAlive } from './delivery-holders'
 import { mapHostActionInputs, mapNestedToolInputs, syncHostActionOutputs, withInputMapping, CLAIM_BUDGET_MARGIN_MS } from './host-action-sync'
 import { reserveZoneFile, sealZoneFile } from './zone-delivery'
 import { ArtifactTransferService } from './artifact-transfer-service'
+import { admitPeerArtifact, meshProviderTag } from '@superone/runtime/mesh/peer-artifact'
+import { setActiveMeshDomain } from '../node-host/mesh-domain-ref'
+import { memberInvocationId } from './member-invocation-id'
 
 let root: string
 const zone = { syncRoot: '/home/node/.superone/node/sync', os: 'linux' as const }
@@ -37,7 +40,7 @@ beforeEach(() => {
   resetDeliveryDatabase()
   _resetHoldersForTests()
 })
-afterEach(() => rmSync(root, { recursive: true, force: true }))
+afterEach(() => { setActiveMeshDomain(null); rmSync(root, { recursive: true, force: true }) })
 
 function desktopFile(sessionId: string, rel: string, data: string | Buffer): string {
   const path = join(root, 'sync', sessionId, ...rel.split('/'))
@@ -117,6 +120,68 @@ function fakeNode() {
     },
   }
 }
+
+describe('outputs of a tool run for another member\'s session', () => {
+  // This desktop is a provider: it dialed the session host as a member, and controls no session there.
+  const host = memberInvocationId('env-host')
+  const key = 'ab12'.repeat(16)
+  const tag = meshProviderTag(key)
+  /** The host's own rule for a provider's file, with the tag it gave this provider. */
+  const hostTakes = (relativePath: string) => admitPeerArtifact({ op: 'put', relativePath, providerTag: tag, claimedPaths: [], removed: false })
+  beforeEach(() => setActiveMeshDomain({ nodeHome: root, memberFingerprint: key, experimentalMeshEnabled: () => true, inMesh: () => true }))
+
+  async function produced(rel: string, data: string) {
+    const path = desktopFile('s1', rel, data)
+    const refs = await collectArtifacts('s1', 'call-1', async () => {
+      const deliveryId = sealZoneFile({ sessionId: 's1', path, origin: 'produced', bytes: data })!
+      return [{ path, producer: 'browser', final: true, deliveryId } as ArtifactRef]
+    }, host)
+    const held = new Map(takeHeldDeliveries('s1', 'call-1').map((h) => [h.deliveryId, h]))
+    takeArtifacts('s1', 'call-1')
+    return { ref: refs[0]!, held }
+  }
+
+  it('are put under this provider\'s own directory, and the reply names the path they land at', async () => {
+    const node = fakeNode()
+    const { ref, held } = await produced('browser/shot.png', 'png-bytes')
+    const reply = { content: [{ type: 'text', text: JSON.stringify({ path: ref.path }) }] }
+    const out = await syncHostActionOutputs('s1', [ref], held, reply, Date.now() + 60_000, { ...node.deps, connectionId: host })
+    const landed = `browser/${tag}/shot.png`
+    expect(node.puts.map((put) => put.relativePath)).toEqual([landed])
+    expect(hostTakes(landed)).toEqual({ ok: true })
+    expect(node.files.get(landed)!.toString()).toBe('png-bytes')
+    expect(JSON.parse(out.content![0].text!)).toEqual({ path: `/home/node/.superone/node/sync/s1/${landed}` })
+    expect(rowOf(ref)).toMatchObject({ connectionId: host, relativePath: landed, outcome: 'done' })
+  })
+
+  it('are carried by the worker to the same place when the reply could not wait, and woken by that path', async () => {
+    const node = fakeNode()
+    const big = 'x'.repeat(4096)
+    const { ref, held } = await produced('download/年度 report.pdf', big)
+    const reply = { content: [{ type: 'text', text: ref.path }] }
+    // No budget left in the claim: the file is left for the worker and the reply says so.
+    const out = await syncHostActionOutputs('s1', [ref], held, reply, Date.now() + CLAIM_BUDGET_MARGIN_MS, { ...node.deps, connectionId: host })
+    const landed = rowOf(ref).relativePath
+    expect(hostTakes(landed)).toEqual({ ok: true })
+    expect(out.sync).toMatchObject({ deferred: [`/home/node/.superone/node/sync/s1/${landed}`] })
+    expect(node.puts).toEqual([])
+
+    const woken: string[][] = []
+    const service = new ArtifactTransferService({
+      put: (_c, req) => node.deps.put(req),
+      notifyCompleted: async (_c, input) => { woken.push(input.relativePaths); return { delivered: true } },
+    })
+    await service.runOnce(host)
+    expect(node.files.get(landed)!.toString()).toBe(big)
+    expect(woken).toEqual([[landed]])
+    expect(rowOf(ref)).toMatchObject({ outcome: 'done' })
+  })
+
+  it('keep the path this desktop wrote for a node it controls', async () => {
+    const shot = sealed('s1', 'browser/own.png', 'png')
+    expect(rowOf(shot)).toMatchObject({ connectionId: 'c1', relativePath: 'browser/own.png' })
+  })
+})
 
 describe('host action outputs', () => {
   it('pushes a screenshot the reply names, rewrites its path to the node twin, and ends the delivery', async () => {

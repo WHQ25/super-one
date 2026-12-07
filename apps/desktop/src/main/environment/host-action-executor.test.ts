@@ -406,14 +406,12 @@ describe('desktopHostActionExecutor', () => {
       expect(findDeliveryByPath('node-s', shot)).toMatchObject({ phase: 'notifying', outcome: 'done' })
     })
 
-    it('tells the agent a file was not delivered when the session host does not take it from a provider, and does not retry', async () => {
+    it('puts a provider\'s file under its own directory of the session host, and tells the agent when the host does not take it', async () => {
       const homes: string[] = []
       await inMeshWith([{ capability: 'browser' }], homes)
       node.zone = { syncRoot: '/home/node/.superone/node/sync', os: 'linux' }
-      // A session host takes a provider's file only under that provider's own directory; this one is not named that way.
-      node.refusal.current = { code: 'forbidden', message: 'outside provider directory' }
-      try {
-        const shot = desktopArtifact('node-m', 'browser/shot.png', 'png-bytes')
+      const snapshot = async (name: string) => {
+        const shot = desktopArtifact('node-m', `browser/${name}`, 'png-bytes')
         browser.executeBrowserTool.mockImplementationOnce(async () => {
           const deliveryId = sealZoneFile({ sessionId: 'node-m', path: shot, origin: 'produced', connectionId: 'member:env-1', bytes: 'png-bytes' })!
           registry.artifacts.push({ path: shot, producer: 'browser', final: true, deliveryId })
@@ -425,13 +423,25 @@ describe('desktopHostActionExecutor', () => {
           'member:env-1',
         )
         expect(out.outcome).toBe('succeeded')
-        const reply = out.result as { content: { text: string }[]; sync: { deferred: string[]; stopped: string[] } }
-        expect(reply.sync).toEqual({ deferred: [], stopped: ['/home/node/.superone/node/sync/node-m/browser/shot.png'] })
-        expect(reply.content[1]!.text).toContain('will NOT be retried automatically')
+        return { shot, reply: out.result as { content: { text: string }[]; sync?: { deferred: string[]; stopped: string[] } } }
+      }
+      try {
+        // A session host takes a provider's file only under that provider's own directory: it is named there.
+        const taken = await snapshot('shot.png')
+        expect(JSON.parse(taken.reply.content[0]!.text).path).toBe('/home/node/.superone/node/sync/node-m/browser/self/shot.png')
+        expect(node.files.get('browser/self/shot.png')!.toString()).toBe('png-bytes')
+        expect(findDeliveryByPath('node-m', taken.shot)).toMatchObject({ connectionId: 'member:env-1', relativePath: 'browser/self/shot.png', outcome: 'done' })
+
+        // A host that refuses it all the same (this member was removed from the session's providers) is not asked again.
+        node.files.clear()
+        node.refusal.current = { code: 'forbidden', message: 'removed' }
+        const refused = await snapshot('later.png')
+        expect(refused.reply.sync).toEqual({ deferred: [], stopped: ['/home/node/.superone/node/sync/node-m/browser/self/later.png'] })
+        expect(refused.reply.content[1]!.text).toContain('will NOT be retried automatically')
         expect(node.files.size).toBe(0)
         // Given up, so the transfer worker has nothing to send again.
-        expect(findDeliveryByPath('node-m', shot)).toMatchObject({ connectionId: 'member:env-1', nextAttemptAt: null, lastError: 'commit unverified: outside provider directory' })
-        expect(findDeliveryByPath('node-m', shot)!.gaveUpAt).toEqual(expect.any(Number))
+        expect(findDeliveryByPath('node-m', refused.shot)).toMatchObject({ connectionId: 'member:env-1', nextAttemptAt: null, lastError: 'commit unverified: removed' })
+        expect(findDeliveryByPath('node-m', refused.shot)!.gaveUpAt).toEqual(expect.any(Number))
       } finally {
         node.refusal.current = null
         const { setActiveMeshDomain } = await import('../node-host/mesh-domain-ref')

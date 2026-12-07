@@ -13,6 +13,7 @@ import {
 import { loadOrCreateIdentity } from '../server/identity'
 import { notifyAllMeshStepsRevoked, notifyMeshOffersChanged } from './grant-watch'
 import { effectiveCapabilityGrants } from './local-limits'
+import { meshProviderTag } from './peer-artifact'
 import { nodeMeshVerifier, pemFromRawPublicKey, signMeshRecord } from './sign'
 import { meshStatus } from './store'
 
@@ -372,7 +373,7 @@ export function resolveMeshTarget(input: {
   if (!row) return null
   const hold = input.auth.meshSessionHold(row.key)
   if (hold?.suspended || hold?.paused) return null
-  const tag = row.key.slice(0, 16)
+  const tag = meshProviderTag(row.key)
   const target = { providerDirectory: `download/${tag}`, tag, fingerprint: row.key }
   const ask = input.wake
   const member = { key: row.key, environmentId: row.environmentId }

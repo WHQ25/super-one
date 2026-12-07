@@ -24,7 +24,7 @@ import { bindMeshClient, resetMeshPeerLinksForTests, resolveMeshTarget } from '.
 import { rawPublicKeyFromPem } from './sign'
 import { addMeshMember, createMesh } from './store'
 import { loadOrCreateIdentity } from '../server/identity'
-import { createMemoryPeerArtifacts, isCreateOnlyConflict, openPeerArtifacts } from './peer-artifact'
+import { admitPeerArtifact, createMemoryPeerArtifacts, isCreateOnlyConflict, meshProviderTag, openPeerArtifacts, providerArtifactPath } from './peer-artifact'
 
 const dbs: Database.Database[] = []
 const channels: HostActionChannel[] = []
@@ -212,6 +212,26 @@ describe('targeted host actions', () => {
 })
 
 describe('peer artifacts', () => {
+  it('names a provider\'s file where the session host takes it, whatever the provider called it', () => {
+    const tag = meshProviderTag('0123456789abcdef'.repeat(4))
+    expect(tag).toBe('0123456789abcdef')
+    const takes = (relativePath: string) => admitPeerArtifact({ op: 'put', relativePath, providerTag: tag, claimedPaths: [], removed: false })
+    // A plain name keeps its name.
+    expect(providerArtifactPath('browser/shot.png', tag)).toBe(`browser/${tag}/shot.png`)
+    // A name the host does not take, and a file in a directory of its own, get one made of the path.
+    const named = [
+      'download/报告 final.pdf', 'download/总结 final.pdf', 'download/.hidden', 'download/a b/c d.tar.gz',
+      'recording/run-1/clip.mp4', 'recording/run-2/clip.mp4', 'ios-simulator/UDID-1/shots/1.png',
+    ].map((path) => providerArtifactPath(path, tag))
+    for (const path of [providerArtifactPath('browser/shot.png', tag), ...named]) expect(takes(path)).toEqual({ ok: true })
+    expect(new Set(named).size).toBe(named.length)
+    expect(named[0]).toMatch(new RegExp(`^download/${tag}/[A-Za-z0-9][A-Za-z0-9._-]*\\.pdf$`))
+    expect(named[4]).toMatch(new RegExp(`^recording/${tag}/run-1_clip-[0-9a-f]{8}\\.mp4$`))
+    // What the provider wrote it as is refused there: the name is the host's rule, not a convention.
+    expect(takes('browser/shot.png')).toEqual({ ok: false, reason: 'outside provider directory' })
+    expect(takes(providerArtifactPath('browser/shot.png', 'another-provider'))).toEqual({ ok: false, reason: 'outside provider directory' })
+  })
+
   it('limits a peer to its directory, abandons a create-only conflict, and wakes once', async () => {
     const root = mkdtempSync(join(tmpdir(), 'peer-artifact-'))
     dirs.push(root)

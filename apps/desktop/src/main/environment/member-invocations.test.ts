@@ -100,16 +100,20 @@ async function setup() {
   const executor = vi.fn(async (_claimed: ClaimHostActionResult, _signal: AbortSignal, _connectionId: string) => ({ outcome: 'succeeded' as const, result: { ok: true } }))
   const transfers = { start: vi.fn(), stop: vi.fn() }
   const reachable = { value: true }
+  const owed = { value: false }
+  let dials = 0
   const invocations = new MemberInvocations({
     executor,
     pollWaitMs: 50,
     transfers: () => transfers,
-    routesOf: () => reachable.value
+    owes: () => owed.value,
+    redialDelaysMs: [20, 20],
+    routesOf: () => (dials += 1, reachable.value)
       ? [{ id: 'listener', relayLegs: 0, open: () => { opens += 1; return new WebSocket(`${server.url.replace(/^http/, 'ws')}/ws`) } }]
       : [],
   })
   closers.push(() => invocations.stopAll())
-  return { desktop, host, server, calls, executor, transfers, invocations, reachable, opens: () => opens }
+  return { desktop, host, server, calls, executor, transfers, invocations, reachable, owed, opens: () => opens, dials: () => dials }
 }
 
 describe('a session host that asked this desktop to run tools', () => {
@@ -153,6 +157,36 @@ describe('a session host that asked this desktop to run tools', () => {
     await invocations.connect(host.key)
     expect(opens()).toBe(2)
     expect(invocations.resolve(connectionId)).not.toBeNull()
+  }, 30_000)
+
+  it('is dialed again unasked while this desktop still owes it a file, a few times and no more', async () => {
+    const { host, server, invocations, owed, reachable, opens, dials } = await setup()
+    const connectionId = `member:${host.environmentId}`
+    const drop = async () => {
+      for (const client of server.connectedClients()) server.closeSocketsForClient(client.clientSessionId)
+      await vi.waitFor(() => expect(server.connectedClients()).toHaveLength(0), { timeout: 10_000 })
+    }
+    await invocations.connect(host.key)
+    // Nothing owed: the connection stays closed until the host asks again.
+    await drop()
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    expect(opens()).toBe(1)
+    expect(invocations.resolve(connectionId)).toBeNull()
+
+    // A file is owed when the connection closes: this desktop opens it again for the file.
+    await invocations.connect(host.key)
+    owed.value = true
+    await drop()
+    await vi.waitFor(() => expect(opens()).toBe(3), { timeout: 10_000 })
+    await vi.waitFor(() => expect(invocations.resolve(connectionId)).not.toBeNull(), { timeout: 10_000 })
+
+    // The host cannot be reached: the tries are counted across closes, and end.
+    reachable.value = false
+    const asked = dials()
+    await drop()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(dials()).toBe(asked + 1)
+    expect(invocations.resolve(connectionId)).toBeNull()
   }, 30_000)
 
   it('is refused when it is no member of this desktop\'s mesh, cannot be reached, or this desktop is in no mesh', async () => {

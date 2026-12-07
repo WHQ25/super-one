@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { openNodeDatabase } from '../db/database'
 import { resolveMeshDbPath } from './db-path'
 
@@ -12,6 +13,31 @@ export type PeerArtifactOp = 'stat' | 'get' | 'list' | 'put' | 'delete' | 'notif
 
 export function normalizePeerRelativePath(raw: string): string {
   return raw.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+}
+
+/** A provider's own directory under each producer of a session's zone: the start of its member key. */
+export function meshProviderTag(memberKey: string): string {
+  return memberKey.slice(0, 16)
+}
+
+/**
+ * The path a provider gives a session host for a file it wrote at
+ * `relativePath` of its own copy of the zone: `<producer>/<tag>/<name>`,
+ * the only place the host takes a provider's file (`admitPeerArtifact`).
+ * A plain file name is kept. A file in a directory of its own, or with a
+ * name the host does not take, gets one made of its path, with a mark of
+ * that path so two files do not get the same.
+ */
+export function providerArtifactPath(relativePath: string, tag: string): string {
+  const [producer, ...rest] = normalizePeerRelativePath(relativePath).split('/')
+  if (!producer || rest.length === 0) return relativePath
+  if (rest.length === 1 && PLAIN_NAME.test(rest[0]!)) return `${producer}/${tag}/${rest[0]}`
+  const flat = rest.join('_').replace(/[^A-Za-z0-9._-]/g, '_')
+  const dot = flat.lastIndexOf('.')
+  const extension = dot > 0 && flat.length - dot <= 16 ? flat.slice(dot) : ''
+  const stem = flat.slice(0, flat.length - extension.length).replace(/^[^A-Za-z0-9]+/, '').slice(0, 80) || 'file'
+  const mark = createHash('sha256').update(rest.join('/')).digest('hex').slice(0, 8)
+  return `${producer}/${tag}/${stem}-${mark}${extension}`
 }
 
 export function isCreateOnlyConflict(err: unknown): boolean {

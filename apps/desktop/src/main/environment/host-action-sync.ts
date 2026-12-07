@@ -352,8 +352,9 @@ export async function syncHostActionOutputs(
         }
         continue
       }
-      const nodePath = nodeZonePath(deps.zone, zone.sessionId, zone.relativePath)
-      planned.push({ ref, sessionId: zone.sessionId, relativePath: zone.relativePath, nodePath, size: delivery.total, delivery })
+      // Where the file lands on the node: the delivery names it, and that is not always where this desktop wrote it.
+      const nodePath = nodeZonePath(deps.zone, zone.sessionId, delivery.relativePath)
+      planned.push({ ref, sessionId: zone.sessionId, relativePath: delivery.relativePath, nodePath, size: delivery.total, delivery })
     }
     if (planned.length === 0) return reply
 

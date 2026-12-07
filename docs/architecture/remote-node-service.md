@@ -2133,10 +2133,20 @@ the member to connect, and queues the action only after it answered:
 - The session host serves such a member the Host Action calls, the
   confirmation call, and files under the member's own directory of the
   session's zone (`<producer>/<tag>/<name>`), with no grant of its own to
-  that member. The desktop's uploader does not name a tool's files that way
-  yet, so on such a connection a tool that writes a file still returns its
-  result, with a note that the file was not delivered. The file is not
-  sent again.
+  that member. The tag is the start of the member's key
+  (`meshProviderTag`).
+- A desktop names a file for that directory when the file is recorded for
+  delivery over such a connection (`zone-delivery.ts`,
+  `providerArtifactPath`): a plain file name is kept, and a file in a
+  directory of its own or with a name the host does not take gets a flat
+  name made of its path. The tool's reply names the path the file lands at
+  on the host. A file the reply could not wait for is carried by the
+  transfer worker of that connection, and the session is woken by the same
+  path.
+- When the connection closes while a file is still owed, the desktop dials
+  the host again by itself, after 2 s, 10 s, 30 s, 60 s and 120 s, and
+  stops then or once nothing is owed. The host admits such a file by the
+  action it queued for that member, without a session lease.
 - A call the member does not take fails the tool call at once with the
   member's name: `forbidden` when the member, or one that passes its
   capability on, refuses, and `unavailable` when it cannot be reached.

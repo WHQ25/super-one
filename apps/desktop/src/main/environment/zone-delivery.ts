@@ -40,7 +40,10 @@ import {
 } from '../db/db-session-deliveries'
 import { ADHOC_SESSION_ID, isUnderSyncZone, zoneArtifactRef, zoneRelativePath } from '../media/media-output-paths'
 import { currentCallOwner, holdSealedDelivery, registerArtifact, type ArtifactRef } from '../mcp/artifact-registry'
+import { meshProviderTag, providerArtifactPath } from '@superone/runtime/mesh/peer-artifact'
+import { getActiveMeshDomain } from '../node-host/mesh-domain-ref'
 import { mintHolder, retireHolder } from './delivery-holders'
+import { isMemberInvocation } from './member-invocation-id'
 import { canonicalClaimPath } from './sync-zone-paths'
 import { readZoneOwner } from './zone-owner'
 
@@ -118,7 +121,7 @@ export function reserveZoneFile(input: ZoneFileInput): string | null {
     sessionId: input.sessionId,
     connectionId,
     localPath: input.path,
-    relativePath: relativeOf(input.sessionId, input.path),
+    relativePath: destinationPath(connectionId, relativeOf(input.sessionId, input.path)),
     origin: input.origin,
     phase: 'writing',
     holder,
@@ -199,7 +202,7 @@ export function sealZoneFile(input: ZoneFileInput & { bytes?: Buffer | string })
       sessionId: input.sessionId,
       connectionId,
       localPath: input.path,
-      relativePath: relativeOf(input.sessionId, input.path),
+      relativePath: destinationPath(connectionId, relativeOf(input.sessionId, input.path)),
       origin: input.origin,
       phase: 'sealed',
       holder,
@@ -279,6 +282,19 @@ export function _resetZoneDeliveryForTests(): void {
 }
 
 // ---------------------------------------------------------------------------
+
+/**
+ * The path a file gets at its destination. A node this desktop controls
+ * takes it where this desktop wrote it. A session host this desktop only
+ * runs tools for takes a provider's file under that provider's own
+ * directory and nowhere else, so the file is named there.
+ */
+function destinationPath(connectionId: string, relativePath: string): string {
+  if (!isMemberInvocation(connectionId)) return relativePath
+  const key = getActiveMeshDomain()?.memberFingerprint
+  // The host reads the tag from its roster, where keys are lower case.
+  return key ? providerArtifactPath(relativePath, meshProviderTag(key.toLowerCase())) : relativePath
+}
 
 function relativeOf(sessionId: string, path: string): string {
   const zone = zoneRelativePath(path)

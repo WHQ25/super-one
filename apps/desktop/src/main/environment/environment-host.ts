@@ -153,6 +153,7 @@ import { MemberInvocations } from './member-invocations'
 import { DesktopMemberLinks } from './desktop-member-links'
 import type { NamedInvocation } from '@superone/runtime/mesh/target'
 import { isMemberInvocation } from './member-invocation-id'
+import { listLiveDeliveries, nextDeliveryDueAt } from '../db/db-session-deliveries'
 import {
   RemoteHostActionConsumer,
   type HostActionExecutor,
@@ -369,6 +370,7 @@ export class EnvironmentHost {
       concurrency: this.hostActionConcurrency,
       pollWaitMs: this.hostActionPollWaitMs,
       transfers: () => this.transfers,
+      owes: (connectionId) => listLiveDeliveries(connectionId, Date.now()).length > 0 || nextDeliveryDueAt(connectionId) !== null,
     })
     this.registry = new EnvironmentRegistryImpl({
       dataDir,

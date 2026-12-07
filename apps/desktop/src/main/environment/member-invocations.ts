@@ -57,8 +57,12 @@ function answers(connection: MeshMemberConnection): Promise<boolean> {
   })
 }
 
+/** Waits before each try to reach a session host again for files still owed to it. */
+const REDIAL_DELAYS_MS = [2_000, 10_000, 30_000, 60_000, 120_000]
+
 interface Invocation {
   connectionId: string
+  hostKey: string
   environmentId: string
   connection: MeshMemberConnection
   gateway: RemoteEnvironmentGateway
@@ -71,6 +75,9 @@ export interface MemberInvocationsOptions {
   pollWaitMs?: number
   /** Deferred uploads of files this desktop owes the session host, per connection. */
   transfers?: () => { start(connectionId: string): void; stop(connectionId: string): void } | null
+  /** Whether a file is still owed over that connection: it is opened again for it after it closed. */
+  owes?: (connectionId: string) => boolean
+  redialDelaysMs?: readonly number[]
   /** The ways to a member; defaults to the listeners and relay rooms its route hints and roster entry name. */
   routesOf?: (member: RosterMember, members: readonly RosterMember[]) => MeshMemberRoute[]
   log?: { info(message: string): void; warn(message: string): void }
@@ -86,15 +93,19 @@ type RosterMember = NonNullable<ReturnType<typeof meshStatus>['members']>[number
  * member that asked, with the Host Action consumer running on it: poll,
  * claim, execute, respond. It is no pairing: it is listed nowhere, controls
  * no session, and holds no lease. It ends when the transport closes; the
- * session host asks again when it has another action. Files are written
- * to the host without a session lease; the host takes a provider's files
- * only under that provider's own directory of the session's zone.
+ * session host asks again when it has another action, and this desktop
+ * dials again by itself, a few times, while it still owes the host a
+ * file. Files are written to the host without a session lease; the host
+ * takes a provider's files only under that provider's own directory of the
+ * session's zone.
  */
 export class MemberInvocations {
   private readonly live = new Map<string, Invocation>()
   private readonly opening = new Map<string, Promise<void>>()
   /** The actions other members asked this desktop to run for session hosts it grants nothing itself. */
   readonly named = new NamedInvocations()
+  /** Tries made for files owed, and the wait before the next, per connection. */
+  private readonly redials = new Map<string, { tries: number; timer: ReturnType<typeof setTimeout> | null }>()
 
   constructor(private readonly options: MemberInvocationsOptions) {}
 
@@ -138,7 +149,7 @@ export class MemberInvocations {
         ...(this.options.concurrency ? { concurrency: this.options.concurrency } : {}),
         ...(this.options.pollWaitMs ? { pollWaitMs: this.options.pollWaitMs } : {}),
       })
-      const invocation: Invocation = { connectionId, environmentId: member.environmentId, connection, gateway, consumer }
+      const invocation: Invocation = { connectionId, hostKey, environmentId: member.environmentId, connection, gateway, consumer }
       this.live.set(connectionId, invocation)
       connection.onClose(() => this.end(invocation, 'closed'))
       if (connection.closed) throw unavailable('the connection to the session host closed')
@@ -157,6 +168,34 @@ export class MemberInvocations {
     this.options.transfers?.()?.stop(invocation.connectionId)
     invocation.consumer.stop(reason)
     invocation.connection.close()
+    // The host asks again for an action, never for a file: one still owed goes over a connection opened for it.
+    if (reason === 'closed') this.redial(invocation.connectionId, invocation.hostKey)
+  }
+
+  private owes(connectionId: string): boolean {
+    try {
+      return this.options.owes?.(connectionId) === true
+    } catch {
+      return false
+    }
+  }
+
+  private redial(connectionId: string, hostKey: string): void {
+    const delays = this.options.redialDelaysMs ?? REDIAL_DELAYS_MS
+    const state = this.redials.get(connectionId) ?? { tries: 0, timer: null }
+    if (!this.owes(connectionId)) {
+      this.redials.delete(connectionId)
+      return
+    }
+    if (state.timer || state.tries >= delays.length) return
+    state.timer = setTimeout(() => {
+      state.timer = null
+      state.tries += 1
+      if (this.live.has(connectionId) || !this.owes(connectionId)) return
+      this.connect(hostKey).catch(() => this.redial(connectionId, hostKey))
+    }, delays[state.tries])
+    state.timer.unref?.()
+    this.redials.set(connectionId, state)
   }
 
   /** The gateway of a member connection, or null when the id names none that is open. */
@@ -172,6 +211,8 @@ export class MemberInvocations {
   }
 
   stopAll(reason = 'stopped'): void {
+    for (const state of this.redials.values()) if (state.timer) clearTimeout(state.timer)
+    this.redials.clear()
     for (const invocation of [...this.live.values()]) this.end(invocation, reason)
   }
 }

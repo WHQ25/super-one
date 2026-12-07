@@ -364,6 +364,49 @@ describe('a tool run for another member', () => {
     }
   })
 
+  it('runs an action a member asked for as the one action it was first claimed as', async () => {
+    await inMeshWith([], homes)
+    const { addMeshMember, meshRpcPort } = await import('@superone/runtime/mesh')
+    const { generateEd25519KeyPair } = await import('@superone/runtime/crypto/crypto-util')
+    const { NamedInvocations, invocationDigest } = await import('@superone/runtime/mesh/target')
+    const between = generateEd25519KeyPair()
+    addMeshMember(homes.at(-1)!, { key: between.fingerprint, publicKey: between.publicKeyRaw.toString('hex'), environmentId: 'env-between', name: 'between', kind: 'node' })
+    meshRpcPort(homes.at(-1)!).setGrants({ memberFingerprint: between.fingerprint, grants: [{ capability: 'browser' }] })
+    // What this desktop keeps of the actions it was asked for, as it keeps them.
+    const kept = new NamedInvocations()
+    let hostKey = ''
+    envHost.claimMemberInvocation.mockImplementation((host, actionId, digest) => {
+      hostKey = host
+      const named = kept.claim(host, actionId, digest)
+      return named && { ...named, reported: [...named.reported] }
+    })
+    envHost.forgetMemberInvocation.mockImplementation((host: string, actionId: string) => kept.forget(host, actionId))
+    const action = (args: Record<string, unknown>, signal = new AbortController().signal) => desktopHostActionExecutor(
+      claimed({ toolName: 'browser_snapshot', toolGroup: 'browser', sessionId: 'node-session', args }), signal, 'member:env-1')
+    const ask = () => kept.name(hostKey, 'a1', { capability: 'browser', via: between.fingerprint, reported: [hostKey] })
+    try {
+      await action({ tabId: 1 })
+      // Asked for, claimed, and given up: the run is over, and so is what was asked for.
+      ask()
+      const gone = new AbortController()
+      gone.abort()
+      await action({ tabId: 1 }, gone.signal)
+      expect(browser.executeBrowserTool).not.toHaveBeenCalled()
+      // The same id with other arguments is another action, which nobody asked for.
+      expect(await action({ tabId: 2 })).toEqual(refusal('not granted: browser'))
+      expect(browser.executeBrowserTool).not.toHaveBeenCalled()
+
+      // Claimed as one action and still running, the id is taken for no other.
+      ask()
+      expect(kept.claim(hostKey, 'a1', invocationDigest({ sessionId: 'node-session', toolName: 'browser_snapshot', args: { tabId: 1 } }))).not.toBeNull()
+      expect(await action({ tabId: 2 })).toEqual(refusal('not granted: browser'))
+      expect(browser.executeBrowserTool).not.toHaveBeenCalled()
+    } finally {
+      envHost.claimMemberInvocation.mockImplementation(() => null)
+      envHost.forgetMemberInvocation.mockReset()
+    }
+  })
+
   it('checks every call on a connection it dialed as a member, whatever the claim carries', async () => {
     await inMeshWith([{ capability: 'browser' }, { capability: 'agent' }], homes)
     expect((await run('browser_snapshot', 'member:env-1')).outcome).toBe('succeeded')

@@ -290,7 +290,7 @@ describe('a call for a provider several members away', () => {
     expect(await ask('action-4')).toEqual({ connected: true, capability: 'device' })
     // A member takes back what it asked for the same way: sent on over a whole step, and taken by D from the member that calls it.
     expect(await onPhone.call('invocation.wake', { capability: 'device', cancel: phone.key }, env)).toEqual({ cancelled: 1 })
-    expect(asked.at(-1)).toEqual({ at: 'D', cancel: { via: B.key, through: phone.key } })
+    expect(asked.at(-1)).toEqual({ at: 'D', cancel: { via: B.key, through: phone.key, route: [phone.key, A.key] } })
     expect(await refusal(onPhone.call('invocation.wake', { capability: 'browser', cancel: phone.key }, env))).toMatchObject({ code: 'forbidden' })
     expect(grant(A, phone, [], D)).toEqual({ ok: true })
     expect(await refusal(ask('action-5'))).toMatchObject({ code: 'forbidden' })

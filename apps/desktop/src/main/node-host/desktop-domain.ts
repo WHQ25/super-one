@@ -455,9 +455,9 @@ function desktopRpcHooks(deps: DesktopDomainDeps, nodeHome: string): RpcHostHook
       const { getEnvironmentHost } = await import('../environment/environment-host')
       await getEnvironmentHost().connectMemberInvocation({ host, connect, ...(named ? { named: { ...named, capability } } : {}) })
     },
-    cancelInvocations: async ({ via, through }) => {
+    cancelInvocations: async ({ via, through, route }) => {
       const { getEnvironmentHost } = await import('../environment/environment-host')
-      return getEnvironmentHost().cancelMemberInvocations(via, through)
+      return getEnvironmentHost().cancelMemberInvocations(via, through, route)
     },
     probeHarnessReadiness: deps.hooks.probeHarnessReadiness,
     assertSessionHarnessRuntimeReady: deps.hooks.assertSessionHarnessRuntimeReady,

@@ -624,7 +624,7 @@ describe('invocation.wake', () => {
     const connect = vi.fn()
     const cancel = vi.fn(() => 2)
     expect((await wake({ connect, cancel, body: { cancel: 'Host-M' } })).result).toEqual({ cancelled: 2 })
-    expect(cancel).toHaveBeenCalledWith({ via: 'node-b', through: 'host-m' })
+    expect(cancel).toHaveBeenCalledWith({ via: 'node-b', through: 'host-m', route: [] })
     // Only a member this device grants the capability, as for the request itself; a device that keeps nothing drops nothing.
     expect((await wake({ connect, cancel, grants: [], body: { cancel: 'host-m' } })).error).toMatchObject({ code: 'forbidden' })
     expect((await wake({ connect, body: { cancel: 'host-m' } })).result).toEqual({ cancelled: 0 })
@@ -708,6 +708,23 @@ describe('invocation.wake', () => {
     expect(fresh.drop('between', 'middle')).toBe(1)
     fresh.name('host-n', 'n2', { capability: 'browser', via: 'between' })
     expect(fresh.drop('between', 'between')).toBe(1)
+
+    // Sent on for another member, it reaches only what was asked through the members it came through.
+    const routed = new NamedInvocations()
+    const ask = (id: string, reported: string[]) => routed.name(reported[0]!, id, { capability: 'browser', via: 'between', reported })
+    ask('m1', ['host-m'])
+    ask('n1', ['host-n'])
+    ask('p1', ['host-p', 'middle'])
+    ask('q1', ['host-q', 'other'])
+    // One session host takes back nothing of another, by its name or by the member they both ask through.
+    expect(routed.drop('between', 'host-m', ['host-n'])).toBe(0)
+    expect(routed.drop('between', 'between', ['Host-N'])).toBe(1)
+    expect(routed.claim('host-n', 'n1', digest)).toBeNull()
+    // A member in between takes back for a host that asked through it, and for none that asked another way.
+    expect(routed.drop('between', 'host-q', ['middle'])).toBe(0)
+    expect(routed.drop('between', 'host-p', ['host-p'])).toBe(0)
+    expect(routed.drop('between', 'host-p', ['middle'])).toBe(1)
+    expect(['m1', 'q1'].map((id, at) => routed.claim(['host-m', 'host-q'][at]!, id, digest) !== null)).toEqual([true, true])
   })
 
   it('answers unavailable where nothing runs tools for other members, or the session host cannot be reached', async () => {

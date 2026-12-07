@@ -128,7 +128,7 @@ async function node(member: Member, options: {
   routesOf?: (member: { key: string }) => MeshMemberRoute[]
   relay?: string
   connectInvocation?: (input: WakeInput) => Promise<void>
-  cancelInvocations?: (input: { via: string; through: string }) => number
+  cancelInvocations?: (input: { via: string; through: string; route: readonly string[] }) => number
   /** The action queue of the sessions this member hosts, served to a member that connected to run their tools. */
   hostActions?: () => HostActionChannel
 } = {}) {
@@ -378,7 +378,7 @@ describe('members that dial each other', () => {
       const studio = await node(S, { connectInvocation: async (input) => {
         if (input.connect && !(consumer && !consumer.closed)) consumer = await dial(S, Object.values(members).find((member) => member.key === input.host)!)
         if (input.named) named.name(input.host, input.named.actionId, { ...input.named, capability: input.capability })
-      }, cancelInvocations: ({ via, through }) => named.drop(via, through) })
+      }, cancelInvocations: ({ via, through, route }) => named.drop(via, through, route) })
       type Claim = { actionId: string; claimToken: string; toolName: string; decision: ReturnType<typeof runMemberTool> }
       /** S's consumer claims every action queued for it and decides as a desktop does before it runs a tool. */
       const claim = async (): Promise<Claim[]> => {
@@ -507,6 +507,15 @@ describe('members that dial each other', () => {
       const through = host.links.link(A.environmentId)
       expect(await settled(through.client.rpc('invocation.wake', { capability: 'computer', actionId: 'other-1' }, S.environmentId))).toMatchObject({ code: 'forbidden' })
       expect(askedOf(S).filter((wake) => wake.caller === A.key)).toEqual([])
+
+      // What M takes back through A is what M asked for: nothing A sent on for another session host.
+      named.name('host-n', 'theirs-1', { capability: 'browser', via: A.key, reported: ['host-n'] })
+      named.name(M.key, 'mine-1', { capability: 'browser', via: A.key, reported: [M.key] })
+      const back = (cancel: string) => through.client.rpc('invocation.wake', { capability: 'browser', cancel }, S.environmentId)
+      expect(await back('host-n')).toEqual({ cancelled: 0 })
+      expect(await back(A.key)).toEqual({ cancelled: 1 })
+      expect(named.claim(M.key, 'mine-1', 'any')).toBeNull()
+      expect(named.claim('host-n', 'theirs-1', 'any')).not.toBeNull()
 
       // An action S was asked for is claimed soon after or not run: asked for and left for longer, it is refused.
       const first = snapshot()

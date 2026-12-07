@@ -291,15 +291,20 @@ export class NamedInvocations {
   /**
    * A member takes back what it asked for and no run has claimed: every
    * such action, or those for a member the call came through (`through`:
-   * the session host, or a member its reported chain names). Returns how
-   * many went.
+   * the session host, or a member its reported chain names). `route` is
+   * the chain the taking back itself was reported to come through: it
+   * reaches only what was asked through those same members, so a member
+   * that sends a call on takes back only what it sent on. Returns how many
+   * went.
    */
-  drop(via: string, through: string): number {
+  drop(via: string, through: string, route: readonly string[] = []): number {
     const [caller, member] = [via.toLowerCase(), through.toLowerCase()]
     let dropped = 0
     for (const [key, entry] of this.named) {
       if (entry.via !== caller || entry.claimed !== undefined) continue
       if (member !== caller && entry.host !== member && !entry.reported.includes(member)) continue
+      const sameWay = entry.reported.slice(entry.reported.length - route.length)
+      if (sameWay.length !== route.length || route.some((key, at) => key.toLowerCase() !== sameWay[at])) continue
       this.named.delete(key)
       dropped += 1
     }

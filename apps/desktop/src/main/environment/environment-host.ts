@@ -617,8 +617,8 @@ export class EnvironmentHost {
   }
 
   /** A member takes back the actions it asked for that no run has claimed. Returns how many went. */
-  cancelMemberInvocations(via: string, through: string): number {
-    return this.memberInvocations.named.drop(via, through)
+  cancelMemberInvocations(via: string, through: string, route: readonly string[]): number {
+    return this.memberInvocations.named.drop(via, through, route)
   }
 
   /** The run of an action another member asked for ended. */

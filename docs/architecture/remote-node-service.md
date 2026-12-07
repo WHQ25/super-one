@@ -2234,7 +2234,10 @@ action, connected or not (`packages/runtime/src/mesh/target-wake.ts`):
   cancel }`, naming the member the step was taken from, sent on by the
   members between (`keepMeshWakeCancels`). The provider drops what the
   member that calls it had asked for that member and no run has claimed.
-  Nothing waits for it; without it the 30 s run out.
+  Sent on for another member, it reaches only what was asked through the
+  members it came through itself, so each member takes back what it sent
+  on and nothing another member asked for. Nothing waits for it; without
+  it the 30 s run out.
 - Only the action and its files go over the provider's connection to the
   session host. Nothing else is granted by the request.
 - An action already claimed runs to its end.

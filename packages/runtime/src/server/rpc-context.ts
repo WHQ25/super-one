@@ -506,7 +506,7 @@ export interface RpcHostHooks {
    * named by `through`, or everything when it names itself. Returns how
    * many requests went.
    */
-  cancelInvocations?(input: { via: string; through: string }): Promise<number> | number
+  cancelInvocations?(input: { via: string; through: string; route: readonly string[] }): Promise<number> | number
   listHarnessModels(
     store: ProvidersPort,
     harness: string,

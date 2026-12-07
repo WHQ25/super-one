@@ -622,6 +622,25 @@ describe('members that dial each other', () => {
     expect(holds(B, D)).toEqual([])
   }, 30_000)
 
+  it('dials a member that keeps closing its link over a changed grant later each time, not at once', async () => {
+    const { D, B } = mesh('D', 'B')
+    const [, middle] = [await node(D), await node(B)]
+    const scopes = () => meshHeldPaths(B.home).filter((path) => path.origin === D.key).map((path) => path.scope)
+    expect(grant(D, B, [{ capability: 'agent' }])).toEqual({ ok: true })
+    await vi.waitFor(() => expect(linked(middle.links, D)).toBe(true), { timeout: 10_000 })
+    // D narrows what B holds: B's link is closed for it, and B asks again at once.
+    expect(grant(D, B, [{ capability: 'agent', scope: { harness: 'codex' } }])).toEqual({ ok: true })
+    await vi.waitFor(() => expect(scopes()).toEqual([{ harness: 'codex' }]), { timeout: 10_000 })
+    await vi.waitFor(() => expect(linked(middle.links, D)).toBe(true), { timeout: 10_000 })
+    // It does so again right after. B waits before it dials this time, as for a member that did not answer.
+    const dialed = opens
+    expect(grant(D, B, [{ capability: 'agent', scope: { harness: 'claude' } }])).toEqual({ ok: true })
+    await vi.waitFor(() => expect(linked(middle.links, D)).toBe(false), { timeout: 5_000 })
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    expect(opens).toBe(dialed)
+    await vi.waitFor(() => expect(scopes()).toEqual([{ harness: 'claude' }]), { timeout: 10_000 })
+  }, 60_000)
+
   it('asks a member it holds a capability from to connect, and that member dials it back as itself', async () => {
     const { D, B } = mesh('O', 'D', 'B')
     const asked: Array<{ capability: string; host: string }> = []

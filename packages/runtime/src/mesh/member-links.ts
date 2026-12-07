@@ -100,6 +100,8 @@ export function orderMemberRoutes(routes: readonly MeshMemberRoute[], measured: 
 
 const RETRY_BASE_MS = 1_000
 const RETRY_MAX_MS = 60_000
+/** A link that stayed up this long before the member closed it over a changed grant starts a new run of such closes. */
+const REVOKED_RUN_MS = 30_000
 const REANNOUNCE_MS = 10 * 60_000
 /** How long a listener address is given to answer. A member on another network names addresses that never will, and the relay must not wait for them. */
 const LISTENER_CONNECT_TIMEOUT_MS = 3_000
@@ -213,6 +215,8 @@ interface MemberState {
   probes: Map<string, { failures: number; retryAt: number }>
   /** The exchange running with the member now, and whether something changed while it ran. */
   exchanging: { connection: MeshMemberConnection; again: boolean; done: Promise<void> } | null
+  /** Closes in a row by which the member said this device's grant there changed. */
+  revokedCloses: number
 }
 
 
@@ -257,7 +261,7 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
       state = {
         key: member.key, environmentId: member.environmentId, connection: null, link: null, dialing: null,
         refusedAt: null, failures: 0, retryAt: 0, announced: null, announcedAt: 0, measured: new Map(), probes: new Map(),
-        exchanging: null,
+        exchanging: null, revokedCloses: 0,
       }
       states.set(member.key, state)
     }
@@ -370,6 +374,7 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
       follow: () => Promise.reject(unavailable('Streams are not served over a link this device dialed')),
     }
     const lost = () => { if (state.connection === connection) drop(state) }
+    const adoptedAt = Date.now()
     connection.onOffersChanged(() => {
       if (state.connection !== connection) return
       void exchange(state, connection).then(() => { if (!holdsFrom(state.key)) lost() }).catch(lost)
@@ -379,13 +384,18 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
       state.connection = null
       state.link = null
       if (stopped) return
-      if (code === 4003) {
+      // A link that stayed up ends a run of such closes.
+      if (code !== 4003 || Date.now() - adoptedAt >= REVOKED_RUN_MS) state.revokedCloses = 0
+      if (code === 4003 && (state.revokedCloses += 1) === 1) {
         // The grant this device held there changed: ask again now, so a withdrawal is told onward as one.
         state.retryAt = 0
         void sync()
         return
       }
       failed(state, unavailable(`link closed (${code})`))
+      // A member that keeps closing a link it just took is dialed again as one that does not answer is: later each time.
+      // A dial that is answered clears the failures, so the run of closes is what is counted.
+      if (code === 4003) state.retryAt = Date.now() + Math.min(RETRY_BASE_MS * 2 ** (state.revokedCloses - 2), RETRY_MAX_MS)
       schedule(state.retryAt - Date.now())
     })
     if (replaced) retire(replaced)

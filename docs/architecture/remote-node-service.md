@@ -2290,8 +2290,7 @@ member to connect, and queues the action only after it answered:
 - When the connection closes while a file is still owed, the desktop dials
   the host again by itself, after 2 s, 10 s, 30 s, 60 s and 120 s, and
   stops then or once nothing is owed. The host admits such a file by the
-  action it queued for that member, not by a grant or a lease, so a file
-  produced while a chain stood is still delivered after the chain ended.
+  action it queued for that member, without a session lease.
 - A call the member does not take fails the tool call at once with the
   member's name: `forbidden` when the member, or one that passes its
   capability on, said no, else `unavailable`. Nothing waits for the

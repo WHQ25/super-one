@@ -152,6 +152,11 @@ describe('outputs of a tool run for another member\'s session', () => {
     expect(node.files.get(landed)!.toString()).toBe('png-bytes')
     expect(JSON.parse(out.content![0].text!)).toEqual({ path: `/home/node/.superone/node/sync/s1/${landed}` })
     expect(rowOf(ref)).toMatchObject({ connectionId: host, relativePath: landed, outcome: 'done' })
+
+    // Named again in a later call, the host's path is read back from the host into this desktop's mirror of it.
+    const again = await mapHostActionInputs({ path: `/home/node/.superone/node/sync/s1/${landed}` }, { ...node.deps, connectionId: host, sessionId: 's1', toolName: 'browser_upload' })
+    expect(again.path).toBe(join(root, 'sync', 's1', 'browser', tag, 'shot.png'))
+    expect(readFileSync(again.path as string, 'utf8')).toBe('png-bytes')
   })
 
   it('are carried by the worker to the same place when the reply could not wait, and woken by that path', async () => {

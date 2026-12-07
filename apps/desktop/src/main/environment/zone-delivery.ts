@@ -292,7 +292,8 @@ export function _resetZoneDeliveryForTests(): void {
 function destinationPath(connectionId: string, relativePath: string): string {
   if (!isMemberInvocation(connectionId)) return relativePath
   const key = getActiveMeshDomain()?.memberFingerprint
-  return key ? providerArtifactPath(relativePath, meshProviderTag(key)) : relativePath
+  // The host reads the tag from its roster, where keys are lower case.
+  return key ? providerArtifactPath(relativePath, meshProviderTag(key.toLowerCase())) : relativePath
 }
 
 function relativeOf(sessionId: string, path: string): string {

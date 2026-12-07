@@ -475,6 +475,13 @@ export function createMeshMemberLinks(options: MeshMemberLinksOptions): MeshMemb
       // A listener address that did not answer is left alone until its turn comes again.
       const due = every.filter((route) => route.relayLegs > 0 || now >= (state.probes.get(route.id)?.retryAt ?? 0))
       if (state.connection && !state.connection.closed) {
+        // What it passes was set aside when another connection of it closed, a pairing it had here. This link
+        // to it is up, so it is asked again: what it still passes is held again, and the rest is let go.
+        if (meshSetAsidePaths(nodeHome).some((path) => path.path[path.path.length - 2] === state.key)) {
+          const connection = state.connection
+          await exchange(state, connection).catch(() => { if (state.connection === connection) drop(state) })
+          if (!state.connection || state.connection.closed) return
+        }
         const legs = state.connection.relayLegs
         const better = due.filter((route) => route.relayLegs < legs)
         if (better.length > 0) await dial(state, member, better)

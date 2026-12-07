@@ -337,3 +337,46 @@ test('pinned session rows do not render projectName as a subtitle', async () => 
   expect(pinnedPanel.getByText('Pinned one')).toBeTruthy()
   expect(pinnedPanel.queryByText('repo')).toBeNull()
 })
+
+test('device project lists share the room the drawer has left and reopen at that size', async () => {
+  const device = (id: string, label: string, isLocalHost: boolean): MobileEnvironmentBucket => ({
+    connectionId: isLocalHost ? 'local' : id,
+    environmentId: id,
+    label,
+    kind: isLocalHost ? 'local' : 'cli-node',
+    connection: 'connected',
+    activePath: isLocalHost ? null : 'lan',
+    isLocalHost,
+    projectsStatus: 'ready',
+    projects: [{
+      key: isLocalHost ? '/repo' : `remote:${id}:/srv/api`,
+      environmentId: id,
+      connectionId: isLocalHost ? 'local' : id,
+      isLocalHost,
+      project: isLocalHost ? { path: '/repo', name: 'repo' } : { path: '/srv/api', name: 'api' },
+    }],
+  })
+  const environments = [device('env-local', 'Mac Studio', true), device('env-remote', 'Linux Box', false)]
+  const layout = (rect: { y?: number; height: number }) => ({ nativeEvent: { layout: { x: 0, y: 0, width: 280, ...rect } }, persist() {} })
+  const heightOf = (id: string) => screen.getByTestId(`environment-projects-${id}`).props.style.height
+
+  const view = await renderWithTheme(remountable(true, { environments }))
+  await act(async () => { fireEvent(screen.getByTestId('workspace-list-scroll'), 'layout', layout({ height: 600 })) })
+  await act(async () => { fireEvent(screen.getByTestId('workspace-multi-device-list'), 'layout', layout({ y: 8, height: 400 })) })
+  await act(async () => { fireEvent(screen.getByTestId('workspace-offline-devices'), 'layout', layout({ height: 40 })) })
+  await act(async () => { fireEvent(screen.getByTestId('environment-project-rows-env-local'), 'layout', layout({ height: 80 })) })
+  await act(async () => { fireEvent(screen.getByTestId('environment-project-rows-env-remote'), 'layout', layout({ height: 900 })) })
+
+  // 600 - 8 above - 40 offline - 16 padding - two 44pt headings leaves 448. The short device keeps 80.
+  expect(heightOf('env-local')).toBe(80)
+  expect(heightOf('env-remote')).toBe(368)
+  expect(screen.getByTestId('environment-projects-env-remote').props.scrollEnabled).toBe(true)
+
+  // Folding the short device hands its rows' room to the long one.
+  await act(async () => { fireEvent.press(screen.getByTestId('environment-header-env-local')) })
+  expect(heightOf('env-remote')).toBe(448)
+
+  await view.rerender(remountable(false, { environments }))
+  await view.rerender(remountable(true, { environments }))
+  expect(heightOf('env-remote')).toBe(448)
+})

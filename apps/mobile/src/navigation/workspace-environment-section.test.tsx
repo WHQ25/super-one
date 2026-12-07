@@ -230,3 +230,38 @@ test('a host switched off on this phone says so and swipes to turn back on', asy
   await swipe.run('turn-on')
   expect(onSetMuted).toHaveBeenCalledWith(muted, false)
 })
+
+const layout = (height: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width: 300, height } }, persist() {} })
+
+test('holds the project list at the cap until its rows are measured', async () => {
+  const onProjectListContentHeight = jest.fn()
+  await renderWithTheme(makeSection({ onProjectListContentHeight }))
+  const list = screen.getByTestId('environment-projects-env-1')
+  expect(list.props.style).toEqual({ maxHeight: 256, flexGrow: 0, flexShrink: 0 })
+  expect(list.props.scrollEnabled).toBe(false)
+
+  await act(async () => { fireEvent(screen.getByTestId('environment-project-rows-env-1'), 'layout', layout(119.4)) })
+  expect(onProjectListContentHeight).toHaveBeenCalledWith(120)
+})
+
+test('a project list that fits keeps its own height and leaves the drag to the drawer', async () => {
+  await renderWithTheme(makeSection({ projectListMaxHeight: 300, projectListContentHeight: 120 }))
+  const list = screen.getByTestId('environment-projects-env-1')
+  expect(list.props.style).toEqual({ height: 120, flexGrow: 0, flexShrink: 0 })
+  expect(list.props.scrollEnabled).toBe(false)
+  expect(screen.queryByTestId('project-list-fade-bottom')).toBeNull()
+})
+
+test('a project list past its share scrolls inside it and fades the clipped edge', async () => {
+  await renderWithTheme(makeSection({ projectListMaxHeight: 300, projectListContentHeight: 900 }))
+  const list = screen.getByTestId('environment-projects-env-1')
+  expect(list.props.style).toEqual({ height: 300, flexGrow: 0, flexShrink: 0 })
+  expect(list.props.scrollEnabled).toBe(true)
+  expect(screen.getByTestId('project-list-fade-bottom')).toBeTruthy()
+  expect(screen.queryByTestId('project-list-fade-top')).toBeNull()
+
+  await act(async () => {
+    fireEvent.scroll(list, { nativeEvent: { contentOffset: { y: 200 }, contentSize: { height: 900, width: 300 }, layoutMeasurement: { height: 300, width: 300 } } })
+  })
+  expect(screen.getByTestId('project-list-fade-top')).toBeTruthy()
+})

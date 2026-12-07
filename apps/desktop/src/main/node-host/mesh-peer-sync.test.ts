@@ -8,6 +8,7 @@ import { addMeshMember, createMesh, meshRpcPort, rawPublicKeyFromPem } from '@su
 import { installMeshDocument, readMeshDocument } from '@superone/runtime/mesh/store'
 import { boundMeshClient, meshHeldPaths, meshPeerReport, meshTargetMembers, resetMeshPeerLinksForTests } from '@superone/runtime/mesh/peer-links'
 import type { AuthenticatedClient } from '@superone/runtime/server/auth-service'
+import { publishMeshRouteHints, resetMeshRouteHintsForTests } from '@superone/runtime/mesh/route-hints'
 import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
 import { dispatchRpc } from '@superone/runtime/server/rpc-dispatch'
 import type { HostRpcContext } from '@superone/runtime/server/rpc-context'
@@ -19,6 +20,7 @@ afterEach(() => {
   setActiveMeshDomain(null)
   resetMeshPeerSyncForTests()
   resetMeshPeerLinksForTests()
+  resetMeshRouteHintsForTests()
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
@@ -55,6 +57,8 @@ describe('syncMeshPeer', () => {
   it('binds, records what the node grants this desktop, and reports what this desktop grants it', async () => {
     const { nodeHome, nodeKey } = desktopWithNode()
     const self = loadOrCreateIdentity(nodeHome).publicKeyFingerprint
+    // Where this desktop's node host says it listens, published for the same home.
+    publishMeshRouteHints(nodeHome, [{ kind: 'lan', url: 'ws://192.168.1.20:4870' }])
     const { value, rpc } = link(nodeKey, [
       { environmentId: 'env-node', name: 'node', kind: 'node', key: nodeKey, offered: ['agent', 'browser'], callerGrants: ['agent'] },
     ])
@@ -65,11 +69,12 @@ describe('syncMeshPeer', () => {
       proof: expect.objectContaining({ typ: 'bind', member: self, host: nodeKey, client: 'paired-1', sig: expect.any(String) }),
     })
     expect(meshPeerReport(nodeHome, nodeKey)).toEqual({ offered: ['agent', 'browser'], granted: ['agent'], held: [] })
-    // The report carries the signed step of the grant.
+    // The report carries the signed step of the grant, and the route hints this desktop holds.
     expect(rpc).toHaveBeenNthCalledWith(2, 'mesh.offers', {
       offered: ['agent', 'browser'],
       granted: ['agent'],
       chains: [[expect.objectContaining({ typ: 'delegation', from: self, to: nodeKey, capability: 'agent' })]],
+      routes: [expect.objectContaining({ typ: 'routes', issuer: self, routes: [{ kind: 'lan', url: 'ws://192.168.1.20:4870' }], sig: expect.any(String) })],
     })
   })
 

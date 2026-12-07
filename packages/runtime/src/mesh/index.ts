@@ -62,6 +62,7 @@ import { bindMeshClient, recordMeshPeerReport, unbindMeshClient, verifyMeshBind 
 import { meshOfferChains, writeMeshGrants } from './delegations'
 import { effectiveCapabilityGrants, effectivePassedOnGrants, readMeshLocalLimits } from './local-limits'
 import { openPeerArtifacts } from './peer-artifact'
+import { exchangeMeshRouteHints } from './route-hints'
 import type { MeshRecord } from '@superone/shared/mesh/roster'
 import {
   applyMovedLeave,
@@ -120,6 +121,7 @@ export function meshRpcPort(nodeHome: string, options: MeshRpcPortOptions = {}) 
     },
     recordPeerReport: (memberKey: string, report: unknown) => recordMeshPeerReport(nodeHome, memberKey, report),
     offerChains: (memberKey: string) => meshOfferChains(nodeHome, memberKey),
+    exchangeRouteHints: (memberKey: string, hints: unknown) => exchangeMeshRouteHints(nodeHome, memberKey, hints),
     unbind: (clientSessionId: string) => unbindMeshClient(nodeHome, clientSessionId),
     recordActivity: (entry: Parameters<typeof recordCapabilityActivity>[1]) => recordCapabilityActivity(nodeHome, entry),
     peers: openPeerArtifacts(nodeHome),

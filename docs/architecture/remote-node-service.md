@@ -1995,10 +1995,10 @@ connected member grants this desktop with `access.listGrants` /
 
 A node also opens links of its own to other members
 (`packages/runtime/src/mesh/member-links.ts`, `member-client.ts`). A link is a
-mesh channel dialed with the node's member key to a slot in the other
-member's relay room; the room id is that member's key, and the relays are
-the ones its roster entry names. It is a new connection and leaves any
-pairing alone.
+mesh channel dialed with the node's member key, either to the other
+member's listener at an address its route hints name, or to a slot in its
+relay room; the room id is that member's key. It is a new connection and
+leaves any pairing alone.
 
 - A node dials a member it holds a capability from and keeps that link.
   Calls for that member, and for providers further along a chain, leave over
@@ -2021,10 +2021,48 @@ pairing alone.
   answered fastest last time; the first that answers is kept. Relay legs
   are counted from the transport that was opened. Links stop when the
   setting is off, the node leaves, or the member leaves the roster.
+- A member's listener addresses are tried together, each for 3 s, before
+  its relay rooms. One that does not answer is left alone for 30 s, doubling
+  up to 10 min, unless the member has no other route. A link over a relay
+  moves to a listener once one answers: the new connection exchanges and
+  takes over first, and the old one is closed 60 s later, so nothing held
+  over the link is set aside and calls already on it are answered.
 - A link a node dialed carries calls only; topics and details are refused.
   Every call over it has one 60 s deadline.
 - An envelope for an environment that is no other member of the node's mesh
   is still answered `environment_mismatch`.
+
+**Route hints** (`packages/runtime/src/mesh/route-hints.ts`) say where a
+member can be reached. They are not part of the roster.
+
+- A member signs its own hints with its member key (`typ: 'routes'`, its
+  mesh id, `issuedAt`, at most 8 addresses). An address is `lan` or
+  `tailscale`, `ws://<address>:<port>` of its listener, or `relay`, the URL
+  of the relay it keeps its mesh room on. A CLI node and a desktop's node
+  host publish theirs from the interfaces the listener is bound to, read
+  again every 30 s, and publish an empty list when they stop serving.
+  Container and VM bridge interfaces are left out. With more than 8, the
+  relay is kept first, then Tailscale addresses, then LAN ones.
+- Hints travel in `mesh.offers`: each side sends every hint it holds for
+  current members and takes the other's. So a member learns the address of
+  one it has no link to. A phone is handed none. New hints are sent on to
+  every member but the one they came from, through the same change notice
+  as offers.
+- A hint is taken only if the member it is about signed it as it stands,
+  that member is on this device's roster of the same mesh, and it is newer
+  than the one held. A device takes no hint about itself. Hints dated more
+  than 10 min ahead are refused.
+- A listener address must be an address literal in a private range (`lan`)
+  or the Tailscale range (`tailscale`): no name to resolve, no public,
+  loopback or link-local address, no path. A relay a hint names is dialed
+  only when this device already knows that relay, from a roster entry or as
+  the one it serves its own room on.
+- A hint only says where to try. The mesh channel proves the member at the
+  other end, and relay legs are counted from the transport.
+- Hints are held in memory. After a restart a member is reached by the
+  relay on its roster entry, or once another member hands its hints over.
+- Every member that exchanges offers learns the private addresses of the
+  members that publish them.
 
 The Devices view lists what this device holds from other members
 (`MeshDevicesSnapshot.held`: capability, scope, the members it comes

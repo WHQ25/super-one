@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import WebSocket from 'ws'
@@ -25,6 +26,7 @@ import { createMemberRpcRouter } from './member-router'
 import { watchMeshSteps } from './grant-watch'
 import { meshHeldPaths, recordMeshPeerReport, resetMeshPeerLinksForTests } from './peer-links'
 import { routedPaths } from './route-authority'
+import { acceptMeshRouteHints, knownMeshRouteHints, meshRouteAddressesOf, publishMeshRouteHints, resetMeshRouteHintsForTests } from './route-hints'
 import { pemFromRawPublicKey, rawPublicKeyFromPem } from './sign'
 import { addMeshMember, createMesh, installMeshDocument, meshStatus, readMeshDocument, removeMeshMember, syncMeshRecords } from './store'
 
@@ -35,8 +37,12 @@ const closers: Array<() => Promise<void> | void> = []
 afterEach(async () => {
   relayUrl = null
   opens = 0
+  offers = 0
+  listenerOpens.length = 0
+  addresses.clear()
   for (const close of closers.splice(0).reverse()) await close()
   resetMeshPeerLinksForTests()
+  resetMeshRouteHintsForTests()
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
@@ -85,6 +91,23 @@ const direct = (member: { key: string }): MeshMemberRoute[] => {
   return url ? [{ id: `direct:${url}`, relayLegs: 0, open: () => { opens += 1; return new WebSocket(url) } }] : []
 }
 
+/** The private addresses the tests' hints name, and the loopback listener each stands for. One that stands for none refuses the connection. */
+const addresses = new Map<string, string>()
+const listenerOpens: string[] = []
+const openListener = (url: string) => {
+  listenerOpens.push(url)
+  return new WebSocket(addresses.get(url) ?? 'ws://127.0.0.1:1/ws')
+}
+/** A member says where its listener is. */
+function publishListener(member: Member, address: string, answers = true) {
+  const url = `ws://${address}:4870`
+  if (answers) addresses.set(url, listeners.get(member.key)!)
+  publishMeshRouteHints(member.home, [{ kind: 'lan', url }])
+  return { kind: 'lan' as const, url }
+}
+/** `mesh.offers` calls every node of the test answered, to see an exchange settle. */
+let offers = 0
+
 /**
  * A member running as a node does: a real listener that takes mesh channels,
  * `dispatchRpc` on its home, its own links to other members, and the member
@@ -97,8 +120,8 @@ async function node(member: Member, options: { routesOf?: (member: { key: string
     nodeHome: member.home,
     enabled: () => true,
     offered: () => ['agent'],
-    // With a relay, the routes are the ones the roster names, opened by the production dialer.
-    ...(options.relay ? {} : { routesOf: options.routesOf ?? direct }),
+    // With a relay, the routes are the production ones: the rooms the roster names and the listeners the hints name.
+    ...(options.relay ? { openListener } : { routesOf: options.routesOf ?? direct }),
     intervalMs: 60_000,
     connectTimeoutMs: 5_000,
   })
@@ -112,7 +135,10 @@ async function node(member: Member, options: { routesOf?: (member: { key: string
     bindHost: '127.0.0.1',
     bindPort: 0,
     verifyDeviceProof: verifyPayload,
-    dispatchRpc,
+    dispatchRpc: (method, payload, ctx) => {
+      if (method === 'mesh.offers') offers += 1
+      return dispatchRpc(method, payload, ctx)
+    },
     createRpcContext: () => ({
       hooks: { experimentalMeshEnabled: () => true },
       mesh: meshRpcPort(member.home),
@@ -328,4 +354,131 @@ describe('members that dial each other', () => {
     // What D passed is set aside, not reachable.
     expect(holds(B, D)).toEqual([])
   }, 30_000)
+
+  describe('with route hints', () => {
+    async function relayed() {
+      const relay = await startTestRelay()
+      closers.push(() => relay.close())
+      relayUrl = relay.url
+      return relay
+    }
+    const legs = (links: MeshMemberLinks, to: Member) => { try { return links.link(to.environmentId).relayLegs } catch { return null } }
+    const settle = async (...nodes: Array<{ links: MeshMemberLinks }>) => {
+      for (let round = 0; round < 3; round += 1) {
+        await Promise.all(nodes.map((item) => item.links.sync()))
+        await new Promise((resolve) => setTimeout(resolve, 150))
+      }
+    }
+
+    it('moves a link from the relay to the member\'s listener once it learns the address, and loses nothing held over it', async () => {
+      const relay = await relayed()
+      const { D, B, phone } = mesh('O', 'D', 'B', 'phone')
+      const provider = await node(D, { relay: relay.url })
+      const middle = await node(B, { relay: relay.url })
+      await vi.waitFor(() => expect(relay.hasDesktop(D.key) && relay.hasDesktop(B.key)).toBe(true), { timeout: 10_000 })
+      grant(D, B, [{ capability: 'agent' }])
+      await vi.waitFor(() => expect(legs(middle.links, D)).toBe(1), { timeout: 15_000 })
+      grant(B, phone, [{ capability: 'agent' }], D)
+      const onPhone = await dial(phone, B)
+      expect(ids(await onPhone.rpc('session.list', { limit: 10, offset: 0 }, D.environmentId))).toEqual(['claude-1', 'codex-1'])
+
+      const revoked: string[] = []
+      closers.push(watchMeshSteps(B.home, 'anyone', (origin) => { revoked.push(String(origin)) }))
+      const held: number[] = []
+      const watch = setInterval(() => held.push(routedPaths(B.home, phone.key, D.environmentId).filter((path) => path.reachable).length), 5)
+      closers.push(() => clearInterval(watch))
+      // A call sent while the link moves is answered.
+      publishListener(D, '10.0.0.4')
+      const inFlight = onPhone.rpc('session.list', { limit: 10, offset: 0 }, D.environmentId)
+      await vi.waitFor(() => expect(legs(middle.links, D)).toBe(0), { timeout: 15_000 })
+      expect(ids(await inFlight)).toEqual(['claude-1', 'codex-1'])
+      clearInterval(watch)
+
+      expect(listenerOpens).toEqual(['ws://10.0.0.4:4870'])
+      expect(holds(B, D)).toEqual([[D.key, B.key]])
+      expect(revoked).toEqual([])
+      expect(held.length).toBeGreaterThan(0)
+      expect(held.every((count) => count === 1)).toBe(true)
+      // Calls now leave over the listener: the relay carries none of them.
+      await settle(provider, middle)
+      const quiet = relay.seen.length
+      expect(ids(await onPhone.rpc('session.list', { limit: 10, offset: 0 }, D.environmentId))).toEqual(['claude-1', 'codex-1'])
+      expect(relay.seen.length).toBe(quiet)
+    }, 60_000)
+
+    it('learns from one member where another listens, dials it there first, and the exchange settles', async () => {
+      const relay = await relayed()
+      const { D, B, A } = mesh('O', 'D', 'B', 'A')
+      const [provider, middle, near] = [await node(D, { relay: relay.url }), await node(B, { relay: relay.url }), await node(A, { relay: relay.url })]
+      await vi.waitFor(() => expect([D, B, A].every((member) => relay.hasDesktop(member.key))).toBe(true), { timeout: 10_000 })
+      const address = publishListener(D, '10.0.0.4')
+
+      // B holds from D and learns D's address from D itself; A holds from B and is told it by B.
+      grant(D, B, [{ capability: 'agent' }])
+      await vi.waitFor(() => expect(legs(middle.links, D)).toBe(0), { timeout: 15_000 })
+      grant(B, A, [{ capability: 'agent' }])
+      await vi.waitFor(() => expect(legs(near.links, B)).toBe(1), { timeout: 15_000 })
+      await vi.waitFor(() => expect(meshRouteAddressesOf(A.home, D.key)).toEqual([address]), { timeout: 10_000 })
+      expect(provider.server.connectedClients().length).toBeGreaterThan(0)
+      expect(listenerOpens.filter((url) => url === address.url)).toHaveLength(1)
+
+      // A is granted by D: its first connection to D is to the listener, with no relay leg.
+      grant(D, A, [{ capability: 'agent' }])
+      await vi.waitFor(() => expect(legs(near.links, D)).toBe(0), { timeout: 15_000 })
+      expect(ids(await near.links.link(D.environmentId).client.rpc('session.list', { limit: 10, offset: 0 }))).toEqual(['claude-1', 'codex-1'])
+
+      // Nothing new to tell: nobody exchanges again.
+      await settle(provider, middle, near)
+      const settled = offers
+      await settle(provider, middle, near)
+      expect(offers).toBe(settled)
+    }, 60_000)
+
+    it('gives a listener that takes the connection and says nothing a few seconds, then links over the relay', async () => {
+      const relay = await relayed()
+      const { O, D, B } = mesh('O', 'D', 'B')
+      await node(D, { relay: relay.url })
+      // Something else answers at the address D names: it accepts and never speaks.
+      const taken: Array<{ destroy(): void }> = []
+      const silent = createServer((socket) => { taken.push(socket) })
+      await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve))
+      closers.push(() => new Promise<void>((resolve) => {
+        for (const socket of taken) socket.destroy()
+        silent.close(() => resolve())
+      }))
+      const address = publishListener(D, '10.0.0.9', false)
+      addresses.set(address.url, `ws://127.0.0.1:${(silent.address() as { port: number }).port}/ws`)
+      acceptMeshRouteHints(B.home, O.key, knownMeshRouteHints(D.home))
+      const middle = await node(B, { relay: relay.url })
+      await vi.waitFor(() => expect(relay.hasDesktop(D.key) && relay.hasDesktop(B.key)).toBe(true), { timeout: 10_000 })
+
+      const startedAt = Date.now()
+      grant(D, B, [{ capability: 'agent' }])
+      await vi.waitFor(() => expect(legs(middle.links, D)).toBe(1), { timeout: 15_000 })
+      expect(Date.now() - startedAt).toBeLessThan(6_000)
+      expect(listenerOpens).toEqual([address.url])
+    }, 60_000)
+
+    it('does not wait on a listener that does not answer, leaves it alone for a while, and keeps the relay link', async () => {
+      const relay = await relayed()
+      const { O, D, B } = mesh('O', 'D', 'B')
+      const provider = await node(D, { relay: relay.url })
+      const dead = publishListener(D, '10.0.0.9', false)
+      // B was told D's address by another member before it had a reason to dial D.
+      expect(acceptMeshRouteHints(B.home, O.key, knownMeshRouteHints(D.home))).toBe(1)
+      const middle = await node(B, { relay: relay.url })
+      await vi.waitFor(() => expect(relay.hasDesktop(D.key) && relay.hasDesktop(B.key)).toBe(true), { timeout: 10_000 })
+      const revoked: string[] = []
+      closers.push(watchMeshSteps(B.home, 'anyone', (origin) => { revoked.push(String(origin)) }))
+
+      grant(D, B, [{ capability: 'agent' }])
+      await vi.waitFor(() => expect(legs(middle.links, D)).toBe(1), { timeout: 15_000 })
+      await settle(provider, middle)
+      await settle(provider, middle)
+      expect(listenerOpens).toEqual([dead.url])
+      expect(legs(middle.links, D)).toBe(1)
+      expect(holds(B, D)).toEqual([[D.key, B.key]])
+      expect(revoked).toEqual([])
+    }, 60_000)
+  })
 })

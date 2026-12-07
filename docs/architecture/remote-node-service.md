@@ -2019,10 +2019,12 @@ leaves any pairing alone.
   up (`notifyMeshOffersChanged`), and one exchange runs with a member at a
   time: what changes while it runs is told by one more after it.
 - A link closed with 4003 is dialed again at once, so a withdrawal is
-  learned and told onward as one. A member that closes a link that way
-  again within 30 s of taking it is dialed after a wait that doubles from
-  1 s to 60 s. Any other close sets what the member passed aside,
-  withdraws nothing, and is retried with a backoff.
+  learned and told onward as one. Any other close sets what the member
+  passed aside, withdraws nothing, and is retried with a backoff. A dial
+  that is answered does not end a run of closes: a member that takes a
+  link and closes it within 30 s, with 4003 or not, is dialed after a wait
+  that doubles from 1 s to 60 s, and the count starts over once a link has
+  stayed up 30 s.
 - What a member passed is also set aside when a pairing it had with this
   node closes. While this node's own link to that member is up it asks
   again over it, and holds again what the member still passes. A member
@@ -2208,19 +2210,34 @@ action, connected or not (`packages/runtime/src/mesh/target-wake.ts`):
   that is away sends nothing on. Either way the next action fails at once.
 - The provider takes the request from the member that calls it, on what it
   grants that member, exactly as a call that member sends on. The session
-  host is the first member the reported chain names; the provider uses it
-  to know whom to connect to and whose action this is, never to decide
-  whether it runs. A request without an action id, or through so many
+  host is the first member the reported chain names. That is the caller's
+  word, as the whole reported chain is: the provider uses it to know whom
+  to connect to and whose action this is, never to decide whether it runs,
+  and takes it only for a member of its mesh that can host a session,
+  other than itself. A request without an action id, or through so many
   members that the first is no longer named, is refused.
-- The provider keeps the action it was asked for (`NamedInvocations`:
-  session host, action id, capability, the member that asked) until it is
-  answered, at most 5 min, and connects to the session host when asked to.
-  The host queues the action only after the provider answered, so a
-  connected consumer never sees an action its member was not asked for.
+- The provider connects to the session host when asked to, over a mesh
+  channel that proves who the host is, and then keeps the action it was
+  asked for (`NamedInvocations`: session host, action id, capability, the
+  member that asked). The dials one member asks for to session hosts other
+  than itself are limited to six a minute. The host queues the action only
+  after the provider answered, so a connected consumer never sees an
+  action its member was not asked for.
+- An action is claimed within 30 s of the request or not run. The first
+  claim binds it to what the action is (its session, tool and arguments):
+  the same id is not taken for another action. The entry goes when the run
+  ends, answered, failed or given up, so nothing runs twice on one request.
+  One member's requests for one session host are kept up to 32; more push
+  out that member's oldest for that host and nobody else's.
+- A host that stops passing a step on tells each provider it holds
+  something of, the way a request goes: `invocation.wake { capability,
+  cancel }`, naming the member the step was taken from, sent on by the
+  members between (`keepMeshWakeCancels`). The provider drops what the
+  member that calls it had asked for that member and no run has claimed.
+  Nothing waits for it; without it the 30 s run out.
 - Only the action and its files go over the provider's connection to the
   session host. Nothing else is granted by the request.
-- An action already claimed runs to its end. One whose claim was lost may
-  be claimed again while it is kept.
+- An action already claimed runs to its end.
 
 Calls that go from a member straight to the provider of a chain, without
 the members between, are deferred until a backend account system exists.

@@ -61,6 +61,8 @@ interface PeerLinks {
   memberByClient: Map<string, string>
   clientByMember: Map<string, string>
   reports: Map<string, MeshPeerReport>
+  /** Paths set aside when a member's link closed, to compare with what it reports once it is back. */
+  unreachable: Map<string, MeshHeldPath[]>
 }
 
 const linksByHome = new Map<string, PeerLinks>()
@@ -68,7 +70,7 @@ const linksByHome = new Map<string, PeerLinks>()
 function links(nodeHome: string): PeerLinks {
   let found = linksByHome.get(nodeHome)
   if (!found) {
-    found = { memberByClient: new Map(), clientByMember: new Map(), reports: new Map() }
+    found = { memberByClient: new Map(), clientByMember: new Map(), reports: new Map(), unreachable: new Map() }
     linksByHome.set(nodeHome, found)
   }
   return found
@@ -176,28 +178,35 @@ export function meshHeldPaths(nodeHome: string): MeshHeldPath[] {
 }
 
 /**
- * Replace what one member passes to this host. A path that is gone, or
- * narrowed, ends the live streams of every member this host passed that
- * provider's capabilities on to; any change is told to this host's peers.
+ * Replace what one member passes to this host, and tell this host's peers
+ * when that changed. A report that leaves a path out, or narrows it, ends
+ * the live streams of every member this host passed that provider's
+ * capabilities on to. A closed link (`reachable` false) ends nothing: calls
+ * through it fail as unavailable, and the paths are compared again when the
+ * member reports.
  */
-function setHeldPaths(nodeHome: string, memberKey: string, report: MeshPeerReport): void {
+function setHeldPaths(nodeHome: string, memberKey: string, report: MeshPeerReport, reachable = true): void {
   const state = links(nodeHome)
-  const previous = state.reports.get(memberKey)?.held ?? []
+  const shown = state.reports.get(memberKey)?.held ?? []
+  const previous = [...shown, ...(state.unreachable.get(memberKey) ?? [])]
   state.reports.set(memberKey, report)
-  const before = previous.map(pathKey).sort()
+  if (reachable) state.unreachable.delete(memberKey)
+  else state.unreachable.set(memberKey, previous)
+  const before = shown.map(pathKey).sort()
   const after = report.held.map(pathKey).sort()
-  if (before.length === after.length && before.every((key, index) => key === after[index])) return
-  const current = meshHeldPaths(nodeHome)
-  const cut = new Set(previous
-    .filter((path) => !current.some((kept) => kept.origin === path.origin && pathPassesOn(kept, path)))
-    .map((path) => path.origin))
-  if (cut.size > 0) {
-    const dependents = new Set(listCapabilityGrants(nodeHome)
-      .filter((grant) => grant.originMember && cut.has(grant.originMember.toLowerCase()) && grant.memberFingerprint)
-      .map((grant) => grant.memberFingerprint!))
-    for (const member of dependents) notifyMeshGrantsRevoked(nodeHome, member)
+  if (reachable) {
+    const current = meshHeldPaths(nodeHome)
+    const cut = new Set(previous
+      .filter((path) => !current.some((kept) => kept.origin === path.origin && pathPassesOn(kept, path)))
+      .map((path) => path.origin))
+    if (cut.size > 0) {
+      const dependents = new Set(listCapabilityGrants(nodeHome)
+        .filter((grant) => grant.originMember && cut.has(grant.originMember.toLowerCase()) && grant.memberFingerprint)
+        .map((grant) => grant.memberFingerprint!))
+      for (const member of dependents) notifyMeshGrantsRevoked(nodeHome, member)
+    }
   }
-  notifyMeshOffersChanged(nodeHome, memberKey)
+  if (before.length !== after.length || before.some((key, index) => key !== after[index])) notifyMeshOffersChanged(nodeHome, memberKey)
 }
 
 export function recordMeshPeerReport(nodeHome: string, memberKey: string, raw: unknown): MeshPeerReport {
@@ -208,11 +217,14 @@ export function recordMeshPeerReport(nodeHome: string, memberKey: string, raw: u
   return report
 }
 
-/** The link to a member closed: what it passed to this host cannot be reached until it reports again. */
+/**
+ * The link to a member closed: what it passed to this host cannot be reached
+ * until it reports again, so it is no longer offered onward.
+ */
 export function dropMeshPeerPaths(nodeHome: string, memberKey: string): void {
   const key = lower(memberKey)
   const report = links(nodeHome).reports.get(key)
-  if (report && report.held.length > 0) setHeldPaths(nodeHome, key, { ...report, held: [] })
+  if (report && report.held.length > 0) setHeldPaths(nodeHome, key, { ...report, held: [] }, false)
 }
 
 /** A client session closed: drop what its member passed to this host, unless the member has bound a newer session. */

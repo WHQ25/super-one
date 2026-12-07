@@ -1,4 +1,5 @@
-import { capabilityOfTool, type CapabilityId } from '@superone/shared/environment/capability-registry'
+import { capabilityIsNarrowed, capabilityOfTool, type CapabilityId } from '@superone/shared/environment/capability-registry'
+import type { ScopedGrant } from '@superone/shared/environment/capability-scope'
 import { isMeshTargetedTool, withMeshTargets } from '@superone/shared/environment/host-action-superone-descriptors'
 
 export interface MeshTargetMember {
@@ -174,22 +175,31 @@ export function confirmationDeadlineRuns(pending: boolean): boolean {
   return !pending
 }
 
+/**
+ * Whether grants let their holder have a tool of a capability run on this
+ * device: by name or by `*`, and not narrowed. A tool run for another member
+ * is not held to a harness or a device kind, so a grant narrowed to one
+ * covers no tool.
+ */
+function grantsInvocation(grants: readonly ScopedGrant[], capability: string): boolean {
+  const held = grants.some((grant) => grant.capability === capability || (grant.capability === '*' && capability !== 'access'))
+  return held && !capabilityIsNarrowed(grants, capability)
+}
+
 export function runTargetedTool(input: {
   tool: string
-  grants: readonly { capability: string }[]
+  grants: readonly ScopedGrant[]
 }): { ok: true; capability: string } | { ok: false; message: string } {
   const capability = capabilityForTargetedTool(input.tool)
   if (!capability) return { ok: false, message: `not granted: ${input.tool}` }
-  const held = input.grants.some((grant) => grant.capability === capability || (grant.capability === '*' && capability !== 'access'))
-  if (!held) return { ok: false, message: `not granted: ${capability}` }
+  if (!grantsInvocation(input.grants, capability)) return { ok: false, message: `not granted: ${capability}` }
   return { ok: true, capability }
 }
 
 export function acceptInvocationWake(input: {
   capability: string
-  grants: readonly { capability: string }[]
+  grants: readonly ScopedGrant[]
 }): { connect: true } | { connect: false; reason: 'not_granted' } {
   if (!input.capability) return { connect: false, reason: 'not_granted' }
-  const held = input.grants.some((grant) => grant.capability === input.capability || (grant.capability === '*' && input.capability !== 'access'))
-  return held ? { connect: true } : { connect: false, reason: 'not_granted' }
+  return grantsInvocation(input.grants, input.capability) ? { connect: true } : { connect: false, reason: 'not_granted' }
 }

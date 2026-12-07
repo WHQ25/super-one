@@ -2096,6 +2096,16 @@ here. `terminal_*` naming a node this desktop dialed goes over that node's
 `terminal.tool` instead (`terminal:operate`, Agent granted by the node), as
 [terminal-agent-tools.md](../features/terminal-agent-tools.md) describes.
 
+**What a provider runs.** For an action a session host marks as another
+member's, the desktop decides by what it grants the member the connection
+reaches, after its own limits
+(`apps/desktop/src/main/environment/mesh-peer-grants.ts`). What the session
+host says is granted never stands in for it. A caller the desktop cannot
+place in its mesh is refused, the mesh being off included. A grant narrowed
+to a harness or a device kind covers no tool, since a tool run for another
+member is not held to either. Each decision is written to the activity log
+with the member.
+
 A node session's collaboration launch through its controller desktop (§13.1)
 is checked there and fails closed: the mesh must be on and the desktop in a
 mesh, the node a roster member this desktop granted `agent`, and each target

@@ -1,5 +1,5 @@
 import { capabilityIsNarrowed, capabilityOfTool, type CapabilityId } from '@superone/shared/environment/capability-registry'
-import type { ScopedGrant } from '@superone/shared/environment/capability-scope'
+import { scopeEnforceable, type ScopedGrant } from '@superone/shared/environment/capability-scope'
 import { isMeshTargetedTool, withMeshTargets } from '@superone/shared/environment/host-action-superone-descriptors'
 
 export interface MeshTargetMember {
@@ -182,8 +182,10 @@ export function confirmationDeadlineRuns(pending: boolean): boolean {
  * covers no tool.
  */
 function grantsInvocation(grants: readonly ScopedGrant[], capability: string): boolean {
-  const held = grants.some((grant) => grant.capability === capability || (grant.capability === '*' && capability !== 'access'))
-  return held && !capabilityIsNarrowed(grants, capability)
+  // A grant whose scope cannot be enforced covers nothing.
+  const covering = grants.filter((grant) => (grant.capability === capability || (grant.capability === '*' && capability !== 'access'))
+    && scopeEnforceable(grant.capability, grant.scope))
+  return covering.length > 0 && !capabilityIsNarrowed(covering, capability)
 }
 
 export function runTargetedTool(input: {
@@ -194,6 +196,26 @@ export function runTargetedTool(input: {
   if (!capability) return { ok: false, message: `not granted: ${input.tool}` }
   if (!grantsInvocation(input.grants, capability)) return { ok: false, message: `not granted: ${capability}` }
   return { ok: true, capability }
+}
+
+/**
+ * Whether this device runs a tool for a member: on what it grants the member
+ * itself, else on a chain the member presented that covers the tool by
+ * itself. `verified` names the members of that chain between this device and
+ * the caller; it is empty for the member's own grant.
+ */
+export function runMemberTool(input: {
+  tool: string
+  grants: readonly ScopedGrant[]
+  leases: readonly { capability: string; scope?: Record<string, unknown> | null; path: readonly string[] }[]
+}): { ok: true; capability: string; verified: string[] } | { ok: false; message: string } {
+  const own = runTargetedTool({ tool: input.tool, grants: input.grants })
+  if (own.ok) return { ...own, verified: [] }
+  for (const lease of input.leases) {
+    const leased = runTargetedTool({ tool: input.tool, grants: [{ capability: lease.capability, ...(lease.scope ? { scope: lease.scope } : {}) }] })
+    if (leased.ok) return { ...leased, verified: lease.path.slice(1, -1) }
+  }
+  return own
 }
 
 export function acceptInvocationWake(input: {

@@ -1,6 +1,8 @@
 import { createMeshDirectCalls, type MeshDirectCalls } from '@superone/runtime/mesh/direct-calls'
 import { createMeshMemberLinks, type MeshMemberLinks, type MeshMemberLinksOptions } from '@superone/runtime/mesh/member-links'
 import type { MemberLink } from '@superone/runtime/mesh/member-router'
+import { createMeshTargetWake, type MeshTargetWake } from '@superone/runtime/mesh/target-wake'
+import type { MeshUpstream } from '@superone/runtime/mesh/vouchers'
 import type { MeshHeldPath } from '@superone/shared/mesh/roster'
 import { getActiveMeshDomain, meshActiveDomain } from '../node-host/mesh-domain-ref'
 
@@ -9,6 +11,8 @@ const unavailable = (message: string) => Object.assign(new Error(message), { cod
 export interface DesktopMemberLinksOptions {
   /** Whether this desktop has a pairing with the environment: that member is reached over it and never dialed here. */
   paired(environmentId: string): boolean
+  /** This desktop's link to the member that passed it a chain, for the voucher: its pairing with that node, or a link it dialed. */
+  upstream: MeshUpstream
   /** The ways to a member; defaults to the listeners and relay rooms its route hints and roster entry name. */
   routesOf?: MeshMemberLinksOptions['routesOf']
   log?: { info(message: string): void; warn(message: string): void }
@@ -26,6 +30,7 @@ export interface DesktopMemberLinksOptions {
 export class DesktopMemberLinks {
   private links: MeshMemberLinks | null = null
   private direct: MeshDirectCalls | null = null
+  private asks: MeshTargetWake | null = null
   private home: string | null = null
 
   constructor(private readonly options: DesktopMemberLinksOptions) {}
@@ -54,6 +59,7 @@ export class DesktopMemberLinks {
       reach: (environmentId) => links.reach(environmentId),
       ...(this.options.log ? { log: this.options.log } : {}),
     })
+    this.asks = createMeshTargetWake({ nodeHome, reach: (environmentId) => links.reach(environmentId), upstream: this.options.upstream })
     return links
   }
 
@@ -73,10 +79,14 @@ export class DesktopMemberLinks {
     }
   }
 
-  /** Ask a member to connect to this desktop and run its tools for a session here. */
-  async wake(environmentId: string, capability: string): Promise<void> {
-    const link = await this.reach(environmentId)
-    await link.client.rpc('invocation.wake', { capability })
+  /**
+   * Ask a member to run its tools for a session here: to connect when it is
+   * not, with the chain this desktop holds the capability by when it holds
+   * it through other members.
+   */
+  wake(member: { key: string; environmentId: string }, capability: string, connected: boolean): Promise<void> {
+    this.current()
+    return this.asks ? this.asks(member, capability, connected) : Promise.reject(unavailable('This device is in no mesh'))
   }
 
   /** The link a read for a provider held through other members leaves over: `through`, or one that calls the provider itself. */
@@ -89,6 +99,7 @@ export class DesktopMemberLinks {
     this.direct?.stop()
     this.links?.stop()
     this.direct = null
+    this.asks = null
     this.links = null
     this.home = null
   }

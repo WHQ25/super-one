@@ -5,7 +5,7 @@ import type { HostActionChannelDeps } from '@superone/runtime/session'
 /** Client sessions of members whose Host Action consumer is connected to this desktop now. */
 const consumers = new Set<string>()
 
-/** A member's connection to this desktop opened or closed. Only a desktop runs a consumer on it. */
+/** A member's connection to this desktop opened or closed. Only a desktop runs a consumer on one. */
 export function noteDesktopMeshConsumer(clientSessionId: string, live: boolean): void {
   if (live) consumers.add(clientSessionId)
   else consumers.delete(clientSessionId)
@@ -19,6 +19,8 @@ export function desktopMeshTargets(domain: {
     upsertMeshSession(input: { fingerprint: string; publicKeyPem: string; kind: string }): { clientSessionId: string }
     meshSessionHold(fingerprint: string): { suspended: boolean; paused: boolean } | null
   }
+  /** Whether a consumer of that client session is asking the session host for its actions now. */
+  consumerPolling(clientSessionId: string): boolean
 }): NonNullable<HostActionChannelDeps['meshTargets']> {
   return {
     sessionHostId: domain.identity.environmentId,
@@ -30,11 +32,12 @@ export function desktopMeshTargets(domain: {
         selfKey: domain.identity.publicKeyFingerprint,
         member,
         auth: domain.auth,
-        connected: (clientSessionId) => consumers.has(clientSessionId),
+        // A member also connects to tell this desktop what it offers: its consumer is here when it asks for its actions.
+        connected: (clientSessionId) => consumers.has(clientSessionId) && domain.consumerPolling(clientSessionId),
         // Asked over a link this desktop opens to the member with its own member key.
-        wake: async (target, capability) => {
+        wake: async (target, capability, connected) => {
           const { getEnvironmentHost } = await import('../environment/environment-host')
-          await getEnvironmentHost().memberLinks.wake(target.environmentId, capability)
+          await getEnvironmentHost().memberLinks.wake(target, capability, connected)
         },
       })
     },

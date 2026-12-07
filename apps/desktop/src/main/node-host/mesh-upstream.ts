@@ -8,6 +8,5 @@ import type { MeshUpstream } from '@superone/runtime/mesh/vouchers'
  */
 export const desktopMeshUpstream: MeshUpstream = async (member) => {
   const { getEnvironmentHost } = await import('../environment/environment-host')
-  const host = getEnvironmentHost()
-  return host.meshMemberLink(member.environmentId) ?? host.memberLinks.open(member.environmentId)
+  return getEnvironmentHost().meshUpstreamLink(member.environmentId)
 }

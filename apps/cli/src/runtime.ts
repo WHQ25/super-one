@@ -41,6 +41,7 @@ import { HOST_ACTION_TOOL_GROUPS, hostActionToolReply } from '@superone/shared/e
 import { ROUTED_TERMINAL_DEADLINE_MS } from '@superone/runtime/terminal/routed'
 import { createMeshMemberLinks } from '@superone/runtime/mesh/member-links'
 import { meshTargetMembers, resolveMeshTarget } from '@superone/runtime/mesh/peer-links'
+import { createMeshTargetWake } from '@superone/runtime/mesh/target-wake'
 import { openPeerArtifacts } from '@superone/runtime/mesh/peer-artifact'
 import { meshStatus } from '@superone/runtime/mesh'
 import { cliHostOffers } from './mesh-offers'
@@ -165,6 +166,15 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     nodeHome: config.nodeHome,
     enabled: () => loadNodeAgentSettings(paths.configJson).experimentalMeshEnabled === true,
     offered: cliHostOffers,
+  })
+  const meshTargetWake = createMeshTargetWake({
+    nodeHome: config.nodeHome,
+    reach: (environmentId) => memberLinks.reach(environmentId),
+    // The voucher of a chain is asked of the member that passed it on, over the link this node keeps to it.
+    upstream: (member) => {
+      const link = memberLinks.link(member.environmentId)
+      return { rpc: (method, payload) => link.client.rpc(method, payload) }
+    },
   })
 
   // terminal_* run on this node's PTYs; the terminal prompt is a permission on the session.
@@ -376,10 +386,8 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
           member,
           auth,
           connected: (clientSessionId) => sessionsRef?.hostActionConsumerConnected(clientSessionId) === true,
-          // Asked over this node's own link to the member: it holds a link to every member it holds a capability from.
-          wake: async (target, capability) => {
-            await memberLinks.link(target.environmentId).client.rpc('invocation.wake', { capability })
-          },
+          // Asked over this node's own link to the member, with the chain when the capability is held through others.
+          wake: meshTargetWake,
         }),
         members: () => meshTargetMembers(config.nodeHome, identity.publicKeyFingerprint),
       },

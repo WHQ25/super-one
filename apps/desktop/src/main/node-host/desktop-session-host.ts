@@ -743,6 +743,11 @@ export class DesktopSessionHost extends DesktopSessionReads<DesktopSessionRow> i
     return this.hostActions.poll(input)
   }
 
+  /** Whether a consumer of that client session is asking for its actions now. */
+  hostActionConsumerPolling(clientSessionId: string): boolean {
+    return this.hostActions.consumerPolling(clientSessionId)
+  }
+
   claimHostAction(input: Parameters<SessionHostPort['claimHostAction']>[0]): ReturnType<SessionHostPort['claimHostAction']> {
     return this.hostActions.claim(input)
   }

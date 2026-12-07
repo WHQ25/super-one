@@ -26,9 +26,15 @@ import { connectMeshMember, type MeshMemberConnection } from './member-client'
 import { createMeshMemberLinks, dialMeshMember, orderMemberRoutes, relayRoutesOf, type MeshMemberLinks, type MeshMemberRoute } from './member-links'
 import { createMemberRpcRouter } from './member-router'
 import { createMeshDirectCalls } from './direct-calls'
-import { keepMeshWithdrawals, resetMeshVouchersForTests, type MeshUpstream } from './vouchers'
+import { keepMeshWithdrawals, meshMemberLeaseGrants, resetMeshVouchersForTests, type MeshUpstream } from './vouchers'
 import { watchMeshSteps } from './grant-watch'
-import { meshHeldPaths, recordMeshPeerReport, resetMeshPeerLinksForTests } from './peer-links'
+import Database from 'better-sqlite3'
+import { HostActionChannel } from '../session/host-action-channel'
+import { createSqliteHostActionStore } from '../session/host-action-store'
+import { effectiveCapabilityGrants } from './local-limits'
+import { meshHeldPaths, meshTargetMembers, recordMeshPeerReport, resetMeshPeerLinksForTests, resolveMeshTarget } from './peer-links'
+import { runMemberTool } from './target'
+import { createMeshTargetWake } from './target-wake'
 import { routedPaths } from './route-authority'
 import { acceptMeshRouteHints, knownMeshRouteHints, meshRouteAddressesOf, publishMeshRouteHints, resetMeshRouteHintsForTests } from './route-hints'
 import { pemFromRawPublicKey, rawPublicKeyFromPem } from './sign'
@@ -42,6 +48,7 @@ afterEach(async () => {
   relayUrl = null
   opens = 0
   offers = 0
+  vouches = 0
   listenerOpens.length = 0
   addresses.clear()
   for (const close of closers.splice(0).reverse()) await close()
@@ -112,6 +119,8 @@ function publishListener(member: Member, address: string, answers = true) {
 }
 /** `mesh.offers` calls every node of the test answered, to see an exchange settle. */
 let offers = 0
+/** `mesh.vouch` calls every node of the test answered, to see when a voucher is asked for. */
+let vouches = 0
 
 /**
  * A member running as a node does: a real listener that takes mesh channels,
@@ -124,6 +133,8 @@ async function node(member: Member, options: {
   connectInvocation?: (input: { capability: string; host: string }) => Promise<void>
   /** Send reads for a provider held through other members to the provider itself, as a CLI node does. */
   direct?: boolean
+  /** The action queue of the sessions this member hosts, served to a member that connected to run their tools. */
+  hostActions?: () => HostActionChannel
 } = {}) {
   const auth = new AuthService(openNodeDatabase(join(member.home, 'state.sqlite')), member.identity)
   const rows = [sessionRow('claude-1', 'claude'), sessionRow('codex-1', 'codex')]
@@ -158,14 +169,24 @@ async function node(member: Member, options: {
     verifyDeviceProof: verifyPayload,
     dispatchRpc: (method, payload, ctx) => {
       if (method === 'mesh.offers') offers += 1
+      if (method === 'mesh.vouch') vouches += 1
       return dispatchRpc(method, payload, ctx)
     },
     createRpcContext: () => ({
       hooks: { experimentalMeshEnabled: () => true, ...(options.connectInvocation ? { connectInvocation: options.connectInvocation } : {}) },
       mesh: meshRpcPort(member.home, { upstream }),
       identity: member.identity,
+      idempotency: { payloadHash: () => 'hash', runExclusive: (_client: string, _method: string, _key: string, _hash: string, run: () => Promise<unknown>) => run() },
       projects: { list: () => [], get: () => null },
-      sessions: { list: () => rows, get: (sessionId: string) => rows.find((row) => row.sessionId === sessionId) ?? null },
+      sessions: {
+        list: () => rows,
+        get: (sessionId: string) => rows.find((row) => row.sessionId === sessionId) ?? null,
+        ...(options.hostActions ? {
+          pollHostActions: (input: Parameters<HostActionChannel['poll']>[0]) => options.hostActions!().poll(input),
+          claimHostAction: (input: Parameters<HostActionChannel['claim']>[0]) => options.hostActions!().claim(input),
+          respondHostAction: (input: Parameters<HostActionChannel['respond']>[0]) => options.hostActions!().respond(input),
+        } : {}),
+      },
     }) as never,
     onClientDisconnected: () => {},
     meshChannel: createMeshChannelAccept({
@@ -192,9 +213,10 @@ async function node(member: Member, options: {
     links.stop()
     router.close()
     listeners.delete(member.key)
-    await server.close()
+    // A test may have closed it already, to take the member away.
+    await server.close().catch(() => {})
   })
-  return { member, links, server }
+  return { member, links, server, auth, upstream }
 }
 
 /** A member's own client to another member's listener, as a phone opens one. */
@@ -427,6 +449,128 @@ describe('members that dial each other', () => {
     expect(grant(D, B, [{ capability: 'agent' }])).toEqual({ ok: true })
     await vi.waitFor(() => expect(linked(links, D)).toBe(true), { timeout: 15_000 })
   }, 60_000)
+
+  describe('a tool asked of a provider held through another member', () => {
+    /**
+     * A studio S grants node A its browser, and A passes it to M, which hosts
+     * a session. M is a real session host: the action queue, the target
+     * rules and the wake are the ones a node and a desktop run. S connects
+     * to M when asked and answers each action with the decision a desktop
+     * makes before it runs a tool.
+     */
+    async function hosted() {
+      const members = mesh('S', 'A', 'M')
+      const { S, A, M } = members
+      const db = new Database(':memory:')
+      closers.push(() => { db.close() })
+      const actions = createSqliteHostActionStore(db)
+      let channel!: HostActionChannel
+
+      // S, asked by a session host, dials it as itself and serves what is queued for it.
+      let consumer: MeshMemberConnection | null = null
+      const decisions: Array<{ ok: boolean; verified?: string[]; message?: string }> = []
+      const studio = await node(S, { connectInvocation: async ({ host }) => {
+        if (consumer && !consumer.closed) return
+        consumer = await dial(S, Object.values(members).find((member) => member.key === host)!)
+      } })
+      /** S's consumer takes every action queued for it: it claims, decides as a desktop does before it runs a tool, and answers. */
+      const serve = async () => {
+        const polled = await consumer!.rpc<{ outstanding: Array<{ actionId: string; version: number }> }>('session.hostActionsPoll', { waitMs: 0, limit: 10 })
+        for (const action of polled.outstanding) {
+          const claim = await consumer!.rpc<{ claimToken: string; toolName: string }>('session.claimHostAction', { actionId: action.actionId, expectedVersion: action.version }, undefined, `claim-${action.actionId}`)
+          const decision = runMemberTool({
+            tool: claim.toolName,
+            grants: effectiveCapabilityGrants(S.home, M.key),
+            leases: meshMemberLeaseGrants(S.home, M.key),
+          })
+          decisions.push(decision)
+          await consumer!.rpc('session.respondHostAction', decision.ok
+            ? { actionId: action.actionId, claimToken: claim.claimToken, outcome: 'succeeded', result: { ran: claim.toolName } }
+            : { actionId: action.actionId, claimToken: claim.claimToken, outcome: 'failed', error: { code: 'forbidden', message: decision.message } },
+          undefined, `respond-${action.actionId}`)
+        }
+      }
+
+      const middle = await node(A)
+      const host = await node(M, { hostActions: () => channel })
+      const wake = createMeshTargetWake({ nodeHome: M.home, reach: (environmentId) => host.links.reach(environmentId), upstream: host.upstream })
+      channel = new HostActionChannel({
+        store: actions,
+        session: () => ({ controllerClientSessionId: 'local', hostActionCapabilityVersion: 1, hostActionToolGroups: ['browser'], closed: false, streaming: true }),
+        meshTargets: {
+          sessionHostId: M.environmentId,
+          resolve: (member) => resolveMeshTarget({
+            nodeHome: M.home, selfKey: M.key, member, auth: host.auth,
+            // As a session host knows it: the member is connected, and something on its connections asks for its actions.
+            connected: (clientSessionId) => host.server.connectedClients().some((client) => client.clientSessionId === clientSessionId) && channel.consumerPolling(clientSessionId),
+            wake,
+          }),
+          members: () => meshTargetMembers(M.home, M.key),
+        },
+      })
+      closers.push(() => channel.shutdown('test'))
+
+      expect(grant(S, A, [{ capability: 'browser' }])).toEqual({ ok: true })
+      await vi.waitFor(() => expect(linked(middle.links, S)).toBe(true), { timeout: 10_000 })
+      expect(grant(A, M, [{ capability: 'browser' }], S)).toEqual({ ok: true })
+      await vi.waitFor(() => expect(holds(M, S)).toEqual([[S.key, A.key, M.key]]), { timeout: 10_000 })
+      // M's own link to A: the voucher is asked for over it.
+      await vi.waitFor(() => expect(linked(host.links, A)).toBe(true), { timeout: 10_000 })
+      const snapshot = () => channel.request({ sessionId: 's1', toolName: 'browser_snapshot', toolGroup: 'browser', args: { environmentId: S.environmentId } })
+      return { ...members, studio, middle, host, channel, snapshot, serve, decisions, connected: () => consumer !== null && !consumer.closed }
+    }
+    const settled = (pending: Promise<unknown>) => pending.then((value) => value, (error: { code?: string; message?: string }) => ({ code: error.code, message: error.message }))
+
+    it('is run on the chain the session host presents, and no longer once the member in between takes its step back', async () => {
+      const { S, A, M, snapshot, serve, decisions, connected, host } = await hosted()
+      // S grants M nothing itself, and M lists it for the browser by the chain it holds.
+      expect(effectiveCapabilityGrants(S.home, M.key)).toEqual([])
+      expect(meshTargetMembers(M.home, M.key).find((member) => member.key === S.key)).toMatchObject({ offers: expect.arrayContaining(['browser']), grantsCaller: ['browser'] })
+
+      // M shows S the chain with A's voucher, asks it to connect, and queues the action once it has.
+      const first = snapshot()
+      await vi.waitFor(() => expect(connected()).toBe(true), { timeout: 10_000 })
+      expect(vouches).toBe(2)
+      await serve()
+      expect(await first).toMatchObject({ state: 'succeeded', result: { ran: 'browser_snapshot' } })
+      expect(decisions).toEqual([{ ok: true, capability: 'browser', verified: [A.key] }])
+
+      // The next action finds S connected and the voucher fresh: nothing is asked again.
+      const second = snapshot()
+      await vi.waitFor(async () => { await serve(); expect(decisions).toHaveLength(2) })
+      expect(await second).toMatchObject({ state: 'succeeded' })
+      expect(vouches).toBe(2)
+
+      // A takes M's step back while an action is queued: S is told at once and refuses it.
+      const third = snapshot()
+      await vi.waitFor(() => expect(host.server.connectedClients().length).toBeGreaterThan(0))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(grant(A, M, [], S)).toEqual({ ok: true })
+      await vi.waitFor(() => expect(meshMemberLeaseGrants(S.home, M.key)).toEqual([]), { timeout: 10_000 })
+      await serve()
+      expect(await settled(third)).toMatchObject({ state: 'failed', error: { code: 'forbidden', message: 'not granted: browser' } })
+      // M learns of it and no longer names S for the browser.
+      await vi.waitFor(async () => expect(await settled(snapshot())).toMatchObject({ code: 'forbidden' }), { timeout: 10_000 })
+      expect(meshTargetMembers(M.home, M.key).find((member) => member.key === S.key)).toMatchObject({ grantsCaller: [] })
+    }, 60_000)
+
+    it('stops when the member in between is gone: no new voucher, and the last one runs out', async () => {
+      const { S, M, middle, snapshot, serve, connected } = await hosted()
+      const first = snapshot()
+      await vi.waitFor(() => expect(connected()).toBe(true), { timeout: 10_000 })
+      await serve()
+      expect(await first).toMatchObject({ state: 'succeeded' })
+      const served = meshMemberLeaseGrants(S.home, M.key)
+      expect(served).toHaveLength(1)
+
+      await middle.server.close()
+      // What S was shown is served for 30 s after its stamp and no longer; a tool claimed after that is refused.
+      expect(meshMemberLeaseGrants(S.home, M.key, Date.now() + 29_000)).toHaveLength(1)
+      expect(runMemberTool({ tool: 'browser_snapshot', grants: [], leases: meshMemberLeaseGrants(S.home, M.key, Date.now() + 31_000) })).toEqual({ ok: false, message: 'not granted: browser' })
+      // And M cannot show it a newer one: with its link to A gone it holds nothing of S.
+      await vi.waitFor(async () => expect(await settled(snapshot())).toMatchObject({ code: 'forbidden' }), { timeout: 15_000 })
+    }, 60_000)
+  })
 
   it('never dials a member it reaches another way, and a dial it is asked for takes nothing from what is held over that', async () => {
     const { D, B } = mesh('D', 'B')

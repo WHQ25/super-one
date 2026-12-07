@@ -84,6 +84,7 @@ async function setup(options: { paired?: boolean } = {}) {
   let opens = 0
   const links = new DesktopMemberLinks({
     paired: () => options.paired === true,
+    upstream: () => null,
     routesOf: () => [{ id: 'listener', relayLegs: 0, open: () => { opens += 1; return new WebSocket(`${server.url.replace(/^http/, 'ws')}/ws`) } }],
   })
   closers.push(() => links.stop())
@@ -101,12 +102,12 @@ describe('a desktop\'s own links to members of its mesh', () => {
     await vi.waitFor(() => expect(server.connectedClients()).toHaveLength(0))
     expect(links.open(studio.environmentId)).toBeNull()
 
-    await links.wake(studio.environmentId, 'browser')
+    await links.wake(studio, 'browser', false)
     expect(calls.at(-1)).toMatchObject({ method: 'invocation.wake', payload: { capability: 'browser' }, caller: desktop.key, mesh: true })
     // The link asked for is kept for a while, and is this desktop's way to that member.
     expect(server.connectedClients()).toHaveLength(1)
     const before = opens()
-    await links.wake(studio.environmentId, 'browser')
+    await links.wake(studio, 'browser', false)
     expect(opens()).toBe(before)
     await links.open(studio.environmentId)!.rpc('mesh.vouch', { chain: [] })
     expect(calls.at(-1)).toMatchObject({ method: 'mesh.vouch', caller: desktop.key })
@@ -119,11 +120,11 @@ describe('a desktop\'s own links to members of its mesh', () => {
     expect(paired.calls).toEqual([])
 
     const { links, studio, server, disable } = await setup()
-    await links.wake(studio.environmentId, 'browser')
+    await links.wake(studio, 'browser', false)
     expect(server.connectedClients()).toHaveLength(1)
     disable()
     expect(links.current()).toBeNull()
-    await expect(links.wake(studio.environmentId, 'browser')).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(links.wake(studio, 'browser', false)).rejects.toMatchObject({ code: 'unavailable' })
     expect(links.open(studio.environmentId)).toBeNull()
   })
 })

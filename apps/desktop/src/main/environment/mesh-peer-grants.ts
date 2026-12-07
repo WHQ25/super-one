@@ -3,7 +3,8 @@ import { capabilityOfTool } from '@superone/shared/environment/capability-regist
 import { recordCapabilityActivity } from '@superone/runtime/mesh/grants'
 import { effectiveCapabilityGrants } from '@superone/runtime/mesh/local-limits'
 import { meshStatus } from '@superone/runtime/mesh/store'
-import { runTargetedTool } from '@superone/runtime/mesh/target'
+import { runMemberTool } from '@superone/runtime/mesh/target'
+import { meshMemberLeaseGrants } from '@superone/runtime/mesh/vouchers'
 import log from '../logger'
 import { getActiveMeshDomain } from '../node-host/mesh-domain-ref'
 
@@ -11,9 +12,10 @@ export type MeshPeerGrantDecision = { ok: true } | { ok: false; message: string 
 
 /**
  * Whether this desktop runs a tool for the mesh member behind `connectionId`:
- * what it grants that member now, after its own limits. The member is the
- * one the connection reaches, never one the claim names. A caller this
- * device cannot place in its mesh is refused, and so is any tool that
+ * on what it grants that member now, after its own limits, or on a signed
+ * chain the member presented to this desktop that still stands. The member
+ * is the one the connection reaches, never one the claim names. A caller
+ * this device cannot place in its mesh is refused, and so is any tool that
  * belongs to no capability.
  */
 export async function checkLocalMeshPeerGrants(
@@ -24,7 +26,7 @@ export async function checkLocalMeshPeerGrants(
   const domain = getActiveMeshDomain()
   if (!domain || !domain.experimentalMeshEnabled()) return refused('this device takes no calls from mesh members')
   let peerKey: string
-  let decision: ReturnType<typeof runTargetedTool>
+  let decision: ReturnType<typeof runMemberTool>
   try {
     const status = meshStatus(domain.nodeHome)
     if (!status.inMesh) return refused('this device is in no mesh')
@@ -33,9 +35,10 @@ export async function checkLocalMeshPeerGrants(
     const peer = envId ? status.members?.find((member) => member.environmentId === envId) : undefined
     if (!peer) return refused('the caller is no member of this mesh')
     peerKey = peer.key
-    decision = runTargetedTool({
+    decision = runMemberTool({
       tool: claimed.toolName,
       grants: effectiveCapabilityGrants(domain.nodeHome, peerKey),
+      leases: meshMemberLeaseGrants(domain.nodeHome, peerKey),
     })
   } catch (err) {
     log.warn('[host-action] mesh grant check failed; refusing', err)
@@ -45,6 +48,8 @@ export async function checkLocalMeshPeerGrants(
     recordCapabilityActivity(domain.nodeHome, {
       directCaller: peerKey,
       reported: [peerKey],
+      // The members of the chain this desktop checked, when the tool ran on one.
+      ...(decision.ok && decision.verified.length > 0 ? { verified: decision.verified } : {}),
       capability: capabilityOfTool(claimed.toolName) ?? claimed.toolName,
       outcome: decision.ok ? 'allowed' : 'denied',
     })

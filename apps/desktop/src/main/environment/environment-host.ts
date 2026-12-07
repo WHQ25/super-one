@@ -150,6 +150,7 @@ import { flushPendingDraftItem } from '../pending-draft-flush'
 import { RemoteEnvironmentGateway } from './remote-environment-gateway'
 import { MemberInvocations } from './member-invocations'
 import { DesktopMemberLinks } from './desktop-member-links'
+import type { MeshUpstreamLink } from '@superone/runtime/mesh/vouchers'
 import { isMemberInvocation } from './member-invocation-id'
 import {
   RemoteHostActionConsumer,
@@ -313,6 +314,7 @@ export class EnvironmentHost {
   /** This desktop's own links to members it has no pairing with, dialed with its member key. */
   readonly memberLinks = new DesktopMemberLinks({
     paired: (environmentId) => this.connections.listKnown().some((item) => item.environmentId === environmentId),
+    upstream: (member) => this.meshUpstreamLink(member.environmentId),
     log: { info: (line) => logMain('info', line), warn: (line) => logMain('warn', line) },
   })
   /**
@@ -457,6 +459,11 @@ export class EnvironmentHost {
   meshMemberLink(environmentId: string) {
     const known = this.connections.listKnown().find((item) => item.environmentId === environmentId)
     return (known ? this.connections.meshPeerLink(known.connectionId) : null) ?? this.memberInvocations.link(environmentId)
+  }
+
+  /** This desktop's link to a member for a voucher or a withdrawal: its pairing, a session host it runs tools for, or a link it dialed. */
+  meshUpstreamLink(environmentId: string): MeshUpstreamLink | null {
+    return this.meshMemberLink(environmentId) ?? this.memberLinks.open(environmentId)
   }
 
   /** Re-run the device-mesh exchange on every connected environment, after this desktop's grants or offers changed. */

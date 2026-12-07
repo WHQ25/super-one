@@ -10,7 +10,7 @@ import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
 import { createSqliteHostActionStore, HostActionChannel } from '@superone/runtime/session'
 import { desktopMeshTargets, noteDesktopMeshConsumer } from './desktop-mesh-targets'
 
-const wake = vi.hoisted(() => vi.fn(async (_environmentId: string, _capability: string) => {}))
+const wake = vi.hoisted(() => vi.fn(async (_member: { key: string; environmentId: string }, _capability: string, _connected: boolean) => {}))
 vi.mock('../environment/environment-host', () => ({ getEnvironmentHost: () => ({ memberLinks: { wake } }) }))
 
 const dirs: string[] = []
@@ -52,6 +52,7 @@ function desktopHost() {
       identity,
       experimentalMeshEnabled: () => true,
       auth: { upsertMeshSession, meshSessionHold: () => null },
+      consumerPolling: (clientSessionId): boolean => channel.consumerPolling(clientSessionId),
     }),
   })
   cleanup.push(() => { channel.shutdown('test'); db.close() })
@@ -74,19 +75,26 @@ describe('desktop session host mesh targets', () => {
     const settled = call()
     settled.catch(() => {})
     await vi.waitFor(() => expect(store.listOutstanding('unclaimed').map((row) => row.sessionId)).toEqual(['local-1']))
-    expect(wake).toHaveBeenCalledWith('env-den', 'browser')
+    expect(wake).toHaveBeenCalledWith(expect.objectContaining({ environmentId: 'env-den' }), 'browser', false)
 
     wake.mockRejectedValueOnce(Object.assign(new Error('This device is not connected to that member'), { code: 'unavailable' }))
     await expect(call()).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('did not connect') })
     expect(store.listOutstanding('unclaimed')).toHaveLength(1)
   })
 
-  it('ask nothing of a member whose consumer is connected here', async () => {
+  it('ask nothing of a member whose consumer is connected here, and ask one that is connected for something else', async () => {
     const { channel, store } = desktopHost()
     noteDesktopMeshConsumer('unclaimed', true)
+    // Connected, and asking for nothing: a link the member opened to tell this desktop what it offers.
+    const told = channel.request({ sessionId: 'local-0', toolName: 'browser_snapshot', toolGroup: 'superone', args: { environmentId: 'env-den' } })
+    told.catch(() => {})
+    await vi.waitFor(() => expect(wake).toHaveBeenCalledTimes(1))
+    wake.mockClear()
+    // Its consumer asks for its actions.
+    await channel.poll({ controllerClientSessionId: 'unclaimed' })
     const settled = channel.request({ sessionId: 'local-1', toolName: 'browser_snapshot', toolGroup: 'superone', args: { environmentId: 'env-den' } })
     settled.catch(() => {})
-    expect(store.listOutstanding('unclaimed').map((row) => row.sessionId)).toEqual(['local-1'])
+    expect(store.listOutstanding('unclaimed').map((row) => row.sessionId)).toEqual(['local-0', 'local-1'])
     expect(wake).not.toHaveBeenCalled()
   })
 

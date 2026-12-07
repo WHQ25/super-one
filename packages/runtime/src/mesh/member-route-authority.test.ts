@@ -525,7 +525,9 @@ describe('a chain served on a direct connection', () => {
     expect(await refusal(onA.call('session.acquireControl', { sessionId: 'claude-1' }))).toEqual(notGranted)
     expect(await refusal(onA.call('session.create', { harnessId: 'claude', projectId: 'p1' }))).toEqual(notGranted)
     expect(await refusal(onA.call('terminal.create', { cwd: '/p1' }))).toMatchObject({ code: 'forbidden' })
-    expect(await refusal(onA.call('invocation.wake', { capability: 'agent' }))).toMatchObject({ code: 'forbidden' })
+    // Asking the provider to run a session's tools is taken for the capability of the chain, and no other.
+    expect(await refusal(onA.call('invocation.wake', { capability: 'agent' }))).toMatchObject({ code: 'unavailable' })
+    expect(await refusal(onA.call('invocation.wake', { capability: 'browser' }))).toMatchObject({ code: 'forbidden' })
     expect(await refusal(onA.call('access.listGrants'))).toMatchObject({ code: 'forbidden' })
     // The lease is that connection's: another connection of the same member has to present the chain itself.
     expect(await refusal(list(provider.connect(A)))).toEqual(notGranted)

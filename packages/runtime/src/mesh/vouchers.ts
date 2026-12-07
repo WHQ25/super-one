@@ -401,15 +401,32 @@ export interface MeshLeaseGrant {
   path: string[]
 }
 
-/** What the chains presented on a connection give it now. A lease whose time or first step is gone ends here. */
-export function meshLeaseGrants(owner: object, now = Date.now()): MeshLeaseGrant[] {
+/** What these leases give now. A lease whose time or first step is gone ends here. */
+function liveGrants(leases: Iterable<LiveLease>, now: number): MeshLeaseGrant[] {
   const grants: MeshLeaseGrant[] = []
-  for (const lease of [...leasesByOwner.get(owner)?.values() ?? []]) {
+  for (const lease of [...leases]) {
     if (clockOf(lease.nodeHome, now) >= lease.expiresAt) endLease(lease, 'lease expired', true)
     else if (!grantsStep(lease.nodeHome, lease.held.chain[0]!)) endLease(lease, 'grant revoked', true)
     else grants.push({ capability: lease.held.capability, scope: lease.held.scope, path: lease.held.path })
   }
   return grants
+}
+
+/** What the chains presented on a connection give it now. */
+export function meshLeaseGrants(owner: object, now = Date.now()): MeshLeaseGrant[] {
+  return liveGrants(leasesByOwner.get(owner)?.values() ?? [], now)
+}
+
+/**
+ * What the chains a member presented give it now, on whichever of its
+ * connections it presented them. For a tool this host runs for a member:
+ * the call arrives over a connection this host opened to the member's
+ * session host, so there is no connection of the member to read a lease of.
+ * A call the member sends on a connection is judged by `meshLeaseGrants`.
+ */
+export function meshMemberLeaseGrants(nodeHome: string, memberKey: string, now = Date.now()): MeshLeaseGrant[] {
+  const member = lower(memberKey)
+  return liveGrants([...stateOf(nodeHome).leases].filter((lease) => lower(lease.held.path[lease.held.path.length - 1]!) === member), now)
 }
 
 /** The connection closed: its leases go with it, and nobody is told. */

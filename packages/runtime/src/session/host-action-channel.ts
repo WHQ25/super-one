@@ -91,6 +91,9 @@ interface HostActionWaiter {
   timer: ReturnType<typeof setTimeout> | null
 }
 
+/** How long after a poll was answered the next one may take to arrive before the consumer counts as gone. */
+const POLL_GAP_MS = 5_000
+
 function coded(message: string, code: string): Error {
   return Object.assign(new Error(message), { code })
 }
@@ -107,6 +110,8 @@ export class HostActionChannel {
   private readonly store: HostActionStore
   private readonly waiters = new Map<string, HostActionWaiter>()
   private readonly pollWaiters = new Set<() => void>()
+  /** When each client session's consumer last asked for its actions, and how long that poll may wait. */
+  private readonly polled = new Map<string, { at: number; waitMs: number }>()
   private readonly confirmingActions = new Set<string>()
   private expiryTimer: ReturnType<typeof setInterval> | null = null
   private shutDown = false
@@ -225,7 +230,13 @@ export class HostActionChannel {
       const member = target?.member ?? ''
       return wake().then(
         () => this.enqueue(input, executingClientSessionId, target),
-        (error: unknown) => Promise.reject(coded(`${member} did not connect: ${error instanceof Error ? error.message : String(error)}`, 'unavailable')),
+        (error: unknown) => {
+          const reason = error instanceof Error ? error.message : String(error)
+          // A member, or one that passes its capability on, said no: that is not a member that could not be reached.
+          return Promise.reject((error as { code?: unknown } | null)?.code === 'forbidden'
+            ? coded(`${member} does not run this for this host: ${reason}`, 'forbidden')
+            : coded(`${member} did not connect: ${reason}`, 'unavailable'))
+        },
       )
     }
     return this.enqueue(input, executingClientSessionId, target)
@@ -311,6 +322,17 @@ export class HostActionChannel {
   }
 
   /**
+   * Whether a consumer of that client session is asking for its actions now.
+   * A consumer polls again as soon as a poll is answered, so one is live
+   * while a poll of its waits or was answered a moment ago. A connection
+   * that never polls runs no consumer, whatever else it carries.
+   */
+  consumerPolling(clientSessionId: string, now = Date.now()): boolean {
+    const last = this.polled.get(clientSessionId)
+    return last !== undefined && now < last.at + last.waitMs + POLL_GAP_MS
+  }
+
+  /**
    * Controller-scoped long-poll. Without afterSequence: outstanding snapshot + cursor.
    * With afterSequence: durable state changes after the cursor (waits up to waitMs).
    * Exposes IDs, state, version, replayPolicy — never args.
@@ -327,6 +349,7 @@ export class HostActionChannel {
     const limit = Math.min(Math.max(input.limit ?? 100, 1), 500)
     const waitMs = Math.min(Math.max(input.waitMs ?? 0, 0), 30_000)
     const hasCursor = input.afterSequence != null && input.afterSequence !== ''
+    this.polled.set(input.controllerClientSessionId, { at: Date.now(), waitMs: hasCursor ? waitMs : 0 })
 
     if (!hasCursor) {
       const outstanding = this.store.listOutstanding(input.controllerClientSessionId)
@@ -355,6 +378,7 @@ export class HostActionChannel {
       const timer = setTimeout(done, waitMs)
       this.pollWaiters.add(done)
     })
+    this.polled.set(input.controllerClientSessionId, { at: Date.now(), waitMs: 0 })
 
     const changes = this.store.listChangesAfter(input.controllerClientSessionId, after, limit)
     return {

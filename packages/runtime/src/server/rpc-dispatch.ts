@@ -278,10 +278,11 @@ export function denyMeshGrant(method: string, payload: unknown, ctx: HostRpcCont
     lookupHarness: (sessionId) => ctx.sessions?.get(sessionId)?.harnessId,
   })
   let decision = decide(own)
-  // A chain the member presented on this connection adds what it gives, for calls that only read.
-  // The call is the chain's when the member's own grants here would not have served it the same.
+  // A chain the member presented on this connection adds what it gives: for calls that only read, and for the
+  // call that asks this device to run a session's tools. The call is the chain's when the member's own grants
+  // here would not have served it the same.
   let chain: readonly string[] | null = null
-  const leased = chainServesCall(method, payload) ? ctx.mesh?.leaseGrants?.(ctx.client) ?? [] : []
+  const leased = chainServesCall(method, payload) || method === 'invocation.wake' ? ctx.mesh?.leaseGrants?.(ctx.client) ?? [] : []
   if (leased.length > 0) {
     const widened = decide([...own, ...leased])
     if (widened.ok && (!decision.ok || !sameHarnesses(decision.filterHarnesses, widened.filterHarnesses))) {
@@ -741,7 +742,8 @@ async function handleInvocationWake(payload: unknown, ctx: RpcContext): Promise<
   // The caller is the session host this device would connect to: only a member can be one, whatever it connected with.
   const host = ctx.client.meshFingerprint
   if (!host) return { error: { code: 'failed_precondition', message: 'bind this connection to a mesh member first' } }
-  const decision = acceptInvocationWake({ capability, grants: ctx.mesh?.grantsFor?.(host) ?? [] })
+  // What this device grants the member itself, or a chain the member presented on this connection.
+  const decision = acceptInvocationWake({ capability, grants: [...ctx.mesh?.grantsFor?.(host) ?? [], ...ctx.mesh?.leaseGrants?.(ctx.client) ?? []] })
   if (!decision.connect) {
     return { error: { code: 'forbidden', message: `not granted: ${capability}`, details: { reason: 'not_granted' } } }
   }

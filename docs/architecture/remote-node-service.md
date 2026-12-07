@@ -2061,17 +2061,19 @@ chain on that connection, on a lease the chain has to renew.
   ago, and that each further step is countersigned under that voucher. It
   answers with the capability, the scope every step leaves, and the time
   left. Only a mesh channel presents a chain; a pairing does not.
-- The lease belongs to the connection it was presented on. Another
-  connection of the same member gets nothing from it. Presenting the same
-  chain with a newer voucher moves its end.
-- Under a lease the provider serves only calls that read
-  (`chainServesCall`): calls a read-only client may make, the session,
-  session-list, project and environment topics, and unsubscribing. What
-  changes state, takes control, opens a terminal or a tunnel, wakes the
-  provider, edits grants, or reads and writes session files is refused as
-  not granted, and goes through the members of the chain. The lease adds to
-  the member's own grants on that connection, so a list is cut to the
-  harnesses either allows.
+- The lease belongs to the connection it was presented on. For a call the
+  member sends, another connection of the same member gets nothing from
+  it. Presenting the same chain with a newer voucher moves its end.
+- Under a lease the provider serves calls that read (`chainServesCall`):
+  calls a read-only client may make, the session, session-list, project
+  and environment topics, and unsubscribing. It also takes
+  `invocation.wake` for the capability of the chain, and then runs that
+  capability's tools for the member's sessions while the lease stands
+  (below, a target that is not connected). What changes state, takes
+  control, opens a terminal or a tunnel, edits grants, or reads and writes
+  session files is refused as not granted, and goes through the members of
+  the chain. The lease adds to the member's own grants on that connection,
+  so a list is cut to the harnesses either allows.
 - The provider logs such a call with the caller it authenticated and the
   members between them, in the order the capability was passed on, as the
   chain it verified (`capability_activity.verified_chain_json`). The members
@@ -2254,8 +2256,12 @@ member to connect, and queues the action only after it answered:
 - A CLI node sends `invocation.wake { capability }` over its own link to
   the member (it keeps one to every member it holds a capability from). A
   desktop sends it over a link it opens to the member with its member key
-  (`DesktopMemberLinks.wake`), and knows a member's consumer is connected
-  from the member's connection to its listener.
+  (`DesktopMemberLinks.wake`). Both run the same step
+  (`createMeshTargetWake`, `packages/runtime/src/mesh/target-wake.ts`).
+- A consumer is connected while the member is connected and asks for its
+  actions (`HostActionChannel.consumerPolling`: a poll that waits, or one
+  answered within the last 5 s). A member also connects to tell the host
+  what it offers, and runs no consumer on that connection.
 - The member checks that it grants the caller that capability, whatever the
   caller connected with, and that the caller is a member. It answers
   `forbidden`, or `unavailable` where nothing runs tools for other members
@@ -2275,18 +2281,48 @@ member to connect, and queues the action only after it answered:
   yet, so on such a connection a tool that writes a file still returns its
   result, with a note that the file was not delivered. The file is not
   sent again.
-- A call the member does not take fails the tool call at once with
-  `unavailable` and the member's name; nothing waits for the deadline.
+- A call the member does not take fails the tool call at once with the
+  member's name: `forbidden` when the member, or one that passes its
+  capability on, said no, else `unavailable`. Nothing waits for the
+  deadline.
+
+**A target held through other members.** A session host also lists a
+member for a capability it holds of it through a signed chain
+(`meshChainsFrom`: the chain has at least two steps and narrows nothing),
+though that member grants the host nothing itself. The lease decides there:
+
+- Before every action for such a member, connected or not, the host asks
+  the member that passed it the chain for the provider's voucher
+  (`mesh.vouch`) and presents chain and voucher on its own link to the
+  provider (`mesh.chain`), then sends `invocation.wake` when no consumer is
+  connected. A voucher presented on the same link less than 10 s ago is
+  not asked for again.
+- The provider takes the wake on what it grants the caller itself or on a
+  lease of that connection. Before it runs a tool it reads the leases the
+  member holds on any of its connections (`meshMemberLeaseGrants`), since
+  the action arrives over a connection the provider opened, and runs the
+  tool when one chain covers it by itself (`runMemberTool`). The decision
+  is logged with the members of that chain as the chain it verified.
+- A member of the chain that takes its step back, withdraws or leaves ends
+  the lease: an action the provider claims after that is refused, and the
+  host's next voucher is refused, so the call fails `forbidden` and the
+  host stops listing the member for that capability once its roster shows
+  the step gone. A member of the chain that cannot be reached vouches for
+  nothing: the lease runs out 30 s after the last voucher.
+- The host must have a link to the member that passed it the chain. While
+  it has none, the call fails `unavailable`.
 
 **What a provider runs.** The desktop decides by what it grants the member
-the connection reaches, after its own limits
+the connection reaches, after its own limits, or by a chain that member
+presented to it that still stands
 (`apps/desktop/src/main/environment/mesh-peer-grants.ts`), for every action
 a session host marks as another member's and for every action on a
 connection it dialed as a member. What the session host says is granted
 never stands in for it. A caller the desktop cannot place in its mesh is
-refused, the mesh being off included. A grant narrowed to a harness or a
-device kind covers no tool, since a tool run for another member is not held
-to either. On a connection it dialed as a member the desktop runs only the
+refused, the mesh being off included. A grant or a chain narrowed to a
+harness or a device kind covers no tool, since a tool run for another
+member is not held to either, and one whose scope the desktop cannot
+enforce covers nothing. On a connection it dialed as a member the desktop runs only the
 tools a session addresses to a member; the controller's own tools (session
 rename, collaboration, mailbox) are refused there. Each decision is written
 to the activity log with the member.

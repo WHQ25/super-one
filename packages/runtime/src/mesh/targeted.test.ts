@@ -16,6 +16,7 @@ import {
   advertiseMeshTool,
   providerConfirmation,
   routeWorkspaceTool,
+  runMemberTool,
   runTargetedTool,
 } from './target'
 import { bindMeshClient, resetMeshPeerLinksForTests, resolveMeshTarget } from './peer-links'
@@ -447,7 +448,7 @@ describe('a member that is not connected to the session host', () => {
     const away = resolve()
     expect(away).toMatchObject({ clientSessionId: 'mesh-session', fingerprint: member.publicKeyFingerprint, tag: member.publicKeyFingerprint.slice(0, 16) })
     await away!.wake!('browser')
-    expect(wake).toHaveBeenCalledWith({ key: member.publicKeyFingerprint, environmentId: member.environmentId }, 'browser')
+    expect(wake).toHaveBeenCalledWith({ key: member.publicKeyFingerprint, environmentId: member.environmentId }, 'browser', false)
     // A host with no link of its own to members cannot ask.
     await expect(resolve(false)!.wake!('browser')).rejects.toThrow('cannot ask a member that is not connected')
 
@@ -581,6 +582,28 @@ describe('invocation.wake', () => {
     expect(runTargetedTool({ tool: 'device_list', grants: [...narrowed, { capability: 'device' }] })).toEqual({ ok: true, capability: 'device' })
     expect(runTargetedTool({ tool: 'device_list', grants: [...narrowed, { capability: '*' }] })).toEqual({ ok: true, capability: 'device' })
     expect(acceptInvocationWake({ capability: 'access', grants: [{ capability: '*' }] })).toEqual({ connect: false, reason: 'not_granted' })
+  })
+
+  it('takes a grant whose scope it cannot enforce as no grant', () => {
+    const unknown = [{ capability: 'browser', scope: { profile: 'work' } }]
+    expect(runTargetedTool({ tool: 'browser_snapshot', grants: unknown })).toEqual({ ok: false, message: 'not granted: browser' })
+    expect(acceptInvocationWake({ capability: 'browser', grants: unknown })).toEqual({ connect: false, reason: 'not_granted' })
+    expect(runTargetedTool({ tool: 'browser_snapshot', grants: [...unknown, { capability: 'browser' }] }).ok).toBe(true)
+  })
+
+  it('runs a tool for a member on its own grant, else on one chain that covers the tool by itself', () => {
+    const path = ['provider', 'between', 'caller']
+    expect(runMemberTool({ tool: 'browser_snapshot', grants: [{ capability: 'browser' }], leases: [{ capability: 'browser', path }] }))
+      .toEqual({ ok: true, capability: 'browser', verified: [] })
+    expect(runMemberTool({ tool: 'browser_snapshot', grants: [], leases: [{ capability: 'browser', path }] }))
+      .toEqual({ ok: true, capability: 'browser', verified: ['between'] })
+    expect(runMemberTool({ tool: 'computer_click', grants: [], leases: [{ capability: 'browser', path }] }))
+      .toEqual({ ok: false, message: 'not granted: computer' })
+    // A narrowed chain covers no tool, and neither does one with a scope this device cannot enforce.
+    expect(runMemberTool({ tool: 'device_list', grants: [], leases: [{ capability: 'device', scope: { deviceKind: 'phone' }, path }] }).ok).toBe(false)
+    expect(runMemberTool({ tool: 'browser_snapshot', grants: [], leases: [{ capability: 'browser', scope: { profile: 'work' }, path }] }).ok).toBe(false)
+    // Two chains do not add up: a narrowed grant of the member's own is not widened by a chain for another capability.
+    expect(runMemberTool({ tool: 'device_list', grants: [{ capability: 'device', scope: { deviceKind: 'phone' } }], leases: [{ capability: 'browser', path }] }).ok).toBe(false)
   })
 })
 

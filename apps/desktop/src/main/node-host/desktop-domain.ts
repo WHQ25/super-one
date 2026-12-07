@@ -17,6 +17,7 @@ import {
 } from '@superone/runtime/server'
 import { openNodeDatabase, type NodeDatabase } from '@superone/runtime/db'
 import { meshRpcPort, meshStatus } from '@superone/runtime/mesh'
+import { desktopMeshUpstream } from './mesh-upstream'
 import { openPeerArtifacts } from '@superone/runtime/mesh/peer-artifact'
 import { desktopMeshTargets } from './desktop-mesh-targets'
 import { setActiveMeshDomain } from './mesh-domain-ref'
@@ -241,6 +242,8 @@ export class DesktopDomain {
         mesh: meshRpcPort(paths.nodeHome, {
           // An admin phone has this desktop join another mesh by itself (docs/proposals/device-mesh.md §5.2).
           runMovedJoin: async (instruction) => (await import('./desktop-mesh-ipc')).runInstructedDesktopJoin(instruction),
+          upstream: desktopMeshUpstream,
+          hold: (fingerprint) => auth.meshSessionHold(fingerprint),
         }),
         ...(deps.agentSettings ? { agentSettings: deps.agentSettings } : {}),
         hooks: desktopRpcHooks(deps, paths.nodeHome),

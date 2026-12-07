@@ -7,9 +7,10 @@ import {
   type MeshHeldPath,
 } from '@superone/shared/mesh/roster'
 import { loadOrCreateIdentity } from '../server/identity'
-import { watchMeshGrants, watchMeshSteps } from './grant-watch'
+import { meshOfferChains } from './delegations'
+import { watchMeshGrants, watchMeshSteps, watchMeshStepWithdrawals } from './grant-watch'
 import { effectiveCapabilityGrants } from './local-limits'
-import { pathPassesOn, verifyPresentedChain } from './peer-links'
+import { isDelegationChain, meshHeldPaths, meshSetAsidePaths, pathPassesOn, verifyPresentedChain } from './peer-links'
 import { nodeMeshVerifier, signMeshRecord } from './sign'
 import { meshStatus } from './store'
 
@@ -225,13 +226,13 @@ function stepWithdrawn(withdrawal: Pick<MeshWithdrawal, 'issuer' | 'to'>, step: 
  * Take a withdrawal: it must be signed by a current member of this mesh,
  * name current members, and be newer than the last one that member sent
  * about the same provider and receiver, so one that is sent again does
- * nothing. `fresh` says it was new here, and so is
- * worth passing on toward the provider.
+ * nothing. `fresh` says it was new here, and so is worth passing on toward
+ * the provider when that is another member (`provider` false).
  *
  * As the provider it names, this host ends at once every chain it serves
  * that has such a step, and serves none on a voucher it stamped before.
  */
-export function acceptMeshWithdrawal(nodeHome: string, value: unknown, now = Date.now()): { withdrawal: MeshWithdrawal; fresh: boolean } | null {
+export function acceptMeshWithdrawal(nodeHome: string, value: unknown, now = Date.now()): { withdrawal: MeshWithdrawal; fresh: boolean; provider: boolean } | null {
   const withdrawal = readWithdrawal(value)
   const status = meshStatus(nodeHome)
   if (!withdrawal || !status.inMesh || !status.meshId || !status.members) return null
@@ -242,15 +243,15 @@ export function acceptMeshWithdrawal(nodeHome: string, value: unknown, now = Dat
   const state = stateOf(nodeHome)
   const key = withdrawnKey(withdrawal.issuer, withdrawal.origin, withdrawal.to)
   const last = state.withdrawn.get(key)
-  if ((last?.issuedAt ?? -1) >= withdrawal.issuedAt) return { withdrawal, fresh: false }
   const provider = lower(withdrawal.origin) === loadOrCreateIdentity(nodeHome).publicKeyFingerprint
+  if ((last?.issuedAt ?? -1) >= withdrawal.issuedAt) return { withdrawal, fresh: false, provider }
   state.withdrawn.set(key, { issuedAt: withdrawal.issuedAt, barred: Math.max(last?.barred ?? -1, provider ? state.lastStamp : -1) })
   if (provider) {
     for (const lease of [...state.leases]) {
       if (lease.held.chain.some((step) => stepWithdrawn(withdrawal, step))) endLease(lease, 'withdrawn')
     }
   }
-  return { withdrawal, fresh: true }
+  return { withdrawal, fresh: true, provider }
 }
 
 /** Whether a member withdrew a step of the chain after the voucher was stamped. */
@@ -416,6 +417,156 @@ export function meshLeaseGrants(owner: object, now = Date.now()): MeshLeaseGrant
 export function dropMeshLeases(owner: object): void {
   endWatches.delete(owner)
   for (const lease of [...leasesByOwner.get(owner)?.values() ?? []]) endLease(lease, 'closed')
+}
+
+/** This host's link to another member, as it has one: its own channel to it, or a pairing bound to it. */
+export interface MeshUpstreamLink {
+  rpc(method: string, payload?: unknown): Promise<unknown>
+  /** Relay legs of the transport the link runs over, when the host knows. */
+  relayLegs?: number
+}
+
+/** Finds the link to a member; null, or a rejection, when there is none now. */
+export type MeshUpstream = (member: { key: string; environmentId: string }) => MeshUpstreamLink | null | Promise<MeshUpstreamLink | null>
+
+async function linkTo(nodeHome: string, upstream: MeshUpstream | undefined, memberKey: string): Promise<MeshUpstreamLink | null> {
+  const member = meshStatus(nodeHome).members?.find((row) => row.key === lower(memberKey))
+  if (!member || !upstream) return null
+  try {
+    return await upstream({ key: member.key, environmentId: member.environmentId })
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Whether the chain is one this host offers the member now: what it holds,
+ * with its own step as it grants it today. `paths` asks the same of chains
+ * it holds some other way, such as through a member whose link is closed.
+ */
+function offersChain(nodeHome: string, memberKey: string, chain: readonly MeshDelegation[], paths?: readonly MeshHeldPath[]): boolean {
+  const wanted = chain.map(meshStepId)
+  return meshOfferChains(nodeHome, memberKey, paths)
+    .some((offered) => offered.length === wanted.length && offered.every((step, index) => meshStepId(step) === wanted[index]))
+}
+
+/** Why a chain is not vouched for: its step is gone, or it stands but runs through a member whose link is closed. */
+function notOffered(nodeHome: string, memberKey: string, chain: readonly MeshDelegation[]): 'not_granted' | 'unavailable' {
+  return offersChain(nodeHome, memberKey, chain, meshSetAsidePaths(nodeHome)) ? 'unavailable' : 'not_granted'
+}
+
+export interface MeshVouched {
+  voucher: MeshVoucher
+  countersigns: MeshCountersign[]
+  /**
+   * Relay legs a call would cross going from member to member along the
+   * chain, from this host to the provider, as far as each host knows its
+   * own link. Each member adds its own; nothing is authorized by it.
+   */
+  relayLegs: number
+}
+
+/**
+ * Answer a member that asks for the voucher of a chain it holds through
+ * this host. The provider stamps one for its own step. A member in between
+ * asks the member it holds the chain from, and adds its signature for the
+ * step it granted. Either does so only while that step is what it grants
+ * the member now, its own limits applied; a member in between also only
+ * while it still holds the rest of the chain.
+ */
+export async function vouchMeshChain(
+  nodeHome: string,
+  callerKey: string,
+  raw: unknown,
+  upstream?: MeshUpstream,
+): Promise<({ ok: true } & MeshVouched) | { ok: false; reason: string }> {
+  if (!isDelegationChain(raw)) return { ok: false, reason: 'malformed' }
+  const status = meshStatus(nodeHome)
+  if (!status.inMesh || !status.meshId || !status.members) return { ok: false, reason: 'no_mesh' }
+  const self = loadOrCreateIdentity(nodeHome).publicKeyFingerprint
+  const last = raw[raw.length - 1]!
+  if (lower(last.from) !== self || lower(last.to) !== lower(callerKey)) return { ok: false, reason: 'wrong_step' }
+  if (!offersChain(nodeHome, callerKey, raw)) return { ok: false, reason: notOffered(nodeHome, callerKey, raw) }
+  if (raw.length === 1) {
+    const voucher = stampMeshVoucher(nodeHome, last)
+    return voucher ? { ok: true, voucher, countersigns: [], relayLegs: 0 } : { ok: false, reason: 'not_granted' }
+  }
+  const first = raw[0]!
+  const link = await linkTo(nodeHome, upstream, raw[raw.length - 2]!.from)
+  if (!link) return { ok: false, reason: 'unavailable' }
+  let reply: { voucher?: unknown; countersigns?: unknown; relayLegs?: unknown }
+  try {
+    reply = (await link.rpc('mesh.vouch', { chain: raw.slice(0, -1) }) ?? {}) as typeof reply
+  } catch (error) {
+    // A granter that no longer grants its step says so; anything else is a link that did not answer.
+    const reason = (error as { details?: { reason?: unknown } } | null)?.details?.reason
+    return { ok: false, reason: typeof reason === 'string' && reason !== 'malformed' ? reason : 'unavailable' }
+  }
+  const voucher = readVoucher(reply.voucher)
+  const countersigns = Array.isArray(reply.countersigns) && reply.countersigns.length < MAX_COUNTERSIGNS ? reply.countersigns.map(readCountersign) : null
+  // This host signs under a voucher only when it is the provider's own, for the first step of this chain.
+  if (!voucher || !countersigns || countersigns.some((item) => item === null)
+    || lower(voucher.issuer) !== lower(first.from) || voucher.meshId !== status.meshId || voucher.step !== meshStepId(first)
+    || !signedByMember(voucher, status.members)) {
+    return { ok: false, reason: 'bad_voucher' }
+  }
+  // The step may have been taken away while the granter was asked.
+  if (!offersChain(nodeHome, callerKey, raw)) return { ok: false, reason: notOffered(nodeHome, callerKey, raw) }
+  const behind = typeof reply.relayLegs === 'number' && Number.isSafeInteger(reply.relayLegs) && reply.relayLegs >= 0 ? reply.relayLegs : 0
+  return {
+    ok: true,
+    voucher,
+    countersigns: [...(countersigns as MeshCountersign[]), countersignMeshVoucher(nodeHome, voucher, last)],
+    relayLegs: behind + (link.relayLegs ?? 0),
+  }
+}
+
+/** The members this host holds a provider's capabilities through, link open or not. */
+function grantersToward(nodeHome: string, origin: string): string[] {
+  const provider = lower(origin)
+  return [...new Set([...meshHeldPaths(nodeHome), ...meshSetAsidePaths(nodeHome)]
+    .filter((path) => path.origin === provider)
+    .map((path) => path.path[path.path.length - 2]!))]
+}
+
+/**
+ * Send a withdrawal on toward the provider it names: to every member this
+ * host holds that provider's capabilities through, but the one it came
+ * from. Nothing waits for it and a link that is down loses it: the chain
+ * then ends when its voucher runs out.
+ */
+export function passMeshWithdrawal(nodeHome: string, withdrawal: MeshWithdrawal, upstream: MeshUpstream, except?: string): void {
+  for (const granter of grantersToward(nodeHome, withdrawal.origin)) {
+    if (except && granter === lower(except)) continue
+    void linkTo(nodeHome, upstream, granter)
+      .then((link) => link?.rpc('mesh.withdraw', { withdrawal }))
+      .catch(() => {})
+  }
+}
+
+/**
+ * Tell the providers whenever this host stops passing something on: a step
+ * removed or narrowed, a limit set here, a chain it no longer holds. Each
+ * is a signed withdrawal sent toward the provider, so a member that calls
+ * the provider itself is cut off at once and not when its voucher runs out.
+ */
+export function keepMeshWithdrawals(opts: { nodeHome: string; enabled(): boolean; upstream: MeshUpstream }): () => void {
+  const { nodeHome } = opts
+  return watchMeshStepWithdrawals(nodeHome, (to, origin) => {
+    try {
+      if (!opts.enabled()) return
+      const origins = origin === null
+        ? [...new Set([...meshHeldPaths(nodeHome), ...meshSetAsidePaths(nodeHome)].map((path) => path.origin))]
+        : [lower(origin)]
+      for (const provider of origins) {
+        if (grantersToward(nodeHome, provider).length === 0) continue
+        const withdrawal = signMeshWithdrawal(nodeHome, { origin: provider, to })
+        if (withdrawal) passMeshWithdrawal(nodeHome, withdrawal, opts.upstream)
+      }
+    } catch {
+      // unreadable mesh state: nothing was passed on from it
+    }
+  })
 }
 
 /** Test seam: forget every stamp, withdrawal and lease. */

@@ -60,7 +60,7 @@ import { meshStatus, syncMeshRecords } from './store'
 import { listCapabilityGrants, recordCapabilityActivity } from './grants'
 import { bindMeshClient, recordMeshPeerReport, unbindMeshClient, verifyMeshBind } from './peer-links'
 import { meshOfferChains, writeMeshGrants } from './delegations'
-import { acceptMeshWithdrawal, meshLeaseGrants, presentMeshLease } from './vouchers'
+import { acceptMeshWithdrawal, meshLeaseGrants, passMeshWithdrawal, presentMeshLease, vouchMeshChain, type MeshUpstream } from './vouchers'
 import { effectiveCapabilityGrants, effectivePassedOnGrants, readMeshLocalLimits } from './local-limits'
 import { openPeerArtifacts } from './peer-artifact'
 import { exchangeMeshRouteHints } from './route-hints'
@@ -102,6 +102,10 @@ async function handleMeshMove(nodeHome: string, input: unknown, options: MeshRpc
 export interface MeshRpcPortOptions {
   /** Run a join on this device's behalf, for a `run` move instruction; absent refuses it. */
   runMovedJoin?: (instruction: MeshMoveInstruction) => Promise<unknown>
+  /** This host's links to other members, for a voucher it asks its granter for and a withdrawal it passes on. */
+  upstream?: MeshUpstream
+  /** Whether this host holds back a member's access: no voucher is given to one it does. */
+  hold?: (fingerprint: string) => { suspended: boolean; paused: boolean } | null
 }
 
 export function meshRpcPort(nodeHome: string, options: MeshRpcPortOptions = {}) {
@@ -126,9 +130,20 @@ export function meshRpcPort(nodeHome: string, options: MeshRpcPortOptions = {}) 
     unbind: (clientSessionId: string) => unbindMeshClient(nodeHome, clientSessionId),
     presentChain: (connection: object, memberKey: string, proof: unknown) => presentMeshLease(nodeHome, connection, memberKey, proof),
     leaseGrants: (connection: object) => meshLeaseGrants(connection),
-    withdraw: (withdrawal: unknown) => {
+    vouch: async (memberKey: string, chain: unknown) => {
+      // A member signs only while it serves the receiver at all.
+      const hold = options.hold?.(memberKey)
+      if (hold?.suspended || hold?.paused) return { ok: false as const, reason: hold.suspended ? 'suspended' : 'paused' }
+      return vouchMeshChain(nodeHome, memberKey, chain, options.upstream)
+    },
+    withdraw: (withdrawal: unknown, from?: string) => {
       const taken = acceptMeshWithdrawal(nodeHome, withdrawal)
-      return taken ? { fresh: taken.fresh } : null
+      if (!taken) return null
+      // New here and about another member's capabilities: it goes on toward that provider.
+      if (taken.fresh && !taken.provider && options.upstream) {
+        passMeshWithdrawal(nodeHome, taken.withdrawal, options.upstream, from)
+      }
+      return { fresh: taken.fresh }
     },
     recordActivity: (entry: Parameters<typeof recordCapabilityActivity>[1]) => recordCapabilityActivity(nodeHome, entry),
     peers: openPeerArtifacts(nodeHome),

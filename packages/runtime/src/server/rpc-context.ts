@@ -674,8 +674,13 @@ export interface RpcContext {
       | { ok: false; reason: string }
     /** What the chains presented on a connection give it now, each with the members from this host to the caller. */
     leaseGrants?(connection: object): Array<{ capability: string; scope: Record<string, unknown> | null; path: string[] }>
-    /** Takes a member's signed withdrawal of a step it passed on (`mesh.withdraw`); null when it is not one to act on. */
-    withdraw?(withdrawal: unknown): { fresh: boolean } | null
+    /** Answers a member that asks for the voucher of a chain it holds through this host (`mesh.vouch`). */
+    vouch?(memberKey: string, chain: unknown): Promise<
+      | ({ ok: true } & import('../mesh/vouchers').MeshVouched)
+      | { ok: false; reason: string }
+    >
+    /** Takes a member's signed withdrawal of a step it passed on (`mesh.withdraw`), from the member that sent it; null when it is not one to act on. */
+    withdraw?(withdrawal: unknown, from?: string): { fresh: boolean } | null
     recordActivity?(entry: {
       capability: string
       directCaller: string

@@ -147,6 +147,8 @@ export class NodeConnectionManager {
     nodeKey: string
     clientSessionId: string
     rpc(method: string, payload?: unknown): Promise<unknown>
+    /** Relay legs of the transport the connection runs over. */
+    relayLegs: number
     refreshDescriptor(): ReturnType<RemoteEnvironmentGateway['refreshDescriptor']>
   } | null {
     const live = this.lives.get(connectionId)
@@ -156,6 +158,7 @@ export class NodeConnectionManager {
       nodeKey: live.credential.nodePublicKeyFingerprint,
       clientSessionId: live.credential.clientSessionId,
       rpc: (method, payload) => live.client.rpc(method, payload),
+      relayLegs: live.client.tier === 'relay' ? 1 : 0,
       refreshDescriptor: () => live.gateway.refreshDescriptor(),
     }
   }

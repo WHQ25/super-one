@@ -213,13 +213,13 @@ describe('capability registry', () => {
       // Bound to a client or a session by their own rules, and exchanges between members.
       ['session.hostActionsPoll', {}], ['invocation.raiseInteraction', {}], ['invocation.wake', { capability: 'browser' }],
       ['artifact.get', { sessionId: 's' }], ['artifact.put', { sessionId: 's' }],
-      ['mesh.offers', {}], ['mesh.chain', {}], ['mesh.withdraw', {}], ['environment.descriptor', {}],
+      ['mesh.offers', {}], ['mesh.vouch', {}], ['mesh.chain', {}], ['mesh.withdraw', {}], ['environment.descriptor', {}],
       ['no.such.method', {}],
     ] as const) {
       expect(chainServesCall(method, payload), method).toBe(false)
     }
     // The exchanges themselves need no grant.
-    for (const method of ['mesh.chain', 'mesh.withdraw']) expect(authorizeMeshCall({ method, grants: [] })).toMatchObject({ ok: true })
+    for (const method of ['mesh.vouch', 'mesh.chain', 'mesh.withdraw']) expect(authorizeMeshCall({ method, grants: [] })).toMatchObject({ ok: true })
   })
 
   it('tells a host that passes a narrowed agent grant on what to do with each call', () => {

@@ -2082,8 +2082,29 @@ chain on that connection, on a lease the chain has to renew.
   from a current member's signature, naming current members, dated at most
   10 min ahead, and newer than the last one from that member about the
   same provider and receiver, so one sent again ends nothing.
-- `mesh.chain` and `mesh.withdraw` need no grant, are never sent on, and are
-  not logged as a use of a capability.
+- `mesh.vouch { chain }` is how a member gets the voucher: it asks the
+  member that granted it the last step, over the link it has to it. That
+  member answers only for a chain it offers the caller as it stands now, its
+  own limits applied. The provider stamps a voucher. A member in between
+  asks the member it holds the chain from the same way, checks that the
+  voucher is the provider's own for the first step, and adds its
+  countersignature. The answer also carries `relayLegs`: the relay legs a
+  call would cross going from member to member to the provider, each member
+  adding its own link's. It is advice for the route choice and authorizes
+  nothing. A member whose link to its granter is down answers
+  `unavailable`, as does every member behind it. A host gives no voucher to
+  a member whose access it suspended or paused.
+- A host sends a withdrawal by itself whenever it stops passing something
+  on: a step removed or narrowed, a limit set on the device, a chain it no
+  longer holds (`keepMeshWithdrawals`). It signs one for that receiver, or
+  for every receiver, and sends it to each member it holds that provider's
+  capabilities through. A host that takes a withdrawal new to it, about
+  another member's capabilities, sends it on the same way, but not back to
+  the member it came from. Nothing waits for it: a link that is down loses
+  it, and the lease then ends when its voucher runs out.
+- `mesh.vouch`, `mesh.chain` and `mesh.withdraw` need no grant, are never
+  routed to another environment, and are not logged as a use of a
+  capability.
 
 **Route hints** (`packages/runtime/src/mesh/route-hints.ts`) say where a
 member can be reached. They are not part of the roster.

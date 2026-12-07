@@ -16,6 +16,7 @@ import { createMemberRpcRouter } from '@superone/runtime/mesh/member-router'
 import { runInstructedJoin } from '@superone/runtime/mesh/move'
 import { keepMeshRelayRoom, ownMeshRelayRoute } from '@superone/runtime/mesh/relay-room'
 import { keepMeshRouteHints, listenerMeshRoutes } from '@superone/runtime/mesh/route-hints'
+import { keepMeshWithdrawals, type MeshUpstream } from '@superone/runtime/mesh/vouchers'
 import { openPairSocket } from '../mesh-command'
 import type { AuthService } from '../auth/auth-service'
 import type { NodeIdentity } from '../identity'
@@ -80,9 +81,22 @@ export interface NodeServerOptions {
 export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServerHandle> {
   const hooks = createCliRpcHostHooks(opts.settingsConfigPath)
   const startedAt = opts.startedAt ?? Date.now()
+  // This node's own link to another member; none throws `unavailable`.
+  const meshUpstream: MeshUpstream = (member) => {
+    const link = opts.memberLinks.link(member.environmentId)
+    return { rpc: (method, payload) => link.client.rpc(method, payload), ...(link.relayLegs !== undefined ? { relayLegs: link.relayLegs } : {}) }
+  }
   const meshPort = meshRpcPort(opts.identity.nodeHome, {
     // An admin may have this node join another mesh by itself (docs/proposals/device-mesh.md §5.2).
     runMovedJoin: (instruction) => runInstructedJoin(opts.identity.nodeHome, instruction, { openSocket: openPairSocket }),
+    upstream: meshUpstream,
+    hold: (fingerprint) => opts.auth.meshSessionHold(fingerprint),
+  })
+  // What this node stops passing on is told to its provider at once.
+  const stopMeshWithdrawals = keepMeshWithdrawals({
+    nodeHome: opts.identity.nodeHome,
+    enabled: () => hooks.experimentalMeshEnabled?.() === true,
+    upstream: meshUpstream,
   })
   const meshChannel = createMeshChannelAccept({
     nodeHome: opts.identity.nodeHome,
@@ -187,6 +201,7 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
   const close = server.close.bind(server)
   server.close = async () => {
     meshRouteHints.stop()
+    stopMeshWithdrawals()
     meshRelayRoom.stop()
     memberLinks.stop()
     memberRouter.close()

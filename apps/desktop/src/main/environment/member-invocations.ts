@@ -163,9 +163,11 @@ export class MemberInvocations {
   }
 
   /** Calls to a session host this desktop serves, for a confirmation raised there. */
-  link(environmentId: string): { rpc(method: string, payload?: unknown): Promise<unknown> } | null {
+  link(environmentId: string): { rpc(method: string, payload?: unknown): Promise<unknown>; relayLegs: number } | null {
     const found = this.live.get(memberInvocationId(environmentId))
-    return found && !found.connection.closed ? { rpc: (method, payload) => found.connection.rpc(method, payload) } : null
+    return found && !found.connection.closed
+      ? { rpc: (method, payload) => found.connection.rpc(method, payload), relayLegs: found.connection.relayLegs }
+      : null
   }
 
   stopAll(reason = 'stopped'): void {

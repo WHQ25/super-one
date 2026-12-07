@@ -145,6 +145,11 @@ function isDelegation(value: unknown): value is MeshDelegation {
     && typeof step.meshId === 'string' && typeof step.issuer === 'string' && typeof step.sig === 'string'
 }
 
+/** Whether a value has the shape of a chain: a short, non-empty list of signed steps. Nothing is verified. */
+export function isDelegationChain(raw: unknown): raw is MeshDelegation[] {
+  return Array.isArray(raw) && raw.length > 0 && raw.length <= MAX_CHAIN_STEPS && raw.every(isDelegation)
+}
+
 /** The chains of a report that verify on this host, as what the member passes to it. */
 function verifiedPaths(nodeHome: string, granter: string, raw: unknown): MeshHeldPath[] {
   if (!Array.isArray(raw) || raw.length === 0) return []
@@ -168,10 +173,10 @@ function verifiedPaths(nodeHome: string, granter: string, raw: unknown): MeshHel
  * below what was signed gives nothing.
  */
 export function verifyPresentedChain(nodeHome: string, consumerKey: string, raw: unknown): { ok: true; held: MeshHeldPath } | { ok: false; reason: string } {
-  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_CHAIN_STEPS || !raw.every(isDelegation)) return { ok: false, reason: 'malformed' }
+  if (!isDelegationChain(raw)) return { ok: false, reason: 'malformed' }
   const status = meshStatus(nodeHome)
   if (!status.inMesh || !status.meshId || !status.members) return { ok: false, reason: 'no_mesh' }
-  const chain = raw as MeshDelegation[]
+  const chain = raw
   const accepted = acceptPresentedChain(chain, {
     self: loadOrCreateIdentity(nodeHome).publicKeyFingerprint,
     consumer: consumerKey,

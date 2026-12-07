@@ -187,7 +187,7 @@ function legacyOf(method: string): AuthScope | null {
   ) {
     return 'session:operate'
   }
-  if (method === 'mesh.roster' || method === 'mesh.sync' || method === 'mesh.deliverRemoval' || method === 'mesh.move' || method === 'mesh.bind' || method === 'mesh.offers' || method === 'mesh.chain' || method === 'mesh.withdraw') return null
+  if (method === 'mesh.roster' || method === 'mesh.sync' || method === 'mesh.deliverRemoval' || method === 'mesh.move' || method === 'mesh.bind' || method === 'mesh.offers' || method === 'mesh.vouch' || method === 'mesh.chain' || method === 'mesh.withdraw') return null
   if (method === 'access.listGrants' || method === 'access.setGrants') return 'access:manage'
   if (method === 'invocation.wake' || method === 'invocation.raiseInteraction') return 'session:operate'
   return null
@@ -250,6 +250,7 @@ function capabilityOfName(method: string): CapabilityId | null {
     || method === 'mesh.move'
     || method === 'mesh.bind'
     || method === 'mesh.offers'
+    || method === 'mesh.vouch'
     || method === 'mesh.chain'
     || method === 'mesh.withdraw'
     || method.startsWith('forward.')
@@ -269,10 +270,11 @@ function one(method: string): MethodAuthorization | null {
   const row = rule(method, capability, 'grant', mode, legacyOf(method))
   // `mesh.move` carries an instruction signed with an owner's or admin's roster key, checked by the moved member.
   // `mesh.bind` carries a proof signed with the caller's member key; `mesh.offers` reports what the bound member grants.
-  // `mesh.chain` and `mesh.withdraw` carry records signed by the members they speak for, checked by the host.
+  // `mesh.vouch` is answered only for a step the host grants the caller; `mesh.chain` and `mesh.withdraw` carry
+  // records signed by the members they speak for, checked by the host.
   if (
     method === 'mesh.roster' || method === 'mesh.sync' || method === 'mesh.move' || method === 'mesh.bind' || method === 'mesh.offers'
-    || method === 'mesh.chain' || method === 'mesh.withdraw'
+    || method === 'mesh.vouch' || method === 'mesh.chain' || method === 'mesh.withdraw'
     || method === 'environment.descriptor' || method === 'environment.health'
   ) {
     row.rosterExchange = true

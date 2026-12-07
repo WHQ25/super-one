@@ -19,15 +19,20 @@ import { addMeshMember, createMesh, installMeshDocument, readMeshDocument } from
 import {
   acceptMeshLease,
   countersignMeshVoucher,
+  keepMeshWithdrawals,
   resetMeshVouchersForTests,
   signMeshWithdrawal,
   stampMeshVoucher,
   VOUCHER_SERVE_MS,
+  type MeshUpstream,
 } from './vouchers'
+import { setMeshMemberBlocks } from './local-limits'
 
 const dirs: string[] = []
 const routers: MemberRpcRouter[] = []
+const stops: Array<() => void> = []
 afterEach(() => {
+  for (const stop of stops.splice(0)) stop()
   for (const router of routers.splice(0)) router.close()
   vi.useRealTimers()
   resetMeshVouchersForTests()
@@ -87,9 +92,14 @@ function host(member: Member, links: Record<string, MemberLink> = {}) {
     return link
   }, { meshHome: () => member.home, pairedClients: true })
   routers.push(router)
+  /** This host's links as it asks a granter for a voucher and passes a withdrawal on. */
+  const upstream: MeshUpstream = (target) => {
+    const link = links[target.environmentId]
+    return link ? { rpc: (method, payload) => link.client.rpc(method, payload), ...(link.relayLegs !== undefined ? { relayLegs: link.relayLegs } : {}) } : null
+  }
   const context = {
     hooks: { experimentalMeshEnabled: () => true },
-    mesh: meshRpcPort(member.home),
+    mesh: meshRpcPort(member.home, { upstream }),
     identity: { environmentId: member.environmentId, aliases: [] },
     projects: { list: () => [{ projectId: 'p1', name: 'p1', path: '/p1' }], get: () => null },
     sessions: {
@@ -166,7 +176,9 @@ function host(member: Member, links: Record<string, MemberLink> = {}) {
       follow,
     }
   }
-  return { member, connect, linkFor }
+  /** Tell the providers what this host stops passing on, as a running host does. */
+  const withdraws = () => { stops.push(keepMeshWithdrawals({ nodeHome: member.home, enabled: () => true, upstream })) }
+  return { member, connect, linkFor, withdraws }
 }
 
 const refusal = (call: Promise<unknown>) => call.then(() => null, (error: { code?: string; message?: string; details?: { reason?: string } }) =>
@@ -733,5 +745,154 @@ describe('a chain served on a direct connection', () => {
     expect(reason({ ...good, voucher: null })).toBe('malformed')
     expect(reason({ ...good, countersigns: Array.from({ length: 17 }, () => good.countersigns[0]) })).toBe('malformed')
     expect(reason(null)).toBe('malformed')
+  })
+})
+
+describe('a voucher asked of the members of a chain', () => {
+  /** D grants B, B passes it to A, A to the phone. The phone asks A for the voucher and calls D itself. */
+  function asked(toPhone: unknown = { capability: 'agent', scope: { harness: 'codex' } }) {
+    const members = mesh('D', 'B', 'A', 'phone')
+    const { D, B, A, phone } = members
+    expect(grant(D, B, [{ capability: 'agent' }])).toEqual({ ok: true })
+    report(D, B)
+    expect(grant(B, A, [{ capability: 'agent' }], D)).toEqual({ ok: true })
+    report(B, A)
+    expect(grant(A, phone, [toPhone], D)).toEqual({ ok: true })
+    report(A, phone)
+    const provider = host(D)
+    // B reaches D over a relay; A reaches B on the LAN.
+    const middle = host(B, { [D.environmentId]: { ...provider.linkFor(B), relayLegs: 1 } })
+    const near = host(A, { [B.environmentId]: { ...middle.linkFor(A), relayLegs: 0 } })
+    const steps = meshHeldPaths(phone.home).find((item) => item.origin === D.key)!.chain
+    const atA = near.connect(phone)
+    const atD = provider.connect(phone)
+    const vouch = () => atA.call<{ voucher: unknown; countersigns: unknown[]; relayLegs: number }>('mesh.vouch', { chain: steps })
+    const present = async () => atD.call('mesh.chain', { chain: steps, ...(await vouch()) })
+    const list = () => atD.call('session.list', { limit: 10, offset: 0 })
+    return { ...members, provider, middle, near, steps, atA, atD, vouch, present, list }
+  }
+  const notGranted = { code: 'forbidden', message: 'not granted: agent', reason: 'not_granted' }
+
+  it('comes from the provider with the signature of every member on the way, and is served there', async () => {
+    const { D, B, A, phone, vouch, present, list } = asked()
+    const vouched = await vouch()
+    expect(vouched.voucher).toMatchObject({ typ: 'voucher', issuer: D.key })
+    expect(vouched.countersigns.map((item) => (item as { issuer: string }).issuer)).toEqual([B.key, A.key])
+    // What a call from member to member would cross on the way to D, as each member knows its own link.
+    expect(vouched.relayLegs).toBe(1)
+    expect(await present()).toMatchObject({ capability: 'agent', scope: { harness: 'codex' } })
+    expect(ids(await list())).toEqual(['codex-1'])
+    expect(listCapabilityActivity(D.home, 1)).toEqual([expect.objectContaining({ directCaller: phone.key, reported: [B.key, A.key], verified: true })])
+    // Asking is no use of the capability: D logged the phone's call and nothing for B.
+    expect(listCapabilityActivity(D.home).every((entry) => entry.directCaller === phone.key)).toBe(true)
+  })
+
+  it('is given only by the member that granted the last step, to the member it granted it to', async () => {
+    const { B, A, steps, atA, middle, near } = asked()
+    // B did not grant the phone's step, and A's caller here is not the phone.
+    expect(await refusal(middle.connect(A).call('mesh.vouch', { chain: steps }))).toMatchObject({ code: 'forbidden', reason: 'wrong_step' })
+    expect(await refusal(near.connect(B).call('mesh.vouch', { chain: steps }))).toMatchObject({ code: 'forbidden', reason: 'wrong_step' })
+    // A chain A does not offer as it stands: a step changed, or one left out.
+    expect(await refusal(atA.call('mesh.vouch', { chain: [steps[0], steps[2]] }))).toMatchObject({ code: 'forbidden', reason: 'not_granted' })
+    expect(await refusal(atA.call('mesh.vouch', { chain: [steps[0], steps[1], { ...steps[2], scope: null }] }))).toMatchObject({ code: 'forbidden', reason: 'not_granted' })
+    expect(await refusal(atA.call('mesh.vouch', { chain: 'chain' }))).toMatchObject({ code: 'invalid_argument', reason: 'malformed' })
+    expect(await refusal(near.connect({ name: 'paired', mesh: false }).call('mesh.vouch', { chain: steps }))).toMatchObject({ code: 'failed_precondition' })
+  })
+
+  it('is refused once any member no longer grants its step, before the next member learns of it', async () => {
+    const { D, B, A, phone, vouch, present } = asked()
+    await present()
+    // B takes its step back and has not told A yet: A still holds the chain as far as it knows, and B refuses.
+    expect(grant(B, A, [], D)).toEqual({ ok: true })
+    expect(await refusal(vouch())).toMatchObject({ code: 'forbidden', reason: 'not_granted' })
+    // B grants it again; then A blocks the phone on its own device.
+    expect(grant(B, A, [{ capability: 'agent' }], D)).toEqual({ ok: true })
+    await present()
+    setMeshMemberBlocks(A.home, phone.key, ['agent'])
+    expect(await refusal(vouch())).toMatchObject({ code: 'forbidden', reason: 'not_granted' })
+    setMeshMemberBlocks(A.home, phone.key, [])
+    // D takes its own step back: no voucher is stamped.
+    expect(grant(D, B, [])).toEqual({ ok: true })
+    expect(await refusal(vouch())).toMatchObject({ code: 'forbidden', reason: 'not_granted' })
+  })
+
+  it('is refused as unavailable, not as taken away, while a member on the way cannot reach its granter', async () => {
+    const { D, B, vouch, present, list } = asked()
+    await present()
+    // B's link to D closes: B sets what it held through it aside, and the grants all stand.
+    dropMeshPeerPaths(B.home, D.key)
+    expect(await refusal(vouch())).toMatchObject({ code: 'unavailable', reason: 'unavailable' })
+    // The lease D already serves is not ended by that; it runs out by itself.
+    expect(ids(await list())).toEqual(['codex-1'])
+    // The link is back: B holds the chain again and vouches.
+    report(D, B)
+    expect((await vouch()).countersigns).toHaveLength(2)
+  })
+
+  it('is not given to a member whose access the host suspended or paused', async () => {
+    const { D, B } = mesh('D', 'B')
+    expect(grant(D, B, [{ capability: 'agent' }])).toEqual({ ok: true })
+    report(D, B)
+    const steps = meshHeldPaths(B.home).find((item) => item.origin === D.key)!.chain
+    for (const [hold, reason] of [[{ suspended: true, paused: false }, 'suspended'], [{ suspended: false, paused: true }, 'paused']] as const) {
+      const port = meshRpcPort(D.home, { hold: (fingerprint) => fingerprint === B.key ? hold : null })
+      expect(await port.vouch(B.key, steps)).toEqual({ ok: false, reason })
+    }
+    expect(await meshRpcPort(D.home, { hold: () => null }).vouch(B.key, steps)).toMatchObject({ ok: true, countersigns: [] })
+  })
+
+  it('passes a withdrawal on once, and never back to the member it came from', async () => {
+    const { D, B, A, phone } = mesh('D', 'B', 'A', 'phone')
+    // A holds D's capability through B and through the phone.
+    for (const middle of [B, phone]) {
+      expect(grant(D, middle, [{ capability: 'agent' }])).toEqual({ ok: true })
+      report(D, middle)
+      expect(grant(middle, A, [{ capability: 'agent' }], D)).toEqual({ ok: true })
+      report(middle, A)
+    }
+    const sent: string[] = []
+    const port = meshRpcPort(A.home, {
+      upstream: (member) => ({ rpc: async (method) => { sent.push(`${method} to ${member.key === B.key ? 'B' : 'phone'}`) } }),
+    })
+    const withdrawal = signMeshWithdrawal(phone.home, { origin: D.key, to: A.key })
+    // It came from the phone: it goes on to B, the other member A holds D's capability through.
+    expect(port.withdraw(withdrawal, phone.key)).toEqual({ fresh: true })
+    await vi.waitFor(() => expect(sent).toEqual(['mesh.withdraw to B']))
+    // Sent again by anyone, it is not passed on again.
+    expect(port.withdraw(withdrawal, B.key)).toEqual({ fresh: false })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(sent).toEqual(['mesh.withdraw to B'])
+    // D takes one about its own capabilities and has nobody to pass it to.
+    const atD = meshRpcPort(D.home, { upstream: () => { throw new Error('no link is asked for') } })
+    expect(atD.withdraw(signMeshWithdrawal(B.home, { origin: D.key, to: A.key }), B.key)).toEqual({ fresh: true })
+  })
+
+  it('ends at once when a member takes its step back: the withdrawal goes from member to member to the provider', async () => {
+    const { D, B, A, phone, middle, near, present, list, atD } = asked()
+    middle.withdraws()
+    near.withdraws()
+    const revoked = () => atD.pushed.filter((message) => message.event?.type === 'grant_revoked').length
+    // A takes the phone's step back: A tells B, which passes it on to D.
+    await present()
+    expect(grant(A, phone, [], D)).toEqual({ ok: true })
+    await vi.waitFor(() => expect(revoked()).toBe(1))
+    expect(await refusal(list())).toEqual(notGranted)
+    // Granted again, the phone asks for a new voucher and goes on.
+    expect(grant(A, phone, [{ capability: 'agent' }], D)).toEqual({ ok: true })
+    report(A, phone)
+    const steps = meshHeldPaths(phone.home).find((item) => item.origin === D.key)!.chain
+    const again = async () => atD.call('mesh.chain', { chain: steps, ...(await near.connect(phone).call<object>('mesh.vouch', { chain: steps })) })
+    await again()
+    expect(ids(await list())).toHaveLength(2)
+    // B takes A's step back: everything behind A ends with it.
+    expect(grant(B, A, [], D)).toEqual({ ok: true })
+    await vi.waitFor(() => expect(revoked()).toBe(2))
+    expect(await refusal(list())).toEqual(notGranted)
+    expect(grant(B, A, [{ capability: 'agent' }], D)).toEqual({ ok: true })
+    await again()
+    // A limit A sets on its own device for the phone counts the same.
+    setMeshMemberBlocks(A.home, phone.key, ['agent'])
+    await vi.waitFor(() => expect(revoked()).toBe(3))
+    expect(await refusal(list())).toEqual(notGranted)
   })
 })

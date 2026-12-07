@@ -18,7 +18,9 @@ import type { NodeHostController, NodeHostControllerPath, NodeHostPairingToken }
 import { networkAddressScope } from '@superone/shared/private-network-address'
 import { createMeshChannelAccept, meshStatus, pemFromRawPublicKey, syncMeshRecords } from '@superone/runtime/mesh'
 import { keepMeshRouteHints, listenerMeshRoutes } from '@superone/runtime/mesh/route-hints'
+import { keepMeshWithdrawals } from '@superone/runtime/mesh/vouchers'
 import type { DesktopDomain } from './desktop-domain'
+import { desktopMeshUpstream } from './mesh-upstream'
 import type { DesktopSessionHost } from './desktop-session-host'
 import { DESKTOP_NODE_LOOPBACK_HOST } from './paths'
 
@@ -76,6 +78,7 @@ export class DesktopNodeHost {
   private meshRelayRoomId: string | null
   /** Where other members reach this desktop: its listener's private addresses, and its mesh room on its relay. */
   private readonly meshRouteHints: ReturnType<typeof keepMeshRouteHints>
+  private readonly stopMeshWithdrawals: () => void
 
   private constructor(
     readonly domain: DesktopDomain,
@@ -94,6 +97,12 @@ export class DesktopNodeHost {
         ...listenerMeshRoutes(listen.bindHost ?? DESKTOP_NODE_LOOPBACK_HOST, this.port),
         ...(this.meshRelay && listen.relayUrl ? [{ kind: 'relay' as const, url: listen.relayUrl }] : []),
       ],
+    })
+    // What this desktop stops passing on is told to its provider at once.
+    this.stopMeshWithdrawals = keepMeshWithdrawals({
+      nodeHome: domain.nodeHome,
+      enabled: () => domain.experimentalMeshEnabled(),
+      upstream: desktopMeshUpstream,
     })
   }
 
@@ -312,6 +321,7 @@ export class DesktopNodeHost {
     this.meshRelay = null
     this.meshRelayRoomId = null
     this.meshRouteHints.stop()
+    this.stopMeshWithdrawals()
     this.auth.onRevoke = null
     this.auth.onPaired = null
     // No controller can answer a Host Action until the listener is back.

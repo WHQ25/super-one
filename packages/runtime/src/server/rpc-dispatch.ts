@@ -585,6 +585,7 @@ const HANDLERS: Readonly<Record<string, (payload: unknown, ctx: RpcContext, meth
   'mesh.deliverRemoval': (payload, ctx) => ({ result: ctx.mesh?.deliverRemoval((payload as { records?: unknown } | null)?.records) ?? { inMesh: false } }),
   'mesh.bind': (payload, ctx, method) => handleMeshBind(payload, ctx, method),
   'mesh.offers': (payload, ctx, method) => handleMeshOffers(payload, ctx, method),
+  'mesh.vouch': (payload, ctx, method) => handleMeshVouch(payload, ctx, method),
   'mesh.chain': (payload, ctx, method) => handleMeshChain(payload, ctx, method),
   'mesh.withdraw': (payload, ctx, method) => handleMeshWithdraw(payload, ctx, method),
   'mesh.move': async (payload, ctx, method) => {
@@ -683,6 +684,23 @@ function handleMeshOffers(payload: unknown, ctx: RpcContext, method: string): Rp
 }
 
 /**
+ * A member asks for the voucher of a chain it holds through this host: the
+ * provider's stamp, with the signature of every member up to this one. It
+ * is given only while this host still grants the member its step.
+ */
+async function handleMeshVouch(payload: unknown, ctx: RpcContext, method: string): Promise<RpcResult> {
+  if (!ctx.mesh?.vouch) return unsupported(method)
+  const member = ctx.client.meshFingerprint
+  if (!member) return { error: { code: 'failed_precondition', message: 'bind this connection to a mesh member first' } }
+  const vouched = await ctx.mesh.vouch(member, asRecord(payload).chain)
+  if (!vouched.ok) {
+    const code = vouched.reason === 'unavailable' ? 'unavailable' : vouched.reason === 'malformed' ? 'invalid_argument' : 'forbidden'
+    return { error: { code, message: `no voucher: ${vouched.reason}`, details: { reason: vouched.reason } } }
+  }
+  return { result: { voucher: vouched.voucher, countersigns: vouched.countersigns, relayLegs: vouched.relayLegs } }
+}
+
+/**
  * A member presents the signed chain it holds a capability of this host
  * through, with the vouchers that say the chain stands now. The chain is
  * then served on this connection, for calls that only read, until the
@@ -706,7 +724,7 @@ function handleMeshChain(payload: unknown, ctx: RpcContext, method: string): Rpc
 function handleMeshWithdraw(payload: unknown, ctx: RpcContext, method: string): RpcResult {
   if (!ctx.mesh?.withdraw) return unsupported(method)
   if (!ctx.client.meshFingerprint) return { error: { code: 'failed_precondition', message: 'bind this connection to a mesh member first' } }
-  const taken = ctx.mesh.withdraw(asRecord(payload).withdrawal)
+  const taken = ctx.mesh.withdraw(asRecord(payload).withdrawal, ctx.client.meshFingerprint)
   if (!taken) return { error: { code: 'invalid_argument', message: 'not a withdrawal signed by a member of this mesh' } }
   return { result: { taken: taken.fresh } }
 }

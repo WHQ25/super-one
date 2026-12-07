@@ -1,4 +1,4 @@
-import { canonicalJson, type MeshDelegation } from '@superone/shared/mesh/roster'
+import { canonicalJson, type MeshDelegation, type MeshHeldPath } from '@superone/shared/mesh/roster'
 import { loadOrCreateIdentity } from '../server/identity'
 import { replaceCapabilityGrants, type StoredGrant } from './grants'
 import { effectiveCapabilityGrants, effectivePassedOnGrants } from './local-limits'
@@ -74,9 +74,11 @@ function stepOf(grant: StoredGrant, member: string, self: string, meshId: string
  * capabilities it grants, and, for each step it passes on, the chain it holds
  * from the provider with its own step added. Local limits apply to both. A
  * passed-on step whose provider chain is gone, has narrowed below the step,
- * or already runs through the member is not offered.
+ * or already runs through the member is not offered. `paths` are the chains
+ * to pass on from: the ones this device holds over open links, unless the
+ * caller asks about others.
  */
-export function meshOfferChains(nodeHome: string, memberKey: string): MeshDelegation[][] {
+export function meshOfferChains(nodeHome: string, memberKey: string, paths: readonly MeshHeldPath[] = meshHeldPaths(nodeHome)): MeshDelegation[][] {
   const sign = stepSigner(nodeHome)
   const meshId = meshStatus(nodeHome).meshId
   if (!sign || !meshId) return []
@@ -84,7 +86,7 @@ export function meshOfferChains(nodeHome: string, memberKey: string): MeshDelega
   const self = loadOrCreateIdentity(nodeHome).publicKeyFingerprint
   const step = (grant: StoredGrant) => stepOf(grant, member, self, meshId, sign)
   const chains = effectiveCapabilityGrants(nodeHome, member).map((grant) => [step(grant)])
-  const held = meshHeldPaths(nodeHome).filter((path) => !path.path.includes(member))
+  const held = paths.filter((path) => !path.path.includes(member))
   for (const grant of effectivePassedOnGrants(nodeHome, member)) {
     for (const path of held) {
       if (path.origin === grant.originMember.toLowerCase() && pathPassesOn(path, grant)) chains.push([...path.chain, step(grant)])

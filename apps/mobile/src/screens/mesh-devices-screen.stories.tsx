@@ -94,6 +94,7 @@ export const ActivityLog = {
       { directCaller: 'Studio', reported: ['Phone'] },
       { directCaller: 'Build Node', reported: ['Phone'], verified: ['Studio', 'Laptop'] },
       { directCaller: 'Phone', reported: [] },
+      { directCaller: 'Research Lab Linux Workstation (GPU rack 2)', reported: ['Hangqi iPhone 16 Pro Max'], verified: ['Mac Studio in the Shanghai Office', 'Hangqi MacBook Pro 16-inch', 'Build Node'] },
     ],
   },
 }

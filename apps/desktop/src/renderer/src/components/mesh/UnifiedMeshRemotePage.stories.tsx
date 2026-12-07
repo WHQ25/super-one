@@ -64,6 +64,8 @@ const RICH_MESH: MeshDevicesSnapshot = {
     // Served on a signed chain this desktop checked, with the members the caller reports behind it.
     { id: '3', directCaller: 'RTX 5090 Node', reported: ['iPhone 16 Pro'], verified: ['Mac Studio'], capability: 'agent' },
     { id: '4', directCaller: 'Mac Studio', reported: [], capability: 'ai.provider' },
+    // Long names on a three-member chain: both lines wrap inside the row.
+    { id: '5', directCaller: 'Research Lab Linux Workstation (GPU rack 2)', reported: ['Hangqi iPhone 16 Pro Max', 'Living Room iPad Pro 13-inch'], verified: ['Mac Studio in the Shanghai Office', 'Hangqi MacBook Pro 16-inch', 'RTX 5090 Node'], capability: 'agent' },
   ],
 }
 
@@ -726,8 +728,9 @@ export const SelfDesktopActivityOpen: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByText('Hangqi MacBook Pro'))
-    await userEvent.click(await canvas.findByRole('button', { name: '4' }))
+    await userEvent.click(await canvas.findByRole('button', { name: '5' }))
     await expect(await canvas.findByText('Verified chain: Mac Studio')).toBeInTheDocument()
+    await expect(await canvas.findByText('Verified chain: Mac Studio in the Shanghai Office → Hangqi MacBook Pro 16-inch → RTX 5090 Node')).toBeInTheDocument()
     await expect(await canvas.findByText('Direct caller: RTX 5090 Node')).toBeInTheDocument()
   },
 }

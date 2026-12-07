@@ -89,6 +89,8 @@ export const ActivityLog: Story = {
       { directCaller: 'Build Node', reported: ['Phone'], verified: ['Studio', 'Laptop'] },
       { directCaller: 'Laptop', reported: [], verified: ['Studio'] },
       { directCaller: 'Phone', reported: [] },
+      // Long names on a three-member chain.
+      { directCaller: 'Research Lab Linux Workstation (GPU rack 2)', reported: ['Hangqi iPhone 16 Pro Max'], verified: ['Mac Studio in the Shanghai Office', 'Hangqi MacBook Pro 16-inch', 'Build Node'] },
     ],
   },
 }

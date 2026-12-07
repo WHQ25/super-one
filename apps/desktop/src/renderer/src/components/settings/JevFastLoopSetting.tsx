@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Switch } from '@superone/ui/components/ui/switch'
 import { DefaultProviderRow, type ProviderRowSource } from './providers/DefaultProviderRow'
@@ -20,20 +20,29 @@ import { SettingsRow } from './SettingsSection'
  * Self-contained like `SessionStorageSection`: reads its own setting, keeps
  * `AppSettingsPage` a layout file.
  */
+type LocalProviders = Pick<ProviderRowSource, 'platforms' | 'credentials' | 'bindings'>
+
+async function fetchLocalProviders(): Promise<LocalProviders> {
+  const [platforms, credentials, bindings] = await Promise.all([
+    window.app.listPlatforms(), window.app.listCredentials(), window.app.listBindings(),
+  ])
+  return { platforms, credentials, bindings }
+}
+
 function useLocalProviders(): ProviderRowSource {
-  const [data, setData] = useState<Pick<ProviderRowSource, 'platforms' | 'credentials' | 'bindings'>>({ platforms: [], credentials: [], bindings: [] })
-  const load = useCallback(async () => {
-    const [platforms, credentials, bindings] = await Promise.all([
-      window.app.listPlatforms(), window.app.listCredentials(), window.app.listBindings(),
-    ])
-    setData({ platforms, credentials, bindings })
+  const [data, setData] = useState<LocalProviders>({ platforms: [], credentials: [], bindings: [] })
+  useEffect(() => {
+    let mounted = true
+    void fetchLocalProviders().then((next) => {
+      if (mounted) setData(next)
+    })
+    return () => { mounted = false }
   }, [])
-  useEffect(() => { void load() }, [load])
   return useMemo(() => ({
     ...data,
-    setBinding: async (binding) => { await window.app.setBinding(binding); await load() },
-    clearBinding: async (consumer) => { await window.app.clearBinding(consumer); await load() },
-  }), [data, load])
+    setBinding: async (binding) => { await window.app.setBinding(binding); setData(await fetchLocalProviders()) },
+    clearBinding: async (consumer) => { await window.app.clearBinding(consumer); setData(await fetchLocalProviders()) },
+  }), [data])
 }
 
 export function JevFastLoopSetting() {

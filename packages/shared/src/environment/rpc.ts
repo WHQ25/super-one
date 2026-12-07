@@ -11,6 +11,25 @@ export interface RpcCommandEnvelope<T = unknown> {
   environmentId: string
   method: string
   payload: T
+  /**
+   * Members the sender says this call came through before it, the first
+   * caller first. The sender is authenticated; this list is its word only.
+   * A host logs it and never authorizes by it.
+   */
+  reported?: string[]
+}
+
+const REPORTED_CHAIN_LIMIT = 16
+
+/** A reported chain as far as it can be logged: member keys, a bounded list. Anything else reads as none. */
+export function readReportedChain(value: unknown): readonly string[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > REPORTED_CHAIN_LIMIT) return []
+  return value.every((item) => typeof item === 'string' && /^[0-9a-f]{8,128}$/i.test(item)) ? value.map((item: string) => item.toLowerCase()) : []
+}
+
+/** The chain a member reports when it sends a caller's call on: what the caller reported, then the caller. */
+export function extendReportedChain(reported: readonly string[] | undefined, caller: string): string[] {
+  return [...reported ?? [], caller.toLowerCase()].slice(-REPORTED_CHAIN_LIMIT)
 }
 
 export interface RpcCommandReceipt<T = unknown> {

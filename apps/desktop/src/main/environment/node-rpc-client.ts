@@ -540,12 +540,15 @@ export class NodeRpcClient extends EnvironmentRpcClient {
    * @param commandKey Stable idempotency key for the logical mutation.
    *        When omitted for mutating methods, a key is minted once for this call
    *        and retained across internal transport reconnect/resend attempts.
+   * @param reported Members the call came through before this desktop, when it
+   *        sends another member's call on.
    */
   async rpc<T = unknown>(
     method: string,
     payload: unknown = {},
     environmentId?: string,
     commandKey?: string,
+    reported?: readonly string[],
   ): Promise<T> {
     if (this.closed) {
       throw transportError('client closed')
@@ -566,7 +569,7 @@ export class NodeRpcClient extends EnvironmentRpcClient {
       if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
         throw transportError('not connected')
       }
-      return this.sendOnce<T>(method, payload, envId, idempotencyKey)
+      return this.sendOnce<T>(method, payload, envId, idempotencyKey, reported)
     }
 
     let lastError: Error | null = null
@@ -578,7 +581,7 @@ export class NodeRpcClient extends EnvironmentRpcClient {
         if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
           await this.connect()
         }
-        return await this.sendOnce<T>(method, payload, envId, idempotencyKey)
+        return await this.sendOnce<T>(method, payload, envId, idempotencyKey, reported)
       } catch (err) {
         lastError = err instanceof Error ? err : new Error(String(err))
         // A dispatched App tool may have run even when its reply was lost.
@@ -740,6 +743,7 @@ export class NodeRpcClient extends EnvironmentRpcClient {
     payload: unknown,
     envId: string,
     idempotencyKey: string | undefined,
+    reported?: readonly string[],
   ): Promise<T> {
     const conn = this.conn
     if (!conn || !this.ws || this.ws.readyState !== WebSocket.OPEN) {
@@ -749,6 +753,7 @@ export class NodeRpcClient extends EnvironmentRpcClient {
     return conn.request<T>(method, payload, {
       environmentId: envId,
       idempotencyKey,
+      reported,
       timeoutMs: rpcTimeoutMs(method, payload),
       // Reject this call. A probe, not the deadline itself, decides whether the
       // tunnel is dead. Unsupervised retries must not treat the deadline as a

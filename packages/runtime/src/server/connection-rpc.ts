@@ -15,6 +15,7 @@ import type { ControlLeaseService } from '../lease/control-lease'
 import { watchMeshGrants, watchMeshOffers } from '../mesh/grant-watch'
 import { authorizeMeshCall } from '@superone/shared/environment/capability-registry'
 import type { ControlLease } from '@superone/shared/environment'
+import { readReportedChain } from '@superone/shared/environment/rpc'
 import { TRANSCRIPT_WINDOW_METHOD } from '@superone/shared/environment/transcript-window'
 
 /** Per-request fields the transport adds to the host's context. */
@@ -22,6 +23,8 @@ export interface NodeRpcRequestContext {
   client: AuthenticatedClient
   requestId?: string
   idempotencyKey?: string
+  /** Members the caller says the call came through before it; logged, never an authorization. */
+  reportedChain?: readonly string[]
   streams?: RpcStreams
 }
 
@@ -174,6 +177,7 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
         environmentId?: string
         protocolVersion?: number
         idempotencyKey?: string
+        reported?: unknown
       }
       requestId = msg.requestId || 'unknown'
 
@@ -280,6 +284,7 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
         client,
         requestId,
         idempotencyKey: msg.idempotencyKey,
+        reportedChain: readReportedChain(msg.reported),
         streams,
       } as C
       // A local call meets the grant check in dispatch. A routed one goes out with

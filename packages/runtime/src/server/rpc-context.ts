@@ -710,6 +710,8 @@ export interface RpcContext {
   simulatedHarness?: boolean
   requestId?: string
   idempotencyKey?: string
+  /** Members the caller says this call came through before it. Logged, never an authorization. */
+  reportedChain?: readonly string[]
 }
 
 export type HostRpcContext = RpcContext

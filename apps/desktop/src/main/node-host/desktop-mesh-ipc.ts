@@ -2,7 +2,7 @@ import { hostname } from 'node:os'
 import { app } from 'electron'
 import { openNodeDatabase } from '@superone/runtime/db/database'
 import { resolveMeshDbPath } from '@superone/runtime/mesh/db-path'
-import { replaceCapabilityGrants } from '@superone/runtime/mesh/grants'
+import { writeMeshGrants } from '@superone/runtime/mesh/delegations'
 import { signMoveJoins, signMoveLeaves, runInstructedJoin, type MeshMoveInstruction } from '@superone/runtime/mesh/move'
 import {
   createMesh,
@@ -226,13 +226,13 @@ export function setDesktopMeshGrants(input: {
   assertMeshFeatureEnabled()
   const nodeHome = desktopMeshNodeHome()
   const identity = loadOrCreateIdentity(nodeHome)
-  const result = replaceCapabilityGrants(nodeHome, {
+  // A change is told to connected members by the offers watch (`mesh-peer-sync.ts`).
+  const result = writeMeshGrants(nodeHome, {
     memberFingerprint: String(input.memberFingerprint ?? ''),
     ...(typeof input.originMember === 'string' && input.originMember ? { originMember: input.originMember } : {}),
     grants: Array.isArray(input.grants) ? input.grants : [],
   }, identity.publicKeyFingerprint)
   if (!result.ok) throw new Error(result.reason ?? 'Could not update grants')
-  resyncMeshPeers()
   return readMeshDevicesView(nodeHome, localDesktopName())
 }
 
@@ -337,7 +337,6 @@ export function setDesktopMeshDisabledCapabilities(disabled: readonly string[]):
   assertMeshFeatureEnabled()
   const nodeHome = desktopMeshNodeHome()
   writeMeshDisabledCapabilities(nodeHome, disabled)
-  resyncMeshPeers()
   return readMeshDevicesView(nodeHome, localDesktopName())
 }
 
@@ -345,7 +344,6 @@ export function setDesktopMeshMemberBlocks(memberFingerprint: string, blocked: r
   assertMeshFeatureEnabled()
   const nodeHome = desktopMeshNodeHome()
   setMeshMemberBlocks(nodeHome, memberFingerprint, blocked)
-  resyncMeshPeers()
   return readMeshDevicesView(nodeHome, localDesktopName())
 }
 

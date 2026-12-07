@@ -6,17 +6,18 @@ import { generateEd25519KeyPair } from '@superone/runtime/crypto/crypto-util'
 import { ALL_AUTH_SCOPES, type ExecutionEnvironmentDescriptor } from '@superone/shared/environment'
 import { addMeshMember, createMesh, meshRpcPort, rawPublicKeyFromPem } from '@superone/runtime/mesh'
 import { installMeshDocument, readMeshDocument } from '@superone/runtime/mesh/store'
-import { boundMeshClient, meshPeerReport, meshTargetMembers, resetMeshPeerLinksForTests } from '@superone/runtime/mesh/peer-links'
+import { boundMeshClient, meshHeldPaths, meshPeerReport, meshTargetMembers, resetMeshPeerLinksForTests } from '@superone/runtime/mesh/peer-links'
 import type { AuthenticatedClient } from '@superone/runtime/server/auth-service'
 import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
 import { dispatchRpc } from '@superone/runtime/server/rpc-dispatch'
 import type { HostRpcContext } from '@superone/runtime/server/rpc-context'
 import { setActiveMeshDomain } from './mesh-domain-ref'
-import { syncMeshPeer, type MeshPeerLink } from './mesh-peer-sync'
+import { meshPeerDisconnected, resetMeshPeerSyncForTests, syncMeshPeer, watchLocalMeshOffers, type MeshPeerLink } from './mesh-peer-sync'
 
 const dirs: string[] = []
 afterEach(() => {
   setActiveMeshDomain(null)
+  resetMeshPeerSyncForTests()
   resetMeshPeerLinksForTests()
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
@@ -63,8 +64,31 @@ describe('syncMeshPeer', () => {
     expect(rpc).toHaveBeenNthCalledWith(1, 'mesh.bind', {
       proof: expect.objectContaining({ typ: 'bind', member: self, host: nodeKey, client: 'paired-1', sig: expect.any(String) }),
     })
-    expect(meshPeerReport(nodeHome, nodeKey)).toEqual({ offered: ['agent', 'browser'], granted: ['agent'] })
-    expect(rpc).toHaveBeenNthCalledWith(2, 'mesh.offers', { offered: ['agent', 'browser'], granted: ['agent'] })
+    expect(meshPeerReport(nodeHome, nodeKey)).toEqual({ offered: ['agent', 'browser'], granted: ['agent'], held: [] })
+    // The report carries the signed step of the grant.
+    expect(rpc).toHaveBeenNthCalledWith(2, 'mesh.offers', {
+      offered: ['agent', 'browser'],
+      granted: ['agent'],
+      chains: [[expect.objectContaining({ typ: 'delegation', from: self, to: nodeKey, capability: 'agent' })]],
+    })
+  })
+
+  it('exchanges again, once, when what this desktop offers changes', async () => {
+    vi.useFakeTimers()
+    try {
+      const { nodeHome, nodeKey } = desktopWithNode()
+      const resync = vi.fn()
+      watchLocalMeshOffers(resync)
+      const port = meshRpcPort(nodeHome)
+      port.setGrants({ memberFingerprint: nodeKey, grants: [{ capability: 'agent' }, { capability: 'browser' }] })
+      port.setGrants({ memberFingerprint: nodeKey, grants: [{ capability: 'browser' }] })
+      expect(resync).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(60)
+      expect(resync).toHaveBeenCalledTimes(1)
+      expect(resync).toHaveBeenCalledWith(undefined)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('leaves an environment outside the mesh alone', async () => {
@@ -140,5 +164,13 @@ describe('syncMeshPeer against a real node host', () => {
     expect(meshTargetMembers(nodeHome, node.publicKeyFingerprint)).toEqual([
       { id: desktop.environmentId, key: desktop.publicKeyFingerprint, offers: ['agent', 'browser'], grantsCaller: ['browser'] },
     ])
+    // Each side holds the other's grant as a chain it verified.
+    expect(meshHeldPaths(nodeHome).map((path) => [path.origin, path.capability])).toEqual([[desktop.publicKeyFingerprint, 'browser']])
+    expect(meshHeldPaths(desktopHome).map((path) => [path.origin, path.capability]))
+      .toEqual([[node.publicKeyFingerprint, 'agent'], [node.publicKeyFingerprint, 'access']])
+
+    // The connection closes: what the node passed to this desktop is unreachable until it is back.
+    meshPeerDisconnected(node.publicKeyFingerprint)
+    expect(meshHeldPaths(desktopHome)).toEqual([])
   })
 })

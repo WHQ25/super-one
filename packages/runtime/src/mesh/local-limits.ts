@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { dirname, join } from 'node:path'
 import { CAPABILITY_IDS, capabilitiesInEverything } from '@superone/shared/environment'
 import { grantScopeFor, scopeEnforceable } from '@superone/shared/environment/capability-scope'
-import { notifyAllMeshGrantsRevoked, notifyMeshGrantsRevoked } from './grant-watch'
+import { notifyAllMeshGrantsRevoked, notifyMeshGrantsRevoked, notifyMeshOffersChanged } from './grant-watch'
 import { listCapabilityGrants, listPassedOnGrants, type StoredGrant } from './grants'
 import { meshStatus } from './store'
 
@@ -91,6 +91,7 @@ export function writeMeshLocalLimits(nodeHome: string, patch: Partial<MeshLocalL
       if (grew(current.memberBlocks[key] ?? [], blocked)) notifyMeshGrantsRevoked(nodeHome, key, 'limited on this device')
     }
   }
+  notifyMeshOffersChanged(nodeHome)
   return next
 }
 

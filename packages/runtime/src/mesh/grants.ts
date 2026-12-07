@@ -2,7 +2,8 @@ import { CAPABILITY_IDS } from '@superone/shared/environment'
 import { scopeEnforceable, scopeNarrows } from '@superone/shared/environment/capability-scope'
 import { openNodeDatabase } from '../db/database'
 import { resolveMeshDbPath } from './db-path'
-import { notifyMeshGrantsRevoked } from './grant-watch'
+import type { MeshDelegation } from '@superone/shared/mesh/roster'
+import { notifyMeshGrantsRevoked, notifyMeshOffersChanged } from './grant-watch'
 
 const KNOWN_CAPABILITIES = new Set<string>(['*', ...CAPABILITY_IDS])
 
@@ -12,6 +13,8 @@ export interface StoredGrant {
   capability: string
   scope?: Record<string, unknown> | null
   writtenBy?: string
+  /** The step this device signed for the receiver when the grant was written. */
+  delegation?: MeshDelegation
 }
 
 export interface StoredCapabilityActivity {
@@ -40,6 +43,17 @@ interface GrantRow {
   capability_id: string
   scope_json: string | null
   written_by: string
+  delegation_json: string | null
+}
+
+function readDelegation(value: string | null): { delegation?: MeshDelegation } {
+  if (!value) return {}
+  try {
+    const parsed = JSON.parse(value) as MeshDelegation | null
+    return parsed && typeof parsed === 'object' && parsed.typ === 'delegation' ? { delegation: parsed } : {}
+  } catch {
+    return {}
+  }
 }
 
 function readGrantRows(nodeHome: string, where = '', params: readonly string[] = []): GrantRow[] {
@@ -47,7 +61,7 @@ function readGrantRows(nodeHome: string, where = '', params: readonly string[] =
     const db = openNodeDatabase(resolveMeshDbPath(nodeHome))
     try {
       return db.prepare(
-        `SELECT member_fingerprint, origin_member, capability_id, scope_json, written_by
+        `SELECT member_fingerprint, origin_member, capability_id, scope_json, written_by, delegation_json
          FROM capability_grants ${where}
          ORDER BY member_fingerprint, origin_member, capability_id`,
       ).all(...params) as GrantRow[]
@@ -75,6 +89,7 @@ export function listCapabilityGrants(nodeHome: string, fingerprint?: string): St
       capability: row.capability_id,
       scope: readScope(row.scope_json),
       ...(row.origin_member ? { originMember: row.origin_member } : {}),
+      ...readDelegation(row.delegation_json),
     }))
   }
   return readGrantRows(nodeHome).map((row) => ({
@@ -83,6 +98,7 @@ export function listCapabilityGrants(nodeHome: string, fingerprint?: string): St
     capability: row.capability_id,
     scope: readScope(row.scope_json),
     writtenBy: row.written_by,
+    ...readDelegation(row.delegation_json),
   }))
 }
 
@@ -92,6 +108,7 @@ export function listPassedOnGrants(nodeHome: string, fingerprint: string): Array
     originMember: row.origin_member,
     capability: row.capability_id,
     scope: readScope(row.scope_json),
+    ...readDelegation(row.delegation_json),
   }))
 }
 
@@ -105,6 +122,8 @@ export function replaceCapabilityGrants(
   nodeHome: string,
   input: unknown,
   writerFingerprint?: string,
+  /** Signs the step each stored grant gives its receiver; without it the rows carry none. */
+  sign?: (step: { to: string; capability: string; scope: Record<string, unknown> | null }) => MeshDelegation | null,
 ): { ok: boolean; reason?: string } {
   const body = input as { memberFingerprint?: unknown; originMember?: unknown; grants?: unknown }
   if (!body || typeof body.memberFingerprint !== 'string' || !body.memberFingerprint || !Array.isArray(body.grants)) {
@@ -129,8 +148,8 @@ export function replaceCapabilityGrants(
   const before = listGrantsOfOrigin(nodeHome, memberKey, originMember)
   const db = openNodeDatabase(resolveMeshDbPath(nodeHome))
   const insert = db.prepare(
-    `INSERT INTO capability_grants (member_fingerprint, origin_member, capability_id, scope_json, written_by)
-     VALUES (?, ?, ?, ?, ?)`,
+    `INSERT INTO capability_grants (member_fingerprint, origin_member, capability_id, scope_json, written_by, delegation_json)
+     VALUES (?, ?, ?, ?, ?, ?)`,
   )
   db.exec('BEGIN')
   try {
@@ -141,13 +160,15 @@ export function replaceCapabilityGrants(
     }
     for (const grant of body.grants) {
       const capability = (grant as { capability: string }).capability
-      const scope = (grant as { scope?: unknown }).scope
+      const scope = ((grant as { scope?: unknown }).scope ?? null) as Record<string, unknown> | null
+      const delegation = sign?.({ to: memberKey, capability, scope }) ?? null
       insert.run(
         memberKey,
         originMember,
         capability,
         scope == null ? null : JSON.stringify(scope),
         writtenBy,
+        delegation ? JSON.stringify(delegation) : null,
       )
     }
     db.exec('COMMIT')
@@ -160,6 +181,7 @@ export function replaceCapabilityGrants(
   // A removed or narrowed step ends the member's live streams, whether it is this device's own or passed on.
   const after = listGrantsOfOrigin(nodeHome, memberKey, originMember)
   if (grantWasRemoved(before, after)) notifyMeshGrantsRevoked(nodeHome, memberKey)
+  notifyMeshOffersChanged(nodeHome)
   return { ok: true }
 }
 
@@ -176,6 +198,7 @@ export function deleteCapabilityGrants(nodeHome: string, fingerprint: string): v
     db.close()
   }
   for (const member of new Set(before.map((row) => row.member_fingerprint))) notifyMeshGrantsRevoked(nodeHome, member)
+  if (before.length > 0) notifyMeshOffersChanged(nodeHome)
 }
 
 export function recordCapabilityActivity(

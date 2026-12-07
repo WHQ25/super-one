@@ -1,6 +1,17 @@
 import { CAPABILITY_IDS, capabilitiesInEverything } from '@superone/shared/environment'
-import { hexToBytes, meshSigningBytes } from '@superone/shared/mesh/roster'
+import { grantScopeFor, scopeNarrows } from '@superone/shared/environment/capability-scope'
+import {
+  acceptOfferChain,
+  canonicalJson,
+  chainCapability,
+  hexToBytes,
+  meshSigningBytes,
+  type MeshDelegation,
+  type MeshHeldPath,
+} from '@superone/shared/mesh/roster'
 import { loadOrCreateIdentity } from '../server/identity'
+import { notifyMeshGrantsRevoked, notifyMeshOffersChanged } from './grant-watch'
+import { listCapabilityGrants } from './grants'
 import { effectiveCapabilityGrants } from './local-limits'
 import { nodeMeshVerifier, signMeshRecord } from './sign'
 import { meshStatus } from './store'
@@ -13,8 +24,10 @@ import { meshStatus } from './store'
  * A member connected over a paired channel proves which roster member it is
  * (`mesh.bind`) and then reports what it offers and what it grants this host
  * (`mesh.offers`); the dialing side reads the same from the server's
- * descriptor row. The latest report per member lives here, in memory: every
- * reconnect binds and reports again.
+ * descriptor row and the reply. A report also carries the signed chains of
+ * what the member passes to this host, its own capabilities and those it
+ * holds from others; only chains that verify are kept. The latest report per
+ * member lives here, in memory: every reconnect binds and reports again.
  */
 
 export const MESH_BIND_TTL_MS = 5 * 60_000
@@ -36,7 +49,13 @@ export interface MeshPeerReport {
   offered: string[]
   /** Capabilities the member grants the host it reports to. */
   granted: string[]
+  /** What the member passes to this host with a verified chain: its own capabilities and those it holds from others. */
+  held: MeshHeldPath[]
 }
+
+/** Bounds on one report, so a peer cannot make this host verify without limit. */
+const MAX_REPORT_CHAINS = 256
+const MAX_CHAIN_STEPS = 16
 
 interface PeerLinks {
   memberByClient: Map<string, string>
@@ -117,11 +136,94 @@ export function boundMeshClient(nodeHome: string, memberKey: string): string | n
   return links(nodeHome).clientByMember.get(lower(memberKey)) ?? null
 }
 
+function isDelegation(value: unknown): value is MeshDelegation {
+  const step = value as Partial<MeshDelegation> | null
+  return !!step && typeof step === 'object' && step.typ === 'delegation'
+    && typeof step.from === 'string' && typeof step.to === 'string' && typeof step.capability === 'string'
+    && typeof step.meshId === 'string' && typeof step.issuer === 'string' && typeof step.sig === 'string'
+}
+
+/** The chains of a report that verify on this host, as what the member passes to it. */
+function verifiedPaths(nodeHome: string, granter: string, raw: unknown): MeshHeldPath[] {
+  if (!Array.isArray(raw) || raw.length === 0) return []
+  const status = meshStatus(nodeHome)
+  if (!status.inMesh || !status.meshId || !status.members) return []
+  const self = loadOrCreateIdentity(nodeHome).publicKeyFingerprint
+  const verifier = nodeMeshVerifier()
+  const held: MeshHeldPath[] = []
+  for (const chain of raw.slice(0, MAX_REPORT_CHAINS)) {
+    if (!Array.isArray(chain) || chain.length > MAX_CHAIN_STEPS || !chain.every(isDelegation)) continue
+    const accepted = acceptOfferChain(chain, { self, granter, meshId: status.meshId, members: status.members, verifier })
+    if (accepted.ok) held.push(accepted.held)
+  }
+  return held
+}
+
+function pathKey(path: MeshHeldPath): string {
+  return canonicalJson([path.path, path.capability, path.scope])
+}
+
+/** Whether a held path lets its holder pass on `step`: the same capability, or one `*` covers, inside the path's scope. */
+export function pathPassesOn(path: Pick<MeshHeldPath, 'capability' | 'scope'>, step: { capability: string; scope?: Record<string, unknown> | null }): boolean {
+  const capability = chainCapability([path, step])
+  if (!capability) return false
+  return scopeNarrows(capability, grantScopeFor(path, capability), grantScopeFor(step, capability))
+}
+
+/** Every capability this host holds from another member, by any member that passes it. */
+export function meshHeldPaths(nodeHome: string): MeshHeldPath[] {
+  return [...links(nodeHome).reports.values()].flatMap((report) => report.held)
+}
+
+/**
+ * Replace what one member passes to this host. A path that is gone, or
+ * narrowed, ends the live streams of every member this host passed that
+ * provider's capabilities on to; any change is told to this host's peers.
+ */
+function setHeldPaths(nodeHome: string, memberKey: string, report: MeshPeerReport): void {
+  const state = links(nodeHome)
+  const previous = state.reports.get(memberKey)?.held ?? []
+  state.reports.set(memberKey, report)
+  const before = previous.map(pathKey).sort()
+  const after = report.held.map(pathKey).sort()
+  if (before.length === after.length && before.every((key, index) => key === after[index])) return
+  const current = meshHeldPaths(nodeHome)
+  const cut = new Set(previous
+    .filter((path) => !current.some((kept) => kept.origin === path.origin && pathPassesOn(kept, path)))
+    .map((path) => path.origin))
+  if (cut.size > 0) {
+    const dependents = new Set(listCapabilityGrants(nodeHome)
+      .filter((grant) => grant.originMember && cut.has(grant.originMember.toLowerCase()) && grant.memberFingerprint)
+      .map((grant) => grant.memberFingerprint!))
+    for (const member of dependents) notifyMeshGrantsRevoked(nodeHome, member)
+  }
+  notifyMeshOffersChanged(nodeHome, memberKey)
+}
+
 export function recordMeshPeerReport(nodeHome: string, memberKey: string, raw: unknown): MeshPeerReport {
-  const body = (raw && typeof raw === 'object' ? raw : {}) as { offered?: unknown; granted?: unknown }
-  const report = { offered: capabilityList(body.offered), granted: capabilityList(body.granted) }
-  links(nodeHome).reports.set(lower(memberKey), report)
+  const body = (raw && typeof raw === 'object' ? raw : {}) as { offered?: unknown; granted?: unknown; chains?: unknown }
+  const key = lower(memberKey)
+  const report = { offered: capabilityList(body.offered), granted: capabilityList(body.granted), held: verifiedPaths(nodeHome, key, body.chains) }
+  setHeldPaths(nodeHome, key, report)
   return report
+}
+
+/** The link to a member closed: what it passed to this host cannot be reached until it reports again. */
+export function dropMeshPeerPaths(nodeHome: string, memberKey: string): void {
+  const key = lower(memberKey)
+  const report = links(nodeHome).reports.get(key)
+  if (report && report.held.length > 0) setHeldPaths(nodeHome, key, { ...report, held: [] })
+}
+
+/** A client session closed: drop what its member passed to this host, unless the member has bound a newer session. */
+export function unbindMeshClient(nodeHome: string, clientSessionId: string): void {
+  const state = links(nodeHome)
+  const member = state.memberByClient.get(clientSessionId)
+  if (!member) return
+  state.memberByClient.delete(clientSessionId)
+  if (state.clientByMember.get(member) !== clientSessionId) return
+  state.clientByMember.delete(member)
+  dropMeshPeerPaths(nodeHome, member)
 }
 
 export function meshPeerReport(nodeHome: string, memberKey: string): MeshPeerReport | null {

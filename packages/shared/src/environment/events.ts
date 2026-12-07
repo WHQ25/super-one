@@ -207,9 +207,14 @@ export interface GrantRevokedEvent {
   subscriptionId?: string
 }
 
+/** What this host offers the bound mesh member changed; the member exchanges `mesh.offers` again. */
+export interface MeshOffersChangedEvent {
+  type: 'mesh_offers_changed'
+}
+
 export interface ClientStreamMessage {
   type: 'client'
-  event: import('../agent-types').ComposerSettledEvent | ControlLostEvent | GrantRevokedEvent
+  event: import('../agent-types').ComposerSettledEvent | ControlLostEvent | GrantRevokedEvent | MeshOffersChangedEvent
     | Extract<import('../agent-types').AgentEvent, { type: 'realtime_call_signal' }>
     | import('../mcp-app-tools').McpAppToolClientEvent
 }

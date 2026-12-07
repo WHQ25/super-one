@@ -1890,6 +1890,20 @@ streams as removing an own grant does, and removing a member drops every
 step passed on from it. A descriptor reports what the caller holds after
 those limits.
 
+Every grant is a step its granter signs with its member key: capability,
+scope and receiver. The step is signed when the grant is written and kept
+with the row (`delegation_json`). What a member is offered is a chain of
+steps from the provider. A member accepts a chain only when it ends at
+itself with a step the offering member signed, stays in its mesh among its
+current members, never runs through itself earlier, every signature
+verifies, and each step only narrows (`acceptOfferChain`). A `*` step
+passes on whatever the next step names except `access`, which a chain
+carries only by name. So nobody can offer a capability it was not given.
+A step passed on from another member is refused when written unless this
+device holds that capability from it in a scope that covers the step
+(`not_held`), and it is offered only while that still holds
+(`packages/runtime/src/mesh/delegations.ts`).
+
 Passing a capability on checks each hop's grant, drops a chain that already
 names the member, and refuses a removed member. Two members that grant each
 other everything form no loop and offer nothing unless one calls `provide`.
@@ -1938,6 +1952,17 @@ and after a grant, offer or block change. Tool advertisement and
 a member that has not reported offers nothing. The Devices page edits what a
 connected member grants this desktop with `access.listGrants` /
 `access.setGrants` on that member.
+
+`mesh.offers` also carries the chains: the request has those the dialing
+member offers the host, the reply those the host offers it. Each side keeps
+the chains that verify as what it holds from the other, in memory with the
+report. When what a host offers changes (a grant, a local limit, or a
+capability it holds from another member) it sends `mesh_offers_changed` to
+the paired clients that bound a member, and a desktop exchanges again with
+its connected members. A chain that is gone or narrowed ends the live
+streams of every member the capability was passed on to. When a bound
+client's connection closes, on either side, the chains that member passed
+are dropped until it connects and reports again.
 
 On a desktop session host, a mesh-targeted tool call whose `environmentId`
 names another member does not run in process. It becomes a Host Action of the

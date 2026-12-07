@@ -661,7 +661,11 @@ export interface RpcContext {
     /** Checks a `mesh.bind` proof for this client session; returns the member key it proves. */
     bind?(clientSessionId: string, proof: unknown): string
     /** Keeps what a bound member reports it offers and grants this host (`mesh.offers`). */
-    recordPeerReport?(memberKey: string, report: unknown): unknown
+    recordPeerReport?(memberKey: string, report: unknown): { offered: string[]; granted: string[]; held: readonly unknown[] }
+    /** The signed chains this host offers a member: its own capabilities and those it passes on. */
+    offerChains?(memberKey: string): unknown[][]
+    /** A client session closed; what its member passed to this host is dropped. */
+    unbind?(clientSessionId: string): void
     recordActivity?(entry: {
       capability: string
       directCaller: string

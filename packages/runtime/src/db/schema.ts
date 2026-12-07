@@ -355,6 +355,7 @@ CREATE TABLE IF NOT EXISTS capability_grants (
   capability_id TEXT NOT NULL,
   scope_json TEXT,
   written_by TEXT NOT NULL,
+  delegation_json TEXT,
   PRIMARY KEY (member_fingerprint, origin_member, capability_id)
 );
 

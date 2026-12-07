@@ -1,7 +1,7 @@
 import { createHash, generateKeyPairSync } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { resources } from '@superone/shared/i18n'
-import type { MeshDelegation, RosterMember } from '@superone/shared/mesh/roster'
+import { chainScope, type MeshDelegation, type RosterMember } from '@superone/shared/mesh/roster'
 import { groupWorkspace } from '@superone/shared/mesh/devices-view'
 import { SESSION_LIST_OPERATION_METHODS, SESSION_OPERATION_METHODS } from '@superone/shared/environment/session-operations'
 import { dispatchRpc, SHARED_RPC_METHODS } from '../server/rpc-dispatch'
@@ -10,7 +10,7 @@ import { admitForwardedUse, createForwardConsumer, createMeshForwarder } from '.
 import { createNodePhoneEntry } from './phone-entry-methods'
 import { createPhoneEntry } from './phone-link'
 import { intersectScopes, scopeCoversCall } from '@superone/shared/environment/capability-scope'
-import { chainScope, createPassOnFabric, delegationAllowed } from './pass-on'
+import { createPassOnFabric, delegationAllowed } from './pass-on'
 import { nodeMeshVerifier, rawPublicKeyFromPem, signMeshRecord } from './sign'
 import { dictationProviderChoices, UNSERVED_AI_METHODS } from './speech'
 

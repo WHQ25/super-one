@@ -31,7 +31,7 @@ import { watchMeshSteps } from './grant-watch'
 import Database from 'better-sqlite3'
 import { HostActionChannel } from '../session/host-action-channel'
 import { createSqliteHostActionStore } from '../session/host-action-store'
-import { effectiveCapabilityGrants } from './local-limits'
+import { effectiveCapabilityGrants, setMeshMemberBlocks } from './local-limits'
 import { bindMeshClient, meshHeldPaths, meshTargetMembers, recordMeshPeerReport, resetMeshPeerLinksForTests, resolveMeshTarget, unbindMeshClient } from './peer-links'
 import { runMemberTool } from './target'
 import { createMeshTargetWake } from './target-wake'
@@ -571,6 +571,24 @@ describe('members that dial each other', () => {
       await bound!.wake!('browser')
       expect(ask).toHaveBeenCalledWith({ key: S.key, environmentId: S.environmentId }, 'browser', true)
       unbindMeshClient(M.home, 'paired-session')
+
+      // S blocks M on the device itself: the chain gives M no tool there, whoever vouches, until the block is lifted.
+      const soon = <T,>(pending: Promise<T>) => Promise.race([pending, new Promise<null>((resolve) => setTimeout(() => resolve(null), 50))])
+      setMeshMemberBlocks(S.home, M.key, ['browser'])
+      expect(meshMemberLeaseGrants(S.home, M.key)).toEqual([])
+      const blocked = settled(snapshot()) as Promise<{ code?: string; error?: { code?: string } }>
+      await vi.waitFor(async () => {
+        await serve().catch(() => {})
+        expect(await soon(blocked)).not.toBeNull()
+      }, { timeout: 15_000 })
+      const refused = await blocked
+      expect(refused.code ?? refused.error?.code).toBe('forbidden')
+      setMeshMemberBlocks(S.home, M.key, [])
+      const lifted = settled(snapshot())
+      await vi.waitFor(async () => {
+        await serve().catch(() => {})
+        expect(await soon(lifted)).toMatchObject({ state: 'succeeded' })
+      }, { timeout: 15_000 })
 
       await middle.server.close()
       // What S was shown is served for 30 s after its stamp and no longer; a tool claimed after that is refused.

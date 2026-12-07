@@ -9,8 +9,8 @@ import {
 import { loadOrCreateIdentity } from '../server/identity'
 import { meshOfferChains } from './delegations'
 import { watchMeshGrants, watchMeshSteps, watchMeshStepWithdrawals } from './grant-watch'
-import { effectiveCapabilityGrants } from './local-limits'
-import { isDelegationChain, meshHeldPaths, meshSetAsidePaths, pathPassesOn, verifyPresentedChain } from './peer-links'
+import { applyLocalLimits, limitedCapabilities, readMeshLocalLimits } from './local-limits'
+import { grantsStepNow, isDelegationChain, meshHeldPaths, meshSetAsidePaths, verifyPresentedChain } from './peer-links'
 import { nodeMeshVerifier, signMeshRecord } from './sign'
 import { meshStatus } from './store'
 
@@ -157,9 +157,21 @@ function readWithdrawal(value: unknown): MeshWithdrawal | null {
   return { typ: 'withdrawal', meshId: raw.meshId, issuer: raw.issuer, origin: raw.origin, to: raw.to, issuedAt: raw.issuedAt, sig: raw.sig }
 }
 
-/** Whether this host grants the step now, its own limits applied. */
-function grantsStep(nodeHome: string, step: Omit<MeshStepContent, 'from'>): boolean {
-  return effectiveCapabilityGrants(nodeHome, lower(step.to)).some((grant) => pathPassesOn(grant, step))
+/** Whether this host grants the step now as it was signed, its own limits applied. */
+const grantsStep = grantsStepNow
+
+/**
+ * What a chain gives its holder on this host now: what every step left,
+ * less what this host withholds from any member the chain runs through.
+ * The limits set on a device are not written through the mesh and no chain
+ * lifts them, so they are read here each time and not when the chain was
+ * signed.
+ */
+function leaseGrantsOf(nodeHome: string, held: MeshHeldPath): MeshLeaseGrant[] {
+  const limits = readMeshLocalLimits(nodeHome)
+  const limited = new Set(held.path.slice(1).flatMap((key) => [...limitedCapabilities(limits, key)]))
+  return applyLocalLimits([{ capability: held.capability, scope: held.scope }], limited)
+    .map((grant) => ({ capability: grant.capability, scope: grant.scope ?? null, path: held.path }))
 }
 
 /**
@@ -300,6 +312,7 @@ export function acceptMeshLease(
     if (signed.meshId !== status.meshId || !signedByMember(signed, members)) return { ok: false, reason: 'invalid_signature' }
   }
   if (chainBarred(nodeHome, chain, voucher.stampedAt)) return { ok: false, reason: 'withdrawn' }
+  if (leaseGrantsOf(nodeHome, verified.held).length === 0) return { ok: false, reason: 'not_granted' }
   return { ok: true, held: verified.held, stampedAt: voucher.stampedAt, expiresAt: voucher.stampedAt + serveMs }
 }
 
@@ -401,13 +414,17 @@ export interface MeshLeaseGrant {
   path: string[]
 }
 
-/** What these leases give now. A lease whose time or first step is gone ends here. */
+/** What these leases give now. A lease whose time or first step is gone, or that this host's limits leave nothing of, ends here. */
 function liveGrants(leases: Iterable<LiveLease>, now: number): MeshLeaseGrant[] {
   const grants: MeshLeaseGrant[] = []
   for (const lease of [...leases]) {
     if (clockOf(lease.nodeHome, now) >= lease.expiresAt) endLease(lease, 'lease expired', true)
     else if (!grantsStep(lease.nodeHome, lease.held.chain[0]!)) endLease(lease, 'grant revoked', true)
-    else grants.push({ capability: lease.held.capability, scope: lease.held.scope, path: lease.held.path })
+    else {
+      const given = leaseGrantsOf(lease.nodeHome, lease.held)
+      if (given.length === 0) endLease(lease, 'limited on this device', true)
+      else grants.push(...given)
+    }
   }
   return grants
 }

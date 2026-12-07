@@ -26,7 +26,7 @@ import {
   VOUCHER_SERVE_MS,
   type MeshUpstream,
 } from './vouchers'
-import { setMeshMemberBlocks } from './local-limits'
+import { setMeshMemberBlocks, writeMeshDisabledCapabilities } from './local-limits'
 
 const dirs: string[] = []
 const routers: MemberRpcRouter[] = []
@@ -452,10 +452,15 @@ describe('a chain a member presents to its provider', () => {
     expect(verifyPresentedChain(D.home, A.key, steps)).toEqual({ ok: false, reason: 'not_granted' })
   })
 
-  it('still stands when the provider widened its grant after signing the step', () => {
+  it('takes the first step only as the provider grants it now: a step it has since replaced, by a wider one too, is none', () => {
     const { D, A, B, steps } = held({ capability: 'agent', scope: { harness: 'codex' } })
     expect(grant(D, B, [{ capability: '*' }])).toEqual({ ok: true })
-    expect(verifyPresentedChain(D.home, A.key, steps)).toMatchObject({ ok: true, held: { scope: { harness: 'codex' } } })
+    // D signs for what it grants today, and no voucher is asked for the step it replaced.
+    expect(verifyPresentedChain(D.home, A.key, steps)).toEqual({ ok: false, reason: 'not_granted' })
+    // The other way round a signed step would give more than is granted now.
+    const wide = held({ capability: '*' }, { capability: '*' })
+    expect(grant(wide.D, wide.B, [{ capability: 'agent' }])).toEqual({ ok: true })
+    expect(verifyPresentedChain(wide.D.home, wide.A.key, wide.steps)).toEqual({ ok: false, reason: 'not_granted' })
   })
 
   it('gives nothing to another member, to a chain that was changed, or to one that starts elsewhere', () => {
@@ -572,6 +577,61 @@ describe('a chain served on a direct connection', () => {
     // The same vouchers give nothing while the step is gone, and a new voucher is not signed.
     expect(await refusal(onA.call('mesh.chain', before))).toMatchObject({ code: 'forbidden', reason: 'not_granted' })
     expect(stampMeshVoucher(D.home, { to: B.key, capability: 'agent' })).toBeNull()
+  })
+
+  it('is held to the limits the provider set on itself, for the member that presents it', async () => {
+    const { D, A, proof, provider, onA } = direct()
+    await onA.call('mesh.chain', proof())
+    expect(ids(await list(onA))).toHaveLength(2)
+    // D blocks A on the device. A holds nothing of D itself, and the chain gives it nothing either.
+    setMeshMemberBlocks(D.home, A.key, ['agent'])
+    expect(revoked(onA)).toBeGreaterThan(0)
+    expect(await refusal(list(onA))).toEqual(notGranted)
+    // Presenting it again, with a new voucher and on a new connection, changes nothing.
+    expect(await refusal(onA.call('mesh.chain', proof()))).toMatchObject({ code: 'forbidden', reason: 'not_granted' })
+    const again = provider.connect(A)
+    expect(await refusal(again.call('mesh.chain', proof()))).toMatchObject({ code: 'forbidden', reason: 'not_granted' })
+    expect(await refusal(list(again))).toEqual(notGranted)
+    // The block lifted, the chain is served as before.
+    setMeshMemberBlocks(D.home, A.key, [])
+    await again.call('mesh.chain', proof())
+    expect(ids(await list(again))).toHaveLength(2)
+  })
+
+  it('gives of a chain for everything only what the provider does not withhold from its holder', async () => {
+    const { D, A, proof, onA } = direct({ capability: '*' }, { capability: '*' })
+    expect(await onA.call('mesh.chain', proof())).toMatchObject({ capability: '*' })
+    expect(ids(await list(onA))).toHaveLength(2)
+    setMeshMemberBlocks(D.home, A.key, ['agent'])
+    // The rest of the chain stands, so it is taken; what is blocked is refused on every call.
+    await onA.call('mesh.chain', proof())
+    expect(await refusal(list(onA))).toEqual(notGranted)
+    expect(await refusal(onA.call('invocation.wake', { capability: 'agent' }))).toMatchObject({ code: 'forbidden' })
+    expect(await refusal(onA.call('invocation.wake', { capability: 'browser' }))).toMatchObject({ code: 'unavailable' })
+  })
+
+  it('takes a first step only as the provider grants it now, not one a narrower grant would cover', async () => {
+    const { D, B, A, proof, provider, onA } = direct({ capability: '*' }, { capability: '*' })
+    const earlier = proof()
+    await onA.call('mesh.chain', earlier)
+    expect(ids(await list(onA))).toHaveLength(2)
+    // D narrows what it grants B. The step it signed for everything is no step of its own any more.
+    expect(grant(D, B, [{ capability: 'browser' }])).toEqual({ ok: true })
+    expect(await refusal(list(onA))).toEqual(notGranted)
+    // The proof from a moment ago, voucher still in its time, gives nothing: not everything, and not the browser.
+    for (const connection of [onA, provider.connect(A)]) {
+      expect(await refusal(connection.call('mesh.chain', earlier))).toMatchObject({ code: 'forbidden', reason: 'not_granted' })
+      expect(await refusal(connection.call('invocation.wake', { capability: 'browser' }))).toMatchObject({ code: 'forbidden' })
+    }
+    expect(stampMeshVoucher(D.home, { to: B.key, capability: '*' })).toBeNull()
+
+    // The same when D switches a capability off for everyone: what it grants B is then spelled out without it.
+    const other = direct({ capability: '*' }, { capability: '*' })
+    const before = other.proof()
+    await other.onA.call('mesh.chain', before)
+    writeMeshDisabledCapabilities(other.D.home, ['agent'])
+    expect(await refusal(list(other.onA))).toEqual(notGranted)
+    expect(await refusal(other.onA.call('mesh.chain', before))).toMatchObject({ code: 'forbidden', reason: 'not_granted' })
   })
 
   it('stops at once when a member on the chain withdraws, until that member signs for the chain again', async () => {

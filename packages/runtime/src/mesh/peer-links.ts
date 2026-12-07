@@ -170,8 +170,8 @@ function verifiedPaths(nodeHome: string, granter: string, raw: unknown): MeshHel
 /**
  * What a chain a member presents to this host, its provider, gives that
  * member now. The chain must verify, end at the member, and start with a
- * step this host still grants: a step it has since withdrawn or narrowed
- * below what was signed gives nothing.
+ * step this host still grants as it was signed: a step it has since
+ * withdrawn, narrowed or cut by a limit of its own gives nothing.
  */
 export function verifyPresentedChain(nodeHome: string, consumerKey: string, raw: unknown): { ok: true; held: MeshHeldPath } | { ok: false; reason: string } {
   if (!isDelegationChain(raw)) return { ok: false, reason: 'malformed' }
@@ -186,9 +186,18 @@ export function verifyPresentedChain(nodeHome: string, consumerKey: string, raw:
     verifier: nodeMeshVerifier(),
   })
   if (!accepted.ok) return accepted
-  const first = chain[0]!
-  const current = effectiveCapabilityGrants(nodeHome, first.to).some((grant) => pathPassesOn(grant, first))
-  return current ? accepted : { ok: false, reason: 'not_granted' }
+  return grantsStepNow(nodeHome, chain[0]!) ? accepted : { ok: false, reason: 'not_granted' }
+}
+
+/**
+ * Whether a step is one this host grants its receiver now, its own limits
+ * applied: the capability and scope it signs for that member today
+ * (`meshOfferChains`). A step a current grant merely covers is not one: a
+ * step signed for more than is granted now would still give what it says.
+ */
+export function grantsStepNow(nodeHome: string, step: { to: string; capability: string; scope?: Record<string, unknown> | null }): boolean {
+  const wanted = canonicalJson([step.capability, step.scope ?? null])
+  return effectiveCapabilityGrants(nodeHome, lower(step.to)).some((grant) => canonicalJson([grant.capability, grant.scope ?? null]) === wanted)
 }
 
 function pathKey(path: MeshHeldPath): string {

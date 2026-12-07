@@ -10,44 +10,47 @@ import { getActiveMeshDomain } from '../node-host/mesh-domain-ref'
 export type MeshPeerGrantDecision = { ok: true } | { ok: false; message: string }
 
 /**
- * Applies this desktop's own limits for the mesh peer behind `connectionId` on top of
- * the grants the caller claimed. A peer that this device cannot evaluate is refused.
+ * Whether this desktop runs a tool for the mesh member behind `connectionId`:
+ * what it grants that member now, after its own limits. The member is the
+ * one the connection reaches, never one the claim names. A caller this
+ * device cannot place in its mesh is refused, and so is any tool that
+ * belongs to no capability.
  */
 export async function checkLocalMeshPeerGrants(
   claimed: ClaimHostActionResult,
   connectionId: string,
 ): Promise<MeshPeerGrantDecision> {
+  const refused = (message: string): MeshPeerGrantDecision => ({ ok: false, message })
   const domain = getActiveMeshDomain()
-  if (!domain || !domain.experimentalMeshEnabled()) return { ok: true }
-  const status = meshStatus(domain.nodeHome)
-  if (!status.inMesh) return { ok: true }
+  if (!domain || !domain.experimentalMeshEnabled()) return refused('this device takes no calls from mesh members')
   let peerKey: string
+  let decision: ReturnType<typeof runTargetedTool>
   try {
+    const status = meshStatus(domain.nodeHome)
+    if (!status.inMesh) return refused('this device is in no mesh')
     const { getEnvironmentHost } = await import('./environment-host')
     const envId = getEnvironmentHost().environmentIdOf(connectionId)
-    if (!envId) return { ok: true }
-    const peer = status.members?.find((member) => member.environmentId === envId)
-    if (!peer) return { ok: true }
+    const peer = envId ? status.members?.find((member) => member.environmentId === envId) : undefined
+    if (!peer) return refused('the caller is no member of this mesh')
     peerKey = peer.key
-    const localDecision = runTargetedTool({
+    decision = runTargetedTool({
       tool: claimed.toolName,
       grants: effectiveCapabilityGrants(domain.nodeHome, peerKey),
     })
-    if (!localDecision.ok) return localDecision
   } catch (err) {
     log.warn('[host-action] mesh grant check failed; refusing', err)
-    return { ok: false, message: 'mesh grant check failed' }
+    return refused('mesh grant check failed')
   }
   try {
     recordCapabilityActivity(domain.nodeHome, {
       directCaller: peerKey,
       reported: [peerKey],
       capability: capabilityOfTool(claimed.toolName) ?? claimed.toolName,
-      outcome: 'allowed',
+      outcome: decision.ok ? 'allowed' : 'denied',
     })
   } catch (err) {
-    // Best effort: the activity log is informational and must not block an allowed call.
+    // Best effort: the activity log is informational and must not change the decision.
     log.warn('[host-action] recording mesh capability activity failed', err)
   }
-  return { ok: true }
+  return decision.ok ? { ok: true } : decision
 }

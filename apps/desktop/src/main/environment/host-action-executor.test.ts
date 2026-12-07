@@ -279,6 +279,62 @@ function claimed(partial: Partial<ClaimHostActionResult> & Pick<ClaimHostActionR
   }
 }
 
+/** This desktop in a mesh whose roster holds the member behind `conn-1`, granting it these capabilities. */
+async function inMeshWith(grants: Array<{ capability: string; scope?: Record<string, unknown> }>, homes: string[]) {
+  const { addMeshMember, createMesh, meshRpcPort } = await import('@superone/runtime/mesh')
+  const { generateEd25519KeyPair } = await import('@superone/runtime/crypto/crypto-util')
+  const { setActiveMeshDomain } = await import('../node-host/mesh-domain-ref')
+  const home = mkdtempSync(join(tmpdir(), 'superone-executor-mesh-'))
+  homes.push(home)
+  createMesh(home, { name: 'desktop', kind: 'desktop' })
+  const node = generateEd25519KeyPair()
+  addMeshMember(home, { key: node.fingerprint, publicKey: node.publicKeyRaw.toString('hex'), environmentId: 'env-1', name: 'node', kind: 'node' })
+  if (grants.length > 0) meshRpcPort(home).setGrants({ memberFingerprint: node.fingerprint, grants })
+  setActiveMeshDomain({ nodeHome: home, memberFingerprint: 'self', experimentalMeshEnabled: () => true, inMesh: () => true })
+}
+
+describe('a tool run for another member', () => {
+  const homes: string[] = []
+  afterEach(async () => {
+    const { setActiveMeshDomain } = await import('../node-host/mesh-domain-ref')
+    setActiveMeshDomain(null)
+    browser.executeBrowserTool.mockClear()
+    for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true })
+  })
+  const run = (toolName: string, connectionId: string, meshGrants?: ClaimHostActionResult['meshGrants']) => desktopHostActionExecutor(
+    claimed({ toolName, toolGroup: toolName.split('_')[0]!, sessionId: 'node-session', ...(meshGrants ? { meshGrants } : {}) }),
+    new AbortController().signal,
+    connectionId,
+  )
+  const refusal = (message: string) => ({ outcome: 'failed', error: { code: 'forbidden', message } })
+
+  it('runs a granted browser tool and refuses an ungranted computer tool', async () => {
+    await inMeshWith([{ capability: 'browser' }], homes)
+    expect((await run('browser_snapshot', 'conn-1', [{ capability: 'browser' }])).outcome).toBe('succeeded')
+    expect(browser.executeBrowserTool).toHaveBeenCalled()
+    browser.executeBrowserTool.mockClear()
+    expect(await run('computer_click', 'conn-1', [{ capability: 'browser' }])).toEqual(refusal('not granted: computer'))
+    // What the session host says this desktop grants does not stand in for what it does grant.
+    expect(await run('computer_click', 'conn-1', [{ capability: 'computer' }])).toEqual(refusal('not granted: computer'))
+    expect(browser.executeBrowserTool).not.toHaveBeenCalled()
+  })
+
+  it('refuses when this desktop cannot place the caller in its mesh', async () => {
+    // In no mesh.
+    expect(await run('browser_snapshot', 'conn-1', [{ capability: 'browser' }])).toEqual(refusal('this device takes no calls from mesh members'))
+    // In a mesh, on a connection to an environment that is no member of it.
+    await inMeshWith([{ capability: 'browser' }], homes)
+    expect(await run('browser_snapshot', 'conn-2', [{ capability: 'browser' }])).toEqual(refusal('the caller is no member of this mesh'))
+    expect(browser.executeBrowserTool).not.toHaveBeenCalled()
+  })
+
+  it('runs no tool under a grant narrowed to part of its capability', async () => {
+    await inMeshWith([{ capability: 'device', scope: { deviceKind: 'phone' } }, { capability: 'browser' }], homes)
+    expect(await run('device_list', 'conn-1', [{ capability: 'device' }])).toEqual(refusal('not granted: device'))
+    expect((await run('browser_snapshot', 'conn-1', [{ capability: 'browser' }])).outcome).toBe('succeeded')
+  })
+})
+
 describe('desktopHostActionExecutor', () => {
   beforeEach(() => {
     zoneState.userData = mkdtempSync(join(tmpdir(), 'ha-exec-'))
@@ -371,33 +427,6 @@ describe('desktopHostActionExecutor', () => {
     })
   })
 
-  it('runs a granted browser tool and refuses an ungranted computer tool', async () => {
-    const browserOut = await desktopHostActionExecutor(
-      claimed({
-        toolName: 'browser_snapshot',
-        toolGroup: 'browser.read',
-        sessionId: 'node-session',
-        meshGrants: [{ capability: 'browser' }],
-      }),
-      new AbortController().signal,
-      'conn-1',
-    )
-    expect(browserOut.outcome).toBe('succeeded')
-    expect(browser.executeBrowserTool).toHaveBeenCalled()
-    browser.executeBrowserTool.mockClear()
-    const computer = await desktopHostActionExecutor(
-      claimed({
-        toolName: 'computer_click',
-        toolGroup: 'computer',
-        sessionId: 'node-session',
-        meshGrants: [{ capability: 'browser' }],
-      }),
-      new AbortController().signal,
-      'conn-1',
-    )
-    expect(computer).toEqual({ outcome: 'failed', error: { code: 'forbidden', message: 'not granted: computer' } })
-    expect(browser.executeBrowserTool).not.toHaveBeenCalled()
-  })
 
   it('dispatches browser_snapshot with the node sessionId (tab owner key)', async () => {
     const action = claimed({
@@ -986,19 +1015,7 @@ describe('terminal_* routed from a mesh member', () => {
     for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true })
   })
 
-  /** This desktop in a mesh whose roster holds the member behind `conn-1`, optionally granting it Agent. */
-  async function inMeshWithCaller(granted: boolean) {
-    const { addMeshMember, createMesh, meshRpcPort } = await import('@superone/runtime/mesh')
-    const { generateEd25519KeyPair } = await import('@superone/runtime/crypto/crypto-util')
-    const { setActiveMeshDomain } = await import('../node-host/mesh-domain-ref')
-    const home = mkdtempSync(join(tmpdir(), 'superone-routed-terminal-'))
-    homes.push(home)
-    createMesh(home, { name: 'desktop', kind: 'desktop' })
-    const node = generateEd25519KeyPair()
-    addMeshMember(home, { key: node.fingerprint, publicKey: node.publicKeyRaw.toString('hex'), environmentId: 'env-1', name: 'node', kind: 'node' })
-    if (granted) meshRpcPort(home).setGrants({ memberFingerprint: node.fingerprint, grants: [{ capability: 'agent' }] })
-    setActiveMeshDomain({ nodeHome: home, memberFingerprint: 'self', experimentalMeshEnabled: () => true, inMesh: () => true })
-  }
+  const inMeshWithCaller = (granted: boolean) => inMeshWith(granted ? [{ capability: 'agent' }] : [], homes)
 
   const terminalClaim = (meshGrants?: ClaimHostActionResult['meshGrants']) => claimed({
     toolName: 'terminal_tabs',

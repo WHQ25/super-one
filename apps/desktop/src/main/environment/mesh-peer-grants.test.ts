@@ -64,12 +64,22 @@ describe('checkLocalMeshPeerGrants', () => {
     await expect(checkLocalMeshPeerGrants(claimed('browser_snapshot'), 'conn')).resolves.toEqual({ ok: true })
   })
 
-  it('skips the check outside an active mesh or for a connection that is not a peer', async () => {
+  it('refuses outside an active mesh and for a connection to no member of it', async () => {
     mesh.domain = null
-    await expect(checkLocalMeshPeerGrants(claimed('computer_click'), 'conn')).resolves.toEqual({ ok: true })
+    await expect(checkLocalMeshPeerGrants(claimed('browser_snapshot'), 'conn')).resolves.toEqual({ ok: false, message: 'this device takes no calls from mesh members' })
+    mesh.domain = { nodeHome: '/node', experimentalMeshEnabled: () => false }
+    await expect(checkLocalMeshPeerGrants(claimed('browser_snapshot'), 'conn')).resolves.toEqual({ ok: false, message: 'this device takes no calls from mesh members' })
     mesh.domain = { nodeHome: '/node', experimentalMeshEnabled: () => true }
     mesh.envId = null
-    await expect(checkLocalMeshPeerGrants(claimed('computer_click'), 'conn')).resolves.toEqual({ ok: true })
+    await expect(checkLocalMeshPeerGrants(claimed('browser_snapshot'), 'conn')).resolves.toEqual({ ok: false, message: 'the caller is no member of this mesh' })
+    mesh.envId = 'env-elsewhere'
+    await expect(checkLocalMeshPeerGrants(claimed('browser_snapshot'), 'conn')).resolves.toEqual({ ok: false, message: 'the caller is no member of this mesh' })
     expect(mesh.grants).not.toHaveBeenCalled()
+    expect(mesh.record).not.toHaveBeenCalled()
+  })
+
+  it('records a refusal with the member it refused', async () => {
+    await checkLocalMeshPeerGrants(claimed('computer_click'), 'conn')
+    expect(mesh.record).toHaveBeenCalledWith('/node', expect.objectContaining({ directCaller: 'peer-key', capability: 'computer', outcome: 'denied' }))
   })
 })

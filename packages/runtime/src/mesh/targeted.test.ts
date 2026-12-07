@@ -12,6 +12,7 @@ import { ARTIFACT_HANDLERS } from '../server/rpc-artifacts'
 import { dispatchRpc } from '../server/rpc-dispatch'
 import type { RpcContext } from '../server/rpc-context'
 import {
+  acceptInvocationWake,
   advertiseMeshTool,
   providerConfirmation,
   routeWorkspaceTool,
@@ -371,5 +372,18 @@ describe('invocation and tool grants', () => {
     })
     expect(shown.environmentIdRequired).toBe(true)
     expect(shown.description).toMatch(/environmentId is required/)
+  })
+})
+
+describe('a grant narrowed to part of a capability', () => {
+  it('is no grant for a tool run for another member', () => {
+    const narrowed = [{ capability: 'device', scope: { deviceKind: 'phone' } }, { capability: 'agent', scope: { harness: 'codex' } }]
+    expect(runTargetedTool({ tool: 'device_list', grants: narrowed })).toEqual({ ok: false, message: 'not granted: device' })
+    expect(runTargetedTool({ tool: 'terminal_tabs', grants: narrowed })).toEqual({ ok: false, message: 'not granted: agent' })
+    expect(acceptInvocationWake({ capability: 'device', grants: narrowed })).toEqual({ connect: false, reason: 'not_granted' })
+    // Another grant of the whole capability covers it.
+    expect(runTargetedTool({ tool: 'device_list', grants: [...narrowed, { capability: 'device' }] })).toEqual({ ok: true, capability: 'device' })
+    expect(runTargetedTool({ tool: 'device_list', grants: [...narrowed, { capability: '*' }] })).toEqual({ ok: true, capability: 'device' })
+    expect(acceptInvocationWake({ capability: 'access', grants: [{ capability: '*' }] })).toEqual({ connect: false, reason: 'not_granted' })
   })
 })

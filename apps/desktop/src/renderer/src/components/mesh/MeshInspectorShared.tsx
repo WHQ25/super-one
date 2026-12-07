@@ -197,6 +197,12 @@ export function MemberSharingPanel(props: {
   if (!node.fingerprint) return null
   const fingerprint = node.fingerprint
   const member = mesh.roster.find((row) => row.key?.toLowerCase() === fingerprint.toLowerCase())
+  const adminRole = member?.owner === true || member?.admin === true
+  const blocked = mesh.memberBlocks?.[fingerprint.toLowerCase()]
+  // A block limits what this device gives a member itself: a grant, a step it passes on, or the access an owner
+  // or admin holds by role. A member it gives nothing is reached only through others, each of which decides
+  // for the member it gave to, so no block is offered for it. One set earlier can still be lifted.
+  const blockable = node.grants.length > 0 || node.passedOnGrants.length > 0 || adminRole || (blocked?.length ?? 0) > 0
   return (
     <div data-mesh-sharing-panel="">
       <MeshGrantsEditor
@@ -211,10 +217,10 @@ export function MemberSharingPanel(props: {
         harnessIds={props.localHarnessIds}
         busy={busy}
         onSaveGrants={(grants, originMember) => actions.onSaveGrants(fingerprint, grants, originMember)}
-        adminRole={member?.owner === true || member?.admin === true}
+        adminRole={adminRole}
         deviceDisabled={mesh.disabledCapabilities}
-        blocked={mesh.memberBlocks?.[fingerprint.toLowerCase()]}
-        onSetBlocked={(blocked) => actions.onSetMemberBlocks(fingerprint, blocked)}
+        blocked={blocked}
+        {...(blockable ? { onSetBlocked: (next: string[]) => actions.onSetMemberBlocks(fingerprint, next) } : {})}
       />
     </div>
   )

@@ -2103,6 +2103,24 @@ held chain covers any more is marked and stays listed so it can be removed
 (`apps/desktop/src/main/node-host/mesh-devices-view.ts`,
 `MeshGrantsEditor.tsx`).
 
+**Whom a device decides for.** A device deals only with the members it
+gives something itself. In a chain S → A → M, S grants and takes back A's
+step, and only A grants or takes back M's; M reaches S only through A, and
+S serves A.
+
+- What a device sets for one member (a capability blocked for it,
+  `memberBlocks`; a member suspended or paused) applies to that member as
+  its direct caller and to what the device gives it: its own grants, the
+  steps it passes on to it, and the access an owner or admin holds by role.
+  A member named in a reported chain is not looked up: a call is not
+  refused because of a member further along, at the provider or at any
+  member in between.
+- What a device sets for itself (a capability switched off,
+  `disabledCapabilities`) applies to every call, passed on or not.
+- The Devices page offers a block for a member this device gives something
+  itself, and for none it gives nothing. A block set earlier stays listed
+  so it can be lifted (`MeshInspectorShared.tsx`).
+
 `mesh.offers` also carries the chains: the request has those the dialing
 member offers the host, the reply those the host offers it. Each side keeps
 the chains that verify as what it holds from the other, in memory with the

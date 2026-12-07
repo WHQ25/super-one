@@ -328,6 +328,31 @@ describe('UnifiedMeshRemotePage', () => {
     await waitFor(() => expect(window.app.setMeshMemberBlocks).toHaveBeenCalledWith(STUDIO_KEY, []))
   })
 
+  it('offers a block only for a member this device gives something itself', async () => {
+    const user = userEvent.setup()
+    render(<UnifiedMeshRemotePage />)
+    // The Studio holds a grant of this device, and access as an admin: each capability can be blocked for it.
+    await user.click(await screen.findByText('Mac Studio'))
+    await user.click(await screen.findByRole('tab', { name: 'It Controls Me' }))
+    expect(screen.getByRole('button', { name: 'Block Browser Control on this device' })).toBeInTheDocument()
+
+    // The node is given nothing by this device: it reaches it only through others, and no block is offered.
+    await user.click(await screen.findByText('GPU Node'))
+    await user.click(await screen.findByRole('tab', { name: 'It Controls Me' }))
+    expect(await screen.findByRole('switch', { name: 'Browser Control' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Block / })).not.toBeInTheDocument()
+  })
+
+  it('still lets a block set earlier be lifted for a member this device gives nothing', async () => {
+    const user = userEvent.setup()
+    vi.mocked(window.app.getMeshDevicesView).mockResolvedValue({ ...BASE_MESH, memberBlocks: { [NODE_KEY]: ['agent'] } })
+    render(<UnifiedMeshRemotePage />)
+    await user.click(await screen.findByText('GPU Node'))
+    await user.click(await screen.findByRole('tab', { name: 'It Controls Me' }))
+    await user.click(await screen.findByRole('button', { name: 'Unblock Agent & Workspace' }))
+    await waitFor(() => expect(window.app.setMeshMemberBlocks).toHaveBeenCalledWith(NODE_KEY, []))
+  })
+
   it('switches to and forgets an archived mesh profile', async () => {
     const user = userEvent.setup()
     const archived = 'ff'.repeat(32)

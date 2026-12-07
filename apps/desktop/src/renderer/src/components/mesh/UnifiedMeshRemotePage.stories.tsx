@@ -300,6 +300,16 @@ export const MemberGrantsDrawerOpen: Story = {
   },
 }
 
+/** A member this device gives nothing: capabilities can be granted, and no block is offered for it. */
+export const MemberGivenNothing: Story = {
+  parameters: { devices: LEGACY_PHONES },
+  play: async ({ canvasElement }) => {
+    const canvas = await openGrants(canvasElement, 'RTX 5090 Node')
+    await expect(await canvas.findByRole('switch', { name: 'Browser Control' })).not.toBeChecked()
+    await expect(canvas.queryByRole('button', { name: /^Block / })).not.toBeInTheDocument()
+  },
+}
+
 /** Local limits: Computer off on this device, Browser blocked for Mac Studio, admin access from its role. */
 export const MemberLockedByDevice: Story = {
   parameters: { devices: LEGACY_PHONES, mesh: { ...RICH_MESH, memberBlocks: { [STUDIO_KEY]: ['browser'] } } },

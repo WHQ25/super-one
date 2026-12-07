@@ -5,7 +5,8 @@ import { listCapabilityActivity, listCapabilityGrants } from '@superone/runtime/
 import { dictationProviderChoices } from '@superone/runtime/mesh/speech'
 import { listMeshProfiles, meshStatus } from '@superone/runtime/mesh/store'
 import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
-import type { MeshActivityEntry, MeshDevice, MeshDevicesSnapshot, MeshGrantRow, MeshProfileView } from '@superone/shared/mesh/devices-view'
+import type { MeshActivityEntry, MeshDevice, MeshDevicesSnapshot, MeshGrantRow, MeshHeldCapability, MeshProfileView } from '@superone/shared/mesh/devices-view'
+import { meshHeldPaths, meshSetAsidePaths, pathPassesOn } from '@superone/runtime/mesh/peer-links'
 import { readMeshLocalLimits } from '@superone/runtime/mesh/local-limits'
 
 function deviceKind(kind: string): MeshDevice['kind'] {
@@ -93,8 +94,26 @@ export function readMeshDevicesView(nodeHome: string, localName: string): MeshDe
       ...(isSelf ? { entry: true } : { throughEntry: true }),
     }
   })
+  // Open links first, then the shortest: the way a call takes.
+  const heldPaths = [
+    ...meshHeldPaths(nodeHome).map((path) => ({ path, reachable: true })),
+    ...meshSetAsidePaths(nodeHome).map((path) => ({ path, reachable: false })),
+  ].sort((left, right) => Number(right.reachable) - Number(left.reachable) || left.path.path.length - right.path.path.length)
+  const held: MeshHeldCapability[] = heldPaths.map(({ path, reachable }) => ({
+    origin: nameOfKey(path.origin),
+    originKey: path.origin,
+    capability: path.capability,
+    scope: path.scope ? JSON.stringify(path.scope) : null,
+    path: path.path.map(nameOfKey),
+    pathKeys: [...path.path],
+    reachable,
+  }))
   const grants: MeshGrantRow[] = listCapabilityGrants(nodeHome).map((grant) => {
     const member = status.members?.find((row) => row.key === grant.memberFingerprint)
+    const receiver = member?.name ?? grant.memberFingerprint?.slice(0, 8) ?? 'member'
+    const through = grant.originMember
+      ? heldPaths.find(({ path }) => path.origin === grant.originMember!.toLowerCase() && pathPassesOn(path, grant))?.path
+      : undefined
     const isFullTrust = grant.capability === '*' || capabilityDefinition(grant.capability)?.fullTrust === true
     return {
       member: member?.name ?? grant.memberFingerprint ?? 'member',
@@ -108,7 +127,8 @@ export function readMeshDevicesView(nodeHome: string, localName: string): MeshDe
             passedOn: {
               origin: nameOfKey(grant.originMember),
               originKey: grant.originMember,
-              path: `${nameOfKey(grant.originMember)} → ${localName}`,
+              path: [...(through ? through.path.map(nameOfKey) : [nameOfKey(grant.originMember), localName]), receiver].join(' → '),
+              held: through !== undefined,
             },
           }
         : {}),
@@ -144,6 +164,7 @@ export function readMeshDevicesView(nodeHome: string, localName: string): MeshDe
     ...(profiles.length > 0 ? { profiles } : {}),
     roster,
     grants,
+    ...(held.length > 0 ? { held } : {}),
     dictation,
     ...(activity.length > 0 ? { activity } : {}),
   }

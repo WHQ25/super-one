@@ -46,8 +46,13 @@ const RICH_MESH: MeshDevicesSnapshot = {
   grants: [
     { member: 'Mac Studio', memberFingerprint: STUDIO_KEY, capability: 'agent', scope: JSON.stringify({ harness: ['codex', 'claude'] }), fullTrust: true, writtenBy: 'Hangqi MacBook Pro' },
     { member: 'Mac Studio', memberFingerprint: STUDIO_KEY, capability: 'browser', scope: null, writtenBy: 'Hangqi MacBook Pro' },
-    { member: 'Mac Studio', memberFingerprint: STUDIO_KEY, capability: 'ai.provider', scope: null, writtenBy: 'Hangqi MacBook Pro', passedOn: { origin: 'Whisper Box', originKey: 'ff'.repeat(32), path: 'Whisper Box → Mac Studio → Hangqi MacBook Pro' } },
+    { member: 'Mac Studio', memberFingerprint: STUDIO_KEY, capability: 'ai.provider', scope: null, writtenBy: 'Hangqi MacBook Pro', passedOn: { origin: 'RTX 5090 Node', originKey: GPU_KEY, path: 'RTX 5090 Node → Hangqi MacBook Pro → Mac Studio', held: true } },
     { member: 'iPhone 16 Pro', memberFingerprint: PHONE_KEY, capability: '*', scope: null, fullTrust: true, writtenBy: 'Hangqi MacBook Pro' },
+  ],
+  // The node lets this desktop run Codex sessions and use its AI providers; that is what it can pass on.
+  held: [
+    { origin: 'RTX 5090 Node', originKey: GPU_KEY, capability: 'agent', scope: JSON.stringify({ harness: 'codex' }), path: ['RTX 5090 Node', 'Hangqi MacBook Pro'], pathKeys: [GPU_KEY, SELF_KEY], reachable: true },
+    { origin: 'RTX 5090 Node', originKey: GPU_KEY, capability: 'ai.provider', scope: null, path: ['RTX 5090 Node', 'Hangqi MacBook Pro'], pathKeys: [GPU_KEY, SELF_KEY], reachable: true },
   ],
   dictation: [
     { id: 'local', name: 'Hangqi MacBook Pro', kind: 'local', available: true },
@@ -125,7 +130,8 @@ const meta: Meta<typeof UnifiedMeshRemotePage> = {
                   passedOn: {
                     origin: origin?.name ?? originKey.slice(0, 8),
                     originKey,
-                    path: `${origin?.name ?? originKey.slice(0, 8)} → Hangqi MacBook Pro`,
+                    path: `${origin?.name ?? originKey.slice(0, 8)} → Hangqi MacBook Pro → ${member?.name ?? input.memberFingerprint.slice(0, 8)}`,
+                    held: true,
                   },
                 }
               : {}),
@@ -716,7 +722,8 @@ export const PeerDesktopWithDownstreamNodes: Story = {
   play: async ({ canvasElement }) => {
     const canvas = await openGrants(canvasElement, 'Mac Studio')
     await userEvent.click(await canvas.findByRole('button', { name: 'Advanced' }))
-    await expect(await canvas.findByText('Shared Downstream Devices')).toBeInTheDocument()
+    await expect(await canvas.findByText('Pass On From Other Devices')).toBeInTheDocument()
+    await expect(await canvas.findByText('Path: RTX 5090 Node → Hangqi MacBook Pro → Mac Studio')).toBeInTheDocument()
   },
 }
 

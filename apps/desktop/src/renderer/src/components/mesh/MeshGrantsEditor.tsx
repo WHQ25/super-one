@@ -1,14 +1,15 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronRight, Copy, Lock, LockOpen, ShieldAlert } from 'lucide-react'
+import { ChevronDown, ChevronRight, Copy, Lock, LockOpen, ShieldAlert, TriangleAlert } from 'lucide-react'
 import {
   CAPABILITY_BY_ID,
   CAPABILITY_IDS,
   capabilitiesInEverything,
   type CapabilityId,
 } from '@superone/shared/environment/capability-catalog'
+import { grantScopeFor } from '@superone/shared/environment/capability-scope'
 import { normalizeSessionHarnessId } from '@superone/shared/environment/harness-installation'
-import type { MeshDevice, MeshGrantRow } from '@superone/shared/mesh/devices-view'
+import type { MeshDevice, MeshGrantRow, MeshHeldCapability } from '@superone/shared/mesh/devices-view'
 import { Badge } from '@superone/ui/components/ui/badge'
 import { Button } from '@superone/ui/components/ui/button'
 import {
@@ -81,6 +82,20 @@ function withHarness(scope: Scope, harness: string[] | null): Scope {
   return Object.keys(rest).length > 0 ? rest : null
 }
 
+/** One capability this device holds from an origin, as it can be passed on. */
+interface HeldStep { scope: Scope; path: string[]; reachable: boolean }
+
+/** A member this device holds capabilities from, with the steps it passes on to the edited member. */
+interface PassOnOrigin {
+  key: string
+  name: string
+  kind: MeshDevice['kind']
+  /** What this device holds from the origin now; empty when the chain is gone. */
+  held: Map<CapabilityId, HeldStep>
+  /** The steps written for the edited member, and whether each is still covered by a chain. */
+  active: Map<string, { scope: Scope; held: boolean }>
+}
+
 export function MeshGrantsEditor(props: {
   memberName: string
   memberFingerprint: string
@@ -88,6 +103,8 @@ export function MeshGrantsEditor(props: {
   passedOnGrants: MeshGrantRow[]
   otherMembers: MeshDevice[]
   allGrants: MeshGrantRow[]
+  /** What this device holds from other members; only that can be passed on. Absent hides the section. */
+  held?: readonly MeshHeldCapability[]
   /** Harnesses on this device, offered as Agent scope; absent hides the picker. */
   harnessIds?: readonly string[]
   busy: boolean
@@ -171,54 +188,50 @@ export function MeshGrantsEditor(props: {
     save(grantMap(rows))
   }
 
-  const forwardableOrigins = useMemo(() => {
-    const origins = new Map<string, { key: string; name: string; kind: 'node' | 'desktop'; activeCaps: GrantMap }>()
-    for (const member of props.otherMembers) {
-      if (!member.key || member.entry || member.kind === 'phone') continue
-      if (member.key.toLowerCase() === props.memberFingerprint.toLowerCase()) continue
-      origins.set(member.key.toLowerCase(), {
-        key: member.key,
-        name: member.name,
-        kind: member.kind === 'node' ? 'node' : 'desktop',
-        activeCaps: new Map(),
-      })
+  const passOnOrigins = useMemo(() => {
+    const member = props.memberFingerprint.toLowerCase()
+    const origins = new Map<string, PassOnOrigin>()
+    const originOf = (key: string, name: string): PassOnOrigin => {
+      const id = key.toLowerCase()
+      let entry = origins.get(id)
+      if (!entry) {
+        const kind = props.otherMembers.find((row) => row.key?.toLowerCase() === id)?.kind ?? 'node'
+        entry = { key, name, kind, held: new Map(), active: new Map() }
+        origins.set(id, entry)
+      }
+      return entry
+    }
+    // `held` lists open links first and then the shortest way, so the first step found for a capability is the one calls take.
+    for (const row of props.held ?? []) {
+      // A step never goes back to its provider or to a member already on its way.
+      if (row.pathKeys.some((key) => key.toLowerCase() === member)) continue
+      const entry = originOf(row.originKey, row.origin)
+      const grant = { capability: row.capability, scope: parseScope(row.scope) }
+      for (const capId of row.capability === '*' ? EVERYTHING : [row.capability as CapabilityId]) {
+        if (!CAPABILITY_BY_ID.has(capId) || entry.held.has(capId)) continue
+        entry.held.set(capId, { scope: grantScopeFor(grant, capId), path: row.path, reachable: row.reachable })
+      }
     }
     for (const row of props.passedOnGrants) {
       if (!row.passedOn?.originKey) continue
-      const originKey = row.passedOn.originKey
-      const id = originKey.toLowerCase()
-      let entry = origins.get(id)
-      if (!entry) {
-        entry = { key: originKey, name: row.passedOn.origin, kind: 'node', activeCaps: new Map() }
-        origins.set(id, entry)
-      }
-      if (row.capability === '*') {
-        for (const cap of EVERYTHING) entry.activeCaps.set(cap, null)
-      } else {
-        entry.activeCaps.set(row.capability, parseScope(row.scope))
-      }
+      originOf(row.passedOn.originKey, row.passedOn.origin).active.set(row.capability, { scope: parseScope(row.scope), held: row.passedOn.held !== false })
     }
     return [...origins.values()]
-  }, [props.otherMembers, props.memberFingerprint, props.passedOnGrants])
+  }, [props.held, props.otherMembers, props.memberFingerprint, props.passedOnGrants])
 
-  const originCapabilities = (kind: 'node' | 'desktop'): readonly CapabilityId[] =>
-    kind === 'node' ? ['agent', 'ai.provider'] : EVERYTHING
-
-  const toggleOriginEnabled = (origin: { key: string; kind: 'node' | 'desktop' }, enabled: boolean) => {
-    props.onSaveGrants(
-      enabled ? originCapabilities(origin.kind).map((capability) => ({ capability, scope: null })) : [],
-      origin.key,
-    )
+  /** Write the steps passed on from one origin: the ones kept as they are, the ones added at the scope this device holds. */
+  const savePassedOn = (origin: PassOnOrigin, capabilities: readonly string[]) => {
+    props.onSaveGrants(capabilities.map((capability) => ({
+      capability,
+      scope: origin.active.get(capability)?.scope ?? origin.held.get(capability as CapabilityId)?.scope ?? null,
+    })), origin.key)
+  }
+  const togglePassedOn = (origin: PassOnOrigin, capability: string, enabled: boolean) => {
+    const kept = [...origin.active.keys()].filter((id) => id !== capability)
+    savePassedOn(origin, enabled ? [...kept, capability] : kept)
   }
 
-  const toggleOriginCapability = (origin: { key: string; activeCaps: GrantMap }, capId: CapabilityId, enabled: boolean) => {
-    const next: GrantMap = new Map(origin.activeCaps)
-    if (enabled) next.set(capId, null)
-    else next.delete(capId)
-    props.onSaveGrants(toItems(next), origin.key)
-  }
-
-  const showAdvanced = forwardableOrigins.length > 0 || copyTargets.length > 0
+  const showAdvanced = passOnOrigins.length > 0 || copyTargets.length > 0
   const visibleCapabilities = fullControl ? [ADMIN] : CAPABILITY_IDS
 
   const capabilityRow = (capId: CapabilityId) => {
@@ -379,7 +392,7 @@ export function MeshGrantsEditor(props: {
                     </DropdownMenuContent>
                   </DropdownMenu>
                 )}
-                {forwardableOrigins.length > 0 && (
+                {passOnOrigins.length > 0 && (
                   <div className="space-y-1.5" data-mesh-forwarded-grants="">
                     <div className="px-0.5">
                       <div className="text-xs font-medium text-foreground">{t('settings.remote.mesh.grants.forwardedTitle')}</div>
@@ -388,13 +401,19 @@ export function MeshGrantsEditor(props: {
                       </p>
                     </div>
                     <div className="divide-y divide-border/40 rounded-lg border border-border/50 bg-muted/20">
-                      {forwardableOrigins.map((origin) => {
+                      {passOnOrigins.map((origin) => {
                         const expanded = expandedOrigins[origin.key] === true
+                        // Steps whose chain is gone stay listed so they can be removed.
+                        const rows = [...new Set<string>([...origin.held.keys(), ...origin.active.keys()])]
+                        const way = [...origin.held.values()][0]
+                        // `access` is passed on only by name, never with the rest.
+                        const together = [...origin.held.keys()].filter((capId) => capId !== ADMIN)
                         return (
                           <div key={origin.key} className="px-3 py-2" data-forwarded-origin={origin.key}>
                             <div className="flex items-center justify-between gap-2">
                               <button
                                 type="button"
+                                aria-expanded={expanded}
                                 className="flex min-w-0 items-center gap-1.5 text-left"
                                 onClick={() => setExpandedOrigins((prev) => ({ ...prev, [origin.key]: !expanded }))}
                               >
@@ -409,24 +428,63 @@ export function MeshGrantsEditor(props: {
                                 </Badge>
                               </button>
                               <Switch
-                                checked={origin.activeCaps.size > 0}
-                                disabled={props.busy}
+                                checked={origin.active.size > 0}
+                                disabled={props.busy || (origin.active.size === 0 && together.length === 0)}
                                 aria-label={origin.name}
-                                onCheckedChange={(checked) => toggleOriginEnabled(origin, checked)}
+                                onCheckedChange={(checked) => savePassedOn(origin, checked ? together : [])}
                               />
                             </div>
+                            {way ? (
+                              <p className="mt-1 pl-5 text-[11px] text-muted-foreground" data-forwarded-path="">
+                                {t('settings.remote.mesh.grants.heldThrough', { path: [...way.path, props.memberName].join(' → ') })}
+                                {!way.reachable && ` · ${t('settings.remote.mesh.grants.heldUnreachable')}`}
+                              </p>
+                            ) : (
+                              <p className="mt-1 flex items-center gap-1 pl-5 text-[11px] text-warning" data-forwarded-not-held="">
+                                <TriangleAlert className="size-3 shrink-0" />
+                                {t('settings.remote.mesh.grants.notHeld', { name: origin.name })}
+                              </p>
+                            )}
                             {expanded && (
                               <div className="mt-2 space-y-1.5 border-t border-border/30 pt-2 pl-5">
-                                {originCapabilities(origin.kind).map((capId) => {
-                                  const capLabel = t(`settings.remote.mesh.grants.capabilityNames.${capId}`)
+                                {rows.map((capId) => {
+                                  const capLabel = t(`settings.remote.mesh.grants.capabilityNames.${capId}`, { defaultValue: capId })
+                                  const step = origin.active.get(capId)
+                                  const held = origin.held.get(capId as CapabilityId)
+                                  const harness = harnessScope(step?.scope ?? held?.scope ?? null)
+                                  const lost = step !== undefined && (!step.held || !held)
                                   return (
-                                    <div key={capId} className="flex items-center justify-between gap-2 py-0.5">
-                                      <span className="truncate text-[11px] text-muted-foreground">{capLabel}</span>
+                                    <div key={capId} className="flex items-center justify-between gap-2 py-0.5" data-forwarded-capability={capId}>
+                                      <div className="min-w-0">
+                                        <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                                          <span className="truncate">{capLabel}</span>
+                                          {CAPABILITY_BY_ID.get(capId as CapabilityId)?.fullTrust && (
+                                            <Tooltip>
+                                              <TooltipTrigger asChild>
+                                                <span tabIndex={0} aria-label={t('settings.remote.mesh.grants.fullTrustBadge')} className="inline-flex shrink-0 text-warning">
+                                                  <ShieldAlert className="size-3" />
+                                                </span>
+                                              </TooltipTrigger>
+                                              <TooltipContent className="max-w-xs">{t('settings.remote.mesh.grants.fullTrustHint')}</TooltipContent>
+                                            </Tooltip>
+                                          )}
+                                        </span>
+                                        {harness && (
+                                          <span className="block truncate font-mono text-[10px] text-muted-foreground/80">
+                                            {t('settings.remote.mesh.grants.scopeHarnesses')}: {harness.join(', ')}
+                                          </span>
+                                        )}
+                                        {lost && (
+                                          <span className="block truncate text-[10px] text-warning">
+                                            {t('settings.remote.mesh.grants.stepNotCovered')}
+                                          </span>
+                                        )}
+                                      </div>
                                       <Switch
-                                        checked={origin.activeCaps.has(capId)}
-                                        disabled={props.busy}
+                                        checked={step !== undefined}
+                                        disabled={props.busy || (!step && !held)}
                                         aria-label={`${origin.name} ${capLabel}`}
-                                        onCheckedChange={(checked) => toggleOriginCapability(origin, capId, checked)}
+                                        onCheckedChange={(checked) => togglePassedOn(origin, capId, checked)}
                                       />
                                     </div>
                                   )

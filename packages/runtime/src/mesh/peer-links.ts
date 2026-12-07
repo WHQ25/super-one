@@ -2,6 +2,7 @@ import { CAPABILITY_IDS, capabilitiesInEverything } from '@superone/shared/envir
 import { grantScopeFor, scopeNarrows } from '@superone/shared/environment/capability-scope'
 import {
   acceptOfferChain,
+  acceptPresentedChain,
   canonicalJson,
   chainCapability,
   hexToBytes,
@@ -160,12 +161,36 @@ function verifiedPaths(nodeHome: string, granter: string, raw: unknown): MeshHel
   return held
 }
 
+/**
+ * What a chain a member presents to this host, its provider, gives that
+ * member now. The chain must verify, end at the member, and start with a
+ * step this host still grants: a step it has since withdrawn or narrowed
+ * below what was signed gives nothing.
+ */
+export function verifyPresentedChain(nodeHome: string, consumerKey: string, raw: unknown): { ok: true; held: MeshHeldPath } | { ok: false; reason: string } {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_CHAIN_STEPS || !raw.every(isDelegation)) return { ok: false, reason: 'malformed' }
+  const status = meshStatus(nodeHome)
+  if (!status.inMesh || !status.meshId || !status.members) return { ok: false, reason: 'no_mesh' }
+  const chain = raw as MeshDelegation[]
+  const accepted = acceptPresentedChain(chain, {
+    self: loadOrCreateIdentity(nodeHome).publicKeyFingerprint,
+    consumer: consumerKey,
+    meshId: status.meshId,
+    members: status.members,
+    verifier: nodeMeshVerifier(),
+  })
+  if (!accepted.ok) return accepted
+  const first = chain[0]!
+  const current = effectiveCapabilityGrants(nodeHome, first.to).some((grant) => pathPassesOn(grant, first))
+  return current ? accepted : { ok: false, reason: 'not_granted' }
+}
+
 function pathKey(path: MeshHeldPath): string {
   return canonicalJson([path.path, path.capability, path.scope])
 }
 
 /** Whether a held path lets its holder pass on `step`: the same capability, or one `*` covers, inside the path's scope. */
-export function pathPassesOn(path: Pick<MeshHeldPath, 'capability' | 'scope'>, step: { capability: string; scope?: Record<string, unknown> | null }): boolean {
+export function pathPassesOn(path: { capability: string; scope?: Record<string, unknown> | null }, step: { capability: string; scope?: Record<string, unknown> | null }): boolean {
   const capability = chainCapability([path, step])
   if (!capability) return false
   return scopeNarrows(capability, grantScopeFor(path, capability), grantScopeFor(step, capability))

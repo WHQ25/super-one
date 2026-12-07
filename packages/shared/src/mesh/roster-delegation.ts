@@ -117,3 +117,41 @@ export function acceptOfferChain(
     held: { origin, capability, scope, path: [origin, ...chain.map((step) => step.to.toLowerCase())], chain: [...chain] },
   }
 }
+
+/**
+ * Check a chain a member presents to the provider it starts at, and read
+ * what it gives that member. The first step must be this device's own, the
+ * last must name the member that presents it, and the chain must stay in
+ * this device's mesh among its current members, pass through neither of the
+ * two in between, and only narrow. Whether the first step is still this
+ * device's current grant is the caller's to check: a signature does not say.
+ */
+export function acceptPresentedChain(
+  chain: readonly MeshDelegation[],
+  input: { self: string; consumer: string; meshId: string; members: readonly RosterMember[]; verifier: MeshVerifier },
+): { ok: true; held: MeshHeldPath } | { ok: false; reason: string } {
+  const self = input.self.toLowerCase()
+  const consumer = input.consumer.toLowerCase()
+  const first = chain[0]
+  const last = chain[chain.length - 1]
+  if (!first || !last) return { ok: false, reason: 'empty' }
+  if (first.meshId.toLowerCase() !== input.meshId.toLowerCase()) return { ok: false, reason: 'cross_mesh' }
+  if (first.from.toLowerCase() !== self) return { ok: false, reason: 'wrong_provider' }
+  if (last.to.toLowerCase() !== consumer || consumer === self) return { ok: false, reason: 'wrong_recipient' }
+  const passesAgain = chain.some((step, index) => {
+    const from = step.from.toLowerCase()
+    const to = step.to.toLowerCase()
+    return to === self || (index > 0 && from === self) || from === consumer || (index < chain.length - 1 && to === consumer)
+  })
+  if (passesAgain) return { ok: false, reason: 'loop' }
+  const verified = acceptDelegationChain(chain, input.members, input.verifier)
+  if (!verified.ok) return verified
+  const capability = chainCapability(chain)
+  const scope = chainScope(chain)
+  if (!capability || scope === undefined) return { ok: false, reason: 'scope_empty' }
+  return {
+    ok: true,
+    held: { origin: self, capability, scope, path: [self, ...chain.map((step) => step.to.toLowerCase())], chain: [...chain] },
+  }
+}
+

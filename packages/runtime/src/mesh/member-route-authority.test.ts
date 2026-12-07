@@ -12,7 +12,7 @@ import { meshOfferChains, writeMeshGrants } from './delegations'
 import { deleteCapabilityGrants, listCapabilityActivity } from './grants'
 import { meshRpcPort } from './index'
 import { createMemberRpcRouter, type MemberLink, type MemberRpcRouter } from './member-router'
-import { dropMeshPeerPaths, recordMeshPeerReport, resetMeshPeerLinksForTests } from './peer-links'
+import { dropMeshPeerPaths, meshHeldPaths, recordMeshPeerReport, resetMeshPeerLinksForTests, verifyPresentedChain } from './peer-links'
 import { routedPaths } from './route-authority'
 import { rawPublicKeyFromPem } from './sign'
 import { addMeshMember, createMesh, installMeshDocument, readMeshDocument } from './store'
@@ -389,3 +389,60 @@ describe('withdrawing a step from a member with an open stream', () => {
     await vi.waitFor(() => expect(streams.get(E.environmentId)!.close).toHaveBeenCalled())
   })
 })
+
+describe('a chain a member presents to its provider', () => {
+  /** D grants B, B passes it to A: the chain A holds, as A would present it to D. */
+  function held(toB: unknown = { capability: 'agent' }, toA: unknown = { capability: 'agent', scope: { harness: 'codex' } }) {
+    const members = mesh('D', 'B', 'A', 'phone')
+    const { D, B, A } = members
+    expect(grant(D, B, [toB])).toEqual({ ok: true })
+    report(D, B)
+    expect(grant(B, A, [toA], D)).toEqual({ ok: true })
+    report(B, A)
+    const [path] = meshHeldPaths(A.home).filter((item) => item.origin === D.key)
+    return { ...members, steps: path!.chain }
+  }
+
+  it('gives the member what every step leaves, while the provider still grants the first step', () => {
+    const { D, B, A, steps } = held()
+    expect(verifyPresentedChain(D.home, A.key, JSON.parse(JSON.stringify(steps)))).toMatchObject({
+      ok: true,
+      held: { origin: D.key, capability: 'agent', scope: { harness: 'codex' }, path: [D.key, B.key, A.key] },
+    })
+    // D narrows its grant below the step it signed, then withdraws it: the signed chain gives nothing.
+    expect(grant(D, B, [{ capability: 'agent', scope: { harness: 'claude' } }])).toEqual({ ok: true })
+    expect(verifyPresentedChain(D.home, A.key, steps)).toEqual({ ok: false, reason: 'not_granted' })
+    expect(grant(D, B, [])).toEqual({ ok: true })
+    expect(verifyPresentedChain(D.home, A.key, steps)).toEqual({ ok: false, reason: 'not_granted' })
+  })
+
+  it('still stands when the provider widened its grant after signing the step', () => {
+    const { D, A, B, steps } = held({ capability: 'agent', scope: { harness: 'codex' } })
+    expect(grant(D, B, [{ capability: '*' }])).toEqual({ ok: true })
+    expect(verifyPresentedChain(D.home, A.key, steps)).toMatchObject({ ok: true, held: { scope: { harness: 'codex' } } })
+  })
+
+  it('gives nothing to another member, to a chain that was changed, or to one that starts elsewhere', () => {
+    const { D, B, A, phone, steps } = held()
+    const reason = (consumer: Member, chain: unknown, at = D) => {
+      const result = verifyPresentedChain(at.home, consumer.key, chain)
+      return result.ok ? 'ok' : result.reason
+    }
+    // The chain names A; nobody else can present it, not even the member in the middle of it.
+    expect(reason(phone, steps)).toBe('wrong_recipient')
+    expect(reason(B, steps)).toBe('wrong_recipient')
+    // B's own part of it is B's to present.
+    expect(reason(B, steps.slice(0, 1))).toBe('ok')
+    // A step widened or re-addressed after signing no longer verifies.
+    expect(reason(A, [steps[0], { ...steps[1], scope: null }])).toBe('invalid_signature')
+    expect(reason(phone, [steps[0], { ...steps[1], to: phone.key }])).toBe('invalid_signature')
+    // Without the provider's own step there is nothing to stand on.
+    expect(reason(A, steps.slice(1))).toBe('wrong_provider')
+    expect(reason(A, steps, B)).toBe('wrong_provider')
+    expect(reason(A, [])).toBe('malformed')
+    expect(reason(A, 'chain')).toBe('malformed')
+    expect(reason(A, [steps[0], { typ: 'delegation' }])).toBe('malformed')
+    expect(reason(A, Array.from({ length: 17 }, () => steps[0]))).toBe('malformed')
+  })
+})
+

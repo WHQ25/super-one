@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ControlLease } from '@superone/shared/environment'
-import { RoutedPhoneControl } from './routed-phone-control'
-import { RoutedPhoneGrants } from './routed-phone-grants'
+import { RoutedControl } from './member-route-control'
+import { RoutedGrants } from './member-route-grants'
 
 const resource = { environmentId: 'node', sessionId: 's' }
 function fixture() {
-  const control = new RoutedPhoneControl()
-  const grants = new RoutedPhoneGrants(control)
+  const control = new RoutedControl()
+  const grants = new RoutedGrants(control)
   const lease: ControlLease = { resource, leaseId: 'l', generation: '1', delegate: 'phone:a',
     holderClientId: 'root', expiresAt: new Date(Date.now() + 60_000).toISOString() }
   const remember = (value = lease) => control.remember('phone:a', 'node', 'session', 's', value)

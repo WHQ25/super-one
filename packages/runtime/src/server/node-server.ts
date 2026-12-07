@@ -125,6 +125,15 @@ export interface NodeServerOptions<C extends NodeRpcRequestContext = RpcContext>
    * `terminal:operate`, and never reaches this server's own port.
    */
   loopbackTunnel?: { enabled(): boolean }
+  /**
+   * Routes a client's envelopes for another environment over a link this
+   * host holds to it (`mesh/member-router.ts`). Without it, such an envelope
+   * is answered as not this node.
+   */
+  openRoute?: (client: AuthenticatedClient) => {
+    dispatch: NonNullable<import('./connection-rpc').ConnectionRpcOptions<C>['routeRpc']>
+    close(): void
+  } | undefined
 }
 
 export interface NodeSecureChannelOptions {
@@ -518,8 +527,9 @@ export async function startNodeServer<C extends NodeRpcRequestContext = RpcConte
     client: AuthenticatedClient,
     /** Relay slots are `relay`; sockets this server accepted, loopback forwards included, are `lan`. */
     route: ConnectionRoute,
-  ): ConnectionRpc =>
-    createConnectionRpc<C>({
+  ): ConnectionRpc => {
+    const routed = opts.openRoute?.(client)
+    const rpc = createConnectionRpc<C>({
       identity: opts.identity,
       client,
       wire,
@@ -533,8 +543,13 @@ export async function startNodeServer<C extends NodeRpcRequestContext = RpcConte
       control: opts.control,
       isRevoked: (clientSessionId) => opts.auth.isRevoked(clientSessionId),
       close: closeSocket,
+      ...(routed ? { routeRpc: routed.dispatch } : {}),
       ...(opts.loopbackTunnel ? { loopbackTunnel: tunnelPolicy(opts.loopbackTunnel) } : {}),
     })
+    if (!routed) return rpc
+    const dispose = rpc.dispose
+    return Object.assign(rpc, { dispose: () => { dispose(); routed.close() } })
+  }
 
   /**
    * A client that may run terminals here can already reach every local port

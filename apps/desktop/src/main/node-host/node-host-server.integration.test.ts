@@ -908,7 +908,7 @@ describe('DesktopNodeHost control takeover', () => {
     const own = sessions.createSession({ id: 'own-session', projectPath: projectDir }) as unknown as FakeSession
     windowControl(own)
 
-    // A relayed phone has no Take over: it acquires as routed-phone-rpc does, without reclaim.
+    // A relayed phone has no Take over: it acquires as the member router does, without reclaim.
     const relayed = await client.rpc<ControlLease>('session.acquireControl', { sessionId: own.id, delegate: 'phone:a-device', yields: false })
     expect(relayed).toMatchObject({ holderClientId: host.controllers()[0].id, delegate: 'phone:a-device' })
     expect(own.lease.current).toMatchObject({ leaseId: relayed.leaseId, delegate: 'phone:a-device' })

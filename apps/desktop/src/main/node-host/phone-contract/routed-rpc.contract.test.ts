@@ -6,7 +6,7 @@ vi.mock('../../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), debug:
 import { encryptedPhone } from '../encrypted-phone-test-fixtures'
 import { phoneDomain } from '../phone-endpoint-test-fixtures'
 import { routedNode } from '../routed-phone-test-fixtures'
-import { createPhoneRpcRouter } from '../routed-phone-rpc'
+import { createMemberRpcRouter } from '@superone/runtime/mesh/member-router'
 
 const cleanup: Array<() => void> = []
 afterEach(() => { while (cleanup.length) cleanup.pop()!() })
@@ -18,7 +18,7 @@ describe('native routed encrypted phone RPC', () => {
       content: [{ type: 'thinking', thinking: 'Private thinking body' }] }
     source.own.emitHostEvent({ type: 'message_start', message })
     const node = await routedNode(cleanup, source.domain, tier)
-    const root = phoneDomain(cleanup, { rpcRouter: createPhoneRpcRouter(() => node) })
+    const root = phoneDomain(cleanup, { rpcRouter: createMemberRpcRouter(() => node) })
     const a = await encryptedPhone(cleanup, root.domain, tier, 'a')
     const loaded = await a.rpc<SessionLoadResult>('session.load', { sessionId: 'own' }, { environmentId: node.environmentId })
     expect(JSON.stringify(loaded)).not.toContain('Private thinking body')
@@ -46,7 +46,7 @@ describe('native routed encrypted phone RPC', () => {
     const lost = vi.fn()
     const source = phoneDomain(cleanup)
     const node = await routedNode(cleanup, source.domain, tier)
-    const root = phoneDomain(cleanup, { rpcRouter: createPhoneRpcRouter(id => {
+    const root = phoneDomain(cleanup, { rpcRouter: createMemberRpcRouter(id => {
       if (id !== node.environmentId) throw Object.assign(new Error('unknown node'), { code: 'not_found' })
       return node
     }) })
@@ -83,7 +83,7 @@ describe('native routed encrypted phone RPC', () => {
     let resume!: () => void
     let entered!: () => void
     const resolving = new Promise<void>(resolve => { entered = resolve })
-    const root = phoneDomain(cleanup, { rpcRouter: createPhoneRpcRouter(async () => { if (gate) { entered(); await gate }; return node }) })
+    const root = phoneDomain(cleanup, { rpcRouter: createMemberRpcRouter(async () => { if (gate) { entered(); await gate }; return node }) })
     const a = await encryptedPhone(cleanup, root.domain, 'lan', 'a')
     const resource = { environmentId: node.environmentId, sessionId: 'own' }
     const lease = await a.acquireControl(resource)
@@ -100,7 +100,7 @@ describe('native routed encrypted phone RPC', () => {
   it.each(['lan', 'relay'] as const)('releases a disconnected delegate and immediately fences a window kick over %s', async tier => {
     const source = phoneDomain(cleanup)
     const node = await routedNode(cleanup, source.domain, tier)
-    const router = createPhoneRpcRouter(() => node)
+    const router = createMemberRpcRouter(() => node)
     const root = phoneDomain(cleanup, { rpcRouter: router })
     const a = await encryptedPhone(cleanup, root.domain, tier, 'a')
     const b = await encryptedPhone(cleanup, root.domain, tier, 'b')
@@ -117,7 +117,7 @@ describe('native routed encrypted phone RPC', () => {
   it('keeps a phone grant across overlapping LAN and Relay links and retires only the last link', async () => {
     const source = phoneDomain(cleanup)
     const node = await routedNode(cleanup, source.domain, 'lan')
-    const root = phoneDomain(cleanup, { rpcRouter: createPhoneRpcRouter(() => node) })
+    const root = phoneDomain(cleanup, { rpcRouter: createMemberRpcRouter(() => node) })
     const a = await encryptedPhone(cleanup, root.domain, 'relay', 'a')
     const replacement = await encryptedPhone(cleanup, root.domain, 'lan', 'a')
     const resource = { environmentId: node.environmentId, sessionId: 'own' }

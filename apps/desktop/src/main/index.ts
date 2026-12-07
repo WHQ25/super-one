@@ -1498,7 +1498,7 @@ function desktopPairing(): Promise<typeof import('./node-host/desktop-pairing')>
 /** Start or stop the node surface other devices run tasks through; loaded only when it is on. */
 let nodeHostLoaded = false
 let lspManagerLoaded = false
-let phoneRpcRouter: ReturnType<typeof import('./node-host/routed-phone-rpc')['createPhoneRpcRouter']> | undefined
+let phoneRpcRouter: import('@superone/runtime/mesh/member-router').MemberRpcRouter | undefined
 let nativePhoneOpen: ((link: PhoneLink) => PhoneConnection) | null = null
 let phoneDomainReady: Promise<void> | null = null
 function ensurePhoneDomain(): Promise<void> {
@@ -1509,18 +1509,18 @@ async function applyNodeHostSettings(settings: AppSettings): Promise<void> {
   const { applyNodeHostSettings: apply, openDesktopDomain, setNodeHostAccessAllowed } = await import('./node-host/node-host-controller')
   setNodeHostAccessAllowed(readRemoteConfig()?.enabled === true)
   // The same relay the phone link uses carries the node channel across networks.
-  const [{ createDesktopTerminalsPort }, { createPhoneMethods }, { createDesktopTopicNotices }, { createPhoneRpcRouter }] = await Promise.all([
+  const [{ createDesktopTerminalsPort }, { createPhoneMethods }, { createDesktopTopicNotices }, { createMemberRpcRouter }] = await Promise.all([
     import('./node-host/desktop-terminals-port'),
     import('./remote/phone-methods'),
     import('./node-host/desktop-topic-notices'),
-    import('./node-host/routed-phone-rpc'),
+    import('@superone/runtime/mesh/member-router'),
   ])
   const { getEnvironmentHost, setLegacyScheduleCancellation } = await import('./environment')
   const { createDesktopProvidersPort } = await import('./node-host/desktop-providers-port')
   setLegacyScheduleCancellation(sessionId => scheduledSendService.clear(sessionId))
   const environmentHost = getEnvironmentHost()
   nodeOwnsSchedules = connectionId => environmentHost.servesScheduledSends(connectionId)
-  phoneRpcRouter ??= createPhoneRpcRouter(environmentId => environmentHost.phoneRouteTarget(environmentId),
+  phoneRpcRouter ??= createMemberRpcRouter(environmentId => environmentHost.phoneRouteTarget(environmentId),
     (resource, lease) => environmentHost.publishPhoneControl(resource, lease))
   agentService.setRoutedSessionRelease(sessionId => phoneRpcRouter!.releaseSessions(sessionId))
   const phonePorts: NonNullable<Parameters<typeof apply>[2]>['phonePorts'] = {

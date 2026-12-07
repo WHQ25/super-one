@@ -11,6 +11,7 @@ import {
   pemFromRawPublicKey,
   syncMeshRecords,
 } from '@superone/runtime/mesh'
+import { createMemberRpcRouter } from '@superone/runtime/mesh/member-router'
 import { runInstructedJoin } from '@superone/runtime/mesh/move'
 import { keepMeshRelayRoom } from '@superone/runtime/mesh/relay-room'
 import { openPairSocket } from '../mesh-command'
@@ -99,6 +100,14 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
     },
   })
 
+  // Where a call for another environment goes out. This node holds no link to
+  // another environment yet, so every such call is answered as not this node.
+  const memberRouter = createMemberRpcRouter(
+    () => { throw Object.assign(new Error('environmentId does not match this node'), { code: 'environment_mismatch' }) },
+    undefined,
+    () => false,
+  )
+
   const server = await startRuntimeNodeServer<RpcContext>({
     identity: opts.identity,
     auth: opts.auth,
@@ -110,6 +119,7 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
     control: opts.leases,
     loopbackTunnel: { enabled: loopbackTunnelEnabled },
     meshChannel,
+    openRoute: (client) => memberRouter.open(client),
     // Only mesh members are noted: a legacy controller's desktop tool waits for
     // its reconnect until the deadline instead of failing while it is away.
     onClientConnected: (clientSessionId) => {
@@ -162,6 +172,7 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
   const close = server.close.bind(server)
   server.close = async () => {
     meshRelayRoom.stop()
+    memberRouter.close()
     await close()
   }
   // A revoked or suspended client loses its sessions and terminals now, not when its leases expire.

@@ -28,7 +28,7 @@ The node method set was computed from `SHARED_RPC_METHODS` plus `CLI_EXTENSION_M
 
 | Path | How the phone calls | Result for a node project or session |
 |---|---|---|
-| **Routed** | `projectRpc` (`apps/mobile/src/project-rpc.ts`), `readRuntimeSession` / `controlledRpc`, or an explicit `environmentId` | The desktop forwards the call unchanged (`routed-phone-rpc.ts`, `target.client.rpc`). The node answers `{ code: 'not_found', message: 'unknown method: X' }` (`dispatchRpcInner`). The phone's promise rejects with that message, and `isUnservedMethod` returns true. |
+| **Routed** | `projectRpc` (`apps/mobile/src/project-rpc.ts`), `readRuntimeSession` / `controlledRpc`, or an explicit `environmentId` | The desktop forwards the call unchanged (`member-router.ts`, `target.client.rpc`). The node answers `{ code: 'not_found', message: 'unknown method: X' }` (`dispatchRpcInner`). The phone's promise rejects with that message, and `isUnservedMethod` returns true. |
 | **Desktop** | Bare `client.rpc` with no `environmentId` (`phone-protocol.ts` defaults to the paired host) | The desktop runs its own handler. For a node project, `project.path` is `remote:<connectionId>:<path>`. That holds for a project picked from the node's bucket (`environmentProjectKey`) and for a session opened by link (`session-links.ts:63`). The link path's session-view client (`relay-client/src/session-view.ts`) proxies the base client, so bare calls still go to the desktop. Desktop handlers treat the key as a path on the desktop's own disk. |
 | **Gated** | The phone checks `routedEnvironmentId` before calling | The call is never sent, and the feature is absent with no explanation. |
 
@@ -69,7 +69,7 @@ no change is needed.
 | `session.getGoal` | none (the goal comes from the session snapshot) | — | — | OK | None. |
 | `session.linkResolve`, `environment.list`, `environment.mentionTargets`, `environment.favicon`, `media.listProviders`, `workspace.mentionIcons`, `git.searchGithub` | `session-link-navigation.ts:102,106`, `environment-mention.ts:59`, `link-favicons.ts:21`, `image-generation-ports.ts:34`, `mention-search.ts:66`, `use-add-project.ts:223,271` | Desktop | They work. They answer from the desktop's own catalog, network, media settings, icon cache or GitHub account. `workspace.mentionIcons` only resolves IDs from the desktop's own search results. | D / OK | None. |
 | `sessionList.page`, `.settled`, `.pinned`, `.search`, `.find` | `navigation/workspace-data.ts` | Routed (local only) | Remote targets already switch to the node's `session.*` list methods. | OK | None. |
-| `client.*`, `composer.*`, `session.claimHostAction`, `session.respondHostAction` | various | Router | The router refuses them with `details.unsupported` (`routed-phone-rpc.ts`). This is by design. | D / OK | None. |
+| `client.*`, `composer.*`, `session.claimHostAction`, `session.respondHostAction` | various | Router | The router refuses them with `details.unsupported` (`member-router.ts`). This is by design. | D / OK | None. |
 
 ## Prioritized work
 

@@ -103,7 +103,7 @@ relaying windows to its phones. `WindowViews.serve` treats a holder as one
 client following one session: serving a holder's window on one session drops
 that holder's windows on every other session. A connection holds at most 64
 windows. A routing desktop forwards a phone's `session.transcriptWindow`
-with `holder` set to the phone (`routed-phone-rpc.ts`); a request without
+with `holder` set to the phone (`member-router.ts`); a request without
 `holder` uses the empty holder.
 
 After the cover drops, the phone requests `harness.systemInfo`,

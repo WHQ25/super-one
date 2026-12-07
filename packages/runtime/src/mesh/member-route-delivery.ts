@@ -2,10 +2,10 @@ import type { AgentEvent } from '@superone/shared/agent-types'
 import type { SessionLoadResult, SessionStreamFrame } from '@superone/shared/environment'
 import { createNodeSessionEventMapper } from '@superone/shared/node-session-event-map'
 import { applyEventToSession, createDefaultChatCoreSession, createStreamingToolInputStore, defaultChatCorePorts, type ChatCoreSession } from '@superone/chat-core'
-import { detailMessageId, windowLiveEvent, type ConnectionDelivery } from '@superone/runtime/stream'
+import { detailMessageId, windowLiveEvent, type ConnectionDelivery } from '../stream'
 import type { TranscriptWindowResult } from '@superone/shared/environment/transcript-window'
 import type { DetailUpdate } from '@superone/shared/environment/detail'
-import { deliverLoad } from '@superone/runtime/server/session-delivery'
+import { deliverLoad } from '../server/session-delivery'
 
 interface View {
   state: ChatCoreSession; summarized: boolean; version: number; epoch: string
@@ -15,7 +15,7 @@ interface View {
 }
 
 /** A routed reader reduces only full upstream data; summarized upstream bodies remain on their source node. */
-export class RoutedPhoneDelivery {
+export class RoutedDelivery {
   private readonly views = new Map<string, View>()
   load(environmentId: string, loaded: SessionLoadResult, delivery: ConnectionDelivery, includeState = true): SessionLoadResult {
     const id = JSON.stringify([environmentId, loaded.sessionId])

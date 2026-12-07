@@ -1,6 +1,6 @@
 import type { ControlLease, ControlLostEvent, SessionRef, TerminalRef } from '@superone/shared/environment'
-import type { RpcContext } from '@superone/runtime/server'
-import { RoutedPhoneControl, type RoutedGrant } from './routed-phone-control'
+import type { RpcContext } from '../server/rpc-context'
+import { RoutedControl, type RoutedGrant } from './member-route-control'
 
 export interface RoutedGrantOwner {
   active: boolean
@@ -10,11 +10,11 @@ type Binding = { grant: RoutedGrant; owners: Set<RoutedGrantOwner>; timer?: Retu
 type ResourceRef = SessionRef | TerminalRef
 
 /** Serialize acquire/release at one authority so a late socket close cannot release a replacement's proof. */
-export class RoutedPhoneGrants {
+export class RoutedGrants {
   private readonly bindings = new Map<RoutedGrant, Binding>()
   private readonly queues = new Map<string, Promise<unknown>>()
   private readonly revoked = new Set<string>()
-  constructor(readonly control: RoutedPhoneControl, private readonly changed?: (resource: ResourceRef, lease: ControlLease | null) => void) {}
+  constructor(readonly control: RoutedControl, private readonly changed?: (resource: ResourceRef, lease: ControlLease | null) => void) {}
 
   private proof(lease: Pick<ControlLease, 'resource' | 'leaseId' | 'generation'>): string {
     const ref = lease.resource

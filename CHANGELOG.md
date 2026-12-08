@@ -16,8 +16,8 @@ Every alpha release keeps its own notes on its GitHub Release.
 ### Added
 
 - Automation: move automation creation and editing into an inline pane and composer with multi-slot daily schedules, per-run worktree targeting (`local`, `existing`, `create`), and node-local execution and approval gating.
-- Device Mesh: archive meshes as switchable profiles (`Switch` / `Forget` on desktop and `superone mesh profiles|switch|forget` in CLI); let owners and admins move members across meshes, let admin phones join a mesh desktop into another mesh, promote members to admins, support Wi-Fi-first LAN/mDNS phone pairing and relay-optional local invites with `lan > tailscale ~ ssh > relay` route priority, route by fewest relay legs while preserving CLI node relay rooms, let members dial each other directly with member keys and signed grant chains, run cross-member terminal calls (approved on the session host under its permission mode and remembered rules, opened in the member's checkout of the project) and controller-desktop agent launches and session links for node sessions, deliver provider files to the session host, enforce device-level capability limits, split Add Device actions by device kind, and add Join Mesh for legacy SSH nodes.
-- Phone: focus the sidebar on a device, project, or session (swipe right to go up a level), switch that project's checkout across paired environments, search sessions and files with touch-first global search that shows session tags, pick the target device in new-session creation, swipe for host/project actions, and scroll each device's projects independently in a shared-room list.
+- Device Mesh: archive meshes as switchable profiles (`Switch` / `Forget` on desktop and `superone mesh profiles|switch|forget` in CLI); let owners and admins move members across meshes, let admin phones join a mesh desktop into another mesh, promote members to admins, support Wi-Fi-first LAN/mDNS phone pairing and relay-optional local invites with `lan > tailscale ~ ssh > relay` route priority, route by fewest relay legs while preserving CLI node relay rooms, let members dial each other directly with member keys and signed grant chains, run cross-member terminal calls (decided like a local run, including in auto mode, approved on the session host under its permission mode and remembered rules, opened in the member's checkout of the project) and controller-desktop agent launches and session links for node sessions, deliver provider files to the session host, enforce device-level capability limits, split Add Device actions by device kind, and add Join Mesh for legacy SSH nodes.
+- Phone: focus the sidebar on a device, project, or session (swipe right to go up a level), switch that project's checkout across paired environments, search sessions and files with touch-first global search that shows session tags and gives each result detail its own line, pick the target device in new-session creation, swipe for host/project actions, and scroll each device's projects independently in a shared-room list.
 - Settings: always open on this machine, with a sidebar picker to configure a paired headless CLI node (AI Provider, Claude/Codex default provider, Skills, MCP).
 - Collaboration: let agents pin an Antigravity child session to a managed account.
 - CLI (Node): serve phone composer catalogs, `@` search, and attachment originals on a routed node.
@@ -34,13 +34,13 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Fixed
 
-- Files & Media: preview local files, remote file chips, `@native/files-previewer` cards, and inline chat media from any absolute path outside workspace roots (including agent git worktrees) while keeping built-in browser roots restricted; normalize Windows `file://` URI decoding in one shared helper (`fileUriToPath`).
+- Files & Media: preview local files, remote file chips, `@native/files-previewer` cards, and inline chat media from any absolute path outside workspace roots (including agent git worktrees) while keeping built-in browser roots restricted; normalize Windows `file://` URI decoding in one shared helper (`fileUriToPath`); show images generated under a Codex subscription profile on first load, and resolve inline media galleries against a node session's project.
 - Runtime & Chat: forward Codex Responses `namespace` MCP and subagent tools through remote node chat proxies; rank `@` mention popup sections and apps by match tier and top-row score across desktop and mobile; open a new assistant row when a harness continues a turn.
 - Desktop (Windows & Linux): use web context menus in Windows liquid glass mode, tint native context-menu icons to match the theme on Windows and Linux, and fall back to recursive copies when Windows lacks symlink permissions during Chrome extension staging.
-- Device Mesh: turn on `experimentalMeshEnabled` automatically when a CLI node joins a mesh, reject unreadable roster keys on mobile, preserve target desktop names and distinct mesh pairings across relay/LAN routes, authorize `harness.options` and `harness.projectResources` as session reads, hide harnesses a mesh peer cannot see, fail closed on unregistered scope keys and origin/provider grant checks, keep a node session's own launches local, refuse invalid cross-member actions or unreadable grant limits, offer Simulators & Devices when the desktop has Xcode or adb, list the desktop's actual offers in `environment_get_info`, and name the member in the desktop's connection notice.
-- Mobile & CLI: offer a routed node's own harnesses on new sessions, keep settled node sessions out of the active list, separate a node's clone parent from the desktop's, browse/upload/read node project files properly, stop a node project's list from paging again after every refresh, and clear retired npm package dirs before remote node install.
+- Device Mesh: turn on `experimentalMeshEnabled` automatically when a CLI node joins a mesh, reject unreadable roster keys on mobile, preserve target desktop names and distinct mesh pairings across relay/LAN routes, authorize `harness.options` and `harness.projectResources` as session reads, hide harnesses a mesh peer cannot see, fail closed on unregistered scope keys and origin/provider grant checks, keep a node session's own launches local, refuse invalid cross-member actions or unreadable grant limits, offer Simulators & Devices when the desktop has Xcode or adb, list the desktop's actual offers in `environment_get_info`, name the member in the desktop's connection notice, ask a node session's host before handing it a desktop device, point remote sessions at the device's machine for adb/simctl, list other members by what they report rather than what they are granted, and name mapped inputs by their node path in replies.
+- Mobile & CLI: offer a routed node's own harnesses on new sessions, keep settled node sessions out of the active list, separate a node's clone parent from the desktop's, browse/upload/read node project files properly, stop a node project's list from paging again after every refresh, limit a started session's workdir panel to the desktop's worktree actions, put expand chevrons at the end of their rows, and clear retired npm package dirs before remote node install.
 - Swarm: keep earlier workspaces and workers when replaying a multi-phase plan that overwrites plan.json, and keep the replay cursor pinned while paused.
-- Chat & Sessions: keep a late syntax highlight on a plain code block instead of clearing it on the next edit, exclude `issue-*` / `pr-*` ref tags from the 8-tag cap, name the phone or mesh member controlling a session instead of "Remote session active", upload files dropped into a remote session's composer to the node, and show a node session's permission mode to its readers.
+- Chat & Sessions: keep a late syntax highlight on a plain code block instead of clearing it on the next edit, exclude `issue-*` / `pr-*` ref tags from the 8-tag cap, name the phone or mesh member controlling a session instead of "Remote session active", upload files dropped into a remote session's composer to the node, show a node session's permission mode to its readers, stop already-sent messages from reappearing at the end of a reopened remote session, and name the machine a link peer runs on.
 - ACP: make remote-node sessions match desktop for permission prompts, x.ai pause, failure, and goal subagents, usage, mode, and skills, MCP tool envelopes, and model names that would otherwise repeat; restart only the idle Antigravity agents of an account that signs in or out, so sessions stop using the previous login.
 - Bots: reset empty bot hook arrays to shared constants to prevent render loops.
 
@@ -49,6 +49,24 @@ Every alpha release keeps its own notes on its GitHub Release.
 - Desktop: tail-read bash output logs on demand and stop watching them in Bot DMs.
 - Bots: virtualize the room log and trim bot transcript render work.
 - Sidebar: open a new session on a remote checkout without waiting for a node round trip.
+
+## [0.89.0-alpha.5] - 2026-12-08
+
+### Added
+
+- Mobile: give each global search result detail its own line — session rows show every tag on a wrapping line, and message and file hits show their project/environment line with the same device icon as sessions.
+
+### Fixed
+
+- Chat: stop already-sent messages from reappearing at the end of a reopened remote session (#429), resolve an inline media gallery against a node session's project, and name the machine a link peer runs on in the link confirm card.
+- Desktop: show images generated under a Codex subscription profile on first load instead of failing with a 403.
+- Terminal: let the harness decide a routed terminal run like a local one, so Claude's auto mode no longer asks every time.
+- Device Mesh: ask a node session's host before handing it a desktop device, tell a remote session to run adb/simctl on the device's machine, list what another member reports instead of what it is granted, and name a mapped input by its node path in the reply.
+- Mobile: limit a started session's workdir panel to the desktop's actions (fork into a new worktree, worktree status, branch assignment, hand-off to the main checkout), create sessions on a headless node reached through the desktop, show a branch icon on the local work-dir chip, and put every expand chevron at the end of its row.
+
+### Tests
+
+- Enforce mechanical repo conventions (import boundaries, the renderer-only `@/` alias, Metro-safe shared modules, and more) as repo invariant tests.
 
 ## [0.89.0-alpha.4] - 2026-12-08
 

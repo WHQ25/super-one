@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import type { ForwardableMessage } from '@superone/shared/bot'
 import { SlotChain } from '@superone/ui-slots/react'
 import { PluginSlotErrorBoundary } from '@/lib/ui-slots'
-import { getActiveSessionView, useChatStore, useActiveSession, useIsRemoteLocked, useRemoteControlReleased, useSessionControlHolder, useSessionRemoteController, useSessionScope } from '@/stores/chat'
+import { getActiveSessionView, useChatStore, useActiveSession, useIsRemoteLocked, useRemoteControlReleased, useSessionControlHolder, useSessionRemoteController, useSessionRoutedControlHolder, useSessionScope } from '@/stores/chat'
 import { applyControlHolder, applyRemoteControlChange } from '@/stores/chat-store/helpers/remote-control'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { withSessionBotControl } from '@/lib/session-list-ops'
@@ -58,6 +58,7 @@ export const ChatComposerShell = memo(function ChatComposerShell({
   const remoteController = useSessionRemoteController()
   const remoteControlReleased = useRemoteControlReleased()
   const controlHolder = useSessionControlHolder()
+  const routedControlHolder = useSessionRoutedControlHolder()
   const scope = useSessionScope()
   const projectPath = useChatStore((s) => scope?.projectPath ?? s.activeProject)
   const [controlBusy, setControlBusy] = useState(false)
@@ -211,9 +212,11 @@ export const ChatComposerShell = memo(function ChatComposerShell({
     return <RemoteControlBanner label={remoteController.label} action="disconnect" busy={controlBusy}
       onAction={() => changeControl('disconnect', (sid) => window.app.releaseNodeHostSession(sid))} />
   }
-  if (controlHolder && !remoteOn) {
-    // A phone or controller desktop drives one of this computer's sessions; its lease ends and this window takes it.
-    return <RemoteControlBanner label={controlHolder.label} device={controlHolder.kind === 'phone' ? 'phone' : 'computer'}
+  /** A device this computer serves drives the session: here, or through this computer on another one. */
+  const servedHolder = remoteOn ? routedControlHolder : controlHolder
+  if (servedHolder) {
+    // Disconnect ends its lease; a session here then goes to this window.
+    return <RemoteControlBanner label={servedHolder.label} device={servedHolder.kind === 'phone' ? 'phone' : 'computer'}
       action="disconnect" busy={controlBusy}
       onAction={() => changeControl('disconnect', (sid) => window.environment.disconnectSessionController(sid))} />
   }

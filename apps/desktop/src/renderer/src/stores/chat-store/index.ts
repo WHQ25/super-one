@@ -1047,6 +1047,7 @@ export {
   useSessionRemoteController,
   useRemoteControlReleased,
   useSessionControlHolder,
+  useSessionRoutedControlHolder,
   useBashOutput,
   selectClaudeResources,
   selectCodexResources,

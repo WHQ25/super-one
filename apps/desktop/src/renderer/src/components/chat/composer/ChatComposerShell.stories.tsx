@@ -339,6 +339,42 @@ export const HeldByUnnamedHostPhone: Story = { render: () => <HeldOnHostPreview 
 export const HeldByHostPhoneLongLabelNarrow: Story = { render: () => <HeldOnHostPreview holder={longPhone} narrow /> }
 export const HeldByAnotherController: Story = { render: () => <HeldOnHostPreview holder={otherController} /> }
 
+const routedLease = { ...controllerLease, leaseId: 'lease-d', resource: { environmentId: 'env-mini', sessionId }, holderClientId: 'client-desk', delegate: 'phone:mesh-slot', generation: '4' }
+
+/**
+ * A session on another computer driven by a phone-link device through this
+ * one: that host sees this computer holding it, so this computer names the
+ * device and offers Disconnect, which ends its routed lease.
+ */
+function RoutedPhonePreview({ label, outcome = 'ok' }: { label: string | null; outcome?: ControlOutcome }) {
+  useEffect(() => {
+    const previous = useChatStore.getState()
+    const project = createDefaultProjectState()
+    const environment = window.environment
+    useChatStore.setState({ activeProject: remoteProjectPath, projectSessions: {
+      ...previous.projectSessions,
+      [remoteProjectPath]: { ...project, _activeSessionId: sessionId, _sessions: { [sessionId]: createDefaultPerSessionState() } },
+    } })
+    const changed = (lease: typeof routedLease | null, holder?: Holder) => useChatStore.getState().handleAgentEvent({
+      type: 'session_control_changed', projectPath: remoteProjectPath, sessionId, lease, ...(holder ? { holder } : {}), harnessId: 'claude' })
+    changed(routedLease, { kind: 'phone', label })
+    // The host names nobody: this computer holds the session there.
+    useChatStore.getState().handleAgentEvent({ type: 'session_control_holder', holder: null, projectPath: remoteProjectPath, sessionId })
+    window.environment = { ...environment, disconnectSessionController: () => settle(outcome, () => changed(null)) }
+    return () => {
+      window.environment = environment
+      useChatStore.setState(previous)
+    }
+  }, [label, outcome])
+  return <div style={{ width: 620, maxWidth: '100%' }}>
+    <MountAfterSeed><TooltipProvider><ChatComposerShell showTodoPopup={false} /><Toaster /></TooltipProvider></MountAfterSeed>
+  </div>
+}
+
+export const RoutedPhoneOnHost: Story = { render: () => <RoutedPhonePreview label="Studio Mac" /> }
+export const RoutedUnnamedPhoneOnHost: Story = { render: () => <RoutedPhonePreview label={null} /> }
+export const RoutedPhoneDisconnectError: Story = { render: () => <RoutedPhonePreview label="Studio Mac" outcome="error" /> }
+
 type Catalog = NonNullable<ReturnType<typeof useAppStore.getState>['harnessCatalog']>
 const claudeOn: Catalog = [{ id: 'claude', enabled: true, state: 'ready' }]
 const claudeOff: Catalog = [{ id: 'claude', enabled: false, state: 'disabled' }]

@@ -103,6 +103,11 @@ export function useSessionControlHolder(): SessionControlHolder | null {
   return useActiveSession((s) => s.controlHolder ?? null)
 }
 
+/** A phone this computer serves drives the scoped remote session (`PerSessionState.routedControlHolder`); null otherwise. */
+export function useSessionRoutedControlHolder(): SessionControlHolder | null {
+  return useActiveSession((s) => s.routedControlHolder ?? null)
+}
+
 /** The computer this remote session runs on took it back; Reconnect controls it again. */
 export function useRemoteControlReleased(): boolean {
   return useActiveSession((s) => !!s.remoteControlReleased)

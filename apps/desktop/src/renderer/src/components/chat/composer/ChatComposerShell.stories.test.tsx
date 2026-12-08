@@ -34,10 +34,16 @@ it.each([
   }
 })
 
-it('names a phone-link device driving a local session and gives the session back on Disconnect', async () => {
-  // The reopened composer reads its scheduled send; jsdom's bridge has none.
+/** Bridge calls the control banners and a reopened composer make that jsdom's mock lacks; returns the restore. */
+function stubEnvironment(): () => void {
   const environment = window.environment
-  window.environment = { ...environment, callSession: async () => null, onScheduledSendChanged: () => () => {} } as typeof environment
+  window.environment = { ...environment, callSession: async () => null, listItems: async () => [],
+    onScheduledSendChanged: () => () => {}, onStatusEvent: () => () => {}, onProjectsChanged: () => () => {} } as unknown as typeof environment
+  return () => { window.environment = environment }
+}
+
+it('names a phone-link device driving a local session and gives the session back on Disconnect', async () => {
+  const restore = stubEnvironment()
   const view = render(stories.HeldByPhoneLinkDevice.render!({ showTodoPopup: false }, {} as never))
   try {
     await screen.findByText(i18n.t('chat.remoteController.controlling', { label: 'Studio Mac' }))
@@ -45,6 +51,21 @@ it('names a phone-link device driving a local session and gives the session back
     await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
   } finally {
     view.unmount()
-    window.environment = environment
+    restore()
+  }
+})
+
+it('names a phone routed through this computer to a remote session and offers Disconnect', async () => {
+  const restore = stubEnvironment()
+  const view = render(stories.RoutedPhoneDisconnectError.render!({ showTodoPopup: false }, {} as never))
+  try {
+    await screen.findByText(i18n.t('chat.remoteController.controlling', { label: 'Studio Mac' }))
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('chat.remoteController.disconnect') }))
+    // The routed lease could not be ended, so the banner stays and says why.
+    await screen.findByText(i18n.t('chat.remoteController.disconnectFailed', { message: 'The other computer is offline.' }))
+    expect(screen.getByRole('status')).toBeTruthy()
+  } finally {
+    view.unmount()
+    restore()
   }
 })

@@ -1502,6 +1502,11 @@ let lspManagerLoaded = false
 let phoneRpcRouter: import('@superone/runtime/mesh/member-router').MemberRpcRouter | undefined
 let nativePhoneOpen: ((link: PhoneLink) => PhoneConnection) | null = null
 let phoneDomainReady: Promise<void> | null = null
+/** A phone-link device's name: its pairing, or for a mesh member (no pairing row) its roster entry while connected. */
+function phoneLabel(deviceId: string): string | null {
+  return findPairedPhone({ id: deviceId })?.deviceName ?? remoteControlService.getOnlineDevices().get(deviceId)?.name ?? null
+}
+
 function ensurePhoneDomain(): Promise<void> {
   return phoneDomainReady ??= applyNodeHostSettings(readAppSettings()).catch(error => { phoneDomainReady = null; throw error })
 }
@@ -1522,7 +1527,8 @@ async function applyNodeHostSettings(settings: AppSettings): Promise<void> {
   const environmentHost = getEnvironmentHost()
   nodeOwnsSchedules = connectionId => environmentHost.servesScheduledSends(connectionId)
   phoneRpcRouter ??= createMemberRpcRouter(environmentId => environmentHost.phoneRouteTarget(environmentId), {
-    changed: (resource, lease) => environmentHost.publishPhoneControl(resource, lease),
+    changed: (resource, lease) => environmentHost.publishPhoneControl(resource, lease,
+      lease?.delegate?.startsWith('phone:') ? { kind: 'phone', label: phoneLabel(lease.delegate.slice('phone:'.length)) } : null),
     meshHome: () => meshActiveDomain()?.nodeHome ?? null,
     pairedClients: true,
     drafts: localDraftStore(),
@@ -1561,9 +1567,7 @@ async function applyNodeHostSettings(settings: AppSettings): Promise<void> {
         mentionTargets: () => import('./remote/environment-mention-targets').then(({ readEnvironmentMentionTargets }) =>
           readEnvironmentMentionTargets()),
       }),
-      // A mesh member on the phone link has no pairing row; it is named by its roster entry while connected.
-      phoneLabel: (deviceId) => findPairedPhone({ id: deviceId })?.deviceName
-        ?? remoteControlService.getOnlineDevices().get(deviceId)?.name ?? null,
+      phoneLabel,
   }
   const domain = openDesktopDomain(sessionManager, phonePorts)
   const phoneMesh = await import('./remote/phone-mesh-accept')

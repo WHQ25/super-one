@@ -73,6 +73,9 @@ export function useScheduledSend(options: Options) {
     && !options.runtimeRef.current.isCreatingSession)
 
   const { client, connected, projectPath, sessionId, sourceEnvironmentId } = options
+  // Where the project lives, for a session that has no source yet: a new
+  // session on another member is read there, not on the paired host.
+  const [resolved, setResolved] = useState<{ scope: string; environmentId: string } | null>(null)
   const reportError = useEffectEvent((message: string) => options.onError(message))
   useEffect(() => {
     let alive = true
@@ -80,13 +83,14 @@ export function useScheduledSend(options: Options) {
       void (async () => {
         const environmentId = sourceEnvironmentId ?? (await client.resolveProject(projectPath)).environmentId
         if (alive) {
+          setResolved({ scope, environmentId })
           await controller.connect(client, environmentId, sessionId)
           if (alive && controller.state.error) reportError(controller.state.error)
         }
       })().catch(error => { if (alive) reportError(error instanceof Error ? error.message : String(error)) })
     } else controller.disconnect()
     return () => { alive = false }
-  }, [controller, client, connected, projectPath, sessionId, sourceEnvironmentId, sessionReady])
+  }, [controller, client, connected, projectPath, sessionId, sourceEnvironmentId, sessionReady, scope])
   useEffect(() => () => controller.disconnect(), [controller])
 
   const action = async (run: () => Promise<void>) => {
@@ -161,7 +165,8 @@ export function useScheduledSend(options: Options) {
     return () => clearInterval(timer)
   }, [controller, state.key, state.scheduled?.armed, connected, latest])
 
-  const current = sessionReady && state.key === scheduledSessionKey(options.sourceEnvironmentId ?? options.client?.environmentId ?? '', options.sessionId)
+  const environmentId = options.sourceEnvironmentId ?? (resolved?.scope === scope ? resolved.environmentId : null)
+  const current = sessionReady && environmentId !== null && state.key === scheduledSessionKey(environmentId, options.sessionId)
   const controls: ScheduledSendControls = {
     scheduled: current ? state.scheduled : null, loading: !current || state.loading, busy: state.busy || preparing, error: current ? actionError || state.error : '',
     available: current && options.connected && state.supported && !state.loading,

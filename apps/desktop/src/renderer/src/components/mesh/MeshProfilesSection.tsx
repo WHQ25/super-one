@@ -6,7 +6,6 @@ import { DrawerSection } from './MeshInspectorShared'
 
 /**
  * Meshes this device was in and can return to without a code.
- * Contract: docs/proposals/device-mesh.md §5.1.
  */
 export function MeshProfilesSection(props: {
   profiles: readonly MeshProfileView[]

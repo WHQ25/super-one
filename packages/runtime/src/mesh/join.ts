@@ -51,7 +51,7 @@ export interface MeshJoinOptions {
    * device an admin later. Only for devices whose roster key store is a keychain.
    */
   offerRosterKey?: boolean
-  /** Join requests signed by members this device carries along (docs/proposals/device-mesh.md §5.2). */
+  /** Join requests signed by members this device carries along. */
   carried?: Array<MeshJoinBody & { signature: string }>
   /** Runs with the returned roster before this device switches to it, while its current mesh still answers. */
   beforeApply?: (value: { document: MeshRosterDocument; adminFingerprint: string }) => Promise<void>

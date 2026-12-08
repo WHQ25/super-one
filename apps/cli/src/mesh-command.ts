@@ -186,7 +186,7 @@ export async function runMeshCommand(argv: string[]): Promise<void> {
         code,
         meshId,
         openSocket: openPairSocket,
-        // The node serves its own relay room on the relay it joined through (docs/proposals/device-mesh.md §9).
+        // The node serves its own relay room on the relay it joined through.
         routes: [{ url: relay }],
         ...(argValue(argv, '--name') ? { name: argValue(argv, '--name') } : {}),
         ...(argValue(argv, '--kind') ? { kind: argValue(argv, '--kind') } : {}),

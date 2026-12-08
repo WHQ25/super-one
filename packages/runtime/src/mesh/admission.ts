@@ -25,7 +25,7 @@ export interface MeshJoinBody {
   environmentId: string
   /** The joiner's roster public key, kept on its entry so an owner can make it an admin later. */
   rosterKey?: string
-  /** Where the joiner answers, e.g. the relay that holds its room (docs/proposals/device-mesh.md §9). */
+  /** Where the joiner answers, e.g. the relay that holds its room. */
   routes?: MeshRouteHint[]
 }
 

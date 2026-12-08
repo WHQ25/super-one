@@ -119,7 +119,7 @@ export interface PhoneMeshJoin {
   publicKey?: Uint8Array
   chain: unknown[]
   rosterHead?: string
-  /** The roster key pair this phone offered, so the owner can make it an admin (docs/proposals/device-mesh.md §5). */
+  /** The roster key pair this phone offered, so the owner can make it an admin. */
   rosterKeyPair?: { secretKey: Uint8Array; publicKey: Uint8Array }
 }
 
@@ -141,7 +141,7 @@ export async function readStoredPhoneRosterKeyPair(
 /**
  * Remember how to reach other desktops of this phone's mesh: each serves a
  * relay room named by its key, so the phone dials it directly instead of
- * through the desktop it joined by (docs/proposals/device-mesh.md §9).
+ * through the desktop it joined by.
  */
 export async function addPhoneMeshTargets(
   meshId: string,

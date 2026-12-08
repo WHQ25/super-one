@@ -440,8 +440,8 @@ export function cancelDesktopMeshAdmit(): void {
 }
 
 /**
- * Join another mesh, carrying the selected members of the active one
- * (docs/proposals/device-mesh.md §5.2). Each carried member signs its own
+ * Join another mesh, carrying the selected members of the active one.
+ * Each carried member signs its own
  * request; it switches once the new mesh admitted it, before this desktop does.
  */
 export async function joinDesktopMesh(input: MeshJoinInput): Promise<MeshDevicesSnapshot> {

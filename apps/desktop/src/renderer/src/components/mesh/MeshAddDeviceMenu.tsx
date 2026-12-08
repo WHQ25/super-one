@@ -15,7 +15,6 @@ export type MeshAddAction = 'phone' | 'ssh-host' | 'desktop' | 'join'
 /**
  * Add Device: the first group adds a device to this device's mesh (owner or
  * admin only), the second joins this device to another mesh.
- * Contract: docs/proposals/device-mesh.md §5, §13.
  */
 export function MeshAddDeviceMenu(props: {
   /** Owner or admin of the active mesh, or not in a mesh yet (adding creates one). */

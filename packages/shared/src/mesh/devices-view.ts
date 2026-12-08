@@ -57,7 +57,7 @@ export interface MeshRemoteGrants {
   disabledCapabilities: string[]
 }
 
-/** A mesh this device was in and can return to without a code (docs/proposals/device-mesh.md §5.1). */
+/** A mesh this device was in and can return to without a code. */
 export interface MeshProfileView {
   meshId: string
   ownerName?: string
@@ -67,7 +67,7 @@ export interface MeshProfileView {
 
 export type MeshLeaveMode = 'alone' | 'with-brought'
 
-/** What leaving the active mesh would do (docs/proposals/device-mesh.md §5.2). */
+/** What leaving the active mesh would do. */
 export interface MeshLeavePreview {
   /** Members the rest of the mesh reaches only through this device. */
   unreachable: string[]

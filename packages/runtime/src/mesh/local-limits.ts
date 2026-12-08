@@ -8,7 +8,7 @@ import { meshStatus } from './store'
 
 /**
  * Limits set on the device itself. They are never written through the mesh
- * and no grant or role lifts them. Contract: docs/proposals/device-mesh.md §8.
+ * and no grant or role lifts them.
  */
 export interface MeshLocalLimits {
   /** Capabilities switched off for every member. */

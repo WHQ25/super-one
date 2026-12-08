@@ -1,6 +1,6 @@
 /**
  * Route choice between mesh members: fewest relay legs, then fewest hops,
- * then lowest latency. Contract: docs/proposals/device-mesh.md §9.
+ * then lowest latency.
  */
 
 export type MeshLinkKind = 'lan' | 'tailscale' | 'ssh' | 'relay'

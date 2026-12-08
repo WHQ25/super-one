@@ -111,7 +111,7 @@ export function MeshGrantsEditor(props: {
   onSaveGrants: (grants: GrantDraftItem[], originMember?: string) => void
   /** Owner or admin of the mesh: holds `access` from its role, without a written grant. */
   adminRole?: boolean
-  /** Local limits (docs/proposals/device-mesh.md §8): off on this device for everyone, and blocked for this member. */
+  /** Local limits: off on this device for everyone, and blocked for this member. */
   deviceDisabled?: readonly string[]
   blocked?: readonly string[]
   onSetBlocked?: (blocked: string[]) => void

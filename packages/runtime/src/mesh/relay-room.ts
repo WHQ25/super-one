@@ -14,7 +14,7 @@ export function ownMeshRelayRoute(nodeHome: string): string {
 /**
  * Keep this node's mesh relay room open while it is in a mesh whose entry
  * names a relay, so members reach it with one relay leg instead of through
- * the desktop that added it (docs/proposals/device-mesh.md §9). A join made by
+ * the desktop that added it. A join made by
  * another process is picked up on the next check.
  */
 export function keepMeshRelayRoom(opts: {

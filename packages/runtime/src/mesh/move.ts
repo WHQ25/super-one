@@ -19,7 +19,6 @@ import {
 
 /**
  * An owner or admin moves another member between meshes.
- * Contract: docs/proposals/device-mesh.md §5.2.
  */
 export interface MeshMoveInstruction {
   typ: 'move'

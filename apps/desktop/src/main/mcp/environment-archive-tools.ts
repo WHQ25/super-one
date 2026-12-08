@@ -123,6 +123,13 @@ function flattenInfoRow(row: { offered?: ReadonlyArray<{ id?: string; state?: st
   }
 }
 
+/** This desktop's offers as members see them (its host probes and limits); derived here only without a domain. */
+function localOffered(item: EnvironmentListItem): Array<{ id: string; state: 'available' | 'unavailable' }> {
+  const ids = item.kind === 'local' ? meshActiveDomain()?.offered?.() : undefined
+  if (ids) return ids.map((id) => ({ id, state: 'available' as const }))
+  return deriveOffered({ methods: item.capabilities?.methods ?? [], inProcess: true, probes: defaultHostProbes() })
+}
+
 /**
  * Identity columns every `environment_get_info` row carries; with `mesh` (the
  * setting is on and this desktop is in a mesh) also what each environment
@@ -139,9 +146,7 @@ export function environmentRow(item: EnvironmentListItem, isLocal: boolean, mesh
   if (!mesh) return identity
   return {
     ...identity,
-    offered: item.capabilities?.offered ?? (isLocal
-      ? deriveOffered({ methods: item.capabilities?.methods ?? [], inProcess: true, probes: defaultHostProbes() })
-      : []),
+    offered: item.capabilities?.offered ?? (isLocal ? localOffered(item) : []),
     ...(item.meshMembers ? { members: item.meshMembers } : {}),
   }
 }

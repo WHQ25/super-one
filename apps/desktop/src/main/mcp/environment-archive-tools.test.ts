@@ -146,6 +146,20 @@ describe('environment archive tools', () => {
     expect(missing.isError).toBe(true)
     expect(missing.content[0].text).toMatch(/Unknown environment: nope/)
   })
+
+  it('lists what this desktop offers its members on its own row', async () => {
+    const tools = createEnvironmentArchiveTools('local-session')
+    setActiveMeshDomain({
+      nodeHome: '/unused', memberFingerprint: 'self', experimentalMeshEnabled: () => true, inMesh: () => true,
+      offered: () => ['agent', 'device', 'access'],
+    })
+    try {
+      const info = decode((await tools.environmentGetInfo({ environmentIds: ['desktop'], include: [] })).content[0].text) as { environments: Array<Record<string, unknown>> }
+      expect(info.environments[0]).toMatchObject({ environmentId: 'desktop', isLocal: true, offered: 'agent,device,access' })
+    } finally {
+      setActiveMeshDomain(null)
+    }
+  })
 })
 
 describe('a caller on a node that is held to its own machine', () => {

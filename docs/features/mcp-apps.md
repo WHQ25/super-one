@@ -233,7 +233,7 @@ transcript and the phone pay for it.
 
 `apps/desktop/src/main/mcp-apps/executor.ts` (`executeMcpAppHostRequest`) is
 the only View-to-host entry, used by desktop IPC and by the phone's
-`mcp_app_request` command.
+`mcpApps.request` RPC.
 
 - Requests carry only a scoped session key, the View's `appInstanceId`, the
   operation and an optional approval challenge. The session key is
@@ -515,8 +515,8 @@ revokes the bridge (the View shows Restart).
   `react-native-webview` patch keeps an `srcdoc` iframe from being treated as the
   main frame on iOS, so that load does not reset the channel. A nil
   `mainDocumentURL` is handled by the library.
-- Requests go RN → relay `mcp_app_request` → `canAccessSession` → the host
-  executor. They are never coalesced or resent. A `callTool` lost after
+- Requests go RN → `mcpApps.request` RPC (per-operation scope; control
+  operations need the session lease) → the host executor. They are never coalesced or resent. A `callTool` lost after
   sending becomes `unknown_outcome`; other lost requests become `timeout`.
 - Modes are `inline` and `fullscreen`. Fullscreen covers the chat WebView with
   the frameless View in the same document, so the View never reloads; RN swaps

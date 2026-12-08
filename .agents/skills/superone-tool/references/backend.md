@@ -72,7 +72,7 @@ Registration (sections below) makes the tool *exist* on every harness. The rules
 ## Wire names on Claude / Codex / Grok
 
 The bare name (`session_list`) is the source of truth in `BUILT_IN_SUPERONE_TOOL_NAMES`. Each
-complete harness wraps it differently. Chat UI (`parseMcpToolName`) only accepts
+complete harness wraps it differently. Chat UI (`parseMcpToolName`) expects
 `mcp__{server}__{bare}`. Event mappers must emit that canonical string.
 
 | Harness | Attach | Identity the model / permission layer sees | Must land in chat as |
@@ -82,7 +82,7 @@ complete harness wraps it differently. Chat UI (`parseMcpToolName`) only accepts
 | Grok | ACP `session/new` MCP server | `superone__{bare}` (`server__bare`) | ACP mapper unwraps to `mcp__superone__{bare}` (`packages/acp/src/tool-normalization.ts`, tests in `packages/acp/src/agent-event-mapper.test.ts`) |
 
 Permission helpers must recognize **all three spellings** when deciding host-owned admission
-(`isBuiltInSuperoneTool`, `isBuiltInFromGrokName` in the Grok permission design). Adding a tool
+(`isBuiltInSuperoneTool`, after ACP's `toClaudeMcpToolName` normalizes Grok's `superone__{bare}`). Adding a tool
 means adding the **bare** name once; do not special-case a fourth spelling.
 
 `MAIN_THREAD_ONLY_SUPERONE_TOOL_NAMES`: parent sessions call them as ordinary host-owned tools;
@@ -240,7 +240,7 @@ export const NOTE_PIN_DESCRIPTION =
   },
 ```
 
-This descriptor is what the **stdio bridge** serves to Codex / ACP / OpenCode. It is JSON Schema, not
+This descriptor is what the HTTP endpoint / **stdio bridge** serve to Codex / ACP / OpenCode. It is JSON Schema, not
 Zod, because those harnesses receive it over the wire.
 
 `_meta: { 'anthropic/alwaysLoad': true }` opts a tool out of Claude's Tool Search deferral — the tool
@@ -284,7 +284,7 @@ callback, not by omitting them from the set.
 `apps/desktop/src/main/mcp/superone-mcp-builtins.ts` — **two** edits, both required.
 
 ```ts
-// (a) execute switch — used by the stdio surface (Codex/ACP/OpenCode) and remote-node dispatch
+// (a) execute switch — used by the HTTP/stdio surface (Codex/ACP/OpenCode) and remote-node dispatch
 export async function executeBuiltInSuperoneTool(toolName, args, deps) {
   switch (toolName) {
     // …
@@ -364,6 +364,7 @@ export interface BuiltInSuperoneToolDeps {
   sessionHost: SessionTitleHost | null   // .getSession(id) → { setTitle, projectPath, emitHostEvent, injectTaskNotification }
   applyAppSettings: (patch: AppSettingsPatch) => Promise<AppSettings> | AppSettings
   signal?: AbortSignal
+  // … plus optional host services (configServices, terminals, archiveRead, …)
 }
 ```
 
@@ -447,8 +448,9 @@ const outcome = await confirms.open(session, (requestId) => ({
    chain **and** `rejectX` to the `decision === 'cancel'` chain, both *before* `this.backend.…`.
    Resolving in `claude-backend` / `codex-turn` instead covers only those two harnesses; on ACP and
    OpenCode the user clicks Allow and the tool hangs to timeout.
-3. `PermissionPrompt.tsx` — add the kind to `isSelfManagedConfirm` and render a container for its
-   payload (`VideoGenConfirmPromptContainer` / `ConfigConfirmPromptContainer` are the models).
+3. `R/components/chat/prompts/permission/SelfManagedConfirmPrompt.tsx` — add the kind to `isHostConfirmRequest`
+   and a `SelfManagedConfirmPrompt` case rendering its payload (`VideoConfirmComposer` /
+   `ConfigConfirmPromptContainer` are the models).
    Without this the user gets a bare Allow/Deny with no subject.
 4. `sidebar/session-state-utils.ts` — one-line chip so a background session's pending confirm is
    visible from the sidebar.
@@ -466,22 +468,22 @@ the node deletes/spends with no human in the loop.
 
 The assertion that matters is *the confirm cannot be skipped*: on decline / cancel / abort the handler
 deletes nothing, submits nothing, and returns a neutral status. Templates in
-`session-archive-tools.test.ts`: "session_cleanup hide + delete with user confirm" and "session_cleanup
-delete dismisses host confirm when tool AbortSignal aborts".
+`session-archive-tools.test.ts`: "session_cleanup settle + delete with user confirm (no preview)" and
+"session_cleanup delete dismisses host confirm when tool AbortSignal aborts".
 
 Existing users to copy: `session_cleanup` (closest for delete), `session_collab_request`,
 `media_generate_video`, `miniapp_call`, `config_apply`, computer-use grants.
 
 ## The own-descriptor path
 
-Browser, widget, computer-use, and mobile-share tools deliberately skip the built-in machinery. They
-expose their own descriptor getters that **both** `superone-mcp-server.ts` (Claude, in-process) and
-`superone-mcp-stdio-bridge.ts` (Codex) call directly, plus an explicit branch in
+Browser, widget, computer-use, device, and MCP-app tools deliberately skip the built-in machinery. They
+register themselves in `superone-mcp-server.ts` (`registerBrowserTools` etc., Claude in-process) and
+expose descriptor getters that `listSuperoneMcpTools` spreads for Codex / ACP, plus an explicit branch in
 `superone-mcp-tool-surface.ts`.
 
 Choose this path when the family is large enough that one entry per tool in
 `BUILT_IN_SUPERONE_TOOL_DEFS` would bury the file (browser has ~30), or when registration is
-conditional on a runtime setting (`isComputerUseEnabled()`, `isMobileShareToolEnabled(sessionId)`).
+conditional on a runtime setting (`isComputerUseEnabled()`, `isDeviceAgentEnabled()`).
 The names still belong in `BUILT_IN_SUPERONE_TOOL_NAMES` (or the desktop feature-gated layer) for
 permission — the `SEPARATELY_DESCRIBED` prefix list in the drift test is how a family declares it has
 opted out of the descriptor half only.

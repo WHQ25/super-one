@@ -5,14 +5,14 @@
 | # | Surface | Where | What breaks if you skip it |
 |---|---|---|---|
 | 1 | Host-owned admission set | `packages/shared/src/superone-host-owned-tools.ts` → `STATIC_HOST_OWNED_SUPERONE_QUALIFIED_TOOL_NAMES` | Auto-review may prompt for or refuse the tool before its executor runs |
-| 2 | JSON-Schema descriptor | `apps/desktop/src/main/mcp/superone-mcp-builtin-defs.ts` → `BUILT_IN_SUPERONE_TOOL_DEFS` | Invisible to Codex / ACP / OpenCode (stdio bridge), works fine in Claude |
+| 2 | JSON-Schema descriptor | `apps/desktop/src/main/mcp/superone-mcp-builtin-defs.ts` → `BUILT_IN_SUPERONE_TOOL_DEFS` | Invisible to Codex / ACP / OpenCode (HTTP / stdio bridge), works fine in Claude |
 | 3 | Zod registration + execute switch | `apps/desktop/src/main/mcp/superone-mcp-builtins.ts` | Invisible to Claude (in-process SDK server) / `Unknown SuperOne MCP tool` at call time |
 | 4 | Remote-node descriptor | `packages/shared/src/environment/host-action-*-descriptors.ts` | Missing when the session runs on a remote node (CLI) |
-| 5 | Chat Tool UI | `apps/desktop/src/renderer/src/components/chat/tool-blocks/` | Unhandled SuperOne tools fall back to a generic MCP row (plumbing, not a design). User cannot tell what the call did |
+| 5 | Chat Tool UI | `packages/chat-view/src/presenters/` + `apps/desktop/src/renderer/src/components/chat/tool-blocks/` | Unhandled SuperOne tools fall back to a generic MCP row (plumbing, not a design). User cannot tell what the call did |
 
 `apps/desktop/src/main/mcp/superone-mcp-tool-surface.ts` needs **no** edit for a built-in: it spreads
 `BUILT_IN_SUPERONE_TOOL_DEFS` and dispatches by `BUILT_IN_SUPERONE_TOOL_NAMES`. Only tools that opt
-out of the built-in machinery (browser, widget, computer-use, mobile share) carry their own
+out of the built-in machinery (browser, widget, computer-use, device, MCP-app) carry their own
 descriptors and need an explicit branch there.
 
 Read [backend.md](backend.md) for the file-by-file code, in the order to write it.
@@ -25,7 +25,7 @@ mismatch live in [backend.md → Wire names](backend.md#wire-names-on-claude--co
 this skill owns the descriptor, handler, executor confirm, and ToolBlock, while injection of
 the `superone` server is `superone-harness` → **Host SuperOne tools**.
 
-`session_rename`, `session_tag`, and the collaboration mailbox (`session_collab_send`,
+`session_rename`, `session_tag`, `session_suggest_task`, `work_session_answer`, and the collaboration mailbox (`session_collab_send`,
 `session_collab_retrieve`, `session_collab_detach`) are **main-thread only** (`MAIN_THREAD_ONLY_SUPERONE_TOOL_NAMES`). A
 child / subagent must get a direct denial, even when it inherited the parent's MCP connection. Do
 not "fix" that by pre-allowing the child. A tool whose executor authorizes by the calling session
@@ -206,7 +206,7 @@ Non-negotiables when writing one (full walkthrough in [backend.md](backend.md) �
    bypass this tier exists to close. (`miniapp_call` sets it `true` on purpose: the grant is scoped to
    one app's tool and is the user opting that app in.)
 4. **A distinct `requestKind`**, added to the union in `packages/shared/src/agent-types.ts` and to the
-   `isSelfManagedConfirm` routing in `PermissionPrompt.tsx`, so the dialog shows the real subject
+   `isHostConfirmRequest` routing in `SelfManagedConfirmPrompt.tsx`, so the dialog shows the real subject
    (which sessions, which params) instead of a generic Allow/Deny.
 5. **Pass `signal` + `abortError`** from `BuiltInSuperoneToolDeps` so interrupting the turn tears the
    dialog down instead of leaving it on screen.

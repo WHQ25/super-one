@@ -254,8 +254,8 @@ dependencies.
 
 ## 6. Runtime resolution by harness
 
-Desktop `HarnessId` is `claude | codex | acp | opencode | cursor | dsh`; the catalog
-calls Grok `acp-grok`.
+Desktop `HarnessId` is `claude | codex | acp-grok | acp-antigravity | opencode | cursor | dsh`,
+the same ids as the catalog; legacy rows saying `acp` resolve to an ACP id on read.
 
 | Harness | Source | Resolution |
 |---|---|---|
@@ -264,7 +264,8 @@ calls Grok `acp-grok`.
 | `cursor` | Bundled, in-process | `@cursor/sdk` ships in the app (`isCursorSdkAvailable`); no binary path |
 | `dsh` | Bundled, in-process | `@deepseek-ai/dsh-*` via `packages/deepseek`; always runnable |
 | `opencode` | External | `SUPERONE_OPENCODE_BINARY` or the catalog command resolved on enable (`enable.ts` `resolveExternalCommand`) |
-| `acp` / `acp-grok` | External | `resolveGrokRuntime` (`packages/runtime/src/harness/grok-runtime.ts`): explicit override or `SUPERONE_ACP_BINARY` or configured command, else `grok` on PATH, else `~/.grok/bin/grok` or `~/.local/bin/grok`; default args `agent stdio`. An invalid explicit command fails closed |
+| `acp-grok` | External | `resolveGrokRuntime` (`packages/runtime/src/harness/grok-runtime.ts`): explicit override or `SUPERONE_ACP_BINARY` or configured command, else `grok` on PATH, else `~/.grok/bin/grok` or `~/.local/bin/grok`; default args `agent stdio`. An invalid explicit command fails closed |
+| `acp-antigravity` | External | `resolveAntigravityRuntime` (`packages/runtime/src/harness/antigravity-runtime.ts`): explicit override or `SUPERONE_ANTIGRAVITY_BINARY` or configured command, else `agy` on PATH, else `~/.local/bin` or `~/.antigravity_cli/bin`; default args `acp`; a saved legacy `agy_acp_server` command is migrated to `agy` |
 
 `cursor` and `dsh` carry `runtimeSource: 'managed'` in the catalog because SuperOne
 owns their runtime, but they are not on the CDN pin chain; their runtime ships

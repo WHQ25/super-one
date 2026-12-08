@@ -27,10 +27,10 @@ Navigation uses the `navigateTo()` action. The `main` view has one coding layout
 
 ### State Management (Zustand)
 
-Four stores with clear responsibilities:
+Core stores:
 
 - **`useAppStore`** — App lifecycle, folder/project management, sidebar state, auto-update status, worktree management
-- **`useChatStore`** — Multi-project chat sessions (`projectSessions: Record<path, SessionState>`), message streaming, permission handling, background sessions (`_bgSessions`)
+- **`useChatStore`** — Multi-project chat sessions (`projectSessions: Record<path, ProjectState>`), message streaming, permission handling, per-session state (`ProjectState._sessions`)
 - **`useSettingsStore`** — Resource CRUD (agents, skills, MCP configs, plugins), lazy-loaded per settings view
 - **`useMiniAppStore`** — Mini-app discovery, install/uninstall actions, app list caching
 
@@ -222,9 +222,7 @@ Per-harness renderer behavior lives in `src/renderer/src/harness-ui/`, not in
 
 Session and terminal control comes from the one `DesktopDomain` lease service.
 `SessionLease` and `TerminalLease` derive their control hints from it; neither
-keeps a separate owner authority. The remaining session owner/subscriber API
-adapts legacy phone commands and delivery while the phone client is cut over.
-Observers on protocol topics acquire no control.
+keeps a separate owner authority. Observers on protocol topics acquire no control.
 
 IPC actors come from `event.sender.id` (`window:<id>`); phone actors come from
 an authenticated pairing (`phone:<deviceId>`). Both delegate for this desktop's
@@ -248,7 +246,7 @@ share `EnvironmentRpcClient` resource helpers and `RemoteEnvironmentGateway`.
 The domain binds live and resumed sessions before controller adoption; terminal
 IPC is in `terminal/terminal-ipc.ts`.
 
-Main publishes every event through `SessionEventHub` (`src/main/stream/`). In-process consumers with their own state (bookkeeping, automations, notifications, collaboration, scheduled sends) subscribe by source. Frontends receive by topic: `publishHubEvent` (`stream/desktop-topics.ts`) publishes each event to its one topic (a session, the session list, projects, drafts, a terminal, the terminal list, environment notices) on the `TopicHub` from `@superone/runtime/stream`, and each frontend connection receives the topics it follows. The renderer connection follows the union of what the windows show (`stream/renderer-interest.ts`): every local session and terminal (the sidebar and terminal panel list them), plus the remote sessions a window shows (`setSessionForeground`, per window, released on window close) or the chat follows, and attached remote terminals. Delivery to windows stays a broadcast: a session window also follows its side chats and draft-to-session id changes, so a per-window filter would drop events it needs. Each online phone has its own connection (`remote/phone-topics.ts`); list, draft and recovery cursors for topics live in `stream/topic-recovery.ts`.
+Main publishes every event through `SessionEventHub` (`src/main/stream/`). In-process consumers with their own state (bookkeeping, automations, notifications, collaboration, scheduled sends) subscribe by source. Frontends receive by topic: `publishHubEvent` (`stream/desktop-topics.ts`) publishes each event to its one topic (a session, the session list, projects, drafts, a terminal, the terminal list, environment notices) on the `TopicHub` from `@superone/runtime/stream`, and each frontend connection receives the topics it follows. The renderer connection follows the union of what the windows show (`stream/renderer-interest.ts`): every local session and terminal (the sidebar and terminal panel list them), plus the remote sessions a window shows (`setSessionForeground`, per window, released on window close) or the chat follows, and attached remote terminals. Delivery to windows stays a broadcast: a session window also follows its side chats and draft-to-session id changes, so a per-window filter would drop events it needs. Each online phone has its own connection (`node-host/phone-endpoint.ts`); list, draft and recovery cursors for topics live in `stream/topic-recovery.ts`.
 
 The paired phone endpoint (`node-host/phone-endpoint.ts`) uses the same
 `createConnectionRpc` and native dispatcher as node sockets. `RemoteControlService`
@@ -354,9 +352,8 @@ remaining exceptions may only shrink.
 Database modules (open, migrations, backup and table accessors) live in `src/main/db/`.
 Tables: `projects`, `sessions`, `chat_messages`. Messages stored as JSON blobs.
 
-- Auto-saves on `message_complete` / `interrupt` / `error` via deferred `_saveSessionState()`
-- Background sessions: streaming sessions parked to `_bgSessions` when switching projects, restored on `resumeSession()`
-- `_historySessionId` tracks which DB session is loaded (enables resume from sidebar history)
+- Main persists: each `Session` reports changes via `onSessionStateChange` (wired in `index.ts`) → `saveSessionStateBySid` (`session/session-repo.ts`); dirty message ids clear only after a successful write
+- Sessions keep running in main across switches; the renderer keeps each under `projectSessions[project]._sessions` and re-attaches (or resumes from sidebar history) via `window.agent.activateSession` (`_syncAndResumeSession`)
 
 Codex requests carry effort in `codex.reasoningEffort`. `sessionRequestSelection`
 uses that field ahead of generic `effort` for both the backend and durable

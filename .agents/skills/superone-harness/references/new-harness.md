@@ -25,7 +25,7 @@ Three different things get called "adding a provider". Picking wrong costs weeks
 | The thing you're adding | It's a… | Where the work goes |
 |---|---|---|
 | A different **model endpoint** for an existing harness (NVIDIA, a proxy, a custom OpenAI-compatible URL) | **API provider / credential** | Provider dialog + `sessions.api_provider_id` (which holds a *credentialId*) + `resolveService(consumer, { credentialId })`. **Zero** harness work. |
-| An agent that already **speaks ACP** | **New ACP agent id** | `apps/desktop/src/main/acp/agent-catalog.ts` + brand helpers in `packages/shared/src/harness/acp-brand.ts`. Reuses the whole `acp` backend. ~10 files, not 150. |
+| An agent that already **speaks ACP** | **New ACP agent id** | `apps/desktop/src/main/acp/agent-catalog.ts` + brand helpers in `packages/shared/src/harness/acp-brand.ts`. Gets its own `HarnessId` (like `acp-grok` / `acp-antigravity`) but reuses `AcpBackend`, the ACP runtime and `harness-ui/acp/`. |
 | A CLI/SDK with its **own protocol and session model** | **New harness** | This document. |
 
 Ask explicitly before starting. "Support Grok" was an ACP agent; "support Cursor" was a harness.
@@ -49,12 +49,12 @@ Do this in one commit and let type errors drive you. Start with `HarnessResource
 | `packages/shared/src/harness/harness-capabilities.ts` | entry in `HARNESS_CAPABILITIES` — **all false** except `displayName` until each is actually wired |
 | `packages/shared/src/launch-options.ts` | `HARNESS_LAUNCH_OPTIONS` entry: offered `permissionModes`, `sandboxModes`, and the harness's own recommended `defaultPermissionMode` |
 | `packages/shared/src/harness/harness-brand.ts` | `HARNESS_DEFAULT_BRAND_HUE` + `HARNESS_DEFAULT_TOKENS` entries |
-| `packages/shared/src/agent-types.ts` | **`AppSettings['agentPreference'].<harness>` slot** — `BrandOnlyAgentPreference` when the harness stores nothing else — plus the matching optional key on `SaveAppSettings`. Every harness needs one; see the trap in [integration.md](integration.md) |
+| `packages/shared/src/agent-types.ts` | **`AppSettings['agentPreference'].<harness>` slot** — `BrandOnlyAgentPreference` when the harness stores nothing else — plus the matching optional key on `AppSettingsPatch`. Every harness needs one; see the trap in [integration.md](integration.md) |
 | `apps/desktop/src/main/session/harness-registry.ts` | config zod schema + `Harness` object + registry map entry |
 | `apps/desktop/src/main/session/backends/xxx-backend.ts` | `SessionBackend` skeleton — required members only, throw/no-op bodies |
 | `apps/desktop/src/main/session/backends/xxx-fork.ts` | `forkTranscript` stub (can throw "not supported" initially) |
 | `apps/desktop/src/main/session/session-repo.ts`, `db/db-sessions.ts`, `db/database-migrations.ts` | seed/read the base provider, persist its id, and derive the Harness id; migrate aliases when renaming an id |
-| `apps/desktop/src/renderer/src/stores/app.ts` | `brandHues` / `tokenOverrides` records — in the initial state, in `loadBrandHues`, **and in the `onAppSettingsChange` handler**. The last one is the trap: it rebuilds both records wholesale, so a harness left at a hard-coded `null` there is reset on every settings broadcast |
+| `apps/desktop/src/renderer/src/stores/harness-theme.ts` | nothing per harness: `brandHues` / `tokenOverrides` are keyed by `HARNESS_DEFAULT_BRAND_HUE`, and `readHarnessThemeSettings` hydrates both `loadBrandHues` and the `onAppSettingsChange` handler in `stores/app.ts` — so the `HARNESS_DEFAULT_BRAND_HUE` entry above is what makes them work |
 | `apps/desktop/src/renderer/src/harness-ui/xxx/strategy.ts` + `strategies.ts` | `HarnessStrategy`: neutral `selection`, `seed`/`missingDefaults`, `queuePolicy`, `slash: { hostCommands: [] }`, `resetFields`/`onSelect` — required slots are what typecheck lists; optional ones stay absent until wired |
 | `apps/desktop/src/renderer/src/harness-ui/xxx/controls.tsx` + `controls.ts` | `HarnessControls`: `ModelControl`, `PermissionControl`, `LaunchModelControl`, `PickerIcon` (wrap existing components; `launchPermission` only when it has modes) |
 | `apps/desktop/src/renderer/src/stores/chat-store/harness/xxx-handler.ts` + `harness/index.ts` + `chat-store/index.ts` | `HarnessHandler` — `connect()` may return an empty bundle |
@@ -78,7 +78,7 @@ mirroring `codex/`, `cursor/`, `acp/`. Keep the backend a thin state machine ove
 
 | Module | Responsibility | Model to copy |
 |---|---|---|
-| `<harness>-runtime.ts` | resolve binary / construct SDK client, spawn or connect, lifecycle | Claude SDK path, `codex/app-server-client.ts`, or `M/acp/acp-runtime.ts` |
+| `<harness>-runtime.ts` | resolve binary / construct SDK client, spawn or connect, lifecycle | Claude SDK path, `packages/codex/src/app-server-client.ts`, or `M/acp/acp-runtime.ts` |
 | `<harness>-auth.ts` | credentials, keychain read/write, auth status | matching one of the three |
 | `<harness>-event-map.ts` | **provider payload → `AgentEvent`** — the single highest-value module | `packages/claude/src/agent-event-mapper.ts` (spec), Codex mapper, `packages/acp/src/agent-event-mapper.ts` |
 | `xxx-backend.ts` | implement `SessionBackend`: `start/rebuild/send/interrupt/close`, emit via `onEvent` | `claude-backend.ts` (most complete optional members) |
@@ -159,7 +159,7 @@ Sandbox/todos/subagents may be explicitly off, as Codex and Grok already are.
 | Surface | Files |
 |---|---|
 | Install catalog / enable-disable | `packages/shared/src/environment/harness-installation.ts` (`NodeHarnessId`, `NODE_HARNESS_DEFINITIONS`), `apps/desktop/src/main/harness/{host,scan-cli,resolve-runtime,resource-cache}.ts`, `packages/runtime/src/harness/{enable,runtime-ready}.ts` |
-| Settings pages | `HarnessesSettingsPage.tsx` (`CATALOG_HARNESS_META` must cover every `NodeHarnessId`), `AppSettingsPage.tsx`, a `<Harness>AuthSettings.tsx` if auth is non-trivial |
+| Settings pages | `HarnessesSettingsPage.tsx` (`CATALOG_HARNESS_META` in `HarnessesSettingsParts.tsx` must cover every `NodeHarnessId`), `AppSettingsPage.tsx`, a `<Harness>AuthSettings.tsx` if auth is non-trivial |
 | Ordering persistence | `apps/desktop/src/main/app-settings-service.ts` (`HARNESS_IDS`, `parseSuggestionHarnessKey`, `readHarnessOrder`) + `app-settings-service.test.ts`; verify save/read preserves the new key |
 | Brand persistence | Covered by the `it.each(Object.keys(HARNESS_DEFAULT_BRAND_HUE))` invariant in `app-settings-service.test.ts` — it fails the moment a harness id has no `agentPreference` slot, so adding the id to `HARNESS_DEFAULT_BRAND_HUE` is enough to be told |
 | Visibility gating | `renderer/src/lib/harness-visibility.ts` — **fails closed**, so this is what makes the harness appear at all |
@@ -167,7 +167,7 @@ Sandbox/todos/subagents may be explicitly off, as Codex and Grok already are.
 | i18n | `packages/shared/src/i18n/{en,zh}.ts` — both, always |
 | Onboarding | `components/onboarding/OnboardingDiscover.tsx` |
 | Fork / rewind | real `forkTranscript` + `rewindFiles` |
-| Automation | `apps/desktop/src/main/mcp/automation-tools.ts` run-config type + `AutomationDialog.tsx` |
+| Automation | `apps/desktop/src/main/mcp/automation-tools.ts` run-config type + `apps/desktop/src/renderer/src/components/automation/AutomationPromptComposer.tsx` |
 
 **Acceptance:** fresh profile → Settings → Harnesses shows the harness, enabling + authenticating it
 makes it appear in the session picker, drag it to a new rank and reopen the page/app without the

@@ -590,7 +590,7 @@ items still map to Agent cards.
   fields and echoed SDP in errors, including app-server wire/receipt diagnostics.
 - **Guard:** `realtime-voice-host.test.ts`, `realtime-voice-interest.test.ts`,
   `agent-service.test.ts` (actual remote ingress), `session.test.ts`,
-  `event-trace.test.ts`, `mobile-broadcaster.test.ts`,
+  `event-trace.test.ts`, phone-contract `voice.contract.test.ts`,
   `codex-realtime-selection.test.ts` and mobile `src/voice/*test*`.
 - **Boundary:** Native builds and mocks do not establish actual upstream mobile
   media behavior. The real acceptance matrix is in
@@ -640,8 +640,8 @@ items still map to Agent cards.
 - **Guards:** `packages/codex/src/protocol-v162.test.ts`,
   `packages/chat-core/src/codex-metadata.test.ts`, desktop `codex-turn.test.ts`,
   `codex-backend.test.ts`, `codex-fork-listener.test.ts`,
-  `remote/progressive-session.test.ts`, the node Codex runner/client/live-turn
-  tests, and runtime turn-source/queue tests.
+  `packages/runtime/src/stream/delivery/projection.test.ts`, the node Codex
+  runner/client/live-turn tests, and runtime turn-source/queue tests.
 
 ### Data-layer validation (2026-10-11)
 

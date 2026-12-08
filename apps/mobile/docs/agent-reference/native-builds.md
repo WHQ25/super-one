@@ -270,7 +270,7 @@ media permissions it would otherwise request.
 ## Voice native runtime
 
 Foreground voice pins `react-native-webrtc` 124.0.6 with
-`@config-plugins/react-native-webrtc` 13.0.0 (Expo 54), plus
+`@config-plugins/react-native-webrtc` 15.0.2 (Expo 58), plus
 `react-native-incall-manager` 4.3.0 for audio focus and routing. The WebRTC plugin
 sets microphone usage text; Android declares Bluetooth connect access for headset
 routing. Permission prompts occur only on explicit voice start. No background

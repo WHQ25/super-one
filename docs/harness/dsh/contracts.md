@@ -154,7 +154,7 @@
 - **Depends on it:** `tree.ts#deepseekAdapterPlugin`,
   `apps/desktop/src/main/deepseek/deepseek-runtime-host.ts`.
 - **Guard:** `credentials.test.ts`, `deepseek-runtime-host.test.ts`,
-  `deepseek-credentials.test.ts`; actual API dispatch still needs a live smoke.
+  `deepseek-providers.test.ts`; actual API dispatch still needs a live smoke.
 
 ## User skill invocation is a typed `/name` gesture
 

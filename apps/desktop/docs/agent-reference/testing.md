@@ -16,7 +16,7 @@ changes do not need invented behavior tests. The root test-scope policy applies.
 - **Environment**: `node` by default. Component tests opt into `jsdom` with a `/** @vitest-environment jsdom */` docblock on the file's first line (required — vitest 4 removed `environmentMatchGlobs`, so it is not auto-matched by extension)
 - **Setup file**: `apps/desktop/vitest.setup.ts` (imports `@testing-library/jest-dom/vitest`, polyfills ResizeObserver, sets up mocked `window.app`/`window.agent` proxies)
 - **`@lobehub/icons` imports**: import one mark at a time, `@lobehub/icons/es/<Brand>/components/<Mono|Color|Text>`. The package entry, `@lobehub/ui` and each brand's own index import each other, about 3,400 modules that every test file reaching them has to transform. `src/renderer/src/lobehub-entry-imports.test.ts` enforces this and lists the exceptions.
-- **Cross-workspace include**: `apps/desktop/vitest.config.ts` adds `../../packages/{shared,ui}/src/**/*.{test,spec}.*` so shared/ui tests run in the same suite
+- **Cross-workspace include**: `apps/desktop/vitest.config.ts` adds `../../packages/{shared,ui,ui-slots,client-kernel,plugin-sdk}/src/**/*.{test,spec}.*` so those packages' tests run in the same suite
 - **Directory layout**:
   - Unit + component-level integration: co-located as `*.test.ts` / `*.test.tsx` next to source (in any workspace)
   - Cross-layer / E2E integration: `apps/desktop/src/test/integration/`, named by scenario (e.g. `permission-flow.test.ts`)
@@ -117,7 +117,7 @@ session on A: A names B with Take over, B names A with Disconnect, and
 terminals change hands only on real input. Paired-controller coverage
 without the UI is `src/main/node-host/node-host-server.integration.test.ts`.
 
-B is `SUPERONE_INSTANCE=node-b` (`scripts/desktop-node-lab.ts`). It runs the
+B is `SUPERONE_INSTANCE=node-b` (repository-root `scripts/desktop-node-lab.ts`). It runs the
 main/preload build already in `apps/desktop/out` (A's `bun run dev` writes it;
 the script builds once if it is missing) against its own renderer dev server, so
 it never rebuilds A's files. Restart B after A rebuilds main. Ports (override

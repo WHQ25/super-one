@@ -2,11 +2,12 @@
 
 Non-obvious upstream behaviors that SuperOne depends on.
 
-## 1. Sibling `localharness_external` binary requirement (observed in 1.3.0)
+## 1. Sibling `localharness_external` binary requirement (retired; observed in 1.3.0)
 
+- **Status**: retired. SuperOne runs the user-installed `agy` CLI in place and no longer downloads or extracts `agy_acp_server`, so nothing depends on this layout.
 - **Behavior**: `agy_acp_server.par` (`agy_acp_server.exe` on Windows) spawns a sibling `localharness_external` (`localharness_external.exe` on Windows) executable from the same directory.
-- **SuperOne code**: `packages/runtime/src/harness/antigravity-runtime.ts`, `packages/runtime/src/harness/antigravity-zip.ts`
-- **Guard**: `packages/runtime/src/harness/antigravity-runtime.test.ts`
+- **SuperOne code**: none. `packages/runtime/src/harness/antigravity-runtime.ts` only migrates a saved legacy `agy_acp_server` command to `agy`.
+- **Guard**: `packages/runtime/src/harness/antigravity-runtime.test.ts` covers that migration.
 
 ## 2. Plaintext OAuth prompt lines on stdout (observed in 1.3.0)
 

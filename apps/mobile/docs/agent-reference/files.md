@@ -11,7 +11,7 @@ so tests and the gallery inject `preview/fake-media-ports.ts` instead. Saving to
 Photos asks for add-only library permission and surfaces a denied state with an Open
 Settings button; saving to Files goes through `Directory.pickDirectoryAsync`.
 `previewFile` is the file chip's primary action (with the cited `line` when there is one)
-and is owned by `navigation/use-file-preview.ts`: it asks `read_desktop_file` with
+and is owned by `navigation/use-file-preview.ts`: it asks `files.read` with
 `preferInline` + `statOnly` in one trip, shows small text/Markdown inline on every
 transport and small binaries (≤512 KiB) inline over the relay (policy in
 `@superone/shared/file-preview`), and otherwise enters the `transfer` state — downloading
@@ -66,7 +66,7 @@ answer `confirmRequired` (+ size from a `statOnly` read) until the request carri
 `confirmed: true` — the row shows a Load button in between.
 Decoded images are cached per project/path (48 MiB LRU) so re-mounted rows never re-fetch.
 A video in the transcript — a generated clip's gallery tile or a markdown `![…](clip.mp4)` —
-is `PortableHostVideo`: it asks `loadVideoPoster` → `read_video_poster` for the first frame,
+is `PortableHostVideo`: it asks `loadVideoPoster` → `files.videoPoster` for the first frame,
 which the desktop cuts in a hidden offscreen window streaming from its media server
 (`apps/desktop/src/main/remote/video-poster.ts`, disk-cached under userData) and always
 answers in-band, so there is no relay confirmation for a poster. `video-posters.ts` caches
@@ -95,7 +95,7 @@ timing, reference paths, warnings — the same shape for Codex-native ImageGen a
 `media_generate_image`), which puts an Info button beside the rotate pair. Its panel
 (`ui/image-info-panel.tsx`) mirrors the desktop viewer's popover and reaches the host only
 through `ImageGenerationPorts` (`image-generation-ports.ts`, built in `use-file-preview`):
-`list_media_providers` turns provider/model ids into catalogue names (asked once per
+`media.listProviders` turns provider/model ids into catalogue names (asked once per
 pairing) and `loadImage` fetches reference thumbs unconfirmed — over the relay a large
 reference falls back to its file name rather than staging a transfer. Tests and the
 `File preview` gallery inject `preview/fake-generation-ports.ts`.

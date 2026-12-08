@@ -36,7 +36,7 @@ Two principles drive every decision:
    a header would only add noise. Do not put raw args, full JSON, or machine ids in a header just
    because they exist.
 
-The **generic MCP row** (plug icon + server · tool name + raw expandable result) is a **fallback**
+The **generic MCP row** (MCP icon + server · tool name + raw expandable result) is a **fallback**
 for third-party / unhandled tools. It is *not* the design target for SuperOne built-ins. Shipping a
 new `mcp__superone__*` tool without a designed row means the user only sees plumbing.
 
@@ -58,7 +58,7 @@ Then pick the lightest implementation that delivers that story:
 | Outcome | When | Cost |
 |---|---|---|
 | **Designed row** (required for SuperOne tools) | Default for any user-visible SuperOne tool | Compact header and/or small block |
-| **`CompactLabeledToolRow` only** | One line is the whole story: `Manual Read` + `product/debug`, `Mini-app Packed` + `foo.s1app` | a few lines in `ToolBlock.tsx` |
+| **`CompactLabeledToolRow` only** | One line is the whole story: `Manual Read` + `product/debug`, `Mini-app Packed` + `foo.s1app` | one entry in `SUPERONE_TOOL_DESCRIPTORS` |
 | **Custom `<Feature>ToolBlock`** (header + expand) | Structured result needs scan/expand (search hits, collab peers, config diff, media progress) | component + stories + i18n |
 | **Result-as-UI (no header)** | Args are irrelevant to the user; the rendered result *is* the tool call — e.g. `widget_show` → `WidgetBlock` | content component; nested fallback row |
 | **Hidden** | Agent-internal meta, *or* another surface owns the output | hide predicates — see contract below |
@@ -102,15 +102,15 @@ Shared primitives live in `packages/chat-view/src/presenters/ToolRow.tsx` — **
 | `toolOutcomeLabel` | Pick streaming / action / done string |
 | `ToolStatusIcon` / `ToolStatusBadge` / `toolRowSurfaceClass` | Denied / error chrome matching Bash / Read / Browser |
 
-Reference rows: `SessionArchiveToolBlock`, `AutomationToolBlock`, SuperOne compact branches in
-`ToolBlock.tsx`, `VideoGenToolBlock`. Collab still owns its peer-title header but uses the same
-`ToolName` + surface + badge. Storybook catalog: `SuperOne/MCP Tools`.
+Reference rows: `SessionArchiveToolBlock`, `AutomationToolBlock`, `SuperoneCompactToolRow`
+(descriptors in `superone-tool-display.ts`), `VideoGenToolBlock`. Collab still owns its peer-title header but uses the same
+`ToolName` + surface + badge. Storybook catalog: `Tool UI/SuperOne MCP/*`.
 
 ## Label copy and casing
 
 **Do not invent a new voice for each tool family.** SuperOne rows share one three-way grammar.
 Pick strings with `toolOutcomeLabel({ streaming, interrupted, streamingLabel, actionLabel, doneLabel })`.
-Canonical catalog: Storybook `SuperOne/MCP Tools`.
+Canonical catalog: Storybook `Tool UI/SuperOne MCP/*`.
 
 The badge already says Denied / Error. **Do not also put Failed / Denied / Rejected in the title.**
 
@@ -186,7 +186,7 @@ larger than a handful. Both `en.ts` and `zh.ts` must define every key.
 | Title Case in the muted summary (`4 Sessions · Auth`) | Competes with the label | `4 sessions`, `“auth”` |
 | Hardcoded English in the component | Breaks ZH; drifts | `t('chat.toolBlock…')` only |
 | ZH tool-row copy mixed with EN nouns (`列出 Session`) | Looks unfinished | `列出会话`, `智能体`, `组件` |
-| New family invents its own voice | Transcript looks like mixed products | Diff `SuperOne/MCP Tools` |
+| New family invents its own voice | Transcript looks like mixed products | Diff `Tool UI/SuperOne MCP/*` |
 
 ## Error and denied chrome
 
@@ -215,7 +215,7 @@ Some tools are not "an action log line with optional detail" — they **are** co
 transcript. For those, a tool header (`icon + name + summary + chevron`) would only narrate what the
 user can already see.
 
-Canonical example: **`widget_show`** → `WidgetBlock` in `ToolBlock.tsx`.
+Canonical example: **`widget_show`** → `WidgetBlock` in `ToolBlockPresenter.tsx`.
 
 | Condition | Why it fits |
 |---|---|
@@ -228,7 +228,7 @@ Wiring pattern (`widget_show`):
 1. Prefer rendering the content component from parsed result (or partial input while streaming).
 2. **No** base-template header when `allowExpand` and data is available — just `<WidgetBlock … />`.
 3. **Nested subagent** (`allowExpand === false`): do **not** mount the full content UI; fall back to a
-   one-line `CompactToolRow` (verb + optional title). Full interactive/content blocks do not fit
+   one-line `WidgetToolRow` (verb + optional title). Full interactive/content blocks do not fit
    inside a subagent card.
 4. If data is not parseable yet: temporary Compact row ("Generating widget…") until content can show.
 
@@ -290,12 +290,14 @@ Expand rules in `ToolBlock`:
 
 ## Where the routing lives
 
-`apps/desktop/src/renderer/src/components/chat/tool-blocks/ToolBlock.tsx` — inside
-`if (mcpInfo?.serverName === SUPERONE_SERVER) { … }`, a chain of `if (mcpInfo.mcpToolName === '…')`
-branches. Order matters only where prefixes overlap (browser/computer matched by helper predicates
-first). `mcpInfo` comes from `parseMcpToolName`, which only matches `mcp__{server}__{bare}`.
-Grok's wire id `superone__bare` must already have been unwrapped in `packages/acp/src/tool-normalization.ts` or this
-whole SuperOne branch is skipped and the user sees generic `use tool`.
+`apps/desktop/src/renderer/src/components/chat/tool-blocks/presenters/ToolBlockPresenter.tsx` — inside
+`if (mcpInfo && isSuperoneMcpServerName(mcpInfo.serverName)) { … }`, a chain of family predicates and
+`if (mcpInfo.mcpToolName === '…')` branches, ending in `SuperoneCompactToolRowPresenter` for any
+tool in `SUPERONE_TOOL_DESCRIPTORS` (`packages/chat-view/src/presenters/superone-tool-display.ts`).
+Order matters only where prefixes overlap (browser/computer matched by helper predicates
+first). `mcpInfo` comes from `parseMcpToolName`, which expects `mcp__{server}__{bare}`.
+Grok's `use_tool` envelope must already have been unwrapped in `packages/acp/src/tool-normalization.ts`, or the row
+stays `UseTool` (always hidden) and never reaches this SuperOne branch.
 
 Supporting pieces:
 
@@ -308,47 +310,36 @@ Supporting pieces:
 | Icon set | `ToolIcon.tsx` (`ToolIcon` type is a closed union in `tool-display.ts`) |
 | Precomputed summary on the wire | `toolSummary` on tool_use blocks; filled by `computeToolMeta` / ACP mappers |
 
-`getToolDisplay` short-circuits for anything starting with `mcp__` and returns `{ icon: 'plug',
-summary: '' }`. That is deliberate: MCP tools get icon and summary from their **branch** in
-`ToolBlock.tsx`, not from the shared native table. Do not add SuperOne MCP tool names to
-`getToolDisplay`.
+`getToolDisplay` short-circuits for any parsed MCP name and returns `{ icon: 'mcp',
+summary: '' }` (or a SuperOne glyph from `superoneToolGlyph`). That is deliberate: MCP tools get icon
+and summary from their **branch** in `ToolBlockPresenter.tsx` or their `SUPERONE_TOOL_DESCRIPTORS`
+entry, not from the shared native table. Do not add SuperOne MCP tool names to `getToolDisplay`.
 
-A simple designed SuperOne row (header only):
+A simple designed SuperOne row (header only) is one descriptor entry, rendered by
+`SuperoneCompactToolRowPresenter` on desktop and phone alike:
 
-```tsx
-if (mcpInfo.mcpToolName === 'note_pin') {
-  const noteId = typeof params.noteId === 'string' ? params.noteId : ''
-  return (
-    <CompactLabeledToolRow
-      icon={<ToolIcon icon="clipboard-list" className="size-3 shrink-0 text-muted-foreground" />}
-      label={withStreamingEllipsis(
-        toolOutcomeLabel({
-          streaming: isStreaming,
-          interrupted: isDenied || !!isError,
-          streamingLabel: t('chat.toolBlock.pinningNote'),
-          actionLabel: t('chat.toolBlock.pinNote'),
-          doneLabel: t('chat.toolBlock.notePinned'),
-        }),
-        isStreaming,
-      )}
-      streaming={isStreaming}
-      tone={toolRowTone(isDenied, isError)}
-      summary={noteId || undefined}
-    />
-  )
-}
+```ts
+// packages/chat-view/src/presenters/superone-tool-display.ts → SUPERONE_TOOL_DESCRIPTORS
+note_pin: {
+  icon: 'clipboard-list',
+  streamingKey: 'chat.toolBlock.pinningNote',
+  actionKey: 'chat.toolBlock.pinNote',
+  doneKey: 'chat.toolBlock.notePinned',
+  summary: (params) => str(params.noteId),
+},
 ```
 
 Note `params` — already parsed input; during streaming it is the *partial* input preview. Guard
 every field with a type check.
 
-When the tool needs expand, follow the base template (same file as collab / `AppToolBlock` /
-default MCP row): header click toggles `expanded`, chevron rotates, body in the grid transition,
+When the tool needs expand, follow the base template (as collab / `AppToolBlock` /
+`GenericToolRow` do): header click toggles `expanded`, chevron rotates, body in the grid transition,
 detail content only mounts or becomes visible when expanded.
 
 ## Writing a custom block
 
-Own file, `apps/desktop/src/renderer/src/components/chat/tool-blocks/<Feature>ToolBlock.tsx`. Props follow the
+Own presenter file, `packages/chat-view/src/presenters/<Feature>ToolBlock.tsx` (no desktop stores or IPC;
+a thin `R/components/chat/tool-blocks/<Feature>ToolBlock.tsx` wrapper adds desktop ports when needed). Props follow the
 house shape:
 
 ```tsx
@@ -416,8 +407,8 @@ return <VideoGenToolBlock … />
 Two predicates in `tool-display.ts`:
 
 - `isAlwaysHiddenToolBlock` — agent-internal meta with no conversational value:
-  `TodoWrite`, `TaskCreate`, `TaskUpdate`, `session_rename`, `session_list_agents`,
-  `session_collab_list_agents`, `miniapp_list`. Session archive (`session_list` / `search` / `read` /
+  `TodoWrite`, `TaskCreate`, `TaskUpdate`, `session_rename`, `session_tag_list`, `session_list_agents`,
+  `session_collab_list_agents`, `layout_snapshot`, `layout_act`, `miniapp_list`. Session archive (`session_list` / `search` / `read` /
   `cleanup`) is **not** hidden — `SessionArchiveToolBlock` owns those rows. Also consumed by
   `groupContent`, so hiding here keeps surrounding thinking blocks adjacent instead of leaving a gap.
 - `isHiddenToolBlock(toolName, result)` — **result-dependent** hiding. This is where the contract
@@ -453,8 +444,8 @@ Reference: collab keys in `packages/shared/src/i18n/en.ts` → `toolBlock.collab
 
 ## Storybook first
 
-Write stories under **`SuperOne/MCP Tools`** (catalog in `SuperOneMcpTools.stories.tsx`, detailed
-galleries as `SuperOne/MCP Tools/<Family>`). Cover streaming, complete-with-data, complete-empty,
+Write stories under **`Tool UI/SuperOne MCP/<Family>`** (cross-family hidden / error / denied rows in
+`SuperOneMcpTools.stories.tsx` → `Tool UI/SuperOne MCP/Meta`). Cover streaming, complete-with-data, complete-empty,
 error, denied, and `allowExpand: false`. Fixtures should be **real captured tool output**, not
 invented JSON.
 
@@ -467,15 +458,16 @@ bun run storybook
 
 ## Mobile stripping
 
-`stripContentBlock` in `apps/desktop/src/main/remote/remote-control-service.ts` prepares events for the phone:
+`stripContentBlock` in `packages/runtime/src/stream/delivery/remote-content.ts` prepares events for the phone:
 
-- `tool_use.input` is set to `''` — except for an explicit allowlist (`widget_show`,
-  `mobile_share_file`).
+- `tool_use.input` goes through `sanitizeRemoteToolInput` (`packages/shared/src/remote-tool-input.ts`):
+  stripped to `''` except for an explicit allowlist (`widget_show`, `media_generate_*`, …) and
+  per-tool summary fields (`SUPERONE_TOOL_SUMMARY_FIELDS`).
 - `tool_result.summary` is truncated to `TOOL_RESULT_MAX_LEN` unless the tool is an agent/task.
 - `toolSummary` is preserved via `computeToolMeta` when possible — phone rows still need a short
   human summary even when input is stripped.
 
-If a tool's phone rendering needs its **input** or full result, add it to that allowlist. If you
+If a tool's phone rendering needs its **input** or full result, add it to those allowlists. If you
 don't, the desktop row looks right and the phone row is blank — a class of bug that only shows up
 when someone opens the app on their phone.
 

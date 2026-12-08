@@ -228,11 +228,13 @@ re-check an entry when an upgrade touches its area.
   streaming ends that turn with `terminal_reason: 'aborted_streaming'`. A user
   Stop instead ends with `error_during_execution`.
 - **Observed:** 0.3.x, trace; 0.3.287 live probe.
-- **Depends on it:** `apps/desktop/src/main/session/backends/claude-backend.ts`
-  (`steeredTurnMessageId` strips the terminal reason from a steered turn);
+- **Depends on it:** `packages/claude/src/claude-live-session.ts`
+  (`steeredNow` strips the terminal reason from a steered turn; desktop
+  `claude-backend.ts` steers with `priority: 'next'` and strips nothing);
   desktop `claude-query.ts` backfills a denied result for calls still listed in
   `permission_denials`, a no-op since 0.3.286.
-- **Guard:** `apps/desktop/src/main/session/backends/claude-backend.test.ts`.
+- **Guard:** `apps/desktop/src/main/session/backends/claude-backend.test.ts`,
+  `packages/claude/src/claude-live-session.test.ts`.
 
 ### Interrupt leaves queued messages; cancelling them is untyped
 
@@ -516,7 +518,7 @@ module that runs inside the CLI process. Upstream docs:
 - **Observed:** 0.3.287 live probe; SuperOne's existing question prompt
   answered both on 2026-10-04.
 - **Depends on it:** the AskUserQuestion path in `claude-permissions.ts` and
-  `SessionDecisionPrompts.tsx`, which must not assume a tool row.
+  `DecisionComposer.tsx`, which must not assume a tool row.
 - **Guard:** unguarded.
 
 ### Mod development folders hot-reload from the spawn environment

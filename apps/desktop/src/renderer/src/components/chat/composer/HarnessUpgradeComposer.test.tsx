@@ -61,6 +61,7 @@ vi.mock('@/stores/chat', () => {
     useIsRemoteLocked: () => false,
     useRemoteControlReleased: () => false,
     useSessionControlHolder: () => null,
+    useSessionRoutedControlHolder: () => null,
     useSessionRemoteController: () => null,
     useSessionScope: () => null,
   }

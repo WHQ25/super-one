@@ -241,6 +241,8 @@ export async function searchSessionTitlesAcrossEnvs(
           environmentId: bucket.environmentId,
           connectionId: bucket.connectionId,
           environmentLabel: bucket.label,
+          environmentKind: bucket.kind,
+          environmentActivePath: bucket.activePath,
           provider: row.provider,
           acpAgentId: row.acpAgentId,
           lastActiveAt: row.lastActiveAt,

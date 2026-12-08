@@ -5,6 +5,7 @@ import {
   isBucketUnreachable,
   parseEnvironmentProjectKey,
   type MobileEnvironmentBucket,
+  type MobileEnvironmentKind,
   type MobileEnvironmentProject,
 } from './multi-device-state'
 import type { SessionListRow } from './session-list-state'
@@ -36,6 +37,8 @@ interface GlobalSearchSessionBase {
 
 export interface GlobalSearchSessionTitleItem extends GlobalSearchSessionBase {
   kind: 'session-title'; lastActiveAt?: string; isPinned?: boolean; isSettled?: boolean
+  /** Picks the environment chip's device icon, as in the sidebar. */
+  environmentKind?: MobileEnvironmentKind; environmentActivePath?: string | null
 }
 
 export interface GlobalSearchSessionContentItem extends GlobalSearchSessionBase {

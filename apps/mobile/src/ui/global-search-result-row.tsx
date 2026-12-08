@@ -1,8 +1,9 @@
-import { memo } from 'react'
-import { Platform, Pressable, StyleSheet, View, type TextStyle } from 'react-native'
+import { memo, type ReactNode } from 'react'
+import { Platform, Pressable, StyleSheet, View, type TextStyle, type ViewStyle } from 'react-native'
 import {
   Bell,
   Bot,
+  Folder,
   Globe,
   Info,
   MessageSquare,
@@ -14,6 +15,7 @@ import {
   type LucideIcon,
 } from 'lucide-react-native'
 import { formatCompactAge } from '@superone/shared/relative-time'
+import { sessionTagHits } from '@superone/shared/session-title-search'
 import {
   findHighlightSegments,
   type GlobalSearchResultItem,
@@ -21,6 +23,7 @@ import {
 } from '../global-search-state'
 import { useMobileLocale } from '../i18n/context'
 import { useMobileTheme } from '../theme/context'
+import { EnvironmentKindIcon } from './environment-kind-icon'
 import { FileTypeIcon } from './file-icon'
 import { Text } from './text'
 
@@ -62,6 +65,55 @@ function HighlightedText({
         )
       ))}
     </Text>
+  )
+}
+
+const MAX_VISIBLE_SESSION_TAGS = 3
+
+function MetaChip({ icon, tinted = false, style, children }: { icon?: ReactNode; tinted?: boolean; style?: ViewStyle; children: ReactNode }) {
+  const { tokens: { colors } } = useMobileTheme()
+  return (
+    <View style={[{
+      flexDirection: 'row', alignItems: 'center', gap: 3, minWidth: 0, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4,
+      backgroundColor: tinted ? `${colors.primary}1F` : colors.muted,
+    }, style]}>
+      {icon}
+      {children}
+    </View>
+  )
+}
+
+/**
+ * Tags a query word hit come first with the hit highlighted like the title,
+ * so a tag-only match explains itself; a tag the query names in full is tinted
+ * whole. Tags the query missed shrink first when the row runs out of room.
+ */
+function SessionTagChips({ tags, query }: { tags: readonly string[]; query: string }) {
+  const { tokens: { colors } } = useMobileTheme()
+  const hits = sessionTagHits(tags, query)
+  const ordered = [...tags.filter((tag) => hits.has(tag)), ...tags.filter((tag) => !hits.has(tag))]
+  const visible = ordered.slice(0, MAX_VISIBLE_SESSION_TAGS)
+  const overflow = ordered.length - visible.length
+  return (
+    <>
+      {visible.map((tag) => {
+        const hitLength = hits.get(tag) ?? 0
+        const whole = hitLength === tag.length
+        return (
+          <MetaChip key={tag} tinted={whole} style={{ flexShrink: hitLength === 0 ? 6 : 1 }}>
+            <HighlightedText
+              text={tag}
+              query=""
+              explicitIndices={Array.from({ length: hitLength }, (_, i) => i)}
+              style={{ fontSize: 11, lineHeight: 16, color: whole ? colors.primary : colors.mutedForeground, flexShrink: 1 }}
+            />
+          </MetaChip>
+        )
+      })}
+      {overflow > 0 ? (
+        <Text style={{ fontSize: 11, color: colors.mutedForeground, flexShrink: 0 }}>+{overflow}</Text>
+      ) : null}
+    </>
   )
 }
 
@@ -121,18 +173,23 @@ export const GlobalSearchResultRow = memo(function GlobalSearchResultRow({
             query={highlightQuery}
             style={{ fontSize: 14, fontWeight: '500', color: colors.foreground }}
           />
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
-            <Text numberOfLines={1} style={{ fontSize: 12, color: colors.mutedForeground, flexShrink: 1 }}>
-              {item.folderName}
-            </Text>
+          <View testID={`global-search-row-meta-${item.key}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4, overflow: 'hidden' }}>
+            <MetaChip icon={<Folder size={11} color={colors.mutedForeground} />} style={{ flexShrink: 1 }}>
+              <Text numberOfLines={1} style={{ fontSize: 11, lineHeight: 16, color: colors.mutedForeground, flexShrink: 1 }}>
+                {item.folderName}
+              </Text>
+            </MetaChip>
             {showEnvironment ? (
-              <>
-                <Text style={{ fontSize: 12, color: colors.mutedForeground }}>·</Text>
-                <Text numberOfLines={1} style={{ fontSize: 12, color: colors.mutedForeground }}>
+              <MetaChip
+                icon={<EnvironmentKindIcon kind={item.environmentKind ?? (item.connectionId === 'local' ? 'local' : 'cli-node')} activePath={item.environmentActivePath} size={11} />}
+                style={{ flexShrink: 0, maxWidth: 120 }}
+              >
+                <Text numberOfLines={1} style={{ fontSize: 11, lineHeight: 16, color: colors.mutedForeground, flexShrink: 1 }}>
                   {item.environmentLabel}
                 </Text>
-              </>
+              </MetaChip>
             ) : null}
+            {item.row.tags?.length ? <SessionTagChips tags={item.row.tags} query={highlightQuery} /> : null}
           </View>
         </View>
         {age ? <Text style={{ fontSize: 12, color: colors.mutedForeground }}>{age}</Text> : null}

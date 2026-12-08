@@ -166,7 +166,10 @@ held is already on the chat surface (model, effort, permission mode, sandbox) or
 the new-session landing (harness, branch, worktree); `settings` is now the
 app-settings placeholder.
 Global search is touch-first: the field is plain text (no `-e`/`-p` flags or
-usage guide), and device/project filters open as a compact `AnchoredMenu`.
+usage guide), and device/project filters open as a compact `AnchoredMenu`
+with Environments and Projects tabs; active filters show only as the filter
+button's count. Session rows show project, environment and tag chips like
+desktop, with the tags the query hit first.
 
 With more than one host (mesh), each environment heading keeps only its expand
 chevron; new session, search, add project and — for remote hosts — **Turn off**

@@ -1,14 +1,14 @@
 import { expect, it, jest } from '@jest/globals'
 import type { RemoteHarnessOption } from '@superone/shared/agent-types'
 import { renderWithTheme } from '../test-render'
-import { GitChips, HarnessIcon } from '../ui'
+import { HarnessIcon, WorkDirChip } from '../ui'
 import { NewSessionLanding } from './new-session-landing'
 
 jest.mock('../ui', () => ({
   HarnessIcon: jest.fn(() => null),
   HarnessTabs: () => null,
   ProjectSelect: () => null,
-  GitChips: jest.fn(() => null),
+  WorkDirChip: jest.fn(() => null),
   ProviderBrand: () => null,
 }))
 
@@ -30,8 +30,7 @@ it.each(options)('passes the selected $label identity to the landing icon', asyn
     onHarness={jest.fn()}
     onOpenProject={jest.fn()}
     worktreeSelection={{ kind: 'local' }}
-    onWorktree={jest.fn()}
-    onBranch={jest.fn()}
+    onWorkDir={jest.fn()}
   />)
   expect(jest.mocked(HarnessIcon).mock.calls.map(([props]) => props)).toEqual(expect.arrayContaining([
     expect.objectContaining({
@@ -50,8 +49,7 @@ it('fills its parent so the harness mark can sit in the transcript, not against 
     onHarness={jest.fn()}
     onOpenProject={jest.fn()}
     worktreeSelection={{ kind: 'local' }}
-    onWorktree={jest.fn()}
-    onBranch={jest.fn()}
+    onWorkDir={jest.fn()}
   />)
   const scroll = view.getByTestId('new-session-landing-scroll')
   expect(scroll).toHaveStyle({ flex: 1 })
@@ -61,9 +59,9 @@ it('fills its parent so the harness mark can sit in the transcript, not against 
   }))
 })
 
-it('puts only the branch / worktree chips under the project; the device lives under the title', async () => {
-  jest.mocked(GitChips).mockClear()
-  const onBranch = jest.fn()
+it('puts one work-directory chip under the project; the device lives under the title', async () => {
+  jest.mocked(WorkDirChip).mockClear()
+  const onWorkDir = jest.fn()
   const view = await renderWithTheme(<NewSessionLanding
     provider="claude"
     harnessOptions={options}
@@ -74,10 +72,9 @@ it('puts only the branch / worktree chips under the project; the device lives un
     worktreeSelection={{ kind: 'local' }}
     branch="main"
     dirtyFiles={2}
-    onWorktree={jest.fn()}
-    onBranch={onBranch}
+    onWorkDir={onWorkDir}
   />)
 
   expect(view.queryByTestId('landing-workspace-device-indicator')).toBeNull()
-  expect(jest.mocked(GitChips).mock.calls.at(-1)?.[0]).toMatchObject({ branch: 'main', dirty: true, onBranch })
+  expect(jest.mocked(WorkDirChip).mock.calls.at(-1)?.[0]).toMatchObject({ branch: 'main', dirty: true, onOpen: onWorkDir })
 })

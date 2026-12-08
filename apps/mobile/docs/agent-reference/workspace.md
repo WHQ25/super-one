@@ -180,7 +180,12 @@ checkout's list stays mounted while folded, because it reports the total. The
 working device is chosen only from the chip under the new-session title
 (`WorkspaceDeviceMenu`): a host with the same repo switches checkout, one that can
 clone offers Clone Here, any other opens its projects. The project picker lists
-that device's projects only, and the landing shows project then branch/worktree.
+that device's projects only, and the landing shows the project, then one
+work-directory chip (`WorkDirChip`) like the desktop `WorkDirIndicator`: the
+branch (and dirty dot) on the main checkout, the worktree plan otherwise. It
+opens the same Local / Worktree menu as the header indicator
+(`WorkspaceDevicePanel`), a popover beside the resident sidebar and the
+`workspace-device` page on a phone (`page=Work%20directory` in the preview).
 The offline preview's **Hosts: mesh** toolbar toggle renders these states.
 Pinned rows are additionally promoted inside a project's list, which the desktop
 does not do — a pinned session below the loaded page will not surface until its
@@ -238,7 +243,7 @@ Both halves have an isolated gallery in the offline preview, because the states
 worth reviewing are the ones a healthy session never reaches:
 `superone://native-preview?page=Session%20status` walks every connection state and
 every checkout state through the real `SessionMetaRow`, and
-`page=Git%20indicators` does the same for the new-session chips. Add a state to
+`page=Git%20indicators` does the same for the new-session work-directory chip. Add a state to
 either union and add its row there — reproducing a deleted worktree or an 8s
 reconnect backoff by hand means breaking the desktop on purpose.
 

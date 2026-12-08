@@ -5,7 +5,7 @@ import type { GitDirtyStatus, WorktreeInfo } from '@superone/shared/agent-types'
 import { useMobileLocale } from '../i18n/context'
 import type { ShellGitInfo } from '../project-types'
 import { useMobileTheme } from '../theme/context'
-import type { NewSessionWorktreeSelection } from '../worktree-state'
+import { LOCAL_WORKTREE_SELECTION, type NewSessionWorktreeSelection } from '../worktree-state'
 import { BranchPicker } from './branch-picker'
 import { Button } from './primitives'
 import { Text } from './text'
@@ -81,7 +81,11 @@ export function WorkspaceDevicePanel(props: WorkspaceDevicePanelProps) {
           selected={tab === 'local'}
           disabled={false}
           icon={<GitBranch size={14} color={tab === 'local' ? colors.foreground : colors.mutedForeground} />}
-          onPress={() => setTab('local')}
+          onPress={() => {
+            setTab('local')
+            // As on the desktop, Local is a choice, not only a view: it drops a worktree plan.
+            if (props.worktreeSelection && props.worktreeSelection.kind !== 'local') props.onWorktreeSelectionChange?.(LOCAL_WORKTREE_SELECTION)
+          }}
         />
         <TabButton
           styles={styles}

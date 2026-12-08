@@ -2865,6 +2865,7 @@ export function MobileApp() {
     : 0
   const workspaceDevicePanelProps = {
     isGitRepo,
+    initialTab: worktreeSelection.kind === 'local' ? 'local' as const : 'worktree' as const,
     branches,
     currentBranch: gitInfo?.branch,
     dirty: gitInfo?.dirty,
@@ -3244,8 +3245,7 @@ export function MobileApp() {
             worktreeInfo,
             branch: gitInfo?.branch,
             dirtyFiles: gitInfo?.dirty?.files,
-            onWorktree: () => { setWorktreeDraft(worktreeSelection); setScreen('worktree'); void loadShellDetails(selectedProvider, project, false, true) },
-            onBranch: openGitPage,
+            onWorkDir: multiDeviceActions.onOpenWorkspaceDevice,
           } : undefined}
           selection={{ model: selectedModel, models, providerName: harnessSelection.activeProviderName,
             activeProvider: harnessSelection.activeProvider, onRefresh: refreshModels,

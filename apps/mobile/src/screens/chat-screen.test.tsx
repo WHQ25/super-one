@@ -18,8 +18,7 @@ const landing: NewSessionLandingProps = {
   onHarness: noop,
   onOpenProject: noop,
   worktreeSelection: { kind: 'local' },
-  onWorktree: noop,
-  onBranch: noop,
+  onWorkDir: noop,
 }
 
 function screenUi(overrides: {

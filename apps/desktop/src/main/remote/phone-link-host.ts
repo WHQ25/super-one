@@ -175,7 +175,7 @@ export class PhoneHandshake {
           device: {
             keyId: `mesh:${result.decision.fingerprint ?? 'unknown'}`,
             deviceId: result.decision.fingerprint ?? 'mesh',
-            deviceName: 'Mesh member',
+            deviceName: result.decision.name || 'Mesh member',
             secretHex: '',
             enabled: result.decision.status === 'ok',
           },

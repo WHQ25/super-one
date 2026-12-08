@@ -27,6 +27,8 @@ export interface MeshClientDecision {
   roster?: unknown[]
   removal?: unknown
   fingerprint?: string
+  /** The admitted member's roster name; never sent to the client. */
+  name?: string
 }
 
 function concat(...parts: Uint8Array[]): Uint8Array {

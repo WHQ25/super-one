@@ -88,7 +88,11 @@ describe('RemoteControlService phone channel over the relay', () => {
   async function start(
     phones: Array<Omit<PairedPhone, 'enabled'> & { enabled?: boolean }>,
     domain?: DesktopDomain,
-    extra?: { phoneMesh?: RemoteControlCallbacks['phoneMesh']; onOpen?: (keyId: string) => void },
+    extra?: {
+      phoneMesh?: RemoteControlCallbacks['phoneMesh']
+      onOpen?: (keyId: string) => void
+      onClientRegistered?: RemoteControlCallbacks['onClientRegistered']
+    },
   ) {
     domain ??= phoneDomain(domains).domain
     relay = await startRelay()
@@ -100,6 +104,7 @@ describe('RemoteControlService phone channel over the relay', () => {
         return openPhoneConnection(domain!, link)
       },
       phoneMesh: extra?.phoneMesh,
+      onClientRegistered: extra?.onClientRegistered,
       pairedPhones: {
         byKey: (keyId) => paired.get(keyId) ?? null,
         byId: (id) => [...paired.values()].find((phone) => phone.deviceId === id) ?? null,
@@ -122,16 +127,18 @@ describe('RemoteControlService phone channel over the relay', () => {
   it('admits a version-2 mesh phone over the relay, refuses one while mesh is off, and still pairs version 1', async () => {
     const opened: string[] = []
     const accepted: string[] = []
+    const registered: string[] = []
     let enabled = true
     const fingerprint = 'mesh-member'
     const keys = nodeChannelCrypto().ed25519.keygen()
     const clientKey = nodeChannelCrypto().ed25519.keygen()
     await start([{ deviceId: 'dev-1', deviceName: 'iPhone', keyId: 'key-dev-1' }], undefined, {
       onOpen: (keyId) => opened.push(keyId),
+      onClientRegistered: ({ deviceName }) => registered.push(deviceName),
       phoneMesh: () => ({
         enabled: () => enabled,
         serverPrivateKey: () => keys.secretKey,
-        decide: () => ({ status: 'ok' as const, fingerprint }),
+        decide: () => ({ status: 'ok' as const, fingerprint, name: 'Studio Mac' }),
         admits: (id: string) => id === fingerprint,
         onAccepted: (decision) => { if (decision.fingerprint) accepted.push(decision.fingerprint) },
       }),
@@ -149,6 +156,7 @@ describe('RemoteControlService phone channel over the relay', () => {
     await mesh.connect()
     await vi.waitFor(() => expect(opened).toEqual([`mesh:${fingerprint}`]))
     expect(accepted).toEqual([fingerprint])
+    await vi.waitFor(() => expect(registered).toEqual(['Studio Mac']))
     mesh.client.disconnect()
 
     enabled = false

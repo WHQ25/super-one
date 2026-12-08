@@ -16,6 +16,7 @@ vi.mock('@/stores/chat', () => ({
   useActiveSession: (selector: (state: { cwd: string; homedir: string }) => unknown) =>
     selector({ cwd: '/proj', homedir: '/Users/test' }),
   useBashOutput: () => ({ chunks: [], completed: true }),
+  useSessionScope: () => null,
 }))
 
 vi.mock('@/stores/settings', () => ({

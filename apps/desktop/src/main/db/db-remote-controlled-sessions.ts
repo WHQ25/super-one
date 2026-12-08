@@ -119,11 +119,18 @@ export const REMOTE_CHILD_ENDPOINT_SQL = `EXISTS (
     )
 )`
 
+/**
+ * True when grant `g` has its parent here. A parent on another machine is
+ * only a hidden mailbox row, so the child it launched here lists as a root.
+ */
+export const LOCAL_PARENT_GRANT_SQL = `json_extract(g.config_json, '$.remoteParent.environmentId') IS NULL`
+
 const SPAWN_PARENT_JOIN = `
   LEFT JOIN session_collaboration_grants g
     ON g.child_session_id = s.id
     AND COALESCE(g.kind, 'spawn') = 'spawn'
-    AND json_extract(g.config_json, '$.remote.environmentId') IS NULL`
+    AND json_extract(g.config_json, '$.remote.environmentId') IS NULL
+    AND ${LOCAL_PARENT_GRANT_SQL}`
 
 const SELECT = `
   SELECT ${SESSION_COLUMNS}, g.parent_session_id

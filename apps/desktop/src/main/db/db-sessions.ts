@@ -16,7 +16,7 @@ import log from '../logger'
 import { notifyBotList, notifySessionList, notifySessionsDeleted } from '../session/session-list-watch'
 import { incrementBotUnread, isBotControlledSession, notBotOwnedSql, resetBotUnread } from './db-bots'
 import { syncSessionSearchIndex } from './db-search-index'
-import { REMOTE_CHILD_ENDPOINT_SQL, loadBotSourcesMap, remoteControllerInfo, resolveRowBotControl, resolveRowBotSource } from './db-remote-controlled-sessions'
+import { LOCAL_PARENT_GRANT_SQL, REMOTE_CHILD_ENDPOINT_SQL, loadBotSourcesMap, remoteControllerInfo, resolveRowBotControl, resolveRowBotSource } from './db-remote-controlled-sessions'
 
 interface DbSession {
   id: string
@@ -119,6 +119,7 @@ function mapListedSession(r: ListedSessionRow, botSources: ReadonlyMap<string, S
 /**
  * Sessions joined to their spawn parent. A child whose session lives on another
  * machine is only a mailbox row here, so the sidebar lists it on that machine.
+ * A child here whose parent runs on another machine lists as a root.
  */
 const RELATED_SESSIONS_CTE = `
   WITH related_sessions AS (
@@ -133,6 +134,7 @@ const RELATED_SESSIONS_CTE = `
     LEFT JOIN session_collaboration_grants g
       ON g.child_session_id = s.id
       AND COALESCE(g.kind, 'spawn') = 'spawn'
+      AND ${LOCAL_PARENT_GRANT_SQL}
     WHERE s.project_id = ?
       AND (s.bot_id IS NULL OR s.bot_role = 'work')
       AND NOT ${REMOTE_CHILD_ENDPOINT_SQL}`

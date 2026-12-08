@@ -39,6 +39,7 @@ import { findSessionAgentProfile, listSessionAgentProfiles, resolveProviderRowId
 import { collaborationStore as store, notifyCollaborationMailboxChanged } from './collaboration-mailbox'
 import { ensureChildProject, isManagedWorktreePath, resolveBotWorkProjectPath, resolveCwd } from './collaboration-child-project'
 import { ensureRemoteEndpointRow } from './collaboration-remote-endpoint'
+import { prepareDesktopCheckout, type DesktopCheckout } from './collaboration-desktop-checkout'
 import {
   bindRemoteLinkPeer,
   sendToRemoteChild,
@@ -145,7 +146,10 @@ async function deliverInitialTask(grant: GrantRow, child: Session): Promise<void
       kind: 'initial_task',
       fromSessionId: grant.parent_session_id,
       fromSessionTitle: parent.title ?? undefined,
-      fromProjectPath: parent.projectPath ?? undefined,
+      // A parent on another machine is named and linked as that machine's session.
+      ...(config.remoteParent
+        ? { fromEnvironmentId: config.remoteParent.environmentId, fromProjectPath: config.remoteParent.projectPath }
+        : { fromProjectPath: parent.projectPath ?? undefined }),
       ...(fromBot ? { fromBot } : {}),
       direction: 'inbound',
     },
@@ -358,10 +362,19 @@ async function startSessionAgentImpl(
     })
   }
 
-  const parent = host.getSession(callerSessionId)
-  if (!parent) return toolResult({ status: 'error', message: 'Parent session is not available' }, true)
   let config: typeof approvedConfig = parseConfig(grant.config_json)
-  let cwd = resolveCwd(config, parent)
+  // A parent on another machine has no session here: its child runs in a checkout cut for it.
+  let desktopCheckout: DesktopCheckout | null = null
+  if (config.desktopCheckout && config.remoteParent) {
+    try {
+      desktopCheckout = await prepareDesktopCheckout(grant, { ...config, desktopCheckout: config.desktopCheckout })
+    } catch (error) {
+      return errorResult(error)
+    }
+  }
+  const parent = desktopCheckout ? null : host.getSession(callerSessionId)
+  if (!desktopCheckout && !parent) return toolResult({ status: 'error', message: 'Parent session is not available' }, true)
+  let cwd = desktopCheckout?.cwd ?? resolveCwd(config, parent!)
   // A bot's work session lives in the bot's home project, whatever checkout it works in.
   const parentBotId = grantBotParent(grant.grant_id)
   const parentBot = parentBotId ? getBotRow(parentBotId) : null
@@ -369,16 +382,18 @@ async function startSessionAgentImpl(
   const worktreeEnabled = !parentBot && !!config.worktree?.enabled
   // Attribute before worktree activation so the child files under the source
   // project / main checkout, not under ~/.worktrees/<new-wt>.
-  let projectPath = parentBot
-    ? (isBotCheckoutPath(parentBot, cwd) ? await resolveBotWorkProjectPath(cwd, parentBot.homePath!) : parentBot.homePath!)
-    : await ensureChildProject(cwd, parent.projectPath)
+  let projectPath = desktopCheckout
+    ? desktopCheckout.projectPath
+    : parentBot
+      ? (isBotCheckoutPath(parentBot, cwd) ? await resolveBotWorkProjectPath(cwd, parentBot.homePath!) : parentBot.homePath!)
+      : await ensureChildProject(cwd, parent!.projectPath)
   assertControl()
   // Defense in depth: never file a collab child under a managed worktree leaf.
-  if (!parentBot && isManagedWorktreePath(projectPath)) projectPath = parent.projectPath
+  if (parent && !parentBot && isManagedWorktreePath(projectPath)) projectPath = parent.projectPath
   const sourceCwd = cwd
   let createdWorktree = false
   const rollbackWorktree = () => createdWorktree ? rollbackUnusedDesktopWorktree(sourceCwd, cwd, config.worktree!).catch(error => log.warn('[collaboration] worktree rollback failed:', error)) : Promise.resolve()
-  let gitBranch: string | null = null
+  let gitBranch: string | null = desktopCheckout?.branch ?? null
   if (worktreeEnabled) {
     if (config.worktree!.existing && config.worktree!.worktreePath && existsSync(config.worktree!.worktreePath)) {
       cwd = resolve(config.worktree!.worktreePath)
@@ -499,6 +514,8 @@ async function startSessionAgentImpl(
     status: 'started',
     mode: grant.kind,
     sessionId: childSessionId,
+    // A parent on another machine reads `cwd` as a path on this desktop.
+    ...(config.desktopCheckout ? { environmentId: config.desktopCheckout.environmentId, machine: config.desktopCheckout.label } : {}),
     reused: false,
     ...(isHandoff ? { note: HANDOFF_NOTE } : {}),
     title,

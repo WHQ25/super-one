@@ -9,6 +9,11 @@ const state = vi.hoisted(() => ({
   sessionHost: null as unknown,
   /** The desktop's mesh decision for a caller and its targets; a message refuses. */
   meshRefusal: null as null | ((caller: string | null, targets: readonly string[]) => string | null),
+  /** This desktop's own projects, and what its clone and worktree calls did. */
+  localProjects: [] as Array<{ projectId: string; path: string; name: string; extraDirs: string[]; repoIdentity: string | null }>,
+  clones: [] as Array<{ remoteUrl: string; parentPath: string }>,
+  worktrees: [] as Array<{ folderPath: string; request: Record<string, unknown> }>,
+  fetches: [] as string[],
 }))
 
 vi.mock('../logger', () => ({ default: { warn: vi.fn(), debug: vi.fn(), info: vi.fn() } }))
@@ -17,8 +22,30 @@ vi.mock('../mcp/superone-mcp-server', () => ({ getSessionHost: () => state.sessi
 vi.mock('../bots/bot-service', () => ({ getBotService: () => null }))
 vi.mock('../environment/environment-host', () => ({
   getEnvironmentHost: () => ({
-    getLocalGateway: () => ({ getDescriptor: async () => ({ environmentId: 'env-desk' }) }),
+    getLocalGateway: () => ({ getDescriptor: async () => ({ environmentId: 'env-desk', label: 'Mac' }) }),
+    listProjects: async (connectionId: string) => (connectionId === 'local' ? state.localProjects : []),
+    cloneRepository: async (connectionId: string, input: { remoteUrl: string; parentPath: string }) => {
+      if (connectionId !== 'local') throw new Error('unexpected remote clone')
+      state.clones.push({ remoteUrl: input.remoteUrl, parentPath: input.parentPath })
+      state.db!.prepare("INSERT INTO projects (id, path) VALUES ('p-clone', '/desk/SuperOne/Projects/app')").run()
+      return { projectId: 'p-clone', path: '/desk/SuperOne/Projects/app', name: 'app', extraDirs: [], repoIdentity: null }
+    },
   }),
+}))
+vi.mock('../git/git-run', () => ({
+  gitRun: async (cwd: string, args: string[]) => {
+    if (args[0] === 'fetch') state.fetches.push(cwd)
+    return ''
+  },
+}))
+vi.mock('../git/worktree-ops', () => ({
+  activateWorktree: async (folderPath: string, request: Record<string, unknown>) => {
+    state.worktrees.push({ folderPath, request })
+    return { ok: true, path: `${folderPath}-wt`, recordedBranch: request.branchName, created: true }
+  },
+  getWorktreeInfo: async () => null,
+  rollbackUnusedDesktopWorktree: async () => {},
+  resolveMainWorktreeDir: async (cwd: string) => cwd,
 }))
 vi.mock('./collaboration-mesh-check', () => ({
   checkNodeAgentLaunch: (caller: string | null, targets: readonly string[] = []) => {
@@ -44,6 +71,8 @@ import { ensureRemoteEndpointRow } from './collaboration-remote-endpoint'
 import { remoteCollabTarget, setRemoteCollaborationPort, type RemoteCollaborationPort } from './collaboration-remote'
 import { collaborationWakeQueue, stopCollaborationWakes } from './collaboration-wakes'
 import { runRemoteChildMailboxTool } from './session-collaboration'
+import { sendSessionMessage } from './collaboration-messaging'
+import { wakeParentOfStoppedChild } from './collaboration-host'
 import { runNodeSessionCollabTool } from './collaboration-node-session'
 import { continueRemoteChild } from './collaboration-remote-continuation'
 import { SESSION_AGENT_LAUNCHES_FIELD } from '@superone/shared/agent-types'
@@ -152,6 +181,42 @@ function fakePort(): RemoteCollaborationPort {
   }
 }
 
+/** A desktop session as the start path drives it: it records the turns it is sent. */
+function fakeChild(id: string) {
+  const turns: Array<Record<string, unknown>> = []
+  return {
+    id,
+    turns,
+    isStreaming: () => false,
+    activityStatus: () => 'idle',
+    getPendingInteractions: () => [],
+    on: () => () => {},
+    setTitle: () => {},
+    send: async (input: Record<string, unknown>) => { turns.push(input) },
+  }
+}
+
+/** A session host that creates sessions here; the node parent still has none. */
+function creatingHost() {
+  const sessions = new Map<string, ReturnType<typeof fakeChild>>()
+  const createdHere: Array<Record<string, unknown>> = []
+  const host = {
+    getSession: (id: string) => sessions.get(id) ?? null,
+    resumeSession: (id: string) => sessions.get(id) ?? null,
+    createSession: (input: { id: string } & Record<string, unknown>) => {
+      createdHere.push(input)
+      const child = fakeChild(input.id)
+      sessions.set(input.id, child)
+      return child
+    },
+    getActiveSession: () => null,
+    setActiveSession: () => {},
+    clearActiveSession: () => {},
+    disposeSession: async () => {},
+  }
+  return { host: host as unknown as SessionManager, sessions, createdHere }
+}
+
 beforeEach(() => {
   if (state.db) stopCollaborationWakes()
   state.db?.close()
@@ -166,6 +231,10 @@ beforeEach(() => {
   parentIdentity = `git:${ORIGIN}`
   confirmAnswer = async (input) => ({ action: 'accept', content: { [SESSION_AGENT_LAUNCHES_FIELD]: JSON.stringify(input.launches) } })
   state.meshRefusal = null
+  state.localProjects = []
+  state.clones = []
+  state.worktrees = []
+  state.fetches = []
   setRemoteCollaborationPort(fakePort())
 })
 
@@ -349,25 +418,123 @@ describe('a session on a node launching through this desktop', () => {
     expect(grants()).toEqual([])
   })
 
-  it('names a launch on this desktop, on the caller\'s own node, or a link as not supported from a node', async () => {
+  it('names a launch on the caller\'s own node, one without a machine, or a link as not supported from a node', async () => {
     for (const launch of [
-      { launchId: 'l1', agentId: 'claude-base', environment: 'env-desk', summary: 's', title: 'Here' },
       // The node approves launches on itself.
       { launchId: 'l1', agentId: 'claude-base', environment: 'env-a', summary: 's', title: 'There' },
+      { launchId: 'l1', agentId: 'claude-base', summary: 's', title: 'Unnamed' },
       { launchId: 'l1', mode: 'link', sessionId: 'x', environment: 'env-b' },
     ]) {
       const reply = await run('session_collab_request', { launches: [launch] })
       expect(reply.isError).toBe(true)
-      if (launch.environment === 'env-a') expect(reply.content[0]!.text).toMatch(/approved there/)
+      if (launch.title) expect(reply.content[0]!.text).toMatch(/approved there/)
     }
     expect(confirmCalls).toEqual([])
   })
 
-  it('lists only the machines the mesh lets the caller launch on, never the caller itself', async () => {
-    expect(resultJson(await run('session_collab_list_agents', {})).environments.map((env: { environmentId: string }) => env.environmentId))
-      .toEqual(['env-b'])
+  it('lists this desktop with its own agents, and the machines the mesh lets the caller launch on, never the caller itself', async () => {
+    const listed = resultJson(await run('session_collab_list_agents', {})).environments
+    expect(listed.map((env: { environmentId: string }) => env.environmentId)).toEqual(['env-desk', 'env-b'])
+    expect(listed[0]).toMatchObject({ environmentId: 'env-desk', label: 'Mac', agents: [{ id: 'claude-base' }] })
+    // The detail of an agent here comes from this desktop's own profile.
+    expect(resultJson(await run('session_collab_list_agents', { id: 'claude-base', environment: 'env-desk' })))
+      .toMatchObject({ id: 'claude-base', models: [{ id: 'test-model' }], defaultConfig: { permissionMode: 'default' } })
     state.meshRefusal = (_caller, targets) => (targets.includes('env-b') ? 'no' : null)
-    expect(resultJson(await run('session_collab_list_agents', {})).environments).toEqual([])
+    expect(resultJson(await run('session_collab_list_agents', {})).environments.map((env: { environmentId: string }) => env.environmentId))
+      .toEqual(['env-desk'])
+    // Without the caller's `agent` grant here, nothing is listed, this desktop included.
+    state.meshRefusal = () => 'This desktop has not granted Node A Agent.'
+    const refused = await run('session_collab_list_agents', {})
+    expect(refused.isError).toBe(true)
+    expect(resultJson(refused).message).toMatch(/not granted Node A Agent/)
+  })
+
+  describe('on this desktop itself', () => {
+    const launchHere = { launches: [{ launchId: 'l1', agentId: 'claude-base', environment: 'env-desk', summary: 'Build it', title: 'Builder' }] }
+
+    beforeEach(() => {
+      state.db!.prepare("INSERT INTO projects (id, path) VALUES ('p-desk', '/desk/app')").run()
+      state.localProjects = [{ projectId: 'p-desk', path: '/desk/app', name: 'app', extraDirs: [], repoIdentity: `git:${ORIGIN}` }]
+    })
+
+    it('approves on the node session, then starts the child here in a fresh worktree with the node session as its parent', async () => {
+      const { host: here, createdHere } = creatingHost()
+      state.sessionHost = here
+      collaborationWakeQueue(here)
+      const checked: string[][] = []
+      state.meshRefusal = (_caller, targets) => { checked.push([...targets]); return null }
+
+      const approved = resultJson(await runNodeSessionCollabTool(caller, 'session_collab_request', launchHere, here))
+      expect(approved).toMatchObject({ status: 'approved', launches: [{ launchId: 'l1' }] })
+      // The card on the node session names this desktop and what the child will not see.
+      const proposed = (confirmCalls[0]!.launches as Array<{ config: Record<string, unknown> }>)[0]!.config
+      expect(proposed.remote).toMatchObject({ environmentId: 'env-desk', label: 'Mac', projectPath: '/desk/app', unpushedCommits: 2, uncommittedChanges: 2 })
+      // Only the caller's own grant is checked: this desktop is no mesh target of itself.
+      expect(checked.flat()).not.toContain('env-desk')
+      const config = JSON.parse(grants()[0]!.config_json)
+      expect(config.remote).toBeUndefined()
+      expect(config.desktopCheckout).toMatchObject({ environmentId: 'env-desk', cloneUrl: ORIGIN, baseRef: 'origin/HEAD' })
+      expect(config.remoteParent).toEqual({ environmentId: 'env-a', label: 'Node A', projectPath: '/a/app', title: 'Planner' })
+
+      const started = resultJson(await runNodeSessionCollabTool(caller, 'session_collab_start', { launchId: 'l1', task: 'Implement export' }, here))
+      expect(started).toMatchObject({ status: 'started', mode: 'spawn', reused: false, environmentId: 'env-desk', machine: 'Mac' })
+      const childId = started.sessionId as string
+      // Never the node's path: this desktop's checkout, fetched, with a grant-owned branch cut from the pushed base.
+      expect(state.fetches).toEqual(['/desk/app'])
+      expect(state.worktrees).toEqual([{
+        folderPath: '/desk/app',
+        request: expect.objectContaining({ baseBranch: 'origin/HEAD', mode: 'branch', branchName: expect.stringMatching(/^superone\/builder-/) }),
+      }])
+      expect(createdHere).toEqual([expect.objectContaining({ id: childId, projectPath: '/desk/app', cwd: '/desk/app-wt' })])
+      expect(created).toEqual([])
+      expect(remoteCollabTarget(childId)).toBeNull()
+      const child = (here.getSession(childId) as unknown as ReturnType<typeof fakeChild>)
+      expect(child.turns[0]).toMatchObject({
+        content: 'Implement export',
+        collaboration: expect.objectContaining({ kind: 'initial_task', fromSessionId: 'node-parent', fromEnvironmentId: 'env-a', fromProjectPath: '/a/app' }),
+      })
+      // The child's report wakes the parent on its node, which reads it from there.
+      expect(resultJson(await sendSessionMessage(childId, { content: 'done' }, here)).status).toBe('sent')
+      await vi.waitFor(() => expect(sends.at(-1)).toMatchObject({ connectionId: 'conn-a', sessionId: 'node-parent', source: 'task-notification' }))
+      const read = await runRemoteChildMailboxTool('env-a', 'node-parent', 'session_collab_retrieve', {})
+      expect(resultJson(read.reply).messages.map((m: { content: string }) => m.content)).toEqual(['done'])
+
+      // A child that stops without reporting wakes the parent on its node too.
+      const before = sends.length
+      wakeParentOfStoppedChild(here, 'node-parent', childId, 'idle', 'stop-1')
+      await vi.waitFor(() => expect(sends.length).toBeGreaterThan(before))
+      expect(sends.at(-1)).toMatchObject({ connectionId: 'conn-a', sessionId: 'node-parent', source: 'task-notification' })
+    })
+
+    it('clones the node checkout\'s origin when this desktop has none', async () => {
+      state.localProjects = []
+      const { host: here, createdHere } = creatingHost()
+      await runNodeSessionCollabTool(caller, 'session_collab_request', launchHere, here)
+      expect(JSON.parse(grants()[0]!.config_json).desktopCheckout).toMatchObject({ cloneInto: '~/SuperOne/Projects' })
+      expect(resultJson(await runNodeSessionCollabTool(caller, 'session_collab_start', { launchId: 'l1', task: 'Go' }, here)).status).toBe('started')
+      expect(state.clones).toEqual([{ remoteUrl: ORIGIN, parentPath: '~/SuperOne/Projects' }])
+      // A fresh clone is current: no fetch.
+      expect(state.fetches).toEqual([])
+      expect(createdHere[0]).toMatchObject({ projectPath: '/desk/SuperOne/Projects/app', cwd: '/desk/SuperOne/Projects/app-wt' })
+    })
+
+    it('is refused, with no card and no grant, when this desktop has not granted the node Agent', async () => {
+      state.meshRefusal = () => 'This desktop has not granted Node A Agent.'
+      const refused = await run('session_collab_request', launchHere)
+      expect(refused.isError).toBe(true)
+      expect(resultJson(refused).message).toMatch(/not granted Node A Agent/)
+      expect(confirmCalls).toEqual([])
+      expect(grants()).toEqual([])
+    })
+
+    it('re-checks the grant at start: a grant withdrawn after approval starts nothing', async () => {
+      const { host: here, createdHere } = creatingHost()
+      await runNodeSessionCollabTool(caller, 'session_collab_request', launchHere, here)
+      state.meshRefusal = () => 'This desktop has not granted Node A Agent.'
+      expect((await runNodeSessionCollabTool(caller, 'session_collab_start', { launchId: 'l1', task: 'Go' }, here)).isError).toBe(true)
+      expect(state.worktrees).toEqual([])
+      expect(createdHere).toEqual([])
+    })
   })
 
   it('refuses a caller that names a session of this desktop', async () => {

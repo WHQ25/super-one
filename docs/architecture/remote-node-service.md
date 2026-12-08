@@ -1291,8 +1291,8 @@ recipient can accept new collaboration mail after startup reconciliation.
 Before cutting the child's worktree the node fetches `origin` (`git.fetch`);
 an existing checkout is fetched too.
 
-A session on a CLI node launches on another machine through the desktop that
-controls it, only under the mesh rules of §19. The node forwards
+A session on a CLI node launches on the desktop that controls it, or on
+another machine through that desktop, only under the mesh rules of §19. The node forwards
 `session_collab_request` to that desktop as an `unsafe` Host Action whose
 deadline outlives the confirm card (`FORWARDED_COLLAB_HOST_ACTION_DEADLINE_MS`).
 A launch that names no machine, or the node, stays on the node, and one
@@ -1327,8 +1327,16 @@ the successor too, and the successor's wakes do not wait for a first run there
 node session as the grants' `remoteParent`, an endpoint row in a hidden
 per-machine project (`superone-remote-endpoint:<environmentId>`), so a child's
 mail and stop wakes reach the parent with `session.send` like a linked peer.
-`session_collab_list_agents` on the node adds the desktop's machines. Link
-mode and launching on the desktop itself are not offered to a node session.
+`session_collab_list_agents` on the node adds the desktop itself, with its
+own profiles, and the desktop's machines. A launch that names the desktop's
+environmentId runs on the desktop. The card shows it like a launch on another
+machine; its grant records the planned checkout as `desktopCheckout` instead
+of `remote`, so the child is a desktop session and not a mailbox row. At start
+the desktop fetches its checkout of the node checkout's `origin`, or clones it
+into `~/SuperOne/Projects` when it has none, and cuts the grant's branch from
+the pushed base; the node's project path is never used. The child lists as a
+root in the desktop's sidebar, since its parent there is only the hidden
+endpoint row. Link mode is not offered to a node session.
 (`apps/cli/src/session/collab-mailbox-forward.ts`,
 `apps/desktop/src/main/session/collaboration-node-session.ts`.)
 
@@ -2307,7 +2315,8 @@ A node session's collaboration launch through its controller desktop (§13.1)
 is checked there and fails closed: the mesh must be on and the desktop in a
 mesh, the node a roster member this desktop granted `agent`, and each target
 machine's latest report must offer `agent` and grant it to this desktop
-(`apps/desktop/src/main/session/collaboration-mesh-check.ts`). The machines
+(`apps/desktop/src/main/session/collaboration-mesh-check.ts`). A launch on
+the desktop itself needs only the node's `agent` grant there. The machines
 `session_collab_list_agents` returns are filtered the same way, and start is
 checked again. The node asks only while its own mesh setting is on.
 

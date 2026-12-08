@@ -654,3 +654,25 @@ it('lists external-parent children through the local environment with project an
     expect(listSessionsForProjectId('p', 20, 0, { rootsOnly: true }).map((row) => row.sessionId)).toContain('child')
   } finally { db.close() }
 })
+
+it('lists a child whose parent runs on another machine as a root, and nests a local parent\'s child', () => {
+  const db = new DatabaseSync(':memory:')
+  db.exec(`CREATE TABLE sessions (
+    id TEXT, project_id TEXT, title TEXT, created_at TEXT, is_worktree INTEGER, is_pinned INTEGER,
+    is_hidden INTEGER DEFAULT 0, is_settled INTEGER DEFAULT 0, git_branch TEXT, worktree_path TEXT,
+    is_automation INTEGER, automation_id TEXT, provider_session_id TEXT, provider_id TEXT, provider TEXT,
+    acp_agent_id TEXT, selected_model TEXT, tags_json TEXT, remote_controller_json TEXT,
+    seen_completed_message_id TEXT, last_user_message_at TEXT, bot_id TEXT, bot_role TEXT, bot_control TEXT
+  ); CREATE TABLE session_collaboration_grants (child_session_id TEXT, parent_session_id TEXT, kind TEXT, config_json TEXT);`)
+  const insert = db.prepare('INSERT INTO sessions (id, project_id, title, created_at) VALUES (?, ?, ?, ?)')
+  for (const id of ['parent', 'local-child', 'node-child']) insert.run(id, 'p', id, '2026-12-08T00:00:00Z')
+  const grant = db.prepare('INSERT INTO session_collaboration_grants (child_session_id, parent_session_id, kind, config_json) VALUES (?, ?, ?, ?)')
+  grant.run('local-child', 'parent', 'spawn', '{}')
+  // The node parent is only a hidden mailbox row in another project.
+  grant.run('node-child', 'node-parent', 'spawn', JSON.stringify({ remoteParent: { environmentId: 'env-a', label: 'Node A' } }))
+  getDbMock.mockReturnValue(db)
+  try {
+    expect(listSessionsForProjectId('p', 20, 0, { rootsOnly: true }).map((row) => row.sessionId).sort()).toEqual(['node-child', 'parent'])
+    expect(listSessionsForProjectId('p', 20, 0, { parentSessionId: 'parent' }).map((row) => row.sessionId)).toEqual(['local-child'])
+  } finally { db.close() }
+})

@@ -2307,6 +2307,7 @@ export function MobileApp() {
       await runtime.create(p.path, {
         ...draftControl,
         sessionId: id,
+        ...(findBucketForProjectKey(multiDeviceRef.current.buckets, p.path)?.kind === 'cli-node' ? { headlessHost: true } : {}),
         ...(continuesFrom ? { continuesFrom } : {}),
         ...sessionCreationOptions({
           provider: selectedProvider, acpAgentId: selectedAcpAgentId, permissionMode: permMode,

@@ -4,14 +4,15 @@ import type { CreateSessionOptions } from './runtime-types'
 /** Creation settings chosen on the landing page travel together in one request. */
 export function createSessionPayload(project: ProjectRef, sessionId: string, opts: CreateSessionOptions): Record<string, unknown> {
   return {
-    projectId: project.projectId, sessionId,
+    projectId: project.projectId,
+    ...(opts.headlessHost ? {} : { sessionId }),
     ...(opts.provider ? { harnessId: opts.provider } : {}),
     ...(opts.acpAgentId ? { acpAgentId: opts.acpAgentId } : {}),
     ...(opts.permissionMode ? { permissionMode: opts.permissionMode } : {}),
     ...(opts.effort ? { effort: opts.effort } : {}),
     ...(opts.model ? { model: opts.model } : {}),
     ...(opts.serviceTier !== undefined ? { serviceTier: opts.serviceTier } : {}),
-    ...(opts.gitBranch ? { gitBranch: opts.gitBranch } : {}),
+    ...(opts.gitBranch && !opts.headlessHost ? { gitBranch: opts.gitBranch } : {}),
     ...(opts.worktreePath ? { cwd: opts.worktreePath } : {}),
     ...(opts.worktreeBranch ? { worktreeBranch: opts.worktreeBranch } : {}),
     ...(opts.worktreeMode ? { worktreeMode: opts.worktreeMode } : {}),

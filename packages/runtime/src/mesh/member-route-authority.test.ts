@@ -297,6 +297,18 @@ describe('a call for a provider several members away', () => {
     expect(asked.flatMap((item) => (item.named ? [(item.named as { actionId: string }).actionId] : []))).toEqual(['action-1', 'action-4'])
   })
 
+  it('sends no request on over an agent step narrowed to some harnesses: the request names no tool', async () => {
+    const agent = { capability: 'agent' }
+    const { D, B, A, onPhone } = chain({ toB: agent, toA: agent, toPhone: agent })
+    const ask = (actionId: string) => onPhone.call('invocation.wake', { capability: 'agent', actionId }, D.environmentId)
+    expect(await ask('action-1')).toEqual({ connected: true, capability: 'agent' })
+    // Such a step covers the terminal tools, but the host that holds it could ask for any tool of `agent` with it.
+    expect(grant(B, A, [{ capability: 'agent', scope: { harness: 'codex' } }], D)).toEqual({ ok: true })
+    report(B, A)
+    expect(await refusal(ask('action-2'))).toMatchObject({ code: 'forbidden' })
+    expect(asked.flatMap((item) => (item.named ? [(item.named as { actionId: string }).actionId] : []))).toEqual(['action-1'])
+  })
+
   it('never sends roster or offer exchange on for another member', async () => {
     const { D, B, onPhone } = chain({ toB: { capability: 'agent' }, toA: { capability: 'agent' }, toPhone: { capability: '*' } })
     for (const method of ['mesh.offers', 'mesh.sync', 'mesh.bind', 'mesh.roster']) {

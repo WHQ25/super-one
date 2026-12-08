@@ -17,7 +17,7 @@ import { RoutedGrants, type RoutedGrantOwner } from './member-route-grants'
 import { recordCapabilityActivity } from './grants'
 import { watchMeshSteps } from './grant-watch'
 import { routedPaths } from './route-authority'
-import { acceptInvocationWake } from './target'
+import { sendsInvocationWakeOn } from './target'
 
 /** A topic stream this host follows on a link, for one routed reader. */
 export interface MemberLinkStream { close(): void; update(topics: TopicRef[]): Promise<void> }
@@ -187,9 +187,9 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
             if (authorizeMeshCall({ method, payload, grants: path.grants }).ok) refusal = error('unavailable', 'The member that passes this capability on is not connected')
             continue
           }
-          // A tool run for another member is held to no part of a capability: the provider takes the request on
-          // a whole grant only, and this host sends it on only on a whole step.
-          if (method === 'invocation.wake' && !acceptInvocationWake({ capability, grants: path.grants }).connect) continue
+          // A request to run tools names none, and the provider holds the action to what it grants this host:
+          // this host sends it on only on a whole step.
+          if (method === 'invocation.wake' && !sendsInvocationWakeOn({ capability, grants: path.grants })) continue
           let target: MemberLink
           try {
             target = await linkTo(path.nextHop)

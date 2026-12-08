@@ -11,6 +11,7 @@ import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { ImageInteractive, ImageViewer, imageFullPath, imageThumbPath, useImageMediaSrc } from '../image-shared'
 import { MarkdownAudioPlayer, MarkdownVideoPlayer } from '../markdown/markdown-media-player'
 import { useGalleryImagePaths } from './use-gallery-image-paths'
+import { useChatStore, useSessionScope } from '@/stores/chat'
 
 function ImageThumbnail({ item }: { item: ImageGenerationItem }) {
   const { src, loadError, onError } = useImageMediaSrc(imageThumbPath(item), item.status === 'failed')
@@ -147,8 +148,12 @@ export function GeneratedMediaGalleryBlock({ items, projectPath, title, hideHead
   title?: string
   hideHeader?: boolean
 }) {
+  const scope = useSessionScope()
+  const activeProject = useChatStore((s) => s.activeProject)
+  // A widget gallery has no project prop, yet a node session's paths still need the node's root.
+  const root = projectPath ?? scope?.projectPath ?? activeProject
   const sourceImages = items.filter((item): item is ImageGenerationItem => item.type === 'image_generation')
-  const images = useGalleryImagePaths(sourceImages, projectPath)
+  const images = useGalleryImagePaths(sourceImages, root)
   const imageIndices = new Map(sourceImages.map((item, index) => [item, index]))
   return (
     <GeneratedMediaGallery
@@ -160,9 +165,9 @@ export function GeneratedMediaGalleryBlock({ items, projectPath, title, hideHead
           return <ImagePreview items={images} index={imageIndices.get(item)!} />
         }
         if (item.type === 'audio_generation') {
-          return <AudioPreview item={item} source={videoSource(item.savedPath, projectPath)} />
+          return <AudioPreview item={item} source={videoSource(item.savedPath, root)} />
         }
-        return <VideoPreview item={item} source={videoSource(item.savedPath, projectPath)} />
+        return <VideoPreview item={item} source={videoSource(item.savedPath, root)} />
       }}
       renderThumbnail={(item) => {
         if (item.type === 'image_generation') {
@@ -171,7 +176,7 @@ export function GeneratedMediaGalleryBlock({ items, projectPath, title, hideHead
         if (item.type === 'audio_generation') {
           return <AudioThumbnail />
         }
-        return <VideoThumbnail key={item.savedPath} source={videoSource(item.savedPath, projectPath)} />
+        return <VideoThumbnail key={item.savedPath} source={videoSource(item.savedPath, root)} />
       }}
     />
   )

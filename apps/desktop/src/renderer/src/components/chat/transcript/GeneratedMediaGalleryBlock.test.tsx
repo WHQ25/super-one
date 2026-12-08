@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ImageGenerationItem } from '@superone/shared/agent-types'
 import { toLocalFileUrl } from '@/lib/path-utils'
+import { useChatStore } from '@/stores/chat'
 import { GeneratedMediaGalleryBlock } from './GeneratedMediaGalleryBlock'
 
 const root = 'remote:node:/home/node/project'
@@ -25,6 +26,18 @@ describe('node gallery image paths', () => {
     await waitFor(() => expect(dialog.querySelector('img')?.getAttribute('src')).toContain('/Users/viewer/'))
     fireEvent.click(screen.getByRole('button', { name: 'Download image' }))
     await waitFor(() => expect(window.app.saveFileAs).toHaveBeenCalledWith(mirror, expect.any(String), undefined))
+  })
+
+  it('resolves a widget gallery, which has no project prop, against the session\'s node', async () => {
+    const previous = useChatStore.getState().activeProject
+    useChatStore.setState({ activeProject: root })
+    try {
+      const { container } = render(<GeneratedMediaGalleryBlock items={items} />)
+      await waitFor(() => expect(container.querySelector('img')?.getAttribute('src')).toContain('/Users/viewer/'))
+      expect(window.app.readProjectFile).toHaveBeenCalledWith(root, path)
+    } finally {
+      useChatStore.setState({ activeProject: previous })
+    }
   })
 
   it('does not load a foreign path while its mirror is still being fetched', () => {

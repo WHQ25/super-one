@@ -400,7 +400,7 @@ async function planRemoteLaunches(
   const plans = new Map<number, PlannedRemoteLaunch>()
   const links = new Map<number, RemoteLinkPeer>()
   await Promise.all(args.launches.map(async (launch, index) => {
-    if (desktop && launch.environment === desktop.environmentId) {
+    if (desktop && launch.environment === desktop.environmentId && resolveLaunchMode(launch.mode) !== 'link') {
       const profile = findSessionAgentProfile([...profiles.values()], launch.agentId?.trim() ?? '')
       if (!profile) throw new Error(`Unknown agent profile: ${launch.agentId}`)
       assertKnownApiProviderId(launch.config, profile)
@@ -543,7 +543,7 @@ export function createGrants(
   remoteParent?: SessionAgentRemoteParent,
 ): ApprovedLaunch[] {
   assertLaunchCount(launches.length)
-  if (remoteParent && launches.some((launch) => !launch.config.remote && !launch.config.desktopCheckout)) {
+  if (remoteParent && launches.some((launch) => resolveLaunchMode(launch.mode) !== 'link' && !launch.config.remote && !launch.config.desktopCheckout)) {
     throw new Error('A session on another machine launches only on a named machine.')
   }
   const launchIds = new Set(launches.map((launch) => launch.launchId))
@@ -560,12 +560,17 @@ export function createGrants(
         if (!launch.config.remotePeer) throw new Error(`Unknown sessionId for link: ${peerSessionId}`)
         // The mailbox keys its endpoints by local session rows; this hidden row is
         // the peer's endpoint here (the sidebar lists the peer under its machine).
-        const projectPath = projectPathOfSession(parentSessionId)
-        if (!projectPath) throw new Error('Parent session is not available')
-        createSessionRecord(projectPath, peerSessionId, launch.peerTitle)
-        hideSession(peerSessionId, true)
+        if (remoteParent) {
+          ensureRemoteEndpointRow(peerSessionId, launch.config.remotePeer, launch.peerTitle)
+        } else {
+          const projectPath = projectPathOfSession(parentSessionId)
+          if (!projectPath) throw new Error('Parent session is not available')
+          createSessionRecord(projectPath, peerSessionId, launch.peerTitle)
+          hideSession(peerSessionId, true)
+        }
       }
-      return recordApprovedLaunch(grants, parentSessionId, launch, {}).approved
+      const linked = remoteParent ? { ...launch, config: { ...launch.config, remoteParent } } : launch
+      return recordApprovedLaunch(grants, parentSessionId, linked, {}).approved
     }
     const profile = findSessionAgentProfile(profileList, launch.agentId)
     if (!profile) throw new Error(`Unknown agent profile: ${launch.agentId}`)
@@ -724,11 +729,11 @@ export interface NodeSessionParent {
 
 /**
  * session_collab_request from a session on a node this desktop controls. Every
- * launch runs on a named machine (the node names itself for one on it, and
- * this desktop's own id launches here), is checked against the mesh grants
- * (`check`), and plans from the node's own checkout: a launch here or on
- * another machine gets a fresh worktree of its `origin`, never the node's
- * path. The confirm card opens on the node session (`emitter`); grants and
+ * launch or link names a machine (the node names itself for one on it, and
+ * this desktop's own id means here), is checked against the mesh grants and
+ * the harness it runs (`check`), and a launch plans from the node's own
+ * checkout: here or on another machine it gets a fresh worktree of its
+ * `origin`, never the node's path. The confirm card opens on the node session (`emitter`); grants and
  * the launch re-check stay here, and the parent keeps its mailbox here.
  */
 export async function requestNodeSessionAgents(input: {
@@ -736,7 +741,8 @@ export async function requestNodeSessionAgents(input: {
   parent: NodeSessionParent
   args: RequestSessionAgentsArgs
   emitter: Required<HostConfirmEmitter>
-  check: (targets: string[]) => string | null
+  /** Refusal of launches on `targets` running `harnesses`, or null. */
+  check: (targets: string[], harnesses: string[]) => string | null
   signal?: AbortSignal
 }) {
   const { caller, parent, args } = input
@@ -746,9 +752,6 @@ export async function requestNodeSessionAgents(input: {
   if (!Array.isArray(args.launches)) throw new Error('launches must contain at least one proposed session')
   const desktop = await localCollabEnvironment()
   const resolved = await Promise.all(args.launches.map(async (launch) => {
-    if (resolveLaunchMode(launch.mode) === 'link') {
-      throw new Error('A session on another machine cannot link sessions yet; launch a new one instead.')
-    }
     const environment = launch.environment?.trim()
     if (desktop && environment === desktop.environmentId) return { ...launch, environment }
     // Omitted or `local` names the node itself, which approves those launches there.
@@ -763,22 +766,29 @@ export async function requestNodeSessionAgents(input: {
   }))
   // A launch here needs only the caller's own `agent` grant, which `check` always requires.
   const targets = resolved.map((launch) => launch.environment).filter((id) => id !== desktop?.environmentId)
-  const refused = input.check(targets)
+  const refused = input.check(targets, [])
   if (refused) return toolResult({ status: 'error', message: refused }, true)
   const named = { ...args, launches: resolved }
   let facts: Promise<ParentRepoFacts> | undefined
   const remotes = await planRemoteLaunches(named, () => (facts ??= nodeRepoFacts(caller.connectionId, parent.project, parent.cwd)), desktop)
   const launches = normalizeLaunches(named, { id: caller.sessionId, launchCwd: null }, remotes)
+  // What each launch runs: its agent's harness, or the harness of the session a link binds.
+  const profiles = listSessionAgentProfiles()
+  const harnesses = launches.map((launch) => (launch.mode === 'link'
+    ? launch.peerHarnessId
+    : findSessionAgentProfile(profiles, launch.agentId)?.harnessId) ?? '').filter(Boolean)
+  const refusedHarness = input.check(targets, harnesses)
+  if (refusedHarness) return toolResult({ status: 'error', message: refusedHarness }, true)
   return confirmAndGrant({
     parentSessionId: caller.sessionId,
     emitter: input.emitter,
     launches,
     preapproved: new Set(),
-    profiles: listSessionAgentProfiles(),
+    profiles,
     signal: input.signal,
     remoteParent: { environmentId: caller.environmentId, label: parent.label, projectPath: parent.project.path, title: parent.title },
     ...(desktop ? { desktopEnvironmentId: desktop.environmentId } : {}),
-    recheck: () => input.check(targets),
+    recheck: () => input.check(targets, harnesses),
   })
 }
 

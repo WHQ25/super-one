@@ -1336,7 +1336,11 @@ the desktop fetches its checkout of the node checkout's `origin`, or clones it
 into `~/SuperOne/Projects` when it has none, and cuts the grant's branch from
 the pushed base; the node's project path is never used. The child lists as a
 root in the desktop's sidebar, since its parent there is only the hidden
-endpoint row. Link mode is not offered to a node session.
+endpoint row. A node session links a session on the desktop, or on another
+machine through it, the same way: the link names that machine, and its grant
+records the node session as `remoteParent` and the peer's harness. A peer on
+another machine gets a hidden endpoint row in that machine's project and is
+bound with `session.linkExternalPeer`, as for a desktop session's link.
 (`apps/cli/src/session/collab-mailbox-forward.ts`,
 `apps/desktop/src/main/session/collaboration-node-session.ts`.)
 
@@ -2315,8 +2319,10 @@ A node session's collaboration launch through its controller desktop (§13.1)
 is checked there and fails closed: the mesh must be on and the desktop in a
 mesh, the node a roster member this desktop granted `agent`, and each target
 machine's latest report must offer `agent` and grant it to this desktop
-(`apps/desktop/src/main/session/collaboration-mesh-check.ts`). A launch on
-the desktop itself needs only the node's `agent` grant there. The machines
+(`apps/desktop/src/main/session/collaboration-mesh-check.ts`). That grant
+must also cover the harness each launch runs, or the harness of the session a
+link binds: a grant narrowed to some harnesses admits only those, and the list
+shows only them. A launch or link on the desktop itself needs only that grant. The machines
 `session_collab_list_agents` returns are filtered the same way, and start is
 checked again. The node asks only while its own mesh setting is on.
 

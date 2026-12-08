@@ -7,8 +7,8 @@ import type { SessionManager } from './types'
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
   sessionHost: null as unknown,
-  /** The desktop's mesh decision for a caller and its targets; a message refuses. */
-  meshRefusal: null as null | ((caller: string | null, targets: readonly string[]) => string | null),
+  /** The desktop's mesh decision for a caller, its targets and the harnesses it runs; a message refuses. */
+  meshRefusal: null as null | ((caller: string | null, targets: readonly string[], harnesses: readonly string[]) => string | null),
   /** This desktop's own projects, and what its clone and worktree calls did. */
   localProjects: [] as Array<{ projectId: string; path: string; name: string; extraDirs: string[]; repoIdentity: string | null }>,
   clones: [] as Array<{ remoteUrl: string; parentPath: string }>,
@@ -48,8 +48,8 @@ vi.mock('../git/worktree-ops', () => ({
   resolveMainWorktreeDir: async (cwd: string) => cwd,
 }))
 vi.mock('./collaboration-mesh-check', () => ({
-  checkNodeAgentLaunch: (caller: string | null, targets: readonly string[] = []) => {
-    const message = state.meshRefusal?.(caller, targets) ?? null
+  checkNodeAgentLaunch: (caller: string | null, targets: readonly string[] = [], harnesses: readonly string[] = []) => {
+    const message = state.meshRefusal?.(caller, targets, harnesses) ?? null
     return message ? { ok: false, message } : { ok: true }
   },
 }))
@@ -137,6 +137,7 @@ const NODE_B = { environmentId: 'env-b', label: 'Node B' }
 let sends: Array<{ connectionId: string } & Record<string, unknown>>
 let profiles: SessionAgentProfile[]
 let created: Array<Record<string, unknown>>
+let linked: Array<Record<string, unknown>>
 /** The node's answer to `session.requestAgentsConfirm`; a pending promise keeps the card open. */
 let confirmAnswer: (input: { launches: unknown[] }) => Promise<{ action: string; content?: Record<string, unknown> }>
 let confirmCalls: Array<Record<string, unknown>>
@@ -167,13 +168,15 @@ function fakePort(): RemoteCollaborationPort {
     send: async (connectionId, input) => { sends.push({ connectionId, ...input }) },
     getSession: async (_connectionId, sessionId) => sessionId === 'node-parent'
       ? { status: 'streaming', pendingInteraction: null, title: 'Planner', projectId: 'pa', cwd: '/a/app' }
-      : { status: 'idle', pendingInteraction: null },
+      : sessionId === 'peer-b'
+        ? { status: 'idle', pendingInteraction: null, title: 'Reviewer', projectId: 'pb', harnessId: 'claude', providerId: 'claude-base' }
+        : { status: 'idle', pendingInteraction: null },
     gitDivergence: async () => parentGit,
     requestAgentsConfirm: async (_connectionId, input) => {
       confirmCalls.push(input as unknown as Record<string, unknown>)
       return confirmAnswer(input)
     },
-    linkExternalPeer: async () => {},
+    linkExternalPeer: async (connectionId, input) => { linked.push({ connectionId, ...input }) },
     eventHead: async () => '0',
     listEvents: async () => [],
     watchEvents: async () => () => {},
@@ -192,6 +195,7 @@ function fakeChild(id: string) {
     getPendingInteractions: () => [],
     on: () => () => {},
     setTitle: () => {},
+    admitTaskNotification: async () => {},
     send: async (input: Record<string, unknown>) => { turns.push(input) },
   }
 }
@@ -226,6 +230,7 @@ beforeEach(() => {
   sends = []
   profiles = [{ id: 'claude-base', name: 'Claude', harnessId: 'claude', models: [], efforts: [], apiProviders: [], defaultConfig: {} } as unknown as SessionAgentProfile]
   created = []
+  linked = []
   confirmCalls = []
   parentGit = { upstream: null, unpushedCommits: 2, porcelain: ' M src/a.ts\n?? notes.md\n' }
   parentIdentity = `git:${ORIGIN}`
@@ -418,18 +423,48 @@ describe('a session on a node launching through this desktop', () => {
     expect(grants()).toEqual([])
   })
 
-  it('names a launch on the caller\'s own node, one without a machine, or a link as not supported from a node', async () => {
+  it('leaves a launch or link on the caller\'s own node, or one without a machine, to the node', async () => {
     for (const launch of [
       // The node approves launches on itself.
       { launchId: 'l1', agentId: 'claude-base', environment: 'env-a', summary: 's', title: 'There' },
       { launchId: 'l1', agentId: 'claude-base', summary: 's', title: 'Unnamed' },
-      { launchId: 'l1', mode: 'link', sessionId: 'x', environment: 'env-b' },
+      { launchId: 'l1', mode: 'link', sessionId: 'x', environment: 'env-a' },
     ]) {
       const reply = await run('session_collab_request', { launches: [launch] })
       expect(reply.isError).toBe(true)
-      if (launch.title) expect(reply.content[0]!.text).toMatch(/approved there/)
+      expect(reply.content[0]!.text).toMatch(/approved there/)
     }
     expect(confirmCalls).toEqual([])
+  })
+
+  it('links a session on another machine: the peer\'s mail reaches the node parent', async () => {
+    collaborationWakeQueue(host())
+    const link = { launches: [{ launchId: 'k1', mode: 'link', sessionId: 'peer-b', environment: 'env-b', summary: 'Review it' }] }
+    expect(resultJson(await run('session_collab_request', link))).toMatchObject({ status: 'approved', launches: [{ launchId: 'k1' }] })
+    const config = JSON.parse(grants()[0]!.config_json)
+    expect(config).toMatchObject({ peerHarnessId: 'claude', remotePeer: { environmentId: 'env-b' }, remoteParent: { environmentId: 'env-a' } })
+
+    expect(resultJson(await run('session_collab_start', { launchId: 'k1' }))).toMatchObject({ status: 'linked', environmentId: 'env-b' })
+    expect(remoteCollabTarget('peer-b')).toMatchObject({ environmentId: 'env-b' })
+    // The peer's machine sends its mailbox tools here from now on.
+    expect(linked).toEqual([expect.objectContaining({ connectionId: 'conn-b', sessionId: 'peer-b', peerSessionId: 'node-parent' })])
+    await runRemoteChildMailboxTool('env-b', 'peer-b', 'session_collab_send', { content: 'reviewed' })
+    await vi.waitFor(() => expect(sends.at(-1)).toMatchObject({ connectionId: 'conn-a', sessionId: 'node-parent' }))
+  })
+
+  it('refuses a harness this desktop did not grant the node, in the list, a launch and a link', async () => {
+    state.meshRefusal = (_caller, _targets, harnesses) => (harnesses.includes('claude') ? 'This desktop has not granted Node A Agent for claude.' : null)
+    const listed = resultJson(await run('session_collab_list_agents', {})).environments
+    expect(listed.every((env: { agents: unknown[] }) => env.agents.length === 0)).toBe(true)
+    for (const launch of [
+      { launchId: 'l1', agentId: 'claude-base', environment: 'env-desk', summary: 's', title: 'Here' },
+      { launchId: 'l1', agentId: 'claude-base', environment: 'env-b', summary: 's', title: 'There' },
+      { launchId: 'k1', mode: 'link', sessionId: 'peer-b', environment: 'env-b', summary: 'Review it' },
+    ]) {
+      expect(resultJson(await run('session_collab_request', { launches: [launch] })).message).toMatch(/Agent for claude/)
+    }
+    expect(confirmCalls).toEqual([])
+    expect(grants()).toEqual([])
   })
 
   it('lists this desktop with its own agents, and the machines the mesh lets the caller launch on, never the caller itself', async () => {
@@ -504,6 +539,26 @@ describe('a session on a node launching through this desktop', () => {
       wakeParentOfStoppedChild(here, 'node-parent', childId, 'idle', 'stop-1')
       await vi.waitFor(() => expect(sends.length).toBeGreaterThan(before))
       expect(sends.at(-1)).toMatchObject({ connectionId: 'conn-a', sessionId: 'node-parent', source: 'task-notification' })
+    })
+
+    it('links a session of this desktop: its mail wakes the node parent', async () => {
+      const { host: here } = creatingHost()
+      state.sessionHost = here
+      collaborationWakeQueue(here)
+      state.db!.prepare("INSERT INTO sessions (id, project_id, title, provider, provider_id) VALUES ('desk-peer', 'p-desk', 'Docs', 'claude', 'claude-base')").run()
+      const harnessesChecked: string[] = []
+      state.meshRefusal = (_caller, _targets, harnesses) => { harnessesChecked.push(...harnesses); return null }
+      const link = { launches: [{ launchId: 'k1', mode: 'link', sessionId: 'desk-peer', environment: 'env-desk', summary: 'Docs' }] }
+      expect(resultJson(await runNodeSessionCollabTool(caller, 'session_collab_request', link, here)).status).toBe('approved')
+      expect(harnessesChecked).toContain('claude')
+      expect(JSON.parse(grants()[0]!.config_json)).toMatchObject({ peerHarnessId: 'claude', remoteParent: { environmentId: 'env-a' } })
+      expect(resultJson(await runNodeSessionCollabTool(caller, 'session_collab_start', { launchId: 'k1' }, here)).status).toBe('linked')
+      // A local link binds nothing on another machine.
+      expect(linked).toEqual([])
+      expect(resultJson(await sendSessionMessage('desk-peer', { content: 'docs ready' }, here)).status).toBe('sent')
+      await vi.waitFor(() => expect(sends.at(-1)).toMatchObject({ connectionId: 'conn-a', sessionId: 'node-parent', source: 'task-notification' }))
+      const read = await runRemoteChildMailboxTool('env-a', 'node-parent', 'session_collab_retrieve', {})
+      expect(resultJson(read.reply).messages.map((m: { content: string }) => m.content)).toEqual(['docs ready'])
     })
 
     it('clones the node checkout\'s origin when this desktop has none', async () => {

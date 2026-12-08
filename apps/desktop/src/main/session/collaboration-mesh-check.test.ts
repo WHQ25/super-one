@@ -4,7 +4,7 @@ const state = vi.hoisted(() => ({
   inMesh: true,
   members: [] as Array<{ environmentId: string; key: string; name: string }>,
   /** What this desktop grants each member key. */
-  grants: new Map<string, Array<{ capability: string; scope: null }>>(),
+  grants: new Map<string, Array<{ capability: string; scope: Record<string, unknown> | null }>>(),
   /** Each other member's report: what it offers, and what it grants this desktop. */
   reports: [] as Array<{ id: string; key: string; offers: string[]; grantsCaller: string[] }>,
 }))
@@ -60,6 +60,16 @@ describe('a node session launching through this desktop', () => {
     expect(checkNodeAgentLaunch('env-a', ['env-b'])).toMatchObject({ ok: false, message: expect.stringMatching(/not granted Node A Agent/) })
     state.grants = new Map([['key-a', [{ capability: '*', scope: null }]]])
     expect(checkNodeAgentLaunch('env-a', ['env-b']).ok).toBe(true)
+  })
+
+  it('admits only the harnesses an Agent grant narrowed to some covers', () => {
+    state.grants = new Map([['key-a', [{ capability: 'agent', scope: { harness: ['claude', 'codex'] } }]]])
+    expect(checkNodeAgentLaunch('env-a', [], ['claude', 'codex'])).toEqual({ ok: true })
+    expect(checkNodeAgentLaunch('env-a', ['env-b'], ['claude', 'cursor']))
+      .toMatchObject({ ok: false, message: expect.stringMatching(/not granted Node A Agent for cursor/) })
+    // A whole grant, here `*`, admits every harness.
+    state.grants = new Map([['key-a', [{ capability: '*', scope: null }]]])
+    expect(checkNodeAgentLaunch('env-a', [], ['cursor']).ok).toBe(true)
   })
 
   it('is refused when the target\'s report lacks Agent, offered or granted', () => {

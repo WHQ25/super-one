@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { Kv, RelayClient } from '@superone/relay-client'
 import type { Locale } from '@superone/shared/agent-types'
 import {
+  applyEnvironmentHarnessOptions,
   applyEnvironmentProjectsError,
   applyMutedEnvironments,
   applyEnvironmentProjectsLoading,
@@ -50,6 +51,8 @@ export interface MultiDeviceEnvironmentsState {
   setActiveEnvironmentId: (environmentId: string | null) => void
   refreshEnvironments: () => Promise<void>
   refreshEnvironment: (environmentId: string) => Promise<void>
+  /** Re-reads what each node advertises from the desktop's environment list; no node is asked. */
+  refreshHarnessOptions: () => Promise<void>
   mutedEnvironmentIds: ReadonlySet<string>
   /** Phone-only: stops (or resumes) following that host's events. The host stays connected to the desktop. */
   setEnvironmentMuted: (environmentId: string, muted: boolean) => void
@@ -156,6 +159,19 @@ export function useMultiDeviceEnvironments({
     await meshPromise
   }, [client, connected, fallbackLocalLabel, loadProjectsForBucket, mutedRef, stopAllRemoteFeeds, timeoutMs])
 
+  const refreshHarnessOptions = useCallback(async () => {
+    if (!client || !connected) return
+    const generation = generationRef.current
+    try {
+      const { environmentId: localEnvId, environments } = await readEnvironmentList(client, timeoutMs)
+      if (!mountedRef.current || generationRef.current !== generation) return
+      const fresh = normalizeEnvironmentBuckets(environments, localEnvId, fallbackLocalLabel)
+      setBuckets((current) => applyEnvironmentHarnessOptions(current, fresh))
+    } catch {
+      // The list read at connect stands.
+    }
+  }, [client, connected, fallbackLocalLabel, timeoutMs])
+
   const refreshEnvironment = useCallback(async (environmentId: string) => {
     if (!client || !connected || mutedRef.current.has(environmentId)) return
     const generation = generationRef.current
@@ -248,6 +264,7 @@ export function useMultiDeviceEnvironments({
     setActiveEnvironmentId,
     refreshEnvironments,
     refreshEnvironment,
+    refreshHarnessOptions,
     mutedEnvironmentIds: muted,
     setEnvironmentMuted,
   }

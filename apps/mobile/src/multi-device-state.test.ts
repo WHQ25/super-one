@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { EnvironmentListItem } from '@superone/shared/environment/client-view'
 import {
+  applyEnvironmentHarnessOptions,
   applyEnvironmentProjectsError,
   applyEnvironmentProjectsLoading,
   applyEnvironmentProjectsSuccess,
@@ -112,6 +113,31 @@ describe('multi-device-state', () => {
     expect(buckets[1]!.platform).toBe('linux')
     expect(buckets[1]!.capabilities?.['session.archive']).toBe(true)
     expect(buckets[1]!.capabilities?.['git.clone']).toBe(true)
+  })
+
+  it("lists a node's advertised harnesses and leaves the desktop's to its own list", () => {
+    const caps = (harnessIds: string[]) => ({ methods: [], harnessIds, coldSessionResume: false, turnReattach: false, hostActionV1: false }) as never
+    const [local, node, legacy, undescribed] = normalizeEnvironmentBuckets([
+      envItem({ connectionId: 'local', environmentId: 'env-local', kind: 'local', capabilities: caps(['claude']) }),
+      envItem({ environmentId: 'env-node', capabilities: caps(['dsh', 'codex']) }),
+      envItem({ connectionId: 'conn-2', environmentId: 'env-legacy', capabilities: caps(['acp']) }),
+      envItem({ connectionId: 'conn-3', environmentId: 'env-new' }),
+    ], 'env-local', 'This Mac')
+    expect(local!.harnessOptions).toBeUndefined()
+    expect(node!.harnessOptions?.map((option) => option.key)).toEqual(['codex', 'dsh'])
+    expect(legacy!.harnessOptions?.map((option) => option.provider)).toEqual(['acp-grok'])
+    expect(undescribed!.harnessOptions).toBeUndefined()
+  })
+
+  it('takes fresh harnesses without touching projects, and keeps unchanged buckets', () => {
+    const codex = { key: 'codex', provider: 'codex', acpAgentId: null, label: 'Codex' } as const
+    const claude = { key: 'claude', provider: 'claude', acpAgentId: null, label: 'Claude Code' } as const
+    const node = { ...normalizeEnvironmentBuckets([envItem()], null, 'Mac')[0]!, projectsStatus: 'ready' as const, harnessOptions: [codex] }
+    const buckets = [node]
+    expect(applyEnvironmentHarnessOptions(buckets, [{ ...node, projects: [], harnessOptions: [codex] }])).toBe(buckets)
+    const [next] = applyEnvironmentHarnessOptions(buckets, [{ ...node, projectsStatus: 'idle', harnessOptions: [claude, codex] }])
+    expect(next!.harnessOptions).toEqual([claude, codex])
+    expect(next!.projectsStatus).toBe('ready')
   })
 
   it('synthesizes a fallback local bucket when environment list is empty', () => {

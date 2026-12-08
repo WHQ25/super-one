@@ -254,6 +254,10 @@ export function MobileApp() {
   const [projects, setProjects] = useState<Project[]>([])
   const [sessions, setSessions] = useState<SessionRow[]>([])
   const [project, setProject] = useState<Project | null>(null)
+  // The project a switch is opening. The device and harnesses on screen follow
+  // it from the tap, not once its sessions and Git state have loaded.
+  const [switchingProject, setSwitchingProject] = useState<Project | null>(null)
+  const landingProject = switchingProject ?? project
   const [sessionId, setSessionId] = useState<string | null>(null)
   // Chat with no session is the new-session landing, so that is the title
   // whenever nothing is open — not only after the New Session button.
@@ -440,9 +444,8 @@ export function MobileApp() {
   })
   const multiDeviceRef = useLatestRef(multiDevice)
   // The device under the new-session title offers its own harnesses, not the desktop's.
-  const projectEnvironment = deriveActiveEnvironmentBucket(multiDevice.buckets, project?.path, multiDevice.activeEnvironmentId, routedEnvironmentId)
-  const projectEnvironmentId = projectEnvironment?.environmentId
-  const { options: projectHarnessOptions, ready: projectHarnessOptionsReady } = useEnvironmentHarnessOptions(workspaceClient, projectEnvironmentId, harnessOptions)
+  const projectEnvironment = deriveActiveEnvironmentBucket(multiDevice.buckets, landingProject?.path, multiDevice.activeEnvironmentId, routedEnvironmentId)
+  const { options: projectHarnessOptions, ready: projectHarnessOptionsReady } = useEnvironmentHarnessOptions(workspaceClient, projectEnvironment, harnessOptions)
   const addProjectEnvIdRef = useRef<string | null>(null)
   const directory = useRemoteDirectory(clientRef)
   const { load: loadDirectory, path: directoryPath, items: directoryItems } = directory
@@ -1861,10 +1864,19 @@ export function MobileApp() {
     harnessSelection.resetForProvider(harnessSelection.selectedProviderRef.current, harnessSelection.selectedAcpAgentIdRef.current)
     setProject(projects.find(row => row.path === path) ?? projects[0] ?? null)
   }
-  const runWorkspaceTransition = (action: (signal: AbortSignal) => Promise<void>) => sessionTransitionRef.current.run(async (signal) => {
-    ++sessionLinkGenerationRef.current
-    await action(signal)
-  })
+  /** `target` is the project the transition opens; the screen follows it until the transition ends. */
+  const runWorkspaceTransition = async (action: (signal: AbortSignal) => Promise<void>, target?: Project | null) => {
+    const switching = target && target.path !== project?.path ? target : null
+    if (switching) setSwitchingProject(switching)
+    try {
+      await sessionTransitionRef.current.run(async (signal) => {
+        ++sessionLinkGenerationRef.current
+        await action(signal)
+      })
+    } finally {
+      if (switching) setSwitchingProject((current) => current === switching ? null : current)
+    }
+  }
   const openSession = (row: SessionRow, targetProject = project) => runWorkspaceTransition(async (signal) => {
     const client = clientRef.current
     const p = targetProject
@@ -2100,8 +2112,8 @@ export function MobileApp() {
     if (!continuation) {
       harnessSelection.clearUserChosen()
       const hostClient = clientRef.current
-      const targetEnvironmentId = findBucketForProjectKey(multiDeviceRef.current.buckets, targetProject?.path)?.environmentId
-      const options = hostClient ? await harnessOptionsForEnvironment(hostClient, targetEnvironmentId, harnessOptionsRef.current) : harnessOptionsRef.current
+      const targetEnvironment = findBucketForProjectKey(multiDeviceRef.current.buckets, targetProject?.path)
+      const options = hostClient ? await harnessOptionsForEnvironment(hostClient, targetEnvironment, harnessOptionsRef.current) : harnessOptionsRef.current
       if (signal.aborted) return
       const defaultOption = options[0]
       if (defaultOption) {
@@ -2156,7 +2168,7 @@ export function MobileApp() {
           isCurrent, apply, () => setStatus(t('Agent settings are unavailable. Refresh the model list and try again.')))
       }
     }
-  })
+  }, targetProject)
   /** Open a project for a new session — the picker's only exit that keeps state. */
   const chooseProject = (target: Project) =>
     runUiAction(() => {
@@ -2166,7 +2178,7 @@ export function MobileApp() {
           if (signal.aborted) return
           setWorktreeSelection(LOCAL_WORKTREE_SELECTION)
           setScreen('chat')
-        })
+        }, target)
       }
       return startNewSession(target)
     },
@@ -2246,7 +2258,9 @@ export function MobileApp() {
   /** Switcher pick: an ACP row also pins which agent it stood for. */
   const selectHarness = (option: RemoteHarnessOption) => {
     const client = clientRef.current
-    if (!client || !project) return
+    // Mid-switch the tabs are the target device's; its catalog is what the pick needs.
+    const target = landingProject
+    if (!client || !target) return
     harnessSelection.markUserChosen()
     const request = ++systemInfoRequestRef.current
     const apply = (info: import('@superone/shared/agent-types').RemoteSystemInfo) => {
@@ -2255,10 +2269,10 @@ export function MobileApp() {
       applySystemInfo(option.provider, info)
       setHarness(option.provider)
     }
-    const cached = peekHarnessResource(client, 'get_system_info', project.path, option.provider, option.acpAgentId)
+    const cached = peekHarnessResource(client, 'get_system_info', target.path, option.provider, option.acpAgentId)
     if (cached) apply(cached)
     else runUiAction(async () => {
-      apply(await requestHarnessResource(client, 'get_system_info', project.path, option.provider, false, option.acpAgentId))
+      apply(await requestHarnessResource(client, 'get_system_info', target.path, option.provider, false, option.acpAgentId))
     }, setStatus, 'failed to load agent settings')
   }
   // Switching the working device swaps the harness list; a new-session draft on
@@ -2270,10 +2284,11 @@ export function MobileApp() {
     harnessSelection.resetForProvider(fallback.provider, fallback.acpAgentId ?? null)
     void loadShellDetails(fallback.provider, project, false, false, fallback.acpAgentId ?? null)
   })
+  // Judged once the project has switched too: a catalog load mid-switch would cancel the switch.
+  const projectHarnessOptionsSettled = projectHarnessOptionsReady && !switchingProject
   useEffect(() => {
-    // Until the device's own list arrives the desktop's stands in; judging the draft against it would drop a harness only the device has.
-    if (projectHarnessOptionsReady) adoptEnvironmentDefault(projectHarnessOptions)
-  }, [projectHarnessOptions, projectHarnessOptionsReady])
+    if (projectHarnessOptionsSettled) adoptEnvironmentDefault(projectHarnessOptions)
+  }, [projectHarnessOptions, projectHarnessOptionsSettled])
   /**
    * The first send creates the session it goes into. `turn` is that message:
    * it is painted, and the title taken from it, before the draft flush and the
@@ -2779,7 +2794,7 @@ export function MobileApp() {
     connected: connectionState === 'connected',
     screen,
     sidebarVisible: tabletMultiPane,
-    project,
+    project: landingProject,
     routedEnvironmentId,
     multiDevice,
     activitySessions: workspaceActivity.sessions,

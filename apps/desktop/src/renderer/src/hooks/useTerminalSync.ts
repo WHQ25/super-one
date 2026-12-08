@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import type { TerminalEvent, TerminalListItem } from '@superone/shared/agent-types'
 import { parseRemoteProjectKey, parseRemoteTerminalKey } from '@superone/shared/remote-resource-key'
 import { useAppStore } from '@/stores/app'
+import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import { useTerminalStore } from '@/stores/terminal'
 import { useTerminalPanel } from './useTerminalPanel'
 import { dropActivityTerminalTab, revealTerminalTabInActivity } from '@/lib/activity/activity-panel-api'
@@ -60,14 +61,18 @@ export function useTerminalSync(): void {
       if (event.type === 'terminal_created') {
         const layoutKey = terminalLayoutOwner(event.item)
         if (layoutKey) rememberSessionTerminal({ terminalId: event.item.terminalId, title: event.item.title, layoutKey })
-        if (!folder || !tabBelongsToProject(event.item, folder)) return
         // An agent-opened tab is the agent's screen: dock it next to the agent's
         // browser tabs so the user can find it and take over, without opening the
         // panel — like browser automation, the agent's work runs in the background.
         // The reveal is owner-aware, so a tab for a session the user is not viewing
-        // waits in main until that session is restored.
-        if (event.item.agentSessionId) revealTerminalTabInActivity(event.item, { reveal: false })
-        else if (tabShowsInTerminalPanel(event.item, folder)) upsertTab(folder, event.item)
+        // waits in main until that session is restored. The owner, not the cwd,
+        // places it: a tab opened for a mesh member's session starts on this
+        // machine's disk while that session's project is the member's.
+        if (event.item.agentSessionId) {
+          revealTerminalTabInActivity(event.item, { reveal: false })
+          return
+        }
+        if (folder && tabShowsInTerminalPanel(event.item, folder)) upsertTab(folder, event.item)
         return
       }
       if (!event.terminalId) return
@@ -87,14 +92,25 @@ export function useTerminalSync(): void {
       }
     })
     // Tabs created before this window subscribed still belong to their session.
-    void window.terminal.list().then((items) => {
-      for (const item of items) {
-        const layoutKey = terminalLayoutOwner(item)
-        if (!layoutKey || item.status !== 'running') continue
-        rememberSessionTerminal({ terminalId: item.terminalId, title: item.title, layoutKey })
-      }
-    }).catch(() => {})
-    return off
+    // A mesh member's session is known only once the environments load, so
+    // file them again when those change.
+    const remember = () => {
+      void window.terminal.list().then((items) => {
+        for (const item of items) {
+          const layoutKey = terminalLayoutOwner(item)
+          if (!layoutKey || item.status !== 'running') continue
+          rememberSessionTerminal({ terminalId: item.terminalId, title: item.title, layoutKey })
+        }
+      }).catch(() => {})
+    }
+    remember()
+    const offEnvironments = useMultiHostSidebarStore.subscribe((state, previous) => {
+      if (state.environments !== previous.environments) remember()
+    })
+    return () => {
+      off()
+      offEnvironments()
+    }
   }, [upsertTab, removeTab, renameTab, setTabOwner, setTabControl, setActive, setOpen])
 }
 

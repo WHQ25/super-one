@@ -1,8 +1,11 @@
 /** @vitest-environment jsdom */
 
 import { renderHook } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TerminalEvent, TerminalListItem } from '@superone/shared/agent-types'
+import { remoteSessionKey, routedTerminalOwner } from '@superone/shared/remote-resource-key'
+import { resetSessionTerminalsForTest, sessionTerminals } from '@/lib/activity/session-terminals'
+import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 
 const dropActivityTerminalTab = vi.fn()
 const revealTerminalTabInActivity = vi.fn()
@@ -80,6 +83,32 @@ describe('useTerminalSync on terminal_exited', () => {
     // The launcher docks the tab itself once create() resolves.
     expect(revealTerminalTabInActivity).not.toHaveBeenCalled()
     expect(storeState.upsertTab).not.toHaveBeenCalled()
+  })
+})
+
+describe("useTerminalSync for a tab a mesh member's session opened here", () => {
+  afterEach(() => {
+    useMultiHostSidebarStore.setState({ environments: [] })
+    vi.mocked(window.terminal.list).mockResolvedValue([])
+    resetSessionTerminalsForTest()
+  })
+
+  it('docks it by its owner though its cwd is outside the project on screen', () => {
+    renderHook(() => useTerminalSync())
+    const item = { terminalId: 't5', cwd: '/Users/me/app', agentSessionId: routedTerminalOwner('env-node', 'sess-1') } as TerminalListItem
+    emit({ type: 'terminal_created', item } as TerminalEvent)
+    expect(revealTerminalTabInActivity).toHaveBeenCalledWith(item, { reveal: false })
+    expect(storeState.upsertTab).not.toHaveBeenCalled()
+  })
+
+  it('files a tab listed before the environments loaded under its session once they do', async () => {
+    const owner = routedTerminalOwner('env-node', 'sess-1')
+    vi.mocked(window.terminal.list).mockResolvedValue([{ terminalId: 't6', title: 'dev', cwd: '/Users/me/app', status: 'running', agentSessionId: owner } as TerminalListItem])
+    renderHook(() => useTerminalSync())
+    await vi.waitFor(() => expect(sessionTerminals(owner).map((ref) => ref.terminalId)).toEqual(['t6']))
+
+    useMultiHostSidebarStore.setState({ environments: [{ environmentId: 'env-node', connectionId: 'cli-1', label: 'node', kind: 'cli-node', connection: 'connected', projectsStatus: 'ready', projectsError: null, checkouts: [] }] })
+    await vi.waitFor(() => expect(sessionTerminals(remoteSessionKey('cli-1', 'sess-1')).map((ref) => ref.terminalId)).toEqual(['t6']))
   })
 })
 

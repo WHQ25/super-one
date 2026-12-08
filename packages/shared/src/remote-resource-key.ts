@@ -57,6 +57,21 @@ export function parseRemoteProjectKey(key: string): { connectionId: string; path
   }
 }
 
+/**
+ * Owner id (`agentSessionId`) of a terminal tab a host opened for another mesh
+ * member's session (`member` is that member's environment id): one per member
+ * and session.
+ */
+export function routedTerminalOwner(member: string, sessionId: string): string {
+  return `mesh:${member}:${sessionId}`
+}
+
+/** The member and session of a {@link routedTerminalOwner}; `null` for any other owner. */
+export function parseRoutedTerminalOwner(owner: string): { member: string; sessionId: string } | null {
+  const match = /^mesh:([^:]+):(.+)$/.exec(owner)
+  return match ? { member: match[1]!, sessionId: match[2]! } : null
+}
+
 /** Renderer-only layout ownership; local ids retain their existing keys. */
 export function remoteSessionKey(connectionId: string, sessionId: string): string {
   return `remote-session:${connectionId}:${sessionId}`

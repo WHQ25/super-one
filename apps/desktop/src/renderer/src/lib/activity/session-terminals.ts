@@ -1,13 +1,30 @@
-import { parseRemoteTerminalKey, remoteSessionKey } from '@superone/shared/remote-resource-key'
+import { parseRemoteTerminalKey, parseRoutedTerminalOwner, remoteSessionKey } from '@superone/shared/remote-resource-key'
+import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 
 /**
  * Session whose activity panel owns this PTY. A remote terminal's agent id is
  * joined with the node connection, matching `projectSessionKey`. User-opened
  * tabs have no agent session and stay with whichever layout docked them.
+ *
+ * A tab a host opened for another mesh member's session is owned by
+ * `routedTerminalOwner(member, sessionId)`, wherever the tab runs: it belongs
+ * to that member's session as this desktop shows it, a session of this
+ * desktop or of a node it is connected to. A member it does not show keeps
+ * the owner as it is, so the tab docks in none of its sessions.
  */
 export function terminalLayoutOwner(item: { terminalId: string; agentSessionId?: string }): string | undefined {
+  const owner = item.agentSessionId
+  if (!owner) return undefined
+  const routed = parseRoutedTerminalOwner(owner)
+  if (routed) return memberSessionKey(routed.member, routed.sessionId) ?? owner
   const remote = parseRemoteTerminalKey(item.terminalId)
-  return remote && item.agentSessionId ? remoteSessionKey(remote.connectionId, item.agentSessionId) : item.agentSessionId
+  return remote ? remoteSessionKey(remote.connectionId, owner) : owner
+}
+
+function memberSessionKey(member: string, sessionId: string): string | undefined {
+  const environment = useMultiHostSidebarStore.getState().environments.find((bucket) => bucket.environmentId === member)
+  if (!environment) return undefined
+  return environment.kind === 'local' ? sessionId : remoteSessionKey(environment.connectionId, sessionId)
 }
 
 export interface SessionTerminalRef {

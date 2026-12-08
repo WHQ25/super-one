@@ -59,7 +59,7 @@ export {
 
 import { meshStatus, syncMeshRecords } from './store'
 import { listCapabilityGrants, recordCapabilityActivity } from './grants'
-import { bindMeshClient, recordMeshPeerReport, unbindMeshClient, verifyMeshBind } from './peer-links'
+import { bindMeshClient, meshMemberOffers, recordMeshPeerReport, unbindMeshClient, verifyMeshBind } from './peer-links'
 import { meshOfferChains, writeMeshGrants } from './delegations'
 import { effectiveCapabilityGrants, effectivePassedOnGrants, readMeshLocalLimits } from './local-limits'
 import { openPeerArtifacts } from './peer-artifact'
@@ -121,6 +121,7 @@ export function meshRpcPort(nodeHome: string, options: MeshRpcPortOptions = {}) 
       return key
     },
     recordPeerReport: (memberKey: string, report: unknown) => recordMeshPeerReport(nodeHome, memberKey, report),
+    memberOffers: (memberKey: string) => meshMemberOffers(nodeHome, memberKey),
     offerChains: (memberKey: string) => meshOfferChains(nodeHome, memberKey),
     exchangeRouteHints: (memberKey: string, hints: unknown) => exchangeMeshRouteHints(nodeHome, memberKey, hints),
     unbind: (clientSessionId: string) => unbindMeshClient(nodeHome, clientSessionId),

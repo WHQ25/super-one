@@ -408,16 +408,26 @@ describe('mesh admission', () => {
     replaceCapabilityGrants(home, { memberFingerprint: other.fingerprint, grants: [{ capability: 'browser' }, { capability: 'agent' }] })
     const described = await dispatchRpc('environment.descriptor', {}, descriptorContext(home, owner.publicKeyFingerprint, owner.environmentId, owner.label))
     const members = (described.result as ExecutionEnvironmentDescriptor).members
+    // What this host grants the phone is not what the phone offers: unreported, it offers nothing.
     const phone = members?.find((member) => member.environmentId === 'env-other')
-    expect(phone?.offered).toEqual(['agent', 'browser'])
-    expect(phone?.callerGrants).toEqual(['browser'])
+    expect(phone?.offered).toEqual([])
+    expect(phone?.callerGrants).toEqual([])
     expect(members?.find((member) => member.key === owner.publicKeyFingerprint)?.callerGrants).toEqual(['ai.provider', 'browser'])
+
+    // It offers what it reported, the view routing uses; the caller holds none of it here.
+    const port = meshRpcPort(home)
+    port.recordPeerReport(other.fingerprint, { offered: ['ai.provider'] })
+    const reported = await dispatchRpc('environment.descriptor', {}, { ...descriptorContext(home, owner.publicKeyFingerprint, owner.environmentId, owner.label), mesh: port })
+    const reportedPhone = (reported.result as ExecutionEnvironmentDescriptor).members?.find((member) => member.environmentId === 'env-other')
+    expect(reportedPhone?.offered).toEqual(['ai.provider'])
+    expect(reportedPhone?.callerGrants).toEqual([])
 
     // What the caller holds is what this host enforces: a step it passes on and its role's `access` count, a capability it blocks does not.
     replaceCapabilityGrants(home, { memberFingerprint: owner.publicKeyFingerprint, originMember: other.fingerprint, grants: [{ capability: 'agent' }] })
     setMeshMemberBlocks(home, owner.publicKeyFingerprint, ['browser'])
-    const limited = await dispatchRpc('environment.descriptor', {}, { ...descriptorContext(home, owner.publicKeyFingerprint, owner.environmentId, owner.label), mesh: meshRpcPort(home) })
+    const limited = await dispatchRpc('environment.descriptor', {}, { ...descriptorContext(home, owner.publicKeyFingerprint, owner.environmentId, owner.label), mesh: port })
     const limitedMembers = (limited.result as ExecutionEnvironmentDescriptor).members
+    expect(limitedMembers?.find((member) => member.environmentId === 'env-other')?.offered).toEqual(['ai.provider', 'agent'])
     expect(limitedMembers?.find((member) => member.environmentId === 'env-other')?.callerGrants).toEqual(['agent'])
     expect(limitedMembers?.find((member) => member.key === owner.publicKeyFingerprint)?.callerGrants).toEqual(['ai.provider', 'access'])
     const hidden = await dispatchRpc('environment.descriptor', {}, {

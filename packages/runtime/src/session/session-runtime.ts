@@ -36,7 +36,9 @@ import {
   type RespondHostActionResult,
   type SessionLoadResult,
   type SessionMessagesListResult,
+  type ControlLease,
   type EnvironmentEventEnvelope,
+  type SessionControlHolder,
   type SessionRef,
 } from '@superone/shared/environment'
 import {
@@ -348,6 +350,8 @@ export class SessionRuntime {
    */
   private readonly systemPromptAppends = new Map<string, string>()
   private readonly controllerLabel?: (clientSessionId: string) => string | null
+  /** The lease each session's last `session_control_holder` named. */
+  private readonly publishedHolders = new Map<string, string>()
   private readonly terminalTabsGate?: TerminalTabsGate
   private readonly routedTerminalGate?: RoutedTerminalGate
   /** The permission mode each running turn was sent with. */
@@ -371,7 +375,7 @@ export class SessionRuntime {
       mcpAppResources?: McpAppResourceStore
       /** Tests may disable or shorten the runtime sweep; production uses 30s. */
       runtimeReaperIntervalMs?: number
-      /** Pairing label of a controller, so its agent's launch tasks say which device sent them. */
+      /** Name of a controller, so its agent's launch tasks and control holder say which device it is. */
       controllerLabel?: (clientSessionId: string) => string | null
       /** Authorizes a `terminal_tabs` call a harness asked this host about (rules, then the terminal prompt). */
       terminalTabsGate?: TerminalTabsGate
@@ -1101,6 +1105,34 @@ export class SessionRuntime {
     return this.readModel?.messageCount(sessionId) ?? this.live.get(sessionId)!.transcript.length
   }
 
+  /**
+   * Record who drives a session now on its stream, so a client watching it
+   * names that device. A lease's change is recorded once.
+   */
+  publishControlHolder(sessionId: string, lease: ControlLease | null): void {
+    if (!this.live.has(sessionId)) return
+    const key = lease ? `${lease.leaseId}:${lease.generation}` : null
+    if ((this.publishedHolders.get(sessionId) ?? null) === key) return
+    if (key) this.publishedHolders.set(sessionId, key)
+    else this.publishedHolders.delete(sessionId)
+    const event: AgentEvent = { type: 'session_control_holder', holder: lease ? this.holderOf(lease) : null }
+    this.events.appendSession({
+      sessionId,
+      eventType: SESSION_DURABLE_EVENT.agentEvent,
+      payload: { event, ...(lease ? { holderClient: lease.holderClientId } : {}) },
+    })
+  }
+
+  controlHolderFor(sessionId: string, readerClientSessionId: string): SessionControlHolder | null {
+    const lease = this.leases.get?.({ environmentId: this.environmentId, sessionId }) ?? null
+    return lease && lease.holderClientId !== readerClientSessionId ? this.holderOf(lease) : null
+  }
+
+  /** Clients hold a node's leases themselves; a phone a controller relays acts under that controller. */
+  private holderOf(lease: ControlLease): SessionControlHolder {
+    return { kind: 'controller', label: this.controllerLabel?.(lease.holderClientId) ?? null }
+  }
+
   get(sessionId: string, options?: { includeTranscript?: boolean }): NodeSessionRecord | null {
     const s = this.live.get(sessionId)
     return s ? this.clone(s, options?.includeTranscript) : null
@@ -1221,11 +1253,19 @@ export class SessionRuntime {
     return this.events.listAfter(afterSequence).map((envelope) => this.viewEvent(envelope, reader))
   }
 
-  /** Mod events are addressed per reader; a host request no longer pending reads as empty. */
+  /**
+   * Mod events are addressed per reader; a host request no longer pending
+   * reads as empty. The holder of a session reads itself as nobody, and no
+   * reader learns the holder's client id.
+   */
   viewEvent(envelope: EnvironmentEventEnvelope, reader?: { clientSessionId: string }): EnvironmentEventEnvelope {
     if (envelope.aggregateType !== 'session' || envelope.eventType !== SESSION_DURABLE_EVENT.agentEvent) return envelope
-    const payload = envelope.payload as { event?: AgentEvent } | null
+    const payload = envelope.payload as { event?: AgentEvent; holderClient?: string } | null
     const event = payload?.event
+    if (event?.type === 'session_control_holder') {
+      const self = !!payload?.holderClient && payload.holderClient === reader?.clientSessionId
+      return { ...envelope, payload: { event: self ? { ...event, holder: null } : event } }
+    }
     if (!event?.type.startsWith('mod_')) return envelope
     if (event.type === 'mod_host_request' && !this.turnRunner.isModHostRequestPending?.(envelope.aggregateId, event.requestId)) {
       return { ...envelope, payload: {} }

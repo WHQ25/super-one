@@ -733,6 +733,9 @@ interface ControlLease {
   window, a phone or a controller desktop, with the paired name). Holder
   changes ride the session stream as `session_control_holder` events and the
   session record carries `controlHolder`; each reader sees itself as nobody.
+  A headless node does the same for the client holding its lease, always as a
+  `controller`. On either host, a mesh member without a pairing label is named
+  by its roster entry.
   An acquire it refuses answers `failed_precondition` with
   `details.reason: 'control_held'` and `details.holder`. A controller's
   acquire takes a session from the node's window only on an explicit Take

@@ -1,4 +1,4 @@
-import type { EnvironmentEventEnvelope, SessionRef } from '@superone/shared/environment'
+import type { ControlLease, EnvironmentEventEnvelope, SessionRef } from '@superone/shared/environment'
 import type { NodeSessionRecord } from './types'
 
 /** Host-owned session persistence (SQLite on the node CLI). */
@@ -40,4 +40,6 @@ export interface LeaseGuard {
     generation: string
     holderClientId: string
   }): void
+  /** The live lease on a session, to name who drives it; hosts that do not name holders omit it. */
+  get?(resource: SessionRef): ControlLease | null
 }

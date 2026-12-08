@@ -158,6 +158,14 @@ export class AuthService {
     }
   }
 
+  /** The roster key of a mesh member's client session; null for any other client. */
+  meshFingerprint(clientSessionId: string): string | null {
+    const row = this.db
+      .prepare(`SELECT member_fingerprint FROM mesh_client_sessions WHERE client_session_id = ?`)
+      .get(clientSessionId) as { member_fingerprint: string } | undefined
+    return row?.member_fingerprint ?? null
+  }
+
   meshKind(clientSessionId: string): string | null {
     const row = this.db
       .prepare(`SELECT kind FROM mesh_client_sessions WHERE client_session_id = ?`)

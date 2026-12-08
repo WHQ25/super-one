@@ -20,6 +20,7 @@ export {
   type RosterKeyStore,
 } from './store'
 export { resolveMeshDbPath, existingMeshDbPaths } from './db-path'
+export { clientSessionLabel } from './client-label'
 export { nodeMeshVerifier, pemFromRawPublicKey, rawPrivateKeyFromPem, rawPublicKeyFromPem, signMeshRecord } from './sign'
 export { admitMeshJoinFrame, startMeshAdmit, startMeshJoin, type MeshJoinOptions, type MeshJoinRoom } from './join'
 export {

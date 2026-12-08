@@ -64,6 +64,11 @@ describe('permission sheet state', () => {
       items: [{ title: 'bun run storybook --ci', subtitle: '/Users/me/app' }],
     })
 
+    // A command routed to another mesh member names where it runs.
+    const routed = request('terminal_command_confirm')
+    routed.input = { action: 'run', command: 'bun run dev', cwd: '/Users/me/app', host: 'studio' }
+    expect(permissionSheetPresentation(routed).title).toBe('Run in a terminal tab on studio?')
+
     const close = request('terminal_command_confirm')
     close.allowAlwaysAllow = false
     close.input = { action: 'close', command: 'zsh', cwd: '/Users/me/app', tab: 'Terminal 2' }

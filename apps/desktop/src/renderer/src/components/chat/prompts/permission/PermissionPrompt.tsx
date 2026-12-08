@@ -303,6 +303,8 @@ export function PermissionPrompt({ request }: { request?: PermissionRequest }) {
   const terminalAction = isTerminalCommandConfirm && (input.action === 'run' || input.action === 'attach' || input.action === 'close')
     ? input.action
     : null
+  // A command routed to another mesh member names where it runs.
+  const terminalHost = isTerminalCommandConfirm && typeof input.host === 'string' && input.host ? input.host : null
   const toolLabel = scopedPresentation
     ? rememberPreview ? t('chat.permission.scoped.rememberTitle') : t(`chat.permission.scoped.titles.${scopedPresentation.kind}`, {
       target: ['externalDirectory', 'read', 'edit', 'list'].includes(scopedPresentation.kind) ? shortenPath(scopedPresentation.target, cwd, homedir) : scopedPresentation.target,
@@ -310,7 +312,9 @@ export function PermissionPrompt({ request }: { request?: PermissionRequest }) {
     : isMeshConfirm
       ? t('chat.permission.meshConfirm')
       : terminalAction
-      ? t(`chat.permission.terminal.${terminalAction}`)
+      ? terminalHost && terminalAction !== 'close'
+        ? t(`chat.permission.terminal.${terminalAction}On`, { host: terminalHost })
+        : t(`chat.permission.terminal.${terminalAction}`)
       : deviceLabelKey
         ? t(`chat.toolBlock.device.${deviceLabelKey}`)
         : getToolLabel(toolName ?? '')

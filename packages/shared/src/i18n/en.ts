@@ -3801,6 +3801,9 @@ export type Messages = {
         run: string
         attach: string
         close: string
+        /** A command on another mesh member; `host` is its name. */
+        runOn: string
+        attachOn: string
         /** Toggle row under Allow / Deny: opting in keeps the command rule for this chat session. */
         allowRuleForSession: string
         /** Toggle row under Allow / Deny: opting in stores the command rule for this project. */
@@ -10495,6 +10498,8 @@ export const en: Messages = {
         run: 'Run in Terminal',
         attach: 'Interact with Running Command',
         close: 'Close Terminal Tab',
+        runOn: 'Run in Terminal on {{host}}',
+        attachOn: 'Interact with Running Command on {{host}}',
         allowRuleForSession: 'Allow <rule>{{rule}}</rule> for this session',
         alwaysAllowRule: 'Always allow <rule>{{rule}}</rule> in this project',
       },

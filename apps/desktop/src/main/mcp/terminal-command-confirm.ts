@@ -50,7 +50,7 @@ export function rejectTerminalCommandConfirm(requestId: string, reason: string):
 }
 
 export async function awaitTerminalCommandConfirm(
-  opts: TerminalCommandConfirmRequest & { emitHostEvent: (event: AgentEvent) => void },
+  opts: TerminalCommandConfirmRequest & { emitHostEvent: (event: AgentEvent) => void; waitForever?: boolean },
 ): Promise<TerminalCommandDecision> {
   return confirms.open(
     { emitHostEvent: opts.emitHostEvent },
@@ -58,6 +58,7 @@ export async function awaitTerminalCommandConfirm(
     {
       ...(opts.signal ? { signal: opts.signal } : {}),
       abortError: () => new Error('Terminal command approval cancelled'),
+      ...(opts.waitForever ? { waitForever: true } : {}),
     },
   )
 }

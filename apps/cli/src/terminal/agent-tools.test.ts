@@ -432,6 +432,145 @@ describe('terminal command approval on the node permission path', () => {
   })
 })
 
+describe('a routed terminal command a member asks this session host about', () => {
+  /** A node session host whose turn stays open; members env-mac and env-studio run its terminal calls. */
+  function boot() {
+    const dir = mkdtempSync(join(tmpdir(), 'sroe-routed-gate-'))
+    dirs.push(dir)
+    const db = openNodeDatabase(join(dir, 'state.db'))
+    const envId = 'env-node'
+    const events = new EventLog(db, envId)
+    const leases = new ControlLeaseService(db)
+    const terminals = new NodeTerminalManager(db, { spawn: fakePtys().spawn })
+    let release!: () => void
+    const held = new Promise<void>((r) => { release = r })
+    const localAsks: string[] = []
+    let runtime: SessionRuntime | null = null
+    const tools: NodeTerminalTools = createNodeTerminalTools({
+      terminals,
+      db,
+      syncRoot: join(dir, 'sync'),
+      hostEnvironmentId: envId,
+      session: (sessionId) => runtime?.get(sessionId) ?? null,
+      projectPath: () => dir,
+      confirm: (sessionId, request) => runtime!.requestTerminalCommandConfirm(sessionId, request),
+    })
+    const runner: TurnRunner = async ({ onInputAccepted, signal }) => {
+      onInputAccepted?.()
+      await Promise.race([held, new Promise<void>((_, rej) => signal.addEventListener('abort', () => rej(new Error('aborted')), { once: true }))])
+      return { finalText: 'done', providerResume: null }
+    }
+    runtime = new SessionRuntime(db, events, leases, envId, runner, {
+      terminalTabsGate: tools.gate,
+      routedTerminalGate: tools.routedGate,
+      meshTargets: {
+        sessionHostId: envId,
+        resolve: (member) => ({ clientSessionId: `exec-${member}`, providerDirectory: `terminal/${member}`, tag: member }),
+        members: () => ['env-mac', 'env-studio'].map((id) => ({ id, offers: ['agent'], grantsCaller: ['agent'] })),
+      },
+    })
+    const session = runtime.create({ projectId: 'proj-1', harnessId: 'claude' })
+    const sessionId = session.sessionId
+    const lease = leases.acquire({ resource: { environmentId: envId, sessionId }, holderClientId: 'client-1', ttlMs: 60_000 })
+    const control = { client: { clientSessionId: 'client-1' }, leaseId: lease.leaseId, generation: lease.generation }
+    const rt = runtime
+
+    async function start(permissionMode?: string) {
+      rt.send({ sessionId, text: 'go', ...control, ...(permissionMode ? { permissionMode } : {}) })
+      await vi.waitFor(() => expect(rt.get(sessionId)?.status).toBe('streaming'))
+    }
+    /** The member claims the routed action and asks, as a member of this build does. */
+    async function ask(member: string, command: string, opts: { structured?: boolean } = {}) {
+      rt.requestHostAction({ sessionId, toolName: 'terminal_tabs', toolGroup: 'superone', args: { environmentId: member, action: 'run', command } }).catch(() => undefined)
+      const action = await vi.waitFor(() => {
+        const found = rt.listOutstandingHostActions(`exec-${member}`).at(-1)
+        if (!found) throw new Error('no action')
+        return found
+      })
+      return rt.raiseHostActionConfirmation({
+        actionId: action.actionId,
+        callerClientSessionId: `exec-${member}`,
+        question: `On ${member}: Run \`${command}\` in a terminal tab (/Users/me/super-one)?`,
+        ...(opts.structured === false ? {} : { terminal: { action: 'run', command, cwd: '/Users/me/super-one' } }),
+      })
+    }
+    async function prompt() {
+      return vi.waitFor(() => {
+        const interaction = rt.get(sessionId)?.pendingInteraction
+        if (!interaction) throw new Error('no pending interaction')
+        return interaction
+      })
+    }
+    const answer = (interactionId: string, decision: 'allow' | 'deny', scope?: 'session' | 'project') =>
+      rt.respondPermission({ sessionId, interactionId, decision, ...(scope ? { formAnswers: { scope } } : {}), ...control })
+    const asked = () => events.listAfter('0').filter((e) => e.aggregateId === sessionId && e.eventType === 'session.permission_requested').length
+    const close = async () => { release(); await rt.dispose(); terminals.killAll(); db.close() }
+    return { dir, db, runtime: rt, tools, sessionId, start, ask, prompt, answer, asked, localAsks, close }
+  }
+
+  it('asks with the terminal prompt, and a session rule covers that command on that member only', async () => {
+    const host = boot()
+    await host.start()
+    const first = host.ask('env-mac', 'bun run dev')
+    const interaction = await host.prompt()
+    expect(interaction).toMatchObject({ requestKind: 'terminal_command_confirm', allowAlwaysAllow: true })
+    expect(interaction.input).toMatchObject({ action: 'run', command: 'bun run dev', cwd: '/Users/me/super-one', host: 'env-mac' })
+    host.answer(interaction.interactionId, 'allow', 'session')
+    await expect(first).resolves.toEqual({ approved: true })
+
+    // The same command on the same member: the session rule answers.
+    await expect(host.ask('env-mac', 'bun run dev')).resolves.toEqual({ approved: true })
+    expect(host.asked()).toBe(1)
+
+    // On another member it asks again.
+    const studio = host.ask('env-studio', 'bun run dev')
+    const again = await host.prompt()
+    host.answer(again.interactionId, 'deny')
+    await expect(studio).resolves.toEqual({ approved: false })
+    expect(host.asked()).toBe(2)
+
+    // A rule for a member does not cover this host's own terminal.
+    const local = host.tools.gate({ sessionId: host.sessionId, args: { action: 'run', command: 'bun run dev' }, signal: new AbortController().signal })
+    const localPrompt = await host.prompt()
+    host.answer(localPrompt.interactionId, 'deny')
+    await expect(local).resolves.toMatchObject({ status: 'rejected' })
+    await host.close()
+  })
+
+  it('keeps a project rule for the member, apart from this host\'s own rules', async () => {
+    const host = boot()
+    await host.start()
+    const first = host.ask('env-mac', 'bun run dev')
+    host.answer((await host.prompt()).interactionId, 'allow', 'project')
+    await expect(first).resolves.toEqual({ approved: true })
+    const rows = host.db.prepare('SELECT project_key FROM terminal_command_rules').all() as Array<{ project_key: string }>
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.project_key).not.toBe(host.dir)
+    await expect(host.ask('env-mac', 'bun run dev')).resolves.toEqual({ approved: true })
+    expect(host.asked()).toBe(1)
+    await host.close()
+  })
+
+  it('skips the prompt in a permission mode that skips this host\'s own terminal prompt', async () => {
+    const host = boot()
+    await host.start('acceptEdits')
+    await expect(host.ask('env-mac', 'bun run dev')).resolves.toEqual({ approved: true })
+    expect(host.asked()).toBe(0)
+    await host.close()
+  })
+
+  it('keeps the plain confirmation for a member that sends only a question', async () => {
+    const host = boot()
+    await host.start('bypassPermissions')
+    const asked = host.ask('env-mac', 'bun run dev', { structured: false })
+    const interaction = await host.prompt()
+    expect(interaction).toMatchObject({ requestKind: 'mesh_confirmation', allowAlwaysAllow: false })
+    host.answer(interaction.interactionId, 'allow')
+    await expect(asked).resolves.toEqual({ approved: true })
+    await host.close()
+  })
+})
+
 describe('terminal.tool: a desktop session\'s terminal call on this node', () => {
   /** This node in a mesh with a desktop member whose pairing bound to it, optionally granted Agent. */
   function nodeWithBoundDesktop(granted: boolean) {

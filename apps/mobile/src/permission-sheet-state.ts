@@ -279,10 +279,13 @@ function permissionSheetDetails(request: PermissionRequest): PermissionSheetPres
       const cwd = typeof request.input.cwd === 'string' ? request.input.cwd : undefined
       const reason = typeof request.input.description === 'string' ? request.input.description : undefined
       const rule = typeof request.input.rule === 'string' ? request.input.rule : undefined
+      // A command routed to another mesh member names where it runs.
+      const host = typeof request.input.host === 'string' && request.input.host ? request.input.host : undefined
+      const on = host ? ` on ${host}` : ''
       // Mirrors the desktop prompt: the command is the subject, so it lives in the
       // item list, and the regex rule can be kept for this session or for the project.
       return {
-        title: action === 'attach' ? 'Attach to running command?' : action === 'close' ? 'Close terminal tab?' : 'Run in a terminal tab?',
+        title: action === 'attach' ? `Attach to running command${on}?` : action === 'close' ? 'Close terminal tab?' : `Run in a terminal tab${on}?`,
         description: [
           reason,
           action === 'close'

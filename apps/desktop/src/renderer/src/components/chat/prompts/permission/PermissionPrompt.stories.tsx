@@ -271,6 +271,32 @@ export const TerminalCommandWithEnv: Story = {
   )],
 }
 
+/** A command the session routes to another mesh member: the title names that member, and the rules kept are its own. */
+export const TerminalCommandOnMember: Story = {
+  decorators: [(Story) => (
+    <>
+      <SeedPermission request={{
+        requestId: 'p-terminal-member',
+        toolName: 'mcp__superone__terminal_tabs',
+        toolUseId: 'tu-terminal-member',
+        input: {
+          action: 'run',
+          command: 'bun run ios',
+          cwd: '/Users/me/Developer/super-one/apps/mobile',
+          rule: 'bun run ios( .*)?',
+          host: 'Studio MacBook Pro',
+        },
+        allowAlwaysAllow: true,
+        supportsAlwaysPersist: true,
+        requestKind: 'terminal_command_confirm',
+        serverName: 'superone',
+        message: 'On Studio MacBook Pro: Run `bun run ios` in a terminal tab (/Users/me/Developer/super-one/apps/mobile)?',
+      }} />
+      <Story />
+    </>
+  )],
+}
+
 /** Closing a user tab: same kind, but no always-allow, so no toggle row. */
 export const TerminalCloseUserTab: Story = {
   decorators: [(Story) => (

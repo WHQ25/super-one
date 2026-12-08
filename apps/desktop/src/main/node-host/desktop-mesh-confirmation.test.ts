@@ -27,7 +27,7 @@ const MEMBER = 'env-b'
 const EXEC = 'exec-b'
 
 describe('desktop provider confirmation', () => {
-  function hosted(repoIdentity?: (projectPath: string) => string | null) {
+  function hosted(repoIdentity?: (projectPath: string) => string | null, permissionMode?: 'bypassPermissions') {
     let emit: (event: AgentEvent) => void = () => {}
     const backend = {
       kind: 'claude',
@@ -41,7 +41,7 @@ describe('desktop provider confirmation', () => {
     }
     const session = new Session({
       id: SID, projectPath: '/b/project', cwd: '/b/project',
-      providerId: 'claude', harnessId: 'claude', providerConfig: {},
+      providerId: 'claude', harnessId: 'claude', providerConfig: {}, ...(permissionMode ? { permissionMode } : {}),
       backend: backend as unknown as SessionBackend,
     })
     emit({ type: 'status_change', status: 'streaming' })
@@ -148,6 +148,43 @@ describe('desktop provider confirmation', () => {
     const action = hostActions.listOutstanding(EXEC)[0]!
     const claimed = host.claimHostAction({ actionId: action.actionId, expectedVersion: action.version, controllerClientSessionId: EXEC })
     expect(claimed.sessionRepoIdentity).toBe(identity)
+    host.dispose()
+  })
+
+  it('decides a member\'s routed terminal command with the terminal prompt, as one of its own', async () => {
+    const { host, hostActions, leases } = hosted()
+    host.requestHostAction({ sessionId: SID, toolName: 'terminal_tabs', args: { environmentId: MEMBER, action: 'run', command: 'bun run dev' } }).catch(() => undefined)
+    const action = hostActions.listOutstanding(EXEC)[0]!
+    const raised = host.raiseHostActionConfirmation({
+      actionId: action.actionId,
+      callerClientSessionId: EXEC,
+      question: 'On studio: Run `bun run dev` in a terminal tab (/Users/me/app)?',
+      terminal: { action: 'run', command: 'bun run dev', cwd: '/Users/me/app', host: 'studio' },
+    })
+    const pending = await vi.waitFor(() => {
+      const interaction = host.get(SID)?.pendingInteraction
+      if (!interaction) throw new Error('no prompt')
+      return interaction
+    })
+    expect(pending).toMatchObject({ requestKind: 'terminal_command_confirm', allowAlwaysAllow: true })
+    expect(pending.input).toMatchObject({ action: 'run', command: 'bun run dev', cwd: '/Users/me/app', host: 'studio' })
+    const lease = leases.acquire({ resource: { environmentId: ENV, sessionId: SID }, holderClientId: CLIENT })
+    host.respondPermission({ sessionId: SID, interactionId: pending.interactionId, decision: 'allow', client: { clientSessionId: CLIENT }, leaseId: lease.leaseId, generation: lease.generation })
+    await expect(raised).resolves.toEqual({ approved: true })
+    host.dispose()
+  })
+
+  it('runs a member\'s routed command without asking in a mode where the harness asks about none', async () => {
+    const { host, hostActions } = hosted(undefined, 'bypassPermissions')
+    host.requestHostAction({ sessionId: SID, toolName: 'terminal_tabs', args: { environmentId: MEMBER, action: 'run', command: 'bun run dev' } }).catch(() => undefined)
+    const action = hostActions.listOutstanding(EXEC)[0]!
+    await expect(host.raiseHostActionConfirmation({
+      actionId: action.actionId,
+      callerClientSessionId: EXEC,
+      question: 'On studio: Run `bun run dev`?',
+      terminal: { action: 'run', command: 'bun run dev', cwd: '/Users/me/app' },
+    })).resolves.toEqual({ approved: true })
+    expect(host.get(SID)?.pendingInteraction ?? null).toBeNull()
     host.dispose()
   })
 

@@ -19,6 +19,7 @@ import {
   type TerminalToolReply,
 } from '@superone/runtime/terminal/tools'
 import { namedOtherMember } from '@superone/runtime/mesh/target'
+import { authorizeRoutedTerminalCommand, type RoutedTerminalGate } from '@superone/runtime/terminal/routed'
 import type { NodeDatabase } from '../db/database'
 import { SESSION_ZONE_AGENT_DIR, sessionZoneDir } from '../session/session-zone-runner'
 import type { NodeTerminalManager } from './manager'
@@ -58,6 +59,8 @@ export interface NodeTerminalTools {
   call(sessionId: string, toolName: string, args: unknown, signal?: AbortSignal): Promise<TerminalToolReply | HostActionToolReply>
   /** `SessionRuntime` gate for a `terminal_tabs` call a harness asked the host about. */
   gate: TerminalTabsGate
+  /** `SessionRuntime` gate for the command a mesh member asks about for a routed `terminal_tabs`. */
+  routedGate: RoutedTerminalGate
 }
 
 /** "Always allow in this project" rules in the node database; session rules stay in memory. */
@@ -133,6 +136,18 @@ export function createNodeTerminalTools(deps: NodeTerminalToolsDeps): NodeTermin
       // No project, no terminal: the executor answers with its own error.
       if (!ctx) return { status: 'allowed' }
       return gateTerminalTabsCall(ctx, args, { signal, defaultToNo, decisionReason })
+    },
+    routedGate: async ({ sessionId, member, subject, message, signal }) => {
+      const ctx = contextFor(sessionId)
+      if (!ctx) return { status: 'cancelled', reason: 'No project is open for this session.' }
+      return authorizeRoutedTerminalCommand({
+        rules: ctx.terminals.rules,
+        member,
+        session: { sessionId, projectPath: ctx.session.projectPath, confirm: ctx.confirm },
+        subject,
+        message,
+        signal,
+      })
     },
   }
 }

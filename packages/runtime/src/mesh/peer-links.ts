@@ -260,8 +260,8 @@ export interface MeshTargetMemberView {
 
 /**
  * The chains this host holds a member's capability through other members
- * by, whole: a tool run for another member is not held to part of a
- * capability, so a narrowed chain is none for a tool.
+ * by, whole: the request for an action sent along a chain names no tool,
+ * so a narrowed chain is none for a tool.
  */
 export function meshChainsFrom(nodeHome: string, providerKey: string): MeshHeldPath[] {
   const provider = lower(providerKey)

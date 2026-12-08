@@ -2196,7 +2196,8 @@ the member to connect, and queues the action only after it answered:
 **A target held through other members.** A session host may hold a member's
 capability only through a chain: the provider grants it nothing itself.
 The host lists such a member for the capabilities of a whole chain
-(`meshChainsFrom`; a narrowed chain covers no tool), and asks for every
+(`meshChainsFrom`; the request below names no tool, so a narrowed chain
+covers none), and asks for every
 action, connected or not (`packages/runtime/src/mesh/target-wake.ts`):
 
 - The host picks the action's id first and sends `invocation.wake
@@ -2264,9 +2265,14 @@ tool must belong to the capability that member asked for, and the desktop
 must grant that member the capability when the tool starts, so a grant
 taken from that member stops the action. The activity log then names that
 member as the caller and the session host as reported. A caller the desktop cannot place in its mesh is
-refused, the mesh being off included. A grant narrowed to a harness or a
-device kind covers no tool, since a tool run for another member is not held
-to either. On a connection it dialed as a member the desktop runs only the
+refused, the mesh being off included. A tool run for another member is not
+held to a harness or a device kind, so a narrowed grant covers only a tool
+its narrowing does not limit: an `agent` grant narrowed to some harnesses
+covers the `terminal_*` tools, as routed calls pass `terminal.*` under it,
+and no other `agent` tool; a grant narrowed to a device kind covers none
+(`grantsCoverMemberTool`). Such a grant also takes `invocation.wake`, which
+names no tool, but a member sends that request on only over a whole step.
+On a connection it dialed as a member the desktop runs only the
 tools a session addresses to a member; the controller's own tools (session
 rename, collaboration, mailbox) are refused there. Each decision is written
 to the activity log with the member.

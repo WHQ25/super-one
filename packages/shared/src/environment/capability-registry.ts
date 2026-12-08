@@ -483,6 +483,23 @@ const SESSION_ROWS = new Set(['session.list', 'session.listPinned', 'session.sea
 /** Calls that never list or name sessions; narrowing by harness does not limit them. */
 const NARROWED_PASS = /^(project|fs|files|workspace|git|terminal)\.|^environment\.(descriptor|health)$/
 
+/** Tools a session runs on another member that never list or name sessions; narrowing by harness does not limit them. */
+const NARROWED_PASS_TOOLS = /^terminal_/
+
+/**
+ * Whether grants let their holder have a tool of `capability` run on this
+ * device for a session. Such a tool is held to no harness or device kind, so
+ * a narrowed grant covers only a tool its narrowing does not limit: a
+ * terminal tool under `agent` narrowed to some harnesses. Without `tool`,
+ * whether they cover any tool of the capability. A grant whose scope cannot
+ * be enforced covers nothing.
+ */
+export function grantsCoverMemberTool(grants: readonly MeshGrantView[], capability: string, tool?: string): boolean {
+  const passes = capability === 'agent' && (tool === undefined || NARROWED_PASS_TOOLS.test(tool))
+  return grantsFor(grants, capability).some((grant) =>
+    [...grantLimits(grant, capability)!.keys()].every((dimension) => passes && dimension === 'harness'))
+}
+
 /**
  * What a host that passes a narrowed `agent` grant on does with a call it
  * sends on for another member. `input` calls are decided before they are

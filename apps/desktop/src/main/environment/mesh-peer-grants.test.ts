@@ -73,6 +73,13 @@ describe('checkLocalMeshPeerGrants', () => {
     expect(mesh.record).toHaveBeenCalledWith('/node', expect.objectContaining({ directCaller: 'peer-key', outcome: 'allowed' }))
   })
 
+  it('runs the terminal tools for a member granted agent narrowed to some harnesses, and no other agent tool', async () => {
+    mesh.grants.mockReturnValue([{ capability: 'agent', scope: { harness: 'acp-antigravity' } }] as { capability: string }[])
+    await expect(checkLocalMeshPeerGrants(claimed('terminal_tabs'), 'conn')).resolves.toEqual({ ok: true })
+    expect(mesh.record).toHaveBeenLastCalledWith('/node', expect.objectContaining({ directCaller: 'peer-key', capability: 'agent', outcome: 'allowed' }))
+    await expect(checkLocalMeshPeerGrants(claimed('miniapp_call'), 'conn')).resolves.toEqual({ ok: false, message: 'not granted: agent' })
+  })
+
   it('refuses a tool the local limits do not grant', async () => {
     await expect(checkLocalMeshPeerGrants(claimed('computer_click'), 'conn')).resolves.toEqual({
       ok: false,

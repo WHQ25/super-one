@@ -20,6 +20,7 @@ import {
   routeWorkspaceTool,
   runMemberTool,
   runTargetedTool,
+  sendsInvocationWakeOn,
 } from './target'
 import { bindMeshClient, resetMeshPeerLinksForTests, resolveMeshTarget } from './peer-links'
 import { rawPublicKeyFromPem } from './sign'
@@ -636,7 +637,9 @@ describe('invocation.wake', () => {
     // The grant is checked for a paired member as for one on a mesh channel.
     expect((await wake({ connect, grants: [] })).error).toMatchObject({ code: 'forbidden' })
     expect((await wake({ connect, capability: 'device', grants: [{ capability: 'device', scope: { deviceKind: 'phone' } }] })).error).toMatchObject({ code: 'forbidden' })
-    expect(connect).toHaveBeenCalledTimes(1)
+    // An `agent` grant narrowed to some harnesses still covers the terminal tools, so the member connects for it.
+    expect((await wake({ connect, capability: 'agent', grants: [{ capability: 'agent', scope: { harness: 'codex' } }] })).result).toEqual({ connected: true, capability: 'agent' })
+    expect(connect).toHaveBeenCalledTimes(2)
   })
 
   it('takes a call another member sends on as a request for one action of the member that asked first', async () => {
@@ -687,6 +690,11 @@ describe('invocation.wake', () => {
     // The member that asked is granted the capability no longer, or only part of it.
     expect(run('browser_snapshot', { between: [] }).ok).toBe(false)
     expect(run('device_list', { named: { ...named, capability: 'device' }, between: [{ capability: 'device', scope: { deviceKind: 'phone' } }] }).ok).toBe(false)
+    // A member granted `agent` narrowed to some harnesses asked for a terminal tool, and for no other tool of `agent`.
+    const byHarness = { named: { ...named, capability: 'agent' }, between: [{ capability: 'agent', scope: { harness: 'codex' } }] }
+    expect(run('terminal_tabs', byHarness)).toEqual({ ok: true, capability: 'agent', via: 'between' })
+    expect(run('miniapp_call', byHarness).ok).toBe(false)
+    expect(run('files_read', byHarness).ok).toBe(false)
     // An action asked for one capability runs no tool of another, whatever that member is granted.
     expect(run('computer_click', { between: [{ capability: '*' }] })).toEqual({ ok: false, message: 'not granted: computer' })
     expect(run('browser_snapshot', { between: [{ capability: '*' }] }).ok).toBe(true)
@@ -776,11 +784,22 @@ describe('invocation.wake', () => {
     expect(unreachable.error).toMatchObject({ code: 'unavailable', message: 'the member names no way to reach it' })
   })
 
-  it('takes a grant narrowed to part of a capability as no grant for a tool', () => {
+  it('takes a grant narrowed to part of a capability as no grant for a tool that part limits', () => {
     const narrowed = [{ capability: 'device', scope: { deviceKind: 'phone' } }, { capability: 'agent', scope: { harness: 'codex' } }]
     expect(runTargetedTool({ tool: 'device_list', grants: narrowed })).toEqual({ ok: false, message: 'not granted: device' })
-    expect(runTargetedTool({ tool: 'terminal_tabs', grants: narrowed })).toEqual({ ok: false, message: 'not granted: agent' })
     expect(acceptInvocationWake({ capability: 'device', grants: narrowed })).toEqual({ connect: false, reason: 'not_granted' })
+    // A terminal belongs to no harness: an `agent` grant narrowed to some harnesses covers the terminal tools.
+    expect(runTargetedTool({ tool: 'terminal_tabs', grants: narrowed })).toEqual({ ok: true, capability: 'agent' })
+    expect(runTargetedTool({ tool: 'terminal_act', grants: [{ capability: '*', scope: { harness: 'codex' } }] })).toEqual({ ok: true, capability: 'agent' })
+    expect(acceptInvocationWake({ capability: 'agent', grants: narrowed })).toEqual({ connect: true })
+    // That request names no tool, so a member sends it on for another member over a whole step only.
+    expect(sendsInvocationWakeOn({ capability: 'agent', grants: narrowed })).toBe(false)
+    expect(sendsInvocationWakeOn({ capability: 'device', grants: narrowed })).toBe(false)
+    expect(sendsInvocationWakeOn({ capability: 'agent', grants: [...narrowed, { capability: 'agent' }] })).toBe(true)
+    // Other tools of the capability stay refused under it.
+    for (const tool of ['files_read', 'files_write', 'miniapp_call', 'session_rename']) {
+      expect(runTargetedTool({ tool, grants: narrowed })).toEqual({ ok: false, message: 'not granted: agent' })
+    }
     // Another grant of the whole capability covers it.
     expect(runTargetedTool({ tool: 'device_list', grants: [...narrowed, { capability: 'device' }] })).toEqual({ ok: true, capability: 'device' })
     expect(runTargetedTool({ tool: 'device_list', grants: [...narrowed, { capability: '*' }] })).toEqual({ ok: true, capability: 'device' })

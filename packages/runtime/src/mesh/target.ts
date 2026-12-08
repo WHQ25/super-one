@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { capabilityIsNarrowed, capabilityOfTool, type CapabilityId } from '@superone/shared/environment/capability-registry'
-import { scopeEnforceable, type ScopedGrant } from '@superone/shared/environment/capability-scope'
+import { capabilityIsNarrowed, capabilityOfTool, grantsCoverMemberTool, type CapabilityId } from '@superone/shared/environment/capability-registry'
+import type { ScopedGrant } from '@superone/shared/environment/capability-scope'
 import { isMeshTargetedTool, withMeshTargets } from '@superone/shared/environment/host-action-superone-descriptors'
 
 export interface MeshTargetMember {
@@ -176,26 +176,14 @@ export function confirmationDeadlineRuns(pending: boolean): boolean {
   return !pending
 }
 
-/**
- * Whether grants let their holder have a tool of a capability run on this
- * device: by name or by `*`, and not narrowed. A tool run for another member
- * is not held to a harness or a device kind, so a grant narrowed to one
- * covers no tool.
- */
-function grantsInvocation(grants: readonly ScopedGrant[], capability: string): boolean {
-  // A grant whose scope cannot be enforced covers nothing.
-  const covering = grants.filter((grant) => (grant.capability === capability || (grant.capability === '*' && capability !== 'access'))
-    && scopeEnforceable(grant.capability, grant.scope))
-  return covering.length > 0 && !capabilityIsNarrowed(covering, capability)
-}
-
+/** Whether grants let their holder have this tool run on this device (`grantsCoverMemberTool`). */
 export function runTargetedTool(input: {
   tool: string
   grants: readonly ScopedGrant[]
 }): { ok: true; capability: string } | { ok: false; message: string } {
   const capability = capabilityForTargetedTool(input.tool)
   if (!capability) return { ok: false, message: `not granted: ${input.tool}` }
-  if (!grantsInvocation(input.grants, capability)) return { ok: false, message: `not granted: ${capability}` }
+  if (!grantsCoverMemberTool(input.grants, capability, input.tool)) return { ok: false, message: `not granted: ${capability}` }
   return { ok: true, capability }
 }
 
@@ -336,10 +324,26 @@ export function runMemberTool(input: {
   return asked.ok && asked.capability === input.named.capability ? { ...asked, via: input.named.via } : own
 }
 
+/**
+ * Whether this device takes a member's request to run tools of a capability
+ * (`invocation.wake`): on grants that cover any tool of it. The request
+ * names no tool; each action is decided by its tool when it runs
+ * (`runMemberTool`).
+ */
 export function acceptInvocationWake(input: {
   capability: string
   grants: readonly ScopedGrant[]
 }): { connect: true } | { connect: false; reason: 'not_granted' } {
   if (!input.capability) return { connect: false, reason: 'not_granted' }
-  return grantsInvocation(input.grants, input.capability) ? { connect: true } : { connect: false, reason: 'not_granted' }
+  return grantsCoverMemberTool(input.grants, input.capability) ? { connect: true } : { connect: false, reason: 'not_granted' }
+}
+
+/**
+ * Whether a member sends such a request on for another member over a step:
+ * only over a whole one. The request names no tool, and the provider holds
+ * the action to what it grants this member, so a step narrowed to part of
+ * the capability would let the caller ask for any tool of it.
+ */
+export function sendsInvocationWakeOn(input: { capability: string; grants: readonly ScopedGrant[] }): boolean {
+  return acceptInvocationWake(input).connect && !capabilityIsNarrowed(input.grants, input.capability)
 }

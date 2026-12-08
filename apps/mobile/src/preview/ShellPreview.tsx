@@ -120,7 +120,8 @@ import { optionParamsForModel } from '../model-picker-state'
 import { HARNESS_LAUNCH_OPTIONS } from '@superone/shared/launch-options'
 import { shellPreviewPages, type ShellPreviewPage as Page } from './preview-route'
 import { previewRelayClient } from './preview-relay-client'
-import { SessionSearchScreen } from '../screens/session-search-screen'
+import { SessionSearchScreen, SessionSearchView } from '../screens/session-search-screen'
+import { previewSearchGroups } from '../ui/global-search-result-row.stories'
 
 // The tool catalog is its own screen, not a page of this shell — see ToolCatalogPreview.
 const pages = shellPreviewPages.filter((page) => page !== 'Tool catalog' && page !== 'QR scanner')
@@ -141,6 +142,7 @@ const PREVIEW_COMPLETIONS = [
   { name: 'Developer', isDirectory: true },
   { name: 'Devtools', isDirectory: true },
 ]
+const PREVIEW_SEARCH_GROUPS = previewSearchGroups()
 const PREVIEW_SEARCH_RESULTS = [
   { path: 'apps/mobile/src/screens/chat-screen.tsx', isDirectory: false, matchIndices: [24, 25, 26, 27], score: 1 },
   { path: 'apps/mobile/src/screens/chat-composer.tsx', isDirectory: false, matchIndices: [24, 25, 26, 27], score: 0.9 },
@@ -470,7 +472,7 @@ export function ShellPreview({ initialPage = 'New session', initialHarness = 'cl
   const chat = page === 'New session' || page === 'Chat' || page === 'Workspace'
   // Standalone galleries share the catch-all 'files' route but draw themselves.
   const gallery = page === 'Network ledger' || page === 'Drafts' || page === 'Icons' || page === 'Git indicators' || page === 'Session status' || page === 'Composer suggestions' || page === 'Composer modes' || page === 'Scheduled send' || page === 'Chip editor' || page === 'LAN browser' || page === 'Loading states' || page === 'Usage' || page === 'Voice'
-  const route = chat ? 'chat' : page === 'Project' ? 'project-picker' : page === 'Add project' ? 'add-project' : page === 'Worktree' ? 'worktree' : page === 'Branch' ? 'branch' : page === 'Work directory' ? 'workspace-device' : page === 'Additional folders' || page === 'Browse folders' ? 'add-dir' : page === 'Collaboration request' ? 'collab-request' : page === 'Devices' || page === 'Pairing' ? 'pair' : page === 'Terminal' ? 'terminal' : page === 'Session search' ? 'session-search' : page === 'Settings' ? 'settings' : 'files'
+  const route = chat ? 'chat' : page === 'Project' ? 'project-picker' : page === 'Add project' ? 'add-project' : page === 'Worktree' ? 'worktree' : page === 'Branch' ? 'branch' : page === 'Work directory' ? 'workspace-device' : page === 'Additional folders' || page === 'Browse folders' ? 'add-dir' : page === 'Collaboration request' ? 'collab-request' : page === 'Devices' || page === 'Pairing' ? 'pair' : page === 'Terminal' ? 'terminal' : page === 'Session search' || page === 'Search results' ? 'session-search' : page === 'Settings' ? 'settings' : 'files'
   /** One workspace, two mounts: the drawer below and the sidebar in the row. */
   const previewWorkspace = {
     client: previewClient, projects: previewProjects, activeProject: project,
@@ -625,6 +627,9 @@ todos={page === 'Chat' ? previewTodos : {}} draft={chatDraft.draft} streaming={p
             onBarcodeScanned={() => {}} onCancelScanner={() => {}} onPasteChange={() => {}} onLanChange={() => {}}
             onPair={() => {}} onCancelPairing={() => setPage('Devices')} onOpenSettings={() => setPage('Settings')} onOpenScanner={() => setPage('Pairing')} onConnect={() => {}} onRename={() => {}} onForget={() => {}} /> : null}
           {page === 'Session search' ? <SessionSearchScreen client={previewClient} onOpenSession={() => setPage('Chat')} onCancel={() => setPage('Chat')} /> : null}
+          {page === 'Search results' ? <SessionSearchView query="relay" onQuery={() => {}} busy={false} error="" results={[]}
+            groups={PREVIEW_SEARCH_GROUPS} showEnvironment onSelectResult={() => setPage('Chat')}
+            onOpenSession={() => setPage('Chat')} onCancel={() => setPage('Chat')} /> : null}
           {page === 'Network ledger' ? <ScrollView><TrafficAndReset /><NarrowLedger /><EmptyLedger /></ScrollView> : null}
           {page === 'Settings' ? <AppSettingsScreen update={{ version: '1.0.0', buildCode: 42, onCheckForUpdates: () => {} }} ledger={networkLedger} /> : null}
           {page === 'Update' ? <UpdatePromptGallery /> : null}

@@ -1,5 +1,5 @@
 import { beforeAll, expect, jest, test } from '@jest/globals'
-import { fireEvent, render, screen } from '@testing-library/react-native'
+import { fireEvent, render, screen, within } from '@testing-library/react-native'
 import { StyleSheet, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import type { GlobalSearchResultGroup } from '../global-search-state'
@@ -264,7 +264,9 @@ test('renders grouped cross-device results with environment labels and routes se
   expect(screen.getByTestId('global-search-group-bots')).toBeTruthy()
   expect(screen.getByTestId('global-search-group-settings')).toBeTruthy()
   expect(screen.getByText('Mac Studio')).toBeTruthy()
-  expect(screen.getByText('api · Linux Node')).toBeTruthy()
+  const fileMeta = within(screen.getByTestId('global-search-row-meta-f-1'))
+  expect(fileMeta.getByText('api')).toBeTruthy()
+  expect(fileMeta.getByText('Linux Node')).toBeTruthy()
 
   await fireEvent.press(screen.getByTestId('global-search-row-sc-1'))
   expect(onSelectResult).toHaveBeenCalledWith(expect.objectContaining({ kind: 'session-content', sessionId: 's2', messageId: 'm42' }))

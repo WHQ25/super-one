@@ -1251,16 +1251,39 @@ export class SessionRuntime {
   load(input: import('@superone/shared/environment').SessionLoadRequest): SessionLoadResult {
     const sessionId = this.requireSessionId(input.sessionId)
     const read = this.requireReadModel().snapshot(sessionId, input)
-    const snapshot = input.includeState === false ? read : { ...read, state: this.withWorktreeFacts(sessionId, read.state) }
+    const snapshot = input.includeState === false ? read : { ...read, state: this.withSessionFacts(sessionId, read.state) }
     // The newest page ends with the session's last message.
     return snapshot.after == null ? { ...snapshot, messages: this.withProviderResume(sessionId, snapshot.messages) } : snapshot
   }
 
-  /** A deleted worktree reads as removed, the way the desktop host reports it. */
-  private withWorktreeFacts(sessionId: string, state: Record<string, unknown>): Record<string, unknown> {
+  /**
+   * Facts the session record holds and the reduced events may not: its
+   * permission mode, which a session can keep from creation without any event
+   * naming it, and a deleted worktree, which reads as removed. The desktop
+   * host lays its live settings over its reads the same way.
+   */
+  private withSessionFacts(sessionId: string, state: Record<string, unknown>): Record<string, unknown> {
     const session = this.live.get(sessionId)
-    const missing = session && this.missingWorktree(session)
-    return missing ? { ...state, ...missing } : state
+    if (!session) return state
+    const missing = this.missingWorktree(session)
+    return {
+      ...state,
+      ...(session.permissionMode ? { permissionMode: session.permissionMode } : {}),
+      ...(session.harnessId === 'codex' && session.permissionPreset ? { selectedCodexPermissionPreset: session.permissionPreset } : {}),
+      ...missing,
+    }
+  }
+
+  /**
+   * The mode the provider reports it is in becomes the session's mode, as a
+   * client's patch would: a mode it fell back from, or one it left (plan
+   * mode), is not the one the next turn or a reader should see.
+   */
+  private followReportedPermissionMode(session: NodeSessionRecord, event: AgentEvent): void {
+    const mode = event.type === 'agent_setting_change' ? event.patch?.permissionMode : undefined
+    if (!mode || mode === session.permissionMode) return
+    session.permissionMode = mode
+    this.persist(session)
   }
 
   private missingWorktree(session: Pick<NodeSessionRecord, 'cwd' | 'projectId'>) {
@@ -1299,7 +1322,7 @@ export class SessionRuntime {
         return { ...message, resumePointId: resume }
       },
     }
-    const state = input.includeState ? this.withWorktreeFacts(sessionId, opened.state) : opened.state
+    const state = input.includeState ? this.withSessionFacts(sessionId, opened.state) : opened.state
     return Promise.resolve(input.read({ transcript, state, cursor: opened.cursor }))
   }
 
@@ -2039,6 +2062,7 @@ export class SessionRuntime {
     if (session.closed || this.disposing) return
     if (session.harnessId === 'opencode' && event.type === 'agent_setting_change' && event.patch?.openCodeAgentId !== undefined)
       session.agent = event.patch.openCodeAgentId
+    this.followReportedPermissionMode(session, event)
     if (event.type === 'transcript_replaced') {
       session.transcript = event.messages.map(message => ({ id: message.id, role: message.role,
         text: message.content.filter(block => block.type === 'text').map(block => block.text).join(''),
@@ -2193,6 +2217,7 @@ export class SessionRuntime {
           if (isAgentOutputEvent(event)) markStarted()
           this.noteBackgroundStatus(session.sessionId, event)
           if (abort.signal.aborted) return
+          this.followReportedPermissionMode(session, event)
           this.appendAgentEvent(session.sessionId, event, requestId)
           if (session.harnessId === 'opencode' && event.type === 'message_interrupted' && event.messageId === assistantId) abort.abort()
         },

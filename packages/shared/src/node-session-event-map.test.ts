@@ -694,3 +694,22 @@ describe('mapNodeSessionEvents (text-only)', () => {
     expect(events[1]).toMatchObject({ type: 'message_error', error: 'remote turn failed' })
   })
 })
+
+describe('mapNodeSessionEvents (settings)', () => {
+  it('carries a changed permission mode and Codex preset to the reader', () => {
+    const events = mapNodeSessionEvents([
+      envelope({ eventType: 'session.settings_changed', payload: { permissionMode: 'plan', permissionPreset: 'full-access' } }),
+    ], ctx)
+    expect(events).toContainEqual(expect.objectContaining({
+      type: 'agent_setting_change',
+      patch: expect.objectContaining({ permissionMode: 'plan', selectedCodexPermissionPreset: 'full-access' }),
+    }))
+  })
+
+  it('drops a preset the client does not know', () => {
+    const events = mapNodeSessionEvents([
+      envelope({ eventType: 'session.settings_changed', payload: { permissionPreset: 'nonsense' } }),
+    ], ctx)
+    expect(JSON.stringify(events)).not.toContain('selectedCodexPermissionPreset')
+  })
+})

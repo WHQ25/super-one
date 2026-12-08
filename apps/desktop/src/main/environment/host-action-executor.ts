@@ -19,6 +19,7 @@ import { isMemberInvocation } from './member-invocation-id'
 import { releaseHeldDeliveries } from '../mcp/artifact-registry'
 import { getActiveMeshDomain } from '../node-host/mesh-domain-ref'
 import { ROUTED_TERMINAL_DEADLINE_MS, runRoutedTerminalTool } from '@superone/runtime/terminal/routed'
+import { withCallerConfirm, type CallerConfirm } from '../device-agent/caller-confirm'
 import { homedir, hostname } from 'node:os'
 
 const REMOTE_SESSION_SCOPED_TOOLS = new Set(['session_rename', 'session_tag', 'session_cleanup'])
@@ -53,6 +54,50 @@ const REMOTE_CHILD_MAILBOX_TOOLS = new Set(['session_collab_send', 'session_coll
 
 type ExecutorResult = Awaited<ReturnType<HostActionExecutor>>
 
+/** Holds the action's deadline while the user decides. */
+type WhileUserDecides = <T>(waiting: Promise<T>) => Promise<T>
+
+type MeshDomain = NonNullable<ReturnType<typeof getActiveMeshDomain>>
+
+/** This desktop's name in its mesh: a question asked on another machine says where it runs. */
+function thisMachineName(domain: MeshDomain | null): string {
+  if (!domain) return hostname()
+  return meshStatus(domain.nodeHome).members?.find((row) => row.key === domain.memberFingerprint)?.name ?? hostname()
+}
+
+/**
+ * Asks the user on the calling member's session host, for an action that runs here
+ * on its behalf. `cancelled` when that host is not connected or the action ended
+ * before the answer: nothing is approved then, even by a late yes.
+ */
+async function askCallerSessionHost(input: {
+  host: Pick<import('./environment-host').EnvironmentHost, 'meshMemberLink'>
+  member: string
+  actionId: string
+  question: string
+  /** A routed `run` / `attach`, which the session host decides like one of its own. */
+  terminal?: Record<string, unknown> | null
+  signal: AbortSignal
+  whileUserDecides: WhileUserDecides
+}): Promise<{ approved: boolean } | { cancelled: string }> {
+  const link = input.host.meshMemberLink(input.member)
+  if (!link) return { cancelled: 'the session host is not connected' }
+  const { signal } = input
+  // No deadline while the user decides; the action ending stops the wait.
+  const ended = new Promise<null>((resolve) => {
+    if (signal.aborted) resolve(null)
+    else signal.addEventListener('abort', () => resolve(null), { once: true })
+  })
+  const asked = link.rpc('invocation.raiseInteraction', {
+    actionId: input.actionId,
+    question: input.question,
+    ...(input.terminal ? { terminal: input.terminal } : {}),
+  }) as Promise<{ approved?: boolean }>
+  const answer = await input.whileUserDecides(Promise.race([asked, ended]))
+  if (signal.aborted || !answer) return { cancelled: 'the action ended before the answer' }
+  return { approved: answer.approved === true }
+}
+
 /**
  * A mesh member's session routed a `terminal_*` call to this desktop: run it on
  * this desktop's PTYs, asking on that member's session host before every
@@ -63,8 +108,7 @@ async function runRoutedTerminal(
   args: Record<string, unknown>,
   connectionId: string,
   signal: AbortSignal,
-  /** Holds the action's deadline while the user decides. */
-  whileUserDecides: <T>(waiting: Promise<T>) => Promise<T>,
+  whileUserDecides: WhileUserDecides,
 ): Promise<ExecutorResult> {
   const { getEnvironmentHost } = await import('./environment-host')
   const host = getEnvironmentHost()
@@ -75,7 +119,7 @@ async function runRoutedTerminal(
   if (!member || !domain || !known || !manager) {
     return { outcome: 'failed', error: { code: 'forbidden', message: 'terminal tabs here take calls from members of this mesh only' } }
   }
-  const thisMachine = meshStatus(domain.nodeHome).members?.find((row) => row.key === domain.memberFingerprint)?.name ?? hostname()
+  const thisMachine = thisMachineName(domain)
   const [{ getRecentFolders }, { localCheckoutsOf }] = await Promise.all([import('../recent-folders'), import('./local-repo-twins')])
   // This desktop's most recent checkout of the session's repository, where a new tab opens.
   const [projectRoot] = claimed.sessionRepoIdentity
@@ -90,14 +134,6 @@ async function runRoutedTerminal(
     projectRoot: projectRoot ?? null,
     signal,
     confirm: async (request) => {
-      const link = host.meshMemberLink(member)
-      if (!link) return { action: 'cancel', reason: 'the session host is not connected' }
-      const question = `On ${thisMachine}: ${request.message}`
-      // No deadline while the user decides; the action ending stops the wait.
-      const ended = new Promise<null>((resolve) => {
-        if (signal.aborted) resolve(null)
-        else signal.addEventListener('abort', () => resolve(null), { once: true })
-      })
       // A `run` / `attach` carries its command, so the session host decides it like one of its own;
       // a session host that predates this reads only the question.
       const terminal = request.action === 'close' ? null : {
@@ -109,14 +145,37 @@ async function runRoutedTerminal(
         ...(request.description ? { description: request.description } : {}),
         host: thisMachine,
       }
-      const asked = link.rpc('invocation.raiseInteraction', { actionId: claimed.actionId, question, ...(terminal ? { terminal } : {}) }) as Promise<{ approved?: boolean }>
-      const answer = await whileUserDecides(Promise.race([asked, ended]))
-      // An answer after this action ended runs nothing.
-      if (signal.aborted || !answer) return { action: 'cancel', reason: 'the action ended before the answer' }
-      return answer.approved === true ? { action: 'accept', remember: null } : { action: 'decline' }
+      const answer = await askCallerSessionHost({
+        host, member, actionId: claimed.actionId, question: `On ${thisMachine}: ${request.message}`, terminal, signal, whileUserDecides,
+      })
+      if ('cancelled' in answer) return { action: 'cancel', reason: answer.cancelled }
+      return answer.approved ? { action: 'accept', remember: null } : { action: 'decline' }
     },
   })
   return { outcome: 'succeeded', result: reply }
+}
+
+/**
+ * `device_request_control` from a member's session: that session has no chat
+ * here to prompt in, so its own host asks the user (`device-agent/caller-confirm.ts`).
+ */
+async function callerConfirmFor(
+  claimed: ClaimHostActionResult,
+  connectionId: string,
+  signal: AbortSignal,
+  whileUserDecides: WhileUserDecides,
+): Promise<CallerConfirm> {
+  const { getEnvironmentHost } = await import('./environment-host')
+  const host = getEnvironmentHost()
+  const member = host.environmentIdOf(connectionId)
+  const thisMachine = thisMachineName(getActiveMeshDomain())
+  return async (question) => {
+    if (!member) return { approved: false, reason: 'the session host is not known to this desktop' }
+    const answer = await askCallerSessionHost({
+      host, member, actionId: claimed.actionId, question: `On ${thisMachine}: ${question}`, signal, whileUserDecides,
+    })
+    return 'cancelled' in answer ? { approved: false, reason: answer.cancelled } : answer
+  }
 }
 
 const HOST_ACTION_EXECUTION_TIMEOUT_MS = 120_000
@@ -155,7 +214,9 @@ const runHostAction: HostActionExecutor = async (
       ? (claimed.args as Record<string, unknown>)
       : {}
 
-  const routedTerminal = (!!claimed.meshGrants || memberConnection) && NODE_LOCAL_TERMINAL_TOOLS.has(claimed.toolName)
+  /** Runs here for a session another member hosts, past the mesh checks above. */
+  const targeted = !!claimed.meshGrants || memberConnection
+  const routedTerminal = targeted && NODE_LOCAL_TERMINAL_TOOLS.has(claimed.toolName)
   const executionTimeoutMs = claimed.toolName === 'session_cleanup'
     ? SESSION_CLEANUP_HOST_ACTION_DEADLINE_MS
     : FORWARDED_COLLAB_LONG_TOOLS.has(claimed.toolName) ? FORWARDED_COLLAB_HOST_ACTION_DEADLINE_MS
@@ -268,9 +329,13 @@ const runHostAction: HostActionExecutor = async (
           runAbort.signal,
           connectionId,
         )
+        const askCaller = targeted && claimed.toolName === 'device_request_control'
+          ? await callerConfirmFor(claimed, connectionId, runAbort.signal, whileUserDecides)
+          : null
+        const run = askCaller ? () => withCallerConfirm(askCaller, runTool) : runTool
         const { result: rawResult, artifacts, held } = sync
-          ? await withInputMapping({ ...sync, sessionId: claimed.sessionId, echoes }, runTool)
-          : await runTool()
+          ? await withInputMapping({ ...sync, sessionId: claimed.sessionId, echoes }, run)
+          : await run()
         if (artifacts.length > 0) {
           const domain = getActiveMeshDomain()
           if (domain && domain.experimentalMeshEnabled() && meshStatus(domain.nodeHome).inMesh) {

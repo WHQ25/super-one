@@ -128,16 +128,26 @@ project rules are editable in terminal settings; a node's project rules are keye
 by the project path on that node and have no settings page yet.
 
 A command routed to another mesh member is decided on the session host the
-same way, with three differences. Remembered rules are kept under keys scoped
-to the member (`memberTerminalRuleKey`, `<key> @ <member environment id>`), so
-a rule for a command on the node covers neither the Mac nor another member,
-and this host's own rules do not cover the member. Desktop terminal settings
-list such project rules as a group of their own under that key. The prompt's `input.host` names the member, which the
-desktop and mobile prompts show in the title. The mode skip mirrors the local
-prompt on that host: on a node, `acceptEdits`, `dontAsk` and
+same way. A `run` is decided where a local one is: the harness permission layer
+sees the call, so Claude's auto mode can clear it, and when the harness asks,
+`gateTerminalTabsCall` answers with the member's rules or the terminal prompt.
+That prompt names the member (`input.host`), and its cwd is the call's `cwd` or
+the member's default. When the member then asks the session host before running
+it (`invocation.raiseInteraction`), a `run` for a `harness`-layer harness is
+already decided (`routedRunDecidedByHarness`) and passes without a second
+prompt. An `attach` names a command only the member sees, and an `executor`
+harness asks no one first, so those are decided when the member asks: the
+member-scoped rules, then the terminal prompt. The mode skip there mirrors the
+local prompt on that host: on a node, `acceptEdits`, `dontAsk` and
 `bypassPermissions` skip it for a harness whose permission layer reviews
 commands; on a desktop, where the harness applies its own mode before asking,
 `bypassPermissions` does. The routed prompt has no deadline on either host.
+
+Remembered rules for a member are kept under keys scoped to it
+(`memberTerminalRuleKey`, `<key> @ <member environment id>`), so a rule for a
+command on the node covers neither the Mac nor another member, and this host's
+own rules do not cover the member. Desktop terminal settings list such project
+rules as a group of their own under that key.
 
 On a node the prompt is a `terminal_command_confirm` permission on the session's
 own permission path (`SessionRuntime`): it is queued, durable and settled once

@@ -43,7 +43,7 @@ import { createMeshMemberLinks } from '@superone/runtime/mesh/member-links'
 import { meshTargetMembers, resolveMeshTarget } from '@superone/runtime/mesh/peer-links'
 import { createMeshTargetWake } from '@superone/runtime/mesh/target-wake'
 import { openPeerArtifacts } from '@superone/runtime/mesh/peer-artifact'
-import { clientSessionLabel, meshStatus } from '@superone/runtime/mesh'
+import { clientSessionLabel, meshMemberName, meshStatus } from '@superone/runtime/mesh'
 import { cliHostOffers } from './mesh-offers'
 import { loadNodeAgentSettings } from '@superone/runtime/settings'
 import { getMachineInfo } from '@superone/runtime/machine'
@@ -178,6 +178,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     hostEnvironmentId: identity.environmentId,
     session: (sessionId) => sessionsRef?.get(sessionId) ?? null,
     projectPath: (projectId) => projects.get(projectId)?.path ?? null,
+    memberName: (environmentId) => meshMemberName(config.nodeHome, environmentId),
     confirm: (sessionId, request) => {
       if (!sessionsRef) return Promise.reject(new Error('session runtime not ready'))
       return sessionsRef.requestTerminalCommandConfirm(sessionId, request)

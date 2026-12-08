@@ -118,6 +118,19 @@ describe('gateTerminalTabsCall', () => {
     expect(lastRequest(events)?.input).toMatchObject({ action: 'attach', command: 'node', tab: 'user' })
   })
 
+  it('decides a run on another member under that member\'s rules, naming the member', async () => {
+    const { events, remembered } = install()
+    answerNext(events, true, 'session')
+    expect(await gateTerminalTabsCall('sess-1', { action: 'run', command: 'uname -s', environmentId: 'env-node' })).toEqual({ status: 'allowed' })
+    expect(lastRequest(events)?.input).toMatchObject({ action: 'run', command: 'uname -s', host: 'env-node' })
+    expect(remembered).toEqual([{ scope: 'session', projectKey: '/proj @ env-node', sessionId: 'sess-1 @ env-node', pattern: 'uname( .*)?' }])
+
+    // An attach there names a command only the member sees: the member asks for it.
+    const attach = install()
+    expect(await gateTerminalTabsCall('sess-1', { action: 'attach', tab: 't1', environmentId: 'env-node' })).toEqual({ status: 'allowed' })
+    expect(attach.events).toHaveLength(0)
+  })
+
   it('lets through what the executor will answer itself: list, close, unknown tab, remote project', async () => {
     const { events } = install()
     expect(await gateTerminalTabsCall('sess-1', { action: 'list' })).toEqual({ status: 'allowed' })

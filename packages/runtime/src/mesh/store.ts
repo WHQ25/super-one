@@ -191,6 +191,11 @@ export function meshStatus(nodeHome: string): MeshStatus {
   }
 }
 
+/** A member's roster name, by environment id. */
+export function meshMemberName(nodeHome: string, environmentId: string): string | undefined {
+  return meshStatus(nodeHome).members?.find((row) => row.environmentId === environmentId)?.name
+}
+
 /** A node in a mesh serves it: the setting gates the mesh channel and `mesh.*`. */
 export function enableMeshSetting(nodeHome: string): void {
   patchNodeAgentSettings(`${nodeHome}/config.json`, { experimentalMeshEnabled: true })

@@ -6,6 +6,7 @@ export {
   forgetMeshProfile,
   leaveMesh,
   listMeshProfiles,
+  meshMemberName,
   meshStatus,
   mergeInAnyOrder,
   mergeMeshDocument,

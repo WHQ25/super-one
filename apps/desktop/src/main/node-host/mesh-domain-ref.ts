@@ -1,3 +1,5 @@
+import { meshMemberName } from '@superone/runtime/mesh/store'
+
 export interface MeshDomainRef {
   nodeHome: string
   memberFingerprint: string
@@ -21,4 +23,10 @@ export function getActiveMeshDomain(): MeshDomainRef | null {
 /** The active domain when the experimental mesh is on and this desktop is in a mesh, else null. */
 export function meshActiveDomain(): MeshDomainRef | null {
   return active && active.experimentalMeshEnabled() && active.inMesh() ? active : null
+}
+
+/** A mesh member's name, by environment id, while this desktop is in a mesh. */
+export function activeMeshMemberName(environmentId: string): string | undefined {
+  const domain = meshActiveDomain()
+  return domain ? meshMemberName(domain.nodeHome, environmentId) : undefined
 }

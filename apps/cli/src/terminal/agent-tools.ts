@@ -19,7 +19,7 @@ import {
   type TerminalToolReply,
 } from '@superone/runtime/terminal/tools'
 import { namedOtherMember } from '@superone/runtime/mesh/target'
-import { authorizeRoutedTerminalCommand, type RoutedTerminalGate } from '@superone/runtime/terminal/routed'
+import { authorizeRoutedTerminalCommand, routedRunDecidedByHarness, type RoutedTerminalGate } from '@superone/runtime/terminal/routed'
 import type { NodeDatabase } from '../db/database'
 import { SESSION_ZONE_AGENT_DIR, sessionZoneDir } from '../session/session-zone-runner'
 import type { NodeTerminalManager } from './manager'
@@ -52,6 +52,8 @@ export interface NodeTerminalToolsDeps {
   session: (sessionId: string) => NodeTerminalSession | null
   projectPath: (projectId: string) => string | null
   confirm: (sessionId: string, request: TerminalCommandConfirmRequest) => Promise<TerminalCommandDecision>
+  /** A mesh member's name for the prompt about a command routed there. */
+  memberName?: (environmentId: string) => string | undefined
 }
 
 export interface NodeTerminalTools {
@@ -95,7 +97,7 @@ export function createNodeTerminalTools(deps: NodeTerminalToolsDeps): NodeTermin
     const confirm: TerminalCommandConfirm = (request) => deps.confirm(sessionId, request)
     return {
       terminals,
-      session: { sessionId, projectPath, cwd: session.cwd || projectPath, harnessId: session.harnessId as HarnessId, hostEnvironmentIds: [deps.hostEnvironmentId] },
+      session: { sessionId, projectPath, cwd: session.cwd || projectPath, harnessId: session.harnessId as HarnessId, hostEnvironmentIds: [deps.hostEnvironmentId], ...(deps.memberName ? { memberName: deps.memberName } : {}) },
       confirm,
     }
   }
@@ -140,6 +142,7 @@ export function createNodeTerminalTools(deps: NodeTerminalToolsDeps): NodeTermin
     routedGate: async ({ sessionId, member, subject, message, signal }) => {
       const ctx = contextFor(sessionId)
       if (!ctx) return { status: 'cancelled', reason: 'No project is open for this session.' }
+      if (routedRunDecidedByHarness(ctx.session.harnessId, subject)) return { status: 'allowed' }
       return authorizeRoutedTerminalCommand({
         rules: ctx.terminals.rules,
         member,

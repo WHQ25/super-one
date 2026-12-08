@@ -272,38 +272,55 @@ export function SidebarFocusBar({
 }
 
 export function FocusEnvironmentGroup({ bucket, children }: { bucket: MobileEnvironmentBucket; children: ReactNode }) {
-  const { tokens: { colors, radius } } = useMobileTheme()
   const [expanded, setExpanded] = useState(true)
   return (
     <View testID={`focus-env-group-${bucket.environmentId}`} style={{ paddingBottom: 6 }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded }}
-        onPress={() => setExpanded((value) => !value)}
-        style={({ pressed }) => ({
-          minHeight: 32,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 8,
-          paddingHorizontal: 10,
-          borderRadius: radius.md,
-          backgroundColor: pressed ? colors.muted : 'transparent',
-        })}
-      >
-        <EnvironmentKindIcon
-          kind={bucket.kind}
-          connection={bucket.connection}
-          activePath={bucket.activePath}
-          unreachable={isBucketUnreachable(bucket)}
-          size={13}
-        />
-        <Text numberOfLines={1} style={{ flex: 1, color: colors.mutedForeground, fontSize: 12, fontWeight: '600' }}>
-          {bucket.label}
-        </Text>
-        {expanded ? <ChevronDown size={13} color={colors.mutedForeground} /> : <ChevronRight size={13} color={colors.mutedForeground} />}
-      </Pressable>
+      <FocusEnvironmentHeading bucket={bucket} expanded={expanded} onToggle={() => setExpanded((value) => !value)} />
       {expanded ? <View style={{ paddingLeft: 4 }}>{children}</View> : null}
     </View>
+  )
+}
+
+/** A host's name over its rows in focus; pressing it folds them. `count` is shown while folded. */
+export function FocusEnvironmentHeading({ bucket, expanded, count, onToggle }: {
+  bucket: MobileEnvironmentBucket
+  expanded: boolean
+  count?: number
+  onToggle: () => void
+}) {
+  const { tokens: { colors, radius } } = useMobileTheme()
+  return (
+    <Pressable
+      testID={`focus-env-heading-${bucket.environmentId}`}
+      accessibilityRole="button"
+      accessibilityState={{ expanded }}
+      accessibilityLabel={count != null && !expanded ? `${bucket.label}, ${count}` : bucket.label}
+      onPress={onToggle}
+      style={({ pressed }) => ({
+        minHeight: 32,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        paddingHorizontal: 10,
+        borderRadius: radius.md,
+        backgroundColor: pressed ? colors.muted : 'transparent',
+      })}
+    >
+      <EnvironmentKindIcon
+        kind={bucket.kind}
+        connection={bucket.connection}
+        activePath={bucket.activePath}
+        unreachable={isBucketUnreachable(bucket)}
+        size={13}
+      />
+      <Text numberOfLines={1} style={{ flex: 1, color: colors.mutedForeground, fontSize: 12, fontWeight: '600' }}>
+        {bucket.label}
+      </Text>
+      {count != null && !expanded ? (
+        <Text style={{ color: colors.mutedForeground, fontSize: 11, fontVariant: ['tabular-nums'] }}>{count}</Text>
+      ) : null}
+      {expanded ? <ChevronDown size={13} color={colors.mutedForeground} /> : <ChevronRight size={13} color={colors.mutedForeground} />}
+    </Pressable>
   )
 }
 

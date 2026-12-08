@@ -347,15 +347,6 @@ export function SidebarFocusView(props: SidebarFocusViewProps) {
                   <View key={groupBucket?.environmentId ?? checkouts[0]?.key ?? 'project'}>{body}</View>
                 )
               })}
-              <FocusSettledSection
-                foldKey={`focus:${targetProjectKey ?? target.folderPath}`}
-                entries={projectGroups.flatMap(({ bucket: groupBucket, checkouts }) => (
-                  isEnvironmentBucketOffline(groupBucket) ? [] : checkouts.map((checkout) => ({ checkout, bucket: groupBucket }))
-                ))}
-                client={props.client} cache={cache} visible={props.visible} listRevision={props.listRevision}
-                activeSessionId={props.activeSessionId}
-                actionsFor={(checkout) => actionsForProject(checkout.project, checkout.isLocalHost ? null : checkout.environmentId)}
-              />
             </View>
           ) : bucketOffline ? (
             <FocusStatusNotice kind="offline" testID="focus-project-offline" />
@@ -376,6 +367,17 @@ export function SidebarFocusView(props: SidebarFocusViewProps) {
             seedSessions={props.seedSessions} actionsForProject={actionsForProject} />
         )}
       </ScrollView>
+      {target.kind === 'project' && projectGroups.length > 0 ? (
+        <FocusSettledSection
+          foldKey={`focus:${targetProjectKey ?? target.folderPath}`}
+          entries={projectGroups.flatMap(({ bucket: groupBucket, checkouts }) => (
+            isEnvironmentBucketOffline(groupBucket) ? [] : checkouts.map((checkout) => ({ checkout, bucket: groupBucket }))
+          ))}
+          client={props.client} cache={cache} visible={props.visible} listRevision={props.listRevision}
+          activeSessionId={props.activeSessionId}
+          actionsFor={(checkout) => actionsForProject(checkout.project, checkout.isLocalHost ? null : checkout.environmentId)}
+        />
+      ) : null}
     </View>
   )
 }

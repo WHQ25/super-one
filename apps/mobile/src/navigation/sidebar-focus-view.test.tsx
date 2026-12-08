@@ -161,12 +161,42 @@ test('project focus gathers every host\'s settled sessions under one Settled gro
   const heading = screen.getByRole('button', { name: 'Settled, 3', expanded: false })
   expect(screen.queryByText('Done locally')).toBeNull()
 
+  // Pinned below the scroller, as on the desktop, not at the end of its content.
+  const view = screen.getByTestId('sidebar-focus-view')
+  const section = screen.getByTestId('focus-settled-section')
+  expect(view.children.at(-1)).toBe(section)
+
   await act(async () => { fireEvent.press(heading) })
+  // Each host folds on its own heading, and starts folded with its count.
+  const local = within(section).getByRole('button', { name: 'Mac Studio, 1', expanded: false })
+  const remote = within(section).getByRole('button', { name: 'Linux Box, 2', expanded: false })
+  expect(within(section).queryByText('Done locally')).toBeNull()
+  expect(within(section).queryByText('Done remotely')).toBeNull()
+
+  await act(async () => { fireEvent.press(remote) })
+  expect(within(section).getByText('Done remotely')).toBeTruthy()
+  expect(within(section).queryByText('Done locally')).toBeNull()
+  expect(local).toBeTruthy()
+
+  await act(async () => { fireEvent.press(within(section).getByRole('button', { name: 'Linux Box', expanded: true })) })
+  expect(within(section).queryByText('Done remotely')).toBeNull()
+  // The total survives while every host is folded.
+  await act(async () => { fireEvent.press(within(section).getByRole('button', { name: 'Settled' })) })
+  expect(screen.getByRole('button', { name: 'Settled, 3', expanded: false })).toBeTruthy()
+})
+
+test('project focus lists one host\'s settled rows without a host heading', async () => {
+  cache.store('/work/app', { rows: [{ sessionId: 's-local', title: 'Local thread' }], total: 1, revision: 0 })
+  cache.storeSettled('/work/app', { rows: [{ sessionId: 'z-local', title: 'Done locally', isSettled: true }], total: 1, revision: 0 })
+
+  await renderWithTheme(makeView({
+    target: { kind: 'project', folderPath: '/work/app', environmentId: 'env-local', projectKey: '/work/app' },
+  }))
+
+  await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Settled, 1', expanded: false })) })
   const section = screen.getByTestId('focus-settled-section')
   expect(within(section).getByText('Done locally')).toBeTruthy()
-  expect(within(section).getByText('Done remotely')).toBeTruthy()
-  expect(within(section).getByText('Mac Studio')).toBeTruthy()
-  expect(within(section).getByText('Linux Box')).toBeTruthy()
+  expect(within(section).queryByTestId('focus-env-heading-env-local')).toBeNull()
 })
 
 test('session focus omits pinned and drafts, lists child sessions, and offers pin action', async () => {

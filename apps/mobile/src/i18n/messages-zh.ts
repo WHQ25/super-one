@@ -50,8 +50,6 @@ export const mobileChinese: Record<string, string> = {
   'Files': '文件',
   'Fork to new worktree': 'Fork 到新 Worktree',
   'Fork to same worktree': 'Fork 到同一 Worktree',
-  'Search all sessions': '搜索所有会话',
-  'Search sessions': '搜索会话',
   'New session': '新建会话',
   'Pinned': '已置顶',
   'Bots': 'Bots',

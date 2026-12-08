@@ -1,6 +1,6 @@
 export const globalSearchEnglish = {
   'Global Search': 'Global Search',
-  'Search sessions, files, settings…': 'Search sessions, files, settings…',
+  'Search anything…': 'Search anything…',
   'Clear search': 'Clear Search',
   'Filters': 'Filters',
   'Open filters': 'Open Filters',
@@ -37,7 +37,7 @@ export const globalSearchEnglish = {
 
 export const globalSearchChinese: Record<keyof typeof globalSearchEnglish, string> = {
   'Global Search': '全局搜索',
-  'Search sessions, files, settings…': '搜索会话、文件、设置…',
+  'Search anything…': '搜索任何内容…',
   'Clear search': '清空搜索',
   'Filters': '筛选',
   'Open filters': '打开筛选',

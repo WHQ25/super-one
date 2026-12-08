@@ -4027,7 +4027,6 @@ export type Messages = {
       subtitle: string
       defaultProvider: string
       workingDirectory: string
-      peerSession: string
       peerProject: string
       /** Prefix before a clickable peer session title, e.g. "Work with:" */
       workWith: string
@@ -10731,7 +10730,6 @@ export const en: Messages = {
       subtitle: '{{count}} requested launch(es)',
       defaultProvider: 'Default AI provider',
       workingDirectory: 'Working directory',
-      peerSession: 'Peer session',
       peerProject: 'Peer project',
       workWith: 'Work with:',
       handOffTo: 'Hand off to:',

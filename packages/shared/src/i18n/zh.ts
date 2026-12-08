@@ -4099,7 +4099,6 @@ export const zh: Messages = {
       subtitle: '请求启动 {{count}} 个会话',
       defaultProvider: '默认 AI 服务商',
       workingDirectory: '工作目录',
-      peerSession: '对端会话',
       peerProject: '对端项目',
       workWith: '协作对象：',
       handOffTo: '交接给：',

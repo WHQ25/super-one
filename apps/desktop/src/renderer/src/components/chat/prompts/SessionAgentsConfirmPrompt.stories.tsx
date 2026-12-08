@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ReactNode } from 'react'
 import type { RemoteAgentProfiles, SessionAgentProfile, SessionAgentRequestPayload } from '@superone/shared/agent-types'
+import { useChatStore } from '@/stores/chat'
+import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import { SessionAgentsConfirmPrompt } from './SessionAgentsConfirmPrompt'
 
 /** Tab shortcuts only arm inside [data-chat-root]; the container query drives the hint row. */
@@ -310,7 +312,7 @@ export const RemoteHandoff: Story = {
   },
 }
 
-function remoteLinkPayload(label = 'Studio Mac'): SessionAgentRequestPayload {
+function linkPayload(remotePeerLabel?: string): SessionAgentRequestPayload {
   return {
     profiles: [CLAUDE_PROFILE],
     launches: [
@@ -328,20 +330,53 @@ function remoteLinkPayload(label = 'Studio Mac'): SessionAgentRequestPayload {
         title: 'Nightly build investigation',
         config: {
           title: 'Nightly build investigation',
-          remotePeer: { environmentId: 'env-b', label, projectPath: '/Users/build/code/app' },
+          ...(remotePeerLabel
+            ? { remotePeer: { environmentId: 'env-b', label: remotePeerLabel, projectPath: '/Users/build/code/app' } }
+            : {}),
         },
       },
     ],
   }
 }
 
-/** A link to a session on another machine: its machine chip leads, and the session chip opens it there. */
-export const RemoteLink: Story = {
-  args: { payload: remoteLinkPayload() },
+/** A link to a session on this desktop: the machine chip names this one (This Mac / This PC before the catalog loads). */
+export const LocalLink: Story = {
+  args: { payload: linkPayload() },
 }
 
-/** Narrow chat with a long machine name: the machine, session and project chips wrap. */
+/** A node session linking a session on the same node: the machine chip names the node, not this desktop. */
+export const NodeSessionLink: Story = {
+  args: { payload: linkPayload() },
+  beforeEach: () => {
+    const { activeProject } = useChatStore.getState()
+    const { environments } = useMultiHostSidebarStore.getState()
+    useChatStore.setState({ activeProject: 'remote:conn-gcp:/home/build/code/app' })
+    useMultiHostSidebarStore.setState({
+      environments: [{
+        environmentId: 'env-gcp',
+        connectionId: 'conn-gcp',
+        label: 'South American GCP',
+        kind: 'cli-node',
+        connection: 'connected',
+        projectsStatus: 'ready',
+        projectsError: null,
+        checkouts: [],
+      }],
+    })
+    return () => {
+      useChatStore.setState({ activeProject })
+      useMultiHostSidebarStore.setState({ environments })
+    }
+  },
+}
+
+/** A link to a session on another machine: its machine chip leads, and the session chip opens it there. */
+export const RemoteLink: Story = {
+  args: { payload: linkPayload('Studio Mac') },
+}
+
+/** Narrow chat with a long machine name: the machine and project chips wrap. */
 export const RemoteLinkNarrow: Story = {
-  args: { payload: remoteLinkPayload('Build Farm Mac Studio (Rack 3, Shanghai office, nightly agents)') },
+  args: { payload: linkPayload('Build Farm Mac Studio (Rack 3, Shanghai office, nightly agents)') },
   decorators: [(Story) => <StoryShell width={360}><Story /></StoryShell>],
 }

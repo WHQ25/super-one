@@ -61,10 +61,13 @@ export function peerSessionTitle(launch: SessionAgentLaunchProposal): string {
   return (launch.peerTitle || launch.title || launch.name || launch.sessionId || 'session').trim()
 }
 
-/** Compact peer session id for a meta chip; the full id goes in the tooltip. */
-export function shortSessionId(sessionId: string | undefined): string | null {
-  if (!sessionId) return null
-  return sessionId.length > 12 ? `${sessionId.slice(0, 8)}…` : sessionId
+/**
+ * The machine a link's peer runs on. A host links only its own sessions unless it
+ * names the peer's machine (`remotePeer`), so otherwise the peer shares the
+ * requesting session's machine, `hostLabel` as the viewer knows it.
+ */
+export function linkPeerMachine(launch: SessionAgentLaunchProposal, hostLabel: string | null | undefined): string | null {
+  return launch.config.remotePeer?.label || hostLabel || null
 }
 
 /**

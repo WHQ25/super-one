@@ -436,7 +436,8 @@ export function MobileApp() {
   })
   const multiDeviceRef = useLatestRef(multiDevice)
   // The device under the new-session title offers its own harnesses, not the desktop's.
-  const projectEnvironmentId = deriveActiveEnvironmentBucket(multiDevice.buckets, project?.path, multiDevice.activeEnvironmentId, routedEnvironmentId)?.environmentId
+  const projectEnvironment = deriveActiveEnvironmentBucket(multiDevice.buckets, project?.path, multiDevice.activeEnvironmentId, routedEnvironmentId)
+  const projectEnvironmentId = projectEnvironment?.environmentId
   const { options: projectHarnessOptions, ready: projectHarnessOptionsReady } = useEnvironmentHarnessOptions(workspaceClient, projectEnvironmentId, harnessOptions)
   const addProjectEnvIdRef = useRef<string | null>(null)
   const directory = useRemoteDirectory(clientRef)
@@ -3461,6 +3462,7 @@ export function MobileApp() {
         <CollabRequestScreen
           key={collab.open.requestId}
           payload={collab.open.payload}
+          hostLabel={projectEnvironment?.label}
           onRefreshProfiles={async () => {
             const client = clientRef.current
             if (!client) throw new Error('Connect to a desktop to refresh models')

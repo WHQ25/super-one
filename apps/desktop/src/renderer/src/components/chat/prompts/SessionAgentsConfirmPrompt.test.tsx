@@ -4,6 +4,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ReactElement } from 'react'
 import type { RemoteAgentProfiles, SessionAgentProfile, SessionAgentRequestPayload } from '@superone/shared/agent-types'
+import type { EnvironmentBucket } from '@/lib/multi-host/types'
+import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
+import { useChatStore } from '@/stores/chat'
 import { SessionAgentsConfirmPrompt } from './SessionAgentsConfirmPrompt'
 
 /** Shortcuts only fire while focus is inside [data-chat-root]. */
@@ -15,7 +18,22 @@ function renderInChat(ui: ReactElement) {
 
 afterEach(() => {
   delete (window as { environment?: unknown }).environment
+  useMultiHostSidebarStore.setState({ environments: [] })
+  useChatStore.setState({ activeProject: null })
 })
+
+function environment(label: string, connectionId = 'local'): EnvironmentBucket {
+  return {
+    environmentId: connectionId === 'local' ? 'desktop' : `env-${connectionId}`,
+    connectionId,
+    label,
+    kind: connectionId === 'local' ? 'local' : 'cli-node',
+    connection: 'connected',
+    projectsStatus: 'ready',
+    projectsError: null,
+    checkouts: [],
+  }
+}
 
 function mockRemoteCatalog(answer: (environmentId: string) => Promise<RemoteAgentProfiles>) {
   const remoteAgentProfiles = vi.fn(answer)
@@ -407,13 +425,40 @@ describe('session agents confirm prompt', () => {
       }],
     }
 
+    useMultiHostSidebarStore.setState({ environments: [environment('Work Mac')] })
     renderInChat(<SessionAgentsConfirmPrompt payload={linkPayload} onConfirm={vi.fn()} onReject={vi.fn()} />)
 
     expect(screen.getByText('Work with:')).toBeInTheDocument()
     // The chip resolves the peer's host and project itself when opened.
     expect(screen.getByRole('link', { name: 'API review session' })).toHaveAttribute('href', 'session://localhost/peer-session-id')
+    // A peer on this desktop is placed on it, and its id stays behind the chip.
+    expect(screen.getByText('Work Mac')).toBeInTheDocument()
+    expect(screen.queryByText(/peer-ses/)).toBeNull()
     // No model / permission editors for link.
     expect(screen.queryByRole('button', { name: /Claude Sonnet/ })).toBeNull()
+  })
+
+  it('places a node session\'s link peer on that node, not on this desktop', () => {
+    useChatStore.setState({ activeProject: 'remote:c1:/home/node/app' })
+    useMultiHostSidebarStore.setState({ environments: [environment('Work Mac'), environment('GCP Node', 'c1')] })
+    const linkPayload: SessionAgentRequestPayload = {
+      profiles: payload().profiles,
+      launches: [{
+        launchId: 'link-node',
+        mode: 'link',
+        agentId: '',
+        sessionId: 'node-peer',
+        peerTitle: 'Node peer',
+        summary: 'Compare notes',
+        title: 'Node peer',
+        config: { title: 'Node peer' },
+      }],
+    }
+
+    renderInChat(<SessionAgentsConfirmPrompt payload={linkPayload} onConfirm={vi.fn()} onReject={vi.fn()} />)
+
+    expect(screen.getByText('GCP Node')).toBeInTheDocument()
+    expect(screen.queryByText('Work Mac')).toBeNull()
   })
 
   it('names the machine of a link peer there and opens the peer on it', () => {
@@ -431,9 +476,11 @@ describe('session agents confirm prompt', () => {
       }],
     }
 
+    useMultiHostSidebarStore.setState({ environments: [environment('Work Mac')] })
     renderInChat(<SessionAgentsConfirmPrompt payload={linkPayload} onConfirm={vi.fn()} onReject={vi.fn()} />)
 
     expect(screen.getByText('Studio Mac')).toBeInTheDocument()
+    expect(screen.queryByText('Work Mac')).toBeNull()
     expect(screen.getByRole('link', { name: 'Nightly build' })).toHaveAttribute('href', 'session://env-b/remote-peer')
   })
 })

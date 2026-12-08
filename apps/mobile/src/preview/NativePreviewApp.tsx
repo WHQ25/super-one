@@ -175,7 +175,7 @@ function NativeCatalog({ theme, onTheme, route }: { theme: ThemeChoice; onTheme:
         ListEmptyComponent={<Text style={styles.meta}>No matching scenarios. Try another search or category.</Text>}
       />
       {visible && selected?.category === 'Permissions' && selected.request.sessionAgentsConfirm ? <View style={{ position: 'absolute', inset: 0, backgroundColor: tokens.colors.background }}>
-        <CollabRequestScreen key={revision} payload={selected.request.sessionAgentsConfirm}
+        <CollabRequestScreen key={revision} payload={selected.request.sessionAgentsConfirm} hostLabel="Studio Mac"
           onApprove={(launches) => { record('allow', { id: selected.request.requestId, launches }); setVisible(false) }}
           onReject={(reason) => { record('deny', { id: selected.request.requestId, reason }); setVisible(false) }} />
       </View> : null}

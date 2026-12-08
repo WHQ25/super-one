@@ -1,5 +1,5 @@
 import { type ComponentType } from 'react'
-import { AlertTriangle, FolderClosed, GitBranch, GitFork, Loader2, MessageSquare, RefreshCw, Server } from 'lucide-react'
+import { AlertTriangle, FolderClosed, GitBranch, GitFork, Loader2, RefreshCw, Server } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { cn } from '@superone/ui/lib/utils'
@@ -12,9 +12,9 @@ import {
   isLinkLaunch,
   launchNameRoleLine,
   launchWorkDir,
+  linkPeerMachine,
   pathBasename,
   peerSessionTitle,
-  shortSessionId,
 } from '@superone/shared/collab-request-display'
 import type {
   SessionAgentLaunchProposal,
@@ -23,6 +23,7 @@ import type {
   SessionAgentRemoteLaunch,
 } from '@superone/shared/agent-types'
 import { DesktopSessionLinkScope } from '@/lib/session-links'
+import { useSessionMachineLabel } from '@/lib/multi-host/session-machine-label'
 import { resolveHarnessControls } from '@/harness-ui/controls'
 import { LaunchSettingsBar } from '../launch-settings-bar'
 import { WorkDirLabel, workDirTitle, type WorkDirState } from '../workdir/work-dir-label'
@@ -176,6 +177,7 @@ export function SessionAgentsLaunchPanel({
   const catalogProfile = config.remote ? remoteProfile : profile
   const LaunchModelControl = resolved?.controls.LaunchModelControl
   const remoteNodesEnabled = useAppStore((s) => s.experimentalRemoteNodesEnabled)
+  const sessionMachine = useSessionMachineLabel()
   const workDirState: WorkDirState = launchWorkDir(config.worktree)
   const remotePicker = !!remoteProfile && remoteProfile.models.length > 0
   const requestedModelMissing = !!remoteProfile && !isLaunchModelOffered(remoteProfile, requested.config)
@@ -183,7 +185,7 @@ export function SessionAgentsLaunchPanel({
   const peerTitle = peerSessionTitle(launch)
   const summary = launch.summary.trim()
   const peerProject = launch.peerProjectPath ? pathBasename(launch.peerProjectPath) : null
-  const sessionShort = shortSessionId(launch.sessionId)
+  const peerMachine = linkPeerMachine(launch, sessionMachine)
 
   return (
     <div className="flex min-h-0 flex-col px-2.5 py-2">
@@ -223,20 +225,13 @@ export function SessionAgentsLaunchPanel({
       )}
 
       {link ? (
-        (sessionShort || peerProject || config.remotePeer) ? (
+        (peerMachine || peerProject) ? (
           <div className="mt-1.5 flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-            {config.remotePeer && (
+            {peerMachine && (
               <MetaChip
                 icon={Server}
-                label={config.remotePeer.label}
-                title={t('chat.sessionAgentsConfirm.remoteMachine', { machine: config.remotePeer.label })}
-              />
-            )}
-            {sessionShort && (
-              <MetaChip
-                icon={MessageSquare}
-                label={sessionShort}
-                title={`${t('chat.sessionAgentsConfirm.peerSession')}: ${launch.sessionId}`}
+                label={peerMachine}
+                title={t('chat.sessionAgentsConfirm.remoteMachine', { machine: peerMachine })}
               />
             )}
             {peerProject && (

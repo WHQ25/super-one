@@ -66,12 +66,25 @@ test('expanding a handoff shows its one-way hint and the same chips', async () =
 })
 
 test('a link launch has peer metadata instead of chips', async () => {
-  const { ui } = mount()
+  const { ui } = mount({ hostLabel: 'Work Linux' })
   await renderScreen(ui)
   await act(async () => { fireEvent.press(screen.getByTestId('collab-launch-preview-link')) })
-  expect(screen.getByLabelText('Peer Session: preview-peer')).toBeTruthy()
+  // The peer runs on the requesting session's machine; its id is not a chip.
+  expect(screen.getByLabelText('Runs on Work Linux')).toBeTruthy()
+  expect(screen.queryByText('preview-peer')).toBeNull()
   // Still one permission chip — the link card must not grow one.
   expect(screen.getAllByLabelText(/^Permission Mode:/)).toHaveLength(1)
+})
+
+test('a link to a peer on another machine names that machine', async () => {
+  const links = payload.launches.map((launch) => launch.mode === 'link'
+    ? { ...launch, config: { ...launch.config, remotePeer: { environmentId: 'env-b', label: 'Studio Mac' } } }
+    : launch)
+  const { ui } = mount({ payload: { ...payload, launches: links }, hostLabel: 'Work Linux' })
+  await renderScreen(ui)
+  await act(async () => { fireEvent.press(screen.getByTestId('collab-launch-preview-link')) })
+  expect(screen.getByLabelText('Runs on Studio Mac')).toBeTruthy()
+  expect(screen.queryByLabelText('Runs on Work Linux')).toBeNull()
 })
 
 test('approve is the success fill and reject the destructive one, like the desktop bar', async () => {

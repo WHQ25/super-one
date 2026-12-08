@@ -483,7 +483,7 @@ export const mobileChinese: Record<string, string> = {
   'Takes the task over in its own top-level session — no replies back to this one.': '在独立的顶层会话中接手任务，不会再回复当前会话。',
   'Collapse the task': '收起任务',
   'Working directory': '工作目录',
-  'Peer session': '对端会话',
+  'Runs on {{machine}}': '在 {{machine}} 上运行',
   'Peer project': '对端项目',
   'Reject with feedback': '附反馈拒绝',
   'These agents or linked sessions will join the current task.': '这些智能体或关联会话将加入当前任务。',

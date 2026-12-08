@@ -485,7 +485,7 @@ export const mobileEnglish: Record<string, string> = {
   'Takes the task over in its own top-level session — no replies back to this one.': 'Takes the task over in its own top-level session — no replies back to this one.',
   'Collapse the task': 'Collapse the task',
   'Working directory': 'Working Directory',
-  'Peer session': 'Peer Session',
+  'Runs on {{machine}}': 'Runs on {{machine}}',
   'Peer project': 'Peer Project',
   'Reject with feedback': 'Reject with Feedback',
   'These agents or linked sessions will join the current task.': 'These agents or linked sessions will join the current task.',

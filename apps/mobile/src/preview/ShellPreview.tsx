@@ -645,6 +645,7 @@ todos={page === 'Chat' ? previewTodos : {}} draft={chatDraft.draft} streaming={p
               (current) => current.filter((entry) => entry !== dir))} /> : null}
           {page === 'Collaboration request' ? <CollabRequestScreen
             payload={permissionExamples.session_agents_confirm.sessionAgentsConfirm}
+            hostLabel="Studio Mac"
             onApprove={() => setPage('Chat')} onReject={() => setPage('Chat')} /> : null}
           {page === 'Worktree' ? <WorktreeScreen selection={worktreeDraft} onSelectionChange={setWorktreeDraft}
             gitInfo={{ ...PREVIEW_GIT_INFO, branch }} worktreeInfo={PREVIEW_WORKTREE_INFO}

@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
-import { Bot, ChevronDown, ChevronRight, FolderClosed, GitBranch, GitFork, MessageSquare, Monitor, type LucideIcon } from 'lucide-react-native'
+import { Bot, ChevronDown, ChevronRight, FolderClosed, GitBranch, GitFork, Monitor, Server, type LucideIcon } from 'lucide-react-native'
 import type {
   HarnessId, ModelOption, RemoteProviderOption, SandboxMode, SessionAgentLaunchProposal, SessionAgentProfile, SessionAgentRequestPayload,
 } from '@superone/shared/agent-types'
@@ -10,9 +10,9 @@ import {
   isLinkLaunch,
   launchNameRoleLine,
   launchWorkDir,
+  linkPeerMachine,
   pathBasename,
   peerSessionTitle,
-  shortSessionId,
   type LaunchWorkDir,
 } from '@superone/shared/collab-request-display'
 import { codexSelectedServiceTier, codexServiceTierFromSpeedParam, codexSpeedSelectionPatch } from '@superone/shared/codex-fast-mode'
@@ -40,6 +40,8 @@ export type CollabRequestScreenProps = {
   onReject: (feedback?: string) => void
   /** Re-probe the host that built this request and replace its model catalogs. */
   onRefreshProfiles?: () => Promise<SessionAgentProfile[]>
+  /** Name of the machine the requesting session runs on, where a link's peer is unless the launch names another. */
+  hostLabel?: string | null
 }
 
 type EditableConfig = Parameters<typeof patchLaunch>[1]
@@ -69,7 +71,7 @@ function workDirLabel(state: LaunchWorkDir, t: (source: string) => string): { ic
  * launch is configured with exactly the vocabulary the composer already uses.
  * Feedback and the decision sit under the list, pinned, like the sheet's footer.
  */
-export function CollabRequestScreen({ payload, onApprove, onReject, onRefreshProfiles }: CollabRequestScreenProps) {
+export function CollabRequestScreen({ payload, onApprove, onReject, onRefreshProfiles, hostLabel }: CollabRequestScreenProps) {
   const { tokens: { colors, spacing } } = useMobileTheme()
   const { t } = useMobileLocale()
   const { launches } = payload
@@ -110,6 +112,7 @@ export function CollabRequestScreen({ payload, onApprove, onReject, onRefreshPro
           label={labels[index]!}
           profile={profiles.find((item) => item.id === launch.agentId)}
           onRefreshProfiles={refreshProfiles}
+          hostLabel={hostLabel}
           expanded={expanded.has(launch.launchId)}
           onToggle={() => toggle(launch.launchId)}
           onChange={(patch) => setOverrides((current) => ({
@@ -131,10 +134,11 @@ export function CollabRequestScreen({ payload, onApprove, onReject, onRefreshPro
   </View>
 }
 
-function LaunchCard({ launch, label, profile, expanded, onToggle, onChange, onRefreshProfiles }: {
+function LaunchCard({ launch, label, profile, hostLabel, expanded, onToggle, onChange, onRefreshProfiles }: {
   launch: SessionAgentLaunchProposal
   label: string
   profile: SessionAgentProfile | undefined
+  hostLabel?: string | null
   expanded: boolean
   onToggle: () => void
   onChange: (patch: EditableConfig) => void
@@ -176,7 +180,7 @@ function LaunchCard({ launch, label, profile, expanded, onToggle, onChange, onRe
     {expanded ? <View style={[styles.tight, { paddingHorizontal: spacing.md, paddingBottom: spacing.md }]}>
       <Text selectable style={styles.body}>{launch.summary}</Text>
       {handoff ? <Text style={styles.meta}>{t('Takes the task over in its own top-level session — no replies back to this one.')}</Text> : null}
-      {link ? <LinkMeta launch={launch} /> : <SpawnMeta launch={launch} />}
+      {link ? <LinkMeta launch={launch} hostLabel={hostLabel} /> : <SpawnMeta launch={launch} />}
       {!link && profile ? <LaunchConfigRow launch={launch} profile={profile} onChange={onChange} onRefreshProfiles={onRefreshProfiles} /> : null}
     </View> : null}
   </View>
@@ -242,14 +246,14 @@ function LaunchConfigRow({ launch, profile, onChange, onRefreshProfiles }: {
   </View>
 }
 
-/** Peer session + project, the two things a link has instead of a config. */
-function LinkMeta({ launch }: { launch: SessionAgentLaunchProposal }) {
+/** The peer's machine + project, the two things a link has instead of a config. */
+function LinkMeta({ launch, hostLabel }: { launch: SessionAgentLaunchProposal; hostLabel?: string | null }) {
   const { t } = useMobileLocale()
-  const sessionShort = shortSessionId(launch.sessionId)
+  const machine = linkPeerMachine(launch, hostLabel)
   const peerProject = launch.peerProjectPath ? pathBasename(launch.peerProjectPath) : null
-  if (!sessionShort && !peerProject) return null
+  if (!machine && !peerProject) return null
   return <MetaRow>
-    {sessionShort ? <MetaChip icon={MessageSquare} label={sessionShort} accessibilityLabel={`${t('Peer session')}: ${launch.sessionId}`} /> : null}
+    {machine ? <MetaChip icon={Server} label={machine} accessibilityLabel={t('Runs on {{machine}}').replace('{{machine}}', machine)} /> : null}
     {peerProject ? <MetaChip icon={FolderClosed} label={peerProject} accessibilityLabel={`${t('Peer project')}: ${launch.peerProjectPath}`} /> : null}
   </MetaRow>
 }

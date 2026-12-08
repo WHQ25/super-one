@@ -33,3 +33,18 @@ it.each([
     await i18n.changeLanguage(previousLocale)
   }
 })
+
+it('names a phone-link device driving a local session and gives the session back on Disconnect', async () => {
+  // The reopened composer reads its scheduled send; jsdom's bridge has none.
+  const environment = window.environment
+  window.environment = { ...environment, callSession: async () => null, onScheduledSendChanged: () => () => {} } as typeof environment
+  const view = render(stories.HeldByPhoneLinkDevice.render!({ showTodoPopup: false }, {} as never))
+  try {
+    await screen.findByText(i18n.t('chat.remoteController.controlling', { label: 'Studio Mac' }))
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('chat.remoteController.disconnect') }))
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
+  } finally {
+    view.unmount()
+    window.environment = environment
+  }
+})

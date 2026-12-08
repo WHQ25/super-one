@@ -211,9 +211,10 @@ export const ChatComposerShell = memo(function ChatComposerShell({
     return <RemoteControlBanner label={remoteController.label} action="disconnect" busy={controlBusy}
       onAction={() => changeControl('disconnect', (sid) => window.app.releaseNodeHostSession(sid))} />
   }
-  if (controlHolder?.kind === 'controller' && !remoteOn) {
-    // A controller desktop drives one of this computer's sessions; its lease ends and this window takes it.
-    return <RemoteControlBanner label={controlHolder.label} action="disconnect" busy={controlBusy}
+  if (controlHolder && !remoteOn) {
+    // A phone or controller desktop drives one of this computer's sessions; its lease ends and this window takes it.
+    return <RemoteControlBanner label={controlHolder.label} device={controlHolder.kind === 'phone' ? 'phone' : 'computer'}
+      action="disconnect" busy={controlBusy}
       onAction={() => changeControl('disconnect', (sid) => window.environment.disconnectSessionController(sid))} />
   }
   if (releasedOn && projectPath) {

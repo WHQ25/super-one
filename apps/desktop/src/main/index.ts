@@ -1561,6 +1561,9 @@ async function applyNodeHostSettings(settings: AppSettings): Promise<void> {
         mentionTargets: () => import('./remote/environment-mention-targets').then(({ readEnvironmentMentionTargets }) =>
           readEnvironmentMentionTargets()),
       }),
+      // A mesh member on the phone link has no pairing row; it is named by its roster entry while connected.
+      phoneLabel: (deviceId) => findPairedPhone({ id: deviceId })?.deviceName
+        ?? remoteControlService.getOnlineDevices().get(deviceId)?.name ?? null,
   }
   const domain = openDesktopDomain(sessionManager, phonePorts)
   const phoneMesh = await import('./remote/phone-mesh-accept')

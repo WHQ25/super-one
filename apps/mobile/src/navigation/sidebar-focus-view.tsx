@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { ActivityIndicator, ScrollView, View, type PanResponderGestureState, type ViewInstance } from 'react-native'
 import { CloudOff, Folder, FolderOpen, FolderX, LogOut, MessageSquare, Pin, PinOff, Search, SquarePen, Undo2 } from 'lucide-react-native'
 import type { RelayClient } from '@superone/relay-client'
@@ -73,10 +73,9 @@ export interface SidebarFocusViewProps {
 }
 
 /** Rightward swipe up one focus level; `claimsSwipeBack` decides which drags count. */
-function useSwipeBack(onBack: () => void) {
+function useSwipeBack(rootRef: RefObject<ViewInstance | null>, onBack: () => void) {
   const reveal = useSurroundingSwipeReveal()
   const panelLeft = useRef(0)
-  const rootRef = useRef<ViewInstance | null>(null)
   // `x0` is only set once a responder is granted, so the start of a drag still
   // being decided is where it is now less how far it has come.
   const claims = (gesture: PanResponderGestureState, phase: 'capture' | 'bubble') => claimsSwipeBack({
@@ -97,7 +96,7 @@ function useSwipeBack(onBack: () => void) {
       onBack()
     },
   })
-  return { ref: rootRef, panHandlers: responder.panHandlers }
+  return responder
 }
 
 function useFocusContextCollapsed(key: string | null) {
@@ -117,7 +116,8 @@ export function SidebarFocusView(props: SidebarFocusViewProps) {
   const { tokens: { colors } } = useMobileTheme()
   const { t } = useMobileLocale()
   const contextCollapsed = useFocusContextCollapsed(focusContextKey(target))
-  const swipeBack = useSwipeBack(() => onFocusChange(focusBack(target)))
+  const swipeBackRoot = useRef<ViewInstance | null>(null)
+  const swipeBack = useSwipeBack(swipeBackRoot, () => onFocusChange(focusBack(target)))
 
   const bucket = target.environmentId
     ? environments.find((item) => item.environmentId === target.environmentId)
@@ -280,7 +280,7 @@ export function SidebarFocusView(props: SidebarFocusViewProps) {
   }
 
   return (
-    <View testID="sidebar-focus-view" style={{ flex: 1 }} ref={swipeBack.ref} {...swipeBack.panHandlers}>
+    <View testID="sidebar-focus-view" style={{ flex: 1 }} ref={swipeBackRoot} {...swipeBack.panHandlers}>
       <SidebarFocusBar
         title={title}
         titleIcon={titleIcon}

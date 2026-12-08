@@ -8,6 +8,7 @@ import type { HostActionExecutor } from './remote-host-action-consumer'
 import {
   mapHostActionInputs,
   withInputMapping,
+  rewriteInputEchoes,
   syncHostActionOutputs,
   type HostActionSyncDeps,
   type ToolReply,
@@ -253,7 +254,9 @@ const runHostAction: HostActionExecutor = async (
           actionId: claimed.actionId,
           claimToken: claimed.claimToken,
         })
-        const mappedArgs = sync ? await mapHostActionInputs(args, { ...sync, sessionId: claimed.sessionId, toolName: claimed.toolName }) : args
+        // Shared by the outer mapping and any nested one, so every mapped input is named back as given.
+        const echoes = new Map<string, string>()
+        const mappedArgs = sync ? await mapHostActionInputs(args, { ...sync, sessionId: claimed.sessionId, toolName: claimed.toolName, echoes }) : args
         if (runAbort.signal.aborted || raceWinner === 'deadline') return aborted()
 
         const { executeSuperoneMcpToolCollecting } = await import('../mcp/superone-mcp-tool-surface')
@@ -266,7 +269,7 @@ const runHostAction: HostActionExecutor = async (
           connectionId,
         )
         const { result: rawResult, artifacts, held } = sync
-          ? await withInputMapping({ ...sync, sessionId: claimed.sessionId }, runTool)
+          ? await withInputMapping({ ...sync, sessionId: claimed.sessionId, echoes }, runTool)
           : await runTool()
         if (artifacts.length > 0) {
           const domain = getActiveMeshDomain()
@@ -287,6 +290,7 @@ const runHostAction: HostActionExecutor = async (
           releaseHeldDeliveries(held.values())
           toolResult = rawResult
         }
+        toolResult = rewriteInputEchoes(toolResult, echoes)
         if (runAbort.signal.aborted || raceWinner === 'deadline') return aborted()
 
         const isError = Boolean((toolResult as { isError?: boolean })?.isError)

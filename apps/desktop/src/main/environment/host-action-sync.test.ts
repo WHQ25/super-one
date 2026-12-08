@@ -24,7 +24,7 @@ import type { ArtifactRef } from '../mcp/artifact-registry'
 import { collectArtifacts, takeArtifacts, takeHeldDeliveries } from '../mcp/artifact-registry'
 import { deliveryDb, resetDeliveryDatabase } from '../../test/fixtures/delivery-db'
 import { _resetHoldersForTests, isHolderAlive } from './delivery-holders'
-import { mapHostActionInputs, mapNestedToolInputs, syncHostActionOutputs, withInputMapping, CLAIM_BUDGET_MARGIN_MS } from './host-action-sync'
+import { mapHostActionInputs, mapNestedToolInputs, rewriteInputEchoes, syncHostActionOutputs, withInputMapping, CLAIM_BUDGET_MARGIN_MS } from './host-action-sync'
 import { reserveZoneFile, sealZoneFile } from './zone-delivery'
 import { ArtifactTransferService } from './artifact-transfer-service'
 import { admitPeerArtifact, meshProviderTag } from '@superone/runtime/mesh/peer-artifact'
@@ -689,6 +689,23 @@ describe('host action inputs', () => {
     const local = join(root, 'sync', 's1', 'agent', 'chart.png')
     expect(mapped).toEqual({ title: 'g', template: '@native/image-gallery', data: { images: [{ path: local }] } })
     expect(readFileSync(local, 'utf8')).toBe('chart')
+  })
+
+  it('names a mapped input back by its node path when the reply echoes it', async () => {
+    const node = fakeNode()
+    node.files.set('agent/chart.png', Buffer.from('chart'))
+    const nodePath = '/home/node/.superone/node/sync/s1/agent/chart.png'
+    const echoes = new Map<string, string>()
+    await mapHostActionInputs({ data: { items: [{ path: nodePath }] } }, { ...node.deps, sessionId: 's1', echoes })
+    const local = join(root, 'sync', 's1', 'agent', 'chart.png')
+    expect([...echoes]).toEqual([[local, nodePath]])
+
+    // A gallery reply that carries the mirror path, with no artifact of its own.
+    const reply = { content: [{ type: 'text', text: JSON.stringify({ media: [{ savedPath: local }] }) }, { type: 'image', data: 'x' }] }
+    expect(rewriteInputEchoes(reply, echoes)).toEqual({
+      content: [{ type: 'text', text: JSON.stringify({ media: [{ savedPath: nodePath }] }) }, { type: 'image', data: 'x' }],
+    })
+    expect(rewriteInputEchoes(reply, new Map())).toBe(reply)
   })
 
   it('refuses to map another session zone path into this call', async () => {

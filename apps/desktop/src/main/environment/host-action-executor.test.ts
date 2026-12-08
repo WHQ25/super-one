@@ -546,6 +546,21 @@ describe('desktopHostActionExecutor', () => {
       })
     })
 
+    it('names a mapped input back by its node path in a reply with no artifacts', async () => {
+      node.zone = { syncRoot: '/home/node/.superone/node/sync', os: 'linux' }
+      node.files.set('agent/chart.png', Buffer.from('chart'))
+      const nodePath = '/home/node/.superone/node/sync/node-s/agent/chart.png'
+      browser.executeBrowserTool.mockImplementationOnce(async (_sessionId: string, _tool: string, args: { path: string }) =>
+        ({ content: [{ type: 'text' as const, text: JSON.stringify({ uploaded: args.path }) }] }))
+      const out = await desktopHostActionExecutor(
+        claimed({ toolName: 'browser_upload', toolGroup: 'browser.act', sessionId: 'node-s', args: { path: nodePath } }),
+        new AbortController().signal,
+        'conn-1',
+      )
+      const reply = out.result as { content: { text: string }[] }
+      expect(JSON.parse(reply.content[0].text).uploaded).toBe(nodePath)
+    })
+
     it('leaves an older node without a zone on the old behaviour: no push, no rewrite', async () => {
       node.zone = null
       const shot = desktopArtifact('node-s', 'browser/shot.png', 'png-bytes')

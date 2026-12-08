@@ -130,9 +130,10 @@ export async function resolveSessionFile(
     const provider = outcome.kind === 'missing' && meshActiveDomain() ? providerHolding(parsed.relativePath) : null
     return provider ? { kind: 'held', provider } : { kind: 'missing' }
   }
-  // A desktop path in a remote session. Without a producer record it stays
-  // local (older node, or handed out before the zone existed). With one, it
-  // is local only for the member that produced it.
+  // A desktop path in a remote session. Outside a mesh it is this desktop's
+  // own file (older node, or handed out before the zone existed). In a mesh,
+  // where another member's zone can have the same root, it is local only for
+  // the member recorded as producing it; a path with no record is not ours.
   if ((isAbsolute(path) || /^[A-Za-z]:[\\/]/.test(path)) && isUnderSyncZone(path)) {
     if (resolved.producedBy) {
       const zonePath = zoneRelativePath(path)

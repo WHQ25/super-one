@@ -687,6 +687,8 @@ export interface RpcContext {
     bind?(clientSessionId: string, proof: unknown): string
     /** Keeps what a bound member reports it offers and grants this host (`mesh.offers`). */
     recordPeerReport?(memberKey: string, report: unknown): import('../mesh/peer-links').MeshPeerReport
+    /** What another member offers as this host sees it: its report and the chains held from it. */
+    memberOffers?(memberKey: string): string[]
     /** The signed chains this host offers a member: its own capabilities and those it passes on. */
     offerChains?(memberKey: string): import('@superone/shared/mesh/roster').MeshDelegation[][]
     /** Takes the signed route hints a member hands over and returns the ones this host hands it. */

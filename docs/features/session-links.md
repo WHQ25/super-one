@@ -143,7 +143,9 @@ It includes no credentials or endpoint. Ordinary local
 search needs no discovery call. While experimental mesh is on and this host
 is in a mesh, `environment.descriptor` also lists members with what they
 offer and what the caller holds, and this call carries that list as text
-beside the hardware table.
+beside the hardware table. Another member offers what it reported to that host
+(the view routing uses), never what the host grants it; the caller holds of it
+only what the host passes on.
 
 Archive results carry the selected environment once at the result/header level.
 Individual sessions and search hits do not repeat environment IDs or URLs.

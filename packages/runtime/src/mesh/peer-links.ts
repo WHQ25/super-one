@@ -285,13 +285,10 @@ export function meshChainFor(nodeHome: string, providerKey: string, capability: 
 export function meshTargetMembers(nodeHome: string, selfKey: string): MeshTargetMemberView[] {
   const status = meshStatus(nodeHome)
   if (!status.inMesh || !status.members) return []
-  const everything = capabilitiesInEverything()
   return status.members
     .filter((member) => member.key !== lower(selfKey))
     .map((member) => {
-      const report = meshPeerReport(nodeHome, member.key)
-      const chained = meshChainsFrom(nodeHome, member.key).flatMap((path) => path.capability === '*' ? everything : [path.capability])
-      const offers = [...new Set([...report?.offered ?? [], ...chained])]
+      const { report, chained, offers } = memberOffers(nodeHome, member.key)
       return {
         id: member.environmentId,
         key: member.key,
@@ -299,6 +296,18 @@ export function meshTargetMembers(nodeHome: string, selfKey: string): MeshTarget
         grantsCaller: [...new Set([...report?.granted ?? [], ...chained])].filter((capability) => offers.includes(capability)),
       }
     })
+}
+
+/** What another member offers as this host sees it, as {@link meshTargetMembers} counts it. */
+export function meshMemberOffers(nodeHome: string, memberKey: string): string[] {
+  return memberOffers(nodeHome, memberKey).offers
+}
+
+function memberOffers(nodeHome: string, memberKey: string) {
+  const report = meshPeerReport(nodeHome, memberKey)
+  const everything = capabilitiesInEverything()
+  const chained = meshChainsFrom(nodeHome, memberKey).flatMap((path) => path.capability === '*' ? everything : [path.capability])
+  return { report, chained, offers: [...new Set([...report?.offered ?? [], ...chained])] }
 }
 
 export interface MeshTargetResolution {

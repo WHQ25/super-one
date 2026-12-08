@@ -1017,24 +1017,26 @@ function meshMembersForDescriptor(
       ]
     : null
   const grants = held ? [...stored.filter((grant) => grant.memberFingerprint !== caller), ...held] : stored
+  const hostKey = ctx.identity.publicKeyFingerprint
   const members = body.members.flatMap((member) => {
     if (!member || typeof member !== 'object') return []
-    const row = member as { environmentId?: unknown; name?: unknown; kind?: unknown; key?: unknown; offered?: unknown }
+    const row = member as { environmentId?: unknown; name?: unknown; kind?: unknown; key?: unknown }
     if (typeof row.environmentId !== 'string' || typeof row.name !== 'string' || typeof row.kind !== 'string' || typeof row.key !== 'string') return []
-    const rowOffered = Array.isArray(row.offered) ? row.offered.filter((item): item is string => typeof item === 'string') : undefined
+    // Another member offers what it reported here, the same view routing uses.
+    const reported = row.key !== hostKey ? ctx.mesh?.memberOffers?.(row.key) : undefined
     return [{
       environmentId: row.environmentId,
       name: row.name,
       kind: row.kind,
       key: row.key,
-      ...(rowOffered ? { offered: rowOffered } : {}),
+      ...(reported ? { offered: reported } : {}),
     }]
   })
   const hostOffered = offered ? offered.filter((row) => row.state === 'available').map((row) => row.id) : undefined
   return meshDescriptorMembers({
     members,
     grants,
-    hostKey: ctx.identity.publicKeyFingerprint,
+    hostKey,
     ...(hostOffered ? { hostOffered } : {}),
     callerKey: caller,
   })

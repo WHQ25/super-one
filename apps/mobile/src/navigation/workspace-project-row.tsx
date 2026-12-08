@@ -206,40 +206,22 @@ export function FocusableSessionList(props: SessionListActions & {
       )}
     >
       {({ revealed }) => (
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <Pressable
-            disabled={revealed}
-            onPress={() => props.onOpenSession(item.session)}
-            onLongPress={() => {
-              triggerFocusHaptic()
-              props.onFocusSession(item.session)
-            }}
-            style={{ flex: 1, minWidth: 0 }}
-          >
-            <SessionRowContent
-              item={item}
-              surface={props.surface}
-              revealed={revealed}
-              selected={item.session.sessionId === props.activeSessionId}
-              onToggleChildren={() => sessions.toggleChildren(item.session.sessionId)}
-            />
-          </Pressable>
-          {item.hasChildren && !revealed ? (
-            <Pressable
-              testID={`session-focus-drill-${item.session.sessionId}`}
-              accessibilityRole="button"
-              accessibilityLabel={`${t('Focus session')} ${item.session.title || 'Untitled'}`}
-              hitSlop={8}
-              onPress={() => {
-                triggerFocusHaptic()
-                props.onFocusSession(item.session)
-              }}
-              style={({ pressed }) => ({ paddingHorizontal: 6, paddingVertical: 8, opacity: pressed ? 0.6 : 1 })}
-            >
-              <ChevronRight size={14} color={colors.mutedForeground} />
-            </Pressable>
-          ) : null}
-        </View>
+        <Pressable
+          disabled={revealed}
+          onPress={() => props.onOpenSession(item.session)}
+          onLongPress={() => {
+            triggerFocusHaptic()
+            props.onFocusSession(item.session)
+          }}
+        >
+          <SessionRowContent
+            item={item}
+            surface={props.surface}
+            revealed={revealed}
+            selected={item.session.sessionId === props.activeSessionId}
+            onToggleChildren={() => sessions.toggleChildren(item.session.sessionId)}
+          />
+        </Pressable>
       )}
     </SwipeSessionRow>
   )

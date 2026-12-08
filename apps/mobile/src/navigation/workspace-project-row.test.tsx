@@ -382,9 +382,8 @@ test('triggers project focus on long-press and session focus via long-press or p
 
   await act(async () => { fireEvent(screen.getByText('Parent task'), 'longPress') })
   expect(onFocusSession).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'p1' }))
-
-  await act(async () => { fireEvent.press(screen.getByTestId('session-focus-drill-p1')) })
-  expect(onFocusSession).toHaveBeenCalledTimes(2)
+  // One arrow per parent row: the chevron expands children, focus is a long press.
+  expect(screen.queryByTestId('session-focus-drill-p1')).toBeNull()
 })
 
 test('forwards remote environmentId to session RPCs and isolates cache from local path', async () => {

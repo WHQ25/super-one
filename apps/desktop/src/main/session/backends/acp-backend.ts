@@ -86,6 +86,7 @@ import {
 } from '../task-notification-queue'
 import { QueuedUserMessageQueue } from '../queued-user-message-queue'
 import { AntigravityGoalTracker } from './antigravity-goal-tracker'
+import { antigravityAccountStore } from '../../acp/antigravity-account-store'
 import type { BackendCommand, BackendStartOptions, SendDelivery, SessionBackend, TaskNotificationInjectResult } from '../types'
 import {
   isGrokGoalClear,
@@ -176,6 +177,10 @@ export class AcpBackend implements SessionBackend {
 
   hasActiveRuntime(): boolean {
     return Boolean(this.runtime || this.ensureRuntimePromise)
+  }
+
+  runtimeAccountId(): string | null {
+    return this.runtime ? this.runtimeAccountIdAtSpawn : null
   }
 
   async releaseRuntime(_reason: 'idle'): Promise<void> {
@@ -334,6 +339,8 @@ export class AcpBackend implements SessionBackend {
   /** Cwd the live ACP process was started with (session/new). */
   private runtimeCwd: string | null = null
   private runtimePermissionProfile: AntigravityPermissionLaunchProfile | null = null
+  /** Antigravity account the live process signed in with (the default resolves at spawn). */
+  private runtimeAccountIdAtSpawn: string | null = null
   /**
    * Provider session ids we already forced a cold restart for (wanted resume ≠ live id).
    * Prevents an infinite teardown loop when session/load keeps failing.
@@ -833,6 +840,9 @@ export class AcpBackend implements SessionBackend {
         permissionModeAtSpawn,
         launch.agentId,
       )
+      const accountIdAtSpawn = isAntigravityAcpAgent(launch.agentId)
+        ? antigravityAccountStore().get(launch.accountId).id
+        : null
       this.pendingPermissionMode = null
       this.lastSpawnResumeId = resumeAtSpawn ?? null
       const runtime = await runtimeFactory({
@@ -900,6 +910,7 @@ export class AcpBackend implements SessionBackend {
       this.runtimeAgentKey = launchKey
       this.runtimeCwd = runtime.launch.cwd || desiredCwd
       this.runtimePermissionProfile = permissionProfileAtSpawn
+      this.runtimeAccountIdAtSpawn = accountIdAtSpawn
       // Keep startOpts in sync with the live agent id after load success or
       // failed-load fallback so force-retry does not mint extra sessions.
       this.adoptLiveProviderSessionId(runtime, resumeAtSpawn)
@@ -1879,6 +1890,7 @@ export class AcpBackend implements SessionBackend {
     this.runtimeAgentKey = null
     this.runtimeCwd = null
     this.runtimePermissionProfile = null
+    this.runtimeAccountIdAtSpawn = null
     const runtime = this.runtime
     this.runtime = null
     if (runtime) {

@@ -510,6 +510,10 @@ export class Session implements SessionContract {
     return this.backend.hasActiveRuntime()
   }
 
+  runtimeAccountId(): string | null {
+    return this.backend.runtimeAccountId?.() ?? null
+  }
+
   isRuntimeIdle(now: number, timeoutMs: number, opts?: { includeForeground?: boolean }): boolean {
     return this.runtimeIdleBlocker(now, timeoutMs, opts) === null
   }

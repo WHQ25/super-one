@@ -45,10 +45,10 @@ export interface AntigravityAuthServiceDeps {
   forwardCallback?: typeof forwardAntigravityCallbackUrl
   onAuthChanged?: () => void
   /**
-   * An account signed in or out. Running agents still hold the old token and
-   * refresh it into the shared credential store, so they must be restarted.
+   * An account signed in or out. Its running agents still hold the old token
+   * and refresh it into the credential store they share, so they must restart.
    */
-  onCredentialsChanged?: () => void
+  onCredentialsChanged?: (accountId: string) => void
   customHome?: string
 }
 
@@ -70,7 +70,7 @@ export class AntigravityAuthService {
   private readonly openExternal: (url: string) => Promise<void>
   private readonly forwardCallback: typeof forwardAntigravityCallbackUrl
   private readonly onAuthChanged: () => void
-  private readonly onCredentialsChanged: () => void
+  private readonly onCredentialsChanged: (accountId: string) => void
   private readonly customHome?: string
 
   constructor(deps: AntigravityAuthServiceDeps = {}) {
@@ -154,7 +154,7 @@ export class AntigravityAuthService {
       await this.tryNativeLogout(request.accountId)
       store.clearOAuthCredentials(request.accountId)
       this.onAuthChanged()
-      this.onCredentialsChanged()
+      this.onCredentialsChanged(request.accountId)
       return this.snapshot()
     }
     if (request.action === 'remove') {
@@ -330,7 +330,7 @@ export class AntigravityAuthService {
       })
       this.lastError = undefined
       this.onAuthChanged()
-      this.onCredentialsChanged()
+      this.onCredentialsChanged(accountId)
     } catch (err) {
       if (generation === this.generation) {
         this.lastError = err instanceof Error ? err.message : String(err)
@@ -404,7 +404,7 @@ export class AntigravityAuthService {
       })
       this.lastError = undefined
       this.onAuthChanged()
-      this.onCredentialsChanged()
+      this.onCredentialsChanged(accountId)
     } catch (err) {
       if (generation === this.generation) {
         this.lastError = err instanceof Error ? err.message : String(err)

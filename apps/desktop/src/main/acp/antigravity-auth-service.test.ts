@@ -176,6 +176,7 @@ describe('Antigravity multi-account store, isolation & auth service', () => {
       expect(done.accounts.find((a) => a.id === created.id)?.signedIn).toBe(true)
     })
     expect(onCredentialsChanged).toHaveBeenCalledTimes(1)
+    expect(onCredentialsChanged).toHaveBeenCalledWith(created.id)
 
     const afterLogout = await service.handle({ action: 'logout', accountId: created.id })
     expect(logoutSpy).toHaveBeenCalledTimes(1)
@@ -199,7 +200,7 @@ describe('Antigravity multi-account store, isolation & auth service', () => {
 
     const started = await service.handle({ action: 'startLogin', accountId: ANTIGRAVITY_CLI_ACCOUNT_ID })
     expect(started.activeLogin?.mode).toBe('loopback')
-    await vi.waitFor(() => expect(onCredentialsChanged).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(onCredentialsChanged).toHaveBeenCalledWith(ANTIGRAVITY_CLI_ACCOUNT_ID))
     expect(authenticate).toHaveBeenCalledWith('oauth-personal')
   })
 

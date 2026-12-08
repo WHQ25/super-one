@@ -398,6 +398,8 @@ export interface SessionBackend {
   setUltracode?(enabled: boolean): Promise<void>
   setClaudeFastMode?(enabled: boolean): Promise<void>
   hasActiveBackgroundTasks?(): boolean
+  /** Subscription account the live runtime signed in with; null without a runtime or when untracked. */
+  runtimeAccountId?(): string | null
   /** Timers inside the runtime (Claude CronCreate / ScheduleWakeup / `/loop`) that a release would drop. */
   hasScheduledWakeups?(): boolean
   getCodexGoal?(threadId: string | null): Promise<CodexGoal | null>
@@ -513,6 +515,7 @@ export interface Session {
   /** Clear that receipt so the latest completion is unread again. No-op when it already is. */
   markUnseen(): void
   hasActiveRuntime(): boolean
+  runtimeAccountId(): string | null
   /** `includeForeground` also counts a runtime shown on screen as idle. */
   isRuntimeIdle(now: number, timeoutMs: number, opts?: { includeForeground?: boolean }): boolean
   /** Why `isRuntimeIdle` is false, for logs; null when it is true. */

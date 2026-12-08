@@ -57,6 +57,8 @@ import { subscriptionAccountProviders } from '@superone/runtime/harness/remote-s
 import { listKnownAccounts as listKnownClaudeAccounts } from '../claude/claude-account-service'
 import { defaultChatProviderId } from '../agent/default-chat-provider'
 import { codexAccountStore } from '../codex/codex-account-store'
+import { antigravityAccountStore } from '../acp/antigravity-account-store'
+import { antigravityAccountProviderId } from '@superone/shared/antigravity-auth'
 
 export function resolveAcpAgentId(provider: ReturnType<typeof listSessionProviders>[number]): string | null {
   if (!isAcpProtocolHarness(provider.harnessId)) return null
@@ -313,6 +315,23 @@ function listApiProvidersForHarness(harnessId: 'claude' | 'codex'): ApiProviderR
 }
 
 /**
+ * Same rows as the chat account picker. Managed accounts keep their own
+ * credential store, so pinning one keeps a child off whichever login the
+ * shared `agy` keyring holds. A keyring login has no token file to detect, so
+ * signed-out rows stay listed and labelled instead of hidden.
+ */
+function listAntigravityApiProviders(): ApiProviderRow[] {
+  return antigravityAccountStore().list().map((account) => {
+    const keyName = [
+      account.label || (account.isCliDefault ? 'Local CLI account' : undefined),
+      account.email,
+      account.signedIn ? undefined : 'signed out',
+    ].filter(Boolean).join(' · ')
+    return { id: antigravityAccountProviderId(account.id), name: 'Antigravity', brand: 'acp-antigravity', ...(keyName ? { keyName } : {}) }
+  })
+}
+
+/**
  * What a new session on this profile starts with when the launch leaves a field
  * out: the user's model, effort, permission and sandbox defaults, and the
  * provider or account their chats are bound to.
@@ -325,7 +344,7 @@ function launchDefaultConfig(
   const { permissionMode, sandboxMode } = readDefaultSessionPrefs(harnessId, acpAgentId)
   const apiProviderId = harnessId === 'claude' || harnessId === 'codex'
     ? defaultChatProviderId(harnessId, { experimentalClaudeOpenAiChatEnabled: readAppSettings().experimentalClaudeOpenAiChatEnabled })
-    : null
+    : isAntigravityAcpAgent(acpAgentId) ? antigravityAccountStore().defaultProviderId() : null
   return {
     ...resources,
     // A profile's own mode wins over the user's per-harness default.
@@ -444,7 +463,7 @@ export function sessionAgentProfile(
     efforts: resources.efforts,
     apiProviders: provider.harnessId === 'claude' || provider.harnessId === 'codex'
       ? listApiProvidersForHarness(provider.harnessId)
-      : [],
+      : isAntigravityAcpAgent(acpAgentId) ? listAntigravityApiProviders() : [],
   }
 }
 

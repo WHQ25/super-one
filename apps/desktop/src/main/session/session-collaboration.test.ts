@@ -62,6 +62,8 @@ const state = vi.hoisted(() => ({
   projects: [] as Array<{ path: string; missing?: boolean }>,
   claudeAccounts: [] as Array<Record<string, unknown>>,
   codexAccounts: [] as Array<Record<string, unknown>>,
+  antigravityAccounts: [] as Array<Record<string, unknown>>,
+  antigravityDefaultProviderId: null as string | null,
   defaultChatProviderId: null as string | null,
   agentPreference: {
     claude: { defaultModel: 'test-model', defaultEffort: 'high' },
@@ -106,6 +108,12 @@ vi.mock('../claude/claude-account-service', () => ({
 }))
 vi.mock('../codex/codex-account-store', () => ({
   codexAccountStore: () => ({ list: () => state.codexAccounts }),
+}))
+vi.mock('../acp/antigravity-account-store', () => ({
+  antigravityAccountStore: () => ({
+    list: () => state.antigravityAccounts,
+    defaultProviderId: () => state.antigravityDefaultProviderId,
+  }),
 }))
 vi.mock('../agent/default-chat-provider', () => ({
   defaultChatProviderId: () => state.defaultChatProviderId,
@@ -354,6 +362,7 @@ beforeEach(() => {
   for (const id of ['claude', 'codex', 'acp-grok', 'opencode', 'cursor', 'dsh']) {
     state.harnessStatuses[id] = { enabled: true, state: 'ready' }
   }
+  delete state.harnessStatuses['acp-antigravity']
   state.resourceCache = {
     claude: {
       models: [
@@ -368,6 +377,8 @@ beforeEach(() => {
   state.credentials = [{ id: 'api-1', name: 'Seed-lei', platformId: 'openai', planId: 'api' }]
   state.claudeAccounts = []
   state.codexAccounts = []
+  state.antigravityAccounts = []
+  state.antigravityDefaultProviderId = null
   state.defaultChatProviderId = null
   state.platforms = [{
     id: 'openai',
@@ -823,6 +834,40 @@ describe('@agent mention targets', () => {
     resolveSessionAgentsConfirm(event.request.requestId, 'accept', {
       [SESSION_AGENT_LAUNCHES_FIELD]: JSON.stringify(launches),
     })
+    await expect(promise).resolves.toBeDefined()
+  })
+
+  it('offers Antigravity accounts and launches on the default one when config is left out', async () => {
+    state.harnessStatuses['acp-antigravity'] = { enabled: true, state: 'ready' }
+    state.providers = [{ id: 'acp-antigravity', harnessId: 'acp-antigravity', name: 'Antigravity', isBase: true, config: { agentId: 'antigravity' }, createdAt: 0, updatedAt: 0 }]
+    const accountB = '0b5f0c1e-8d1a-4c2b-9f3e-2a4b6c8d0e1f'
+    const accountC = '1c6a1d2f-9e2b-4d3c-8a4f-3b5c7d9e1f2a'
+    state.antigravityAccounts = [
+      { id: 'cli', authMethod: 'oauth-personal', signedIn: true, isDefault: false, isCliDefault: true, email: 'a@example.com', hasApiKey: false },
+      { id: accountB, label: 'Work', authMethod: 'oauth-personal', signedIn: true, isDefault: true, isCliDefault: false, email: 'b@example.com', hasApiKey: false },
+      { id: accountC, authMethod: 'oauth-personal', signedIn: false, isDefault: false, isCliDefault: false, hasApiKey: false },
+    ]
+    state.antigravityDefaultProviderId = `antigravity-account:${accountB}`
+    const [profile] = listSessionAgentProfiles()
+    expect(profile.id).toBe('acp-antigravity')
+    expect(profile.apiProviders).toEqual([
+      { id: 'antigravity-account:cli', name: 'Antigravity', brand: 'acp-antigravity', keyName: 'Local CLI account · a@example.com' },
+      { id: `antigravity-account:${accountB}`, name: 'Antigravity', brand: 'acp-antigravity', keyName: 'Work · b@example.com' },
+      { id: `antigravity-account:${accountC}`, name: 'Antigravity', brand: 'acp-antigravity', keyName: 'signed out' },
+    ])
+    expect(profile.defaultConfig.apiProviderId).toBe(`antigravity-account:${accountB}`)
+
+    const parent = fakeSession('parent')
+    const { host } = fakeHost(parent)
+    const promise = requestSessionAgents(parent.id, {
+      launches: [{ launchId: 'agy', agentId: 'acp-antigravity', summary: 'Task', name: 'Agent', role: 'Worker' }],
+    }, host)
+    const event = (parent.emitHostEvent as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as AgentEvent | undefined
+    if (event?.type === 'permission_request') {
+      const launches = event.request.sessionAgentsConfirm!.launches
+      expect(launches[0].config.apiProviderId).toBe(`antigravity-account:${accountB}`)
+      resolveSessionAgentsConfirm(event.request.requestId, 'accept', { [SESSION_AGENT_LAUNCHES_FIELD]: JSON.stringify(launches) })
+    }
     await expect(promise).resolves.toBeDefined()
   })
 

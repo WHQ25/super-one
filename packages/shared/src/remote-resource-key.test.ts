@@ -4,9 +4,11 @@ import {
   hostPathsEqual,
   normalizeHostPath,
   parseRemoteProjectKey,
+  parseRoutedTerminalOwner,
   projectBelongsToHost,
   remoteActiveFileRoot,
   remoteProjectKey,
+  routedTerminalOwner,
 } from './remote-resource-key'
 
 describe('normalizeHostPath', () => {
@@ -47,5 +49,16 @@ describe('remote project keys', () => {
     expect(projectBelongsToHost('remote:env-1:/work/app', 'env-1')).toBe(true)
     expect(projectBelongsToHost('remote:env-1:/work/app', 'env-2')).toBe(false)
     expect(projectBelongsToHost('remote:env-1:/work/app', 'local')).toBe(false)
+  })
+})
+
+describe('routedTerminalOwner', () => {
+  it('names the member and its session, and reads them back', () => {
+    const owner = routedTerminalOwner('env-node', 'sess-1')
+    expect(owner).toBe('mesh:env-node:sess-1')
+    expect(parseRoutedTerminalOwner(owner)).toEqual({ member: 'env-node', sessionId: 'sess-1' })
+    expect(parseRoutedTerminalOwner('sess-1')).toBeNull()
+    expect(parseRoutedTerminalOwner('mesh::sess-1')).toBeNull()
+    expect(parseRoutedTerminalOwner('mesh:env-node:')).toBeNull()
   })
 })

@@ -27,7 +27,9 @@ import {
   openSideChatTab,
   restorePanelWidthAfterSideChat,
 } from './activity-panel-api'
+import { remoteSessionKey, routedTerminalOwner } from '@superone/shared/remote-resource-key'
 import { useActivityPanelStore } from '@/stores/activity-panel'
+import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import { useBrowserStore } from '@/stores/browser'
 import { useDeviceInstanceStore } from '@/stores/device-instances'
 
@@ -446,6 +448,24 @@ describe('agent terminal tabs stay confined to their owner session', () => {
     materializeOwnedTerminalTabs('sess-visible')
     await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2))
     expect(dock.panels.map((p) => p.id)).toEqual(['terminal-t-bg'])
+  })
+
+  it("docks a tab this desktop opened for a node's session when that session is on screen", async () => {
+    useMultiHostSidebarStore.setState({ environments: [{ environmentId: 'env-node', connectionId: 'cli-1', label: 'node', kind: 'cli-node', connection: 'connected', projectsStatus: 'ready', projectsError: null, checkouts: [] }] })
+    setCurrentSessionIdGetter(() => remoteSessionKey('cli-1', 'sess-1'))
+    try {
+      const dock = fakeDock()
+      const item = { terminalId: 't-routed', status: 'running', agentSessionId: routedTerminalOwner('env-node', 'sess-1') }
+      revealTerminalTabInActivity(item, { reveal: false })
+      expect(dock.addPanel).toHaveBeenCalledWith(expect.objectContaining({ id: 'terminal-t-routed' }))
+
+      dock.panels.splice(0)
+      list.mockResolvedValue([item])
+      materializeOwnedTerminalTabs(remoteSessionKey('cli-1', 'sess-1'))
+      await vi.waitFor(() => expect(dock.panels.map((p) => p.id)).toEqual(['terminal-t-routed']))
+    } finally {
+      useMultiHostSidebarStore.setState({ environments: [] })
+    }
   })
 
   it('leaves the dock alone when the user switched sessions before the list arrived', async () => {

@@ -1,3 +1,4 @@
+import { routedTerminalOwner } from '@superone/shared/remote-resource-key'
 import type { TerminalToolHost } from './agent-terminal'
 import {
   authorizeTerminalCommand,
@@ -18,10 +19,7 @@ const ALWAYS_ASK: TerminalRuleStore = {
 /** A routed call outlives the longest `terminal_wait_for`, with room for the hop. */
 export const ROUTED_TERMINAL_DEADLINE_MS = MAX_WAIT_TIMEOUT_MS + 30_000
 
-/** The owner id of tabs a routed caller opens here: one per member and session. */
-export function routedTerminalOwner(member: string, sessionId: string): string {
-  return `mesh:${member}:${sessionId}`
-}
+export { routedTerminalOwner }
 
 /**
  * Run a `terminal_*` call another mesh member's session routed to this host,

@@ -179,6 +179,12 @@ Desktop `TerminalToolBlock.tsx` summarizes the operation and returned screen;
 clicking a tab reference reveals the activity tab. `agentSessionId` keeps agent
 tabs in the owning session's activity panel instead of the bottom project panel.
 `materializeOwnedTerminalTabs` restores those tabs when the session opens.
+A tab opened for another mesh member's session is owned by
+`routedTerminalOwner` (`mesh:<member environment id>:<session id>`, in
+`@superone/shared/remote-resource-key`); the desktop's `terminalLayoutOwner`
+maps it to that session as the desktop shows it, whether the session is the
+desktop's own or a connected node's, and docks it by that owner rather than by
+its cwd. A member the desktop does not show docks it nowhere.
 The activity tab shows the controlling command while the grant is active.
 
 Mobile chat has a terminal presenter in `packages/chat-view/src/presenters/`;

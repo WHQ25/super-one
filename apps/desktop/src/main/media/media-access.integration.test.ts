@@ -27,7 +27,7 @@ import { mediaGenOutputRoot } from '../media-gen/paths'
 import { registerMiniAppProtocolHandlers } from '../miniapp/miniapp-protocol'
 import { downloadUrl } from '../browser/browser-downloads'
 import { startMediaServer, stopMediaServer, getMediaServerPort, mediaServerUrl } from './media-server'
-import { urlPathnameToFilePath } from '@superone/shared/path-display'
+import { toLocalFileUrl, urlPathnameToFilePath } from '@superone/shared/path-display'
 
 type Handler = (request: Request) => Promise<Response>
 let localFile: Handler
@@ -44,6 +44,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   stopMediaServer()
+  vi.unstubAllEnvs()
   for (const path of captures.splice(0)) rmSync(path, { force: true })
   rmSync(root, { recursive: true, force: true })
 })
@@ -54,6 +55,34 @@ function write(path: string): string {
 }
 
 describe('built-in media delivery', () => {
+  it('serves a Codex subscription image on first load without exposing other account files', async () => {
+    const superoneHome = join(root, 'superone-home')
+    vi.stubEnv('SUPERONE_HOME', superoneHome)
+    const account = join(superoneHome, 'codex-accounts', 'fee0656b-6387-41b0-9600-9867570ecea2')
+    const generated = join(account, 'generated_images', 'thread-1')
+    const image = write(join(generated, 'sculpture.png'))
+    const credentials = write(join(account, 'auth.json'))
+    const adjacentImage = write(join(account, 'sessions', 'private.png'))
+    const nonImageOutput = write(join(generated, 'notes.json'))
+    const otherImage = write(join(superoneHome, 'codex-accounts', 'unmanaged', 'generated_images', 'private.png'))
+    const port = await startMediaServer()
+
+    for (const response of await Promise.all([
+      fetch(mediaServerUrl(image, port)),
+      localFile(new Request(toLocalFileUrl(image))),
+    ])) {
+      expect(response.status).toBe(200)
+      expect(response.headers.get('Content-Type')).toBe('image/png')
+      expect(await response.text()).toBe('test-media-bytes')
+    }
+    for (const path of [credentials, adjacentImage, nonImageOutput, otherImage]) {
+      const http = await fetch(mediaServerUrl(path, port))
+      expect(http.status).toBe(403)
+      await http.body?.cancel()
+      expect((await localFile(new Request(toLocalFileUrl(path)))).status).toBe(403)
+    }
+  })
+
   it('serves every capture root and generated outputs through local-file, excluding media credentials', async () => {
     for (const dir of [...builtInCaptureRoots(), mediaGenOutputRoot()]) {
       const path = write(join(dir, `access-test-${root.split('/').pop()}.png`))

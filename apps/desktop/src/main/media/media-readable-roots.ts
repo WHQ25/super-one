@@ -1,8 +1,10 @@
 import { app } from 'electron'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
-import { fileKindFromName, type FilePreviewKind } from '@superone/shared/file-preview'
+import { extname, join, relative, sep } from 'node:path'
+import { CODEX_CLI_ACCOUNT_ID, codexAccountId, codexAccountProviderId } from '@superone/shared/codex-accounts'
+import { BINARY_IMAGE_EXTENSIONS, fileKindFromName, type FilePreviewKind } from '@superone/shared/file-preview'
 import { resolveAntigravityBrainRoots } from '../acp/antigravity-profile'
+import { codexAccountStore } from '../codex/codex-account-store'
 import { builtInCaptureRoots, syncZoneRoot } from './media-output-paths'
 import { mediaFileGrants } from './media-file-grants'
 import { mediaGenOutputRoot } from '../media-gen/paths'
@@ -38,7 +40,22 @@ export function getMediaReadableRoots(): string[] {
 }
 
 export function isMediaPathReadable(path: string): boolean {
-  return isPathWithinAllowed(path, getMediaReadableRoots()) || mediaFileGrants().has(path)
+  return isPathWithinAllowed(path, getMediaReadableRoots()) || isCodexAccountGeneratedImage(path) || mediaFileGrants().has(path)
+}
+
+function isCodexAccountGeneratedImage(path: string): boolean {
+  const realPath = resolveRealPath(path)
+  if (!BINARY_IMAGE_EXTENSIONS.has(extname(realPath).toLowerCase())) return false
+  const accountsRoot = resolveRealPath(codexAccountStore().root)
+  const [account, directory, entry] = relative(accountsRoot, realPath).split(sep)
+  if (!account || account === CODEX_CLI_ACCOUNT_ID || directory !== 'generated_images' || !entry) return false
+  // Check the canonical path under the managed account root so links to other
+  // files stay blocked and images in preserved, removed profiles still render.
+  try {
+    return codexAccountId(codexAccountProviderId(account)) !== null
+  } catch {
+    return false
+  }
 }
 
 /** Kinds a preview loads through local-file / the media server rather than IPC. */

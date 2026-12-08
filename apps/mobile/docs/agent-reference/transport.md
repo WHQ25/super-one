@@ -85,7 +85,7 @@ fall back to `expo-camera`. Android geometry tests run with
   redialling. The loop logs `[reconnect]` lines (route, state, retry reason), and
   list sync logs `[sidebar]` lines, in release builds too. Both are also held in
   `diagnostic-log.ts` (1,000 lines, kept across disconnects) and uploaded with
-  `client.appendMobileLog` while connected and on backgrounding; the desktop writes them
+  `client.appendLog` while connected and on backgrounding; the desktop writes them
   to `mobile.log` beside `main.log` (`dev-mobile.log` in dev), stamped with the
   phone's clock. Fields are transport and sync facts only.
   A reopened socket is still `reconnecting`: publish `connected` and
@@ -136,9 +136,9 @@ fall back to `expo-camera`. Android geometry tests run with
   outlives its redial and unsubscribes the new connection when it finally closes.
 - Development builds log only decrypted `AgentEvent.type` values, never event payloads
   or pairing secrets.
-- Host replies are bound to the relay socket and send generation the request arrived
-  on (`apps/desktop/src/main/remote/remote-control-service.ts`); a reply that finishes
-  encoding after a reconnect is dropped, never sent on the new socket.
+- Host replies are bound to the phone link the request arrived on
+  (`apps/desktop/src/main/node-host/phone-endpoint.ts`); a reply that finishes
+  after a reconnect is dropped with that link, never sent on the new socket.
 - Never carry audio frames on the relay chat-event path: each inbound message re-arms
   a Durable Object alarm and wakes it (`apps/relay/src/relay-session.ts`). Audio
   needs its own channel.

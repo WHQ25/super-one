@@ -269,8 +269,8 @@ one inherits the affordance instead of reintroducing a chevron.
 Both scopes are editable, matching the desktop popup's PROJECT / SESSION groups.
 Project writes go to `setProjectExtraDirs` and reach a live session because
 `resolveEffectiveDirs` recomputes the set every turn. Session writes go to
-`set_session_additional_dirs` — except before the session exists, where the
-landing holds them and hands them to `create_session`, the way the desktop's
+`session.patchSettings` — except before the session exists, where the
+landing holds them and hands them to `session.create`, the way the desktop's
 draft session does. Nothing in the protocol asks for a session's own folders, so
 they are read off the raw event batch (`additional-dirs-events.ts`): from
 `additional_dirs_changed` when it names *this* session, and from `init_ready`'s
@@ -279,12 +279,12 @@ them. `/add-dir` is injected from a single capability gate
 (`harnessSupportsAdditionalDirs`) rather than copied into each harness catalog —
 the desktop's rule for `/side` and `/goal` too.
 New Claude sessions may stay local, reuse an existing worktree, or
-create branch/attach/detach worktrees; validate the selection before `create_session`.
+create branch/attach/detach worktrees; validate the selection before `session.create`.
 Structured collaboration confirms must send `sessionAgentLaunchesJson` through
-`respond_permission.formAnswers` so handoff launches retain their server-owned mode.
+`session.respondPermission` `formAnswers` so handoff launches retain their server-owned mode.
 Route every user-triggered RPC or fire-and-forget transport command through
 `runUiAction` unless the called function already catches and surfaces its own errors.
-It must catch both synchronous `RelayClient.send` failures and rejected promises; never
+It must catch both synchronous throws and rejected promises; never
 discard either with a bare `void` from a press or submit handler.
 
 ## Declarative session forms
@@ -302,9 +302,9 @@ inserts a newline; Submit is explicit. The keyboard-aware shell scrolls the body
 and keeps actions visible. Pending/disconnected forms cannot submit. Directory
 fields explain the unsupported phone capability and offer cancellation.
 
-Caller output sends `formAnswers` through an acknowledged `respond_permission`;
+Caller output sends `formAnswers` through an acknowledged `session.respondPermission`;
 a false/missing acknowledgement retains the form. Agent output uses normal
-`send_message` with captured `inputRequest` values, current model/effort settings
+`session.send` with captured `inputRequest` values, current model/effort settings
 and a stable message id. Invalid values restore the form; transport retry sends
 the same values/id; permanently settled requests have no resend action. The
 unrelated chat draft stays intact.
@@ -321,11 +321,11 @@ for values or neutral cancellation. Agent output waits for completion but
 returns no values; legacy `requestInput(spec)` still acknowledges opening with
 agent output. Mini-app WebViews on the phone are separate future work.
 
-`composerOpen` bridges a short `composer_open` RPC. Completion uses
+`composerOpen` bridges a short `composer.open` RPC. Completion uses
 `composer_settled`, pushed only to the opening device and consumed by
 `WidgetComposerClient` before reduction. Native `composerSettled` replies route
 to the opening view/local id; values never enter transcript state. Human input
-has no timer. Reconnect reads `composer_outcome` once per waiting form, without
+has no timer. Reconnect reads `composer.outcome` once per waiting form, without
 polling. Disconnect preserves forms; view teardown releases caller forms and
 keeps agent forms. Offline releases retain their original session and flush on
 restored desktop connectivity, even after the old runtime is disposed.

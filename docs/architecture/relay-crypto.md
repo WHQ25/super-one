@@ -67,13 +67,17 @@ implementation from `react-native-quick-crypto` at startup
 ## Host application framing
 
 After AES-GCM opening, a host application frame is `flag:u8`, the original JSON
-byte length as `u32be`, then raw JSON or raw DEFLATE. The five-byte header is
+byte length as `u32be`, then raw JSON or raw DEFLATE
+(`packages/shared/src/remote-payload.ts`). The five-byte header is
 inside the authenticated plaintext. JSON is capped at 32 MiB, and ciphertext or
 chunk assembly at the matching base64 bound. Unknown flags, corrupt data, size
 mismatches and oversize frames are rejected. LAN and relay use this one contract;
-there is no version negotiation. The host compresses with Node zlib
-(`apps/desktop/src/main/remote/payload-codec.ts`), the phone decodes with
-`fflate` (`packages/relay-client/src/host-payload.ts`). Compression sits inside
+after the protocol-generation handshake the wire framing adds its dictionary,
+history and fragment flags
+([remote-node-service.md](remote-node-service.md#wire-framing)). The host
+compresses with Node zlib (`packages/runtime/src/server/wire-compression.ts`),
+the phone with `fflate` (`packages/relay-client/src/phone-protocol.ts`).
+Compression sits inside
 the encrypted payload, so relay envelopes and control messages are unaffected.
 
 When and how the host decides to compress, and the rest of the phone ↔ host
@@ -240,7 +244,7 @@ channel through the same relay, in the phone link's `channel` envelope:
   `packages/relay-client/src/crypto.test.ts`.
 - [`host-payload-v1.json`](../../packages/relay-client/src/fixtures/host-payload-v1.json):
   raw and deflated host application frames (sealed under a fixed static key for
-  the fixture), checked by `packages/relay-client/src/host-payload.test.ts`.
+  the fixture). No test reads it since `host-payload.test.ts` was removed.
 - [`secure-channel-vectors.json`](../../packages/relay-client/src/fixtures/secure-channel-vectors.json):
   issued secret derivation, handshake proofs, direction keys, a sealed JSON frame
   and a sealed phone link frame with fixed nonces and IVs. Checked, including

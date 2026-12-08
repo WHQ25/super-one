@@ -54,7 +54,7 @@ it remounts onto WKWebView's white default and flashes in dark mode. Leaving
 the landing injects `reset` so a previous transcript cannot leak into the
 next first send. The first send itself has no "Starting session…" / loading
 copy: the composer empties, and the user bubble and title are painted, before
-the draft flush and the `create_session` round trip (`ChatRuntime.stageTurn`),
+the draft flush and the `session.create` round trip (`ChatRuntime.stageTurn`),
 and an empty assistant shell reserves the message footer ("Creating session…" →
 "Sending…") inside the WebView until the assistant's `message_start` lands.
 The live reply uses the same footer layout and replaces the pending label with
@@ -64,7 +64,7 @@ muted styling; retries before an assistant starts reserve the same footer,
 without attaching the new turn’s status to an older answer. Every
 live send paints its own bubble the same way, under the `clientMessageId` the
 host echoes back. Create failures still surface on the status line from the
-host `create_session` error, and hand the cleared draft back to the composer.
+host `session.create` error, and hand the cleared draft back to the composer.
 A picked picture is re-encoded on the phone before anything else sees it
 (`src/chat-image-encoding.ts` decides, `expo-image-manipulator` encodes): the
 library returns assets as stored — HEIC on every iPhone — and the host's Read
@@ -81,13 +81,13 @@ host carries only a 256 px thumbnail per picture (`ImageAttachment.preview`,
 cut by `apps/desktop/src/main/remote/attachment-thumbnail.ts` on every
 mobile projection: restore, history pages, the live `user_message_appended`);
 tapping the chip fetches the original through the `loadAttachment` native
-action → `get_attachment` RPC, memoised per session in `ChatRuntime`.
+action → `session.attachment` RPC, memoised per session in `ChatRuntime`.
 A picture attached to a send crosses the wire exactly twice (draft flush and
-`send_message`): the host strips attachment bytes from `list_drafts`,
-`save_draft` replies and `draft_changed`, `prepareSend` opens the draft with
-`omitContent`, and the `user_message_appended` echo goes back to its sender
-without `base64` (the phone already painted it — see
-`apps/desktop/src/main/remote/attachment-echo.ts`). Every frame is still
+`session.send`): the host strips attachment bytes from `draft.list`,
+`draft.upsert` replies and `draft_changed`, `prepareSend` opens the draft with
+`omitContent`, and the `user_message_appended` echo carries only the thumbnail
+(`stripEventForRemote` in
+`packages/runtime/src/stream/delivery/remote-content.ts`). Every frame is still
 AES-GCM'd; `src/native-crypto.ts` swaps the relay-client's pure-JS
 `@noble/ciphers` (~1 MB/s on Hermes, synchronous) for OpenSSL via
 `react-native-quick-crypto` at app start, so do not expect a JS profile to

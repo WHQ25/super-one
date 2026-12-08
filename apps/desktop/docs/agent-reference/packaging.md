@@ -10,7 +10,7 @@ Read for build identity, distribution, updater, or versioning changes. Paths are
 - `autoDownload = false` — the check may run automatically on launch, but the binary download starts only when the user clicks **Update** (sidebar / settings / app menu → `UPDATER_DOWNLOAD` → `downloadUpdate()`). Restart still uses `UPDATER_INSTALL`
 - Distribution: artifacts hosted on Cloudflare R2, served via custom domain `https://dl.super-one.dev`. `electron-updater` uses the built-in `GenericProvider`; no auth tokens needed (bucket is public via custom domain)
 - **There is no runtime channel.** `updater.ts` never sets `autoUpdater.channel` or `allowDowngrade`; a build only ever reads the feed baked into its own `app-update.yml`. That is deliberate — setting `channel` at runtime also latches `allowDowngrade = true` inside electron-updater (`AppUpdater.js`), which used to leave every user with a channel preference permanently able to move backwards. `updater.test.ts` guards this
-- Events flow: `autoUpdater` → `webContents.send(UPDATER_EVENT)` → `useAppStore.handleUpdateEvent()` → `<UpdateNotification />`
+- Events flow: `autoUpdater` → `webContents.send(UPDATER_EVENT)` → `useAppStore.handleUpdateEvent()` → `updateStatus` (sidebar `UpdateStatusIcon`, App settings page)
 - Restart does not wait for running turns. While quitting to install (`isInstallingUpdate()`), `performQuit` records the sessions that are mid-turn, and those between turns whose background work the quit will kill (`session/restart-resume.ts`, record format in `packages/runtime/src/session/restart-resume.ts`). The next launch first settles the replies the restart cut off as complete (before anything loads a session), then continues each turn with a model-only host wake on its stored provider session, once, so the transcript shows no restart; a background session's wake asks the agent to start again what the task still needs. A crash records nothing, so nothing resumes after one
 
 Dev testing: `TEST_UPDATER=1 bun run dev` (uses `apps/desktop/dev-app-update.yml`).
@@ -78,7 +78,7 @@ before it constructs `AppInfo`, so it is the only seam that reaches the install 
   `index.ts` calls `app.setPath('userData', …)` in both the dev and packaged branches
 - Anything else living at a fixed absolute path needs a per-variant scope too, and
   the list is not obvious: the harness root (`$SUPERONE_HOME/harness`, because
-  `pruneVersions` keeps only two versions and would delete the other variant's
+  `pruneManagedVersions` keeps only two versions and would delete the other variant's
   running binary), the Computer Use helper bundle id and install root, and the
   lid-keep-awake lease (now per-process: `<prefix>.<uid>.<pid>.lease`)
 - The renderer learns which variant it is from `StartupData.variant`. **Never derive

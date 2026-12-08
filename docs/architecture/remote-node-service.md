@@ -858,7 +858,7 @@ Tailscale is the preferred direct route for personal deployments. Tailscale
 identity supplements but never replaces SuperOne application auth. A `tailscale`
 endpoint is an HTTP(S) base URL probed at `/health`; the desktop can suggest a
 host from `tailscale status --json` (`endpoint-probes.ts`) but never uses its own
-Tailscale self IP or its local `tailscaleServeEnabled` state for a remote node.
+Tailscale self IP or its local Tailscale Serve state for a remote node.
 Each node is responsible for its own Tailscale endpoint. A desktop node puts its
 own Tailscale IPv4 address, when it has one, in its pairing code.
 
@@ -993,12 +993,12 @@ that shows them: `superone://pair-controller?channel&key&relay&name` on N,
   room. The phone picks C, shows a code and sends `controller_request { code,
   controllerName, phoneName }`. When the person types the code on N, N mints a
   node pairing code and answers `controller_grant { nodeCode }`. The phone sends
-  `node_pair { nodeCode, nodeName }` to C over its own link, and C pairs.
+  `client.pairNode { nodeCode, nodeName }` to C over its own link, and C pairs.
 - Node QR (`environment/node-pairing.ts`): the phone picks N and sends
   `node_offer { nodeName, phoneName }`; C answers `node_challenge { code }` and
   shows the code. The phone compares the typed code itself, because it confirms
   on N's behalf: C only says which code it shows. On a match the phone sends
-  `node_mint { controllerName }` to N over its own link (N starts its host,
+  `client.mintNodeCode { controllerName }` to N over its own link (N starts its host,
   mints, and notifies its user), then `node_grant { nodeCode }` to C; C pairs and
   answers `node_result { ok, error? }`.
 - Either side may send `desktop_pair_rejected` to end the room.

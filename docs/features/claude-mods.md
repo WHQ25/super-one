@@ -104,7 +104,7 @@ reads a mod's buttons to guess one.
   `isFullscreen: true`, so the CLI always places a pane. Tiles and windows on
   one session share the client.
 - **Phone** attaches as `mobile`, client `mobile-<deviceId>`. Its requests go
-  through the RemoteCommand `mod_ui_request`; the desktop checks session access
+  through RPC `session.modUi`; the desktop checks session access
   and stamps the surface and client id, so a phone can only speak as itself.
   A device that disconnects is detached from every session it attached to.
   Sessions on a remote node do not draw on the phone. Panes, the command
@@ -129,8 +129,7 @@ reads a mod's buttons to guess one.
   while the CLI still waits for it, so a late reader never replays a copy or
   fill.
 - Every runtime reaches it through one gateway op, `modUi(op, request)`:
-  desktop IPC `environment:modUi`, node RPC `session.modUi`, phone
-  `mod_ui_request`.
+  desktop IPC `environment:modUi`, and node and phone RPC `session.modUi`.
 - `packages/chat-view/src/mod-ui/` is shared by desktop and the phone's chat
   view: `ModUiClient` keeps one cache entry per site instance, asks once per
   component to learn whether it is hooked (an unhooked component costs no

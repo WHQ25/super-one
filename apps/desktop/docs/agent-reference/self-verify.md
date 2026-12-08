@@ -69,7 +69,6 @@ bunx vitest run \
 | Node reverse RPCs | `packages/acp` `run-turn` elicit; ask/exit after parity PR4 |
 | Permission card Always | ACP + `allowAlwaysAllow` uses the four-button row |
 | clientInfo.version | non-placeholder version string |
-| mobile_share stdio | list/execute when session enabled |
 | harness caps | acp supportsMcp/plan/todos |
 
 ### B. UI via agent-browser (dev:cdp instance)

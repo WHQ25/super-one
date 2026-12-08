@@ -154,7 +154,7 @@ the payload root. A local pane keeps the host path. Text uses the host file
 reader; media uses local or remote media URLs. A mirrored remote-zone file
 can use its local media URL, avoiding project-file RPC size limits.
 
-Retry re-stats the file through `statSessionFile`; a media URL alone cannot tell
+Retry re-stats the file through `statPreviewFile`; a media URL alone cannot tell
 whether a missing file appeared. Loading, missing, forbidden, too-large, binary
 and decode failures have distinct presentation. A deferred remote transfer may
 leave a file missing until delivery completes.

@@ -155,7 +155,7 @@ ACP results preserve `acpAgentId` for branding.
 
 The desktop archive contains desktop-owned persisted sessions; CLI archives are
 served by their own runtime store. No new database migration or transcript
-rewrite is required. The CLI advertises the additive `sessionArchive` capability.
+rewrite is required. The CLI lists the additive `session.archive` and `session.linkMetadata` methods in its descriptor.
 Older hosts without these archive/link endpoints return upgrade/unavailable
 errors instead of receiving guessed local operations.
 
@@ -169,7 +169,8 @@ errors instead of receiving guessed local operations.
 - Archive routing: desktop `main/mcp/environment-archive-tools.ts` and CLI
   `rpc/session-archive-handlers.ts`.
 - Phone preparation: `apps/mobile/src/session-link-navigation.ts`; host routing:
-  desktop `main/remote/environment-commands.ts`.
+  desktop `main/remote/phone-methods.ts` (`session.linkMetadata`), with calls for
+  another member forwarded by `packages/runtime/src/mesh/member-router.ts`.
 - Production stories: `SessionChip.stories.tsx` covers loading, long/narrow,
   ACP, offline and opening failure. Desktop `SessionArchiveToolBlock.stories.tsx`
   covers environment discovery loading, results, empty, error and denied.

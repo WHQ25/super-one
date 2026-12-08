@@ -62,10 +62,10 @@ control is a deliverable, not a gap.
 |---|---|---|---|
 | **Claude** | In-process TS SDK, richest `SessionBackend` | is an SDK you `import` and drive with an async generator | `claude-backend.ts`, `packages/claude/` (event map is the spec) |
 | **Codex** | Spawned binary, JSON-RPC app-server | ships a CLI speaking a line protocol | `codex-backend.ts`, `app-server-client.ts` |
-| **Grok (ACP)** | One `HarnessId=acp`, many agents via `acpAgentId` | already speaks ACP | `acp-backend.ts`, `apps/desktop/src/main/acp/` |
+| **Grok (ACP)** | One `HarnessId` per agent (`acp-grok`, `acp-antigravity`), one shared `AcpBackend` keyed by `acpAgentId` | already speaks ACP | `acp-backend.ts`, `apps/desktop/src/main/acp/` |
 
-If the provider already speaks ACP, add an agent id (`agent-catalog.ts` + `acp-brand.ts`) — do
-not open `harness-registry.ts`. Grok was an ACP agent; Cursor was a harness.
+If the provider already speaks ACP, add an agent id (`agent-catalog.ts` + `acp-brand.ts`) and a
+`harness-registry.ts` entry on `new AcpBackend('<id>')` — do not write a new backend. Grok was an ACP agent; Cursor was a harness.
 
 OpenCode, Cursor, and DeepSeek are later / incomplete against this bar — see
 [Appendix](#appendix) when auditing them, not when choosing what to copy.
@@ -89,7 +89,7 @@ Land these **first**. The compiler's worklist is a floor, not a ceiling.
    `createHarnessRunner`, … `StartupData.cached` and every `if (provider === …)` do **not**
    go red.
 2. **`SessionBackend`** in `apps/desktop/src/main/session/types.ts`. Optional members
-   (`setTitle?`, `getRateLimits?`, `requestSessionRecap?`, …) are the honest "this harness
+   (`setTitle?`, `reloadSkills?`, `requestSessionRecap?`, …) are the honest "this harness
    cannot" hatch — leave them off rather than stubbing a lie.
 3. **Harness UI modules** in `apps/desktop/src/renderer/src/harness-ui/` — `HARNESS_CONTROLS`
    (composer, status-bar, launch-row and picker components) and `HARNESS_STRATEGIES` (store
@@ -120,7 +120,7 @@ Work top-down. `new-harness.md` is ordered so something is always runnable.
 ```
 
 ⑤ is optional for a first ship — say so. Claude and Codex binaries update with the CLI;
-Grok is user-installed under `NodeHarnessId` `acp-grok` (not `acp`).
+Grok is user-installed under `acp-grok` (legacy rows still say `acp`).
 
 ## Host SuperOne tools
 
@@ -230,7 +230,7 @@ Ordered by how often they recur.
   slash catalog; explicit empty catalog and `slash.hostCommands: []` when unsupported.
 - **Harness ≠ SessionProvider.** Missing `<id>-base` → `SessionProvider not found` with a
   working picker. Seed desktop and runtime catalogs; migrate aliases on rename.
-- **`NodeHarnessId` (`acp-grok`) ≠ `HarnessId` (`acp`).** Convert with
+- **Legacy `acp` ≠ `acp-grok` / `acp-antigravity`.** Stored rows may still say `acp`; convert with
   `normalizeSessionHarnessId` / `nodeHarnessIdToSessionHarnessId`.
 - **Settings catalog and visibility fail closed.** Missing `CATALOG_HARNESS_META` /
   `NODE_HARNESS_DEFINITIONS` → invisible, no error.

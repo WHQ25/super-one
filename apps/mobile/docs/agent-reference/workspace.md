@@ -82,7 +82,7 @@ running, unseen, or waiting on the user stay at the top of the open list. A
 collapsed project still renders those rows (plus the session on screen) in the
 sidebar flow, outside that scroller. The session on screen is appended, not
 moved to the top, so switching does not reshuffle the list. `session_activity` /
-`list_session_activity` supply the live status and pending copy; the header
+`session.activity` supply the live status and pending copy; the header
 menu shows a red attention dot only for pending/unseen work so a closed drawer
 still says the user is needed.
 An expanded project ends with a **Settled** group (`sessionList.settled`, pages
@@ -131,8 +131,8 @@ The drawer keeps its loaded rows while it is closed:
 nulling the project on hide cleared the list and made every open pay for a fresh
 page-one fetch. **Re-reading is push-driven, not open-driven.** Every desktop
 write that adds, removes or reorders a row emits `session_list_changed`
-(projectPath, no rows — an invalidation, and no `sessionId`, which is what makes
-`MobileBroadcaster` fan it out to every paired device). The shell reads it in
+(projectPath, no rows — an invalidation, and no `sessionId`; it rides the
+`sessionList` topic every connected device subscribes to). The shell reads it in
 `onArrived`, off each raw batch as it arrives — not `onEvents`, which a session
 restore holds back and then hands only to that session's runtime — and bumps one
 counter; drafts and session activity are read there for the same reason; the drawer re-reads only
@@ -143,7 +143,7 @@ failure leaves the cached list alone.
 
 Project rows follow the same rule. The recents store (`recent-folders.ts`) emits
 `project_list_changed` on a first registration, a removal or a rename; the shell
-re-reads `list_projects` on it and after every redial, keeping the shown rows if
+re-reads `project.list` on it and after every redial, keeping the shown rows if
 the read fails. Without it a project added on the desktop — and every session in
 it — stayed invisible until the phone re-paired.
 
@@ -154,10 +154,10 @@ off each call site would be missed by whichever one is added next. `deleteSessio
 resolves its project *before* the DELETE — afterwards there is no row to join
 through. A command applies to the list only when it resolves `true`;
 the shell reports the failure. Search is **not** in the list: it is global,
-host-side (`search_sessions`), and owns the `session-search` screen, which draws
+host-side (`sessionList.search`), and owns the `session-search` screen, which draws
 its own field plus Cancel and therefore gets no header bar. The drawer also
 carries a cross-project **Pinned** section above Drafts and Projects
-(`list_pinned_sessions`), and search plus new session sit at the *top*. The device it is connected to
+(`sessionList.pinned`), and search plus new session sit at the *top*. The device it is connected to
 sits at the *bottom*, reporting its connection state with
 `ConnectionStatusIndicator` beside a disconnect and an app-settings action.
 Reaching another desktop means disconnecting first, so that row is a
@@ -243,12 +243,12 @@ checkout the session runs in.
   running session is allowed, so the snapshot goes stale), a **worktree** session
   shows its live worktree entry's branch or detached HEAD, falling back to the
   snapshot branch until the list loads; and dirty
-  counts are local-only, because `get_git_info` counted the project checkout.
+  counts are local-only, because `git.status` counted the project checkout.
   Only the plain-branch chip is tappable — a worktree cannot switch branches.
 
 `isWorktree` / `worktreePath` / `gitBranch` are host facts, read off the
-`get_session_state` snapshot (`ChatRuntime.worktree`) rather than inferred from the
-project path, so they survive a reconnect. `get_git_info` reports `branch: null` plus
+restore snapshot (`ChatRuntime.worktree`) rather than inferred from the
+project path, so they survive a reconnect. `git.status` reports `branch: null` plus
 a short `head` on a detached HEAD — never the literal string `HEAD`, which used to
 reach the branch picker as a switchable name.
 Session restoration/creation, switch-back and turn-end refreshes also read the
@@ -327,6 +327,6 @@ Android edge-to-edge navigation will cover footer/composer content.
   `HARNESS_CAPABILITIES` instead of hard-coding harness names.
 - Permission mode is a compact selector, never a chip row. Effort is hidden for mapped
   providers (desktop rule).
-- Tool rows come from `@superone/chat-view` presenters. `PortableTool` is the fallback
-  for tools without a presenter, not the target experience; check the relevant presenter and native bridge before declaring a tool supported.
+- Tool rows come from `@superone/chat-view` presenters. `PortableToolRow` falls back to
+  `GenericToolRowPresenter` for tools without a presenter, not the target experience; check the relevant presenter and native bridge before declaring a tool supported.
   Desktop mini-app WebViews are not automatically available in the mobile transcript.

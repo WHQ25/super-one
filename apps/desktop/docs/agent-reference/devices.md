@@ -52,10 +52,10 @@ Two platform differences that are load-bearing rather than cosmetic:
   foreground app locks its content orientation. Keep that framebuffer unchanged and
   turn it with the shell; an app orientation lock is not an input error.
 
-The renderer consumes the neutral `device:*` IPC channels and `DeviceDescriptor`.
+The renderer consumes the neutral `environment:device*` IPC channels and `DeviceDescriptor`.
 Shared panel, stream, input, PiP and catalog code lives under `components/device/`;
 only simulator creation and DeviceKit artwork stay under `components/device/ios/`.
-The stage uses `DEVICE_RIGID_ROTATION` to keep the iOS shell rotation model while
+The stage uses `DEVICE_CAPABILITIES[provider].rigidRotation` (`deviceLayoutRotation`) to keep the iOS shell rotation model while
 letting Android follow the dimensions published by scrcpy.
 
 ### iOS foldable simulators (iPhone Duo)
@@ -99,7 +99,7 @@ for 0.5s, one move at a time with the latest target next. The emulator's posture
   CoreMotion reports the pose, not the turn. A laptop's angle within the range is the
   host's alone; leaving it sweeps, which clears the pose.
 - **Orientation follows the form.** Changing between closed, tent, open and laptop turns
-  the device to that form's hold (`FOLD_FORM_ORIENTATION`): closed and open upright, the
+  the device to that form's hold (`IOS_SIMULATOR_FOLD_FORM_ORIENTATION`): closed and open upright, the
   open inner panel then landscape; a tent and a laptop `landscape-right`. Within one form
   a hinge move keeps the user's turn. A boot records the hinge closed without a sweep,
   so a rotation event still turns the device until the first one. Turning an open or

@@ -58,7 +58,7 @@ its own notion of "effort", and its own persistence.
 | Cell | File |
 |---|---|
 | Register the controls | `R/harness-ui/<id>/controls.tsx` — `ModelControl` (composer), `LaunchModelControl` (collab/automation launch rows) |
-| Your selector | `R/components/chat/model-selector/<Harness>ModelSelector.tsx` |
+| Your selector | `R/harness-ui/<id>/<Harness>ModelSelector.tsx` |
 | Grouped model+effort UI (reusable) | `R/components/chat/model-selector/GroupedModelEffortSelector.tsx` |
 | Launch-row helpers | `R/harness-ui/launch-model.tsx` (effort rules, API-key providers, flat catalog control) |
 | Provider list for the picker | `R/components/chat/model-selector/useSelectorProviders.ts`; built-in entry in `R/harness-ui/api-key-defaults.ts` |
@@ -99,8 +99,8 @@ list, which the status bar and launch rows both render.
 
 | Cell | File |
 |---|---|
-| Mode vocabulary + list UI | `R/components/chat/<Harness>PermissionModeList.tsx` (option list, icons, tones) |
-| Selector | `R/components/chat/<Harness>PermissionSelector.tsx` |
+| Mode vocabulary + list UI | `R/harness-ui/<id>/<Harness>PermissionModeList.tsx` (option list, icons, tones) |
+| Selector | `R/harness-ui/<id>/<Harness>PermissionSelector.tsx` |
 | **Register it** | `R/harness-ui/<id>/controls.tsx` — `PermissionControl` (status bar) and `launchPermission` (launch-row popover; absent = no modes) |
 | Offered modes + default | `HARNESS_LAUNCH_OPTIONS` (`permissionModes`, `defaultPermissionMode`) in `packages/shared/src/launch-options.ts` |
 | Shortcut cycle + plan toggle | `R/harness-ui/<id>/strategy.ts` — `permissionCycle` / `cyclePermission`, `togglePlan`, `inPlanMode` |
@@ -162,7 +162,7 @@ Two genuinely different protocols share one UI:
 | Approval prompt | `R/components/chat/prompts/PlanApprovalPrompt.tsx` (shared) |
 | Event | `plan_approval` → `SessionBackend.respondToPlanApproval()` |
 | Codex-specific path | `codex_plan_approval` event + `BackendCommand{kind:'codex.plan_approval'}` |
-| Mode flip after approval | `chat-store` `respondToPlanApproval` → `setPermissionMode` IPC |
+| Mode flip after approval | `chat-store` `respondToPlanApproval` → `patchSessionSettings({ permissionMode })` IPC |
 
 Set `supportsPlanMode` only when approve **and** reject both change what the agent does next.
 
@@ -246,11 +246,11 @@ renders as generic `use tool` is not done.
 | Cell | File |
 |---|---|
 | Context gauge | `R/components/chat/composer/ContextUsage.tsx` + `SessionBackend.getContextUsage()`, gated by `HARNESS_CAPABILITIES.supportsContextUsage` |
-| Account limits gauge | `SessionBackend.getRateLimits?()` — optional, omit when the provider has none |
+| Account limits gauge | `packages/runtime/src/usage/<provider>.ts` (exported from `index.ts`) — reads the CLI login directly, no session needed; omit when the provider has none |
 | Per-turn accounting | `message_usage` event (tokens, cost, contextWindow) |
 | Usage page | `M/usage-stats-service.ts` (`HarnessKind`, provider→kind mapping), `R/components/settings/pages/UsagePage.tsx`, `R/components/settings/pages/usage-model-presentation.ts` |
 
-`HarnessKind` in `usage-stats-service.ts` is **not** `HarnessId` — it splits ACP into `grok`. Adding a
+`HarnessKind` in `usage-stats-service.ts` is **not** `HarnessId` — it splits ACP into `grok` / `antigravity`. Adding a
 harness id without adding a `HarnessKind` gives a permanently empty usage row with no error.
 
 Grok workflow agents that finish during the spawning prompt are already inside that prompt's
@@ -277,7 +277,7 @@ varies per harness is how good the classification is, so the gap is never "no UI
 | Renderer state | `packages/chat-core/src/lifecycle.ts` → `metadata.errorInfo` (no text block) |
 | **Persistence** | `M/agent/claude-session-runtime.ts` (claude/acp/opencode/cursor) **and** the codex branch of `M/session/session.ts` (codex/dsh) — two reducers, both must store it |
 | Presentation | `packages/chat-view/src/presenters/agent-error-presentation.ts` (code→kind), `MessageErrorBadge.tsx`, i18n `chat.error.title.*` / `chat.error.hint.*` |
-| Mobile | `stripMessagesForRemote` in `M/remote/remote-control-service.ts` re-materializes the raw text — mobile has no badge |
+| Mobile | `stripMessagesForRemote` in `packages/runtime/src/stream/delivery/remote-content.ts` re-materializes the raw text — mobile has no badge |
 
 Per-harness sources, all funnelled through `buildAgentErrorInfo`:
 
@@ -337,10 +337,10 @@ Cheap individually, and *always* the last thing anyone remembers.
 | Official brand assets | `@lobehub/icons` first (`<Harness>`, `.Color`, `.Text`); add it to the importing package's dependency manifest rather than relying on workspace hoisting |
 | Icon resolution (2 paths!) | `packages/ui/src/components/harness/resolve-session-icon.tsx` — both `resolveSessionIcon()` **and** `resolveSessionIconFromBrandKey()` |
 | Brand hue + tokens | `packages/shared/src/harness/harness-brand.ts` |
-| Hue picker label | `R/components/sidebar/BrandColorPopover.tsx` |
-| Suggestion ordering | `R/lib/suggestion-harness-order.ts`, `R/components/chat/chat-suggestions/ChatSuggestions.tsx` (icon = `HarnessControls.PickerIcon`; visibility = `isPickerHarnessEnabled` in `R/lib/harness-visibility.ts`) |
+| Hue picker label | `R/components/sidebar/AppearancePopover.tsx` |
+| Suggestion ordering | `packages/shared/src/suggestion-harness-order.ts`, `R/components/chat/chat-suggestions/ChatSuggestions.tsx` (icon = `HarnessControls.PickerIcon`; visibility = `isPickerHarnessEnabled` in `R/lib/harness-visibility.ts`) |
 | Order validation + persistence | `M/app-settings-service.ts` — `HARNESS_IDS`, `parseSuggestionHarnessKey`, `isHarnessOrderKey`, `readHarnessOrder`, default/secondary derivation |
-| Harness settings catalog | `R/components/settings/pages/HarnessesSettingsPage.tsx` — exhaustive `CATALOG_HARNESS_META` over `NODE_HARNESS_IDS` |
+| Harness settings catalog | `R/components/settings/pages/HarnessesSettingsPage.tsx` — exhaustive `CATALOG_HARNESS_META` (`R/components/settings/harnesses-settings/HarnessesSettingsParts.tsx`) over `NODE_HARNESS_IDS` |
 | Session create menu | `R/lib/session-menu-items.ts` |
 | Onboarding | `R/components/onboarding/OnboardingDiscover.tsx` |
 | Strings | `packages/shared/src/i18n/{en,zh}.ts` — **both** |
@@ -375,8 +375,8 @@ generic Lucide placeholder. Use `.Color` when the product calls for the brand-co
 | Auth UI | `R/components/settings/harnesses-settings/<Harness>AuthSettings.tsx`, `AppSettingsPage.tsx` |
 | **Visibility gate** | `R/lib/harness-visibility.ts` |
 
-`NodeHarnessId` (`acp-grok`) and `HarnessId` (`acp`) are different id spaces — convert with
-`normalizeSessionHarnessId` / `nodeHarnessIdToSessionHarnessId`, never compare directly.
+`NodeHarnessId` and `HarnessId` now share ids (`acp-grok`, `acp-antigravity`), but stored rows may still say
+legacy `acp` — convert with `normalizeSessionHarnessId` / `nodeHarnessIdToSessionHarnessId`, never compare directly.
 
 Visibility fails closed: a null catalog means "not enabled". A harness absent from
 `NODE_HARNESS_DEFINITIONS` is invisible in every picker with no error anywhere. This is the first
@@ -399,8 +399,8 @@ session rows, and installation rows together while keeping an explicit read alia
 |---|---|
 | Run config type | `packages/shared/src/agent-types.ts` (`ClaudeRunConfig` / `CodexRunConfig` / …) |
 | Tool-side parse + defaults | `M/mcp/automation-tools.ts` |
-| Dialog | `R/components/AutomationDialog.tsx`, `R/components/chat/prompts/AutomationConfirmPrompt.tsx` |
-| Session collaboration | `M/session/session-collaboration.ts`, `SessionAgentsConfirmPrompt.tsx` (renders `HarnessControls.LaunchModelControl`) |
+| Pane and confirm | `R/components/automation/AutomationPane.tsx` (launch controls in `AutomationPromptComposer.tsx`), `R/components/chat/prompts/AutomationConfirmPrompt.tsx` |
+| Session collaboration | `M/session/session-collaboration.ts`, `SessionAgentsConfirmPrompt.tsx` → `SessionAgentsLaunchPanel.tsx` (renders `HarnessControls.LaunchModelControl`) |
 
 HITL confirmation for host-owned tools must resolve at the **Session** layer to work across all
 harnesses — an executor-level confirm only covers Claude and Codex.

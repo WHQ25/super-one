@@ -337,8 +337,8 @@ placed, a cancel, or a node without `artifact.list` fails the whole mirror;
 so does a tree that still holds a protected-unreadable member.
 
 **Readers carry `root`.** Media URLs for node-zone files are
-`remote-media://<connectionId>/<path>`; `read_desktop_file` and
-`read_video_poster` carry `root`; the phone's `previewFile` always carries
+`remote-media://<connectionId>/<path>`; the phone RPCs `files.read` and
+`files.videoPoster` carry `root`; the phone's `previewFile` always carries
 `root`, local sessions included. `readProjectFile` answers a zone media file
 with the `local-file://` URL of its desktop mirror (range requests, no size
 cap; `?` and `#` are encoded); node *project* media is answered with the URL

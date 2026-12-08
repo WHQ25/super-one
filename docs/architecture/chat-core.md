@@ -259,8 +259,8 @@ rather than sending the session.
 
 ## Remote-omitted events
 
-The host drops some events before they reach any phone: `SKIPPED_EVENTS` in
-`apps/desktop/src/main/remote/remote-control-service.ts`. They feed desktop-only state
+The host drops some events before they reach any phone: `DESKTOP_ONLY_EVENTS` in
+`packages/runtime/src/stream/delivery/profile.ts`. They feed desktop-only state
 or bookkeeping the phone does not render (hooks, persisted-file notices,
 elicitation completion, checkpoints, stream start/stop markers, streaming tool
 input, subagent token usage). Consequences for the phone's

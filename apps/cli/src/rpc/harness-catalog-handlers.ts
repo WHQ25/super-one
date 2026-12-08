@@ -12,8 +12,7 @@
 import { hasAllScopes, OPERATION_SCOPES, type NodeAgentSettings, type RpcErrorCode } from '@superone/shared/environment'
 import { isNodeHarnessId } from '@superone/shared/environment/harness-installation'
 import type { AppSettings, HarnessId, HarnessResourcesMap, RemoteHarnessOption, SandboxMode } from '@superone/shared/agent-types'
-import { acpAgentDisplayName, acpAgentIdForHarness } from '@superone/shared/harness/acp-brand'
-import { orderSuggestionHarnesses } from '@superone/shared/suggestion-harness-order'
+import { harnessOptionsFromIds } from '@superone/shared/suggestion-harness-order'
 import { buildRemoteHarnessSystemInfo } from '@superone/runtime/harness/remote-system-info'
 import { meshSessionVisible } from '@superone/runtime/server/mesh-visibility'
 import { getSandboxCapability } from '@superone/runtime/sandbox'
@@ -87,23 +86,9 @@ function nodeAgentPreference(settings: NodeAgentSettings): AppSettings['agentPre
 
 /** Ready harnesses in the product's suggestion order, as the desktop lists its own. */
 function harnessOptions(ctx: HarnessCatalogRpcContext): { options: RemoteHarnessOption[] } {
-  const ready = new Set<string>(ctx.harnesses?.readySessionHarnessIds() ?? [])
-  const acpAgents = (['acp-grok', 'acp-antigravity'] as const)
-    .filter((id) => ready.has(id))
-    .map((id) => ({ id: acpAgentIdForHarness(id), name: acpAgentDisplayName(acpAgentIdForHarness(id)) }))
-  const options = orderSuggestionHarnesses({
-    ranks: [],
-    acpAgents,
-    includeClaude: ready.has('claude'),
-    includeCodex: ready.has('codex'),
-    includeOpenCode: ready.has('opencode'),
-    includeCursor: ready.has('cursor'),
-    includeDeepseek: ready.has('dsh'),
-  })
   return {
-    options: options
-      .filter((option) => meshSessionVisible(ctx.client, option.provider))
-      .map(({ key, provider, acpAgentId, label }) => ({ key, provider, acpAgentId, label })),
+    options: harnessOptionsFromIds(ctx.harnesses?.readySessionHarnessIds() ?? [])
+      .filter((option) => meshSessionVisible(ctx.client, option.provider)),
   }
 }
 

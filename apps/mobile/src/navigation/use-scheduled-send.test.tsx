@@ -46,6 +46,26 @@ test('waits for host creation before reading the optimistic new session schedule
   await result.unmount()
 })
 
+test('a new session on another member is ready once that member answers, so its send is not held', async () => {
+  const rpc = jest.fn(async (method: string, _payload: unknown, _options?: { environmentId?: string }) => {
+    if (method === 'environment.descriptor') return { capabilities: { methods } }
+    return null
+  })
+  const client = { environmentId: 'desktop', resolveProject: async () => ({ environmentId: 'node' }), rpc } as unknown as RelayClient
+  const runtime = { sessionId: '', isCreatingSession: false, projectPath: 'remote:node:/repo', sourceEnvironmentId: null }
+  const result = await renderHook(() => {
+    const composer = useComposerDraft()
+    return useScheduledSend({ client, connected: true, projectPath: 'remote:node:/repo', sessionId: null, sourceEnvironmentId: null,
+      runtimeRef: { current: runtime as ChatRuntime }, composer, attachments: [], clearAttachments: () => {}, prepareSession: async () => runtime as ChatRuntime,
+      consumeDraft: async () => {}, onError: () => {} })
+  })
+
+  await waitFor(() => expect(result.result.current.controls.available).toBe(true))
+  expect(result.result.current.controls.loading).toBe(false)
+  expect(rpc).toHaveBeenCalledWith('environment.descriptor', {}, { environmentId: 'node' })
+  await result.unmount()
+})
+
 async function setup(readError?: string) {
   let row: ScheduledSend | null = null
   const rpc = jest.fn(async (method: string) => {

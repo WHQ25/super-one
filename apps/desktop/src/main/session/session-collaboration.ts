@@ -45,8 +45,10 @@ import {
   connectedEnvironment,
   isLocalEnvironment,
   listRemoteAgentEnvironments,
+  localCollabEnvironment,
   localRepoFacts,
   nodeRepoFacts,
+  planDesktopLaunch,
   planRemoteLaunch,
   describeRemoteLinkPeer,
   remoteAgentProfiles,
@@ -193,8 +195,11 @@ function assertKnownApiProviderId(
 
 interface PlannedRemoteLaunch {
   remote: SessionAgentRemoteLaunch
-  /** Target permission and sandbox when the agent omits them. Not stored on `remote`. */
-  defaults?: Pick<SessionAgentLaunchConfig, 'permissionMode' | 'sandboxMode'>
+  /**
+   * Target defaults when the agent omits them, not stored on `remote`: its
+   * permission and sandbox, or the whole profile default on this desktop.
+   */
+  defaults?: SessionAgentLaunchConfig
 }
 
 /** Launches that involve another machine, by launch index. */
@@ -252,7 +257,7 @@ function normalizeLaunches(
   const profileList = listSessionAgentProfiles()
   const profiles = new Map(profileList.map((profile) => [profile.id, profile]))
   return args.launches.map((launch, index) => {
-    if (['profileApproval', 'handoffSessionId', 'codexServiceTier', 'codexPermissionPreset', 'remote', 'remotePeer', 'remoteParent'].some((key) => launch.config && Object.hasOwn(launch.config, key))) {
+    if (['profileApproval', 'handoffSessionId', 'codexServiceTier', 'codexPermissionPreset', 'remote', 'desktopCheckout', 'remotePeer', 'remoteParent'].some((key) => launch.config && Object.hasOwn(launch.config, key))) {
       throw new Error('Launch bookkeeping is host-owned and cannot be supplied in launch config.')
     }
     const mode = resolveLaunchMode(launch.mode)
@@ -381,17 +386,30 @@ async function resolveExistingWorktreeLaunches(
  * Resolve the launches that target another machine, by launch index. A link
  * reads its peer there. A spawn or handoff must use a base profile, and a
  * provider key must be one of the target's own: it has its own bindings and
- * none of this machine's keys.
+ * none of this machine's keys. `desktop` is this desktop when the parent runs
+ * elsewhere: a launch naming it runs one of this desktop's profiles in a
+ * checkout here.
  */
 async function planRemoteLaunches(
   args: RequestSessionAgentsArgs,
   parentRepo: () => Promise<ParentRepoFacts>,
+  desktop?: { environmentId: string; label: string },
 ): Promise<PlannedRemotes> {
-  const localEnvironmentId = await localCollabEnvironmentId()
+  const localEnvironmentId = desktop?.environmentId ?? (await localCollabEnvironment())?.environmentId
   const profiles = new Map(listSessionAgentProfiles().map((profile) => [profile.id, profile]))
   const plans = new Map<number, PlannedRemoteLaunch>()
   const links = new Map<number, RemoteLinkPeer>()
   await Promise.all(args.launches.map(async (launch, index) => {
+    if (desktop && launch.environment === desktop.environmentId) {
+      const profile = findSessionAgentProfile([...profiles.values()], launch.agentId?.trim() ?? '')
+      if (!profile) throw new Error(`Unknown agent profile: ${launch.agentId}`)
+      assertKnownApiProviderId(launch.config, profile)
+      plans.set(index, {
+        remote: await planDesktopLaunch(parentRepo(), desktop),
+        defaults: sessionAgentLaunchDefaults(profile, launch.config),
+      })
+      return
+    }
     if (isLocalEnvironment(launch.environment, localEnvironmentId)) return
     if (resolveLaunchMode(launch.mode) === 'link') {
       const peerSessionId = launch.sessionId?.trim()
@@ -468,15 +486,6 @@ async function assertRemoteLaunchConfigs(launches: SessionAgentLaunchProposal[])
   }))
 }
 
-async function localCollabEnvironmentId(): Promise<string | undefined> {
-  try {
-    const { getEnvironmentHost } = await import('../environment/environment-host')
-    return (await getEnvironmentHost().getLocalGateway().getDescriptor()).environmentId
-  } catch {
-    return undefined
-  }
-}
-
 /**
  * A spawn child or handoff on another machine. It runs that machine's base
  * provider for the harness in a fresh worktree of the same repository; this
@@ -534,7 +543,7 @@ export function createGrants(
   remoteParent?: SessionAgentRemoteParent,
 ): ApprovedLaunch[] {
   assertLaunchCount(launches.length)
-  if (remoteParent && launches.some((launch) => !launch.config.remote)) {
+  if (remoteParent && launches.some((launch) => !launch.config.remote && !launch.config.desktopCheckout)) {
     throw new Error('A session on another machine launches only on a named machine.')
   }
   const launchIds = new Set(launches.map((launch) => launch.launchId))
@@ -573,6 +582,7 @@ export function createGrants(
     }
     const config = {
       ...launch.config,
+      ...(remoteParent ? { remoteParent } : {}),
       ...(preapproved.has(launch.launchId) ? { profileApproval: { source: 'defaults', cwd: launch.config.cwd } } : {}),
       ...(codexLaunchPinsSpeed(launch.config)
         ? { codexServiceTier: resolveCodexServiceTier(launch.agentId, launch.config, profile) }
@@ -647,6 +657,8 @@ async function confirmAndGrant(input: {
   profiles: SessionAgentProfile[]
   signal?: AbortSignal
   remoteParent?: SessionAgentRemoteParent
+  /** A launch whose `remote` names this machine runs here, in its planned checkout. */
+  desktopEnvironmentId?: string
   recheck?: () => string | null
 }) {
   const { launches, preapproved, signal } = input
@@ -675,11 +687,23 @@ async function confirmAndGrant(input: {
   if (signal?.aborted) return toolResult({ status: 'cancelled' })
   const refused = input.recheck?.()
   if (refused) return toolResult({ status: 'error', message: refused }, true)
+  const granted = confirmed.map((launch) => desktopLaunch(launch, input.desktopEnvironmentId))
   return toolResult({
     status: 'approved',
-    launches: createGrants(input.parentSessionId, confirmed, preapproved, input.remoteParent),
+    launches: createGrants(input.parentSessionId, granted, preapproved, input.remoteParent),
     next: START_APPROVED_LAUNCHES_HINT,
   })
+}
+
+/**
+ * The confirm card shows a launch on this desktop as a remote one (machine,
+ * repository, work the child will not see); its grant runs it here instead,
+ * so `remote` (read as "the child lives elsewhere") becomes `desktopCheckout`.
+ */
+function desktopLaunch(launch: SessionAgentLaunchProposal, desktopEnvironmentId: string | undefined): SessionAgentLaunchProposal {
+  const { remote, ...config } = launch.config
+  if (!remote || !desktopEnvironmentId || remote.environmentId !== desktopEnvironmentId) return launch
+  return { ...launch, config: { ...config, desktopCheckout: remote } }
 }
 
 /** A session on a node this desktop controls, asking through Host Action `actionId`. */
@@ -700,10 +724,12 @@ export interface NodeSessionParent {
 
 /**
  * session_collab_request from a session on a node this desktop controls. Every
- * launch runs on a named machine (the node names itself for one on it), is
- * checked against the mesh grants (`check`), and plans from the node's own
- * checkout. The confirm card opens on the node session (`emitter`); grants
- * and the launch re-check stay here, and the parent keeps its mailbox here.
+ * launch runs on a named machine (the node names itself for one on it, and
+ * this desktop's own id launches here), is checked against the mesh grants
+ * (`check`), and plans from the node's own checkout: a launch here or on
+ * another machine gets a fresh worktree of its `origin`, never the node's
+ * path. The confirm card opens on the node session (`emitter`); grants and
+ * the launch re-check stay here, and the parent keeps its mailbox here.
  */
 export async function requestNodeSessionAgents(input: {
   caller: NodeSessionCaller
@@ -718,14 +744,16 @@ export async function requestNodeSessionAgents(input: {
     return toolResult({ status: 'error', message: NESTED_COLLABORATION_UNSUPPORTED }, true)
   }
   if (!Array.isArray(args.launches)) throw new Error('launches must contain at least one proposed session')
-  const localEnvironmentId = await localCollabEnvironmentId()
+  const desktop = await localCollabEnvironment()
   const resolved = await Promise.all(args.launches.map(async (launch) => {
     if (resolveLaunchMode(launch.mode) === 'link') {
       throw new Error('A session on another machine cannot link sessions yet; launch a new one instead.')
     }
     const environment = launch.environment?.trim()
-    if (!environment || isLocalEnvironment(environment, localEnvironmentId)) {
-      throw new Error('A session on another machine cannot launch on this desktop yet. Pick a machine from session_collab_list_agents → environments[].')
+    if (desktop && environment === desktop.environmentId) return { ...launch, environment }
+    // Omitted or `local` names the node itself, which approves those launches there.
+    if (!environment || isLocalEnvironment(environment, desktop?.environmentId)) {
+      throw new Error('A launch on the session\'s own machine is approved there; request it without `environment`.')
     }
     const environmentId = (await connectedEnvironment(environment)).environmentId
     if (environmentId === caller.environmentId) {
@@ -733,12 +761,13 @@ export async function requestNodeSessionAgents(input: {
     }
     return { ...launch, environment: environmentId }
   }))
-  const targets = resolved.map((launch) => launch.environment)
+  // A launch here needs only the caller's own `agent` grant, which `check` always requires.
+  const targets = resolved.map((launch) => launch.environment).filter((id) => id !== desktop?.environmentId)
   const refused = input.check(targets)
   if (refused) return toolResult({ status: 'error', message: refused }, true)
   const named = { ...args, launches: resolved }
   let facts: Promise<ParentRepoFacts> | undefined
-  const remotes = await planRemoteLaunches(named, () => (facts ??= nodeRepoFacts(caller.connectionId, parent.project, parent.cwd)))
+  const remotes = await planRemoteLaunches(named, () => (facts ??= nodeRepoFacts(caller.connectionId, parent.project, parent.cwd)), desktop)
   const launches = normalizeLaunches(named, { id: caller.sessionId, launchCwd: null }, remotes)
   return confirmAndGrant({
     parentSessionId: caller.sessionId,
@@ -748,6 +777,7 @@ export async function requestNodeSessionAgents(input: {
     profiles: listSessionAgentProfiles(),
     signal: input.signal,
     remoteParent: { environmentId: caller.environmentId, label: parent.label, projectPath: parent.project.path, title: parent.title },
+    ...(desktop ? { desktopEnvironmentId: desktop.environmentId } : {}),
     recheck: () => input.check(targets),
   })
 }

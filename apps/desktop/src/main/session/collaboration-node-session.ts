@@ -1,9 +1,9 @@
 /**
  * `session_collab_list_agents`, `_request`, `_start` and `_detach` of a
  * session on a node this desktop controls, arriving as Host Actions. The
- * session launches on other machines through this desktop, which keeps its
- * mailbox (docs/architecture/remote-node-service.md §13.1); the mailbox tools
- * themselves arrive through `runRemoteChildMailboxTool`.
+ * session launches on this desktop and on other machines through it, and
+ * this desktop keeps its mailbox (docs/architecture/remote-node-service.md
+ * §13.1); the mailbox tools themselves arrive through `runRemoteChildMailboxTool`.
  */
 
 import type { AgentEvent } from '@superone/shared/agent-types'
@@ -15,7 +15,13 @@ import { findSessionAgentProfile, listSessionAgentProfiles } from './agent-profi
 import { errorResult, toolResult } from './collaboration-host'
 import { collaborationStore } from './collaboration-mailbox'
 import { checkNodeAgentLaunch } from './collaboration-mesh-check'
-import { connectedEnvironment, listRemoteAgentEnvironments, remoteCollabTarget, remotePort } from './collaboration-remote'
+import {
+  connectedEnvironment,
+  listRemoteAgentEnvironments,
+  localCollabEnvironment,
+  remoteCollabTarget,
+  remotePort,
+} from './collaboration-remote'
 import {
   detachSessionChild,
   requestNodeSessionAgents,
@@ -83,12 +89,21 @@ function nodeConfirmEmitter(caller: NodeSessionCaller) {
   }
 }
 
-/** The caller's machines to launch on: connected here, and each accepting `agent` from this desktop. */
+/**
+ * The caller's machines to launch on: this desktop with its own profiles (the
+ * caller's `agent` grant here, checked before any tool, covers it), and the
+ * other connected machines that each accept `agent` from this desktop.
+ */
 async function listNodeSessionAgents(caller: NodeSessionCaller, args: { id?: string; environment?: string }): Promise<ToolReply> {
-  const environments = await listRemoteAgentEnvironments(
-    listSessionAgentProfiles(),
-    (environmentId) => environmentId !== caller.environmentId && checkNodeAgentLaunch(caller.environmentId, [environmentId]).ok,
-  )
+  const local = listSessionAgentProfiles()
+  const [desktop, remotes] = await Promise.all([
+    localCollabEnvironment(),
+    listRemoteAgentEnvironments(
+      local,
+      (environmentId) => environmentId !== caller.environmentId && checkNodeAgentLaunch(caller.environmentId, [environmentId]).ok,
+    ),
+  ])
+  const environments: typeof remotes = desktop ? [{ ...desktop, agents: local }, ...remotes] : remotes
   const id = args.id?.trim()
   const environment = args.environment?.trim()
   if (id && environment) {

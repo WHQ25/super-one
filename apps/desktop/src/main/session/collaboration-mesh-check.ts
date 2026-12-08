@@ -1,6 +1,6 @@
 /**
- * Whether a session on a node may launch agents on other machines through
- * this desktop (docs/architecture/remote-node-service.md §19). Every check
+ * Whether a session on a node may launch agents on this desktop, or on other
+ * machines through it (docs/architecture/remote-node-service.md §19). Every check
  * fails closed: outside a mesh, for a caller that is not a member, and for a
  * target whose own report does not let this desktop use `agent`.
  */
@@ -16,9 +16,10 @@ export type NodeAgentLaunchDecision = { ok: true } | { ok: false; message: strin
 
 /**
  * `callerEnvironmentId` is the node behind the Host Action's connection. This
- * desktop must have granted it `agent`, and each of `targets` (other than the
- * caller itself, which this desktop already controls) must offer `agent` and
- * grant it to this desktop.
+ * desktop must have granted it `agent`, which alone covers a launch on this
+ * desktop (callers leave it out of `targets`). Each of `targets` (other than
+ * the caller itself, which this desktop already controls) must offer `agent`
+ * and grant it to this desktop.
  */
 export function checkNodeAgentLaunch(callerEnvironmentId: string | null, targets: readonly string[] = []): NodeAgentLaunchDecision {
   const domain = meshActiveDomain()

@@ -22,6 +22,7 @@ import type { CollaborationGrantRow } from '@superone/runtime/collaboration'
 import { describeLaunchedPeer, parseGrantConfig } from '@superone/runtime/collaboration'
 import type { MessageDisplayFields } from '@superone/shared/message-display'
 import type { ClonedProject, EnvironmentEventEnvelope, ProjectSnapshot } from '@superone/shared/environment'
+import { DEFAULT_NODE_PROJECTS_DIR } from '@superone/shared/environment'
 import { normalizeGitRemoteUrl, repoIdentityRemote } from '@superone/shared/git-remote-url'
 import { gitRun } from '../git/git-run'
 import log from '../logger'
@@ -199,6 +200,11 @@ async function listBaseProfiles(env: RemoteCollabEnvironment, force = false): Pr
  * node too old to list them; its children run on its own defaults.
  */
 export async function remoteAgentProfiles(environmentId: string, force = false): Promise<RemoteAgentProfiles> {
+  // A node session's launch on this desktop runs this desktop's own profiles.
+  if (environmentId === (await localCollabEnvironment())?.environmentId) {
+    const { listSessionAgentProfiles } = await import('./agent-profiles')
+    return { supported: true, profiles: listSessionAgentProfiles() }
+  }
   const profiles = await listBaseProfiles(await connectedEnvironment(environmentId), force)
   return profiles ? { supported: true, profiles } : { supported: false }
 }
@@ -310,8 +316,19 @@ export async function nodeRepoFacts(
   }
 }
 
-function matchProject(projects: ProjectSnapshot[], repository: string): ProjectSnapshot | undefined {
+export function matchProject(projects: ProjectSnapshot[], repository: string): ProjectSnapshot | undefined {
   return projects.find((project) => repoIdentityRemote(project.repoIdentity) === repository)
+}
+
+/** This desktop as a collaboration target: its environmentId and name. Undefined before its gateway is up. */
+export async function localCollabEnvironment(): Promise<{ environmentId: string; label: string } | undefined> {
+  try {
+    const { getEnvironmentHost } = await import('../environment/environment-host')
+    const descriptor = await getEnvironmentHost().getLocalGateway().getDescriptor()
+    return { environmentId: descriptor.environmentId, label: descriptor.label || 'This desktop' }
+  } catch {
+    return undefined
+  }
 }
 
 /**
@@ -322,6 +339,29 @@ function matchProject(projects: ProjectSnapshot[], repository: string): ProjectS
  */
 export async function planRemoteLaunch(facts: Promise<ParentRepoFacts>, environmentId: string): Promise<SessionAgentRemoteLaunch> {
   const env = await connectedEnvironment(environmentId)
+  const p = await remotePort()
+  return planCheckout(facts, env, () => p.listProjects(env.connectionId), () => p.projectsDir(env.connectionId))
+}
+
+/**
+ * Resolve where a child that a parent on another machine launches on this
+ * desktop runs: this desktop's checkout of the parent's origin, or a clone
+ * into the default projects directory. Never the parent's own path.
+ */
+export async function planDesktopLaunch(
+  facts: Promise<ParentRepoFacts>,
+  desktop: { environmentId: string; label: string },
+): Promise<SessionAgentRemoteLaunch> {
+  const { getEnvironmentHost } = await import('../environment/environment-host')
+  return planCheckout(facts, desktop, () => getEnvironmentHost().listProjects('local'), async () => DEFAULT_NODE_PROJECTS_DIR)
+}
+
+async function planCheckout(
+  facts: Promise<ParentRepoFacts>,
+  target: { environmentId: string; label: string },
+  listProjects: () => Promise<ProjectSnapshot[]>,
+  projectsDir: () => Promise<string>,
+): Promise<SessionAgentRemoteLaunch> {
   const parent = await facts
   const cloneUrl = parent.cloneUrl
   const repository = normalizeGitRemoteUrl(cloneUrl)
@@ -331,18 +371,17 @@ export async function planRemoteLaunch(facts: Promise<ParentRepoFacts>, environm
       + 'Push it to a remote first, or launch the child on its own machine.',
     )
   }
-  const p = await remotePort()
-  const project = matchProject(await p.listProjects(env.connectionId), repository)
+  const project = matchProject(await listProjects(), repository)
   // The child sees what is pushed: the branch's upstream, else the remote's default branch.
   const baseRef = parent.upstream?.startsWith('origin/') ? parent.upstream : 'origin/HEAD'
   return {
-    environmentId: env.environmentId,
-    label: env.label,
+    environmentId: target.environmentId,
+    label: target.label,
     repository,
     cloneUrl,
     ...(project
       ? { projectId: project.projectId, projectPath: project.path }
-      : { cloneInto: await p.projectsDir(env.connectionId) }),
+      : { cloneInto: await projectsDir() }),
     baseRef,
     unpushedCommits: parent.unpushedCommits,
     uncommittedChanges: parent.uncommittedChanges,
@@ -351,6 +390,11 @@ export async function planRemoteLaunch(facts: Promise<ParentRepoFacts>, environm
 
 function branchSlug(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) || 'agent'
+}
+
+/** The grant-owned branch of a child's fresh worktree: the full grant id, never a caller branch or an 8-character prefix. */
+export function collabWorktreeBranch(config: Pick<SessionAgentLaunchConfig, 'title' | 'name'>, grantId: string): string {
+  return `superone/${branchSlug(config.title ?? config.name ?? 'agent')}-${grantId}`
 }
 
 function isUnsupported(error: unknown): boolean {
@@ -444,8 +488,7 @@ export async function startRemoteChild(input: RemoteChildInput & {
     eventCursor = await p.eventHead(env.connectionId)
     rememberRemote(input, { eventCursor })
   }
-  // The full grant id, not a caller branch and not an 8-character prefix.
-  const branchName = `superone/${branchSlug(input.config.title ?? input.config.name ?? 'agent')}-${grantId}`
+  const branchName = collabWorktreeBranch(input.config, grantId)
   let cwd = remote.cwd
   let branch: string | null = remote.branch ?? null
   if (!cwd) {

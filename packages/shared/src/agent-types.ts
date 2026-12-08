@@ -1272,6 +1272,13 @@ export interface SessionAgentLaunchConfig {
   role?: string
   /** Host-resolved target when the child runs on another machine. Not agent- or user-editable. */
   remote?: SessionAgentRemoteLaunch
+  /**
+   * Host-resolved checkout of a launch a parent on another machine approved on
+   * this host: the child runs here, in a fresh worktree of that parent's
+   * `origin`. Its `cwd` and `branch` are recorded before the session exists.
+   * Not agent- or user-editable.
+   */
+  desktopCheckout?: SessionAgentRemoteLaunch
   /** Host-resolved machine of a link peer on another machine. Not agent- or user-editable. */
   remotePeer?: SessionAgentRemotePeer
   /**

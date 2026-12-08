@@ -11,12 +11,14 @@
  */
 import { collaborationTaskMetadata, parseMessageDisplay } from './message-display'
 import { voiceDelegationTurnId, voiceUserMetadata } from './voice-delegation'
+import { isCodexPermissionPreset } from './agent-types'
 import type {
   AgentEvent,
   AgentStatus,
   AskUserQuestionRequest,
   ChatMessage,
   CodexTimelineMetadata,
+  PermissionMode,
   PermissionRequest,
   PlanApprovalRequest,
   UserQuestion,
@@ -327,12 +329,18 @@ export function createNodeSessionEventMapper(ctx: NodeSessionEventMapContext): N
       case SESSION_DURABLE_EVENT.settingsChanged: {
         const claudeFastMode = asBool(payload.claudeFastMode)
         const serviceTier = payload.serviceTier === null ? null : asString(payload.serviceTier)
-        if (claudeFastMode !== undefined || serviceTier !== undefined) {
+        // A client's patch reaches the others, and the read model, as the mode it set.
+        const permissionMode = asString(payload.permissionMode) as PermissionMode | undefined
+        const preset = asString(payload.permissionPreset)
+        const permissionPreset = isCodexPermissionPreset(preset) ? preset : undefined
+        if (claudeFastMode !== undefined || serviceTier !== undefined || permissionMode || permissionPreset) {
           push({
             type: 'agent_setting_change',
             patch: {
               ...(claudeFastMode !== undefined ? { claudeFastMode } : {}),
               ...(serviceTier !== undefined ? { selectedCodexServiceTier: serviceTier } : {}),
+              ...(permissionMode ? { permissionMode } : {}),
+              ...(permissionPreset ? { selectedCodexPermissionPreset: permissionPreset } : {}),
             },
           })
         }

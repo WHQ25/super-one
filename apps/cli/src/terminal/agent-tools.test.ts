@@ -2,8 +2,8 @@
  * terminal_* on a node: the shared handlers over NodeTerminalManager, with the
  * terminal prompt on the session's own permission path.
  */
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TerminalEvent } from '@superone/shared/agent-types'
@@ -470,6 +470,31 @@ describe('terminal.tool: a desktop session\'s terminal call on this node', () =>
     const reply = (ran.result as { reply: { content: Array<{ text: string }> } }).reply
     expect(JSON.parse(reply.content[0]!.text).status).toBe('ok')
     expect(ptys[0]!.writes).toEqual(['uname -s\r'])
+    terminals.killAll()
+    db.close()
+  })
+
+  it('opens a run without cwd at this node\'s checkout of the session\'s repository, else in the home directory', async () => {
+    const { dir, terminals, db, ctx, call } = nodeWithBoundDesktop(true)
+    const checkout = join(dir, 'super-one')
+    mkdirSync(checkout)
+    const origin = 'git:' + 'git@github.com:WHQ25/super-one.git'
+    ;(ctx as { projects?: unknown }).projects = {
+      list: () => [
+        { projectId: 'gone', path: join(dir, 'gone'), name: 'gone', missing: true, repoIdentity: origin },
+        { projectId: 'p1', path: checkout, name: 'super-one', repoIdentity: origin },
+      ],
+    }
+    // The desktop's checkout has an https origin; the repository is the same.
+    const inRepo = { ...run, repoIdentity: 'git:https://github.com/WHQ25/super-one' }
+    const approval = ((await call(inRepo)).result as { approval: { cwd: string } }).approval
+    expect(approval.cwd).toBe(checkout)
+    const ran = JSON.parse(((await call({ ...inRepo, approved: approval })).result as { reply: { content: Array<{ text: string }> } }).reply.content[0]!.text)
+    expect(ran).toMatchObject({ status: 'ok', cwd: checkout })
+    expect(terminals.list().find((t) => t.terminalId === ran.tab)?.cwd).toBe(checkout)
+
+    const elsewhere = ((await call({ ...run, repoIdentity: 'git:https://github.com/WHQ25/other' })).result as { approval: { cwd: string } }).approval
+    expect(elsewhere.cwd).toBe(homedir())
     terminals.killAll()
     db.close()
   })

@@ -72,14 +72,22 @@ async function writeBlob(folder: string, oid: string, dest: string): Promise<boo
 }
 
 /**
+ * The checkouts among the first `folders` whose origin is the repository of
+ * `repoIdentity` (`git:<origin url>`), in the order given.
+ */
+export async function localCheckoutsOf(repoIdentity: string | null | undefined, folders: string[]): Promise<string[]> {
+  const remote = repoIdentityRemote(repoIdentity)
+  if (!remote) return []
+  const probed = await Promise.all(folders.slice(0, MAX_FOLDERS_PROBED).map(async (folder) => ((await originOf(folder)) === remote ? folder : null)))
+  return probed.filter((folder): folder is string => folder !== null)
+}
+
+/**
  * The local clones among `folders` that share the origin of `repoIdentity`
  * (a node project's `git:<origin url>`), or null when there are none.
  */
 export async function localRepoTwins(repoIdentity: string | null | undefined, folders: string[]): Promise<LocalBlobSource | null> {
-  const remote = repoIdentityRemote(repoIdentity)
-  if (!remote) return null
-  const probed = await Promise.all(folders.slice(0, MAX_FOLDERS_PROBED).map(async (folder) => ((await originOf(folder)) === remote ? folder : null)))
-  const twins = probed.filter((folder): folder is string => folder !== null).slice(0, MAX_TWINS)
+  const twins = (await localCheckoutsOf(repoIdentity, folders)).slice(0, MAX_TWINS)
   if (!twins.length) return null
   return {
     async candidates(relativePath) {

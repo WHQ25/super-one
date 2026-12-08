@@ -43,3 +43,17 @@ export function normalizeGitRemoteUrl(raw: string | null | undefined): string | 
 export function repoIdentityRemote(identity: string | null | undefined): string | null {
   return identity?.startsWith('git:') ? normalizeGitRemoteUrl(identity.slice(4)) : null
 }
+
+/**
+ * The first listed project that is still on disk and whose `git:` identity
+ * names the same repository as `identity`; null without one. A `gitdir:`
+ * identity is a path on one machine and matches nothing.
+ */
+export function projectOfRepository<P extends { repoIdentity?: string | null; missing?: boolean }>(
+  projects: readonly P[],
+  identity: string | null | undefined,
+): P | null {
+  const remote = repoIdentityRemote(identity)
+  if (!remote) return null
+  return projects.find((project) => !project.missing && repoIdentityRemote(project.repoIdentity) === remote) ?? null
+}

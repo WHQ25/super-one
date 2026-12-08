@@ -368,6 +368,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
       terminalTabsGate: terminalTools.gate,
       automationGate: automationTools.gate,
       projectPath: (projectId) => projects.get(projectId)?.path ?? null,
+      projectRepoIdentity: (projectId) => projects.get(projectId)?.repoIdentity ?? null,
       peers: openPeerArtifacts(config.nodeHome),
       meshTargets: {
         sessionHostId: identity.environmentId,

@@ -27,7 +27,7 @@ const MEMBER = 'env-b'
 const EXEC = 'exec-b'
 
 describe('desktop provider confirmation', () => {
-  async function confirming() {
+  function hosted(repoIdentity?: (projectPath: string) => string | null) {
     let emit: (event: AgentEvent) => void = () => {}
     const backend = {
       kind: 'claude',
@@ -76,8 +76,13 @@ describe('desktop provider confirmation', () => {
         resolve: () => ({ clientSessionId: EXEC, providerDirectory: `download/${MEMBER}`, tag: MEMBER }),
         members: () => [{ id: MEMBER, offers: ['agent'], grantsCaller: ['agent'] }],
       },
+      ...(repoIdentity ? { repoIdentity } : {}),
     })
+    return { host, hostActions, leases }
+  }
 
+  async function confirming() {
+    const { host, hostActions, leases } = hosted()
     const wait = host.requestHostAction({
       sessionId: SID,
       toolName: 'files_read',
@@ -133,6 +138,16 @@ describe('desktop provider confirmation', () => {
       controllerClientSessionId: EXEC,
     })
     expect(claimed.claimToken).toBeTruthy()
+    host.dispose()
+  })
+
+  it('tells the member that claims a terminal call which repository the session\'s project is', async () => {
+    const identity = 'git' + ':https://github.com/WHQ25/super-one'
+    const { host, hostActions } = hosted((path) => (path === '/b/project' ? identity : null))
+    host.requestHostAction({ sessionId: SID, toolName: 'terminal_tabs', args: { environmentId: MEMBER, action: 'run', command: 'uname -s' } }).catch(() => undefined)
+    const action = hostActions.listOutstanding(EXEC)[0]!
+    const claimed = host.claimHostAction({ actionId: action.actionId, expectedVersion: action.version, controllerClientSessionId: EXEC })
+    expect(claimed.sessionRepoIdentity).toBe(identity)
     host.dispose()
   })
 

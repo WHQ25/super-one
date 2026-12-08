@@ -96,10 +96,19 @@ async function runFor<A extends object>(
   if (!resolved.ok) return resolved.error
   const member = meshActiveDomain() ? namedOtherMember(args, resolved.ctx.session.hostEnvironmentIds) : null
   if (!member) return local(args, resolved.ctx)
-  const { runTerminalOnMember } = await import('./mesh-terminal-route')
+  const [{ runTerminalOnMember }, { repoIdentityOf }] = await Promise.all([import('./mesh-terminal-route'), import('../node-host/desktop-projects-port')])
   const domain = meshActiveDomain()
   const memberName = domain ? meshStatus(domain.nodeHome).members?.find((row) => row.environmentId === member)?.name : undefined
-  return runTerminalOnMember({ member, ...(memberName ? { memberName } : {}), tool, args, sessionId: deps.sessionId, confirm: resolved.ctx.confirm, signal: deps.signal })
+  return runTerminalOnMember({
+    member,
+    ...(memberName ? { memberName } : {}),
+    tool,
+    args,
+    sessionId: deps.sessionId,
+    repoIdentity: repoIdentityOf(resolved.ctx.session.projectPath),
+    confirm: resolved.ctx.confirm,
+    signal: deps.signal,
+  })
 }
 
 export function terminalTabsHandler(args: TerminalTabsArgs, deps: BuiltInSuperoneToolDeps) {

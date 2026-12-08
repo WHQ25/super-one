@@ -373,6 +373,8 @@ export class SessionRuntime {
       automationGate?: AutomationToolGate
       /** Project root on this host, to tell a session's deleted worktree from its project. */
       projectPath?: (projectId: string) => string | null
+      /** A project's repository identity (`git:<origin url>`), for the members that run its terminal calls. */
+      projectRepoIdentity?: (projectId: string) => string | null
       /** Mesh members a targeted host action can run on. Absent outside a mesh. */
       meshTargets?: HostActionChannelDeps['meshTargets']
       peers?: HostActionChannelDeps['peers']
@@ -422,6 +424,10 @@ export class SessionRuntime {
           meshTargets: opts?.meshTargets,
           peers: opts?.peers,
           raiseSessionInteraction: (input) => this.presentMeshConfirmation(input),
+          sessionRepoIdentity: (sessionId) => {
+            const projectId = this.live.get(sessionId)?.projectId
+            return projectId ? opts?.projectRepoIdentity?.(projectId) ?? null : null
+          },
         })
       : null
     this.mcpAppResources = opts?.mcpAppResources

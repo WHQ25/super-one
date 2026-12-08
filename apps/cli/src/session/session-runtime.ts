@@ -57,6 +57,7 @@ export class SessionRuntime extends CoreSessionRuntime {
       terminalTabsGate?: TerminalTabsGate
       automationGate?: AutomationToolGate
       projectPath?: (projectId: string) => string | null
+      projectRepoIdentity?: (projectId: string) => string | null
       meshTargets?: NonNullable<ConstructorParameters<typeof CoreSessionRuntime>[5]>['meshTargets']
       peers?: NonNullable<ConstructorParameters<typeof CoreSessionRuntime>[5]>['peers']
     },

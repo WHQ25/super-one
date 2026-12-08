@@ -3,6 +3,7 @@ import { OPERATION_SCOPES } from '@superone/shared/environment'
 import { asRecord, mapThrown, requireScopes, type RpcHandlerTable } from './rpc-helpers'
 import type { RpcContext as HostRpcContext, RpcResult } from './rpc-context'
 import { authorizeMeshCall } from '@superone/shared/environment/capability-registry'
+import { projectOfRepository } from '@superone/shared/git-remote-url'
 import type { TerminalCommandConfirmRequest } from '../terminal/command-gate'
 import { runRoutedTerminalTool } from '../terminal/routed'
 
@@ -39,7 +40,9 @@ function routedTerminalCaller(ctx: RpcContext): { environmentId: string } | { er
  * A desktop session's `terminal_*` routed to this host's PTYs. The session host
  * asks its user, so the call comes twice: without `approved` a `run` / `attach`
  * returns the `approval` it needs and runs nothing; with the approved command
- * it runs when that is still what the call resolves to here.
+ * it runs when that is still what the call resolves to here. `repoIdentity`,
+ * the session's project identity, places a new tab in this host's checkout of
+ * the same repository.
  */
 async function handleTerminalTool(payload: unknown, ctx: RpcContext): Promise<RpcResult> {
   const denied = requireScopes(ctx.client, OPERATION_SCOPES.operateTerminal)
@@ -60,6 +63,7 @@ async function handleTerminalTool(payload: unknown, ctx: RpcContext): Promise<Rp
     args: p.args,
     caller: { member: caller.environmentId, sessionId: p.sessionId },
     homeDir: homedir(),
+    projectRoot: typeof p.repoIdentity === 'string' ? projectOfRepository(ctx.projects?.list() ?? [], p.repoIdentity)?.path : null,
     confirm: async (request) => {
       if (approved.action === request.action && approved.command === request.command && approved.cwd === request.cwd) {
         return { action: 'accept', remember: null }

@@ -72,8 +72,14 @@ member's `invocation.raiseInteraction`, and saved rules do not apply there.
 Waiting for that answer has no deadline, and the action's execution deadline
 does not count it; interrupt, close, the action ending or the member
 disconnecting withdraw the prompt. A
-routed caller sees the user's tabs and the tabs it opened; `run` without `cwd`
-starts in the member's home directory. A desktop session host reaches a node
+routed caller sees the user's tabs and the tabs it opened. `run` without `cwd`
+starts at the root of the member's project with the same repository as the
+session's project: the session host names its project's `git:<origin url>`
+identity (the claim's `sessionRepoIdentity`, or `repoIdentity` on
+`terminal.tool`), and the member takes its most recently active project whose
+origin normalizes to the same remote. Without one, or for a project without an
+origin, the tab starts in the member's home directory. The reply for a new tab
+carries its `cwd`. A desktop session host reaches a node
 it dialed with `terminal.tool`. The node checks its own Agent grant to the
 member the pairing bound. The first call returns the command to approve and
 runs nothing. The desktop asks its user, without "always allow". The second

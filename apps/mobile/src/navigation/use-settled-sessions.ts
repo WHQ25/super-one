@@ -67,6 +67,8 @@ export function useSettledSessions(options: {
     setTotal(held?.total ?? 0)
     setSynced(held?.revision ?? null)
     setError('')
+    // A page still in flight belongs to the run this one strands; it will not clear its own loading row.
+    setLoadingMore(false)
     if (held) { setBusy(false); setLoaded(true); return }
     if (!client || !path || !key) { setBusy(false); setLoaded(true); return }
     setLoaded(false)

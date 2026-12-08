@@ -56,7 +56,11 @@ drawer's Disconnect button is then the only way back to the device list. The
 drawer closes on the mirror gesture, a leftward drag anywhere on the panel — which
 only reaches it because `SwipeRow` claims a drag *only* in the direction that row
 can actually travel; a closed row that swallowed leftward drags would block the
-close over most of the list.
+close over most of the list. Inside a focus a rightward drag goes up one level
+(`claimsSwipeBack`): over the bar or a blank stretch any such drag, over a row
+only one that starts within 24pt of the panel's left edge, because the row's
+own rightward drag reveals its actions. Android back climbs out of a focus the
+same way before it closes the drawer.
 The list itself is `SessionListBody` over `useProjectSessions`. An expanded
 project scrolls inside 256px, mounts only the visible window, and loads the
 next page of `SESSION_PAGE_SIZE` (30) near the bottom. There is no Show more

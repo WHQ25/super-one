@@ -32,6 +32,11 @@ export function SwipeRevealProvider({ scope, children }: { scope: SwipeRevealSco
   return <SwipeRevealContext.Provider value={scope}>{children}</SwipeRevealContext.Provider>
 }
 
+/** The scope this surface sits in, for a gesture nested inside the container that owns it. */
+export function useSurroundingSwipeReveal(): SwipeRevealScope | null {
+  return useContext(SwipeRevealContext)
+}
+
 /**
  * Reports this row's reveal state to the surrounding scope, if there is one — a
  * list outside any scope (the tablet sidebar) gets a no-op rather than a rule

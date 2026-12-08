@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Animated, BackHandler, Keyboard, PanResponder, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { foldableContentInsets, isInnerFoldableWindow } from '../layout-state'
+import { focusBack } from '../sidebar-focus-state'
+import { useLatestRef } from '../use-latest-ref'
 import type { DeviceStatus, ReconnectInfo } from '../device-status'
 import { useMobileTheme } from '../theme/context'
 import { SwipeRevealProvider, useSwipeRevealScope } from '../ui/swipe-reveal-scope'
@@ -58,11 +60,22 @@ export function WorkspaceDrawer(props: WorkspaceDrawerProps) {
   useEffect(() => {
     if (visible) Keyboard.dismiss()
   }, [visible])
+  // Back climbs out of a focus one level at a time, like the rightward swipe,
+  // before it closes the drawer. Android's edge-swipe back arrives here too.
+  const focus = useLatestRef({ target: props.focusTarget, change: props.onFocusChange, cache: props.cache })
   useEffect(() => {
     if (!visible) return
-    const back = BackHandler.addEventListener('hardwareBackPress', () => { onDismiss(); return true })
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      const { target, change, cache } = focus.current
+      if (target && change) {
+        const next = focusBack(target)
+        cache.rememberFolds({ focusTarget: next })
+        change(next)
+      } else onDismiss()
+      return true
+    })
     return () => back.remove()
-  }, [visible, onDismiss])
+  }, [visible, onDismiss, focus])
   const reveal = useSwipeRevealScope()
   const drag = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, gesture) => {

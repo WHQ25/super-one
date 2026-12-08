@@ -103,6 +103,35 @@ test('the hardware back button closes the drawer while it is open', async () => 
   }
 })
 
+test('the hardware back button climbs out of a focus before it closes the drawer', async () => {
+  const start = jest.fn()
+  const spring = jest.spyOn(Animated, 'spring').mockReturnValue({ start } as never)
+  const timing = jest.spyOn(Animated, 'timing').mockReturnValue({ start } as never)
+  const onDismiss = jest.fn()
+  const onFocusChange = jest.fn()
+  const handlers: Array<Parameters<typeof BackHandler.addEventListener>[1]> = []
+  const back = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_, handler) => {
+    handlers.push(handler)
+    return { remove: () => { handlers.splice(handlers.indexOf(handler), 1) } }
+  })
+  try {
+    await renderWithTheme(drawer({
+      visible: true,
+      onDismiss,
+      focusTarget: { kind: 'session', folderPath: '/repo', sessionId: 's1', environmentId: null, projectKey: '/repo' },
+      onFocusChange,
+    }))
+    const event: Parameters<Parameters<typeof BackHandler.addEventListener>[1]>[0] = { type: 'hardwareBackPress', timeStamp: 0 }
+    expect(handlers.at(-1)!(event)).toBe(true)
+    expect(onFocusChange).toHaveBeenCalledWith(expect.objectContaining({ kind: 'project', folderPath: '/repo' }))
+    expect(onDismiss).not.toHaveBeenCalled()
+  } finally {
+    back.mockRestore()
+    spring.mockRestore()
+    timing.mockRestore()
+  }
+})
+
 test('stays mounted through the close animation and leaves once it finishes', async () => {
   const callbacks: Array<(result: { finished: boolean }) => void> = []
   const start = jest.fn((done?: (result: { finished: boolean }) => void) => { if (done) callbacks.push(done) })

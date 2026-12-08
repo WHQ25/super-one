@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
-import { ActivityIndicator, ScrollView, View } from 'react-native'
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ActivityIndicator, ScrollView, View, type PanResponderGestureState, type ViewInstance } from 'react-native'
 import { CloudOff, Folder, FolderOpen, FolderX, LogOut, MessageSquare, Pin, PinOff, Search, SquarePen, Undo2 } from 'lucide-react-native'
 import type { RelayClient } from '@superone/relay-client'
 import type { DraftListEntry } from '@superone/shared/environment/draft-rpc'
@@ -8,6 +8,8 @@ import { isBucketUnreachable, type MobileEnvironmentBucket, type MobileEnvironme
 import type { Project } from '../project-types'
 import type { SessionListRow } from '../session-list-state'
 import {
+  claimsSwipeBack,
+  commitsSwipeBack,
   draftsForFocus,
   focusBack,
   focusContextKey,
@@ -27,11 +29,13 @@ import { useMobileTheme } from '../theme/context'
 import { IconButton, SwipeSessionRow, type SessionListActions } from '../ui'
 import { EnvironmentKindIcon } from '../ui/environment-kind-icon'
 import { SessionRowContent } from '../ui/session-row-content'
+import { useSurroundingSwipeReveal } from '../ui/swipe-reveal-scope'
+import { usePanResponder } from '../ui/use-pan-responder'
 import { Text } from '../ui/text'
 import { CollapsiblePanel, WorkspaceSectionHeading } from '../ui/workspace-section-heading'
 import { resolveWorkspaceCacheKey, type WorkspaceListCache } from '../workspace-list-cache'
 import { FocusSettledSection } from './focus-settled-section'
-import { FocusEnvironmentGroup, FocusStatusNotice, SidebarFocusBar, type FocusSwitchItem } from './sidebar-focus-bar'
+import { FocusEnvironmentGroup, FocusStatusNotice, SidebarFocusBar, triggerFocusHaptic, type FocusSwitchItem } from './sidebar-focus-bar'
 import { useProjectSessions } from './use-project-sessions'
 import { WorkspaceDrafts } from './workspace-drafts'
 import { WorkspaceProjectRow } from './workspace-project-row'
@@ -68,6 +72,34 @@ export interface SidebarFocusViewProps {
   onRetryEnvironment?: (environmentId: string) => void | Promise<void>
 }
 
+/** Rightward swipe up one focus level; `claimsSwipeBack` decides which drags count. */
+function useSwipeBack(onBack: () => void) {
+  const reveal = useSurroundingSwipeReveal()
+  const panelLeft = useRef(0)
+  const rootRef = useRef<ViewInstance | null>(null)
+  // `x0` is only set once a responder is granted, so the start of a drag still
+  // being decided is where it is now less how far it has come.
+  const claims = (gesture: PanResponderGestureState, phase: 'capture' | 'bubble') => claimsSwipeBack({
+    dx: gesture.dx, dy: gesture.dy, startX: gesture.moveX - gesture.dx - panelLeft.current, rowRevealed: reveal?.anyRevealed() ?? false, phase,
+  })
+  const responder = usePanResponder({
+    // Measured as each touch starts: the drawer can mount this view while its
+    // panel is still sliding in, so a layout-time reading would be off-screen.
+    onStartShouldSetPanResponderCapture: () => {
+      rootRef.current?.measureInWindow((x: number) => { panelLeft.current = x })
+      return false
+    },
+    onMoveShouldSetPanResponderCapture: (_, gesture) => claims(gesture, 'capture'),
+    onMoveShouldSetPanResponder: (_, gesture) => claims(gesture, 'bubble'),
+    onPanResponderRelease: (_, gesture) => {
+      if (!commitsSwipeBack(gesture)) return
+      triggerFocusHaptic()
+      onBack()
+    },
+  })
+  return { ref: rootRef, panHandlers: responder.panHandlers }
+}
+
 function useFocusContextCollapsed(key: string | null) {
   const [state, setState] = useState({ key, pinned: true, drafts: true })
   if (state.key !== key) setState({ key, pinned: true, drafts: true })
@@ -85,6 +117,7 @@ export function SidebarFocusView(props: SidebarFocusViewProps) {
   const { tokens: { colors } } = useMobileTheme()
   const { t } = useMobileLocale()
   const contextCollapsed = useFocusContextCollapsed(focusContextKey(target))
+  const swipeBack = useSwipeBack(() => onFocusChange(focusBack(target)))
 
   const bucket = target.environmentId
     ? environments.find((item) => item.environmentId === target.environmentId)
@@ -247,7 +280,7 @@ export function SidebarFocusView(props: SidebarFocusViewProps) {
   }
 
   return (
-    <View testID="sidebar-focus-view" style={{ flex: 1 }}>
+    <View testID="sidebar-focus-view" style={{ flex: 1 }} ref={swipeBack.ref} {...swipeBack.panHandlers}>
       <SidebarFocusBar
         title={title}
         titleIcon={titleIcon}

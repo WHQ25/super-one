@@ -288,6 +288,8 @@ export async function executeDeviceAgentTool(
   name: DeviceAgentToolName,
   args: Record<string, unknown>,
   signal?: AbortSignal,
+  /** The session's shell runs on another machine (a Host Action from a node or another member). */
+  callerElsewhere = false,
 ): Promise<DeviceToolReply> {
   try {
     if (name === 'device_list') {
@@ -317,6 +319,7 @@ export async function executeDeviceAgentTool(
         emitHostEvent: emitHostEventFor(sessionId),
         recents: recentsFactory(sessionId),
         grants: await grantsOf(sessionId),
+        callerElsewhere,
         request: {
           device: device ?? '',
           ...(description ? { reason: description } : {}),

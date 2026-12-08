@@ -44,16 +44,25 @@ function subjectOf(device: DeviceDescriptor): DeviceGrantSubject {
   }
 }
 
+/**
+ * Appended when the session's shell runs on another machine (a node session, or
+ * another member's): the port's commands only work where the device is.
+ */
+export const DEVICE_ON_ANOTHER_MACHINE_NOTE = 'This device is on another machine than your shell: '
+  + 'shell commands for it run on that machine, with terminal_tabs run and the same environmentId, not in your shell tool.'
+
 function readyResult(
   device: DeviceDescriptor,
   port: DevicePlatformPort,
   alreadyControlled: boolean,
+  callerElsewhere: boolean,
 ) {
+  const note = port.controlNote(device)
   return {
     controlled: true,
     alreadyControlled,
     device: { id: device.id, name: device.name, platform: device.platformVersion },
-    note: port.controlNote(device),
+    note: callerElsewhere ? `${note} ${DEVICE_ON_ANOTHER_MACHINE_NOTE}` : note,
   }
 }
 
@@ -84,6 +93,8 @@ export async function requestDeviceControl(options: {
   recents?: DeviceRecentsPort
   /** Standing approvals, and where a new "always" one is written. */
   grants?: DeviceGrantsPort
+  /** The session's shell runs on another machine than this device. */
+  callerElsewhere?: boolean
   signal?: AbortSignal
 }): Promise<Record<string, unknown>> {
   const {
@@ -93,6 +104,7 @@ export async function requestDeviceControl(options: {
     signal,
     recents = NO_DEVICE_RECENTS,
     grants = NO_DEVICE_GRANTS,
+    callerElsewhere = false,
   } = options
 
   const { device: chosen, port, all } = await pickOfferableDevice({
@@ -112,7 +124,7 @@ export async function requestDeviceControl(options: {
   if (current) {
     await waitForPreview(current, port, signal)
     recents.remember(chosen.id)
-    return readyResult(current, port, true)
+    return readyResult(current, port, true, callerElsewhere)
   }
 
   // A standing grant answers the prompt before it is raised. Keyed on this device, so
@@ -182,5 +194,5 @@ export async function requestDeviceControl(options: {
   // Recorded only once the device is actually in hand: a declined or failed request
   // is not something the next `device_list` should recommend.
   recents.remember(booted.id)
-  return readyResult(booted, port, false)
+  return readyResult(booted, port, false, callerElsewhere)
 }

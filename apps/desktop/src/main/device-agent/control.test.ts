@@ -7,7 +7,7 @@ import {
   type IosSimulatorCatalogSource,
 } from '../ios-simulator/device-port'
 import { clearDeviceControlConfirmsForTests, resolveDeviceControlConfirm } from './control-confirm'
-import { requestDeviceControl } from './control'
+import { DEVICE_ON_ANOTHER_MACHINE_NOTE, requestDeviceControl } from './control'
 import type { DeviceGrantsPort, DeviceGrantSubject } from './device-grants'
 import type { DeviceRecentsPort } from './device-recents'
 import { DeviceAgentError } from './types'
@@ -197,6 +197,21 @@ describe('requestDeviceControl', () => {
     })
 
     expect(port.booted).toEqual([{ sessionId: 's1', udid: 'b' }])
+  })
+
+  it('sends the shell commands to the device machine when the session shell runs elsewhere', async () => {
+    const port = new FakePort([device({ udid: 'cold', name: 'iPhone 16' })])
+    const host = autoAnswer((requestId) => resolveDeviceControlConfirm(requestId, 'accept'))
+    const ask = (callerElsewhere: boolean) => requestDeviceControl({
+      sessionId: 's1', ports: port.ports, emitHostEvent: host.emit, request: { device: 'cold' }, callerElsewhere,
+    })
+
+    const local = await ask(false)
+    expect(local.note).toContain('xcrun simctl install cold')
+    expect(local.note).not.toContain(DEVICE_ON_ANOTHER_MACHINE_NOTE)
+    const remote = await ask(true)
+    expect(remote.note).toContain('xcrun simctl install cold')
+    expect(remote.note).toContain(DEVICE_ON_ANOTHER_MACHINE_NOTE)
   })
 
   it('tells the user which runtime, since the same model exists on every one', async () => {

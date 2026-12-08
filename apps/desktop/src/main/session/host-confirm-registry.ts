@@ -43,6 +43,8 @@ export interface HostConfirmOpenOptions {
   signal?: AbortSignal
   /** Required alongside `signal` — the error the parked caller is rejected with. */
   abortError?: () => Error
+  /** This prompt waits for the user without the registry's deadline, like a harness permission. */
+  waitForever?: boolean
 }
 
 /**
@@ -75,7 +77,7 @@ export class HostConfirmRegistry<T> {
 
     const requestId = `${this.options.idPrefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
     return new Promise<T>((resolve, reject) => {
-      const timeoutMs = waitsForever(emitter) ? undefined : this.options.timeoutMs
+      const timeoutMs = options.waitForever || waitsForever(emitter) ? undefined : this.options.timeoutMs
       const timeoutError = options.timeoutError ?? this.options.timeoutError ?? (() => new Error('Request timed out'))
       const timer = timeoutMs === undefined ? undefined : setTimeout(() => this.fail(requestId, timeoutError(requestId)), timeoutMs)
 

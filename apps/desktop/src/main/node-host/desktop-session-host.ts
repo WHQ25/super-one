@@ -35,6 +35,7 @@ import {
   type NodeSessionSettings,
 } from '@superone/runtime/session'
 import { openMeshConfirmation } from '../session/mesh-confirmation'
+import type { RoutedTerminalSubject } from '@superone/runtime/terminal/routed'
 import type { McpAppResourceStore } from '@superone/shared/mcp-app-resource'
 import { messageText } from '@superone/shared/node-message-catalog'
 import { controllerLaunchTask, parseMessageDisplay } from '@superone/shared/message-display'
@@ -234,10 +235,19 @@ export class DesktopSessionHost extends DesktopSessionReads<DesktopSessionRow> i
       },
       ...(deps.mesh ? { meshTargets: deps.mesh } : {}),
       ...(deps.peers ? { peers: deps.peers } : {}),
-      raiseSessionInteraction: (input) => {
+      raiseSessionInteraction: async (input) => {
         const session = deps.sessions.getSession(input.sessionId)
-        if (!session) return Promise.resolve({ approved: false })
-        return openMeshConfirmation(session, input)
+        if (!session) return { approved: false }
+        if (!input.terminal) return openMeshConfirmation(session, input)
+        const { authorizeRoutedTerminal } = await import('../mcp/terminal-command-gate')
+        const auth = await authorizeRoutedTerminal({
+          sessionId: input.sessionId,
+          projectPath: session.projectPath,
+          harnessId: session.snapshot.harnessId,
+          permissionMode: session.getCurrentPermissionMode(),
+          emitHostEvent: (event) => session.emitHostEvent(event),
+        }, { member: input.member, subject: input.terminal, message: input.question, signal: input.signal })
+        return { approved: auth.status === 'allowed' }
       },
       sessionRepoIdentity: (sessionId) => {
         const projectPath = deps.sessions.getSession(sessionId)?.projectPath
@@ -767,6 +777,7 @@ export class DesktopSessionHost extends DesktopSessionReads<DesktopSessionRow> i
     actionId: string
     callerClientSessionId: string
     question: string
+    terminal?: RoutedTerminalSubject
   }): Promise<{ approved: boolean }> {
     return this.hostActions.raiseConfirmation(input)
   }

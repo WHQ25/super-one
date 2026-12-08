@@ -97,7 +97,18 @@ async function runRoutedTerminal(
         if (signal.aborted) resolve(null)
         else signal.addEventListener('abort', () => resolve(null), { once: true })
       })
-      const asked = link.rpc('invocation.raiseInteraction', { actionId: claimed.actionId, question }) as Promise<{ approved?: boolean }>
+      // A `run` / `attach` carries its command, so the session host decides it like one of its own;
+      // a session host that predates this reads only the question.
+      const terminal = request.action === 'close' ? null : {
+        action: request.action,
+        command: request.command,
+        cwd: request.cwd,
+        ...(request.rule ? { rule: request.rule } : {}),
+        ...(request.tabTitle ? { tabTitle: request.tabTitle } : {}),
+        ...(request.description ? { description: request.description } : {}),
+        host: thisMachine,
+      }
+      const asked = link.rpc('invocation.raiseInteraction', { actionId: claimed.actionId, question, ...(terminal ? { terminal } : {}) }) as Promise<{ approved?: boolean }>
       const answer = await whileUserDecides(Promise.race([asked, ended]))
       // An answer after this action ended runs nothing.
       if (signal.aborted || !answer) return { action: 'cancel', reason: 'the action ended before the answer' }

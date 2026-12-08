@@ -1170,10 +1170,19 @@ describe('terminal_* routed from a mesh member', () => {
     const out = await desktopHostActionExecutor(terminalClaim([{ capability: 'agent' }]), new AbortController().signal, 'conn-1')
 
     expect(out.outcome).toBe('succeeded')
-    const [input] = routedTerminal.runRoutedTerminalTool.mock.calls[0] as unknown as [{ caller: unknown; confirm: (r: { message: string }) => Promise<unknown> }]
+    const [input] = routedTerminal.runRoutedTerminalTool.mock.calls[0] as unknown as [{ caller: unknown; confirm: (r: Record<string, unknown>) => Promise<unknown> }]
     expect(input.caller).toEqual({ member: 'env-1', sessionId: 'node-session' })
-    await expect(input.confirm({ message: 'Run uname -s?' })).resolves.toEqual({ action: 'decline' })
-    expect(rpc).toHaveBeenCalledWith('invocation.raiseInteraction', { actionId: expect.any(String), question: expect.stringMatching(/^On .+: Run uname -s\?$/) })
+    const run = { action: 'run', command: 'uname -s', cwd: '/Users/me', rule: '^uname -s$', message: 'Run uname -s?', allowAlwaysAllow: true }
+    await expect(input.confirm(run)).resolves.toEqual({ action: 'decline' })
+    // The command itself goes along, so the session host decides it like one of its own.
+    expect(rpc).toHaveBeenLastCalledWith('invocation.raiseInteraction', {
+      actionId: expect.any(String),
+      question: expect.stringMatching(/^On .+: Run uname -s\?$/),
+      terminal: { action: 'run', command: 'uname -s', cwd: '/Users/me', rule: '^uname -s$', host: expect.any(String) },
+    })
+    // Closing a user tab stays a plain question.
+    await input.confirm({ action: 'close', command: 'vim', cwd: '/Users/me', message: 'Close?', allowAlwaysAllow: false })
+    expect(rpc).toHaveBeenLastCalledWith('invocation.raiseInteraction', { actionId: expect.any(String), question: expect.stringMatching(/Close\?$/) })
   })
 
   it('runs nothing when the approval arrives after the action was aborted', async () => {

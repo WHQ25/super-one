@@ -1,5 +1,6 @@
 import type { HostActionToolReply } from '@superone/shared/environment'
-import type { TerminalCommandConfirm, TerminalCommandConfirmRequest } from '@superone/runtime/terminal/command-gate'
+import type { TerminalCommandAuthorization, TerminalCommandConfirm, TerminalCommandConfirmRequest } from '@superone/runtime/terminal/command-gate'
+import type { RoutedTerminalSubject } from '@superone/runtime/terminal/routed'
 import type { TerminalToolReply } from '@superone/runtime/terminal/tools'
 import { hostActionReply } from './mesh-target-route'
 
@@ -18,9 +19,10 @@ function asTerminalReply(reply: HostActionToolReply | undefined, member: string)
 /**
  * Run a desktop session's `terminal_*` on another mesh member. A node this
  * desktop dialed runs it with `terminal.tool`: the first call returns the
- * command to approve, this desktop asks its user, and the second call runs it.
- * A member bound to this desktop runs it as a Host Action and asks back through
- * this desktop's session host.
+ * command to approve, this desktop decides it like one of its own commands
+ * (`authorize`), and the second call runs it. Closing a user tab there is a
+ * plain question (`confirm`). A member bound to this desktop runs it as a Host
+ * Action and asks back through this desktop's session host.
  */
 export async function runTerminalOnMember(input: {
   member: string
@@ -31,6 +33,8 @@ export async function runTerminalOnMember(input: {
   sessionId: string
   /** The session's project identity (`git:<origin url>`): the node opens a new tab in its checkout of it. */
   repoIdentity?: string | null
+  /** Decides a `run` / `attach` on the member: mode, member-scoped rules, then the terminal prompt. */
+  authorize: (subject: RoutedTerminalSubject, message: string) => Promise<TerminalCommandAuthorization>
   confirm: TerminalCommandConfirm
   signal?: AbortSignal
 }): Promise<TerminalToolReply> {
@@ -48,11 +52,25 @@ export async function runTerminalOnMember(input: {
   try {
     const first = await call()
     if (!first.approval) return asTerminalReply(first.reply, input.member)
-    // Saved rules do not cover another member's terminal: no "always allow".
-    const decision = await input.confirm({ ...first.approval, message: `On ${input.memberName ?? input.member}: ${first.approval.message}`, allowAlwaysAllow: false })
-    if (decision.action !== 'accept') {
-      const status = decision.action === 'decline' ? 'rejected' : 'cancelled'
-      return { content: [{ type: 'text', text: JSON.stringify({ status, reason: decision.reason ?? '', hint: 'Do not retry on your own — wait for the user.' }) }] }
+    const approval = first.approval
+    const host = input.memberName ?? input.member
+    const message = `On ${host}: ${approval.message}`
+    const refused = approval.action === 'close'
+      ? await input.confirm({ ...approval, message, allowAlwaysAllow: false }).then(
+        (decision) => (decision.action === 'accept' ? null : { status: decision.action === 'decline' ? 'rejected' : 'cancelled', reason: decision.reason ?? '' }),
+        (error: unknown) => ({ status: 'cancelled', reason: error instanceof Error ? error.message : String(error) }),
+      )
+      : await input.authorize({
+        action: approval.action,
+        command: approval.command,
+        cwd: approval.cwd,
+        ...(approval.rule ? { rule: approval.rule } : {}),
+        ...(approval.tabTitle ? { tabTitle: approval.tabTitle } : {}),
+        ...(approval.description ? { description: approval.description } : {}),
+        host,
+      }, message).then((auth) => (auth.status === 'allowed' ? null : auth))
+    if (refused) {
+      return { content: [{ type: 'text', text: JSON.stringify({ ...refused, hint: 'Do not retry on your own — wait for the user.' }) }] }
     }
     const second = await call(first.approval)
     if (second.approval) return errorReply(`[Error] The command on ${input.member} changed before it ran; nothing ran. Ask again.`)

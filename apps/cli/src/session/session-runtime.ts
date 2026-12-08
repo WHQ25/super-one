@@ -55,6 +55,7 @@ export class SessionRuntime extends CoreSessionRuntime {
       defaultApiProviderId?: (harnessId: string) => string | null
       controllerLabel?: (clientSessionId: string) => string | null
       terminalTabsGate?: TerminalTabsGate
+      routedTerminalGate?: NonNullable<ConstructorParameters<typeof CoreSessionRuntime>[5]>['routedTerminalGate']
       automationGate?: AutomationToolGate
       projectPath?: (projectId: string) => string | null
       projectRepoIdentity?: (projectId: string) => string | null

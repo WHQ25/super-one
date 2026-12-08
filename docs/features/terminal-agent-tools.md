@@ -67,11 +67,15 @@ While experimental mesh is on and this host is in a mesh, the tools carry the
 `localhost` or this host's own id runs here. On a node session host, another
 member that offers and grants Agent runs the call on its own PTYs as a Host
 Action (`packages/runtime/src/terminal/routed.ts`). That member must grant the
-node Agent too. Every `run` / `attach` asks on the session host, through the
-member's `invocation.raiseInteraction`, and saved rules do not apply there.
-Waiting for that answer has no deadline, and the action's execution deadline
-does not count it; interrupt, close, the action ending or the member
-disconnecting withdraw the prompt. A
+node Agent too. The member resolves each `run` / `attach` to its command, cwd
+and tab, keeps no rules of its own for it, and asks the session host through
+`invocation.raiseInteraction` with that subject (`terminal`) beside the
+question. The session host decides it as it decides a command of its own
+(§5); the member runs only the approved command. A member that sends only the
+question, and closing a user tab, get the plain `mesh_confirmation` prompt
+without a remembered grant. Waiting for that answer has no deadline, and the
+action's execution deadline does not count it; interrupt, close, the action
+ending or the member disconnecting withdraw the prompt. A
 routed caller sees the user's tabs and the tabs it opened. `run` without `cwd`
 starts at the root of the member's project with the same repository as the
 session's project: the session host names its project's `git:<origin url>`
@@ -82,8 +86,9 @@ origin, the tab starts in the member's home directory. The reply for a new tab
 carries its `cwd`. A desktop session host reaches a node
 it dialed with `terminal.tool`. The node checks its own Agent grant to the
 member the pairing bound. The first call returns the command to approve and
-runs nothing. The desktop asks its user, without "always allow". The second
-call runs only that command. Without a route, another member is refused with an
+runs nothing. The desktop decides it as a command of its own (§5), and closing
+a user tab there asks without "always allow". The second call runs only that
+command. Without a route, another member is refused with an
 error before an approval prompt or a tab opens. While the setting is off, or
 this host is not in a mesh, the tools carry no `environmentId` property and the
 terminal stays on this host.
@@ -121,6 +126,18 @@ are in memory; project rules live in the database of the host that runs the
 session, across harnesses, and are never written to Claude settings. Desktop
 project rules are editable in terminal settings; a node's project rules are keyed
 by the project path on that node and have no settings page yet.
+
+A command routed to another mesh member is decided on the session host the
+same way, with three differences. Remembered rules are kept under keys scoped
+to the member (`memberTerminalRuleKey`, `<key> @ <member environment id>`), so
+a rule for a command on the node covers neither the Mac nor another member,
+and this host's own rules do not cover the member. Desktop terminal settings
+list such project rules as a group of their own under that key. The prompt's `input.host` names the member, which the
+desktop and mobile prompts show in the title. The mode skip mirrors the local
+prompt on that host: on a node, `acceptEdits`, `dontAsk` and
+`bypassPermissions` skip it for a harness whose permission layer reviews
+commands; on a desktop, where the harness applies its own mode before asking,
+`bypassPermissions` does. The routed prompt has no deadline on either host.
 
 On a node the prompt is a `terminal_command_confirm` permission on the session's
 own permission path (`SessionRuntime`): it is queued, durable and settled once

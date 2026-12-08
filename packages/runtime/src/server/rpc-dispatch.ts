@@ -1,3 +1,4 @@
+import { parseRoutedTerminalSubject } from '../terminal/routed'
 import { SESSION_OPERATION_HANDLERS } from './rpc-session-operations'
 import { dirname as configDirname, isAbsolute, join as pathJoin, resolve as pathResolve, sep } from 'node:path'
 import { attachmentOriginal } from './session-attachments'
@@ -603,10 +604,12 @@ async function handleInvocationRaiseInteraction(payload: unknown, ctx: RpcContex
     return { error: { code: 'failed_precondition', message: 'confirmation route is closed' } }
   }
   try {
+    const terminal = parseRoutedTerminalSubject(body.terminal)
     const result = await ctx.sessions.raiseHostActionConfirmation({
       actionId,
       callerClientSessionId: ctx.client.clientSessionId,
       question,
+      ...(terminal ? { terminal } : {}),
     })
     return { result }
   } catch (err) {

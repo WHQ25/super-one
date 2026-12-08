@@ -19,6 +19,7 @@ import {
   zonePathsInArgs,
 } from '../mesh/target'
 import type { PeerArtifactPort } from '../mesh/peer-artifact'
+import type { RoutedTerminalSubject } from '../terminal/routed'
 import {
   DEFAULT_HOST_ACTION_CLAIM_TTL_MS,
   DEFAULT_HOST_ACTION_DEADLINE_MS,
@@ -93,6 +94,8 @@ export interface HostActionChannelDeps {
     sessionId: string
     member: string
     question: string
+    /** A routed `terminal_tabs` command, for the session host to decide like its own. */
+    terminal?: RoutedTerminalSubject
     /** Aborted when the action ends or the member that asked disconnects: the prompt is withdrawn. */
     signal: AbortSignal
   }): Promise<{ approved: boolean }>
@@ -520,6 +523,7 @@ export class HostActionChannel {
     actionId: string
     callerClientSessionId: string
     question: string
+    terminal?: RoutedTerminalSubject
   }): Promise<{ approved: boolean }> {
     const row = this.store.get(input.actionId)
     const target = row ? this.store.targetMember(input.actionId) : null
@@ -548,6 +552,8 @@ export class HostActionChannel {
         sessionId: row.sessionId,
         member: target.member,
         question,
+        // Only for the call it describes: another tool's confirmation stays a plain one.
+        ...(input.terminal && row.toolName === 'terminal_tabs' ? { terminal: input.terminal } : {}),
         signal: abort.signal,
       })
       const resumed = this.store.resumeConfirmation(input.actionId)

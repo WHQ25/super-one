@@ -51,6 +51,8 @@ export interface TerminalCommandConfirmRequest {
   /** The rule a remembered grant would store; shown so the user knows what they are granting. */
   rule?: string
   tabTitle?: string
+  /** The mesh member the command runs on, by name; absent for this host's own terminal. */
+  host?: string
   description?: string
   message: string
   /** `close` of a user tab never offers a remembered grant. */
@@ -80,6 +82,7 @@ export function terminalCommandConfirmPayload(request: TerminalCommandConfirmReq
       command: request.command,
       cwd: request.cwd,
       ...(request.tabTitle ? { tab: request.tabTitle } : {}),
+      ...(request.host ? { host: request.host } : {}),
       ...(request.rule ? { rule: request.rule } : {}),
       ...(request.description ? { description: request.description } : {}),
     },

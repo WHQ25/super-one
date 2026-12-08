@@ -96,7 +96,12 @@ async function runFor<A extends object>(
   if (!resolved.ok) return resolved.error
   const member = meshActiveDomain() ? namedOtherMember(args, resolved.ctx.session.hostEnvironmentIds) : null
   if (!member) return local(args, resolved.ctx)
-  const [{ runTerminalOnMember }, { repoIdentityOf }] = await Promise.all([import('./mesh-terminal-route'), import('../node-host/desktop-projects-port')])
+  const [{ runTerminalOnMember }, { repoIdentityOf }, { authorizeRoutedTerminal }] = await Promise.all([
+    import('./mesh-terminal-route'),
+    import('../node-host/desktop-projects-port'),
+    import('./terminal-command-gate'),
+  ])
+  const session = deps.sessionHost?.getSession(deps.sessionId) as { getCurrentPermissionMode?: () => string; emitHostEvent: (event: AgentEvent) => void }
   const domain = meshActiveDomain()
   const memberName = domain ? meshStatus(domain.nodeHome).members?.find((row) => row.environmentId === member)?.name : undefined
   return runTerminalOnMember({
@@ -106,6 +111,13 @@ async function runFor<A extends object>(
     args,
     sessionId: deps.sessionId,
     repoIdentity: repoIdentityOf(resolved.ctx.session.projectPath),
+    authorize: (subject, message) => authorizeRoutedTerminal({
+      sessionId: deps.sessionId,
+      projectPath: resolved.ctx.session.projectPath,
+      ...(resolved.ctx.session.harnessId ? { harnessId: resolved.ctx.session.harnessId } : {}),
+      ...(session.getCurrentPermissionMode ? { permissionMode: session.getCurrentPermissionMode() } : {}),
+      emitHostEvent: (event) => session.emitHostEvent(event),
+    }, { member, subject, message, ...(deps.signal ? { signal: deps.signal } : {}) }),
     confirm: resolved.ctx.confirm,
     signal: deps.signal,
   })

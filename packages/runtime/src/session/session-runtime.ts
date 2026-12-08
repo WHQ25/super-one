@@ -203,6 +203,7 @@ import { operateNodeQueue } from './queued-controls'
 import { nodeUserMessage } from '@superone/shared/node-session-event-map'
 import {
   isTerminalTabsToolName,
+  terminalCommandApprovalLayer,
   terminalCommandConfirmPayload,
   terminalCommandRememberScope,
   type TerminalCommandAuthorization,
@@ -210,6 +211,7 @@ import {
   type TerminalCommandDecision,
 } from '../terminal/command-gate'
 import { forgetSessionTerminalCommandRules } from '../terminal/session-rules'
+import type { RoutedTerminalGate, RoutedTerminalSubject } from '../terminal/routed'
 import { isAutomationMutatingToolName } from '../automations/tool-parsers'
 import type {
   NodeAutomationAuthorization,
@@ -347,6 +349,9 @@ export class SessionRuntime {
   private readonly systemPromptAppends = new Map<string, string>()
   private readonly controllerLabel?: (clientSessionId: string) => string | null
   private readonly terminalTabsGate?: TerminalTabsGate
+  private readonly routedTerminalGate?: RoutedTerminalGate
+  /** The permission mode each running turn was sent with. */
+  private readonly turnPermissionModes = new WeakMap<AbortController, string | undefined>()
   private readonly automationGate?: AutomationToolGate
   private readonly projectPath?: (projectId: string) => string | null
   /** Sessions whose deleted worktree was already recorded in their log. */
@@ -370,6 +375,8 @@ export class SessionRuntime {
       controllerLabel?: (clientSessionId: string) => string | null
       /** Authorizes a `terminal_tabs` call a harness asked this host about (rules, then the terminal prompt). */
       terminalTabsGate?: TerminalTabsGate
+      /** Decides a command a mesh member asks about for a routed `terminal_tabs` (member-scoped rules, then the terminal prompt). */
+      routedTerminalGate?: RoutedTerminalGate
       automationGate?: AutomationToolGate
       /** Project root on this host, to tell a session's deleted worktree from its project. */
       projectPath?: (projectId: string) => string | null
@@ -387,6 +394,7 @@ export class SessionRuntime {
   ) {
     this.controllerLabel = opts?.controllerLabel
     this.terminalTabsGate = opts?.terminalTabsGate
+    this.routedTerminalGate = opts?.routedTerminalGate
     this.automationGate = opts?.automationGate
     this.projectPath = opts?.projectPath
     this.defaultApiProviderId = opts?.defaultApiProviderId
@@ -2112,6 +2120,7 @@ export class SessionRuntime {
       typeof opts.permissionMode === 'string' && opts.permissionMode.trim()
         ? opts.permissionMode.trim()
         : undefined
+    this.turnPermissionModes.set(abort, permissionMode)
     const sandboxMode =
       typeof opts.sandboxMode === 'string' && opts.sandboxMode.trim()
         ? opts.sandboxMode.trim()
@@ -2659,6 +2668,7 @@ export class SessionRuntime {
     actionId: string
     callerClientSessionId: string
     question: string
+    terminal?: RoutedTerminalSubject
   }): Promise<{ approved: boolean }> {
     if (!this.hostActionChannel) {
       return Promise.reject(Object.assign(new Error('host action store not configured'), { code: 'failed_precondition' }))
@@ -2672,10 +2682,12 @@ export class SessionRuntime {
     sessionId: string
     member: string
     question: string
+    terminal?: RoutedTerminalSubject
     signal: AbortSignal
   }): Promise<{ approved: boolean }> {
     const session = this.live.get(input.sessionId)
     if (!session || session.closed) return Promise.resolve({ approved: false })
+    if (input.terminal && this.routedTerminalGate) return this.decideRoutedTerminal(session, { ...input, terminal: input.terminal })
     const interaction: PendingInteraction = {
       interactionId: `meshconfirm_${input.actionId}`,
       kind: 'permission',
@@ -2693,6 +2705,29 @@ export class SessionRuntime {
       const choice = result.clientDecision ?? result.decision
       return { approved: result.reason === 'responded' && result.cancel !== true && choice !== 'deny' }
     })
+  }
+
+  /**
+   * A member's routed terminal command, decided as this host decides its own
+   * (docs/features/terminal-agent-tools.md §5): the turn's permission mode
+   * skips the prompt where it skips this host's, else the member-scoped rules
+   * and the terminal prompt answer.
+   */
+  private async decideRoutedTerminal(
+    session: NodeSessionRecord,
+    input: { sessionId: string; member: string; question: string; terminal: RoutedTerminalSubject; signal: AbortSignal },
+  ): Promise<{ approved: boolean }> {
+    const turn = this.aborts.get(input.sessionId)?.values().next().value
+    const harnessLayer = terminalCommandApprovalLayer(session.harnessId as HarnessId) === 'harness'
+    if (harnessLayer && turn && this.modeSkipsPrompt(session, this.turnPermissionModes.get(turn))) return { approved: true }
+    const auth = await this.routedTerminalGate!({
+      sessionId: input.sessionId,
+      member: input.member,
+      subject: input.terminal,
+      message: input.question,
+      signal: turn ? AbortSignal.any([turn.signal, input.signal]) : input.signal,
+    })
+    return { approved: auth.status === 'allowed' }
   }
 
   /** See {@link HostActionChannel.request}. */
@@ -3544,13 +3579,15 @@ export class SessionRuntime {
     }
   }
 
+  /** The modes that answer a permission without a prompt on this host (desktop parity). */
+  private modeSkipsPrompt(session: NodeSessionRecord, permissionMode: string | undefined): boolean {
+    return session.harnessId !== 'opencode'
+      && (permissionMode === 'bypassPermissions' || permissionMode === 'dontAsk' || permissionMode === 'acceptEdits')
+  }
+
   /** Permission prompt unless the mode or an always-allow skips it (desktop parity). */
   private decidePermission(session: NodeSessionRecord, permissionMode: string | undefined, interaction: PendingInteraction, signal: AbortSignal, requestId?: string): Promise<PermissionDecision> {
-    if (
-      !interaction.requiresHumanApproval && session.harnessId !== 'opencode' && (permissionMode === 'bypassPermissions' ||
-      permissionMode === 'dontAsk' ||
-      permissionMode === 'acceptEdits')
-    ) {
+    if (!interaction.requiresHumanApproval && this.modeSkipsPrompt(session, permissionMode)) {
       return Promise.resolve('allow')
     }
     // Before the name-level "always allow": a terminal command is granted by its rule, never by tool name.

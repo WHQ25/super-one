@@ -1,3 +1,4 @@
+import type { RoutedTerminalSubject } from '../terminal/routed'
 import type {
   ClaimHostActionResult,
   EnvironmentAggregateType,
@@ -468,6 +469,8 @@ export interface SessionHostPort {
     actionId: string
     callerClientSessionId: string
     question: string
+    /** The member's routed terminal command, decided like this host's own. */
+    terminal?: RoutedTerminalSubject
   }): Promise<{ approved: boolean }>
 }
 

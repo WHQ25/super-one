@@ -1,8 +1,15 @@
 import type { TerminalToolHost } from './agent-terminal'
-import type { TerminalCommandConfirm, TerminalRuleStore } from './command-gate'
+import {
+  authorizeTerminalCommand,
+  type TerminalCommandAuthorization,
+  type TerminalCommandConfirm,
+  type TerminalCommandSubject,
+  type TerminalRuleStore,
+} from './command-gate'
+import { memberTerminalRuleKey } from './session-rules'
 import { executeTerminalTool, isTerminalToolName, MAX_WAIT_TIMEOUT_MS, type TerminalToolReply } from './tools'
 
-/** A routed call never matches a saved rule: every `run` / `attach` asks on the session host. */
+/** The member keeps no rules for a routed call: every `run` / `attach` is decided on the session host. */
 const ALWAYS_ASK: TerminalRuleStore = {
   isPreapproved: () => false,
   remember: () => {},
@@ -53,4 +60,85 @@ export function runRoutedTerminalTool(input: {
     openedTabNote: async (terminalId) => ({ cwd: input.manager.get(terminalId)?.cwd }),
     ...(input.signal ? { signal: input.signal } : {}),
   })
+}
+
+/**
+ * The command a member asks its session host to approve: what the member
+ * resolved the routed `run` / `attach` to (`invocation.raiseInteraction`'s
+ * `terminal`). The member runs only this command once approved.
+ */
+export interface RoutedTerminalSubject {
+  action: 'run' | 'attach'
+  command: string
+  cwd: string
+  rule?: string
+  tabTitle?: string
+  description?: string
+  /** The member's own name, shown in the prompt. */
+  host?: string
+}
+
+const SUBJECT_TEXT_LIMIT = 4_000
+
+/** A well-formed subject from the wire, or null (an older member sends none). */
+export function parseRoutedTerminalSubject(value: unknown): RoutedTerminalSubject | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const v = value as Record<string, unknown>
+  const text = (key: string) => (typeof v[key] === 'string' && v[key] && (v[key] as string).length <= SUBJECT_TEXT_LIMIT ? v[key] as string : undefined)
+  const command = text('command')
+  const cwd = text('cwd')
+  if ((v.action !== 'run' && v.action !== 'attach') || !command || !cwd) return null
+  const rule = text('rule')
+  const tabTitle = text('tabTitle')
+  const description = text('description')
+  const host = text('host')
+  return {
+    action: v.action, command, cwd,
+    ...(rule ? { rule } : {}), ...(tabTitle ? { tabTitle } : {}), ...(description ? { description } : {}), ...(host ? { host } : {}),
+  }
+}
+
+/** `rules` as seen for commands on `member`: session and project rules kept apart per member. */
+export function memberTerminalRules(rules: TerminalRuleStore, member: string): TerminalRuleStore {
+  return {
+    isPreapproved: (projectKey, sessionId, command) =>
+      rules.isPreapproved(memberTerminalRuleKey(projectKey, member), memberTerminalRuleKey(sessionId, member), command),
+    remember: (scope, projectKey, sessionId, pattern) =>
+      rules.remember(scope, memberTerminalRuleKey(projectKey, member), memberTerminalRuleKey(sessionId, member), pattern),
+  }
+}
+
+/** Decides a member's routed command on the session host; `skipPrompt` is the session's permission mode skipping it. */
+export type RoutedTerminalGate = (input: {
+  sessionId: string
+  /** The member's environment id. */
+  member: string
+  subject: RoutedTerminalSubject
+  /** What the member asked, naming itself; the prompt's text. */
+  message: string
+  signal: AbortSignal
+}) => Promise<TerminalCommandAuthorization>
+
+/**
+ * The session host decides a routed `run` / `attach` as it decides one of
+ * its own (docs/features/terminal-agent-tools.md §5): its session and project
+ * rules, scoped to the member, then the terminal prompt with the usual
+ * once / session / project choices.
+ */
+export function authorizeRoutedTerminalCommand(input: {
+  rules: TerminalRuleStore
+  member: string
+  session: { sessionId: string; projectPath: string; confirm: TerminalCommandConfirm }
+  subject: RoutedTerminalSubject
+  message: string
+  signal?: AbortSignal
+}): Promise<TerminalCommandAuthorization> {
+  const { host, ...subject }: RoutedTerminalSubject = input.subject
+  const command: TerminalCommandSubject = subject
+  return authorizeTerminalCommand(
+    memberTerminalRules(input.rules, input.member),
+    { ...input.session, confirm: (request) => input.session.confirm({ ...request, message: input.message, host: host ?? input.member }) },
+    command,
+    input.signal ? { signal: input.signal } : {},
+  )
 }

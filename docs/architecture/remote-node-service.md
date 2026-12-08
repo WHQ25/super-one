@@ -1979,7 +1979,12 @@ timeout, and neither the action's deadline on either side nor the claim runs
 while the confirmation is pending (a renewal then keeps the claim as it is).
 The prompt is withdrawn, approving nothing, when the action ends, the turn is
 interrupted or the session closes, or the member's client session that asked
-disconnects. With no confirmation route the tool fails closed. `files_read` and `files_write` still require `workspace:read`
+disconnects. A routed `terminal_tabs` `run` / `attach` also carries its
+command (`terminal`); the session host then decides it with its terminal gate
+instead, as
+[terminal-agent-tools.md](../features/terminal-agent-tools.md) §4–5 describes,
+and answers `{ approved }` the same way. With no confirmation route the tool
+fails closed. `files_read` and `files_write` still require `workspace:read`
 and `workspace:write`. `terminal_*` still requires `terminal:operate`. A
 loopback tunnel stream from a member needs the `agent` grant, read again for
 each stream.

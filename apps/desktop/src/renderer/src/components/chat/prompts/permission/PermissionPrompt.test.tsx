@@ -519,6 +519,13 @@ describe('PermissionPrompt', () => {
     const projectRow = () => screen.getByRole('button', { name: /always allow npm run\( \.\*\)\? in this project/i })
     const allowButton = () => screen.getByRole('button', { name: /^allow(\+1)?⏎$/i })
 
+    it('names the mesh member a routed command runs on', () => {
+      activeSessionState.pendingPermissions = [{ ...activeSessionState.pendingPermissions[0]!, input: { action: 'run', command: 'npm run dev', cwd: '/repo', rule: 'npm run( .*)?', host: 'studio' } }]
+      renderInChat(<PermissionPrompt />)
+      expect(screen.getByText('Run in Terminal on studio')).toBeTruthy()
+      expect(sessionRow()).toBeTruthy()
+    })
+
     it('keeps Allow / Deny and offers the rule for the session or the project, both off by default', () => {
       renderInChat(<PermissionPrompt />)
       expect(allowButton()).toBeTruthy()

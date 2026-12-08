@@ -3880,6 +3880,8 @@ export const zh: Messages = {
         run: '在终端中运行',
         attach: '与运行中的命令交互',
         close: '关闭终端标签页',
+        runOn: '在 {{host}} 的终端中运行',
+        attachOn: '与 {{host}} 上运行中的命令交互',
         allowRuleForSession: '本次会话允许 <rule>{{rule}}</rule>',
         alwaysAllowRule: '本项目始终允许 <rule>{{rule}}</rule>',
       },

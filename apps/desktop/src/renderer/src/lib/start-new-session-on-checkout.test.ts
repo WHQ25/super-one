@@ -126,14 +126,25 @@ describe('new session on the clicked checkout', () => {
 
     await startNewSessionOnCheckout(REMOTE)
 
-    expect(window.environment.openProject).toHaveBeenCalledWith('node-1', '/srv/super-one')
+    expect(window.environment.openProject).not.toHaveBeenCalled()
     expect(useChatStore.getState().activeProject).toBe(REMOTE)
+    expect(useAppStore.getState().currentProjectId).toBe('remote-project')
     expect(useAppStore.getState().selectedHostConnectionId).toBe('node-1')
     expect(activeSession(REMOTE)?.environmentSelection).toEqual({
       environmentId: 'server',
       selection: { kind: 'local' },
     })
     expect(Object.keys(useChatStore.getState().projectSessions[LOCAL]!._sessions)).toEqual([localId])
+  })
+
+  it('opens a remote checkout on its node when the catalog has not identified it', async () => {
+    useMultiHostSidebarStore.setState({ environments: [localBucket] })
+
+    await startNewSessionOnCheckout(REMOTE)
+
+    expect(window.environment.openProject).toHaveBeenCalledWith('node-1', '/srv/super-one')
+    expect(useChatStore.getState().activeProject).toBe(REMOTE)
+    expect(useAppStore.getState().currentProjectId).toBe('remote-project')
   })
 
   it('opens the local checkout while another host is selected', async () => {

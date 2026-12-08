@@ -125,9 +125,13 @@ export async function startNewSessionOnCheckout(
   const fromSessionId = activeSessionId(fromPath)
   const retarget = isNewSessionPage(fromPath, fromSessionId) && fromPath !== target.pathKey
 
+  // A remote checkout the catalog already identifies is registered on its node;
+  // re-opening it would hold the new page behind a node round trip.
+  const cached = target.connectionId !== 'local' && Boolean(target.projectId)
   await useAppStore.getState().selectProject(target.pathKey, {
     connectionId: target.connectionId,
     ...(target.projectId ? { projectId: target.projectId } : {}),
+    ...(cached ? { useCachedProject: true } : {}),
     ...(retarget ? { carryOpenDraft: true } : {}),
   })
   if (useChatStore.getState().activeProject !== target.pathKey) return

@@ -169,6 +169,9 @@ browser upload work; it is not a per-tool special case.
   on the wrong bytes.
 - Mapping twice is mapping once: a desktop path does not parse as a node zone
   path.
+- The reply names a mapped input by the node path the agent gave
+  (`rewriteInputEchoes`), with or without artifacts: the mirror path is only
+  this desktop's, and other viewers of the transcript cannot resolve it.
 
 ## 4. Direction of sync — by who needs the file first
 

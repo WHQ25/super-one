@@ -188,7 +188,12 @@ function argRoles(toolName: string | undefined, args: Record<string, unknown>): 
   }
 }
 
-type InputMappingDeps = Pick<HostActionSyncDeps, 'zone' | 'get' | 'stat' | 'list' | 'signal'> & { sessionId?: string; connectionId?: string }
+type InputMappingDeps = Pick<HostActionSyncDeps, 'zone' | 'get' | 'stat' | 'list' | 'signal'> & {
+  sessionId?: string
+  connectionId?: string
+  /** Filled with desktop mirror path → node path for each mapped input, so the reply can name what the agent named. */
+  echoes?: Map<string, string>
+}
 
 /**
  * The Host Action whose tool is running, for the tools it dispatches in
@@ -250,8 +255,25 @@ export async function mapHostActionInputs(
         { code: 'not_found' },
       )
     }
+    deps.echoes?.set(ref.desktopPath, nodeZonePath(deps.zone, ref.sessionId, ref.relativePath))
   }
   return mapped.args as Record<string, unknown>
+}
+
+/**
+ * §3.1 — a reply that echoes a mapped input names the node path the agent
+ * gave, not the desktop mirror: the mirror is only this desktop's, and any
+ * other viewer of the transcript (a phone, another member) cannot read it.
+ */
+export function rewriteInputEchoes<T>(reply: T, echoes: ReadonlyMap<string, string>): T {
+  const content = (reply as ToolReply | null)?.content
+  if (echoes.size === 0 || !Array.isArray(content)) return reply
+  return {
+    ...reply,
+    content: content.map((block) =>
+      typeof block.text === 'string' ? { ...block, text: rewriteArtifactPaths(block.text, echoes) } : block,
+    ),
+  }
 }
 
 interface PlannedRef {

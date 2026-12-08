@@ -267,6 +267,12 @@ export interface PerSessionState extends ChatCoreSession {
    * whoever drives it there (its window yields to Take over).
    */
   controlHolder?: SessionControlHolder | null
+  /**
+   * A phone this computer serves drives this session on another computer
+   * through it. Kept apart from `controlHolder`: that host sees this computer
+   * itself holding the session, so it names nobody.
+   */
+  routedControlHolder?: SessionControlHolder | null
   promptSuggestion: string | null
   attachments: ImageAttachment[]
   browserAnnotations: BrowserAnnotation[]

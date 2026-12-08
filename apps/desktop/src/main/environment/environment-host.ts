@@ -494,8 +494,9 @@ export class EnvironmentHost {
   }, event => this.agentEventSink?.(event), error => logMain('warn', `[routed-control] ${String(error)}`))
 
   publishPhoneControl(resource: import('@superone/shared/environment').SessionRef | import('@superone/shared/environment').TerminalRef,
-    lease: import('@superone/shared/environment').ControlLease | null): void {
-    this.routedPhonePresence.changed(resource, lease)
+    lease: import('@superone/shared/environment').ControlLease | null,
+    holder: import('@superone/shared/environment').SessionControlHolder | null = null): void {
+    this.routedPhonePresence.changed(resource, lease, holder)
   }
 
   private connectedClient(environmentId: string) {

@@ -1,30 +1,31 @@
 import type { AgentEvent, HarnessId } from '@superone/shared/agent-types'
-import type { ControlLease, ProjectSnapshot, SessionRef, TerminalRef } from '@superone/shared/environment'
+import type { ControlLease, ProjectSnapshot, SessionControlHolder, SessionRef, TerminalRef } from '@superone/shared/environment'
 import type { EnvironmentRpcClient } from '../environment/environment-rpc-client'
 
 type Metadata = Omit<Extract<AgentEvent, { type: 'session_control_changed' }>, 'lease'>
-type Entry = { resource: SessionRef; lease: ControlLease | null; metadata?: Metadata; pending?: Promise<void> }
+type Entry = { resource: SessionRef; lease: ControlLease | null; holder: SessionControlHolder | null; metadata?: Metadata; pending?: Promise<void> }
 type Target = { client: Pick<EnvironmentRpcClient, 'rpc'>; projectKey(path: string): string }
 
-/** Window presence for phone delegates on a node, fenced across asynchronous metadata reads. */
+/** Window presence for phone delegates on a node, named by `holder`, fenced across asynchronous metadata reads. */
 export class RoutedControlPresence {
   private readonly entries = new Map<string, Entry>()
   constructor(private readonly resolve: (environmentId: string) => Promise<Target> | Target,
     private readonly publish: (event: AgentEvent) => void,
     private readonly failed: (error: unknown) => void) {}
 
-  changed(resource: SessionRef | TerminalRef, lease: ControlLease | null): void {
+  changed(resource: SessionRef | TerminalRef, lease: ControlLease | null, holder: SessionControlHolder | null = null): void {
     if (!('sessionId' in resource)) return
     const key = JSON.stringify([resource.environmentId, resource.sessionId])
     let entry = this.entries.get(key)
     if (!entry) {
       if (!lease) return
-      entry = { resource, lease }
+      entry = { resource, lease, holder }
       this.entries.set(key, entry)
     }
     entry.lease = lease
+    entry.holder = holder
     if (entry.metadata) {
-      this.publish({ ...entry.metadata, lease })
+      this.publish(this.event(entry.metadata, entry))
       if (!lease) this.entries.delete(key)
       return
     }
@@ -33,9 +34,13 @@ export class RoutedControlPresence {
     current.pending = this.metadata(resource).then(metadata => {
       if (this.entries.get(key) !== current) return
       current.metadata = metadata
-      this.publish({ ...metadata, lease: current.lease })
+      this.publish(this.event(metadata, current))
       if (!current.lease) this.entries.delete(key)
     }).catch(this.failed).finally(() => { current.pending = undefined })
+  }
+
+  private event(metadata: Metadata, entry: Entry): AgentEvent {
+    return { ...metadata, lease: entry.lease, ...(entry.lease && entry.holder ? { holder: entry.holder } : {}) }
   }
 
   private async metadata(resource: SessionRef): Promise<Metadata> {

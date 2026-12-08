@@ -143,8 +143,8 @@ export const createEventSlice: StateCreator<ChatStore, [], [], EventSlice> = (se
             : removeRemoteSession(s.remoteSessions, projectPath, sessionId),
           projectSessions: { ...s.projectSessions, [projectPath]: { ...project, _sessions: { ...project._sessions,
             [sessionId]: { ...base, _controlLease: lease,
-              // A remote session's holder there comes from its host (`session_control_holder`).
-              ...(parseRemoteProjectKey(projectPath) ? {} : { controlHolder: externalHolder(event.holder) }),
+              // A remote session's holder there comes from its host (`session_control_holder`); a phone routed through this computer is named here.
+              ...(parseRemoteProjectKey(projectPath) ? { routedControlHolder: externalHolder(event.holder) } : { controlHolder: externalHolder(event.holder) }),
               ...(remoteProvider && !base.sessionProvider ? { sessionProvider: remoteProvider, preferredProvider: remoteProvider } : {}),
               acpAgentId: base.acpAgentId ?? event.acpAgentId ?? null,
               ...(event.worktreePath !== undefined ? { _worktreePath: event.worktreePath, _gitBranch: event.gitBranch ?? null } : {}),

@@ -89,4 +89,17 @@ describe('who drives a session elsewhere', () => {
     expect(session(remoteKey).controlHolder).toBeNull()
     expect(isControlledElsewhere(session(remoteKey))).toBe(false)
   })
+
+  it('names a phone routed through this desktop to a remote session apart from the host, until its lease ends', () => {
+    seed(remoteKey)
+    const phone: SessionControlHolder = { kind: 'phone', label: 'Studio Mac' }
+    useChatStore.getState().handleAgentEvent(controlChanged(remoteKey, 'phone:mesh-slot', phone))
+    // The host sees this desktop holding the session, so it names nobody.
+    useChatStore.getState().handleAgentEvent({ type: 'session_control_holder', holder: null, projectPath: remoteKey, sessionId: 's' })
+    expect(session(remoteKey).routedControlHolder).toEqual(phone)
+    expect(session(remoteKey).controlHolder).toBeNull()
+
+    useChatStore.getState().handleAgentEvent({ type: 'session_control_changed', projectPath: remoteKey, sessionId: 's', harnessId: 'claude', lease: null })
+    expect(session(remoteKey).routedControlHolder).toBeNull()
+  })
 })

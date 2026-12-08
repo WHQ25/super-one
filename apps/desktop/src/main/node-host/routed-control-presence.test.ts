@@ -27,13 +27,15 @@ describe('routed native control presence', () => {
     const rpc = vi.fn(async (method: string) => method === 'project.list' ? [{ projectId: 'p', path: '/p' }]
       : { sessionId: 's', projectId: 'p', harnessId: 'acp-grok', acpAgentId: 'agent', cwd: '/p' })
     const presence = new RoutedControlPresence(() => ({ client: { rpc: rpc as never }, projectKey: path => path }), publish, vi.fn())
-    presence.changed(resource, lease)
+    const phone = { kind: 'phone' as const, label: 'Studio Mac' }
+    presence.changed(resource, lease, phone)
     const next = { ...lease, leaseId: 'next', generation: '2' }
-    presence.changed(resource, next)
+    presence.changed(resource, next, phone)
     await vi.waitFor(() => expect(publish).toHaveBeenCalledTimes(1))
-    expect(publish.mock.calls[0]![0]).toMatchObject({ lease: next, acpAgentId: 'agent', worktreePath: null })
+    expect(publish.mock.calls[0]![0]).toMatchObject({ lease: next, holder: phone, acpAgentId: 'agent', worktreePath: null })
     presence.changed(resource, null)
     expect(publish).toHaveBeenLastCalledWith(expect.objectContaining({ lease: null }))
+    expect(publish.mock.lastCall![0]).not.toHaveProperty('holder')
     expect(rpc).toHaveBeenCalledTimes(2)
   })
 })

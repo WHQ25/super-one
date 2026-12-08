@@ -58,8 +58,8 @@ let pendingResync: { timer: ReturnType<typeof setTimeout>; except: string | unde
 
 /**
  * Exchange again with connected members when what this desktop offers
- * changes: a grant, a local limit, or a capability it holds from a member
- * that it passes on to others. Changes within a moment become one exchange.
+ * changes: a grant, a local limit, a capability it holds from a member
+ * that it passes on to others, or device tooling its probes found. Changes within a moment become one exchange.
  * `resync` is given the member to leave out, when one member's own report
  * was the only cause.
  */

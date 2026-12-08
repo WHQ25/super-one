@@ -42,6 +42,24 @@ describe('WorkspaceDeviceScreen', () => {
     })
   })
 
+  it('opens on the worktree tab for a worktree plan, and Local drops the plan as on the desktop', async () => {
+    const onWorktreeSelectionChange = jest.fn()
+    const view = await renderScreen(
+      <WorkspaceDeviceScreen
+        onClose={jest.fn()}
+        initialTab="worktree"
+        branches={['main']}
+        worktreeSelection={{ kind: 'create', baseBranch: 'main', mode: 'branch', branchName: 'fix/x', carryLocalChanges: false }}
+        onWorktreeSelectionChange={onWorktreeSelectionChange}
+      />,
+    )
+
+    expect(view.getByTestId('workspace-panel-tab-worktree').props.accessibilityState.selected).toBe(true)
+    await fireEvent.press(view.getByTestId('workspace-panel-tab-local'))
+    expect(onWorktreeSelectionChange).toHaveBeenCalledWith({ kind: 'local' })
+    expect(view.getByTestId('workspace-panel-tab-local').props.accessibilityState.selected).toBe(true)
+  })
+
   it('disables Worktree tab for non-git repositories', async () => {
     const view = await renderScreen(
       <WorkspaceDeviceScreen

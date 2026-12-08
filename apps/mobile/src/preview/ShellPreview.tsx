@@ -48,6 +48,7 @@ import { describeSessionGit } from '../session-git-status'
 import { SessionStatusGallery } from './SessionStatusGallery'
 import { BranchScreen } from '../screens/branch-screen'
 import { WorktreeScreen } from '../screens/worktree-screen'
+import { WorkspaceDeviceScreen } from '../screens/workspace-device-screen'
 import { ProjectPickerScreen } from '../screens/project-picker-screen'
 import { AddProjectScreen } from '../screens/add-project-screen'
 import { useAddProject } from '../navigation/use-add-project'
@@ -469,7 +470,7 @@ export function ShellPreview({ initialPage = 'New session', initialHarness = 'cl
   const chat = page === 'New session' || page === 'Chat' || page === 'Workspace'
   // Standalone galleries share the catch-all 'files' route but draw themselves.
   const gallery = page === 'Network ledger' || page === 'Drafts' || page === 'Icons' || page === 'Git indicators' || page === 'Session status' || page === 'Composer suggestions' || page === 'Composer modes' || page === 'Scheduled send' || page === 'Chip editor' || page === 'LAN browser' || page === 'Loading states' || page === 'Usage' || page === 'Voice'
-  const route = chat ? 'chat' : page === 'Project' ? 'project-picker' : page === 'Add project' ? 'add-project' : page === 'Worktree' ? 'worktree' : page === 'Branch' ? 'branch' : page === 'Additional folders' || page === 'Browse folders' ? 'add-dir' : page === 'Collaboration request' ? 'collab-request' : page === 'Devices' || page === 'Pairing' ? 'pair' : page === 'Terminal' ? 'terminal' : page === 'Session search' ? 'session-search' : page === 'Settings' ? 'settings' : 'files'
+  const route = chat ? 'chat' : page === 'Project' ? 'project-picker' : page === 'Add project' ? 'add-project' : page === 'Worktree' ? 'worktree' : page === 'Branch' ? 'branch' : page === 'Work directory' ? 'workspace-device' : page === 'Additional folders' || page === 'Browse folders' ? 'add-dir' : page === 'Collaboration request' ? 'collab-request' : page === 'Devices' || page === 'Pairing' ? 'pair' : page === 'Terminal' ? 'terminal' : page === 'Session search' ? 'session-search' : page === 'Settings' ? 'settings' : 'files'
   /** One workspace, two mounts: the drawer below and the sidebar in the row. */
   const previewWorkspace = {
     client: previewClient, projects: previewProjects, activeProject: project,
@@ -569,8 +570,7 @@ export function ShellPreview({ initialPage = 'New session', initialHarness = 'cl
               onOpenProject: () => setPage('Project'),
               worktreeSelection: selection, worktreeInfo: PREVIEW_WORKTREE_INFO,
               branch, dirtyFiles: PREVIEW_GIT_INFO.dirty?.files,
-              onWorktree: () => { setWorktreeDraft(selection); setPage('Worktree') },
-              onBranch: () => setPage('Branch'),
+              onWorkDir: () => setPage('Work directory'),
             } : undefined}
             selection={{ ...pickerCatalogs, model, models: previewModels, effort, efforts, onModel: chooseModel, onEffort: setEffort }}
             webRef={web} permissionModes={HARNESS_LAUNCH_OPTIONS[provider].permissionModes} permissionMode={mode} slashHits={slashDismissed ? [] : filterSlashCommands(chatDraft.draft, previewSlashCatalog, provider)} slashCatalogStatus={!slashDismissed && chatDraft.draft.startsWith('/') ? slashStatus : 'ready'} mentionRows={mentionRows} attachments={attachments} projectDirs={page === 'New session' ? previewDirs : []} sessionDirs={page === 'New session' ? previewSessionDirs : []} onManageDirectories={() => setPage('Additional folders')}
@@ -655,12 +655,19 @@ todos={page === 'Chat' ? previewTodos : {}} draft={chatDraft.draft} streaming={p
             onSwitch={async (next) => { await previewSwitchBranch(next); setBranch(next) }}
             onCreate={async (next) => { setBranch(next) }}
             onDone={() => setPage('New session')} /> : null}
+          {page === 'Work directory' ? <WorkspaceDeviceScreen isGitRepo branches={PREVIEW_BRANCHES} currentBranch={branch}
+            initialTab={selection.kind === 'local' ? 'local' : 'worktree'} dirty={PREVIEW_GIT_INFO.dirty}
+            onSwitchBranch={async (next) => { await previewSwitchBranch(next); setBranch(next) }}
+            onCreateBranch={async (next) => { setBranch(next) }}
+            worktreeSelection={selection} onWorktreeSelectionChange={setSelection}
+            gitInfo={{ ...PREVIEW_GIT_INFO, branch }} worktreeInfo={PREVIEW_WORKTREE_INFO}
+            worktreeDirty={PREVIEW_WORKTREE_DIRTY} checkedOutBranches={PREVIEW_CHECKED_OUT}
+            onClose={() => setPage('New session')} /> : null}
           {page === 'File preview' ? <FilePreviewGallery /> : null}
           {page === 'Icons' ? <IconGallery /> : null}
           {page === 'Drafts' ? <DraftsPreview /> : null}
           {page === 'Git indicators' ? <GitIndicatorGallery
-            onOpenWorktree={(next) => { setWorktreeDraft(next); setPage('Worktree') }}
-            onOpenBranch={() => setPage('Branch')} /> : null}
+            onOpen={(next) => { setSelection(next); setPage('Work directory') }} /> : null}
           {page === 'Session status' ? <SessionStatusGallery onOpenBranch={() => setPage('Branch')} /> : null}
           {page === 'LAN browser' ? <LanBrowserPreview /> : null}
           {page === 'Composer suggestions' ? <ComposerSuggestionsGallery /> : null}

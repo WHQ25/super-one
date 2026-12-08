@@ -1,6 +1,6 @@
 import { ScrollView, View } from 'react-native'
 import { Text } from '../ui/text'
-import { GitChips } from '../ui'
+import { WorkDirChip } from '../ui'
 import { useMobileTheme } from '../theme/context'
 import { LOCAL_WORKTREE_SELECTION, type NewSessionWorktreeSelection } from '../worktree-state'
 import {
@@ -42,8 +42,7 @@ const ROWS: Row[] = [
 ]
 
 export function GitIndicatorGallery(props: {
-  onOpenWorktree: (selection: NewSessionWorktreeSelection) => void
-  onOpenBranch: () => void
+  onOpen: (selection: NewSessionWorktreeSelection) => void
 }) {
   const { tokens: { colors } } = useMobileTheme()
   return (
@@ -52,16 +51,15 @@ export function GitIndicatorGallery(props: {
           Working directory and branch
         </Text>
         <Text style={{ fontSize: 12, lineHeight: 18, color: colors.mutedForeground }}>
-          Desktop parity for `WorkDirIndicator` and the branch popover trigger. The branch chip
-          only appears on the primary checkout; a commit mark means a detached HEAD. Tap a chip
-          to open its sheet seeded with that row's state.
+          Desktop parity for `WorkDirIndicator`: one chip that names the branch on the primary
+          checkout and the worktree plan otherwise; a commit mark means a detached HEAD. Tap a
+          chip to open the Local / Worktree menu seeded with that row's state.
         </Text>
         {ROWS.map((row) => (
           <View key={row.label} style={{ gap: 2, paddingTop: 10 }}>
             <Text style={{ fontSize: 11, color: colors.mutedForeground }}>{row.label}</Text>
-            <GitChips selection={row.selection} worktreeInfo={PREVIEW_WORKTREE_INFO} branch={row.branch}
-              dirty={row.dirty} locked={row.locked}
-              onWorktree={() => props.onOpenWorktree(row.selection)} onBranch={props.onOpenBranch} />
+            <WorkDirChip selection={row.selection} worktreeInfo={PREVIEW_WORKTREE_INFO} branch={row.branch}
+              dirty={row.dirty} locked={row.locked} onOpen={() => props.onOpen(row.selection)} />
           </View>
         ))}
     </ScrollView>

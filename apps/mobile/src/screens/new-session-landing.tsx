@@ -8,8 +8,9 @@ import type {
 import { useMobileLocale } from '../i18n/context'
 import { poweredByHint } from '../provider-state'
 import { useMobileTheme } from '../theme/context'
-import { GitChips, HarnessIcon, HarnessTabs, ProjectSelect, ProviderBrand } from '../ui'
+import { HarnessIcon, HarnessTabs, ProjectSelect, ProviderBrand, WorkDirChip } from '../ui'
 import { Text } from '../ui/text'
+import type { MenuAnchor } from '../ui/workspace-device-indicator'
 import type { NewSessionWorktreeSelection } from '../worktree-state'
 
 export type NewSessionLandingProps = {
@@ -24,8 +25,8 @@ export type NewSessionLandingProps = {
   worktreeInfo?: WorktreeInfo | null
   branch?: string | null
   dirtyFiles?: number
-  onWorktree: () => void
-  onBranch: () => void
+  /** Opens the Local / Worktree menu from the work-directory chip. */
+  onWorkDir: (anchor?: MenuAnchor | null) => void
 }
 
 export function NewSessionLanding(props: NewSessionLandingProps) {
@@ -72,13 +73,12 @@ export function NewSessionLanding(props: NewSessionLandingProps) {
       {/* The device is chosen under the new-session title; below the project sits only its checkout. */}
       <ProjectSelect name={props.projectName} onOpen={props.onOpenProject} />
       {props.projectName ? (
-        <GitChips
+        <WorkDirChip
           selection={props.worktreeSelection}
           worktreeInfo={props.worktreeInfo}
           branch={props.branch}
           dirty={!!props.dirtyFiles}
-          onWorktree={props.onWorktree}
-          onBranch={props.onBranch}
+          onOpen={props.onWorkDir}
         />
       ) : null}
     </ScrollView>

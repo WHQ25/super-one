@@ -499,7 +499,7 @@ Takeover between two mesh principals names the holder.
 | `media-gen` | `media_generate_image/video`, `@native/*-gallery` base64 input, their previews |
 | `download` | `browser_download` and page-started downloads **of a remote session** |
 | `agent` | the agent, per §5.4 |
-| `attachment` | the full-size original of a chat image attachment **of a remote session**, staged at attach time (`attachment-originals.ts`) |
+| `attachment` | the full-size original of a chat image attachment, or a file dropped into the composer (`attachment/<uuid>/<name>`), **of a remote session**, staged at attach time (`attachment-originals.ts`) |
 
 Attachment originals (`apps/desktop/src/main/attachment-originals.ts`):
 
@@ -519,6 +519,9 @@ Attachment originals (`apps/desktop/src/main/attachment-originals.ts`):
 - On failure the chip offers Retry (`retryGivenUp`). A give-up at
   `committing` cannot be retried (E090-3), so the user removes the attachment
   and adds it again. Send stays held in every failed state.
+- Any other dropped file (`stageRemoteFile`) is reserved, copied, then sealed
+  (§8.4), since the copy is awaited. Its mention names the node path directly,
+  so `session.send` maps nothing. The composer holds Send on the same row.
 - A local session's original stays outside the zone: the user's own file, or
   a pasted image in the turn attachments directory. A local draft has no
   session row yet, and the sweep reclaims a `local` zone without one.

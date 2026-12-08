@@ -1,8 +1,12 @@
 import { useRef } from 'react'
+import { useTranslation } from 'react-i18next'
+import { AlertCircle } from 'lucide-react'
 import { NodeViewWrapper } from '@tiptap/react'
 import type { NodeViewProps } from '@tiptap/react'
 import { MentionChipBody } from '@superone/chat-view/presenters/MentionChipBody'
 import { MentionChipIcon } from '@superone/chat-view/presenters/UserText'
+import { UploadProgressRing } from '@superone/chat-view/presenters/AttachmentChip'
+import { retryOriginal, useOriginalUploads } from '../attachment-originals'
 import { McpMentionPreviewHover } from './McpMentionSent'
 import type { MentionNodeAttrs } from './mention-node'
 import { AdaptiveContextMenu } from '@/components/AdaptiveContextMenu'
@@ -35,9 +39,34 @@ export function useFileMentionActions(
   }
 }
 
-function FileMentionNodeView({ value, label }: { value: string; label: string }) {
+/**
+ * A file staged for a remote session shows its upload until the node has it. Until then the chip
+ * does not open the file (it is not there yet); a failed upload it can retry is retried on click.
+ */
+function useMentionUpload(uploadPath: string | null | undefined) {
+  const { t } = useTranslation()
+  const status = useOriginalUploads((s) => (uploadPath ? s.statuses[uploadPath] : undefined))
+  if (!uploadPath || status?.state === 'ready') return null
+  if (status?.state === 'failed') {
+    return {
+      icon: <AlertCircle className="text-error" />,
+      note: t(status.retryable ? 'chat.remoteFile.failed' : 'chat.remoteFile.failedReattach'),
+      onClick: status.retryable ? () => void retryOriginal(uploadPath) : undefined,
+    }
+  }
+  // Not polled yet (a restored draft) reads as starting.
+  const progress = status?.state === 'uploading' ? status.progress : 0
+  return {
+    icon: <UploadProgressRing progress={progress} />,
+    note: t('chat.remoteFile.uploading', { percent: Math.round(progress * 100) }),
+    onClick: undefined,
+  }
+}
+
+function FileMentionNodeView({ value, label, uploadPath }: { value: string; label: string; uploadPath?: string | null }) {
   const chipRef = useRef<HTMLSpanElement>(null)
   const { menu, chipProps, iconProps } = useFileMentionActions(value, label, { ignoreSelection: true })
+  const upload = useMentionUpload(uploadPath)
   const yieldToExternalSelection = () =>
     hasSelectionOutsideElement(chipRef.current?.closest('.mention-chip-wrapper') ?? chipRef.current)
   return (
@@ -49,9 +78,14 @@ function FileMentionNodeView({ value, label }: { value: string; label: string })
         data-mention=""
         data-mention-kind="file"
         {...chipProps}
-        className="mention-chip mention-chip--blended cursor-pointer select-none"
+        {...(upload && { title: upload.note, 'aria-description': upload.note, onClick: upload.onClick })}
+        className={upload && !upload.onClick ? 'mention-chip mention-chip--blended select-none' : 'mention-chip mention-chip--blended cursor-pointer select-none'}
       >
-        <MentionChipBody icon={<MentionChipIcon kind="file" value={value} label={label} />} label={label} iconProps={iconProps} />
+        <MentionChipBody
+          icon={upload?.icon ?? <MentionChipIcon kind="file" value={value} label={label} />}
+          label={label}
+          iconProps={upload ? undefined : iconProps}
+        />
       </NodeViewWrapper>
     </AdaptiveContextMenu>
   )
@@ -76,8 +110,8 @@ function GitMentionNodeView({ value, label }: { value: string; label: string }) 
 }
 
 export function MentionChip({ node }: NodeViewProps) {
-  const { kind, value, displayName } = node.attrs as MentionNodeAttrs
-  if (kind === 'file') return <FileMentionNodeView value={value} label={displayName} />
+  const { kind, value, displayName, uploadPath } = node.attrs as MentionNodeAttrs
+  if (kind === 'file') return <FileMentionNodeView value={value} label={displayName} uploadPath={uploadPath} />
   if (kind === 'git') return <GitMentionNodeView value={value} label={displayName} />
   const label = kind === 'agent' && displayName.includes(':') ? displayName.split(':').pop()! : displayName
 

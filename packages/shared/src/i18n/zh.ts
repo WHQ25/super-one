@@ -3332,7 +3332,15 @@ export const zh: Messages = {
       failed: '原图未能上传到远程节点。',
       retry: '重新上传',
       failedReattach: '原图未能上传到远程节点，请移除后重新添加。',
-      waiting: '正在等待原图上传完成',
+      waiting: '正在等待上传到远程节点',
+    },
+    remoteFile: {
+      stageFailed: '无法将 {{name}} 发送到远程节点。',
+      folderUnsupported: '暂不支持向远程节点发送文件夹，请将 {{name}} 压缩后拖入压缩包。',
+      confirmLarge: '将 {{name}}（{{size}}）上传到远程节点？上传完成前消息无法发送。',
+      uploading: '正在上传到远程节点… {{percent}}%',
+      failed: '文件未能上传到远程节点，点击重试。',
+      failedReattach: '文件未能上传到远程节点，请移除后重新添加。',
     },
     userSelectionChip: {
       title_one: '{{count}} 条引用',

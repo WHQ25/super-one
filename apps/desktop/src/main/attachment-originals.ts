@@ -6,11 +6,14 @@
  *   turn's attachments.
  * - Remote session: a file in the session's sync zone, carried to the node by the transfer worker
  *   as a silent `attachment` delivery. The message is not sent until it has landed.
+ *
+ * Any other file dropped into a remote session's composer is staged the same way
+ * (`stageRemoteFile`) and named by a file mention of its node path.
  */
 import { randomUUID } from 'node:crypto'
-import { existsSync, statSync, writeFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+import { existsSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFile, readFile, stat } from 'node:fs/promises'
+import { basename, extname, isAbsolute, join } from 'node:path'
 import { ipcMain } from 'electron'
 import {
   AgentIpcChannels,
@@ -18,11 +21,13 @@ import {
   type ChatMessage,
   type ImageAttachment,
   type StageAttachmentOriginalRequest,
+  type StageRemoteFileRequest,
+  type StagedRemoteFile,
 } from '@superone/shared/agent-types'
 import { persistAttachmentBytes, safeFileBase } from '@superone/runtime/session/attachment-store'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { findDeliveryByPath, retryGivenUpDeliveries } from './db/db-session-deliveries'
-import { sealZoneFile } from './environment/zone-delivery'
+import { abandonZoneFile, reserveZoneFile, sealZoneFile } from './environment/zone-delivery'
 import { ensureZoneDir, readZoneOwner } from './environment/zone-owner'
 import { desktopMirrorPath, nodeZonePath, parseNodeZonePath, type NodeSyncZone } from './environment/sync-zone-paths'
 import { assertZoneSessionId, producerDir, zoneRelativePath } from './media/media-output-paths'
@@ -44,11 +49,7 @@ export async function stageAttachmentOriginal(request: StageAttachmentOriginalRe
     return { path }
   }
 
-  assertZoneSessionId(sessionId)
-  const { getEnvironmentHost } = await import('./environment/environment-host')
-  const host = getEnvironmentHost()
-  // The node only accepts uploads into a session it has; the renderer creates one for a draft first.
-  if (!await host.getSession(remote.connectionId, sessionId)) throw new Error('Remote session does not exist')
+  const host = await remoteSessionHost(remote.connectionId, sessionId)
   const data = sourcePath ? await readFile(sourcePath) : Buffer.from(bytes!)
   const dir = ensureZoneDir(producerDir(sessionId, 'attachment'), remote.connectionId)
   const path = join(dir, `${randomUUID()}-${safeFileBase(name, mimeType)}`)
@@ -57,6 +58,66 @@ export async function stageAttachmentOriginal(request: StageAttachmentOriginalRe
   sealZoneFile({ sessionId, path, origin: 'attachment', connectionId: remote.connectionId, bytes: data })
   host.artifactTransfers?.wake(remote.connectionId)
   return { path }
+}
+
+async function remoteSessionHost(connectionId: string, sessionId: string) {
+  assertZoneSessionId(sessionId)
+  const { getEnvironmentHost } = await import('./environment/environment-host')
+  const host = getEnvironmentHost()
+  // The node only accepts uploads into a session it has; the renderer creates one for a draft first.
+  if (!await host.getSession(connectionId, sessionId)) throw new Error('Remote session does not exist')
+  return host
+}
+
+/**
+ * The file's own name, safe as one path component on any node and as a bare `@path` token (the
+ * agent reads mentions that way): separators, control, Windows-reserved and whitespace characters
+ * become `_`. A long name keeps its extension.
+ */
+function zoneFileName(name: string): string {
+  const cleaned = Array.from(name, (c) => (c.charCodeAt(0) < 0x20 || /\s/.test(c) || '\\/:*?"<>|'.includes(c) ? '_' : c)).join('')
+  const ext = extname(cleaned)
+  const short = cleaned.length > 120 && ext.length < 20 ? `${cleaned.slice(0, 120 - ext.length)}${ext}` : cleaned.slice(0, 120)
+  return short && short !== '.' && short !== '..' && short !== '.owner' && short !== '.parts'
+    ? short : safeFileBase(undefined, 'application/octet-stream')
+}
+
+/**
+ * Copy a file from this machine into a remote session's `attachment/<uuid>/`, keeping its name, and
+ * return the node path the agent reads. The copy is awaited, so the path is reserved before its
+ * first byte and sealed once the copy is in (§8.4); the transfer worker then uploads it.
+ */
+export async function stageRemoteFile(request: StageRemoteFileRequest): Promise<StagedRemoteFile> {
+  const { projectPath, sessionId, sourcePath } = request ?? {}
+  if (typeof projectPath !== 'string' || typeof sessionId !== 'string' || typeof sourcePath !== 'string' ||
+    !isAbsolute(sourcePath)) throw new Error('Invalid file')
+  const remote = parseRemoteProjectKey(projectPath)
+  if (!remote) throw new Error('Only a remote session stages files')
+  if (!(await stat(sourcePath)).isFile()) throw new Error('Only files can be sent to a remote node')
+  const host = await remoteSessionHost(remote.connectionId, sessionId)
+  const zone = host.getSyncZone(remote.connectionId)
+  if (!zone) throw new Error('This remote node cannot receive files')
+  const tag = randomUUID()
+  const name = zoneFileName(basename(sourcePath))
+  const path = join(ensureZoneDir(producerDir(sessionId, 'attachment', tag), remote.connectionId), name)
+  const zoneFile = { sessionId, path, origin: 'attachment' as const, connectionId: remote.connectionId }
+  writeFileSync(path, '', { flag: 'wx' })
+  try {
+    reserveZoneFile(zoneFile)
+  } catch (error) {
+    rmSync(path, { force: true })
+    throw error
+  }
+  try {
+    await copyFile(sourcePath, path)
+    sealZoneFile(zoneFile)
+  } catch (error) {
+    abandonZoneFile(sessionId, path)
+    rmSync(path, { force: true })
+    throw error
+  }
+  host.artifactTransfers?.wake(remote.connectionId)
+  return { path, nodePath: nodeZonePath(zone, sessionId, `attachment/${tag}/${name}`) }
 }
 
 export function attachmentOriginalStatus(path: string): AttachmentOriginalStatus {
@@ -129,6 +190,7 @@ export function registerAttachmentOriginalsIpc(): void {
     if (!Array.isArray(paths) || !paths.every(path => typeof path === 'string')) throw new Error('Invalid attachment paths')
     return Object.fromEntries(paths.map(path => [path, attachmentOriginalStatus(path)]))
   })
+  ipcMain.handle(AgentIpcChannels.STAGE_REMOTE_FILE, (_event, request: StageRemoteFileRequest) => stageRemoteFile(request))
   ipcMain.handle(AgentIpcChannels.RETRY_ATTACHMENT_ORIGINAL, (_event, path: unknown) => {
     if (typeof path !== 'string') throw new Error('Invalid attachment path')
     return retryAttachmentOriginal(path)

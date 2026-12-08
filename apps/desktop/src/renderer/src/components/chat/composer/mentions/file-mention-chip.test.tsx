@@ -10,7 +10,12 @@ import type { NodeViewProps } from '@tiptap/react'
 import { UserTextPresenter } from '@superone/chat-view/presenters/UserText'
 import { DesktopUserBubblePorts } from '../../transcript/user-bubble-ports'
 import { MentionChip } from './MentionChip'
+import { retryOriginal, useOriginalUploads } from '../attachment-originals'
 
+vi.mock('../attachment-originals', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  retryOriginal: vi.fn(),
+}))
 vi.mock('@/lib/activity/activity-panel-api', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   openBrowserTab: vi.fn(),
@@ -125,5 +130,42 @@ describe('remote file mention ownership', () => {
     fireEvent.contextMenu(screen.getByRole('button'))
     fireEvent.click(screen.getByText('Copy Path'))
     expect(writeText).toHaveBeenCalledWith('/srv/repo/src/app.ts')
+  })
+})
+
+describe('file mention staged for a remote session', () => {
+  const STAGED = '/zone/s/attachment/t/report.xlsx'
+  const renderStaged = () => render(<DesktopUserBubblePorts><MentionChip {...({ node: { attrs: {
+    kind: 'file', value: '/node/sync/s/attachment/t/report.xlsx', displayName: 'report.xlsx', uploadPath: STAGED,
+  } } } as unknown as NodeViewProps)} /></DesktopUserBubblePorts>)
+
+  it('shows the upload and does not open a file the node does not have yet', () => {
+    useOriginalUploads.setState({ statuses: { [STAGED]: { state: 'uploading', progress: 0.4 } } })
+    renderStaged()
+    expect(screen.getByRole('progressbar', { hidden: true })).toHaveAttribute('aria-valuenow', '40')
+    expect(screen.getByRole('button')).toHaveAttribute('aria-description', expect.stringContaining('40%'))
+    fireEvent.click(screen.getByRole('button'))
+    expect(openNewFileTab).not.toHaveBeenCalled()
+  })
+
+  it('retries a failed upload on click, and only when it can', () => {
+    useOriginalUploads.setState({ statuses: { [STAGED]: { state: 'failed', retryable: true } } })
+    const { unmount } = renderStaged()
+    fireEvent.click(screen.getByRole('button'))
+    expect(retryOriginal).toHaveBeenCalledWith(STAGED)
+    unmount()
+    vi.mocked(retryOriginal).mockClear()
+    useOriginalUploads.setState({ statuses: { [STAGED]: { state: 'failed', retryable: false } } })
+    renderStaged()
+    fireEvent.click(screen.getByRole('button'))
+    expect(retryOriginal).not.toHaveBeenCalled()
+    expect(screen.getByRole('button')).toHaveAttribute('title', expect.stringContaining('Remove it'))
+  })
+
+  it('acts as a plain file chip once the node has it', () => {
+    useOriginalUploads.setState({ statuses: { [STAGED]: { state: 'ready' } } })
+    renderStaged()
+    expect(screen.queryByRole('progressbar', { hidden: true })).toBeNull()
+    expect(screen.getByRole('button').querySelector('.mention-chip__icon')).toHaveAttribute('draggable', 'true')
   })
 })

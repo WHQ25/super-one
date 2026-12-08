@@ -1,4 +1,10 @@
-import type { MentionKind } from '@/stores/chat'
+import type { MentionKind, SessionWriteTarget } from '@/stores/chat'
+
+/** A file staged for a remote session: its upload status key, and the session a draft became. */
+export interface MentionUpload {
+  path: string
+  owner?: SessionWriteTarget
+}
 
 /**
  * Mutable handles ChatInput installs on mount.
@@ -6,7 +12,7 @@ import type { MentionKind } from '@/stores/chat'
  * (TipTap + slash popups) just to mention a file or session.
  */
 export const chatInputAPI: {
-  insertMention: ((kind: MentionKind, value: string, displayName: string) => void) | null
+  insertMention: ((kind: MentionKind, value: string, displayName: string, upload?: MentionUpload) => void) | null
   addImageFromPath: ((absPath: string) => Promise<void> | void) | null
   addImageFromBase64: ((base64: string, mimeType: string, name: string, note?: string) => Promise<void> | void) | null
 } = { insertMention: null, addImageFromPath: null, addImageFromBase64: null }

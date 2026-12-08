@@ -46,6 +46,12 @@ export function watchOriginals(paths: readonly string[]): void {
   if (added && !timer) timer = setTimeout(() => void poll(), 0)
 }
 
+/** A remote upload just staged: shown as starting until the first poll says otherwise. */
+function trackUpload(path: string): void {
+  useOriginalUploads.setState(state => ({ statuses: { ...state.statuses, [path]: { state: 'uploading', progress: 0 } } }))
+  watchOriginals([path])
+}
+
 export async function retryOriginal(path: string): Promise<void> {
   await window.app.retryAttachmentOriginal(path)
   useOriginalUploads.setState(state => ({ statuses: { ...state.statuses, [path]: { state: 'uploading', progress: 0 } } }))
@@ -53,9 +59,14 @@ export async function retryOriginal(path: string): Promise<void> {
   if (!timer) timer = setTimeout(() => void poll(), POLL_MS)
 }
 
+/** True while a staged file is not yet on the node (uploading or failed). */
+export function uploadPending(path: string, statuses: Record<string, AttachmentOriginalStatus>): boolean {
+  return statuses[path]?.state !== 'ready'
+}
+
 /** True while an attachment's original is not yet where the agent's tools can read it. */
 export function originalPending(attachment: ImageAttachment, statuses: Record<string, AttachmentOriginalStatus>): boolean {
-  return !!attachment.originalPath && statuses[attachment.originalPath]?.state !== 'ready'
+  return !!attachment.originalPath && uploadPending(attachment.originalPath, statuses)
 }
 
 export interface ChatImage {
@@ -85,14 +96,41 @@ export async function buildChatImage(file: File, target?: SessionWriteTarget, so
     const staged = await window.app.stageAttachmentOriginal({ ...owner, name: file.name, mimeType: file.type,
       ...(path ? { sourcePath: path } : { bytes: new Uint8Array(await file.arrayBuffer()) }) })
     // A remote original starts uploading now; a local one reports ready on the first poll.
-    if (parseRemoteProjectKey(owner.projectPath)) {
-      useOriginalUploads.setState(state => ({ statuses: { ...state.statuses, [staged.path]: { state: 'uploading', progress: 0 } } }))
-    }
-    watchOriginals([staged.path])
+    if (parseRemoteProjectKey(owner.projectPath)) trackUpload(staged.path)
+    else watchOriginals([staged.path])
     return { attachment: { ...built.attachment, originalPath: staged.path }, target: target && owner }
   } catch (error) {
     // Not attached at all: a message must not go out without the full-size file it names.
     toast.error(i18n.t('chat.attachmentOriginal.stageFailed', { name: file.name }), { description: (error as Error).message })
+    return null
+  }
+}
+
+export interface StagedFileMention {
+  /** The node path the mention names. */
+  nodePath: string
+  /** This machine's staged copy: the key of its upload status. */
+  uploadPath: string
+  /** The session the mention belongs to; a remote draft gains a node session id here. */
+  target: SessionWriteTarget | undefined
+}
+
+/**
+ * A file from this machine for a remote session's agent: copied into the session's sync zone and
+ * uploaded in the background. Null, after a toast saying why, when it cannot be.
+ */
+export async function stageRemoteFile(sourcePath: string, name: string, target?: SessionWriteTarget): Promise<StagedFileMention | null> {
+  try {
+    const scope = resolveWriteScope(useChatStore.getState(), target)
+    if (!scope.projectPath || !scope.sessionId) throw new Error('No session to send the file to')
+    // A remote draft needs its node session before anything can be uploaded into it.
+    const owner = await prepareMediaTarget({ projectPath: scope.projectPath, sessionId: scope.sessionId })
+    if (!owner) return null
+    const staged = await window.app.stageRemoteFile({ ...owner, sourcePath })
+    trackUpload(staged.path)
+    return { nodePath: staged.nodePath, uploadPath: staged.path, target: target && owner }
+  } catch (error) {
+    toast.error(i18n.t('chat.remoteFile.stageFailed', { name }), { description: (error as Error).message })
     return null
   }
 }

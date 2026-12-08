@@ -4,12 +4,12 @@ import { basename, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AgentIpcChannels } from '@superone/shared/agent-types'
 
-const f = vi.hoisted(() => ({ root: '', session: vi.fn(), wake: vi.fn() }))
+const f = vi.hoisted(() => ({ root: '', session: vi.fn(), wake: vi.fn(), zone: vi.fn() }))
 vi.mock('electron', () => ({ app: { getPath: () => f.root }, ipcMain: { handle: vi.fn() } }))
 vi.mock('./db/database', async () => (await import('../test/fixtures/delivery-db')).deliveryDatabase())
-vi.mock('./environment/environment-host', () => ({ getEnvironmentHost: () => ({ getSession: f.session, artifactTransfers: { wake: f.wake } }) }))
+vi.mock('./environment/environment-host', () => ({ getEnvironmentHost: () => ({ getSession: f.session, getSyncZone: f.zone, artifactTransfers: { wake: f.wake } }) }))
 import { advanceDelivery, claimDelivery, findDeliveryByPath } from './db/db-session-deliveries'
-import { attachmentOriginalStatus, mirrorWindowMessageAttachments, nodeAttachmentOriginal, stageAttachmentOriginal } from './attachment-originals'
+import { attachmentOriginalStatus, mirrorWindowMessageAttachments, nodeAttachmentOriginal, stageAttachmentOriginal, stageRemoteFile } from './attachment-originals'
 import { mintHolder } from './environment/delivery-holders'
 import { resetDeliveryDatabase } from '../test/fixtures/delivery-db'
 
@@ -22,6 +22,7 @@ beforeEach(() => {
   f.root = mkdtempSync(join(tmpdir(), 'attachment-originals-'))
   process.env.SUPERONE_ATTACHMENTS_DIR = join(f.root, 'attachments')
   f.session.mockResolvedValue({ projectId: 'project' })
+  f.zone.mockReturnValue(zone)
 })
 afterEach(() => {
   if (previousAttachmentsDir === undefined) delete process.env.SUPERONE_ATTACHMENTS_DIR
@@ -106,11 +107,51 @@ it('refuses to stage into a remote session the node does not have', async () => 
   expect(existsSync(join(f.root, 'sync', 'draft', 'attachment'))).toBe(false)
 })
 
+it('stages any file for a remote session under its own name and returns the node path', async () => {
+  const source = join(f.root, '季度 报告:v2.xlsx')
+  writeFileSync(source, 'spreadsheet')
+  const staged = await stageRemoteFile({ projectPath: 'remote:node:/repo', sessionId: 'remote-session', sourcePath: source })
+  expect(basename(staged.path)).toBe('季度_报告_v2.xlsx')
+  expect(readFileSync(staged.path, 'utf8')).toBe('spreadsheet')
+  const tag = basename(join(staged.path, '..'))
+  expect(staged.nodePath).toBe(`/node/sync/remote-session/attachment/${tag}/季度_报告_v2.xlsx`)
+  expect(findDeliveryByPath('remote-session', staged.path)).toMatchObject({ origin: 'attachment', phase: 'sealed', connectionId: 'node' })
+  expect(f.wake).toHaveBeenCalledWith('node')
+  expect(attachmentOriginalStatus(staged.path)).toEqual({ state: 'uploading', progress: 0 })
+  // Sealed and released, so the transfer worker can take it.
+  const row = findDeliveryByPath('remote-session', staged.path)!
+  expect(claimDelivery(row.deliveryId, { holder: null, epoch: row.epoch }, mintHolder()).ok).toBe(true)
+  // A second drop of the same file is a new upload, not a clash.
+  const again = await stageRemoteFile({ projectPath: 'remote:node:/repo', sessionId: 'remote-session', sourcePath: source })
+  expect(again.path).not.toBe(staged.path)
+})
+
+it('keeps the extension of a long file name', async () => {
+  const source = join(f.root, `${'a'.repeat(200)}.tar.gz`)
+  writeFileSync(source, 'x')
+  const staged = await stageRemoteFile({ projectPath: 'remote:node:/repo', sessionId: 'remote-session', sourcePath: source })
+  expect(basename(staged.path)).toHaveLength(120)
+  expect(basename(staged.path).endsWith('a.gz')).toBe(true)
+})
+
+it('refuses a folder, a local session, and a node without a sync zone', async () => {
+  const source = join(f.root, 'notes.txt')
+  writeFileSync(source, 'notes')
+  const request = { projectPath: 'remote:node:/repo', sessionId: 'remote-session', sourcePath: source }
+  await expect(stageRemoteFile({ ...request, sourcePath: f.root })).rejects.toThrow('Only files')
+  await expect(stageRemoteFile({ ...request, projectPath: '/repo' })).rejects.toThrow('remote session')
+  await expect(stageRemoteFile({ ...request, sourcePath: 'notes.txt' })).rejects.toThrow('Invalid file')
+  f.zone.mockReturnValue(null)
+  await expect(stageRemoteFile(request)).rejects.toThrow('cannot receive files')
+  expect(existsSync(join(f.root, 'sync', 'remote-session', 'attachment'))).toBe(false)
+})
+
 it('registers its channels', async () => {
   const { ipcMain } = await import('electron')
   const { registerAttachmentOriginalsIpc } = await import('./attachment-originals')
   registerAttachmentOriginalsIpc()
   expect(vi.mocked(ipcMain.handle).mock.calls.map(([channel]) => channel)).toEqual([
-    AgentIpcChannels.STAGE_ATTACHMENT_ORIGINAL, AgentIpcChannels.ATTACHMENT_ORIGINAL_STATUS, AgentIpcChannels.RETRY_ATTACHMENT_ORIGINAL,
+    AgentIpcChannels.STAGE_ATTACHMENT_ORIGINAL, AgentIpcChannels.ATTACHMENT_ORIGINAL_STATUS,
+    AgentIpcChannels.STAGE_REMOTE_FILE, AgentIpcChannels.RETRY_ATTACHMENT_ORIGINAL,
   ])
 })

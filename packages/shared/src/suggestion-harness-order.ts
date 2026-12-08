@@ -4,6 +4,7 @@ import type {
   SuggestionHarnessPreference,
 } from '@superone/shared/agent-types'
 import {
+  acpAgentDisplayName,
   acpAgentIdForHarness,
   isAntigravityAcpAgent,
   isConcreteHarnessId,
@@ -299,4 +300,25 @@ export function resolveAutoApplyHarness(input: {
   // snapped back to the default on the next render.
   if (input.lastAppliedKey === target.key) return none
   return { remember: target, apply: input.activeKey === target.key ? null : target }
+}
+
+/**
+ * A host's ready harness ids (its descriptor's `capabilities.harnessIds`) as the
+ * switcher options its `harness.options` serves: product order, no usage ranks.
+ */
+export function harnessOptionsFromIds(harnessIds: readonly string[]): Array<Omit<SuggestionHarnessOption, 'sessionCount'>> {
+  // Legacy `acp` advertises Grok.
+  const ready = new Set<string>(harnessIds.map((id) => resolveLegacyHarnessId(id) ?? id))
+  const acpAgents = (['acp-grok', 'acp-antigravity'] as const)
+    .filter((id) => ready.has(id))
+    .map((id) => ({ id: acpAgentIdForHarness(id), name: acpAgentDisplayName(acpAgentIdForHarness(id)) }))
+  return orderSuggestionHarnesses({
+    ranks: [],
+    acpAgents,
+    includeClaude: ready.has('claude'),
+    includeCodex: ready.has('codex'),
+    includeOpenCode: ready.has('opencode'),
+    includeCursor: ready.has('cursor'),
+    includeDeepseek: ready.has('dsh'),
+  }).map(({ key, provider, acpAgentId, label }) => ({ key, provider, acpAgentId, label }))
 }

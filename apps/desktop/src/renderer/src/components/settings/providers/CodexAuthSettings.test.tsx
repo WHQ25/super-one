@@ -13,7 +13,10 @@ const cancel = vi.fn()
 const logout = vi.fn()
 const setDefault = vi.fn()
 const remove = vi.fn()
-vi.mock('@/stores/chat', () => ({ useChatStore: (select: (state: { activeProject: string }) => unknown) => select({ activeProject: '/project' }) }))
+vi.mock('@/stores/app', () => ({
+  selectSettingsProjectPath: (state: { currentFolder: string }) => state.currentFolder,
+  useAppStore: (select: (state: { currentFolder: string }) => unknown) => select({ currentFolder: '/project' }),
+}))
 Object.defineProperty(window, 'app', { configurable: true, value: { codexGetRateLimits: limits, codexGetAccountUsage: usage, codexListAccounts: list, codexStartAccountLogin: start, codexCancelAccountLogin: cancel, codexLogoutAccount: logout, codexSetDefaultAccount: setDefault, codexRemoveAccount: remove } })
 const a: CodexAccount = { id: '11111111-1111-4111-8111-111111111111', signedIn: true, isDefault: true, email: 'a@example.test', planType: 'plus', authMode: 'chatgpt', requiresOpenaiAuth: true }
 const b: CodexAccount = { ...a, id: '22222222-2222-4222-8222-222222222222', email: 'b@example.test', isDefault: false }

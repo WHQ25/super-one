@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { ResourceScope, SkillInfo } from '@superone/shared/agent-types'
 
 vi.mock('./app', () => ({
+  selectSettingsProjectPath: (state: { currentFolder: string | null }) => state.currentFolder,
   useAppStore: {
     getState: vi.fn(() => ({ currentFolder: '/project', settingsProvider: 'claude' })),
   },

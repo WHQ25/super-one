@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Bot } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { useAppStore } from '@/stores/app'
+import { selectSettingsProjectPath, useAppStore } from '@/stores/app'
 import { useSettingsStore } from '@/stores/settings'
 import {
   ResourceScopeToolbar,
@@ -55,7 +55,7 @@ function AgentRow({ agent }: { agent: AgentWithScope }) {
 
 export function AgentsPage() {
   const { t } = useTranslation()
-  const currentFolder = useAppStore((s) => s.currentFolder)
+  const currentFolder = useAppStore(selectSettingsProjectPath)
   const { agents, fetchAgents, clearAgentDetail } = useSettingsStore()
   const [scope, setScope] = useState<ResourceScopeView>('user')
 

@@ -200,7 +200,7 @@ describe('Claude default provider', () => {
     }
   })
 
-  it('writes the default to the selected remote host without an open project', async () => {
+  it('writes the default to the settings target host without an open project', async () => {
     let accounts = signedIn
     const localSetDefault = vi.fn()
     const remoteSetDefault = vi.fn(async (_host: string, dir: string | null) => {
@@ -216,7 +216,8 @@ describe('Claude default provider', () => {
       onProjectsChanged: () => () => {},
     })
     Object.assign(window.app, { claudeSetDefaultAccount: localSetDefault })
-    useAppStore.setState({ selectedHostConnectionId: 'remote-node' })
+    // SettingsLayout keeps the provider scope on the settings target machine.
+    useSettingsStore.setState({ providerScope: 'remote-node' })
     const user = userEvent.setup()
     render(<PreferencesPage provider="claude" />)
     await waitFor(() => expect(rowButton('Default Provider')).toHaveTextContent('personal@example.test'))
@@ -227,6 +228,9 @@ describe('Claude default provider', () => {
     expect(remoteSetDefault).toHaveBeenCalledWith('remote-node', workDir)
     expect(listRemoteClaudeAccounts).toHaveBeenLastCalledWith('remote-node', true)
     expect(localSetDefault).not.toHaveBeenCalled()
+    // This desktop's launch defaults are not the node's settings.
+    expect(screen.queryByText('Default Model')).not.toBeInTheDocument()
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
   })
 })
 

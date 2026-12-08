@@ -1,4 +1,6 @@
 import { CONFIG_TAB_META, configTabsFor } from '../harnesses-settings/harness-config-tabs'
+import { SettingsEmptyState } from '../SettingsEmptyState'
+import { SettingsProjectSelector } from '../SettingsTargetMenu'
 /**
  * Settings → Harnesses — Provider-style Enabled/Disabled list + detail.
  * Claude/Codex/Cursor detail uses tabs (preferences / skills / MCP / …) and reuses
@@ -175,6 +177,7 @@ export function HarnessesSettingsPage() {
   const harnessConfigSection = useAppStore((s) => s.harnessConfigSection)
   const setHarnessConfigSection = useAppStore((s) => s.setHarnessConfigSection)
   const harnessListFocusKey = useAppStore((s) => s.harnessListFocusKey)
+  const remote = useAppStore((s) => s.settingsTarget.connectionId !== 'local')
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -206,16 +209,19 @@ export function HarnessesSettingsPage() {
 
   const items = useMemo((): ListItem[] => {
     const agents = [...grokAgents, ...antiAgents].filter((a) => a.id !== 'opencode')
-    return buildHarnessListItems(agents, t)
-  }, [antiAgents, grokAgents, t])
+    const all = buildHarnessListItems(agents, t)
+    // A remote target lists only harnesses with settings that node stores.
+    return remote ? all.filter((i) => configTabsFor(i.configProvider, true) !== null) : all
+  }, [antiAgents, grokAgents, t, remote])
 
+  // Enablement and order are this machine's catalog; a remote target shows its harnesses as one list.
   const enabledItems = useMemo(
-    () => sortHarnessItemsByOrder(items.filter(isItemEnabled), harnessOrder, orderKeyForItem),
-    [items, isItemEnabled, harnessOrder],
+    () => remote ? items : sortHarnessItemsByOrder(items.filter(isItemEnabled), harnessOrder, orderKeyForItem),
+    [items, isItemEnabled, harnessOrder, remote],
   )
   const disabledItems = useMemo(
-    () => items.filter((i) => !isItemEnabled(i)),
-    [items, isItemEnabled],
+    () => remote ? [] : items.filter((i) => !isItemEnabled(i)),
+    [items, isItemEnabled, remote],
   )
   const selected = items.find((i) => i.key === selectedKey) ?? items[0] ?? null
   const enabledOrderIds = useMemo(() => enabledItems.map((i) => i.key), [enabledItems])
@@ -263,7 +269,7 @@ export function HarnessesSettingsPage() {
     setSelectedKey(item.key)
     if (item.configProvider) {
       setSettingsProvider(item.configProvider)
-      const tabs = configTabsFor(item.configProvider) ?? []
+      const tabs = configTabsFor(item.configProvider, remote) ?? []
       // Keep current tab when switching harnesses if it exists on both;
       // otherwise fall back to the first tab.
       const next =
@@ -282,6 +288,7 @@ export function HarnessesSettingsPage() {
     const oldIndex = enabledItems.findIndex((i) => i.key === active.id)
     const newIndex = enabledItems.findIndex((i) => i.key === over.id)
     if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) return
+    if (remote) return
     const nextEnabled = arrayMove(enabledItems, oldIndex, newIndex)
     void persistEnabledOrder(nextEnabled)
   }
@@ -336,6 +343,7 @@ export function HarnessesSettingsPage() {
                 checkingCliUpdates={checkingCliUpdates}
                 authRefreshSeq={authRefreshSeq}
                 configSection={harnessConfigSection}
+                remote={remote}
                 onEnabledChange={(v) => void setEnabled(selected, v)}
                 onInstallCli={(harnessId) => installExternalCli(selected, harnessId)}
                 onCheckCliUpdates={(harnessId) =>
@@ -370,6 +378,7 @@ function HarnessDetail({
   checkingCliUpdates,
   authRefreshSeq,
   configSection,
+  remote,
   onEnabledChange,
   onInstallCli,
   onCheckCliUpdates,
@@ -386,6 +395,7 @@ function HarnessDetail({
   checkingCliUpdates?: boolean
   authRefreshSeq: number
   configSection: HarnessConfigSection | null
+  remote: boolean
   onEnabledChange: (enabled: boolean) => void
   onInstallCli: (harnessId: ExternalCliHarnessId) => Promise<void>
   onCheckCliUpdates: (harnessId: ExternalCliHarnessId) => Promise<void>
@@ -394,7 +404,9 @@ function HarnessDetail({
 }) {
   const { t } = useTranslation()
   const acpAgentId = item.acpAgentId
-  const configTabs = configTabsFor(item.configProvider)
+  const configTabs = configTabsFor(item.configProvider, remote)
+  // Without a node project, Skills and MCP would read this machine's files.
+  const needsRemoteProject = useAppStore((s) => remote && s.settingsTarget.projectPath === null)
   const activeTab =
     configTabs && configSection && configTabs.includes(configSection)
       ? configSection
@@ -406,28 +418,33 @@ function HarnessDetail({
 
   return (
     <div className="flex flex-col gap-5">
-      <HarnessDetailHeaderAndStatus
-        item={item}
-        catalog={catalog}
-        enabled={enabled}
-        busy={busy}
-        progress={progress}
-        cliInstall={cliInstall}
-        cliUpdate={cliUpdate}
-        checkingCliUpdates={checkingCliUpdates}
-        showCommand={showCommand}
-        brandTitle={(
-          <HarnessBrandTitle
-            provider={item.provider}
-            acpAgentId={acpAgentId}
-            label={item.label}
-            size={22}
-          />
-        )}
-        onEnabledChange={onEnabledChange}
-        onInstallCli={onInstallCli}
-        onCheckCliUpdates={onCheckCliUpdates}
-      />
+      {remote ? (
+        // Install, enable and CLI status describe this machine, not the remote target.
+        <HarnessBrandTitle provider={item.provider} acpAgentId={acpAgentId} label={item.label} size={22} />
+      ) : (
+        <HarnessDetailHeaderAndStatus
+          item={item}
+          catalog={catalog}
+          enabled={enabled}
+          busy={busy}
+          progress={progress}
+          cliInstall={cliInstall}
+          cliUpdate={cliUpdate}
+          checkingCliUpdates={checkingCliUpdates}
+          showCommand={showCommand}
+          brandTitle={(
+            <HarnessBrandTitle
+              provider={item.provider}
+              acpAgentId={acpAgentId}
+              label={item.label}
+              size={22}
+            />
+          )}
+          onEnabledChange={onEnabledChange}
+          onInstallCli={onInstallCli}
+          onCheckCliUpdates={onCheckCliUpdates}
+        />
+      )}
 
       {configTabs ? (
         <Tabs
@@ -473,8 +490,12 @@ function HarnessDetail({
                     : <GrokAuthSettings key={authRefreshSeq} onAuthChanged={onRefresh} />
                 )}
                 {section === 'agents' && <AgentsPage />}
-                {section === 'skills' && <SkillsPage />}
-                {section === 'mcp' && <McpPage />}
+                {(section === 'skills' || section === 'mcp') && needsRemoteProject ? <RemoteProjectPrompt /> : (
+                  <>
+                    {section === 'skills' && <SkillsPage />}
+                    {section === 'mcp' && <McpPage />}
+                  </>
+                )}
                 {section === 'hooks' && <HooksPage />}
                 {/* dsh's plugin surface is its own: third-party cordis plugins, not
                     the Claude/Codex marketplace this page otherwise shows. */}
@@ -485,6 +506,18 @@ function HarnessDetail({
           )}
         </Tabs>
       ) : null}
+    </div>
+  )
+}
+
+function RemoteProjectPrompt() {
+  const { t } = useTranslation()
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex justify-end">
+        <SettingsProjectSelector />
+      </div>
+      <SettingsEmptyState title={t('settings.layout.target.remoteNoProjectHint')} />
     </div>
   )
 }

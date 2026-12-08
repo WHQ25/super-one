@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { codexAccountProviderId, type CodexAccount, type CodexManagedLoginStart } from '@superone/shared/codex-accounts'
-import { useChatStore } from '@/stores/chat'
+import { selectSettingsProjectPath, useAppStore } from '@/stores/app'
 import { useSettingsStore } from '@/stores/settings'
 import { codexProjectForScope } from '@/lib/provider-host'
 import type { CodexAccountMeters } from '../../usage/CodexAccountMeters'
@@ -12,7 +12,7 @@ import { useProviderAccountMeters } from '../../usage/use-provider-account-meter
 export function CodexAuthSettings({ onAuthChanged }: { onAuthChanged?: () => void }) {
   const { t } = useTranslation()
   const providerScope = useSettingsStore((s) => s.providerScope)
-  const projectPath = codexProjectForScope(useChatStore((s) => s.activeProject), providerScope)
+  const projectPath = codexProjectForScope(useAppStore(selectSettingsProjectPath), providerScope)
   const [accounts, setAccounts] = useState<CodexAccount[]>([])
   const { meters, sync: syncMeters, load: loadMeter } = useProviderAccountMeters<CodexAccountMeters>()
   const [pending, setPending] = useState<CodexManagedLoginStart | null>(null)

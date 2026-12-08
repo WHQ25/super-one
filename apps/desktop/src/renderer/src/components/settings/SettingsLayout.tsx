@@ -17,12 +17,18 @@ import { HarnessesSettingsPage } from './pages/HarnessesSettingsPage'
 import { TerminalSettingsPage } from './pages/TerminalSettingsPage'
 import { EditorSettingsPage } from './pages/EditorSettingsPage'
 import { SettingsNavGroup, SettingsNavItem } from './SettingsNav'
+import { SettingsTargetMenu } from './SettingsTargetMenu'
+import { useProviderScopeSync } from '@/hooks/useProviderScopeSync'
 import { isComputerUseSupportedPlatform } from '@superone/shared/mention-capabilities'
 
 const BotsPage = lazy(() => import('./pages/BotsPage').then((m) => ({ default: m.BotsPage })))
 
 const UsagePage = lazy(() => import('./pages/UsagePage').then((m) => ({ default: m.UsagePage })))
 
+/**
+ * `remote` marks pages that read and write the settings target machine; the rest
+ * configure this desktop only and are hidden while a remote node is targeted.
+ */
 const tabGroups = [
   {
     labelKey: 'settings.layout.groups.app',
@@ -36,8 +42,8 @@ const tabGroups = [
   {
     labelKey: 'settings.layout.groups.agent',
     tabs: [
-      { id: 'providers' as const, labelKey: 'settings.layout.tabs.providers', icon: Brain },
-      { id: 'harnesses' as const, labelKey: 'settings.layout.tabs.harnesses', icon: Cpu },
+      { id: 'providers' as const, labelKey: 'settings.layout.tabs.providers', icon: Brain, remote: true },
+      { id: 'harnesses' as const, labelKey: 'settings.layout.tabs.harnesses', icon: Cpu, remote: true },
       { id: 'bots' as const, labelKey: 'settings.layout.tabs.bots', icon: Bot },
     ],
   },
@@ -68,17 +74,29 @@ export function SettingsLayout() {
   const setSettingsTab = useAppStore((s) => s.setSettingsTab)
   const navigateTo = useAppStore((s) => s.navigateTo)
   const contentRef = useRef<HTMLDivElement>(null)
+  const remoteTarget = useAppStore((s) => s.settingsTarget.connectionId !== 'local')
+  useProviderScopeSync()
   const computerUseSupported = isComputerUseSupportedPlatform(window.app.platform)
   const settingsPageEntries = useSlotList('shell.settings.pages')
   const settingsSlotVersion = useSlotVersion('shell.settings.pages')
-  const builtInTabs = new Set<string>(tabGroups.flatMap((g) => g.tabs.map((tab) => tab.id)))
+  const visibleGroups = tabGroups
+    .map((group) => ({
+      ...group,
+      tabs: group.tabs.filter((tab) =>
+        (computerUseSupported || tab.id !== 'computer-use')
+        && (botsEnabled || tab.id !== 'bots')
+        && (!remoteTarget || ('remote' in tab && tab.remote))),
+    }))
+    .filter((group) => group.tabs.length > 0)
+  const visibleTabs = new Set<string>(visibleGroups.flatMap((g) => g.tabs.map((tab) => tab.id)))
   const resolvedSettingsTab =
     (settingsTab as string) === 'environments' || (settingsTab as string) === 'devices' ? 'remote' : settingsTab
+  const builtInTab = tabGroups.some((g) => g.tabs.some((tab) => tab.id === resolvedSettingsTab))
+  const fallbackTab = visibleGroups[0].tabs[0].id
   const activeSettingsTab =
-    (!computerUseSupported && resolvedSettingsTab === 'computer-use')
-      || (!botsEnabled && resolvedSettingsTab === 'bots')
-      || (!builtInTabs.has(resolvedSettingsTab) && settingsPageEntries.length === 0)
-      ? 'app-settings'
+    (builtInTab && !visibleTabs.has(resolvedSettingsTab))
+      || (!builtInTab && (remoteTarget || settingsPageEntries.length === 0))
+      ? fallbackTab
       : resolvedSettingsTab
 
   useEffect(() => {
@@ -124,7 +142,7 @@ export function SettingsLayout() {
 
   return (
     <div className="flex flex-1 overflow-hidden">
-      <div className="flex w-64 shrink-0 flex-col overflow-y-auto border-r border-border px-2.5 pt-1 pb-3">
+      <div className="flex w-64 shrink-0 flex-col border-r border-border px-2.5 pt-1 pb-3">
         <SettingsNavItem
           icon={<ArrowLeft className="size-4 shrink-0" />}
           onClick={() => navigateTo('main')}
@@ -132,12 +150,10 @@ export function SettingsLayout() {
           {t('common.back')}
         </SettingsNavItem>
 
-        <nav className="flex flex-col">
-          {tabGroups.map((group) => (
+        <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          {visibleGroups.map((group) => (
             <SettingsNavGroup key={group.labelKey} label={t(group.labelKey)}>
               {group.tabs
-                .filter((tab) => computerUseSupported || tab.id !== 'computer-use')
-                .filter((tab) => botsEnabled || tab.id !== 'bots')
                 .map((tab) => (
                   <SettingsNavItem
                     key={tab.id}
@@ -150,16 +166,21 @@ export function SettingsLayout() {
                 ))}
             </SettingsNavGroup>
           ))}
-          <PluginSlotErrorBoundary resetKey={String(settingsSlotVersion)} fallback={null}>
-            <SlotList name="shell.settings.pages" props={{ area: 'nav', activeTab: activeSettingsTab, onSelectTab: (tabId) => setSettingsTab(tabId as SettingsTab) }} />
-          </PluginSlotErrorBoundary>
+          {!remoteTarget && (
+            <PluginSlotErrorBoundary resetKey={String(settingsSlotVersion)} fallback={null}>
+              <SlotList name="shell.settings.pages" props={{ area: 'nav', activeTab: activeSettingsTab, onSelectTab: (tabId) => setSettingsTab(tabId as SettingsTab) }} />
+            </PluginSlotErrorBoundary>
+          )}
         </nav>
+        <SettingsTargetMenu />
       </div>
 
       <div ref={contentRef} className="min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-        <PluginSlotErrorBoundary resetKey={`${activeSettingsTab}:${settingsSlotVersion}`} fallback={null}>
-          <SlotList name="shell.settings.pages" props={{ area: 'content', activeTab: activeSettingsTab, onSelectTab: (tabId) => setSettingsTab(tabId as SettingsTab) }} />
-        </PluginSlotErrorBoundary>
+        {!remoteTarget && (
+          <PluginSlotErrorBoundary resetKey={`${activeSettingsTab}:${settingsSlotVersion}`} fallback={null}>
+            <SlotList name="shell.settings.pages" props={{ area: 'content', activeTab: activeSettingsTab, onSelectTab: (tabId) => setSettingsTab(tabId as SettingsTab) }} />
+          </PluginSlotErrorBoundary>
+        )}
         {activeSettingsTab === 'providers' && <ProvidersPage />}
         {activeSettingsTab === 'app-settings' && <AppSettingsPage />}
         {activeSettingsTab === 'appearance' && <AppearancePage />}

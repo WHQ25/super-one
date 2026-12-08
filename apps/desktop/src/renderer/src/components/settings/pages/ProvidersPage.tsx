@@ -16,7 +16,6 @@ import {
 import { useSettingsStore } from '@/stores/settings'
 import { useChatStore } from '@/stores/chat'
 import { useIsDark } from '@/hooks/use-is-dark'
-import { useProviderScopeSync } from '@/hooks/useProviderScopeSync'
 import { siteRootOf } from '../providers/site-url'
 import { platformsByBrand } from '@/lib/provider-resolve'
 import { OfficialProviderPanel } from '../providers/OfficialProviderPanel'
@@ -381,7 +380,6 @@ export function ProvidersPage() {
   const [adding, setAdding] = useState(false)
 
 
-  useProviderScopeSync()
 
   useEffect(() => { void fetchProviderData() }, [fetchProviderData, providerScope])
 

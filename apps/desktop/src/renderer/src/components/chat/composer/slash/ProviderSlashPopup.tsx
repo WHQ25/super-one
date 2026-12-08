@@ -74,7 +74,8 @@ export function ProviderSlashPopup({ onClose }: { onClose: () => void }) {
   const openProvidersSettings = () => {
     onClose()
     setSettingsTab('providers')
-    navigateTo('settings')
+    // The list above shows the chat's machine; open its Providers, not this one's.
+    navigateTo('settings', { settingsHost: useSettingsStore.getState().providerScope })
   }
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {

@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { AgentInfo, HookConfig, HookSavePayload, MarketplacePlugin, MarketplacePluginDetail, MarketplaceScope, McpLibraryEntry, McpServerConfig, McpServerInfo, McpServerMeta, McpToolPermission, PluginDetail, PluginInfo, ResourceScope, SkillDetail, SkillInfo } from '@superone/shared/agent-types'
 import type { ConsumerBinding, ConsumerId, Credential, Platform } from '@superone/shared/platform-registry'
 import type { McpbInstalledEntry } from '@superone/shared/mcpb-types'
-import { useAppStore } from './app'
+import { selectSettingsProjectPath, useAppStore } from './app'
 import { useChatStore } from './chat'
 import {
   deleteMcpConfigForProject,
@@ -19,7 +19,7 @@ import {
 
 /** Get the active project path. Returns empty string if none active. */
 function getProjectPath(): string {
-  return useAppStore.getState().currentFolder ?? ''
+  return selectSettingsProjectPath(useAppStore.getState()) ?? ''
 }
 
 let inFlightProviderFetch: { scope: string; promise: Promise<void> } | null = null

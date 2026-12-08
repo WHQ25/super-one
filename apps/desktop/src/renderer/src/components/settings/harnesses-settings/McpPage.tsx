@@ -6,7 +6,7 @@ import { Button } from '@superone/ui/components/ui/button'
 import { Switch } from '@superone/ui/components/ui/switch'
 import { Badge } from '@superone/ui/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@superone/ui/components/ui/dialog'
-import { useAppStore } from '@/stores/app'
+import { selectSettingsProjectPath, useAppStore } from '@/stores/app'
 import { useSettingsStore } from '@/stores/settings'
 import { isRemoteProjectPath } from '@/lib/remote-resource-ops'
 import { McpDetailHeader, McpDetailPage, McpToolsSection } from './McpDetailPage'
@@ -365,7 +365,7 @@ function LibraryView({ onClose }: { onClose: () => void }) {
 
 function ClaudeAiDetailPage({ server, onToggle }: { server: McpServerInfo; onToggle: (name: string, disabled: boolean) => void }) {
   const { t } = useTranslation()
-  const currentFolder = useAppStore((s) => s.currentFolder)
+  const currentFolder = useAppStore(selectSettingsProjectPath)
   const isDisabled = server.status === 'disabled'
   const isConnected = server.status === 'connected'
   const tools = server.tools ?? []
@@ -425,7 +425,7 @@ function ClaudeAiSection({ servers, loading, onToggle }: { servers: McpServerInf
 
 export function McpPage() {
   const { t } = useTranslation()
-  const currentFolder = useAppStore((s) => s.currentFolder)
+  const currentFolder = useAppStore(selectSettingsProjectPath)
   const settingsProvider = useAppStore((s) => s.settingsProvider)
   const { mcpConfigs, mcpStatus, mcpMeta, mcpLibrary, mcpbInstalled, codexMcpConfigs, codexMcpStatus, dshMcpConfigs, selectedMcpName, fetchMcpConfigs, checkMcpServers, fetchMcpLibrary, fetchMcpbInstalled, fetchCodexMcpConfigs, fetchCodexMcpStatus, fetchDshMcpConfigs, selectMcp, toggleMcpConfig } = useSettingsStore()
   const [addView, setAddView] = useState<'none' | 'form' | 'library'>('none')

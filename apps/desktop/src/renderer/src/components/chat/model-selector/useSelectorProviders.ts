@@ -195,7 +195,8 @@ export function useSelectorProviders(harness: HarnessId) {
         return
       }
       setSettingsTab('providers')
-      navigateTo('settings')
+      // Keys for this chat live on the machine it runs on.
+      navigateTo('settings', { settingsHost: accountHost ?? 'local' })
     },
   }
 }

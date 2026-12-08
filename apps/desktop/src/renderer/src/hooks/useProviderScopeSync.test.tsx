@@ -31,4 +31,28 @@ describe('useProviderScopeSync', () => {
     expect(useSettingsStore.getState().providerScope).toBe('desktop-2')
     expect(writes).toBe(settledWrites)
   })
+
+  it('follows the settings target while settings is open, then the chat again', () => {
+    useSettingsStore.setState({
+      providerScope: 'local',
+      setProviderScope: (scope: string) => { useSettingsStore.setState({ providerScope: scope }) },
+    } as never)
+    useAppStore.setState({ view: 'main', selectedHostConnectionId: 'local', currentFolder: 'remote:node-1:/work/app' } as never)
+    useChatStore.setState({ activeProject: 'remote:node-1:/work/app' } as never)
+    renderHook(() => useProviderScopeSync())
+    expect(useSettingsStore.getState().providerScope).toBe('node-1')
+
+    // Settings opens on this machine even though the chat runs on node-1.
+    act(() => { useAppStore.getState().navigateTo('settings') })
+    expect(useAppStore.getState().settingsTarget).toEqual({ connectionId: 'local', projectPath: null })
+    expect(useSettingsStore.getState().providerScope).toBe('local')
+
+    act(() => { useAppStore.getState().setSettingsHost('node-1') })
+    expect(useAppStore.getState().settingsTarget).toEqual({ connectionId: 'node-1', projectPath: 'remote:node-1:/work/app' })
+    expect(useSettingsStore.getState().providerScope).toBe('node-1')
+
+    act(() => { useAppStore.getState().setSettingsHost('local') })
+    act(() => { useAppStore.getState().navigateTo('main') })
+    expect(useSettingsStore.getState().providerScope).toBe('node-1')
+  })
 })

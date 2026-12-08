@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, ExternalLink, MessageSquare, ShieldCheck, ShieldOff, Terminal, Webhook } from 'lucide-react'
-import { useAppStore } from '@/stores/app'
+import { selectSettingsProjectPath, useAppStore } from '@/stores/app'
 import { cn } from '@superone/ui/lib/utils'
 import { scopeBadgeClass } from '@/lib/scope-badge'
 import {
@@ -54,7 +54,7 @@ function summaryFor(hook: CodexHookInfo): string {
 
 export function CodexHooksPanel() {
   const { t } = useTranslation()
-  const currentFolder = useAppStore((s) => s.currentFolder)
+  const currentFolder = useAppStore(selectSettingsProjectPath)
   const [groups, setGroups] = useState<CodexHookGroup[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)

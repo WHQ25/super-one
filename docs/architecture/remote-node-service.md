@@ -1596,6 +1596,14 @@ Consuming an opened draft sends its `leaseId` through the desktop environment
 API to `draft.delete`, then forgets the lease after deletion succeeds. Hiding a
 row in the renderer alone does not consume the node's durable draft.
 
+`session.create` may carry `draftId` and `draftLeaseId`, so two devices cannot
+both start a session from one draft; the host checks the lease before it
+creates anything. A phone keeps its drafts on the host it is paired with, so
+when it creates a session on another member that host's router
+(`member-router.ts`) checks the lease against its own `DraftControl` and sends
+the create on without the draft fields, which the next hop could not check: it
+holds neither the draft nor the lease.
+
 ## 15. Installation, Service Lifecycle, and Upgrade
 
 The Linux installation provides:

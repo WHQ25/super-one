@@ -1525,6 +1525,7 @@ async function applyNodeHostSettings(settings: AppSettings): Promise<void> {
     changed: (resource, lease) => environmentHost.publishPhoneControl(resource, lease),
     meshHome: () => meshActiveDomain()?.nodeHome ?? null,
     pairedClients: true,
+    drafts: localDraftStore(),
   })
   agentService.setRoutedSessionRelease(sessionId => phoneRpcRouter!.releaseSessions(sessionId))
   const phonePorts: NonNullable<Parameters<typeof apply>[2]>['phonePorts'] = {

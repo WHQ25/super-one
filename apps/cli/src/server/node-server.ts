@@ -111,7 +111,7 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
   const { memberLinks } = opts
   const memberRouter = createMemberRpcRouter(
     (environmentId) => memberLinks.link(environmentId),
-    { knows: (environmentId) => memberLinks.knows(environmentId), meshHome: () => opts.identity.nodeHome },
+    { knows: (environmentId) => memberLinks.knows(environmentId), meshHome: () => opts.identity.nodeHome, drafts: opts.drafts },
   )
   // What a member asked a provider for through this node is taken back when this node stops passing the step on.
   const stopWakeCancels = keepMeshWakeCancels({ nodeHome: opts.identity.nodeHome, link: (environmentId) => memberLinks.link(environmentId) })

@@ -60,3 +60,43 @@ describe('member router on a host with no link', () => {
     router.close()
   })
 })
+
+describe('member router creating a session from a draft this host keeps', () => {
+  const link = (rpc: MemberLink['client']['rpc']): MemberLink => ({
+    environmentId: 'env-node',
+    client: { rpc, subscribeDetail: vi.fn(), unsubscribeDetail: vi.fn() },
+    follow: vi.fn(),
+  } as unknown as MemberLink)
+  const create = { projectId: 'p', sessionId: 's', harnessId: 'codex', draftId: 'draft-1', draftLeaseId: 'lease-1' }
+  const ctx = { idempotencyKey: 'k' } as RpcContext
+
+  it('checks the lease here and sends the create on without the draft fields', async () => {
+    const rpc = vi.fn(async () => ({ sessionId: 's' }))
+    const assertControl = vi.fn()
+    const route = createMemberRpcRouter(() => link(rpc as never), { pairedClients: true, drafts: { assertControl } }).open(client)
+
+    expect(await route.dispatch('env-node', 'session.create', create, ctx)).toEqual({ result: { sessionId: 's' } })
+    expect(assertControl).toHaveBeenCalledWith('draft-1', 'paired-1', 'lease-1')
+    expect(rpc).toHaveBeenCalledWith('session.create', { projectId: 'p', sessionId: 's', harnessId: 'codex' }, 'env-node', expect.any(String), undefined)
+  })
+
+  it('refuses the create when this host no longer holds the lease for the caller', async () => {
+    const rpc = vi.fn()
+    const assertControl = vi.fn(() => { throw Object.assign(new Error('Draft control was released. Open the draft again.'), { code: 'failed_precondition' }) })
+    const route = createMemberRpcRouter(() => link(rpc as never), { pairedClients: true, drafts: { assertControl } }).open(client)
+
+    expect(await route.dispatch('env-node', 'session.create', create, ctx)).toEqual({
+      error: { code: 'failed_precondition', message: 'Draft control was released. Open the draft again.' },
+    })
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('sends a create with no draft on unchanged', async () => {
+    const rpc = vi.fn(async () => ({ sessionId: 's' }))
+    const route = createMemberRpcRouter(() => link(rpc as never), { pairedClients: true }).open(client)
+    const plain = { projectId: 'p', sessionId: 's', harnessId: 'codex' }
+
+    expect(await route.dispatch('env-node', 'session.create', plain, ctx)).toEqual({ result: { sessionId: 's' } })
+    expect(rpc).toHaveBeenCalledWith('session.create', plain, 'env-node', expect.any(String), undefined)
+  })
+})

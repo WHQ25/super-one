@@ -8,6 +8,7 @@ import { readTopicRef, type TopicRef } from '@superone/shared/environment/topics
 import type { RpcStreamHandlers } from '@superone/shared/environment/rpc-connection'
 import { extendReportedChain } from '@superone/shared/environment/rpc'
 import { authorizeMeshCall, capabilityIsNarrowed, harnessForMeshCall, narrowedRouteMode } from '@superone/shared/environment/capability-registry'
+import type { DraftControl } from '../drafts'
 import type { AuthenticatedClient } from '../server/auth-service'
 import type { RpcContext, RpcResult } from '../server/rpc-context'
 import { ConnectionDelivery, detailMessageId } from '../stream'
@@ -73,6 +74,30 @@ export interface MemberRouterOptions {
    * then its authorization, as for the phones paired with a desktop.
    */
   pairedClients?: boolean
+  /**
+   * The composer drafts this host keeps for its clients. A client that
+   * creates a session elsewhere from one proves its draft lease here, where
+   * the draft and the lease live (`sessionCreateForNextHop`).
+   */
+  drafts?: Pick<DraftControl, 'assertControl'>
+}
+
+/**
+ * A session created from a composer draft is fenced by that draft's lease, so
+ * two devices cannot both start it. The lease is held on the host that keeps
+ * the draft, which for a routed call is this one, not the next hop: check it
+ * here and send the call on without the draft fields the next hop cannot
+ * check.
+ */
+function sessionCreateForNextHop(p: Record<string, unknown>, actor: string, drafts: MemberRouterOptions['drafts']): Record<string, unknown> {
+  const { draftId, draftLeaseId, ...rest } = p
+  if (draftId === undefined && draftLeaseId === undefined) return p
+  if (typeof draftId !== 'string' || !draftId || typeof draftLeaseId !== 'string' || !draftLeaseId) {
+    throw error('invalid_argument', 'draftId and draftLeaseId are required together')
+  }
+  if (!drafts) throw error('unsupported', 'Draft control is not supported on this host')
+  drafts.assertControl(draftId, actor, draftLeaseId)
+  return rest
 }
 
 /** The widest page a provider serves of a session list. */
@@ -481,7 +506,7 @@ export function createMemberRpcRouter(resolve: (environmentId: string) => Promis
               if (rows === null) throw notGranted('agent', 'unavailable')
               return { result: limit === null ? rows : rows.slice(offset, offset + limit) }
             }
-            const result = await send(method, p, commandKey)
+            const result = await send(method, method === 'session.create' ? sessionCreateForNextHop(p, actor, options.drafts) : p, commandKey)
             if (method === 'terminal.attach' && result && typeof result === 'object' && 'terminal' in result) {
               return { result: { ...result, terminal: { ...(result.terminal as object), writableByMe: control.owns(actor, environmentId, 'terminal', String(p.terminalId ?? '')) } } }
             }

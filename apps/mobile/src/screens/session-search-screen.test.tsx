@@ -279,7 +279,7 @@ test('renders grouped cross-device results with environment labels and routes se
 test('opens the filter popover with tabs, disables offline environments, and toggles selections', async () => {
   const onToggleEnvironment = jest.fn()
   const onToggleProject = jest.fn()
-  const onClearAllFilters = jest.fn()
+  const onClearEnvironmentFilter = jest.fn()
 
   // The popover paints in the theme's MenuHost, which reads safe-area insets.
   await render(wrap(<MobileThemeProvider colorScheme="dark" locale="en">{page({
@@ -295,16 +295,19 @@ test('opens the filter popover with tabs, disables offline environments, and tog
     activeFilterCount: 1,
     onToggleEnvironment,
     onToggleProject,
-    onClearEnvironmentFilter: () => {},
+    onClearEnvironmentFilter,
     onClearProjectFilter: () => {},
-    onClearAllFilters,
   })}</MobileThemeProvider>))
 
   expect(screen.getByTestId('global-search-filter-badge').props.children).toBe(1)
+  expect(screen.queryByTestId('global-search-env-pill')).toBeNull()
   await fireEvent.press(screen.getByTestId('global-search-filter-button'))
   expect(screen.getByTestId('global-search-filter-menu')).toBeTruthy()
 
-  await fireEvent.press(screen.getByTestId('global-search-filter-tab-environments'))
+  // No "Selected" tab: the menu opens on Environments with the active filter checked.
+  expect(screen.queryByTestId('global-search-filter-tab-selected')).toBeNull()
+  expect(screen.getByTestId('global-search-filter-tab-environments').props.accessibilityState).toMatchObject({ selected: true })
+  expect(screen.getByTestId('global-search-filter-option-env:env-local').props.accessibilityState).toMatchObject({ checked: true })
   expect(screen.getByTestId('global-search-filter-option-env:env-off').props.accessibilityState).toMatchObject({ disabled: true })
 
   await fireEvent.press(screen.getByTestId('global-search-filter-option-env:env-node'))
@@ -314,9 +317,9 @@ test('opens the filter popover with tabs, disables offline environments, and tog
   await fireEvent.press(screen.getByTestId('global-search-filter-option-project:/work/app'))
   expect(onToggleProject).toHaveBeenCalledWith('/work/app')
 
-  await fireEvent.press(screen.getByTestId('global-search-filter-tab-selected'))
-  await fireEvent.press(screen.getByTestId('global-search-filter-clear-all'))
-  expect(onClearAllFilters).toHaveBeenCalledTimes(1)
+  await fireEvent.press(screen.getByTestId('global-search-filter-tab-environments'))
+  await fireEvent.press(screen.getByTestId('global-search-filter-clear'))
+  expect(onClearEnvironmentFilter).toHaveBeenCalledTimes(1)
 })
 
 test('SessionSearchScreen routes setting tap directly from local catalog', async () => {

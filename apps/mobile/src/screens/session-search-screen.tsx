@@ -97,7 +97,6 @@ export function SessionSearchScreen(props: SessionSearchScreenProps) {
       onToggleProject={search.toggleProject}
       onClearEnvironmentFilter={search.clearEnvironmentFilter}
       onClearProjectFilter={search.clearProjectFilter}
-      onClearAllFilters={search.clearAllFilters}
       onSelectResult={handleSelectResult}
       autoFocus
       onOpenSession={props.onOpenSession}
@@ -130,7 +129,6 @@ export interface SessionSearchViewProps {
   onToggleProject?: (projectKey: string) => void
   onClearEnvironmentFilter?: () => void
   onClearProjectFilter?: () => void
-  onClearAllFilters?: () => void
   onSelectResult?: (item: GlobalSearchResultItem) => void
 }
 
@@ -264,14 +262,6 @@ export function SessionSearchView(props: SessionSearchViewProps) {
           onScopeChange={props.onScopeChange}
           botsEnabled={props.botsEnabled}
           totalCount={totalCount}
-          buckets={buckets}
-          environmentFilter={props.environmentFilter ?? 'all'}
-          projectFilter={props.projectFilter ?? 'default'}
-          currentProjectKey={props.currentProjectKey}
-          onClearEnvironment={props.onClearEnvironmentFilter}
-          onClearProject={props.onClearProjectFilter}
-          onClearAllFilters={props.onClearAllFilters}
-          onOpenFilters={canOpenFilters ? filterMenu.open : undefined}
         />
       ) : null}
 
@@ -367,7 +357,6 @@ export function SessionSearchView(props: SessionSearchViewProps) {
           onToggleProject={props.onToggleProject!}
           onClearEnvironment={props.onClearEnvironmentFilter ?? (() => {})}
           onClearProject={props.onClearProjectFilter ?? (() => {})}
-          onClearAll={props.onClearAllFilters ?? (() => {})}
         />
       ) : null}
     </View>

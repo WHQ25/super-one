@@ -70,9 +70,7 @@ export function buildFilterMenuEntries(
     disabled: Boolean(project.project.missing),
   }))
 
-  if (tab === 'environments') return envEntries
-  if (tab === 'projects') return projectEntries
-  return [...envEntries.filter((entry) => entry.selected), ...projectEntries.filter((entry) => entry.selected)]
+  return tab === 'environments' ? envEntries : projectEntries
 }
 
 export interface GlobalSearchFilterMenuProps {
@@ -87,7 +85,6 @@ export interface GlobalSearchFilterMenuProps {
   onToggleProject: (projectKey: string) => void
   onClearEnvironment: () => void
   onClearProject: () => void
-  onClearAll: () => void
 }
 
 /** A compact popover under the filter button — touch-sized rows, no sheet. */
@@ -102,13 +99,12 @@ export function GlobalSearchFilterMenu({
   onToggleProject,
   onClearEnvironment,
   onClearProject,
-  onClearAll,
 }: GlobalSearchFilterMenuProps) {
   const { tokens } = useMobileTheme()
   const { colors, radius, spacing } = tokens
   const { t } = useMobileLocale()
   const counts = countActiveFilters(environmentFilter, projectFilter, currentProjectKey)
-  const [activeTab, setActiveTab] = useState<FilterMenuTab>(() => (counts.total > 0 ? 'selected' : 'environments'))
+  const [activeTab, setActiveTab] = useState<FilterMenuTab>(() => (counts.envCount === 0 && counts.projectCount > 0 ? 'projects' : 'environments'))
 
   const entries = useMemo(
     () => buildFilterMenuEntries(activeTab, buckets, environmentFilter, projectFilter, currentProjectKey),
@@ -117,34 +113,24 @@ export function GlobalSearchFilterMenu({
   const showEnvironmentLabel = buckets.length > 1
 
   const tabs: Array<{ id: FilterMenuTab; label: string; count: number }> = [
-    { id: 'selected', label: t('Selected'), count: counts.total },
     { id: 'environments', label: t('Environments'), count: counts.envCount },
     { id: 'projects', label: t('Projects'), count: counts.projectCount },
   ]
 
-  const activeTabCount = activeTab === 'environments'
-    ? counts.envCount
-    : activeTab === 'projects'
-      ? counts.projectCount
-      : counts.total
-
-  const handleClearActive = () => {
-    if (activeTab === 'environments') onClearEnvironment()
-    else if (activeTab === 'projects') onClearProject()
-    else onClearAll()
-  }
+  const activeTabCount = activeTab === 'environments' ? counts.envCount : counts.projectCount
+  const handleClearActive = activeTab === 'environments' ? onClearEnvironment : onClearProject
 
   return (
     <AnchoredMenu anchor={anchor} title="Filters" onDismiss={onDismiss} width={300}
       titleAccessory={activeTabCount > 0 ? (
         <Pressable
-          testID="global-search-filter-clear-all"
+          testID="global-search-filter-clear"
           accessibilityRole="button"
           onPress={handleClearActive}
           style={({ pressed }) => ({ marginLeft: 'auto', paddingHorizontal: 8, paddingVertical: 6, opacity: pressed ? 0.6 : 1 })}
         >
           <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '500' }}>
-            {activeTab === 'selected' ? t('Clear all') : t('Clear')}
+            {t('Clear')}
           </Text>
         </Pressable>
       ) : null}
@@ -195,15 +181,8 @@ export function GlobalSearchFilterMenu({
 
 
         {entries.length === 0 ? (
-          <View testID="global-search-filter-empty" style={{ alignItems: 'center', paddingVertical: spacing.lg, paddingHorizontal: spacing.sm, gap: spacing.xs }}>
-            <Text style={{ fontSize: 13, color: colors.mutedForeground }}>
-              {activeTab === 'selected' ? t('No filters selected') : t('No available items')}
-            </Text>
-            {activeTab === 'selected' ? (
-              <Text style={{ fontSize: 12, color: colors.mutedForeground, textAlign: 'center' }}>
-                {t('Choose environments or projects in the other tabs.')}
-              </Text>
-            ) : null}
+          <View testID="global-search-filter-empty" style={{ alignItems: 'center', paddingVertical: spacing.lg, paddingHorizontal: spacing.sm }}>
+            <Text style={{ fontSize: 13, color: colors.mutedForeground }}>{t('No available items')}</Text>
           </View>
         ) : (
           <View>
@@ -233,21 +212,6 @@ export function GlobalSearchFilterMenu({
                     opacity: entry.disabled ? 0.45 : 1,
                   })}
                 >
-                  <View
-                    style={{
-                      width: 18,
-                      height: 18,
-                      borderRadius: 4,
-                      borderWidth: 1.5,
-                      borderColor: entry.selected ? colors.primary : colors.border,
-                      backgroundColor: entry.selected ? colors.primary : 'transparent',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    {entry.selected ? <Check size={12} color={colors.primaryForeground} strokeWidth={2.5} /> : null}
-                  </View>
-
                   {entry.kind === 'env' ? (
                     <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
                       <EnvironmentKindIcon
@@ -288,6 +252,7 @@ export function GlobalSearchFilterMenu({
                       </View>
                     </View>
                   )}
+                  {entry.selected ? <Check size={15} color={colors.primary} /> : null}
                 </Pressable>
               )
             })}

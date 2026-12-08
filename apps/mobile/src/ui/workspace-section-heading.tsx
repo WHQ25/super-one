@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
-import { Bot, ChevronRight, NotebookPen, Pin } from 'lucide-react-native'
+import { Bot, ChevronRight, CircleCheck, NotebookPen, Pin } from 'lucide-react-native'
 import { Text } from './text'
 import { useMobileTheme } from '../theme/context'
 import { useIconMotion } from './use-icon-motion'
 import { DRAFT_GROUP_EASING, DRAFT_GROUP_MS } from '../navigation/draft-motion'
 
-const SECTION_ICON = { pinned: Pin, drafts: NotebookPen, bots: Bot } as const
+const SECTION_ICON = { pinned: Pin, drafts: NotebookPen, bots: Bot, settled: CircleCheck } as const
 
 /**
- * Heading for the cross-project Pinned and Drafts groups.
- * The desktop glyph stays in the slot (Pin, NotebookPen). A chevron at the
- * end points down while the group is open. The count badge shows only while
- * the group is folded, as on the desktop.
+ * Heading for a foldable sidebar group (Pinned, Drafts, Bots, Settled).
+ * The group's glyph stays in the leading slot; the chevron sits at the end,
+ * like every other mobile disclosure, and points down while the group is open.
+ * The count badge shows only while the group is folded, as on the desktop.
  */
 export function WorkspaceSectionHeading({
   section,

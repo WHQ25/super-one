@@ -20,6 +20,7 @@ test('keeps rows unmounted until the heading is opened, and shows the total whil
   )
   expect(screen.queryByText('Finished thread')).toBeNull()
   expect(screen.getByText('12')).toBeTruthy()
+  expect(screen.getByTestId('workspace-section-icon-settled')).toBeTruthy()
   await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Settled, 12' })) })
   expect(onToggle).toHaveBeenCalledTimes(1)
 })
@@ -35,6 +36,8 @@ test('scrolls the loaded rows while open, without a Show more control', async ()
   expect(screen.queryByRole('button', { name: 'Show More Settled Sessions' })).toBeNull()
   expect(screen.queryByText('Show More')).toBeNull()
   expect(screen.queryByText('12')).toBeNull()
+  // The glyph stays put while open; only the trailing chevron turns.
+  expect(screen.getByTestId('workspace-section-icon-settled')).toBeTruthy()
 })
 
 test('shows the failure instead of an empty group', async () => {

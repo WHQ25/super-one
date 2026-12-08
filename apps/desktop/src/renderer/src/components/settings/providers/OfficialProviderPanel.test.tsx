@@ -15,6 +15,11 @@ vi.mock("@/stores/chat", () => ({
     }),
 }));
 
+vi.mock("@/stores/app", () => ({
+  selectSettingsProjectPath: (state: { currentFolder: string }) => state.currentFolder,
+  useAppStore: (selector: (state: unknown) => unknown) => selector({ currentFolder: "/project" }),
+}));
+
 vi.mock("../../ProviderLabel", () => ({
   ProviderLabel: () => <span>OpenAI</span>,
 }));

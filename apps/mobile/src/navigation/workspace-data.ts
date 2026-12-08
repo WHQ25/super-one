@@ -177,15 +177,19 @@ export async function readProjectSessions(
 ): Promise<SessionPage> {
   if (isRemoteTarget(client, environmentId)) {
     const projectId = await resolveProjectIdForHost(client, projectPath, environmentId)
-    const rows = await client.rpc<unknown[]>(
+    // A node's `session.list` has no total. One row past the page says whether
+    // more follow; guessing from a full page instead made every refresh (which
+    // asks for exactly the rows already loaded) report one more row, and the
+    // list then paged for it and drew its loading row again each time.
+    const rows = normalizeUniversalRows(await client.rpc<unknown[]>(
       'session.list',
-      { projectId, limit, offset },
+      { projectId, limit: limit + 1, offset },
       { environmentId },
-    )
-    const sessions = normalizeUniversalRows(rows)
+    ))
+    const sessions = rows.slice(0, limit)
     return {
       sessions,
-      totalCount: offset + sessions.length + (sessions.length === limit ? 1 : 0),
+      totalCount: offset + sessions.length + (rows.length > limit ? 1 : 0),
     }
   }
   const result = await projectRpc(client, projectPath, 'sessionList.page', { limit, offset }) as {

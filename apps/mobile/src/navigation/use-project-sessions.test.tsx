@@ -51,3 +51,38 @@ test('an offline page read is tried once, not in a loop', async () => {
   expect(offsets).toEqual([0, SESSION_PAGE_SIZE])
   expect(result.current.error).toBe('')
 })
+
+test('a node list that fits its loaded rows has no more to page, so no loading row comes back', async () => {
+  const { client, offsets } = nodeClient([row('a'), row('b'), row('c')])
+  const cache = new WorkspaceListCache()
+  const project = { path: '/repo', name: 'repo' }
+  const { result } = await renderHook(() => useProjectSessions({ client, project, cache, environmentId: 'node' }))
+
+  await waitFor(() => expect(result.current.loaded).toBe(true))
+  expect(result.current.hasMore).toBe(false)
+  expect(offsets).toEqual([0])
+})
+
+test('a page read stranded by a re-armed list does not leave its loading row behind', async () => {
+  const settled = Array.from({ length: SESSION_PAGE_SIZE }, (_, index) => row(`settled-${index}`, { isSettled: true }))
+  let release: (() => void) | undefined
+  const rows = [...settled, row('a')]
+  const client = {
+    environmentId: 'desk',
+    rpc: async (method: string, payload: { limit: number; offset: number }) => {
+      if (method === 'project.list') return [{ projectId: 'p1', path: '/repo' }]
+      if (payload.offset > 0) await new Promise<void>(resolve => { release = resolve })
+      return rows.slice(payload.offset, payload.offset + payload.limit)
+    },
+  } as unknown as RelayClient
+  const project = { path: '/repo', name: 'repo' }
+  const { result, rerender } = await renderHook(({ cache }: { cache: WorkspaceListCache }) => useProjectSessions({ client, project, cache, environmentId: 'node' }),
+    { initialProps: { cache: new WorkspaceListCache() } })
+
+  await waitFor(() => expect(result.current.loadingMore).toBe(true))
+  await rerender({ cache: new WorkspaceListCache() })
+  release?.()
+  await waitFor(() => expect(result.current.loaded).toBe(true))
+  await new Promise(resolve => setTimeout(resolve, 20))
+  expect(result.current.loadingMore).toBe(false)
+})

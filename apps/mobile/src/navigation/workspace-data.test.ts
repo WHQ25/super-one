@@ -101,6 +101,29 @@ describe('workspace-data multi-environment helpers', () => {
     expect(client.rpc).toHaveBeenCalledWith('project.list', {}, { timeoutMs: 12_000, environmentId: 'env-remote' })
   })
 
+  it('reads one row past a remote page, so a refresh of every loaded row does not claim one more', async () => {
+    const stored = Array.from({ length: 40 }, (_, i) => ({ sessionId: `s${i}`, title: `S${i}`, harnessId: 'codex' }))
+    const client = makeMultiEnvClient(async (method, payload) => {
+      if (method === 'project.list') return [{ projectId: 'proj-r1', path: '/srv/app', name: 'app' }]
+      if (method === 'session.list') {
+        const { limit, offset } = payload as { limit: number; offset: number }
+        return stored.slice(offset, offset + limit)
+      }
+      return null
+    })
+    const read = (limit: number, offset = 0) => readProjectSessions(client, 'remote:c1:/srv/app', { environmentId: 'env-remote', limit, offset })
+
+    const first = await read(30)
+    expect(first.sessions).toHaveLength(30)
+    expect(first.totalCount).toBe(31)
+    // A refresh asks for exactly the 40 rows already loaded: none follow.
+    const refreshed = await read(40)
+    expect(refreshed.sessions).toHaveLength(40)
+    expect(refreshed.totalCount).toBe(40)
+    const last = await read(30, 30)
+    expect(last).toMatchObject({ totalCount: 40 })
+  })
+
   it('uses sessionList.* on local host and universal session.* RPCs on remote environment', async () => {
     const client = makeMultiEnvClient(async (method, payload, options) => {
       if (method === 'sessionList.page') {
@@ -110,7 +133,7 @@ describe('workspace-data multi-environment helpers', () => {
         return [{ projectId: 'proj-r1', path: '/srv/app', name: 'app' }]
       }
       if (method === 'session.list' && options?.environmentId === 'env-remote') {
-        expect(payload).toEqual({ projectId: 'proj-r1', limit: 30, offset: 0 })
+        expect(payload).toEqual({ projectId: 'proj-r1', limit: 31, offset: 0 })
         return [{ sessionId: 's-remote', title: 'Remote', harnessId: 'codex', updatedAt: 1700000000000, unread: true }]
       }
       if (method === 'session.listSettled' && options?.environmentId === 'env-remote') {

@@ -102,6 +102,8 @@ export function useProjectSessions({
     setTotal(held?.total ?? seeded.length)
     setSynced(held?.revision ?? null)
     setError('')
+    // A page still in flight belongs to the run this one strands; it will not clear its own loading row.
+    setLoadingMore(false)
     setExpandedIds(new Set())
     if (held) { setBusy(false); setLoaded(true); return }
     setLoaded(false)

@@ -68,6 +68,9 @@ against the title. A running turn or a live voice call hides Settle; a row
 already in Settled offers Unsettle and Delete.
 The host still pages *rows*, so a page can stop inside a parent's children.
 The list keeps asking for the next page while those rows add nothing visible.
+A node's `session.list` returns no total, so each read asks for one row past
+the page to learn whether more follow; a refresh of the loaded rows must not
+report one more, or the list pages for it and redraws its loading row.
 A live child the list has not paged in yet is inserted from `session_activity`,
 whose `parentSessionId` nests it under its parent.
 Live work is the exception, matching the desktop sidebar: groups that are

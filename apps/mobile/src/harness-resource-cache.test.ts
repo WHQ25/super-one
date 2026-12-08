@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { clearHarnessResources, markHarnessResourcesStale, peekHarnessResource, preloadHarnessResources, refreshHarnessResources, requestHarnessResource } from './harness-resource-cache'
+import { bindHarnessPersistence, clearHarnessResources, markHarnessResourcesStale, peekHarnessResource, preloadHarnessResources, refreshHarnessResources, requestHarnessResource } from './harness-resource-cache'
 import { peekSlashCatalog, requestSlashCatalog } from './slash-catalog'
 
 const makeClient = () => ({ resolveProject: async () => ({ environmentId: 'desk', projectId: 'p' }), rpc: vi.fn(async (..._args: unknown[]) => ({ models: [{ id: 'model' }] })) })
@@ -27,6 +27,16 @@ describe('connection harness resources', () => {
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(peekHarnessResource(client, 'get_system_info', '/p', 'claude')?.models).toHaveLength(1)
   })
+  it('peeks a catalog an earlier launch saved, before this connection reads it', () => {
+    const client = makeClient()
+    const saved = new Map<string, unknown>()
+    bindHarnessPersistence(client, { get: (key: string) => saved.get(key), set: (key: string, value: unknown) => { saved.set(key, value) } } as never)
+    expect(peekHarnessResource(client, 'get_system_info', '/p', 'claude')).toBeUndefined()
+    saved.set(`catalog:${JSON.stringify(['get_system_info', '/p', 'claude'])}`, { models: [{ id: 'saved' }] })
+    expect(peekHarnessResource(client, 'get_system_info', '/p', 'claude')?.models).toEqual([{ id: 'saved' }])
+    expect(client.rpc).not.toHaveBeenCalled()
+  })
+
   it('preloads every harness once and shares requests with the shell and command catalog', async () => {
     const client = makeClient()
     await preloadHarnessResources(client, '/p', ['claude', 'codex', 'claude'])

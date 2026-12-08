@@ -44,11 +44,21 @@ function splitProviderKey(type: keyof Resources, provider: string, acpAgentId?: 
 
 const keyFor = (type: keyof Resources, projectPath: string, cacheProvider: string) => JSON.stringify([type, projectPath, cacheProvider])
 
+/** The entry for `key`, seeded from what an earlier launch saved when this connection has not read it yet. */
+function entryFor(client: Client, key: string): Entry | undefined {
+  const cache = entries(client)
+  if (!cache.has(key)) {
+    const value = persistence.get(client)?.get(`catalog:${key}`)
+    if (value !== undefined) cache.set(key, { value, pending: Promise.resolve(value), updatedAt: 0, refreshing: false })
+  }
+  return cache.get(key)
+}
+
 export function peekHarnessResource<T extends keyof Resources>(
   client: Client, type: T, projectPath: string, provider: string, acpAgentId?: string | null,
 ): Resources[T] | undefined {
   const { cacheProvider } = splitProviderKey(type, provider, acpAgentId)
-  return entries(client).get(keyFor(type, projectPath, cacheProvider))?.value as Resources[T] | undefined
+  return entryFor(client, keyFor(type, projectPath, cacheProvider))?.value as Resources[T] | undefined
 }
 
 export function requestHarnessResource<T extends keyof Resources>(
@@ -66,11 +76,7 @@ export function requestHarnessResource<T extends keyof Resources>(
   const isRefresh = typeof refresh === 'boolean' ? refresh : Boolean(refresh.force)
   const { harnessId, acpAgentId: resolvedAcpAgentId, cacheProvider } = splitProviderKey(type, provider, effectiveAcpAgentId)
   const key = keyFor(type, projectPath, cacheProvider)
-  if (!cache.has(key)) {
-    const value = persistence.get(client)?.get(`catalog:${key}`)
-    if (value !== undefined) cache.set(key, { value, pending: Promise.resolve(value), updatedAt: 0, refreshing: false })
-  }
-  const existing = cache.get(key)
+  const existing = entryFor(client, key)
   if (existing && !isRefresh) {
     if (existing.value !== undefined && Date.now() - existing.updatedAt > 60_000 && !existing.refreshing) {
       void requestHarnessResource(client, type, projectPath, cacheProvider, true).catch(() => {})

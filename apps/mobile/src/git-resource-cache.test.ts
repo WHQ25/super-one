@@ -1,6 +1,6 @@
 import { resolveTestProject } from './project-rpc.test-fixtures'
 import { describe, expect, it, vi } from 'vitest'
-import { invalidateGitResources, requestGitResource } from './git-resource-cache'
+import { invalidateGitResources, peekGitResource, requestGitResource } from './git-resource-cache'
 
 describe('project git freshness', () => {
   it('shares pending reads, expires git before branches, and invalidates the changed project', async () => {
@@ -41,5 +41,15 @@ describe('project git freshness', () => {
     const client = { resolveProject: resolveTestProject, rpc: vi.fn(async () => ({ branch: null, head: 'abc1234', ahead: 2, behind: 1, porcelain: ' M first.ts\n?? second.ts\n', insertions: 5, deletions: 3 })) }
     expect(await requestGitResource(client, 'git.status', '/a')).toEqual({ branch: null, head: 'abc1234', ahead: 2, behind: 1, dirty: { files: 2, insertions: 5, deletions: 3 } })
     expect(client.rpc).toHaveBeenCalledWith('git.status', { projectId: 'p' }, { environmentId: 'desktop' })
+  })
+  it('keeps the last value readable past expiry and invalidation, for a revisit to paint', async () => {
+    const client = { resolveProject: resolveTestProject, rpc: vi.fn(async () => ({ branch: 'main' })) }
+    expect(peekGitResource(client, 'git.status', '/a')).toBeUndefined()
+    await requestGitResource(client, 'git.status', '/a')
+    invalidateGitResources(client, '/a')
+    expect(peekGitResource(client, 'git.status', '/a')).toMatchObject({ branch: 'main' })
+    client.rpc.mockResolvedValueOnce({ branch: 'next' })
+    await requestGitResource(client, 'git.status', '/a')
+    expect(peekGitResource(client, 'git.status', '/a')).toMatchObject({ branch: 'next' })
   })
 })

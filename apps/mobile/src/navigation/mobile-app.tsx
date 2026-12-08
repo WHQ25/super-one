@@ -24,7 +24,7 @@ import { PersistedWorkspace } from '../persisted-workspace'
 import { composerDraftFromMessage } from '../composer-message-content'
 import { networkLedger } from '../network-ledger'
 import type { AgentEvent, RemoteSystemInfo } from '@superone/shared/agent-types'
-import { invalidateGitResources, requestGitResource } from '../git-resource-cache'
+import { invalidateGitResources, peekGitResource, requestGitResource } from '../git-resource-cache'
 import { validateTurnAttachments } from '@superone/shared/attachment-validation'
 import { refreshSessionCatalog } from '../session-catalog-refresh'
 import { useNativeInputRequests } from './use-native-input-requests'
@@ -254,6 +254,7 @@ export function MobileApp() {
   const [projects, setProjects] = useState<Project[]>([])
   const [sessions, setSessions] = useState<SessionRow[]>([])
   const [project, setProject] = useState<Project | null>(null)
+  const projectRef = useLatestRef(project)
   // The project a switch is opening. The device and harnesses on screen follow
   // it from the tap, not once its sessions and Git state have loaded.
   const [switchingProject, setSwitchingProject] = useState<Project | null>(null)
@@ -1011,6 +1012,28 @@ export function MobileApp() {
     recoverChatView(message.message)
   }
 
+  /**
+   * The selected harness's settings and roots for a new session in `path`:
+   * painted from the cached catalogs at once, read only when none is cached.
+   */
+  const loadLandingSettings = (client: RelayClient, path: string) => {
+    const request = ++systemInfoRequestRef.current
+    const activeProvider = harnessSelection.selectedProviderRef.current
+    const activeAcpAgentId = harnessSelection.selectedAcpAgentIdRef.current
+    const isCurrent = () => clientRef.current === client && request === systemInfoRequestRef.current
+    const applySystem = (info: RemoteSystemInfo) => applySystemInfo(activeProvider, info)
+    const applyResources = (resources: { workspaceDirs?: string[] } | undefined) => setWorkspaceDirs(resources?.workspaceDirs ?? [])
+    const system = peekHarnessResource(client, 'get_system_info', path, activeProvider, activeAcpAgentId)
+    if (system) applySystem(system)
+    else {
+      refreshSessionCatalog(() => requestHarnessResource(client, 'get_system_info', path, activeProvider, false, activeAcpAgentId),
+        isCurrent, applySystem, () => setStatus(t('Agent settings are unavailable. Refresh the model list and try again.')))
+    }
+    const resources = peekHarnessResource(client, 'get_project_resources', path, activeProvider)
+    if (resources) applyResources(resources)
+    else refreshSessionCatalog(() => requestHarnessResource(client, 'get_project_resources', path, activeProvider), isCurrent, applyResources, () => applyResources(undefined))
+  }
+
   const handleChatViewMessage = (raw: string) => {
     let message: HostOutbound
     try {
@@ -1371,18 +1394,13 @@ export function MobileApp() {
     setHarnessOptions(options)
     if (shellDetailsRequestRef.current !== initialShellRequest || runtimeRef.current || sessionTransitionRef.current.isActive) return true
     harnessSelection.applyDefaultOption(options[0])
-    const activeProvider = harnessSelection.selectedProviderRef.current
-    const activeAcpAgentId = harnessSelection.selectedAcpAgentIdRef.current
     const initialProject = projectRows.find(row => row.path === cachedProject?.path) ?? projectRows[0]
     if (initialProject) {
       // Warm only the selected harness; another provider may start a process
       // merely to list models and is loaded when the user chooses it.
       await openProject(initialProject, false)
       if (clientRef.current !== client || shellDetailsRequestRef.current !== initialShellRequest + 1 || runtimeRef.current || sessionTransitionRef.current.isActive) return true
-      const system = peekHarnessResource(client, 'get_system_info', initialProject.path, activeProvider, activeAcpAgentId)
-      if (system) applySystemInfo(activeProvider, system)
-      const resources = peekHarnessResource(client, 'get_project_resources', initialProject.path, activeProvider)
-      setWorkspaceDirs(resources?.workspaceDirs ?? [])
+      loadLandingSettings(client, initialProject.path)
       if (!cachedProject) setScreen('chat')
     } else {
       await loadMcpIcons(client)
@@ -1604,17 +1622,21 @@ export function MobileApp() {
     const targetBucket = findBucketForProjectKey(multiDeviceRef.current.buckets, p.path)
     const targetEnvironmentId = targetBucket?.environmentId
     if (targetEnvironmentId) multiDeviceRef.current.setActiveEnvironmentId(targetEnvironmentId)
-    const [, , page] = await Promise.all([
-      preloadHarnessResources(client, p.path, [preloadKey]),
-      loadMcpIcons(client, p.path),
-      readProjectSessions(client, p.path, targetEnvironmentId ? { environmentId: targetEnvironmentId } : undefined),
-      refreshGitInfo(p.path),
-    ])
-    if (navigation !== sessionLinkGenerationRef.current || clientRef.current !== client || projectRequest !== shellDetailsRequestRef.current) return
+    // The switch lands on what this connection last read of the project; the
+    // reads below refresh it in place instead of holding the switch for a
+    // round trip to the project's host.
     setProject(p)
-    setSessions(page.sessions)
-    // This page is the list the drawer would otherwise read again on its next open.
-    cache.store(p.path, { rows: page.sessions, total: page.totalCount, revision: listRevision })
+    setSessions(cache.get(p.path)?.rows ?? [])
+    replaceGitInfo(peekGitResource(client, 'git.status', p.path) ?? null)
+    void preloadHarnessResources(client, p.path, [preloadKey])
+    void loadMcpIcons(client, p.path)
+    void refreshGitInfo(p.path).catch(() => {})
+    runUiAction(async () => {
+      const page = await readProjectSessions(client, p.path, targetEnvironmentId ? { environmentId: targetEnvironmentId } : undefined)
+      // This page is the list the drawer would otherwise read again on its next open.
+      cache.store(p.path, { rows: page.sessions, total: page.totalCount, revision: listRevision })
+      if (clientRef.current === client && projectRef.current?.path === p.path) setSessions(page.sessions)
+    }, setStatus, 'failed to load sessions')
   }
 
   const loadShellDetails = async (
@@ -2150,24 +2172,7 @@ export function MobileApp() {
     // Draft saving must resume even if the optional settings read later fails.
     remoteDrafts.begin()
     const client = clientRef.current
-    if (client && targetProject) {
-      const request = ++systemInfoRequestRef.current
-      const path = targetProject.path
-      const activeProvider = harnessSelection.selectedProviderRef.current
-      const activeAcpAgentId = harnessSelection.selectedAcpAgentIdRef.current
-      const system = peekHarnessResource(client, 'get_system_info', path, activeProvider, activeAcpAgentId)
-      const isCurrent = () => clientRef.current === client && request === systemInfoRequestRef.current
-      const apply = (info: RemoteSystemInfo) => {
-        applySystemInfo(activeProvider, info)
-        const resources = peekHarnessResource(client, 'get_project_resources', path, activeProvider)
-        setWorkspaceDirs(resources?.workspaceDirs ?? [])
-      }
-      if (system) apply(system)
-      else {
-        refreshSessionCatalog(() => requestHarnessResource(client, 'get_system_info', path, activeProvider, false, activeAcpAgentId),
-          isCurrent, apply, () => setStatus(t('Agent settings are unavailable. Refresh the model list and try again.')))
-      }
-    }
+    if (client && targetProject) loadLandingSettings(client, targetProject.path)
   }, targetProject)
   /** Open a project for a new session — the picker's only exit that keeps state. */
   const chooseProject = (target: Project) =>

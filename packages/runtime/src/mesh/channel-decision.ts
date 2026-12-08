@@ -98,5 +98,5 @@ export function decideMeshClient(
   const state = hold?.(fingerprint) ?? null
   if (state?.suspended) return { status: 'suspended', fingerprint, rosterHead: merged.rosterHash }
   if (state?.paused) return { status: 'paused', fingerprint, rosterHead: merged.rosterHash }
-  return { status: 'ok', fingerprint, rosterHead: merged.rosterHash, roster: merged.records }
+  return { status: 'ok', fingerprint, name: member.name, rosterHead: merged.rosterHash, roster: merged.records }
 }

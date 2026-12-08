@@ -6,7 +6,7 @@
  * §13.1); the mailbox tools themselves arrive through `runRemoteChildMailboxTool`.
  */
 
-import type { AgentEvent } from '@superone/shared/agent-types'
+import type { AgentEvent, SessionAgentLaunchConfig } from '@superone/shared/agent-types'
 import { collabAgentDetail, collabAgentSummary, unknownCollabAgentMessage } from '@superone/shared/collab-agent-catalog'
 import { parseGrantConfig } from '@superone/runtime/collaboration'
 import { getDb } from '../db/database'
@@ -92,7 +92,8 @@ function nodeConfirmEmitter(caller: NodeSessionCaller) {
 /**
  * The caller's machines to launch on: this desktop with its own profiles (the
  * caller's `agent` grant here, checked before any tool, covers it), and the
- * other connected machines that each accept `agent` from this desktop.
+ * other connected machines that each accept `agent` from this desktop. Only
+ * the harnesses that grant admits are listed.
  */
 async function listNodeSessionAgents(caller: NodeSessionCaller, args: { id?: string; environment?: string }): Promise<ToolReply> {
   const local = listSessionAgentProfiles()
@@ -103,7 +104,13 @@ async function listNodeSessionAgents(caller: NodeSessionCaller, args: { id?: str
       (environmentId) => environmentId !== caller.environmentId && checkNodeAgentLaunch(caller.environmentId, [environmentId]).ok,
     ),
   ])
-  const environments: typeof remotes = desktop ? [{ ...desktop, agents: local }, ...remotes] : remotes
+  const admitted = new Map<string, boolean>()
+  const admits = (harnessId: string) => {
+    if (!admitted.has(harnessId)) admitted.set(harnessId, checkNodeAgentLaunch(caller.environmentId, [], [harnessId]).ok)
+    return admitted.get(harnessId)!
+  }
+  const environments: typeof remotes = (desktop ? [{ ...desktop, agents: local }, ...remotes] : remotes)
+    .map((env) => ({ ...env, agents: env.agents.filter((agent) => admits(agent.harnessId)) }))
   const id = args.id?.trim()
   const environment = args.environment?.trim()
   if (id && environment) {
@@ -122,14 +129,18 @@ async function listNodeSessionAgents(caller: NodeSessionCaller, args: { id?: str
   })
 }
 
-/** The grant of `launchId` must be this caller's, and its machine must still accept `agent`. */
+/** The grant of `launchId` must be this caller's, and its machine and harness must still be accepted. */
 function checkStart(caller: NodeSessionCaller, args: SessionStartArgs): string | null {
   const launchId = typeof args.launchId === 'string' ? args.launchId.trim() : ''
   const grant = launchId ? collaborationStore().grantForLaunch(caller.sessionId, launchId) : null
   if (!grant) return null
-  const config = parseGrantConfig(grant.config_json)
+  const config = parseGrantConfig<SessionAgentLaunchConfig & { peerHarnessId?: string }>(grant.config_json)
   if (config.remoteParent?.environmentId !== caller.environmentId) return `${launchId} was not approved for this session`
-  const decision = checkNodeAgentLaunch(caller.environmentId, config.remote ? [config.remote.environmentId] : [])
+  const target = config.remote?.environmentId ?? config.remotePeer?.environmentId
+  const harness = grant.kind === 'link'
+    ? config.peerHarnessId
+    : findSessionAgentProfile(listSessionAgentProfiles(), grant.agent_id)?.harnessId ?? grant.agent_id.replace(/-base$/, '')
+  const decision = checkNodeAgentLaunch(caller.environmentId, target ? [target] : [], harness ? [harness] : [])
   return decision.ok ? null : decision.message
 }
 
@@ -160,8 +171,8 @@ export async function runNodeSessionCollabTool(
           parent: await describeNodeParent(caller),
           args: args as unknown as RequestSessionAgentsArgs,
           emitter: nodeConfirmEmitter(caller),
-          check: (targets) => {
-            const result = checkNodeAgentLaunch(caller.environmentId, targets)
+          check: (targets, harnesses) => {
+            const result = checkNodeAgentLaunch(caller.environmentId, targets, harnesses)
             return result.ok ? null : result.message
           },
           ...(signal ? { signal } : {}),

@@ -1414,6 +1414,12 @@ export const zh: Messages = {
         capabilities: '能力',
         connections: '连接',
       },
+      target: {
+        machine: '机器',
+        project: '项目',
+        noProject: '不指定项目',
+        remoteNoProjectHint: '选择项目后可管理它的 Skills 和 MCP。',
+      },
       providers: {
         claude: 'Claude Code',
         codex: 'Codex',

@@ -8,7 +8,7 @@ import {
   type ExternalCliUpdateInfo,
 } from '@superone/shared/environment/external-cli-install'
 import { mockIpc } from '../../../../../../.storybook/mock-ipc'
-import { useAppStore } from '@/stores/app'
+import { useAppStore, type SettingsTarget } from '@/stores/app'
 import { useSettingsStore } from '@/stores/settings'
 
 export type CatalogRow = {
@@ -104,6 +104,8 @@ export type Scenario = {
   focusKey?: string
   catalogPending?: boolean
   width?: number
+  /** Machine the settings view targets; defaults to this one. */
+  settingsTarget?: SettingsTarget
 }
 
 const listeners = new Set<ProgressListener>()
@@ -465,7 +467,10 @@ export function StoryFrame({
       settingsProvider: select,
       harnessConfigSection: mountScenario.section ?? 'preferences',
       harnessListFocusKey: mountScenario.focusKey ?? null,
+      settingsTarget: mountScenario.settingsTarget ?? { connectionId: 'local', projectPath: null },
     })
+    // SettingsLayout keeps the provider store on the target; this frame renders the page alone.
+    useSettingsStore.setState({ providerScope: mountScenario.settingsTarget?.connectionId ?? 'local' })
     return () => {
       clearInstallTimers()
       listeners.clear()

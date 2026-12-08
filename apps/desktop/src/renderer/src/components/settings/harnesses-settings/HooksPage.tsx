@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Plus, Pencil, Trash2, Terminal, MessageSquare, Bot, Globe, Server } from 'lucide-react'
 import { Button } from '@superone/ui/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@superone/ui/components/ui/dialog'
-import { useAppStore } from '@/stores/app'
+import { selectSettingsProjectPath, useAppStore } from '@/stores/app'
 import { useSettingsStore } from '@/stores/settings'
 import {
   ResourceScopeToolbar,
@@ -67,7 +67,7 @@ export function HooksPage() {
 
 function ClaudeHooksPage() {
   const { t } = useTranslation()
-  const currentFolder = useAppStore((s) => s.currentFolder)
+  const currentFolder = useAppStore(selectSettingsProjectPath)
   const { hooks, fetchHooks, saveHook, deleteHook } = useSettingsStore()
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<HookConfig | undefined>(undefined)

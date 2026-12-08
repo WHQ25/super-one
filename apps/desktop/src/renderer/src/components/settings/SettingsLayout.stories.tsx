@@ -76,6 +76,7 @@ function mockStoryIpc(): void {
 function seed(patch: Partial<ReturnType<typeof useAppStore.getState>>) {
   return (Story: () => ReactElement) => {
     useAppStore.setState({
+      view: 'settings',
       settingsTab: 'app-settings',
       defaultLaunchPreapprovalEnabled: false,
       experimentalMeshEnabled: false,
@@ -123,3 +124,45 @@ export const Narrow: Story = {
 }
 
 export const Devices: Story = { decorators: [seed({ settingsTab: 'remote', experimentalMeshEnabled: true })] }
+
+/** A paired node with two projects, so the sidebar shows the machine menu. */
+function mockRemoteNode(): void {
+  mockIpc('environment', 'listItems', async () => [
+    { connectionId: 'local', environmentId: 'local', label: 'This Mac', kind: 'local', state: 'connected' },
+    { connectionId: 'node-1', environmentId: 'env-1', label: 'Build Box', kind: 'remote', state: 'connected', desired: true },
+  ])
+  mockIpc('environment', 'onStatusEvent', () => () => {})
+  mockIpc('environment', 'onProjectsChanged', () => () => {})
+  mockIpc('environment', 'connect', async () => undefined)
+  mockIpc('environment', 'listProjects', async () => [
+    { projectId: 'p1', path: '/srv/work/api', name: 'api', lastActiveAt: Date.now() },
+    { projectId: 'p2', path: '/srv/work/web-frontend-with-a-very-long-name', name: 'web-frontend-with-a-very-long-name', lastActiveAt: Date.now() },
+  ])
+  mockIpc('environment', 'listRemoteCredentials', async () => [])
+  mockIpc('environment', 'listRemoteCustomPlatforms', async () => [])
+  mockIpc('environment', 'listRemoteBindings', async () => [])
+  mockIpc('environment', 'listRemoteClaudeAccounts', async () => [])
+}
+
+const localProjects = [
+  { id: 'l1', path: '/Users/dev/super-one', name: 'super-one', addedAt: '', lastOpened: '' },
+  { id: 'l2', path: '/Users/dev/notes', name: 'notes', addedAt: '', lastOpened: '' },
+]
+
+/** Settings opens on this machine; the machine menu appears once a node is paired. */
+export const LocalTargetWithRemoteNode: Story = {
+  beforeEach: () => { mockStoryIpc(); mockRemoteNode() },
+  decorators: [seed({ experimentalRemoteNodesEnabled: true, settingsTab: 'providers', recentFolders: localProjects, settingsTarget: { connectionId: 'local', projectPath: '/Users/dev/super-one' } })],
+}
+
+/** A remote target keeps only the pages that node stores: AI Provider and Harnesses. */
+export const RemoteTarget: Story = {
+  beforeEach: () => { mockStoryIpc(); mockRemoteNode() },
+  decorators: [seed({ experimentalRemoteNodesEnabled: true, settingsTab: 'providers', settingsTarget: { connectionId: 'node-1', projectPath: 'remote:node-1:/srv/work/api' } })],
+}
+
+/** Remote target without a project. */
+export const RemoteTargetNoProject: Story = {
+  beforeEach: () => { mockStoryIpc(); mockRemoteNode() },
+  decorators: [seed({ experimentalRemoteNodesEnabled: true, settingsTab: 'providers', settingsTarget: { connectionId: 'node-1', projectPath: null } })],
+}

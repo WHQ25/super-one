@@ -11,6 +11,8 @@ export interface UseHostProjectsOptions {
    * upgrade). Connecting mid-restart only surfaces a transient error.
    */
   paused?: boolean
+  /** List this host instead of the sidebar's selected one. */
+  connectionId?: string
 }
 
 export interface UseHostProjectsResult {
@@ -24,8 +26,9 @@ export interface UseHostProjectsResult {
 }
 
 /**
- * Project list for the currently selected host — the single source for the
- * sidebar, ChatSuggestions and ProjectSelector. Do not re-implement this fetch
+ * Project list for the currently selected host (or `options.connectionId`) —
+ * the single source for the sidebar, ChatSuggestions, ProjectSelector and the
+ * settings target picker. Do not re-implement this fetch
  * locally: three near-identical copies are exactly how the pickers drifted out
  * of sync (sidebar populated, chat dropdown empty).
  *
@@ -36,7 +39,8 @@ export interface UseHostProjectsResult {
  */
 export function useHostProjects(options?: UseHostProjectsOptions): UseHostProjectsResult {
   const paused = options?.paused ?? false
-  const selectedHostConnectionId = useAppStore((s) => s.selectedHostConnectionId)
+  const sidebarHostConnectionId = useAppStore((s) => s.selectedHostConnectionId)
+  const selectedHostConnectionId = options?.connectionId ?? sidebarHostConnectionId
   const recentFolders = useAppStore((s) => s.recentFolders)
   const isLocal = selectedHostConnectionId === 'local'
   const [remoteProjects, setRemoteProjects] = useState<RecentFolder[]>([])

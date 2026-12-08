@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@superone/ui/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@superone/ui/components/ui/dialog'
-import { useAppStore } from '@/stores/app'
+import { selectSettingsProjectPath, useAppStore } from '@/stores/app'
 import { useMiniAppStore } from '@/stores/miniapp'
 import { MiniAppIcon } from '@/components/miniapp/MiniAppIcon'
 import { SettingsSegmentedControl } from '../SettingsSegmentedControl'
@@ -20,7 +20,7 @@ type Scope = 'user' | 'project'
 
 export function DevAppLibraryView({ onClose }: DevAppLibraryViewProps) {
   const { t } = useTranslation()
-  const currentFolder = useAppStore((s) => s.currentFolder)
+  const currentFolder = useAppStore(selectSettingsProjectPath)
   const refreshApps = useMiniAppStore((s) => s.refreshApps)
 
   const [entries, setEntries] = useState<DevRegistryView[]>([])

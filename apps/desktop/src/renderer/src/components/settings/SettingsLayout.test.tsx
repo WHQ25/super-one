@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/stores/app'
 import { SettingsLayout } from './SettingsLayout'
+import { SettingsProjectSelector } from './SettingsTargetMenu'
 
 vi.mock('@/lib/analytics', () => ({ shutdownAnalytics: vi.fn(), startAnalytics: vi.fn() }))
 vi.mock('./pages/ProvidersPage', () => ({ ProvidersPage: () => null }))
@@ -17,9 +18,34 @@ vi.mock('./providers/DefaultProviderRow', () => ({ DefaultProviderRow: () => nul
 vi.mock('./NotificationSettingsSection', () => ({ NotificationSettingsSection: () => null }))
 vi.mock('./JevFastLoopSetting', () => ({ JevFastLoopSetting: () => null }))
 vi.mock('./DoubaoVoiceSetting', () => ({ DoubaoVoiceSetting: () => null }))
+vi.mock('@/hooks/useProviderScopeSync', () => ({ useProviderScopeSync: () => {} }))
+vi.mock('@/lib/environment-list', () => ({
+  getCachedEnvironmentItems: () => null,
+  loadEnvironmentItems: () => Promise.resolve([
+    { connectionId: 'local', environmentId: 'local', label: 'This Mac', kind: 'local', state: 'connected' },
+    { connectionId: 'node-1', environmentId: 'env-1', label: 'Build Box', kind: 'remote', state: 'connected' },
+    { connectionId: 'desk-2', environmentId: 'env-2', label: 'Studio', kind: 'remote', state: 'connected', installationProfile: 'local-electron' },
+  ]),
+  subscribeEnvironmentList: () => () => {},
+}))
+vi.mock('@/hooks/use-host-projects', () => ({
+  useHostProjects: ({ connectionId }: { connectionId: string }) => ({
+    connectionId,
+    isLocal: connectionId === 'local',
+    projects: connectionId === 'local' ? [] : [{ id: 'p1', path: 'remote:node-1:/work/app', name: 'app', addedAt: '', lastOpened: '' }],
+    loading: false,
+    error: null,
+    refresh: () => {},
+  }),
+}))
 
 beforeEach(() => {
-  useAppStore.setState({ settingsTab: 'app-settings', defaultLaunchPreapprovalEnabled: false })
+  useAppStore.setState({
+    settingsTab: 'app-settings',
+    defaultLaunchPreapprovalEnabled: false,
+    experimentalRemoteNodesEnabled: false,
+    settingsTarget: { connectionId: 'local', projectPath: null },
+  })
   Object.assign(window.app, { getAppSettings: vi.fn().mockResolvedValue({ analyticsEnabled: true, powerMode: 'system' }), saveAppSettings: vi.fn() })
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); Reflect.deleteProperty(window.app, 'getAppSettings'); Reflect.deleteProperty(window.app, 'saveAppSettings') })
@@ -57,5 +83,45 @@ describe('default launch pre-approval setting', () => {
     useAppStore.setState({ settingsTab: 'agent-profiles' as never })
     render(<SettingsLayout />)
     expect(await screen.findByRole('switch', { name: 'Pre-approve default launches' })).toBeInTheDocument()
+  })
+})
+
+describe('settings target', () => {
+  it('shows only remote-capable pages for a remote machine', async () => {
+    useAppStore.setState({ experimentalRemoteNodesEnabled: true, settingsTab: 'app-settings' })
+    render(<SettingsLayout />)
+    fireEvent.pointerDown(await screen.findByRole('button', { name: 'Machine' }), { button: 0, ctrlKey: false })
+    // Another desktop is configured in its own window, not from here.
+    expect(await screen.findByRole('menuitem', { name: 'Build Box' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Studio' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Build Box' }))
+
+    await waitFor(() => expect(useAppStore.getState().settingsTarget.connectionId).toBe('node-1'))
+    expect(screen.getByRole('button', { name: 'AI Provider' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Harnesses' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'General' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: 'Pre-approve default launches' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Project' })).not.toBeInTheDocument()
+  })
+
+  it('hides the machine menu until remote nodes are on', async () => {
+    render(<SettingsLayout />)
+    expect(await screen.findByRole('switch', { name: 'Pre-approve default launches' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Machine' })).not.toBeInTheDocument()
+  })
+
+  it('picks a project on the target machine without switching the open project', async () => {
+    useAppStore.setState({ currentFolder: '/Users/dev/open', settingsTarget: { connectionId: 'node-1', projectPath: null } })
+    render(<SettingsProjectSelector />)
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Project' }), { button: 0, ctrlKey: false })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'app' }))
+    expect(useAppStore.getState().settingsTarget).toEqual({ connectionId: 'node-1', projectPath: 'remote:node-1:/work/app' })
+    expect(useAppStore.getState().currentFolder).toBe('/Users/dev/open')
+  })
+
+  it('returns to this machine when the targeted node goes away', async () => {
+    useAppStore.setState({ experimentalRemoteNodesEnabled: false, settingsTarget: { connectionId: 'node-1', projectPath: null } })
+    render(<SettingsLayout />)
+    await waitFor(() => expect(useAppStore.getState().settingsTarget.connectionId).toBe('local'))
   })
 })

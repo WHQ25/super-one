@@ -42,7 +42,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { settingsSelectTriggerClassName } from '@/components/settings/select-trigger-class'
 import { ProjectSelector } from '@/components/coding/ProjectSelector'
 import { formatStarCount } from '@/lib/format-star-count'
-import { useAppStore } from '@/stores/app'
+import { selectSettingsProjectPath, useAppStore } from '@/stores/app'
 import { useSettingsStore } from '@/stores/settings'
 import {
   ResourceScopeToolbar,
@@ -1791,7 +1791,7 @@ export function PluginsPage() {
 
 function MarketplacePluginsPage() {
   const { t } = useTranslation()
-  const currentFolder = useAppStore((s) => s.currentFolder)
+  const currentFolder = useAppStore(selectSettingsProjectPath)
   const settingsProvider = useAppStore((s) => s.settingsProvider)
   const {
     plugins,
@@ -1891,7 +1891,7 @@ function MarketplacePluginsPage() {
   const handleUpdateAll = async () => {
     setUpdatingAll(true)
     try {
-      const pp = useAppStore.getState().currentFolder ?? ''
+      const pp = selectSettingsProjectPath(useAppStore.getState()) ?? ''
       await window.app.updatePlugins(pp, updatablePlugins.map((p) => ({ key: p.key, scope: p.scope })))
       await fetchPlugins()
       await fetchMarketplacePlugins()

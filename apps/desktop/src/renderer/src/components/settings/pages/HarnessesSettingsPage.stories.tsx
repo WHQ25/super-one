@@ -420,3 +420,22 @@ export const DeepSeekPreferences: Story = withScenario(
     }),
   },
 )
+
+/** Remote target: only Claude and Codex, no local install controls, node-stored sections only. */
+export const RemoteTarget: Story = withScenario('Remote target (node project)', {
+  select: 'claude',
+  settingsTarget: { connectionId: 'node-1', projectPath: 'remote:node-1:/srv/work/api' },
+  catalog: baseCatalog({
+    claude: { enabled: true, state: 'ready', runtimeSource: 'managed', runtimeVersion: '2.1.0' },
+    codex: { enabled: true, state: 'ready', runtimeSource: 'managed', runtimeVersion: '0.45.0' },
+  }),
+})
+
+/** Remote target without a project: preferences only. */
+export const RemoteTargetNoProject: Story = withScenario('Remote target (no project)', {
+  select: 'codex',
+  settingsTarget: { connectionId: 'node-1', projectPath: null },
+  catalog: baseCatalog({
+    codex: { enabled: true, state: 'ready', runtimeSource: 'managed', runtimeVersion: '0.45.0' },
+  }),
+})

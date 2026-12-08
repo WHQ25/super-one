@@ -1388,6 +1388,12 @@ export type Messages = {
         capabilities: string
         connections: string
       }
+      target: {
+        machine: string
+        project: string
+        noProject: string
+        remoteNoProjectHint: string
+      }
       providers: {
         claude: string
         codex: string
@@ -8026,6 +8032,12 @@ export const en: Messages = {
         agent: 'Agent',
         capabilities: 'Capabilities',
         connections: 'Connections',
+      },
+      target: {
+        machine: 'Machine',
+        project: 'Project',
+        noProject: 'No Project',
+        remoteNoProjectHint: 'Pick a project to manage its Skills and MCP.',
       },
       providers: {
         claude: 'Claude Code',

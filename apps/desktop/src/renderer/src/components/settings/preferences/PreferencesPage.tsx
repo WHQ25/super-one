@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { DefaultProviderRow, ProviderOptionLabel, SubscriptionAccountOptionLabel } from '@/components/settings/providers/DefaultProviderRow'
 import { CodexPreferencesPage } from '@/components/settings/preferences/CodexPreferencesPage'
 import { resolveHarnessControls } from '@/harness-ui/controls'
-import { useAppStore } from '@/stores/app'
+import { selectSettingsProjectPath, useAppStore } from '@/stores/app'
 import {
   ResourceScopeToolbar,
   type ResourceScopeView,
@@ -32,7 +32,6 @@ import { activeClaudeModelEnv, claudeEffortLevelsForProvider, resolveClaudeDispl
 import { consumerForHarness, resolveEffective } from '@/lib/provider-resolve'
 import { useSettingsStore } from '@/stores/settings'
 import { claudeAccountKeyName, claudeAccountsChanged, useHostClaudeAccounts } from '@/hooks/useClaudeAccounts'
-import { useProviderScopeSync } from '@/hooks/useProviderScopeSync'
 import { HarnessPreferencesPage, SessionDefaultsSection } from '@/components/settings/preferences/SessionDefaultsSection'
 import { DshSubagentModelsSettings } from '@/components/settings/preferences/DshSubagentModelsSection'
 import { SettingsRow, SettingsSection } from '@/components/settings/SettingsSection'
@@ -47,14 +46,15 @@ function ClaudePreferencesPage() {
     xhigh: t('settings.preferences.effort.levels.xhigh'),
     max: t('settings.preferences.effort.levels.max'),
   }
-  const currentFolder = useAppStore((s) => s.currentFolder)
+  const currentFolder = useAppStore(selectSettingsProjectPath)
   const experimentalClaudeOpenAiChatEnabled = useAppStore((s) => s.experimentalClaudeOpenAiChatEnabled)
   const platforms = useSettingsStore((s) => s.platforms)
   const credentials = useSettingsStore((s) => s.credentials)
   const bindings = useSettingsStore((s) => s.bindings)
   const providerScope = useSettingsStore((s) => s.providerScope)
-  useProviderScopeSync()
   const connectionId = providerScope === 'local' ? null : providerScope
+  // A remote settings target shows only what that node stores: its default provider and account.
+  const remote = connectionId !== null
   const accounts = useHostClaudeAccounts(connectionId)
   const defaultAccount = accounts.find((account) => account.isDefault)
   const boundProviderId = bindings.find((binding) => binding.consumer === 'chat:claude')?.credentialId
@@ -87,7 +87,7 @@ function ClaudePreferencesPage() {
   useEffect(() => {
     let mounted = true
     Promise.all([
-      currentFolder ? window.app.getProjectPreferences(currentFolder) : Promise.resolve(null),
+      currentFolder && !remote ? window.app.getProjectPreferences(currentFolder) : Promise.resolve(null),
       window.app.getAppSettings(),
     ]).then(([projectPrefs, appSettings]) => {
       if (!mounted) return
@@ -100,7 +100,7 @@ function ClaudePreferencesPage() {
       setModDevFolders(claude.modDevFolders)
     }).finally(() => { if (mounted) setLoading(false) })
     return () => { mounted = false }
-  }, [currentFolder])
+  }, [currentFolder, remote])
 
   async function selectDefaultAccount(id: string) {
     const selected = accounts.find((account) => claudeAccountProviderId(account.credentialDir) === id && account.loggedIn)
@@ -229,9 +229,9 @@ function ClaudePreferencesPage() {
 
   return (
     <div className="w-full">
-      <ResourceScopeToolbar scope={scope} onScopeChange={setScope} />
+      {!remote && <ResourceScopeToolbar scope={scope} onScopeChange={setScope} />}
 
-      {scope === 'project' ? (
+      {scope === 'project' && !remote ? (
         <SettingsSection title={t('settings.preferences.sections.project')}>
           <SettingsRow
             label={t('settings.preferences.outputStyle.label')}
@@ -281,163 +281,167 @@ function ClaudePreferencesPage() {
               }),
             }}
           />
-          {/* Permission mode and sandbox are per harness now, so both rows
-              come from the shared section every harness page renders. Auto's
-              plan-eligibility gate is Claude's own knowledge, so it is passed
-              in rather than rediscovered inside a generic component. */}
-          <SessionDefaultsSection harnessId="claude" autoEligibility={autoPlanEligibility} />
+          {!remote && (
+            <>
+              {/* Permission mode and sandbox are per harness now, so both rows
+                  come from the shared section every harness page renders. Auto's
+                  plan-eligibility gate is Claude's own knowledge, so it is passed
+                  in rather than rediscovered inside a generic component. */}
+              <SessionDefaultsSection harnessId="claude" autoEligibility={autoPlanEligibility} />
 
-          <SettingsRow
-            label={t('settings.preferences.defaultModel.label')}
-            description={t('settings.preferences.defaultModel.claudeDescription')}
-          >
-            <Popover open={modelOpen} onOpenChange={setModelOpen}>
-              <PopoverTrigger asChild>
-                <button
-                  disabled={disabled || availableModels.length === 0}
-                  className={settingsSelectTriggerClassName}
-                >
-                  <span className="max-w-[160px] truncate">
-                    {selectedModelLabel}
-                  </span>
-                  <ChevronDown className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform duration-200', modelOpen && 'rotate-180')} />
-                </button>
-              </PopoverTrigger>
-              <PopoverContent align="end" side="bottom" className="w-64 max-h-60 overflow-y-auto border-border bg-card p-1">
-                <ClaudeModelList
-                  title={t('settings.preferences.defaultModel.label')}
-                  models={availableModels}
-                  modelEnv={modelEnv}
-                  activeId={defaultModel}
-                  onSelect={handleModelSelect}
-                  clearOption={{
-                    label: t('common.systemDefault'),
-                    isActive: !defaultModel,
-                    onSelect: () => void handleModelSelect(''),
-                  }}
-                  emptyMessage={t('settings.preferences.defaultModel.empty')}
-                  onRefresh={() => void refreshClaudeResources(true)}
-                  refreshing={claudeModelsRefreshing}
-                />
-              </PopoverContent>
-            </Popover>
-          </SettingsRow>
-
-          <SettingsRow
-            label={t('settings.preferences.effort.label')}
-            description={t('settings.preferences.effort.description')}
-          >
-            <Popover open={effortOpen} onOpenChange={setEffortOpen}>
-              <PopoverTrigger asChild>
-                <button
-                  disabled={disabled || !selectedDefaultModel || supportedEffortLevels.length === 0}
-                  className={settingsSelectTriggerClassName}
-                >
-                  <span className="truncate">
-                    {displayedEffort ? CLAUDE_EFFORT_LABELS[displayedEffort] : t('common.systemDefault')}
-                  </span>
-                  <ChevronDown className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform duration-200', effortOpen && 'rotate-180')} />
-                </button>
-              </PopoverTrigger>
-              <PopoverContent align="end" side="bottom" className="w-48 border-border bg-card p-1">
-                {!selectedDefaultModel ? (
-                  <div className="px-2 py-1.5 text-xs text-muted-foreground">
-                    {t('settings.preferences.effort.chooseModel')}
-                  </div>
-                ) : (
-                  <EffortList
-                    title={t('settings.preferences.effort.label')}
-                    levels={supportedEffortLevels}
-                    labels={CLAUDE_EFFORT_LABELS}
-                    activeLevel={displayedEffort}
-                    onSelect={handleEffortSelect}
-                    clearOption={{
-                      label: t('common.systemDefault'),
-                      isActive: !displayedEffort,
-                      onSelect: () => void handleEffortSelect(''),
-                    }}
-                    emptyMessage={t('settings.preferences.effort.unsupported')}
-                  />
-                )}
-              </PopoverContent>
-            </Popover>
-          </SettingsRow>
-
-          <SettingsRow
-            label={t('settings.preferences.askPreviewFormat.label')}
-            description={t('settings.preferences.askPreviewFormat.description')}
-          >
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button disabled={disabled} className={settingsSelectTriggerClassName}>
-                  <span className="truncate">{t(`settings.preferences.askPreviewFormat.options.${askPreviewFormat}`)}</span>
-                  <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-44">
-                {(['markdown', 'html'] as const).map((format) => (
-                  <DropdownMenuItem
-                    key={format}
-                    onClick={() => void handleAskPreviewFormatSelect(format)}
-                    className="flex items-center justify-between"
-                  >
-                    <span>{t(`settings.preferences.askPreviewFormat.options.${format}`)}</span>
-                    {askPreviewFormat === format && <Check className="size-4 text-muted-foreground" />}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </SettingsRow>
-
-          <SettingsRow
-            label={t('settings.preferences.drawModInterfaces.label')}
-            description={t('settings.preferences.drawModInterfaces.description')}
-          >
-            <Switch
-              checked={drawMods}
-              onCheckedChange={(checked) => void saveClaudeDefaults(
-                { drawModInterfaces: checked },
-                t(checked ? 'settings.preferences.drawModInterfaces.on' : 'settings.preferences.drawModInterfaces.off'),
-              )}
-              disabled={disabled}
-            />
-          </SettingsRow>
-
-          <SettingsRow
-            label={t('settings.preferences.modDevFolders.label')}
-            description={t('settings.preferences.modDevFolders.description')}
-            footer={modDevFolders.length > 0 ? (
-              <ul className="mt-2 space-y-1">
-                {modDevFolders.map((folder) => (
-                  <li key={folder} className="flex items-center gap-2 rounded-md bg-muted/50 px-2 py-1 text-xs">
-                    <span className="min-w-0 flex-1 truncate font-mono" title={folder}>{folder}</span>
-                    <IconButton
-                      size="xs"
-                      aria-label={t('settings.preferences.modDevFolders.remove', { folder })}
-                      disabled={disabled}
-                      onClick={() => void saveClaudeDefaults({ modDevFolders: modDevFolders.filter((f) => f !== folder) }, t('settings.preferences.modDevFolders.updated'))}
+              <SettingsRow
+                label={t('settings.preferences.defaultModel.label')}
+                description={t('settings.preferences.defaultModel.claudeDescription')}
+              >
+                <Popover open={modelOpen} onOpenChange={setModelOpen}>
+                  <PopoverTrigger asChild>
+                    <button
+                      disabled={disabled || availableModels.length === 0}
+                      className={settingsSelectTriggerClassName}
                     >
-                      <X />
-                    </IconButton>
-                  </li>
-                ))}
-              </ul>
-            ) : undefined}
-          >
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={disabled}
-              onClick={async () => {
-                const folder = await window.app.selectFolder()
-                if (folder && !modDevFolders.includes(folder)) {
-                  await saveClaudeDefaults({ modDevFolders: [...modDevFolders, folder] }, t('settings.preferences.modDevFolders.updated'))
-                }
-              }}
-            >
-              {t('settings.preferences.modDevFolders.add')}
-            </Button>
-          </SettingsRow>
+                      <span className="max-w-[160px] truncate">
+                        {selectedModelLabel}
+                      </span>
+                      <ChevronDown className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform duration-200', modelOpen && 'rotate-180')} />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" side="bottom" className="w-64 max-h-60 overflow-y-auto border-border bg-card p-1">
+                    <ClaudeModelList
+                      title={t('settings.preferences.defaultModel.label')}
+                      models={availableModels}
+                      modelEnv={modelEnv}
+                      activeId={defaultModel}
+                      onSelect={handleModelSelect}
+                      clearOption={{
+                        label: t('common.systemDefault'),
+                        isActive: !defaultModel,
+                        onSelect: () => void handleModelSelect(''),
+                      }}
+                      emptyMessage={t('settings.preferences.defaultModel.empty')}
+                      onRefresh={() => void refreshClaudeResources(true)}
+                      refreshing={claudeModelsRefreshing}
+                    />
+                  </PopoverContent>
+                </Popover>
+              </SettingsRow>
+
+              <SettingsRow
+                label={t('settings.preferences.effort.label')}
+                description={t('settings.preferences.effort.description')}
+              >
+                <Popover open={effortOpen} onOpenChange={setEffortOpen}>
+                  <PopoverTrigger asChild>
+                    <button
+                      disabled={disabled || !selectedDefaultModel || supportedEffortLevels.length === 0}
+                      className={settingsSelectTriggerClassName}
+                    >
+                      <span className="truncate">
+                        {displayedEffort ? CLAUDE_EFFORT_LABELS[displayedEffort] : t('common.systemDefault')}
+                      </span>
+                      <ChevronDown className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform duration-200', effortOpen && 'rotate-180')} />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" side="bottom" className="w-48 border-border bg-card p-1">
+                    {!selectedDefaultModel ? (
+                      <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                        {t('settings.preferences.effort.chooseModel')}
+                      </div>
+                    ) : (
+                      <EffortList
+                        title={t('settings.preferences.effort.label')}
+                        levels={supportedEffortLevels}
+                        labels={CLAUDE_EFFORT_LABELS}
+                        activeLevel={displayedEffort}
+                        onSelect={handleEffortSelect}
+                        clearOption={{
+                          label: t('common.systemDefault'),
+                          isActive: !displayedEffort,
+                          onSelect: () => void handleEffortSelect(''),
+                        }}
+                        emptyMessage={t('settings.preferences.effort.unsupported')}
+                      />
+                    )}
+                  </PopoverContent>
+                </Popover>
+              </SettingsRow>
+
+              <SettingsRow
+                label={t('settings.preferences.askPreviewFormat.label')}
+                description={t('settings.preferences.askPreviewFormat.description')}
+              >
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button disabled={disabled} className={settingsSelectTriggerClassName}>
+                      <span className="truncate">{t(`settings.preferences.askPreviewFormat.options.${askPreviewFormat}`)}</span>
+                      <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-44">
+                    {(['markdown', 'html'] as const).map((format) => (
+                      <DropdownMenuItem
+                        key={format}
+                        onClick={() => void handleAskPreviewFormatSelect(format)}
+                        className="flex items-center justify-between"
+                      >
+                        <span>{t(`settings.preferences.askPreviewFormat.options.${format}`)}</span>
+                        {askPreviewFormat === format && <Check className="size-4 text-muted-foreground" />}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </SettingsRow>
+
+              <SettingsRow
+                label={t('settings.preferences.drawModInterfaces.label')}
+                description={t('settings.preferences.drawModInterfaces.description')}
+              >
+                <Switch
+                  checked={drawMods}
+                  onCheckedChange={(checked) => void saveClaudeDefaults(
+                    { drawModInterfaces: checked },
+                    t(checked ? 'settings.preferences.drawModInterfaces.on' : 'settings.preferences.drawModInterfaces.off'),
+                  )}
+                  disabled={disabled}
+                />
+              </SettingsRow>
+
+              <SettingsRow
+                label={t('settings.preferences.modDevFolders.label')}
+                description={t('settings.preferences.modDevFolders.description')}
+                footer={modDevFolders.length > 0 ? (
+                  <ul className="mt-2 space-y-1">
+                    {modDevFolders.map((folder) => (
+                      <li key={folder} className="flex items-center gap-2 rounded-md bg-muted/50 px-2 py-1 text-xs">
+                        <span className="min-w-0 flex-1 truncate font-mono" title={folder}>{folder}</span>
+                        <IconButton
+                          size="xs"
+                          aria-label={t('settings.preferences.modDevFolders.remove', { folder })}
+                          disabled={disabled}
+                          onClick={() => void saveClaudeDefaults({ modDevFolders: modDevFolders.filter((f) => f !== folder) }, t('settings.preferences.modDevFolders.updated'))}
+                        >
+                          <X />
+                        </IconButton>
+                      </li>
+                    ))}
+                  </ul>
+                ) : undefined}
+              >
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={disabled}
+                  onClick={async () => {
+                    const folder = await window.app.selectFolder()
+                    if (folder && !modDevFolders.includes(folder)) {
+                      await saveClaudeDefaults({ modDevFolders: [...modDevFolders, folder] }, t('settings.preferences.modDevFolders.updated'))
+                    }
+                  }}
+                >
+                  {t('settings.preferences.modDevFolders.add')}
+                </Button>
+              </SettingsRow>
+            </>
+          )}
         </SettingsSection>
       )}
     </div>

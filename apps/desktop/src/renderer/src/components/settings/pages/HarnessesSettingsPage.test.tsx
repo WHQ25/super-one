@@ -21,6 +21,7 @@ const hoisted = vi.hoisted(() => ({
     settingsProvider: 'claude' as string,
     harnessConfigSection: null as string | null,
     harnessListFocusKey: null as string | null,
+    settingsTarget: { connectionId: 'local', projectPath: null as string | null },
   },
 }))
 
@@ -67,6 +68,9 @@ vi.mock('@/stores/app', () => {
       return hoisted.appState.harnessListFocusKey
     },
     refreshHarnessCatalog: hoisted.refreshHarnessCatalog,
+    get settingsTarget() {
+      return hoisted.appState.settingsTarget
+    },
   }
   const useAppStore = Object.assign(
     (selector: (value: typeof state) => unknown) => selector(state),
@@ -91,6 +95,7 @@ vi.mock('../preferences/PreferencesPage', () => ({
   ),
 }))
 vi.mock('../harnesses-settings/CursorAuthSettings', () => ({ CursorAuthSettings: () => null }))
+vi.mock('../SettingsTargetMenu', () => ({ SettingsProjectSelector: () => <div>project-picker</div> }))
 vi.mock('../providers/CodexAuthSettings', () => ({ CodexAuthSettings: () => <div>Codex account settings</div> }))
 
 describe('listKeyForSettingsProvider', () => {
@@ -123,6 +128,7 @@ describe('first-party harness settings entries', () => {
     hoisted.appState.settingsProvider = 'claude'
     hoisted.appState.harnessConfigSection = null
     hoisted.appState.harnessListFocusKey = null
+    hoisted.appState.settingsTarget = { connectionId: 'local', projectPath: null }
     hoisted.enableHarness.mockResolvedValue({ ok: true })
     hoisted.refreshHarnessCatalog.mockResolvedValue(undefined)
 
@@ -179,6 +185,29 @@ describe('first-party harness settings entries', () => {
       })
     },
   )
+
+  it('lists only harnesses a remote target stores settings for, without local controls', async () => {
+    hoisted.appState.settingsTarget = { connectionId: 'node-1', projectPath: 'remote:node-1:/work/app' }
+    const user = userEvent.setup()
+    render(<HarnessesSettingsPage />)
+
+    await user.click(await screen.findByRole('button', { name: HARNESS_LABELS.codex }))
+    expect(screen.queryByRole('button', { name: HARNESS_LABELS.cursor })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: HARNESS_LABELS.dsh })).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Preferences', 'Skills', expect.stringMatching(/MCP/)])
+  })
+
+  it('asks for a node project before showing remote Skills', async () => {
+    hoisted.appState.settingsTarget = { connectionId: 'node-1', projectPath: null }
+    hoisted.appState.harnessConfigSection = 'skills'
+    render(<HarnessesSettingsPage />)
+
+    await screen.findByRole('button', { name: HARNESS_LABELS.claude })
+    expect(screen.getByRole('tab', { name: /Skills/ })).toHaveAttribute('data-state', 'active')
+    expect(screen.getByText('project-picker')).toBeInTheDocument()
+    expect(screen.getByText('Pick a project to manage its Skills and MCP.')).toBeInTheDocument()
+  })
 
   it('opens the dsh MCP configuration tab', async () => {
     const user = userEvent.setup()

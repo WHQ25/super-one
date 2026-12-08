@@ -12,7 +12,7 @@ import { DevAppLibraryView } from '@/components/settings/pages/DevAppLibraryView
 import { SettingsCard, SettingsPage, SettingsRow, SettingsSection, settingsRowClassName } from '@/components/settings/SettingsSection'
 import { SettingsFootnote } from '@/components/settings/SettingsFootnote'
 import { useMiniAppStore } from '@/stores/miniapp'
-import { useAppStore } from '@/stores/app'
+import { selectSettingsProjectPath, useAppStore } from '@/stores/app'
 import { hasAnyPermission } from '@/lib/miniapp-permissions'
 import type { MiniAppEntry } from '@superone/shared/miniapp-types'
 
@@ -253,7 +253,7 @@ export function AppsSettingsPage() {
   const apps = useMiniAppStore((s) => s.apps)
   const loaded = useMiniAppStore((s) => s.loaded)
   const refreshApps = useMiniAppStore((s) => s.refreshApps)
-  const currentFolder = useAppStore((s) => s.currentFolder)
+  const currentFolder = useAppStore(selectSettingsProjectPath)
   const [selectedApp, setSelectedApp] = useState<MiniAppEntry | null>(null)
   const [libraryOpen, setLibraryOpen] = useState(false)
 

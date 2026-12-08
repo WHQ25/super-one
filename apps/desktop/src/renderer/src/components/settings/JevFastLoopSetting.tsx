@@ -14,8 +14,7 @@ import { SettingsRow } from './SettingsSection'
  * Keys and models live in Providers; this only picks among the keys that have
  * a decision model enabled. Unbound, the first such key is used, which is the
  * one the row shows. The loop always runs on this machine, so the row reads
- * and binds this machine's keys even while the settings store follows a chat
- * on another one.
+ * and binds this machine's keys whatever machine the provider store is on.
  *
  * Self-contained like `SessionStorageSection`: reads its own setting, keeps
  * `AppSettingsPage` a layout file.

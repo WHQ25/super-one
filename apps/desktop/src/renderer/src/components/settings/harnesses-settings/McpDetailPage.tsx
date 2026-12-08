@@ -6,7 +6,7 @@ import { Badge } from '@superone/ui/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@superone/ui/components/ui/select'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { claudeMcpToolRuleName } from '@superone/shared/tool-ui'
-import { useAppStore } from '@/stores/app'
+import { selectSettingsProjectPath, useAppStore } from '@/stores/app'
 import { useSettingsStore } from '@/stores/settings'
 import { isRemoteProjectPath } from '@/lib/remote-resource-ops'
 import { McpIcon } from './McpPage'
@@ -131,7 +131,7 @@ function ConfigField({ label, children }: { label: string; children: ReactNode }
 export function McpDetailPage({ config, status, meta }: { config: McpServerConfig; status?: McpServerInfo; meta?: McpServerMeta }) {
   const { t } = useTranslation()
   const settingsProvider = useAppStore((s) => s.settingsProvider)
-  const currentFolder = useAppStore((s) => s.currentFolder)
+  const currentFolder = useAppStore(selectSettingsProjectPath)
   const { selectMcp, saveMcpConfig, deleteMcpConfig, checkMcpServers, mcpbInstalled, uninstallMcpb, revealMcpb } = useSettingsStore()
   const bundleProvider = settingsProvider === 'dsh' ? null : settingsProvider === 'codex' ? 'codex' : 'claude'
   const bundle = bundleProvider

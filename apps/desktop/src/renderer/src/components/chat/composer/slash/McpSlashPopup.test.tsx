@@ -158,7 +158,7 @@ describe('McpSlashPopup', () => {
 
     expect(setSettingsProviderMock).toHaveBeenCalledWith('claude')
     expect(setSettingsTabMock).toHaveBeenCalledWith('mcp')
-    expect(navigateToMock).toHaveBeenCalledWith('settings')
+    expect(navigateToMock).toHaveBeenCalledWith('settings', { settingsHost: 'local' })
     expect(onClose).toHaveBeenCalled()
   })
 
@@ -172,7 +172,7 @@ describe('McpSlashPopup', () => {
 
     expect(setSettingsProviderMock).toHaveBeenCalledWith('codex')
     expect(setSettingsTabMock).toHaveBeenCalledWith('mcp')
-    expect(navigateToMock).toHaveBeenCalledWith('settings')
+    expect(navigateToMock).toHaveBeenCalledWith('settings', { settingsHost: 'local' })
   })
 
   it('opens the dsh MCP settings when the session is dsh', async () => {
@@ -185,7 +185,7 @@ describe('McpSlashPopup', () => {
 
     expect(setSettingsProviderMock).toHaveBeenCalledWith('dsh')
     expect(setSettingsTabMock).toHaveBeenCalledWith('mcp')
-    expect(navigateToMock).toHaveBeenCalledWith('settings')
+    expect(navigateToMock).toHaveBeenCalledWith('settings', { settingsHost: 'local' })
   })
 
   it('calls onClose when X button clicked', async () => {

@@ -7,7 +7,7 @@ import { Button } from '@superone/ui/components/ui/button'
 import { Switch } from '@superone/ui/components/ui/switch'
 import { Badge } from '@superone/ui/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@superone/ui/components/ui/dialog'
-import { useAppStore } from '@/stores/app'
+import { selectSettingsProjectPath, useAppStore } from '@/stores/app'
 import { useSettingsStore } from '@/stores/settings'
 import {
   ResourceScopeToolbar,
@@ -252,7 +252,7 @@ function SkillRow({ skill, readOnly }: { skill: SkillInfo; readOnly?: boolean })
               onClick={(e) => e.stopPropagation()}
               onCheckedChange={(checked) => {
                 if (isCodex) {
-                  void window.app.codexToggleSkill(useAppStore.getState().currentFolder ?? '', { name: skill.name, path: skill.sourcePath }, checked).then(() => fetchCodexSkills())
+                  void window.app.codexToggleSkill(selectSettingsProjectPath(useAppStore.getState()) ?? '', { name: skill.name, path: skill.sourcePath }, checked).then(() => fetchCodexSkills())
                 } else {
                   void toggleSkill(skill.name, !checked)
                 }
@@ -352,7 +352,7 @@ function SkillRow({ skill, readOnly }: { skill: SkillInfo; readOnly?: boolean })
 
 export function SkillsPage() {
   const { t } = useTranslation()
-  const currentFolder = useAppStore((s) => s.currentFolder)
+  const currentFolder = useAppStore(selectSettingsProjectPath)
   const settingsProvider = useAppStore((s) => s.settingsProvider)
   const { skills, fetchSkills, fetchCodexSkills, installSkill, clearSkillDetail } = useSettingsStore()
   const [scope, setScope] = useState<ResourceScopeView>('user')

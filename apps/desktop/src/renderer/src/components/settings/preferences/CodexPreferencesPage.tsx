@@ -20,7 +20,7 @@ import { SettingsRow, SettingsSection } from '@/components/settings/SettingsSect
 import { SettingsEmptyState } from '@/components/settings/SettingsEmptyState'
 import { settingsSelectTriggerClassName } from '@/components/settings/select-trigger-class'
 import { useSettingsStore } from '@/stores/settings'
-import { useAppStore } from '@/stores/app'
+import { selectSettingsProjectPath, useAppStore } from '@/stores/app'
 import { codexProjectForScope } from '@/lib/provider-host'
 import { invalidateDefaultCodexPreferencesCache, resolveCodexReasoningEffort, useChatStore } from '@/stores/chat'
 import { codexSettingsDisplayedEffort } from '@/stores/chat-store/helpers/codex-helpers'
@@ -29,11 +29,13 @@ import { codexAccountProviderId, type CodexAccount } from '@superone/shared/code
 
 export function CodexPreferencesPage() {
   const { t } = useTranslation()
-  const currentFolder = useAppStore((s) => s.currentFolder)
+  const currentFolder = useAppStore(selectSettingsProjectPath)
   const bindings = useSettingsStore((s) => s.bindings)
   const providerScope = useSettingsStore((s) => s.providerScope)
   const loadCodexModels = useChatStore((s) => s.loadCodexModels)
   const accountPath = providerScope === 'local' ? '' : codexProjectForScope(currentFolder, providerScope)
+  // A remote settings target shows only what that node stores: its default provider and account.
+  const remote = providerScope !== 'local'
   const [accountList, setAccountList] = useState<{ path: string; accounts: CodexAccount[] }>()
   const [savingAccount, setSavingAccount] = useState(false)
   const accounts = accountList?.path === accountPath ? accountList.accounts : []
@@ -234,9 +236,9 @@ export function CodexPreferencesPage() {
 
   return (
     <div className="w-full">
-      <ResourceScopeToolbar scope={scope} onScopeChange={setScope} />
+      {!remote && <ResourceScopeToolbar scope={scope} onScopeChange={setScope} />}
 
-      {scope === 'user' ? (
+      {scope === 'user' || remote ? (
         <div className="space-y-5">
           <SettingsSection title={t('settings.preferences.sections.user')}>
             <DefaultProviderRow
@@ -255,108 +257,112 @@ export function CodexPreferencesPage() {
               }}
             />
 
-            <CodexRealtimeVoicePreference
-              projectPath={currentFolder}
-              value={realtimeVoice}
-              disabled={disabled}
-              onChange={handleRealtimeVoiceSelect}
-            />
+            {!remote && (
+              <>
+                <CodexRealtimeVoicePreference
+                  projectPath={currentFolder}
+                  value={realtimeVoice}
+                  disabled={disabled}
+                  onChange={handleRealtimeVoiceSelect}
+                />
 
-            <SettingsRow
-              label={t('settings.preferences.permissionMode.label')}
-              description={t('settings.preferences.permissionMode.description')}
-            >
-              <Popover open={permissionOpen} onOpenChange={setPermissionOpen}>
-                <PopoverTrigger asChild>
-                  <button disabled={disabled} className={cn(settingsSelectTriggerClassName, currentPermissionPreset.triggerToneClass)}>
-                    {currentPermissionPreset.triggerIcon}
-                    <span className="truncate">{t(currentPermissionPreset.labelKey)}</span>
-                    <ChevronDown className={cn('size-3.5 shrink-0 transition-transform duration-200', permissionOpen && 'rotate-180')} />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent align="end" side="bottom" className={PERMISSION_POPOVER_CLASS}>
-                  <CodexPermissionPresetList activePreset={activePermissionPreset} onSelect={handlePermissionPresetSelect} />
-                </PopoverContent>
-              </Popover>
-            </SettingsRow>
+                <SettingsRow
+                  label={t('settings.preferences.permissionMode.label')}
+                  description={t('settings.preferences.permissionMode.description')}
+                >
+                  <Popover open={permissionOpen} onOpenChange={setPermissionOpen}>
+                    <PopoverTrigger asChild>
+                      <button disabled={disabled} className={cn(settingsSelectTriggerClassName, currentPermissionPreset.triggerToneClass)}>
+                        {currentPermissionPreset.triggerIcon}
+                        <span className="truncate">{t(currentPermissionPreset.labelKey)}</span>
+                        <ChevronDown className={cn('size-3.5 shrink-0 transition-transform duration-200', permissionOpen && 'rotate-180')} />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent align="end" side="bottom" className={PERMISSION_POPOVER_CLASS}>
+                      <CodexPermissionPresetList activePreset={activePermissionPreset} onSelect={handlePermissionPresetSelect} />
+                    </PopoverContent>
+                  </Popover>
+                </SettingsRow>
 
-            <SettingsRow
-              label={t('settings.preferences.fastMode.label')}
-              description={t('settings.preferences.fastMode.description')}
-            >
-              <Switch
-                checked={defaultFastMode}
-                onCheckedChange={(checked) => void handleFastModeChange(checked)}
-                disabled={disabled}
-              />
-            </SettingsRow>
-
-            <SettingsRow
-              label={t('settings.preferences.defaultModel.label')}
-              description={t('settings.preferences.defaultModel.codexDescription')}
-            >
-              <Popover open={modelOpen} onOpenChange={setModelOpen}>
-                <PopoverTrigger asChild>
-                  <button disabled={disabled || (modelsLoading && codexModels.length === 0)} className={settingsSelectTriggerClassName}>
-                    <span className="max-w-[160px] truncate">
-                      {defaultModel ? formatCodexModelName(selectedModel?.name, defaultModel) : t('common.systemDefault')}
-                    </span>
-                    <ChevronDown className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform duration-200', modelOpen && 'rotate-180')} />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent align="end" side="bottom" className="max-h-60 w-64 overflow-y-auto border-border bg-card p-1">
-                  <CodexModelList
-                    title={t('settings.preferences.defaultModel.label')}
-                    models={codexModels}
-                    activeId={defaultModel}
-                    onSelect={handleModelSelect}
-                    clearOption={{ label: t('common.systemDefault'), isActive: !defaultModel, onSelect: () => void handleModelSelect('') }}
-                    loading={modelsLoading}
-                    loadingMessage={t('settings.preferences.defaultModel.loading')}
-                    emptyMessage={emptyModelsMessage}
-                    onRefresh={() => refreshModels(true)}
-                    refreshing={modelsLoading}
+                <SettingsRow
+                  label={t('settings.preferences.fastMode.label')}
+                  description={t('settings.preferences.fastMode.description')}
+                >
+                  <Switch
+                    checked={defaultFastMode}
+                    onCheckedChange={(checked) => void handleFastModeChange(checked)}
+                    disabled={disabled}
                   />
-                </PopoverContent>
-              </Popover>
-            </SettingsRow>
+                </SettingsRow>
 
-            <SettingsRow
-              label={t('settings.preferences.reasoningEffort.label')}
-              description={t('settings.preferences.reasoningEffort.description')}
-            >
-              <Popover open={effortOpen} onOpenChange={setEffortOpen}>
-                <PopoverTrigger asChild>
-                  <button
-                    disabled={disabled || (!modelsLoading && supportedReasoningEfforts.length === 0) || (modelsLoading && !displayedReasoningEffort)}
-                    className={settingsSelectTriggerClassName}
-                  >
-                    <span className="truncate">
-                      {displayedReasoningEffort ? formatReasoningEffortLabel(displayedReasoningEffort) : t('common.systemDefault')}
-                    </span>
-                    <ChevronDown className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform duration-200', effortOpen && 'rotate-180')} />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent align="end" side="bottom" className="w-48 border-border bg-card p-1">
-                  {!selectedModel ? (
-                    <div className="px-2 py-1.5 text-xs text-muted-foreground">{t('settings.preferences.effort.chooseModel')}</div>
-                  ) : (
-                    <CodexReasoningEffortList
-                      title={t('settings.preferences.reasoningEffort.label')}
-                      options={supportedReasoningEfforts}
-                      activeValue={displayedReasoningEffort}
-                      onSelect={handleReasoningEffortSelect}
-                      clearOption={{ label: t('common.systemDefault'), isActive: !displayedReasoningEffort, onSelect: () => void handleReasoningEffortSelect('') }}
-                      emptyMessage={t('settings.preferences.effort.unsupported')}
-                    />
-                  )}
-                </PopoverContent>
-              </Popover>
-            </SettingsRow>
+                <SettingsRow
+                  label={t('settings.preferences.defaultModel.label')}
+                  description={t('settings.preferences.defaultModel.codexDescription')}
+                >
+                  <Popover open={modelOpen} onOpenChange={setModelOpen}>
+                    <PopoverTrigger asChild>
+                      <button disabled={disabled || (modelsLoading && codexModels.length === 0)} className={settingsSelectTriggerClassName}>
+                        <span className="max-w-[160px] truncate">
+                          {defaultModel ? formatCodexModelName(selectedModel?.name, defaultModel) : t('common.systemDefault')}
+                        </span>
+                        <ChevronDown className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform duration-200', modelOpen && 'rotate-180')} />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent align="end" side="bottom" className="max-h-60 w-64 overflow-y-auto border-border bg-card p-1">
+                      <CodexModelList
+                        title={t('settings.preferences.defaultModel.label')}
+                        models={codexModels}
+                        activeId={defaultModel}
+                        onSelect={handleModelSelect}
+                        clearOption={{ label: t('common.systemDefault'), isActive: !defaultModel, onSelect: () => void handleModelSelect('') }}
+                        loading={modelsLoading}
+                        loadingMessage={t('settings.preferences.defaultModel.loading')}
+                        emptyMessage={emptyModelsMessage}
+                        onRefresh={() => refreshModels(true)}
+                        refreshing={modelsLoading}
+                      />
+                    </PopoverContent>
+                  </Popover>
+                </SettingsRow>
+
+                <SettingsRow
+                  label={t('settings.preferences.reasoningEffort.label')}
+                  description={t('settings.preferences.reasoningEffort.description')}
+                >
+                  <Popover open={effortOpen} onOpenChange={setEffortOpen}>
+                    <PopoverTrigger asChild>
+                      <button
+                        disabled={disabled || (!modelsLoading && supportedReasoningEfforts.length === 0) || (modelsLoading && !displayedReasoningEffort)}
+                        className={settingsSelectTriggerClassName}
+                      >
+                        <span className="truncate">
+                          {displayedReasoningEffort ? formatReasoningEffortLabel(displayedReasoningEffort) : t('common.systemDefault')}
+                        </span>
+                        <ChevronDown className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform duration-200', effortOpen && 'rotate-180')} />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent align="end" side="bottom" className="w-48 border-border bg-card p-1">
+                      {!selectedModel ? (
+                        <div className="px-2 py-1.5 text-xs text-muted-foreground">{t('settings.preferences.effort.chooseModel')}</div>
+                      ) : (
+                        <CodexReasoningEffortList
+                          title={t('settings.preferences.reasoningEffort.label')}
+                          options={supportedReasoningEfforts}
+                          activeValue={displayedReasoningEffort}
+                          onSelect={handleReasoningEffortSelect}
+                          clearOption={{ label: t('common.systemDefault'), isActive: !displayedReasoningEffort, onSelect: () => void handleReasoningEffortSelect('') }}
+                          emptyMessage={t('settings.preferences.effort.unsupported')}
+                        />
+                      )}
+                    </PopoverContent>
+                  </Popover>
+                </SettingsRow>
+              </>
+            )}
           </SettingsSection>
 
           {/* Migration / external-agent import is user-level, not project-scoped. */}
-          <CodexImportConfigSection projectPath={currentFolder} />
+          {!remote && <CodexImportConfigSection projectPath={currentFolder} />}
         </div>
       ) : (
         <SettingsEmptyState title={t('settings.preferences.sections.projectEmptyCodex')} />

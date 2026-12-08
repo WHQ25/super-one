@@ -6,7 +6,7 @@ import { Button } from '@superone/ui/components/ui/button'
 import { initialSchemaFormValues, parseSchemaForm, schemaFormContent, validateSchemaForm, type SchemaFormValues } from '@superone/shared/schema-form'
 import type { PluginInfo, PluginModFlag, PluginModReview, PluginUserConfig } from '@superone/shared/agent-types'
 import { SchemaFormFields } from '@/components/schema-form/SchemaFormFields'
-import { useAppStore } from '@/stores/app'
+import { selectSettingsProjectPath, useAppStore } from '@/stores/app'
 import { DetailGroup, MetaPill } from './plugin-detail-parts'
 
 const FLAG_TEXT: Record<PluginModFlag, 'resources.plugins.mods.toolApproval' | 'resources.plugins.mods.promptSubmit'> = {
@@ -95,7 +95,7 @@ export function PluginOptionsForm({ config, onSave }: { config: PluginUserConfig
 
 /** The Claude-only sections of an installed plugin: its mod review and options. */
 export function PluginModSections({ plugin }: { plugin: PluginInfo }) {
-  const projectPath = useAppStore((s) => s.currentFolder) ?? ''
+  const projectPath = useAppStore(selectSettingsProjectPath) ?? ''
   const [review, setReview] = useState<PluginModReview | null | 'loading'>(plugin.hasMod ? 'loading' : null)
   const [config, setConfig] = useState<PluginUserConfig | null>(null)
   useEffect(() => {

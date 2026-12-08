@@ -1,15 +1,15 @@
 /**
  * Shared User / Project scope switch for harness resource settings pages.
  * A segmented control rather than Tabs: it switches the page's data source, not
- * between tab panels. Project picker stays mounted to avoid toolbar height jump.
+ * between tab panels. The project picker lists the settings target machine's
+ * projects and stays mounted to avoid toolbar height jump.
  */
 
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@superone/ui/lib/utils'
-import { ProjectSelector } from '@/components/coding/ProjectSelector'
 import { SettingsSegmentedControl } from './SettingsSegmentedControl'
-import { settingsSelectTriggerClassName } from './select-trigger-class'
+import { SettingsProjectSelector } from './SettingsTargetMenu'
 
 export type ResourceScopeView = 'user' | 'project'
 
@@ -45,7 +45,7 @@ export function ResourceScopeToolbar({
 
       <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
         {actions}
-        <ProjectSelector triggerClassName={cn(settingsSelectTriggerClassName, 'gap-2 py-0')} />
+        <SettingsProjectSelector />
       </div>
     </div>
   )

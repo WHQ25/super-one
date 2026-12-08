@@ -7,6 +7,7 @@ import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { cn } from '@superone/ui/lib/utils'
 import { useActiveSession, useChatStore, useSessionScope } from '@/stores/chat'
 import { useAppStore } from '@/stores/app'
+import { useSettingsStore } from '@/stores/settings'
 import type { McpServerInfo, McpServerMeta } from '@superone/shared/agent-types'
 import type { McpbInstalledEntry } from '@superone/shared/mcpb-types'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
@@ -236,7 +237,8 @@ export function McpSlashPopup({ onClose }: { onClose: () => void }) {
     // provider first — it resets the active tab — then force the mcp tab.
     setSettingsProvider(harness === 'codex' || harness === 'dsh' ? harness : 'claude')
     setSettingsTab('mcp')
-    navigateTo('settings')
+    // The session's MCP servers live on the machine it runs on.
+    navigateTo('settings', { settingsHost: useSettingsStore.getState().providerScope })
   }, [onClose, setSettingsProvider, setSettingsTab, navigateTo, harness])
 
   const harnessLabel = HARNESS_CAPABILITIES[harness]?.displayName ?? 'Claude'

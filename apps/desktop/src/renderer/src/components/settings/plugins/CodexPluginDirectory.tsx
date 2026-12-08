@@ -29,7 +29,7 @@ import {
   type CodexPluginShelfSection,
 } from '@superone/shared/codex-plugin-shelf'
 import { requestOpenExternalLink } from '@/lib/external-link'
-import { useAppStore } from '@/stores/app'
+import { selectSettingsProjectPath, useAppStore } from '@/stores/app'
 import { SettingsEmptyState, SettingsLoadingState } from '@/components/settings/SettingsEmptyState'
 import { SettingsSegmentedControl } from '@/components/settings/SettingsSegmentedControl'
 
@@ -60,7 +60,7 @@ function errorCode(err: unknown): string {
 
 export function CodexPluginDirectory({ onAddMarketplace }: { onAddMarketplace: () => void }) {
   const { t } = useTranslation()
-  const projectPath = useAppStore((s) => s.currentFolder) ?? ''
+  const projectPath = useAppStore(selectSettingsProjectPath) ?? ''
   const dark = useDocumentDark()
   const [tab, setTab] = useState<DirectoryTab>('public')
   const [query, setQuery] = useState('')

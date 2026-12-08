@@ -72,6 +72,23 @@ type UpdateStatus =
   | 'migration-downloading'
   | 'migration-downloaded'
   | 'migration-error'
+/**
+ * Machine and project the settings view reads and writes. It starts on this
+ * machine each time settings opens, independent of the chat in focus, so a page
+ * never silently edits another machine; the settings sidebar switches it.
+ */
+export interface SettingsTarget {
+  /** `'local'` or a remote connection id. */
+  connectionId: string
+  /** A project on that machine, or null for user-level settings only. */
+  projectPath: string | null
+}
+
+/** Target on `connectionId`, keeping the open project only when it lives there. */
+export function settingsTargetOn(connectionId: string, currentFolder: string | null): SettingsTarget {
+  return { connectionId, projectPath: currentFolder && projectBelongsToHost(currentFolder, connectionId) ? currentFolder : null }
+}
+
 export type SettingsTab = 'providers' | 'agents' | 'skills' | 'mcp' | 'plugins' | 'hooks' | 'apps' | 'preferences' | 'remote' | 'usage' | 'automations' | 'app-settings' | 'appearance' | 'storage' | 'browser' | 'computer-use' | 'terminal' | 'editor' | 'harnesses' | 'bots' | 'devices'
 
 /** Nested config pages opened from Settings → Harnesses (reuse existing page components). */
@@ -196,6 +213,10 @@ interface AppState extends HarnessThemeState {
   settingsProviderTabs: Record<SettingsProvider, SettingsTab>
   /** When on harnesses tab, optional nested page (preferences / mcp / …). */
   harnessConfigSection: HarnessConfigSection | null
+  settingsTarget: SettingsTarget
+  /** Switch the settings machine; its project falls back to none unless it is the open one. */
+  setSettingsHost: (connectionId: string) => void
+  setSettingsProject: (projectPath: string | null) => void
   setSettingsProvider: (provider: SettingsProvider) => void
   setHarnessConfigSection: (section: HarnessConfigSection | null) => void
 
@@ -232,7 +253,8 @@ interface AppState extends HarnessThemeState {
   startInstall: () => Promise<void>
   handleSetupEvent: (event: SetupEvent) => void
   continueToMain: () => Promise<void>
-  navigateTo: (view: AppView) => void
+  /** Entering settings targets this machine unless `settingsHost` names another one. */
+  navigateTo: (view: AppView, options?: { settingsHost?: string }) => void
   setSettingsTab: (tab: SettingsTab) => void
   openSettingsSection: (tab: SettingsTab, sectionId?: string | null) => void
   clearPendingSettingsSection: () => void
@@ -646,6 +668,11 @@ const defaultWorktreeState: WorktreeState = {
   activePath: null,
 }
 
+/** Project settings pages act on: the settings target's while settings is open, else the open project. */
+export function selectSettingsProjectPath(s: Pick<AppState, 'view' | 'settingsTarget' | 'currentFolder'>): string | null {
+  return s.view === 'settings' ? s.settingsTarget.projectPath : s.currentFolder
+}
+
 export const useAppStore = create<AppState>((set, get) => ({
   view: 'loading',
   currentFolder: null,
@@ -775,6 +802,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     opencode: 'preferences',
   },
   harnessConfigSection: null,
+  settingsTarget: { connectionId: 'local', projectPath: null },
   sidebarTab: 'sessions',
   setSidebarTab: (tab) => set({ sidebarTab: tab }),
   customSidebarTab: null,
@@ -1053,8 +1081,19 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  navigateTo: (view) => {
+  navigateTo: (view, options) => {
+    if (view === 'settings' && (get().view !== 'settings' || options?.settingsHost)) {
+      set({ view, settingsTarget: settingsTargetOn(options?.settingsHost ?? 'local', get().currentFolder) })
+      return
+    }
     set({ view })
+  },
+  setSettingsHost: (connectionId) => {
+    if (get().settingsTarget.connectionId === connectionId) return
+    set({ settingsTarget: settingsTargetOn(connectionId, get().currentFolder) })
+  },
+  setSettingsProject: (projectPath) => {
+    set({ settingsTarget: { ...get().settingsTarget, projectPath } })
   },
 
   setSettingsProvider: (provider) => {
@@ -1305,12 +1344,12 @@ export const useAppStore = create<AppState>((set, get) => ({
       harnessListFocusKey: listKey,
       settingsTab: 'harnesses',
       harnessConfigSection: null,
-      view: 'settings',
     }
     if (isConcreteHarnessId(listKey)) {
       patch.settingsProvider = listKey
     }
     set(patch)
+    get().navigateTo('settings')
   },
   experimentalAgentsEnabled: false,
   defaultLaunchPreapprovalEnabled: false,

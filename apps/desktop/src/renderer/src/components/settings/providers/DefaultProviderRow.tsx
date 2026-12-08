@@ -53,7 +53,7 @@ export interface ProviderRowSource {
  * Global default-provider selector for a resolvable consumer, backed by the `consumer_bindings` table.
  * Consumers with selectable built-in accounts can supply those choices for the unbound state.
  *
- * The settings store follows the machine the focused chat runs on. A consumer that is always
+ * The provider store follows the settings target machine (or the focused chat outside settings). A consumer that is always
  * resolved on this machine passes its own `source`, so the row never binds another machine's keys.
  */
 export function DefaultProviderRow({

@@ -32,6 +32,13 @@ without either learning the other's vocabulary.
 returns null when there is no SDK, the Android port is never constructed, and the
 catalog output is byte-identical to before Android existed.
 
+The same tooling decides whether this desktop offers `device` to its mesh members:
+with the mesh on, `node-host/desktop-host-probes.ts` checks `xcode-select -p` (so a Mac
+without developer tools gets no install prompt), then simctl's status (not the simulator
+manager's, which builds the preview helper), and `adbPath()`, in the background on the
+first offers exchange, and tells members when it finds one. Without either, members get no
+`device_*` tools for this desktop.
+
 Two platform differences that are load-bearing rather than cosmetic:
 
 - **Settling.** iOS samples tree + pixels together every 150ms. Android cannot:

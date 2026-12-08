@@ -21,6 +21,8 @@ import { openPeerArtifacts } from '@superone/runtime/mesh/peer-artifact'
 import { desktopMeshTargets } from './desktop-mesh-targets'
 import { setActiveMeshDomain } from './mesh-domain-ref'
 import { readMeshDisabledCapabilities } from '@superone/runtime/mesh/local-limits'
+import { notifyMeshOffersChanged } from '@superone/runtime/mesh/grant-watch'
+import { desktopHostProbes, type DeviceRuntimeDetectors } from './desktop-host-probes'
 import { compactEnvironmentEvents, EVENT_LOG_RETAIN_WINDOW_MS, readNodeEventStats, type EventLogCompactResult, type NodeEventStats } from '@superone/runtime/session/event-log-compact'
 import { ControlLeaseService } from '@superone/runtime/lease'
 import type { DraftControl } from '@superone/runtime/drafts'
@@ -148,6 +150,8 @@ export interface DesktopDomainDeps {
   agentSettings?: () => NodeAgentSettings
   /** The session provider and automation stores the window edits (`desktop-config-methods.ts`). */
   config?: DesktopConfig
+  /** How the device tooling is found for what this desktop offers; this machine's by default. */
+  deviceRuntimes?: DeviceRuntimeDetectors
 }
 
 /** What one RPC needs besides who asks and how it is delivered. */
@@ -450,6 +454,12 @@ function desktopRpcHooks(deps: DesktopDomainDeps, nodeHome: string): RpcHostHook
     resolveReleaseVersion: () => deps.appVersion,
     experimentalMeshEnabled: () => deps.agentSettings?.().experimentalMeshEnabled === true,
     disabledCapabilities: () => readMeshDisabledCapabilities(nodeHome),
+    // A device runtime found after the first exchange is told to members like any other change of offers.
+    hostProbes: desktopHostProbes({
+      changed: () => notifyMeshOffersChanged(nodeHome),
+      meshEnabled: () => deps.agentSettings?.().experimentalMeshEnabled === true,
+      ...(deps.deviceRuntimes ? { detect: deps.deviceRuntimes } : {}),
+    }),
     // A member asks this desktop to run tools for its sessions: connect to it and run the Host Action consumer there.
     connectInvocation: async ({ capability, host, connect, named }) => {
       const { getEnvironmentHost } = await import('../environment/environment-host')

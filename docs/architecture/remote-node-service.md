@@ -2119,6 +2119,14 @@ S serves A.
   member in between.
 - What a device sets for itself (a capability switched off,
   `disabledCapabilities`) applies to every call, passed on or not.
+- A capability that needs host tooling is offered only when the host's
+  probes (`hostProbes`) find it: `browser` and `computer` a display,
+  `device` an Xcode that `simctl` can use or an Android SDK with `adb`.
+  With the mesh on, a desktop reads them in the background on the first
+  exchange and treats a runtime it finds as a change of what it offers; a
+  missing Xcode is looked for again after a few minutes
+  (`desktop-host-probes.ts`). A CLI node has no
+  device tooling and keeps the default probes, which offer no `device`.
 - The Devices page offers a block for a member this device gives something
   itself, and for none it gives nothing. A block set earlier stays listed
   so it can be lifted (`MeshInspectorShared.tsx`).
@@ -2126,11 +2134,12 @@ S serves A.
 `mesh.offers` also carries the chains: the request has those the dialing
 member offers the host, the reply those the host offers it. Each side keeps
 the chains that verify as what it holds from the other, in memory with the
-report. When what a host offers changes (a grant, a local limit, or a
-capability it holds from another member) it sends `mesh_offers_changed` to
-the paired clients that bound a member, and a desktop exchanges again with
-its connected members. A report that leaves a chain out, or narrows it,
-ends the live streams of every member the capability was passed on to. When
+report. When what a host offers changes (a grant, a local limit, a
+capability it holds from another member, or tooling its probes found) it
+sends `mesh_offers_changed` to the paired clients that bound a member, and a
+desktop exchanges again with its connected members. A report that leaves a
+chain out, or narrows it, ends the live streams of every member the
+capability was passed on to. When
 a bound client's connection closes, on either side, the chains that member
 passed are no longer offered onward until it connects and reports again;
 that ends no stream, and they are compared with the next report.

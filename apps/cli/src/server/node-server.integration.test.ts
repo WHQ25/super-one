@@ -165,6 +165,25 @@ describe('node server integration', () => {
     await request
   }, 30_000)
 
+  it('names the client driving a session to every other reader', async () => {
+    const runtime = await freePortRuntime()
+    const project = mkdtempSync(join(tmpdir(), 'superone-holder-'))
+    dirs.push(project)
+    const holder = await connectAuthedRpc(runtime, 'Studio Mac')
+    const other = await connectAuthedRpc(runtime, 'other')
+    try {
+      const { projectId } = await holder.rpc('project.open', { path: project }) as { projectId: string }
+      const { sessionId } = await holder.rpc('session.create', { projectId, harnessId: 'claude' }) as { sessionId: string }
+      await holder.rpc('session.acquireControl', { sessionId, ttlMs: 60_000 })
+
+      expect(await other.rpc('session.get', { sessionId })).toMatchObject({ controlHolder: { kind: 'controller', label: 'Studio Mac' } })
+      expect(await holder.rpc('session.get', { sessionId })).not.toHaveProperty('controlHolder')
+    } finally {
+      holder.close()
+      other.close()
+    }
+  }, 30_000)
+
   it('rejects websocket upgrade without a valid ticket', async () => {
     const runtime = await freePortRuntime()
     const wsUrl = runtime.server.url.replace(/^http/, 'ws') + '/ws'

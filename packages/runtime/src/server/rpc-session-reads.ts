@@ -25,8 +25,10 @@ export function readSessionRecord(ctx: RpcContext, sessionId: string, includeTra
   // A missing agent is omitted. Writing null here makes a controller replace
   // a brand it already holds (Grok drawn as generic ACP).
   const acpAgentId = namedAgent(recordedAgentId) ?? namedAgent(configAgentId)
+  const controlHolder = metadata.controlHolder ?? ctx.sessions?.controlHolderFor?.(sessionId, ctx.client.clientSessionId)
   return {
     ...metadata,
+    ...(controlHolder ? { controlHolder } : {}),
     ...(includeTranscript ? { transcript } : {}),
     ...(acpAgentId ? { acpAgentId } : {}),
   }

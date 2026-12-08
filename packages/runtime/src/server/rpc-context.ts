@@ -11,6 +11,7 @@ import type {
   RespondHostActionResult,
   RpcErrorCode,
   SessionLoadResult,
+  SessionControlHolder,
   SessionMessagesListResult,
   WorkspaceEntry,
 } from '@superone/shared/environment'
@@ -457,6 +458,12 @@ export interface SessionHostPort {
    * acquires for, if any. Hosts without takeback omit it.
    */
   admitControl?(sessionId: string, controllerClientSessionId: string, opts: { reclaim: boolean; delegate?: string }): (() => void) | void
+  /**
+   * Who drives a session now, as `readerClientSessionId` sees it: null when
+   * nobody does or the reader does. Hosts whose records already carry
+   * `controlHolder` omit it.
+   */
+  controlHolderFor?(sessionId: string, readerClientSessionId: string): SessionControlHolder | null
   /** Re-point Host Action ownership after a new client acquires the session's lease. */
   rebindHostActionController(sessionId: string, controllerClientSessionId: string): unknown
   pollHostActions(input: SessionRuntimeInput<'pollHostActions'>): Promise<HostActionsPollResult>

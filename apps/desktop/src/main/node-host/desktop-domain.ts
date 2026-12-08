@@ -16,7 +16,7 @@ import {
   type RpcExtensionDispatch,
 } from '@superone/runtime/server'
 import { openNodeDatabase, type NodeDatabase } from '@superone/runtime/db'
-import { meshRpcPort, meshStatus } from '@superone/runtime/mesh'
+import { clientSessionLabel, meshRpcPort, meshStatus } from '@superone/runtime/mesh'
 import { openPeerArtifacts } from '@superone/runtime/mesh/peer-artifact'
 import { desktopMeshTargets } from './desktop-mesh-targets'
 import { setActiveMeshDomain } from './mesh-domain-ref'
@@ -201,7 +201,7 @@ export class DesktopDomain {
       const events = new EventLog(db, identity.environmentId)
       reconcileRunsAfterRestart({ db, events, sessions: deps.sessions })
       const names: ControlHolderNames = {
-        controller: (clientSessionId) => controllerLabel(auth, clientSessionId),
+        controller: (clientSessionId) => clientSessionLabel(auth, paths.nodeHome, clientSessionId),
         phone: (deviceId) => deps.phoneLabel?.(deviceId) ?? null,
       }
       const unbindSessions = deps.sessions.onSession((session) => session.lease.bind({ environmentId: identity.environmentId, leases, names }))
@@ -397,10 +397,6 @@ export class DesktopDomain {
     this.leases.dispose()
     this.db.close()
   }
-}
-
-function controllerLabel(auth: AuthService, clientSessionId: string): string | null {
-  return auth.listClientSessions().find((c) => c.clientSessionId === clientSessionId)?.label ?? null
 }
 
 /** Methods this desktop serves beyond the shared families. */

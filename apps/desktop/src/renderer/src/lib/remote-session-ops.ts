@@ -270,8 +270,8 @@ export function keepRendererOwnedState(
       acpAgentId: current.acpAgentId,
       harnessUserChosen: true,
     } : {}),
-    // A switched-away send may still be pending or may have failed locally.
-    // Keep its bubble until the host window contains the matching message.
+    // A switched-away send may still be in flight or may have failed locally:
+    // its bubble stays. A send the host took is a window row like any other.
     messages: mergeWindowMessages(current.messages, hydrated.messages),
     draftText: current.draftText,
     draftJson: current.draftJson,

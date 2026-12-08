@@ -1,9 +1,14 @@
 import type { ChatMessage } from '@superone/shared/agent-types'
 import { applyTodoResult, type ChatCoreSession } from '@superone/chat-core'
+import { isSendInFlight } from './send-replay'
 
-/** A bubble this client painted before the host's window carried it. */
+/**
+ * A bubble only this client holds: a send still in flight, or one that failed.
+ * A send its host took is a host row. One the window does not hold is
+ * outside the window, like any other row there.
+ */
 function isClientOnly(message: ChatMessage): boolean {
-  return message.providerId === 'local' || message.metadata?.sendFailure != null
+  return isSendInFlight(message.id) || message.metadata?.sendFailure != null
 }
 
 /** Host transcript windows can carry thumbnails while the composer still owns the originals. */

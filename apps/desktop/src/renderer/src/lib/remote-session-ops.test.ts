@@ -47,6 +47,7 @@ const {
   hydrateRemoteSession,
   pageRemoteTranscript,
 } = await import('./remote-session-ops')
+const { deliverUserSend } = await import('@/stores/chat-store/helpers/send-replay')
 
 describe('hydrateRemoteSession: adopting a node session', () => {
   beforeEach(() => {
@@ -362,5 +363,74 @@ describe('keepRendererOwnedState', () => {
       { messages: [{ id: 'a1' }], draftText: '', queuedMessages: [], sessionProvider: 'claude', preferredProvider: 'claude' } as never,
     )
     expect(applied.sessionProvider).toBe('claude')
+  })
+
+  it('drops a sent bubble the reopened tail starts past, and keeps one still being sent', async () => {
+    // A session sent to without a window read keeps its optimistic bubbles:
+    // no window row ever replaced them.
+    const sent = { ...msg('u-sent', 'first question'), role: 'user' as const, providerId: 'local' }
+    const sending = { ...msg('u-sending', 'follow-up'), role: 'user' as const, providerId: 'local' }
+    let accept!: () => void
+    const delivery = deliverUserSend({
+      messageId: sent.id,
+      patchSession: () => {},
+      deliver: () => new Promise<void>((resolve) => { accept = resolve }),
+    })
+    const merged = (messages: unknown[], tail: unknown[]) => keepRendererOwnedState(
+      { messages, draftText: '', queuedMessages: [] } as never,
+      { messages: tail, draftText: '', queuedMessages: [] } as never,
+    ).messages.map(message => message.id)
+
+    expect(merged([msg('a0', 'earlier'), sent], [msg('a0', 'earlier')])).toEqual(['a0', 'u-sent'])
+    accept()
+    await delivery
+    void deliverUserSend({ messageId: sending.id, patchSession: () => {}, deliver: () => new Promise<void>(() => {}) })
+    // The tail read on reopen starts inside the reply, past the first bubble.
+    expect(merged(
+      [msg('a0', 'earlier'), sent, msg('a1', 'a reply longer than one screen'), sending],
+      [msg('a1', 'the end of that reply')],
+    )).toEqual(['a1', 'u-sending'])
+  })
+
+  it('keeps a bubble through host preparation and the turn it wraps, under one id', async () => {
+    const bubble = { ...msg('u-first', 'first turn'), role: 'user' as const, providerId: 'local' }
+    const kept = () => keepRendererOwnedState(
+      { messages: [bubble, msg('a1', 'reply')], draftText: '', queuedMessages: [] } as never,
+      { messages: [msg('a1', 'reply tail')], draftText: '', queuedMessages: [] } as never,
+    ).messages.some(message => message.id === bubble.id)
+    let prepared!: () => void
+    let accept!: () => void
+    const send = deliverUserSend({
+      messageId: bubble.id,
+      patchSession: () => {},
+      deliver: () => new Promise<void>((resolve) => { prepared = resolve }),
+      onDelivered: () => deliverUserSend({
+        messageId: bubble.id,
+        patchSession: () => {},
+        deliver: () => new Promise<void>((resolve) => { accept = resolve }),
+      }),
+    })
+    expect(kept()).toBe(true)
+    prepared()
+    await vi.waitFor(() => expect(accept).toBeTypeOf('function'))
+    // The session exists on its host; the turn has not been taken yet.
+    expect(kept()).toBe(true)
+    accept()
+    await send
+    expect(kept()).toBe(false)
+  })
+
+  it('keeps the bubble of a send that failed', async () => {
+    let bubble = { ...msg('u-failed', 'offline'), role: 'user' as const, providerId: 'local' } as Record<string, unknown>
+    await deliverUserSend({
+      messageId: 'u-failed',
+      patchSession: (updater) => { bubble = (updater({ messages: [bubble] } as never).messages?.[0] ?? bubble) as never },
+      deliver: () => Promise.reject(new Error('Node disconnected')),
+    })
+    expect(bubble.metadata).toMatchObject({ sendFailure: { error: 'Node disconnected' } })
+    expect(keepRendererOwnedState(
+      { messages: [bubble, msg('a1', 'reply')], draftText: '', queuedMessages: [] } as never,
+      { messages: [msg('a1', 'reply tail')], draftText: '', queuedMessages: [] } as never,
+    ).messages.map(message => message.id)).toEqual(['a1', 'u-failed'])
   })
 })

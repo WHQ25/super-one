@@ -29,26 +29,29 @@ export interface GlobalSearchInitialScope {
 
 export interface GlobalSearchBotInput { id: string; name: string; description?: string; slug?: string }
 
-interface GlobalSearchSessionBase {
-  key: string; sessionId: string; title: string; folderPath: string; folderName: string
+export interface GlobalSearchEnvironmentFields {
   environmentId: string; connectionId: string; environmentLabel: string
+  /** Picks the environment chip's device icon, as in the sidebar. */
+  environmentKind?: MobileEnvironmentKind; environmentActivePath?: string | null
+}
+
+interface GlobalSearchSessionBase extends GlobalSearchEnvironmentFields {
+  key: string; sessionId: string; title: string; folderPath: string; folderName: string
   provider?: HarnessId; acpAgentId?: string | null; row: SessionListRow
 }
 
 export interface GlobalSearchSessionTitleItem extends GlobalSearchSessionBase {
   kind: 'session-title'; lastActiveAt?: string; isPinned?: boolean; isSettled?: boolean
-  /** Picks the environment chip's device icon, as in the sidebar. */
-  environmentKind?: MobileEnvironmentKind; environmentActivePath?: string | null
 }
 
 export interface GlobalSearchSessionContentItem extends GlobalSearchSessionBase {
   kind: 'session-content'; messageId: string; role: 'user' | 'assistant'; snippet: string; createdAt: string; score?: number
 }
 
-export interface GlobalSearchFileItem {
+export interface GlobalSearchFileItem extends GlobalSearchEnvironmentFields {
   kind: 'file'; key: string; path: string; name: string; parentDir: string; isDirectory: boolean; matchIndices: number[]
   projectKey: string; projectPath: string; projectName: string; projectId?: string
-  environmentId: string; connectionId: string; environmentLabel: string; line?: number; preview?: string; score?: number
+  line?: number; preview?: string; score?: number
 }
 
 export interface GlobalSearchBotItem { kind: 'bot'; key: string; botId: string; name: string; description?: string }

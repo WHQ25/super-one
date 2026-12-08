@@ -1,7 +1,9 @@
+import type { RemoteHarnessOption } from '@superone/shared/agent-types'
 import type { EnvironmentListItem } from '@superone/shared/environment/client-view'
 import type { ProjectSnapshot } from '@superone/shared/environment/events'
 import { repoIdentityRemote } from '@superone/shared/git-remote-url'
 import { parseRemoteProjectKey, remoteProjectKey } from '@superone/shared/remote-resource-key'
+import { harnessOptionsFromIds } from '@superone/shared/suggestion-harness-order'
 import type { Project } from './project-types'
 
 export type MobileEnvironmentKind = 'local' | 'cli-node' | 'remote-desktop'
@@ -40,6 +42,12 @@ export interface MobileEnvironmentBucket {
   projects: MobileEnvironmentProject[]
   projectsError?: string
   capabilities?: Record<string, boolean>
+  /**
+   * A node's harnesses from the descriptor the environment list already
+   * carries, so a switch to it needs no read. Absent for the desktop, whose
+   * own list keeps its pins and usage order, and for a node never described.
+   */
+  harnessOptions?: RemoteHarnessOption[]
   /** Switched off on this phone: drawn offline, never followed or read. The host itself is untouched. */
   muted?: boolean
 }
@@ -165,6 +173,7 @@ export function normalizeEnvironmentBuckets(
     const connection: MobileEnvironmentConnection = isLocalHost ? 'connected' : mobileEnvironmentConnectionOf(item)
     const label = item.label?.trim() || (isLocalHost ? fallbackLocalLabel : item.environmentId)
     const capabilities = extractCapabilitiesMap(item)
+    const harnessIds = item.capabilities?.harnessIds
     const bucket: MobileEnvironmentBucket = {
       connectionId: isLocalHost ? 'local' : item.connectionId,
       environmentId: item.environmentId,
@@ -177,6 +186,7 @@ export function normalizeEnvironmentBuckets(
       projectsStatus: 'idle',
       projects: [],
       ...(capabilities ? { capabilities } : {}),
+      ...(!isLocalHost && Array.isArray(harnessIds) ? { harnessOptions: harnessOptionsFromIds(harnessIds) } : {}),
     }
     if (isLocalHost) localBuckets.push(bucket)
     else remoteBuckets.push(bucket)
@@ -304,6 +314,29 @@ export function applyEnvironmentProjectsSuccess(
         }
       : bucket
   ))
+}
+
+const harnessOptionsKey = (options: readonly RemoteHarnessOption[] | undefined) => options?.map((option) => option.key).join() ?? null
+
+/**
+ * Takes each node's advertised harnesses from a fresh environment list and
+ * leaves the rest of the buckets, projects included, as they are. Unchanged
+ * input comes back as the same array.
+ */
+export function applyEnvironmentHarnessOptions(
+  buckets: MobileEnvironmentBucket[],
+  fresh: readonly MobileEnvironmentBucket[],
+): MobileEnvironmentBucket[] {
+  const advertised = new Map(fresh.map((bucket) => [bucket.environmentId, bucket.harnessOptions]))
+  let changed = false
+  const next = buckets.map((bucket) => {
+    if (!advertised.has(bucket.environmentId)) return bucket
+    const harnessOptions = advertised.get(bucket.environmentId)
+    if (harnessOptionsKey(harnessOptions) === harnessOptionsKey(bucket.harnessOptions)) return bucket
+    changed = true
+    return { ...bucket, harnessOptions }
+  })
+  return changed ? next : buckets
 }
 
 export function applyEnvironmentProjectsError(

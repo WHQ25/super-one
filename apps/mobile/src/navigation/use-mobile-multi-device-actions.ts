@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { RelayClient } from '@superone/relay-client'
 import type { ClonedProject } from '@superone/shared/environment/events'
+import { prefetchEnvironmentHarnessOptions } from '../environment-harness-options'
 import type {
   GlobalSearchBotInput,
   GlobalSearchFileItem,
@@ -8,6 +9,7 @@ import type {
   GlobalSearchSettingId,
 } from '../global-search-state'
 import {
+  canLoadBucketProjects,
   environmentProjectKey,
   findProjectByKey,
   parseEnvironmentProjectKey,
@@ -200,8 +202,18 @@ export function useMobileMultiDeviceActions({
     setWorkspaceDeviceAnchor(null)
   }, [])
 
+  // Both device pickers switch devices. Their harnesses come from the
+  // desktop's environment list, read again here so a harness a node gained
+  // since connect is offered; a node the list does not describe is asked.
+  const { refreshHarnessOptions } = multiDevice
+  const prefetchDeviceHarnesses = useCallback(() => {
+    void refreshHarnessOptions()
+    if (client) prefetchEnvironmentHarnessOptions(client, multiDevice.buckets.filter((bucket) => !bucket.muted && canLoadBucketProjects(bucket)))
+  }, [client, multiDevice.buckets, refreshHarnessOptions])
+
   const onOpenWorkspaceDevice = useCallback((anchor?: MenuAnchor | null) => {
     onLoadShellDetails()
+    prefetchDeviceHarnesses()
     if (resolveWorkspaceDevicePresentation(sidebarVisible) === 'popover') {
       setWorkspaceDeviceAnchor(anchor ?? null)
       setWorkspaceDevicePopoverOpen(true)
@@ -210,12 +222,13 @@ export function useMobileMultiDeviceActions({
     setWorkspaceDevicePopoverOpen(false)
     setWorkspaceDeviceAnchor(null)
     onOpenWorkspaceDeviceScreen()
-  }, [onLoadShellDetails, onOpenWorkspaceDeviceScreen, sidebarVisible])
+  }, [onLoadShellDetails, onOpenWorkspaceDeviceScreen, prefetchDeviceHarnesses, sidebarVisible])
 
   /** The new-session device chip; an unmeasured chip still opens the menu, at the top. */
   const onOpenDeviceMenu = useCallback((anchor?: MenuAnchor | null) => {
+    prefetchDeviceHarnesses()
     setDeviceMenuAnchor(anchor ?? { x: 0, y: 0, width: 0, height: 0 })
-  }, [])
+  }, [prefetchDeviceHarnesses])
   const onDismissDeviceMenu = useCallback(() => setDeviceMenuAnchor(null), [])
 
   const onSelectEnvironmentCheckout = useCallback((

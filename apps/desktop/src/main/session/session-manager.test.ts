@@ -65,12 +65,14 @@ class FakeBackend implements SessionBackend {
   releaseRuntimeCalls = 0
   pendingInteractions: AgentEvent[] = []
   activeBackgroundTasks = false
+  accountId: string | null = null
   blockSend = false
   resolveSend: (() => void) | null = null
   blockRelease = false
   resolveRelease: (() => void) | null = null
   sendCalls = 0
   hasActiveRuntime(): boolean { return this.activeRuntime }
+  runtimeAccountId(): string | null { return this.activeRuntime ? this.accountId : null }
   async releaseRuntime(): Promise<void> {
     this.releaseRuntimeCalls += 1
     if (this.blockRelease) await new Promise<void>((resolve) => { this.resolveRelease = resolve })
@@ -245,20 +247,24 @@ describe('SessionManager', () => {
       expect((hoisted.backendsCreated[0] as FakeBackend).releaseRuntimeCalls).toBe(1)
     })
 
-    it('releases a harness\'s quiet runtimes at once after its credentials change, even on screen', async () => {
+    it('releases the quiet runtimes of an account at once after its credentials change, even on screen', async () => {
       const shown = mgr.createSession({ id: 'shown', projectPath: '/shown', providerId: 'claude-base' })
       const busy = mgr.createSession({ id: 'busy', projectPath: '/busy', providerId: 'claude-base' })
-      const other = mgr.createSession({ id: 'other', projectPath: '/other', providerId: 'codex-base' })
-      for (const session of [shown, busy, other]) session.prewarm()
+      const otherAccount = mgr.createSession({ id: 'other-account', projectPath: '/other-account', providerId: 'claude-base' })
+      const otherHarness = mgr.createSession({ id: 'other-harness', projectPath: '/other-harness', providerId: 'codex-base' })
+      for (const session of [shown, busy, otherAccount, otherHarness]) session.prewarm()
       shown.setForeground(true)
-      const [shownBackend, busyBackend, otherBackend] = hoisted.backendsCreated as FakeBackend[]
+      const [shownBackend, busyBackend, otherAccountBackend, otherHarnessBackend] = hoisted.backendsCreated as FakeBackend[]
+      for (const backend of [shownBackend, busyBackend, otherHarnessBackend]) backend.accountId = 'a'
+      otherAccountBackend.accountId = 'b'
       busyBackend.activeBackgroundTasks = true
 
-      await mgr.releaseHarnessRuntimes('claude')
+      await mgr.releaseAccountRuntimes('claude', 'a')
 
       expect(shownBackend.releaseRuntimeCalls).toBe(1)
       expect(busyBackend.releaseRuntimeCalls).toBe(0)
-      expect(otherBackend.releaseRuntimeCalls).toBe(0)
+      expect(otherAccountBackend.releaseRuntimeCalls).toBe(0)
+      expect(otherHarnessBackend.releaseRuntimeCalls).toBe(0)
       expect(hoisted.closeMcpHttpSessions).toHaveBeenCalledWith('shown')
     })
 

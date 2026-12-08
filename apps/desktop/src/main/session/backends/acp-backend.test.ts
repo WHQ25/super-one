@@ -33,6 +33,10 @@ vi.mock('../../mcp/automation-harness-gate', () => ({
   gateAutomationCall: (...args: unknown[]) => mockAutomationGate(...args),
 }))
 
+vi.mock('../../acp/antigravity-account-store', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../acp/antigravity-account-store')>()),
+  antigravityAccountStore: () => ({ get: (id?: string | null) => ({ id: id ?? 'cli' }) }),
+}))
 import { AcpBackend, setAcpRuntimeFactory } from './acp-backend'
 import type { AcpRuntimeOptions } from '../../acp/acp-runtime'
 import { acpStartOpts as startOpts, mockAcpRuntime as mockRuntime } from '../../../test/fixtures/acp-backend-fixtures'
@@ -449,6 +453,27 @@ describe('AcpBackend', () => {
     })
     expect(recordGrokFromUsageMock).not.toHaveBeenCalled()
     await backend.close()
+  })
+
+  it('reports the Antigravity account its live runtime signed in with', async () => {
+    setAcpRuntimeFactory(async () => mockRuntime())
+    const pinned = new AcpBackend('acp-antigravity')
+    await pinned.start(startOpts({ agentId: 'antigravity', accountId: 'acct-b' }))
+    await vi.waitFor(() => expect(pinned.hasActiveRuntime()).toBe(true))
+    expect(pinned.runtimeAccountId()).toBe('acct-b')
+    await pinned.releaseRuntime('idle')
+    expect(pinned.runtimeAccountId()).toBeNull()
+
+    const followsDefault = new AcpBackend('acp-antigravity')
+    await followsDefault.start(startOpts({ agentId: 'antigravity' }))
+    await vi.waitFor(() => expect(followsDefault.hasActiveRuntime()).toBe(true))
+    expect(followsDefault.runtimeAccountId()).toBe('cli')
+
+    const grok = new AcpBackend()
+    await grok.start(startOpts({ agentId: 'grok-build' }))
+    await vi.waitFor(() => expect(grok.hasActiveRuntime()).toBe(true))
+    expect(grok.runtimeAccountId()).toBeNull()
+    await Promise.all([followsDefault.close(), grok.close()])
   })
 
   it('releases an idle runtime through the shared runtime contract', async () => {

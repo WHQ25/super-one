@@ -819,25 +819,27 @@ export class SessionManagerImpl implements SessionManagerContract {
   }
 
   /**
-   * Stop every quiet runtime of a harness now, on screen or not. Called after a
-   * sign-in or sign-out: a live agent process keeps refreshing the token it
-   * started with and can write it back over the new login. The next message
-   * respawns released runtimes with the current credentials; runtimes that are
-   * not idle stay and are logged with the reason.
+   * Stop every quiet runtime signed in with this account now, on screen or not.
+   * Called after the account signs in or out: a live agent process keeps
+   * refreshing the token it started with and can write it back over the new
+   * login in the store it shares with the account's other processes. The next
+   * message respawns released runtimes with the current credentials; runtimes
+   * that are not idle stay and are logged with the reason.
    */
-  async releaseHarnessRuntimes(harnessId: HarnessId): Promise<void> {
+  async releaseAccountRuntimes(harnessId: HarnessId, accountId: string): Promise<void> {
     const now = Date.now()
     const kept: string[] = []
     const releases: Promise<void>[] = []
     for (const session of this.sessions.values()) {
-      if (session.snapshot.harnessId !== harnessId || !session.hasActiveRuntime()) continue
+      if (session.snapshot.harnessId !== harnessId || session.runtimeAccountId() !== accountId) continue
       const blocker = session.runtimeIdleBlocker(now, 0, { includeForeground: true })
       if (blocker) kept.push(`${session.id}(${blocker})`)
       else releases.push(this.releaseSessionRuntime(session, 'credentials changed'))
     }
     log.info(
-      '[SessionManager] credentials changed harness=%s releasing=%d kept=%s',
+      '[SessionManager] credentials changed harness=%s account=%s releasing=%d kept=%s',
       harnessId,
+      accountId,
       releases.length,
       kept.join(', ') || 'none',
     )

@@ -3311,7 +3311,7 @@ function registerIpcHandlers(): void {
   registerCodexVoiceIpc(codexService)
   registerGrokAuthIpc()
   registerAntigravityAuthIpc({
-    onCredentialsChanged: () => { void sessionManager.releaseHarnessRuntimes('acp-antigravity') },
+    onCredentialsChanged: (accountId) => { void sessionManager.releaseAccountRuntimes('acp-antigravity', accountId) },
   })
 
   ipcMain.handle(AgentIpcChannels.CODEX_GET_SERVER_DIAGNOSTICS, async (_event, projectPath: string, apiProviderId?: string | null) => {

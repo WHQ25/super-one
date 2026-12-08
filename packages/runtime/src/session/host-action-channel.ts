@@ -82,6 +82,8 @@ export interface HostActionChannelDeps {
   }
   /** Records the first targeted action for a provider as an artifact peer. */
   peers?: PeerArtifactPort
+  /** The session's project identity, told to a member that claims its `terminal_tabs`. */
+  sessionRepoIdentity?(sessionId: string): string | null
   /**
    * Session interaction the controller answers. Absent means a provider
    * confirmation fails the tool closed.
@@ -497,6 +499,7 @@ export class HostActionChannel {
     const grants = targeted
       ? (this.deps.meshTargets?.members().find((member) => member.id === targeted.member)?.grantsCaller ?? [])
       : undefined
+    const repoIdentity = targeted && row.toolName === 'terminal_tabs' ? this.deps.sessionRepoIdentity?.(row.sessionId) : null
     return {
       actionId: row.actionId,
       version: row.version,
@@ -507,6 +510,7 @@ export class HostActionChannel {
       args: JSON.parse(row.argsJson),
       replayPolicy: row.replayPolicy,
       ...(grants ? { meshGrants: grants.map((capability) => ({ capability })) } : {}),
+      ...(repoIdentity ? { sessionRepoIdentity: repoIdentity } : {}),
       sessionId: row.sessionId,
       turnId: row.turnId,
     }

@@ -19,10 +19,12 @@ export function routedTerminalOwner(member: string, sessionId: string): string {
 /**
  * Run a `terminal_*` call another mesh member's session routed to this host,
  * on this host's PTYs. The caller sees the user's tabs and the tabs it opened
- * (owner {@link routedTerminalOwner}); `run` without `cwd` starts in `homeDir`.
- * No harness answered for it, so every `run` / `attach` goes through `confirm`,
- * which asks on the caller's session host. Saved rules here do not apply, and
- * replies carry no layout note or spilled file the caller could not read.
+ * (owner {@link routedTerminalOwner}); `run` without `cwd` starts in
+ * `projectRoot`, this host's checkout of the session's repository, or else in
+ * `homeDir`, and a new tab's reply names the directory. No harness answered
+ * for it, so every `run` / `attach` goes through `confirm`, which asks on the
+ * caller's session host. Saved rules here do not apply, and replies carry no
+ * layout note or spilled file the caller could not read.
  */
 export function runRoutedTerminalTool(input: {
   manager: TerminalToolHost
@@ -30,6 +32,7 @@ export function runRoutedTerminalTool(input: {
   args: unknown
   caller: { member: string; sessionId: string }
   homeDir: string
+  projectRoot?: string | null
   confirm: TerminalCommandConfirm
   signal?: AbortSignal
 }): Promise<TerminalToolReply> {
@@ -43,9 +46,11 @@ export function runRoutedTerminalTool(input: {
     session: {
       sessionId: routedTerminalOwner(input.caller.member, input.caller.sessionId),
       projectPath: input.homeDir,
-      cwd: input.homeDir,
+      cwd: input.projectRoot || input.homeDir,
     },
     confirm: input.confirm,
+    // The caller cannot see this host's directories: say where the tab opened.
+    openedTabNote: async (terminalId) => ({ cwd: input.manager.get(terminalId)?.cwd }),
     ...(input.signal ? { signal: input.signal } : {}),
   })
 }

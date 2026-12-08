@@ -87,7 +87,7 @@ function boot(runner?: TurnRunner, meshTargets?: {
   enabled?: () => boolean
   resolve(member: string): { clientSessionId: string; providerDirectory: string; tag: string } | null
   members(): { id: string; offers: readonly string[]; grantsCaller: readonly string[] }[]
-}) {
+}, extra: Omit<NonNullable<ConstructorParameters<typeof SessionRuntime>[5]>, 'hostActions' | 'meshTargets'> = {}) {
   const db = openDb()
   const events = new EventLog(db as never, 'env-ha')
   const leases: LeaseGuard = { assertValid: () => {} }
@@ -98,7 +98,7 @@ function boot(runner?: TurnRunner, meshTargets?: {
     leases,
     'env-ha',
     runner ?? createSimulatedTurnRunner({ delayMs: 5, chunks: ['x'] }),
-    { hostActions, meshTargets },
+    { hostActions, meshTargets, ...extra },
   )
   return { db, events, runtime, hostActions }
 }
@@ -1032,6 +1032,33 @@ describe('SessionRuntime host actions', () => {
       expect(runtime.get(session.sessionId)?.pendingInteraction).toBeNull()
       release()
     })
+  })
+
+  it('tells the member that claims a terminal call which repository the session\'s project is', async () => {
+    let release!: () => void
+    const held = new Promise<void>((r) => { release = r })
+    const { runtime, hostActions } = boot(async ({ signal }) => {
+      await Promise.race([held, new Promise<void>((_, rej) => signal.addEventListener('abort', () => rej(new Error('aborted')), { once: true }))])
+      return { finalText: 'done' }
+    }, {
+      sessionHostId: 'env-ha',
+      resolve: () => ({ clientSessionId: 'exec-b', providerDirectory: 'browser/node-b', tag: 'node-b' }),
+      members: () => [{ id: 'node-b', offers: ['agent', 'browser'], grantsCaller: ['agent', 'browser'] }],
+    }, { projectRepoIdentity: (projectId) => (projectId === 'p1' ? 'git:https://github.com/o/r' : null) })
+    const session = createBoundSession(runtime, 'desktop')
+    await holdTurn(runtime, session.sessionId, { released: held }, 'desktop')
+    const claims: Record<string, unknown> = {}
+    for (const toolName of ['terminal_tabs', 'browser_snapshot']) {
+      runtime.requestHostAction({ sessionId: session.sessionId, toolName, toolGroup: HOST_ACTION_TOOL_GROUPS.superone, args: { environmentId: 'node-b' }, deadlineMs: 1_000 }).catch(() => undefined)
+      await new Promise((r) => setTimeout(r, 20))
+      const action = hostActions.listOutstanding('exec-b').find((row) => !claims[row.actionId])!
+      const claimed = runtime.claimHostAction({ actionId: action.actionId, expectedVersion: action.version, controllerClientSessionId: 'exec-b' })
+      claims[action.actionId] = claimed
+      claims[toolName] = claimed
+    }
+    expect(claims.terminal_tabs).toMatchObject({ sessionRepoIdentity: 'git:https://github.com/o/r' })
+    expect(claims.browser_snapshot).not.toHaveProperty('sessionRepoIdentity')
+    release()
   })
 
   it('keeps environmentId ordinary for a tool that no mesh member runs', async () => {

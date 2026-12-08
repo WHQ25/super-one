@@ -75,12 +75,18 @@ async function runRoutedTerminal(
     return { outcome: 'failed', error: { code: 'forbidden', message: 'terminal tabs here take calls from members of this mesh only' } }
   }
   const thisMachine = meshStatus(domain.nodeHome).members?.find((row) => row.key === domain.memberFingerprint)?.name ?? hostname()
+  const [{ getRecentFolders }, { localCheckoutsOf }] = await Promise.all([import('../recent-folders'), import('./local-repo-twins')])
+  // This desktop's most recent checkout of the session's repository, where a new tab opens.
+  const [projectRoot] = claimed.sessionRepoIdentity
+    ? await localCheckoutsOf(claimed.sessionRepoIdentity, getRecentFolders().map((folder) => folder.path))
+    : []
   const reply = await runRoutedTerminalTool({
     manager,
     toolName: claimed.toolName,
     args,
     caller: { member, sessionId: claimed.sessionId },
     homeDir: homedir(),
+    projectRoot: projectRoot ?? null,
     signal,
     confirm: async (request) => {
       const link = host.meshMemberLink(member)

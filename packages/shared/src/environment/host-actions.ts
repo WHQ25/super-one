@@ -112,6 +112,11 @@ export interface ClaimHostActionResult {
   turnId: string | null
   /** Grants the calling member holds. The executor refuses a tool they do not cover. */
   meshGrants?: { capability: string }[]
+  /**
+   * `terminal_tabs` routed to a member: the session's project identity
+   * (`git:<origin url>`), so a new tab opens in the member's checkout of it.
+   */
+  sessionRepoIdentity?: string
 }
 
 export type HostActionOutcome = 'succeeded' | 'failed'

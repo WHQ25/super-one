@@ -87,6 +87,8 @@ export interface DesktopSessionHostDeps extends DesktopSessionReadsDeps<DesktopS
   projectPath(projectId: string): string | null
   /** The project a live session without a row (a side chat) belongs to. */
   projectId?(projectPath: string): string | null
+  /** A project's repository identity (`git:<origin url>`), for the members that run its terminal calls. */
+  repoIdentity?(projectPath: string): string | null
   /** Pairing label of a controller, for the "started from" badge. */
   controllerLabel(clientSessionId: string): string | null
   /** Who holds a lease of this desktop, named (`controlHolderOf`). */
@@ -236,6 +238,10 @@ export class DesktopSessionHost extends DesktopSessionReads<DesktopSessionRow> i
         const session = deps.sessions.getSession(input.sessionId)
         if (!session) return Promise.resolve({ approved: false })
         return openMeshConfirmation(session, input)
+      },
+      sessionRepoIdentity: (sessionId) => {
+        const projectPath = deps.sessions.getSession(sessionId)?.projectPath
+        return projectPath ? deps.repoIdentity?.(projectPath) ?? null : null
       },
     })
     this.hostActions.reconcileAfterRestart()

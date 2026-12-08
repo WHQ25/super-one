@@ -6,6 +6,7 @@
  * session_rename, session_tag, and session_cleanup are routed to EnvironmentHost (node RPC) instead of the desktop archive.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -125,6 +126,8 @@ const routedTerminal = vi.hoisted(() => ({
   runRoutedTerminalTool: vi.fn(async () => ({ content: [{ type: 'text', text: '{"status":"ok"}' }] })),
 }))
 vi.mock('@superone/runtime/terminal/routed', () => routedTerminal)
+const recentFolders = vi.hoisted(() => ({ getRecentFolders: vi.fn((): Array<{ id: string; path: string; name: string; lastOpened: string }> => []) }))
+vi.mock('../recent-folders', () => recentFolders)
 vi.mock('../mcp/superone-mcp-server', () => ({
   getTerminalToolDeps: () => ({ manager: { routed: true } }),
   dispatchAppToolCall: vi.fn(),
@@ -1232,6 +1235,28 @@ describe('terminal_* routed from a mesh member', () => {
     abort.abort()
     await out
     await vi.waitFor(() => expect(decided).toEqual([expect.objectContaining({ action: 'cancel' })]))
+  })
+
+  it('opens a run in this desktop\'s checkout of the session\'s repository', async () => {
+    await inMeshWithCaller(true)
+    const root = mkdtempSync(join(tmpdir(), 'routed-cwd-'))
+    homes.push(root)
+    const checkout = (name: string, origin: string) => {
+      const dir = join(root, name)
+      mkdirSync(dir)
+      execFileSync('git', ['init', '-q', dir])
+      execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', origin])
+      return { id: name, path: dir, name, lastOpened: new Date().toISOString() }
+    }
+    recentFolders.getRecentFolders.mockReturnValue([
+      checkout('other', 'https://github.com/WHQ25/other.git'),
+      checkout('super-one', 'git' + '@github.com:WHQ25/super-one.git'),
+    ])
+    await desktopHostActionExecutor({ ...terminalClaim([{ capability: 'agent' }]), sessionRepoIdentity: 'git' + ':https://github.com/WHQ25/super-one' }, new AbortController().signal, 'conn-1')
+    expect(routedTerminal.runRoutedTerminalTool).toHaveBeenLastCalledWith(expect.objectContaining({ projectRoot: join(root, 'super-one') }))
+
+    await desktopHostActionExecutor(terminalClaim([{ capability: 'agent' }]), new AbortController().signal, 'conn-1')
+    expect(routedTerminal.runRoutedTerminalTool).toHaveBeenLastCalledWith(expect.objectContaining({ projectRoot: null }))
   })
 
   it('refuses a caller without the agent grant, or one this desktop cannot place in its mesh', async () => {

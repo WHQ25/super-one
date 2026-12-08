@@ -40,6 +40,14 @@ describe('a desktop session\'s terminal call on a node this desktop dialed', () 
     expect(link.rpc).toHaveBeenNthCalledWith(2, 'terminal.tool', { tool: 'terminal_tabs', args: { action: 'run' }, sessionId: 'desktop-s1', approved: APPROVAL })
   })
 
+  it('names the session\'s repository on both calls, so the node opens the tab in its checkout of it', async () => {
+    link.rpc.mockResolvedValueOnce({ approval: APPROVAL }).mockResolvedValueOnce({ reply: OK })
+    const repoIdentity = 'git' + ':https://github.com/WHQ25/super-one'
+    await runTerminalOnMember({ member: 'env-node', tool: 'terminal_tabs', args: { action: 'run' }, sessionId: 'desktop-s1', repoIdentity, confirm: vi.fn(async () => ({ action: 'accept', remember: null }) as TerminalCommandDecision) })
+    expect(link.rpc).toHaveBeenNthCalledWith(1, 'terminal.tool', expect.objectContaining({ repoIdentity }))
+    expect(link.rpc).toHaveBeenNthCalledWith(2, 'terminal.tool', expect.objectContaining({ repoIdentity, approved: APPROVAL }))
+  })
+
   it('runs nothing when the user declines', async () => {
     link.rpc.mockResolvedValueOnce({ approval: APPROVAL })
     const reply = await run(async () => ({ action: 'decline', reason: 'not now' }))

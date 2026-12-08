@@ -13,6 +13,16 @@ export interface DesktopProjectRegistry {
   add(path: string): void
 }
 
+// git config reads per project are cheap but not free; the origin of a
+// checkout rarely changes while the app runs.
+const identities = new Map<string, string | null>()
+
+/** `git:<origin url>` of a local checkout, like the CLI node's registry; read once per path. */
+export function repoIdentityOf(path: string): string | null {
+  if (!identities.has(path)) identities.set(path, detectRepoIdentity(path))
+  return identities.get(path) ?? null
+}
+
 /**
  * `project.list/get/open` over the desktop's own project list, so a remote
  * controller sees the same projects as this desktop's sidebar. `repoIdentity`
@@ -21,19 +31,12 @@ export interface DesktopProjectRegistry {
  * desktop's user.
  */
 export function createDesktopProjectsPort(registry: DesktopProjectRegistry): ProjectsPort {
-  // git config reads per project are cheap but not free; the origin of a
-  // checkout rarely changes while the app runs.
-  const identities = new Map<string, string | null>()
-  const repoIdentity = (path: string): string | null => {
-    if (!identities.has(path)) identities.set(path, detectRepoIdentity(path))
-    return identities.get(path) ?? null
-  }
   const toSnapshot = (folder: RecentFolder): ProjectSnapshot => ({
     projectId: folder.id,
     path: folder.path,
     name: folder.name,
     extraDirs: folder.extraDirs ?? [],
-    repoIdentity: repoIdentity(folder.path),
+    repoIdentity: repoIdentityOf(folder.path),
     lastActiveAt: Date.parse(folder.lastOpened) || undefined,
   })
   const get = (projectId: string): ProjectSnapshot | null => {

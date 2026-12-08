@@ -63,6 +63,7 @@ import { usageLog } from '../agent/usage-log'
 import type { TerminalLeaseAuthority } from '../terminal/terminal-lease'
 import { controlHolderOf, type ControlHolderNames } from '../session/session-lease'
 import type { MemberRpcRouter } from '@superone/runtime/mesh/member-router'
+import { repoIdentityOf } from './desktop-projects-port'
 
 /** Policy flags of the desktop node; its methods follow from the ports this host passes. */
 const DESKTOP_NODE_CAPABILITIES: HostCapabilityFlags = {
@@ -225,6 +226,7 @@ export class DesktopDomain {
         hostActions: createSqliteHostActionStore(db),
         projectPath: (projectId) => deps.projects.get(projectId)?.path ?? null,
         projectId: (path) => deps.projects.list().find((project) => project.path === path)?.projectId ?? null,
+        repoIdentity: repoIdentityOf,
         controllerLabel: names.controller,
         controlHolder: (lease) => controlHolderOf(lease, identity.environmentId, names),
         controllerActive: (clientSessionId) =>

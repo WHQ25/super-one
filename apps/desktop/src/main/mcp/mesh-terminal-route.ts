@@ -29,6 +29,8 @@ export async function runTerminalOnMember(input: {
   tool: string
   args: unknown
   sessionId: string
+  /** The session's project identity (`git:<origin url>`): the node opens a new tab in its checkout of it. */
+  repoIdentity?: string | null
   confirm: TerminalCommandConfirm
   signal?: AbortSignal
 }): Promise<TerminalToolReply> {
@@ -39,6 +41,8 @@ export async function runTerminalOnMember(input: {
     tool: input.tool,
     args: input.args,
     sessionId: input.sessionId,
+    // On both calls, so the approved command resolves to the same directory.
+    ...(input.repoIdentity ? { repoIdentity: input.repoIdentity } : {}),
     ...(approved ? { approved } : {}),
   }) as Promise<TerminalToolRpcResult>
   try {

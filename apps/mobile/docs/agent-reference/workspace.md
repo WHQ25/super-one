@@ -177,8 +177,11 @@ host the projects stay in the drawer's own scroll. Turn off is phone-local: `app
 draws the host offline, the phone stops following its feed and reading its
 projects, and the set persists per pairing (`mutedEnvironmentsKey`). The host itself
 is untouched, and a session already open on it stays open. Focusing a project
-gathers every host's settled sessions into one **Settled** group at the end
-(`FocusSettledSection`), labelled per host once more than one has rows. The
+gathers every host's settled sessions into one **Settled** group pinned below
+the active lists (`FocusSettledSection`, at most half the pane, scrolling on its
+own), folded until opened. Once more than one host has rows, each gets a
+heading with its count that folds its rows and also starts folded; every
+checkout's list stays mounted while folded, because it reports the total. The
 working device is chosen only from the chip under the new-session title
 (`WorkspaceDeviceMenu`): a host with the same repo switches checkout, one that can
 clone offers Clone Here, any other opens its projects. The project picker lists

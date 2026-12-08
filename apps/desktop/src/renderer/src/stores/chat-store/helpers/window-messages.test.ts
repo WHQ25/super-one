@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatMessage, ContentBlock } from '@superone/shared/agent-types'
+import { deliverUserSend } from './send-replay'
 import { applyWindowRows, mergeWindowMessages, todoUpdatesFromWindow } from './window-messages'
 
 const row = (id: string, text: string, providerId = 'claude'): ChatMessage => ({
@@ -7,20 +8,32 @@ const row = (id: string, text: string, providerId = 'claude'): ChatMessage => ({
   content: [{ type: 'text', text }],
 })
 
+/** A bubble whose send its host has not answered. */
+function sendingRow(id: string): ChatMessage {
+  void deliverUserSend({ messageId: id, patchSession: () => {}, deliver: () => new Promise<never>(() => {}) })
+  return row(id, 'sending', 'local')
+}
+
 describe('mergeWindowMessages', () => {
   it('replaces host rows with the window and keeps an unsent bubble', () => {
-    const local = { ...row('u-local', 'sending', 'local'), providerId: 'local' }
+    const local = sendingRow('u-merge')
     const failed = { ...row('u-failed', 'retry'), metadata: { sendFailure: { error: 'offline' } } }
     const merged = mergeWindowMessages(
       [row('a', 'full tool output'), local, failed],
       [row('a', 'Read file.ts'), row('b', 'Done')],
     )
-    expect(merged.map((message) => message.id)).toEqual(['a', 'u-local', 'u-failed', 'b'])
+    expect(merged.map((message) => message.id)).toEqual(['a', 'u-merge', 'u-failed', 'b'])
     expect(merged[0]?.content[0]).toMatchObject({ text: 'Read file.ts' })
   })
 
   it('drops a host row the window no longer holds', () => {
     expect(mergeWindowMessages([row('old', 'earlier'), row('a', 'tail')], [row('a', 'tail')]).map((message) => message.id)).toEqual(['a'])
+  })
+
+  it('drops a bubble its host took once the window starts past it', () => {
+    // Nothing replaced the optimistic row: the session was followed without a window.
+    const sent = row('u-sent', 'asked earlier', 'local')
+    expect(mergeWindowMessages([sent, row('a', 'reply'), row('b', 'tail')], [row('b', 'tail')]).map((message) => message.id)).toEqual(['b'])
   })
 
   it('keeps the original attachment for editing and resending a failed host row', () => {
@@ -46,13 +59,13 @@ describe('applyWindowRows', () => {
   })
 
   it('follows order and drops a row the window released', () => {
-    const local = { ...row('u-local', 'sending', 'local'), providerId: 'local' }
+    const local = sendingRow('u-order')
     const next = applyWindowRows(
-      [row('old', 'earlier'), row('a', 'tail'), local],
+      [row('u-sent', 'asked earlier', 'local'), row('old', 'earlier'), row('a', 'tail'), local],
       [row('b', 'now')],
       { removed: ['old'], order: ['a', 'b'] },
     )
-    expect(next.map((message) => message.id)).toEqual(['a', 'u-local', 'b'])
+    expect(next.map((message) => message.id)).toEqual(['a', 'u-order', 'b'])
   })
 })
 

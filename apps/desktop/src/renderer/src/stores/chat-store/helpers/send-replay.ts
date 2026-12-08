@@ -12,6 +12,17 @@ type PatchSession = (updater: (s: PerSessionState) => Partial<PerSessionState>) 
  */
 const replays = new Map<string, () => Promise<void>>()
 
+/**
+ * Sends their host has not answered yet, by user message id. A send nests the
+ * turn inside its host preparation under one id, so each id holds a count.
+ */
+const inFlight = new Map<string, number>()
+
+/** The bubble of this send exists only in this window: its host has not taken it yet. */
+export function isSendInFlight(messageId: string): boolean {
+  return inFlight.has(messageId)
+}
+
 export function dropSendReplay(messageId: string): void {
   replays.delete(messageId)
 }
@@ -48,26 +59,34 @@ export interface UserSendDelivery<T> {
  */
 export async function deliverUserSend<T>(delivery: UserSendDelivery<T>): Promise<void> {
   const { messageId, patchSession } = delivery
-  let result: T
+  inFlight.set(messageId, (inFlight.get(messageId) ?? 0) + 1)
   try {
-    result = await delivery.deliver()
-  } catch (err) {
-    const error = unwrapIpcInvokeError(err instanceof Error ? err.message : String(err))
-    if (delivery.onRejected?.(error)) return
-    patchSession((s) => ({
-      ...reduceUserMessageSendFailed(s, { type: 'user_message_send_failed', clientMessageId: messageId, error }),
-      ...delivery.failureState?.(s),
-    }))
-    if (delivery.retryable?.(error) === false) { replays.delete(messageId); return }
-    replays.set(messageId, async () => {
+    let result: T
+    try {
+      result = await delivery.deliver()
+    } catch (err) {
+      const error = unwrapIpcInvokeError(err instanceof Error ? err.message : String(err))
+      if (delivery.onRejected?.(error)) return
       patchSession((s) => ({
-        messages: s.messages.map((m) => (m.id === messageId ? withoutSendFailure(m) : m)),
-        ...delivery.retryState?.(s),
+        ...reduceUserMessageSendFailed(s, { type: 'user_message_send_failed', clientMessageId: messageId, error }),
+        ...delivery.failureState?.(s),
       }))
-      await deliverUserSend(delivery)
-    })
-    promptForMissingCursorKey(err)
-    return
+      if (delivery.retryable?.(error) === false) { replays.delete(messageId); return }
+      replays.set(messageId, async () => {
+        patchSession((s) => ({
+          messages: s.messages.map((m) => (m.id === messageId ? withoutSendFailure(m) : m)),
+          ...delivery.retryState?.(s),
+        }))
+        await deliverUserSend(delivery)
+      })
+      promptForMissingCursorKey(err)
+      return
+    }
+    // The follow-up of a preparation step is the turn itself, still the same send.
+    await delivery.onDelivered?.(result)
+  } finally {
+    const count = (inFlight.get(messageId) ?? 1) - 1
+    if (count > 0) inFlight.set(messageId, count)
+    else inFlight.delete(messageId)
   }
-  await delivery.onDelivered?.(result)
 }

@@ -175,6 +175,11 @@ function localMemoryPlatform(): string | undefined {
   return undefined
 }
 
+/** A Host Action from a session hosted elsewhere: its shell is not on this machine. */
+function isRemoteSessionCall(connectionId: string | undefined): boolean {
+  return !!connectionId && connectionId !== 'local'
+}
+
 export async function enrichDesktopEntryToolReply<T extends { content: Array<{ type: string; text?: string }>; isError?: boolean }>(
   sessionId: string,
   toolName: string,
@@ -183,7 +188,7 @@ export async function enrichDesktopEntryToolReply<T extends { content: Array<{ t
   connectionId?: string,
   fallbackProjectPath?: string,
 ): Promise<T> {
-  if (connectionId && connectionId !== 'local') return reply
+  if (isRemoteSessionCall(connectionId)) return reply
   const session = getSessionHost()?.getSession(sessionId)
   const projectPath = session?.projectPath ?? fallbackProjectPath
   // A bot's store keys its scope from the session's cwd (a checkout); the machine store from the project.
@@ -240,7 +245,7 @@ async function runSuperoneMcpTool(
         isError: true,
       }
     }
-    return enrichDesktopEntryToolReply(sessionId, toolName, args, await executeDeviceAgentTool(sessionId, toolName, args, signal), connectionId)
+    return enrichDesktopEntryToolReply(sessionId, toolName, args, await executeDeviceAgentTool(sessionId, toolName, args, signal, isRemoteSessionCall(connectionId)), connectionId)
   }
 
   // The widget tools are listed among the built-ins but have no case there, so they are

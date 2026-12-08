@@ -63,6 +63,29 @@ describe('ChatRuntime', () => {
     expect(client.sent.some(command => (command as { method: string }).method === 'session.send')).toBe(false)
     runtime.dispose()
   })
+  it('creates on a headless node without desktop-only choices and adopts the id the node assigns', async () => {
+    const client = fakeClient()
+    const answer = client.dispatch.getMockImplementation()!
+    client.dispatch.mockImplementation(async cmd => cmd.method === 'session.create' ? { sessionId: 'node-assigned' } : answer(cmd))
+    const runtime = new ChatRuntime(client as never, () => {})
+    runtime.stageTurn('user_first', 'hello')
+    const id = await runtime.create('/repo', { sessionId: 'phone-picked', headlessHost: true, ...sessionCreationOptions({
+      provider: 'claude', acpAgentId: null, permissionMode: 'auto',
+      model: '', effort: '', apiProviderId: null, modeId: null,
+      worktree: { kind: 'local' }, branch: 'main',
+      directories: [], sandboxMode: null,
+    }) })
+    const create = client.dispatch.mock.calls.map(([cmd]) => cmd).find(cmd => cmd.method === 'session.create')!
+    expect(create).toMatchObject({ method: 'session.create', harnessId: 'claude', permissionMode: 'auto' })
+    expect(create).not.toHaveProperty('sessionId')
+    expect(create).not.toHaveProperty('gitBranch')
+    expect(id).toBe('node-assigned')
+    expect(runtime.sessionId).toBe('node-assigned')
+    expect(runtime.session.messages.map(message => message.id)).toEqual(['user_first'])
+    runtime.send('hello', { clientMessageId: 'user_first' })
+    expect(client.sent).toContainEqual(expect.objectContaining({ method: 'session.send', sessionId: 'node-assigned', clientMessageId: 'user_first' }))
+    runtime.dispose()
+  })
   it('adopts the host permission mode of a session it creates', async () => {
     const client = fakeClient()
     const answer = client.dispatch.getMockImplementation()!

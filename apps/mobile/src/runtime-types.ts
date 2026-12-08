@@ -49,6 +49,12 @@ export type CreateSessionOptions = {
   sandboxMode?: import('@superone/shared/agent-types').SandboxMode
   /** Client-chosen id so the shell can leave the landing before the host answers. */
   sessionId?: string
+  /**
+   * The project lives on a headless node. A node takes no desktop creation
+   * choices: it picks the session id and leaves the checkout's branch alone,
+   * so `sessionId` and `gitBranch` stay off the call.
+   */
+  headlessHost?: boolean
   provider?: HarnessId
   acpAgentId?: string
   permissionMode?: string

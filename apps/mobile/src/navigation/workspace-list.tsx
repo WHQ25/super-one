@@ -388,12 +388,12 @@ export function WorkspaceList(props: WorkspaceListProps) {
   return <>
     <View testID="workspace-session-actions" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12,
       borderBottomWidth: 1, borderBottomColor: colors.border }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={t('Search all sessions')}
+      <Pressable accessibilityRole="button" accessibilityLabel={t('Search')}
         onPress={() => leave(props.onSearch)}
         style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40,
           paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: colors.muted, opacity: pressed ? 0.7 : 1 })}>
         <Search size={15} color={colors.mutedForeground} />
-        <Text style={{ color: colors.mutedForeground, fontSize: 14 }}>{t('Search sessions')}</Text>
+        <Text style={{ color: colors.mutedForeground, fontSize: 14 }}>{t('Search')}</Text>
       </Pressable>
       {newSessionProject ? <IconButton icon={SquarePen} label="New session"
         onPress={() => newSession(newSessionProject, props.activeEnvironmentId)} chrome="plain" color={colors.foreground} /> : null}

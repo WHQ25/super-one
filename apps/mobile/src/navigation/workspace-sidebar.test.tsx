@@ -53,7 +53,7 @@ test('carries the drawer’s search, add-project and device footer', async () =>
   const onDisconnect = jest.fn()
   const onOpenSettings = jest.fn()
   await renderWithTheme(sidebar({ onDisconnect, onOpenSettings }))
-  expect(screen.getByText('Search Sessions')).toBeTruthy()
+  expect(screen.getByText('Search')).toBeTruthy()
   expect(screen.getByLabelText('Add Project')).toBeTruthy()
   expect(screen.getByLabelText('New Session')).toBeTruthy()
   expect(screen.getByText('Studio')).toBeTruthy()
@@ -70,7 +70,7 @@ test('puts search and new session above the settings footer', async () => {
   await renderWithTheme(sidebar())
   const tree = JSON.stringify(screen.toJSON())
   expect(tree.indexOf('workspace-session-actions')).toBeLessThan(tree.indexOf('sidebar-device-footer'))
-  expect(tree.indexOf('Search Sessions')).toBeLessThan(tree.indexOf('Settings'))
+  expect(tree.indexOf('"Search"')).toBeLessThan(tree.indexOf('Settings'))
 })
 
 test('keeps new session available in the desktop workspace while a linked CLI session is active', async () => {

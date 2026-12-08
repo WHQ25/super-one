@@ -51,8 +51,6 @@ export const mobileEnglish: Record<string, string> = {
   'Files': 'Files',
   'Fork to new worktree': 'Fork to New Worktree',
   'Fork to same worktree': 'Fork to Same Worktree',
-  'Search all sessions': 'Search All Sessions',
-  'Search sessions': 'Search Sessions',
   'New session': 'New Session',
   'Pinned': 'Pinned',
   'Bots': 'Bots',

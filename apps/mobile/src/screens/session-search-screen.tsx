@@ -204,8 +204,8 @@ export function SessionSearchView(props: SessionSearchViewProps) {
             testID="global-search-input"
             value={props.query}
             onChangeText={props.onQuery}
-            accessibilityLabel={t('Search sessions')}
-            placeholder={t(isGlobalMode ? 'Search sessions, files, settings…' : 'Search all sessions…')}
+            accessibilityLabel={t('Search')}
+            placeholder={t(isGlobalMode ? 'Search anything…' : 'Search all sessions…')}
             placeholderTextColor={dim}
             autoCapitalize="none"
             autoCorrect={false}

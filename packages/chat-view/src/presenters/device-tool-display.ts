@@ -516,10 +516,14 @@ function toDeviceEntry(value: unknown, fallbackName?: string): DeviceListEntry |
   // is what those rows are called here.
   const name = typeof device.name === 'string' ? device.name : fallbackName
   if (!name) return null
+  // Older desktops sent the runtime as `platform`, before it was renamed apart from
+  // the platform family.
+  const runtime = typeof device.runtime === 'string' ? device.runtime
+    : typeof device.platform === 'string' ? device.platform : undefined
   return {
     id: stringValue(device.id) || name,
     name,
-    ...(typeof device.platform === 'string' ? { platform: device.platform } : {}),
+    ...(runtime ? { platform: runtime } : {}),
     ...(device.running === true ? { running: true } : {}),
     ...(device.busy === true ? { busy: true } : {}),
     ...(device.controlled === true ? { controlled: true } : {}),

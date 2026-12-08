@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ChevronDown, GitBranch, GitCommitHorizontal, Laptop } from 'lucide-react-native'
+import { ChevronDown, GitBranch, GitCommitHorizontal } from 'lucide-react-native'
 import { Platform, Pressable, View } from 'react-native'
 import { Text } from './text'
 import type { WorktreeInfo } from '@superone/shared/agent-types'
@@ -52,11 +52,12 @@ export function WorkDirChip(props: {
     </Pressable>
   )
   // Detached HEAD and a detached-worktree plan are commits; everything else on
-  // a worktree is a branch. Same split as the desktop's `workDirIcon`.
+  // a worktree is a branch.
   const Mark = state.kind === 'activeDetached' || state.kind === 'createFrom' ? GitCommitHorizontal : GitBranch
   const content = state.kind === 'local'
     ? chip(props.branch ? `${t('Local')}: ${props.branch}` : t('Local'), null, <>
-      <Laptop size={18} color={colors.mutedForeground} />
+      {/* The checkout, not the device: the device has its own chip under the title. */}
+      <GitBranch size={16} color={colors.mutedForeground} />
       <Text style={{ ...muted, flexShrink: 1, textAlign: 'center' }}>{props.branch || t('Local')}</Text>
       {props.branch && props.dirty ? <View accessibilityLabel={t('Uncommitted changes')}
         style={{ width: 7, height: 7, marginLeft: 2, borderRadius: 4, backgroundColor: colors.warning }} /> : null}

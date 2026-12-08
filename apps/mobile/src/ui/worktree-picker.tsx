@@ -7,6 +7,7 @@ import type { ShellGitInfo } from '../project-types'
 import { useMobileTheme } from '../theme/context'
 import { useMobileLocale } from '../i18n/context'
 import { DiffStat } from './diff-stat'
+import { CarryChangesCheckbox } from './worktree-session-sections'
 import {
   attachUnavailableReason,
   filterWorktreeEntries,
@@ -158,20 +159,8 @@ export function WorktreePicker(props: {
           )}
           {error ? <Text accessibilityRole="alert" style={{ fontSize: 12, color: colors.destructive }}>{error}</Text> : null}
           {props.gitInfo?.dirty?.files ? (
-            <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: pending.carryLocalChanges }}
-              accessibilityLabel={t('Carry local changes')}
-              onPress={() => patch({ carryLocalChanges: !pending.carryLocalChanges })}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 }}>
-              <View style={{ width: 18, height: 18, alignItems: 'center', justifyContent: 'center', borderRadius: 4,
-                borderWidth: 1, borderColor: pending.carryLocalChanges ? colors.foreground : colors.mutedForeground,
-                backgroundColor: pending.carryLocalChanges ? colors.foreground : 'transparent' }}>
-                {pending.carryLocalChanges ? <Check size={12} color={colors.background} /> : null}
-              </View>
-              <Text style={{ flex: 1, fontSize: 13, color: colors.foreground }}>{t('Carry local changes')}</Text>
-              <Text style={{ fontSize: 12, color: colors.mutedForeground }}>
-                <DiffStat dirty={props.gitInfo.dirty} />
-              </Text>
-            </Pressable>
+            <CarryChangesCheckbox checked={pending.carryLocalChanges} dirty={props.gitInfo.dirty}
+              onToggle={() => patch({ carryLocalChanges: !pending.carryLocalChanges })} />
           ) : null}
           <Text style={{ fontSize: 12, color: colors.mutedForeground }}>{t('Worktree will be created on next message')}</Text>
         </View>

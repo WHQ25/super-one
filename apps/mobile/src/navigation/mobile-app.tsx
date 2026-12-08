@@ -55,7 +55,8 @@ import {
 import type {
   ChatMessage, GitDirtyStatus, HarnessId, ImageAttachment, PermissionRequest,
   PlanApprovalRequest, RemoteHarnessOption,
-  SandboxMode, SessionAgentProfile, SessionForkMode, SessionForkResult, TodoItem, WorktreeInfo,
+  SandboxMode, SessionAgentProfile, SessionForkMode, SessionForkResult, TodoItem, WorktreeAssignResult,
+  WorktreeHandoffResult, WorktreeInfo,
 } from '@superone/shared/agent-types'
 import { resolveRingContextWindow, SESSION_AGENT_LAUNCHES_FIELD } from '@superone/shared/agent-types'
 import { selectedCatalogContextWindow } from '@superone/shared/model-option-params'
@@ -192,9 +193,12 @@ import { environmentProjectKey, findBucketForProjectKey, parseEnvironmentProject
 import { WorkspaceDeviceScreen } from '../screens/workspace-device-screen'
 import { WorkspaceDeviceMenu } from '../ui/workspace-device-menu'
 import { WorkspaceDevicePopover } from '../ui/workspace-device-popover'
+import type { WorktreeSessionInfo } from '../ui/worktree-session-sections'
 const kv = mobileKv
 /** Host-side `git worktree add` plus a transcript clone; comfortably past the 15 s read default. */
 const FORK_SESSION_TIMEOUT_MS = 60_000
+/** A handoff applies the worktree's diff to the main checkout; the default 15 s is for reads. */
+const WORKTREE_HANDOFF_TIMEOUT_MS = 60_000
 
 /**
  * Pair and session search have no shell header. On a portrait Duo the pane
@@ -2664,7 +2668,7 @@ export function MobileApp() {
    * chat is covered while the host works so the tap is not a silent wait.
    */
   const forkInFlight = useRef(false)
-  const forkSession = (mode: SessionForkMode) => {
+  const forkSession = (mode: SessionForkMode, carryLocalChanges?: boolean) => {
     const client = clientRef.current
     const p = project
     const sourceId = runtimeRef.current?.sessionId
@@ -2679,7 +2683,7 @@ export function MobileApp() {
       try {
         // A worktree fork checks out the whole tree and may copy uncommitted
         // changes; the default 15 s is for reads.
-        result = await client.controlledRpc(runtimeSessionRef(client, sourceId, runtimeRef.current?.sourceEnvironmentId ?? null), 'session.fork', { mode }, { timeoutMs: FORK_SESSION_TIMEOUT_MS }) as SessionForkResult
+        result = await client.controlledRpc(runtimeSessionRef(client, sourceId, runtimeRef.current?.sourceEnvironmentId ?? null), 'session.fork', { mode, ...(carryLocalChanges === undefined ? {} : { carryLocalChanges }) }, { timeoutMs: FORK_SESSION_TIMEOUT_MS }) as SessionForkResult
       } catch (error) {
         setSessionLoading(false)
         throw error
@@ -2865,16 +2869,68 @@ export function MobileApp() {
   const coverBottomPull = isFoldedCoverWindow(width, height) && !keyboardVisible
     ? Math.max(0, safeInsets.bottom - foldGlassBottomInset(safeInsets.bottom))
     : 0
+  /** Runs a write against the started session's own worktree. */
+  const worktreeSessionRpc = async <T,>(method: string, payload: Record<string, unknown> = {}, timeoutMs?: number) => {
+    const client = clientRef.current
+    const path = sessionWorktree.worktreePath
+    if (!client || !project || !path) throw new Error('Connect to a desktop to change worktrees')
+    return projectRpc<T>(client, project.path, method, { worktreePath: path, ...payload }, timeoutMs ? { timeoutMs } : {})
+  }
+  // Best effort: the write already landed, so a failed re-read must not report it as failed.
+  const refreshAfterWorktreeWrite = async () => {
+    const client = clientRef.current
+    if (client && project) invalidateGitResources(client, project.path)
+    await loadShellDetails().catch(() => {})
+  }
+  const worktreeSessionPath = sessionWorktree.isWorktree && !sessionWorktree.removed ? sessionWorktree.worktreePath : null
+  /** The worktree a started session runs in, read live like the header chip; null once it is gone. */
+  const startedWorktreeSession: WorktreeSessionInfo | null = worktreeSessionPath && project ? {
+    worktreePath: worktreeSessionPath,
+    // Until the worktree list loads, a worktree without a snapshot branch is not yet known to be detached.
+    label: sessionGit?.kind === 'worktreeBranch' ? sessionGit.branch : sessionGit?.kind === 'worktreeDetached' ? sessionGit.head : '',
+    detached: sessionGit?.kind === 'worktreeDetached',
+    dirty: worktreeDirty[worktreeSessionPath] ?? null,
+    onAssignBranch: async (name) => {
+      const result = await worktreeSessionRpc<WorktreeAssignResult>('git.worktreeAssignBranch', { name })
+      if (result.ok) await refreshAfterWorktreeWrite()
+      return result
+    },
+    loadHandoffPreview: () => worktreeSessionRpc<GitDirtyStatus | null>('git.worktreeHandoffPreview'),
+    onHandoff: async () => {
+      const result = await worktreeSessionRpc<WorktreeHandoffResult>('git.worktreeHandoff', {}, WORKTREE_HANDOFF_TIMEOUT_MS)
+      if (result.ok) await refreshAfterWorktreeWrite()
+      return result
+    },
+  } : null
+  // The worktree draft belongs to the next new session. A started session keeps
+  // its checkout; its Worktree tab only forks, as on the desktop.
+  const worktreeDraftProps = sessionId ? {
+    initialTab: 'local' as const,
+    sessionStarted: true,
+    onForkToWorktree: canForkSession ? (carryLocalChanges: boolean) => {
+      multiDeviceActions.onDismissWorkspaceDevicePopover()
+      if (screen === 'workspace-device') setScreen('chat')
+      forkSession('worktree', carryLocalChanges)
+    } : undefined,
+    worktreeSession: startedWorktreeSession,
+  } : {
+    initialTab: worktreeSelection.kind === 'local' ? 'local' as const : 'worktree' as const,
+    worktreeSelection,
+    onWorktreeSelectionChange: setWorktreeSelection,
+    onOpenFullWorktreePicker: () => {
+      multiDeviceActions.onDismissWorkspaceDevicePopover()
+      setWorktreeDraft(worktreeSelection)
+      setScreen('worktree')
+      void loadShellDetails(selectedProvider, project, false, true)
+    },
+  }
   const workspaceDevicePanelProps = {
     isGitRepo,
-    initialTab: worktreeSelection.kind === 'local' ? 'local' as const : 'worktree' as const,
     branches,
     currentBranch: gitInfo?.branch,
     dirty: gitInfo?.dirty,
     onSwitchBranch: (branch: string) => changeBranch(branch, 'switch_git_branch'),
     onCreateBranch: (branch: string) => changeBranch(branch, 'create_git_branch'),
-    worktreeSelection,
-    onWorktreeSelectionChange: setWorktreeSelection,
     gitInfo,
     worktreeInfo,
     worktreeDirty,
@@ -2883,12 +2939,7 @@ export function MobileApp() {
       multiDeviceActions.onDismissWorkspaceDevicePopover()
       openGitPage()
     },
-    onOpenFullWorktreePicker: () => {
-      multiDeviceActions.onDismissWorkspaceDevicePopover()
-      setWorktreeDraft(worktreeSelection)
-      setScreen('worktree')
-      void loadShellDetails(selectedProvider, project, false, true)
-    },
+    ...worktreeDraftProps,
   }
 
   /**
@@ -2916,7 +2967,11 @@ export function MobileApp() {
       git={sessionGit}
       environment={multiDeviceActions.headerEnvironment}
       multiHostVisible={multiDevice.multiHostVisible}
-      onPressWorkspaceIndicator={project || multiDeviceActions.headerEnvironment ? multiDeviceActions.onOpenWorkspaceDevice : undefined}
+      // A worktree session whose worktree is gone (or unnamed) has nothing left to act on, and the
+      // tab panel would wrongly offer the main checkout's branches; the banner under the transcript says why.
+      onPressWorkspaceIndicator={(project || multiDeviceActions.headerEnvironment)
+        && !(sessionId && sessionWorktree.isWorktree && (sessionWorktree.removed || !sessionWorktree.worktreePath))
+        ? multiDeviceActions.onOpenWorkspaceDevice : undefined}
       newSessionDevice={!sessionId && multiDevice.multiHostVisible && multiDeviceActions.activeEnvironment
         ? { environment: multiDeviceActions.activeEnvironment, onPress: multiDeviceActions.onOpenDeviceMenu }
         : null}

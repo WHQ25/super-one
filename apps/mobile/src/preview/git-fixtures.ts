@@ -1,4 +1,5 @@
 import type { GitDirtyStatus, WorktreeInfo } from '@superone/shared/agent-types'
+import type { WorktreeSessionInfo } from '../ui/worktree-session-sections'
 import type { ShellGitInfo } from '../project-types'
 
 /**
@@ -46,5 +47,22 @@ export const PREVIEW_BLOCKED_BRANCH = 'main'
 export async function previewSwitchBranch(branch: string): Promise<void> {
   if (branch === PREVIEW_BLOCKED_BRANCH) {
     throw new Error('error: Your local changes to "src/ui/git-chips.tsx" would be overwritten by checkout.')
+  }
+}
+
+/**
+ * Started worktree sessions: one on a branch whose handoff is refused (the main
+ * checkout is dirty), one detached whose handoff also carries its commits.
+ */
+export function previewWorktreeSession(detached: boolean): WorktreeSessionInfo {
+  const path = detached ? '/workspace/.worktrees/detached' : '/workspace/.worktrees/review'
+  return {
+    worktreePath: path,
+    label: detached ? '9f3c1d7' : 'review/pr-482',
+    detached,
+    dirty: PREVIEW_WORKTREE_DIRTY[path] ?? { files: 0, insertions: 0, deletions: 0 },
+    onAssignBranch: async (name) => ({ ok: true, branch: name }),
+    loadHandoffPreview: async () => detached ? { files: 3, insertions: 42, deletions: 6 } : PREVIEW_WORKTREE_DIRTY[path] ?? null,
+    onHandoff: async () => detached ? { ok: true } : { ok: false, reason: 'local-dirty' },
   }
 }

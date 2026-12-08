@@ -10,6 +10,7 @@ import { BranchPicker } from './branch-picker'
 import { Button } from './primitives'
 import { Text } from './text'
 import { WorktreePicker } from './worktree-picker'
+import { ForkToWorktreeSection, WorktreeSessionBody, type WorktreeSessionInfo } from './worktree-session-sections'
 
 export type WorkspaceDevicePanelTab = 'local' | 'worktree'
 export type WorkspaceDevicePanelLayout = 'screen' | 'popover'
@@ -32,6 +33,15 @@ export interface WorkspaceDevicePanelProps {
   checkedOutBranches?: string[]
   onOpenFullBranchPicker?: () => void
   onOpenFullWorktreePicker?: () => void
+  /**
+   * A started session cannot move to another worktree. As on the desktop, its
+   * Worktree tab only forks the conversation into a new one; `onForkToWorktree`
+   * is absent when the harness cannot fork.
+   */
+  sessionStarted?: boolean
+  onForkToWorktree?: (carryLocalChanges: boolean) => void
+  /** A started session in a worktree: the panel is that worktree's status and actions, with no tabs. */
+  worktreeSession?: WorktreeSessionInfo | null
 }
 
 function usePanelStyles(layout: WorkspaceDevicePanelLayout) {
@@ -71,6 +81,13 @@ export function WorkspaceDevicePanel(props: WorkspaceDevicePanelProps) {
     if (nonGit) setTab('local')
   }
 
+  if (props.worktreeSession) {
+    return (
+      <WorktreeSessionBody key={props.worktreeSession.worktreePath} {...props.worktreeSession}
+        branches={props.branches ?? []} checkedOutBranches={props.checkedOutBranches ?? []} onDone={props.onClose} />
+    )
+  }
+
   return (
     <View testID="workspace-panel-main" style={styles.stack}>
       <View style={styles.tabsBar}>
@@ -84,7 +101,7 @@ export function WorkspaceDevicePanel(props: WorkspaceDevicePanelProps) {
           onPress={() => {
             setTab('local')
             // As on the desktop, Local is a choice, not only a view: it drops a worktree plan.
-            if (props.worktreeSelection && props.worktreeSelection.kind !== 'local') props.onWorktreeSelectionChange?.(LOCAL_WORKTREE_SELECTION)
+            if (!props.sessionStarted && props.worktreeSelection && props.worktreeSelection.kind !== 'local') props.onWorktreeSelectionChange?.(LOCAL_WORKTREE_SELECTION)
           }}
         />
         <TabButton
@@ -121,6 +138,9 @@ export function WorkspaceDevicePanel(props: WorkspaceDevicePanelProps) {
           branches={props.branches}
           checkedOutBranches={props.checkedOutBranches}
           onOpenFullWorktreePicker={props.onOpenFullWorktreePicker}
+          sessionStarted={props.sessionStarted}
+          onForkToWorktree={props.onForkToWorktree}
+          mainDirty={props.dirty}
         />
       )}
     </View>
@@ -162,9 +182,13 @@ function LocalTabBody(props: { styles: PanelStyles; nonGit: boolean; branches?: 
   return <Text style={props.styles.emptyNote}>{props.currentBranch || t('Branch actions unavailable')}</Text>
 }
 
-function WorktreeTabBody(props: { styles: PanelStyles; nonGit: boolean; selection?: NewSessionWorktreeSelection; onSelectionChange?: (selection: NewSessionWorktreeSelection) => void; gitInfo?: ShellGitInfo | null; worktreeInfo?: WorktreeInfo | null; worktreeDirty?: Record<string, GitDirtyStatus>; branches?: string[]; checkedOutBranches?: string[]; onOpenFullWorktreePicker?: () => void }) {
+function WorktreeTabBody(props: { styles: PanelStyles; nonGit: boolean; selection?: NewSessionWorktreeSelection; onSelectionChange?: (selection: NewSessionWorktreeSelection) => void; gitInfo?: ShellGitInfo | null; worktreeInfo?: WorktreeInfo | null; worktreeDirty?: Record<string, GitDirtyStatus>; branches?: string[]; checkedOutBranches?: string[]; onOpenFullWorktreePicker?: () => void; sessionStarted?: boolean; onForkToWorktree?: (carryLocalChanges: boolean) => void; mainDirty?: GitDirtyStatus | null }) {
   const { t } = useMobileLocale()
   if (props.nonGit) return <Text style={props.styles.emptyNote}>{t('Worktrees require a Git repository.')}</Text>
+  if (props.sessionStarted) {
+    if (!props.onForkToWorktree) return <Text style={props.styles.emptyNote}>{t('This session cannot fork to a worktree.')}</Text>
+    return <ForkToWorktreeSection dirty={props.mainDirty} onFork={props.onForkToWorktree} />
+  }
   if (props.selection && props.onSelectionChange) {
     return <WorktreePicker selection={props.selection} onSelectionChange={props.onSelectionChange} gitInfo={props.gitInfo ?? null} worktreeInfo={props.worktreeInfo ?? null} worktreeDirty={props.worktreeDirty} branches={props.branches ?? []} checkedOutBranches={props.checkedOutBranches ?? []} />
   }

@@ -82,7 +82,7 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
   const hooks = createCliRpcHostHooks(opts.settingsConfigPath)
   const startedAt = opts.startedAt ?? Date.now()
   const meshPort = meshRpcPort(opts.identity.nodeHome, {
-    // An admin may have this node join another mesh by itself (docs/proposals/device-mesh.md §5.2).
+    // An admin may have this node join another mesh by itself.
     runMovedJoin: (instruction) => runInstructedJoin(opts.identity.nodeHome, instruction, { openSocket: openPairSocket }),
   })
   const meshChannel = createMeshChannelAccept({

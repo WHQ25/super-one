@@ -4,7 +4,6 @@ import { PHONE_MESH_CHANNEL_KEY } from './mesh-channel'
 
 /**
  * An admin phone has a desktop of its mesh join another mesh on its behalf.
- * Contract: docs/proposals/device-mesh.md §5.2.
  */
 
 /** The Add Desktop link as a QR: the room of the mesh to join, without the code. */

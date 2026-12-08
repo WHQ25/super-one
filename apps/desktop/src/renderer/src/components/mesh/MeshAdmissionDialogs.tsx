@@ -305,7 +305,6 @@ export function MeshConfirmDialog(props: {
 /**
  * Leave the active mesh alone, listing the members the rest of the mesh then
  * cannot reach, or with the members this desktop carried in.
- * Contract: docs/proposals/device-mesh.md §5.2.
  */
 export function MeshLeaveDialog(props: {
   open: boolean

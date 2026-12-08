@@ -6,17 +6,13 @@ should use shared event and environment contracts across supported harnesses.
 
 ## Read for the task
 
-Use the relevant workspace's short `CLAUDE.md` and only the references needed for
-the change. Reuse content already loaded; a local typo fix needs no architecture tour.
+`apps/{desktop,mobile,cli,web,video}` and `packages/shared/src/i18n` each have a
+short `CLAUDE.md` (`apps/cli` covers the remote node, its RPC and the labs); read
+the one for the code you change and only the references it routes to. Reuse
+content already loaded; a local typo fix needs no architecture tour.
 
 | Area | Guidance |
 |---|---|
-| Desktop, IPC, sessions, agent tools | [apps/desktop/CLAUDE.md](apps/desktop/CLAUDE.md) |
-| Mobile shell, chat WebView, transport | [apps/mobile/CLAUDE.md](apps/mobile/CLAUDE.md) |
-| Remote node, RPC, local/Docker labs | [apps/cli/CLAUDE.md](apps/cli/CLAUDE.md) |
-| Website | [apps/web/CLAUDE.md](apps/web/CLAUDE.md) |
-| Remotion compositions | [apps/video/CLAUDE.md](apps/video/CLAUDE.md) |
-| Shared translations | [packages/shared/src/i18n/CLAUDE.md](packages/shared/src/i18n/CLAUDE.md) |
 | Harness upstream APIs, version upgrades | [docs/harness/README.md](docs/harness/README.md) |
 | Cross-package layout and TypeScript resolution | [repository.md](docs/development/repository.md) |
 | Preparing a commit | [commit-messages.md](docs/development/commit-messages.md) |
@@ -25,8 +21,10 @@ the change. Reuse content already loaded; a local typo fix needs no architecture
 ## Conventions
 
 - Use `bun` / `bunx`; root scripts delegate to workspaces. All packages use ES modules.
-- Cross-package imports use `@superone/<package>` exports. Prefer relative imports
-  inside a package; desktop's `@/` alias is renderer-only.
+- Prefer relative imports inside a package. Import boundaries and other mechanical
+  conventions are tests in `packages/shared/src/testing/repo-invariants.test.ts`;
+  run it after changing imports, moving files, or adding a web page, video
+  composition or source comment that cites a document.
 - Use shared `HarnessId` / capability data and `AgentEvent` contracts instead of
   adding harness-specific UI branches. Preserve explicit unsupported states.
 - Commits are one logical change, in English: `<type>(<scope>): <subject>`.
@@ -37,7 +35,7 @@ the change. Reuse content already loaded; a local typo fix needs no architecture
   and progress (steps, spikes, investigations) go in `docs/plans/<slug>.md`. When
   the work is done, move what stays true into the long-term docs or workspace
   manuals, point code comments there, and delete the plan and its accepted
-  proposal in the same change. Code comments never cite proposals or plans.
+  proposal in the same change.
 - Keep entrypoints (`CLAUDE.md`, skill `SKILL.md`) short routers. Fix stale
   guidance where it lives instead of adding another always-loaded rule.
 

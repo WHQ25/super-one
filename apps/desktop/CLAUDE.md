@@ -20,9 +20,9 @@ test scope, commit rules, and UI story coverage.
 
 ## Boundaries
 
-- Keep Electron APIs in main/preload; use the existing IPC and environment gateway
-  for renderer operations. Session commands use `lib/session-client.ts` and
-  `window.environment` for every host. Keep presence and realtime voice on
+- Renderer operations use the existing IPC and environment gateway. Session
+  commands use `lib/session-client.ts` and `window.environment` for every host.
+  Keep presence and realtime voice on
   `window.agent`; gate optional commands by served methods.
 - Session and terminal control belong to the desktop domain's `ControlLeaseService`.
   `SessionLease` and `TerminalLease` fence authenticated window, phone and controller

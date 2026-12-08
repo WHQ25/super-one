@@ -572,7 +572,7 @@ export function MobileApp() {
   const suppressReconnectRef = useRef(false)
   const scanningRef = useRef(false)
   const pairingSocketRef = useRef<WebSocket | null>(null)
-  /** An admin phone scanned another mesh's Add Desktop QR (docs/proposals/device-mesh.md §5.2). */
+  /** An admin phone scanned another mesh's Add Desktop QR. */
   const [joinDesktop, setJoinDesktop] = useState<{
     invite: DesktopInviteQr; keys: PhoneMeshKeys; self: RosterMemberView; desktops: RosterMemberView[]; busy?: boolean; error?: string
   } | null>(null)

@@ -24,7 +24,6 @@ export interface MeshJoinDesktopSheetProps {
 /**
  * An admin phone scanned another mesh's Add Desktop QR: pick the desktop of
  * this phone's mesh that joins it, and enter the code shown beside the QR.
- * Contract: docs/proposals/device-mesh.md §5.2.
  */
 export function MeshJoinDesktopSheet(props: MeshJoinDesktopSheetProps) {
   const { t } = useMobileLocale()

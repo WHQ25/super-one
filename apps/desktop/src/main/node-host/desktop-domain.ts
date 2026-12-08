@@ -246,7 +246,7 @@ export class DesktopDomain {
         leases,
         settingsConfigPath: paths.configJson,
         mesh: meshRpcPort(paths.nodeHome, {
-          // An admin phone has this desktop join another mesh by itself (docs/proposals/device-mesh.md §5.2).
+          // An admin phone has this desktop join another mesh by itself.
           runMovedJoin: async (instruction) => (await import('./desktop-mesh-ipc')).runInstructedDesktopJoin(instruction),
         }),
         ...(deps.agentSettings ? { agentSettings: deps.agentSettings } : {}),

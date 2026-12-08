@@ -1,5 +1,4 @@
-import { ActivityIndicator, Pressable, View } from 'react-native'
-import { ChevronDown, CircleCheck } from 'lucide-react-native'
+import { ActivityIndicator, View } from 'react-native'
 import { Text } from './text'
 import type { SessionListRow } from '../session-list-state'
 import { useMobileTheme } from '../theme/context'
@@ -7,6 +6,7 @@ import { useMobileLocale } from '../i18n/context'
 import { SessionRowContent } from './session-row-content'
 import { SwipeSessionRow } from './swipe-session-row'
 import { VirtualSessionList } from './virtual-session-list'
+import { WorkspaceSectionHeading } from './workspace-section-heading'
 
 type SettledRowsProps = {
   rows: SessionListRow[]
@@ -41,27 +41,10 @@ export function SettledSessionSection(props: SettledRowsProps & {
   </View>
 }
 
-/** The folded Settled heading: a check glyph and the total while closed, a chevron while open. */
+/** The Settled heading, shared with the other foldable sidebar groups. */
 export function SettledHeading(props: { total: number; open: boolean; onToggle: () => void }) {
-  const { tokens: { colors, radius } } = useMobileTheme()
   const { t } = useMobileLocale()
-  const label = props.open || props.total <= 0 ? t('Settled') : `${t('Settled')}, ${props.total}`
-  return <Pressable
-    accessibilityRole="button"
-    accessibilityState={{ expanded: props.open }}
-    accessibilityLabel={label}
-    onPress={props.onToggle}
-    style={({ pressed }) => ({
-      minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12,
-      borderRadius: radius.md, backgroundColor: pressed ? colors.muted : 'transparent',
-    })}
-  >
-    {props.open
-      ? <ChevronDown size={14} color={colors.mutedForeground} />
-      : <CircleCheck size={14} color={colors.mutedForeground} />}
-    <Text style={{ color: colors.mutedForeground, fontSize: 12, fontWeight: '500' }}>{t('Settled')}</Text>
-    {!props.open && props.total > 0 ? <Text style={{ marginLeft: 'auto', color: colors.mutedForeground, fontSize: 11, fontVariant: ['tabular-nums'] }}>{props.total}</Text> : null}
-  </Pressable>
+  return <WorkspaceSectionHeading section="settled" title={t('Settled')} count={props.total} collapsed={!props.open} onToggle={props.onToggle} />
 }
 
 /** One checkout's settled rows: swipe to Unsettle or Delete, paged like the active list. */

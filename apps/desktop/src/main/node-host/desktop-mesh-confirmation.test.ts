@@ -27,7 +27,7 @@ const MEMBER = 'env-b'
 const EXEC = 'exec-b'
 
 describe('desktop provider confirmation', () => {
-  it('is a session permission the controller answers after the deadline', async () => {
+  async function confirming() {
     let emit: (event: AgentEvent) => void = () => {}
     const backend = {
       kind: 'claude',
@@ -84,12 +84,12 @@ describe('desktop provider confirmation', () => {
       args: { environmentId: MEMBER, path: 'notes.txt' },
     })
     wait.catch(() => undefined)
-    const action = hostActions.listOutstanding(EXEC)[0]
+    const action = hostActions.listOutstanding(EXEC)[0]!
     expect(action).toBeTruthy()
     expect(hostActions.listOutstanding(CLIENT)).toHaveLength(0)
 
     const raised = host.raiseHostActionConfirmation({
-      actionId: action!.actionId,
+      actionId: action.actionId,
       callerClientSessionId: EXEC,
       question: 'Allow this device to read the file?',
     })
@@ -98,15 +98,20 @@ describe('desktop provider confirmation', () => {
       await new Promise((resolve) => setTimeout(resolve, 10))
       pending = host.get(SID)?.pendingInteraction
     }
+    return { host, hostActions, leases, action, raised, pending }
+  }
+
+  it('is a session permission the controller answers after the deadline', async () => {
+    const { host, hostActions, leases, action, raised, pending } = await confirming()
     expect(pending?.kind).toBe('permission')
     expect(pending?.requestKind).toBe('mesh_confirmation')
     expect(pending?.message).toBe('Allow this device to read the file?')
 
     hostActions.reconcileExpired(Date.now() + 60_000)
-    expect(hostActions.get(action!.actionId)?.state).toBe('pending')
+    expect(hostActions.get(action.actionId)?.state).toBe('pending')
     expect(() => host.claimHostAction({
-      actionId: action!.actionId,
-      expectedVersion: hostActions.get(action!.actionId)!.version,
+      actionId: action.actionId,
+      expectedVersion: hostActions.get(action.actionId)!.version,
       controllerClientSessionId: EXEC,
     })).toThrow(/confirmation pending/)
 
@@ -123,11 +128,19 @@ describe('desktop provider confirmation', () => {
     expect(host.get(SID)?.pendingInteraction).toBeNull()
 
     const claimed = host.claimHostAction({
-      actionId: action!.actionId,
-      expectedVersion: hostActions.get(action!.actionId)!.version,
+      actionId: action.actionId,
+      expectedVersion: hostActions.get(action.actionId)!.version,
       controllerClientSessionId: EXEC,
     })
     expect(claimed.claimToken).toBeTruthy()
+    host.dispose()
+  })
+
+  it('is withdrawn when the member that asked disconnects', async () => {
+    const { host, raised } = await confirming()
+    host.forgetHostActionConsumer(EXEC)
+    await expect(raised).resolves.toEqual({ approved: false })
+    await vi.waitFor(() => expect(host.get(SID)?.pendingInteraction).toBeNull())
     host.dispose()
   })
 })

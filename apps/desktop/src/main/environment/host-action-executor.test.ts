@@ -1195,6 +1195,45 @@ describe('terminal_* routed from a mesh member', () => {
     expect(decided).toMatchObject({ action: 'cancel' })
   })
 
+  /** The routed run asks once and reports what it was told. */
+  const askOnce = () => {
+    const decided: unknown[] = []
+    routedTerminal.runRoutedTerminalTool.mockImplementationOnce((async (input: { confirm: (r: { message: string }) => Promise<unknown> }) => {
+      decided.push(await input.confirm({ message: 'Run uname -s?' }))
+      return { content: [{ type: 'text', text: '{"status":"ok"}' }] }
+    }) as never)
+    return decided
+  }
+
+  it('does not count the time the user takes to approve against the action\'s deadline', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      await inMeshWithCaller(true)
+      let answer: (value: { approved: boolean }) => void = () => {}
+      envHost.meshMemberLink.mockReturnValue({ rpc: vi.fn(() => new Promise((resolve) => { answer = resolve })) })
+      const decided = askOnce()
+      const out = desktopHostActionExecutor(terminalClaim([{ capability: 'agent' }]), new AbortController().signal, 'conn-1')
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+      answer({ approved: true })
+      await expect(out).resolves.toMatchObject({ outcome: 'succeeded' })
+      expect(decided).toEqual([{ action: 'accept', remember: null }])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('stops waiting for an answer once the action is aborted', async () => {
+    await inMeshWithCaller(true)
+    envHost.meshMemberLink.mockReturnValue({ rpc: vi.fn(() => new Promise(() => {})) })
+    const decided = askOnce()
+    const abort = new AbortController()
+    const out = desktopHostActionExecutor(terminalClaim([{ capability: 'agent' }]), abort.signal, 'conn-1')
+    await vi.waitFor(() => expect(envHost.meshMemberLink).toHaveBeenCalled())
+    abort.abort()
+    await out
+    await vi.waitFor(() => expect(decided).toEqual([expect.objectContaining({ action: 'cancel' })]))
+  })
+
   it('refuses a caller without the agent grant, or one this desktop cannot place in its mesh', async () => {
     const ungranted = await desktopHostActionExecutor(terminalClaim([{ capability: 'browser' }]), new AbortController().signal, 'conn-1')
     expect(ungranted).toEqual({ outcome: 'failed', error: { code: 'forbidden', message: 'not granted: agent' } })

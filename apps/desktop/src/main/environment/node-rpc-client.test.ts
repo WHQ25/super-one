@@ -383,6 +383,22 @@ describe('NodeRpcClient half-open transport detection', () => {
     await fetch
   })
 
+  it('gives a member\'s confirmation no deadline: it ends with the connection, not with a timer', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { client } = await connectClient({ supervised: true, heartbeatIntervalMs: 0 })
+    let settled: unknown = null
+    const asked = client.rpc('invocation.raiseInteraction', { actionId: 'a1', question: 'Run?' }).then(
+      () => { settled = 'answered' },
+      (error: Error) => { settled = error.message },
+    )
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(settled).toBeNull()
+    client.close()
+    await asked
+    expect(settled).not.toBeNull()
+    expect(String(settled)).not.toMatch(/timeout/)
+  })
+
   it('does not report dead when a stale socket times out after replacement', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const onUnexpectedDisconnect = vi.fn()

@@ -636,6 +636,15 @@ export function createSqliteHostActionStore(db: SqliteDatabase): HostActionStore
         if (!tokensEqual(row.claimTokenHash, tokenHash)) {
           throw Object.assign(new Error('claim token does not match'), { code: 'forbidden' })
         }
+        // While a confirmation waits, the deadline and the claim are paused and
+        // resuming shifts both: the claim stays as it is, however long the user takes.
+        const confirming = db.prepare(
+          `SELECT confirmation_pending FROM host_action_targets WHERE action_id = ?`,
+        ).get(input.actionId) as { confirmation_pending: number } | undefined
+        if (confirming?.confirmation_pending) {
+          db.prepare('COMMIT').run()
+          return row
+        }
         if (row.deadline <= now) {
           throw Object.assign(new Error('host action deadline expired'), { code: 'failed_precondition' })
         }

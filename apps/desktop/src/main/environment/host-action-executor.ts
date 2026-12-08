@@ -62,6 +62,8 @@ async function runRoutedTerminal(
   args: Record<string, unknown>,
   connectionId: string,
   signal: AbortSignal,
+  /** Holds the action's deadline while the user decides. */
+  whileUserDecides: <T>(waiting: Promise<T>) => Promise<T>,
 ): Promise<ExecutorResult> {
   const { getEnvironmentHost } = await import('./environment-host')
   const host = getEnvironmentHost()
@@ -84,10 +86,16 @@ async function runRoutedTerminal(
       const link = host.meshMemberLink(member)
       if (!link) return { action: 'cancel', reason: 'the session host is not connected' }
       const question = `On ${thisMachine}: ${request.message}`
-      const answer = await link.rpc('invocation.raiseInteraction', { actionId: claimed.actionId, question }) as { approved?: boolean }
-      // An answer after this action timed out runs nothing.
-      if (signal.aborted) return { action: 'cancel', reason: 'the action ended before the answer' }
-      return answer?.approved === true ? { action: 'accept', remember: null } : { action: 'decline' }
+      // No deadline while the user decides; the action ending stops the wait.
+      const ended = new Promise<null>((resolve) => {
+        if (signal.aborted) resolve(null)
+        else signal.addEventListener('abort', () => resolve(null), { once: true })
+      })
+      const asked = link.rpc('invocation.raiseInteraction', { actionId: claimed.actionId, question }) as Promise<{ approved?: boolean }>
+      const answer = await whileUserDecides(Promise.race([asked, ended]))
+      // An answer after this action ended runs nothing.
+      if (signal.aborted || !answer) return { action: 'cancel', reason: 'the action ended before the answer' }
+      return answer.approved === true ? { action: 'accept', remember: null } : { action: 'decline' }
     },
   })
   return { outcome: 'succeeded', result: reply }
@@ -140,6 +148,24 @@ const runHostAction: HostActionExecutor = async (
 
   let raceWinner: 'work' | 'deadline' | null = null
   let deadlineTimer: ReturnType<typeof setTimeout> | undefined
+  let onDeadline = () => {}
+  // The deadline bounds execution: it stops while the user decides on a routed command.
+  let deadlineLeftMs = executionTimeoutMs
+  let deadlineArmedAt: number | null = null
+  const armDeadline = () => {
+    deadlineArmedAt = Date.now()
+    deadlineTimer = setTimeout(() => onDeadline(), deadlineLeftMs)
+  }
+  const whileUserDecides = async <T>(waiting: Promise<T>): Promise<T> => {
+    clearTimeout(deadlineTimer)
+    if (deadlineArmedAt !== null) deadlineLeftMs = Math.max(0, deadlineLeftMs - (Date.now() - deadlineArmedAt))
+    deadlineArmedAt = null
+    try {
+      return await waiting
+    } finally {
+      if (raceWinner === null && !runAbort.signal.aborted) armDeadline()
+    }
+  }
 
   try {
     const work = (async (): Promise<ExecutorResult> => {
@@ -148,7 +174,7 @@ const runHostAction: HostActionExecutor = async (
           return await runNodeSessionCollabTool(claimed, args, connectionId, runAbort.signal)
         }
 
-        if (routedTerminal) return await runRoutedTerminal(claimed, args, connectionId, runAbort.signal)
+        if (routedTerminal) return await runRoutedTerminal(claimed, args, connectionId, runAbort.signal, whileUserDecides)
         if (NODE_LOCAL_TERMINAL_TOOLS.has(claimed.toolName)) {
           return {
             outcome: 'failed',
@@ -270,7 +296,7 @@ const runHostAction: HostActionExecutor = async (
     void work.catch(() => undefined)
 
     const deadline = new Promise<ExecutorResult>((resolve) => {
-      deadlineTimer = setTimeout(() => {
+      onDeadline = () => {
         runAbort.abort()
         resolve({
           outcome: 'failed',
@@ -279,7 +305,8 @@ const runHostAction: HostActionExecutor = async (
             message: `host action exceeded ${executionTimeoutMs}ms`,
           },
         })
-      }, executionTimeoutMs)
+      }
+      armDeadline()
       signal.addEventListener(
         'abort',
         () => {

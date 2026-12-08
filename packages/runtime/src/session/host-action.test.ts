@@ -2,7 +2,7 @@
  * Host Action channel — store + SessionRuntime API (integration-first, SQLite).
  */
 import Database from 'better-sqlite3'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   HOST_ACTION_TOOL_GROUPS,
 } from '@superone/shared/environment'
@@ -959,6 +959,79 @@ describe('SessionRuntime host actions', () => {
     })
     await expect(wait).resolves.toMatchObject({ state: 'succeeded' })
     release()
+  })
+
+  describe('a claimed action that waits for its confirmation', () => {
+    async function confirming(signal?: AbortSignal) {
+      let release!: () => void
+      const held = new Promise<void>((r) => { release = r })
+      const runner: TurnRunner = async ({ signal: turn }) => {
+        await Promise.race([held, new Promise<void>((_, rej) => turn.addEventListener('abort', () => rej(new Error('aborted')), { once: true }))])
+        return { finalText: 'done' }
+      }
+      const booted = boot(runner, {
+        sessionHostId: 'env-ha',
+        resolve: () => ({ clientSessionId: 'exec-b', providerDirectory: 'browser/node-b', tag: 'node-b' }),
+        members: () => [{ id: 'node-b', offers: ['agent'], grantsCaller: ['agent'] }],
+      })
+      const { runtime, hostActions } = booted
+      const session = createBoundSession(runtime, 'desktop')
+      await holdTurn(runtime, session.sessionId, { released: held }, 'desktop')
+      const wait = runtime.requestHostAction({
+        sessionId: session.sessionId,
+        toolName: 'terminal_tabs',
+        toolGroup: HOST_ACTION_TOOL_GROUPS.superone,
+        args: { action: 'run', command: 'uname -s', environmentId: 'node-b' },
+        deadlineMs: 1_000,
+        ...(signal ? { signal } : {}),
+      })
+      wait.catch(() => undefined)
+      await new Promise((r) => setTimeout(r, 20))
+      const action = hostActions.listOutstanding('exec-b')[0]!
+      const claimed = runtime.claimHostAction({ actionId: action.actionId, expectedVersion: action.version, controllerClientSessionId: 'exec-b' })
+      const raised = runtime.raiseHostActionConfirmation({ actionId: action.actionId, callerClientSessionId: 'exec-b', question: 'Run uname -s?' })
+      raised.catch(() => undefined)
+      await vi.waitFor(() => expect(runtime.get(session.sessionId)?.pendingInteraction).toBeTruthy())
+      return { ...booted, session, wait, claimed, raised, release }
+    }
+
+    it('keeps the claim alive past the deadline while the user has not answered', async () => {
+      const { runtime, hostActions, session, wait, claimed, raised, release } = await confirming()
+      // The member renews its claim while it waits; the deadline is paused, so the renewal is not refused.
+      expect(() => hostActions.renewClaim({
+        actionId: claimed.actionId, claimToken: claimed.claimToken, controllerClientSessionId: 'exec-b', now: Date.now() + 60_000,
+      })).not.toThrow()
+      runtime.respondPermission({
+        sessionId: session.sessionId,
+        interactionId: runtime.get(session.sessionId)!.pendingInteraction!.interactionId,
+        decision: 'allow',
+        client: { clientSessionId: 'desktop' },
+        leaseId: 'L',
+        generation: 'G',
+      })
+      await expect(raised).resolves.toEqual({ approved: true })
+      runtime.respondHostAction({ actionId: claimed.actionId, claimToken: claimed.claimToken, controllerClientSessionId: 'exec-b', outcome: 'succeeded', result: { ok: true } })
+      await expect(wait).resolves.toMatchObject({ state: 'succeeded' })
+      release()
+    })
+
+    it('is withdrawn when the member that asked disconnects', async () => {
+      const { runtime, session, raised, release } = await confirming()
+      runtime.noteHostActionConsumer('exec-b', false)
+      await expect(raised).resolves.toEqual({ approved: false })
+      expect(runtime.get(session.sessionId)?.pendingInteraction).toBeNull()
+      release()
+    })
+
+    it('is withdrawn when the action ends', async () => {
+      const call = new AbortController()
+      const { runtime, session, raised, wait, release } = await confirming(call.signal)
+      call.abort()
+      await expect(wait).resolves.toMatchObject({ state: 'cancelled' })
+      await expect(raised).resolves.toEqual({ approved: false })
+      expect(runtime.get(session.sessionId)?.pendingInteraction).toBeNull()
+      release()
+    })
   })
 
   it('keeps environmentId ordinary for a tool that no mesh member runs', async () => {

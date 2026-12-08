@@ -68,7 +68,10 @@ While experimental mesh is on and this host is in a mesh, the tools carry the
 member that offers and grants Agent runs the call on its own PTYs as a Host
 Action (`packages/runtime/src/terminal/routed.ts`). That member must grant the
 node Agent too. Every `run` / `attach` asks on the session host, through the
-member's `invocation.raiseInteraction`, and saved rules do not apply there. A
+member's `invocation.raiseInteraction`, and saved rules do not apply there.
+Waiting for that answer has no deadline, and the action's execution deadline
+does not count it; interrupt, close, the action ending or the member
+disconnecting withdraw the prompt. A
 routed caller sees the user's tabs and the tabs it opened; `run` without `cwd`
 starts in the member's home directory. A desktop session host reaches a node
 it dialed with `terminal.tool`. The node checks its own Agent grant to the

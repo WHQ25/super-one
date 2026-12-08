@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type WebSocket from 'ws'
 import { DATABASE_SCHEMA_GENERATION, PROTOCOL_GENERATION } from '@superone/shared/environment'
 import { isTunnelFrame } from '@superone/shared/environment/loopback-tunnel'
-import { RpcConnection } from '@superone/shared/environment/rpc-connection'
+import { RpcConnection, rpcWaitsForUser } from '@superone/shared/environment/rpc-connection'
 import { WireDecoder, WireEncoder } from '@superone/shared/environment/wire'
 import { hexToBytes } from '@superone/shared/mesh/roster'
 import type { MeshRecord } from '@superone/shared/mesh/roster'
@@ -196,7 +196,7 @@ export async function connectMeshMember(opts: ConnectMeshMemberOptions): Promise
       // One key for the logical call, so a mutation sent on is not applied twice.
       ...(isNodeMutatingCall(method, payload) ? { idempotencyKey: commandKey ?? randomUUID() } : {}),
       ...(reported?.length ? { reported } : {}),
-      timeoutMs: rpcTimeoutMs,
+      ...(rpcWaitsForUser(method) ? {} : { timeoutMs: rpcTimeoutMs }),
     }),
     onOffersChanged: (listener) => { offerListeners.push(listener) },
     onClose: (listener) => { closeListeners.push(listener) },

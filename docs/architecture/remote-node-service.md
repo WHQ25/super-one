@@ -1973,9 +1973,13 @@ While the setting is on and this host is in a mesh, a tool call may name
 another member with `environmentId`. The target is the only member that
 polls and claims the host action. An agent-chosen output directory is
 refused. A provider confirmation is a `permission` interaction
-(`mesh_confirmation`) that the controller answers. The deadline does not run
-while that confirmation is pending. With no confirmation route the tool
-fails closed. `files_read` and `files_write` still require `workspace:read`
+(`mesh_confirmation`) that the controller answers. Like any permission it has
+no deadline: the member sends `invocation.raiseInteraction` without an RPC
+timeout, and neither the action's deadline on either side nor the claim runs
+while the confirmation is pending (a renewal then keeps the claim as it is).
+The prompt is withdrawn, approving nothing, when the action ends, the turn is
+interrupted or the session closes, or the member's client session that asked
+disconnects. With no confirmation route the tool fails closed. `files_read` and `files_write` still require `workspace:read`
 and `workspace:write`. `terminal_*` still requires `terminal:operate`. A
 loopback tunnel stream from a member needs the `agent` grant, read again for
 each stream.

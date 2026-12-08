@@ -14,7 +14,7 @@ import {
   type SecureChannel,
 } from '@superone/runtime/server/secure-channel-client'
 import { nodeWireCompression } from '@superone/runtime/server/wire-compression'
-import { RpcConnection, type RpcStreamHandlers } from '@superone/shared/environment/rpc-connection'
+import { RpcConnection, rpcWaitsForUser, type RpcStreamHandlers } from '@superone/shared/environment/rpc-connection'
 import { WireDecoder, WireEncoder } from '@superone/shared/environment/wire'
 import { isTunnelFrame, TunnelMux, type TunnelStream, type TunnelStreamHandlers, type TunnelTarget } from '@superone/shared/environment/loopback-tunnel'
 import type { DetailUpdate } from '@superone/shared/environment/detail'
@@ -128,7 +128,7 @@ function rpcTimeoutMs(method: string, payload?: unknown): number | undefined {
   // Heartbeats/close reject a lost transport without resending an App operation.
   if (
     method === 'mcpApps.provider' || method === 'codex.completeMcpOauth' || method === 'session.cleanup'
-    || method === 'session.requestAgentsConfirm'
+    || method === 'session.requestAgentsConfirm' || rpcWaitsForUser(method)
   ) return undefined
   // Only truly long mutators get 5 minutes — status/branches must not sit on 300s.
   // `git.fetch` is the remote-collab caller and already a mutating git, not a status read.

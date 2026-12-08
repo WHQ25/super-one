@@ -2666,6 +2666,7 @@ export class SessionRuntime {
     sessionId: string
     member: string
     question: string
+    signal: AbortSignal
   }): Promise<{ approved: boolean }> {
     const session = this.live.get(input.sessionId)
     if (!session || session.closed) return Promise.resolve({ approved: false })
@@ -2680,7 +2681,8 @@ export class SessionRuntime {
       allowAlwaysAllow: false,
       requiresHumanApproval: true,
     }
-    const signal = this.aborts.get(input.sessionId)?.values().next().value?.signal ?? new AbortController().signal
+    const turn = this.aborts.get(input.sessionId)?.values().next().value?.signal
+    const signal = turn ? AbortSignal.any([turn, input.signal]) : input.signal
     return this.waitForPermissionResponse(session, interaction, signal, undefined, false).then((result) => {
       const choice = result.clientDecision ?? result.decision
       return { approved: result.reason === 'responded' && result.cancel !== true && choice !== 'deny' }

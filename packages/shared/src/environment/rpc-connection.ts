@@ -28,6 +28,15 @@ export interface RpcConnectionOptions {
   onClientEvent?(event: Exclude<ClientStreamMessage['event'], ControlLostEvent>): void
 }
 
+/**
+ * A call that waits for the user: a mesh member asks the session host to
+ * confirm a command. Permission prompts have no deadline, so the caller sets
+ * none; the connection closing ends it.
+ */
+export function rpcWaitsForUser(method: string): boolean {
+  return method === 'invocation.raiseInteraction'
+}
+
 export interface RpcRequestOptions {
   /** The environment the envelope addresses; the server checks it is its own. */
   environmentId: string

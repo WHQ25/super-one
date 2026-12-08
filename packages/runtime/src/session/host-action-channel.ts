@@ -91,6 +91,8 @@ export interface HostActionChannelDeps {
     sessionId: string
     member: string
     question: string
+    /** Aborted when the action ends or the member that asked disconnects: the prompt is withdrawn. */
+    signal: AbortSignal
   }): Promise<{ approved: boolean }>
 }
 
@@ -122,7 +124,8 @@ export class HostActionChannel {
   private readonly pollWaiters = new Set<() => void>()
   /** When each client session's consumer last asked for its actions, and how long that poll may wait. */
   private readonly polled = new Map<string, { at: number; waitMs: number }>()
-  private readonly confirmingActions = new Set<string>()
+  /** Confirmations waiting on the user, by action, with the client session that asked. */
+  private readonly confirmingActions = new Map<string, { caller: string; abort: AbortController }>()
   private expiryTimer: ReturnType<typeof setInterval> | null = null
   private shutDown = false
   private readonly unsubscribe: () => void
@@ -380,6 +383,10 @@ export class HostActionChannel {
   /** A client session ended: what was kept of its consumer goes with it. */
   forgetConsumer(clientSessionId: string): void {
     this.polled.delete(clientSessionId)
+    // Nobody is left to hear the answer: the prompt has no deadline of its own, so it is withdrawn.
+    for (const confirming of this.confirmingActions.values()) {
+      if (confirming.caller === clientSessionId) confirming.abort.abort()
+    }
   }
 
   /**
@@ -528,7 +535,8 @@ export class HostActionChannel {
       throw coded('confirmation route is closed', 'failed_precondition')
     }
     const question = input.question.slice(0, 2_000)
-    this.confirmingActions.add(input.actionId)
+    const abort = new AbortController()
+    this.confirmingActions.set(input.actionId, { caller: input.callerClientSessionId, abort })
     this.store.pauseConfirmation(input.actionId)
     try {
       const answer = await this.deps.raiseSessionInteraction({
@@ -536,6 +544,7 @@ export class HostActionChannel {
         sessionId: row.sessionId,
         member: target.member,
         question,
+        signal: abort.signal,
       })
       const resumed = this.store.resumeConfirmation(input.actionId)
       this.rescheduleWaiter(input.actionId, resumed, true)
@@ -678,6 +687,8 @@ export class HostActionChannel {
   }
 
   private settle(result: HostActionTerminalResult): void {
+    // An answer would now approve nothing.
+    this.confirmingActions.get(result.actionId)?.abort.abort()
     const waiter = this.waiters.get(result.actionId)
     if (!waiter) return
     if (waiter.timer) clearTimeout(waiter.timer)

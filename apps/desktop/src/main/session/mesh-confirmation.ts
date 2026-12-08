@@ -9,8 +9,9 @@ const pending = new HostConfirmRegistry<{ approved: boolean }>({ idPrefix: 'mesh
  */
 export function openMeshConfirmation(
   session: HostConfirmEmitter,
-  input: { question: string; member: string; actionId: string },
+  input: { question: string; member: string; actionId: string; signal?: AbortSignal },
 ): Promise<{ approved: boolean }> {
+  // Withdrawn (the action ended, the member disconnected): nothing is approved.
   return pending.open(session, (requestId): PermissionRequest => ({
     requestId,
     toolName: 'invocation.raiseInteraction',
@@ -20,7 +21,8 @@ export function openMeshConfirmation(
     message: input.question,
     requestKind: 'mesh_confirmation',
     serverName: 'superone',
-  }))
+  }), input.signal ? { signal: input.signal, abortError: () => new Error('confirmation withdrawn') } : {})
+    .catch(() => ({ approved: false }))
 }
 
 /** Allow resolves; deny settles `{ approved: false }` and does not reject the waiter. */

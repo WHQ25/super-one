@@ -4,6 +4,7 @@ import { getSessionHost, getTerminalToolDeps } from './superone-mcp-server'
 import { gateTerminalTabsCall as gateWithContext } from '@superone/runtime/terminal/tools'
 import { TERMINAL_TABS_QUALIFIED } from './terminal-command-confirm'
 import { localHostEnvironmentIds } from '../environment/session-identity'
+import { activeMeshMemberName } from '../node-host/mesh-domain-ref'
 import {
   terminalCommandConfirmFor,
   type TerminalCommandAuthorization,
@@ -45,6 +46,7 @@ export async function gateTerminalTabsCall(
         cwd: session.cwd || session.projectPath,
         harnessId: session.harnessId,
         hostEnvironmentIds: localHostEnvironmentIds(),
+        memberName: activeMeshMemberName,
       },
       confirm: terminalCommandConfirmFor(session.emitHostEvent.bind(session)),
     },

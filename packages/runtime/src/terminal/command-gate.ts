@@ -120,6 +120,8 @@ export interface TerminalCommandSubject {
   /** The agent's proposed rule (`terminal_tabs.rule`), validated before it is shown. */
   rule?: unknown
   description?: string
+  /** The mesh member the command runs on, by name; absent for this host's own terminal. */
+  host?: string
 }
 
 export type TerminalCommandAuthorization =
@@ -158,8 +160,9 @@ export async function authorizeTerminalCommand(
       rule,
       tabTitle: subject.tabTitle,
       description: subject.description,
+      ...(subject.host ? { host: subject.host } : {}),
       message: subject.action === 'run'
-        ? `Run \`${subject.command}\` in a terminal tab (${subject.cwd})?`
+        ? `Run \`${subject.command}\` in a terminal tab${subject.host ? ` on ${subject.host}` : ''} (${subject.cwd})?`
         : `Let the agent interact with \`${subject.command}\` running in tab “${subject.tabTitle ?? ''}”?`,
       allowAlwaysAllow: true,
       defaultToNo: opts.defaultToNo,

@@ -17,6 +17,7 @@ import {
   type TerminalCommandSubject,
   type TerminalRuleStore,
 } from './command-gate'
+import { memberTerminalRules } from './session-rules'
 
 /**
  * The `terminal_*` agent tools (docs/features/terminal-agent-tools.md), host-neutral:
@@ -41,6 +42,8 @@ export interface TerminalToolSession {
    * omitted = only `localhost` is this host.
    */
   hostEnvironmentIds?: readonly string[]
+  /** A mesh member's name for the prompt; omitted = the prompt names its environment id. */
+  memberName?: (environmentId: string) => string | undefined
 }
 
 export interface TerminalToolContext {
@@ -608,12 +611,40 @@ export async function gateTerminalTabsCall(
   input: Record<string, unknown>,
   opts: TerminalCommandGateOptions = {},
 ): Promise<TerminalCommandAuthorization> {
+  const session = { sessionId: ctx.session.sessionId, projectPath: ctx.session.projectPath, confirm: ctx.confirm }
+  const routed = resolveRoutedRunSubject(ctx.session, input as TerminalTabsArgs)
+  if (routed) return authorizeTerminalCommand(memberTerminalRules(ctx.terminals.rules, routed.member), session, routed.subject, opts)
   const subject = resolveTerminalCommandSubject(ctx.terminals, ctx.session, input as TerminalTabsArgs)
   if (!subject) return { status: 'allowed' }
-  return authorizeTerminalCommand(
-    ctx.terminals.rules,
-    { sessionId: ctx.session.sessionId, projectPath: ctx.session.projectPath, confirm: ctx.confirm },
-    subject,
-    opts,
-  )
+  return authorizeTerminalCommand(ctx.terminals.rules, session, subject, opts)
+}
+
+/** Where a routed `run` without `cwd` opens: the member picks it (`runRoutedTerminalTool`). */
+const ROUTED_DEFAULT_CWD = "the member's checkout of this project, or its home"
+
+/**
+ * A `run` on another mesh member, decided here like a local command (under the
+ * member's rules), so the harness that reviewed the call decides it and the
+ * member's ask back is not a second prompt (`routedRunDecidedByHarness`). An
+ * `attach` names a command only the member can see, so the member asks for it.
+ */
+function resolveRoutedRunSubject(
+  session: Pick<TerminalToolSession, 'hostEnvironmentIds' | 'memberName'>,
+  args: TerminalTabsArgs,
+): { member: string; subject: TerminalCommandSubject } | null {
+  const member = namedOtherMember(args, session.hostEnvironmentIds)
+  if (!member || args.action !== 'run') return null
+  const command = normalizeTerminalCommand(String(args.command ?? ''))
+  if (!command) return null
+  return {
+    member,
+    subject: {
+      action: 'run',
+      command,
+      cwd: typeof args.cwd === 'string' && args.cwd ? args.cwd : ROUTED_DEFAULT_CWD,
+      host: session.memberName?.(member) ?? member,
+      rule: args.rule,
+      ...(typeof args.description === 'string' ? { description: args.description } : {}),
+    },
+  }
 }

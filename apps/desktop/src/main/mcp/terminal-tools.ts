@@ -24,8 +24,7 @@ import type { BuiltInSuperoneToolDeps } from './superone-mcp-builtins'
 import { openedTabNoteFor } from './layout-control-tools'
 import { localHostEnvironmentIds } from '../environment/session-identity'
 import { namedOtherMember } from '@superone/runtime/mesh/target'
-import { meshStatus } from '@superone/runtime/mesh/store'
-import { meshActiveDomain } from '../node-host/mesh-domain-ref'
+import { activeMeshMemberName, meshActiveDomain } from '../node-host/mesh-domain-ref'
 
 /**
  * Desktop binding of the shared `terminal_*` handlers
@@ -102,8 +101,7 @@ async function runFor<A extends object>(
     import('./terminal-command-gate'),
   ])
   const session = deps.sessionHost?.getSession(deps.sessionId) as { getCurrentPermissionMode?: () => string; emitHostEvent: (event: AgentEvent) => void }
-  const domain = meshActiveDomain()
-  const memberName = domain ? meshStatus(domain.nodeHome).members?.find((row) => row.environmentId === member)?.name : undefined
+  const memberName = activeMeshMemberName(member)
   return runTerminalOnMember({
     member,
     ...(memberName ? { memberName } : {}),

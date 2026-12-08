@@ -434,7 +434,7 @@ describe('terminal command approval on the node permission path', () => {
 
 describe('a routed terminal command a member asks this session host about', () => {
   /** A node session host whose turn stays open; members env-mac and env-studio run its terminal calls. */
-  function boot() {
+  function boot(harnessId = 'claude', opts: { noProject?: boolean } = {}) {
     const dir = mkdtempSync(join(tmpdir(), 'sroe-routed-gate-'))
     dirs.push(dir)
     const db = openNodeDatabase(join(dir, 'state.db'))
@@ -452,7 +452,7 @@ describe('a routed terminal command a member asks this session host about', () =
       syncRoot: join(dir, 'sync'),
       hostEnvironmentId: envId,
       session: (sessionId) => runtime?.get(sessionId) ?? null,
-      projectPath: () => dir,
+      projectPath: () => (opts.noProject ? null : dir),
       confirm: (sessionId, request) => runtime!.requestTerminalCommandConfirm(sessionId, request),
     })
     const runner: TurnRunner = async ({ onInputAccepted, signal }) => {
@@ -469,7 +469,7 @@ describe('a routed terminal command a member asks this session host about', () =
         members: () => ['env-mac', 'env-studio'].map((id) => ({ id, offers: ['agent'], grantsCaller: ['agent'] })),
       },
     })
-    const session = runtime.create({ projectId: 'proj-1', harnessId: 'claude' })
+    const session = runtime.create({ projectId: 'proj-1', harnessId })
     const sessionId = session.sessionId
     const lease = leases.acquire({ resource: { environmentId: envId, sessionId }, holderClientId: 'client-1', ttlMs: 60_000 })
     const control = { client: { clientSessionId: 'client-1' }, leaseId: lease.leaseId, generation: lease.generation }
@@ -480,20 +480,24 @@ describe('a routed terminal command a member asks this session host about', () =
       await vi.waitFor(() => expect(rt.get(sessionId)?.status).toBe('streaming'))
     }
     /** The member claims the routed action and asks, as a member of this build does. */
-    async function ask(member: string, command: string, opts: { structured?: boolean } = {}) {
-      rt.requestHostAction({ sessionId, toolName: 'terminal_tabs', toolGroup: 'superone', args: { environmentId: member, action: 'run', command } }).catch(() => undefined)
-      const action = await vi.waitFor(() => {
+    async function ask(member: string, command: string, opts: { structured?: boolean; action?: 'run' | 'attach' } = {}) {
+      const action = opts.action ?? 'run'
+      rt.requestHostAction({ sessionId, toolName: 'terminal_tabs', toolGroup: 'superone', args: { environmentId: member, action, command } }).catch(() => undefined)
+      const claimed = await vi.waitFor(() => {
         const found = rt.listOutstandingHostActions(`exec-${member}`).at(-1)
         if (!found) throw new Error('no action')
         return found
       })
       return rt.raiseHostActionConfirmation({
-        actionId: action.actionId,
+        actionId: claimed.actionId,
         callerClientSessionId: `exec-${member}`,
         question: `On ${member}: Run \`${command}\` in a terminal tab (/Users/me/super-one)?`,
-        ...(opts.structured === false ? {} : { terminal: { action: 'run', command, cwd: '/Users/me/super-one' } }),
+        ...(opts.structured === false ? {} : { terminal: { action, command, cwd: '/Users/me/super-one' } }),
       })
     }
+    /** The harness asks this host about a routed `run` (its permission layer did not clear it). */
+    const gate = (member: string, command: string) =>
+      tools.gate({ sessionId, args: { environmentId: member, action: 'run', command }, signal: new AbortController().signal })
     async function prompt() {
       return vi.waitFor(() => {
         const interaction = rt.get(sessionId)?.pendingInteraction
@@ -505,28 +509,28 @@ describe('a routed terminal command a member asks this session host about', () =
       rt.respondPermission({ sessionId, interactionId, decision, ...(scope ? { formAnswers: { scope } } : {}), ...control })
     const asked = () => events.listAfter('0').filter((e) => e.aggregateId === sessionId && e.eventType === 'session.permission_requested').length
     const close = async () => { release(); await rt.dispose(); terminals.killAll(); db.close() }
-    return { dir, db, runtime: rt, tools, sessionId, start, ask, prompt, answer, asked, localAsks, close }
+    return { dir, db, runtime: rt, tools, sessionId, start, ask, gate, prompt, answer, asked, localAsks, close }
   }
 
-  it('asks with the terminal prompt, and a session rule covers that command on that member only', async () => {
+  it('decides a routed run where the harness asks, and a session rule covers that command on that member only', async () => {
     const host = boot()
     await host.start()
-    const first = host.ask('env-mac', 'bun run dev')
+    const first = host.gate('env-mac', 'bun run dev')
     const interaction = await host.prompt()
     expect(interaction).toMatchObject({ requestKind: 'terminal_command_confirm', allowAlwaysAllow: true })
-    expect(interaction.input).toMatchObject({ action: 'run', command: 'bun run dev', cwd: '/Users/me/super-one', host: 'env-mac' })
+    expect(interaction.input).toMatchObject({ action: 'run', command: 'bun run dev', host: 'env-mac' })
     host.answer(interaction.interactionId, 'allow', 'session')
-    await expect(first).resolves.toEqual({ approved: true })
+    await expect(first).resolves.toEqual({ status: 'allowed' })
 
     // The same command on the same member: the session rule answers.
-    await expect(host.ask('env-mac', 'bun run dev')).resolves.toEqual({ approved: true })
+    await expect(host.gate('env-mac', 'bun run dev')).resolves.toEqual({ status: 'allowed' })
     expect(host.asked()).toBe(1)
 
     // On another member it asks again.
-    const studio = host.ask('env-studio', 'bun run dev')
+    const studio = host.gate('env-studio', 'bun run dev')
     const again = await host.prompt()
     host.answer(again.interactionId, 'deny')
-    await expect(studio).resolves.toEqual({ approved: false })
+    await expect(studio).resolves.toMatchObject({ status: 'rejected' })
     expect(host.asked()).toBe(2)
 
     // A rule for a member does not cover this host's own terminal.
@@ -540,21 +544,58 @@ describe('a routed terminal command a member asks this session host about', () =
   it('keeps a project rule for the member, apart from this host\'s own rules', async () => {
     const host = boot()
     await host.start()
-    const first = host.ask('env-mac', 'bun run dev')
+    const first = host.gate('env-mac', 'bun run dev')
     host.answer((await host.prompt()).interactionId, 'allow', 'project')
-    await expect(first).resolves.toEqual({ approved: true })
+    await expect(first).resolves.toEqual({ status: 'allowed' })
     const rows = host.db.prepare('SELECT project_key FROM terminal_command_rules').all() as Array<{ project_key: string }>
     expect(rows).toHaveLength(1)
     expect(rows[0]!.project_key).not.toBe(host.dir)
-    await expect(host.ask('env-mac', 'bun run dev')).resolves.toEqual({ approved: true })
+    await expect(host.gate('env-mac', 'bun run dev')).resolves.toEqual({ status: 'allowed' })
     expect(host.asked()).toBe(1)
     await host.close()
   })
 
-  it('skips the prompt in a permission mode that skips this host\'s own terminal prompt', async () => {
+  it('answers the member asking back about a run the harness decided, without a second prompt', async () => {
+    const host = boot()
+    await host.start()
+    await expect(host.ask('env-mac', 'bun run dev')).resolves.toEqual({ approved: true })
+    expect(host.asked()).toBe(0)
+    await host.close()
+  })
+
+  it('refuses a run the member asks back about when no project is open, since no gate decided it', async () => {
+    const host = boot('claude', { noProject: true })
+    await host.start()
+    await expect(host.ask('env-mac', 'bun run dev')).resolves.toEqual({ approved: false })
+    expect(host.asked()).toBe(0)
+    await host.close()
+  })
+
+  it('asks when the member asks back about an attach, which the harness could not see', async () => {
+    const host = boot()
+    await host.start()
+    const asked = host.ask('env-mac', 'vim', { action: 'attach' })
+    const interaction = await host.prompt()
+    expect(interaction.input).toMatchObject({ action: 'attach', command: 'vim', host: 'env-mac' })
+    host.answer(interaction.interactionId, 'deny')
+    await expect(asked).resolves.toEqual({ approved: false })
+    await host.close()
+  })
+
+  it('asks when the member asks back about a run for a harness that asks no one first', async () => {
+    const host = boot('cursor')
+    await host.start()
+    const asked = host.ask('env-mac', 'bun run dev')
+    host.answer((await host.prompt()).interactionId, 'allow')
+    await expect(asked).resolves.toEqual({ approved: true })
+    expect(host.asked()).toBe(1)
+    await host.close()
+  })
+
+  it('skips the attach prompt in a permission mode that skips this host\'s own terminal prompt', async () => {
     const host = boot()
     await host.start('acceptEdits')
-    await expect(host.ask('env-mac', 'bun run dev')).resolves.toEqual({ approved: true })
+    await expect(host.ask('env-mac', 'vim', { action: 'attach' })).resolves.toEqual({ approved: true })
     expect(host.asked()).toBe(0)
     await host.close()
   })

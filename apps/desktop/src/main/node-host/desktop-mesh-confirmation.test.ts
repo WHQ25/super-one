@@ -151,15 +151,15 @@ describe('desktop provider confirmation', () => {
     host.dispose()
   })
 
-  it('decides a member\'s routed terminal command with the terminal prompt, as one of its own', async () => {
+  it('decides a member\'s routed attach with the terminal prompt, as one of its own', async () => {
     const { host, hostActions, leases } = hosted()
-    host.requestHostAction({ sessionId: SID, toolName: 'terminal_tabs', args: { environmentId: MEMBER, action: 'run', command: 'bun run dev' } }).catch(() => undefined)
+    host.requestHostAction({ sessionId: SID, toolName: 'terminal_tabs', args: { environmentId: MEMBER, action: 'attach', tab: 't1' } }).catch(() => undefined)
     const action = hostActions.listOutstanding(EXEC)[0]!
     const raised = host.raiseHostActionConfirmation({
       actionId: action.actionId,
       callerClientSessionId: EXEC,
-      question: 'On studio: Run `bun run dev` in a terminal tab (/Users/me/app)?',
-      terminal: { action: 'run', command: 'bun run dev', cwd: '/Users/me/app', host: 'studio' },
+      question: 'On studio: Let the agent interact with `bun run dev` running in tab “dev”?',
+      terminal: { action: 'attach', command: 'bun run dev', cwd: '/Users/me/app', host: 'studio' },
     })
     const pending = await vi.waitFor(() => {
       const interaction = host.get(SID)?.pendingInteraction
@@ -167,15 +167,17 @@ describe('desktop provider confirmation', () => {
       return interaction
     })
     expect(pending).toMatchObject({ requestKind: 'terminal_command_confirm', allowAlwaysAllow: true })
-    expect(pending.input).toMatchObject({ action: 'run', command: 'bun run dev', cwd: '/Users/me/app', host: 'studio' })
+    expect(pending.input).toMatchObject({ action: 'attach', command: 'bun run dev', cwd: '/Users/me/app', host: 'studio' })
     const lease = leases.acquire({ resource: { environmentId: ENV, sessionId: SID }, holderClientId: CLIENT })
     host.respondPermission({ sessionId: SID, interactionId: pending.interactionId, decision: 'allow', client: { clientSessionId: CLIENT }, leaseId: lease.leaseId, generation: lease.generation })
     await expect(raised).resolves.toEqual({ approved: true })
     host.dispose()
   })
 
-  it('runs a member\'s routed command without asking in a mode where the harness asks about none', async () => {
-    const { host, hostActions } = hosted(undefined, 'bypassPermissions')
+  it('answers a member asking back about a run the harness already decided, without a prompt', async () => {
+    const { setTerminalToolDeps } = await import('../mcp/superone-mcp-server')
+    setTerminalToolDeps({ manager: {} as never, rules: { isPreapproved: () => false, remember: () => {} } } as never)
+    const { host, hostActions } = hosted()
     host.requestHostAction({ sessionId: SID, toolName: 'terminal_tabs', args: { environmentId: MEMBER, action: 'run', command: 'bun run dev' } }).catch(() => undefined)
     const action = hostActions.listOutstanding(EXEC)[0]!
     await expect(host.raiseHostActionConfirmation({
@@ -183,6 +185,21 @@ describe('desktop provider confirmation', () => {
       callerClientSessionId: EXEC,
       question: 'On studio: Run `bun run dev`?',
       terminal: { action: 'run', command: 'bun run dev', cwd: '/Users/me/app' },
+    })).resolves.toEqual({ approved: true })
+    expect(host.get(SID)?.pendingInteraction ?? null).toBeNull()
+    setTerminalToolDeps(null)
+    host.dispose()
+  })
+
+  it('runs a member\'s routed attach without asking in a mode where the harness asks about none', async () => {
+    const { host, hostActions } = hosted(undefined, 'bypassPermissions')
+    host.requestHostAction({ sessionId: SID, toolName: 'terminal_tabs', args: { environmentId: MEMBER, action: 'attach', tab: 't1' } }).catch(() => undefined)
+    const action = hostActions.listOutstanding(EXEC)[0]!
+    await expect(host.raiseHostActionConfirmation({
+      actionId: action.actionId,
+      callerClientSessionId: EXEC,
+      question: 'On studio: Let the agent interact with `bun run dev`?',
+      terminal: { action: 'attach', command: 'bun run dev', cwd: '/Users/me/app' },
     })).resolves.toEqual({ approved: true })
     expect(host.get(SID)?.pendingInteraction ?? null).toBeNull()
     host.dispose()

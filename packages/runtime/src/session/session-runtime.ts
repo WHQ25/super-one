@@ -2775,8 +2775,8 @@ export class SessionRuntime {
   /**
    * A member's routed terminal command, decided as this host decides its own
    * (docs/features/terminal-agent-tools.md §5): the turn's permission mode
-   * skips the prompt where it skips this host's, else the member-scoped rules
-   * and the terminal prompt answer.
+   * skips the prompt where it skips this host's, else the routed gate answers
+   * (a `run` the harness already decided passes there).
    */
   private async decideRoutedTerminal(
     session: NodeSessionRecord,

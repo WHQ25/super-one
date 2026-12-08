@@ -1,13 +1,15 @@
 import { routedTerminalOwner } from '@superone/shared/remote-resource-key'
+import type { HarnessId } from '@superone/shared/session-types'
 import type { TerminalToolHost } from './agent-terminal'
 import {
   authorizeTerminalCommand,
+  terminalCommandApprovalLayer,
   type TerminalCommandAuthorization,
   type TerminalCommandConfirm,
   type TerminalCommandSubject,
   type TerminalRuleStore,
 } from './command-gate'
-import { memberTerminalRuleKey } from './session-rules'
+import { memberTerminalRules } from './session-rules'
 import { executeTerminalTool, isTerminalToolName, MAX_WAIT_TIMEOUT_MS, type TerminalToolReply } from './tools'
 
 /** The member keeps no rules for a routed call: every `run` / `attach` is decided on the session host. */
@@ -96,14 +98,18 @@ export function parseRoutedTerminalSubject(value: unknown): RoutedTerminalSubjec
   }
 }
 
-/** `rules` as seen for commands on `member`: session and project rules kept apart per member. */
-export function memberTerminalRules(rules: TerminalRuleStore, member: string): TerminalRuleStore {
-  return {
-    isPreapproved: (projectKey, sessionId, command) =>
-      rules.isPreapproved(memberTerminalRuleKey(projectKey, member), memberTerminalRuleKey(sessionId, member), command),
-    remember: (scope, projectKey, sessionId, pattern) =>
-      rules.remember(scope, memberTerminalRuleKey(projectKey, member), memberTerminalRuleKey(sessionId, member), pattern),
-  }
+
+/**
+ * A member asks back about a routed `run` the session's harness already
+ * decided: its permission layer saw the call (Claude's auto-mode classifier,
+ * Codex's approval policy) and asked the host only through
+ * `gateTerminalTabsCall`, which decides a routed `run` under the member's
+ * rules. So the ask back is answered without a second prompt. An `attach`
+ * names a command only the member sees, and an `executor` harness asks no one
+ * first: those are decided when the member asks.
+ */
+export function routedRunDecidedByHarness(harnessId: HarnessId | undefined, subject: Pick<RoutedTerminalSubject, 'action'>): boolean {
+  return terminalCommandApprovalLayer(harnessId) === 'harness' && subject.action === 'run'
 }
 
 /** Decides a member's routed command on the session host; `skipPrompt` is the session's permission mode skipping it. */

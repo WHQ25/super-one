@@ -1,4 +1,5 @@
 import { isTerminalCommandAllowed } from '@superone/shared/terminal-command-rules'
+import type { TerminalRuleStore } from './command-gate'
 
 /**
  * "Allow for this session" rules for `terminal_tabs run` / `attach`: the same regex
@@ -17,6 +18,16 @@ const MEMBER_SEPARATOR = ' @ '
  */
 export function memberTerminalRuleKey(key: string, member: string): string {
   return `${key}${MEMBER_SEPARATOR}${member}`
+}
+
+/** `rules` as seen for commands on `member`: session and project rules kept apart per member. */
+export function memberTerminalRules(rules: TerminalRuleStore, member: string): TerminalRuleStore {
+  return {
+    isPreapproved: (projectKey, sessionId, command) =>
+      rules.isPreapproved(memberTerminalRuleKey(projectKey, member), memberTerminalRuleKey(sessionId, member), command),
+    remember: (scope, projectKey, sessionId, pattern) =>
+      rules.remember(scope, memberTerminalRuleKey(projectKey, member), memberTerminalRuleKey(sessionId, member), pattern),
+  }
 }
 
 export function addSessionTerminalCommandRule(sessionId: string, pattern: string): void {

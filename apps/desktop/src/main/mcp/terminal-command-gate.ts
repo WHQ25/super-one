@@ -1,6 +1,6 @@
 import type { AgentEvent } from '@superone/shared/agent-types'
 import type { HarnessId } from '@superone/shared/session-types'
-import { authorizeRoutedTerminalCommand, type RoutedTerminalSubject } from '@superone/runtime/terminal/routed'
+import { authorizeRoutedTerminalCommand, routedRunDecidedByHarness, type RoutedTerminalSubject } from '@superone/runtime/terminal/routed'
 import {
   authorizeTerminalCommand as authorizeWithConfirm,
   terminalCommandApprovalLayer,
@@ -64,10 +64,11 @@ export interface RoutedTerminalSession {
 
 /**
  * A command another mesh member runs for this desktop's session, decided as
- * a command here would be (docs/features/terminal-agent-tools.md §5). A mode
- * in which the harness never asks about its own commands (`bypassPermissions`)
- * asks about none; otherwise the member-scoped rules, then the terminal
- * prompt, which like any permission waits without a deadline.
+ * a command here would be (docs/features/terminal-agent-tools.md §5). A `run`
+ * the harness already decided passes, and so does every command in a mode in
+ * which the harness never asks about its own (`bypassPermissions`); otherwise
+ * the member-scoped rules, then the terminal prompt, which like any
+ * permission waits without a deadline.
  */
 export async function authorizeRoutedTerminal(
   session: RoutedTerminalSession,
@@ -77,8 +78,11 @@ export async function authorizeRoutedTerminal(
     return { status: 'allowed' }
   }
   const { getTerminalToolDeps } = await import('./superone-mcp-server')
+  const deps = getTerminalToolDeps()
+  // The harness gate decides a `run` only with the terminal tools in place.
+  if (deps && routedRunDecidedByHarness(session.harnessId, input.subject)) return { status: 'allowed' }
   return authorizeRoutedTerminalCommand({
-    rules: getTerminalToolDeps()?.rules ?? NO_RULES,
+    rules: deps?.rules ?? NO_RULES,
     member: input.member,
     session: {
       sessionId: session.sessionId,

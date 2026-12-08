@@ -245,6 +245,23 @@ describe('SessionManager', () => {
       expect((hoisted.backendsCreated[0] as FakeBackend).releaseRuntimeCalls).toBe(1)
     })
 
+    it('releases a harness\'s quiet runtimes at once after its credentials change, even on screen', async () => {
+      const shown = mgr.createSession({ id: 'shown', projectPath: '/shown', providerId: 'claude-base' })
+      const busy = mgr.createSession({ id: 'busy', projectPath: '/busy', providerId: 'claude-base' })
+      const other = mgr.createSession({ id: 'other', projectPath: '/other', providerId: 'codex-base' })
+      for (const session of [shown, busy, other]) session.prewarm()
+      shown.setForeground(true)
+      const [shownBackend, busyBackend, otherBackend] = hoisted.backendsCreated as FakeBackend[]
+      busyBackend.activeBackgroundTasks = true
+
+      await mgr.releaseHarnessRuntimes('claude')
+
+      expect(shownBackend.releaseRuntimeCalls).toBe(1)
+      expect(busyBackend.releaseRuntimeCalls).toBe(0)
+      expect(otherBackend.releaseRuntimeCalls).toBe(0)
+      expect(hoisted.closeMcpHttpSessions).toHaveBeenCalledWith('shown')
+    })
+
     it('applies a pane shown before its session existed', async () => {
       mgr.setSessionForeground('shown-early', true)
       mgr.createSession({ id: 'shown-early', projectPath: '/shown-early', providerId: 'claude-base' }).prewarm()

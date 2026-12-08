@@ -118,9 +118,11 @@ describe('Antigravity multi-account store, isolation & auth service', () => {
     const submitted: string[] = []
     const openExternal = vi.fn(async () => {})
     const logoutSpy = vi.fn(async () => ({}))
+    const onCredentialsChanged = vi.fn()
 
     const service = new AntigravityAuthService({
       customHome: homeDir,
+      onCredentialsChanged,
       hasRuntime: () => true,
       openExternal,
       openConnection: async () => ({
@@ -173,10 +175,32 @@ describe('Antigravity multi-account store, isolation & auth service', () => {
       expect(done.activeLogin).toBeNull()
       expect(done.accounts.find((a) => a.id === created.id)?.signedIn).toBe(true)
     })
+    expect(onCredentialsChanged).toHaveBeenCalledTimes(1)
 
     const afterLogout = await service.handle({ action: 'logout', accountId: created.id })
     expect(logoutSpy).toHaveBeenCalledTimes(1)
     expect(afterLogout.accounts.find((a) => a.id === created.id)?.signedIn).toBe(false)
+    expect(onCredentialsChanged).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports a CLI account loopback sign-in as a credentials change', async () => {
+    const onCredentialsChanged = vi.fn()
+    const authenticate = vi.fn(async () => ({}))
+    const service = new AntigravityAuthService({
+      customHome: makeTempHome(),
+      hasRuntime: () => true,
+      onCredentialsChanged,
+      openConnection: async () => ({
+        initialize: async () => ({}),
+        authenticate,
+        close: async () => {},
+      }),
+    })
+
+    const started = await service.handle({ action: 'startLogin', accountId: ANTIGRAVITY_CLI_ACCOUNT_ID })
+    expect(started.activeLogin?.mode).toBe('loopback')
+    await vi.waitFor(() => expect(onCredentialsChanged).toHaveBeenCalledTimes(1))
+    expect(authenticate).toHaveBeenCalledWith('oauth-personal')
   })
 
   it('authenticates configured account in runtime and fails fast when missing required api key', async () => {

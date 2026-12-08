@@ -510,18 +510,22 @@ export class Session implements SessionContract {
     return this.backend.hasActiveRuntime()
   }
 
-  isRuntimeIdle(now: number, timeoutMs: number): boolean {
-    if (!this.hasActiveRuntime()) return false
-    if (this._foregroundRefCount > 0) return false
-    if (this.isStreaming()) return false
+  isRuntimeIdle(now: number, timeoutMs: number, opts?: { includeForeground?: boolean }): boolean {
+    return this.runtimeIdleBlocker(now, timeoutMs, opts) === null
+  }
+
+  runtimeIdleBlocker(now: number, timeoutMs: number, opts?: { includeForeground?: boolean }): string | null {
+    if (!this.hasActiveRuntime()) return 'no runtime'
+    if (this._foregroundRefCount > 0 && !opts?.includeForeground) return 'foreground'
+    if (this.isStreaming()) return 'streaming'
     // A quiet voice call is still a call; releasing the runtime would hang it up.
-    if (this.liveness.realtimeActive) return false
-    if (this.voiceInterest.active()) return false
-    if (this._pendingQueuedRequests.size > 0) return false
-    if (this.backend.hasActiveBackgroundTasks?.()) return false
-    if (this.backend.hasScheduledWakeups?.()) return false
-    if (this.backend.getPendingInteractions().length > 0) return false
-    return now - this._lastRuntimeActivityAt >= timeoutMs
+    if (this.liveness.realtimeActive) return 'realtime voice'
+    if (this.voiceInterest.active()) return 'voice'
+    if (this._pendingQueuedRequests.size > 0) return 'queued requests'
+    if (this.backend.hasActiveBackgroundTasks?.()) return 'background tasks'
+    if (this.backend.hasScheduledWakeups?.()) return 'scheduled wakeups'
+    if (this.backend.getPendingInteractions().length > 0) return 'pending interactions'
+    return now - this._lastRuntimeActivityAt >= timeoutMs ? null : 'recent activity'
   }
 
   async releaseRuntime(reason: 'idle', afterRelease?: () => Promise<void>): Promise<boolean> {

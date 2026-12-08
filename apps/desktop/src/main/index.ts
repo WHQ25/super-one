@@ -3310,7 +3310,9 @@ function registerIpcHandlers(): void {
   registerCodexUsageIpc(codexService)
   registerCodexVoiceIpc(codexService)
   registerGrokAuthIpc()
-  registerAntigravityAuthIpc()
+  registerAntigravityAuthIpc({
+    onCredentialsChanged: () => { void sessionManager.releaseHarnessRuntimes('acp-antigravity') },
+  })
 
   ipcMain.handle(AgentIpcChannels.CODEX_GET_SERVER_DIAGNOSTICS, async (_event, projectPath: string, apiProviderId?: string | null) => {
     if (parseRemoteProjectKey(projectPath)) {

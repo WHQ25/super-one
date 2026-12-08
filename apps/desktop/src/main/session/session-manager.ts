@@ -813,33 +813,51 @@ export class SessionManagerImpl implements SessionManagerContract {
     if (activeRuntimeCount === 0) return
 
     const timeoutMs = getRuntimeIdleTimeoutMs(activeRuntimeCount)
+    await Promise.all(Array.from(this.sessions.values())
+      .filter((session) => session.isRuntimeIdle(now, timeoutMs))
+      .map((session) => this.releaseSessionRuntime(session, `idle activeRuntimeCount=${activeRuntimeCount} timeoutMs=${timeoutMs}`)))
+  }
+
+  /**
+   * Stop every quiet runtime of a harness now, on screen or not. Called after a
+   * sign-in or sign-out: a live agent process keeps refreshing the token it
+   * started with and can write it back over the new login. The next message
+   * respawns released runtimes with the current credentials; runtimes that are
+   * not idle stay and are logged with the reason.
+   */
+  async releaseHarnessRuntimes(harnessId: HarnessId): Promise<void> {
+    const now = Date.now()
+    const kept: string[] = []
     const releases: Promise<void>[] = []
     for (const session of this.sessions.values()) {
-      if (this.runtimeReleases.has(session.id)) continue
-      if (!session.isRuntimeIdle(now, timeoutMs)) continue
-      this.runtimeReleases.add(session.id)
-      releases.push(session.releaseRuntime(
-        'idle',
-        () => closeSuperoneMcpHttpSessions(session.id),
-      )
-        .then((released) => {
-          if (!released) return
-          log.info(
-            '[SessionManager] released idle runtime sid=%s harness=%s activeRuntimeCount=%d timeoutMs=%d',
-            session.id,
-            session.snapshot.harnessId,
-            activeRuntimeCount,
-            timeoutMs,
-          )
-        })
-        .catch((err) => {
-          log.debug('[SessionManager] idle runtime release failed sid=%s:', session.id, err)
-        })
-        .finally(() => {
-          this.runtimeReleases.delete(session.id)
-        }))
+      if (session.snapshot.harnessId !== harnessId || !session.hasActiveRuntime()) continue
+      const blocker = session.runtimeIdleBlocker(now, 0, { includeForeground: true })
+      if (blocker) kept.push(`${session.id}(${blocker})`)
+      else releases.push(this.releaseSessionRuntime(session, 'credentials changed'))
     }
+    log.info(
+      '[SessionManager] credentials changed harness=%s releasing=%d kept=%s',
+      harnessId,
+      releases.length,
+      kept.join(', ') || 'none',
+    )
     await Promise.all(releases)
+  }
+
+  private async releaseSessionRuntime(session: Session, reason: string): Promise<void> {
+    if (this.runtimeReleases.has(session.id)) return
+    this.runtimeReleases.add(session.id)
+    try {
+      const released = await session.releaseRuntime('idle', () => closeSuperoneMcpHttpSessions(session.id))
+      const message = '[SessionManager] %s runtime sid=%s harness=%s reason=%s'
+      const args = [released ? 'released' : 'kept busy', session.id, session.snapshot.harnessId, reason]
+      if (released) log.info(message, ...args)
+      else log.debug(message, ...args)
+    } catch (err) {
+      log.debug('[SessionManager] runtime release failed sid=%s:', session.id, err)
+    } finally {
+      this.runtimeReleases.delete(session.id)
+    }
   }
 
   private startRuntimeReaper(): void {

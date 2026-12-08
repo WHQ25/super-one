@@ -44,6 +44,11 @@ export interface AntigravityAuthServiceDeps {
   openExternal?: (url: string) => Promise<void>
   forwardCallback?: typeof forwardAntigravityCallbackUrl
   onAuthChanged?: () => void
+  /**
+   * An account signed in or out. Running agents still hold the old token and
+   * refresh it into the shared credential store, so they must be restarted.
+   */
+  onCredentialsChanged?: () => void
   customHome?: string
 }
 
@@ -65,6 +70,7 @@ export class AntigravityAuthService {
   private readonly openExternal: (url: string) => Promise<void>
   private readonly forwardCallback: typeof forwardAntigravityCallbackUrl
   private readonly onAuthChanged: () => void
+  private readonly onCredentialsChanged: () => void
   private readonly customHome?: string
 
   constructor(deps: AntigravityAuthServiceDeps = {}) {
@@ -74,6 +80,7 @@ export class AntigravityAuthService {
     this.hasRuntime = deps.hasRuntime ?? (() => Boolean(resolveDesktopAntigravityLaunch()))
     this.openExternal = deps.openExternal ?? ((url) => shell.openExternal(url))
     this.forwardCallback = deps.forwardCallback ?? forwardAntigravityCallbackUrl
+    this.onCredentialsChanged = deps.onCredentialsChanged ?? (() => {})
     this.onAuthChanged = () => {
       clearAntigravityUsageCache()
       if (deps.onAuthChanged) {
@@ -147,6 +154,7 @@ export class AntigravityAuthService {
       await this.tryNativeLogout(request.accountId)
       store.clearOAuthCredentials(request.accountId)
       this.onAuthChanged()
+      this.onCredentialsChanged()
       return this.snapshot()
     }
     if (request.action === 'remove') {
@@ -322,6 +330,7 @@ export class AntigravityAuthService {
       })
       this.lastError = undefined
       this.onAuthChanged()
+      this.onCredentialsChanged()
     } catch (err) {
       if (generation === this.generation) {
         this.lastError = err instanceof Error ? err.message : String(err)
@@ -395,6 +404,7 @@ export class AntigravityAuthService {
       })
       this.lastError = undefined
       this.onAuthChanged()
+      this.onCredentialsChanged()
     } catch (err) {
       if (generation === this.generation) {
         this.lastError = err instanceof Error ? err.message : String(err)

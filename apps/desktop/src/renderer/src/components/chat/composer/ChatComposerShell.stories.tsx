@@ -216,11 +216,19 @@ type Holder = { kind: 'window' | 'phone' | 'controller'; label: string | null }
 const controllerLease = { leaseId: 'lease-a', resource: { environmentId: 'env-b', sessionId }, holderClientId: 'client-a', generation: '1', expiresAt: '2099-01-01T00:00:00.000Z' }
 const windowLease = { ...controllerLease, leaseId: 'lease-b', holderClientId: 'desktop:env-b', delegate: 'window:1', generation: '2' }
 
+const phoneLease = { ...controllerLease, leaseId: 'lease-c', holderClientId: 'desktop:env-b', delegate: 'phone:mesh-slot', generation: '3' }
+
 /**
- * One of this computer's sessions a controller desktop drives: its name and
- * Disconnect, which ends its lease and gives the session to this window.
+ * One of this computer's sessions a controller desktop or a phone-link device
+ * (a paired phone or mesh member) drives: its name and Disconnect, which ends
+ * its lease and gives the session to this window.
  */
-function HeldByControllerPreview({ label, narrow = false, outcome = 'ok' }: { label: string | null; narrow?: boolean; outcome?: ControlOutcome }) {
+function HeldByControllerPreview({ label, kind = 'controller', narrow = false, outcome = 'ok' }: {
+  label: string | null
+  kind?: 'controller' | 'phone'
+  narrow?: boolean
+  outcome?: ControlOutcome
+}) {
   useEffect(() => {
     const previous = useChatStore.getState()
     const environment = window.environment
@@ -232,18 +240,32 @@ function HeldByControllerPreview({ label, narrow = false, outcome = 'ok' }: { la
     // Main's presence: the lease and who holds it.
     const changed = (lease: typeof controllerLease, holder: Holder) =>
       useChatStore.getState().handleAgentEvent({ type: 'session_control_changed', projectPath, sessionId, lease, holder, harnessId: 'claude' })
-    changed(controllerLease, { kind: 'controller', label })
+    changed(kind === 'phone' ? phoneLease : controllerLease, { kind, label })
     window.environment = { ...environment, disconnectSessionController: () => settle(outcome, () => changed(windowLease, { kind: 'window', label: null })) }
     return () => {
       window.environment = environment
       useChatStore.setState(previous)
     }
-  }, [label, outcome])
+  }, [label, kind, outcome])
   return <div style={{ width: narrow ? 320 : 620, maxWidth: '100%' }}>
     <MountAfterSeed><TooltipProvider><ChatComposerShell showTodoPopup={false} /><Toaster /></TooltipProvider></MountAfterSeed>
   </div>
 }
 
+export const HeldByPhoneLinkDevice: Story = { render: () => <HeldByControllerPreview kind="phone" label="Studio Mac" /> }
+export const HeldByUnnamedPhone: Story = { render: () => <HeldByControllerPreview kind="phone" label={null} /> }
+export const HeldByPhoneLinkDeviceChinese: Story = { ...HeldByPhoneLinkDevice, globals: { locale: 'zh' } }
+export const HeldByPhoneLinkDeviceDark: Story = { ...HeldByPhoneLinkDevice, globals: { theme: 'dark' } }
+/** Disconnect a phone-link holder: this window takes the session and its composer opens. */
+export const DisconnectHeldPhone: Story = {
+  render: () => <HeldByControllerPreview kind="phone" label="Studio Mac" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByText(i18n.t('chat.remoteController.controlling', { label: 'Studio Mac' }))).toBeTruthy()
+    await userEvent.click(await canvas.findByRole('button', { name: i18n.t('chat.remoteController.disconnect') }))
+    await waitFor(() => expect(canvas.queryByRole('status')).toBeNull())
+  },
+}
 export const HeldByController: Story = { render: () => <HeldByControllerPreview label="MacBook Air" /> }
 export const HeldByUnnamedController: Story = { render: () => <HeldByControllerPreview label={null} /> }
 export const HeldByControllerLongLabelNarrow: Story = {

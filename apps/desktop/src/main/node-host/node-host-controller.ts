@@ -18,7 +18,6 @@ import { NODE_LAN_SERVICE_TYPE } from '../lan/lan-service-type'
 import { variantId } from '../variant'
 import { addRecentFolder, getRecentFolders } from '../recent-folders'
 import { localDraftStore } from '../db/db-drafts'
-import { findPairedPhone } from '../db/database'
 import { createSession as createSessionRow, loadSessionMessage, loadSessionMessagesPaginated, renameSession, setSessionTags, pinSession, hideSession, settleSession, settleSpawnChildren, deleteSession } from '../db/db-sessions'
 import { asChildTurnView, remoteSpawnChildRunning, runningSpawnChildIds } from '../session/settle-guard'
 import { getDesktopSessionRow, listDesktopSessionRows, setSessionRemoteController } from '../db/db-remote-controlled-sessions'
@@ -43,7 +42,7 @@ import { getMcpAppResourceStore } from '../mcp-apps/resource-store'
 
 type NodeHostSettings = Pick<AppSettings, 'remoteNodeAccessEnabled' | 'remoteNodeAccessPort'>
 /** What main gives the domain for its phones: its PTYs and its desktop methods. */
-type PhonePorts = Pick<DesktopDomainDeps, 'terminals' | 'phoneMethods' | 'catalog' | 'resources' | 'codex' | 'projectEdits' | 'bindLocalControl' | 'beforeDraftOpen' | 'topicNotices' | 'rpcRouter' | 'scheduledSends' | 'providers'>
+type PhonePorts = Pick<DesktopDomainDeps, 'terminals' | 'phoneMethods' | 'catalog' | 'resources' | 'codex' | 'projectEdits' | 'bindLocalControl' | 'beforeDraftOpen' | 'topicNotices' | 'rpcRouter' | 'scheduledSends' | 'providers' | 'phoneLabel'>
 
 let host: DesktopNodeHost | null = null
 /** This desktop's environment backend, open from the first settings pass until quit. */
@@ -233,7 +232,6 @@ export function openDesktopDomain(sessions: NodeHostSessionManager, phonePorts: 
       pathReady: ensureShellPath,
     },
     agentSettings: () => desktopAgentSettings(readAppSettings()),
-    phoneLabel: (deviceId) => findPairedPhone({ id: deviceId })?.deviceName ?? null,
     config: { sessionProviders: clientSessionProviderStore(), automations: createDesktopAutomationsPort() },
   })
   getEnvironmentHost().registry.getLocal().bindProtocol(new InProcessRpcClient(domain))

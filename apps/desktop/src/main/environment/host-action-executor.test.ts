@@ -1303,3 +1303,93 @@ describe('terminal_* routed from a mesh member', () => {
     expect(plain).toMatchObject({ outcome: 'failed', error: { code: 'failed_precondition' } })
   })
 })
+
+describe('device_request_control routed from a mesh member', () => {
+  const homes: string[] = []
+  afterEach(async () => {
+    const { setActiveMeshDomain } = await import('../node-host/mesh-domain-ref')
+    setActiveMeshDomain(null)
+    mcpSurface.executeSuperoneMcpTool.mockClear()
+    envHost.meshMemberLink.mockReset()
+    for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true })
+  })
+
+  const deviceClaim = (meshGrants?: ClaimHostActionResult['meshGrants']) => claimed({
+    toolName: 'device_request_control',
+    toolGroup: 'superone',
+    sessionId: 'node-session',
+    args: { device: 'ios-sim:cold', environmentId: 'env-desktop' },
+    ...(meshGrants ? { meshGrants } : {}),
+  })
+
+  /** The tool asks its caller once, the way `requestDeviceControl` does, and reports what it was told. */
+  const askOnce = () => {
+    const answers: unknown[] = []
+    mcpSurface.executeSuperoneMcpTool.mockImplementationOnce(async () => {
+      const { currentCallerConfirm } = await import('../device-agent/caller-confirm')
+      const ask = currentCallerConfirm()
+      answers.push(ask ? await ask('Let the agent control iPhone 16 (iOS 26.4)?') : 'no confirm')
+      return { content: [{ type: 'text' as const, text: '{"controlled":true}' }] }
+    })
+    return answers
+  }
+
+  it('asks on the caller\'s session host, since that session has no chat here to prompt in', async () => {
+    await inMeshWith([{ capability: 'device' }], homes)
+    const rpc = vi.fn(async () => ({ approved: true }))
+    envHost.meshMemberLink.mockReturnValue({ rpc })
+    const answers = askOnce()
+
+    const out = await desktopHostActionExecutor(deviceClaim([{ capability: 'device' }]), new AbortController().signal, 'conn-1')
+
+    expect(out.outcome).toBe('succeeded')
+    expect(answers).toEqual([{ approved: true }])
+    expect(envHost.meshMemberLink).toHaveBeenCalledWith('env-1')
+    expect(rpc).toHaveBeenCalledWith('invocation.raiseInteraction', {
+      actionId: 'a1',
+      question: expect.stringMatching(/^On .+: Let the agent control iPhone 16 \(iOS 26\.4\)\?$/),
+    })
+  })
+
+  it('approves nothing when the session host is not connected', async () => {
+    await inMeshWith([{ capability: 'device' }], homes)
+    envHost.meshMemberLink.mockReturnValue(null)
+    const answers = askOnce()
+
+    await desktopHostActionExecutor(deviceClaim([{ capability: 'device' }]), new AbortController().signal, 'conn-1')
+
+    expect(answers).toEqual([{ approved: false, reason: 'the session host is not connected' }])
+  })
+
+  it('approves nothing when the action ends before the answer, even if a yes arrives late', async () => {
+    await inMeshWith([{ capability: 'device' }], homes)
+    let answer: (value: { approved: boolean }) => void = () => {}
+    envHost.meshMemberLink.mockReturnValue({ rpc: vi.fn(() => new Promise((resolve) => { answer = resolve })) })
+    const answers: unknown[] = []
+    let asked: () => void = () => {}
+    const prompted = new Promise<void>((resolve) => { asked = resolve })
+    mcpSurface.executeSuperoneMcpTool.mockImplementationOnce(async () => {
+      const { currentCallerConfirm } = await import('../device-agent/caller-confirm')
+      const decision = currentCallerConfirm()!('Let the agent control iPhone 16?')
+      asked()
+      answers.push(await decision)
+      return { content: [{ type: 'text' as const, text: '{}' }] }
+    })
+    const abort = new AbortController()
+    const out = desktopHostActionExecutor(deviceClaim([{ capability: 'device' }]), abort.signal, 'conn-1')
+    await prompted
+    abort.abort()
+    answer({ approved: true })
+    await out
+    await vi.waitFor(() => expect(answers).toEqual([{ approved: false, reason: 'the action ended before the answer' }]))
+  })
+
+  it('leaves a call from the session\'s own controller to prompt in its chat here', async () => {
+    const answers = askOnce()
+
+    await desktopHostActionExecutor(deviceClaim(), new AbortController().signal, 'conn-1')
+
+    expect(answers).toEqual(['no confirm'])
+    expect(envHost.meshMemberLink).not.toHaveBeenCalled()
+  })
+})

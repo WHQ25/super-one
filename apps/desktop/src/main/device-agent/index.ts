@@ -16,6 +16,7 @@ import { devicePlatformPorts, deviceSurfaces } from '../device/registry'
 import type { DeviceCapture } from '../device/surface'
 import { getAndroidDeviceManager } from '../device/android'
 import { getMirrorDeviceManager } from '../device/ios-mirror'
+import { currentCallerConfirm } from './caller-confirm'
 import { DEVICE_GRANTS, type DeviceGrantsPort } from './device-grants'
 import { createDeviceRecents, type DeviceRecentsPort } from './device-recents'
 import { resolveHeldDevice, type HeldDevice } from './target'
@@ -291,6 +292,8 @@ export async function executeDeviceAgentTool(
   /** The session's shell runs on another machine (a Host Action from a node or another member). */
   callerElsewhere = false,
 ): Promise<DeviceToolReply> {
+  // Set only by a Host Action from a session hosted on another machine.
+  const askCaller = currentCallerConfirm()
   try {
     if (name === 'device_list') {
       const { kind, model } = args as { kind?: string; model?: string }
@@ -317,6 +320,7 @@ export async function executeDeviceAgentTool(
         sessionId,
         ports: platformPortsFactory(),
         emitHostEvent: emitHostEventFor(sessionId),
+        ...(askCaller ? { askCaller } : {}),
         recents: recentsFactory(sessionId),
         grants: await grantsOf(sessionId),
         callerElsewhere,

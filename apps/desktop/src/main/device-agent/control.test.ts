@@ -472,3 +472,104 @@ describe('requestDeviceControl', () => {
     expect(host.requests).toHaveLength(1)
   })
 })
+
+describe('requestDeviceControl for a session hosted on another machine', () => {
+  // A node's session has no chat on this desktop to raise the prompt in; its own
+  // host asks instead, through the Host Action that carried the call.
+  function caller(answer: { approved: boolean; reason?: string }) {
+    const questions: string[] = []
+    return {
+      questions,
+      ask: async (question: string) => {
+        questions.push(question)
+        return answer
+      },
+    }
+  }
+
+  it('asks the session\'s host when it cannot prompt here, and binds once approved', async () => {
+    const port = new FakePort([device({ udid: 'cold', name: 'iPhone 16' })])
+    const grants = fakeGrants()
+    const host = caller({ approved: true })
+
+    const result = await requestDeviceControl({
+      sessionId: 's1',
+      ports: port.ports,
+      emitHostEvent: null,
+      askCaller: host.ask,
+      grants,
+      request: { device: 'cold', reason: 'Check the search layout' },
+    })
+
+    expect(host.questions).toEqual(['Let the agent control iPhone 16 (iOS 26.4)? Check the search layout'])
+    expect(port.booted).toEqual([{ sessionId: 's1', udid: 'cold' }])
+    expect(result).toMatchObject({ controlled: true })
+    // That host answers once: nothing standing is written for every chat here.
+    expect(grants.granted).toEqual([])
+  })
+
+  it('boots nothing when the session\'s host declines or cannot ask', async () => {
+    const port = new FakePort([device({ udid: 'cold', name: 'iPhone 16' })])
+
+    await expect(requestDeviceControl({
+      sessionId: 's1',
+      ports: port.ports,
+      emitHostEvent: null,
+      askCaller: caller({ approved: false }).ask,
+      request: { device: 'cold' },
+    })).rejects.toThrow(/declined to hand over iPhone 16/)
+
+    await expect(requestDeviceControl({
+      sessionId: 's1',
+      ports: port.ports,
+      emitHostEvent: null,
+      askCaller: caller({ approved: false, reason: 'the session host is not connected' }).ask,
+      request: { device: 'cold' },
+    })).rejects.toThrow(/cancelled.*the session host is not connected/)
+    expect(port.booted).toEqual([])
+  })
+
+  it('needs no question for a device the user granted standing', async () => {
+    const port = new FakePort([device({ udid: 'granted', name: 'iPhone 16' })])
+    const host = caller({ approved: false })
+
+    await requestDeviceControl({
+      sessionId: 's1',
+      ports: port.ports,
+      emitHostEvent: null,
+      askCaller: host.ask,
+      grants: fakeGrants(['ios-sim:granted']),
+      request: { device: 'granted' },
+    })
+
+    expect(host.questions).toEqual([])
+    expect(port.booted).toEqual([{ sessionId: 's1', udid: 'granted' }])
+  })
+
+  it('keeps an owner with no chat here to an ungranted refusal, without asking anyone', async () => {
+    const port = new FakePort([device({ udid: 'cold', name: 'iPhone 16' })])
+    const host = caller({ approved: true })
+
+    await expect(requestDeviceControl({
+      sessionId: 's1',
+      ports: port.ports,
+      emitHostEvent: null,
+      askCaller: host.ask,
+      grants: { ...fakeGrants(), owner: { id: 'bot', name: 'Scout', ungranted: () => 'Scout was not given it.' } },
+      request: { device: 'cold' },
+    })).rejects.toThrow('Scout was not given it.')
+    expect(host.questions).toEqual([])
+    expect(port.booted).toEqual([])
+  })
+
+  it('still refuses when there is neither a prompt here nor a host to ask', async () => {
+    const port = new FakePort([device({ udid: 'cold', name: 'iPhone 16' })])
+
+    await expect(requestDeviceControl({
+      sessionId: 's1',
+      ports: port.ports,
+      emitHostEvent: null,
+      request: { device: 'cold' },
+    })).rejects.toThrow(/cannot ask for approval/)
+  })
+})

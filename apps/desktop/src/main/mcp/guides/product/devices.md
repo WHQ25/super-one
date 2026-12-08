@@ -78,6 +78,11 @@ calls return immediately with no prompt; a different device still asks. The user
 can take it back from the device tab's picker menu, so do not treat a device that
 worked yesterday as guaranteed today.
 
+A session hosted on another machine (a node session that names a desktop's
+device with `environmentId`) is asked in its own chat instead, prefixed with
+the machine the device is on. That answer is for this chat only; a standing
+grant is set from a chat on the device's own machine.
+
 Real phones (iPhone Mirroring, an attached Android handset) cannot be started
 this way — they are already someone's running device. Call
 `device_request_control` for those directly.

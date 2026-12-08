@@ -14,7 +14,9 @@
  * this chat only (the default — the binding dies with the session, so nothing is
  * stored), or from now on for every session, recorded per device in
  * `device-grants.ts`. Per device, not blanket: approving a simulator must not silently
- * approve the real phone on the desk.
+ * approve the real phone on the desk. A session hosted on another machine has no chat
+ * here to prompt in: its own host asks the user, and that answer is for this chat only
+ * (`caller-confirm.ts`).
  *
  * Platform-neutral throughout: which shell commands to recommend afterwards is the
  * one genuinely platform-specific part, and each port supplies its own (see
@@ -23,7 +25,8 @@
 
 import type { DeviceDescriptor } from '@superone/shared/device'
 import { controlledDevices, type DevicePlatformPort } from '../device/platform-port'
-import { awaitDeviceControlConfirm } from './control-confirm'
+import type { CallerConfirm } from './caller-confirm'
+import { awaitDeviceControlConfirm, type DeviceControlDecision } from './control-confirm'
 import { NO_DEVICE_GRANTS, type DeviceGrantSubject, type DeviceGrantsPort } from './device-grants'
 import { NO_DEVICE_RECENTS, type DeviceRecentsPort } from './device-recents'
 import { pickOfferableDevice } from './pick-device'
@@ -88,6 +91,12 @@ export async function requestDeviceControl(options: {
   sessionId: string
   ports: readonly DevicePlatformPort[]
   emitHostEvent: ((event: import('@superone/shared/agent-types').AgentEvent) => void) | null
+  /**
+   * Asked instead when the session has no chat here to prompt in: one hosted on
+   * another machine, whose host puts the question to the user. Its yes is for
+   * this session only, so it never writes a standing grant.
+   */
+  askCaller?: CallerConfirm
   request: DeviceControlRequest
   /** Where the grant is recorded, so `device_list` can offer it first next time. */
   recents?: DeviceRecentsPort
@@ -136,7 +145,8 @@ export async function requestDeviceControl(options: {
   if (!grants.isGranted(chosen.id)) {
     const ungranted = grants.owner?.ungranted?.(subjectOf(chosen))
     if (ungranted) throw new DeviceAgentError('DECLINED', ungranted)
-    if (!options.emitHostEvent) {
+    const { emitHostEvent, askCaller } = options
+    if (!emitHostEvent && !askCaller) {
       throw new DeviceAgentError(
         'NO_DEVICE',
         'This session cannot ask for approval right now, so no device can be handed over.',
@@ -151,16 +161,21 @@ export async function requestDeviceControl(options: {
     const subject = `${chosen.name} (${chosen.platformVersion})`
     // An owner's "always" is its own: said in the request, so the answer is not read as one for every chat.
     const owner = grants.owner
-    const note = [takenFrom, owner ? `Always allowing covers ${owner.name} only.` : undefined].filter(Boolean).join(' ')
-    const decision = await awaitDeviceControlConfirm({
-      emitHostEvent: options.emitHostEvent,
-      deviceName: chosen.name,
-      platform: chosen.platformVersion,
-      ...(request.reason ? { reason: request.reason } : {}),
-      ...(note ? { note } : {}),
-      message: [`Let ${owner?.name ?? 'the agent'} control ${subject}?`, request.reason, note].filter(Boolean).join(' '),
-      ...(signal ? { signal } : {}),
-    })
+    const note = [takenFrom, owner && emitHostEvent ? `Always allowing covers ${owner.name} only.` : undefined].filter(Boolean).join(' ')
+    const message = [`Let ${owner?.name ?? 'the agent'} control ${subject}?`, request.reason, note].filter(Boolean).join(' ')
+    const decision: DeviceControlDecision = emitHostEvent
+      ? await awaitDeviceControlConfirm({
+        emitHostEvent,
+        deviceName: chosen.name,
+        platform: chosen.platformVersion,
+        ...(request.reason ? { reason: request.reason } : {}),
+        ...(note ? { note } : {}),
+        message,
+        ...(signal ? { signal } : {}),
+      })
+      : await askCaller!(message).then((answer) => answer.approved
+        ? { action: 'accept' as const, alwaysAllow: false }
+        : answer.reason ? { action: 'cancel' as const, reason: answer.reason } : { action: 'decline' as const })
 
     if (decision.action !== 'accept') {
       // The user's typed feedback is the whole point of denying through the standard
@@ -170,7 +185,7 @@ export async function requestDeviceControl(options: {
       throw new DeviceAgentError(
         'DECLINED',
         decision.action === 'cancel'
-          ? `The device request was cancelled.${feedback}`
+          ? `The device request was cancelled${decision.reason ? `: ${decision.reason}` : ''}.`
           : `The user declined to hand over ${chosen.name}.${feedback} `
             + 'Do not ask again unless they bring it up or their feedback names another device.',
       )

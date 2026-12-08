@@ -401,3 +401,32 @@ export function summarizeEnvironmentCounts(
   }
   return { total: buckets.length, online, offline }
 }
+
+/** A drag that starts this close to the panel's left edge goes back even over a row. */
+const SWIPE_BACK_EDGE_WIDTH = 24
+const SWIPE_BACK_DISTANCE = 56
+
+/**
+ * Whether a drag on the focus view is the swipe that goes up one level.
+ * Only rightward: leftward stays the drawer's close. Rows answer first in the
+ * bubble phase, since their own rightward drag reveals Settle, Pin and
+ * Delete, so over a row only a drag from the left edge (claimed in the capture
+ * phase, the way the iOS back gesture works) goes back. With a row open the
+ * drag is for that row.
+ */
+export function claimsSwipeBack(drag: {
+  dx: number
+  dy: number
+  /** Where the touch started, from the panel's left edge. */
+  startX: number
+  rowRevealed: boolean
+  phase: 'capture' | 'bubble'
+}): boolean {
+  if (drag.rowRevealed || drag.dx <= 8 || drag.dx <= Math.abs(drag.dy) * 1.5) return false
+  return drag.phase === 'bubble' || drag.startX <= SWIPE_BACK_EDGE_WIDTH
+}
+
+/** A released drag goes back once it travelled far enough or was flicked. */
+export function commitsSwipeBack(release: { dx: number; vx: number }): boolean {
+  return release.dx >= SWIPE_BACK_DISTANCE || release.vx >= 0.5
+}

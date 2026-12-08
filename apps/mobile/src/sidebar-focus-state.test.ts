@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { DraftListEntry } from '@superone/shared/environment/draft-rpc'
 import type { MobileEnvironmentBucket } from './multi-device-state'
 import {
+  claimsSwipeBack,
+  commitsSwipeBack,
   draftScopeForFocus,
   draftsForFocus,
   environmentInputAttentionCount,
@@ -232,5 +234,30 @@ describe('attention and environment summaries', () => {
     expect(paths.has('/work/app')).toBe(true)
     expect(paths.has('/work/docs')).toBe(false)
     expect(summarizeEnvironmentCounts(buckets)).toEqual({ total: 3, online: 2, offline: 1 })
+  })
+})
+
+describe('swipe back in focus', () => {
+  const drag = { dx: 40, dy: 4, startX: 120, rowRevealed: false }
+
+  it('claims a rightward drag in the bubble phase, where rows have answered first', () => {
+    expect(claimsSwipeBack({ ...drag, phase: 'bubble' })).toBe(true)
+  })
+
+  it('claims over a row only when the drag starts at the left edge', () => {
+    expect(claimsSwipeBack({ ...drag, phase: 'capture' })).toBe(false)
+    expect(claimsSwipeBack({ ...drag, startX: 12, phase: 'capture' })).toBe(true)
+  })
+
+  it('leaves leftward, vertical and open-row drags alone', () => {
+    expect(claimsSwipeBack({ ...drag, dx: -40, phase: 'bubble' })).toBe(false)
+    expect(claimsSwipeBack({ ...drag, dx: 20, dy: 30, phase: 'bubble' })).toBe(false)
+    expect(claimsSwipeBack({ ...drag, startX: 4, rowRevealed: true, phase: 'capture' })).toBe(false)
+  })
+
+  it('goes back once the drag travelled far enough or was flicked', () => {
+    expect(commitsSwipeBack({ dx: 30, vx: 0.1 })).toBe(false)
+    expect(commitsSwipeBack({ dx: 60, vx: 0.1 })).toBe(true)
+    expect(commitsSwipeBack({ dx: 30, vx: 0.8 })).toBe(true)
   })
 })

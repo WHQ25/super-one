@@ -199,6 +199,46 @@ test('project focus lists one host\'s settled rows without a host heading', asyn
   expect(within(section).queryByTestId('focus-env-heading-env-local')).toBeNull()
 })
 
+/** A one-finger drag from `startX` to `startX + dx`, as the responder system reports it. */
+function touch(startX: number, dx: number, timeStamp: number) {
+  const point = { touchActive: true, startPageX: startX, startPageY: 100, startTimeStamp: 0,
+    previousPageX: startX, previousPageY: 100, previousTimeStamp: 0,
+    currentPageX: startX + dx, currentPageY: 100, currentTimeStamp: timeStamp }
+  return {
+    nativeEvent: { touches: [{}], pageX: startX + dx, pageY: 100 },
+    touchHistory: { numberActiveTouches: 1, indexOfSingleActiveTouch: 0, mostRecentTimeStamp: timeStamp, touchBank: [point] },
+  }
+}
+
+type ResponderProps = Record<'onStartShouldSetResponderCapture' | 'onMoveShouldSetResponderCapture' | 'onMoveShouldSetResponder' | 'onResponderGrant' | 'onResponderRelease', (event: unknown) => boolean | void>
+
+test('a rightward drag goes up a level: from the left edge over a row, anywhere in the bubble phase', async () => {
+  const onFocusChange = jest.fn()
+  await renderWithTheme(makeView({
+    target: { kind: 'project', folderPath: '/work/app', environmentId: 'env-local', projectKey: '/work/app' },
+    onFocusChange,
+  }))
+  const handlers = screen.getByTestId('sidebar-focus-view').props as ResponderProps
+
+  // Mid-panel: rows answer first, so the capture phase leaves the drag to them.
+  handlers.onStartShouldSetResponderCapture(touch(160, 0, 0))
+  expect(handlers.onMoveShouldSetResponderCapture(touch(160, 40, 10))).toBe(false)
+  // Nothing below claimed it (a blank stretch), so the bubble phase takes it.
+  expect(handlers.onMoveShouldSetResponder(touch(160, 40, 10))).toBe(true)
+
+  // From the left edge the capture phase takes it even over a row, and a long enough drag goes back.
+  handlers.onStartShouldSetResponderCapture(touch(10, 0, 20))
+  expect(handlers.onMoveShouldSetResponderCapture(touch(10, 40, 30))).toBe(true)
+  handlers.onResponderGrant(touch(10, 40, 30))
+  handlers.onResponderRelease(touch(10, 80, 40))
+  expect(onFocusChange).toHaveBeenCalledWith({ kind: 'environment', environmentId: 'env-local' })
+
+  // Leftward stays the drawer's.
+  handlers.onStartShouldSetResponderCapture(touch(10, 0, 50))
+  expect(handlers.onMoveShouldSetResponderCapture(touch(10, -40, 60))).toBe(false)
+  expect(handlers.onMoveShouldSetResponder(touch(10, -40, 60))).toBe(false)
+})
+
 test('session focus omits pinned and drafts, lists child sessions, and offers pin action', async () => {
   cache.store('/work/app', {
     rows: [

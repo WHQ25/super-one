@@ -73,7 +73,6 @@ export interface GlobalSearchController {
   toggleProject: (projectKey: string) => void
   clearEnvironmentFilter: () => void
   clearProjectFilter: () => void
-  clearAllFilters: () => void
 }
 
 function resolveInitialEnvFilter(
@@ -381,11 +380,6 @@ export function useGlobalSearch(options: UseGlobalSearchOptions): GlobalSearchCo
     setProjectFilter('default')
   }, [])
 
-  const clearAllFilters = useCallback(() => {
-    setEnvironmentFilter('all')
-    setProjectFilter('default')
-  }, [])
-
   const activeFilterCounts = useMemo(
     () => countActiveFilters(environmentFilter, projectFilter, currentProjectKey),
     [environmentFilter, projectFilter, currentProjectKey],
@@ -411,6 +405,5 @@ export function useGlobalSearch(options: UseGlobalSearchOptions): GlobalSearchCo
     toggleProject,
     clearEnvironmentFilter,
     clearProjectFilter,
-    clearAllFilters,
   }
 }

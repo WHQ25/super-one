@@ -15,7 +15,7 @@ export const GLOBAL_SEARCH_LRU_CAPACITY = 64
 export type GlobalSearchScope = 'all' | 'sessions' | 'files' | 'settings' | 'bots'
 export type EnvironmentFilterValue = 'all' | string[]
 export type ProjectFilterValue = 'default' | 'current' | 'all' | string[]
-export type FilterMenuTab = 'selected' | 'environments' | 'projects'
+export type FilterMenuTab = 'environments' | 'projects'
 export type GlobalSearchSettingId = 'appearance' | 'language' | 'devices-mesh' | 'pairing' | 'voice-notifications' | 'about'
 export type GlobalSearchSettingIconKey = 'appearance' | 'language' | 'mesh' | 'devices' | 'voice' | 'about'
 

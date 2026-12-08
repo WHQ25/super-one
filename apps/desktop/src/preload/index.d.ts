@@ -10,7 +10,7 @@ import type { ElectronAPI } from '@electron-toolkit/preload'
 import type { AppMetricsSnapshot, WindowClosePromptRequest, WindowClosePromptResponse } from '@superone/shared/agent-types'
 import type { PreviewerFile } from '@superone/shared/generative-ui/native-widgets'
 import type { ComputerUseDisplayInfo, ComputerUseViewfinderClaim, ComputerUseViewfinderFrame } from '@superone/shared/agent-types'
-import type { AttachmentOriginalStatus, OpenCodeResources, StageAttachmentOriginalRequest } from '@superone/shared/agent-types'
+import type { AttachmentOriginalStatus, OpenCodeResources, StageAttachmentOriginalRequest, StageRemoteFileRequest, StagedRemoteFile } from '@superone/shared/agent-types'
 import type { DshPluginList, DshPluginInstallResult, DshPluginInstallSource } from '@superone/shared/agent-types'
 import type { CodexPluginCategoryResult, CodexPluginDetailResult, CodexPluginDirectoryResult, CodexPluginInstallTarget, CodexPluginShelfListResult } from '@superone/shared/codex-plugin-shelf'
 import type { SessionTitleSearchOptions } from '@superone/shared/session-title-search'
@@ -480,6 +480,8 @@ interface AppAPI extends WindowLayoutAPI {
   stageAttachmentOriginal(request: StageAttachmentOriginalRequest): Promise<{ path: string }>
   attachmentOriginalStatus(paths: string[]): Promise<Record<string, AttachmentOriginalStatus>>
   retryAttachmentOriginal(path: string): Promise<void>
+  /** Copy a dropped file into a remote session's sync zone; it uploads to the node in the background. */
+  stageRemoteFile(request: StageRemoteFileRequest): Promise<StagedRemoteFile>
   getMediaProviders(): Promise<MediaProviderStatus[]>
   speakText(request: SpeechSpeakRequest): Promise<SpeechSpeakResult>
   onSpeechClip(listener: (clip: SpeechSpeakClip) => void): () => void

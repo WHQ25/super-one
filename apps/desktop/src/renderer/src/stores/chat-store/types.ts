@@ -93,6 +93,8 @@ export interface Mention {
   value: string
   displayName: string
   upToMessageId?: string
+  /** A file staged for a remote session: this machine's copy, keying its upload status. */
+  uploadPath?: string | null
 }
 
 /** An ordered piece of a composed message: a text run (optionally a paste chip) or an inline attachment reference. */

@@ -308,6 +308,19 @@ attachment note names it instead of the copy.
   is unreachable): the image is not attached and a toast says why.
 - **Drafts** carry only the original's path, never its bytes.
 
+Other files dropped or picked into a composer become file mentions:
+- **Local session:** the mention names the file where it is.
+- **Remote session:** that path means nothing on the node. Each file is copied
+  into the session's sync zone under its own name (`attachment/<uuid>/<name>`),
+  and the mention names the node's copy. It uploads like an image original:
+  - The chip shows a progress ring, and Send waits.
+  - A failed upload shows an alert; clicking the chip retries it when that is safe.
+  - The chip keeps the staged path in the draft, so a restored draft still waits.
+- **Limits:**
+  - Folders are refused with a toast.
+  - A file over 100 MB is confirmed first.
+  - A node without a sync zone refuses the file, and nothing is attached.
+
 Pasted text becomes a paste chip when it runs past three lines or reaches 500
 characters (`isComposerPasteChip`); a shorter paste, and a paste that is one
 link however long, stays text. Every bare `http(s)://` URL in the draft or a

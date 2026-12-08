@@ -14,6 +14,8 @@ import { DesktopUserBubblePorts } from '../../transcript/user-bubble-ports'
 import { ChipSelection } from '../chip-selection'
 import { CAD_ICON } from '@/components/mcp-apps/story-fixture'
 import { MountAfterSeed } from '../../__fixtures__/mount-after-seed'
+import type { AttachmentOriginalStatus } from '@superone/shared/agent-types'
+import { useOriginalUploads } from '../attachment-originals'
 
 const PROJECT = '/storybook/mention-composer'
 rememberMcpMentionIcons([{ server: 'bits-and-bolts', tool: 'search_mentions', title: 'Bits & Bolts', icon: CAD_ICON, items: [] }])
@@ -64,11 +66,42 @@ const ALL_CHIPS_DOC: Content = {
   ],
 }
 
+/** Files dropped into a remote session's composer, one per upload state. */
+const STAGE = '/zone/story/attachment'
+const NODE = '/home/me/.superone/node/sync/story/attachment'
+const stagedFile = (tag: string, name: string) => ({ type: 'mention', attrs: { kind: 'file', value: `${NODE}/${tag}/${name}`, displayName: name, uploadPath: `${STAGE}/${tag}/${name}` } })
+const REMOTE_FILES_DOC: Content = {
+  type: 'doc',
+  content: [{
+    type: 'paragraph',
+    content: [
+      { type: 'text', text: 'Compare ' },
+      stagedFile('a', 'q3-revenue-final-reviewed-by-finance.xlsx'),
+      { type: 'text', text: ' with ' },
+      stagedFile('b', 'q2-revenue.xlsx'),
+      { type: 'text', text: ', ' },
+      stagedFile('c', 'notes.md'),
+      { type: 'text', text: ', ' },
+      stagedFile('d', 'dump.sql'),
+      { type: 'text', text: ' and ' },
+      stagedFile('e', 'schema.prisma'),
+    ],
+  }],
+}
+const NO_UPLOADS: Record<string, AttachmentOriginalStatus> = {}
+const REMOTE_FILE_UPLOADS: Record<string, AttachmentOriginalStatus> = {
+  // `b` has no status yet: a restored draft before its first poll.
+  [`${STAGE}/a/q3-revenue-final-reviewed-by-finance.xlsx`]: { state: 'uploading', progress: 0.4 },
+  [`${STAGE}/c/notes.md`]: { state: 'failed', retryable: true },
+  [`${STAGE}/d/dump.sql`]: { state: 'failed', retryable: false },
+  [`${STAGE}/e/schema.prisma`]: { state: 'ready' },
+}
+
 /**
  * The composer as ChatInput builds it, reduced to the nodes these chips need: the
  * production MentionNode draws the chips. `answer` is what the preview read returns.
  */
-function Composer({ answer, width = 560, content = MENTIONS_DOC, selection }: { answer: Answer; width?: number; content?: Content; selection?: 'all' | { from: number; to: number } }) {
+function Composer({ answer, width = 560, content = MENTIONS_DOC, selection, uploads = NO_UPLOADS }: { answer: Answer; width?: number; content?: Content; selection?: 'all' | { from: number; to: number }; uploads?: Record<string, AttachmentOriginalStatus> }) {
   // A session per render so the preview cache never leaks between stories.
   const [sessionId] = useState(() => `story-composer-${answer}-${++story}`)
   useEffect(() => {
@@ -90,7 +123,8 @@ function Composer({ answer, width = 560, content = MENTIONS_DOC, selection }: { 
     session.attachments = [{ id: 'story-shot', mimeType: 'image/svg+xml', base64: SCREENSHOT_SVG, name: 'Screenshot 2026-10-05.png' }]
     project._sessions = { [sessionId]: session }
     useChatStore.setState({ activeProject: PROJECT, projectSessions: { [PROJECT]: project } })
-  }, [answer, sessionId])
+    useOriginalUploads.setState({ statuses: uploads })
+  }, [answer, sessionId, uploads])
   const editor = useEditor({
     extensions: [StarterKit.configure({ heading: false, blockquote: false, bulletList: false, orderedList: false, codeBlock: false, horizontalRule: false, listItem: false, code: false, bold: false, italic: false, strike: false, dropcursor: false }), MentionNode, AttachmentNode, PasteChipNode, ChipSelection],
     editorProps: { attributes: { class: 'w-full min-h-9 text-sm leading-6 outline-none text-foreground', 'data-chat-input-editor': 'true' } },
@@ -185,5 +219,20 @@ export const SelectionPartial: Story = {
 
 export const SelectionAcrossChipsNarrow: Story = {
   args: { answer: 'text', content: ALL_CHIPS_DOC, selection: 'all', width: 320 },
+  play: async () => {},
+}
+
+/**
+ * Files dropped into a remote session upload to the node before Send is allowed: a ring while
+ * uploading (spinning before the first chunk), an alert when it failed (click retries when it can).
+ * The last file has arrived and reads as a plain file chip.
+ */
+export const RemoteFileUploads: Story = {
+  args: { answer: 'text', content: REMOTE_FILES_DOC, uploads: REMOTE_FILE_UPLOADS },
+  play: async () => {},
+}
+
+export const RemoteFileUploadsNarrow: Story = {
+  args: { answer: 'text', content: REMOTE_FILES_DOC, uploads: REMOTE_FILE_UPLOADS, width: 320 },
   play: async () => {},
 }

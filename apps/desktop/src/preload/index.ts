@@ -13,7 +13,7 @@ import { AgentIpcChannels, type AgentEvent, type NativeContextMenuItemSpec, type
 import type { McpbInstallRequest } from '@superone/shared/mcpb-types'
 import type { MobileAppDownloads } from '@superone/shared/mobile-updates'
 import type { TerminalCommandRule } from '@superone/shared/terminal-command-rules'
-import type { AttachmentOriginalStatus, ControllerPairingEvent, NodePairingEvent, DshPluginInstallSource, StageAttachmentOriginalRequest, FileEntryKind, PinnedSessionEntry, ScheduledSend, SettledSessionPage, WindowFoldStep, WindowMiniMode } from '@superone/shared/agent-types'
+import type { AttachmentOriginalStatus, ControllerPairingEvent, NodePairingEvent, DshPluginInstallSource, StageAttachmentOriginalRequest, StageRemoteFileRequest, StagedRemoteFile, FileEntryKind, PinnedSessionEntry, ScheduledSend, SettledSessionPage, WindowFoldStep, WindowMiniMode } from '@superone/shared/agent-types'
 import type { GitHubItemState, GitHubRefKind, GitMentionCapabilities, GitMentionRefKind, GitMentionRefsResult } from '@superone/shared/git-mention-query'
 import type { ConsumerBinding, ConsumerId, Credential, EndpointOverride, Platform, ServiceEndpoint } from '@superone/shared/platform-registry'
 import type { DraftListEntry, DraftUpsertRequest, EnvironmentUsageReport, ExternalCliHarnessId, ExternalCliInstallEvent, ExternalCliInstallResult, ExternalCliUpdateCheckOptions, ExternalCliUpdateInfo, PairRemoteInput, ProjectSnapshot, RepairPairingInput } from '@superone/shared/environment'
@@ -1849,6 +1849,8 @@ const appAPI = {
     ipcRenderer.invoke(AgentIpcChannels.ATTACHMENT_ORIGINAL_STATUS, paths) as Promise<Record<string, AttachmentOriginalStatus>>,
   retryAttachmentOriginal: (path: string) =>
     ipcRenderer.invoke(AgentIpcChannels.RETRY_ATTACHMENT_ORIGINAL, path) as Promise<void>,
+  stageRemoteFile: (request: StageRemoteFileRequest) =>
+    ipcRenderer.invoke(AgentIpcChannels.STAGE_REMOTE_FILE, request) as Promise<StagedRemoteFile>,
   getMediaProviders: () =>
     ipcRenderer.invoke(AgentIpcChannels.MEDIA_GEN_PROVIDERS),
   speakText: (request: SpeechSpeakRequest) =>

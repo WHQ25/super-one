@@ -10,10 +10,10 @@ vi.mock('./image-compress', () => ({
 vi.mock('./media-composer/prepare-media-target', () => ({ prepareMediaTarget: f.prepare }))
 vi.mock('sonner', () => ({ toast: { error: f.toast } }))
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
-import { buildChatImage, originalPending, useOriginalUploads, waitForOriginals } from './attachment-originals'
+import { buildChatImage, originalPending, stageRemoteFile, uploadPending, useOriginalUploads, waitForOriginals } from './attachment-originals'
 
 const previous = useChatStore.getState()
-const app = { getPathForFile: vi.fn(() => ''), stageAttachmentOriginal: vi.fn(), attachmentOriginalStatus: vi.fn(), retryAttachmentOriginal: vi.fn() }
+const app = { getPathForFile: vi.fn(() => ''), stageAttachmentOriginal: vi.fn(), stageRemoteFile: vi.fn(), attachmentOriginalStatus: vi.fn(), retryAttachmentOriginal: vi.fn() }
 const local = { projectPath: '/repo', sessionId: 'local' }
 const remote = { projectPath: 'remote:node:/repo', sessionId: 'draft' }
 const file = () => new File(['big'], 'photo.png', { type: 'image/png' })
@@ -64,4 +64,25 @@ it('holds an attachment until its original is ready, and fails the wait when the
   await expect(waitForOriginals(['/ready'])).resolves.toBeUndefined()
   app.attachmentOriginalStatus.mockResolvedValue({ '/broken': { state: 'failed', retryable: true } })
   await expect(waitForOriginals(['/broken'])).rejects.toThrow()
+})
+
+it('stages a dropped file for a remote draft in its node session and tracks the upload', async () => {
+  f.prepare.mockResolvedValue({ ...remote, sessionId: 'node-session' })
+  app.stageRemoteFile.mockResolvedValue({ path: '/zone/node-session/attachment/t/report.xlsx', nodePath: '/node/sync/node-session/attachment/t/report.xlsx' })
+  app.attachmentOriginalStatus.mockImplementation(async (paths: string[]) => Object.fromEntries(paths.map(path => [path, { state: 'uploading', progress: 0.5 }])))
+  const staged = await stageRemoteFile('/Users/me/report.xlsx', 'report.xlsx', remote)
+  expect(app.stageRemoteFile).toHaveBeenCalledWith({ ...remote, sessionId: 'node-session', sourcePath: '/Users/me/report.xlsx' })
+  expect(staged).toEqual({
+    nodePath: '/node/sync/node-session/attachment/t/report.xlsx',
+    uploadPath: '/zone/node-session/attachment/t/report.xlsx',
+    target: { ...remote, sessionId: 'node-session' },
+  })
+  expect(uploadPending(staged!.uploadPath, useOriginalUploads.getState().statuses)).toBe(true)
+})
+
+it('names nothing when a file cannot be staged, and says so', async () => {
+  f.prepare.mockResolvedValue(remote)
+  app.stageRemoteFile.mockRejectedValue(new Error('This remote node cannot receive files'))
+  expect(await stageRemoteFile('/Users/me/report.xlsx', 'report.xlsx', remote)).toBeNull()
+  expect(f.toast).toHaveBeenCalledWith(expect.any(String), { description: 'This remote node cannot receive files' })
 })

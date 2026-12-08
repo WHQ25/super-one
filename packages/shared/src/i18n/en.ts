@@ -3223,6 +3223,14 @@ export type Messages = {
       failedReattach: string
       waiting: string
     }
+    remoteFile: {
+      stageFailed: string
+      folderUnsupported: string
+      confirmLarge: string
+      uploading: string
+      failed: string
+      failedReattach: string
+    }
     userSelectionChip: {
       title_one: string
       title_other: string
@@ -9950,7 +9958,15 @@ export const en: Messages = {
       failed: 'The full-size image did not reach the remote node.',
       retry: 'Retry Upload',
       failedReattach: 'The full-size image did not reach the remote node. Remove it and attach it again.',
-      waiting: 'Waiting for full-size images to upload',
+      waiting: 'Waiting for uploads to the remote node',
+    },
+    remoteFile: {
+      stageFailed: 'Could not send {{name}} to the remote node.',
+      folderUnsupported: 'Folders cannot be sent to a remote node yet. Compress {{name}} and drop the archive instead.',
+      confirmLarge: 'Upload {{name}} ({{size}}) to the remote node? The message waits until the upload finishes.',
+      uploading: 'Uploading to the remote node… {{percent}}%',
+      failed: 'The file did not reach the remote node. Click to retry.',
+      failedReattach: 'The file did not reach the remote node. Remove it and add it again.',
     },
     userSelectionChip: {
       title_one: '{{count}} quote',

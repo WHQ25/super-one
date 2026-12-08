@@ -133,7 +133,7 @@ export const ManualSchedule: Story = {
 
 /** A full-size attachment is still uploading to the remote node: send waits for it. */
 export const WaitingForUploads: Story = {
-  args: { initial: null, waitingFor: 'Waiting for full-size images to upload' },
+  args: { initial: null, waitingFor: 'Waiting for uploads to the remote node' },
 }
 
 function LegacyNodePreview() {

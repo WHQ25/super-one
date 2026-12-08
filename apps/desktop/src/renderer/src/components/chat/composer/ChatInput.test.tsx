@@ -143,6 +143,8 @@ const { chatActions, activeSessionState, editorState, useChatStore, mentionPopup
     handlePaste: null as null | ((view: unknown, event: ClipboardEvent) => boolean),
     /** Every value handed to `chain().insertContent`, newest last. */
     insertContentCalls: [] as unknown[],
+    /** Mention nodes the doc holds besides its text. */
+    mentionNodes: [] as Array<Record<string, unknown>>,
     editor: null as unknown,
     composing: false,
     destroyed: false,
@@ -172,6 +174,8 @@ const { chatActions, activeSessionState, editorState, useChatStore, mentionPopup
   return { chatActions, activeSessionState, editorState, useChatStore, mentionPopup, sessionScope, goalState, scheduledSend, providerSelection }
 })
 
+const prepareMediaTargetMock = vi.hoisted(() => vi.fn(async (target: unknown) => target))
+vi.mock('./media-composer/prepare-media-target', () => ({ prepareMediaTarget: prepareMediaTargetMock }))
 vi.mock('@/lib/prepare-composer-session', () => ({ prepareComposerSession: vi.fn(async () => 'session-1') }))
 
 vi.mock('@tiptap/react', () => {
@@ -256,6 +260,7 @@ vi.mock('@tiptap/react', () => {
             }
           },
           descendants: (callback: (node: { isText: boolean; text: string; type: { name: string }; isBlock: boolean }, pos: number) => boolean | void) => {
+            for (const attrs of editorState.mentionNodes) callback({ isText: false, text: '', type: { name: 'mention' }, isBlock: false, attrs } as never, 0)
             if (!editorState.text) return
             callback({ isText: true, text: editorState.text, type: { name: 'text' }, isBlock: false }, 1)
           },
@@ -443,6 +448,7 @@ import { useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
 import { useQueuedSteeringStore } from '@/stores/queued-steering'
 import { runClaudeInterceptedCommand } from '@/stores/chat'
 import { ChatInput } from './ChatInput'
+import { useOriginalUploads } from './attachment-originals'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import type { HarnessId } from '@superone/shared/agent-types'
 import { resetRealtimeCallForTests, useRealtimeCallStore } from '@/stores/realtime-call'
@@ -503,6 +509,7 @@ beforeEach(() => {
   activeSessionState.runtimeCapabilities = undefined
   useCodexRealtimeViewStore.setState({ sessions: {} })
   sessionScope.value = null
+  editorState.mentionNodes = []
   goalState.threadId = undefined
   goalState.callSession.mockReset()
   scheduledSend.get.mockReset().mockImplementation(async () => scheduledSend.row)
@@ -2056,4 +2063,91 @@ it('returns to the voice view in its own scoped composer across projects without
   fireEvent.click(screen.getByRole('button', { name: 'Return to Voice Conversation' }))
   expect(chatActions.switchToSession).not.toHaveBeenCalled()
   expect(useCodexRealtimeViewStore.getState().sessions['voice-session']?.view).toBe('realtime')
+})
+
+describe('ChatInput remote file drop', () => {
+  const REMOTE = { projectPath: 'remote:node:/repo', sessionId: 'remote-session' }
+  const STAGED = '/zone/remote-session/attachment/t/notes.txt'
+  const NODE_PATH = '/node/sync/remote-session/attachment/t/notes.txt'
+  const app = () => window.app as unknown as Record<string, ReturnType<typeof vi.fn>>
+
+  beforeEach(() => {
+    useOriginalUploads.setState({ statuses: {} })
+    Object.assign(window.app, {
+      getPathForFile: vi.fn((file: File) => `/Users/me/${file.name}`),
+      pathStat: vi.fn(async (path: string) => ({ isDirectory: path.endsWith('/folder') })),
+      stageRemoteFile: vi.fn(async () => ({ path: STAGED, nodePath: NODE_PATH })),
+      attachmentOriginalStatus: vi.fn(async (paths: string[]) => Object.fromEntries(paths.map((path) => [path, { state: 'uploading', progress: 0.5 }]))),
+    })
+  })
+
+  const drop = (...files: File[]) => {
+    // Bubbles from the editor to the composer box that takes drops.
+    fireEvent.drop(screen.getByTestId('editor'), { dataTransfer: { files, types: ['Files'] } })
+  }
+
+  it('stages a dropped file for a remote session and names its node path; a folder is refused', async () => {
+    sessionScope.value = REMOTE
+    render(<ChatInput />)
+    drop(new File(['n'], 'notes.txt', { type: 'text/plain' }), new File([''], 'folder'))
+    await waitFor(() => expect(chatActions.addMention).toHaveBeenCalled())
+    expect(app().stageRemoteFile).toHaveBeenCalledTimes(1)
+    expect(app().stageRemoteFile).toHaveBeenCalledWith({ ...REMOTE, sourcePath: '/Users/me/notes.txt' })
+    expect(chatActions.addMention.mock.calls[0]?.[0]).toEqual({ kind: 'file', value: NODE_PATH, displayName: 'notes.txt', uploadPath: STAGED })
+    expect(toastMock.error).toHaveBeenCalledWith(expect.stringContaining('folder'))
+  })
+
+  it('stages every file of one drop into the node session a draft became', async () => {
+    sessionScope.value = { ...REMOTE, sessionId: 'draft' }
+    prepareMediaTargetMock.mockClear()
+    // The draft has a node session only after the first file asks for one.
+    prepareMediaTargetMock.mockImplementation(async (target) => {
+      const { sessionId } = target as { sessionId: string }
+      return sessionId === 'draft' && prepareMediaTargetMock.mock.calls.length > 1 ? null : { ...REMOTE, sessionId: 'node-session' }
+    })
+    render(<ChatInput />)
+    drop(new File(['a'], 'a.txt', { type: 'text/plain' }), new File(['b'], 'b.txt', { type: 'text/plain' }))
+    await waitFor(() => expect(chatActions.addMention).toHaveBeenCalledTimes(2))
+    expect(app().stageRemoteFile.mock.calls.map(([request]) => (request as { sessionId: string }).sessionId)).toEqual(['node-session', 'node-session'])
+    expect(chatActions.addMention.mock.calls.map(([, owner]) => owner)).toEqual([
+      { ...REMOTE, sessionId: 'node-session' }, { ...REMOTE, sessionId: 'node-session' },
+    ])
+    prepareMediaTargetMock.mockImplementation(async (target) => target)
+  })
+
+  it('asks before uploading a large file and skips it when declined', async () => {
+    sessionScope.value = REMOTE
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    render(<ChatInput />)
+    const big = new File(['x'], 'dump.sql')
+    Object.defineProperty(big, 'size', { value: 200 * 1024 * 1024 })
+    drop(big)
+    await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.stringContaining('dump.sql')))
+    expect(app().stageRemoteFile).not.toHaveBeenCalled()
+    confirm.mockRestore()
+  })
+
+  it('keeps the local path for a local session', async () => {
+    sessionScope.value = { projectPath: '/Users/me', sessionId: 'local' }
+    render(<ChatInput />)
+    drop(new File(['n'], 'notes.txt', { type: 'text/plain' }))
+    await waitFor(() => expect(chatActions.addMention).toHaveBeenCalled())
+    expect(app().stageRemoteFile).not.toHaveBeenCalled()
+    const mention = chatActions.addMention.mock.calls[0]?.[0] as Record<string, unknown>
+    expect(mention).toMatchObject({ kind: 'file', value: expect.stringMatching(/notes\.txt$/), displayName: 'notes.txt' })
+    expect(mention).not.toHaveProperty('uploadPath')
+  })
+
+  it('holds Send until a file the draft names has reached the node', async () => {
+    sessionScope.value = REMOTE
+    editorState.mentionNodes = [{ kind: 'file', value: NODE_PATH, displayName: 'notes.txt', uploadPath: STAGED }]
+    render(<ChatInput />)
+    typeInEditor('read this')
+    await waitFor(() => expect(app().attachmentOriginalStatus).toHaveBeenCalledWith([STAGED]))
+    await waitFor(() => expect(useOriginalUploads.getState().statuses[STAGED]?.state).toBe('uploading'))
+    expect(screen.getByRole('button', { name: 'Waiting for uploads to the remote node' })).toBeDisabled()
+    act(() => useOriginalUploads.setState({ statuses: { [STAGED]: { state: 'ready' } } }))
+    await clickSend()
+    expect(chatActions.sendMessage).toHaveBeenCalled()
+  })
 })

@@ -56,6 +56,19 @@ export interface StageAttachmentOriginalRequest {
   bytes?: Uint8Array
 }
 
+/** A file on this machine, copied into a remote session's sync zone for its agent to read. */
+export interface StageRemoteFileRequest {
+  projectPath: string
+  sessionId: string
+  sourcePath: string
+}
+
+/** `path` is this machine's staged copy (its upload status key); `nodePath` is what the agent reads. */
+export interface StagedRemoteFile {
+  path: string
+  nodePath: string
+}
+
 /** A remote original uploads to the node in the background; local ones are always ready. */
 export type AttachmentOriginalStatus =
   | { state: 'ready' }
@@ -4949,6 +4962,7 @@ export const AgentIpcChannels = {
   STAGE_ATTACHMENT_ORIGINAL: 'app:stage-attachment-original',
   ATTACHMENT_ORIGINAL_STATUS: 'app:attachment-original-status',
   RETRY_ATTACHMENT_ORIGINAL: 'app:retry-attachment-original',
+  STAGE_REMOTE_FILE: 'app:stage-remote-file',
   SAVE_FILE_AS: 'app:save-file-as',
   GET_VIDEO_FRAME_INFO: 'app:get-video-frame-info',
   CLIPBOARD_WRITE_IMAGE: 'app:clipboard-write-image',

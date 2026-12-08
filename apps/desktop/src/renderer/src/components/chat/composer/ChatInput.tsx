@@ -67,7 +67,9 @@ import { ChipSelection } from './chip-selection'
 import { BrowserAnnotationChips } from '../../browser/BrowserAnnotationChips'
 import { ReplyCommentChips } from './ReplyCommentChips'
 import { requestReplyCommentEdit } from '../transcript/reply-comment-target'
-import { buildChatImage, buildChatImageFromBase64, originalPending, useOriginalUploads, watchOriginals } from './attachment-originals'
+import { buildChatImage, buildChatImageFromBase64, stageRemoteFile, uploadPending, useOriginalUploads, watchOriginals } from './attachment-originals'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
+import { formatBytes } from '@superone/shared/format-bytes'
 import { ChatInputDirsHint } from './ChatInputDirsHint'
 import { ContextBar } from './ContextBar'
 import { McpAppContextAttachments } from './McpAppContextAttachments'
@@ -93,6 +95,8 @@ import { ScheduledSendButton } from './ScheduledSendButton'
  * meaningfully behind what is on screen.
  */
 const SCHEDULED_SEND_SYNC_MS = 400
+/** A file this large is confirmed before it is copied and uploaded to a remote node. */
+const REMOTE_FILE_CONFIRM_BYTES = 100 * 1024 * 1024
 import { useScheduledSend, type ScheduledDraft } from '@/hooks/useScheduledSend'
 import { SlashCommandSuggestions } from './slash/SlashCommandSuggestions'
 import { computeMatchingSlashCommands } from './chat-input/computeMatchingSlashCommands'
@@ -114,7 +118,7 @@ import { ComposerToolbarCompactProvider, useToolbarChipCompact } from './compose
 import { resolveProvider } from '@/stores/chat-store/helpers/provider-routing'
 import { cachedEnvironmentMentionLabels, loadEnvironmentMentionCandidates } from '@/lib/environment-mention-catalog'
 import { mentionQueryAllowsSpaces, sessionProjectsOnHost } from './mentions/session-mention-query'
-import { chatInputAPI } from './chat-input-api'
+import { chatInputAPI, type MentionUpload } from './chat-input-api'
 import { patchExtensionStorage } from './chat-input/extension-storage'
 import { isUnsentSession } from '@/stores/chat-store/helpers/session-liveness'
 import { prepareComposerSession } from '@/lib/prepare-composer-session'
@@ -310,6 +314,11 @@ function SessionChatInput({
     const [mentionActive, setMentionActive] = useState(false)
     const mentionRef = useRef<MentionPopupHandle>(null)
     const [hasPasteChips, setHasPasteChips] = useState(false)
+    // Read from the editor, so a restored draft still waits on the files it names.
+    const [mentionUploads, setMentionUploads] = useState<string[]>([])
+    const setMentionUploadsIfChanged = useCallback((uploads: string[]) => {
+      setMentionUploads((prev) => (prev.length === uploads.length && prev.every((p, i) => p === uploads[i]) ? prev : uploads))
+    }, [])
 
     const [addDirIndex, setAddDirIndex] = useState(0)
     const addDirRef = useRef<AddDirPopupHandle>(null)
@@ -416,13 +425,18 @@ function SessionChatInput({
     // null schedule means "not known yet", and sending into that window would go
     // out immediately *and* again when the armed row arrives and comes due.
     // A full-size original still uploading to a remote node holds the send: the message names it.
+    // So does a file staged for a remote session's agent, named by a mention chip.
     const originalStatuses = useOriginalUploads((s) => s.statuses)
-    const originalsHeld = attachments.some((a) => originalPending(a, originalStatuses))
+    const uploadPaths = useMemo(
+      () => [...attachments.flatMap((a) => (a.originalPath ? [a.originalPath] : [])), ...mentionUploads],
+      [attachments, mentionUploads],
+    )
+    const originalsHeld = uploadPaths.some((path) => uploadPending(path, originalStatuses))
     // A failed one waits on the user instead, through its chip.
-    const originalsUploading = attachments.some((a) => a.originalPath && originalStatuses[a.originalPath]?.state !== 'failed' && originalPending(a, originalStatuses))
+    const originalsUploading = uploadPaths.some((path) => originalStatuses[path]?.state !== 'failed' && uploadPending(path, originalStatuses))
     useEffect(() => {
-      watchOriginals(attachments.flatMap((a) => (a.originalPath ? [a.originalPath] : [])))
-    }, [attachments])
+      watchOriginals(uploadPaths)
+    }, [uploadPaths])
     const canSend = hasContent && !interruptPending && !isRemoteLocked && !codexDirsPendingNextTurn
       && !scheduledLoading && !scheduled && !originalsHeld
     const canSteerQueue = useCanSteerQueue(sessionProject, activeProviderForResources, runtimeCapabilities, status)
@@ -1640,15 +1654,18 @@ function SessionChatInput({
     useLayoutEffect(() => { handleKeyDownRef.current = handleKeyDownCore })
 
     const insertMention = useCallback(
-      (kind: MentionKind, value: string, displayName: string) => {
-        addMention({ kind, value, displayName })
+      (kind: MentionKind, value: string, displayName: string, upload?: MentionUpload) => {
+        const mention = { kind, value, displayName, ...(upload ? { uploadPath: upload.path } : {}) }
+        // Staging a file can give a remote draft its node session id; the mention follows it.
+        if (upload?.owner) storeActions.addMention(mention, upload.owner)
+        else addMention(mention)
         const ed = editorRef.current
         if (ed) {
           const cursor = ed.state.selection.from
           ed.chain()
             .focus()
             .insertContentAt(cursor, [
-              { type: 'mention', attrs: { kind, value, displayName } },
+              { type: 'mention', attrs: mention },
             ])
             .run()
           return
@@ -1721,8 +1738,35 @@ function SessionChatInput({
     )
     useLayoutEffect(() => { pastePartsRef.current = pasteParts }, [pasteParts])
 
+    // A remote agent cannot read this machine's paths: each file is copied into the session's sync
+    // zone and named by its node path. A folder is refused; a large file is confirmed first.
+    const attachRemoteFiles = useCallback(
+      async (files: Array<{ name: string; size: number; path: string }>) => {
+        const stats = await Promise.all(files.map((f) => window.app.pathStat(f.path)))
+        const folders = files.filter((_, i) => stats[i]?.isDirectory)
+        if (folders.length) toast.error(t('chat.remoteFile.folderUnsupported', { name: folders.map((f) => f.name).join(', ') }))
+        let regular = files.filter((_, i) => stats[i] && !stats[i]!.isDirectory)
+        const large = regular.filter((f) => f.size > REMOTE_FILE_CONFIRM_BYTES)
+        if (large.length && !window.confirm(t('chat.remoteFile.confirmLarge', {
+          name: large.map((f) => f.name).join(', '),
+          size: formatBytes(large.reduce((sum, f) => sum + f.size, 0)),
+        }))) regular = regular.filter((f) => !large.includes(f))
+        // The first file can turn a draft into a node session; the rest follow its new id.
+        let target = sessionScope ?? undefined
+        for (const f of regular) {
+          const staged = await stageRemoteFile(f.path, f.name, target)
+          if (!staged) continue
+          target = staged.target ?? target
+          insertMention('file', staged.nodePath, f.name, { path: staged.uploadPath, owner: staged.target })
+        }
+      },
+      [insertMention, sessionScope, t],
+    )
+
     const processSelectedFiles = useCallback(
       (files: FileList | File[]) => {
+        const remote = !!sessionProject && !!parseRemoteProjectKey(sessionProject)
+        const remoteFiles: Array<{ name: string; size: number; path: string }> = []
         for (const file of Array.from(files)) {
           if (file.type.startsWith('image/')) {
             void attachImage(file)
@@ -1743,10 +1787,12 @@ function SessionChatInput({
 
           const filePath = window.app.getPathForFile(file)
           if (!filePath) continue
-          void insertFileMention(filePath)
+          if (remote) remoteFiles.push({ name: file.name, size: file.size, path: filePath })
+          else void insertFileMention(filePath)
         }
+        if (remoteFiles.length) void attachRemoteFiles(remoteFiles)
       },
-      [attachFile, attachImage, insertFileMention]
+      [attachFile, attachImage, attachRemoteFiles, insertFileMention, sessionProject]
     )
     useLayoutEffect(() => { processSelectedFilesRef.current = processSelectedFiles }, [processSelectedFiles])
 
@@ -1961,8 +2007,13 @@ function SessionChatInput({
         if (isRemoteLockedRef.current) {
           isProgrammaticSetRef.current = false
           let hasPasteChip = false
-          ed.state.doc.descendants((node) => { if (node.type.name === 'pasteChip') hasPasteChip = true })
+          const lockedUploads: string[] = []
+          ed.state.doc.descendants((node) => {
+            if (node.type.name === 'pasteChip') hasPasteChip = true
+            else if (node.type.name === 'mention' && node.attrs.uploadPath) lockedUploads.push(node.attrs.uploadPath as string)
+          })
           setHasPasteChips(hasPasteChip)
+          setMentionUploadsIfChanged(lockedUploads)
           return
         }
         // Captured before the flag is consumed below: a programmatic content set
@@ -2003,6 +2054,7 @@ function SessionChatInput({
           }
         })
         setHasPasteChips(pasteChipNodes.length > 0)
+        setMentionUploadsIfChanged(editorMentions.flatMap((m) => (m.uploadPath ? [m.uploadPath] : [])))
         // Drop attachments whose chip node was deleted inline (backspace / cut).
         // Skip during a programmatic restore, where nodes are (re)built from the
         // persisted store rather than reflecting a user deletion.

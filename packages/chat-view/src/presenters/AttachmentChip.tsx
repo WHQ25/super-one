@@ -134,7 +134,7 @@ export function AttachmentChipPresenter({ att, document, messageId, selectable, 
           icon={isPdf
             ? <FileIcon name={att.name} size={16} />
             : !src ? <ImageIcon />
-            : uploading ? <UploadThumbnail src={src} alt={att.name} progress={upload.progress} />
+            : uploading ? <UploadProgressRing src={src} alt={att.name} progress={upload.progress} />
             : failed ? <AlertCircle className="text-error" />
             // Inline style: .mention-chip__icon > img forces object-fit: contain.
             : <img src={src} alt={att.name} className="rounded-[2px]" style={{ objectFit: 'cover' }} />}
@@ -173,18 +173,20 @@ function formatByteSize(bytes: number): string {
 }
 
 /**
- * The thumbnail, dimmed, with the upload's progress ring over it. Progress moves a chunk at a time,
- * so until the first chunk lands a short arc spins instead of a ring stuck at zero.
+ * An upload's progress ring, over a dimmed thumbnail when there is one. Progress moves a chunk at a
+ * time, so until the first chunk lands a short arc spins instead of a ring stuck at zero.
  */
-function UploadThumbnail({ src, alt, progress }: { src: string; alt: string; progress: number }) {
+export function UploadProgressRing({ progress, src, alt }: { progress: number; src?: string; alt?: string }) {
   const started = progress > 0
+  // White reads over the dimmed picture; without one the ring takes the chip's text colour.
+  const stroke = src ? 'white' : 'currentColor'
   return (
     <span className="relative" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
-      <img src={src} alt={alt} className="absolute inset-0 size-full rounded-[2px] brightness-50" style={{ objectFit: 'cover' }} />
+      {src && <img src={src} alt={alt} className="absolute inset-0 size-full rounded-[2px] brightness-50" style={{ objectFit: 'cover' }} />}
       <svg viewBox="0 0 16 16" className={cn('absolute inset-0 size-full -rotate-90', !started && 'animate-spin')} aria-hidden="true">
-        <circle cx="8" cy="8" r={RING_RADIUS} fill="none" stroke="white" strokeOpacity={0.35} strokeWidth={2.5} />
+        <circle cx="8" cy="8" r={RING_RADIUS} fill="none" stroke={stroke} strokeOpacity={0.35} strokeWidth={2.5} />
         <circle
-          cx="8" cy="8" r={RING_RADIUS} fill="none" stroke="white" strokeWidth={2.5} strokeLinecap="round"
+          cx="8" cy="8" r={RING_RADIUS} fill="none" stroke={stroke} strokeWidth={2.5} strokeLinecap="round"
           strokeDasharray={RING_LENGTH}
           strokeDashoffset={RING_LENGTH * (1 - (started ? progress : 0.25))}
           className="transition-[stroke-dashoffset] duration-300"

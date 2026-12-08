@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from '@jest/globals'
-import { fireEvent, render } from '@testing-library/react-native'
+import { fireEvent, render, waitFor } from '@testing-library/react-native'
 import { BackHandler } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { MobileThemeProvider } from '../theme/context'
@@ -90,5 +90,49 @@ describe('WorkspaceDevicePopover', () => {
     )
 
     expect(view.queryByTestId('workspace-device-popover-card')).toBeNull()
+  })
+
+  it('forwards the started-session fork to the panel', async () => {
+    const onForkToWorktree = jest.fn()
+    const view = await renderPopover(
+      <WorkspaceDevicePopover
+        visible
+        anchor={{ x: 400, y: 60, width: 160, height: 24 }}
+        onDismiss={jest.fn()}
+        sessionStarted
+        onForkToWorktree={onForkToWorktree}
+      />,
+    )
+
+    await fireEvent.press(view.getByTestId('workspace-panel-tab-worktree'))
+    await fireEvent.press(view.getByRole('button', { name: 'Fork Session' }))
+    expect(onForkToWorktree).toHaveBeenCalledWith(true)
+  })
+
+  it('shows a worktree session as its status and actions, with no tabs', async () => {
+    const onHandoff = jest.fn(async () => ({ ok: true as const }))
+    const onDismiss = jest.fn()
+    const view = await renderPopover(
+      <WorkspaceDevicePopover
+        visible
+        anchor={{ x: 400, y: 60, width: 160, height: 24 }}
+        onDismiss={onDismiss}
+        sessionStarted
+        worktreeSession={{
+          worktreePath: '/repo/.worktrees/a', label: 'feat/a', detached: false,
+          dirty: { files: 1, insertions: 2, deletions: 0 },
+          onAssignBranch: jest.fn(async () => ({ ok: true as const, branch: 'x' })),
+          loadHandoffPreview: async () => ({ files: 1, insertions: 2, deletions: 0 }),
+          onHandoff,
+        }}
+      />,
+    )
+
+    expect(view.queryByTestId('workspace-panel-tab-worktree')).toBeNull()
+    expect(view.getByText('feat/a')).toBeTruthy()
+    await waitFor(() => expect(view.getByRole('button', { name: 'Hand Off' })).toBeEnabled())
+    await fireEvent.press(view.getByRole('button', { name: 'Hand Off' }))
+    await waitFor(() => expect(onDismiss).toHaveBeenCalledTimes(1))
+    expect(onHandoff).toHaveBeenCalledTimes(1)
   })
 })

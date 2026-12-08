@@ -71,4 +71,35 @@ describe('WorkspaceDeviceScreen', () => {
     expect(view.getByTestId('workspace-panel-tab-worktree').props.accessibilityState.disabled).toBe(true)
     expect(view.getByTestId('workspace-panel-non-git')).toBeTruthy()
   })
+
+  it('a started session only forks from the Worktree tab, never picks a worktree', async () => {
+    const onForkToWorktree = jest.fn()
+    const onWorktreeSelectionChange = jest.fn()
+    const view = await renderScreen(
+      <WorkspaceDeviceScreen
+        onClose={jest.fn()}
+        initialTab="worktree"
+        branches={['main']}
+        worktreeSelection={{ kind: 'create', baseBranch: 'main', mode: 'branch', branchName: 'fix/x', carryLocalChanges: false }}
+        onWorktreeSelectionChange={onWorktreeSelectionChange}
+        sessionStarted
+        onForkToWorktree={onForkToWorktree}
+      />,
+    )
+
+    // A draft for the next session neither shows nor gets dropped here.
+    expect(view.queryByText('fix/x')).toBeNull()
+    await fireEvent.press(view.getByTestId('workspace-panel-tab-local'))
+    await fireEvent.press(view.getByTestId('workspace-panel-tab-worktree'))
+    expect(onWorktreeSelectionChange).not.toHaveBeenCalled()
+    await fireEvent.press(view.getByRole('button', { name: 'Fork Session' }))
+    expect(onForkToWorktree).toHaveBeenCalledWith(true)
+  })
+
+  it('a started session whose harness cannot fork says so instead of offering a picker', async () => {
+    const view = await renderScreen(<WorkspaceDeviceScreen onClose={jest.fn()} sessionStarted />)
+
+    await fireEvent.press(view.getByTestId('workspace-panel-tab-worktree'))
+    expect(view.getByText('This session cannot fork to a worktree.')).toBeTruthy()
+  })
 })

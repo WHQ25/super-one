@@ -93,6 +93,9 @@ export function WorkspaceDevicePopover(props: WorkspaceDevicePopoverProps) {
     onWorktreeSelectionChange,
     onOpenFullBranchPicker,
     onOpenFullWorktreePicker,
+    sessionStarted,
+    onForkToWorktree,
+    worktreeSession,
   } = props
 
   const hasSwitchBranch = Boolean(onSwitchBranch)
@@ -100,6 +103,12 @@ export function WorkspaceDevicePopover(props: WorkspaceDevicePopoverProps) {
   const hasWorktreeChange = Boolean(onWorktreeSelectionChange)
   const hasFullBranch = Boolean(onOpenFullBranchPicker)
   const hasFullWorktree = Boolean(onOpenFullWorktreePicker)
+  const hasForkToWorktree = Boolean(onForkToWorktree)
+  // Its data drives the surface; its callbacks are read through `latestRef`, so a re-render never re-shows the card.
+  const worktreePath = worktreeSession?.worktreePath
+  const worktreeLabel = worktreeSession?.label
+  const worktreeDetached = worktreeSession?.detached
+  const worktreeSessionDirty = worktreeSession?.dirty
 
   useEffect(() => {
     if (!visible) {
@@ -139,6 +148,19 @@ export function WorkspaceDevicePopover(props: WorkspaceDevicePopoverProps) {
           onOpenFullWorktreePicker: hasFullWorktree
             ? () => latestRef.current.onOpenFullWorktreePicker?.()
             : undefined,
+          sessionStarted,
+          onForkToWorktree: hasForkToWorktree
+            ? (carry) => latestRef.current.onForkToWorktree?.(carry)
+            : undefined,
+          worktreeSession: worktreePath !== undefined ? {
+            worktreePath,
+            label: worktreeLabel ?? '',
+            detached: worktreeDetached ?? false,
+            dirty: worktreeSessionDirty,
+            onAssignBranch: (name) => latestRef.current.worktreeSession!.onAssignBranch(name),
+            loadHandoffPreview: () => latestRef.current.worktreeSession!.loadHandoffPreview(),
+            onHandoff: () => latestRef.current.worktreeSession!.onHandoff(),
+          } : null,
         }}
       />,
     )
@@ -163,6 +185,12 @@ export function WorkspaceDevicePopover(props: WorkspaceDevicePopoverProps) {
     hasSwitchBranch,
     hasCreateBranch,
     hasWorktreeChange,
+    sessionStarted,
+    hasForkToWorktree,
+    worktreePath,
+    worktreeLabel,
+    worktreeDetached,
+    worktreeSessionDirty,
     hasFullBranch,
     hasFullWorktree,
   ])

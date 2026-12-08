@@ -513,7 +513,10 @@ export interface Session {
   /** Clear that receipt so the latest completion is unread again. No-op when it already is. */
   markUnseen(): void
   hasActiveRuntime(): boolean
-  isRuntimeIdle(now: number, timeoutMs: number): boolean
+  /** `includeForeground` also counts a runtime shown on screen as idle. */
+  isRuntimeIdle(now: number, timeoutMs: number, opts?: { includeForeground?: boolean }): boolean
+  /** Why `isRuntimeIdle` is false, for logs; null when it is true. */
+  runtimeIdleBlocker(now: number, timeoutMs: number, opts?: { includeForeground?: boolean }): string | null
   releaseRuntime(reason: 'idle', afterRelease?: () => Promise<void>): Promise<boolean>
   onLifecycle(handler: (event: SessionLifecycleEvent) => void): () => void
   /** Resolves (and accepts with) `{ duplicate: true }` when the host already took this user message id; nothing runs again. */

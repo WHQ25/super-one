@@ -118,12 +118,12 @@ const DEVICE_LIST = JSON.stringify({
     id: 'ios-simulator',
     name: 'iOS Simulator',
     devices: [
-      { id: '427A175E', name: 'iPhone 17 Pro Max', platform: 'iOS 26.4', running: true, controlled: true },
-      { id: 'B3C1', name: 'iPhone 17', platform: 'iOS 26.4', running: true, busy: true },
-      { id: 'D9F2', name: 'iPad Pro 13-inch (M4)', platform: 'iPadOS 26.4', running: false },
+      { id: '427A175E', name: 'iPhone 17 Pro Max', runtime: 'iOS 26.4', running: true, controlled: true },
+      { id: 'B3C1', name: 'iPhone 17', runtime: 'iOS 26.4', running: true, busy: true },
+      { id: 'D9F2', name: 'iPad Pro 13-inch (M4)', runtime: 'iPadOS 26.4', running: false },
     ],
   }],
-  controlled: { id: '427A175E', name: 'iPhone 17 Pro Max', platform: 'iOS 26.4' },
+  controlled: { id: '427A175E', name: 'iPhone 17 Pro Max', runtime: 'iOS 26.4' },
   note: 'This session already controls a device; the other device tools are ready.',
 })
 
@@ -137,7 +137,7 @@ const BOOT_STARTED = JSON.stringify({
   running: true,
   alreadyRunning: false,
   controlled: false,
-  device: { id: '427A175E', name: 'iPhone 17 Pro Max', platform: 'iOS 26.4' },
+  device: { id: '427A175E', name: 'iPhone 17 Pro Max', runtime: 'iOS 26.4' },
   note: 'The device is running, but nothing is driving it yet.',
 })
 
@@ -145,7 +145,7 @@ const BOOT_ALREADY = JSON.stringify({
   running: true,
   alreadyRunning: true,
   controlled: false,
-  device: { id: '427A175E', name: 'iPhone 17 Pro Max', platform: 'iOS 26.4' },
+  device: { id: '427A175E', name: 'iPhone 17 Pro Max', runtime: 'iOS 26.4' },
   note: 'The device is running, but nothing is driving it yet.',
 })
 
@@ -155,14 +155,14 @@ const BOOT_REFUSED = '[Error] NO_DEVICE: iPhone cannot be started from here — 
 const CONTROL_GRANTED = JSON.stringify({
   controlled: true,
   alreadyControlled: false,
-  device: { id: '427A175E', name: 'iPhone 17 Pro Max', platform: 'iOS 26.4' },
+  device: { id: '427A175E', name: 'iPhone 17 Pro Max', runtime: 'iOS 26.4' },
   note: 'This session now controls the device. Install a build with `xcrun simctl install <udid> <path>`.',
 })
 
 const CONTROL_ALREADY = JSON.stringify({
   controlled: true,
   alreadyControlled: true,
-  device: { id: '427A175E', name: 'iPhone 17 Pro Max', platform: 'iOS 26.4' },
+  device: { id: '427A175E', name: 'iPhone 17 Pro Max', runtime: 'iOS 26.4' },
   note: 'This session now controls the device.',
 })
 

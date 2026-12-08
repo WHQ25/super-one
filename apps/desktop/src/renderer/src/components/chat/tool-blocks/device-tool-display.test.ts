@@ -192,12 +192,12 @@ describe('device tool result parsing', () => {
 describe('device catalog rows', () => {
   it('draws the overview as running-then-recent, and reports the machine-wide total', () => {
     const info = parseDeviceResult('list', JSON.stringify({
-      controlled: [{ id: 'a', name: 'iPhone 17 Pro Max', platform: 'iOS 26.4' }],
+      controlled: [{ id: 'a', name: 'iPhone 17 Pro Max', runtime: 'iOS 26.4' }],
       running: [
-        { id: 'a', name: 'iPhone 17 Pro Max', platform: 'iOS 26.4', running: true, controlled: true },
-        { id: 'b', name: 'iPhone 17', platform: 'iOS 26.4', running: true, busy: true },
+        { id: 'a', name: 'iPhone 17 Pro Max', runtime: 'iOS 26.4', running: true, controlled: true },
+        { id: 'b', name: 'iPhone 17', runtime: 'iOS 26.4', running: true, busy: true },
       ],
-      recent: [{ id: 'c', name: 'iPad Pro 13-inch', platform: 'iOS 18.0' }],
+      recent: [{ id: 'c', name: 'iPad Pro 13-inch', runtime: 'iOS 18.0' }],
       kinds: [{ kind: 'iphone', name: 'iPhone', models: 8, devices: 74 }],
       total: 117,
       note: 'ready',
@@ -221,8 +221,8 @@ describe('device catalog rows', () => {
     // agent is quietly acting on two.
     const info = parseDeviceResult('list', JSON.stringify({
       controlled: [
-        { id: 'a', name: 'iPhone 17 Pro Max', platform: 'iOS 26.4' },
-        { id: 'b', name: 'Medium Phone API 36', platform: 'Android 16' },
+        { id: 'a', name: 'iPhone 17 Pro Max', runtime: 'iOS 26.4' },
+        { id: 'b', name: 'Medium Phone API 36', runtime: 'Android 16' },
       ],
       running: [],
       kinds: [],
@@ -266,21 +266,29 @@ describe('device catalog rows', () => {
     const info = parseDeviceResult('list', JSON.stringify({
       model: 'iPhone 17 Pro Max',
       devices: [
-        { id: 'newest', platform: 'iOS 26.5', running: true },
-        { id: 'renamed', platform: 'iOS 18.0', name: 'checkout rig' },
+        { id: 'newest', runtime: 'iOS 26.5', running: true },
+        { id: 'renamed', runtime: 'iOS 18.0', name: 'checkout rig' },
       ],
     }), false)
 
     expect(info.groups?.[0]).toMatchObject({ id: 'devices', name: 'iPhone 17 Pro Max' })
-    expect(info.groups?.[0]?.devices[0]).toMatchObject({ id: 'newest', name: 'iPhone 17 Pro Max' })
+    expect(info.groups?.[0]?.devices[0]).toMatchObject({ id: 'newest', name: 'iPhone 17 Pro Max', platform: 'iOS 26.5' })
     expect(info.groups?.[0]?.devices[1]).toMatchObject({ id: 'renamed', name: 'checkout rig' })
     expect(info.deviceCount).toBe(2)
+  })
+
+  it('still reads the runtime an older desktop sent as platform', () => {
+    const info = parseDeviceResult('list', JSON.stringify({
+      running: [{ id: 'a', name: 'iPhone 17', platform: 'iOS 26.4', running: true }],
+    }), false)
+
+    expect(info.groups?.[0]?.devices[0]).toMatchObject({ id: 'a', platform: 'iOS 26.4' })
   })
 
   it('survives a catalog whose sections are missing or malformed', () => {
     expect(parseDeviceResult('list', JSON.stringify({ running: null }), false).deviceCount).toBe(0)
     expect(parseDeviceResult('list', JSON.stringify({
-      running: [null, 'nope', { platform: 'iOS 26.4' }],
+      running: [null, 'nope', { runtime: 'iOS 26.4' }],
     }), false).groups).toEqual([])
     expect(parseDeviceResult('list', JSON.stringify({
       models: [null, { devices: 2 }],
@@ -291,7 +299,7 @@ describe('device catalog rows', () => {
     const granted = parseDeviceResult('request_control', JSON.stringify({
       controlled: true,
       alreadyControlled: true,
-      device: { id: 'a', name: 'iPhone 17 Pro Max', platform: 'iOS 26.4' },
+      device: { id: 'a', name: 'iPhone 17 Pro Max', runtime: 'iOS 26.4' },
     }), false)
 
     expect(granted.device).toBe('iPhone 17 Pro Max')
@@ -334,7 +342,7 @@ describe('device catalog rows', () => {
       running: true,
       alreadyRunning: false,
       controlled: false,
-      device: { id: 'a', name: 'iPhone 17 Pro Max', platform: 'iOS 26.4' },
+      device: { id: 'a', name: 'iPhone 17 Pro Max', runtime: 'iOS 26.4' },
     }), false)
     expect(started.device).toBe('iPhone 17 Pro Max')
     expect(started.alreadyRunning).toBeUndefined()

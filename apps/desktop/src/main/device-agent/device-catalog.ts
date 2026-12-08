@@ -45,8 +45,11 @@ export interface DeviceEntry {
   /** Stable handle to quote back in `device_request_control`. */
   id: string
   name: string
-  /** Platform version as the user sees it, e.g. "iOS 26.4". */
-  platform: string
+  /**
+   * OS runtime as the user sees it, e.g. "iOS 26.4". Named apart from `platform`,
+   * which the tiers use for the family ("ios" / "android").
+   */
+  runtime: string
   /** Already running — taking control attaches instead of spending a cold boot. */
   running: boolean
   /** Held by another chat session; taking control takes it away from there. */
@@ -76,11 +79,14 @@ export interface DeviceModelSummary {
   platform?: DevicePlatform
 }
 
+/** The device a boot, grant, or listing names back to the agent. */
+export function deviceRef(device: DeviceDescriptor): Pick<DeviceEntry, 'id' | 'name' | 'runtime'> {
+  return { id: device.id, name: device.name, runtime: device.platformVersion }
+}
+
 export function toDeviceEntry(device: DeviceDescriptor, sessionId: string): DeviceEntry {
   return {
-    id: device.id,
-    name: device.name,
-    platform: device.platformVersion,
+    ...deviceRef(device),
     running: device.running,
     ...(device.boundSessionId && device.boundSessionId !== sessionId ? { busy: true } : {}),
     ...(device.boundSessionId === sessionId ? { controlled: true } : {}),
@@ -105,7 +111,7 @@ function normalize(value: string): string {
  * the other device tools start requiring an explicit `device`.
  */
 function controlledSummary(devices: readonly DeviceDescriptor[]): Record<string, string>[] {
-  return devices.map((device) => ({ id: device.id, name: device.name, platform: device.platformVersion }))
+  return devices.map(deviceRef)
 }
 
 /**
@@ -151,7 +157,10 @@ async function readCatalog(
 /** Tier 2 — one model's devices, one per runtime, newest first. These carry the ids. */
 function modelTier(read: CatalogRead, sessionId: string, model: string): Record<string, unknown> {
   const needle = normalize(model)
-  const matched = read.offerable.filter((device) => {
+  // An exact model wins over a substring: "iPhone 17 Pro" must not pull in every
+  // "iPhone 17 Pro Max". The substring pass still finds partial and renamed names.
+  const exact = read.offerable.filter((device) => normalize(device.model) === needle)
+  const matched = exact.length > 0 ? exact : read.offerable.filter((device) => {
     const haystack = normalize(`${device.model} ${device.name}`)
     return haystack.includes(needle)
   })

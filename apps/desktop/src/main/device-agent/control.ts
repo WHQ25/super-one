@@ -27,6 +27,7 @@ import type { DeviceDescriptor } from '@superone/shared/device'
 import { controlledDevices, type DevicePlatformPort } from '../device/platform-port'
 import type { CallerConfirm } from './caller-confirm'
 import { awaitDeviceControlConfirm, type DeviceControlDecision } from './control-confirm'
+import { deviceRef } from './device-catalog'
 import { NO_DEVICE_GRANTS, type DeviceGrantSubject, type DeviceGrantsPort } from './device-grants'
 import { NO_DEVICE_RECENTS, type DeviceRecentsPort } from './device-recents'
 import { pickOfferableDevice } from './pick-device'
@@ -64,7 +65,7 @@ function readyResult(
   return {
     controlled: true,
     alreadyControlled,
-    device: { id: device.id, name: device.name, platform: device.platformVersion },
+    device: deviceRef(device),
     note: callerElsewhere ? `${note} ${DEVICE_ON_ANOTHER_MACHINE_NOTE}` : note,
   }
 }

@@ -19,6 +19,7 @@
 
 import type { DeviceDescriptor } from '@superone/shared/device'
 import type { DevicePlatformPort } from '../device/platform-port'
+import { deviceRef } from './device-catalog'
 import { pickOfferableDevice } from './pick-device'
 import { DeviceAgentError, throwIfDeviceOperationAborted } from './types'
 
@@ -39,7 +40,7 @@ function bootedResult(device: DeviceDescriptor, alreadyRunning: boolean) {
     running: true,
     alreadyRunning,
     controlled: false,
-    device: { id: device.id, name: device.name, platform: device.platformVersion },
+    device: deviceRef(device),
     note: 'The device is running, but nothing is driving it yet. '
       + 'Install and launch a build with the usual shell commands, and call '
       + 'device_request_control before device_snapshot or device_act.',

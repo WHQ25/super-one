@@ -10,6 +10,7 @@ import {
   IosSimulatorDevicePort,
   type IosSimulatorCatalogSource,
 } from '../ios-simulator/device-port'
+import type { DevicePlatformPort } from '../device/platform-port'
 import type { DeviceRecentsPort } from './device-recents'
 
 function device(overrides: Partial<IosSimulatorDevice> & { udid: string; name: string }): IosSimulatorDevice {
@@ -225,10 +226,42 @@ describe('listDeviceCatalog model tier', () => {
     })
 
     expect(result.model).toBe('iPhone 17 Pro Max')
-    expect((result.devices as DeviceEntry[]).map((entry) => entry.platform))
+    expect((result.devices as DeviceEntry[]).map((entry) => entry.runtime))
       .toEqual(['iOS 26.4', 'iOS 18.0', 'iOS 17.0'])
     // The name is the heading here; repeating it on every row is the cost this tier exists to avoid.
     expect((result.devices as DeviceEntry[]).every((entry) => entry.name === undefined)).toBe(true)
+  })
+
+  it('takes an exact model over the longer names that contain it', async () => {
+    const result = await listDeviceCatalog({
+      sessionId: 's1',
+      ports: ports(fullMatrix()),
+      request: { model: 'iPhone 17' },
+    })
+
+    expect(result.model).toBe('iPhone 17')
+    expect((result.devices as DeviceEntry[]).map((entry) => entry.id))
+      .toEqual(['ios-sim:iPhone 17-26.4', 'ios-sim:iPhone 17-18.0', 'ios-sim:iPhone 17-17.0'])
+  })
+
+  it('keeps each runtime when a second platform adds the family tag', async () => {
+    const android = {
+      platform: 'android',
+      async listDevices() {
+        return [{
+          id: 'android-avd:Pixel_9', provider: 'android-avd', platform: 'android', name: 'Pixel 9',
+          kind: 'phone', kindName: 'Android Phone', kindRank: 0, model: 'Pixel 9',
+          platformVersion: 'Android 16', versionRank: 36, running: false, available: true,
+        }]
+      },
+    } as unknown as DevicePlatformPort
+    const result = await listDeviceCatalog({
+      sessionId: 's1',
+      ports: [...ports(fullMatrix()), android],
+      request: { model: 'iPhone 17 Pro Max' },
+    })
+
+    expect((result.devices as DeviceEntry[])[0]).toMatchObject({ runtime: 'iOS 26.4', platform: 'ios' })
   })
 
   it('keeps the name of a simulator that was renamed', async () => {

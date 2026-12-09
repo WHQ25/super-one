@@ -43,13 +43,9 @@ describe('tryCopySvgAsPng', () => {
   afterEach(() => vi.restoreAllMocks())
 
   it('draws the source, scales a small vector up, and writes a PNG', async () => {
-    let loaded: HTMLImageElement | undefined
     vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(32)
     vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(16)
-    HTMLImageElement.prototype.decode = vi.fn(function (this: HTMLImageElement) {
-      loaded = this
-      return Promise.resolve()
-    })
+    HTMLImageElement.prototype.decode = vi.fn(() => Promise.resolve())
     const drawImage = vi.fn()
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D)
     const png = new Blob(['png'], { type: 'image/png' })
@@ -61,8 +57,9 @@ describe('tryCopySvgAsPng', () => {
 
     expect(await tryCopySvgAsPng(Promise.resolve('<svg/>'))).toBe(true)
     expect(await written).toBe(png)
-    expect(loaded?.src).toBe('data:image/svg+xml;charset=utf-8,%3Csvg%2F%3E')
-    expect(drawImage).toHaveBeenCalledWith(loaded, 0, 0, 1024, 512)
+    const [drawn, ...rect] = drawImage.mock.calls[0]!
+    expect((drawn as HTMLImageElement).src).toBe('data:image/svg+xml;charset=utf-8,%3Csvg%2F%3E')
+    expect(rect).toEqual([0, 0, 1024, 512])
     vi.unstubAllGlobals()
   })
 })

@@ -126,6 +126,8 @@ export interface ToolBlockProps extends Pick<GenericToolRowProps, 'filePath' | '
   runContinuations?: RunContinuation[]
   /** A summarized row (`remoteDetail`): its body loads when the row opens. */
   remoteDetail?: string
+  /** The result is the collapsed header of a summarized call (`ContentBlock.remoteHeader`). */
+  remoteHeader?: true
   /** Set by the deferred row: the expand signal and the load's status. */
   deferred?: DeferredRowControls
   /** `session_suggest_task` only: the card's outcome, patched onto its row by the host. */
@@ -147,6 +149,8 @@ export interface DeferredRowControls {
   onExpandedChange: (expanded: boolean) => void
   detailStatus?: string
   onDetailRetry?: () => void
+  /** The opened body until the detail lands; absent once it has. */
+  pendingDetails?: ReactNode
 }
 
 /**
@@ -448,6 +452,8 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
           elapsedSeconds={elapsedSeconds}
           stallLevel={stallLevel}
           allowExpand={allowExpand}
+          onExpandedChange={deferred?.onExpandedChange}
+          pendingDetails={deferred?.pendingDetails}
           runContinuations={runContinuations}
           runExpanded={autoExpand === true}
         />
@@ -466,6 +472,8 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
           elapsedSeconds={elapsedSeconds}
           stallLevel={stallLevel}
           allowExpand={allowExpand}
+          onExpandedChange={deferred?.onExpandedChange}
+          pendingDetails={deferred?.pendingDetails}
           runContinuations={runContinuations}
           runExpanded={autoExpand === true}
         />
@@ -485,6 +493,8 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
           elapsedSeconds={elapsedSeconds}
           stallLevel={stallLevel}
           allowExpand={allowExpand}
+          onExpandedChange={deferred?.onExpandedChange}
+          pendingDetails={deferred?.pendingDetails}
           runContinuations={runContinuations}
           runExpanded={autoExpand === true}
         />
@@ -502,6 +512,8 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
           isError={isError}
           isDenied={isDenied}
           allowExpand={allowExpand}
+          onExpandedChange={deferred?.onExpandedChange}
+          pendingDetails={deferred?.pendingDetails}
         />
       )
     }
@@ -596,6 +608,8 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
           isError={isError}
           isDenied={isDenied}
           allowExpand={allowExpand}
+          onExpandedChange={deferred?.onExpandedChange}
+          pendingDetails={deferred?.pendingDetails}
         />,
       )
     }

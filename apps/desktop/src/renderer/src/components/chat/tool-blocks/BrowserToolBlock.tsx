@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import {
   BrowserToolBlockPresenter,
   type BrowserDetail,
@@ -29,6 +29,8 @@ interface BrowserToolBlockProps {
   allowExpand?: boolean
   runContinuations?: RunContinuation[]
   runExpanded?: boolean
+  onExpandedChange?: (expanded: boolean) => void
+  pendingDetails?: ReactNode
 }
 
 function renderDetail(detail: BrowserDetail) {

@@ -49,6 +49,8 @@ export interface TurnDocumentPresenterProps {
 
 export interface TurnToolPresenterProps {
   remoteDetail?: string
+  /** The result is the collapsed header of a summarized call (`ContentBlock.remoteHeader`). */
+  remoteHeader?: true
   toolName: string
   toolUseId?: string
   input: string
@@ -312,6 +314,7 @@ export function TurnBlockPresenter({
           {(input) => (
         <Tool
           remoteDetail={block.remoteDetail}
+          remoteHeader={block.remoteHeader}
           toolName={block.toolName}
           toolUseId={block.toolUseId}
           input={input}

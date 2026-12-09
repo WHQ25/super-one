@@ -237,8 +237,9 @@ function PortableClaudeToolRow(props: TurnToolPresenterProps & { trailing?: Reac
 }
 
 /**
- * A dedicated presenter can draw a projected header immediately. Older hosts
- * and tools whose visible UI needs the full result still load it on mount.
+ * A dedicated presenter draws a projected header immediately and loads the
+ * detail when opened. Tools whose visible UI needs the full result load it on
+ * mount, painting the call's own status until it lands.
  */
 function DeferredDedicatedClaudeTool({
   brandIconSrc,
@@ -246,20 +247,13 @@ function DeferredDedicatedClaudeTool({
 }: TurnToolPresenterProps & { brandIconSrc?: string }) {
   const complete = props.status !== 'streaming'
   const [expanded, setExpanded] = useState(false)
-  const hasHeader = isRemoteToolHeader(props.result)
+  const hasHeader = props.remoteHeader || isRemoteToolHeader(props.result)
   const { detail, text, error, status, retry } = useDeferredToolDetail(props.remoteDetail, !hasHeader || expanded, complete, props.toolUseId)
-  const ready = hasHeader || Boolean(text) || Boolean(error)
-  const merged: TurnToolPresenterProps = {
-    ...props,
-    ...detail,
-    remoteDetail: undefined,
-    // Keep the dedicated chrome in its in-flight state until the payload lands —
-    // otherwise session_list flashes "0 sessions" from an empty parse.
-    status: ready ? props.status : 'streaming',
-  }
+  const merged: TurnToolPresenterProps = { ...props, ...detail, remoteDetail: undefined }
+  const pendingDetails = complete && !text ? <DeferredDetailStatus status={status} onRetry={retry} /> : undefined
   return (
     <>
-      {renderDedicatedTool(merged, brandIconSrc, hasHeader ? { onExpandedChange: setExpanded, detailStatus: status, onDetailRetry: retry } : undefined)}
+      {renderDedicatedTool(merged, brandIconSrc, hasHeader ? { onExpandedChange: setExpanded, detailStatus: status, onDetailRetry: retry, pendingDetails } : undefined)}
       {!hasHeader && <DeferredDetailStatus status={error ? status : undefined} onRetry={retry} />}
     </>
   )
@@ -351,6 +345,8 @@ function renderDedicatedTool(props: TurnToolPresenterProps, brandIconSrc?: strin
         isError={props.isError}
         isDenied={isDenied}
         renderMarkdown={(content) => <PortableText text={content} isStreaming={false} />}
+        onExpandedChange={deferred?.onExpandedChange}
+        pendingDetails={deferred?.pendingDetails}
       />
     )
   }

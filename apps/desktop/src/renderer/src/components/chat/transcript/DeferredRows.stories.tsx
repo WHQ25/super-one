@@ -39,6 +39,29 @@ const DETAILS: Record<string, string> = {
     { ...command, id: 'child-cmd', remoteDetail: undefined, aggregatedOutput: 'All tests passed' },
   ] } } }),
   think: 'The greeting should end with punctuation, so update the template literal and keep the signature.',
+  tabs: JSON.stringify({ input: JSON.stringify({ action: 'list', description: 'List open tabs' }),
+    result: 'tabs[2]{id,title,url}:\n  t1,Docs,https://docs.example.com\n  t2,Storybook,http://localhost:6006' }),
+  devices: JSON.stringify({ input: JSON.stringify({ description: 'Find a simulator' }),
+    result: JSON.stringify({ running: [{ id: 'a', name: 'iPhone 17 Pro', runtime: 'iOS 26', running: true }], recent: [{ id: 'b', name: 'Pixel 9', runtime: 'Android 16' }] }) }),
+  wait: JSON.stringify({ input: JSON.stringify({ tab: 't1', text: 'ready' }), result: '[Error] The tab exited before “ready” appeared', isError: true }),
+  inbox: JSON.stringify({ input: '{}', result: JSON.stringify({ status: 'ok', remaining: 1,
+    messages: [{ from: { title: 'Reviewer', sessionId: 'peer' }, content: 'Both findings are confirmed; the fix covers them.' }] }) }),
+}
+
+/** SuperOne rows whose shell carries their collapsed header (`remoteHeader`), as a node sends them. */
+function HeaderRows() {
+  return (
+    <>
+      <ToolBlock toolName="mcp__superone__browser_tabs" toolUseId="tabs" input={JSON.stringify({ action: 'list', description: 'List open tabs' })}
+        status="complete" remoteDetail="tabs" remoteHeader result="tabs[2]" />
+      <ToolBlock toolName="mcp__superone__device_list" toolUseId="devices" input={JSON.stringify({ description: 'Find a simulator' })}
+        status="complete" remoteDetail="devices" remoteHeader result={JSON.stringify({ total: 2 })} />
+      <ToolBlock toolName="mcp__superone__terminal_wait_for" toolUseId="wait" input={JSON.stringify({ tab: 't1', text: 'ready' })}
+        status="complete" remoteDetail="wait" remoteHeader result="[Error] The tab exited before “ready” appeared" isError />
+      <ToolBlock toolName="mcp__superone__session_collab_retrieve" toolUseId="inbox" input="{}"
+        status="complete" remoteDetail="inbox" remoteHeader result={JSON.stringify({ status: 'ok', remaining: 1, messages: [0] })} />
+    </>
+  )
 }
 
 /** A detail client whose transport answers from `DETAILS`; `error` fails each row's first attempt so retry recovers. */
@@ -70,6 +93,7 @@ function Scenario({ state = 'loaded', narrow = false, streaming = false }: { sta
         <ToolBlock toolName="Edit" toolUseId="edit" input={JSON.stringify({ file_path: '/repo/src/greet.ts' })} toolLineDelta={{ added: 1, removed: 1 }} status="complete" remoteDetail="edit" />
         <ToolBlock toolName="Write" toolUseId="write" input={JSON.stringify({ file_path: '/repo/src/note.ts' })} toolLineDelta={{ added: 1, removed: 0 }} status="complete" remoteDetail="write" />
         <CodexCommandBlock item={command} isStreaming={false} />
+        <HeaderRows />
         <ChatMessage message={withCodexContent(legacyTurn)} sessionStatus="idle" isLastAssistant />
       </div>
     </DetailScopeProvider>
@@ -95,6 +119,8 @@ export const Expanded: Story = { play: expandAll }
 export const Loading: Story = { args: { state: 'loading' }, play: expandAll }
 export const ErrorRetry: Story = { args: { state: 'error' }, play: expandAll }
 export const Narrow: Story = { args: { narrow: true }, play: expandAll }
+/** A switch to a remote session: settled rows paint their status and summary while no detail has arrived. */
+export const HeaderRowsAwaitingDetail: Story = { args: { state: 'loading' } }
 /** Live reasoning with auto-expand opens once its detail text arrives. */
 export const StreamingAutoExpand: Story = { args: { streaming: true } }
 /** Live reasoning whose detail has not arrived stays collapsed instead of showing a loading placeholder. */

@@ -268,7 +268,7 @@ function BrowserOperationBlock({
   const isMockDetail = op === 'mock' && params.clear !== true && !failed
   const expandable = allowExpand
     && !isStreaming
-    && (isMockDetail || pendingDetails != null || (!!result && (isReadBrowserOp(op) || info.status === 'error' || denied || hasScreenshot || !!recording)))
+    && (isMockDetail || (pendingDetails != null && !result) || (!!result && (isReadBrowserOp(op) || info.status === 'error' || denied || hasScreenshot || !!recording)))
   let details: ReactNode = null
   if (recording) {
     details = recording
@@ -280,7 +280,7 @@ function BrowserOperationBlock({
           t('chat.toolBlock.browser.screenshot'),
           t('chat.toolBlock.browser.screenshotUnavailable'),
         )}
-        {op === 'snapshot' && result && (
+        {op === 'snapshot' && result && pendingDetails == null && (
           <details
             className="rounded bg-muted/30"
             open={resultExpanded}
@@ -294,7 +294,7 @@ function BrowserOperationBlock({
         )}
       </div>
     )
-  } else if (pendingDetails != null && !result) {
+  } else if (pendingDetails != null) {
     details = pendingDetails
   } else if (op === 'list_downloads' && result) {
     details = (

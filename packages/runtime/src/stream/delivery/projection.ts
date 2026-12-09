@@ -1,4 +1,4 @@
-import { compactToolHeader } from './tool-header'
+import { remoteToolHeader } from './tool-header'
 import { detailSnapshotBody, TOOL_CHUNK_CHARS, type ToolBodyAddress } from '@superone/shared/transcript-window/tool-body'
 import type { DetailUpdate } from '@superone/shared/environment/detail'
 import { compactMediaToolResult, revealTodoResults } from './remote-content'
@@ -44,20 +44,32 @@ export function projectProgressiveMessage(message: ChatMessage): ChatMessage {
 export function projectToolHeaders(message: ChatMessage, windowHeaders: boolean): ChatMessage {
   const deferredTools = new Map(message.content.flatMap(block => 'toolName' in block && deferTool(block.toolName) ? [[block.toolUseId, block] as const] : []))
   const containerIds = new Set(message.content.flatMap(block => isChildContainer(block) ? [block.toolUseId] : []))
+  const headers = new Map<string, string>()
+  if (windowHeaders) {
+    for (const block of message.content) {
+      if (block.type !== 'tool_result' || block.app) continue
+      const call = deferredTools.get(block.toolUseId)
+      const header = call && !isSubagentToolName(call.toolName) ? remoteToolHeader(call.toolName, block, call.input) : undefined
+      if (header !== undefined) headers.set(block.toolUseId, header)
+    }
+  }
   const content = message.content.map((block, index): ContentBlock => {
     if (block.type === 'thinking') return { ...block, thinking: '', remoteDetail: reference(message.id, 'thinking', index) }
-    if ('toolName' in block) return isSubagentToolName(block.toolName)
-      ? projectContainer(message, block) : projectTool(block, reference(message.id, 'tool', block.toolUseId), windowHeaders)
+    if ('toolName' in block) {
+      if (isSubagentToolName(block.toolName)) return projectContainer(message, block)
+      const shell = projectTool(block, reference(message.id, 'tool', block.toolUseId), windowHeaders)
+      return headers.has(block.toolUseId) && shell.remoteDetail ? { ...shell, remoteHeader: true } : shell
+    }
     if (block.type !== 'tool_result' || block.app) return block
     const call = deferredTools.get(block.toolUseId)
     if (!call) return block
     const denied = windowHeaders && block.summary.startsWith('[denied] ')
-    const header = windowHeaders && !denied && !block.isError && !block.isTimedOut ? compactToolHeader(call.toolName, block.summary, call.input) : undefined
+    const header = headers.get(block.toolUseId)
     return {
       type: 'tool_result',
       toolUseId: block.toolUseId,
       // A screenshot path and a dedicated header both affect the collapsed row.
-      summary: denied ? '[denied] ' : header ?? compactMediaToolResult(block.summary) ?? '',
+      summary: header ?? (denied ? '[denied] ' : compactMediaToolResult(block.summary) ?? ''),
       ...(windowHeaders && block.isTimedOut ? { isTimedOut: true } : {}),
       isError: block.isError,
       ...(block.rewrittenByPlugin ? { rewrittenByPlugin: true } : {}),

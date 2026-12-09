@@ -237,7 +237,7 @@ function ComputerUseToolBlockOperation({
   const expandable =
     allowExpand
     && !isStreaming
-    && (pendingDetails != null || (!!result && (failed || hasScreenshot || isReadComputerOp(op, params) || op === 'act')))
+    && ((pendingDetails != null && !result) || (!!result && (failed || hasScreenshot || isReadComputerOp(op, params) || op === 'act')))
 
   return (
     <ToolRow
@@ -263,8 +263,8 @@ function ComputerUseToolBlockOperation({
             )
           )}
           {recording}
-          {hasResultJson && result && renderResult(result)}
-          {!result && pendingDetails}
+          {pendingDetails == null && hasResultJson && result && renderResult(result)}
+          {pendingDetails}
         </div>
       ) : undefined}
       trailing={(

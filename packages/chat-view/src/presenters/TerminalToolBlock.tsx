@@ -89,7 +89,7 @@ export function TerminalToolBlockPresenter(props: TerminalToolBlockPresenterProp
   const errorText = failed && result ? result.replace(/^\[Error\]\s*/, '') : null
   const screen = outcome.screen && outcome.screen.length ? outcome.screen.slice(-SCREEN_TAIL_LINES) : null
   const scrollback = typeof outcome.data?.scrollback === 'string' ? outcome.data.scrollback : null
-  const details = reasonText || errorText || screen || scrollback
+  const body = reasonText || errorText || screen || scrollback
     ? (
       <div className="space-y-1.5">
         {reasonText && <p className="text-error">{reasonText}</p>}
@@ -106,7 +106,9 @@ export function TerminalToolBlockPresenter(props: TerminalToolBlockPresenterProp
         )}
       </div>
     )
-    : props.pendingDetails
+    : null
+  // A summarized row's header says whether there is a body; it loads when opened.
+  const details = body && props.pendingDetails != null ? props.pendingDetails : body ?? (result ? null : props.pendingDetails)
 
   return (
     <ToolRow

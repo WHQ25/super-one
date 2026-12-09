@@ -386,13 +386,16 @@ export const ToolBlock = memo(function ToolBlock(props: ToolBlockProps) {
 
 /**
  * A summarized row (`remoteDetail`) in a desktop chat: the same desktop block,
- * hydrated from the session's detail. A projected header can paint immediately.
- * Other dedicated presenters fetch the result their collapsed header reads.
+ * hydrated from the session's detail. A row whose shell carries its collapsed
+ * header paints from it and loads the detail when opened. Other dedicated
+ * presenters fetch the result their collapsed header reads; until it lands
+ * they paint the call's own status with no result.
  */
 function DeferredToolBlock({ remoteDetail, ...props }: ToolBlockProps & { remoteDetail: string }) {
-  const onOpen = isRemoteToolHeader(props.result) || !hasDedicatedToolRow(props.toolName)
+  const onOpen = props.remoteHeader || isRemoteToolHeader(props.result) || !hasDedicatedToolRow(props.toolName)
   const [expanded, setExpanded] = useState(false)
-  const { detail, text, error, status, retry } = useDeferredToolDetail(remoteDetail, onOpen ? expanded : true, props.status !== 'streaming', props.toolUseId)
+  const complete = props.status !== 'streaming'
+  const { detail, text, error, status, retry } = useDeferredToolDetail(remoteDetail, onOpen ? expanded : true, complete, props.toolUseId)
   const loaded = {
     ...(detail.input ? { input: detail.input } : {}),
     // Codex item details already selected this file's raw diff in `input`.
@@ -406,14 +409,13 @@ function DeferredToolBlock({ remoteDetail, ...props }: ToolBlockProps & { remote
     ...(detail.bashEditDiff ? { bashEditDiff: detail.bashEditDiff } : {}),
   }
   if (onOpen) {
+    const pendingDetails = complete && !text ? <DeferredDetailStatus status={status} onRetry={retry} /> : undefined
     return <ToolBlockBody {...props} {...loaded} autoExpand={false}
-      deferred={{ onExpandedChange: setExpanded, detailStatus: status, onDetailRetry: retry }} />
+      deferred={{ onExpandedChange: setExpanded, detailStatus: status, onDetailRetry: retry, pendingDetails }} />
   }
-  const ready = Boolean(text) || Boolean(error)
   return (
     <>
-      {/* In flight until the payload lands, so the header does not flash an empty result. */}
-      <ToolBlockBody {...props} {...loaded} status={ready ? props.status : 'streaming'} />
+      <ToolBlockBody {...props} {...loaded} />
       <DeferredDetailStatus status={error ? status : undefined} onRetry={retry} />
     </>
   )

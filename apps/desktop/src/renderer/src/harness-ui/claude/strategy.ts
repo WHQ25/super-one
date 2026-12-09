@@ -38,11 +38,11 @@ export const claudeStrategy: HarnessStrategy = {
   },
   queuePolicy: 'always',
   slash: { hostCommands: ['clear', 'provider', 'mcp', 'workflows', 'side'] },
-  seed: (session, { claudeModels }) => applyDefaultModel(session, claudeModels),
-  missingDefaults: (session, _project, claudeModels) => {
+  seed: (session, { claudeModels, projectPath }) => applyDefaultModel(projectPath, session, claudeModels),
+  missingDefaults: (session, _project, claudeModels, projectPath) => {
     if (session.selectedModel) return {}
     const draft = { ...session }
-    applyDefaultModel(draft, claudeModels)
+    applyDefaultModel(projectPath, draft, claudeModels)
     return { selectedModel: draft.selectedModel, selectedEffort: draft.selectedEffort }
   },
   prewarmHint: (session) => ({ model: session.selectedModel || undefined, effort: session.selectedEffort }),
@@ -62,10 +62,10 @@ export const claudeStrategy: HarnessStrategy = {
   },
   draftSettings: (session) => ({ ultracode: session.ultracode, claudeFastMode: session.claudeFastMode }),
   resetFields: (state, projectPath) => {
-    const defaultModel = resolveDefaultClaudeModel(projectClaudeModels(state, projectPath))
+    const defaultModel = resolveDefaultClaudeModel(projectPath, projectClaudeModels(state, projectPath))
     return {
       selectedModel: defaultModel?.id ?? '',
-      selectedEffort: resolveDefaultClaudeEffort(defaultModel),
+      selectedEffort: resolveDefaultClaudeEffort(projectPath, defaultModel),
       modelUserChosen: false,
       effortUserChosen: false,
     }
@@ -95,11 +95,11 @@ export const claudeStrategy: HarnessStrategy = {
       const claudeModels = projectClaudeModels(get(), projectPath)
       if (claudeModels.length === 0) return
       if (current.selectedModel && claudeModels.some((m) => m.id === current.selectedModel)) return
-      const defaultModel = resolveDefaultClaudeModel(claudeModels)
+      const defaultModel = resolveDefaultClaudeModel(projectPath, claudeModels)
       if (!defaultModel) return
       patch({
         selectedModel: defaultModel.id,
-        selectedEffort: resolveDefaultClaudeEffort(defaultModel),
+        selectedEffort: resolveDefaultClaudeEffort(projectPath, defaultModel),
         modelUserChosen: false,
         effortUserChosen: false,
       })

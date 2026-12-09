@@ -157,7 +157,7 @@ export const createClaudeSlice: StateCreator<ChatStore, [], [], ClaudeSlice> = (
         let sessions = project._sessions
         if (appliesToActiveSession && activeSessionId && activeSession && !activeSession.selectedModel && models.length > 0) {
           const updated = { ...activeSession }
-          applyDefaultModel(updated, models)
+          applyDefaultModel(projectPath, updated, models)
           sessions = { ...project._sessions, [activeSessionId]: updated }
         }
         const claudeRes = s.harnessResources.claude

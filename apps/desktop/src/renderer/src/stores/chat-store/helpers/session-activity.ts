@@ -61,7 +61,7 @@ export function applySessionActivity(
       [projectPath]: {
         ...project,
         ...(writeSession ? { _sessions: { ...project._sessions, [sessionId]: {
-          ...(session ?? { ...applyCachedCodexPermissionPreset(createDefaultPerSessionState()), _historyHydrated: false }),
+          ...(session ?? { ...applyCachedCodexPermissionPreset(projectPath, createDefaultPerSessionState()), _historyHydrated: false }),
           ...metadata,
           ...(followsStatus ? { status } : {}),
           ...(!hydrated ? { activityPendingCount: activity.pendingCount } : {}),

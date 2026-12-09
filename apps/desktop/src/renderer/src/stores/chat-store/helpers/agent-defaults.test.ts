@@ -112,48 +112,48 @@ beforeEach(() => {
 describe('resolveDefaultClaudeModel', () => {
   it('returns the model matching the cached preferred id when present', () => {
     defaultPrefsCache.claudeSelection = { modelId: 'sonnet-4-6' }
-    expect(resolveDefaultClaudeModel([opus, sonnet, haiku])?.id).toBe('sonnet-4-6')
+    expect(resolveDefaultClaudeModel('/repo', [opus, sonnet, haiku])?.id).toBe('sonnet-4-6')
   })
 
   it('falls through to models[0] when the preferred id is not in the list', () => {
     defaultPrefsCache.claudeSelection = { modelId: 'ghost' }
-    expect(resolveDefaultClaudeModel([opus, sonnet])?.id).toBe('opus-4-8')
+    expect(resolveDefaultClaudeModel('/repo', [opus, sonnet])?.id).toBe('opus-4-8')
   })
 
   it('returns models[0] when no claudeSelection is cached', () => {
-    expect(resolveDefaultClaudeModel([opus, sonnet])?.id).toBe('opus-4-8')
+    expect(resolveDefaultClaudeModel('/repo', [opus, sonnet])?.id).toBe('opus-4-8')
   })
 
   it('returns undefined for an empty model list', () => {
-    expect(resolveDefaultClaudeModel([])).toBeUndefined()
+    expect(resolveDefaultClaudeModel('/repo', [])).toBeUndefined()
   })
 })
 
 describe('resolveDefaultClaudeEffort', () => {
   it('returns the cached preferred effort when the model supports it', () => {
     defaultPrefsCache.claudeSelection = { modelId: 'opus-4-8', effort: 'high' }
-    expect(resolveDefaultClaudeEffort(opus)).toBe('high')
+    expect(resolveDefaultClaudeEffort('/repo', opus)).toBe('high')
   })
 
   it('falls back to the model default when the cached effort is unsupported', () => {
     defaultPrefsCache.claudeSelection = { modelId: 'sonnet-4-6', effort: 'xhigh' }
     // sonnet only supports low/medium; getDefaultEffortForModel prefers medium when available
-    expect(resolveDefaultClaudeEffort(sonnet)).toBe('medium')
+    expect(resolveDefaultClaudeEffort('/repo', sonnet)).toBe('medium')
   })
 
   it('returns undefined when the model has no supported effort levels', () => {
-    expect(resolveDefaultClaudeEffort(haiku)).toBeUndefined()
+    expect(resolveDefaultClaudeEffort('/repo', haiku)).toBeUndefined()
   })
 
   it('returns undefined for an undefined model', () => {
-    expect(resolveDefaultClaudeEffort(undefined)).toBeUndefined()
+    expect(resolveDefaultClaudeEffort('/repo', undefined)).toBeUndefined()
   })
 })
 
 describe('applyDefaultModel', () => {
   it('mutates the session with the resolved model id + effort', () => {
     const session = createDefaultPerSessionState()
-    applyDefaultModel(session, [opus, sonnet])
+    applyDefaultModel('/repo', session, [opus, sonnet])
     expect(session.selectedModel).toBe('opus-4-8')
     expect(session.selectedEffort).toBe('high') // opus prefers high (default effort)
   })
@@ -161,7 +161,7 @@ describe('applyDefaultModel', () => {
   it('only writes selectedEffort when the model exposes one', () => {
     const session = createDefaultPerSessionState()
     session.selectedEffort = 'medium'
-    applyDefaultModel(session, [haiku])
+    applyDefaultModel('/repo', session, [haiku])
     expect(session.selectedModel).toBe('haiku-4-5')
     // haiku has no supportedEffortLevels → effort stays untouched
     expect(session.selectedEffort).toBe('medium')
@@ -170,7 +170,7 @@ describe('applyDefaultModel', () => {
   it('is a no-op when no models are available', () => {
     const session = createDefaultPerSessionState()
     const before = { ...session }
-    applyDefaultModel(session, [])
+    applyDefaultModel('/repo', session, [])
     expect(session.selectedModel).toBe(before.selectedModel)
     expect(session.selectedEffort).toBe(before.selectedEffort)
   })
@@ -184,7 +184,7 @@ describe('applySessionAgentDefaults', () => {
     session.selectedCodexModel = ''
     const project = createDefaultProjectState()
     project.codexModels = [codexHigh]
-    const patch = applySessionAgentDefaults(session, project, [])
+    const patch = applySessionAgentDefaults('/repo', session, project, [])
     expect(patch.selectedCodexModel).toBe('gpt-5-high')
     expect(patch.selectedCodexReasoningEffort).toBe('high')
     expect(patch.selectedCodexServiceTier).toBe('priority')
@@ -197,7 +197,7 @@ describe('applySessionAgentDefaults', () => {
     session.selectedCodexReasoningEffort = 'high'
     const project = createDefaultProjectState()
     project.codexModels = [codexHigh]
-    expect(applySessionAgentDefaults(session, project, [])).toEqual({})
+    expect(applySessionAgentDefaults('/repo', session, project, [])).toEqual({})
   })
 
   it('returns Claude default patch when session.selectedModel is empty (claude provider)', () => {
@@ -205,7 +205,7 @@ describe('applySessionAgentDefaults', () => {
     session.sessionProvider = 'claude'
     session.selectedModel = ''
     const project = createDefaultProjectState()
-    const patch = applySessionAgentDefaults(session, project, [opus])
+    const patch = applySessionAgentDefaults('/repo', session, project, [opus])
     expect(patch.selectedModel).toBe('opus-4-8')
     expect(patch.selectedEffort).toBe('high')
   })
@@ -215,7 +215,7 @@ describe('applySessionAgentDefaults', () => {
     session.sessionProvider = 'claude'
     session.selectedModel = 'opus-4-8'
     const project = createDefaultProjectState()
-    expect(applySessionAgentDefaults(session, project, [opus])).toEqual({})
+    expect(applySessionAgentDefaults('/repo', session, project, [opus])).toEqual({})
   })
 
   it('returns {} for a deepseek session (no claude default-model fallback)', () => {
@@ -224,7 +224,7 @@ describe('applySessionAgentDefaults', () => {
     session.preferredProvider = 'dsh'
     session.selectedModel = ''
     const project = createDefaultProjectState()
-    expect(applySessionAgentDefaults(session, project, [opus])).toEqual({})
+    expect(applySessionAgentDefaults('/repo', session, project, [opus])).toEqual({})
   })
 })
 
@@ -233,7 +233,7 @@ describe('_computeClaudeDefaultPatch', () => {
     const session = createDefaultPerSessionState()
     session.modelUserChosen = true
     session.effortUserChosen = true
-    expect(_computeClaudeDefaultPatch(session, [opus])).toBeNull()
+    expect(_computeClaudeDefaultPatch('/repo', session, [opus])).toBeNull()
   })
 
   it('returns null for non-Claude harness sessions (shared selectedModel field)', () => {
@@ -241,19 +241,19 @@ describe('_computeClaudeDefaultPatch', () => {
     session.sessionProvider = 'acp-grok'
     session.preferredProvider = 'acp-grok'
     session.selectedModel = 'grok-4.5'
-    expect(_computeClaudeDefaultPatch(session, [opus])).toBeNull()
+    expect(_computeClaudeDefaultPatch('/repo', session, [opus])).toBeNull()
   })
 
   it('returns null when no models are available', () => {
     const session = createDefaultPerSessionState()
-    expect(_computeClaudeDefaultPatch(session, [])).toBeNull()
+    expect(_computeClaudeDefaultPatch('/repo', session, [])).toBeNull()
   })
 
   it('proposes both model + effort when neither is user-chosen and they differ from current', () => {
     const session = createDefaultPerSessionState()
     session.selectedModel = ''
     session.selectedEffort = undefined
-    const patch = _computeClaudeDefaultPatch(session, [opus])
+    const patch = _computeClaudeDefaultPatch('/repo', session, [opus])
     expect(patch).toEqual({ selectedModel: 'opus-4-8', selectedEffort: 'high' })
   })
 
@@ -261,7 +261,7 @@ describe('_computeClaudeDefaultPatch', () => {
     const session = createDefaultPerSessionState()
     session.selectedModel = 'opus-4-8'
     session.selectedEffort = undefined
-    const patch = _computeClaudeDefaultPatch(session, [opus])
+    const patch = _computeClaudeDefaultPatch('/repo', session, [opus])
     expect(patch).toEqual({ selectedEffort: 'high' })
   })
 
@@ -271,7 +271,7 @@ describe('_computeClaudeDefaultPatch', () => {
     session.selectedModel = 'sonnet-4-6'
     session.effortUserChosen = false
     session.selectedEffort = undefined
-    const patch = _computeClaudeDefaultPatch(session, [opus, sonnet])
+    const patch = _computeClaudeDefaultPatch('/repo', session, [opus, sonnet])
     expect(patch).toEqual({ selectedEffort: 'medium' })
   })
 
@@ -279,7 +279,7 @@ describe('_computeClaudeDefaultPatch', () => {
     const session = createDefaultPerSessionState()
     session.selectedModel = 'opus-4-8'
     session.selectedEffort = 'high'
-    expect(_computeClaudeDefaultPatch(session, [opus])).toBeNull()
+    expect(_computeClaudeDefaultPatch('/repo', session, [opus])).toBeNull()
   })
 })
 
@@ -288,12 +288,12 @@ describe('_computeCodexDefaultPatch', () => {
     const session = createDefaultPerSessionState()
     session.codexModelUserChosen = true
     session.codexReasoningEffortUserChosen = true
-    expect(_computeCodexDefaultPatch(session, [codexHigh])).toBeNull()
+    expect(_computeCodexDefaultPatch('/repo', session, [codexHigh])).toBeNull()
   })
 
   it('returns null when no models are available', () => {
     const session = createDefaultPerSessionState()
-    expect(_computeCodexDefaultPatch(session, [])).toBeNull()
+    expect(_computeCodexDefaultPatch('/repo', session, [])).toBeNull()
   })
 
   it('proposes both fields when neither is user-chosen', () => {
@@ -301,7 +301,7 @@ describe('_computeCodexDefaultPatch', () => {
     session.sessionProvider = 'codex'
     session.preferredProvider = 'codex'
     session.selectedCodexModel = ''
-    const patch = _computeCodexDefaultPatch(session, [codexHigh])
+    const patch = _computeCodexDefaultPatch('/repo', session, [codexHigh])
     expect(patch?.selectedCodexModel).toBe('gpt-5-high')
     expect(patch?.selectedCodexReasoningEffort).toBe('high')
   })
@@ -312,7 +312,7 @@ describe('_computeCodexDefaultPatch', () => {
     session.preferredProvider = 'codex'
     session.selectedCodexModel = 'gpt-5-high'
     session.selectedCodexReasoningEffort = undefined
-    const patch = _computeCodexDefaultPatch(session, [codexHigh])
+    const patch = _computeCodexDefaultPatch('/repo', session, [codexHigh])
     expect(patch?.selectedCodexModel).toBeUndefined()
     expect(patch?.selectedCodexReasoningEffort).toBe('high')
   })
@@ -323,14 +323,14 @@ describe('_computeCodexDefaultPatch', () => {
     session.preferredProvider = 'codex'
     session.selectedCodexModel = 'gpt-5-high'
     session.selectedCodexReasoningEffort = 'high'
-    expect(_computeCodexDefaultPatch(session, [codexHigh])).toBeNull()
+    expect(_computeCodexDefaultPatch('/repo', session, [codexHigh])).toBeNull()
   })
 
   it('returns null for non-Codex harness sessions', () => {
     const session = createDefaultPerSessionState()
     session.sessionProvider = 'claude'
     session.preferredProvider = 'claude'
-    expect(_computeCodexDefaultPatch(session, [codexHigh])).toBeNull()
+    expect(_computeCodexDefaultPatch('/repo', session, [codexHigh])).toBeNull()
   })
 })
 

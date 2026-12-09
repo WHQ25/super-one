@@ -20,6 +20,7 @@ export function applyCodexResources(
   s: ChatStore,
   r: CodexResources,
   resolveSessionSelectionFn: (
+    projectKey: string,
     models: ModelOption[],
     selectedCodexModel: string,
     selectedCodexReasoningEffort?: CodexReasoningEffort,
@@ -47,7 +48,7 @@ export function applyCodexResources(
     if (appliesToActiveSession && activeSid && patched._sessions[activeSid]) {
       const sess = patched._sessions[activeSid]
       if (!sess.selectedCodexModel || !sess.selectedCodexReasoningEffort) {
-        const selected = resolveSessionSelectionFn(r.models, sess.selectedCodexModel, sess.selectedCodexReasoningEffort)
+        const selected = resolveSessionSelectionFn(path, r.models, sess.selectedCodexModel, sess.selectedCodexReasoningEffort)
         if (selected.modelId !== sess.selectedCodexModel || selected.reasoningEffort !== sess.selectedCodexReasoningEffort) {
           const updated = { ...sess, selectedCodexModel: selected.modelId, selectedCodexReasoningEffort: selected.reasoningEffort }
           patched._sessions = { ...patched._sessions, [activeSid]: updated }

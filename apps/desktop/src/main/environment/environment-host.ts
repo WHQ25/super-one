@@ -2,7 +2,7 @@ import type { AdvertisedHarnessId } from '@superone/shared/environment'
 import type { DetailTarget, DetailUpdate } from '@superone/shared/environment/detail'
 import type { RpcStreamHandlers } from '@superone/shared/environment/rpc-connection'
 import type { TunnelStream, TunnelStreamHandlers, TunnelTarget } from '@superone/shared/environment/loopback-tunnel'
-import type { SessionStreamFrame, TopicSubscribeInput } from '@superone/shared/environment'
+import type { NodeAgentSettings, NodeAgentSettingsPatch, SandboxProbeRpcResult, SessionStreamFrame, SettingsGetResult, SettingsPatchResult, TopicSubscribeInput } from '@superone/shared/environment'
 import type { RemoteTopicStream } from './remote-topic-followers'
 import type { RemoteTerminalNode } from './remote-terminal-controller'
 import type { EnvironmentRpcClient } from './environment-rpc-client'
@@ -1492,6 +1492,19 @@ export class EnvironmentHost {
 
   async getRemoteCredentialDecrypted(connectionId: string, id: string): Promise<unknown> {
     return this.asRemoteProviderGw(connectionId).providerGetCredentialDecrypted(id)
+  }
+
+  /** The node's agent defaults: the `agent` block of its config.json. */
+  async getRemoteAgentSettings(connectionId: string): Promise<NodeAgentSettings> {
+    return ((await this.asRemoteProviderGw(connectionId).settingsGet()) as SettingsGetResult).settings
+  }
+
+  async patchRemoteAgentSettings(connectionId: string, patch: NodeAgentSettingsPatch): Promise<NodeAgentSettings> {
+    return ((await this.asRemoteProviderGw(connectionId).settingsPatch(patch)) as SettingsPatchResult).settings
+  }
+
+  async probeRemoteSandbox(connectionId: string): Promise<SandboxProbeRpcResult> {
+    return (await this.asRemoteProviderGw(connectionId).sandboxProbe()) as SandboxProbeRpcResult
   }
 
   async listRemoteModels(

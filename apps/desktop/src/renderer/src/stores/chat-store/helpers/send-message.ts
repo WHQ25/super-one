@@ -28,6 +28,8 @@ import { extensionBrowserForBundle, formatChromiumBrowserMentionReminder, isChro
 import { sendStartsStreaming, shouldQueueUserSend } from './session-send-request'
 import { isAcpProtocolHarness, isAntigravityAcpAgent } from '@superone/shared/acp-brand'
 import { resolveProvider } from './provider-routing'
+import { sessionHasHostedTurn } from './session-liveness'
+import { nodePrefsReady } from './agent-defaults'
 import { applyPendingWorktree, deliverSessionTurn, ensureHostSession, sessionTurnRequest } from './session-turn'
 import { resolveEffectiveProviderId } from '@/lib/provider-resolve'
 
@@ -373,7 +375,7 @@ export async function sendMessageImpl(
         const currentSid = previousSid
         const nextSessions = { ...proj._sessions }
         nextSessions[nextSid] = {
-          ...applyCachedCodexPermissionPreset(createDefaultPerSessionState()),
+          ...applyCachedCodexPermissionPreset(projectPath, createDefaultPerSessionState()),
           cwd: currentSess?.cwd ?? '',
           sessionProvider: 'codex',
           preferredProvider: 'codex',
@@ -567,6 +569,9 @@ export async function sendMessageImpl(
     if (stageBeforeWorktree) {
       await applyPendingWorktree(projectPath, writeScope, { stagedMessageId: userMessageId })
     }
+    // A remote draft is re-seeded from its node's defaults first, so the turn
+    // runs with what the node session is created with.
+    if (!sessionHasHostedTurn(getScopedPerSession(get(), writeScope.target))) await nodePrefsReady(projectPath)
     // Activation can replay an older host selection. Keep this turn's choices,
     // including the worktree it just prepared, before activating the host.
     const turnChoices = getScopedPerSession(get(), writeScope.target)

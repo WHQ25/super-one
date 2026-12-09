@@ -38,7 +38,7 @@ export function claudeAccountRefreshHost(input: {
 export function applyClaudeResources(
   s: ChatStore,
   r: ClaudeResources,
-  applyDefaultModelFn: (session: PerSessionState, models: ModelOption[]) => void,
+  applyDefaultModelFn: (projectKey: string, session: PerSessionState, models: ModelOption[]) => void,
 ): Partial<ChatStore> {
   const disabledSet = new Set(s.disabledSkills)
   const updates: Partial<ChatStore> = {
@@ -60,7 +60,7 @@ export function applyClaudeResources(
       const sess = patched._sessions[activeSid]
       if (!sess.selectedModel && r.models.length > 0) {
         const updated = { ...sess }
-        applyDefaultModelFn(updated, r.models)
+        applyDefaultModelFn(path, updated, r.models)
         patched._sessions = { ...patched._sessions, [activeSid]: updated }
       }
     }

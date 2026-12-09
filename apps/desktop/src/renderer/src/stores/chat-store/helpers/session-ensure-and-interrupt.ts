@@ -23,6 +23,7 @@ import type { ChatStore, PerSessionState, SessionWriteTarget } from '../types'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { interruptSession } from '@/lib/session-client'
 import { stopBashOutputLive } from './bash-output-live'
+import { nodePrefsReady } from './agent-defaults'
 import { environmentIdForProjectKey, selectionForNewSession } from '@superone/shared/session-location'
 import type { SessionEnvironmentSelection } from '@superone/shared/session-location'
 
@@ -73,19 +74,19 @@ export function ensureSessionImpl(
     const primed = readPrimedSuggestionHarness()
     const draftProvider = primed?.provider ?? DEFAULT_PROVIDER
     const draftAcpAgentId = primed && isAcpProtocolHarness(draftProvider) ? primed.acpAgentId : null
-    const draftDefaults = sessionDefaultsFor(draftProvider, draftAcpAgentId)
+    const draftDefaults = sessionDefaultsFor(projectPath, draftProvider, draftAcpAgentId)
     if (draftDefaults.sandboxMode) project.sandboxInfo = sandboxModeToInfo(draftDefaults.sandboxMode)
 
     const draftId = createSessionId()
     project._activeSessionId = draftId
-    const newSession = applyCachedCodexPermissionPreset(createDefaultPerSessionState())
+    const newSession = applyCachedCodexPermissionPreset(projectPath, createDefaultPerSessionState())
     newSession.cwd = projectPath
     newSession.preferredProvider = draftProvider
     if (draftAcpAgentId) newSession.acpAgentId = draftAcpAgentId
     if (draftDefaults.permissionMode) newSession.permissionMode = draftDefaults.permissionMode
     if (!isRemote) {
       seedNewSession(newSession, draftProvider, {
-        state: s, project, claudeModels: s.harnessResources.claude?.models ?? [],
+        state: s, projectPath, project, claudeModels: s.harnessResources.claude?.models ?? [],
       })
     }
     project._sessions = { [draftId]: newSession }
@@ -96,6 +97,7 @@ export function ensureSessionImpl(
       },
     }
   })
+  if (isRemote) void nodePrefsReady(projectPath)
   if (get && isRemote) {
     void (async () => {
       try {

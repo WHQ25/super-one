@@ -48,6 +48,8 @@ const mockEnvCreateSession = vi.fn()
 const mockEnvSendSessionMessage = vi.fn()
 const mockEnvListProjects = vi.fn()
 const mockEnvRemoveSession = vi.fn()
+/** A node's settings read; unreadable unless a test answers it. */
+const mockEnvGetRemoteAgentSettings = vi.fn()
 const mockToastError = vi.fn()
 
 /** The request of the `index`th turn handed to a session's host. */
@@ -90,6 +92,8 @@ vi.stubGlobal('window', {
     listProjects: mockEnvListProjects,
     removeSession: mockEnvRemoveSession,
     callSession: mockEnvCallSession,
+    getRemoteAgentSettings: mockEnvGetRemoteAgentSettings,
+    probeRemoteSandbox: vi.fn().mockRejectedValue(new Error('no probe')),
   },
   miniapp: { authorize: mockMiniAppAuthorize },
   dispatchEvent: vi.fn(),
@@ -102,6 +106,7 @@ const { useChatStore } = await import('../index')
 const { createDefaultPerSessionState, createDefaultProjectState } = await import('../defaults')
 const { useDraftsStore } = await import('../../drafts')
 const { _resetDraftSessionMap, claimDraftForSession, getDraftIdForSession } = await import('./draft-promote')
+const { _clearNodePrefsCache } = await import('./prefs-cache')
 
 function seedProject(path: string, sessionId: string, sessionPatch: Partial<ReturnType<typeof createDefaultPerSessionState>> = {}) {
   const proj = createDefaultProjectState()
@@ -151,6 +156,8 @@ beforeEach(() => {
     ? [{ projectId: 'local-project-1', path: '/proj' }]
     : [{ projectId: 'remote-project-1', path: '/work/app' }])
   mockEnvRemoveSession.mockReset().mockResolvedValue(undefined)
+  mockEnvGetRemoteAgentSettings.mockReset().mockRejectedValue(new Error('unreadable'))
+  _clearNodePrefsCache()
   mockEnvSendSessionMessage.mockReset().mockResolvedValue({
     sessionId: 'node-sid-1',
     status: 'idle',
@@ -392,6 +399,39 @@ describe('sendMessageImpl: remote node', () => {
       'env-1',
       expect.objectContaining({ providerId: 'claude' }),
     )
+  })
+
+  it("runs a remote draft's first turn with its node's defaults", async () => {
+    mockEnvGetRemoteAgentSettings.mockResolvedValue({
+      claude: { defaultModel: 'node-model', defaultEffort: '', permissionMode: 'plan', sandboxMode: '', disabledSkills: [], askUserQuestionPreviewFormat: '' },
+      codex: { defaultModel: '', defaultEffort: '', permissionPreset: '' },
+      experimentalClaudeOpenAiChatEnabled: false,
+      defaultLaunchPreapprovalEnabled: false,
+      experimentalMeshEnabled: false,
+    })
+    // Seeded before the node answered, the way a draft opened at startup is.
+    seedProject(remotePath, 'local-draft-sid', { preferredProvider: 'claude', selectedModel: 'local-model', permissionMode: 'default' })
+    useChatStore.setState((state) => ({ projectSessions: { ...state.projectSessions, [remotePath]: {
+      ...state.projectSessions[remotePath],
+      claudeModels: ['local-model', 'node-model'].map((id) => ({ id, name: id, description: '' })),
+    } } }))
+
+    await useChatStore.getState().sendMessage('hello')
+
+    expect(sentTurn()).toMatchObject({ model: 'node-model', permissionMode: 'plan' })
+  })
+
+  it("never reads a node's defaults for a session the node has taken a turn in", async () => {
+    seedProject(remotePath, 'node-sid-1', {
+      preferredProvider: 'claude',
+      sessionProvider: 'claude',
+      messages: [{ id: 'a0', role: 'assistant', content: [{ type: 'text', text: 'hi' }], status: 'complete', createdAt: '', providerId: 'claude' }],
+    })
+
+    await useChatStore.getState().sendMessage('again')
+
+    expect(mockEnvSendSessionMessage).toHaveBeenCalledTimes(1)
+    expect(mockEnvGetRemoteAgentSettings).not.toHaveBeenCalled()
   })
 
   it('passes selectedModel on remote claude send', async () => {

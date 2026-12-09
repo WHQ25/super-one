@@ -20,13 +20,14 @@ import { freshSubagentColorPool } from '../defaults'
 import type { ChatStoreSet } from './lifecycle'
 import { _getSessionCwd } from './persistence'
 import { resolveProvider } from './provider-routing'
-import { isUnsentSession, sessionDirectoryHint } from './session-liveness'
+import { isUnsentSession, sessionDirectoryHint, sessionHasHostedTurn } from './session-liveness'
 import { logWorktreeWrite } from '@superone/shared/session-worktree-log'
 import { deliverUserSend, type UserSendDelivery } from './send-replay'
 import type { SendWriteScope } from './send-write-scope'
 import { consumeDraftForSession, rekeyDraftForSession } from './draft-promote'
 import { resolveFailedRemoteSend } from '@/lib/failed-remote-sends'
 import { getProject, getScopedPerSession, mergeCallerScopedDirs } from './store-helpers'
+import { nodePrefsReady } from './agent-defaults'
 import { environmentIdForProjectKey } from '@superone/shared/session-location'
 import type { SessionEnvironmentSelection } from '@superone/shared/session-location'
 
@@ -145,7 +146,7 @@ function sessionSandboxMode(state: ChatStore, projectPath: string, session: PerS
 
 function sessionModel(state: ChatStore, projectPath: string, session: PerSessionState): { model?: string; effort?: string } {
   const runModel = HARNESS_STRATEGIES[resolveProvider(session)].runModel
-  if (runModel) return runModel(session, getProject(state, projectPath))
+  if (runModel) return runModel(session, getProject(state, projectPath), projectPath)
   return { model: session.selectedModel || undefined, effort: session.selectedEffort || undefined }
 }
 
@@ -183,11 +184,6 @@ function markContinued(set: ChatStoreSet, projectPath: string, from: string, to:
       },
     }
   })
-}
-
-/** A row the host accepted. A local optimistic bubble is not one. */
-function sessionHasHostedTurn(session: { messages: readonly { providerId?: string }[] }): boolean {
-  return session.messages.some((message) => message.providerId !== 'local')
 }
 
 /** Move the composer's draft entry to the id its host gave the session. */
@@ -238,7 +234,11 @@ export async function ensureHostSession(
   options: { requireActivation?: boolean } = {},
 ): Promise<string> {
   const candidate = writeScope.sessionId()
-  const session = getScopedPerSession(get(), candidate ? { projectPath, sessionId: candidate } : writeScope.target)
+  const target = candidate ? { projectPath, sessionId: candidate } : writeScope.target
+  // A draft becomes a node session with its node's defaults, not whatever it
+  // was seeded with before they loaded.
+  if (!sessionHasHostedTurn(getScopedPerSession(get(), target))) await nodePrefsReady(projectPath)
+  const session = getScopedPerSession(get(), target)
   const harness = resolveProvider(session)
   const connectionId = connectionIdForProjectKey(projectPath)
   let sid = candidate

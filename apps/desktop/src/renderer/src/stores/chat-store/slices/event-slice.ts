@@ -128,7 +128,7 @@ export const createEventSlice: StateCreator<ChatStore, [], [], EventSlice> = (se
       set(s => {
         const project = s.projectSessions[projectPath] ?? createDefaultProjectState()
         const previous = project._sessions[sessionId]
-        const base = previous ?? { ...applyCachedCodexPermissionPreset(createDefaultPerSessionState()), _historyHydrated: false }
+        const base = previous ?? { ...applyCachedCodexPermissionPreset(projectPath, createDefaultPerSessionState()), _historyHydrated: false }
         if (event.worktreePath !== undefined) {
           logWorktreeWrite('session_control_changed', {
             projectPath,
@@ -356,7 +356,7 @@ export const createEventSlice: StateCreator<ChatStore, [], [], EventSlice> = (se
           _sessions: {
             ...project._sessions,
             [eventSessionId]: {
-              ...applyCachedCodexPermissionPreset(createDefaultPerSessionState()),
+              ...applyCachedCodexPermissionPreset(projectPath, createDefaultPerSessionState()),
               _historyHydrated: false,
             },
           },
@@ -775,7 +775,7 @@ export const createEventSlice: StateCreator<ChatStore, [], [], EventSlice> = (se
       let remoteSessions = s.remoteSessions
       for (const entry of entries) {
         const prevProject = nextProjects[entry.projectPath] ?? createDefaultProjectState()
-        const prevSession = prevProject._sessions[entry.sid] ?? applyCachedCodexPermissionPreset(createDefaultPerSessionState())
+        const prevSession = prevProject._sessions[entry.sid] ?? applyCachedCodexPermissionPreset(entry.projectPath, createDefaultPerSessionState())
         const requestedLease = projectsAtRequest[entry.projectPath]?._sessions[entry.sid]?._controlLease
         const leaseFromEntry = entry.controlLease !== undefined && requestedLease === prevSession._controlLease
         const controlLease = leaseFromEntry ? entry.controlLease : prevSession._controlLease

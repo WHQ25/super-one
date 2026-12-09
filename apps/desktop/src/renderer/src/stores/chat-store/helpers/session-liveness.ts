@@ -36,6 +36,20 @@ export function isUnsentSession(session: PerSessionState | undefined): boolean {
   return !!session && !session._sideChatParentId && session.messages.length === 0 && !_isLiveSession(session)
 }
 
+/** A row the host accepted. A local optimistic bubble is not one. */
+export function sessionHasHostedTurn(session: { messages: readonly { providerId?: string }[] }): boolean {
+  return session.messages.some((message) => message.providerId !== 'local')
+}
+
+/**
+ * A session its host has taken no turn in: an unsent draft, or one whose first
+ * turn is painted but still on its way to being created there.
+ */
+export function isUnhostedSession(session: PerSessionState | undefined): boolean {
+  return isUnsentSession(session)
+    || (!!session && !session._sideChatParentId && session.messages.length > 0 && !sessionHasHostedTurn(session))
+}
+
 /**
  * The directory hint sent with a prewarm or send. A chosen worktree always goes;
  * an unsent, hydrated session also sends its own cwd so a cleared selection moves

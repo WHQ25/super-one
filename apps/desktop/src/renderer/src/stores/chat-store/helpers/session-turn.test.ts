@@ -30,6 +30,9 @@ const removeSession = vi.fn()
 const patchSessionSettings = vi.fn()
 const listProjects = vi.fn()
 const activateSession = vi.fn()
+const getAppSettings = vi.fn().mockResolvedValue({ agentPreference: {} })
+const getRemoteAgentSettings = vi.fn()
+const probeRemoteSandbox = vi.fn()
 
 vi.stubGlobal('window', {
   agent: {
@@ -40,9 +43,9 @@ vi.stubGlobal('window', {
   },
   app: {
     trace: vi.fn(),
-    getAppSettings: vi.fn().mockResolvedValue({ agentPreference: {} }),
+    getAppSettings,
   },
-  environment: { getSession, createSession, removeSession, patchSessionSettings, listProjects },
+  environment: { getSession, createSession, removeSession, patchSessionSettings, listProjects, getRemoteAgentSettings, probeRemoteSandbox },
   dispatchEvent: vi.fn(),
   addEventListener: vi.fn(),
   removeEventListener: vi.fn(),
@@ -56,6 +59,8 @@ const { createSendWriteScope } = await import('./send-write-scope')
 const { _resetDraftSessionMap, claimDraftForSession, getDraftIdForSession } = await import('./draft-promote')
 const { useDraftsStore } = await import('@/stores/drafts')
 const { selectVisibleDrafts } = await import('@/components/sidebar/draft-visibility')
+const { _clearNodePrefsCache, _loadDefaultSessionPrefs, cacheNodePrefs, sessionDefaultsFor } = await import('./prefs-cache')
+const { applyNodeAgentSettings } = await import('./agent-defaults')
 
 type SessionPatch = Partial<ReturnType<typeof createDefaultPerSessionState>>
 
@@ -100,6 +105,10 @@ beforeEach(() => {
     ? [{ projectId: 'local-project', path: '/proj/' }]
     : [{ projectId: 'node-project', path: '/work/app' }])
   activateSession.mockReset().mockResolvedValue(undefined)
+  _clearNodePrefsCache()
+  // A node without readable settings stays unloaded unless a test says otherwise.
+  getRemoteAgentSettings.mockReset().mockRejectedValue(new Error('settings.get unavailable'))
+  probeRemoteSandbox.mockReset().mockRejectedValue(new Error('sandbox.probe unavailable'))
 })
 
 describe('ensureHostSession', () => {
@@ -531,4 +540,98 @@ it('sends acp-antigravity thought_level from selectedAcpModeId as turn effort', 
   })
   expect(request.model).toBe('gemini-4-carbon')
   expect(request.effort).toBe('high')
+})
+
+describe('node defaults for remote drafts', () => {
+  const model = (id: string) => ({ id, name: id, description: '' })
+  const nodeSettings = (claude: { defaultModel?: string; permissionMode?: string; sandboxMode?: string } = {}) => ({
+    claude: { defaultModel: '', defaultEffort: '', permissionMode: '', sandboxMode: '', disabledSkills: [], askUserQuestionPreviewFormat: '', ...claude },
+    codex: { defaultModel: '', defaultEffort: '', permissionPreset: '' as const },
+    experimentalClaudeOpenAiChatEnabled: false,
+    defaultLaunchPreapprovalEnabled: false,
+    experimentalMeshEnabled: false,
+  })
+
+  beforeEach(async () => {
+    // This desktop's own defaults: what a remote draft must never pick up.
+    getAppSettings.mockResolvedValue({ agentPreference: {
+      claude: { defaultModel: 'local-model', defaultEffort: '', defaultPermissionMode: 'acceptEdits', defaultSandboxMode: '' },
+      codex: { defaultModel: '', defaultReasoningEffort: '', defaultPermissionPreset: '', defaultFastMode: false },
+    } })
+    await _loadDefaultSessionPrefs()
+  })
+
+  it("creates a remote draft with its node's defaults once they load", async () => {
+    getRemoteAgentSettings.mockResolvedValue(nodeSettings({ defaultModel: 'node-model', permissionMode: 'plan' }))
+    // Seeded before the node answered, the way a draft opened at startup is.
+    seed(NODE, 'draft-1', { preferredProvider: 'claude', selectedModel: 'local-model', permissionMode: 'default' },
+      { claudeModels: [model('local-model'), model('node-model')] })
+    await ensure(NODE).done
+    expect(getRemoteAgentSettings).toHaveBeenCalledWith('env-1')
+    expect(createSession).toHaveBeenCalledWith('env-1', expect.objectContaining({
+      settings: expect.objectContaining({ model: 'node-model', permissionMode: 'plan' }),
+    }))
+  })
+
+  it("keeps this desktop's defaults out of a remote draft when its node sets none", async () => {
+    getRemoteAgentSettings.mockResolvedValue(nodeSettings())
+    seed(NODE, 'draft-1', { preferredProvider: 'claude', selectedModel: 'local-model', permissionMode: 'default' },
+      { claudeModels: [model('node-first'), model('local-model')] })
+    await ensure(NODE).done
+    const settings = createSession.mock.calls[0][1].settings
+    expect(settings.model).toBe('node-first')
+    expect(settings.permissionMode).not.toBe('acceptEdits')
+  })
+
+  it("seeds a new remote draft from nothing local while its node's settings are unreadable", async () => {
+    useChatStore.getState().ensureSession(NODE)
+    const draft = project(NODE)._sessions[project(NODE)._activeSessionId!]
+    expect(draft.permissionMode).not.toBe('acceptEdits')
+    await ensure(NODE).done
+    expect(createSession.mock.calls[0][1].settings.permissionMode).not.toBe('acceptEdits')
+  })
+
+  it("keeps a permission the user picked on a remote draft over the node's default", async () => {
+    getRemoteAgentSettings.mockResolvedValue(nodeSettings({ permissionMode: 'bypassPermissions' }))
+    seed(NODE, 'draft-1', { preferredProvider: 'claude', permissionMode: 'plan' })
+    await ensure(NODE).done
+    // A Preferences read, then a save of another field, re-apply the node's settings.
+    applyNodeAgentSettings('env-1', nodeSettings({ permissionMode: 'bypassPermissions' }))
+    applyNodeAgentSettings('env-1', nodeSettings({ defaultModel: 'node-model', permissionMode: 'bypassPermissions' }))
+    expect(createSession.mock.calls[0][1].settings.permissionMode).toBe('plan')
+    expect(project(NODE)._sessions[project(NODE)._activeSessionId!].permissionMode).toBe('plan')
+  })
+
+  it("moves an untouched remote draft to the node's changed default", () => {
+    applyNodeAgentSettings('env-1', nodeSettings({ permissionMode: 'plan' }), null)
+    seed(NODE, 'draft-1', { preferredProvider: 'claude', permissionMode: 'plan' })
+    applyNodeAgentSettings('env-1', nodeSettings({ permissionMode: 'bypassPermissions' }))
+    expect(project(NODE)._sessions['draft-1'].permissionMode).toBe('bypassPermissions')
+  })
+
+  it("coerces a remote project's sandbox once its node's probe answers, after a Preferences read", async () => {
+    seed(NODE, 'draft-1', { preferredProvider: 'claude' })
+    // A Preferences read carries the settings but no probe.
+    applyNodeAgentSettings('env-1', nodeSettings({ sandboxMode: 'on' }))
+    expect(project(NODE).sandboxInfo.enabled).toBe(true)
+    getRemoteAgentSettings.mockResolvedValue(nodeSettings({ sandboxMode: 'on' }))
+    probeRemoteSandbox.mockResolvedValue({ capability: { supportLevel: 'unsupported', platform: 'linux', defaultMode: 'off' } })
+    await ensure(NODE).done
+    expect(probeRemoteSandbox).toHaveBeenCalledWith('env-1')
+    expect(project(NODE).sandboxInfo.enabled).toBe(false)
+  })
+
+  it("keeps a sandbox the user set on a remote project over its node's default", () => {
+    seed(NODE, 'draft-1', { preferredProvider: 'claude' }, { sandboxInfo: { enabled: true, autoAllowBash: true } })
+    applyNodeAgentSettings('env-1', nodeSettings({ sandboxMode: 'on' }), { supportLevel: 'always', platform: 'linux', defaultMode: 'on' })
+    expect(project(NODE).sandboxInfo).toEqual({ enabled: true, autoAllowBash: true })
+  })
+
+  it('keeps each node on its own defaults', () => {
+    cacheNodePrefs('env-1', nodeSettings({ permissionMode: 'plan' }))
+    cacheNodePrefs('env-2', nodeSettings({ permissionMode: 'bypassPermissions' }))
+    expect(sessionDefaultsFor(NODE, 'claude').permissionMode).toBe('plan')
+    expect(sessionDefaultsFor('remote:env-2:/work/app', 'claude').permissionMode).toBe('bypassPermissions')
+    expect(sessionDefaultsFor(LOCAL, 'claude').permissionMode).toBe('acceptEdits')
+  })
 })

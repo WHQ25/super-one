@@ -6,7 +6,7 @@ import { HARNESS_LAUNCH_OPTIONS } from '@superone/shared/launch-options'
 import { callSession } from '@/lib/session-client'
 import { getCachedAcpCatalog, sessionPatchFromAcpCatalog } from '@/stores/chat-store/harness/acp-handler'
 import { acpHarnessForAgent, type AcpHarnessId } from '@/stores/chat-store/harness/acp-slots'
-import { defaultPrefsCache, sessionDefaultsFor, toEffortLevel } from '@/stores/chat-store/helpers/prefs-cache'
+import { prefsFor, sessionDefaultsFor, toEffortLevel } from '@/stores/chat-store/helpers/prefs-cache'
 import type { PerSessionState } from '@/stores/chat-store/types'
 import { neutralSelection } from '../neutral-selection'
 import { automationWorktreeField, type HarnessStrategy } from '../strategy'
@@ -80,7 +80,7 @@ function createAcpStrategy(harnessId: AcpHarnessId): HarnessStrategy {
     },
     queuePolicy: 'always',
     slash: acpSlash,
-    seed: (session, { state, previousSession }) => {
+    seed: (session, { state, previousSession, projectPath }) => {
       const previousAgent = previousSession?.acpAgentId
       const carryPrevious = harnessId === 'acp-grok'
         && !!previousAgent
@@ -90,7 +90,7 @@ function createAcpStrategy(harnessId: AcpHarnessId): HarnessStrategy {
       session.acpAgentId = agentId
       const catalog = getCachedAcpCatalog(state.harnessResources[harnessId], agentId)
       if (catalog) {
-        const defaults = acpAgentDefaultsFor(defaultPrefsCache.agentPreference, harnessId)
+        const defaults = acpAgentDefaultsFor(prefsFor(projectPath).agentPreference, harnessId)
         const preferSelected = carryPrevious && !(defaults.defaultModel && !previousSession?.modelUserChosen)
           ? (previousSession?.selectedModel ?? null)
           : null
@@ -98,6 +98,7 @@ function createAcpStrategy(harnessId: AcpHarnessId): HarnessStrategy {
           ? (previousSession?.selectedAcpModeId ?? null)
           : null
         Object.assign(session, sessionPatchFromAcpCatalog(catalog, {
+          projectKey: projectPath,
           preferSelected,
           preferModeId,
           agentId,
@@ -112,10 +113,11 @@ function createAcpStrategy(harnessId: AcpHarnessId): HarnessStrategy {
       }
     },
     missingDefaults: () => ({}),
-    restore: (session, { state }) => {
+    restore: (session, { state, projectPath }) => {
       const catalog = session.acpAgentId ? getCachedAcpCatalog(state.harnessResources[harnessId], session.acpAgentId) : null
       return catalog
         ? sessionPatchFromAcpCatalog(catalog, {
+            projectKey: projectPath,
             preferSelected: session.selectedModel || null,
             preferModeId: session.selectedAcpModeId || (isAcpEffortConfigId(catalog.modeConfigId) ? (session.selectedEffort ?? null) : null),
             agentId: session.acpAgentId,
@@ -156,19 +158,19 @@ function createAcpStrategy(harnessId: AcpHarnessId): HarnessStrategy {
       effortUserChosen: false,
       acpModelsStatus: 'loading',
     }),
-    onSelect: ({ get, session, patch, prewarmAfterDispose }) => {
+    onSelect: ({ get, projectPath, session, patch, prewarmAfterDispose }) => {
       void get().initializeHarness(harnessId)
       const applyCachedCatalog = () => {
         const currentAgentId = session().acpAgentId ?? canonicalAgentId
         const catalog = getCachedAcpCatalog(get().harnessResources[harnessId], currentAgentId)
-        if (catalog) patch(sessionPatchFromAcpCatalog(catalog, { agentId: currentAgentId }))
+        if (catalog) patch(sessionPatchFromAcpCatalog(catalog, { projectKey: projectPath, agentId: currentAgentId }))
       }
       if (session().acpAgentId) {
         applyCachedCatalog()
         void prewarmAfterDispose()
         return
       }
-      const permissionMode = sessionDefaultsFor(harnessId).permissionMode
+      const permissionMode = sessionDefaultsFor(projectPath, harnessId).permissionMode
       patch({
         acpAgentId: canonicalAgentId,
         ...(session().messages.length === 0 && permissionMode ? { permissionMode } : {}),

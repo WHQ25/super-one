@@ -23,8 +23,9 @@ export function projectClaudeModels(state: ChatStore, projectPath: string): Mode
 
 export function getActivePerSession(state: ChatStore, projectPath?: string | null): PerSessionState {
   const proj = getProject(state, projectPath)
-  if (!proj._activeSessionId) return applyCachedCodexPermissionPreset(createDefaultPerSessionState())
-  return proj._sessions[proj._activeSessionId] ?? applyCachedCodexPermissionPreset(createDefaultPerSessionState())
+  const key = projectPath ?? state.activeProject ?? ''
+  if (!proj._activeSessionId) return applyCachedCodexPermissionPreset(key, createDefaultPerSessionState())
+  return proj._sessions[proj._activeSessionId] ?? applyCachedCodexPermissionPreset(key, createDefaultPerSessionState())
 }
 
 /**
@@ -168,7 +169,7 @@ export function updatePerSession(
   updater: (s: PerSessionState) => Partial<PerSessionState>,
 ): Partial<ChatStore> {
   const project = state.projectSessions[projectPath] ?? createDefaultProjectState()
-  const session = project._sessions[sessionId] ?? applyCachedCodexPermissionPreset(createDefaultPerSessionState())
+  const session = project._sessions[sessionId] ?? applyCachedCodexPermissionPreset(projectPath, createDefaultPerSessionState())
   const updates = updater(session)
   return {
     projectSessions: {
@@ -213,7 +214,7 @@ export function resolveActiveSessionId(project: ProjectState): string | null {
 export function getScopedPerSession(state: ChatStore, target?: SessionWriteTarget): PerSessionState {
   if (!target) return getActivePerSession(state)
   const project = state.projectSessions[target.projectPath]
-  return project?._sessions[target.sessionId] ?? applyCachedCodexPermissionPreset(createDefaultPerSessionState())
+  return project?._sessions[target.sessionId] ?? applyCachedCodexPermissionPreset(target.projectPath, createDefaultPerSessionState())
 }
 
 export function commitPerSession(

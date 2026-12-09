@@ -186,7 +186,7 @@ function seedDefaultModelAndEffort(harnessId: HarnessId, projectPath: string): {
   const project = state.projectSessions[projectPath] ?? createDefaultProjectState()
   const temp = createDefaultPerSessionState()
   const claudeModels = projectClaudeModels(state, projectPath)
-  HARNESS_STRATEGIES[harnessId].seed(temp, { state, project, claudeModels })
+  HARNESS_STRATEGIES[harnessId].seed(temp, { state, projectPath, project, claudeModels })
   const selection = HARNESS_STRATEGIES[harnessId].selection.read(temp)
   return {
     ...(selection.model ? { model: selection.model } : {}),

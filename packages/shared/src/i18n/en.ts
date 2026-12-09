@@ -8038,7 +8038,7 @@ export const en: Messages = {
         machine: 'Machine',
         project: 'Project',
         noProject: 'No Project',
-        remoteNoProjectHint: 'Pick a project to manage its Skills and MCP.',
+        remoteNoProjectHint: 'Pick a project to manage its Subagents, Skills, MCP Servers, Hooks and Plugins.',
       },
       providers: {
         claude: 'Claude Code',

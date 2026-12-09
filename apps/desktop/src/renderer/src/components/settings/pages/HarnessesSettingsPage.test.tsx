@@ -195,7 +195,11 @@ describe('first-party harness settings entries', () => {
     expect(screen.queryByRole('button', { name: HARNESS_LABELS.cursor })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: HARNESS_LABELS.dsh })).not.toBeInTheDocument()
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Preferences', 'Skills', expect.stringMatching(/MCP/)])
+    // Codex hooks have no node route, so that tab stays local.
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Preferences', 'Skills', expect.stringMatching(/MCP/), 'Plugins'])
+
+    await user.click(screen.getByRole('button', { name: HARNESS_LABELS.claude }))
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Preferences', 'Subagents', 'Skills', expect.stringMatching(/MCP/), 'Hooks', 'Plugins'])
   })
 
   it('asks for a node project before showing remote Skills', async () => {
@@ -206,7 +210,16 @@ describe('first-party harness settings entries', () => {
     await screen.findByRole('button', { name: HARNESS_LABELS.claude })
     expect(screen.getByRole('tab', { name: /Skills/ })).toHaveAttribute('data-state', 'active')
     expect(screen.getByText('project-picker')).toBeInTheDocument()
-    expect(screen.getByText('Pick a project to manage its Skills and MCP.')).toBeInTheDocument()
+    expect(screen.getByText('Pick a project to manage its Subagents, Skills, MCP Servers, Hooks and Plugins.')).toBeInTheDocument()
+  })
+
+  it.each(['agents', 'hooks', 'plugins'])('asks for a node project before showing remote %s', async (section) => {
+    hoisted.appState.settingsTarget = { connectionId: 'node-1', projectPath: null }
+    hoisted.appState.harnessConfigSection = section
+    render(<HarnessesSettingsPage />)
+
+    await screen.findByRole('button', { name: HARNESS_LABELS.claude })
+    expect(screen.getByText('project-picker')).toBeInTheDocument()
   })
 
   it('opens the dsh MCP configuration tab', async () => {

@@ -743,6 +743,24 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
     })
   }
 
+  /** Refresh the node's own clone of a marketplace. */
+  async pluginsUpdateMarketplace(projectId: string, name: string): Promise<unknown> {
+    return this.client.rpc('plugins.updateMarketplace', { projectId, provider: 'claude', name })
+  }
+
+  async pluginsReadMarketplace(projectId: string, marketplace: string, name: string): Promise<{ plugin?: unknown }> {
+    return this.client.rpc('plugins.readMarketplace', { projectId, provider: 'claude', marketplace, name })
+  }
+
+  async pluginsReadMarketplaceFile(
+    projectId: string,
+    marketplace: string,
+    name: string,
+    relativePath: string,
+  ): Promise<{ content?: string }> {
+    return this.client.rpc('plugins.readMarketplaceFile', { projectId, provider: 'claude', marketplace, name, relativePath })
+  }
+
   /** Node-local Claude agent catalog (user + project + plugins). */
   async agentsList(projectId: string): Promise<{
     agents?: Array<{

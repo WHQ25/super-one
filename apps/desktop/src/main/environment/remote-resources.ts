@@ -8,6 +8,7 @@
 import type {
   HookConfig,
   HookSavePayload,
+  MarketplacePluginDetail,
   CodexMcpOauthLoginOptions,
   CodexMcpOauthLoginResult,
   McpServerConfig,
@@ -375,6 +376,53 @@ export async function removeRemoteMarketplace(
 }
 
 /** Node-local hooks via `hooks.list`. Null when path is not remote. */
+/** `plugins.updateMarketplace`. Returns false when path is not remote. */
+export async function updateRemoteMarketplace(host: EnvironmentHost, folderPath: string, name: string): Promise<boolean> {
+  const ctx = await resolveRemoteResourceContext(host, folderPath)
+  if (!ctx) return false
+  const gw = asRemoteGw(host, ctx.environmentId)
+  if (!gw) return false
+  await gw.pluginsUpdateMarketplace(ctx.projectId, name)
+  return true
+}
+
+/** `plugins.readMarketplace`: a plugin as the node's marketplace clone has it. Null when unreadable. */
+export async function readRemoteMarketplacePlugin(
+  host: EnvironmentHost,
+  folderPath: string,
+  marketplace: string,
+  name: string,
+): Promise<MarketplacePluginDetail | null> {
+  const ctx = await resolveRemoteResourceContext(host, folderPath)
+  const gw = ctx ? asRemoteGw(host, ctx.environmentId) : null
+  if (!ctx || !gw) return null
+  try {
+    const result = await gw.pluginsReadMarketplace(ctx.projectId, marketplace, name)
+    return (result?.plugin as MarketplacePluginDetail | null | undefined) ?? null
+  } catch {
+    return null
+  }
+}
+
+/** `plugins.readMarketplaceFile`. Null when unreadable. */
+export async function readRemoteMarketplacePluginFile(
+  host: EnvironmentHost,
+  folderPath: string,
+  marketplace: string,
+  name: string,
+  relativePath: string,
+): Promise<string | null> {
+  const ctx = await resolveRemoteResourceContext(host, folderPath)
+  const gw = ctx ? asRemoteGw(host, ctx.environmentId) : null
+  if (!ctx || !gw) return null
+  try {
+    const result = await gw.pluginsReadMarketplaceFile(ctx.projectId, marketplace, name, relativePath)
+    return typeof result?.content === 'string' ? result.content : null
+  } catch {
+    return null
+  }
+}
+
 export async function listRemoteManagedHooks(
   host: EnvironmentHost,
   folderPath: string,

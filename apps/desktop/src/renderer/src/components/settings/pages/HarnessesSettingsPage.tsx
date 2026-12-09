@@ -68,6 +68,9 @@ import {
 
 const EMPTY_ACP: AcpAgentDescriptor[] = []
 
+/** Tabs whose pages read files under a project path, so a remote target needs a node project first. */
+const RESOURCE_SECTIONS: ReadonlySet<HarnessConfigSection> = new Set(['agents', 'skills', 'mcp', 'hooks', 'plugins'])
+
 export function listKeyForSettingsProvider(provider: string): string {
   return resolveLegacyHarnessId(provider) ?? provider
 }
@@ -405,7 +408,7 @@ function HarnessDetail({
   const { t } = useTranslation()
   const acpAgentId = item.acpAgentId
   const configTabs = configTabsFor(item.configProvider, remote)
-  // Without a node project, Skills and MCP would read this machine's files.
+  // Without a node project, the resource tabs would read this machine's files.
   const needsRemoteProject = useAppStore((s) => remote && s.settingsTarget.projectPath === null)
   const activeTab =
     configTabs && configSection && configTabs.includes(configSection)
@@ -489,18 +492,18 @@ function HarnessDetail({
                     ? <AntigravityAuthSettings key={authRefreshSeq} onAuthChanged={onRefresh} />
                     : <GrokAuthSettings key={authRefreshSeq} onAuthChanged={onRefresh} />
                 )}
-                {section === 'agents' && <AgentsPage />}
-                {(section === 'skills' || section === 'mcp') && needsRemoteProject ? <RemoteProjectPrompt /> : (
+                {RESOURCE_SECTIONS.has(section) && needsRemoteProject ? <RemoteProjectPrompt /> : (
                   <>
+                    {section === 'agents' && <AgentsPage />}
                     {section === 'skills' && <SkillsPage />}
                     {section === 'mcp' && <McpPage />}
+                    {section === 'hooks' && <HooksPage />}
+                    {/* dsh's plugin surface is its own: third-party cordis plugins, not
+                        the Claude/Codex marketplace this page otherwise shows. */}
+                    {section === 'plugins'
+                      && (item.provider === 'dsh' ? <DshPluginsPage /> : <PluginsPage />)}
                   </>
                 )}
-                {section === 'hooks' && <HooksPage />}
-                {/* dsh's plugin surface is its own: third-party cordis plugins, not
-                    the Claude/Codex marketplace this page otherwise shows. */}
-                {section === 'plugins'
-                  && (item.provider === 'dsh' ? <DshPluginsPage /> : <PluginsPage />)}
               </TabsContent>
             ))
           )}

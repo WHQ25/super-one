@@ -1418,7 +1418,7 @@ export const zh: Messages = {
         machine: '机器',
         project: '项目',
         noProject: '不指定项目',
-        remoteNoProjectHint: '选择项目后可管理它的 Skills 和 MCP。',
+        remoteNoProjectHint: '选择项目后可管理它的子代理、技能、MCP 服务器、Hooks 和插件。',
       },
       providers: {
         claude: 'Claude Code',

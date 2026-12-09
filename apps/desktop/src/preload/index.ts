@@ -1421,8 +1421,8 @@ const appAPI = {
   updatePlugins: (projectPath: string, updates: Array<{ key: string; scope: string }>) =>
     ipcRenderer.invoke(AgentIpcChannels.PLUGINS_UPDATE, projectPath, updates),
 
-  updateMarketplace: (name: string) =>
-    ipcRenderer.invoke(AgentIpcChannels.PLUGINS_UPDATE_MARKETPLACE, name),
+  updateMarketplace: (name: string, projectPath?: string) =>
+    ipcRenderer.invoke(AgentIpcChannels.PLUGINS_UPDATE_MARKETPLACE, name, projectPath),
 
   getGithubStars: (repoSlug: string) =>
     ipcRenderer.invoke(AgentIpcChannels.PLUGINS_GITHUB_STARS, repoSlug),
@@ -1484,10 +1484,10 @@ const appAPI = {
     ipcRenderer.invoke(AgentIpcChannels.PLUGINS_ADD_MARKETPLACE, source, scope, projectPath),
   removeMarketplace: (name: string, scope: string, projectPath: string) =>
     ipcRenderer.invoke(AgentIpcChannels.PLUGINS_REMOVE_MARKETPLACE, name, scope, projectPath),
-  readMarketplacePlugin: (marketplace: string, name: string) =>
-    ipcRenderer.invoke(AgentIpcChannels.PLUGINS_READ_MARKETPLACE, marketplace, name),
-  readMarketplacePluginFile: (marketplace: string, name: string, relativePath: string) =>
-    ipcRenderer.invoke(AgentIpcChannels.PLUGINS_READ_MARKETPLACE_FILE, marketplace, name, relativePath),
+  readMarketplacePlugin: (marketplace: string, name: string, projectPath?: string) =>
+    ipcRenderer.invoke(AgentIpcChannels.PLUGINS_READ_MARKETPLACE, marketplace, name, projectPath),
+  readMarketplacePluginFile: (marketplace: string, name: string, relativePath: string, projectPath?: string) =>
+    ipcRenderer.invoke(AgentIpcChannels.PLUGINS_READ_MARKETPLACE_FILE, marketplace, name, relativePath, projectPath),
 
   // Agents
   listAgents: (projectPath: string) =>

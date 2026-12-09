@@ -8,8 +8,9 @@ describe('configTabsFor', () => {
   })
 
   it('limits a remote target to what the node serves', () => {
-    expect(configTabsFor('claude', true)).toEqual(['preferences', 'skills', 'mcp'])
-    expect(configTabsFor('codex', true)).toEqual(['preferences', 'skills', 'mcp'])
+    expect(configTabsFor('claude', true)).toEqual(['preferences', 'agents', 'skills', 'mcp', 'hooks', 'plugins'])
+    // Codex hooks have no node route.
+    expect(configTabsFor('codex', true)).toEqual(['preferences', 'skills', 'mcp', 'plugins'])
     expect(configTabsFor('cursor', true)).toBeNull()
     expect(configTabsFor('dsh', true)).toBeNull()
   })

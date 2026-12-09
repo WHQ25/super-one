@@ -48,16 +48,16 @@ import {
   isAntigravityUnknownModelError,
   isDegradedAntigravityModelCatalog,
   resolveCachedAntigravityModelFallback,
-} from '../../acp/antigravity-model-guard'
-import type { AcpRuntime } from '../../acp/acp-runtime'
+} from '@superone/acp/antigravity-model-guard'
+import type { AcpRuntime } from '@superone/acp/acp-runtime'
 import { readAcpResourcesCache } from '../../acp/acp-resources-storage'
 import {
   createDesktopAcpRuntime,
   desktopAcpMcpSources,
   type DesktopAcpRuntimeOptions,
 } from '../../acp/desktop-acp-runtime'
-import type { FolderTrustRequest } from '../../acp/folder-trust'
-import { describeAcpRequestFailure } from '../../acp/acp-request-error'
+import type { FolderTrustRequest } from '@superone/acp/folder-trust'
+import { describeAcpRequestFailure } from '@superone/acp/acp-request-error'
 import { notifySessionRecapReceived } from '../../acp/acp-recap-focus'
 import { mapPermissionDecision, mapPermissionRequest, type PendingPermissionOptions } from '@superone/acp/permission-map'
 import { antigravityPermissionRequestOptions } from '@superone/acp/antigravity-protocol'
@@ -83,7 +83,7 @@ import {
   type GrokMcpElicitComplete,
   type GrokMcpElicitParams,
   type GrokScheduledTaskInject,
-} from '../../acp/acp-xai-extensions'
+} from '@superone/acp/acp-xai-extensions'
 import {
   TaskNotificationFlush,
   TaskNotificationQueue,
@@ -91,7 +91,7 @@ import {
   type TaskNotificationOptions,
 } from '../task-notification-queue'
 import { QueuedUserMessageQueue } from '../queued-user-message-queue'
-import { AntigravityGoalTracker } from './antigravity-goal-tracker'
+import { AntigravityGoalTracker } from '@superone/acp/antigravity-goal-tracker'
 import { antigravityAccountStore } from '@superone/acp/antigravity-account-store'
 import type { BackendCommand, BackendStartOptions, SendDelivery, SessionBackend, TaskNotificationInjectResult } from '../types'
 import {
@@ -101,15 +101,15 @@ import {
   rewindPreviewFromPoints,
   rewindResultFromExecute,
   type GrokRewindMode,
-} from '../../acp/acp-xai-session-ops'
+} from '@superone/acp/acp-xai-session-ops'
 import {
   parseGrokMcpInitProgress,
   parseGrokMcpServerStatus,
   parseGrokMcpServersUpdated,
   parseGrokMcpToolsChanged,
   upsertMcpServer,
-} from '../../acp/acp-xai-mcp-status'
-import { buildAcpSessionMcpServers } from '../../acp/acp-mcp'
+} from '@superone/acp/acp-xai-mcp-status'
+import { buildAcpSessionMcpServers } from '@superone/acp/acp-mcp'
 import { acceptedElicitationContent } from '@superone/shared/schema-form'
 
 export interface AcpBackendConfig {

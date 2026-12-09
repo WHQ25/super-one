@@ -4,8 +4,8 @@ import { claudeMcpToolRuleName, parseMcpToolName } from '@superone/shared/tool-u
 import {
   extractAntigravityToolNameFromTitle,
   normalizeAntigravityRawInput,
-} from '@superone/acp/antigravity-protocol'
-import { normalizeAcpTool } from '@superone/acp/tool-normalization'
+} from './antigravity-protocol'
+import { normalizeAcpTool } from './tool-normalization'
 
 export function toClaudeMcpToolName(raw: string): string | null {
   const name = raw.trim()

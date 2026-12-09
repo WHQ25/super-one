@@ -1,5 +1,5 @@
 import type { BackendStartOptions } from '../../main/session/types'
-import type { AcpRuntime } from '../../main/acp/acp-runtime'
+import type { AcpRuntime } from '@superone/acp/acp-runtime'
 
 /** Backend start options for an ACP session rooted at a throwaway project path. */
 export function acpStartOpts(config: unknown = {}): BackendStartOptions {

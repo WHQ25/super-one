@@ -25,7 +25,7 @@ Three different things get called "adding a provider". Picking wrong costs weeks
 | The thing you're adding | It's a… | Where the work goes |
 |---|---|---|
 | A different **model endpoint** for an existing harness (NVIDIA, a proxy, a custom OpenAI-compatible URL) | **API provider / credential** | Provider dialog + `sessions.api_provider_id` (which holds a *credentialId*) + `resolveService(consumer, { credentialId })`. **Zero** harness work. |
-| An agent that already **speaks ACP** | **New ACP agent id** | `apps/desktop/src/main/acp/agent-catalog.ts` + brand helpers in `packages/shared/src/harness/acp-brand.ts`. Gets its own `HarnessId` (like `acp-grok` / `acp-antigravity`) but reuses `AcpBackend`, the ACP runtime and `harness-ui/acp/`. |
+| An agent that already **speaks ACP** | **New ACP agent id** | `packages/acp/src/agent-catalog.ts` + brand helpers in `packages/shared/src/harness/acp-brand.ts`. Gets its own `HarnessId` (like `acp-grok` / `acp-antigravity`) but reuses `AcpBackend`, the ACP runtime and `harness-ui/acp/`. |
 | A CLI/SDK with its **own protocol and session model** | **New harness** | This document. |
 
 Ask explicitly before starting. "Support Grok" was an ACP agent; "support Cursor" was a harness.

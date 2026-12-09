@@ -7,7 +7,7 @@ import type {
   SlashCommandInfo,
 } from '@superone/shared/agent-types'
 import { isAntigravityAcpAgent } from '@superone/shared/acp-brand'
-import { listBuiltinAgentDescriptors, getBuiltinAgent } from './agent-catalog'
+import { listBuiltinAgentDescriptors, getBuiltinAgent } from '@superone/acp/agent-catalog'
 import { detectBuiltinAgents } from './acp-detect'
 import { discoverAntigravitySlashCommands } from '@superone/acp/antigravity-slash-commands'
 import { deriveSessionCatalog, modelCatalogFromSession } from '@superone/acp/config-map'

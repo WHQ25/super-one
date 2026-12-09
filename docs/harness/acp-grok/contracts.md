@@ -20,29 +20,29 @@ Upstream behavior SuperOne depends on that the published types do not state.
 
 - **Behavior:** `session/load` `_meta.noReplay: true` tells Grok to skip transcript replay. Desktop sets that boolean only when `launch.agentId` is `grok-build`. `session/new` does not send it. `drainLoadReplay` stays as a backstop and hands its still-pending `nextUpdate()` to the session pump, so the first live event is not dropped. SuperOne does not call `session/resume`.
 - **Observed:** grok-build `parse_no_replay` reads `_meta.noReplay` as a boolean.
-- **Depends on it:** `apps/desktop/src/main/acp/acp-runtime.ts` load params.
+- **Depends on it:** `packages/acp/src/acp-runtime.ts` load params.
 - **Guard:** `apps/desktop/src/main/acp/acp-runtime.test.ts`
 
 ## Context window on session/set_model
 
 - **Behavior:** The model list can include `contextWindows`. The menu lists those sizes and checks one: the user's last successful pick, otherwise the model's `contextWindow` when that size is listed, otherwise the first listed size. Choosing a different listed size is `session/set_model` `_meta.contextWindow` (camelCase, `CONTEXT_WINDOW_META_KEY`). Choosing the size that is already checked sends nothing. Omitting the key preserves the current window. `0` and other finite invalid numbers are sent once so the agent returns `invalid_params`; the host does not retry or swallow that error, and the check returns to the window it showed before the click. `session/set_config_option` does not carry the window. Changing the model omits the key and clears the pick. Choosing the same model again keeps the pick. The picker is shown only when more than one positive finite window is listed. A later `acp_models` row that omits both window fields keeps the `contextWindow` and `contextWindows` already stored for that model id. A row that names `contextWindow` is the catalog and may drop the list. When `session/new` returns both `configOptions` and `models`, the window list from `models` is kept on the ready catalog and on the cached extra models.
 - **Observed:** grok-build `resolve_switch_window` and sampling types `contextWindow` / `contextWindows`.
-- **Depends on it:** `apps/desktop/src/main/acp/acp-capabilities.ts#buildSetModelParams`, `Session.setSelectedSettings`, `AcpModelSelector` (context rows inside the model menu), `packages/chat-core/src/reducer.ts` (`withKeptContextWindows`). The usage-ring `contextWindow` field on session state is a different value and is not this wire key.
-- **Guard:** `apps/desktop/src/main/acp/acp-capabilities.test.ts`, `apps/desktop/src/main/session/session.test.ts`, `apps/desktop/src/renderer/src/harness-ui/acp/AcpModelSelector.test.tsx`, `apps/desktop/src/renderer/src/stores/chat-store/event-reducer/acp-models.test.ts`
+- **Depends on it:** `packages/acp/src/acp-capabilities.ts#buildSetModelParams`, `Session.setSelectedSettings`, `AcpModelSelector` (context rows inside the model menu), `packages/chat-core/src/reducer.ts` (`withKeptContextWindows`). The usage-ring `contextWindow` field on session state is a different value and is not this wire key.
+- **Guard:** `packages/acp/src/acp-capabilities.test.ts`, `apps/desktop/src/main/session/session.test.ts`, `apps/desktop/src/renderer/src/harness-ui/acp/AcpModelSelector.test.tsx`, `apps/desktop/src/renderer/src/stores/chat-store/event-reducer/acp-models.test.ts`
 
 ## MCP bearer token file
 
 - **Behavior:** An HTTP or SSE MCP server may carry `_meta["x.ai/mcp/bearerTokenFile"]`. Grok re-reads that file per request. An absolute path or a `~/` path is valid. A relative path must be sent unchanged so Grok returns `BearerTokenPathError::NotAbsolute`. The host does not copy the secret into headers.
 - **Observed:** grok-build `mcp_bearer_token_file.rs`.
-- **Depends on it:** `apps/desktop/src/main/acp/acp-mcp.ts#toAcpMcpServer`, `packages/runtime/src/fs/mcp-config-claude.ts` (`McpServerConfig.bearerTokenFile`).
-- **Guard:** `apps/desktop/src/main/acp/acp-mcp.test.ts`, `packages/runtime/src/fs/mcp-config-claude.test.ts`
+- **Depends on it:** `packages/acp/src/acp-mcp.ts#toAcpMcpServer`, `packages/runtime/src/fs/mcp-config-claude.ts` (`McpServerConfig.bearerTokenFile`).
+- **Guard:** `packages/acp/src/acp-mcp.test.ts`, `packages/runtime/src/fs/mcp-config-claude.test.ts`
 
 ## Folder trust
 
 - **Behavior:** Adding a SuperOne project is the trust decision. Desktop `grok-build` advertises `clientCapabilities._meta["x.ai/folderTrust"].interactive` and answers `x.ai/folder_trust/request` (and the `_x.ai/folder_trust/request` alias) with `{ outcome: "trust" }` without a dialog. Grok still withholds project rules, MCP, hooks, and skills until that grant. The request body is camelCase `sessionId`, `cwd`, `workspace`, and `configKinds`. The host does not write `~/.grok/trusted_folders.toml`. A handler timeout, throw, or any outcome other than the exact string `trust` is reject. The node does not advertise the capability. For `grok-build`, host project-scope MCP (`scope: "project"`, including `.claude/settings.json`) is omitted from `session/new` and `session/load` until that outcome is `trust`, then sent with `_x.ai/session/update_mcp_servers`. Later reload, toggle, and reconnect use the same trust bit. `updateMcpServers` also drops project-scope names while the session is untrusted, matching the trimmed name `toAcpMcpServer` sends, so a refresh cannot reattach them. A reject, or a session that never advertises trust, never attaches those servers. Other agents still send every scope.
 - **Observed:** grok-build `folder_trust_prompt.rs`. The agent timeout is 30 minutes. A grant persists the workspace key with `grant_folder_trust_key` and hot-reloads MCP, plugins, and project hooks.
-- **Depends on it:** `apps/desktop/src/main/acp/folder-trust.ts`, `apps/desktop/src/main/acp/acp-runtime.ts`, `apps/desktop/src/main/session/backends/acp-backend.ts`.
-- **Guard:** `apps/desktop/src/main/acp/folder-trust.test.ts`, `apps/desktop/src/main/acp/acp-runtime.test.ts`
+- **Depends on it:** `packages/acp/src/folder-trust.ts`, `packages/acp/src/acp-runtime.ts`, `apps/desktop/src/main/session/backends/acp-backend.ts`.
+- **Guard:** `packages/acp/src/folder-trust.test.ts`, `apps/desktop/src/main/acp/acp-runtime.test.ts`
 
 ## Node Grok initialize
 
@@ -72,7 +72,7 @@ Upstream behavior SuperOne depends on that the published types do not state.
 
 - **Behavior:** After a successful idle turn, the Grok pager client-pulls `x.ai/suggestPrompt` with camelCase `{ generation, sessionId, model? }`. The agent echoes `generation` and returns `{ suggestion, generation }`; `suggestion` may be null. SuperOne must send `_x.ai/suggestPrompt` (ACP `_` prefix); the bare name is method-not-found. SuperOne does not pass `model` unless a pin exists. A 45s client timeout matches the shell bound. Generation mismatch, silence tokens (`none`, `n/a`, …), empty text, and cancelled or leading-slash turns produce no event. A null/empty result is not emitted, so an earlier `x.ai/follow_ups` chip list is not wiped. Desktop fire-and-forgets so Send is not blocked; the node one-shot awaits before dispose/kill because that process dies with the turn. The shared `prompt_suggestion` event fills composer ghost text / chips. `x.ai/follow_ups` remains a mapped notification if the agent ever pushes chips to `clientIdentifier: superone`.
 - **Observed:** grok-build pager `Effect::FetchPromptSuggestion` (`xai-grok-pager` effects + `dispatch/prompt.rs`); shell `extensions/suggest/handle_suggest_prompt` and `sanitize_suggestion`.
-- **Depends on it:** `packages/shared/src/grok-suggest-prompt.ts`, `apps/desktop/src/main/acp/acp-runtime.ts`, `packages/acp/src/run-turn.ts`.
+- **Depends on it:** `packages/shared/src/grok-suggest-prompt.ts`, `packages/acp/src/acp-runtime.ts`, `packages/acp/src/run-turn.ts`.
 - **Guard:** `packages/shared/src/grok-suggest-prompt.test.ts`, `apps/desktop/src/main/acp/acp-runtime.test.ts`, `packages/acp/src/run-turn.test.ts`.
 
 ## Background task snapshot

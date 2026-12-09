@@ -9,7 +9,7 @@ import {
   grokYoloModeNotificationParams,
   parentMainThreadToolName,
   toClaudeMcpToolName,
-} from './acp-permission-meta'
+} from '@superone/acp/acp-permission-meta'
 import { isHiddenAcpPermissionSlashCommand } from '@superone/acp/slash-filter'
 
 // Avoid importing superone-mcp-server (pulls electron). Mirror real built-in names.

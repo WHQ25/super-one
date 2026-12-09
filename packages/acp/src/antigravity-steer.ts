@@ -1,11 +1,11 @@
 import type { AgentEvent } from '@superone/shared/agent-types'
-import type { XaiCorrelationState } from '@superone/acp/xai-state'
+import type { XaiCorrelationState } from './xai-state'
 import {
   extractAntigravityPromptResponseUsage,
   type AntigravityTurnThinkingScope,
   type AntigravityWireTurnUsage,
 } from './antigravity-runtime-bridge'
-import { markAntigravityForegroundTurnEnded } from '@superone/acp/antigravity-subagent'
+import { markAntigravityForegroundTurnEnded } from './antigravity-subagent'
 
 export interface AntigravityPromptWireResponse {
   stopReason?: unknown

@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { resolveDesktopGrokLaunch } from '../harness/grok-launch'
 import { spawnAcpProcess } from './acp-process'
 import { ensureShellPath } from '../shell-path'
-import { xaiExtWireMethod } from './acp-xai-extensions'
+import { xaiExtWireMethod } from '@superone/acp/acp-xai-extensions'
 import { resolveAcpClientVersion } from './acp-client-info'
 
 export interface GrokAuthConnection {

@@ -1,4 +1,4 @@
-import type { GrokAskUserQuestionParams } from '@superone/acp/xai-elicit'
+import type { GrokAskUserQuestionParams } from './xai-elicit'
 import type {
   AskUserQuestionRequest,
   PermissionRequest,
@@ -6,7 +6,7 @@ import type {
   QuestionAnnotations,
 } from '@superone/shared/agent-types'
 import { elicitationFormRequest } from '@superone/shared/schema-form'
-import { normalizeGrokQuestions } from '@superone/acp/xai-elicit'
+import { normalizeGrokQuestions } from './xai-elicit'
 
 /** Grok ACP client methods (agent → client). */
 export const XAI_ASK_USER_QUESTION = 'x.ai/ask_user_question'

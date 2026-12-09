@@ -4,7 +4,7 @@ import {
   type SpawnAcpProcessOptions,
 } from '@superone/acp/process'
 import log from '../logger'
-import type { ResolvedAcpLaunch } from './agent-catalog'
+import type { ResolvedAcpLaunch } from '@superone/acp/agent-catalog'
 
 export type { AcpProcessHandle, SpawnAcpProcessOptions }
 

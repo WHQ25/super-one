@@ -5,10 +5,10 @@ import {
   type RequestPermissionRequest,
   type RequestPermissionResponse,
 } from '@agentclientprotocol/sdk'
-import { resumeAcpSession } from '@superone/acp/session-resume'
+import { resumeAcpSession } from './session-resume'
 import type { PermissionMode } from '@superone/shared/agent-types'
 import { ANTIGRAVITY_AUTH_REQUIRED } from '@superone/shared/antigravity-auth'
-import type { SpawnAcpProcessOptions } from '@superone/acp/process'
+import type { SpawnAcpProcessOptions } from './process'
 import type {
   AcpAskUserQuestionGate,
   AcpPermissionGate,
@@ -16,8 +16,8 @@ import type {
   AcpRuntimeLaunchConfig,
 } from './acp-runtime'
 import type { ResolvedAcpLaunch } from './agent-catalog'
-import { prepareAntigravityLaunch } from '@superone/acp/antigravity-launch'
-import { antigravityAccountStore, isAccountAuthSatisfied } from '@superone/acp/antigravity-profile'
+import { prepareAntigravityLaunch } from './antigravity-launch'
+import { antigravityAccountStore, isAccountAuthSatisfied } from './antigravity-profile'
 import {
   antigravityPermissionDisposition,
   antigravityPermissionMode,
@@ -29,7 +29,7 @@ import {
   makeAntigravityUserInputResponse,
   selectAntigravityAutoApprovedOptionId,
   type AntigravityElicitationCreateResult,
-} from '@superone/acp/antigravity-protocol'
+} from './antigravity-protocol'
 import {
   extractAntigravityApiRetryEvent,
   isAntigravityCancelledChunk,
@@ -38,7 +38,7 @@ import {
   extractAntigravityPromptResponseUsage,
   extractAntigravityWireTurnUsage,
   type AntigravityWireTurnUsage,
-} from '@superone/acp/antigravity-db-usage'
+} from './antigravity-db-usage'
 import {
   advanceAntigravityThinkingStepAfterTools,
   closeAntigravityThinkingStep,
@@ -47,7 +47,7 @@ import {
   stampAntigravityThoughtDeltas,
   syncAntigravityTurnFromDb,
   type AntigravityTurnThinkingScope,
-} from '@superone/acp/antigravity-turn-thinking'
+} from './antigravity-turn-thinking'
 
 export {
   advanceAntigravityThinkingStepAfterTools,

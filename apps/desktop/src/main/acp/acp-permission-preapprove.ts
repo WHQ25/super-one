@@ -4,7 +4,7 @@ import { isBuiltInSuperoneTool, isToolPreapproved } from '../mcp/superone-mcp-se
 import { isTerminalTabsTool } from '../mcp/terminal-tabs-harness-gate'
 import { isAutomationTool } from '../mcp/automation-harness-gate'
 import { isAntigravityUserInputRequest } from '@superone/acp/antigravity-protocol'
-import { collectCandidateClaudeNames, hasSubagentToolMeta } from './acp-permission-meta'
+import { collectCandidateClaudeNames, hasSubagentToolMeta } from '@superone/acp/acp-permission-meta'
 
 export type AcpPreapproveReason = 'builtin' | 'preapproved'
 

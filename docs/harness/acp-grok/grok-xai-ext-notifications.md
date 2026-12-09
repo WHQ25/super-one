@@ -9,7 +9,7 @@ that state.
 
 | Layer | Source |
 |---|---|
-| Desktop method registration and active/wake scopes | `apps/desktop/src/main/acp/acp-runtime.ts` |
+| Desktop method registration and active/wake scopes | `packages/acp/src/acp-runtime.ts` |
 | Desktop interaction/settings/MCP callbacks | `apps/desktop/src/main/session/backends/acp-backend.ts` |
 | Correlation and mapping (desktop and node) | `packages/acp/src/xai-state.ts`, `xai-event-map.ts` |
 | Transcript reduction and workflow card synthesis | `packages/chat-core/src/host-workflow-card.ts` and reducers |

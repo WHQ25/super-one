@@ -20,13 +20,13 @@ import { decideAcpPermission } from './acp-permission-preapprove'
 import { getUnsavedBuffer } from './acp-unsaved-buffer'
 import { resolveAcpClientVersion } from './acp-client-info'
 import { ensureAntigravityGlobalSuperoneMcpConfig, extractSuperoneSessionEnv } from './antigravity-mcp-config'
-import type { AcpMcpSources } from './acp-mcp'
+import type { AcpMcpSources } from '@superone/acp/acp-mcp'
 import {
   createAcpRuntime,
   type AcpRuntime,
   type AcpRuntimeHost,
   type AcpRuntimeOptions,
-} from './acp-runtime'
+} from '@superone/acp/acp-runtime'
 
 // Arrow wrappers read each binding at call time, so module mocks and spies in
 // tests reach the shared driver.

@@ -29,13 +29,13 @@ import {
   extractModelsFromNewSessionResult,
   type AcpModeConfig,
   type AcpModelConfig,
-} from '@superone/acp/config-map'
+} from './config-map'
 import {
   spawnAcpProcess,
   type AcpProcessHandle,
   type AcpProcessLogger,
   type SpawnAcpProcessOptions,
-} from '@superone/acp/process'
+} from './process'
 import {
   cancelOpenAcpTools,
   getAcpAgentChunkMessageId,
@@ -44,17 +44,17 @@ import {
   mapStopReason,
   permissionModeFromAcpCurrentMode,
   trackOpenAcpTools,
-} from '@superone/acp/agent-event-mapper'
+} from './agent-event-mapper'
 import { buildAcpPromptContentAsync } from './acp-prompt'
-import { AcpKnownToolCalls } from '@superone/acp/tool-normalization'
-import { loadAcpSession, type AcpSessionUpdateMessage } from '@superone/acp/session-resume'
+import { AcpKnownToolCalls } from './tool-normalization'
+import { loadAcpSession, type AcpSessionUpdateMessage } from './session-resume'
 import { buildAcpSessionMcpServers, omitUntrustedProjectMcpServers, type AcpMcpSources } from './acp-mcp'
 import { acpHostContextText, isLeadingSlashPrompt } from './acp-host-context'
 import { antigravitySystemPromptAppend } from '@superone/shared/superone-system-prompt'
 import type { ExternalCliHarnessId } from '@superone/shared/environment/external-cli-install'
 import { resolveAcpLaunch, type ResolvedAcpLaunch } from './agent-catalog'
-import { handleReadTextFile, handleWriteTextFile } from '@superone/acp/acp-fs'
-import { AcpTerminalManager } from '@superone/acp/acp-terminals'
+import { handleReadTextFile, handleWriteTextFile } from './acp-fs'
+import { AcpTerminalManager } from './acp-terminals'
 import {
   XAI_ASK_USER_QUESTION,
   XAI_CONSENT_RECORD,
@@ -106,7 +106,7 @@ import {
   mapXaiStandaloneNotification,
   noteContextTokensFromMeta,
   noteContextWindow,
-} from '@superone/acp/xai-event-map'
+} from './xai-event-map'
 import {
   XAI_EXT_NOTIFICATION_METHODS,
   XAI_SESSION_NOTIFICATION,
@@ -115,7 +115,7 @@ import {
   noteToolCorrelationFromAgentEvents,
   parseXaiExtParams,
   type XaiCorrelationState,
-} from '@superone/acp/xai-state'
+} from './xai-state'
 import {
   GROK_ACP_CLIENT_IDENTIFIER,
   grokSessionPermissionMeta,
@@ -124,7 +124,7 @@ import {
 } from './acp-permission-meta'
 import {
   pickNonInteractiveAcpAuthMethod,
-} from '@superone/acp/auth-method'
+} from './auth-method'
 import {
   buildGrokConfigOverlay,
   buildGrokSessionMetaOverlay,
@@ -166,16 +166,16 @@ import {
   finishAntigravityManualCompaction,
   observeAntigravityCompaction,
   readAntigravityCompactionSteps,
-} from '@superone/acp/antigravity-compaction'
+} from './antigravity-compaction'
 import {
   isAntigravityUserInputRequest,
   normalizeAntigravitySessionUpdate,
-} from '@superone/acp/antigravity-protocol'
+} from './antigravity-protocol'
 import {
   cancelAntigravitySubagentWakeupWait,
   disposeAntigravitySubagentTracker,
   noteAntigravitySubagentEvents,
-} from '@superone/acp/antigravity-subagent'
+} from './antigravity-subagent'
 import type {
   AgentErrorInfo,
   AgentEvent,
@@ -325,7 +325,7 @@ export interface AcpRuntimeLogger extends AcpProcessLogger {
 
 /**
  * Host services the ACP driver needs. Desktop binds its main-process services
- * (`desktop-acp-runtime.ts`); a node runner binds its own.
+ * (`apps/desktop/src/main/acp/desktop-acp-runtime.ts`); a node runner binds its own.
  */
 export interface AcpRuntimeHost {
   log: AcpRuntimeLogger

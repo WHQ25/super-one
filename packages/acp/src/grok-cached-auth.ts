@@ -1,5 +1,5 @@
 import { GROK_AUTH_REQUIRED } from '@superone/shared/grok-auth'
-import { parseGrokAuthUrl } from '@superone/acp/auth-method'
+import { parseGrokAuthUrl } from './auth-method'
 
 /** Refuse Grok's expired-token browser fallback during chat startup. */
 export async function authenticateGrokCached(request: (method: string, params: Record<string, unknown>) => Promise<unknown>, methodId: string): Promise<void> {

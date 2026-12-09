@@ -32,7 +32,7 @@ vi.mock('../mcp/terminal-tabs-harness-gate', () => ({
 
 import { extractModelsFromNewSessionResult, extractModesFromNewSessionResult } from '@superone/acp/config-map'
 import { readAcpResourcesCache, upsertAcpAgentConfig, upsertAcpAgentModes } from './acp-model-cache'
-import type { AcpRuntime } from './acp-runtime'
+import type { AcpRuntime } from '@superone/acp/acp-runtime'
 import type { DesktopAcpRuntimeOptions } from './desktop-acp-runtime'
 import { AcpBackend, setAcpRuntimeFactory } from '../session/backends/acp-backend'
 

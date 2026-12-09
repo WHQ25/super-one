@@ -40,7 +40,7 @@ vi.mock('@superone/acp/antigravity-account-store', async (importOriginal) => ({
 import { AcpBackend, setAcpRuntimeFactory } from './acp-backend'
 import type { DesktopAcpRuntimeOptions } from '../../acp/desktop-acp-runtime'
 import { acpStartOpts as startOpts, mockAcpRuntime as mockRuntime } from '../../../test/fixtures/acp-backend-fixtures'
-import * as acpMcp from '../../acp/acp-mcp'
+import * as acpMcp from '@superone/acp/acp-mcp'
 
 describe('AcpBackend', () => {
   beforeEach(() => {

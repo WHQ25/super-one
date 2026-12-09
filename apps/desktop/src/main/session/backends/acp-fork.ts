@@ -7,16 +7,16 @@ import {
   methods,
   PROTOCOL_VERSION,
 } from '@agentclientprotocol/sdk'
-import { xaiExtWireMethod } from '../../acp/acp-xai-extensions'
+import { xaiExtWireMethod } from '@superone/acp/acp-xai-extensions'
 import {
   XAI_SESSION_FORK,
   buildGrokForkParams,
   grokForkTargetPromptIndex,
   parseGrokForkResponse,
-} from '../../acp/acp-xai-session-ops'
+} from '@superone/acp/acp-xai-session-ops'
 import { resolveAcpClientVersion } from '../../acp/acp-client-info'
-import { GROK_ACP_CLIENT_IDENTIFIER } from '../../acp/acp-permission-meta'
-import { resolveAcpLaunch } from '../../acp/agent-catalog'
+import { GROK_ACP_CLIENT_IDENTIFIER } from '@superone/acp/acp-permission-meta'
+import { resolveAcpLaunch } from '@superone/acp/agent-catalog'
 import { resolveDesktopGrokLaunch } from '../../harness/grok-launch'
 import { spawnAcpProcess } from '../../acp/acp-process'
 import log from '../../logger'

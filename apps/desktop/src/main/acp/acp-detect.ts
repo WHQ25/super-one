@@ -7,7 +7,7 @@ import { ensureShellPath } from '../shell-path'
 import { buildSafeEnv } from '@superone/runtime/spawn-env'
 import { resolveDesktopAntigravityLaunch } from '../harness/antigravity-launch'
 import { resolveDesktopGrokLaunch } from '../harness/grok-launch'
-import { BUILTIN_ACP_AGENTS, type AcpAgentDefinition } from './agent-catalog'
+import { BUILTIN_ACP_AGENTS, type AcpAgentDefinition } from '@superone/acp/agent-catalog'
 
 const execFileAsync = promisify(execFile)
 

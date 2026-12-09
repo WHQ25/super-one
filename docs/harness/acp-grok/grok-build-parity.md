@@ -1,7 +1,7 @@
 # Grok ACP host integration
 
 SuperOne launches the user's `grok agent stdio` as an ACP agent. Desktop uses
-`apps/desktop/src/main/acp/acp-runtime.ts` and `session/backends/acp-backend.ts`;
+`packages/acp/src/acp-runtime.ts` and `session/backends/acp-backend.ts`;
 the node uses `packages/acp/src/run-turn.ts`. Shared protocol mapping does not
 mean the two runtimes expose every control equally.
 

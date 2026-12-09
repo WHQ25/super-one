@@ -112,6 +112,7 @@ export function PlatformModelsPanel({
   const credentials = useSettingsStore((s) => s.credentials)
   const updateCredential = useSettingsStore((s) => s.updateCredential)
   const updateCustomPlatform = useSettingsStore((s) => s.updateCustomPlatform)
+  const providerScope = useSettingsStore((s) => s.providerScope)
   const isCustom = isCustomPlatform(platform)
 
   const planCreds = useMemo(
@@ -142,7 +143,7 @@ export function PlatformModelsPanel({
     enableModels,
     patchDiscovered,
     replaceDiscovered,
-  } = useModelDiscovery({ platform, plan, credential: selectedCred, updateCredential, updateCustomPlatform })
+  } = useModelDiscovery({ platform, plan, credential: selectedCred, updateCredential, updateCustomPlatform, providerScope })
 
   useEffect(() => {
     if (!catalogModelIndex) return

@@ -36,7 +36,7 @@ import { readdir, mkdir } from 'fs/promises'
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import { homedir } from 'os'
 import { getCachedHarnessResources } from '../db/database'
-import { resolveTestApiKey } from './provider-test-key'
+import { resolveTestApiKeyOn } from './provider-test-key'
 import { buildRemoteActiveService, platformDisplay, resolveChatService } from '../providers/resolver'
 import { syncDshPiAiProviders } from '../deepseek/deepseek-runtime-host'
 import { getPlatforms } from '../providers/registry'
@@ -2241,15 +2241,26 @@ export class AgentService {
       this.providerBindingChanged(consumer)
     })
 
-    windowIpc.handle(AgentIpcChannels.PROVIDERS_TEST_ENDPOINT, async (_event, data: { apiKey: string; credentialId?: string; baseUrl: string; endpoints: ServiceEndpoint[] }) => {
-      const apiKey = resolveTestApiKey({ api_key: data.apiKey, credential_id: data.credentialId })
+    // A node credential's secret is in that node's store, not this desktop's.
+    const testApiKey = async (data: { apiKey: string; credentialId?: string; connectionId?: string }): Promise<string> => {
+      return resolveTestApiKeyOn(
+        { api_key: data.apiKey, credential_id: data.credentialId, connectionId: data.connectionId },
+        async (connectionId, id) => {
+          const { getEnvironmentHost } = await import('../environment')
+          return getEnvironmentHost().getRemoteCredentialDecrypted(connectionId, id)
+        },
+      )
+    }
+
+    windowIpc.handle(AgentIpcChannels.PROVIDERS_TEST_ENDPOINT, async (_event, data: { apiKey: string; credentialId?: string; connectionId?: string; baseUrl: string; endpoints: ServiceEndpoint[] }) => {
+      const apiKey = await testApiKey(data)
       const results = await testServiceEndpoints(data.baseUrl, data.endpoints, apiKey)
       trace('providers.test', 'result', results)
       return { success: results.every((r) => r.success), results }
     })
 
-    windowIpc.handle(AgentIpcChannels.PROVIDERS_DISCOVER_MODELS, async (_event, data: { apiKey: string; credentialId?: string; baseUrl: string }) => {
-      const apiKey = resolveTestApiKey({ api_key: data.apiKey, credential_id: data.credentialId })
+    windowIpc.handle(AgentIpcChannels.PROVIDERS_DISCOVER_MODELS, async (_event, data: { apiKey: string; credentialId?: string; connectionId?: string; baseUrl: string }) => {
+      const apiKey = await testApiKey(data)
       const catalogIndex = await this.buildDiscoveryCatalogIndex()
       const result = await discoverModels(data.baseUrl, apiKey, catalogIndex)
       trace('providers.discover', 'result', result)

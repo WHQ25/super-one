@@ -202,7 +202,7 @@ export function EndpointOverrideFields({
 }) {
   const { t } = useTranslation()
   const { catalog } = useModelCatalog()
-  const { state: testState, run: runTest } = useEndpointTest()
+  const { state: testState, run: runTest } = useEndpointTest(useSettingsStore((s) => s.providerScope))
   const suggestions = useMemo(
     () => resolveEndpointModels(platform, plan, endpoint, catalog ?? undefined),
     [platform, plan, endpoint, catalog],

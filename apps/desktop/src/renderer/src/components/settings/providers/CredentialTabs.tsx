@@ -83,7 +83,7 @@ function KeyForm({
   const [secret, setSecret] = useState('')
   const [busy, setBusy] = useState(false)
   const isCustom = isCustomPlatformId(platformId)
-  const { state: testState, run: runTest } = useEndpointTest()
+  const { state: testState, run: runTest } = useEndpointTest(useSettingsStore((s) => s.providerScope))
 
   const overrides = credential?.overrides ?? pendingOverrides
   const test = useCallback(

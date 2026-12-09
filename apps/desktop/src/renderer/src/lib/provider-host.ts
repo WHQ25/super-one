@@ -23,3 +23,11 @@ export function codexProjectForScope(projectPath: string | null | undefined, sco
   if (scope === 'local') return remote ? null : projectPath
   return remote?.connectionId === scope ? projectPath : null
 }
+
+/**
+ * `connectionId` for provider IPC that resolves a stored key: a credential of
+ * a node target is in that node's store. Empty for this machine.
+ */
+export function credentialHost(scope: string): { connectionId?: string } {
+  return scope === 'local' ? {} : { connectionId: scope }
+}

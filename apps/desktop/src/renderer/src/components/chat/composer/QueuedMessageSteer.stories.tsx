@@ -66,7 +66,7 @@ const queuedMessages: ChatMessage[] = [
   },
 ]
 
-type SteerProvider = 'claude' | 'codex' | 'opencode' | 'acp-grok' | 'acp-antigravity'
+type SteerProvider = 'claude' | 'codex' | 'opencode' | 'acp-grok' | 'acp-antigravity' | 'cursor'
 interface QueueSteerArgs { provider: SteerProvider; nativeV2?: boolean; remote?: boolean; narrow?: boolean; steering?: boolean; steerLatencyMs?: number }
 
 /** Simulated node round-trip for `session.steer`; set per story. */
@@ -91,7 +91,7 @@ function seedQueuedMessages({ provider, nativeV2 = false, remote = false, steeri
     }],
     lastAssistantMessageId: 'active-assistant',
     queuedMessages,
-    ...(remote ? { runtimeCapabilities: { harnessId: provider, supportsQueuedSteer: provider !== 'acp-grok' } } : {}),
+    ...(remote ? { runtimeCapabilities: { harnessId: provider, supportsQueuedSteer: provider !== 'cursor' } } : {}),
     ...(provider === 'acp-grok' ? { acpAgentId: 'grok-build' } : {}),
     ...(provider === 'acp-antigravity' ? { acpAgentId: 'antigravity' } : {}),
     ...(provider === 'opencode' ? { runtimeCapabilities: { harnessId: 'opencode' as const, supportsQueuedSteer: nativeV2 } } : {}),
@@ -151,14 +151,14 @@ function SeedQueuedMessages({ children, args }: { children: ReactNode; args: Que
 
 function QueueSteerDemo({ provider, nativeV2, remote, narrow }: QueueSteerArgs) {
   const scrollViewportRef = useRef<HTMLDivElement>(null)
-  const label = provider === 'claude' ? 'Claude' : provider === 'codex' ? 'Codex' : provider === 'acp-grok' ? 'Grok' : provider === 'acp-antigravity' ? 'Antigravity' : 'OpenCode'
+  const label = provider === 'claude' ? 'Claude' : provider === 'codex' ? 'Codex' : provider === 'acp-grok' ? 'Grok' : provider === 'acp-antigravity' ? 'Antigravity' : provider === 'cursor' ? 'Cursor' : 'OpenCode'
 
   return (
     <div className={narrow ? "flex w-[360px] flex-col gap-2" : "flex w-[720px] flex-col gap-2"}>
       <p className="text-xs text-muted-foreground">
         Hover a queued message to steer the active {label} turn.
         {remote && ' Remote node queue; Edit and Delete withdraw the input from its host.'}
-        {remote && provider === 'acp-grok' ? ' This node supports the queue without advertising native steering.' : provider === 'claude'
+        {remote && provider === 'cursor' ? ' Node Cursor turns run one at a time, so the queue holds without steering.' : provider === 'claude'
           ? ' Claude delivers steered input at the next step boundary via SDK priority next without aborting running tools.'
           : provider === 'codex' ? ' Codex steers the active turn through turn/steer.'
           : provider === 'acp-grok' ? ' Grok calls x.ai/interject and leaves the live turn running.'
@@ -227,7 +227,8 @@ const steerActiveReply: NonNullable<Story['play']> = async ({ canvasElement }) =
 
 export const RemoteCodex: Story = { args: { provider: 'codex', remote: true }, globals: { harness: 'codex' }, play: steerActiveReply }
 export const RemoteClaude: Story = { args: { provider: 'claude', remote: true }, globals: { harness: 'claude' }, play: steerActiveReply }
-export const RemoteQueueWithoutSteer: Story = { args: { provider: 'acp-grok', remote: true }, globals: { harness: 'acp-grok' } }
+export const RemoteGrok: Story = { args: { provider: 'acp-grok', remote: true }, globals: { harness: 'acp-grok' }, play: steerActiveReply }
+export const RemoteQueueWithoutSteer: Story = { args: { provider: 'cursor', remote: true }, globals: { harness: 'cursor' } }
 export const RemoteCodexNarrow: Story = { ...RemoteCodex, args: { provider: 'codex', remote: true, narrow: true } }
 export const RemoteWithdraw: Story = {
   ...RemoteCodex,

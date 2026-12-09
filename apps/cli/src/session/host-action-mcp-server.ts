@@ -24,14 +24,12 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js'
 import {
-  buildAcpSuperoneMcpServer,
   buildClaudeHttpMcpServers,
   buildCodexSuperoneMcpConfig,
   buildOpenCodeSuperoneMcpConfig,
   buildSuperoneMcpHttpConfig,
   isValidSuperoneMcpSessionToken,
   SUPERONE_MCP_SESSION_HEADER,
-  type AcpSuperoneMcpServer,
   type CodexSuperoneMcpConfig,
   type OpenCodeSuperoneMcpConfig,
   type SuperoneMcpHttpConfig,
@@ -99,7 +97,6 @@ export interface HostActionMcpServerHandle {
   getHttpConfig(sessionId: string): SuperoneMcpHttpConfig
   getCodexMcpConfig(sessionId: string): CodexSuperoneMcpConfig
   getOpenCodeMcpConfig(sessionId: string): OpenCodeSuperoneMcpConfig
-  getAcpMcpServer(sessionId: string): AcpSuperoneMcpServer
   /**
    * Claude Agent SDK in-process MCP (type: 'sdk').
    * Caller must dispose after the turn so the McpServer is closed.
@@ -321,9 +318,6 @@ export async function startHostActionMcpServer(
     },
     getOpenCodeMcpConfig(sessionId: string) {
       return buildOpenCodeSuperoneMcpConfig(httpUrl, masterToken, sessionId)
-    },
-    getAcpMcpServer(sessionId: string) {
-      return buildAcpSuperoneMcpServer(httpUrl, masterToken, sessionId)
     },
     createClaudeSdkMcp(sessionId: string): ClaudeSdkMcpHandle {
       const server = createHostActionMcpServer(sessionId, opts.requestHostAction, {

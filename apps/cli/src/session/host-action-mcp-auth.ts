@@ -53,14 +53,6 @@ export interface OpenCodeSuperoneMcpConfig {
   enabled: true
 }
 
-/** ACP session/new HTTP MCP server descriptor. */
-export interface AcpSuperoneMcpServer {
-  type: 'http'
-  name: string
-  url: string
-  headers: Array<{ name: string; value: string }>
-}
-
 export function buildSuperoneMcpHttpConfig(
   httpUrl: string,
   masterToken: string,
@@ -101,20 +93,6 @@ export function buildOpenCodeSuperoneMcpConfig(
     url: base.url,
     headers: base.headers,
     enabled: true,
-  }
-}
-
-export function buildAcpSuperoneMcpServer(
-  httpUrl: string,
-  masterToken: string,
-  sessionId: string,
-): AcpSuperoneMcpServer {
-  const base = buildSuperoneMcpHttpConfig(httpUrl, masterToken, sessionId)
-  return {
-    type: 'http',
-    name: HOST_ACTION_MCP_NAME,
-    url: base.url,
-    headers: Object.entries(base.headers).map(([name, value]) => ({ name, value })),
   }
 }
 

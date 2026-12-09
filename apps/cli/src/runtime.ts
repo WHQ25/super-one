@@ -337,9 +337,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
           createHostActionClaudeMcp: (sessionId) => hostActionMcp.createClaudeSdkMcp(sessionId),
           // Codex / ACP / OpenCode: loopback HTTP with per-session HMAC.
           getCodexHostActionMcp: (sessionId) => hostActionMcp.getCodexMcpConfig(sessionId),
-          getAcpHostActionMcpServers: (sessionId) => [
-            hostActionMcp.getAcpMcpServer(sessionId),
-          ],
+          getAcpHostActionMcp: (sessionId) => hostActionMcp.getHttpConfig(sessionId),
           getOpenCodeHostActionMcp: (sessionId) => {
             const cfg = hostActionMcp.getHttpConfig(sessionId)
             return { url: cfg.url, headers: cfg.headers }

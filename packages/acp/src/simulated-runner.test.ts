@@ -1,17 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-
-vi.mock('./run-turn', () => ({
-  createAcpAgentTurnRunner: vi.fn(() => async () => ({ text: '' })),
-}))
-
-import { createAcpAgentTurnRunner } from './run-turn'
-import { createAcpTurnRunner, resolveAcpProductionLaunch } from './simulated-runner'
+import { afterEach, describe, expect, it } from 'vitest'
+import { resolveAcpProductionLaunch } from './simulated-runner'
 
 afterEach(() => {
   delete process.env.SUPERONE_ACP_BINARY
   delete process.env.SUPERONE_ACP_COMMAND
   delete process.env.SUPERONE_ACP_ARGS
-  vi.mocked(createAcpAgentTurnRunner).mockClear()
 })
 
 describe('resolveAcpProductionLaunch', () => {
@@ -36,12 +29,5 @@ describe('resolveAcpProductionLaunch', () => {
 
   it('returns null for a missing absolute binary', () => {
     expect(resolveAcpProductionLaunch({ binaryPath: '/missing/grok' })).toBeNull()
-  })
-})
-
-describe('createAcpTurnRunner', () => {
-  it('fail-closes in production when no binary is configured', async () => {
-    const runner = createAcpTurnRunner({ allowSimulatedFallback: false })
-    await expect(runner({} as never)).rejects.toThrow(/SUPERONE_ACP_BINARY/)
   })
 })

@@ -103,7 +103,7 @@ export interface NodeProductionRunnerOptions extends NodeCodexRunnerOptions {
   /** Host Action MCP for Claude (in-process SDK). */
   createHostActionClaudeMcp?: NodeClaudeRunnerOptions['createHostActionClaudeMcp']
   /** Host Action HTTP MCP for ACP session/new. */
-  getAcpHostActionMcpServers?: (sessionId: string) => unknown[] | null
+  getAcpHostActionMcp?: (sessionId: string) => { url: string; headers: Record<string, string> } | null
   /** Host Action HTTP MCP for OpenCode mcp.add. */
   getOpenCodeHostActionMcp?: (
     sessionId: string,
@@ -887,7 +887,7 @@ export function createProductionTurnRunner(opts: NodeProductionRunnerOptions): T
     nodeHome: opts.nodeHome,
     providers: opts.providers,
     env: Object.fromEntries(Object.entries(opts.env ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string')),
-    getAcpMcpServers: opts.getAcpHostActionMcpServers,
+    getAcpSuperoneMcp: opts.getAcpHostActionMcp,
     getOpenCodeSuperoneMcp: opts.getOpenCodeHostActionMcp,
     resolveBotTools: opts.resolveBotTools,
   })
@@ -941,6 +941,8 @@ export function createProductionTurnRunner(opts: NodeProductionRunnerOptions): T
         codex: codex.callOperation,
         opencode: acpOpenCode.callOperation,
         rewindGrok: async ({ session: grokSession, promptIndex, mode }) => {
+          const live = acpOpenCode.rewindLive(grokSession.sessionId, promptIndex, mode)
+          if (live) return live
           const launch = resolveProductionAcpLaunch({
             harnesses: opts.harnesses,
             acpBinaryPath: opts.acpBinaryPath,

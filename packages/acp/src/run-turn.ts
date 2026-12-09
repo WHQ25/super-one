@@ -13,7 +13,9 @@ import {
 import {
   client,
   methods,
+  type ActiveSession,
   type ActiveSessionMessage,
+  type ClientConnection,
 } from '@agentclientprotocol/sdk'
 import type { PermissionMode } from '@superone/shared/agent-types'
 import type { TurnRunner } from '@superone/runtime/session'
@@ -27,6 +29,12 @@ import { initializeAcpAgent } from './initialize'
 import { isAntigravityAcpAgent } from '@superone/shared/acp-brand'
 import { grokNodePermissionMeta, isGrokAcpLaunch } from './grok-turn-meta'
 import { spawnAcpProcess, type AcpLaunch } from './process'
+import {
+  loadAcpSession,
+  resumeAcpSession,
+  type AcpSessionResumeRequest,
+  type AcpSessionUpdateMessage,
+} from './session-resume'
 import {
   XAI_ASK_USER_QUESTION,
   XAI_EXIT_PLAN_MODE,
@@ -95,6 +103,41 @@ function extractAgentTextChunk(msg: ActiveSessionMessage): string | null {
     if (typeof u.text === 'string') return u.text
   }
   return null
+}
+
+const ACP_SESSION_RESUME_PREFIX = 'acp-session:'
+
+function acpSessionIdFromResume(providerResume: string | null | undefined): string | null {
+  const raw = providerResume?.trim() ?? ''
+  if (!raw.startsWith(ACP_SESSION_RESUME_PREFIX)) return null
+  return raw.slice(ACP_SESSION_RESUME_PREFIX.length).trim() || null
+}
+
+/**
+ * Reopen the previous turn's agent session, the same way desktop's runtime
+ * does: Antigravity through `session/resume`, other agents through
+ * `session/load` when they advertise it. Null starts a new session.
+ */
+async function resumeNodeAcpSession(connection: ClientConnection, opts: {
+  resumeId: string | null
+  antigravity: boolean
+  loadSession: boolean
+  request: AcpSessionResumeRequest
+  grok: boolean
+}): Promise<{ session: ActiveSession; held: Promise<AcpSessionUpdateMessage> | null } | null> {
+  const { resumeId, request } = opts
+  if (!resumeId) return null
+  try {
+    if (opts.antigravity) return { session: await resumeAcpSession(connection, resumeId, request), held: null }
+    if (!opts.loadSession) return null
+    const loaded = await loadAcpSession(connection, resumeId, opts.grok
+      ? { ...request, _meta: { ...request._meta, noReplay: true } }
+      : request)
+    return { session: loaded.session, held: loaded.held }
+  } catch (err) {
+    console.warn(`[acp] resuming session ${resumeId} failed, starting a new one:`, err)
+    return null
+  }
 }
 
 export function createAcpAgentTurnRunner(opts: RunAcpTurnOptions = {}): TurnRunner {
@@ -261,14 +304,21 @@ export function createAcpAgentTurnRunner(opts: RunAcpTurnOptions = {}): TurnRunn
       const connection = clientBuilder.connect(processHandle.stream)
       const grok = isGrokAcpLaunch(launch)
 
-      await initializeAcpAgent(connection, grok, opts)
+      const initResult = await initializeAcpAgent(connection, grok, opts)
 
       const mcpServers =
         opts.getMcpServers?.(input.session.sessionId) ?? opts.mcpServers ?? []
       const permissionMeta = grok
         ? { ...grokNodePermissionMeta(input.permissionMode), rules: superoneHostContext(input.systemPromptAppend) }
         : null
-      const active = await connection.agent
+      const resumed = await resumeNodeAcpSession(connection, {
+        resumeId: acpSessionIdFromResume(input.session.providerResume),
+        antigravity: isAntigravityAcpAgent(launch.agentId),
+        loadSession: initResult.agentCapabilities?.loadSession === true,
+        request: { cwd, mcpServers, ...(permissionMeta ? { _meta: permissionMeta } : {}) },
+        grok,
+      })
+      const active = resumed?.session ?? await connection.agent
         .buildSession({
           cwd,
           mcpServers: mcpServers as never,
@@ -319,9 +369,10 @@ export function createAcpAgentTurnRunner(opts: RunAcpTurnOptions = {}): TurnRunn
         agentId: launch.agentId ?? input.session.acpAgentId ?? undefined, status: 'ready' })
       if (!agentEventMapper) input.onEvent?.({ kind: 'status', status: 'streaming' })
       // Grok reads `_meta.rules` on session/new. Other ACP agents only see the
-      // user prompt, so the host block is prepended there. A leading slash
-      // stays intact: some agents replace the whole first block.
-      const prompt = grok || input.text.trimStart().startsWith('/')
+      // user prompt, so the host block is prepended to a new session's first
+      // prompt; a resumed session already has it. A leading slash stays
+      // intact: some agents replace the whole first block.
+      const prompt = grok || resumed || input.text.trimStart().startsWith('/')
         ? input.text
         : `${superoneHostContext(input.systemPromptAppend)}\n\n${input.text}`
       // session/prompt goes out here: from now the agent may act on the input.
@@ -342,7 +393,7 @@ export function createAcpAgentTurnRunner(opts: RunAcpTurnOptions = {}): TurnRunn
 
       try {
         const deadline = Date.now() + 300_000
-        let nextUpdatePromise = active.nextUpdate()
+        let nextUpdatePromise = resumed?.held ?? active.nextUpdate()
         const promptFailure = promptPromise.then(
           () => new Promise<never>(() => {}),
         )

@@ -13,7 +13,7 @@ Long-term docs affected: [acp-grok README](../harness/acp-grok/README.md#protoco
 
 ## Gap (2026-12-09)
 
-- **The node runner restarts the agent every turn.**
+- **The node runner restarts the agent every turn.** (Slice 1 fixes the resume.)
   - `packages/acp/src/run-turn.ts` spawns the agent for each turn, always calls
     `session/new`, stops waiting after 300 s and kills the process when the turn ends.
   - It writes `providerResume` (`acp-session:<id>`, :426) but never reads it, so every
@@ -94,6 +94,11 @@ dependencies.
      advertise fs/terminal capabilities.
    - Delete the one-shot paths.
 
+`acp-backend.ts` also holds Antigravity session logic that the node has no
+equivalent for: slash commands, the model guard, restarting the agent when the
+launch profile changes, usage recording and the goal tracker. Slice 7 decides,
+for each, whether to move it with the driver or give the node its own port.
+
 These stay on desktop:
 - `antigravity-auth-ipc` and `antigravity-auth-service` (Electron `shell`);
 - `antigravity-swarm-board` (`WebContents`);
@@ -101,6 +106,17 @@ These stay on desktop:
 - `acp-backend.ts`.
 
 ## Open questions
+
+- Should `acp-antigravity` stay exposed on the node while it is degraded? (#442
+  launches `agy`; the spawn context and permission flags come in slice 2.)
+- Should changes to the desktop-only Antigravity modules be required to land in
+  `packages/acp` first, as a review rule, until the move is done?
+- Grok on a resumed node turn gets the turn's permission mode only through
+  `session/load` `_meta`, the same way desktop resumes after a restart. A
+  resident desktop runtime instead sends `x.ai/yolo_mode_changed` when the mode
+  changes. A real check could not observe either path, because Grok made no
+  permission request in default mode, even for a write outside the cwd. Slice 7
+  shares the mode switch.
 
 - How does a headless node log in to Antigravity, given that `shell.openExternal`
   doesn't exist there?
@@ -118,5 +134,8 @@ These stay on desktop:
 ## Progress
 
 - [x] #442: the node starts `agy` for `acp-antigravity`. Covered by unit tests only.
-- [ ] Baseline: a real Grok and `agy` turn on a lab node (MBP).
-- [ ] Slices 1–8.
+- [x] Slice 1: the node resumes the agent session across turns (Grok `session/load`,
+  Antigravity `session/resume`). Checked 2026-12-09 on the MBP with real
+  `grok 1.0.106` and `agy 1.5.27`: two runner turns kept the same session id,
+  and the second turn recalled a word from the first.
+- [ ] Slices 2–8.

@@ -23,6 +23,7 @@ export async function initializeAcpAgent(connection: ClientConnection, grok: boo
     },
   }) as {
     authMethods?: Array<{ id?: string }>
+    agentCapabilities?: { loadSession?: boolean } | null
     _meta?: Record<string, unknown> | null
   }
 

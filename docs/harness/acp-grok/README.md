@@ -27,8 +27,9 @@ Last updated: 2026-12-03
 ### Protocol layer ownership
 
 `packages/acp` owns ACP mapping, tool normalization, config parsing, permission
-mapping, process spawn and xAI notification state. Desktop deep-imports these
-modules (`@superone/acp/<file>`) and keeps only its driver and Electron glue.
+mapping, process spawn, session load/resume (`session-resume`) and xAI
+notification state. Desktop deep-imports these modules (`@superone/acp/<file>`)
+and keeps only its driver and Electron glue.
 Change ACP protocol behaviour in the package, not in desktop.
 
 Host differences are options, not copies:
@@ -41,10 +42,11 @@ Host differences are options, not copies:
 | `MapPermissionRequestOptions` | Antigravity raw-input rewrite and security warning (`antigravityPermissionRequestOptions`) | none |
 | `SpawnAcpProcessOptions.log`, `createXaiCorrelationState({ debug })` | Main-process logger | none |
 
-The Antigravity protocol modules, `acp-fs` and `acp-terminals` are still
-desktop-only, so node has no Antigravity runtime bridge, stdout filtering,
-transcripts or usage, and advertises no fs/terminal client capabilities to
-non-Grok agents.
+Node reopens the previous turn's agent session the same way desktop does. The
+Antigravity protocol modules, `acp-fs` and `acp-terminals` are still
+desktop-only ([parity plan](../../plans/acp-node-parity.md)), so node has no
+Antigravity runtime bridge, stdout filtering, transcripts or usage, and
+advertises no fs/terminal client capabilities to non-Grok agents.
 
 ## Pin locations
 

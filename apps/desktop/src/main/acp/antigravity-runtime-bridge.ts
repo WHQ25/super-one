@@ -4,8 +4,8 @@ import {
   type ClientConnection,
   type RequestPermissionRequest,
   type RequestPermissionResponse,
-  type SessionConfigOption,
 } from '@agentclientprotocol/sdk'
+import { resumeAcpSession } from '@superone/acp/session-resume'
 import type { PermissionMode } from '@superone/shared/agent-types'
 import { ANTIGRAVITY_AUTH_REQUIRED } from '@superone/shared/antigravity-auth'
 import { resolveDesktopAntigravityLaunch } from '../harness/antigravity-launch'
@@ -281,17 +281,7 @@ export async function authenticateAntigravityRuntime(
   }
 }
 
-type AcpAgentWithAttach = {
-  attachSession(response: {
-    sessionId: string
-    configOptions?: SessionConfigOption[] | null
-    modes?: unknown
-    _meta?: Record<string, unknown> | null
-    [key: string]: unknown
-  }): ActiveSession
-}
-
-export async function resumeAntigravitySession(
+export function resumeAntigravitySession(
   connection: ClientConnection,
   resumeId: string,
   cwd: string,
@@ -300,47 +290,14 @@ export async function resumeAntigravitySession(
   systemPromptAppend?: string | null,
   additionalDirectories?: readonly string[],
 ): Promise<ActiveSession> {
-  const sessionResponse: {
-    sessionId: string
-    configOptions?: SessionConfigOption[] | null
-    modes?: unknown
-    _meta?: Record<string, unknown> | null
-    [key: string]: unknown
-  } = { sessionId: resumeId }
-  const agentWithAttach = connection.agent as unknown as AcpAgentWithAttach
-  const attached = agentWithAttach.attachSession(sessionResponse)
-  try {
-    const resumeMethod =
-      (methods.agent.session as Record<string, unknown>).resume ?? 'session/resume'
-    const result = (await connection.agent.request(resumeMethod as never, {
-      sessionId: resumeId,
-      cwd,
-      mcpServers,
-      ...(additionalDirectories && additionalDirectories.length > 0
-        ? { additionalDirectories: [...additionalDirectories] }
-        : {}),
-      _meta: antigravitySessionMeta(permissionMode, systemPromptAppend),
-    } as never)) as {
-      configOptions?: SessionConfigOption[] | null
-      models?: unknown
-      modes?: unknown
-      _meta?: Record<string, unknown> | null
-    } | null | undefined
-    if (result && typeof result === 'object') {
-      if (result.configOptions !== undefined) sessionResponse.configOptions = result.configOptions
-      if (result.models !== undefined) sessionResponse.models = result.models
-      if (result.modes !== undefined) sessionResponse.modes = result.modes
-      if (result._meta !== undefined) sessionResponse._meta = result._meta
-    }
-    return attached
-  } catch (err) {
-    try {
-      attached.dispose()
-    } catch {
-      void 0
-    }
-    throw err
-  }
+  return resumeAcpSession(connection, resumeId, {
+    cwd,
+    mcpServers,
+    ...(additionalDirectories && additionalDirectories.length > 0
+      ? { additionalDirectories: [...additionalDirectories] }
+      : {}),
+    _meta: antigravitySessionMeta(permissionMode, systemPromptAppend),
+  })
 }
 
 export async function applyAntigravityPermissionMode(

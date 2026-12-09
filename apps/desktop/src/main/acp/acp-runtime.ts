@@ -45,6 +45,7 @@ import {
 } from '@superone/acp/agent-event-mapper'
 import { buildAcpPromptContentAsync } from './acp-prompt'
 import { AcpKnownToolCalls } from '@superone/acp/tool-normalization'
+import { loadAcpSession, type AcpSessionUpdateMessage } from '@superone/acp/session-resume'
 import { getUnsavedBuffer } from './acp-unsaved-buffer'
 import { resolveAcpClientVersion } from './acp-client-info'
 import {
@@ -393,20 +394,6 @@ export interface AcpRuntimeOptions {
   cancelStopFallbackMs?: number
 }
 
-/**
- * ClientContext.attachSession is private in the SDK typings but available at
- * runtime — required so we can route session/update *during* session/load.
- */
-type AcpAgentWithAttach = {
-  attachSession(response: {
-    sessionId: string
-    configOptions?: SessionConfigOption[] | null
-    modes?: unknown
-    _meta?: Record<string, unknown> | null
-    [key: string]: unknown
-  }): ActiveSession
-}
-
 /** Content that must land on an assistant bubble (user prompt or agent auto-wake). */
 function isAgentInitiatedContentUpdate(update: { sessionUpdate?: string }): boolean {
   const kind = update.sessionUpdate
@@ -456,38 +443,6 @@ function isXaiTurnCompletedNotification(method: string, params: Record<string, u
   if (!update) return false
   const kind = update.sessionUpdate ?? update.session_update
   return kind === 'turn_completed'
-}
-
-type AcpSessionUpdateMessage = Awaited<ReturnType<ActiveSession['nextUpdate']>>
-
-/**
- * Discard historical session/update events replayed by session/load.
- * The quiet-timeout read stays pending: ACP's queue is FIFO, so abandoning
- * that `nextUpdate()` would steal the first live event from the pump.
- */
-async function drainLoadReplay(
-  session: ActiveSession,
-  maxQuietMs = 40,
-  maxEvents = 20_000,
-): Promise<{ drained: number; held: Promise<AcpSessionUpdateMessage> | null }> {
-  let drained = 0
-  for (;;) {
-    if (drained >= maxEvents) return { drained, held: null }
-    const pending = session.nextUpdate()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    try {
-      const msg = await Promise.race([
-        pending.then((m) => ({ kind: 'msg' as const, m })),
-        new Promise<{ kind: 'quiet' }>((resolve) => {
-          timer = setTimeout(() => resolve({ kind: 'quiet' }), maxQuietMs)
-        }),
-      ])
-      if (msg.kind === 'quiet') return { drained, held: pending }
-      drained += 1
-    } finally {
-      if (timer) clearTimeout(timer)
-    }
-  }
 }
 
 function formatProcessExit(
@@ -1018,40 +973,15 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
         session = null
       }
     } else if (resumeId && loadSessionCap) {
-      let loaded: ActiveSession | null = null
       try {
-        // Attach routing *before* load so replayed session/update is not dropped.
-        const sessionResponse: {
-          sessionId: string
-          configOptions?: SessionConfigOption[] | null
-          modes?: unknown
-          _meta?: Record<string, unknown> | null
-          [key: string]: unknown
-        } = { sessionId: resumeId }
-        const agentWithAttach = connection.agent as unknown as AcpAgentWithAttach
-        loaded = agentWithAttach.attachSession(sessionResponse)
         const loadMeta = launch.agentId === 'grok-build'
           ? { ...sessionMeta, noReplay: true }
           : sessionMeta
-        const loadResult = await connection.agent.request(
-          methods.agent.session.load,
-          {
-            sessionId: resumeId,
-            ...sessionRequestBase,
-            ...(Object.keys(loadMeta).length > 0 ? { _meta: loadMeta } : {}),
-          },
-        ) as {
-          configOptions?: SessionConfigOption[] | null
-          modes?: unknown
-          _meta?: Record<string, unknown> | null
-        } | null | undefined
-        if (loadResult && typeof loadResult === 'object') {
-          if (loadResult.configOptions !== undefined) sessionResponse.configOptions = loadResult.configOptions
-          if (loadResult.modes !== undefined) sessionResponse.modes = loadResult.modes
-          if (loadResult._meta !== undefined) sessionResponse._meta = loadResult._meta
-        }
-        const replay = await drainLoadReplay(loaded!)
-        session = loaded
+        const replay = await loadAcpSession(connection, resumeId, {
+          ...sessionRequestBase,
+          ...(Object.keys(loadMeta).length > 0 ? { _meta: loadMeta } : {}),
+        })
+        session = replay.session
         heldLoadUpdate = replay.held
         sessionVia = 'load'
         log.info(
@@ -1070,7 +1000,6 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
         const abandoned = heldLoadUpdate
         heldLoadUpdate = null
         if (abandoned) void abandoned.catch(() => {})
-        try { loaded?.dispose() } catch { /* ignore */ }
         try { session?.dispose() } catch { /* ignore */ }
         session = null
       }

@@ -34,9 +34,17 @@ const mocks = vi.hoisted(() => {
     nextUpdate: vi.fn(async () => updates.shift()!),
     dispose: vi.fn(),
   }
+  const attached = {
+    sessionId: 'acp-previous',
+    newSessionResponse: {},
+    prompt: vi.fn(async () => ({ stopReason: 'end_turn' })),
+    nextUpdate: vi.fn(),
+    dispose: vi.fn(),
+  }
   const connection = {
     agent: {
-      request: vi.fn(async () => ({})),
+      request: vi.fn(async (_method: string, _params?: unknown): Promise<unknown> => ({})),
+      attachSession: vi.fn(() => attached),
       buildSession: vi.fn(() => ({
         start: vi.fn(async () => {
           const registered = notificationHandlers.get('x.ai/session_notification')
@@ -86,6 +94,7 @@ const mocks = vi.hoisted(() => {
   }
   return {
     active,
+    attached,
     app,
     connection,
     notificationHandlers,
@@ -98,7 +107,7 @@ vi.mock('@agentclientprotocol/sdk', () => ({
   client: vi.fn(() => mocks.app),
   methods: {
     client: { session: { requestPermission: 'session/request_permission' } },
-    agent: { initialize: 'initialize', authenticate: 'authenticate', session: { setConfigOption: 'session/set_config_option' } },
+    agent: { initialize: 'initialize', authenticate: 'authenticate', session: { setConfigOption: 'session/set_config_option', load: 'session/load' } },
   },
   PROTOCOL_VERSION: 1,
 }))
@@ -556,5 +565,80 @@ describe('ACP production turn runner AgentEvents', () => {
       annotations: { 'Pick one?': { notes: 'Selected from the remote UI' } },
     })
     await turn
+  })
+})
+
+describe('ACP production turn runner resume', () => {
+  const replayChunk = {
+    kind: 'session_update',
+    notification: { sessionId: 'acp-previous', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'old reply' } } },
+    update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'old reply' } },
+  }
+
+  async function resumeTurn(opts: { agentId: string; loadSession?: boolean; failMethod?: string }) {
+    mocks.connection.agent.buildSession.mockClear()
+    mocks.connection.agent.attachSession.mockClear()
+    mocks.active.nextUpdate.mockResolvedValue({ kind: 'stop', stopReason: 'end_turn' })
+    mocks.attached.nextUpdate.mockReset()
+      .mockResolvedValueOnce(replayChunk)
+      .mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve({ kind: 'stop', stopReason: 'end_turn' }), 80)))
+    mocks.connection.agent.request.mockReset()
+    mocks.connection.agent.request.mockImplementation(async (method: string) => {
+      if (method === opts.failMethod) throw new Error('unknown session')
+      return method === 'initialize' ? { agentCapabilities: { loadSession: opts.loadSession ?? false } } : {}
+    })
+    try {
+      const result = await createAcpAgentTurnRunner({ launch: { command: '/opt/agent', agentId: opts.agentId } })({
+        session: { ...session(), providerResume: 'acp-session:acp-previous' },
+        messageId: 'm-resume',
+        text: 'next',
+        onAgentEvent: () => {},
+        onDelta: () => {},
+        signal: new AbortController().signal,
+      })
+      const calls = mocks.connection.agent.request.mock.calls as unknown as Array<[string, Record<string, unknown>]>
+      return { result, calls }
+    } finally {
+      mocks.connection.agent.request.mockImplementation(async () => ({}))
+    }
+  }
+
+  it('loads the previous Grok session without replaying its history', async () => {
+    const { result, calls } = await resumeTurn({ agentId: 'grok-build', loadSession: true })
+    const load = calls.find(([method]) => method === 'session/load')
+    expect(load?.[1]).toEqual(expect.objectContaining({
+      sessionId: 'acp-previous', cwd: '/tmp', _meta: expect.objectContaining({ noReplay: true, clientIdentifier: 'superone' }),
+    }))
+    expect(mocks.connection.agent.buildSession).not.toHaveBeenCalled()
+    expect(result).toEqual({ finalText: '', providerResume: 'acp-session:acp-previous' })
+  })
+
+  it('resumes an Antigravity session through session/resume', async () => {
+    mocks.attached.prompt.mockClear()
+    const { result, calls } = await resumeTurn({ agentId: 'antigravity' })
+    expect(mocks.attached.prompt).toHaveBeenCalledWith('next')
+    expect(calls.map(([method]) => method)).toContain('session/resume')
+    expect(calls.map(([method]) => method)).not.toContain('session/load')
+    expect(mocks.connection.agent.buildSession).not.toHaveBeenCalled()
+    expect(result.providerResume).toBe('acp-session:acp-previous')
+  })
+
+  it('starts a new session when the agent cannot load one', async () => {
+    const { result, calls } = await resumeTurn({ agentId: 'grok-build', loadSession: false })
+    expect(calls.map(([method]) => method)).not.toContain('session/load')
+    expect(mocks.connection.agent.buildSession).toHaveBeenCalled()
+    expect(result.providerResume).toBe('acp-session:acp-provider-1')
+  })
+
+  it('falls back to a new session when the load fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const { result } = await resumeTurn({ agentId: 'grok-build', loadSession: true, failMethod: 'session/load' })
+      expect(mocks.attached.dispose).toHaveBeenCalled()
+      expect(mocks.connection.agent.buildSession).toHaveBeenCalled()
+      expect(result.providerResume).toBe('acp-session:acp-provider-1')
+    } finally {
+      warn.mockRestore()
+    }
   })
 })

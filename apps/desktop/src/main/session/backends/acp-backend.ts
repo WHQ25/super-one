@@ -49,7 +49,13 @@ import {
   isDegradedAntigravityModelCatalog,
   resolveCachedAntigravityModelFallback,
 } from '../../acp/antigravity-model-guard'
-import { createAcpRuntime, type AcpRuntime, type AcpRuntimeOptions } from '../../acp/acp-runtime'
+import type { AcpRuntime } from '../../acp/acp-runtime'
+import { readAcpResourcesCache } from '../../acp/acp-resources-storage'
+import {
+  createDesktopAcpRuntime,
+  desktopAcpMcpSources,
+  type DesktopAcpRuntimeOptions,
+} from '../../acp/desktop-acp-runtime'
 import type { FolderTrustRequest } from '../../acp/folder-trust'
 import { describeAcpRequestFailure } from '../../acp/acp-request-error'
 import { notifySessionRecapReceived } from '../../acp/acp-recap-focus'
@@ -115,17 +121,17 @@ export interface AcpBackendConfig {
   cwd?: string
 }
 
-export type AcpRuntimeFactory = (opts: AcpRuntimeOptions) => Promise<AcpRuntime>
+export type AcpRuntimeFactory = (opts: DesktopAcpRuntimeOptions) => Promise<AcpRuntime>
 
 function readConfig(raw: unknown): AcpBackendConfig {
   if (raw && typeof raw === 'object') return raw as AcpBackendConfig
   return {}
 }
 
-let runtimeFactory: AcpRuntimeFactory = createAcpRuntime
+let runtimeFactory: AcpRuntimeFactory = createDesktopAcpRuntime
 
 export function setAcpRuntimeFactory(factory: AcpRuntimeFactory | null): void {
-  runtimeFactory = factory ?? createAcpRuntime
+  runtimeFactory = factory ?? createDesktopAcpRuntime
 }
 
 function sameDirSet(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
@@ -618,7 +624,10 @@ export class AcpBackend implements SessionBackend {
     if (models && models.models.length > 0) {
       this.emitModels(models, agentId, epoch)
     } else if (isAntigravityAcpAgent(agentId ?? undefined) && (configOptions?.length ?? 0) > 0) {
-      const cached = resolveCachedAntigravityModelFallback(this.startOpts?.model)
+      const cached = resolveCachedAntigravityModelFallback(
+        () => readAcpResourcesCache().modelsByAgentId?.antigravity,
+        this.startOpts?.model,
+      )
       this.modelConfigId = null
       if (cached) {
         this.emit({
@@ -2350,6 +2359,7 @@ export class AcpBackend implements SessionBackend {
     const runtime = this.runtime
     if (!runtime?.updateMcpServers || !this.startOpts) return
     const servers = buildAcpSessionMcpServers({
+      sources: desktopAcpMcpSources,
       cwd: this.effectiveCwd(this.startOpts),
       superoneSessionId: this.startOpts.sessionId,
       agentCapabilities: runtime.getAgentCapabilities(),
@@ -2382,6 +2392,7 @@ export class AcpBackend implements SessionBackend {
     const runtime = this.runtime
     if (!runtime?.updateMcpServers || !this.startOpts) return
     const servers = buildAcpSessionMcpServers({
+      sources: desktopAcpMcpSources,
       cwd: this.effectiveCwd(this.startOpts),
       superoneSessionId: this.startOpts.sessionId,
       agentCapabilities: runtime.getAgentCapabilities(),

@@ -8,17 +8,11 @@ import {
 import { resumeAcpSession } from '@superone/acp/session-resume'
 import type { PermissionMode } from '@superone/shared/agent-types'
 import { ANTIGRAVITY_AUTH_REQUIRED } from '@superone/shared/antigravity-auth'
-import { resolveDesktopAntigravityLaunch } from '../harness/antigravity-launch'
-import { assertExternalCliCompatible } from '../harness/resolve-runtime'
-import { getSuperoneMcpStdioConfig } from '../mcp/superone-mcp-stdio-state'
-import type { SpawnAcpProcessOptions } from './acp-process'
-import {
-  ensureAntigravityGlobalSuperoneMcpConfig,
-  extractSuperoneSessionEnv,
-} from './antigravity-mcp-config'
+import type { SpawnAcpProcessOptions } from '@superone/acp/process'
 import type {
   AcpAskUserQuestionGate,
   AcpPermissionGate,
+  AcpRuntimeHost,
   AcpRuntimeLaunchConfig,
 } from './acp-runtime'
 import type { ResolvedAcpLaunch } from './agent-catalog'
@@ -45,7 +39,6 @@ import {
   extractAntigravityWireTurnUsage,
   type AntigravityWireTurnUsage,
 } from '@superone/acp/antigravity-db-usage'
-import { decideAcpPermission } from './acp-permission-preapprove'
 import {
   advanceAntigravityThinkingStepAfterTools,
   closeAntigravityThinkingStep,
@@ -85,16 +78,17 @@ export interface AntigravityProcessLaunchOptions extends SpawnAcpProcessOptions 
 }
 
 export async function prepareAntigravityProcessLaunch(
+  host: AcpRuntimeHost,
   launch: ResolvedAcpLaunch,
   rawLaunch: AcpRuntimeLaunchConfig,
   permissionMode?: PermissionMode | null,
   superoneSessionId?: string,
 ): Promise<AntigravityProcessLaunchOptions> {
-  const resolved = resolveDesktopAntigravityLaunch(rawLaunch)
+  const resolved = host.resolveAntigravityLaunch(rawLaunch)
   if (!resolved) {
     throw new Error('Antigravity runtime not found. Check Settings → Harnesses → Antigravity.')
   }
-  assertExternalCliCompatible('acp-antigravity', resolved.command)
+  host.assertCliCompatible('acp-antigravity', resolved.command)
   const prepared = prepareAntigravityLaunch({
     args: resolved.args,
     env: launch.env,
@@ -107,12 +101,9 @@ export async function prepareAntigravityProcessLaunch(
   launch.env = prepared.env
   let globalSuperoneMcpReady = false
   if (superoneSessionId) {
-    const stdioConfig = getSuperoneMcpStdioConfig(superoneSessionId)
-    if (
-      stdioConfig &&
-      ensureAntigravityGlobalSuperoneMcpConfig(stdioConfig, undefined, undefined, prepared.geminiDir)
-    ) {
-      launch.env = { ...launch.env, ...extractSuperoneSessionEnv(stdioConfig) }
+    const mcpEnv = host.prepareAntigravitySuperoneMcp(superoneSessionId, prepared.geminiDir)
+    if (mcpEnv) {
+      launch.env = { ...launch.env, ...mcpEnv }
       globalSuperoneMcpReady = true
     }
   }
@@ -120,6 +111,7 @@ export async function prepareAntigravityProcessLaunch(
 }
 
 export async function handleAntigravityPermissionRequest(
+  host: Pick<AcpRuntimeHost, 'preDecidesPermission'>,
   params: RequestPermissionRequest,
   permissionGate: AcpPermissionGate,
   askUserQuestion?: AcpAskUserQuestionGate,
@@ -133,8 +125,7 @@ export async function handleAntigravityPermissionRequest(
     const answer = await askUserQuestion.request(question)
     return makeAntigravityUserInputResponse(params, answer)
   }
-  const hostDecision = decideAcpPermission(params)
-  if (hostDecision.kind !== 'prompt') {
+  if (host.preDecidesPermission(params)) {
     return permissionGate.request(params)
   }
   if (antigravityPermissionDisposition(permissionMode, params) === 'allow') {

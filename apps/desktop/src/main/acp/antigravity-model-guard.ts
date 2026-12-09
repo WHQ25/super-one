@@ -1,7 +1,6 @@
 import { isAntigravityAcpAgent } from '@superone/shared/acp-brand'
-import type { ModelOption } from '@superone/shared/agent-types'
+import type { AcpAgentModelCatalog, ModelOption } from '@superone/shared/agent-types'
 import { describeAcpRequestError } from './acp-request-error'
-import { readAcpResourcesCache } from './acp-resources-storage'
 import type { AcpRuntime } from './acp-runtime'
 
 const UNKNOWN_MODEL_RE = /\bunknown model(?:\s+id|\s+key)?\b/i
@@ -29,7 +28,9 @@ export function buildAntigravityModelCatalogError(requestedModel?: string | null
   )
 }
 
+/** `readCached` is the host's last stored Antigravity catalog; a read that throws counts as none. */
 export function resolveCachedAntigravityModelFallback(
+  readCached: () => AcpAgentModelCatalog | undefined,
   preferredModelId?: string | null,
 ): {
   models: ModelOption[]
@@ -37,7 +38,7 @@ export function resolveCachedAntigravityModelFallback(
   configId: string | null
 } | null {
   try {
-    const cached = readAcpResourcesCache().modelsByAgentId?.antigravity
+    const cached = readCached()
     if (!cached || cached.models.length === 0) return null
     const preferred = preferredModelId?.trim() || null
     const selectedModelId =

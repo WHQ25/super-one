@@ -7,7 +7,7 @@ vi.mock('../agent/resolve-cli', () => ({
   getNodeRuntime: () => ({ executable: '/fake/node', env: {} }),
 }))
 
-import type { AcpRuntimeOptions } from './acp-runtime'
+import type { DesktopAcpRuntimeOptions } from './desktop-acp-runtime'
 import { AcpBackend, setAcpRuntimeFactory } from '../session/backends/acp-backend'
 import { acpStartOpts as startOpts, mockAcpRuntime as mockRuntime } from '../../test/fixtures/acp-backend-fixtures'
 
@@ -22,7 +22,7 @@ describe('antigravity permission launch runtime restart', () => {
 
   it('restarts antigravity runtime with resumeSessionId across auto/bypass transitions while keeping standard modes in-process', async () => {
     const spawns: Array<{
-      permissionMode: AcpRuntimeOptions['permissionMode']
+      permissionMode: DesktopAcpRuntimeOptions['permissionMode']
       resumeSessionId: string | undefined
       closeSpy: ReturnType<typeof vi.fn>
       setPermissionModeSpy: ReturnType<typeof vi.fn>
@@ -80,7 +80,7 @@ describe('antigravity permission launch runtime restart', () => {
   it('defers antigravity process restart when setPermissionMode is called mid-turn and restarts on the next prompt', async () => {
     let releasePrompt!: () => void
     const spawns: Array<{
-      permissionMode: AcpRuntimeOptions['permissionMode']
+      permissionMode: DesktopAcpRuntimeOptions['permissionMode']
       resumeSessionId: string | undefined
       setPermissionModeSpy: ReturnType<typeof vi.fn>
     }> = []

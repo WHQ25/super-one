@@ -11,8 +11,8 @@ vi.mock('../logger', () => ({
   default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
 }))
 
-vi.mock('./acp-runtime', () => ({
-  createAcpRuntime: vi.fn(async () => ({
+vi.mock('./desktop-acp-runtime', () => ({
+  createDesktopAcpRuntime: vi.fn(async () => ({
     sessionId: 's',
     launch: { agentId: 'opencode', command: 'opencode', args: ['acp'], env: {}, cwd: '/' },
     getConfigOptions: () => [
@@ -73,7 +73,7 @@ import {
   resetAcpModelProbeStateForTests,
   getCachedSessionCatalog,
 } from './acp-model-cache'
-import { createAcpRuntime } from './acp-runtime'
+import { createDesktopAcpRuntime } from './desktop-acp-runtime'
 
 describe('acp-model-cache', () => {
   beforeEach(() => {
@@ -263,7 +263,7 @@ describe('acp-model-cache', () => {
       configByAgentId: {},
     })
     await refreshAcpModelsOnce()
-    const calls = vi.mocked(createAcpRuntime).mock.calls
+    const calls = vi.mocked(createDesktopAcpRuntime).mock.calls
     expect(calls.every((c) => c[0]?.launch?.agentId === 'grok-build')).toBe(true)
     expect(calls.some((c) => c[0]?.launch?.agentId === 'opencode')).toBe(false)
   })
@@ -286,9 +286,9 @@ describe('acp-model-cache', () => {
         },
       },
     })
-    vi.mocked(createAcpRuntime).mockClear()
+    vi.mocked(createDesktopAcpRuntime).mockClear()
     await refreshAcpModelsOnce()
-    expect(createAcpRuntime).not.toHaveBeenCalled()
+    expect(createDesktopAcpRuntime).not.toHaveBeenCalled()
   })
 
   it('probes models/modes only — does not collect slash commands at startup', async () => {
@@ -435,9 +435,9 @@ describe('acp-model-cache', () => {
         },
       },
     })
-    vi.mocked(createAcpRuntime).mockClear()
+    vi.mocked(createDesktopAcpRuntime).mockClear()
     await refreshAcpModelsOnce({ agentIds: ['antigravity'] })
-    expect(createAcpRuntime).toHaveBeenCalledTimes(1)
+    expect(createDesktopAcpRuntime).toHaveBeenCalledTimes(1)
 
     upsertAcpAgentConfig(
       'antigravity',
@@ -489,8 +489,8 @@ describe('acp-model-cache', () => {
       { id: 'gemini-pro-orchestrator', levels: [], supports: false },
     ])
 
-    vi.mocked(createAcpRuntime).mockClear()
+    vi.mocked(createDesktopAcpRuntime).mockClear()
     await refreshAcpModelsOnce({ agentIds: ['antigravity'] })
-    expect(createAcpRuntime).not.toHaveBeenCalled()
+    expect(createDesktopAcpRuntime).not.toHaveBeenCalled()
   })
 })

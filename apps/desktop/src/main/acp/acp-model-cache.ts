@@ -12,7 +12,7 @@ import { isAcpEffortConfigId, isAcpEffortConfigOption } from '@superone/shared/e
 import { overlayAcpModelList } from '@superone/shared/harness/acp-mode-catalog'
 import { withoutProjectScopedWorkflows } from '@superone/shared/workflow-commands'
 import { getBuiltinAgent } from './agent-catalog'
-import { createAcpRuntime } from './acp-runtime'
+import { createDesktopAcpRuntime } from './desktop-acp-runtime'
 import { discoverAntigravitySlashCommands } from '@superone/acp/antigravity-slash-commands'
 import {
   deriveSessionCatalog,
@@ -289,7 +289,7 @@ async function probeAgentConfig(agentId: string): Promise<AcpAgentConfigCatalog 
   const cwd = homedir()
   log.info('[acp-model-cache] probe start agent=%s', agentId)
 
-  const runtime = await createAcpRuntime({
+  const runtime = await createDesktopAcpRuntime({
     launch: {
       agentId,
       command: def.command,

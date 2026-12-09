@@ -7,12 +7,15 @@ import {
   PROTOCOL_VERSION,
   type Stream,
 } from '@agentclientprotocol/sdk'
-import { spawnAcpProcess } from './acp-process'
+import { spawnAcpProcess } from '@superone/acp/process'
 import { resolveDesktopGrokLaunch } from '../harness/grok-launch'
 import { openGrokAuthConnection } from './grok-auth-connection'
-vi.mock('./acp-process', () => ({ spawnAcpProcess: vi.fn() }))
+vi.mock('@superone/acp/process', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@superone/acp/process')>()),
+  spawnAcpProcess: vi.fn(),
+}))
 vi.mock('../harness/grok-launch', () => ({ resolveDesktopGrokLaunch: vi.fn() }))
-import { createAcpRuntime } from './acp-runtime'
+import { createDesktopAcpRuntime } from './desktop-acp-runtime'
 import {
   XAI_AUTH_GET_URL,
   XAI_CONSENT_RECORD,
@@ -194,7 +197,7 @@ describe('createAcpRuntime (in-process agent)', () => {
     ['opencode', true, true],
   ])('advertises local delegation capabilities for %s', async (agentId, terminal, hostFs) => {
     const captured: CapturedRequests = { newSession: null, prompts: [] }
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: {
         agentId,
         command: 'unused',
@@ -234,7 +237,7 @@ describe('createAcpRuntime (in-process agent)', () => {
         kill: vi.fn(async () => {}), closed: new Promise(() => {}),
       })
     }
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
     })
@@ -271,7 +274,7 @@ describe('createAcpRuntime (in-process agent)', () => {
     const clientToAgent = new TransformStream<Uint8Array>()
     const agentToClient = new TransformStream<Uint8Array>()
     agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       streamFactory: async () => ({
@@ -294,7 +297,7 @@ describe('createAcpRuntime (in-process agent)', () => {
     const outgoing = new TransformStream<Uint8Array>()
     const incoming = new TransformStream<Uint8Array>()
     app.connect(ndJsonStream(incoming.writable, outgoing.readable))
-    await expect(createAcpRuntime({
+    await expect(createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       streamFactory: async () => ({ stream: ndJsonStream(outgoing.writable, incoming.readable), dispose: () => {} }),
@@ -326,7 +329,7 @@ describe('createAcpRuntime (in-process agent)', () => {
     const agentToClient = new TransformStream<Uint8Array>()
     agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
     const clientStream = ndJsonStream(clientToAgent.writable, agentToClient.readable)
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       streamFactory: async () => ({
@@ -369,7 +372,7 @@ describe('createAcpRuntime (in-process agent)', () => {
     const agentToClient = new TransformStream<Uint8Array>()
     agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
     const clientStream = ndJsonStream(clientToAgent.writable, agentToClient.readable)
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       streamFactory: async () => ({
@@ -424,7 +427,7 @@ describe('createAcpRuntime (in-process agent)', () => {
     const agentToClient = new TransformStream<Uint8Array>()
     agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
     const clientStream = ndJsonStream(clientToAgent.writable, agentToClient.readable)
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       consentNotice: { request: async () => true },
@@ -472,7 +475,7 @@ describe('createAcpRuntime (in-process agent)', () => {
     const agentToClient = new TransformStream<Uint8Array>()
     agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
     const clientStream = ndJsonStream(clientToAgent.writable, agentToClient.readable)
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       mcpElicit: {
@@ -518,7 +521,7 @@ describe('createAcpRuntime (in-process agent)', () => {
     const agentToClient = new TransformStream<Uint8Array>()
     agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
     const clientStream = ndJsonStream(clientToAgent.writable, agentToClient.readable)
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       scheduledTaskInject: {
@@ -563,7 +566,7 @@ describe('createAcpRuntime (in-process agent)', () => {
     const clientToAgent = new TransformStream<Uint8Array>()
     const agentToClient = new TransformStream<Uint8Array>()
     agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       systemPromptAppend: 'Be terse.',
@@ -583,7 +586,7 @@ describe('createAcpRuntime (in-process agent)', () => {
 
   it('passes yoloMode on session/new when permissionMode is bypassPermissions', async () => {
     const captured: CapturedRequests = { newSession: null, prompts: [], notifications: [] }
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: {
         agentId: 'grok-build',
         command: 'unused',
@@ -605,7 +608,7 @@ describe('createAcpRuntime (in-process agent)', () => {
 
   it('passes autoMode and clientIdentifier on session/new when permissionMode is auto', async () => {
     const captured: CapturedRequests = { newSession: null, prompts: [], notifications: [] }
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: {
         agentId: 'grok-build',
         command: 'unused',
@@ -627,7 +630,7 @@ describe('createAcpRuntime (in-process agent)', () => {
 
   it('stamps reasoningEffort on session/new so spawn sampling matches the picker', async () => {
     const captured: CapturedRequests = { newSession: null, prompts: [], notifications: [] }
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: {
         agentId: 'grok-build',
         command: 'unused',
@@ -651,7 +654,7 @@ describe('createAcpRuntime (in-process agent)', () => {
   it('stamps reasoningEffort on session/load', async () => {
     const loadCapture: CapturedLoad = { loads: [], news: 0 }
     const captured: CapturedRequests = { newSession: null, prompts: [], notifications: [] }
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       resumeSessionId: 'prior-grok-session',
@@ -673,7 +676,7 @@ describe('createAcpRuntime (in-process agent)', () => {
   it('does not set noReplay on a non-Grok session/load', async () => {
     const loadCapture: CapturedLoad = { loads: [], news: 0 }
     const captured: CapturedRequests = { newSession: null, prompts: [], notifications: [] }
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'opencode', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       resumeSessionId: 'prior-custom-session',
@@ -685,7 +688,7 @@ describe('createAcpRuntime (in-process agent)', () => {
 
   it('advertises folder trust only when a handler is wired', async () => {
     const captured: CapturedRequests = { newSession: null, prompts: [], notifications: [] }
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       onFolderTrust: async () => 'reject',
@@ -699,7 +702,7 @@ describe('createAcpRuntime (in-process agent)', () => {
 
   it('does not advertise folder trust for a non-grok agent that has a handler', async () => {
     const captured: CapturedRequests = { newSession: null, prompts: [], notifications: [] }
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'opencode', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       onFolderTrust: async () => 'trust',
@@ -739,7 +742,7 @@ describe('createAcpRuntime (in-process agent)', () => {
     const agentToClient = new TransformStream<Uint8Array>()
     agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
     const clientStream = ndJsonStream(clientToAgent.writable, agentToClient.readable)
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       onFolderTrust: async (request) => {
@@ -790,7 +793,7 @@ describe('createAcpRuntime (in-process agent)', () => {
     const agentToClient = new TransformStream<Uint8Array>()
     agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
     const clientStream = ndJsonStream(clientToAgent.writable, agentToClient.readable)
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       onFolderTrust: () => new Promise(() => {}),
@@ -811,7 +814,7 @@ describe('createAcpRuntime (in-process agent)', () => {
 
   it('stamps yolo and auto false on session/new for Ask so Grok config cannot inherit auto', async () => {
     const captured: CapturedRequests = { newSession: null, prompts: [], notifications: [] }
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: {
         agentId: 'grok-build',
         command: 'unused',
@@ -832,7 +835,7 @@ describe('createAcpRuntime (in-process agent)', () => {
 
   it('setModel sends session/set_model with optional reasoningEffort meta', async () => {
     const captured: CapturedRequests = { newSession: null, prompts: [], notifications: [] }
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: {
         agentId: 'grok-build',
         command: 'unused',
@@ -903,7 +906,7 @@ describe('createAcpRuntime (in-process agent)', () => {
     const agentToClient = new TransformStream<Uint8Array>()
     agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
     const clientStream = ndJsonStream(clientToAgent.writable, agentToClient.readable)
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       streamFactory: async () => ({
@@ -958,7 +961,7 @@ describe('createAcpRuntime (in-process agent)', () => {
     agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
     const clientStream = ndJsonStream(clientToAgent.writable, agentToClient.readable)
 
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       streamFactory: async () => ({
@@ -983,7 +986,7 @@ describe('createAcpRuntime (in-process agent)', () => {
 
   it('setPermissionMode notifies x.ai/yolo_mode_changed with always-approve params', async () => {
     const captured: CapturedRequests = { newSession: null, prompts: [], notifications: [] }
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: {
         agentId: 'grok-build',
         command: 'unused',
@@ -1017,7 +1020,7 @@ describe('createAcpRuntime (in-process agent)', () => {
 
   it('setPermissionMode auto → always-approve clears auto and enables yolo without a client filter', async () => {
     const captured: CapturedRequests = { newSession: null, prompts: [], notifications: [] }
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: {
         agentId: 'grok-build',
         command: 'unused',
@@ -1046,7 +1049,7 @@ describe('createAcpRuntime (in-process agent)', () => {
 
   it('stamps session/prompt _meta.mode from the tracked ACP session mode', async () => {
     const captured: CapturedRequests = { newSession: null, prompts: [], notifications: [] }
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permissionMode: 'auto',
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
@@ -1082,7 +1085,7 @@ describe('createAcpRuntime (in-process agent)', () => {
     const clientToAgent = new TransformStream<Uint8Array>()
     const agentToClient = new TransformStream<Uint8Array>()
     agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       streamFactory: async () => ({
@@ -1118,7 +1121,7 @@ describe('createAcpRuntime (in-process agent)', () => {
     const clientToAgent = new TransformStream<Uint8Array>()
     const agentToClient = new TransformStream<Uint8Array>()
     agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permissionMode: 'plan',
       onPermissionModeResolved: (mode) => { resolved.push(mode) },
@@ -1162,7 +1165,7 @@ describe('createAcpRuntime (in-process agent)', () => {
       return originalNotify.call(this, method, params as never)
     })
     try {
-      const runtime = await createAcpRuntime({
+      const runtime = await createDesktopAcpRuntime({
         launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
         permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
         streamFactory: async () => ({
@@ -1205,7 +1208,7 @@ describe('createAcpRuntime (in-process agent)', () => {
     const clientToAgent = new TransformStream<Uint8Array>()
     const agentToClient = new TransformStream<Uint8Array>()
     agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       streamFactory: async () => ({
@@ -1246,7 +1249,7 @@ describe('createAcpRuntime (in-process agent)', () => {
     const clientToAgent = new TransformStream<Uint8Array>()
     const agentToClient = new TransformStream<Uint8Array>()
     agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       streamFactory: async () => ({
@@ -1289,7 +1292,7 @@ describe('createAcpRuntime (in-process agent)', () => {
     const clientToAgent = new TransformStream<Uint8Array>()
     const agentToClient = new TransformStream<Uint8Array>()
     agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permissionMode: 'auto',
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
@@ -1350,7 +1353,7 @@ describe('createAcpRuntime (in-process agent)', () => {
     const clientToAgent = new TransformStream<Uint8Array>()
     const agentToClient = new TransformStream<Uint8Array>()
     agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
         launch: { agentId: 'antigravity', command: 'unused', defaultCwd: '/tmp/proj' },
         permissionMode: 'default',
         permission: {
@@ -1399,7 +1402,7 @@ describe('createAcpRuntime (in-process agent)', () => {
 
   it('streams text then completes', async () => {
     const events: AgentEvent[] = []
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: {
         agentId: 'opencode',
         command: 'unused',
@@ -1446,7 +1449,7 @@ describe('createAcpRuntime (in-process agent)', () => {
     const clientToAgent = new TransformStream<Uint8Array>()
     const agentToClient = new TransformStream<Uint8Array>()
     agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       onSessionEvent: (e) => sessionEvents.push(e),
@@ -1481,7 +1484,7 @@ describe('createAcpRuntime (in-process agent)', () => {
     const clientToAgent = new TransformStream<Uint8Array>()
     const agentToClient = new TransformStream<Uint8Array>()
     agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       streamFactory: async () => ({
@@ -1552,7 +1555,7 @@ describe('createAcpRuntime (in-process agent)', () => {
       } catch { /* ignore */ }
     }
 
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       onSessionEvent: (e) => sessionEvents.push(e),
@@ -1645,7 +1648,7 @@ describe('createAcpRuntime (in-process agent)', () => {
       } catch { /* ignore */ }
     }
 
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       onSessionEvent: (e) => sessionEvents.push(e),
@@ -1726,7 +1729,7 @@ describe('createAcpRuntime (in-process agent)', () => {
       } catch { /* ignore */ }
     }
 
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       onSessionEvent: (e) => sessionEvents.push(e),
@@ -1804,7 +1807,7 @@ describe('createAcpRuntime (in-process agent)', () => {
       } catch { /* ignore */ }
     }
 
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       onSessionEvent: (e) => sessionEvents.push(e),
@@ -1877,7 +1880,7 @@ describe('createAcpRuntime (in-process agent)', () => {
       } catch { /* ignore */ }
     }
 
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       onSessionEvent: (e) => sessionEvents.push(e),
@@ -1957,7 +1960,7 @@ describe('createAcpRuntime (in-process agent)', () => {
       } catch { /* ignore */ }
     }
 
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       onSessionEvent: (e) => sessionEvents.push(e),
@@ -2013,7 +2016,7 @@ describe('ACP host integration (MCP + system prompt)', () => {
     { agentId: 'grok-build', resumeSessionId: undefined, appended: false },
   ])('preserves host instructions for $agentId resume=$resumeSessionId', async ({ agentId, resumeSessionId, appended }) => {
     const captured: CapturedRequests = { newSession: null, prompts: [], notifications: [] }
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId, command: 'unused', defaultCwd: '/tmp/proj' },
       superoneSessionId: 'host-context-test',
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
@@ -2042,7 +2045,7 @@ describe('ACP host integration (MCP + system prompt)', () => {
     agentCapabilities?: Record<string, unknown>
     prompts?: string[]
   }) {
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'opencode', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       superoneSessionId: opts.superoneSessionId,
@@ -2084,7 +2087,7 @@ describe('ACP host integration (MCP + system prompt)', () => {
   it('loads an existing session when loadSession is advertised and resumeSessionId is set', async () => {
     const loadCapture: CapturedLoad = { loads: [], news: 0 }
     const captured: CapturedRequests = { newSession: null, prompts: [] }
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       superoneSessionId: 'sid-load',
@@ -2131,7 +2134,7 @@ describe('ACP host integration (MCP + system prompt)', () => {
     const agentToClient = new TransformStream<Uint8Array>()
     agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
     const texts: string[] = []
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'opencode', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       resumeSessionId: 'prior-session',
@@ -2179,7 +2182,7 @@ describe('ACP host integration (MCP + system prompt)', () => {
     agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
     const clientStream = ndJsonStream(clientToAgent.writable, agentToClient.readable)
 
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       resumeSessionId: 'missing-id',
@@ -2279,7 +2282,7 @@ describe('ACP host integration (MCP + system prompt)', () => {
     const agentToClient = new TransformStream<Uint8Array>()
     agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
     try {
-      const runtime = await createAcpRuntime({
+      const runtime = await createDesktopAcpRuntime({
         launch: { agentId, command: 'unused', defaultCwd: '/tmp/proj' },
         permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
         superoneSessionId: 'sid-mcp-trust',
@@ -2352,7 +2355,7 @@ describe('ACP host integration (MCP + system prompt)', () => {
     const agentToClient = new TransformStream<Uint8Array>()
     agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
     try {
-      const runtime = await createAcpRuntime({
+      const runtime = await createDesktopAcpRuntime({
         launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
         permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
         superoneSessionId: 'sid-mcp-load',
@@ -2454,7 +2457,7 @@ describe('ACP host integration (MCP + system prompt)', () => {
       agentApp.connect(
         ndJsonStream(agentToClient.writable, clientToAgent.readable),
       )
-      const runtime = await createAcpRuntime({
+      const runtime = await createDesktopAcpRuntime({
         launch: { agentId: 'antigravity', command: 'unused', defaultCwd: '/tmp/proj' },
         permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
         resumeSessionId: 'prior-agy-session',
@@ -2504,7 +2507,7 @@ describe('ACP host integration (MCP + system prompt)', () => {
       const clientToAgent = new TransformStream<Uint8Array>()
       const agentToClient = new TransformStream<Uint8Array>()
       agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
-      const runtime = await createAcpRuntime({
+      const runtime = await createDesktopAcpRuntime({
         launch: { agentId: 'antigravity', command: 'unused', defaultCwd: '/tmp/proj' },
         permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
         resumeSessionId,

@@ -32,7 +32,8 @@ vi.mock('../mcp/terminal-tabs-harness-gate', () => ({
 
 import { extractModelsFromNewSessionResult, extractModesFromNewSessionResult } from '@superone/acp/config-map'
 import { readAcpResourcesCache, upsertAcpAgentConfig, upsertAcpAgentModes } from './acp-model-cache'
-import type { AcpRuntime, AcpRuntimeOptions } from './acp-runtime'
+import type { AcpRuntime } from './acp-runtime'
+import type { DesktopAcpRuntimeOptions } from './desktop-acp-runtime'
 import { AcpBackend, setAcpRuntimeFactory } from '../session/backends/acp-backend'
 
 const HEALTHY_AGY_SESSION = {
@@ -179,7 +180,7 @@ describe('Antigravity degraded model catalog and background lifecycle guards', (
     const setConfigCalls: Array<{ id: string; val: string }> = []
     const healthyModels = extractModelsFromNewSessionResult(HEALTHY_AGY_SESSION)!
 
-    setAcpRuntimeFactory(async (opts: AcpRuntimeOptions) => {
+    setAcpRuntimeFactory(async (opts: DesktopAcpRuntimeOptions) => {
       spawnCount += 1
       if (spawnCount === 1) {
         return createStubRuntime({
@@ -290,7 +291,7 @@ describe('Antigravity degraded model catalog and background lifecycle guards', (
   it('keeps runtime pinned across empty-taskId subagent spawn and backgroundWatch, and attaches AskUserQuestion to agentWakeMessageId', async () => {
     let bgActive = false
     let runtimeClosed = false
-    let capturedOpts: AcpRuntimeOptions | null = null
+    let capturedOpts: DesktopAcpRuntimeOptions | null = null
 
     setAcpRuntimeFactory(async (opts) => {
       capturedOpts = opts

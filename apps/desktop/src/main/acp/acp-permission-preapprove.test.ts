@@ -2,15 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { RequestPermissionRequest } from '@agentclientprotocol/sdk'
 import { BUILT_IN_SUPERONE_TOOL_NAMES } from '../mcp/superone-mcp-builtin-defs'
 import { isNeverAutoAllowSuperoneBareName } from '@superone/shared/superone-host-owned-tools'
+import { decideAcpPermission, shouldAutoAllowAcpPermission } from './acp-permission-preapprove'
 import {
   GROK_ACP_CLIENT_IDENTIFIER,
-  decideAcpPermission,
   grokSessionPermissionMeta,
   grokYoloModeNotificationParams,
   parentMainThreadToolName,
-  shouldAutoAllowAcpPermission,
   toClaudeMcpToolName,
-} from './acp-permission-preapprove'
+} from './acp-permission-meta'
 import { isHiddenAcpPermissionSlashCommand } from '@superone/acp/slash-filter'
 
 // Avoid importing superone-mcp-server (pulls electron). Mirror real built-in names.

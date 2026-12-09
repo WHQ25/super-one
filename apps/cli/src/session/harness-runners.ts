@@ -122,6 +122,7 @@ export function createAcpOpenCodeProductionRouter(opts?: {
     const harnessId = input.session.harnessId || 'codex'
     if (isAcpProtocolHarness(harnessId) || harnessId === 'acp') {
       const acpLaunch = resolveProductionAcpLaunch({
+        harnessId,
         harnesses: opts?.harnesses,
         acpBinaryPath: opts?.acpBinaryPath,
       })

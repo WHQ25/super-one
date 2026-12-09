@@ -1,0 +1,122 @@
+# Node ACP parity with desktop
+
+Status: planned · Updated: 2026-12-09
+Goal: a node runs Grok and Antigravity ACP sessions the same way desktop does. Both
+hosts share one ACP driver.
+Decided: desktop's driver `AcpRuntime` (`apps/desktop/src/main/acp/acp-runtime.ts`)
+and its Antigravity/xAI modules move into `packages/acp`. Host differences become
+ports. Desktop's `acp-backend.ts` and a new node runner that keeps the agent process
+alive both build on that shared driver. A second node driver is not an option.
+Long-term docs affected: [acp-grok README](../harness/acp-grok/README.md#protocol-layer-ownership)
+(ownership table), [acp-antigravity README](../harness/acp-antigravity/README.md),
+`apps/cli/CLAUDE.md`.
+
+## Gap (2026-12-09)
+
+- **The node runner restarts the agent every turn.**
+  - `packages/acp/src/run-turn.ts` spawns the agent for each turn, always calls
+    `session/new`, stops waiting after 300 s and kills the process when the turn ends.
+  - It writes `providerResume` (`acp-session:<id>`, :426) but never reads it, so every
+    node ACP turn starts a fresh agent session with none of the earlier conversation.
+- **Desktop's driver keeps the agent process running**, and it is about 2.2k lines.
+  - It resumes sessions: `session/load` with replay draining, or `session/resume` for
+    Antigravity.
+  - It also carries the Antigravity bridge, xAI session operations, fs/terminal
+    client capabilities, compaction, steer, subagents, background tasks and wake-ups.
+- **The Antigravity code lives only in desktop.** 32 `antigravity-*` modules (10,092
+  lines) plus `acp-fs` / `acp-terminals` (396 lines).
+- **Electron gets into these modules indirectly**, through files that re-export others:
+  - `antigravity-profile` re-exports `antigravity-account-store`. The store pulls in
+    `../crypto/secret-store` (`safeStorage`), and through `antigravity-account-paths`
+    it also pulls in `../superone-home` (Electron `app`).
+  - `antigravity-usage` re-exports `antigravity-cli-usage`, which pulls in
+    `../harness/antigravity-launch`, then `harness/service`, then the database.
+  - The desktop tests pass only because `apps/desktop/vitest.setup.ts` stubs `electron`.
+- **The node launch has the right binary but nothing else.** #442 made it start `agy`.
+  It is still missing:
+  - the spawn context: stripping ambient Google env keys, an isolated temp dir, the
+    CA bundle, turning auto-update off, and the profile dir;
+  - the permission-mode launch flags.
+
+## Rules for every slice
+
+- Move with `git mv` into `packages/acp` and pass host services in as ports. Desktop
+  behaviour stays the same, and desktop imports `@superone/acp/<file>`.
+- The moved tests must pass from `packages/acp` without desktop's Electron stub. That
+  is the proof that a module is free of Electron.
+- Run `packages/shared/src/testing/repo-invariants.test.ts`. Update the ownership table
+  in the acp-grok README in the same change.
+- Check every slice the node can see with a real agent turn on a lab node: `agy` on
+  the MBP, never the live alpha home.
+
+## Slices
+
+Each slice is one PR. They are ordered by what the node gains first, then by
+dependencies.
+
+1. **Resume across turns.**
+   - Move desktop's load/resume helpers into `packages/acp`: replay draining and the
+     Antigravity `session/resume` call.
+   - `run-turn.ts` reads `providerResume`.
+   - This fixes the lost context for Grok and Antigravity on the node. Slice 7 reuses
+     the moved helpers.
+2. **Launch layer.**
+   - Move `oauth-url`, `account-paths`, `account-store`, `profile` and
+     `applyAntigravityPermissionLaunchArgs`.
+   - Ports: the home root, and a secret cipher (desktop uses `safeStorage`; the node
+     uses `apps/cli/src/provider/secret-crypto.ts`).
+   - The node builds env and args for each turn from the turn's `permissionMode`.
+3. **Pure modules.**
+   - `db-proto`, `permission` (and move `GrokAskUserQuestionParams` out of desktop's
+     `acp-xai-extensions`), `slash-commands`, `acp-fs`, `acp-terminals`.
+   - The node gets `antigravityPermissionRequestOptions` through the existing
+     `MapPermissionRequestOptions` option.
+4. **Transcripts and protocol.** `transcript-tool-output`, `manage-task`, `protocol`,
+   `background-task-transcript`, `subagent-transcript`, `wakeup-emitter`.
+5. **Background tasks and subagents.**
+   - `background-workflow` (with `main/antigravity-workflow-transcripts.ts`),
+     `background-task` and `subagent`.
+   - Port: stopping a bash-output watch.
+6. **Usage and database.**
+   - Split the re-exports in `usage`, then move `db-usage`, `compaction`,
+     `turn-thinking` and `cli-usage`.
+   - Ports: the launch resolver and the shell PATH.
+7. **Driver.**
+   - Move `acp-runtime.ts` and the desktop-local `acp-*` helpers it uses, plus
+     `mcp-config`, `runtime-bridge`, `steer` and the Antigravity system-prompt append.
+   - Ports: logger, event trace, shell PATH, MCP stdio config, permission pre-decision,
+     bash-output watcher, main-thread session guard, variant id.
+   - `acp-backend.ts` keeps only the desktop session code.
+8. **Node runner that keeps the agent running.**
+   - Replace `run-turn.ts` with a runner built on the shared `AcpRuntime`. The
+     precedent is `createManagedOpenCodeTurnRunner`.
+   - It needs idle shutdown, interrupt, steer and dispose, and the node must then
+     advertise fs/terminal capabilities.
+   - Delete the one-shot paths.
+
+These stay on desktop:
+- `antigravity-auth-ipc` and `antigravity-auth-service` (Electron `shell`);
+- `antigravity-swarm-board` (`WebContents`);
+- `antigravity-model-guard` (desktop resource database);
+- `acp-backend.ts`.
+
+## Open questions
+
+- How does a headless node log in to Antigravity, given that `shell.openExternal`
+  doesn't exist there?
+- Should `packages/acp` depend on `better-sqlite3`, given the SQLite the packaged CLI
+  bundles?
+- The `setInterval` poll at `antigravity-subagent.ts:82` conflicts with the CLI rule
+  against busy polling.
+- The `@superone/chat-view` import in `background-workflow` must still fit the
+  package import boundaries.
+- How long should an idle agent process live on the node, and how many can it keep
+  in memory?
+- `antigravity-site-customize*` and `antigravity-auto-bootstrap` have no callers
+  outside tests. Delete them instead of moving them?
+
+## Progress
+
+- [x] #442: the node starts `agy` for `acp-antigravity`. Covered by unit tests only.
+- [ ] Baseline: a real Grok and `agy` turn on a lab node (MBP).
+- [ ] Slices 1–8.

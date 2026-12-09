@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { BUILTIN_PLATFORMS, type Credential } from '@superone/shared/platform-registry'
 import type { ClaudeAccount, ModelOption } from '@superone/shared/agent-types'
@@ -210,6 +210,9 @@ describe('Claude default provider', () => {
     vi.stubGlobal('environment', {
       listRemoteClaudeAccounts,
       setRemoteDefaultClaudeAccount: remoteSetDefault,
+      getRemoteAgentSettings: async () => ({ claude: { defaultModel: '', defaultEffort: '', permissionMode: '', sandboxMode: '', disabledSkills: [], askUserQuestionPreviewFormat: '' }, codex: { defaultModel: '', defaultEffort: '', permissionPreset: '' } }),
+      probeRemoteSandbox: async () => ({ capability: { supportLevel: 'always', platform: 'linux', defaultMode: 'on' }, probe: { ok: true } }),
+      listRemoteModels: async () => [],
       listItems: async () => [{ connectionId: 'remote-node', state: 'connected' }],
       listProjects: async () => [],
       onStatusEvent: () => () => {},
@@ -228,9 +231,91 @@ describe('Claude default provider', () => {
     expect(remoteSetDefault).toHaveBeenCalledWith('remote-node', workDir)
     expect(listRemoteClaudeAccounts).toHaveBeenLastCalledWith('remote-node', true)
     expect(localSetDefault).not.toHaveBeenCalled()
-    // This desktop's launch defaults are not the node's settings.
-    expect(screen.queryByText('Default Model')).not.toBeInTheDocument()
-    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
+  })
+})
+
+describe('Session defaults on a node', () => {
+  const nodeSettings = () => ({
+    claude: { defaultModel: 'claude-sonnet-5', defaultEffort: 'medium', permissionMode: '', sandboxMode: '', disabledSkills: [], askUserQuestionPreviewFormat: '' },
+    codex: { defaultModel: '', defaultEffort: '', permissionPreset: '' },
+    experimentalClaudeOpenAiChatEnabled: false,
+    defaultLaunchPreapprovalEnabled: false,
+    experimentalMeshEnabled: false,
+  })
+
+  function stubNode(getRemoteAgentSettings: () => Promise<unknown>) {
+    const patchRemoteAgentSettings = vi.fn(async (_host: string, patch: { claude?: object; codex?: object }) => {
+      const settings = nodeSettings()
+      return { ...settings, claude: { ...settings.claude, ...patch.claude }, codex: { ...settings.codex, ...patch.codex } }
+    })
+    vi.stubGlobal('environment', {
+      getRemoteAgentSettings: vi.fn(getRemoteAgentSettings),
+      patchRemoteAgentSettings,
+      probeRemoteSandbox: async () => ({ capability: { supportLevel: 'always', platform: 'linux', defaultMode: 'on' }, probe: { ok: true } }),
+      // The node's catalog, not this desktop's chat-store one.
+      listRemoteModels: async () => MODELS.slice(0, 2),
+      listRemoteClaudeAccounts: async () => [],
+      listItems: async () => [{ connectionId: 'remote-node', state: 'connected' }],
+      listProjects: async () => [],
+      onStatusEvent: () => () => {},
+      onProjectsChanged: () => () => {},
+    })
+    useSettingsStore.setState({ providerScope: 'remote-node' })
+    return { patchRemoteAgentSettings, getRemoteAgentSettings: (window.environment as unknown as { getRemoteAgentSettings: ReturnType<typeof vi.fn> }).getRemoteAgentSettings }
+  }
+
+  it("shows and writes the node's defaults, never this desktop's", async () => {
+    const { patchRemoteAgentSettings } = stubNode(async () => nodeSettings())
+    const user = userEvent.setup()
+    render(<PreferencesPage provider="claude" />)
+    await waitFor(() => expect(rowButton('Default Model')).toHaveTextContent('Sonnet 5'))
+
+    await user.click(rowButton('Default Model'))
+    await user.click(await screen.findByText('Opus 5.5'))
+
+    await waitFor(() => expect(patchRemoteAgentSettings).toHaveBeenCalledWith('remote-node', {
+      claude: { defaultModel: 'claude-opus-5-5', defaultEffort: 'medium', askUserQuestionPreviewFormat: 'markdown' },
+    }))
+    expect(saveAppSettings).not.toHaveBeenCalled()
+    // Mods load from this desktop's disk; a node has none to configure.
+    expect(screen.queryByText('Mod Development Folders')).not.toBeInTheDocument()
+  })
+
+  it("writes the node's Codex preset and keeps this desktop's voice and Fast mode local", async () => {
+    const { patchRemoteAgentSettings } = stubNode(async () => nodeSettings())
+    Object.assign(window.app, { codexListAccounts: async () => [] })
+    const user = userEvent.setup()
+    render(<PreferencesPage provider="codex" />)
+    await waitFor(() => expect(rowButton('Permission Mode')).toBeEnabled())
+
+    await user.click(rowButton('Permission Mode'))
+    await user.click(await screen.findByText('Full Access'))
+
+    await waitFor(() => expect(patchRemoteAgentSettings).toHaveBeenCalledWith('remote-node', {
+      codex: { defaultModel: '', defaultEffort: '', permissionPreset: 'full-access' },
+    }))
+    expect(saveAppSettings).not.toHaveBeenCalled()
+    expect(screen.queryByText('Fast Mode')).not.toBeInTheDocument()
+    Reflect.deleteProperty(window.app, 'codexListAccounts')
+  })
+
+  it('disables the rows and retries when the node cannot be read', async () => {
+    let fail = true
+    const { getRemoteAgentSettings } = stubNode(async () => {
+      if (fail) throw new Error('settings.get timed out')
+      return nodeSettings()
+    })
+    const user = userEvent.setup()
+    render(<PreferencesPage provider="claude" />)
+    const alert = await screen.findByRole('alert')
+    expect(rowButton('Default Model')).toBeDisabled()
+
+    fail = false
+    await user.click(within(alert).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    await waitFor(() => expect(rowButton('Default Model')).toHaveTextContent('Sonnet 5'))
+    expect(getRemoteAgentSettings.mock.calls.length).toBeGreaterThan(1)
+    expect(saveAppSettings).not.toHaveBeenCalled()
   })
 })
 

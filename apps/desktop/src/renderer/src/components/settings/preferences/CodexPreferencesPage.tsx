@@ -24,7 +24,9 @@ import { selectSettingsProjectPath, useAppStore } from '@/stores/app'
 import { codexProjectForScope } from '@/lib/provider-host'
 import { invalidateDefaultCodexPreferencesCache, resolveCodexReasoningEffort, useChatStore } from '@/stores/chat'
 import { codexSettingsDisplayedEffort } from '@/stores/chat-store/helpers/codex-helpers'
-import { DEFAULT_CODEX_PERMISSION_PRESET, type CodexPermissionPreset, type CodexReasoningEffort, type ModelOption } from '@superone/shared/agent-types'
+import { DEFAULT_CODEX_PERMISSION_PRESET, type AppSettings, type CodexPermissionPreset, type CodexReasoningEffort, type ModelOption } from '@superone/shared/agent-types'
+import { afterLocalSave, useAgentPreferenceSource } from './agent-preference-source'
+import { NodeSettingsLoadError, useRemoteModels } from './node-preferences'
 import { codexAccountProviderId, type CodexAccount } from '@superone/shared/codex-accounts'
 
 export function CodexPreferencesPage() {
@@ -34,8 +36,10 @@ export function CodexPreferencesPage() {
   const providerScope = useSettingsStore((s) => s.providerScope)
   const loadCodexModels = useChatStore((s) => s.loadCodexModels)
   const accountPath = providerScope === 'local' ? '' : codexProjectForScope(currentFolder, providerScope)
-  // A remote settings target shows only what that node stores: its default provider and account.
+  // A remote settings target shows only what that node stores: its account,
+  // provider and session defaults. Voice, Fast mode and imports stay on this desktop.
   const remote = providerScope !== 'local'
+  const source = useAgentPreferenceSource()
   const [accountList, setAccountList] = useState<{ path: string; accounts: CodexAccount[] }>()
   const [savingAccount, setSavingAccount] = useState(false)
   const accounts = accountList?.path === accountPath ? accountList.accounts : []
@@ -49,10 +53,12 @@ export function CodexPreferencesPage() {
   const [defaultPermissionPreset, setDefaultPermissionPreset] = useState<CodexPermissionPreset | ''>('')
   const [defaultFastMode, setDefaultFastMode] = useState(false)
   const [realtimeVoice, setRealtimeVoice] = useState('')
-  const [codexModels, setCodexModels] = useState<ModelOption[]>([])
+  const [localModels, setCodexModels] = useState<ModelOption[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [reload, setReload] = useState(0)
   const [saving, setSaving] = useState(false)
-  const [modelsLoading, setModelsLoading] = useState(false)
+  const [localModelsLoading, setModelsLoading] = useState(false)
   const [modelOpen, setModelOpen] = useState(false)
   const [effortOpen, setEffortOpen] = useState(false)
   const [permissionOpen, setPermissionOpen] = useState(false)
@@ -76,26 +82,36 @@ export function CodexPreferencesPage() {
     }
   }, [accountPath])
 
+  /** Voice is this desktop's own: a node's answer carries none and leaves it alone. */
+  function showCodexDefaults(codex: AppSettings['agentPreference']['codex']) {
+    setDefaultModel(codex.defaultModel)
+    setDefaultReasoningEffort(codex.defaultReasoningEffort)
+    setDefaultPermissionPreset(codex.defaultPermissionPreset)
+    setDefaultFastMode(codex.defaultFastMode)
+    if (codex.realtimeVoice !== undefined) setRealtimeVoice(codex.realtimeVoice)
+  }
+
+  const [loadingFor, setLoadingFor] = useState({ source, reload })
+  if (loadingFor.source !== source || loadingFor.reload !== reload) {
+    setLoadingFor({ source, reload })
+    setLoading(true)
+    setLoadFailed(false)
+  }
+
   useEffect(() => {
     let mounted = true
-    window.app.getAppSettings()
-      .then((settings) => {
-        if (!mounted) return
-        setDefaultModel(settings.agentPreference.codex.defaultModel)
-        setDefaultReasoningEffort(settings.agentPreference.codex.defaultReasoningEffort)
-        setDefaultPermissionPreset(settings.agentPreference.codex.defaultPermissionPreset)
-        setDefaultFastMode(settings.agentPreference.codex.defaultFastMode)
-        setRealtimeVoice(settings.agentPreference.codex.realtimeVoice)
-      })
+    source.load()
+      .then((agentPreference) => { if (mounted) showCodexDefaults(agentPreference.codex) }, () => { if (mounted) setLoadFailed(true) })
       .finally(() => {
         if (mounted) setLoading(false)
       })
     return () => { mounted = false }
-  }, [])
+  }, [source, reload])
 
   // Callers bump modelRequest and set the list and loading state first.
   const fetchModels = useCallback(async (request: number, force: boolean) => {
-    if (!currentFolder) return
+    // A node's catalog comes from useRemoteModels below.
+    if (!currentFolder || remote) return
     try {
       const models = await loadCodexModels(currentFolder, defaultProviderId, force)
       if (request === modelRequest.current) setCodexModels(models)
@@ -103,7 +119,7 @@ export function CodexPreferencesPage() {
     finally {
       if (request === modelRequest.current) setModelsLoading(false)
     }
-  }, [currentFolder, defaultProviderId, loadCodexModels])
+  }, [currentFolder, defaultProviderId, loadCodexModels, remote])
 
   const refreshModels = useCallback((force = false) => {
     const request = ++modelRequest.current
@@ -125,6 +141,11 @@ export function CodexPreferencesPage() {
     void fetchModels(++latestRequest.current, false)
     return () => { ++latestRequest.current }
   }, [fetchModels])
+
+  // A node lists its own catalog, with or without a project picked.
+  const nodeModels = useRemoteModels(source.connectionId, 'codex', defaultProviderId)
+  const codexModels = remote ? nodeModels.models : localModels
+  const modelsLoading = remote ? nodeModels.loading : localModelsLoading
 
   async function handleAccountSelect(id: string) {
     if (accountPath === null || savingAccount || (!boundProviderId && defaultAccount?.id === id)) return
@@ -149,7 +170,7 @@ export function CodexPreferencesPage() {
   const selectedModel = codexModels.find((entry) => entry.id === defaultModel)
   const supportedReasoningEfforts = selectedModel?.supportedReasoningEfforts ?? []
   const displayedReasoningEffort = codexSettingsDisplayedEffort(selectedModel, defaultReasoningEffort, !modelsLoading)
-  const disabled = loading || saving
+  const disabled = loading || saving || loadFailed
   const activePermissionPreset = defaultPermissionPreset || DEFAULT_CODEX_PERMISSION_PRESET
   const currentPermissionPreset = codexPermissionPresetOptions.find((option) => option.id === activePermissionPreset) ?? codexPermissionPresetOptions[1]
 
@@ -163,28 +184,22 @@ export function CodexPreferencesPage() {
     if (saving) return
     setSaving(true)
     try {
-      const result = await window.app.saveAppSettings({
-        agentPreference: {
-          codex: {
-            defaultModel: patch.defaultModel ?? defaultModel,
-            defaultReasoningEffort: patch.defaultReasoningEffort ?? defaultReasoningEffort,
-            defaultPermissionPreset: patch.defaultPermissionPreset ?? defaultPermissionPreset,
-            defaultFastMode: patch.defaultFastMode ?? defaultFastMode,
-            realtimeVoice: patch.realtimeVoice ?? realtimeVoice,
-          },
+      const result = await source.save({
+        codex: {
+          defaultModel: patch.defaultModel ?? defaultModel,
+          defaultReasoningEffort: patch.defaultReasoningEffort ?? defaultReasoningEffort,
+          defaultPermissionPreset: patch.defaultPermissionPreset ?? defaultPermissionPreset,
+          defaultFastMode: patch.defaultFastMode ?? defaultFastMode,
+          realtimeVoice: patch.realtimeVoice ?? realtimeVoice,
         },
       })
-      setDefaultModel(result.agentPreference.codex.defaultModel)
-      setDefaultReasoningEffort(result.agentPreference.codex.defaultReasoningEffort)
-      setDefaultPermissionPreset(result.agentPreference.codex.defaultPermissionPreset)
-      setDefaultFastMode(result.agentPreference.codex.defaultFastMode)
-      setRealtimeVoice(result.agentPreference.codex.realtimeVoice)
-      await invalidateDefaultCodexPreferencesCache()
+      showCodexDefaults(result.codex)
+      await afterLocalSave(source, invalidateDefaultCodexPreferencesCache)
       toast.success(successMessage)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error))
+    } finally {
       setSaving(false)
-    } catch (e) {
-      setSaving(false)
-      throw e
     }
   }
 
@@ -230,7 +245,7 @@ export function CodexPreferencesPage() {
     )
   }
 
-  const emptyModelsMessage = currentFolder
+  const emptyModelsMessage = remote || currentFolder
     ? t('settings.preferences.defaultModel.empty')
     : t('settings.preferences.defaultModel.emptyNoProject')
 
@@ -257,14 +272,15 @@ export function CodexPreferencesPage() {
               }}
             />
 
+            {loadFailed && <NodeSettingsLoadError onRetry={() => setReload((n) => n + 1)} />}
             {!remote && (
-              <>
-                <CodexRealtimeVoicePreference
-                  projectPath={currentFolder}
-                  value={realtimeVoice}
-                  disabled={disabled}
-                  onChange={handleRealtimeVoiceSelect}
-                />
+              <CodexRealtimeVoicePreference
+                projectPath={currentFolder}
+                value={realtimeVoice}
+                disabled={disabled}
+                onChange={handleRealtimeVoiceSelect}
+              />
+            )}
 
                 <SettingsRow
                   label={t('settings.preferences.permissionMode.label')}
@@ -284,16 +300,18 @@ export function CodexPreferencesPage() {
                   </Popover>
                 </SettingsRow>
 
-                <SettingsRow
-                  label={t('settings.preferences.fastMode.label')}
-                  description={t('settings.preferences.fastMode.description')}
-                >
-                  <Switch
-                    checked={defaultFastMode}
-                    onCheckedChange={(checked) => void handleFastModeChange(checked)}
-                    disabled={disabled}
-                  />
-                </SettingsRow>
+                {!remote && (
+                  <SettingsRow
+                    label={t('settings.preferences.fastMode.label')}
+                    description={t('settings.preferences.fastMode.description')}
+                  >
+                    <Switch
+                      checked={defaultFastMode}
+                      onCheckedChange={(checked) => void handleFastModeChange(checked)}
+                      disabled={disabled}
+                    />
+                  </SettingsRow>
+                )}
 
                 <SettingsRow
                   label={t('settings.preferences.defaultModel.label')}
@@ -318,7 +336,7 @@ export function CodexPreferencesPage() {
                         loading={modelsLoading}
                         loadingMessage={t('settings.preferences.defaultModel.loading')}
                         emptyMessage={emptyModelsMessage}
-                        onRefresh={() => refreshModels(true)}
+                        onRefresh={() => { if (remote) nodeModels.refresh(); else refreshModels(true) }}
                         refreshing={modelsLoading}
                       />
                     </PopoverContent>
@@ -357,8 +375,6 @@ export function CodexPreferencesPage() {
                     </PopoverContent>
                   </Popover>
                 </SettingsRow>
-              </>
-            )}
           </SettingsSection>
 
           {/* Migration / external-agent import is user-level, not project-scoped. */}

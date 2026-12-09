@@ -63,7 +63,56 @@ type Scenario = {
   claudeSubscriptions?: boolean
   codexSubscriptions?: boolean
   sandbox?: { capability: SandboxCapability; probe: SandboxProbeResult | null }
+  /** Target a paired node: its settings, catalog and sandbox come from the node, never this desktop. */
+  node?: 'ready' | 'loading' | 'error' | 'noSandbox'
   width?: number
+}
+
+/** One connection per scenario: node reads are shared module state, and the loading one never settles. */
+const nodeConnectionId = (node: NonNullable<Scenario['node']>) => `node-${node}`
+
+/** The node's own defaults, deliberately unlike this desktop's so a story shows whose values it renders. */
+function nodeSettingsFor() {
+  return {
+    claude: { defaultModel: 'claude-sonnet-5', defaultEffort: 'medium', permissionMode: 'plan', sandboxMode: 'auto', disabledSkills: [], askUserQuestionPreviewFormat: 'html' },
+    codex: { defaultModel: 'gpt-5.5-mini', defaultEffort: '', permissionPreset: 'read-only' },
+    experimentalClaudeOpenAiChatEnabled: false,
+    defaultLaunchPreapprovalEnabled: false,
+    experimentalMeshEnabled: false,
+  }
+}
+
+function installNodeMocks(node: NonNullable<Scenario['node']>) {
+  let settings = nodeSettingsFor()
+  let reads = 0
+  mockIpc('environment', 'getRemoteAgentSettings', () => {
+    reads += 1
+    if (node === 'loading') return new Promise(() => {})
+    // A failed read recovers on retry, so the story exercises the retry path.
+    if (node === 'error' && reads === 1) return Promise.reject(new Error('settings.get timed out'))
+    return Promise.resolve(settings)
+  })
+  mockIpc('environment', 'patchRemoteAgentSettings', async (_connectionId: unknown, input: unknown) => {
+    const patch = input as { claude?: object; codex?: object }
+    settings = {
+      ...settings,
+      claude: { ...settings.claude, ...patch.claude },
+      codex: { ...settings.codex, ...patch.codex },
+    }
+    return settings
+  })
+  mockIpc('environment', 'probeRemoteSandbox', async () => node === 'noSandbox'
+    ? { capability: { supportLevel: 'unsupported', platform: 'linux', defaultMode: 'off', unsupportedReason: 'This node runs in WSL1, which cannot sandbox.' }, probe: { ok: true } }
+    : { capability: { supportLevel: 'always', platform: 'linux', defaultMode: 'on' }, probe: { ok: true } })
+  mockIpc('environment', 'listRemoteModels', async (_connectionId: unknown, harness: unknown) => (harness === 'codex' ? CODEX_MODELS : CLAUDE_MODELS))
+  mockIpc('environment', 'listRemoteClaudeAccounts', async () => [])
+  mockIpc('environment', 'listRemoteCredentials', async () => [])
+  mockIpc('environment', 'listRemoteCustomPlatforms', async () => [])
+  mockIpc('environment', 'listRemoteBindings', async () => [])
+  mockIpc('environment', 'listItems', async () => [{ connectionId: nodeConnectionId(node), state: 'connected' }])
+  mockIpc('environment', 'listProjects', async () => [])
+  mockIpc('environment', 'onStatusEvent', () => () => {})
+  mockIpc('environment', 'onProjectsChanged', () => () => {})
 }
 
 function settingsFor(): unknown {
@@ -116,7 +165,8 @@ function Frame({ scenario, children }: { scenario: Scenario; children: ReactNode
     mockIpc('app', 'codexDetectExternalAgentConfig', async () => [])
     mockIpc('app', 'connectDeepseek', async () => ({ models: [] }))
 
-    useSettingsStore.setState({ platforms, credentials, bindings, providerScope: 'local' })
+    if (scenario.node) installNodeMocks(scenario.node)
+    useSettingsStore.setState({ platforms, credentials, bindings, providerScope: scenario.node ? nodeConnectionId(scenario.node) : 'local' })
     useAppStore.setState({
       currentFolder: PROJECT,
       selectedHostConnectionId: 'local',
@@ -198,3 +248,11 @@ export const CodexSubscriptions: Story = { args: { provider: 'codex', codexSubsc
 export const DeepSeek: Story = { args: { provider: 'dsh' } }
 export const OpenCode: Story = { args: { provider: 'opencode' } }
 export const Narrow: Story = { args: { provider: 'claude', width: 420 } }
+/** A paired node: its Sonnet/Plan/Auto/HTML defaults, not this desktop's Opus ones. */
+export const ClaudeOnNode: Story = { args: { provider: 'claude', node: 'ready' } }
+export const ClaudeOnNodeLoading: Story = { args: { provider: 'claude', node: 'loading' } }
+/** The first read fails; Retry reads the node again. */
+export const ClaudeOnNodeReadFailed: Story = { args: { provider: 'claude', node: 'error' } }
+export const ClaudeOnNodeWithoutSandbox: Story = { args: { provider: 'claude', node: 'noSandbox' } }
+export const CodexOnNode: Story = { args: { provider: 'codex', node: 'ready' } }
+export const ClaudeOnNodeNarrow: Story = { args: { provider: 'claude', node: 'ready', width: 420 } }

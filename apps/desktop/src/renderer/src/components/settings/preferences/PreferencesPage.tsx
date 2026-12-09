@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import type { AppSettings, ModelOption } from '@superone/shared/agent-types'
 import { Check, ChevronDown, X } from 'lucide-react'
 import { Button } from '@superone/ui/components/ui/button'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
@@ -35,6 +36,8 @@ import { claudeAccountKeyName, claudeAccountsChanged, useHostClaudeAccounts } fr
 import { HarnessPreferencesPage, SessionDefaultsSection } from '@/components/settings/preferences/SessionDefaultsSection'
 import { DshSubagentModelsSettings } from '@/components/settings/preferences/DshSubagentModelsSection'
 import { SettingsRow, SettingsSection } from '@/components/settings/SettingsSection'
+import { afterLocalSave, useAgentPreferenceSource } from './agent-preference-source'
+import { NodeSettingsLoadError, useRemoteModels } from './node-preferences'
 import { settingsSelectTriggerClassName } from '@/components/settings/select-trigger-class'
 
 function ClaudePreferencesPage() {
@@ -53,17 +56,23 @@ function ClaudePreferencesPage() {
   const bindings = useSettingsStore((s) => s.bindings)
   const providerScope = useSettingsStore((s) => s.providerScope)
   const connectionId = providerScope === 'local' ? null : providerScope
-  // A remote settings target shows only what that node stores: its default provider and account.
+  // A remote settings target shows only what that node stores: its account,
+  // provider and session defaults. Mods and output styles stay on this desktop.
   const remote = connectionId !== null
+  const source = useAgentPreferenceSource()
   const accounts = useHostClaudeAccounts(connectionId)
   const defaultAccount = accounts.find((account) => account.isDefault)
   const boundProviderId = bindings.find((binding) => binding.consumer === 'chat:claude')?.credentialId
   const availableOutputStyles = useChatStore(selectClaudeOutputStyles)
-  const availableModels = useChatStore(selectClaudeModels)
+  const localModels = useChatStore(selectClaudeModels)
   const refreshClaudeResources = useChatStore((state) => state.refreshClaudeResources)
-  const claudeModelsRefreshing = useChatStore((state) => state.claudeResourcesLoading)
+  const localModelsRefreshing = useChatStore((state) => state.claudeResourcesLoading)
+  const nodeModels = useRemoteModels(connectionId, 'claude', boundProviderId ?? null)
+  const availableModels: ModelOption[] = remote ? nodeModels.models : localModels
+  const claudeModelsRefreshing = remote ? nodeModels.loading : localModelsRefreshing
   const account = useChatStore(selectClaudeAccount)
-  const autoPlanEligibility = checkAutoModePlanEligibility(account)
+  // The plan gate reads this desktop's Claude account; a node's account is its own.
+  const autoPlanEligibility = remote ? undefined : checkAutoModePlanEligibility(account)
 
   const [scope, setScope] = useState<ResourceScopeView>('user')
   const [outputStyle, setOutputStyle] = useState('')
@@ -73,34 +82,41 @@ function ClaudePreferencesPage() {
   const [drawMods, setDrawMods] = useState(true)
   const [modDevFolders, setModDevFolders] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [reload, setReload] = useState(0)
   const [saving, setSaving] = useState(false)
   const [savingAccount, setSavingAccount] = useState(false)
   const [modelOpen, setModelOpen] = useState(false)
   const [effortOpen, setEffortOpen] = useState(false)
 
-  const [loadingFor, setLoadingFor] = useState(currentFolder)
-  if (loadingFor !== currentFolder) {
-    setLoadingFor(currentFolder)
+  const [loadingFor, setLoadingFor] = useState({ currentFolder, source, reload })
+  if (loadingFor.currentFolder !== currentFolder || loadingFor.source !== source || loadingFor.reload !== reload) {
+    setLoadingFor({ currentFolder, source, reload })
     setLoading(true)
+    setLoadFailed(false)
+  }
+
+  /** Mods are this desktop's own: a node's answer carries no mod fields and leaves them alone. */
+  function showClaudeDefaults(claude: AppSettings['agentPreference']['claude']) {
+    setDefaultModel(claude.defaultModel)
+    setDefaultEffort(claude.defaultEffort)
+    setAskPreviewFormat(claude.askUserQuestionPreviewFormat)
+    if (claude.drawModInterfaces !== undefined) setDrawMods(claude.drawModInterfaces)
+    if (claude.modDevFolders !== undefined) setModDevFolders(claude.modDevFolders)
   }
 
   useEffect(() => {
     let mounted = true
     Promise.all([
-      currentFolder && !remote ? window.app.getProjectPreferences(currentFolder) : Promise.resolve(null),
-      window.app.getAppSettings(),
-    ]).then(([projectPrefs, appSettings]) => {
+      currentFolder && !source.connectionId ? window.app.getProjectPreferences(currentFolder) : Promise.resolve(null),
+      source.load(),
+    ]).then(([projectPrefs, agentPreference]) => {
       if (!mounted) return
       if (projectPrefs) setOutputStyle(projectPrefs.outputStyle)
-      const claude = appSettings.agentPreference.claude
-      setDefaultModel(claude.defaultModel)
-      setDefaultEffort(claude.defaultEffort)
-      setAskPreviewFormat(claude.askUserQuestionPreviewFormat)
-      setDrawMods(claude.drawModInterfaces)
-      setModDevFolders(claude.modDevFolders)
-    }).finally(() => { if (mounted) setLoading(false) })
+      showClaudeDefaults(agentPreference.claude)
+    }, () => { if (mounted) setLoadFailed(true) }).finally(() => { if (mounted) setLoading(false) })
     return () => { mounted = false }
-  }, [currentFolder, remote])
+  }, [currentFolder, source, reload])
 
   async function selectDefaultAccount(id: string) {
     const selected = accounts.find((account) => claudeAccountProviderId(account.credentialDir) === id && account.loggedIn)
@@ -134,29 +150,22 @@ function ClaudePreferencesPage() {
     if (saving) return
     setSaving(true)
     try {
-      const result = await window.app.saveAppSettings({
-        agentPreference: {
-          claude: {
-            defaultModel: patch.defaultModel ?? defaultModel,
-            defaultEffort: patch.defaultEffort ?? defaultEffort,
-            askUserQuestionPreviewFormat: patch.askUserQuestionPreviewFormat ?? askPreviewFormat,
-            ...(patch.drawModInterfaces === undefined ? {} : { drawModInterfaces: patch.drawModInterfaces }),
-            ...(patch.modDevFolders === undefined ? {} : { modDevFolders: patch.modDevFolders }),
-          },
+      const result = await source.save({
+        claude: {
+          defaultModel: patch.defaultModel ?? defaultModel,
+          defaultEffort: patch.defaultEffort ?? defaultEffort,
+          askUserQuestionPreviewFormat: patch.askUserQuestionPreviewFormat ?? askPreviewFormat,
+          ...(patch.drawModInterfaces === undefined ? {} : { drawModInterfaces: patch.drawModInterfaces }),
+          ...(patch.modDevFolders === undefined ? {} : { modDevFolders: patch.modDevFolders }),
         },
       })
-      const claude = result.agentPreference.claude
-      setDefaultModel(claude.defaultModel)
-      setDefaultEffort(claude.defaultEffort)
-      setAskPreviewFormat(claude.askUserQuestionPreviewFormat)
-      setDrawMods(claude.drawModInterfaces)
-      setModDevFolders(claude.modDevFolders)
-      invalidateDefaultClaudePreferencesCache()
+      showClaudeDefaults(result.claude)
+      void afterLocalSave(source, invalidateDefaultClaudePreferencesCache)
       toast.success(successMessage)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error))
+    } finally {
       setSaving(false)
-    } catch (e) {
-      setSaving(false)
-      throw e
     }
   }
 
@@ -225,7 +234,7 @@ function ClaudePreferencesPage() {
     )
   }
 
-  const disabled = loading || saving
+  const disabled = loading || saving || loadFailed
 
   return (
     <div className="w-full">
@@ -281,13 +290,12 @@ function ClaudePreferencesPage() {
               }),
             }}
           />
-          {!remote && (
-            <>
-              {/* Permission mode and sandbox are per harness now, so both rows
-                  come from the shared section every harness page renders. Auto's
-                  plan-eligibility gate is Claude's own knowledge, so it is passed
-                  in rather than rediscovered inside a generic component. */}
-              <SessionDefaultsSection harnessId="claude" autoEligibility={autoPlanEligibility} />
+          {loadFailed && <NodeSettingsLoadError onRetry={() => setReload((n) => n + 1)} />}
+          {/* Permission mode and sandbox are per harness now, so both rows
+              come from the shared section every harness page renders. Auto's
+              plan-eligibility gate is Claude's own knowledge, so it is passed
+              in rather than rediscovered inside a generic component. */}
+          <SessionDefaultsSection harnessId="claude" autoEligibility={autoPlanEligibility} reload={reload} />
 
               <SettingsRow
                 label={t('settings.preferences.defaultModel.label')}
@@ -318,7 +326,7 @@ function ClaudePreferencesPage() {
                         onSelect: () => void handleModelSelect(''),
                       }}
                       emptyMessage={t('settings.preferences.defaultModel.empty')}
-                      onRefresh={() => void refreshClaudeResources(true)}
+                      onRefresh={() => { if (remote) nodeModels.refresh(); else void refreshClaudeResources(true) }}
                       refreshing={claudeModelsRefreshing}
                     />
                   </PopoverContent>
@@ -391,6 +399,8 @@ function ClaudePreferencesPage() {
                 </DropdownMenu>
               </SettingsRow>
 
+          {!remote && (
+            <>
               <SettingsRow
                 label={t('settings.preferences.drawModInterfaces.label')}
                 description={t('settings.preferences.drawModInterfaces.description')}

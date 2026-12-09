@@ -2633,6 +2633,8 @@ export type Messages = {
       title: string
       claudeSubtitle: string
       codexSubtitle: string
+      /** Shown when a node's settings cannot be read. */
+      nodeLoadFailed: string
       import: {
         section: string
         label: string
@@ -9351,6 +9353,7 @@ export const en: Messages = {
       title: 'Preferences',
       claudeSubtitle: 'Configure Claude Code behavior',
       codexSubtitle: 'Configure Codex defaults for new sessions',
+      nodeLoadFailed: 'Could not read this node’s defaults. Nothing here is saved until they load.',
       import: {
         section: 'Migration',
         label: 'Import from Other Agents',

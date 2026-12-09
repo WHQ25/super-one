@@ -1,15 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { isAcpProtocolHarness, isAntigravityAcpAgent } from '@superone/shared/acp-brand'
-import type { HarnessId, PermissionMode, SandboxMode } from '@superone/shared/agent-types'
+import type { HarnessId, PermissionMode, SandboxCapability, SandboxMode, SandboxProbeResult } from '@superone/shared/agent-types'
 import { acpAgentDefaultsFor, acpAgentPreferencePatch } from '@superone/shared/harness/session-defaults'
 import { HARNESS_LAUNCH_OPTIONS } from '@superone/shared/launch-options'
 import { Popover, PopoverContent, PopoverTrigger } from '@superone/ui/components/ui/popover'
 import { cn } from '@superone/ui/lib/utils'
 import { useAppStore } from '@/stores/app'
-import { invalidateDefaultPermissionModeCache } from '@/stores/chat'
 import { modes as permissionModes } from '@/components/chat/PermissionModeSelector'
 import { PermissionModeList } from '@/components/chat/PermissionModeList'
 import { AcpPermissionModeList, acpPermissionModeOption } from '@/harness-ui/acp/AcpPermissionModeList'
@@ -27,6 +26,7 @@ import {
 import { SandboxStatusBlock } from '@/components/settings/preferences/SandboxStatusBlock'
 import { SettingsRow, SettingsSection } from '@/components/settings/SettingsSection'
 import { settingsSelectTriggerClassName } from '@/components/settings/select-trigger-class'
+import { afterLocalSave, useAgentPreferenceSource } from './agent-preference-source'
 
 /**
  * Permission mode (and sandbox, where the harness owns one) a new session on
@@ -37,19 +37,27 @@ import { settingsSelectTriggerClassName } from '@/components/settings/select-tri
  * data (`HARNESS_LAUNCH_OPTIONS`), not markup. Codex is the one harness that
  * does not use this — it stores a preset, which its own page renders.
  */
-export function SessionDefaultsSection({ harnessId, acpAgentId, autoEligibility }: {
+export function SessionDefaultsSection({ harnessId, acpAgentId, autoEligibility, reload = 0 }: {
   harnessId: HarnessId
   acpAgentId?: string | null
   autoEligibility?: Parameters<typeof PermissionModeList>[0]['autoEligibility']
+  /** Bumped by the page's retry to read the defaults again. */
+  reload?: number
 }) {
   const { t } = useTranslation()
-  const sandboxCapability = useAppStore((s) => s.sandboxCapability)
-  const sandboxProbe = useAppStore((s) => s.sandboxProbe)
-  const probeSandbox = useAppStore((s) => s.probeSandbox)
+  const source = useAgentPreferenceSource()
+  const localSandboxCapability = useAppStore((s) => s.sandboxCapability)
+  const localSandboxProbe = useAppStore((s) => s.sandboxProbe)
+  const probeLocalSandbox = useAppStore((s) => s.probeSandbox)
+  // A node's sandbox is its own platform's; this desktop's capability says nothing about it.
+  const [nodeSandbox, setNodeSandbox] = useState<{ capability: SandboxCapability; probe: SandboxProbeResult } | null>(null)
+  const sandboxCapability = source.connectionId ? nodeSandbox?.capability : localSandboxCapability
+  const sandboxProbe = source.connectionId ? nodeSandbox?.probe ?? null : localSandboxProbe
 
   const [permissionMode, setPermissionMode] = useState<PermissionMode | ''>('')
   const [sandboxMode, setSandboxMode] = useState<SandboxMode | ''>('')
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [permOpen, setPermOpen] = useState(false)
   const [sandboxOpen, setSandboxOpen] = useState(false)
@@ -58,31 +66,39 @@ export function SessionDefaultsSection({ harnessId, acpAgentId, autoEligibility 
   const offeredModes = HARNESS_LAUNCH_OPTIONS[harnessId].permissionModes
   const offeredSandboxModes = HARNESS_LAUNCH_OPTIONS[harnessId].sandboxModes
 
-  const [loadingFor, setLoadingFor] = useState({ harnessId, acpAgentId })
-  if (loadingFor.harnessId !== harnessId || loadingFor.acpAgentId !== acpAgentId) {
-    setLoadingFor({ harnessId, acpAgentId })
+  const [loadingFor, setLoadingFor] = useState({ harnessId, acpAgentId, source, reload })
+  if (loadingFor.harnessId !== harnessId || loadingFor.acpAgentId !== acpAgentId || loadingFor.source !== source || loadingFor.reload !== reload) {
+    setLoadingFor({ harnessId, acpAgentId, source, reload })
     setLoading(true)
+    setLoadFailed(false)
   }
 
   useEffect(() => {
     let mounted = true
-    window.app.getAppSettings().then((settings) => {
+    source.load().then((agentPreference) => {
       if (!mounted) return
       if (isAcp) {
-        const acpDefaults = acpAgentDefaultsFor(settings.agentPreference, harnessId)
+        const acpDefaults = acpAgentDefaultsFor(agentPreference, harnessId)
         setPermissionMode(acpDefaults.defaultPermissionMode)
         setSandboxMode('')
         return
       }
-      const preference = settings.agentPreference[harnessId] as {
+      const preference = agentPreference[harnessId] as {
         defaultPermissionMode?: PermissionMode | ''
         defaultSandboxMode?: SandboxMode | ''
       }
       setPermissionMode(preference?.defaultPermissionMode ?? '')
       setSandboxMode(preference?.defaultSandboxMode ?? '')
-    }).finally(() => { if (mounted) setLoading(false) })
+    }, () => { if (mounted) setLoadFailed(true) }).finally(() => { if (mounted) setLoading(false) })
     return () => { mounted = false }
-  }, [harnessId, isAcp, acpAgentId])
+  }, [harnessId, isAcp, acpAgentId, source, reload])
+
+  const probeNodeSandbox = useCallback(() => {
+    void source.probeSandbox().then(setNodeSandbox, () => setNodeSandbox(null))
+  }, [source])
+  useEffect(() => {
+    if (source.connectionId) probeNodeSandbox()
+  }, [source, probeNodeSandbox])
 
   async function save(
     patch: { defaultPermissionMode?: PermissionMode | ''; defaultSandboxMode?: SandboxMode | '' },
@@ -91,21 +107,21 @@ export function SessionDefaultsSection({ harnessId, acpAgentId, autoEligibility 
     if (saving) return
     setSaving(true)
     try {
-      await window.app.saveAppSettings({
-        agentPreference: isAcp
-          ? acpAgentPreferencePatch(harnessId, { defaultPermissionMode: patch.defaultPermissionMode })
-          : { [harnessId]: patch },
-      })
+      await source.save(isAcp
+        ? acpAgentPreferencePatch(harnessId, { defaultPermissionMode: patch.defaultPermissionMode })
+        : { [harnessId]: patch })
       if (patch.defaultPermissionMode !== undefined) setPermissionMode(patch.defaultPermissionMode)
       if (patch.defaultSandboxMode !== undefined) setSandboxMode(patch.defaultSandboxMode)
-      invalidateDefaultPermissionModeCache()
+      void afterLocalSave(source)
       toast.success(successMessage)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error))
     } finally {
       setSaving(false)
     }
   }
 
-  const disabled = loading || saving
+  const disabled = loading || saving || loadFailed
   const sandboxSupportLevel = sandboxCapability?.supportLevel ?? 'always'
   const fallbackSandboxMode: SandboxMode = sandboxCapability?.defaultMode ?? 'on'
   const activePermMode = permissionMode || HARNESS_LAUNCH_OPTIONS[harnessId].defaultPermissionMode
@@ -241,7 +257,7 @@ export function SessionDefaultsSection({ harnessId, acpAgentId, autoEligibility 
               supportLevel={sandboxSupportLevel}
               probe={sandboxProbe}
               capabilityReason={sandboxCapability?.unsupportedReason}
-              onProbe={() => { void probeSandbox(true) }}
+              onProbe={() => { if (source.connectionId) probeNodeSandbox(); else void probeLocalSandbox(true) }}
             />
           )}
         </>

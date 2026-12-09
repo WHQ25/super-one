@@ -2719,6 +2719,7 @@ export const zh: Messages = {
       title: '偏好设置',
       claudeSubtitle: '配置 Claude Code 的行为',
       codexSubtitle: '配置新会话的 Codex 默认值',
+      nodeLoadFailed: '无法读取该节点的默认设置。加载成功前这里不会保存任何更改。',
       import: {
         section: '迁移',
         label: '从其他智能体导入',

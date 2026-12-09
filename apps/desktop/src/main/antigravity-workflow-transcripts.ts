@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { cleanAntigravityStepContent } from '@superone/shared/antigravity-chunks'
-import { resolveAntigravityBrainRoots } from './acp/antigravity-profile'
+import { resolveAntigravityBrainRoots } from '@superone/acp/antigravity-profile'
 
 export interface WorkflowAgentTranscriptSummary {
   agentId: string

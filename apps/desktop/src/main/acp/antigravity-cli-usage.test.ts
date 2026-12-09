@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { antigravityAccountProviderId } from '@superone/shared/antigravity-auth'
-import { antigravityAccountStore } from './antigravity-profile'
+import { antigravityAccountStore } from '@superone/acp/antigravity-profile'
 import {
   ANTIGRAVITY_USAGE_CLI_ARGS,
   clearAntigravityUsageCache,

@@ -42,10 +42,11 @@ Host differences are options, not copies:
 | `MapPermissionRequestOptions` | Antigravity raw-input rewrite and security warning (`antigravityPermissionRequestOptions`) | none |
 | `SpawnAcpProcessOptions.log`, `createXaiCorrelationState({ debug })` | Main-process logger | none |
 
-Node reopens the previous turn's agent session the same way desktop does. The
-Antigravity protocol modules, `acp-fs` and `acp-terminals` are still
+Node reopens the previous turn's agent session the same way desktop does, and
+launches `agy` through the shared Antigravity profile and launch modules. The
+other Antigravity protocol modules, `acp-fs` and `acp-terminals` are still
 desktop-only ([parity plan](../../plans/acp-node-parity.md)), so node has no
-Antigravity runtime bridge, stdout filtering, transcripts or usage, and
+Antigravity permission/elicitation handling, transcripts or usage, and
 advertises no fs/terminal client capabilities to non-Grok agents.
 
 ## Pin locations

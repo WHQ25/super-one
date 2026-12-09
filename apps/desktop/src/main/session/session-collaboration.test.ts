@@ -109,7 +109,7 @@ vi.mock('../claude/claude-account-service', () => ({
 vi.mock('../codex/codex-account-store', () => ({
   codexAccountStore: () => ({ list: () => state.codexAccounts }),
 }))
-vi.mock('../acp/antigravity-account-store', () => ({
+vi.mock('@superone/acp/antigravity-account-store', () => ({
   antigravityAccountStore: () => ({
     list: () => state.antigravityAccounts,
     defaultProviderId: () => state.antigravityDefaultProviderId,

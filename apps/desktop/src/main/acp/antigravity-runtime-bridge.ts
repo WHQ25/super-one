@@ -22,13 +22,8 @@ import type {
   AcpRuntimeLaunchConfig,
 } from './acp-runtime'
 import type { ResolvedAcpLaunch } from './agent-catalog'
-import {
-  antigravityAccountStore,
-  extractAntigravityAuthUrlFromStdoutLine,
-  extractAntigravityAuthUrlsFromStderrChunk,
-  isAccountAuthSatisfied,
-  prepareAntigravitySpawnContext,
-} from './antigravity-profile'
+import { prepareAntigravityLaunch } from '@superone/acp/antigravity-launch'
+import { antigravityAccountStore, isAccountAuthSatisfied } from '@superone/acp/antigravity-profile'
 import {
   antigravityPermissionDisposition,
   antigravityPermissionMode,
@@ -79,40 +74,6 @@ export {
 
 const interactiveAuthPromptListeners = new Set<() => void>()
 
-export type AntigravityPermissionLaunchProfile = 'standard' | 'auto' | 'bypass'
-
-export function antigravityPermissionLaunchProfile(
-  mode?: PermissionMode | null,
-): AntigravityPermissionLaunchProfile {
-  if (mode === 'bypassPermissions') return 'bypass'
-  if (mode === 'auto') return 'auto'
-  return 'standard'
-}
-
-export function applyAntigravityPermissionLaunchArgs(
-  baseArgs: readonly string[],
-  mode?: PermissionMode | null,
-): string[] {
-  const args = [...baseArgs]
-  const profile = antigravityPermissionLaunchProfile(mode)
-  if (profile === 'standard') return args
-  const flagsToAdd: string[] = []
-  if (profile === 'auto' && !args.includes('--sandbox')) {
-    flagsToAdd.push('--sandbox')
-  }
-  if (!args.includes('--dangerously-skip-permissions')) {
-    flagsToAdd.push('--dangerously-skip-permissions')
-  }
-  if (flagsToAdd.length === 0) return args
-  const separatorIdx = args.indexOf('--')
-  if (separatorIdx >= 0) {
-    args.splice(separatorIdx, 0, ...flagsToAdd)
-    return args
-  }
-  args.push(...flagsToAdd)
-  return args
-}
-
 function notifyInteractiveAuthPrompt(): void {
   for (const listener of [...interactiveAuthPromptListeners]) {
     listener()
@@ -134,44 +95,28 @@ export async function prepareAntigravityProcessLaunch(
     throw new Error('Antigravity runtime not found. Check Settings → Harnesses → Antigravity.')
   }
   assertExternalCliCompatible('acp-antigravity', resolved.command)
-  const spawnCtx = prepareAntigravitySpawnContext({
+  const prepared = prepareAntigravityLaunch({
+    args: resolved.args,
+    env: launch.env,
     accountId: rawLaunch.accountId,
-    extraEnv: launch.env,
+    permissionMode,
+    onAuthPrompt: notifyInteractiveAuthPrompt,
   })
   launch.command = resolved.command
-  launch.args = applyAntigravityPermissionLaunchArgs(
-    [...resolved.args, ...spawnCtx.extraArgs],
-    permissionMode,
-  )
-  launch.env = spawnCtx.extraEnv
+  launch.args = prepared.args
+  launch.env = prepared.env
   let globalSuperoneMcpReady = false
   if (superoneSessionId) {
     const stdioConfig = getSuperoneMcpStdioConfig(superoneSessionId)
     if (
       stdioConfig &&
-      ensureAntigravityGlobalSuperoneMcpConfig(stdioConfig, undefined, undefined, spawnCtx.geminiDir)
+      ensureAntigravityGlobalSuperoneMcpConfig(stdioConfig, undefined, undefined, prepared.geminiDir)
     ) {
       launch.env = { ...launch.env, ...extractSuperoneSessionEnv(stdioConfig) }
       globalSuperoneMcpReady = true
     }
   }
-  return {
-    baseEnv: spawnCtx.baseEnv,
-    globalSuperoneMcpReady,
-    onStdoutLine: (line) => {
-      if (extractAntigravityAuthUrlFromStdoutLine(line)) {
-        notifyInteractiveAuthPrompt()
-        return true
-      }
-      return false
-    },
-    onStderrData: (chunk) => {
-      if (extractAntigravityAuthUrlsFromStderrChunk(chunk).length > 0) {
-        notifyInteractiveAuthPrompt()
-      }
-    },
-    onExit: spawnCtx.cleanup,
-  }
+  return { ...prepared.spawnOptions, globalSuperoneMcpReady }
 }
 
 export async function handleAntigravityPermissionRequest(

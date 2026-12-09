@@ -9,7 +9,7 @@ import {
   extractAntigravityAuthUrlFromStdoutLine,
   extractAntigravityAuthUrlsFromStderrChunk,
   prepareAntigravitySpawnContext,
-} from './antigravity-profile'
+} from '@superone/acp/antigravity-profile'
 
 export interface AntigravityAuthConnection {
   initialize(): Promise<{

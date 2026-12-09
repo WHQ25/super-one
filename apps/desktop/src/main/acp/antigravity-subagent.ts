@@ -10,7 +10,7 @@ import {
   syncBackgroundTasks,
   type BackgroundTaskTrackerState,
 } from './antigravity-background-task'
-import { resolveAntigravityBrainRoots } from './antigravity-profile'
+import { resolveAntigravityBrainRoots } from '@superone/acp/antigravity-profile'
 import {
   extractParentSubagentTranscriptState,
   type SpawnedSubagentRef,

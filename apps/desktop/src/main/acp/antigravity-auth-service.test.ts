@@ -16,7 +16,7 @@ import {
   extractAntigravityAuthUrlsFromStderrChunk,
   prepareAntigravitySpawnContext,
   validateAntigravityLoginCodeResponse,
-} from './antigravity-profile'
+} from '@superone/acp/antigravity-profile'
 import { authenticateAntigravityRuntime } from './antigravity-runtime-bridge'
 
 const tempHomes: string[] = []

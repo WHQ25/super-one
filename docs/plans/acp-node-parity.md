@@ -33,7 +33,7 @@ Long-term docs affected: [acp-grok README](../harness/acp-grok/README.md#protoco
     `../harness/antigravity-launch`, then `harness/service`, then the database.
   - The desktop tests pass only because `apps/desktop/vitest.setup.ts` stubs `electron`.
 - **The node launch has the right binary but nothing else.** #442 made it start `agy`.
-  It is still missing:
+  It is still missing (slice 2 fixes this):
   - the spawn context: stripping ambient Google env keys, an isolated temp dir, the
     CA bundle, turning auto-update off, and the profile dir;
   - the permission-mode launch flags.
@@ -63,8 +63,10 @@ dependencies.
 2. **Launch layer.**
    - Move `oauth-url`, `account-paths`, `account-store`, `profile` and
      `applyAntigravityPermissionLaunchArgs`.
-   - Ports: the home root, and a secret cipher (desktop uses `safeStorage`; the node
-     uses `apps/cli/src/provider/secret-crypto.ts`).
+   - Ports: the home root and a secret cipher (`antigravity-host.ts`). Desktop binds
+     its variant home and `safeStorage`. The node keeps the defaults:
+     `resolveSuperoneHome()` and plaintext. It only reads accounts, and it never
+     hands out another host's ciphertext as a key.
    - The node builds env and args for each turn from the turn's `permissionMode`.
 3. **Pure modules.**
    - `db-proto`, `permission` (and move `GrokAskUserQuestionParams` out of desktop's
@@ -119,7 +121,9 @@ These stay on desktop:
   shares the mode switch.
 
 - How does a headless node log in to Antigravity, given that `shell.openExternal`
-  doesn't exist there?
+  doesn't exist there? Since slice 2 the node strips ambient Google credentials the
+  same way desktop does (decided 2026-12-09), so today only `agy`'s own OAuth login
+  (`~/.gemini`) works. One candidate is an API-key account created from the CLI.
 - Should `packages/acp` depend on `better-sqlite3`, given the SQLite the packaged CLI
   bundles?
 - The `setInterval` poll at `antigravity-subagent.ts:82` conflicts with the CLI rule
@@ -138,4 +142,11 @@ These stay on desktop:
   Antigravity `session/resume`). Checked 2026-12-09 on the MBP with real
   `grok 1.0.106` and `agy 1.5.27`: two runner turns kept the same session id,
   and the second turn recalled a word from the first.
-- [ ] Slices 2–8.
+- [x] Slice 2: the node spawns `agy` through the shared `prepareAntigravityLaunch`
+  (account profile, stripped env, permission-mode flags, auth-URL filtering).
+  Checked 2026-12-09 on the MBP with `agy 1.5.27` and a temporary `SUPERONE_HOME`:
+  a `bypassPermissions` turn then a resumed `default` turn kept the session and
+  context.
+  An `auto` turn (`--sandbox`) ran a shell command, and the per-turn temp dir was gone
+  after the process was killed. Linux, where nodes run, is unverified.
+- [ ] Slices 3–8.

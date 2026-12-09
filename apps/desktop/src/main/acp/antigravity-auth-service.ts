@@ -22,7 +22,7 @@ import {
   isAccountAuthSatisfied,
   validateAntigravityLoginCodeResponse,
   validateAntigravityOAuthUrl,
-} from './antigravity-profile'
+} from '@superone/acp/antigravity-profile'
 import { clearAntigravityUsageCache } from './antigravity-cli-usage'
 
 export type {

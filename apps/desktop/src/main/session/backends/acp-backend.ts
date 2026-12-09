@@ -42,7 +42,7 @@ import { discoverAntigravitySlashCommands } from '../../acp/antigravity-slash-co
 import {
   antigravityPermissionLaunchProfile,
   type AntigravityPermissionLaunchProfile,
-} from '../../acp/antigravity-runtime-bridge'
+} from '@superone/acp/antigravity-launch'
 import {
   buildAntigravityModelCatalogError,
   isAntigravityUnknownModelError,
@@ -86,7 +86,7 @@ import {
 } from '../task-notification-queue'
 import { QueuedUserMessageQueue } from '../queued-user-message-queue'
 import { AntigravityGoalTracker } from './antigravity-goal-tracker'
-import { antigravityAccountStore } from '../../acp/antigravity-account-store'
+import { antigravityAccountStore } from '@superone/acp/antigravity-account-store'
 import type { BackendCommand, BackendStartOptions, SendDelivery, SessionBackend, TaskNotificationInjectResult } from '../types'
 import {
   isGrokGoalClear,

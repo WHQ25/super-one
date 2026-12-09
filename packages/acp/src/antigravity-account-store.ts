@@ -16,7 +16,7 @@ import {
   type AntigravityAccountSummary,
   type AntigravityAuthMethod,
 } from '@superone/shared/antigravity-auth'
-import { decryptSecret, encryptSecretIfAvailable } from '../crypto/secret-store'
+import { antigravityHost } from './antigravity-host'
 import {
   candidateTokenPathsForAccount,
   hasValidTokenFile,
@@ -175,7 +175,7 @@ function resolveAccountRecord(
   defaultAccountId: string,
   customHome?: string,
 ): ResolvedAntigravityAccount {
-  const decrypted = record.encryptedApiKey ? decryptSecret(record.encryptedApiKey).trim() : ''
+  const decrypted = record.encryptedApiKey ? antigravityHost().decryptSecret(record.encryptedApiKey).trim() : ''
   const envFallback =
     record.id === ANTIGRAVITY_CLI_ACCOUNT_ID
       ? trimNonEmpty(process.env.SUPERONE_ANTIGRAVITY_API_KEY)
@@ -316,7 +316,7 @@ export class AntigravityAccountStore {
       authMethod: input.authMethod,
       ...(gcpProject ? { gcpProject } : {}),
       ...(gcpLocation ? { gcpLocation } : {}),
-      ...(apiKey ? { encryptedApiKey: encryptSecretIfAvailable(apiKey) } : {}),
+      ...(apiKey ? { encryptedApiKey: antigravityHost().encryptSecret(apiKey) } : {}),
       createdAt: Date.now(),
     }
     index.accounts[id] = record
@@ -353,7 +353,7 @@ export class AntigravityAccountStore {
       input.gcpLocation !== undefined ? trimNonEmpty(input.gcpLocation) : prev.gcpLocation
     validateGcpFields(gcpProject, gcpLocation)
 
-    const prevApiKey = prev.encryptedApiKey ? decryptSecret(prev.encryptedApiKey).trim() : undefined
+    const prevApiKey = prev.encryptedApiKey ? antigravityHost().decryptSecret(prev.encryptedApiKey).trim() : undefined
     const nextApiKey = input.clearApiKey ? undefined : (trimNonEmpty(input.apiKey) ?? prevApiKey)
     const nextLabel = input.label !== undefined ? trimNonEmpty(input.label) : prev.label
     const nextEmail = input.clearEmail ? undefined : (trimNonEmpty(input.email) ?? prev.email)
@@ -368,7 +368,7 @@ export class AntigravityAccountStore {
       ...(gcpLocation ? { gcpLocation } : {}),
       ...(nextEmail ? { email: nextEmail } : {}),
       ...(nextSignedIn !== undefined ? { oauthSignedIn: nextSignedIn } : {}),
-      ...(nextApiKey ? { encryptedApiKey: encryptSecretIfAvailable(nextApiKey) } : {}),
+      ...(nextApiKey ? { encryptedApiKey: antigravityHost().encryptSecret(nextApiKey) } : {}),
       createdAt: prev.createdAt,
     }
     index.accounts[prev.id] = updated

@@ -2,10 +2,10 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { ANTIGRAVITY_CLI_ACCOUNT_ID } from '@superone/shared/antigravity-auth'
-import { superoneHome } from '../superone-home'
+import { antigravityHost } from './antigravity-host'
 
 export function resolveAntigravityRoot(customHome?: string): string {
-  return join(customHome ?? superoneHome(), 'antigravity')
+  return join(customHome ?? antigravityHost().superoneHome(), 'antigravity')
 }
 
 export function resolveAntigravityProfileDir(customHome?: string): string {

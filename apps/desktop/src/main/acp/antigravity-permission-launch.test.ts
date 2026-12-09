@@ -7,56 +7,17 @@ vi.mock('../agent/resolve-cli', () => ({
   getNodeRuntime: () => ({ executable: '/fake/node', env: {} }),
 }))
 
-import {
-  antigravityPermissionLaunchProfile,
-  applyAntigravityPermissionLaunchArgs,
-} from './antigravity-runtime-bridge'
 import type { AcpRuntimeOptions } from './acp-runtime'
 import { AcpBackend, setAcpRuntimeFactory } from '../session/backends/acp-backend'
 import { acpStartOpts as startOpts, mockAcpRuntime as mockRuntime } from '../../test/fixtures/acp-backend-fixtures'
 
-describe('antigravity permission launch profile and runtime restart', () => {
+describe('antigravity permission launch runtime restart', () => {
   beforeEach(() => {
     setAcpRuntimeFactory(async () => mockRuntime())
   })
 
   afterEach(() => {
     setAcpRuntimeFactory(null)
-  })
-
-  it('maps permission modes to launch profiles and CLI flags without duplicating args', () => {
-    expect(antigravityPermissionLaunchProfile(undefined)).toBe('standard')
-    expect(antigravityPermissionLaunchProfile('default')).toBe('standard')
-    expect(antigravityPermissionLaunchProfile('acceptEdits')).toBe('standard')
-    expect(antigravityPermissionLaunchProfile('plan')).toBe('standard')
-    expect(antigravityPermissionLaunchProfile('auto')).toBe('auto')
-    expect(antigravityPermissionLaunchProfile('bypassPermissions')).toBe('bypass')
-
-    expect(applyAntigravityPermissionLaunchArgs(['acp'], 'default')).toEqual(['acp'])
-    expect(applyAntigravityPermissionLaunchArgs(['acp'], 'acceptEdits')).toEqual(['acp'])
-    expect(applyAntigravityPermissionLaunchArgs(['acp'], 'plan')).toEqual(['acp'])
-    expect(applyAntigravityPermissionLaunchArgs(['acp'], 'auto')).toEqual([
-      'acp',
-      '--sandbox',
-      '--dangerously-skip-permissions',
-    ])
-    expect(applyAntigravityPermissionLaunchArgs(['acp'], 'bypassPermissions')).toEqual([
-      'acp',
-      '--dangerously-skip-permissions',
-    ])
-    expect(
-      applyAntigravityPermissionLaunchArgs(
-        ['acp', '--sandbox', '--dangerously-skip-permissions'],
-        'auto',
-      ),
-    ).toEqual(['acp', '--sandbox', '--dangerously-skip-permissions'])
-    expect(applyAntigravityPermissionLaunchArgs(['acp', '--', 'extra'], 'auto')).toEqual([
-      'acp',
-      '--sandbox',
-      '--dangerously-skip-permissions',
-      '--',
-      'extra',
-    ])
   })
 
   it('restarts antigravity runtime with resumeSessionId across auto/bypass transitions while keeping standard modes in-process', async () => {

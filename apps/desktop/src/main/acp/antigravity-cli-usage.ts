@@ -10,7 +10,7 @@ import {
   extractAntigravityAuthUrlsFromStderrChunk,
   isAccountAuthSatisfied,
   prepareAntigravitySpawnContext,
-} from './antigravity-profile'
+} from '@superone/acp/antigravity-profile'
 import {
   isAntigravityAuthPrompt,
   readAntigravityCliUsage,

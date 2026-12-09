@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('../acp/antigravity-profile', () => ({
+vi.mock('@superone/acp/antigravity-profile', () => ({
   resolveAntigravityBrainRoots: () => [
     '/superoneHome/antigravity/profile/antigravity-acp/brain',
     '/superoneHome/antigravity/profile/brain',

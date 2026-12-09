@@ -33,8 +33,8 @@ vi.mock('../../mcp/automation-harness-gate', () => ({
   gateAutomationCall: (...args: unknown[]) => mockAutomationGate(...args),
 }))
 
-vi.mock('../../acp/antigravity-account-store', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../acp/antigravity-account-store')>()),
+vi.mock('@superone/acp/antigravity-account-store', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@superone/acp/antigravity-account-store')>()),
   antigravityAccountStore: () => ({ get: (id?: string | null) => ({ id: id ?? 'cli' }) }),
 }))
 import { AcpBackend, setAcpRuntimeFactory } from './acp-backend'

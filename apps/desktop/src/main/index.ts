@@ -1,3 +1,4 @@
+import './acp/antigravity-host-setup'
 import { BOT_HARNESS_IDS } from '@superone/shared/bot'
 import type { HarnessId } from '@superone/shared/agent-types'
 import type { SessionTitleSearchOptions } from '@superone/shared/session-title-search'
@@ -16,7 +17,7 @@ import { initializeMcpAppExecutor, observeRemoteMcpAppEvent, releaseMcpAppReques
 import { codexAccountStore } from './codex/codex-account-store'
 import { antigravityAccountId } from '@superone/shared/antigravity-auth'
 import { registerAntigravityAuthIpc } from './acp/antigravity-auth-ipc'
-import { antigravityAccountStore } from './acp/antigravity-profile'
+import { antigravityAccountStore } from '@superone/acp/antigravity-profile'
 import { registerGrokAuthIpc } from './acp/grok-auth-ipc'
 import { registerCodexAccountIpc } from './codex/codex-account-ipc'
 import { registerCodexUsageIpc } from './codex/codex-usage-ipc'

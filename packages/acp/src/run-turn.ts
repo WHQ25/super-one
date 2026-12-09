@@ -27,6 +27,8 @@ import {
 import { mapPermissionDecision, mapPermissionRequest } from './permission-map'
 import { initializeAcpAgent } from './initialize'
 import { isAntigravityAcpAgent } from '@superone/shared/acp-brand'
+import { antigravityAccountId } from '@superone/shared/antigravity-auth'
+import { prepareAntigravityLaunch } from './antigravity-launch'
 import { grokNodePermissionMeta, isGrokAcpLaunch } from './grok-turn-meta'
 import { spawnAcpProcess, type AcpLaunch } from './process'
 import {
@@ -156,10 +158,22 @@ export function createAcpAgentTurnRunner(opts: RunAcpTurnOptions = {}): TurnRunn
       launch.cwd ||
       projectRoot
 
-    const processHandle = spawnAcpProcess({
-      ...launch,
-      cwd,
-    })
+    const antigravityLaunch = isAntigravityAcpAgent(launch.agentId)
+      ? prepareAntigravityLaunch({
+          args: launch.args ?? [],
+          env: launch.env,
+          accountId: antigravityAccountId(input.session.apiProviderId),
+          permissionMode: input.permissionMode as PermissionMode | null | undefined,
+        })
+      : null
+    const processHandle = spawnAcpProcess(
+      {
+        ...launch,
+        cwd,
+        ...(antigravityLaunch ? { args: antigravityLaunch.args, env: antigravityLaunch.env } : {}),
+      },
+      antigravityLaunch?.spawnOptions,
+    )
 
     try {
       if (input.signal.aborted) throw new Error('ACP turn interrupted')

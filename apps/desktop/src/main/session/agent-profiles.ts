@@ -57,7 +57,7 @@ import { subscriptionAccountProviders } from '@superone/runtime/harness/remote-s
 import { listKnownAccounts as listKnownClaudeAccounts } from '../claude/claude-account-service'
 import { defaultChatProviderId } from '../agent/default-chat-provider'
 import { codexAccountStore } from '../codex/codex-account-store'
-import { antigravityAccountStore } from '../acp/antigravity-account-store'
+import { antigravityAccountStore } from '@superone/acp/antigravity-account-store'
 import { antigravityAccountProviderId } from '@superone/shared/antigravity-auth'
 
 export function resolveAcpAgentId(provider: ReturnType<typeof listSessionProviders>[number]): string | null {

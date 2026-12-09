@@ -1,5 +1,8 @@
 import { SUPERONE_SYSTEM_PROMPT_APPEND, superoneHostContext } from '@superone/shared/superone-system-prompt'
-import { describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent } from '@superone/shared/agent-types'
 import type { NodeSessionRecord } from '@superone/runtime/session'
 
@@ -117,6 +120,18 @@ vi.mock('./process', () => ({
 }))
 
 import { createAcpAgentTurnRunner } from './run-turn'
+import { spawnAcpProcess } from './process'
+
+// Antigravity launches write their profile under the SuperOne home.
+let superoneHome = ''
+beforeAll(() => {
+  superoneHome = mkdtempSync(join(tmpdir(), 'acp-run-turn-'))
+  vi.stubEnv('SUPERONE_HOME', superoneHome)
+})
+afterAll(() => {
+  vi.unstubAllEnvs()
+  rmSync(superoneHome, { recursive: true, force: true })
+})
 import { XAI_EXT_NOTIFICATION_METHODS } from './xai-state'
 
 function session(): NodeSessionRecord {
@@ -640,5 +655,40 @@ describe('ACP production turn runner resume', () => {
     } finally {
       warn.mockRestore()
     }
+  })
+})
+
+describe('ACP production turn runner Antigravity launch', () => {
+  it('spawns agy with the shared profile env and permission-mode flags', async () => {
+    vi.stubEnv('GEMINI_API_KEY', 'ambient-key')
+    mocks.active.nextUpdate.mockResolvedValue({ kind: 'stop', stopReason: 'end_turn' })
+    vi.mocked(spawnAcpProcess).mockClear()
+    await createAcpAgentTurnRunner({ launch: { command: '/opt/agy', args: ['acp'], agentId: 'antigravity' } })({
+      session: session(),
+      messageId: 'm-agy',
+      text: 'go',
+      permissionMode: 'bypassPermissions',
+      onAgentEvent: () => {},
+      onDelta: () => {},
+      signal: new AbortController().signal,
+    })
+    const [launch, options] = vi.mocked(spawnAcpProcess).mock.calls[0]!
+    expect(launch.args).toEqual(['acp', '--dangerously-skip-permissions'])
+    expect(launch.env).toEqual(expect.objectContaining({ AGY_CLI_DISABLE_AUTO_UPDATE: '1' }))
+    expect(options?.baseEnv?.GEMINI_API_KEY).toBeUndefined()
+    expect(options?.onStdoutLine).toBeTypeOf('function')
+    vi.stubEnv('GEMINI_API_KEY', undefined)
+  })
+
+  it('leaves a Grok launch untouched', async () => {
+    mocks.active.nextUpdate.mockResolvedValue({ kind: 'stop', stopReason: 'end_turn' })
+    vi.mocked(spawnAcpProcess).mockClear()
+    await createAcpAgentTurnRunner({ launch: { command: '/opt/grok', args: ['agent', 'stdio'], agentId: 'grok-build' } })({
+      session: session(), messageId: 'm-grok', text: 'go', permissionMode: 'bypassPermissions',
+      onAgentEvent: () => {}, onDelta: () => {}, signal: new AbortController().signal,
+    })
+    const [launch, options] = vi.mocked(spawnAcpProcess).mock.calls[0]!
+    expect(launch.args).toEqual(['agent', 'stdio'])
+    expect(options).toBeUndefined()
   })
 })

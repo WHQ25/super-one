@@ -9,7 +9,7 @@ import {
   deriveAntigravityBrainRootFromLogPath,
   summarizeAntigravityAgentTranscript,
 } from '../antigravity-workflow-transcripts'
-import { resolveAntigravityBrainRoots } from './antigravity-profile'
+import { resolveAntigravityBrainRoots } from '@superone/acp/antigravity-profile'
 
 export interface AntigravityWorkflowLiveSnapshot {
   signature: string

@@ -11,7 +11,7 @@ import {
   type SwarmBoardPlanThread,
   type SwarmBoardSnapshot,
 } from '@superone/shared/agent-types'
-import { resolveAntigravityBrainRoots } from './antigravity-profile'
+import { resolveAntigravityBrainRoots } from '@superone/acp/antigravity-profile'
 import {
   parseAntigravityTranscriptRecords,
   summarizeAntigravityTranscriptToolCall,

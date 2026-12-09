@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { resolveAntigravityBrainRoots } from './antigravity-profile'
+import { resolveAntigravityBrainRoots } from '@superone/acp/antigravity-profile'
 
 const MAX_CONSUMED_TRANSCRIPT_RESULTS = 1000
 const consumedTranscriptKeys = new Set<string>()

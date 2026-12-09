@@ -16,7 +16,7 @@ import {
 import {
   listManagedAntigravityProfileDirs,
   resolveAntigravityProfileDir,
-} from './antigravity-profile'
+} from '@superone/acp/antigravity-profile'
 
 export {
   parseAntigravityPlannerResponse,

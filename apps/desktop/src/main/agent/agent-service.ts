@@ -144,7 +144,7 @@ export class AgentService {
   private eventSubscribers: Array<(event: AgentEvent) => void> = []
   private codexListModels?: (projectPath: string) => Promise<ModelOption[]>
   private codexGetAuthStatus?: (projectPath: string) => unknown
-  private readHarnessUsage?: (request: import('./harness-usage').HarnessUsageRequest) => Promise<import('@superone/shared/agent-types').RemoteUsage | null>
+  private readHarnessUsage?: (request: import('@superone/runtime/usage').HarnessUsageRequest) => Promise<import('@superone/shared/agent-types').RemoteUsage | null>
   private codexProviderChanged?: (invalidateModelCache?: boolean) => void
   private remoteControlService?: RemoteControlService
   private mobileReceiveService?: import('../remote/mobile-receive-service').MobileReceiveService
@@ -173,7 +173,7 @@ export class AgentService {
     this.codexGetAuthStatus = fn
   }
 
-  /** Subscription-meter reader shared with the desktop gauge's data sources; see `harness-usage.ts`. */
+  /** Subscription-meter reader shared with the desktop gauge's data sources; see `@superone/runtime/usage` `readHarnessUsage`. */
   setHarnessUsageReader(fn: NonNullable<typeof this.readHarnessUsage>): void {
     this.readHarnessUsage = fn
   }
@@ -835,7 +835,7 @@ export class AgentService {
   }
 
   /** A harness's usage meter for a phone composer (`get_usage`, `harness.usage`). */
-  async remoteUsage(request: import('./harness-usage').HarnessUsageRequest): Promise<{ usage: import('@superone/shared/agent-types').RemoteUsage | null }> {
+  async remoteUsage(request: import('@superone/runtime/usage').HarnessUsageRequest): Promise<{ usage: import('@superone/shared/agent-types').RemoteUsage | null }> {
     return { usage: this.readHarnessUsage ? await this.readHarnessUsage(request) : null }
   }
 

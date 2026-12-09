@@ -3176,7 +3176,7 @@ function registerIpcHandlers(): void {
   agentService.setCodexProviderChanged((invalidateModelCache) => codexService.handleProviderChanged(invalidateModelCache))
   agentService.setCodexGetAuthStatus((projectPath) => codexService.getAuthStatus(projectPath))
   agentService.setHarnessUsageReader(async (request) => {
-    const { readHarnessUsage } = await import('./agent/harness-usage')
+    const { readHarnessUsage } = await import('@superone/runtime/usage')
     return readHarnessUsage(request, {
       claudeApiProvider: () => getCachedHarnessResources('claude')?.account?.apiProvider,
       claudeRateLimits: getClaudeRateLimits,

@@ -1,4 +1,11 @@
+/**
+ * Subscription meters of third-party Claude gateways (GLM, MiniMax), read with
+ * the gateway credential's own API key. Desktop and node resolve the
+ * credential from their own provider stores and share the read.
+ */
+
 import type { ClaudeRateLimitWindow, ProviderRateLimits } from '@superone/shared/agent-types'
+import { fetchWithTimeout, silentLog, type UsageLog } from './http'
 
 export type ProviderBrand = 'glm' | 'minimax'
 export type ProviderRegion = 'cn' | 'global'
@@ -180,5 +187,80 @@ export function parseMinimaxUsage(payload: unknown, region: ProviderRegion, titl
     extraUsage: null,
     planType,
     title,
+  }
+}
+
+const MIN_FETCH_INTERVAL_MS = 5 * 60 * 1000
+const RATE_LIMIT_BACKOFF_MS = 5 * 60 * 1000
+const REQUEST_TIMEOUT_MS = 10_000
+
+interface GatewayCacheEntry {
+  data: ProviderRateLimits | null
+  lastFetchMs: number
+  rateLimitedUntilMs: number
+}
+
+const gatewayCache = new Map<string, GatewayCacheEntry>()
+
+type GatewayRead = { result: ProviderRateLimits | null; rateLimited: boolean }
+
+async function getGatewayJson<T>(url: string, apiKey: string): Promise<{ status: number; data: T | null }> {
+  const resp = await fetchWithTimeout(url, { method: 'GET', headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' } }, REQUEST_TIMEOUT_MS)
+  if (!resp.ok) return { status: resp.status, data: null }
+  try {
+    return { status: resp.status, data: JSON.parse(await resp.text()) as T }
+  } catch {
+    return { status: resp.status, data: null }
+  }
+}
+
+async function fetchGlm(detected: DetectedProvider, apiKey: string): Promise<GatewayRead> {
+  const quota = await getGatewayJson<unknown>(`${detected.origin}/api/monitor/usage/quota/limit`, apiKey)
+  if (quota.status === 429) return { result: null, rateLimited: true }
+  if (!quota.data) return { result: null, rateLimited: false }
+  const sub = await getGatewayJson<{ data?: GlmSubscription[] }>(`${detected.origin}/api/biz/subscription/list`, apiKey)
+  const subscription = Array.isArray(sub.data?.data) && sub.data.data.length > 0 ? sub.data.data[0] : null
+  return { result: parseGlmUsage(subscription, quota.data, detected.title), rateLimited: false }
+}
+
+async function fetchMinimax(detected: DetectedProvider, apiKey: string): Promise<GatewayRead> {
+  const usage = await getGatewayJson<unknown>(`${detected.origin}/v1/token_plan/remains`, apiKey)
+  if (usage.status === 429) return { result: null, rateLimited: true }
+  if (!usage.data) return { result: null, rateLimited: false }
+  return { result: parseMinimaxUsage(usage.data, detected.region, detected.title), rateLimited: false }
+}
+
+/**
+ * The gateway meter of one credential, or null when its endpoint is not a
+ * known gateway. Readings are kept per `cacheKey` for five minutes, and a 429
+ * backs off for as long; `force` skips the first, never the second.
+ */
+export async function readGatewayRateLimits(
+  cacheKey: string,
+  service: { baseUrl?: string | null; apiKey?: string | null } | null,
+  opts: { force?: boolean; log?: UsageLog } = {},
+): Promise<ProviderRateLimits | null> {
+  try {
+    if (!service?.apiKey) return null
+    const detected = detectProvider(service.baseUrl?.trim() || null)
+    if (!detected) return null
+
+    const nowMs = Date.now()
+    const entry = gatewayCache.get(cacheKey)
+    if (entry && nowMs < entry.rateLimitedUntilMs) return entry.data
+    if (!opts.force && entry?.data && nowMs - entry.lastFetchMs < MIN_FETCH_INTERVAL_MS) return entry.data
+
+    const fetcher = detected.brand === 'glm' ? fetchGlm : fetchMinimax
+    const { result, rateLimited } = await fetcher(detected, service.apiKey)
+    const next: GatewayCacheEntry = {
+      data: result ? { ...result, fetchedAt: nowMs } : entry?.data ?? null,
+      lastFetchMs: nowMs,
+      rateLimitedUntilMs: rateLimited ? nowMs + RATE_LIMIT_BACKOFF_MS : 0,
+    }
+    gatewayCache.set(cacheKey, next)
+    return next.data
+  } catch (e) {
+    ;(opts.log ?? silentLog).info('[provider-usage] gateway usage read failed: %s', String(e))
+    return gatewayCache.get(cacheKey)?.data ?? null
   }
 }

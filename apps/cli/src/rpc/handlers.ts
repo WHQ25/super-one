@@ -32,7 +32,7 @@ import { dispatchSessionArchiveRpc, SESSION_ARCHIVE_RPC_METHODS } from './sessio
 import { dispatchResourceRpc, RESOURCE_RPC_METHODS, type ResourceHost } from '@superone/runtime/server/rpc-resources'
 import { AUTOMATION_RPC_METHODS, dispatchAutomationRpc } from '@superone/runtime/server/rpc-automations'
 import { CODEX_RPC_METHODS, dispatchCodexRpc } from './codex-handlers'
-import { dispatchHarnessUsageRpc, HARNESS_USAGE_RPC_METHODS } from './harness-usage-handlers'
+import { dispatchHarnessUsageRpc, HARNESS_USAGE_RPC_METHODS, nodeAntigravityLaunch } from './harness-usage-handlers'
 import { dispatchSessionProviderRpc, SESSION_PROVIDER_RPC_METHODS } from '@superone/runtime/server/rpc-session-providers'
 import { dispatchHarnessResourcesRpc, HARNESS_RESOURCES_RPC_METHODS } from './harness-resources-handlers'
 import { dispatchHarnessCatalogRpc, HARNESS_CATALOG_RPC_METHODS } from './harness-catalog-handlers'
@@ -127,6 +127,7 @@ export function dispatchRpc(method: string, payload: unknown, ctx: RpcContext): 
     ...ctx,
     mcpApps: ctx.sessions,
     capabilities: loopbackTunnelEnabled() ? { ...CLI_CAPABILITY_FLAGS, loopbackTunnelV1: true, loopbackH2ProxyV1: true } : CLI_CAPABILITY_FLAGS,
+    subscriptionUsage: { antigravity: () => nodeAntigravityLaunch(ctx.harnesses) },
     extensions: (extMethod, extPayload) => dispatchCliRpc(extMethod, extPayload, ctx),
     extensionMethods: CLI_EXTENSION_METHODS,
   })

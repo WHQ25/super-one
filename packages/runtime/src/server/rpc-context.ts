@@ -48,7 +48,7 @@ import type { McpAppsPort } from './rpc-mcp-apps'
 import type { AuthenticatedClient } from './auth-service'
 import type { EventStreamFlow, EventStreamHandle } from './event-stream'
 import type { NodeIdentity } from './identity'
-import type { ClaudeUsageAccount, CodexUsageAccount, UsageLog } from '../usage/index'
+import type { AntigravityUsageLaunch, ClaudeUsageAccount, CodexUsageAccount, UsageLog } from '../usage/index'
 import type { SessionCreateSelections } from '@superone/shared/environment/session-create'
 import type { TranscriptAccess } from '../stream/delivery/transcript-access'
 
@@ -578,6 +578,8 @@ export interface SubscriptionUsagePort {
   claudeAccounts?: () => Promise<readonly ClaudeUsageAccount[]>
   /** SuperOne-managed Codex accounts, read instead of the CLI's default login. */
   codexAccounts?: () => Promise<readonly CodexUsageAccount[]>
+  /** How to run this machine's Antigravity CLI; a host without it lists no Antigravity row. */
+  antigravity?: () => Promise<AntigravityUsageLaunch | null>
   log?: UsageLog
 }
 

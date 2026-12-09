@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => {
     reading,
     claude: vi.fn(async (_dir: string | null) => reading('Max')),
     codex: vi.fn(async (_opts: { home?: string }) => reading('Pro')),
+    antigravity: vi.fn(),
     grok: vi.fn(async () => ({ value: null as { planType: string; account?: string; windows: { label: string; usedPercent: number; resetsAt: null }[]; extraUsage: null } | null })),
   }
 })
@@ -15,6 +16,7 @@ vi.mock('./codex', () => ({ readCodexRateLimits: mocks.codex }))
 vi.mock('./grok', () => ({ readGrokRateLimits: mocks.grok }))
 vi.mock('./opencode', () => ({ readOpenCodeGoRateLimits: async () => ({ value: null }) }))
 vi.mock('./cursor', () => ({ readCursorRateLimits: async () => ({ value: null }) }))
+vi.mock('./antigravity', () => ({ ANTIGRAVITY_CLI_LOGIN_CACHE_KEY: 'cli-login', readAntigravityCliUsage: mocks.antigravity }))
 
 const { readSubscriptionUsage } = await import('./index')
 
@@ -65,5 +67,16 @@ describe('readSubscriptionUsage', () => {
       apiProviderId: null,
       planType: 'SuperGrok',
     })
+  })
+
+  it('lists the Antigravity CLI login only when the host says how to run it', async () => {
+    mocks.antigravity.mockResolvedValue({ title: 'Antigravity', planType: null, windows: [{ label: 'Gemini · 5 Hours', usedPercent: 30, resetsAt: null }], extraUsage: null })
+    expect((await readSubscriptionUsage({ codexAccounts: [] })).some((row) => row.harness === 'antigravity')).toBe(false)
+    expect(mocks.antigravity).not.toHaveBeenCalled()
+
+    const launch = async () => ({ command: '/bin/agy', cwd: '/home/n', env: {} })
+    const rows = await readSubscriptionUsage({ codexAccounts: [], antigravity: launch, force: true })
+    expect(mocks.antigravity).toHaveBeenCalledWith({ cacheKey: 'cli-login', force: true, launch })
+    expect(rows.find((row) => row.harness === 'antigravity')).toMatchObject({ account: null, windows: [{ label: 'Gemini · 5 Hours', usedPercent: 30 }] })
   })
 })

@@ -2,9 +2,9 @@
  * One subscription meter per session, whichever harness bills it.
  *
  * The desktop gauge picks its data source in the renderer (`UsageStatusIcon`);
- * a phone cannot, so the same four-way choice — Claude OAuth, third-party
- * Claude gateway, Codex ChatGPT, Grok / Antigravity over ACP — lives here and
- * lands on the shared `RemoteUsage` shape. Desktop and node both serve it as `harness.usage`,
+ * a phone cannot, so the same choice — Claude OAuth, third-party Claude
+ * gateway, Codex ChatGPT, Grok / Antigravity over ACP, OpenCode Go, Cursor —
+ * lives here and lands on the shared `RemoteUsage` shape. Desktop and node both serve it as `harness.usage`,
  * each with its own sources. Every source keeps its own throttle / cache, so
  * calling this on each turn end costs no extra upstream requests.
  */
@@ -47,7 +47,17 @@ export interface HarnessUsageDeps {
   /** Lifetime stats plus the thread estimate for the session named in the request, when it has one. */
   codexAccountUsage: (projectPath: string, apiProviderId: string | null, sessionId: string | null, force: boolean) => Promise<CodexAccountUsage | null>
   acpRateLimits: (agentId: string, request: HarnessUsageRequest, force: boolean) => Promise<ProviderRateLimits | null>
+  /** This host's OpenCode Go login; a session on a SuperOne credential bills that instead. */
+  openCodeRateLimits?: (projectPath: string, force: boolean) => Promise<ClaudeRateLimits | null>
+  /** This host's Cursor plan. */
+  cursorRateLimits?: (projectPath: string, force: boolean) => Promise<ClaudeRateLimits | null>
 }
+
+/** Harnesses whose meter is the host's single CLI login. */
+const LOGIN_METERS = {
+  opencode: { title: 'OpenCode Go', read: (deps: HarnessUsageDeps) => deps.openCodeRateLimits },
+  cursor: { title: 'Cursor', read: (deps: HarnessUsageDeps) => deps.cursorRateLimits },
+} as const
 
 function fromCodex(limits: CodexRateLimits, account: CodexAccountStatus | null, codexAccount: CodexAccountUsage | null): RemoteUsage | null {
   const windows = [limits.primary, limits.secondary].flatMap((window) => window
@@ -103,6 +113,15 @@ export async function readHarnessUsage(request: HarnessUsageRequest, deps: Harne
     const accounts = await deps.claudeAccounts().catch(() => [] as ClaudeAccount[])
     const account = accounts.find((entry) => entry.credentialDir === credentialDir)?.email ?? null
     return { ...limits, kind: 'claude', title: 'Claude', account }
+  }
+
+  if (provider === 'opencode' || provider === 'cursor') {
+    // An OpenCode session on a SuperOne credential bills that key, not the Go login.
+    if (provider === 'opencode' && apiProviderId) return null
+    const meter = LOGIN_METERS[provider]
+    const limits = await meter.read(deps)?.(projectPath, force)
+    if (!limits || limits.windows.length === 0) return null
+    return { ...limits, kind: 'provider', title: meter.title, account: null }
   }
 
   // Grok and Antigravity are the ACP agents with a billing/quota surface.

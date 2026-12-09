@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   readGatewayRateLimits: vi.fn(),
   readAntigravityCliUsage: vi.fn(),
   resolveHarnessService: vi.fn(),
+  readLocalCursorUsage: vi.fn(),
 }))
 
 vi.mock('@superone/runtime/usage', async (importOriginal) => ({
@@ -23,6 +24,7 @@ vi.mock('@superone/runtime/usage', async (importOriginal) => ({
   readClaudeRateLimits: mocks.readClaudeRateLimits,
   readGatewayRateLimits: mocks.readGatewayRateLimits,
   readAntigravityCliUsage: mocks.readAntigravityCliUsage,
+  readLocalCursorUsage: mocks.readLocalCursorUsage,
 }))
 vi.mock('../provider/resolve-service', async (importOriginal) => ({
   ...await importOriginal<typeof import('../provider/resolve-service')>(),
@@ -141,5 +143,12 @@ describe('harness.usage on a node', () => {
     const res = await dispatchHarnessUsageRpc('harness.usage', { projectId: 'p1', harnessId: 'acp-antigravity', apiProviderId: 'antigravity-account:x' }, context())
     expect(usageOf(res)).toBeNull()
     expect(mocks.readAntigravityCliUsage).not.toHaveBeenCalled()
+  })
+
+  it('reads the node Cursor login for a Cursor session', async () => {
+    mocks.readLocalCursorUsage.mockResolvedValue({ value: { windows: [{ label: 'Monthly', usedPercent: 47, resetsAt: null }], extraUsage: null, planType: 'Pro' } })
+    const res = await dispatchHarnessUsageRpc('harness.usage', { projectId: 'p1', harnessId: 'cursor', force: true }, context())
+    expect(mocks.readLocalCursorUsage).toHaveBeenCalledWith(true)
+    expect(usageOf(res)).toMatchObject({ kind: 'provider', title: 'Cursor', planType: 'Pro' })
   })
 })

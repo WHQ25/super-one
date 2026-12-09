@@ -11,6 +11,18 @@ For a remote project, the desktop subscription list reads every signed-in
 subscription on that node in one `environment.usage` request. Account details
 reuse that report; manual refresh and retry also target the node. Loading,
 empty and failed reads never substitute the controller desktop's subscriptions.
+A node lists its Claude, Codex, Grok, Cursor and OpenCode Go logins, and its
+Antigravity CLI login when the Antigravity harness is enabled there.
+
+The phone's composer meter is `harness.usage` on the host that runs the session.
+Desktop and node pick the source the same way (`readHarnessUsage` in
+`@superone/runtime/usage`): Claude OAuth account, Claude gateway (GLM, MiniMax),
+Codex ChatGPT account, Grok, Antigravity, Cursor and OpenCode Go. Each host
+reads its own logins; a node reads Antigravity only for its CLI login. An
+OpenCode session shows the Go subscription unless it runs on a SuperOne
+credential, and Cursor's login is read on macOS only. A node lists newer
+subscription kinds in `environment.usage` only to a caller that names them in
+`harnesses`, so an older desktop never receives a row it cannot show.
 
 ## Sampling and estimates
 

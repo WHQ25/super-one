@@ -21,7 +21,7 @@ const meter = (usage: RemoteUsage | null, extra: Partial<UsageMeterProps> = {}):
  */
 export function UsageGallery() {
   const { tokens: { colors } } = useMobileTheme()
-  const { claude, codex, grok, glm } = USAGE_FIXTURES
+  const { claude, codex, grok, glm, antigravity, cursor, opencodeGo } = USAGE_FIXTURES
   const chips: Array<[string, React.ReactNode]> = [
     ['Context only', <ContextRing tokens={82_400} contextWindow={200_000} costUsd={0.42} />],
     ['Meter, fresh session', <ContextRing tokens={0} contextWindow={200_000} costUsd={0} usage={meter(claude)} />],
@@ -40,6 +40,9 @@ export function UsageGallery() {
     ['Codex · reset credits + account stats', codex, null],
     ['Grok · stale reading + credit balance', grok, null],
     ['GLM gateway', glm, null],
+    ['Antigravity · grouped windows', antigravity, null],
+    ['Cursor plan', cursor, null],
+    ['OpenCode Go', opencodeGo, null],
     ['Live warning above the windows', claude, { status: 'allowed_warning', utilization: 0.9, resetsAt: inSeconds(1800) }],
     ['Rejection with no polled reading', null, { status: 'rejected', resetsAt: inSeconds(3600) }],
   ]

@@ -68,8 +68,25 @@ describe('node context for scheduling', () => {
     const accounts = [{ credentialDir: '/a', label: 'me@example.com' }]
     const result = await dispatchRpc('environment.usage', { force: true }, host({ subscriptionUsage: { claudeAccounts: async () => accounts } }))
     expect(result.result).toEqual({ accounts: [{ harness: 'codex', account: null, planType: 'Pro 100', windows: [] }] })
-    expect(readSubscriptionUsage).toHaveBeenLastCalledWith({ claudeAccounts: accounts, force: true, log: undefined })
+    expect(readSubscriptionUsage).toHaveBeenLastCalledWith({ claudeAccounts: accounts, antigravity: undefined, force: true, log: undefined })
     await dispatchRpc('environment.usage', {}, host())
-    expect(readSubscriptionUsage).toHaveBeenLastCalledWith({ claudeAccounts: undefined, force: false, log: undefined })
+    expect(readSubscriptionUsage).toHaveBeenLastCalledWith({ claudeAccounts: undefined, antigravity: undefined, force: false, log: undefined })
+  })
+
+  it('lists newer subscription kinds only to a caller that names them', async () => {
+    const launch = async () => null
+    readSubscriptionUsage.mockResolvedValue([
+      { harness: 'codex', account: null, planType: 'Pro 100', windows: [] },
+      { harness: 'antigravity', account: null, planType: null, windows: [] },
+    ] as never)
+    const ctx = host({ subscriptionUsage: { antigravity: launch } })
+
+    const legacy = await dispatchRpc('environment.usage', {}, ctx)
+    expect(readSubscriptionUsage).toHaveBeenLastCalledWith(expect.objectContaining({ antigravity: undefined }))
+    expect((legacy.result as { accounts: { harness: string }[] }).accounts.map((row) => row.harness)).toEqual(['codex'])
+
+    const current = await dispatchRpc('environment.usage', { harnesses: ['codex', 'antigravity'] }, ctx)
+    expect(readSubscriptionUsage).toHaveBeenLastCalledWith(expect.objectContaining({ antigravity: launch }))
+    expect((current.result as { accounts: { harness: string }[] }).accounts.map((row) => row.harness)).toEqual(['codex', 'antigravity'])
   })
 })

@@ -38,4 +38,20 @@ export const USAGE_FIXTURES = {
     kind: 'provider', title: 'GLM', account: null, planType: 'Coding Plan Pro', extraUsage: null, fetchedAt: now,
     windows: [{ label: 'Session', usedPercent: 20, resetsAt: inSeconds(3 * 3600) }, { label: 'Weekly', usedPercent: 60, resetsAt: null }, { label: 'Web Searches', usedPercent: 5, resetsAt: null }],
   },
+  antigravity: {
+    kind: 'acp', title: 'Antigravity', account: null, planType: null, extraUsage: null, fetchedAt: now,
+    windows: [
+      { label: 'Gemini · 5 Hours', usedPercent: 38, resetsAt: inSeconds(2 * 3600) },
+      { label: 'Gemini · Weekly', usedPercent: 71, resetsAt: inSeconds(4 * 86_400) },
+      { label: 'Claude & GPT · 5 Hours', usedPercent: 9, resetsAt: null },
+    ],
+  },
+  cursor: {
+    kind: 'provider', title: 'Cursor', account: null, planType: 'Pro', extraUsage: null, fetchedAt: now,
+    windows: [{ label: 'Monthly', usedPercent: 47, resetsAt: inSeconds(12 * 86_400) }],
+  },
+  opencodeGo: {
+    kind: 'provider', title: 'OpenCode Go', account: null, planType: 'Go', extraUsage: null, fetchedAt: now,
+    windows: [{ label: '5h', usedPercent: 12, resetsAt: inSeconds(3600) }, { label: 'Monthly', usedPercent: 5, resetsAt: null }],
+  },
 } satisfies Record<string, RemoteUsage>

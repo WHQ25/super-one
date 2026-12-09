@@ -1,7 +1,22 @@
 import type { ClaudeRateLimitWindow } from '../agent-types'
 
 /** Subscriptions whose usage a node reads from the login its harness already uses. */
-export type SubscriptionHarness = 'claude' | 'codex' | 'grok' | 'opencode' | 'cursor'
+export const SUBSCRIPTION_HARNESSES = ['claude', 'codex', 'grok', 'opencode', 'cursor', 'antigravity'] as const
+export type SubscriptionHarness = typeof SUBSCRIPTION_HARNESSES[number]
+
+/**
+ * What a caller without `harnesses` in its `environment.usage` request can show.
+ * A row of another kind breaks those desktops, so a node lists newer kinds only
+ * to a caller that names them.
+ */
+export const LEGACY_SUBSCRIPTION_HARNESSES: readonly SubscriptionHarness[] = ['claude', 'codex', 'grok', 'opencode', 'cursor']
+
+/** `environment.usage` payload. */
+export interface EnvironmentUsageRequest {
+  force?: boolean
+  /** The subscription kinds this caller can show; absent means {@link LEGACY_SUBSCRIPTION_HARNESSES}. */
+  harnesses?: readonly SubscriptionHarness[]
+}
 
 /** One signed-in subscription on a node (`environment.usage`). */
 export interface SubscriptionUsage {

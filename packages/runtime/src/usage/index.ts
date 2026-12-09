@@ -8,6 +8,7 @@
 
 import type { ClaudeRateLimits } from '@superone/shared/agent-types'
 import type { SubscriptionHarness, SubscriptionUsage } from '@superone/shared/environment'
+import { ANTIGRAVITY_CLI_LOGIN_CACHE_KEY, readAntigravityCliUsage, type AntigravityUsageLaunch } from './antigravity'
 import { readClaudeRateLimits } from './claude'
 import { readCodexRateLimits } from './codex'
 import { readCursorRateLimits } from './cursor'
@@ -50,6 +51,11 @@ export interface SubscriptionUsageOptions {
   /** A host without SuperOne-managed accounts omits this and gets the default login only. */
   claudeAccounts?: readonly ClaudeUsageAccount[]
   codexAccounts?: readonly CodexUsageAccount[]
+  /**
+   * How to run this machine's Antigravity CLI for its own login. A host whose
+   * Antigravity accounts are listed elsewhere (the desktop) omits it.
+   */
+  antigravity?: () => Promise<AntigravityUsageLaunch | null>
   force?: boolean
   log?: UsageLog
 }
@@ -92,8 +98,21 @@ export async function readSubscriptionUsage(opts: SubscriptionUsageOptions): Pro
     ...claude.map((account) => settle('claude', account, () => readClaudeRateLimits(account.credentialDir, { force, log }))),
     ...codex.map((account) => settle('codex', account, () => readCodexRateLimits({ home: account.home, force }))),
     settle('grok', defaultLogin, () => readGrokRateLimits({ force, log })),
-    settle('opencode', defaultLogin, () => readOpenCodeGoRateLimits(openReadOnlySqlite, { force })),
-    settle('cursor', defaultLogin, () => readCursorRateLimits(openReadOnlySqlite, { force })),
+    settle('opencode', defaultLogin, () => readLocalOpenCodeGoUsage(force)),
+    settle('cursor', defaultLogin, () => readLocalCursorUsage(force)),
+    ...(opts.antigravity ? [settle('antigravity', defaultLogin, async () => ({
+      value: await readAntigravityCliUsage({ cacheKey: ANTIGRAVITY_CLI_LOGIN_CACHE_KEY, force, launch: opts.antigravity! }),
+    }))] : []),
   ])
   return rows.flat()
+}
+
+/** This machine's OpenCode Go login, from OpenCode's own store. */
+export function readLocalOpenCodeGoUsage(force = false): Promise<UsageReading<ClaudeRateLimits>> {
+  return readOpenCodeGoRateLimits(openReadOnlySqlite, { force })
+}
+
+/** This machine's Cursor login, from Cursor's own store. */
+export function readLocalCursorUsage(force = false): Promise<UsageReading<ClaudeRateLimits>> {
+  return readCursorRateLimits(openReadOnlySqlite, { force })
 }

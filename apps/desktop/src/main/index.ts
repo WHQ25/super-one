@@ -3176,7 +3176,7 @@ function registerIpcHandlers(): void {
   agentService.setCodexProviderChanged((invalidateModelCache) => codexService.handleProviderChanged(invalidateModelCache))
   agentService.setCodexGetAuthStatus((projectPath) => codexService.getAuthStatus(projectPath))
   agentService.setHarnessUsageReader(async (request) => {
-    const { readHarnessUsage } = await import('@superone/runtime/usage')
+    const { readHarnessUsage, readLocalCursorUsage, readLocalOpenCodeGoUsage } = await import('@superone/runtime/usage')
     return readHarnessUsage(request, {
       claudeApiProvider: () => getCachedHarnessResources('claude')?.account?.apiProvider,
       claudeRateLimits: getClaudeRateLimits,
@@ -3211,6 +3211,9 @@ function registerIpcHandlers(): void {
         const { getAcpRateLimits } = await import('./acp/acp-usage-service')
         return getAcpRateLimits(agentId, force, request.apiProviderId)
       },
+      // These read this machine's login; a node project's session bills the node's.
+      openCodeRateLimits: async (projectPath, force) => parseRemoteProjectKey(projectPath) ? null : (await readLocalOpenCodeGoUsage(force)).value,
+      cursorRateLimits: async (projectPath, force) => parseRemoteProjectKey(projectPath) ? null : (await readLocalCursorUsage(force)).value,
     })
   })
   agentService.setup()

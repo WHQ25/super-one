@@ -80,6 +80,16 @@ describe('readHarnessUsage', () => {
     expect(d.claudeRateLimits).not.toHaveBeenCalled()
   })
 
+  it('reads the host OpenCode Go and Cursor logins for those harnesses', async () => {
+    const reading = { windows: [{ label: 'Monthly', usedPercent: 5, resetsAt: null }], extraUsage: null, planType: 'Go' }
+    const d = deps({ openCodeRateLimits: vi.fn(async () => reading), cursorRateLimits: vi.fn(async () => ({ ...reading, planType: 'Pro' })) })
+    expect(await readHarnessUsage({ provider: 'opencode', projectPath: '/p', force: true }, d)).toMatchObject({ kind: 'provider', title: 'OpenCode Go', account: null, planType: 'Go' })
+    expect(d.openCodeRateLimits).toHaveBeenCalledWith('/p', true)
+    expect(await readHarnessUsage({ provider: 'opencode', projectPath: '/p', apiProviderId: 'glm-1' }, d)).toBeNull()
+    expect(await readHarnessUsage({ provider: 'cursor', projectPath: '/p' }, d)).toMatchObject({ kind: 'provider', title: 'Cursor', planType: 'Pro' })
+    expect(await readHarnessUsage({ provider: 'cursor', projectPath: '/p' }, deps())).toBeNull()
+  })
+
   it('reads the stored default login when the host does not track its provider', async () => {
     const d = deps({ claudeApiProvider: undefined })
     expect(await readHarnessUsage({ provider: 'claude', projectPath: '/p' }, d)).toMatchObject({ kind: 'claude', account: 'a@x.io' })

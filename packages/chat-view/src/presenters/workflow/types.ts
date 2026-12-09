@@ -1,12 +1,15 @@
+import type { WorkflowNormalizedAgent, WorkflowParsedLog, WorkflowPhase } from '@superone/shared/workflow-log'
+
+export type {
+  WorkflowAgentRuntimeStatus,
+  WorkflowNormalizedAgent,
+  WorkflowParsedLog,
+  WorkflowPhase,
+} from '@superone/shared/workflow-log'
+
 export type WorkflowHarnessKind = 'claude' | 'grok' | 'antigravity' | 'generic'
 
 export type WorkflowScriptLanguage = 'rhai' | 'javascript' | 'python'
-
-export interface WorkflowPhase {
-  title: string
-  detail?: string
-  state?: string
-}
 
 export interface WorkflowMeta {
   name: string
@@ -23,28 +26,6 @@ export interface WorkflowLaunchInfo {
   scriptPath?: string
   name?: string
   isBackgroundLaunchAck?: boolean
-}
-
-export interface WorkflowNormalizedAgent {
-  agentId: string
-  jsonlPath: string
-  label: string
-  prompt?: string
-  toolCount: number
-  tokens?: number
-  resultText?: string
-  result?: unknown
-  phase?: string
-  state?: string
-  agentType?: string
-  transcriptAvailable?: boolean
-}
-
-export interface WorkflowParsedLog {
-  phases: WorkflowPhase[]
-  agents: WorkflowNormalizedAgent[]
-  logs: string[]
-  resultText?: string
 }
 
 export interface WorkflowRunContext {
@@ -97,8 +78,6 @@ export interface WorkflowHarnessAdapter {
   supportsStaticGraph: boolean
   usesAuthoritativeAgentJsonl: (jsonlPath: string) => boolean
 }
-
-export type WorkflowAgentRuntimeStatus = 'running' | 'failed' | 'done'
 
 export type WorkflowAgentTileStatus = 'done' | 'running' | 'failed' | 'stopped' | 'queued'
 

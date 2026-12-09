@@ -1,8 +1,10 @@
 import { stripFileUri } from '@superone/shared/path-display'
 import { extractJsonStringValue } from '@superone/shared/partial-json'
+import { normalizeWorkflowAgentState } from '@superone/shared/workflow-log'
+
+export { normalizeWorkflowAgentState }
 import type {
   WorkflowAgentGroup,
-  WorkflowAgentRuntimeStatus,
   WorkflowAgentTileStatus,
   WorkflowGroupableAgent,
   WorkflowMeta,
@@ -297,15 +299,6 @@ export function workflowToolTargetLabel(input: string | Record<string, unknown> 
     return parseWorkflowScript(script).name
   }
   return ''
-}
-
-export function normalizeWorkflowAgentState(state: string | undefined): WorkflowAgentRuntimeStatus | undefined {
-  if (!state) return undefined
-  const s = state.toLowerCase()
-  if (s === 'running' || s === 'active' || s === 'in_progress' || s === 'pending' || s === 'started') return 'running'
-  if (s === 'failed' || s === 'error' || s === 'cancelled' || s === 'canceled') return 'failed'
-  if (s === 'done' || s === 'completed' || s === 'complete' || s === 'success') return 'done'
-  return undefined
 }
 
 export function workflowAgentIconClass(

@@ -12,7 +12,7 @@ import {
   stepTotalOutputTokens,
   type AntigravityPlannerResponse,
   type AntigravityStepMetadata,
-} from './antigravity-db-proto'
+} from '@superone/acp/antigravity-db-proto'
 import {
   listManagedAntigravityProfileDirs,
   resolveAntigravityProfileDir,

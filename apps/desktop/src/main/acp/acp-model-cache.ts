@@ -13,7 +13,7 @@ import { overlayAcpModelList } from '@superone/shared/harness/acp-mode-catalog'
 import { withoutProjectScopedWorkflows } from '@superone/shared/workflow-commands'
 import { getBuiltinAgent } from './agent-catalog'
 import { createAcpRuntime } from './acp-runtime'
-import { discoverAntigravitySlashCommands } from './antigravity-slash-commands'
+import { discoverAntigravitySlashCommands } from '@superone/acp/antigravity-slash-commands'
 import {
   deriveSessionCatalog,
   serializeConfigOptions,

@@ -150,4 +150,9 @@ These stay on desktop:
   context.
   An `auto` turn (`--sandbox`) ran a shell command, and the per-turn temp dir was gone
   after the process was killed. Linux, where nodes run, is unverified.
-- [ ] Slices 3–8.
+- [x] Slice 3: `antigravity-db-proto`, `antigravity-permission`,
+  `antigravity-slash-commands`, `acp-fs` and `acp-terminals` live in `packages/acp`
+  (moved as is; `GrokAskUserQuestionParams` now in `xai-elicit`). No node behaviour
+  change: `antigravityPermissionRequestOptions` lives in `antigravity-protocol` and
+  reaches the node in slice 4.
+- [ ] Slices 4–8.

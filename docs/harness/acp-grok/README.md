@@ -44,10 +44,11 @@ Host differences are options, not copies:
 
 Node reopens the previous turn's agent session the same way desktop does, and
 launches `agy` through the shared Antigravity profile and launch modules. The
-other Antigravity protocol modules, `acp-fs` and `acp-terminals` are still
-desktop-only ([parity plan](../../plans/acp-node-parity.md)), so node has no
-Antigravity permission/elicitation handling, transcripts or usage, and
-advertises no fs/terminal client capabilities to non-Grok agents.
+other Antigravity protocol modules are still desktop-only
+([parity plan](../../plans/acp-node-parity.md)), so node has no Antigravity
+permission/elicitation handling, transcripts or usage. `acp-fs` and
+`acp-terminals` are in `packages/acp`, but node still advertises no fs/terminal
+client capabilities to non-Grok agents.
 
 ## Pin locations
 

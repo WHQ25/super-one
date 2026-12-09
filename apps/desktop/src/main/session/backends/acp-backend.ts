@@ -38,7 +38,7 @@ import {
   upsertAcpAgentModes,
   upsertAcpAgentSlashCommands,
 } from '../../acp/acp-model-cache'
-import { discoverAntigravitySlashCommands } from '../../acp/antigravity-slash-commands'
+import { discoverAntigravitySlashCommands } from '@superone/acp/antigravity-slash-commands'
 import {
   antigravityPermissionLaunchProfile,
   type AntigravityPermissionLaunchProfile,

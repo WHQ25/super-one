@@ -57,8 +57,8 @@ import { buildAcpSessionMcpServers, omitUntrustedProjectMcpServers } from './acp
 import { acpHostContextText, isLeadingSlashPrompt } from './acp-host-context'
 import { antigravitySystemPromptAppend } from '../agent/superone-system-prompt'
 import { resolveAcpLaunch, type ResolvedAcpLaunch } from './agent-catalog'
-import { handleReadTextFile, handleWriteTextFile } from './acp-fs'
-import { AcpTerminalManager } from './acp-terminals'
+import { handleReadTextFile, handleWriteTextFile } from '@superone/acp/acp-fs'
+import { AcpTerminalManager } from '@superone/acp/acp-terminals'
 import {
   XAI_ASK_USER_QUESTION,
   XAI_CONSENT_RECORD,

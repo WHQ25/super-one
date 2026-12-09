@@ -27,7 +27,7 @@ import {
 import {
   discoverAntigravitySlashCommands,
   parseSkillFrontmatter,
-} from './antigravity-slash-commands'
+} from '@superone/acp/antigravity-slash-commands'
 
 describe('antigravity slash commands and skills', () => {
   it('compiles ANTIGRAVITY_SITE_CUSTOMIZE_SOURCE without Python syntax/name errors and executes _patched_send_usage_update', () => {

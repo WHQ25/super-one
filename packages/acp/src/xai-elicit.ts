@@ -186,3 +186,11 @@ export function normalizeGrokQuestions(raw: unknown): UserQuestion[] {
   }
   return out
 }
+
+/** Wire params for `x.ai/ask_user_question`. */
+export interface GrokAskUserQuestionParams {
+  sessionId?: string
+  toolCallId?: string
+  questions?: unknown
+  [key: string]: unknown
+}

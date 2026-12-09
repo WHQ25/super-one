@@ -1,3 +1,4 @@
+import type { GrokAskUserQuestionParams } from '@superone/acp/xai-elicit'
 import type {
   AskUserQuestionRequest,
   PermissionRequest,
@@ -58,12 +59,7 @@ export function xaiExtWireMethod(method: string): string {
   return method.startsWith('_') ? method : `_${method}`
 }
 
-export interface GrokAskUserQuestionParams {
-  sessionId?: string
-  toolCallId?: string
-  questions?: unknown
-  [key: string]: unknown
-}
+export type { GrokAskUserQuestionParams }
 
 export type GrokAskUserAnswer =
   | { kind: 'accepted'; answers: Record<string, string>; annotations?: QuestionAnnotations }

@@ -1,6 +1,6 @@
 import type { PermissionOption, RequestPermissionRequest, RequestPermissionResponse } from '@agentclientprotocol/sdk'
 import type { PermissionMode } from '@superone/shared/agent-types'
-import type { GrokAskUserQuestionParams } from './acp-xai-extensions'
+import type { GrokAskUserQuestionParams } from './xai-elicit'
 
 const TOOL_TEXT_LIMIT = 8_000
 const QUESTION_LABEL_LIMIT = 512

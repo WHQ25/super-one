@@ -17,7 +17,7 @@ import {
   extractAntigravityUserInputQuestion, isAntigravitySandboxBypassRequest, isAntigravityUserInputRequest,
   makeAntigravityElicitationResponse, makeAntigravityUserInputResponse, selectAntigravityAutoApprovedOptionId,
   type AntigravityElicitationCreateResult,
-} from './antigravity-permission'
+} from '@superone/acp/antigravity-permission'
 export {
   antigravityPermissionDisposition, antigravityPermissionMode, extractAntigravityElicitationQuestion,
   extractAntigravitySecurityWarning, extractAntigravityToolNameFromTitle, extractAntigravityUserInputQuestion,

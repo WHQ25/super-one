@@ -42,6 +42,7 @@ import type { SessionControlHolder } from '@superone/shared/environment'
 import type { StoredCapabilityId } from '@superone/shared/capability-prompt-tags'
 import type { ChatCoreSession } from '@superone/chat-core'
 import type { BrowserAnnotation } from './helpers/browser-annotation'
+import type { ImageEditDraft } from './helpers/image-edit'
 import type { ReplyComment } from './helpers/reply-comments'
 
 export type Corner = 'br' | 'bl' | 'tr' | 'tl' | 'tm' | 'rm' | 'bm' | 'lm'
@@ -276,6 +277,8 @@ export interface PerSessionState extends ChatCoreSession {
   promptSuggestion: string | null
   attachments: ImageAttachment[]
   browserAnnotations: BrowserAnnotation[]
+  /** Edits handed over by the AI image editor, one chip per change. */
+  imageEdits: ImageEditDraft[]
   mentions: Mention[]
   pendingPermissions: PermissionRequest[]
   permissionMode: PermissionMode
@@ -559,6 +562,8 @@ export interface ChatStore {
   updateBrowserAnnotation: (id: string, patch: Partial<Pick<BrowserAnnotation, 'comment' | 'styleChanges' | 'screenshot'>>, target?: SessionWriteTarget) => void
   removeBrowserAnnotation: (id: string, target?: SessionWriteTarget) => void
   clearBrowserAnnotations: (target?: SessionWriteTarget) => void
+  addImageEdit: (edit: ImageEditDraft, target?: SessionWriteTarget) => void
+  removeImageEditChange: (editId: string, changeId: string, target?: SessionWriteTarget) => void
 
   respondToPermission: (requestId: string, allow: boolean, alwaysAllow?: boolean, reason?: string, selectedSuggestions?: number[], decision?: 'cancel', formAnswers?: Record<string, unknown>, target?: SessionWriteTarget) => Promise<boolean>
   setPermissionMode: (mode: PermissionMode, target?: SessionWriteTarget) => Promise<void>

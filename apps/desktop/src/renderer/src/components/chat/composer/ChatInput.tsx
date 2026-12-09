@@ -12,7 +12,7 @@ import { cn } from '@superone/ui/lib/utils'
 import { CODEX_REJECT_PLAN_PLACEHOLDER, getLatestCodexThreadId, runClaudeInterceptedCommand, selectActiveCodexSkills, selectActiveCursorSlashItems, selectCodexPrompts, selectOpenCodeCommands, useChatStore, useActiveSession, useIsRemoteLocked, useSessionScope } from '@/stores/chat'
 import { useAppStore } from '@/stores/app'
 import { Loader2, X } from 'lucide-react'
-import type { MentionKind, SessionWriteTarget } from '@/stores/chat'
+import type { ImageEditDraft, MentionKind, SessionWriteTarget } from '@/stores/chat'
 import { ContextUsage } from './ContextUsage'
 import { MentionPopup, type MentionPopupHandle } from './mentions/MentionPopup'
 import { useShallow } from 'zustand/react/shallow'
@@ -66,6 +66,7 @@ import { internalDragSource } from '@/components/sidebar/drag-drop-utils'
 import { AttachmentNode } from './attachment-node'
 import { ChipSelection } from './chip-selection'
 import { BrowserAnnotationChips } from '../../browser/BrowserAnnotationChips'
+import { ImageEditChips } from './ImageEditChips'
 import { ReplyCommentChips } from './ReplyCommentChips'
 import { requestReplyCommentEdit } from '../transcript/reply-comment-target'
 import { buildChatImage, buildChatImageFromBase64, stageRemoteFile, uploadPending, useOriginalUploads, watchOriginals } from './attachment-originals'
@@ -120,6 +121,7 @@ import { resolveProvider } from '@/stores/chat-store/helpers/provider-routing'
 import { cachedEnvironmentMentionLabels, loadEnvironmentMentionCandidates } from '@/lib/environment-mention-catalog'
 import { mentionQueryAllowsSpaces, sessionProjectsOnHost } from './mentions/session-mention-query'
 import { chatInputAPI, type MentionUpload } from './chat-input-api'
+import { rasterizeSvg } from '@/lib/svg-source'
 import { patchExtensionStorage } from './chat-input/extension-storage'
 import { isUnsentSession } from '@/stores/chat-store/helpers/session-liveness'
 import { prepareComposerSession } from '@/lib/prepare-composer-session'
@@ -193,6 +195,8 @@ function SessionChatInput({
       clearAttachments: s.clearAttachments,
       removeBrowserAnnotation: s.removeBrowserAnnotation,
       clearBrowserAnnotations: s.clearBrowserAnnotations,
+      addImageEdit: s.addImageEdit,
+      removeImageEditChange: s.removeImageEditChange,
       addMention: s.addMention,
       removeMention: s.removeMention,
       dismissCommandPopup: s.dismissSlashCommandOutput,
@@ -211,7 +215,7 @@ function SessionChatInput({
     const [modArgMatches, setModArgMatches] = useState<ReturnType<typeof computeMatchingSlashCommands>>([])
     const sessionScope = useSessionScope()
     const mcpRoute = useMcpAppFileRoute(sessionScope)
-    const { text, draftJson, status, interruptPending, attachments, browserAnnotations, mentions, permissionMode, openCodeAgentId, hasPendingInteraction, queuedMessages, miniAppContexts, userSelections, replyComments, projectExtraDirs, additionalDirs, additionalDirsDirty } =
+    const { text, draftJson, status, interruptPending, attachments, browserAnnotations, imageEdits, mentions, permissionMode, openCodeAgentId, hasPendingInteraction, queuedMessages, miniAppContexts, userSelections, replyComments, projectExtraDirs, additionalDirs, additionalDirsDirty } =
       useActiveSession(useShallow((s) => ({
         text: s.draftText,
         draftJson: s.draftJson,
@@ -219,6 +223,7 @@ function SessionChatInput({
         interruptPending: s.interruptPending,
         attachments: s.attachments,
         browserAnnotations: s.browserAnnotations,
+        imageEdits: s.imageEdits,
         mentions: s.mentions,
         permissionMode: s.permissionMode,
         openCodeAgentId: s.openCodeAgentId,
@@ -268,6 +273,7 @@ function SessionChatInput({
       setText, setDraftJson, editQueuedMessage, addAttachment, removeAttachment, removeAttachmentById, clearAttachments,
       removeBrowserAnnotation,
       clearBrowserAnnotations,
+      addImageEdit, removeImageEditChange,
       addMention, removeMention, dismissCommandPopup, toggleMiniAppContext,
       clearMiniAppContext, removeUserSelectionAt, clearUserSelections, removeReplyComment, clearReplyComments, addDir, removeDir,
       scopedInterrupt,
@@ -286,6 +292,8 @@ function SessionChatInput({
         clearAttachments: () => storeActions.clearAttachments(target),
         removeBrowserAnnotation: (id: string) => storeActions.removeBrowserAnnotation(id, target),
         clearBrowserAnnotations: () => storeActions.clearBrowserAnnotations(target),
+        addImageEdit: (edit: ImageEditDraft) => storeActions.addImageEdit(edit, target),
+        removeImageEditChange: (editId: string, changeId: string) => storeActions.removeImageEditChange(editId, changeId, target),
         addMention: (m: Parameters<typeof storeActions.addMention>[0]) => storeActions.addMention(m, target),
         removeMention: (v: string) => storeActions.removeMention(v, target),
         dismissCommandPopup: () => storeActions.dismissCommandPopup(target),
@@ -401,7 +409,7 @@ function SessionChatInput({
     const canOpenSideChat = useCanOpenSideChat()
     const isCodexPlanMode = activeProviderForResources === 'codex' && selectedCodexCollaborationMode === 'plan'
     const planMode = inPlanMode(activeProviderForResources, { permissionMode, selectedCodexCollaborationMode, openCodeAgentId })
-    const hasContent = text.trim().length > 0 || attachments.length > 0 || browserAnnotations.length > 0 || replyComments.length > 0 || mentions.length > 0 || hasPasteChips
+    const hasContent = text.trim().length > 0 || attachments.length > 0 || browserAnnotations.length > 0 || imageEdits.length > 0 || replyComments.length > 0 || mentions.length > 0 || hasPasteChips
     const codexDirsPendingNextTurn = activeProviderForResources === 'codex' && isStreaming && additionalDirsDirty
     const sessionProject = sessionScope?.projectPath ?? activeProject
     const scheduleServed = useEnvironmentServes(sessionProject, 'session.scheduledSend.set')
@@ -1804,6 +1812,12 @@ function SessionChatInput({
         const [meta, b64] = res.dataUri.split(',')
         if (!b64) return
         const mime = meta.match(/data:([^;]+)/)?.[1] ?? 'image/png'
+        if (mime === 'image/svg+xml') {
+          // A model reads pixels, not SVG source: attach a rendering and say where the file is.
+          const fileName = (absPath.split(/[\\/]/).pop() || 'image.svg').replace(/\.svg$/i, '.png')
+          await chatInputAPI.addImageFromBase64?.(await rasterizeSvg(res.dataUri), 'image/png', fileName, `rendering of ${absPath}`)
+          return
+        }
         const bin = atob(b64)
         const bytes = new Uint8Array(bin.length)
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
@@ -1823,6 +1837,8 @@ function SessionChatInput({
       [attachFile, sessionScope],
     )
     useLayoutEffect(() => { chatInputAPI.addImageFromBase64 = addImageFromBase64 })
+
+    useLayoutEffect(() => { chatInputAPI.addImageEdit = addImageEdit })
 
     const handleFileSelect = useCallback(
       (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2476,6 +2492,8 @@ function SessionChatInput({
         <SlotList name="chat.composer.dock.top" props={{ sessionId: displayedSessionId ?? null, projectPath: sessionProject ?? null }} />
 
         <BrowserAnnotationChips annotations={browserAnnotations} onRemove={removeBrowserAnnotation} onClear={clearBrowserAnnotations} />
+
+        <ImageEditChips edits={imageEdits} onRemove={removeImageEditChange} />
 
         <ReplyCommentChips comments={replyComments} onOpen={requestReplyCommentEdit} onRemove={removeReplyComment} onClear={clearReplyComments} />
 

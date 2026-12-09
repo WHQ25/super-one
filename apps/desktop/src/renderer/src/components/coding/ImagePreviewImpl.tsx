@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { TransformWrapper, TransformComponent, useControls, type ReactZoomPanPinchContentRef } from 'react-zoom-pan-pinch'
 import { ZoomIn, ZoomOut, RotateCcw } from 'lucide-react'
 import { usePreventFocusSteal } from '@/hooks/usePreventFocusSteal'
+import { isSvgSource } from '@/lib/svg-source'
 
 const PAN_STEP = 60
 const ZOOM_STEP = 0.2
@@ -34,6 +35,13 @@ function Controls() {
 
 export default function ImagePreviewImpl({ src, alt, disableArrowKeys = false }: ImagePreviewProps) {
   const apiRef = useRef<ReactZoomPanPinchContentRef | null>(null)
+  // A vector picture has no pixels to blur, so it fills the view whatever size it declares.
+  const [vectorRatio, setVectorRatio] = useState<number | null>(null)
+  const [ratioFor, setRatioFor] = useState(src)
+  if (ratioFor !== src) {
+    setRatioFor(src)
+    setVectorRatio(null)
+  }
 
   useEffect(() => {
     apiRef.current?.resetTransform()
@@ -96,14 +104,19 @@ export default function ImagePreviewImpl({ src, alt, disableArrowKeys = false }:
         <Controls />
         <TransformComponent
           wrapperStyle={{ width: '100%', height: '100%' }}
-          contentStyle={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+          contentStyle={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', containerType: 'size' }}
         >
           <img
             src={src}
             alt={alt}
             draggable={false}
-            onLoad={() => apiRef.current?.resetTransform()}
-            className="max-h-full max-w-full select-none object-contain"
+            onLoad={(event) => {
+              const { naturalWidth, naturalHeight } = event.currentTarget
+              if (isSvgSource(src, alt) && naturalWidth > 0 && naturalHeight > 0) setVectorRatio(naturalWidth / naturalHeight)
+              apiRef.current?.resetTransform()
+            }}
+            style={vectorRatio ? { aspectRatio: vectorRatio, width: `min(100cqw, calc(100cqh * ${vectorRatio}))` } : undefined}
+            className="image-checkerboard max-h-full max-w-full select-none object-contain"
           />
         </TransformComponent>
       </TransformWrapper>

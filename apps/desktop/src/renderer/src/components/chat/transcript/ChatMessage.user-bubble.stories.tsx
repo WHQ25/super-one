@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useEffect } from 'react'
 import type { ChatMessage as ChatMessageType } from '@superone/shared/agent-types'
-import { userBubbleGoalMessage, userBubbleLegacyPasteMessage, userBubbleMessage, userBubbleChipsOnlyMessage, USER_BUBBLE_ANNOTATIONS } from '@superone/chat-view/fixtures/user-bubble'
+import { userBubbleGoalMessage, userBubbleLegacyPasteMessage, userBubbleMessage, userBubbleChipsOnlyMessage, USER_BUBBLE_ANNOTATIONS, USER_BUBBLE_IMAGE_EDITS } from '@superone/chat-view/fixtures/user-bubble'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
 import { ChatMessage } from './ChatMessage'
 
@@ -76,6 +76,14 @@ export const AnnotationsOnly: Story = { args: { message: userBubbleChipsOnlyMess
 /** One annotation sent with a prompt: the chip shows its comment under the bubble. */
 export const AnnotationWithPrompt: Story = {
   args: { message: userBubbleChipsOnlyMessage({ content: [{ type: 'text', text: 'Fix this spacing' }], contexts: USER_BUBBLE_ANNOTATIONS.slice(0, 1) }) },
+}
+
+/** An AI image edit sent with no prompt: one chip per change, each opening the text the agent read for it. */
+export const ImageEditOnly: Story = { args: { message: userBubbleChipsOnlyMessage({ contexts: USER_BUBBLE_IMAGE_EDITS }) } }
+
+/** One change sent with a prompt, in a narrow pane: the chip stays inside the row. */
+export const ImageEditWithPrompt: Story = {
+  args: { width: 320, message: userBubbleChipsOnlyMessage({ content: [{ type: 'text', text: 'Keep the neon signs readable' }], contexts: USER_BUBBLE_IMAGE_EDITS.slice(1, 2) }) },
 }
 
 /** Reply comments sent with no prompt: the comment chip inside the bubble. */

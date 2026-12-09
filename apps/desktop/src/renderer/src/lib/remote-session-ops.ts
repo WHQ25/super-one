@@ -280,6 +280,7 @@ export function keepRendererOwnedState(
     attachments: current.attachments,
     mentions: current.mentions,
     browserAnnotations: current.browserAnnotations,
+    imageEdits: current.imageEdits,
     replyComments: current.replyComments,
     queuedMessages: atRequest && current.queuedMessages !== atRequest.queuedMessages
       ? current.queuedMessages

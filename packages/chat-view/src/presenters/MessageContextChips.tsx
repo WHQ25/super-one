@@ -1,11 +1,15 @@
 import { useState } from 'react'
-import { SquareDashedMousePointer } from 'lucide-react'
+import {
+  Brush, ImageOff, MessageSquareText, Move, Palette, Pencil, RotateCw, Scaling, Scissors, SquareDashed, SquareDashedMousePointer, Trash2, X,
+  type LucideIcon,
+} from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ChatMessageContext } from '@superone/shared/agent-types'
-import { isBrowserAnnotationContext } from '@superone/shared/user-message-parts'
+import { imageEditContextKind, isBrowserAnnotationContext, isImageEditContext, type ImageEditChangeKind } from '@superone/shared/user-message-parts'
 import { ContextAttachments } from '@superone/ui/components/chat/context-attachments'
 import { Popover, PopoverContent, PopoverTrigger } from '@superone/ui/components/ui/popover'
 import { deriveColors } from '@superone/ui/lib/chat/context-colors'
+import { cn } from '@superone/ui/lib/utils'
 import { useUserBubblePorts } from './user-bubble-ports'
 
 /** What a mini-app context hands the agent: its app, summary and content. */
@@ -94,7 +98,86 @@ function BrowserAnnotationsChip({ annotations }: { annotations: ChatMessageConte
   )
 }
 
-/** The contexts a user message carried: MCP app contexts as attachments, browser annotations as one chip, mini-app contexts as coloured chips. */
+const IMAGE_EDIT_ICONS: Record<ImageEditChangeKind, LucideIcon> = {
+  move: Move,
+  resize: Scaling,
+  rotate: RotateCw,
+  transform: Move,
+  recolor: Palette,
+  describe: Pencil,
+  remove: Trash2,
+  extract: Scissors,
+  target: SquareDashed,
+  mask: Brush,
+  removeBackground: ImageOff,
+  instruction: MessageSquareText,
+}
+
+interface ImageEditChipProps {
+  /** An `ImageEditChangeKind`; anything else draws the generic edit icon. */
+  kind: string
+  label: string
+  imageName: string
+  /** What the agent reads for this change. */
+  content: string
+  /** Present in the composer, where a change can still be dropped. */
+  onRemove?: () => void
+  /** In the editor, a click picks the mark this change comes from instead of previewing its text. */
+  onActivate?: () => void
+  /** The mark this change comes from is the one being edited. */
+  active?: boolean
+}
+
+/** One change marked in the AI image editor, in the composer and on a sent bubble; the popover shows what the agent reads. */
+export function ImageEditChip({ kind, label, imageName, content, onRemove, onActivate, active }: ImageEditChipProps) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const Icon = IMAGE_EDIT_ICONS[kind as ImageEditChangeKind] ?? Pencil
+  const chip = (
+    <button
+      type="button"
+      aria-pressed={onActivate ? Boolean(active) : undefined}
+      onClick={onActivate ?? (() => setOpen(!open))}
+      className={cn(
+        'group inline-flex max-w-[min(18rem,100%)] items-center gap-1.5 rounded-md bg-muted/40 px-2 py-1 text-sm whitespace-nowrap text-foreground/85 cursor-pointer select-none transition-colors hover:bg-background/70 hover:text-foreground',
+        active && 'bg-primary/15 text-primary ring-1 ring-primary/30 hover:bg-primary/20 hover:text-primary',
+      )}
+    >
+      <Icon className="size-3 shrink-0 text-primary/60 transition-colors group-hover:text-primary/80" />
+      <span className="truncate">{label}</span>
+      {onRemove && (
+        <span
+          role="button"
+          tabIndex={0}
+          aria-label={t('chat.imageAiEditor.removeChange')}
+          onClick={(e) => { e.stopPropagation(); onRemove() }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onRemove() }
+          }}
+          className="ml-0.5 shrink-0 cursor-pointer text-muted-foreground/70 hover:text-foreground"
+        >
+          <X className="size-3" />
+        </span>
+      )}
+    </button>
+  )
+  if (onActivate) return chip
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>{chip}</PopoverTrigger>
+      <PopoverContent
+        side="top"
+        align={onRemove ? 'start' : 'end'}
+        className="w-80 max-w-[calc(100vw-2rem)] p-3"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
+        <ContextPreviewContent appName={imageName} summary={label} content={content} />
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/** The contexts a user message carried: MCP app contexts as attachments, browser annotations as one chip, image edits as one chip per change, mini-app contexts as coloured chips. */
 export function MessageContextChips({ contexts }: { contexts: ChatMessageContext[] }) {
   const annotations = contexts.filter(isBrowserAnnotationContext)
   return (
@@ -102,6 +185,8 @@ export function MessageContextChips({ contexts }: { contexts: ChatMessageContext
       {annotations.length > 0 && <BrowserAnnotationsChip annotations={annotations} />}
       {contexts.map((ctx) => (
         isBrowserAnnotationContext(ctx) ? null
+          : isImageEditContext(ctx)
+          ? <ImageEditChip key={ctx.appId} kind={imageEditContextKind(ctx)} label={ctx.summary} imageName={ctx.appName} content={ctx.content} />
           : ctx.appId.startsWith('mcp:')
           ? <ContextAttachments key={ctx.appId} items={[{ id: ctx.appId, title: ctx.summary, source: ctx.appName, content: ctx.content, thumbnail: ctx.thumbnail }]} />
           : <MiniAppContextChip key={ctx.appId} ctx={ctx} />

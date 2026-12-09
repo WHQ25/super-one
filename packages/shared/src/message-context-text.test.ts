@@ -37,12 +37,13 @@ describe('quotedSelectionsText', () => {
 })
 
 describe('messageContextSuffix', () => {
-  it('appends mini-app contexts, quotes, comments, then annotation and MCP contexts', () => {
+  it('appends mini-app contexts, quotes, comments, then annotation, MCP and image edit contexts', () => {
     const suffix = messageContextSuffix({
       contexts: [
         { appId: `${BROWSER_ANNOTATION_CONTEXT_PREFIX}a1`, appName: 'Page', summary: 'tight', content: '<browser_annotation>\nComment: tight\n</browser_annotation>' },
         { appId: 'board', appName: 'Board', summary: '3 cards', content: 'Doing' },
         { appId: 'mcp:figma:1', appName: 'Figma', summary: 'Frame', content: 'Frame body' },
+        { appId: 'image-edit:move:e1:0', appName: 'street.jpg', summary: 'Move Buildings', content: '<image_edit>\nEdit "street.jpg"\n\nTarget 1\n</image_edit>' },
       ],
       userSelections: ['q'],
       replyComments: [{ quote: 'p', text: 'c' }],
@@ -54,6 +55,7 @@ describe('messageContextSuffix', () => {
       replyCommentsText([{ quote: 'p', text: 'c' }]),
       '<browser_annotation>\nComment: tight\n</browser_annotation>',
       'Frame body',
+      '<image_edit>\nEdit "street.jpg"\n\nTarget 1\n</image_edit>',
     ].join('\n\n'))
     expect(messageContextSuffix({})).toBe('')
   })

@@ -166,6 +166,17 @@
   background-color: var(--muted);
 }
 
+/* Behind a picture, so transparent pixels read as transparent instead of as the page. */
+.image-checkerboard {
+  background-color: #fff;
+  background-image: repeating-conic-gradient(#d4d4d8 0 25%, transparent 0 50%);
+  background-size: 16px 16px;
+}
+.dark .image-checkerboard {
+  background-color: #3f3f46;
+  background-image: repeating-conic-gradient(#27272a 0 25%, transparent 0 50%);
+}
+
 /*
  * ComposerModeBorder: the composer's border while the next turn runs as
  * Ultracode, ultrathink or Codex Ultra, its colours turning, with a soft halo;

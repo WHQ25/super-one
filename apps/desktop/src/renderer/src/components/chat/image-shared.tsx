@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Code, Download, Loader2, X, Info, ChevronLeft, ChevronRight, Copy, FolderOpen, MessageSquarePlus, ClipboardCopy, ImageIcon, Pencil, Save } from 'lucide-react'
+import { Code, Download, Loader2, X, Info, ChevronLeft, ChevronRight, Copy, FolderOpen, MessageSquarePlus, ClipboardCopy, ImageIcon, Pencil, Save, Sparkles, SquareSplitHorizontal } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 import { useTranslation } from 'react-i18next'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
@@ -16,6 +16,8 @@ import { SelectionContextMenuZone } from './SelectionContextMenu'
 import { chatInputAPI } from './composer/chat-input-api'
 import { lightboxButtonPosition } from './image-lightbox'
 import { ImageAnnotationEditor } from './image-editor/ImageAnnotationEditor'
+import { openImageAIEditor, useYieldToImageAIEditor } from './image-ai-editor/image-ai-editor-host'
+import { ImageCompare } from './ImageCompare'
 import { useAppStore } from '@/stores/app'
 import type { ImageGenerationItem, MediaProviderStatus } from '@superone/shared/agent-types'
 import { resolveMediaModelLabel, resolveMediaProviderLabel } from '@superone/shared/media-provider-labels'
@@ -168,6 +170,9 @@ export function useImageMenuItems({ savedPath, prompt, downloadable }: { savedPa
       ? ([{ kind: 'item', id: 'copyPrompt', label: t('chat.image.copyPrompt'), icon: ClipboardCopy, onSelect: () => { void handleCopyPrompt() } }] as AdaptiveMenuEntry[])
       : []),
     { kind: 'item', id: 'addToChat', label: t('chat.image.addToChat'), icon: MessageSquarePlus, onSelect: () => chatInputAPI.addImageFromPath?.(savedPath) },
+    ...(savedPath
+      ? ([{ kind: 'item', id: 'editWithAi', label: t('chat.imageAiEditor.editWithAi'), icon: Sparkles, onSelect: () => openImageAIEditor({ path: savedPath }) }] as AdaptiveMenuEntry[])
+      : []),
     { kind: 'item', id: 'openFolder', label: t('chat.image.openFolder'), icon: FolderOpen, onSelect: () => window.app.revealFile(savedPath) },
   ]
 }
@@ -407,7 +412,11 @@ export function ImageViewer({ items, index, open, onOpenChange, onIndexChange }:
   // Fullscreen always prefers the original; stream via media server so 4K files load.
   const fullPath = item ? imageFullPath(item) : undefined
   const fullSrc = useMediaUrl(fullPath && item?.status !== 'failed' ? fullPath : undefined) ?? null
+  useYieldToImageAIEditor(open, () => onOpenChange(false))
   const [editing, setEditing] = useState(false)
+  const [comparing, setComparing] = useState(false)
+  // The first reference is the picture an edit started from.
+  const sourceSrc = useMediaUrl(item?.status !== 'failed' ? item?.referenceImagePaths?.[0] : undefined) ?? null
   const [overrideSrc, setOverrideSrc] = useState<string | null>(null)
   const [downloading, setDownloading] = useState(false)
   const [downloadStatus, setDownloadStatus] = useState<string | null>(null)
@@ -427,6 +436,7 @@ export function ImageViewer({ items, index, open, onOpenChange, onIndexChange }:
   if (viewFor[0] !== open || viewFor[1] !== index) {
     setViewFor([open, index])
     setEditing(false)
+    setComparing(false)
     setOverrideSrc(null)
   }
 
@@ -520,7 +530,17 @@ export function ImageViewer({ items, index, open, onOpenChange, onIndexChange }:
             {(() => {
               const imageArea = (
                 <div className="absolute inset-0 px-[5vw] py-[5vh]">
-                  {activeSrc && <ImagePreview src={activeSrc} alt={item.revisedPrompt ?? 'Generated image'} />}
+                  {activeSrc && comparing && sourceSrc ? (
+                    <ImageCompare
+                      before={sourceSrc}
+                      after={activeSrc}
+                      beforeLabel={t('chat.image.compareSource')}
+                      afterLabel={t('chat.image.compareResult')}
+                      label={t('chat.image.compare')}
+                    />
+                  ) : (
+                    activeSrc && <ImagePreview src={activeSrc} alt={item.revisedPrompt ?? 'Generated image'} />
+                  )}
                 </div>
               )
               if (!fullPath) return imageArea
@@ -557,6 +577,22 @@ export function ImageViewer({ items, index, open, onOpenChange, onIndexChange }:
                   {index + 1} / {items.length}
                 </div>
               </>
+            )}
+
+            {activeSrc && sourceSrc && (
+              <IconButton
+                variant="overlay"
+                size="xl"
+                style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+                className={lightboxButtonPosition('sixth')}
+                onClick={() => setComparing((value) => !value)}
+                title={t('chat.image.compare')}
+                aria-label={t('chat.image.compare')}
+                aria-pressed={comparing}
+                data-testid="image-viewer-compare-button"
+              >
+                <SquareSplitHorizontal className="size-4" />
+              </IconButton>
             )}
 
             {fullPath && (

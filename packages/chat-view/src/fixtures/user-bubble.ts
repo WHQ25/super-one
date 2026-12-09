@@ -4,7 +4,7 @@ import { wrapCapabilityMention } from '@superone/shared/capability-prompt-tags'
 import { wrapGitMention } from '@superone/shared/git-mention-tags'
 import { encodeMcpMentionValue, formatMcpResourceReminder, wrapMcpResourceMention } from '@superone/shared/mcp-app-mentions'
 import { wrapPathRefMention } from '@superone/shared/miniapp-prompt-tags'
-import { BROWSER_ANNOTATION_CONTEXT_PREFIX } from '@superone/shared/user-message-parts'
+import { BROWSER_ANNOTATION_CONTEXT_PREFIX, IMAGE_EDIT_CONTEXT_PREFIX } from '@superone/shared/user-message-parts'
 
 /**
  * User messages with every chip a bubble draws, for the desktop and phone
@@ -81,6 +81,34 @@ export const USER_BUBBLE_ANNOTATIONS: ChatMessageContext[] = [
     appName: 'Sign in · Acme',
     summary: '',
     content: '<browser_annotation>\nPage: Sign in · Acme\nRegion: a marked rectangular area of the page\n</browser_annotation>',
+  },
+]
+
+/** An AI image edit as sent: one context per change, their contents in order being the request the agent read. */
+export const USER_BUBBLE_IMAGE_EDITS: ChatMessageContext[] = [
+  {
+    appId: `${IMAGE_EDIT_CONTEXT_PREFIX}move:e1:0`,
+    appName: 'street.jpg',
+    summary: 'Move Buildings',
+    content: '<image_edit>\nEdit "street.jpg" (1024×1536 px). Change only what is described below and keep everything else exactly as it is.\nThe original file is at /Users/me/Pictures/street.jpg. When you call an image tool, pass the original as its first reference image.\n\nTarget 1: "Buildings" at [40, 30, 840, 830] (0.039, 0.020, 0.820, 0.540)\n- Move it 420 px right and 610 px down, so its centre lands at (860, 1040).',
+  },
+  {
+    appId: `${IMAGE_EDIT_CONTEXT_PREFIX}remove:e1:1`,
+    appName: 'street.jpg',
+    summary: 'Remove Vending Machines Next to the Ramen Shop Entrance',
+    content: 'Target 2: "Vending Machines Next to the Ramen Shop Entrance" at [36, 800, 220, 1030] (0.035, 0.521, 0.215, 0.671)\n- Remove it and fill the area so it matches the surroundings.',
+  },
+  {
+    appId: `${IMAGE_EDIT_CONTEXT_PREFIX}mask:e1:2`,
+    appName: 'street.jpg',
+    summary: 'Masked Area',
+    content: 'Mask: "street-ai-mask.png" is the same size as the original. White is the area to change; black must stay untouched. It is tinted red in "street-ai-guide.png". Changes may also touch the masked area; apply the instruction there.',
+  },
+  {
+    appId: `${IMAGE_EDIT_CONTEXT_PREFIX}instruction:e1:3`,
+    appName: 'street.jpg',
+    summary: 'Make it a clear night with fewer people',
+    content: 'Instruction: Make it a clear night with fewer people\n</image_edit>',
   },
 ]
 

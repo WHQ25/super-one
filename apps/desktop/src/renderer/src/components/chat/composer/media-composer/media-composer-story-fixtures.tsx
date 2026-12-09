@@ -38,6 +38,32 @@ export interface MediaStoryArgs {
   width?: number
 }
 
+/** Swaps in a fixture media API: a model catalog in the given state, and generation that succeeds at once. Returns the restore. */
+export function installMediaFixture(kind: MediaComposerKind, models: MediaStoryArgs['models'] = 'ready'): () => void {
+  const previous = window.environment
+  const fixture: MediaComposerAPI = {
+    mediaModels: async () => {
+      if (models === 'loading') return new Promise(() => {})
+      if (models === 'error') throw new Error('Provider catalog is unavailable')
+      return models === 'empty' ? [] : kind === 'image' ? [
+        { providerId: 'google', providerLabel: 'Google', model: 'gemini-image', label: 'Gemini 2.5 Flash Image', default: true, image: storyCapabilities.gemini },
+        { providerId: 'openai', providerLabel: 'OpenAI', model: 'gpt-image-1', label: 'GPT Image 1', default: false, image: storyCapabilities.gptImage },
+        { providerId: 'ark', providerLabel: 'Volcengine Ark', model: 'seedream', label: 'Seedream 4.0', default: false, image: storyCapabilities.seedream },
+      ] : [
+        { providerId: 'ark', providerLabel: 'Volcengine Ark', model: 'seedance-1-5-pro', label: 'Seedance 1.5 Pro', default: true, video: storyCapabilities.seedance },
+        { providerId: 'google', providerLabel: 'Google', model: 'veo-3', label: 'Veo 3', default: false, video: storyCapabilities.veo },
+        { providerId: 'openai', providerLabel: 'OpenAI', model: 'sora-2', label: 'Sora 2', default: false, video: storyCapabilities.sora },
+      ]
+    },
+    mediaGenerate: async request => ({ generationId: request.requestId, kind: request.kind, status: request.kind === 'image' ? 'succeeded' : 'running',
+      files: request.kind === 'image' ? imageResult.files : [] }),
+    mediaCancel: async () => {}, mediaPendingVideos: async () => [],
+    mediaVideoStatus: async (_target, generationId) => ({ generationId, kind: 'video', status: 'running', files: [] }),
+  }
+  window.environment = { ...previous, ...fixture }
+  return () => { window.environment = previous }
+}
+
 /** Renders a user-started media composer with a fixture media API and an optional seeded run. */
 export function MediaComposerStory({ kind, Component, value: initial = {}, run, models = 'ready', active = true, width = 760 }: MediaStoryArgs & {
   kind: MediaComposerKind; Component: ComponentType<OpenedComposerProps>
@@ -45,30 +71,10 @@ export function MediaComposerStory({ kind, Component, value: initial = {}, run, 
   const instanceId = `story-${kind}`
   const [value, setValue] = useState<ComposerValue>(initial)
   useEffect(() => {
-    const previous = window.environment
-    const fixture: MediaComposerAPI = {
-      mediaModels: async () => {
-        if (models === 'loading') return new Promise(() => {})
-        if (models === 'error') throw new Error('Provider catalog is unavailable')
-        return models === 'empty' ? [] : kind === 'image' ? [
-          { providerId: 'google', providerLabel: 'Google', model: 'gemini-image', label: 'Gemini 2.5 Flash Image', default: true, image: storyCapabilities.gemini },
-          { providerId: 'openai', providerLabel: 'OpenAI', model: 'gpt-image-1', label: 'GPT Image 1', default: false, image: storyCapabilities.gptImage },
-          { providerId: 'ark', providerLabel: 'Volcengine Ark', model: 'seedream', label: 'Seedream 4.0', default: false, image: storyCapabilities.seedream },
-        ] : [
-          { providerId: 'ark', providerLabel: 'Volcengine Ark', model: 'seedance-1-5-pro', label: 'Seedance 1.5 Pro', default: true, video: storyCapabilities.seedance },
-          { providerId: 'google', providerLabel: 'Google', model: 'veo-3', label: 'Veo 3', default: false, video: storyCapabilities.veo },
-          { providerId: 'openai', providerLabel: 'OpenAI', model: 'sora-2', label: 'Sora 2', default: false, video: storyCapabilities.sora },
-        ]
-      },
-      mediaGenerate: async request => ({ generationId: request.requestId, kind: request.kind, status: request.kind === 'image' ? 'succeeded' : 'running',
-        files: request.kind === 'image' ? imageResult.files : [] }),
-      mediaCancel: async () => {}, mediaPendingVideos: async () => [],
-      mediaVideoStatus: async (_target, generationId) => ({ generationId, kind: 'video', status: 'running', files: [] }),
-    }
-    window.environment = { ...previous, ...fixture }
+    const restore = installMediaFixture(kind, models)
     useMediaRuns.setState(state => ({ runs: { ...state.runs, [instanceId]: run ?? {} } }))
     return () => {
-      window.environment = previous
+      restore()
       useMediaRuns.setState(state => { const runs = { ...state.runs }; delete runs[instanceId]; return { runs } })
     }
   }, [instanceId, kind, models, run])

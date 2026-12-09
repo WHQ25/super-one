@@ -8,6 +8,7 @@ import { CommandShortcut } from '@superone/ui/components/ui/command'
 import type { PreviewerFile } from '@superone/shared/generative-ui/native-widgets'
 import { FullscreenGlassDialog } from '@/components/chat/FullscreenGlassDialog'
 import type { ModelPreviewViewState } from '@/components/coding/ModelPreview'
+import { useYieldToImageAIEditor } from '@/components/chat/image-ai-editor/image-ai-editor-host'
 import { localFileUrlToPath } from '@/lib/path-utils'
 import { chatInputAPI } from '../composer/chat-input-api'
 import { ImageAnnotationEditor } from '../image-editor/ImageAnnotationEditor'
@@ -34,6 +35,7 @@ interface PreviewerFullscreenProps {
  * between files, and the same header chip into the activity panel.
  */
 export function PreviewerFullscreen({ open, onClose, files, index, onIndexChange, root, projectPath, modelViewState, onModelViewStateChange, onFilesChange }: PreviewerFullscreenProps) {
+  useYieldToImageAIEditor(open, onClose)
   const { t } = useTranslation()
   const stageRef = useRef<HTMLDivElement>(null)
   const count = files.length

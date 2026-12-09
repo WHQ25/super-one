@@ -9,6 +9,7 @@ import { pendingSlashCommandFrom } from '@superone/chat-core'
 import { deliverUserSend } from './send-replay'
 import { newMessageId } from '@superone/shared/message-id'
 import { browserAnnotationContext, buildBrowserAnnotationText } from './browser-annotation'
+import { imageEditContexts } from './image-edit'
 import { miniAppContextText, quotedSelectionsText, replyCommentsText } from '@superone/shared/message-context-text'
 import { createDefaultPerSessionState, createSessionId } from '../defaults'
 import { createLocalTextUserMessage, formatCodexLoginStart, parseCodexCommand, type CodexCommand } from './codex-helpers'
@@ -163,6 +164,8 @@ export async function sendMessageImpl(
   const userAttachments = explicitAttachments ?? session.attachments
   const attachments: ImageAttachment[] = [...userAttachments, ...annotationImages]
   const annotationSuffix = annotations.map((a) => `\n\n${buildBrowserAnnotationText(a)}`).join('')
+  const imageEditChips = (session.imageEdits ?? []).flatMap(imageEditContexts)
+  const imageEditSuffix = imageEditChips.map((ctx) => `\n\n${ctx.content}`).join('')
   const mentions: Mention[] = explicitMentions ?? session.mentions
 
   const rawContent = content.trim()
@@ -306,7 +309,8 @@ export async function sendMessageImpl(
     environmentReminderSuffix +
     agentReminderSuffix +
     capabilityReminderSuffix +
-    annotationSuffix
+    annotationSuffix +
+    imageEditSuffix
   const codexCommand = parseCodexCommand(rawContent)
   // Note: codex command is re-built after grant if a desktop-app or browser reminder is added.
   let resolvedCodexCommand: CodexCommand | null = effectiveProvider === 'codex'
@@ -500,10 +504,11 @@ export async function sendMessageImpl(
       ]
 
   const userMessageId = options?.clientMessageId || newMessageId('user')
-  // Annotations ride along as contexts so the bubble shows them even when nothing was typed.
+  // Annotations and image edits ride along as contexts so the bubble shows them even when nothing was typed.
   const sentContexts = [
     ...activeContexts.map((ctx) => ({ appId: ctx.appId, appName: ctx.appName, summary: ctx.summary, content: ctx.content, color: ctx.color })),
     ...annotations.map(browserAnnotationContext),
+    ...imageEditChips,
   ]
   const messageContexts = sentContexts.length > 0 ? sentContexts : undefined
   const userMessage: ChatMessage = {
@@ -531,6 +536,7 @@ export async function sendMessageImpl(
       ...(isQueuedSend ? { queuedMessages: [...sess.queuedMessages, userMessage] } : {}),
       attachments: [],
       browserAnnotations: [],
+      imageEdits: [],
       mentions: [],
       miniAppContexts: {},
       userSelections: [],

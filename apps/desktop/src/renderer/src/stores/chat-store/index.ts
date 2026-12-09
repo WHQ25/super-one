@@ -38,6 +38,7 @@ export type {
 } from './types'
 export { SUBAGENT_COLOR_POOL } from './types'
 export type { BrowserAnnotation } from './helpers/browser-annotation'
+export type { ImageEditChange, ImageEditDraft } from './helpers/image-edit'
 export type { ReplyComment } from './helpers/reply-comments'
 export { DEFAULT_PROVIDER }
 export const SESSIONS_PAGE_SIZE = 30

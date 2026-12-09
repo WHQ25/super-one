@@ -52,7 +52,7 @@ export function VideoComposer(props: OpenedComposerProps) {
       kind="video"
       prompt={form.prompt}
       onPromptChange={prompt => change({ prompt })}
-      onSubmit={media.generate}
+      onSubmit={() => media.generate()}
       promptDisabled={!active || media.busy}
       controlsDisabled={!active || media.busy}
       onExit={active ? cancel : undefined}
@@ -65,7 +65,7 @@ export function VideoComposer(props: OpenedComposerProps) {
         <MediaRunModeSelector value={form.runMode} onChange={runMode => change({ runMode })} />
         {run.requestId
           ? <MediaStopButton label={t('mediaComposer.cancel')} disabled={!active} onClick={() => void cancelMediaGeneration(instanceId).catch(error => setError(String(error)))} />
-          : <MediaGenerateButton mode={form.runMode} busy={media.delegating || pending} disabled={!media.canGenerate} onClick={media.generate} />}
+          : <MediaGenerateButton mode={form.runMode} busy={media.delegating || pending} disabled={!media.canGenerate} onClick={() => media.generate()} />}
       </>}
       status={<MediaComposerStatus error={media.error || (media.models.length ? media.modelError : '')}
         busyLabel={run.requestId ? t('mediaComposer.submitting') : pending ? t('mediaComposer.pending') : undefined}>

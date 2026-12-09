@@ -60,9 +60,25 @@ export function isBrowserAnnotationContext(context: Pick<ChatMessageContext, 'ap
   return context.appId.startsWith(BROWSER_ANNOTATION_CONTEXT_PREFIX)
 }
 
+/** What one change marked in the AI image editor does, which picks its chip's icon. */
+export type ImageEditChangeKind =
+  | 'move' | 'resize' | 'rotate' | 'transform' | 'recolor' | 'describe' | 'remove' | 'extract' | 'target'
+  | 'mask' | 'removeBackground' | 'instruction'
+
+/** A change marked in the AI image editor travels as a message context with the app id `image-edit:<kind>:<id>`. */
+export const IMAGE_EDIT_CONTEXT_PREFIX = 'image-edit:'
+
+export function isImageEditContext(context: Pick<ChatMessageContext, 'appId'>): boolean {
+  return context.appId.startsWith(IMAGE_EDIT_CONTEXT_PREFIX)
+}
+
+export function imageEditContextKind(context: Pick<ChatMessageContext, 'appId'>): string {
+  return context.appId.slice(IMAGE_EDIT_CONTEXT_PREFIX.length).split(':')[0] ?? ''
+}
+
 /**
  * Whether a user bubble has anything to draw: a message of only contexts (an
- * annotation, an MCP App resource) shows its chips without an empty bubble.
+ * annotation, an image edit, an MCP App resource) shows its chips without an empty bubble.
  */
 export function userMessageHasBubbleContent(message: Pick<ChatMessage, 'content' | 'userSelections' | 'replyComments'>): boolean {
   return message.content.some((block) => block.type !== 'text' || block.text.trim() !== '')

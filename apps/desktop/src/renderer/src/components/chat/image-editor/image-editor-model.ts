@@ -166,10 +166,10 @@ export interface HandlePosition {
   y: number
 }
 
-export interface EditorHistoryState {
-  past: ImageAnnotation[][]
-  present: ImageAnnotation[]
-  future: ImageAnnotation[][]
+export interface EditorHistoryState<T = ImageAnnotation[]> {
+  past: T[]
+  present: T
+  future: T[]
 }
 
 export function createHistoryState(initial: ImageAnnotation[] = []): EditorHistoryState {
@@ -180,7 +180,7 @@ export function createHistoryState(initial: ImageAnnotation[] = []): EditorHisto
   }
 }
 
-export function pushHistory(state: EditorHistoryState, next: ImageAnnotation[]): EditorHistoryState {
+export function pushHistory<T>(state: EditorHistoryState<T>, next: T): EditorHistoryState<T> {
   if (next === state.present) return state
   return {
     past: [...state.past, state.present],
@@ -189,7 +189,7 @@ export function pushHistory(state: EditorHistoryState, next: ImageAnnotation[]):
   }
 }
 
-export function undoHistory(state: EditorHistoryState): EditorHistoryState {
+export function undoHistory<T>(state: EditorHistoryState<T>): EditorHistoryState<T> {
   if (state.past.length === 0) return state
   const previous = state.past[state.past.length - 1]!
   return {
@@ -199,7 +199,7 @@ export function undoHistory(state: EditorHistoryState): EditorHistoryState {
   }
 }
 
-export function redoHistory(state: EditorHistoryState): EditorHistoryState {
+export function redoHistory<T>(state: EditorHistoryState<T>): EditorHistoryState<T> {
   if (state.future.length === 0) return state
   const [next, ...rest] = state.future
   return {
@@ -328,11 +328,11 @@ export function unrotatePoint(point: Point, center: Point, angle: number): Point
   return rotatePoint(point, center, -angle)
 }
 
-function boxCenter(box: BoxRect): Point {
+export function boxCenter(box: BoxRect): Point {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
-function normalizeAngle(angle: number): number {
+export function normalizeAngle(angle: number): number {
   return Math.atan2(Math.sin(angle), Math.cos(angle))
 }
 

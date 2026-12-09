@@ -1,5 +1,5 @@
 import type { ChatMessage, ChatMessageContext, ChatMessageReplyComment } from './agent-types'
-import { BROWSER_ANNOTATION_CONTEXT_PREFIX } from './user-message-parts'
+import { isBrowserAnnotationContext, isImageEditContext } from './user-message-parts'
 
 /**
  * The text the agent reads for what a user message carried beside its words:
@@ -32,13 +32,14 @@ export function miniAppContextText(ctx: Pick<ChatMessageContext, 'appName' | 'su
 }
 
 function isMiniAppContext(ctx: ChatMessageContext): boolean {
-  return !ctx.appId.startsWith('mcp:') && !ctx.appId.startsWith(BROWSER_ANNOTATION_CONTEXT_PREFIX)
+  return !ctx.appId.startsWith('mcp:') && !isBrowserAnnotationContext(ctx) && !isImageEditContext(ctx)
 }
 
 /**
  * Everything a user message carried beyond its words, in the order a send
  * appends it: mini-app contexts, quotes, comments, then the contexts whose
- * content is already the agent's text (browser annotations, MCP App resources).
+ * content is already the agent's text (browser annotations, image edits, MCP App
+ * resources).
  * Each block starts with a blank line; empty when there is nothing.
  */
 export function messageContextSuffix(message: Pick<ChatMessage, 'contexts' | 'userSelections' | 'replyComments'>): string {

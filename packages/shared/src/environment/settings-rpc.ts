@@ -6,6 +6,7 @@
  */
 
 import type {
+  AppSettings,
   CodexPermissionPreset,
   SandboxCapability,
   SandboxMode,
@@ -122,6 +123,28 @@ export interface SandboxProbeRpcResult {
   /** Desktop SandboxProbeResult-compatible summary. */
   probe: SandboxProbeResult
   capability: SandboxCapability
+}
+
+/**
+ * The node's Claude and Codex defaults in the `agentPreference` shape the shared
+ * session-default resolvers read. Slots the node does not store stay absent and
+ * read as "not configured", so another harness never inherits Claude's values.
+ */
+export function nodeAgentPreference(settings: NodeAgentSettings): AppSettings['agentPreference'] {
+  return {
+    claude: {
+      defaultModel: settings.claude.defaultModel,
+      defaultEffort: settings.claude.defaultEffort,
+      defaultPermissionMode: settings.claude.permissionMode,
+      defaultSandboxMode: settings.claude.sandboxMode,
+    },
+    codex: {
+      defaultModel: settings.codex.defaultModel,
+      defaultReasoningEffort: settings.codex.defaultEffort,
+      defaultPermissionPreset: settings.codex.permissionPreset,
+      defaultFastMode: false,
+    },
+  } as unknown as AppSettings['agentPreference']
 }
 
 export type { SandboxMode, SandboxProbeResult, SandboxCapability, SandboxSupportLevel }

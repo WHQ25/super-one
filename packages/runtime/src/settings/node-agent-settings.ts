@@ -234,7 +234,9 @@ export function patchNodeAgentSettings(
 }
 
 /**
- * Resolve harness defaults for a turn when the client omits fields.
+ * Resolve harness defaults for a turn when the client omits fields. The node
+ * stores Claude and Codex defaults only; every other harness keeps its own
+ * defaults rather than borrowing Claude's model ids and permission vocabulary.
  */
 export function resolveAgentTurnDefaults(
   settings: NodeAgentSettings,
@@ -257,7 +259,7 @@ export function resolveAgentTurnDefaults(
         : {}),
     }
   }
-  // claude + other harnesses: use claude defaults for model/effort/permission/sandbox/skills
+  if (harnessId !== 'claude') return {}
   const c = settings.claude
   return {
     ...(c.defaultModel.trim() ? { model: c.defaultModel.trim() } : {}),

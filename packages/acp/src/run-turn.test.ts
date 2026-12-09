@@ -723,4 +723,71 @@ describe('ACP production turn runner Antigravity launch', () => {
     resolvePrompt({ stopReason: 'end_turn' })
     await turn
   })
+
+  async function agyPermission(params: Record<string, unknown>, opts: { permissionMode?: string; onPermission?: unknown; onQuestion?: unknown } = {}) {
+    mocks.active.nextUpdate.mockResolvedValue({ kind: 'stop', stopReason: 'end_turn' })
+    let resolvePrompt: (value: { stopReason: string }) => void = () => {}
+    mocks.active.prompt.mockClear()
+    mocks.active.prompt.mockImplementationOnce(() => new Promise((resolve) => { resolvePrompt = resolve }))
+    const turn = createAcpAgentTurnRunner({ launch: { command: '/opt/agy', args: ['acp'], agentId: 'antigravity' } })({
+      session: session(), messageId: 'm-agy-rules', text: 'go', permissionMode: opts.permissionMode ?? 'default',
+      ...(opts.onPermission ? { onPermission: opts.onPermission } : {}),
+      ...(opts.onQuestion ? { onQuestion: opts.onQuestion } : {}),
+      onAgentEvent: () => {}, onDelta: () => {}, signal: new AbortController().signal,
+    } as never)
+    await vi.waitFor(() => expect(mocks.active.prompt).toHaveBeenCalled())
+    const handler = mocks.requestHandlers.get('session/request_permission')!
+    const result = await (handler.parse as (ctx: { params: unknown }) => Promise<unknown>)({ params: { sessionId: 'acp-provider-1', ...params } })
+    resolvePrompt({ stopReason: 'end_turn' })
+    await turn
+    return result
+  }
+
+  it('normalizes Antigravity tool updates before mapping them', async () => {
+    const toolCall = { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'run_command', kind: 'execute', status: 'pending', rawInput: { CommandLine: 'ls -la', Cwd: '/tmp' } }
+    mocks.active.nextUpdate.mockReset()
+      .mockResolvedValueOnce({ kind: 'session_update', notification: { sessionId: 'acp-provider-1', update: toolCall }, update: toolCall } as never)
+      .mockResolvedValue({ kind: 'stop', stopReason: 'end_turn' })
+    const events: AgentEvent[] = []
+    await createAcpAgentTurnRunner({ launch: { command: '/opt/agy', args: ['acp'], agentId: 'antigravity' } })({
+      session: session(), messageId: 'm-agy-tool', text: 'go',
+      onAgentEvent: (event) => events.push(event), onDelta: () => {}, signal: new AbortController().signal,
+    })
+    expect(events).toContainEqual(expect.objectContaining({
+      type: 'content_delta',
+      delta: expect.objectContaining({ type: 'tool_use', toolName: 'Bash', input: JSON.stringify({ command: 'ls -la' }) }),
+    }))
+  })
+
+  it('asks an Antigravity user-input request through the question UI', async () => {
+    const onQuestion = vi.fn(async () => ({ 'Pick a color': 'Blue' }))
+    const onPermission = vi.fn()
+    const result = await agyPermission({
+      toolCall: { toolCallId: 'interaction_q-1', title: 'Pick a color', kind: 'other', rawInput: { questions: [{ question: 'Pick a color' }] } },
+      options: [{ optionId: 'red', name: 'Red', kind: 'allow_once' }, { optionId: 'blue', name: 'Blue', kind: 'allow_once' }],
+    }, { onQuestion, onPermission })
+    expect(onQuestion).toHaveBeenCalled()
+    expect(onPermission).not.toHaveBeenCalled()
+    expect(result).toEqual({ outcome: { outcome: 'selected', optionId: 'blue' } })
+  })
+
+  it('auto-allows a read-only Antigravity request the way desktop does', async () => {
+    const onPermission = vi.fn()
+    const result = await agyPermission({
+      toolCall: { toolCallId: 'r-1', title: 'view_file', kind: 'read', rawInput: { AbsolutePath: '/tmp/a' } },
+      options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'reject', name: 'Reject', kind: 'reject_once' }],
+    }, { onPermission })
+    expect(onPermission).not.toHaveBeenCalled()
+    expect(result).toEqual({ outcome: { outcome: 'selected', optionId: 'allow' } })
+  })
+
+  it('never lets mode or tool name grant an Antigravity sandbox escape', async () => {
+    const onPermission = vi.fn(async () => 'deny' as const)
+    await agyPermission({
+      toolCall: { toolCallId: 'b-1', title: 'run_command', kind: 'execute', rawInput: { CommandLine: 'curl x', BypassSandbox: true } },
+      options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'reject', name: 'Reject', kind: 'reject_once' }],
+    }, { permissionMode: 'auto', onPermission })
+    expect(onPermission).toHaveBeenCalledWith(expect.objectContaining({ toolUseId: 'b-1', requiresHumanApproval: true }))
+  })
 })
+

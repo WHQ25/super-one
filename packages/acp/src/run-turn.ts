@@ -29,7 +29,17 @@ import { initializeAcpAgent } from './initialize'
 import { isAntigravityAcpAgent } from '@superone/shared/acp-brand'
 import { antigravityAccountId } from '@superone/shared/antigravity-auth'
 import { prepareAntigravityLaunch } from './antigravity-launch'
-import { antigravityPermissionRequestOptions, normalizeAntigravitySessionUpdate } from './antigravity-protocol'
+import {
+  antigravityPermissionDisposition,
+  antigravityPermissionRequestOptions,
+  extractAntigravitySecurityWarning,
+  extractAntigravityUserInputQuestion,
+  isAntigravitySandboxBypassRequest,
+  isAntigravityUserInputRequest,
+  makeAntigravityUserInputResponse,
+  normalizeAntigravitySessionUpdate,
+  selectAntigravityAutoApprovedOptionId,
+} from './antigravity-protocol'
 import { grokNodePermissionMeta, isGrokAcpLaunch } from './grok-turn-meta'
 import { spawnAcpProcess, type AcpLaunch } from './process'
 import {
@@ -160,12 +170,13 @@ export function createAcpAgentTurnRunner(opts: RunAcpTurnOptions = {}): TurnRunn
       projectRoot
 
     const antigravity = isAntigravityAcpAgent(launch.agentId)
+    const permissionMode = input.permissionMode as PermissionMode | null | undefined
     const antigravityLaunch = antigravity
       ? prepareAntigravityLaunch({
           args: launch.args ?? [],
           env: launch.env,
           accountId: antigravityAccountId(input.session.apiProviderId),
-          permissionMode: input.permissionMode as PermissionMode | null | undefined,
+          permissionMode,
         })
       : null
     const processHandle = spawnAcpProcess(
@@ -265,6 +276,17 @@ export function createAcpAgentTurnRunner(opts: RunAcpTurnOptions = {}): TurnRunn
         .onRequest(XAI_EXIT_PLAN_MODE, (raw: unknown) => raw, handleExitPlan)
         .onRequest(`_${XAI_EXIT_PLAN_MODE}`, (raw: unknown) => raw, handleExitPlan)
         .onRequest(methods.client.session.requestPermission, async (ctx) => {
+          // Desktop parity (`handleAntigravityPermissionRequest`): agy asks its
+          // questions as permission requests, and its own mode rules auto-allow.
+          if (antigravity && isAntigravityUserInputRequest(ctx.params)) {
+            const question = extractAntigravityUserInputQuestion(ctx.params)
+            if (!question) return { outcome: { outcome: 'cancelled' as const } }
+            return makeAntigravityUserInputResponse(ctx.params, await handleAskUser({ params: question }))
+          }
+          if (antigravity && antigravityPermissionDisposition(permissionMode, ctx.params) === 'allow') {
+            const optionId = selectAntigravityAutoApprovedOptionId(ctx.params)
+            if (optionId) return { outcome: { outcome: 'selected' as const, optionId } }
+          }
           const mapped = mapPermissionRequest(ctx.params, antigravity ? antigravityPermissionRequestOptions : undefined)
           pendingOptions = mapped.options
           if (!input.onPermission) {
@@ -278,6 +300,10 @@ export function createAcpAgentTurnRunner(opts: RunAcpTurnOptions = {}): TurnRunn
             input: mapped.request.input,
             ...(mapped.request.decisionReason ? { decisionReason: mapped.request.decisionReason } : {}),
             ...(mapped.request.blockedPath ? { blockedPath: mapped.request.blockedPath } : {}),
+            // A sandbox escape or a PolicyGuardian warning is never granted by mode or tool name.
+            ...(antigravity && (isAntigravitySandboxBypassRequest(ctx.params) || extractAntigravitySecurityWarning(ctx.params.options))
+              ? { requiresHumanApproval: true }
+              : {}),
             createdAt: Date.now(),
           })
           return mapPermissionDecision(pendingOptions, decision === 'allow', false)

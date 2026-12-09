@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { SessionUpdate } from '@agentclientprotocol/sdk'
 import { isAlwaysHiddenToolName } from '@superone/shared/tool-ui'
 import { describe, expect, it } from 'vitest'
-import { mapSessionUpdate } from '@superone/acp/agent-event-mapper'
+import { mapSessionUpdate } from './agent-event-mapper'
 import { normalizeAntigravitySessionUpdate } from './antigravity-protocol'
 
 describe('Antigravity built-in system tool normalization and transcript backfill', () => {

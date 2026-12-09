@@ -565,6 +565,12 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
 
   let connection: ClientConnection | null = null
   let session: ActiveSession | null = null
+  /** Sends the Ask/Auto/YOLO baseline. Throws when the local send fails. */
+  const notifyPermissionBaseline = async (conn: ClientConnection, mode: PermissionMode) => {
+    const params = grokYoloModeNotificationParams(mode)
+    await conn.agent.notify(xaiExtWireMethod(XAI_YOLO_MODE_CHANGED), params)
+    log.info('[acp-runtime] yolo_mode_changed agent=%s mode=%s params=%j', launch.agentId, mode, params)
+  }
   /** In-flight load drain read. The pump must await this before calling nextUpdate again. */
   let heldLoadUpdate: Promise<AcpSessionUpdateMessage> | null = null
   let projectMcpTrusted = false
@@ -1116,18 +1122,26 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
       } catch (err) {
         log.warn('[acp-runtime] antigravity set_mode on create failed:', err)
       }
-    } else if (opts.permissionMode === 'plan') {
-      try {
-        await connection.agent.request(methods.agent.session.setMode, {
-          sessionId: session.sessionId,
-          modeId: 'plan',
-        })
-        hostPlanApplied = true
-        log.info('[acp-runtime] session/set_mode plan on create agent=%s', launch.agentId)
-      } catch (err) {
-        log.warn('[acp-runtime] session/set_mode plan on create failed:', err)
-        try { opts.onPermissionModeResolved?.('default') } catch (hookErr) {
-          log.warn('[acp-runtime] permission rollback hook failed:', hookErr)
+    } else {
+      // Grok starts new and loaded sessions in its config `ui.permission_mode`.
+      // `_meta.autoMode: false` cannot turn a configured Auto off; this notification
+      // can. A failed send fails the create rather than run Ask sessions on Auto.
+      if (launch.agentId === 'grok-build' && opts.permissionMode) {
+        await notifyPermissionBaseline(connection, opts.permissionMode)
+      }
+      if (opts.permissionMode === 'plan') {
+        try {
+          await connection.agent.request(methods.agent.session.setMode, {
+            sessionId: session.sessionId,
+            modeId: 'plan',
+          })
+          hostPlanApplied = true
+          log.info('[acp-runtime] session/set_mode plan on create agent=%s', launch.agentId)
+        } catch (err) {
+          log.warn('[acp-runtime] session/set_mode plan on create failed:', err)
+          try { opts.onPermissionModeResolved?.('default') } catch (hookErr) {
+            log.warn('[acp-runtime] permission rollback hook failed:', hookErr)
+          }
         }
       }
     }
@@ -1728,15 +1742,8 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
           log.debug('[acp-runtime] set_mode default before yolo (may be unsupported):', err)
         }
       }
-      const params = grokYoloModeNotificationParams(mode)
       try {
-        await activeConnection.agent.notify(xaiExtWireMethod(XAI_YOLO_MODE_CHANGED), params)
-        log.info(
-          '[acp-runtime] yolo_mode_changed agent=%s mode=%s params=%j',
-          launch.agentId,
-          mode,
-          params,
-        )
+        await notifyPermissionBaseline(activeConnection, mode)
       } catch (err) {
         log.warn('[acp-runtime] yolo_mode_changed failed agent=%s mode=%s:', launch.agentId, mode, err)
         if (leftPlan) {

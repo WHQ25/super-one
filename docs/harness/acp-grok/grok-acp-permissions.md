@@ -48,11 +48,15 @@ returns a cancelled outcome. The host does not invent an option ID.
 | `bypassPermissions` | false | true |
 | `plan` baseline | false | false |
 
-Omission would let Grok inherit its own configuration. Keep the explicit false
-values so Ask does not silently inherit Auto. Initialize/create identity is
-`clientIdentifier: 'superone'`; SuperOne does not impersonate Grok Desktop.
+Only `true` values act. Grok starts new and loaded sessions in its config
+`ui.permission_mode` (or `default_auto_mode`), and `autoMode: false` does not turn
+a configured Auto off: with grok 1.0.106, a Default-mode session ran `curl`
+without asking. The runtime therefore also sends `x.ai/yolo_mode_changed` for
+the host mode right after `session/new` or `session/load`. Initialize/create
+identity is `clientIdentifier: 'superone'`; SuperOne does not impersonate Grok
+Desktop.
 
-Mid-session baseline changes use `x.ai/yolo_mode_changed`, with the wire keys
+Create, load and mid-session baseline changes use `x.ai/yolo_mode_changed`, with the wire keys
 produced by `grokYoloModeNotificationParams`. Do not add an origin-client filter
 to that notification: it can cause otherwise valid updates to be ignored.
 `acceptEdits` and `dontAsk` have no distinct mapping in this control.

@@ -3,8 +3,8 @@
 Status: planned · Updated: 2026-12-09
 Goal: a node runs Grok and Antigravity ACP sessions the same way desktop does. Both
 hosts share one ACP driver.
-Decided: desktop's driver `AcpRuntime` (`apps/desktop/src/main/acp/acp-runtime.ts`)
-and its Antigravity/xAI modules move into `packages/acp`. Host differences become
+Decided: desktop's driver `AcpRuntime` (`apps/desktop/src/main/acp/acp-runtime.ts`
+until slice 7) and its Antigravity/xAI modules move into `packages/acp`. Host differences become
 ports. Desktop's `acp-backend.ts` and a new node runner that keeps the agent process
 alive both build on that shared driver. A second node driver is not an option.
 Long-term docs affected: [acp-grok README](../harness/acp-grok/README.md#protocol-layer-ownership)
@@ -87,26 +87,38 @@ dependencies.
    - Ports: the launch resolver and the shell PATH.
 7. **Driver.**
    - Move `acp-runtime.ts` and the desktop-local `acp-*` helpers it uses, plus
-     `mcp-config`, `runtime-bridge`, `steer` and the Antigravity system-prompt append.
-   - Ports: logger, event trace, shell PATH, MCP stdio config, permission pre-decision,
-     bash-output watcher, main-thread session guard, variant id.
+     `runtime-bridge`, `steer` and the Antigravity system-prompt append.
+   - Ports (`AcpRuntimeHost`): logger, event trace, shell PATH, launch resolvers, CLI
+     version checks, MCP config sources, registering SuperOne's MCP with agy
+     (`antigravity-mcp-config` stays on desktop behind it), permission pre-decision,
+     bash-output view, unsaved buffers, main-thread session guard.
    - `acp-backend.ts` keeps only the desktop session code.
 8. **Node runner that keeps the agent running.**
    - Replace `run-turn.ts` with a runner built on the shared `AcpRuntime`. The
      precedent is `createManagedOpenCodeTurnRunner`.
    - It needs idle shutdown, interrupt, steer and dispose, and the node must then
      advertise fs/terminal capabilities.
-   - Delete the one-shot paths.
+   - Delete the one-shot paths, and with them the copies slice 7 left beside the
+     shared driver: `grokNodePermissionMeta` (`grokSessionPermissionMeta`) and
+     `run-turn`'s Antigravity permission handling (the bridge's
+     `handleAntigravityPermissionRequest`).
+   - The host-context append differs: the node puts the session append inside the
+     `<superone-host-context>` tag (`superoneHostContext(extra)`), desktop after it
+     (`acpHostContextText`). The shared driver brings the node desktop's form.
 
 `acp-backend.ts` also holds Antigravity session logic that the node has no
-equivalent for: slash commands, the model guard, restarting the agent when the
-launch profile changes, usage recording and the goal tracker. Slice 7 decides,
-for each, whether to move it with the driver or give the node its own port.
+equivalent for. Slice 7 decided (2026-12-09): the goal tracker and the model guard
+move with the driver; slash-command caching, restarting the agent when the
+permission launch profile changes, and usage recording stay in `acp-backend.ts`.
+Slice 8's runner builds its own restart on the shared
+`antigravityPermissionLaunchProfile`.
 
 These stay on desktop:
 - `antigravity-auth-ipc` and `antigravity-auth-service` (Electron `shell`);
 - `antigravity-swarm-board` (`WebContents`);
-- `antigravity-model-guard` (desktop resource database);
+- `antigravity-mcp-config` (variant id; reached through the host);
+- `acp-permission-preapprove` (desktop MCP tool table), `acp-unsaved-buffer`,
+  `acp-client-info` (Electron app version) and the `acp-process` logger wrapper;
 - `acp-backend.ts`.
 
 ## Open questions
@@ -187,4 +199,24 @@ These stay on desktop:
     import desktop's runtime bridge); the acp typecheck shows they are Electron-free.
   No node behaviour change: nothing in `apps/cli` or `run-turn.ts` calls these
   modules yet.
-- [ ] Slices 7–8.
+- [x] Slice 7: the driver (`acp-runtime`, `antigravity-runtime-bridge`) and its
+  helpers (`acp-mcp`, `acp-capabilities`, `acp-prompt`, `acp-request-error`,
+  `acp-session-meta`, `acp-xai-*`, `agent-catalog`, `antigravity-steer`,
+  `folder-trust`, `grok-cached-auth`, `acp-host-context`, `acp-permission-meta`,
+  `antigravity-model-guard`, `antigravity-goal-tracker`) live in `packages/acp`, in
+  one PR. Decided 2026-12-09:
+  - Host services reach the driver as one `AcpRuntimeHost` per runtime
+    (`AcpRuntimeOptions.host`), not as process-wide configuration; desktop binds
+    them in `desktop-acp-runtime.ts` (`createDesktopAcpRuntime`).
+  - `acp-mcp` takes `AcpMcpSources`; desktop's permission pre-decision
+    (`acp-permission-preapprove`), unsaved buffers and client version stay on
+    desktop behind the host.
+  - The ACP and Antigravity prompt builders moved to
+    `@superone/shared/superone-system-prompt`.
+  - `acp-runtime-turn-failure.test.ts` runs from `packages/acp` against a test host
+    (`testing/acp-runtime-host.ts`). `acp-runtime.test.ts` and the concurrent-turn,
+    permission-launch and empty-catalog tests stay on desktop: they test desktop's
+    binding (Grok launch, MCP config, temp SuperOne home).
+  No node behaviour change. Desktop is covered by its tests; no real-agent turn was
+  run for this slice.
+- [ ] Slice 8.

@@ -16,7 +16,7 @@ import {
   parseAntigravityTranscriptRecords,
   summarizeAntigravityTranscriptToolCall,
   unwrapAntigravityTranscriptArgs,
-} from './antigravity-background-task-transcript'
+} from '@superone/acp/antigravity-background-task-transcript'
 import { normalizeTranscriptTool } from '@superone/shared/tool-ui'
 
 function findSwarmDir(sessionId: string, brainRoots: string[]): string | null {

@@ -12,7 +12,7 @@ vi.mock('../logger', () => ({
 import {
   extractBackgroundTaskLaunchFromText,
   extractSpawnedBackgroundTasksFromTranscript,
-} from './antigravity-background-task-transcript'
+} from '@superone/acp/antigravity-background-task-transcript'
 import {
   disposeAntigravitySubagentTracker,
   noteAntigravitySubagentEvents,

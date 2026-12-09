@@ -10,7 +10,7 @@ import {
   makeAntigravityElicitationResponse,
   makeAntigravityUserInputResponse,
   normalizeAntigravitySessionUpdate,
-} from './antigravity-protocol'
+} from '@superone/acp/antigravity-protocol'
 import {
   extractAntigravityApiRetryEvent,
   isAntigravityCancelledChunk,

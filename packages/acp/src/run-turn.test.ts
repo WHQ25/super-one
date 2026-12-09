@@ -691,4 +691,36 @@ describe('ACP production turn runner Antigravity launch', () => {
     expect(launch.args).toEqual(['agent', 'stdio'])
     expect(options).toBeUndefined()
   })
+
+  it('maps an Antigravity permission prompt with its security warning', async () => {
+    mocks.active.nextUpdate.mockResolvedValue({ kind: 'stop', stopReason: 'end_turn' })
+    let resolvePrompt: (value: { stopReason: string }) => void = () => {}
+    mocks.active.prompt.mockClear()
+    mocks.active.prompt.mockImplementationOnce(() => new Promise((resolve) => { resolvePrompt = resolve }))
+    const onPermission = vi.fn(async () => 'deny' as const)
+    const turn = createAcpAgentTurnRunner({ launch: { command: '/opt/agy', args: ['acp'], agentId: 'antigravity' } })({
+      session: session(), messageId: 'm-agy-perm', text: 'go', onPermission,
+      onAgentEvent: () => {}, onDelta: () => {}, signal: new AbortController().signal,
+    })
+    await vi.waitFor(() => expect(mocks.active.prompt).toHaveBeenCalled())
+    // Registered as onRequest(method, handler): the mock stores it as `parse`.
+    const handler = mocks.requestHandlers.get('session/request_permission')!
+    await (handler.parse as (ctx: { params: unknown }) => Promise<unknown>)({
+      params: {
+        sessionId: 'acp-provider-1',
+        toolCall: { toolCallId: 'tc-1', title: 'Run command', kind: 'execute', rawInput: { command: 'rm -rf build' } },
+        options: [
+          { optionId: 'allow', name: 'Allow', kind: 'allow_once', _meta: { 'agy.security.warning': { message: 'Deletes files' } } },
+          { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
+        ],
+      },
+    })
+    expect(onPermission).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'permission',
+      toolUseId: 'tc-1',
+      decisionReason: expect.stringContaining('Deletes files'),
+    }))
+    resolvePrompt({ stopReason: 'end_turn' })
+    await turn
+  })
 })

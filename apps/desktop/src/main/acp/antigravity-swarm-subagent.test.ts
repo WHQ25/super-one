@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   extractParentSubagentTranscriptState,
   parseAntigravitySubagentTranscript,
-} from './antigravity-subagent-transcript'
+} from '@superone/acp/antigravity-subagent-transcript'
 
 describe('antigravity swarm subagent transcript parsing', () => {
   it('extracts conversation_id and swarmName from swarm add output', () => {

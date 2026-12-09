@@ -14,16 +14,16 @@ import { resolveAntigravityBrainRoots } from '@superone/acp/antigravity-profile'
 import {
   extractParentSubagentTranscriptState,
   type SpawnedSubagentRef,
-} from './antigravity-subagent-transcript'
+} from '@superone/acp/antigravity-subagent-transcript'
 import {
   emitStoppedTrackedSubagent,
   findAntigravityTranscriptPath,
   syncTrackedSubagentEntries,
   type SubagentSyncContext,
   type TrackedSubagent,
-} from './antigravity-wakeup-emitter'
+} from '@superone/acp/antigravity-wakeup-emitter'
 
-export * from './antigravity-subagent-transcript'
+export * from '@superone/acp/antigravity-subagent-transcript'
 export * from './antigravity-background-task'
 
 const POLL_INTERVAL_MS = 250

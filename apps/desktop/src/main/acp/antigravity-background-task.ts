@@ -7,7 +7,7 @@ import {
   extractSpawnedBackgroundTasksFromTranscript,
   normalizeSpawnedBackgroundToolName,
   parseBackgroundToolUseInput,
-} from './antigravity-background-task-transcript'
+} from '@superone/acp/antigravity-background-task-transcript'
 import {
   finishTrackedWorkflowTask,
   pollWorkflowTaskProgress,

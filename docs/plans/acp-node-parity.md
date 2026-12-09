@@ -155,4 +155,11 @@ These stay on desktop:
   (moved as is; `GrokAskUserQuestionParams` now in `xai-elicit`). No node behaviour
   change: `antigravityPermissionRequestOptions` lives in `antigravity-protocol` and
   reaches the node in slice 4.
-- [ ] Slices 4–8.
+- [x] Slice 4: transcript, manage-task, protocol, background-task and subagent
+  transcript and wake-up emitter modules live in `packages/acp`. The node applies
+  `normalizeAntigravitySessionUpdate` and `antigravityPermissionRequestOptions` to
+  Antigravity sessions and now passes `decisionReason` / `blockedPath` to
+  permission prompts (for every ACP agent).
+  Checked 2026-12-09 on the MBP with `agy 1.5.27`: a default-mode `rm -rf` reached
+  `onPermission` as `Bash` with its command and decision reason, and the denial held.
+- [ ] Slices 5–8.

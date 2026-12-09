@@ -35,7 +35,7 @@ import {
   makeAntigravityUserInputResponse,
   selectAntigravityAutoApprovedOptionId,
   type AntigravityElicitationCreateResult,
-} from './antigravity-protocol'
+} from '@superone/acp/antigravity-protocol'
 import {
   extractAntigravityApiRetryEvent,
   isAntigravityCancelledChunk,

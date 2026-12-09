@@ -39,14 +39,15 @@ Host differences are options, not copies:
 | `AcpKnownToolCalls` (`MapSessionUpdateOptions.knownToolCalls`) | One per runtime, spanning turn and wake scopes | One per `createAcpAgentEventMapper` |
 | `yoloBaseline` | Tracked Ask/Auto/Always mode | The turn's permission mode |
 | `hostHandlesModelsUpdate`, `hostHandlesInterjections` | `true`: the runtime refreshes the model cache, the backend echoes interjections | unset: the mapper emits `acp_models` and `user_message_appended` |
-| `MapPermissionRequestOptions` | Antigravity raw-input rewrite and security warning (`antigravityPermissionRequestOptions`) | none |
+| `MapPermissionRequestOptions` | Antigravity raw-input rewrite and security warning (`antigravityPermissionRequestOptions`) for every agent | The same options for Antigravity sessions |
 | `SpawnAcpProcessOptions.log`, `createXaiCorrelationState({ debug })` | Main-process logger | none |
 
 Node reopens the previous turn's agent session the same way desktop does, and
-launches `agy` through the shared Antigravity profile and launch modules. The
-other Antigravity protocol modules are still desktop-only
-([parity plan](../../plans/acp-node-parity.md)), so node has no Antigravity
-permission/elicitation handling, transcripts or usage. `acp-fs` and
+launches `agy` through the shared Antigravity profile and launch modules. It
+normalizes Antigravity tool updates and permission prompts with the shared
+`antigravity-protocol`. Background tasks, subagents, wake-ups, usage and
+elicitation are still desktop-only
+([parity plan](../../plans/acp-node-parity.md)). `acp-fs` and
 `acp-terminals` are in `packages/acp`, but node still advertises no fs/terminal
 client capabilities to non-Grok agents.
 

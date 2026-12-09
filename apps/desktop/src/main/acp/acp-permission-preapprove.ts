@@ -8,7 +8,7 @@ import {
   extractAntigravityToolNameFromTitle,
   isAntigravityUserInputRequest,
   normalizeAntigravityRawInput,
-} from './antigravity-protocol'
+} from '@superone/acp/antigravity-protocol'
 import { normalizeAcpTool } from '@superone/acp/tool-normalization'
 
 export function toClaudeMcpToolName(raw: string): string | null {

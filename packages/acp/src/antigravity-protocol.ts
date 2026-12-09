@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { SessionUpdate, ToolCallUpdate } from '@agentclientprotocol/sdk'
-import type { MapPermissionRequestOptions } from '@superone/acp/permission-map'
+import type { MapPermissionRequestOptions } from './permission-map'
 import type { PermissionMode } from '@superone/shared/agent-types'
 import { looksLikeComputerUseOutline } from '@superone/shared/computer-use-result-shape'
 import { looksLikeSessionArchiveToon } from '@superone/shared/session-archive-result-shape'
@@ -17,7 +17,7 @@ import {
   extractAntigravityUserInputQuestion, isAntigravitySandboxBypassRequest, isAntigravityUserInputRequest,
   makeAntigravityElicitationResponse, makeAntigravityUserInputResponse, selectAntigravityAutoApprovedOptionId,
   type AntigravityElicitationCreateResult,
-} from '@superone/acp/antigravity-permission'
+} from './antigravity-permission'
 export {
   antigravityPermissionDisposition, antigravityPermissionMode, extractAntigravityElicitationQuestion,
   extractAntigravitySecurityWarning, extractAntigravityToolNameFromTitle, extractAntigravityUserInputQuestion,
@@ -354,10 +354,10 @@ export function normalizeAntigravityRawInput(
 }
 
 /**
- * Desktop hooks for `@superone/acp/permission-map`: normalize Antigravity raw
- * input, title and MCP meta before the generic tool normalization, and append
- * the PolicyGuardian security warning to the decision reason. Desktop applies
- * them to every ACP agent.
+ * Hooks for `./permission-map`: normalize Antigravity raw input, title and MCP
+ * meta before the generic tool normalization, and append the PolicyGuardian
+ * security warning to the decision reason. Desktop applies them to every ACP
+ * agent; the node runner to Antigravity.
  */
 export const antigravityPermissionRequestOptions: MapPermissionRequestOptions = {
   prepareToolCall: (toolCall: ToolCallUpdate): ToolCallUpdate => {

@@ -29,6 +29,7 @@ import { initializeAcpAgent } from './initialize'
 import { isAntigravityAcpAgent } from '@superone/shared/acp-brand'
 import { antigravityAccountId } from '@superone/shared/antigravity-auth'
 import { prepareAntigravityLaunch } from './antigravity-launch'
+import { antigravityPermissionRequestOptions, normalizeAntigravitySessionUpdate } from './antigravity-protocol'
 import { grokNodePermissionMeta, isGrokAcpLaunch } from './grok-turn-meta'
 import { spawnAcpProcess, type AcpLaunch } from './process'
 import {
@@ -158,7 +159,8 @@ export function createAcpAgentTurnRunner(opts: RunAcpTurnOptions = {}): TurnRunn
       launch.cwd ||
       projectRoot
 
-    const antigravityLaunch = isAntigravityAcpAgent(launch.agentId)
+    const antigravity = isAntigravityAcpAgent(launch.agentId)
+    const antigravityLaunch = antigravity
       ? prepareAntigravityLaunch({
           args: launch.args ?? [],
           env: launch.env,
@@ -263,7 +265,7 @@ export function createAcpAgentTurnRunner(opts: RunAcpTurnOptions = {}): TurnRunn
         .onRequest(XAI_EXIT_PLAN_MODE, (raw: unknown) => raw, handleExitPlan)
         .onRequest(`_${XAI_EXIT_PLAN_MODE}`, (raw: unknown) => raw, handleExitPlan)
         .onRequest(methods.client.session.requestPermission, async (ctx) => {
-          const mapped = mapPermissionRequest(ctx.params)
+          const mapped = mapPermissionRequest(ctx.params, antigravity ? antigravityPermissionRequestOptions : undefined)
           pendingOptions = mapped.options
           if (!input.onPermission) {
             return mapPermissionDecision(pendingOptions, false)
@@ -274,6 +276,8 @@ export function createAcpAgentTurnRunner(opts: RunAcpTurnOptions = {}): TurnRunn
             toolName: mapped.request.toolName,
             toolUseId: mapped.request.toolUseId,
             input: mapped.request.input,
+            ...(mapped.request.decisionReason ? { decisionReason: mapped.request.decisionReason } : {}),
+            ...(mapped.request.blockedPath ? { blockedPath: mapped.request.blockedPath } : {}),
             createdAt: Date.now(),
           })
           return mapPermissionDecision(pendingOptions, decision === 'allow', false)
@@ -327,7 +331,7 @@ export function createAcpAgentTurnRunner(opts: RunAcpTurnOptions = {}): TurnRunn
         : null
       const resumed = await resumeNodeAcpSession(connection, {
         resumeId: acpSessionIdFromResume(input.session.providerResume),
-        antigravity: isAntigravityAcpAgent(launch.agentId),
+        antigravity,
         loadSession: initResult.agentCapabilities?.loadSession === true,
         request: { cwd, mcpServers, ...(permissionMeta ? { _meta: permissionMeta } : {}) },
         grok,
@@ -425,7 +429,7 @@ export function createAcpAgentTurnRunner(opts: RunAcpTurnOptions = {}): TurnRunn
           nextUpdatePromise = active.nextUpdate()
           if (agentEventMapper) {
             const applied = agentEventMapper.apply(
-              raced.u.update,
+              antigravity ? normalizeAntigravitySessionUpdate(raced.u.update, sessionId) : raced.u.update,
               raced.u.notification._meta,
             )
             if (applied.textDelta) finalText += applied.textDelta

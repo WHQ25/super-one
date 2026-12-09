@@ -174,7 +174,7 @@ import {
 import {
   isAntigravityUserInputRequest,
   normalizeAntigravitySessionUpdate,
-} from './antigravity-protocol'
+} from '@superone/acp/antigravity-protocol'
 import {
   cancelAntigravitySubagentWakeupWait,
   disposeAntigravitySubagentTracker,

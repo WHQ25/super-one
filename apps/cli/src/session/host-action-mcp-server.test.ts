@@ -143,7 +143,6 @@ describe('Host Action MCP server', () => {
     const http = h.getHttpConfig('sid')
     const codex = h.getCodexMcpConfig('sid')
     const opencode = h.getOpenCodeMcpConfig('sid')
-    const acp = h.getAcpMcpServer('sid')
     const claudeHttp = h.getClaudeHttpMcpServers('sid')
 
     expect(http).toEqual({
@@ -164,12 +163,6 @@ describe('Host Action MCP server', () => {
       url: http.url,
       headers: http.headers,
       enabled: true,
-    })
-    expect(acp).toEqual({
-      type: 'http',
-      name: 'superone',
-      url: http.url,
-      headers: Object.entries(http.headers).map(([name, value]) => ({ name, value })),
     })
     expect(claudeHttp.superone).toEqual({
       type: 'http',

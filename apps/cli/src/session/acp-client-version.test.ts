@@ -5,12 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HarnessCatalogReader } from '@superone/runtime/harness'
 
 const mocks = vi.hoisted(() => ({
-  createAcpTurnRunner: vi.fn(() => async () => ({ text: '' })),
+  /** What the resident runner saw on each turn: the launch it resolved and the host's client version. */
+  turns: [] as Array<{ launch: unknown; clientVersion: string }>,
 }))
 
-vi.mock('@superone/acp', () => ({
-  createAcpTurnRunner: mocks.createAcpTurnRunner,
-  createSimulatedAcpTurnRunner: vi.fn(),
+vi.mock('@superone/acp/resident-runner', () => ({
+  createResidentAcpTurnRunner: (opts: {
+    resolveLaunch: (input: unknown) => unknown
+    createHost: (input: unknown) => { clientVersion: () => string }
+  }) => Object.assign(async (input: unknown) => {
+    mocks.turns.push({ launch: opts.resolveLaunch(input), clientVersion: opts.createHost(input).clientVersion() })
+    return { finalText: '' }
+  }, { rewindLive: () => null }),
 }))
 
 import { createAcpOpenCodeProductionRouter } from './harness-runners'
@@ -30,7 +36,7 @@ describe('ACP production client version', () => {
   const previous = process.env.SUPERONE_CLI_VERSION
 
   beforeEach(() => {
-    mocks.createAcpTurnRunner.mockClear()
+    mocks.turns.length = 0
     process.env.SUPERONE_CLI_VERSION = '9.9.9'
   })
 
@@ -46,11 +52,8 @@ describe('ACP production client version', () => {
 
   it('passes the CLI release version into the ACP runner on the turn', async () => {
     const router = createAcpOpenCodeProductionRouter({})
-    expect(mocks.createAcpTurnRunner).not.toHaveBeenCalled()
     await acpTurn(router)
-    expect(mocks.createAcpTurnRunner).toHaveBeenCalledWith(expect.objectContaining({
-      clientVersion: '9.9.9',
-    }))
+    expect(mocks.turns.at(-1)?.clientVersion).toBe('9.9.9')
   })
 
   it('reads a grok launch that appears after the router is constructed', async () => {
@@ -72,27 +75,19 @@ describe('ACP production client version', () => {
     }
     const router = createAcpOpenCodeProductionRouter({ harnesses })
     await acpTurn(router)
-    expect(mocks.createAcpTurnRunner).toHaveBeenLastCalledWith(expect.objectContaining({
-      binaryPath: null,
-    }))
+    expect(mocks.turns.at(-1)?.launch).toBeNull()
 
     enabled = true
     command = first
     await acpTurn(router)
-    expect(mocks.createAcpTurnRunner).toHaveBeenLastCalledWith(expect.objectContaining({
-      binaryPath: first,
-      args: ['agent', 'stdio'],
-      agentId: 'grok-build',
+    expect(mocks.turns.at(-1)).toEqual({
+      launch: { command: first, args: ['agent', 'stdio'], agentId: 'grok-build' },
       clientVersion: '9.9.9',
-    }))
+    })
 
     command = second
     args = ['agent', 'stdio', '--fresh']
     await acpTurn(router)
-    expect(mocks.createAcpTurnRunner).toHaveBeenLastCalledWith(expect.objectContaining({
-      binaryPath: second,
-      args: ['agent', 'stdio', '--fresh'],
-      agentId: 'grok-build',
-    }))
+    expect(mocks.turns.at(-1)?.launch).toEqual({ command: second, args: ['agent', 'stdio', '--fresh'], agentId: 'grok-build' })
   })
 })

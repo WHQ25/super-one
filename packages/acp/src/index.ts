@@ -4,13 +4,9 @@
 
 export {
   createSimulatedAcpTurnRunner,
-  createAcpTurnRunner,
-  type CreateAcpTurnRunnerOptions,
+  resolveAcpProductionLaunch,
+  type AcpProductionLaunchOptions,
 } from './simulated-runner'
-export {
-  createAcpAgentTurnRunner,
-  type RunAcpTurnOptions,
-} from './run-turn'
 export {
   spawnAcpProcess,
   buildAcpProcessEnv,

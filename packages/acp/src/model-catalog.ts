@@ -1,10 +1,19 @@
 import { client, methods } from '@agentclientprotocol/sdk'
 import { initializeAcpAgent } from './initialize'
-import { isGrokAcpLaunch } from './grok-turn-meta'
 import { modelsFromSessionResult, extractModelsFromAgentModelsField } from './config-map'
 import { spawnAcpProcess, type AcpLaunch } from './process'
 import { parseXaiExtParams } from './xai-state'
 import type { ModelOption } from '@superone/shared/agent-types'
+
+/**
+ * True for an explicit grok-build launch or a grok binary.
+ * A missing agent id on some other command stays a generic ACP agent.
+ */
+function isGrokAcpLaunch(launch: { agentId?: string; command: string }): boolean {
+  if (launch.agentId === 'grok-build') return true
+  const base = launch.command.split(/[/\\]/).pop()?.toLowerCase() ?? ''
+  return base === 'grok' || base.startsWith('grok-')
+}
 
 /** Discover without sending a prompt, attaching MCP, or approving tools. */
 export async function probeAcpModels(opts: {

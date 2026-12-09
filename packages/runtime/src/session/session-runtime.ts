@@ -201,7 +201,7 @@ interface AgentsConfirmWaiter {
 
 /** Options for one harness turn (active or queued). */
 import type { TurnOpts } from './accepted-turn'
-import { operateNodeQueue } from './queued-controls'
+import { operateNodeQueue, steersThroughRunner } from './queued-controls'
 import { nodeUserMessage } from '@superone/shared/node-session-event-map'
 import {
   isTerminalTabsToolName,
@@ -2058,7 +2058,8 @@ export class SessionRuntime {
         type: 'session_capabilities',
         capabilities: {
           harnessId: session.harnessId as HarnessId,
-          supportsQueuedSteer: takesInputMidTurn(session.harnessId),
+          supportsQueuedSteer: takesInputMidTurn(session.harnessId)
+            || (steersThroughRunner(session.harnessId) && Boolean(this.turnRunner.steer)),
           // One-shot Cursor turns cannot compact, steer, or take extra roots.
           ...(session.harnessId === 'cursor'
             ? { supportsCompact: false, supportsAdditionalDirs: false }

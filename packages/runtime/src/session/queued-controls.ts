@@ -1,6 +1,11 @@
 import type { TurnOpts } from './accepted-turn'
 import type { NodeSessionRecord, TurnRunner } from './types'
 
+/** Harnesses whose runner owns queued steering (`TurnRunner.steer`): OpenCode V2 and the resident ACP runtime. */
+export function steersThroughRunner(harnessId: string): boolean {
+  return harnessId === 'opencode' || harnessId === 'acp-grok' || harnessId === 'acp-antigravity' || harnessId === 'acp'
+}
+
 export async function operateNodeQueue(method: string, input: Record<string, unknown>, deps: {
   session: NodeSessionRecord
   queue: TurnOpts[]
@@ -48,7 +53,7 @@ export async function operateNodeQueue(method: string, input: Record<string, unk
       deps.settled?.()
     }
   }
-  if (deps.session.harnessId !== 'opencode' || !deps.runner.steer)
+  if (!steersThroughRunner(deps.session.harnessId) || !deps.runner.steer)
     throw Object.assign(new Error('This session does not support queued steering'), { code: 'unsupported' })
   if (deps.admitting.has(deps.session.sessionId)) throw new Error('Another queued input is being submitted')
   deps.admitting.add(deps.session.sessionId)

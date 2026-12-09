@@ -293,6 +293,8 @@ export interface AcpRuntime {
   ): Promise<void>
   isPromptActive?: () => boolean
   hasActiveBackgroundWork?: () => boolean
+  /** The agent process or its connection is gone; the next turn needs a new runtime. */
+  isClosed(): boolean
   cancel(): Promise<void>
   close(): Promise<void>
   /** Mid-turn insert. Queues into the live turn at the next safe point. */
@@ -1600,6 +1602,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
     launch,
     isPromptActive: () => Boolean(liveTurn()),
     hasActiveBackgroundWork: () => Boolean(liveTurn() || agentInitiatedMessageId),
+    isClosed: () => closed,
     isSessionRecapAvailable: () => sessionRecapAvailable,
     async requestRecap(auto) {
       if (!sessionRecapAvailable) {

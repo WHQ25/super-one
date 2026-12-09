@@ -4,7 +4,13 @@ import { acpAgentIdForHarness, isAcpProtocolHarness } from '@superone/shared/acp
 import type { HarnessId } from '@superone/shared/session-types'
 import { NODE_HARNESS_DEFINITIONS } from '@superone/shared/environment/harness-installation'
 import { createSimulatedTurnRunner, type TurnRunner } from '@superone/runtime/session'
-import { createAcpTurnRunner, createSimulatedAcpTurnRunner } from '@superone/acp'
+import { createSimulatedAcpTurnRunner, resolveAcpProductionLaunch } from '@superone/acp'
+import {
+  createResidentAcpTurnRunner,
+  type ResidentAcpLaunch,
+  type ResidentAcpTurnRunner,
+} from '@superone/acp/resident-runner'
+import { createNodeAcpRuntimeHost } from './node-acp-runtime-host'
 import { resolveCliReleaseVersion } from '../cli-release-version'
 import {
   createOpenCodeTurnRunner,
@@ -19,11 +25,7 @@ import {
   createCursorTurnRunner,
   createSimulatedCursorTurnRunner,
 } from '@superone/cursor'
-import {
-  botCarriedMcpServersCore,
-  prependBotCliPath,
-  resolveReadyBotMcpConfigs,
-} from '@superone/runtime/fs/bot-tools'
+import { prependBotCliPath } from '@superone/runtime/fs/bot-tools'
 
 /**
  * Phase 4 harness runners. Real provider CLIs may be absent in CI; each harness
@@ -96,13 +98,13 @@ export function createAcpOpenCodeProductionRouter(opts?: {
   providers?: ProviderStore
   nodeHome?: string
   env?: Record<string, string>
-  /** SuperOne Host Action MCP for ACP session/new. */
-  getAcpMcpServers?: (sessionId: string) => unknown[] | null
+  /** SuperOne Host Action MCP (loopback HTTP) for ACP session/new. */
+  getAcpSuperoneMcp?: (sessionId: string) => { url: string; headers: Record<string, string> } | null
   getOpenCodeSuperoneMcp?: (
     sessionId: string,
   ) => { url: string; headers: Record<string, string> } | null
   resolveBotTools?: (sessionId: string) => { botId: string; botHome: string; secrets: (name: string) => string | null } | null
-}): TurnRunner {
+}): TurnRunner & Pick<ResidentAcpTurnRunner, 'rewindLive'> {
   // Opt-in only. `undefined` and `false` both fail closed without a real binary.
   const allowSim = opts?.allowSimulatedFallback === true
   const managed = createManagedOpenCodeTurnRunner(opts?.resolveProjectPath ?? (() => null), {
@@ -118,47 +120,37 @@ export function createAcpOpenCodeProductionRouter(opts?: {
     getSuperoneMcp: opts?.getOpenCodeSuperoneMcp,
     ...(opts?.nodeHome ? { serviceHome: join(opts.nodeHome, 'opencode-services') } : {}),
   })
-  const runner: TurnRunner = async (input) => {
+  const resolveAcpLaunch = (input: Parameters<TurnRunner>[0]): ResidentAcpLaunch | null => {
     const harnessId = input.session.harnessId || 'codex'
-    if (isAcpProtocolHarness(harnessId) || harnessId === 'acp') {
-      const acpLaunch = resolveProductionAcpLaunch({
-        harnessId,
-        harnesses: opts?.harnesses,
-        acpBinaryPath: opts?.acpBinaryPath,
-      })
-      const pinnedAgent = isAcpProtocolHarness(harnessId) ? acpAgentIdForHarness(harnessId) : undefined
-      const acp = createAcpTurnRunner({
-        allowSimulatedFallback: allowSim,
-        resolveProjectPath: opts?.resolveProjectPath,
-        binaryPath: acpLaunch.binaryPath,
-        args: opts?.acpArgs ?? acpLaunch.args,
-        agentId: opts?.acpAgentId ?? pinnedAgent ?? acpLaunch.agentId,
-        clientVersion: opts?.clientVersion ?? resolveCliReleaseVersion(),
-        getMcpServers: (sessionId) => {
-          const base = opts?.getAcpMcpServers ? (opts.getAcpMcpServers(sessionId) ?? []) : []
-          const botScope = opts?.resolveBotTools?.(sessionId)
-          if (!botScope || (harnessId !== 'acp-grok' && harnessId !== 'acp-antigravity')) return base
-          const carried = botCarriedMcpServersCore(botScope.botHome, harnessId)
-          if (!carried.length) return base
-          const resolved = resolveReadyBotMcpConfigs(carried, botScope.secrets).configs
-          const botEntries = resolved.map((s) =>
-            s.type === 'http' || s.type === 'sse'
-              ? {
-                  type: s.type,
-                  name: s.name,
-                  url: s.url ?? '',
-                  headers: s.headers ? Object.entries(s.headers).map(([name, value]) => ({ name, value })) : [],
-                }
-              : {
-                  name: s.name,
-                  command: s.command ?? '',
-                  args: s.args ?? [],
-                  env: s.env ? Object.entries(s.env).map(([name, value]) => ({ name, value })) : [],
-                },
-          )
-          return [...base, ...botEntries]
-        },
-      })
+    const acpLaunch = resolveProductionAcpLaunch({
+      harnessId,
+      harnesses: opts?.harnesses,
+      acpBinaryPath: opts?.acpBinaryPath,
+    })
+    const pinnedAgent = isAcpProtocolHarness(harnessId) ? acpAgentIdForHarness(harnessId) : undefined
+    const launch = resolveAcpProductionLaunch({
+      binaryPath: acpLaunch.binaryPath,
+      args: opts?.acpArgs ?? acpLaunch.args,
+      agentId: opts?.acpAgentId ?? pinnedAgent ?? acpLaunch.agentId,
+    })
+    return launch ? { agentId: launch.agentId ?? 'grok-build', command: launch.command, args: launch.args } : null
+  }
+  const acp = createResidentAcpTurnRunner({
+    resolveProjectPath: opts?.resolveProjectPath,
+    resolveLaunch: resolveAcpLaunch,
+    createHost: (input) => createNodeAcpRuntimeHost({
+      harnessId: input.session.harnessId as HarnessId,
+      clientVersion: () => opts?.clientVersion ?? resolveCliReleaseVersion(),
+      superoneHttpConfig: opts?.getAcpSuperoneMcp,
+      resolveBotTools: opts?.resolveBotTools,
+    }),
+  })
+  const simulatedAcp = createSimulatedAcpTurnRunner()
+  const isAcp = (harnessId: string) => isAcpProtocolHarness(harnessId) || harnessId === 'acp'
+  const runner: TurnRunner & Pick<ResidentAcpTurnRunner, 'rewindLive'> = async (input) => {
+    const harnessId = input.session.harnessId || 'codex'
+    if (isAcp(harnessId)) {
+      if (allowSim && !resolveAcpLaunch(input)) return simulatedAcp(input)
       return acp(input)
     }
     if (harnessId === 'opencode' && !allowSim) return managed(input)
@@ -171,11 +163,19 @@ export function createAcpOpenCodeProductionRouter(opts?: {
   }
   runner.callOperation = (session, method, input, host) => managed.callOperation!(session, method, input, host)
   runner.servedOperations = managed.servedOperations
-  runner.steer = managed.steer
-  runner.interruptSession = managed.interruptSession
-  runner.disposeSession = managed.disposeSession
-  runner.disposeAll = managed.disposeAll
-  runner.listActiveRuntimes = managed.listActiveRuntimes
+  runner.steer = (session, input, delivery) =>
+    (isAcp(session.harnessId || 'codex') ? acp : managed).steer!(session, input, delivery)
+  runner.interruptSession = async (sessionId) => {
+    await Promise.all([managed.interruptSession?.(sessionId), acp.interruptSession?.(sessionId)])
+  }
+  runner.disposeSession = async (sessionId) => {
+    await Promise.all([managed.disposeSession?.(sessionId), acp.disposeSession?.(sessionId)])
+  }
+  runner.disposeAll = async () => {
+    await Promise.all([managed.disposeAll?.(), acp.disposeAll?.()])
+  }
+  runner.listActiveRuntimes = () => [...(managed.listActiveRuntimes?.() ?? []), ...(acp.listActiveRuntimes?.() ?? [])]
+  runner.rewindLive = acp.rewindLive
   return runner
 }
 

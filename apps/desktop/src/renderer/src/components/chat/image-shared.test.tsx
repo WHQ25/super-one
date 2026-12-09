@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { tryCopySvgAsPng } from '@/lib/clipboard'
@@ -55,6 +55,23 @@ describe('image context menu', () => {
     expect(String(fetch.mock.calls[0]?.[0])).toMatch(/\/tmp\/logo\.svg$/)
     await expect(vi.mocked(tryCopySvgAsPng).mock.calls[0]?.[0]).resolves.toBe(svg)
     expect(clipboardWriteImage).not.toHaveBeenCalled()
+  })
+
+  it('copies the source text of an SVG, and offers it only for SVG', async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>'
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(svg))
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const success = vi.spyOn(toast, 'success')
+
+    fireEvent.click(openMenu('Copy Source', '/tmp/logo.svg'))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(svg))
+    expect(String(fetch.mock.calls[0]?.[0])).toMatch(/\/tmp\/logo\.svg$/)
+    expect(success).toHaveBeenCalledWith('SVG source copied to clipboard')
+
+    cleanup()
+    openMenu('Copy Image')
+    expect(screen.queryByRole('menuitem', { name: 'Copy Source' })).toBeNull()
   })
 
   it('starts a system file drag from the picture', () => {

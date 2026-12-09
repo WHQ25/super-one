@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Download, Loader2, X, Info, ChevronLeft, ChevronRight, Copy, FolderOpen, MessageSquarePlus, ClipboardCopy, ImageIcon, Pencil, Save } from 'lucide-react'
+import { Code, Download, Loader2, X, Info, ChevronLeft, ChevronRight, Copy, FolderOpen, MessageSquarePlus, ClipboardCopy, ImageIcon, Pencil, Save } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 import { useTranslation } from 'react-i18next'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
@@ -107,14 +107,21 @@ function basename(path: string): string {
   return slash >= 0 ? path.slice(slash + 1) : path
 }
 
-/** Put a generation prompt on the clipboard and say so; shared by the context menu and the info panel. */
-export async function copyImagePrompt(prompt: string, t: (key: string, options?: Record<string, unknown>) => string): Promise<void> {
+type Translate = (key: string, options?: Record<string, unknown>) => string
+
+/** Put text on the clipboard and say so. */
+async function copyTextWithToast(read: () => string | Promise<string>, copiedKey: string, t: Translate): Promise<void> {
   try {
-    await navigator.clipboard.writeText(prompt)
-    toast.success(t('chat.image.promptCopied'))
+    await navigator.clipboard.writeText(await read())
+    toast.success(t(copiedKey))
   } catch (error) {
     toast.error(t('chat.image.copyFailed', { error: String(error) }))
   }
+}
+
+/** Put a generation prompt on the clipboard and say so; shared by the context menu and the info panel. */
+export function copyImagePrompt(prompt: string, t: Translate): Promise<void> {
+  return copyTextWithToast(() => prompt, 'chat.image.promptCopied', t)
 }
 
 /** An SVG file's text, through the same media URL its `<img>` loads. */
@@ -148,6 +155,9 @@ export function useImageMenuItems({ savedPath, prompt, downloadable }: { savedPa
 
   return [
     { kind: 'item', id: 'copy', label: t('chat.image.copyImage'), icon: Copy, onSelect: () => { void handleCopy() } },
+    ...(isSvg
+      ? ([{ kind: 'item', id: 'copySource', label: t('chat.image.copySource'), icon: Code, onSelect: () => { void copyTextWithToast(() => readSvgSource(savedPath), 'chat.image.sourceCopied', t) } }] as AdaptiveMenuEntry[])
+      : []),
     ...(savedPath
       ? ([{ kind: 'item', id: 'saveAs', label: t('chat.image.saveAs'), icon: Save, onSelect: () => { void saveCopy('save') } }] as AdaptiveMenuEntry[])
       : []),

@@ -137,6 +137,9 @@ export function nodeAgentPreference(settings: NodeAgentSettings): AppSettings['a
       defaultEffort: settings.claude.defaultEffort,
       defaultPermissionMode: settings.claude.permissionMode,
       defaultSandboxMode: settings.claude.sandboxMode,
+      disabledSkills: settings.claude.disabledSkills,
+      // Unset asks the SDK for its default, which is Markdown.
+      askUserQuestionPreviewFormat: settings.claude.askUserQuestionPreviewFormat || 'markdown',
     },
     codex: {
       defaultModel: settings.codex.defaultModel,
@@ -145,6 +148,37 @@ export function nodeAgentPreference(settings: NodeAgentSettings): AppSettings['a
       defaultFastMode: false,
     },
   } as unknown as AppSettings['agentPreference']
+}
+
+type AgentPreference = AppSettings['agentPreference']
+
+/** The `agentPreference` fields a node stores, as a desktop preferences page edits them. */
+export interface NodeAgentPreferencePatch {
+  claude?: Partial<Pick<AgentPreference['claude'],
+    'defaultModel' | 'defaultEffort' | 'defaultPermissionMode' | 'defaultSandboxMode' | 'disabledSkills' | 'askUserQuestionPreviewFormat'>>
+  codex?: Partial<Pick<AgentPreference['codex'], 'defaultModel' | 'defaultReasoningEffort' | 'defaultPermissionPreset'>>
+}
+
+/** The inverse of {@link nodeAgentPreference} for a patch: only the fields given are written. */
+export function nodeAgentSettingsPatch(patch: NodeAgentPreferencePatch): NodeAgentSettingsPatch {
+  const pick = <T extends object>(entries: Array<[string, unknown]>): T =>
+    Object.fromEntries(entries.filter(([, value]) => value !== undefined)) as T
+  const { claude, codex } = patch
+  return {
+    ...(claude ? { claude: pick<Partial<NodeClaudeAgentDefaults>>([
+      ['defaultModel', claude.defaultModel],
+      ['defaultEffort', claude.defaultEffort],
+      ['permissionMode', claude.defaultPermissionMode],
+      ['sandboxMode', claude.defaultSandboxMode],
+      ['disabledSkills', claude.disabledSkills],
+      ['askUserQuestionPreviewFormat', claude.askUserQuestionPreviewFormat],
+    ]) } : {}),
+    ...(codex ? { codex: pick<NonNullable<NodeAgentSettingsPatch['codex']>>([
+      ['defaultModel', codex.defaultModel],
+      ['defaultEffort', codex.defaultReasoningEffort],
+      ['permissionPreset', codex.defaultPermissionPreset],
+    ]) } : {}),
+  }
 }
 
 export type { SandboxMode, SandboxProbeResult, SandboxCapability, SandboxSupportLevel }

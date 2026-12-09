@@ -136,6 +136,7 @@ function registerSession(
       if (session.acpModels.length === 0) {
         const restored = HARNESS_STRATEGIES[init.harnessId].restore?.(session, {
           state: s,
+          projectPath,
           project,
           claudeModels: s.harnessResources.claude?.models ?? [],
         })

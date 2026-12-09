@@ -67,7 +67,7 @@ export async function focusProjectImpl(
           set((s) => {
             const proj = s.projectSessions[currentProject]
             if (!proj || proj._sessions[outgoingSid]) return {}
-            const stub = applyCachedCodexPermissionPreset(createDefaultPerSessionState())
+            const stub = applyCachedCodexPermissionPreset(currentProject, createDefaultPerSessionState())
             stub.cwd = currentProject
             return {
               projectSessions: {

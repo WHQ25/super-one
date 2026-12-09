@@ -87,6 +87,7 @@ export {
   _reapplyAgentDefaultsToSessions,
   _reapplyPermissionDefaultsToUnsentSessions,
   applyDefaultModel,
+  applyNodeAgentSettings,
   applySessionAgentDefaults,
   resolveDefaultClaudeEffort,
   resolveDefaultClaudeModel,
@@ -122,6 +123,7 @@ export {
 
 import {
   getProject,
+  projectClaudeModels,
   getActivePerSession,
   getScopedPerSession,
   triggerPrewarm,
@@ -833,9 +835,10 @@ export const useChatStore = create<ChatStore>((set, get, store) => ({
       const isParkedDraft = targetSession.messages.length === 0 && !!targetSession.draftText.trim()
       if (!isParkedDraft) {
         const defaultsPatch = applySessionAgentDefaults(
+          activeProject,
           targetSession,
           getProject(get(), activeProject),
-          get().harnessResources.claude?.models ?? [],
+          projectClaudeModels(get(), activeProject),
         )
         if (Object.keys(defaultsPatch).length > 0) {
           window.app?.trace?.('drafts', 'switchSession_defaults', {
@@ -934,7 +937,7 @@ export const useChatStore = create<ChatStore>((set, get, store) => ({
             ...s.projectSessions,
             [projectPath]: {
               ...proj,
-              _sessions: { ...proj._sessions, [sessionId]: { ...applyCachedCodexPermissionPreset(createDefaultPerSessionState()), _historyHydrated: false } },
+              _sessions: { ...proj._sessions, [sessionId]: { ...applyCachedCodexPermissionPreset(projectPath, createDefaultPerSessionState()), _historyHydrated: false } },
             },
           },
         }

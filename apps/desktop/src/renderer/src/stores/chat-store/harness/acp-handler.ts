@@ -18,7 +18,7 @@ import {
 import { acpAgentDefaultsFor } from '@superone/shared/harness/session-defaults'
 import { withoutProjectScopedWorkflows } from '@superone/shared/workflow-commands'
 import { projectAntigravityModels } from '@/harness-ui/acp/model-options'
-import { defaultPrefsCache } from '../helpers/prefs-cache'
+import { prefsFor } from '../helpers/prefs-cache'
 import { resolveProvider, type ProviderResolvableSession } from '../helpers/provider-routing'
 import { acpHarnessForAgent, applySplitAcpResources, combineAcpResources } from './acp-slots'
 import type { ChatStore, PerSessionState } from '../types'
@@ -49,6 +49,7 @@ export function applyAcpResources(
         ...session,
         ...(needsModels
           ? sessionPatchFromAcpCatalog(catalog, {
+              projectKey: projectPath,
               preferSelected: session.selectedModel || null,
               preferModeId: session.selectedAcpModeId || null,
               agentId: session.acpAgentId,
@@ -61,6 +62,7 @@ export function applyAcpResources(
                     selectedAcpModeId:
                       session.selectedAcpModeId
                       ?? resolveDefaultAcpModeId(catalog, {
+                        projectKey: projectPath,
                         preferSelected: session.selectedModel || null,
                         agentId: session.acpAgentId,
                       }),
@@ -317,28 +319,28 @@ export function getCachedAcpCatalog(
   return sessionCatalogFromLegacyModels(legacy)
 }
 
+/** Which catalog entries a session starts on; `projectKey` picks whose preferences apply. */
+export interface AcpCatalogDefaultsOptions {
+  projectKey: string
+  preferSelected?: string | null
+  preferModeId?: string | null
+  agentId?: string | null
+}
+
 export function resolveDefaultAcpModeId(
   session: AcpSessionCatalog,
-  opts?: {
-    preferSelected?: string | null
-    preferModeId?: string | null
-    agentId?: string | null
-  },
+  opts: AcpCatalogDefaultsOptions,
 ): string | null {
   return resolveDefaultAcpModelAndMode(session, opts).selectedModeId
 }
 
 function resolveDefaultAcpModelAndMode(
   session: AcpSessionCatalog,
-  opts?: {
-    preferSelected?: string | null
-    preferModeId?: string | null
-    agentId?: string | null
-  },
+  opts: AcpCatalogDefaultsOptions,
 ): { selectedModel: string; selectedModeId: string | null } {
-  const agentId = opts?.agentId
+  const agentId = opts.agentId
   const defaults = acpAgentDefaultsFor(
-    defaultPrefsCache.agentPreference,
+    prefsFor(opts.projectKey).agentPreference,
     acpHarnessForAgent(isAntigravityAcpAgent(agentId) ? agentId : 'grok-build'),
   )
   const preferred = opts?.preferSelected
@@ -434,11 +436,7 @@ export function resolveAcpModeForModelSwitch(
 
 export function sessionPatchFromAcpCatalog(
   catalog: AcpSessionCatalog | AcpAgentModelCatalog,
-  opts?: {
-    preferSelected?: string | null
-    preferModeId?: string | null
-    agentId?: string | null
-  },
+  opts: AcpCatalogDefaultsOptions,
 ): Partial<PerSessionState> {
   const session: AcpSessionCatalog = 'modes' in catalog && 'modelConfigId' in catalog
     ? catalog as AcpSessionCatalog

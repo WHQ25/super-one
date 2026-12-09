@@ -384,7 +384,7 @@ export function computeCarriedDraftSessions(
   // lineage and transcript state would otherwise make the composer look like
   // that conversation. The carried settings supply the picks.
   const newSid = crypto.randomUUID()
-  const base = applyCachedCodexPermissionPreset(createDefaultPerSessionState())
+  const base = applyCachedCodexPermissionPreset(toProject, createDefaultPerSessionState())
   base.cwd = toProject
 
   nextSessions[toProject] = {

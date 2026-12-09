@@ -1334,6 +1334,14 @@ export interface EnvironmentAPI extends MediaComposerAPI {
     connectionId: string,
     opts?: { replaceAll?: boolean },
   ): Promise<{ credentials: number; bindings: number }>
+  /** The node's agent defaults (its config.json `agent` block). */
+  getRemoteAgentSettings(connectionId: string): Promise<import('@superone/shared/environment').NodeAgentSettings>
+  /** Needs `node:admin`; resolves with the node's settings after the write. */
+  patchRemoteAgentSettings(
+    connectionId: string,
+    patch: import('@superone/shared/environment').NodeAgentSettingsPatch,
+  ): Promise<import('@superone/shared/environment').NodeAgentSettings>
+  probeRemoteSandbox(connectionId: string): Promise<import('@superone/shared/environment').SandboxProbeRpcResult>
   listRemoteModels(
     connectionId: string,
     harness: string,

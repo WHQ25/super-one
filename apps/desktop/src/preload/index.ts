@@ -685,6 +685,12 @@ const environmentAPI = {
       credentials: number
       bindings: number
     }>,
+  getRemoteAgentSettings: (connectionId: string) =>
+    ipcRenderer.invoke(AgentIpcChannels.ENVIRONMENT_AGENT_SETTINGS_GET, connectionId),
+  patchRemoteAgentSettings: (connectionId: string, patch: unknown) =>
+    ipcRenderer.invoke(AgentIpcChannels.ENVIRONMENT_AGENT_SETTINGS_PATCH, connectionId, patch),
+  probeRemoteSandbox: (connectionId: string) =>
+    ipcRenderer.invoke(AgentIpcChannels.ENVIRONMENT_SANDBOX_PROBE, connectionId),
   listRemoteModels: (
     connectionId: string,
     harness: string,

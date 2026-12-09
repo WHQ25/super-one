@@ -5480,6 +5480,10 @@ export const AgentIpcChannels = {
   /** Pull node credentials → desktop (admin). */
   ENVIRONMENT_PROVIDER_PULL_REMOTE: 'environment:providerPullRemote',
   ENVIRONMENT_PROVIDER_LIST_MODELS: 'environment:providerListModels',
+  /** A node's agent defaults (`settings.get` / `settings.patch`) and its sandbox probe. */
+  ENVIRONMENT_AGENT_SETTINGS_GET: 'environment:agentSettingsGet',
+  ENVIRONMENT_AGENT_SETTINGS_PATCH: 'environment:agentSettingsPatch',
+  ENVIRONMENT_SANDBOX_PROBE: 'environment:sandboxProbe',
   /** Remote node harness catalog (node:admin). */
 
   // The four things only the iOS Simulator has: whether this machine has a usable

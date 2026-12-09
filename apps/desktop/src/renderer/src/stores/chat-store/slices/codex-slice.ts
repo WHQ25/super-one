@@ -125,7 +125,7 @@ export const createCodexSlice: StateCreator<ChatStore, [], [], CodexSlice> = (se
         const activeSession = activeSessionId ? project._sessions[activeSessionId] : undefined
         const appliesToActiveSession = isActiveProvider(project)
         const selected = appliesToActiveSession && activeSession
-          ? resolveSessionCodexSelection(models, activeSession.selectedCodexModel, activeSession.selectedCodexReasoningEffort)
+          ? resolveSessionCodexSelection(projectPath, models, activeSession.selectedCodexModel, activeSession.selectedCodexReasoningEffort)
           : null
         const selectedModel = selected ? models.find((model) => model.id === selected.modelId) : undefined
         return {

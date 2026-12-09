@@ -75,6 +75,7 @@ export function setPreferredProviderImpl(
   clearContextUsageHold(draftSid)
 
   const switchedPermissionMode = sessionDefaultsFor(
+    activeProject,
     provider,
     isAcpProtocolHarness(provider) ? acpAgentIdForHarness(provider) : session.acpAgentId,
   ).permissionMode
@@ -153,6 +154,7 @@ export function hydrateAcpCatalogForSession(
               selectedAcpModeId:
                 current.selectedAcpModeId
                 ?? resolveDefaultAcpModeId(catalog, {
+                  projectKey: projectPath,
                   preferSelected: current.selectedModel || null,
                   agentId,
                 }),
@@ -170,6 +172,7 @@ export function hydrateAcpCatalogForSession(
     }
     set((s) => updatePerSession(s, projectPath, sessionId, () =>
       sessionPatchFromAcpCatalog(catalog, {
+        projectKey: projectPath,
         preferSelected: current.selectedModel || preferSelected,
         preferModeId: current.selectedAcpModeId || null,
         agentId,
@@ -231,7 +234,7 @@ export function setAcpAgentIdImpl(
     holdContextUsageUntilAgent(draftSid, canonical)
   }
   const switchedPermissionMode = session.messages.length === 0
-    ? sessionDefaultsFor(target).permissionMode
+    ? sessionDefaultsFor(activeProject ?? '', target).permissionMode
     : null
   set((s) => updateActivePerSession(s, () => ({
     preferredProvider: target,
@@ -247,7 +250,7 @@ export function setAcpAgentIdImpl(
     sessionGoal: null,
     ...(switchedPermissionMode ? { permissionMode: switchedPermissionMode } : {}),
     ...(catalog
-      ? sessionPatchFromAcpCatalog(catalog, { agentId: canonical })
+      ? sessionPatchFromAcpCatalog(catalog, { projectKey: activeProject ?? '', agentId: canonical })
       : {
           acpModels: [],
           acpModelConfigId: null,
@@ -271,7 +274,7 @@ export function setAcpAgentIdImpl(
           get().setHarnessResources(target, fresh)
           const nextCatalog = getCachedAcpCatalog(fresh, canonical)
           if (nextCatalog) {
-            set((s) => updateActivePerSession(s, () => sessionPatchFromAcpCatalog(nextCatalog, { agentId: canonical })))
+            set((s) => updateActivePerSession(s, () => sessionPatchFromAcpCatalog(nextCatalog, { projectKey: activeProject ?? '', agentId: canonical })))
           }
         }
       } catch (err) {

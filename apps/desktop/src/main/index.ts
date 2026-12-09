@@ -2899,6 +2899,21 @@ function registerIpcHandlers(): void {
       return result
     },
   )
+  ipcMain.handle(AgentIpcChannels.ENVIRONMENT_AGENT_SETTINGS_GET, async (_e, connectionId: string) => {
+    const { getEnvironmentHost } = await import('./environment')
+    return getEnvironmentHost().getRemoteAgentSettings(connectionId)
+  })
+  ipcMain.handle(
+    AgentIpcChannels.ENVIRONMENT_AGENT_SETTINGS_PATCH,
+    async (_e, connectionId: string, patch: import('@superone/shared/environment').NodeAgentSettingsPatch) => {
+      const { getEnvironmentHost } = await import('./environment')
+      return getEnvironmentHost().patchRemoteAgentSettings(connectionId, patch)
+    },
+  )
+  ipcMain.handle(AgentIpcChannels.ENVIRONMENT_SANDBOX_PROBE, async (_e, connectionId: string) => {
+    const { getEnvironmentHost } = await import('./environment')
+    return getEnvironmentHost().probeRemoteSandbox(connectionId)
+  })
   ipcMain.handle(
     AgentIpcChannels.ENVIRONMENT_PROVIDER_LIST_MODELS,
     async (

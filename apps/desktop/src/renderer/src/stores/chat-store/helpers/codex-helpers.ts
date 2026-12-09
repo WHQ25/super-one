@@ -8,10 +8,11 @@ import type {
   ModelOption,
 } from '@superone/shared/agent-types'
 import { resolveCodexFastServiceTier } from '@superone/shared/codex-fast-mode'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import type { ChatStore, PerSessionState, ProjectState } from '../types'
 import { findLatestCodexUsage, hasValidCodexUsageSnapshot } from './codex-usage'
 import { _getEffectiveSessionId } from './persistence'
-import { defaultPrefsCache } from './prefs-cache'
+import { prefsFor } from './prefs-cache'
 import { resolveProvider } from './provider-routing'
 import { getActivePerSession, getProject } from './store-helpers'
 
@@ -191,9 +192,10 @@ export function saveLastCodexSelection(modelId: string, reasoningEffort?: CodexR
   }
 }
 
-export function resolveDefaultCodexSelection(models: ModelOption[]): { modelId: string; reasoningEffort?: CodexReasoningEffort; serviceTier: string | null } {
-  const remembered = readLastCodexSelection()
-  const defaults = defaultPrefsCache.codexSelection ?? { modelId: '', reasoningEffort: undefined, fastMode: false }
+export function resolveDefaultCodexSelection(projectKey: string, models: ModelOption[]): { modelId: string; reasoningEffort?: CodexReasoningEffort; serviceTier: string | null } {
+  // The last pick is this desktop's; a node's drafts start from the node alone.
+  const remembered = parseRemoteProjectKey(projectKey) ? { modelId: '', reasoningEffort: undefined } : readLastCodexSelection()
+  const defaults = prefsFor(projectKey).codexSelection ?? { modelId: '', reasoningEffort: undefined, fastMode: false }
   const selection = resolveCodexModelSelection(
     models,
     defaults.modelId || remembered.modelId,
@@ -207,6 +209,7 @@ export function resolveDefaultCodexSelection(models: ModelOption[]): { modelId: 
 }
 
 export function resolveSessionCodexSelection(
+  projectKey: string,
   models: ModelOption[],
   selectedCodexModel: string,
   selectedCodexReasoningEffort?: CodexReasoningEffort,
@@ -219,7 +222,7 @@ export function resolveSessionCodexSelection(
   if (selectedCodexModel || selectedCodexReasoningEffort) {
     return resolveCodexModelSelection(models, selectedCodexModel, selectedCodexReasoningEffort)
   }
-  return resolveDefaultCodexSelection(models)
+  return resolveDefaultCodexSelection(projectKey, models)
 }
 
 // --- Codex plan-mode action helpers ---
@@ -265,6 +268,7 @@ export function getCodexPlanActionContext(
   if (!hasPlan) return null
 
   const resolvedCodexSelection = resolveSessionCodexSelection(
+    activeProject,
     project.codexModels,
     session.selectedCodexModel,
     session.selectedCodexReasoningEffort,

@@ -80,14 +80,14 @@ export const codexStrategy: HarnessStrategy = {
     reviewCommand: true,
   },
   inPlanMode: (session) => session.selectedCodexCollaborationMode === 'plan',
-  seed: (session, { project }) => {
-    const selection = resolveDefaultCodexSelection(project.codexModels)
+  seed: (session, { project, projectPath }) => {
+    const selection = resolveDefaultCodexSelection(projectPath, project.codexModels)
     session.selectedCodexModel = selection.modelId
     session.selectedCodexReasoningEffort = selection.reasoningEffort
     session.selectedCodexServiceTier = selection.serviceTier
   },
-  missingDefaults: (session, project) => {
-    const selection = resolveSessionCodexSelection(project.codexModels, session.selectedCodexModel, session.selectedCodexReasoningEffort)
+  missingDefaults: (session, project, _claudeModels, projectPath) => {
+    const selection = resolveSessionCodexSelection(projectPath, project.codexModels, session.selectedCodexModel, session.selectedCodexReasoningEffort)
     const patch: Partial<PerSessionState> = {}
     if (selection.modelId !== session.selectedCodexModel) patch.selectedCodexModel = selection.modelId
     if (selection.reasoningEffort !== session.selectedCodexReasoningEffort) patch.selectedCodexReasoningEffort = selection.reasoningEffort
@@ -111,8 +111,8 @@ export const codexStrategy: HarnessStrategy = {
     return { fromUi: next, newer: changedCodexSelection(atRequest, stored) }
   },
   prewarmHint: (session) => ({ model: session.selectedCodexModel || undefined }),
-  runModel: (session, project) => {
-    const codex = resolveSessionCodexSelection(project.codexModels, session.selectedCodexModel, session.selectedCodexReasoningEffort)
+  runModel: (session, project, projectPath) => {
+    const codex = resolveSessionCodexSelection(projectPath, project.codexModels, session.selectedCodexModel, session.selectedCodexReasoningEffort)
     return { model: codex.modelId || undefined, effort: codex.reasoningEffort ?? undefined }
   },
   turnSettings: ({ session, current, turn }) => ({
@@ -132,7 +132,7 @@ export const codexStrategy: HarnessStrategy = {
   onSelect: ({ get, projectPath, session, patch }) => {
     const project = getProject(get(), projectPath)
     const current = session()
-    const selected = resolveSessionCodexSelection(project.codexModels, current.selectedCodexModel, current.selectedCodexReasoningEffort)
+    const selected = resolveSessionCodexSelection(projectPath, project.codexModels, current.selectedCodexModel, current.selectedCodexReasoningEffort)
     if (selected.modelId !== current.selectedCodexModel || selected.reasoningEffort !== current.selectedCodexReasoningEffort) {
       patch({ selectedCodexModel: selected.modelId, selectedCodexReasoningEffort: selected.reasoningEffort })
     }

@@ -96,7 +96,7 @@ the same domain.
   Desktop now imports the ACP protocol layer from `packages/acp`
   ([ownership](../harness/acp-grok/README.md#protocol-layer-ownership)).
 - [x] Decide whether node should reach ACP parity with desktop: yes, through one
-  shared driver ([acp-node-parity](acp-node-parity.md)).
+  shared driver ([ownership](../harness/acp-grok/README.md#protocol-layer-ownership)).
 - [ ] Decide on regrouping `packages/shared` into domain folders.
 - [ ] Decide on merging `ui-slots`, `client-kernel` and `plugin-sdk`.
 - [ ] Render `packages/desktop-mocks` through chat-view presenters instead of

@@ -1,15 +1,16 @@
 # Grok ACP host integration
 
-SuperOne launches the user's `grok agent stdio` as an ACP agent. Desktop uses
-`packages/acp/src/acp-runtime.ts` and `session/backends/acp-backend.ts`;
-the node uses `packages/acp/src/run-turn.ts`. Shared protocol mapping does not
-mean the two runtimes expose every control equally.
+SuperOne launches the user's `grok agent stdio` as an ACP agent. Both hosts run
+the shared driver `packages/acp/src/acp-runtime.ts`: desktop through
+`session/backends/acp-backend.ts`, the node through
+`packages/acp/src/resident-runner.ts`. A shared driver does not mean the two
+hosts expose every control equally.
 
 See [permissions](grok-acp-permissions.md), [progressive notifications](grok-xai-ext-notifications.md)
 and [backlog](backlog.md). This document describes code behavior, not a historical
 capability count or a release checklist.
 
-## Desktop runtime
+## Shared driver
 
 - Initialize advertises ask-user and exit-plan extensions and the `superone`
   client identity. For Grok, host text-filesystem and terminal delegation are
@@ -64,16 +65,17 @@ this status hold.
 
 ## CLI/node boundary
 
-The node uses shared ACP event/permission/elicitation helpers, advertises ask and
-exit-plan support, and consumes the shared xAI notification mapping. A Grok
-launch initializes with host filesystem and terminal off, a production client
-version from `resolveCliReleaseVersion()` (the in-repo package walk remains only
-when the caller omits `clientVersion`), and explicit yolo/auto booleans. Other ACP
-launches still send empty `clientCapabilities`. The node does not inherit the
-desktop backend's live session controls, folder-trust auto-grant, or self-echo
-filter merely by importing the mapper. Headless plan approval is cancelled when
-no approving host path exists. Production turns use the harness-stored `grok`
-binary with args `agent stdio`, resolved again on each ACP turn.
+The node keeps one agent process per session between turns, with the driver's
+initialize (ask and exit-plan extensions, host filesystem and terminal off for
+Grok, folder trust auto-granted), noninteractive authentication, resume,
+interjection self-echo filtering and suggestions. Its client version is
+`resolveCliReleaseVersion()`. Before each prompt it applies the turn's
+permission mode (`x.ai/yolo_mode_changed`) and model; MCP login and reconnect,
+effort and fork stay desktop-only. Queued steer goes through `x.ai/interject`
+and splits the reply around the steered message, as on desktop. With no one to
+answer, question, plan and elicitation prompts are cancelled. Production turns
+use the harness-stored `grok` binary with args `agent stdio`, resolved again on
+each turn; a changed launch restarts the agent and resumes its session.
 
 Do not enable a capability flag on the strength of desktop support alone.
 The remaining node and extension work is recorded in [backlog](backlog.md).

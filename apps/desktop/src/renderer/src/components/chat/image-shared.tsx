@@ -9,7 +9,8 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from '@superone/ui/co
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@superone/ui/components/ui/hover-card'
 import { toast } from 'sonner'
 import { ImagePreview } from '@/components/coding/ImagePreview'
-import { mediaUrlFor } from '@/lib/path-utils'
+import { mediaUrlFor, toMediaUrl } from '@/lib/path-utils'
+import { tryCopySvgAsPng } from '@/lib/clipboard'
 import { useMediaServerPort, useMediaUrl } from '@/hooks/use-media-server-port'
 import { SelectionContextMenuZone } from './SelectionContextMenu'
 import { chatInputAPI } from './composer/chat-input-api'
@@ -116,10 +117,20 @@ export async function copyImagePrompt(prompt: string, t: (key: string, options?:
   }
 }
 
+/** An SVG file's text, through the same media URL its `<img>` loads. */
+async function readSvgSource(path: string): Promise<string> {
+  const res = await fetch(toMediaUrl(path))
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.text()
+}
+
 export function useImageMenuItems({ savedPath, prompt, downloadable }: { savedPath: string; prompt?: string; downloadable?: boolean }): AdaptiveMenuEntry[] {
   const { t } = useTranslation()
+  const isSvg = /\.svg$/i.test(savedPath)
   const handleCopy = async () => {
-    const res = await window.app.clipboardWriteImage(savedPath)
+    const res = isSvg
+      ? { ok: await tryCopySvgAsPng(readSvgSource(savedPath)), error: 'Failed to render SVG' }
+      : await window.app.clipboardWriteImage(savedPath)
     if (res.ok) toast.success(t('chat.image.copied'))
     else toast.error(t('chat.image.copyFailed', { error: res.error }))
   }

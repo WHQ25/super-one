@@ -34,7 +34,7 @@ export async function tryCopySvg(svg: string): Promise<boolean> {
     const source = new XMLSerializer().serializeToString(root)
     // Start the clipboard request while the click still has user activation.
     await navigator.clipboard.write([new ClipboardItem({
-      'image/png': redrawAsPng(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}`),
+      'image/png': redrawAsPng(svgDataUrl(source)),
     })])
     return true
   } catch {
@@ -42,14 +42,38 @@ export async function tryCopySvg(svg: string): Promise<boolean> {
   }
 }
 
-async function redrawAsPng(src: string): Promise<Blob> {
+/** Long edge an SVG file is drawn at, at least, when copied as pixels. */
+const SVG_FILE_COPY_EDGE = 1024
+
+/**
+ * Put an SVG file on the clipboard as a PNG, drawn from its source text.
+ * Electron's nativeImage cannot decode SVG, so the main-process copy of a
+ * file path does not work for it.
+ */
+export async function tryCopySvgAsPng(source: Promise<string>): Promise<boolean> {
+  try {
+    // Start the clipboard request while the click still has user activation.
+    await navigator.clipboard.write([new ClipboardItem({
+      'image/png': source.then((svg) => redrawAsPng(svgDataUrl(svg), SVG_FILE_COPY_EDGE)),
+    })])
+    return true
+  } catch {
+    return false
+  }
+}
+
+const svgDataUrl = (svg: string): string => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+
+/** Draw an image to a PNG; `minEdge` upscales small vectors so they paste at a usable size. */
+async function redrawAsPng(src: string, minEdge = 0): Promise<Blob> {
   const img = new Image()
   img.src = src
   await img.decode()
+  const scale = Math.max(1, minEdge / Math.max(img.naturalWidth, img.naturalHeight))
   const canvas = document.createElement('canvas')
-  canvas.width = img.naturalWidth
-  canvas.height = img.naturalHeight
-  canvas.getContext('2d')!.drawImage(img, 0, 0)
+  canvas.width = Math.round(img.naturalWidth * scale)
+  canvas.height = Math.round(img.naturalHeight * scale)
+  canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height)
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('PNG encode failed'))), 'image/png')
   })

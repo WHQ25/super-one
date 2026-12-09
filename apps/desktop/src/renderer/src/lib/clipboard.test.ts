@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { markSuperOneCopy, mentionCopyHtml, pasteCopyHtml, pastePartsFromHtml } from './clipboard'
+import { markSuperOneCopy, mentionCopyHtml, pasteCopyHtml, pastePartsFromHtml, tryCopySvgAsPng } from './clipboard'
 
 const IMG = '<img src="data:image/png;base64,QUJD" alt="shot.png">'
 
@@ -36,5 +36,33 @@ describe('pastePartsFromHtml', () => {
 
   it('ignores remote and non-image sources', () => {
     expect(pastePartsFromHtml(markSuperOneCopy('<img src="https://example.com/a.png"><img src="data:text/plain;base64,QUJD">'))).toBeNull()
+  })
+})
+
+describe('tryCopySvgAsPng', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('draws the source, scales a small vector up, and writes a PNG', async () => {
+    let loaded: HTMLImageElement | undefined
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(32)
+    vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(16)
+    HTMLImageElement.prototype.decode = vi.fn(function (this: HTMLImageElement) {
+      loaded = this
+      return Promise.resolve()
+    })
+    const drawImage = vi.fn()
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D)
+    const png = new Blob(['png'], { type: 'image/png' })
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(png))
+    let written: Promise<Blob> | undefined
+    const write = vi.fn(async ([item]: Array<{ data: Record<string, Promise<Blob>> }>) => { written = item!.data['image/png'] })
+    Object.defineProperty(navigator, 'clipboard', { value: { write }, configurable: true })
+    vi.stubGlobal('ClipboardItem', class { constructor(public data: Record<string, Promise<Blob>>) {} })
+
+    expect(await tryCopySvgAsPng(Promise.resolve('<svg/>'))).toBe(true)
+    expect(await written).toBe(png)
+    expect(loaded?.src).toBe('data:image/svg+xml;charset=utf-8,%3Csvg%2F%3E')
+    expect(drawImage).toHaveBeenCalledWith(loaded, 0, 0, 1024, 512)
+    vi.unstubAllGlobals()
   })
 })

@@ -129,18 +129,21 @@ export function PreviewerStage({ file, state, mode, root, projectPath, initialMo
 
   switch (file.kind) {
     case 'image': {
+      const path = previewerImageMenuPath(root, file, state.url)
       const body = card
         ? (
           <img
             src={state.url}
             alt={file.name}
             draggable={false}
+            // Local files send CORS headers, so the drag can snapshot this
+            // picture; the main process cannot thumbnail every format (SVG).
+            crossOrigin={path ? 'anonymous' : undefined}
             onError={onUndecodable}
             className={cn('max-h-full max-w-full object-contain', inert)}
           />
         )
         : <ImagePreview src={state.url!} alt={file.name} disableArrowKeys />
-      const path = previewerImageMenuPath(root, file, state.url)
       if (!path) return body
       return (
         <ImageContextMenu savedPath={path} fileDrag={card} className={card ? 'absolute inset-0 flex items-center justify-center' : 'size-full'}>

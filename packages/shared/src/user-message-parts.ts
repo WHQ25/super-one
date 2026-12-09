@@ -1,4 +1,4 @@
-import type { ChatMessage, ImageAttachment } from './agent-types'
+import type { ChatMessage, ChatMessageContext, ImageAttachment } from './agent-types'
 import { isStoredCapabilityId } from './capability-prompt-tags'
 import { parseUserMentions } from './user-mention-parser'
 import { isSingleWebLink } from './web-links'
@@ -51,6 +51,22 @@ export function mentionCopyText({ kind, value, displayName }: UserMention): stri
 /** The stored attachment an image/document block refers to: by id when it has one, else by name. */
 export function attachmentForBlock(message: Pick<ChatMessage, 'attachments'>, block: { name: string; id?: string }): ImageAttachment | undefined {
   return message.attachments?.find((item) => (block.id ? item.id === block.id : item.name === block.name))
+}
+
+/** A browser annotation travels as a message context under this app id prefix, so every host draws and keeps it. */
+export const BROWSER_ANNOTATION_CONTEXT_PREFIX = 'browser-annotation:'
+
+export function isBrowserAnnotationContext(context: Pick<ChatMessageContext, 'appId'>): boolean {
+  return context.appId.startsWith(BROWSER_ANNOTATION_CONTEXT_PREFIX)
+}
+
+/**
+ * Whether a user bubble has anything to draw: a message of only contexts (an
+ * annotation, an MCP App resource) shows its chips without an empty bubble.
+ */
+export function userMessageHasBubbleContent(message: Pick<ChatMessage, 'content' | 'userSelections' | 'replyComments'>): boolean {
+  return message.content.some((block) => block.type !== 'text' || block.text.trim() !== '')
+    || !!message.userSelections?.length || !!message.replyComments?.length
 }
 
 /** A user message's parts in the order it was written. */

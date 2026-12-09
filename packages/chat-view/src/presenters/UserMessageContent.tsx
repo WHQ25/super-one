@@ -62,7 +62,7 @@ export function UserMessageContentPresenter({ message, text, promptKeywords, Blo
     <McpMentionSentProvider content={message.content}>
       <TooltipProvider delayDuration={200}>
         {((message.userSelections && message.userSelections.length > 0) || (message.replyComments && message.replyComments.length > 0)) && (
-          <div className="mb-1.5 flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1 not-last:mb-1.5">
             {message.userSelections && message.userSelections.length > 0 && (
               <UserSelectionChip selections={message.userSelections} readOnly />
             )}

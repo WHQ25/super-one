@@ -299,14 +299,15 @@ describe('message catalog', () => {
 
   it('keeps quote chips on a comment-only user row whose bubble text is empty', () => {
     const userSelections = ['why not marks?\n\n> use a Range', 'drop this\n\n> other']
+    const replyComments = [{ quote: 'use a Range', text: 'why not marks?' }]
     const catalog = buildSessionMessageCatalog({
       sessionId: 's-comments',
       transcript: [{
         id: 'u1', role: 'user', text: '<reply_comments>\n1. comment\n</reply_comments>',
-        userMessageContent: [], userSelections, createdAt: 1,
+        userMessageContent: [], userSelections, replyComments, createdAt: 1,
       }],
       providerResume: null,
     } as Pick<NodeSessionRecord, 'sessionId' | 'transcript' | 'providerResume'>, [])
-    expect(catalog[0]).toMatchObject({ content: [], userSelections, text: '<reply_comments>\n1. comment\n</reply_comments>' })
+    expect(catalog[0]).toMatchObject({ content: [], userSelections, replyComments, text: '<reply_comments>\n1. comment\n</reply_comments>' })
   })
 })

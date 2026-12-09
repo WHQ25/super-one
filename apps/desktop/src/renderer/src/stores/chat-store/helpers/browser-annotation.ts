@@ -1,3 +1,6 @@
+import type { ChatMessageContext } from '@superone/shared/agent-types'
+import { BROWSER_ANNOTATION_CONTEXT_PREFIX } from '@superone/shared/user-message-parts'
+
 export interface BrowserStyleChange {
   property: string
   previousValue: string
@@ -31,4 +34,14 @@ export function buildBrowserAnnotationText(a: BrowserAnnotation): string {
   if (a.screenshot) lines.push('The attached screenshot is the annotated area.')
   lines.push('</browser_annotation>')
   return lines.join('\n')
+}
+
+/** How a sent annotation shows on the user bubble: a context chip holding the text the model read. */
+export function browserAnnotationContext(a: BrowserAnnotation): ChatMessageContext {
+  return {
+    appId: `${BROWSER_ANNOTATION_CONTEXT_PREFIX}${a.id}`,
+    appName: a.pageTitle.trim() || a.pageUrl.trim(),
+    summary: a.comment.trim() || (a.kind === 'element' ? a.selector ?? '' : ''),
+    content: buildBrowserAnnotationText(a),
+  }
 }

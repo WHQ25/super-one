@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ChatMessage } from '@superone/shared/agent-types'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { installFakeNativeHost } from './fixtures/native-host'
-import { userBubbleGoalMessage, userBubbleLegacyPasteMessage, userBubbleMessage } from './fixtures/user-bubble'
+import { userBubbleGoalMessage, userBubbleLegacyPasteMessage, userBubbleMessage, userBubbleChipsOnlyMessage, USER_BUBBLE_ANNOTATIONS } from './fixtures/user-bubble'
 import { initializeChatViewI18n } from './i18n'
 import { PortableMessage } from './PortableMessage'
 import { storyScheme } from './scheme.story-fixtures'
@@ -80,4 +80,17 @@ export const WithComments: Story = {
       ],
     }),
   },
+}
+
+/** Browser annotations sent with no prompt: the annotation chip alone, no empty bubble. */
+export const AnnotationsOnly: Story = { args: { message: userBubbleChipsOnlyMessage({ contexts: USER_BUBBLE_ANNOTATIONS }) } }
+
+/** One annotation sent with a prompt: the chip shows its comment under the bubble. */
+export const AnnotationWithPrompt: Story = {
+  args: { message: userBubbleChipsOnlyMessage({ content: [{ type: 'text', text: 'Fix this spacing' }], contexts: USER_BUBBLE_ANNOTATIONS.slice(0, 1) }) },
+}
+
+/** Reply comments sent with no prompt: the comment chip inside the bubble. */
+export const CommentsOnly: Story = {
+  args: { message: userBubbleChipsOnlyMessage({ replyComments: [{ quote: 'use a Range', text: 'why not marks?' }] }) },
 }

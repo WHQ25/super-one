@@ -8,7 +8,7 @@ import type { ChatMessage, ContentBlock, ImageAttachment } from '@superone/share
 import { pendingSlashCommandFrom } from '@superone/chat-core'
 import { deliverUserSend } from './send-replay'
 import { newMessageId } from '@superone/shared/message-id'
-import { buildBrowserAnnotationText } from './browser-annotation'
+import { browserAnnotationContext, buildBrowserAnnotationText } from './browser-annotation'
 import { buildReplyCommentsText } from './reply-comments'
 import { createDefaultPerSessionState, createSessionId } from '../defaults'
 import { createLocalTextUserMessage, formatCodexLoginStart, parseCodexCommand, type CodexCommand } from './codex-helpers'
@@ -522,9 +522,12 @@ export async function sendMessageImpl(
       ]
 
   const userMessageId = options?.clientMessageId || newMessageId('user')
-  const messageContexts = activeContexts.length > 0
-    ? activeContexts.map((ctx) => ({ appId: ctx.appId, appName: ctx.appName, summary: ctx.summary, content: ctx.content, color: ctx.color }))
-    : undefined
+  // Annotations ride along as contexts so the bubble shows them even when nothing was typed.
+  const sentContexts = [
+    ...activeContexts.map((ctx) => ({ appId: ctx.appId, appName: ctx.appName, summary: ctx.summary, content: ctx.content, color: ctx.color })),
+    ...annotations.map(browserAnnotationContext),
+  ]
+  const messageContexts = sentContexts.length > 0 ? sentContexts : undefined
   const userMessage: ChatMessage = {
     ...createLocalTextUserMessage(userMessageId, rawContent),
     content: userContent,

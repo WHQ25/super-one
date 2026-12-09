@@ -7254,4 +7254,18 @@ describe('browser annotation sync', () => {
     expect(session.browserAnnotations).toHaveLength(1)
     expect(session.browserAnnotations[0].id).toBe('a2')
   })
+
+  it('sendMessage with only an annotation shows it on the bubble as a context chip', async () => {
+    setupProject('/anno')
+    useChatStore.getState().addBrowserAnnotation(makeAnno('a1', 'too tight'))
+    // The composer's shape for an empty editor: no segments.
+    await useChatStore.getState().sendMessage('', [])
+    const userMsg = getActiveDraftSession('/anno')!.messages.find((m) => m.role === 'user')
+    const expected = [expect.objectContaining({ appId: 'browser-annotation:a1', appName: 'X', summary: 'too tight', content: expect.stringContaining('<browser_annotation>') })]
+    expect(userMsg?.content).toEqual([])
+    expect(userMsg?.contexts).toEqual(expected)
+    const payload = mockWindowEnvironment.sendSessionMessage.mock.calls[0][1]
+    expect(payload.contexts).toEqual(expected)
+    expect(payload.text).toContain('Comment: too tight')
+  })
 })

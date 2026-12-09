@@ -17,6 +17,7 @@ import { isPartialMessage, wholeMessage } from './partial-message'
 import { ZERO_TURN_TOKENS, type TurnTokenCounts } from './presenters/turn-footer-model'
 import { PortableCollabTaskBubble } from './PortableCollabTaskBubble'
 import { UserMessageContentPresenter } from './presenters/UserMessageContent'
+import { userMessageHasBubbleContent } from '@superone/shared/user-message-parts'
 import { MessageContextChips } from './presenters/MessageContextChips'
 import { PortableUserBubblePorts } from './portable-user-bubble-ports'
 import { PortableToolRow } from './PortableToolRow'
@@ -207,7 +208,9 @@ export const PortableMessage = memo(function PortableMessage({
     : delegation
       ? <RealtimeDelegationBody delegation={delegation} />
       : isUser
-      ? <UserMessageContentPresenter message={message} text={goalObjective} promptKeywords={sentKeywords} Block={UserToolBlock} asyncQuestions={asyncQuestions} />
+      ? userMessageHasBubbleContent(message)
+        ? <UserMessageContentPresenter message={message} text={goalObjective} promptKeywords={sentKeywords} Block={UserToolBlock} asyncQuestions={asyncQuestions} />
+        : null
       : <PortableTurn message={message} isStreaming={isStreaming} isLastAssistant={isLastAssistant} anchors={anchors}
           sourceMessage={sourceMessage} followingMessage={followingMessage} segmentId={segmentId} />
 

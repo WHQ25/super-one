@@ -32,7 +32,7 @@ import { CopyableMarkdown, InsightBlock } from '../markdown/CopyableMarkdown'
 import { CollabTaskBubble } from './CollabTaskBubble'
 import { CopyButton, useCopyFeedback } from './chat-message/copy-button'
 import { userCopyHtml } from './chat-message/user-copy-html'
-import { userMessageParts } from '@superone/shared/user-message-parts'
+import { userMessageHasBubbleContent, userMessageParts } from '@superone/shared/user-message-parts'
 import { tryCopy, tryCopyRich } from '@/lib/clipboard'
 import { fileLinkComponents } from '../markdown/chat-markdown-components'
 import { DesktopReasoning } from './ReasoningBlock'
@@ -255,7 +255,9 @@ export const ChatMessage = memo(function ChatMessage({
   const body = delegation ? (
     <RealtimeDelegationBody delegation={delegation} />
   ) : isUser ? (
-    <UserMessageContentPresenter message={message} text={goalObjective} promptKeywords={promptKeywords} Block={UserContentBlock} asyncQuestions={asyncQuestions} />
+    userMessageHasBubbleContent(message)
+      ? <UserMessageContentPresenter message={message} text={goalObjective} promptKeywords={promptKeywords} Block={UserContentBlock} asyncQuestions={asyncQuestions} />
+      : null
   ) : (
     <ModMessageScope messageId={message.id}>
       <TurnBodyPresenter

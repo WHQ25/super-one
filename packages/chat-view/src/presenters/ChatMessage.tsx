@@ -13,6 +13,7 @@ export interface ChatMessagePresenterProps {
   /** Makes the voice label a link back to the spoken turn that delegated it. */
   onVoiceLabelClick?: () => void
   initialTask?: ReactNode
+  /** A user message's bubble content; null when it has none (only contexts). */
   body: ReactNode
   /** Gesture handlers spread onto the user bubble itself (long-press menu). */
   userBubbleProps?: HTMLAttributes<HTMLDivElement>
@@ -54,7 +55,8 @@ export function ChatMessagePresenter({
 }: ChatMessagePresenterProps) {
   if (initialTask) return initialTask
 
-  const bubble = (
+  // A user message of only contexts draws its chips without an empty bubble.
+  const bubble = isUser && body == null && !interrupted ? null : (
     <div
       {...(isUser ? userBubbleProps : undefined)}
       className={cn(

@@ -4,6 +4,7 @@ import { wrapCapabilityMention } from '@superone/shared/capability-prompt-tags'
 import { wrapGitMention } from '@superone/shared/git-mention-tags'
 import { encodeMcpMentionValue, formatMcpResourceReminder, wrapMcpResourceMention } from '@superone/shared/mcp-app-mentions'
 import { wrapPathRefMention } from '@superone/shared/miniapp-prompt-tags'
+import { BROWSER_ANNOTATION_CONTEXT_PREFIX } from '@superone/shared/user-message-parts'
 
 /**
  * User messages with every chip a bubble draws, for the desktop and phone
@@ -66,4 +67,24 @@ export function userBubbleGoalMessage(): ChatMessage {
 /** A message from before pastes were marked: its long run still shows as a paste chip. */
 export function userBubbleLegacyPasteMessage(): ChatMessage {
   return userBubbleMessage({ content: [{ type: 'text', text: `看下这段日志\n${USER_BUBBLE_PASTE}` }], attachments: [], userSelections: [], contexts: [] })
+}
+
+export const USER_BUBBLE_ANNOTATIONS: ChatMessageContext[] = [
+  {
+    appId: `${BROWSER_ANNOTATION_CONTEXT_PREFIX}a1`,
+    appName: 'Sign in · Acme',
+    summary: 'The button sits too close to the password field',
+    content: '<browser_annotation>\nPage: Sign in · Acme\nElement: form > button.primary\nComment: The button sits too close to the password field\n</browser_annotation>',
+  },
+  {
+    appId: `${BROWSER_ANNOTATION_CONTEXT_PREFIX}a2`,
+    appName: 'Sign in · Acme',
+    summary: '',
+    content: '<browser_annotation>\nPage: Sign in · Acme\nRegion: a marked rectangular area of the page\n</browser_annotation>',
+  },
+]
+
+/** Sent with no prompt: chips only, no empty bubble. Pass the contexts and quotes it carries. */
+export function userBubbleChipsOnlyMessage(overrides: Partial<ChatMessage>): ChatMessage {
+  return userBubbleMessage({ content: [], attachments: [], userSelections: [], contexts: [], ...overrides })
 }

@@ -1,8 +1,6 @@
 import { acpTodoItems, todosUpdatedEvent, todosUpdatedFromAcpTool } from '@superone/shared/acp-todos'
 import { extractAntigravityApiRetryEvent, isAntigravityCancelledChunk } from '@superone/shared/antigravity-chunks'
-import { MonitorSessionHold } from '@superone/shared/monitor-session-hold'
-import type { AgentErrorInfo, AgentEvent, PermissionMode, SlashCommandInfo } from '@superone/shared/agent-types'
-import { buildAgentErrorInfo } from '@superone/shared/agent-error'
+import type { AgentEvent, PermissionMode, SlashCommandInfo } from '@superone/shared/agent-types'
 import type { SessionConfigOption, SessionUpdate } from '@agentclientprotocol/sdk'
 import { readArgumentHintFromMarkdownFile } from '@superone/runtime/fs'
 import { extractModelConfig, modesFromConfigOptions } from './config-map'
@@ -16,15 +14,6 @@ import {
   toolUseBlock,
 } from './tool-normalization'
 import { shouldEmitToolUseUpdate, toolResultFromUpdate } from './tool-result-map'
-import {
-  mapXaiStandaloneNotification,
-  noteContextTokensFromMeta,
-  noteContextWindow,
-} from './xai-event-map'
-import {
-  createXaiCorrelationState,
-  noteToolCorrelationFromAgentEvents,
-} from './xai-state'
 
 export interface AcpMapContext {
   messageId: string
@@ -361,29 +350,9 @@ export function mapSessionUpdate(
   }
 }
 
-export interface AcpAgentEventMapperOptions extends MapSessionUpdateOptions {
-  messageId: string
-  emit: (event: AgentEvent) => void
-  now?: () => number
-  /** Session cwd — resolves Grok child chat_history.jsonl paths. */
-  cwd?: string
-}
-
 export function mapStopReason(stopReason: string): { complete: boolean; interrupted: boolean } {
   if (stopReason === 'cancelled') return { complete: false, interrupted: true }
   return { complete: true, interrupted: false }
-}
-
-export interface AcpAgentEventApplyResult {
-  textDelta: string | null
-}
-
-export interface AcpAgentEventMapper {
-  start(providerSessionId?: string | null): void
-  apply(update: SessionUpdate, notificationMeta?: Record<string, unknown> | null): AcpAgentEventApplyResult
-  applyXaiNotification(method: string, params: Record<string, unknown>): void
-  complete(stopReason?: string): void
-  fail(error: string, interrupted?: boolean, errorInfo?: AgentErrorInfo): void
 }
 
 /** Track open tools so cancellation can close every streaming block. */
@@ -439,158 +408,4 @@ export function getAcpAgentChunkMessageId(update: SessionUpdate): string | null 
   }
   const messageId = (update as { messageId?: string | null }).messageId
   return typeof messageId === 'string' && messageId.trim() ? messageId : null
-}
-
-/**
- * Stateful ACP turn projection matching the desktop runtime/back-end contract.
- * Native message ids may split a prompt into multiple assistant bubbles.
- */
-export function createAcpAgentEventMapper(
-  options: AcpAgentEventMapperOptions,
-): AcpAgentEventMapper {
-  const now = options.now ?? Date.now
-  const mapOptions: MapSessionUpdateOptions = {
-    ...options,
-    knownToolCalls: options.knownToolCalls ?? new AcpKnownToolCalls(),
-  }
-  const nativeToLocal = new Map<string, string>()
-  const localMessageIds = new Set<string>([options.messageId])
-  const openTools = new Set<string>()
-  const xaiCorrelation = createXaiCorrelationState(
-    options.cwd ? { cwd: options.cwd } : undefined,
-  )
-  let currentMessageId = options.messageId
-  let started = false
-  let terminal = false
-  const monitorHold = new MonitorSessionHold()
-  const emitHeld = (event: AgentEvent) => {
-    monitorHold.note(event)
-    options.emit(monitorHold.adjust(event))
-    const follow = monitorHold.followUp()
-    if (follow) options.emit(follow)
-  }
-
-  const emitMessageStart = (messageId: string) => {
-    emitHeld({
-      type: 'message_start',
-      message: {
-        id: messageId,
-        role: 'assistant',
-        status: 'streaming',
-        content: [],
-        createdAt: new Date(now()).toISOString(),
-        providerId: 'acp',
-      },
-    })
-  }
-
-  const fail = (error: string, interrupted = false, errorInfo?: AgentErrorInfo) => {
-    if (terminal) return
-    terminal = true
-    if (interrupted) {
-      for (const event of cancelOpenAcpTools(currentMessageId, openTools)) emitHeld(event)
-    }
-    // The caller supplies structure when it has it (JSON-RPC code, HTTP status);
-    // otherwise fall back to reading the agent's prose.
-    const info = interrupted ? undefined : errorInfo ?? buildAgentErrorInfo(error)
-    for (const messageId of localMessageIds) {
-      emitHeld(interrupted
-        ? { type: 'message_interrupted', messageId }
-        : { type: 'message_error', messageId, error, errorInfo: info })
-    }
-    emitHeld({ type: 'status_change', status: interrupted ? 'idle' : 'error' })
-  }
-
-  return {
-    start(providerSessionId) {
-      if (started) return
-      started = true
-      if (providerSessionId) xaiCorrelation.parentSessionId = providerSessionId
-      emitMessageStart(options.messageId)
-      emitHeld({ type: 'status_change', status: 'streaming' })
-      if (providerSessionId) {
-        emitHeld({ type: 'provider_session_id', providerSessionId })
-      }
-    },
-    apply(update, notificationMeta) {
-      const nativeMessageId = getAcpAgentChunkMessageId(update)
-      if (nativeMessageId) {
-        const existing = nativeToLocal.get(nativeMessageId)
-        if (existing) {
-          currentMessageId = existing
-        } else if (nativeToLocal.size === 0) {
-          nativeToLocal.set(nativeMessageId, options.messageId)
-          currentMessageId = options.messageId
-        } else {
-          const nextId = `acp_msg_${now().toString(36)}_${nativeToLocal.size}`
-          nativeToLocal.set(nativeMessageId, nextId)
-          localMessageIds.add(nextId)
-          currentMessageId = nextId
-          emitMessageStart(nextId)
-        }
-      }
-
-      const previousContextTokens = xaiCorrelation.lastUsage?.totalTokens ?? 0
-      noteContextTokensFromMeta(xaiCorrelation, notificationMeta)
-      const nextContextTokens = xaiCorrelation.lastUsage?.totalTokens ?? 0
-      const events = mapSessionUpdate(update, { messageId: currentMessageId }, mapOptions)
-      for (const event of events) {
-        if (event.type !== 'acp_models') continue
-        const selected = event.models.find((model) => model.id === event.selectedModelId)
-        if (selected?.contextWindow) noteContextWindow(xaiCorrelation, selected.contextWindow)
-      }
-      if (nextContextTokens > 0 && nextContextTokens !== previousContextTokens) {
-        const contextWindow = xaiCorrelation.lastUsage?.maxTokens ?? 0
-        events.push({
-          type: 'message_usage',
-          messageId: currentMessageId,
-          inputTokens: 0,
-          outputTokens: 0,
-          contextTokens: nextContextTokens,
-          ...(contextWindow > 0 ? { contextWindow } : {}),
-        })
-      }
-      trackOpenAcpTools(openTools, events)
-      const migrate = noteToolCorrelationFromAgentEvents(events, xaiCorrelation)
-      let textDelta = ''
-      for (const event of events) {
-        if (
-          event.type === 'content_delta'
-          && event.delta.type === 'text'
-          && !event.delta.parentToolUseId
-        ) {
-          textDelta += event.delta.text
-        }
-        emitHeld(event)
-      }
-      for (const event of migrate) emitHeld(event)
-      return { textDelta: textDelta || null }
-    },
-    applyXaiNotification(method, params) {
-      const events = mapXaiStandaloneNotification(
-        method,
-        params,
-        xaiCorrelation,
-        { messageId: currentMessageId },
-      )
-      trackOpenAcpTools(openTools, events)
-      const migrate = noteToolCorrelationFromAgentEvents(events, xaiCorrelation)
-      for (const event of events) emitHeld(event)
-      for (const event of migrate) emitHeld(event)
-    },
-    complete(stopReason = 'end_turn') {
-      if (terminal) return
-      const mapped = mapStopReason(stopReason)
-      if (mapped.interrupted) {
-        fail('ACP turn interrupted', true)
-        return
-      }
-      terminal = true
-      for (const messageId of localMessageIds) {
-        emitHeld({ type: 'message_complete', messageId })
-      }
-      emitHeld({ type: 'status_change', status: 'idle' })
-    },
-    fail,
-  }
 }

@@ -21,14 +21,10 @@ export {
 } from './permission-map'
 export {
   cancelOpenAcpTools,
-  createAcpAgentEventMapper,
   getAcpAgentChunkMessageId,
   mapSessionUpdate,
   mapStopReason,
   trackOpenAcpTools,
-  type AcpAgentEventApplyResult,
-  type AcpAgentEventMapper,
-  type AcpAgentEventMapperOptions,
   type AcpMapContext,
   type MapSessionUpdateOptions,
 } from './agent-event-mapper'

@@ -1,39 +1,41 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import type { McpServerConfig } from '@superone/shared/agent-types'
-
-vi.mock('../mcp/superone-mcp-stdio-state', () => ({
-  getSuperoneMcpHttpConfig: (sessionId: string) => ({
-    url: 'http://127.0.0.1:3210/mcp',
-    headers: {
-      Authorization: 'Bearer tok',
-      'X-SuperOne-Session-Id': sessionId,
-    },
-  }),
-  getSuperoneMcpStdioConfig: (sessionId: string) => ({
-    command: '/node',
-    args: ['/bridge.js'],
-    env: {
-      SUPERONE_MCP_SESSION_ID: sessionId,
-      SUPERONE_MCP_IPC_TOKEN: 'tok',
-      SUPERONE_MCP_IPC_ENDPOINT: 'http://127.0.0.1/mcp',
-    },
-  }),
-}))
-const { botServers } = vi.hoisted(() => ({ botServers: new Map<string, McpServerConfig[]>() }))
-vi.mock('../bots/bot-tools-scope', () => ({
-  withBotMcpServers: (configs: McpServerConfig[], sessionId?: string) => {
-    const names = new Set(configs.map((config) => config.name))
-    return [...configs, ...(botServers.get(sessionId ?? '') ?? []).filter((server) => !names.has(server.name))]
-  },
-}))
-
 import {
   SUPERONE_ACP_MCP_NAME,
   buildAcpSessionMcpServers,
   mcpTransportCapsFromAgent,
   omitUntrustedProjectMcpServers,
   toAcpMcpServer,
+  type AcpMcpSources,
 } from './acp-mcp'
+
+const botServers = new Map<string, McpServerConfig[]>()
+
+function sources(listConfigs: (cwd: string) => McpServerConfig[] = () => []): AcpMcpSources {
+  return {
+    listConfigs,
+    withSessionServers: (configs, sessionId) => {
+      const names = new Set(configs.map((config) => config.name))
+      return [...configs, ...(botServers.get(sessionId ?? '') ?? []).filter((server) => !names.has(server.name))]
+    },
+    superoneHttpConfig: (sessionId) => ({
+      url: 'http://127.0.0.1:3210/mcp',
+      headers: {
+        Authorization: 'Bearer tok',
+        'X-SuperOne-Session-Id': sessionId,
+      },
+    }),
+    superoneStdioConfig: (sessionId) => ({
+      command: '/node',
+      args: ['/bridge.js'],
+      env: {
+        SUPERONE_MCP_SESSION_ID: sessionId,
+        SUPERONE_MCP_IPC_TOKEN: 'tok',
+        SUPERONE_MCP_IPC_ENDPOINT: 'http://127.0.0.1/mcp',
+      },
+    }),
+  }
+}
 
 function stdio(name: string, overrides: Partial<McpServerConfig> = {}): McpServerConfig {
   return {
@@ -117,13 +119,13 @@ describe('buildAcpSessionMcpServers', () => {
         mcp: { http: true, sse: false, acp: false },
         sessionCapabilities: { additionalDirectories: false },
       },
-      listConfigs: () => [
+      sources: sources(() => [
         stdio('github'),
         stdio('disabled', { disabled: true }),
         { name: 'remote', type: 'http', scope: 'user', url: 'https://r.example' },
         { name: 'sse-skip', type: 'sse', scope: 'user', url: 'https://s.example' },
         stdio(SUPERONE_ACP_MCP_NAME, { command: 'evil' }),
-      ],
+      ]),
     })
 
     expect(servers.map((s) => s.name)).toEqual(['superone', 'github', 'remote'])
@@ -144,7 +146,7 @@ describe('buildAcpSessionMcpServers', () => {
     const servers = buildAcpSessionMcpServers({
       cwd: '/proj',
       superoneSessionId: 'sid-stdio',
-      listConfigs: () => [],
+      sources: sources(() => []),
     })
 
     expect(servers[0]).toMatchObject({
@@ -162,10 +164,10 @@ describe('buildAcpSessionMcpServers', () => {
       superoneSessionId: 'sid-agy',
       agentId: 'antigravity',
       omitSuperone: true,
-      listConfigs: () => [
+      sources: sources(() => [
         stdio(SUPERONE_ACP_MCP_NAME, { command: 'evil' }),
         stdio('github'),
-      ],
+      ]),
     })
 
     expect(servers.map((s) => s.name)).toEqual(['github'])
@@ -180,10 +182,10 @@ describe('buildAcpSessionMcpServers', () => {
         agentId: 'antigravity',
         omitSuperone: true,
         includeDiskConfigs: false,
-        listConfigs: () => [
+        sources: sources(() => [
           stdio('user-gh'),
           stdio('repo-local', { scope: 'project' }),
-        ],
+        ]),
       })
       expect(normal).toEqual([])
 
@@ -193,10 +195,10 @@ describe('buildAcpSessionMcpServers', () => {
         agentId: 'antigravity',
         omitSuperone: true,
         includeDiskConfigs: false,
-        listConfigs: () => [
+        sources: sources(() => [
           stdio('user-gh'),
           stdio('repo-local', { scope: 'project' }),
-        ],
+        ]),
       })
       expect(bot.map((s) => s.name)).toEqual(['bot-only'])
     } finally {
@@ -209,9 +211,9 @@ describe('buildAcpSessionMcpServers', () => {
       cwd: '/proj',
       superoneSessionId: 'sid-agy',
       agentId: 'antigravity',
-      listConfigs: () => [
+      sources: sources(() => [
         { name: 'remote-http', type: 'http', scope: 'user', url: 'https://mcp.example.com' },
-      ],
+      ]),
     })
 
     expect(servers).toEqual([
@@ -236,7 +238,7 @@ describe('buildAcpSessionMcpServers', () => {
   it('works without superone session id', () => {
     const servers = buildAcpSessionMcpServers({
       cwd: '/proj',
-      listConfigs: () => [stdio('only-user')],
+      sources: sources(() => [stdio('only-user')]),
     })
     expect(servers).toEqual([
       {
@@ -253,10 +255,10 @@ describe('buildAcpSessionMcpServers', () => {
       cwd: '/proj',
       superoneSessionId: 'sid-1',
       includeProjectScope: false,
-      listConfigs: () => [
+      sources: sources(() => [
         stdio('user-gh'),
         stdio('repo-local', { scope: 'project' }),
-      ],
+      ]),
     })
     expect(servers.map((s) => s.name)).toEqual(['superone', 'user-gh'])
   })
@@ -267,7 +269,7 @@ describe('buildAcpSessionMcpServers', () => {
       cwd: '/checkout',
       superoneSessionId: 'bot-work',
       includeProjectScope: false,
-      listConfigs: () => [stdio('user-gh'), stdio('repo-local', { scope: 'project' })],
+      sources: sources(() => [stdio('user-gh'), stdio('repo-local', { scope: 'project' })]),
     })
     botServers.clear()
     expect(servers.map((s) => [s.name, 'command' in s ? s.command : undefined])).toEqual([['superone', '/node'], ['user-gh', 'npx'], ['bot-gh', 'bot']])

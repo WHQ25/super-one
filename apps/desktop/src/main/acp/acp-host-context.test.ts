@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACP_SYSTEM_PROMPT_BLOCK } from '../agent/superone-system-prompt'
+import { ACP_SYSTEM_PROMPT_BLOCK } from '@superone/shared/superone-system-prompt'
 import { acpHostContextText, isLeadingSlashPrompt } from './acp-host-context'
 
 describe('isLeadingSlashPrompt', () => {

@@ -1,0 +1,155 @@
+import type { RequestPermissionRequest } from '@agentclientprotocol/sdk'
+import { isMainThreadOnlySuperoneTool } from '@superone/shared/superone-host-owned-tools'
+import { claudeMcpToolRuleName, parseMcpToolName } from '@superone/shared/tool-ui'
+import {
+  extractAntigravityToolNameFromTitle,
+  normalizeAntigravityRawInput,
+} from '@superone/acp/antigravity-protocol'
+import { normalizeAcpTool } from '@superone/acp/tool-normalization'
+
+export function toClaudeMcpToolName(raw: string): string | null {
+  const name = raw.trim()
+  if (!name) return null
+  if (name.startsWith('mcp__')) return name
+  const parsed = parseMcpToolName(name)
+  if (parsed) return claudeMcpToolRuleName(parsed.serverName, parsed.mcpToolName)
+  const stripped = extractAntigravityToolNameFromTitle(name)
+  if (stripped) {
+    const parsedStripped = parseMcpToolName(stripped)
+    if (parsedStripped) {
+      return claudeMcpToolRuleName(parsedStripped.serverName, parsedStripped.mcpToolName)
+    }
+  }
+  if (name.includes('__')) return `mcp__${name}`
+  return null
+}
+
+export type AcpToolCall = RequestPermissionRequest['toolCall']
+
+export function collectCandidateClaudeNames(toolCall: AcpToolCall): string[] {
+  const out: string[] = []
+  const push = (raw: unknown) => {
+    if (typeof raw !== 'string' || !raw.trim()) return
+    const claude = toClaudeMcpToolName(raw)
+    if (claude && !out.includes(claude)) out.push(claude)
+  }
+
+  const normalizedAntigravity = normalizeAntigravityRawInput(
+    toolCall.rawInput,
+    toolCall.rawOutput,
+    typeof toolCall.title === 'string' ? toolCall.title : undefined,
+    (toolCall as { _meta?: unknown })._meta,
+    toolCall.kind,
+  )
+  const normalized = normalizeAcpTool({
+    ...toolCall,
+    rawInput: normalizedAntigravity.rawInput,
+    ...(normalizedAntigravity.normalizedTitle !== undefined
+      ? { title: normalizedAntigravity.normalizedTitle }
+      : {}),
+    ...(normalizedAntigravity.normalizedMeta !== undefined
+      ? { _meta: normalizedAntigravity.normalizedMeta }
+      : {}),
+  })
+  if (normalized?.toolName) push(normalized.toolName)
+
+  const rawInput = toolCall.rawInput
+  if (rawInput && typeof rawInput === 'object' && !Array.isArray(rawInput)) {
+    const r = rawInput as Record<string, unknown>
+    push(r.tool_name)
+    push(r.toolName)
+    push(r.name)
+  }
+
+  if (typeof toolCall.title === 'string') push(toolCall.title)
+  if (normalizedAntigravity.normalizedTitle) push(normalizedAntigravity.normalizedTitle)
+
+  const meta =
+    normalizedAntigravity.normalizedMeta ??
+    (toolCall as { _meta?: Record<string, unknown> | null })._meta
+  if (meta && typeof meta === 'object') {
+    const mcp = meta.mcp
+    if (mcp && typeof mcp === 'object' && !Array.isArray(mcp)) {
+      const m = mcp as { server?: unknown; tool?: unknown }
+      if (typeof m.server === 'string' && typeof m.tool === 'string' && m.server.trim() && m.tool.trim()) {
+        push(claudeMcpToolRuleName(m.server.trim(), m.tool.trim()))
+      }
+    }
+    const xai = meta['x.ai/tool']
+    if (xai && typeof xai !== 'string' && typeof xai === 'object' && !Array.isArray(xai)) {
+      push((xai as { name?: unknown }).name)
+    }
+  }
+
+  return out
+}
+
+export function hasSubagentToolMeta(toolCall: AcpToolCall): boolean {
+  const meta = (toolCall as { _meta?: Record<string, unknown> | null })._meta
+  if (meta && typeof meta === 'object') {
+    if (typeof meta.subagent_id === 'string' && meta.subagent_id.trim()) return true
+    const xai = meta['x.ai/tool']
+    if (xai && typeof xai === 'object' && !Array.isArray(xai)) {
+      const rec = xai as Record<string, unknown>
+      if (typeof rec.subagent_id === 'string' && rec.subagent_id.trim()) return true
+      if (typeof rec.agent_id === 'string' && rec.agent_id.trim() && rec.agent_id !== 'main') return true
+    }
+  }
+  return false
+}
+
+/**
+ * The main-thread-only SuperOne tool a tool call on the parent ACP session
+ * stream invokes, or null. A call carrying subagent metadata is not the parent's.
+ */
+export function parentMainThreadToolName(toolCall: AcpToolCall): string | null {
+  if (hasSubagentToolMeta(toolCall)) return null
+  return collectCandidateClaudeNames(toolCall).find((name) => isMainThreadOnlySuperoneTool(name)) ?? null
+}
+
+/**
+ * Stamped on initialize + session/new so Grok's `origin_client.product` is
+ * `superone`. Mid-session `x.ai/yolo_mode_changed` filters by that product
+ * when `clientIdentifier` is present — omitting the stamp made every live
+ * permission switch a no-op (auto → always-approve was the visible case).
+ */
+export const GROK_ACP_CLIENT_IDENTIFIER = 'superone'
+
+/**
+ * session/new + session/load `_meta` keys Grok understands for permission + effort.
+ *
+ * Omitted `autoMode` / `yoloMode` fall through to `~/.grok/config.toml`. Ask must
+ * send both booleans or a config `permission_mode=auto` creates an Auto session.
+ */
+export function grokSessionPermissionMeta(
+  mode: string | undefined | null,
+  opts?: { reasoningEffort?: string | null },
+): Record<string, unknown> {
+  const meta: Record<string, unknown> = {
+    clientIdentifier: GROK_ACP_CLIENT_IDENTIFIER,
+    yoloMode: mode === 'bypassPermissions',
+    autoMode: mode === 'auto',
+  }
+  const effort = opts?.reasoningEffort?.trim()
+  if (effort) meta.reasoningEffort = effort
+  return meta
+}
+
+/** Params for Grok mid-session `x.ai/yolo_mode_changed` notification. */
+export function grokYoloModeNotificationParams(
+  mode: string | undefined | null,
+): Record<string, unknown> {
+  const bypass = mode === 'bypassPermissions'
+  const auto = mode === 'auto'
+  return {
+    yolo_mode: bypass,
+    auto_mode: auto,
+    permission_mode: bypass ? 'always-approve' : auto ? 'auto' : 'ask',
+    // Do not send clientIdentifier here. Grok applies the notification only
+    // to sessions whose origin_client.product equals that id; a missing
+    // origin (older session/new, session/load reconnect) silently drops the
+    // update. SuperOne owns a 1:1 stdio process, so every resident session
+    // is the right target.
+  }
+}
+

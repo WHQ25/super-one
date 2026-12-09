@@ -38,7 +38,7 @@ vi.mock('@superone/acp/antigravity-account-store', async (importOriginal) => ({
   antigravityAccountStore: () => ({ get: (id?: string | null) => ({ id: id ?? 'cli' }) }),
 }))
 import { AcpBackend, setAcpRuntimeFactory } from './acp-backend'
-import type { AcpRuntimeOptions } from '../../acp/acp-runtime'
+import type { DesktopAcpRuntimeOptions } from '../../acp/desktop-acp-runtime'
 import { acpStartOpts as startOpts, mockAcpRuntime as mockRuntime } from '../../../test/fixtures/acp-backend-fixtures'
 import * as acpMcp from '../../acp/acp-mcp'
 
@@ -53,7 +53,7 @@ describe('AcpBackend', () => {
   })
 
   it.each(['interrupt', 'close'] as const)('cancels terminal approvals on %s', async (action) => {
-    let captured: AcpRuntimeOptions | undefined
+    let captured: DesktopAcpRuntimeOptions | undefined
     let signal: AbortSignal | undefined
     mockTerminalGate.mockImplementationOnce((_session, _input, options) => {
       signal = options.signal
@@ -75,7 +75,7 @@ describe('AcpBackend', () => {
   })
 
   it('routes automation_apply through the host automation gate', async () => {
-    let captured: AcpRuntimeOptions | undefined
+    let captured: DesktopAcpRuntimeOptions | undefined
     mockAutomationGate.mockReset()
     mockAutomationGate.mockResolvedValueOnce({ status: 'allowed' })
     setAcpRuntimeFactory(async (opts) => { captured = opts; return mockRuntime() })
@@ -107,7 +107,7 @@ describe('AcpBackend', () => {
   })
 
   it('passes startOpts.effort as session/new reasoningEffort', async () => {
-    let captured: AcpRuntimeOptions | undefined
+    let captured: DesktopAcpRuntimeOptions | undefined
     setAcpRuntimeFactory(async (opts) => {
       captured = opts
       return mockRuntime()
@@ -122,7 +122,7 @@ describe('AcpBackend', () => {
   })
 
   it('stamps setSessionMode effort even when picked before runtime exists', async () => {
-    let captured: AcpRuntimeOptions | undefined
+    let captured: DesktopAcpRuntimeOptions | undefined
     setAcpRuntimeFactory(async (opts) => {
       captured = opts
       return mockRuntime()
@@ -166,7 +166,7 @@ describe('AcpBackend', () => {
   })
 
   it('ignores OpenCode mode ids as session/new reasoningEffort', async () => {
-    let captured: AcpRuntimeOptions | undefined
+    let captured: DesktopAcpRuntimeOptions | undefined
     setAcpRuntimeFactory(async (opts) => {
       captured = opts
       return mockRuntime()
@@ -178,7 +178,7 @@ describe('AcpBackend', () => {
   })
 
   it('parks a consent notice as ask_user_question and resolves accept', async () => {
-    let captured: AcpRuntimeOptions | undefined
+    let captured: DesktopAcpRuntimeOptions | undefined
     setAcpRuntimeFactory(async (opts) => {
       captured = opts
       return mockRuntime()
@@ -304,7 +304,7 @@ describe('AcpBackend', () => {
 
   it('records Grok workflow tokens only after the spawning prompt returns', async () => {
     let phase: 'first' | 'second' = 'first'
-    let sessionEvent: AcpRuntimeOptions['onSessionEvent'] | undefined
+    let sessionEvent: DesktopAcpRuntimeOptions['onSessionEvent'] | undefined
     setAcpRuntimeFactory(async (opts) => {
       sessionEvent = opts.onSessionEvent
       return mockRuntime({
@@ -426,7 +426,7 @@ describe('AcpBackend', () => {
   })
 
   it('does not record workflow token totals for a non-Grok ACP agent', async () => {
-    let sessionEvent: AcpRuntimeOptions['onSessionEvent'] | undefined
+    let sessionEvent: DesktopAcpRuntimeOptions['onSessionEvent'] | undefined
     setAcpRuntimeFactory(async (opts) => {
       sessionEvent = opts.onSessionEvent
       return mockRuntime({
@@ -491,7 +491,7 @@ describe('AcpBackend', () => {
 
   it('does not idle-release while a Grok workflow is live', async () => {
     const close = vi.fn(async () => {})
-    let captured: AcpRuntimeOptions | undefined
+    let captured: DesktopAcpRuntimeOptions | undefined
     setAcpRuntimeFactory(async (opts) => {
       captured = opts
       return mockRuntime({ close })
@@ -526,7 +526,7 @@ describe('AcpBackend', () => {
 
   it('keeps the session background while a Grok monitor is live', async () => {
     const events: AgentEvent[] = []
-    let sessionEvent: AcpRuntimeOptions['onSessionEvent']
+    let sessionEvent: DesktopAcpRuntimeOptions['onSessionEvent']
     setAcpRuntimeFactory(async (opts) => {
       sessionEvent = opts.onSessionEvent
       return mockRuntime({
@@ -571,7 +571,7 @@ describe('AcpBackend', () => {
 
   it('keeps the session background while a bash background task is live', async () => {
     const events: AgentEvent[] = []
-    let sessionEvent: AcpRuntimeOptions['onSessionEvent']
+    let sessionEvent: DesktopAcpRuntimeOptions['onSessionEvent']
     setAcpRuntimeFactory(async (opts) => {
       sessionEvent = opts.onSessionEvent
       return mockRuntime({
@@ -615,7 +615,7 @@ describe('AcpBackend', () => {
 
   it('marks the session background when a monitor starts after the turn is idle', async () => {
     const events: AgentEvent[] = []
-    let sessionEvent: AcpRuntimeOptions['onSessionEvent']
+    let sessionEvent: DesktopAcpRuntimeOptions['onSessionEvent']
     setAcpRuntimeFactory(async (opts) => {
       sessionEvent = opts.onSessionEvent
       return mockRuntime({
@@ -674,7 +674,7 @@ describe('AcpBackend', () => {
   })
 
   it('treats a workflow launch tool_result as live work before ExtNotification arrives', async () => {
-    let captured: AcpRuntimeOptions | undefined
+    let captured: DesktopAcpRuntimeOptions | undefined
     setAcpRuntimeFactory(async (opts) => {
       captured = opts
       return mockRuntime()
@@ -1294,7 +1294,7 @@ describe('AcpBackend', () => {
   })
 
   it('pins grok-build when start config omits agentId', async () => {
-    let captured: AcpRuntimeOptions | undefined
+    let captured: DesktopAcpRuntimeOptions | undefined
     setAcpRuntimeFactory(async (opts) => {
       captured = opts
       return mockRuntime()
@@ -1564,7 +1564,7 @@ describe('AcpBackend', () => {
   it('emits elicitation_complete and clears a URL elicit on grok complete', async () => {
     let parked!: () => void
     const gate = new Promise<void>((r) => { parked = r })
-    let captured: AcpRuntimeOptions | undefined
+    let captured: DesktopAcpRuntimeOptions | undefined
     setAcpRuntimeFactory(async (opts) => {
       captured = opts
       return mockRuntime({
@@ -1638,7 +1638,7 @@ describe('AcpBackend', () => {
   it('injects a scheduled-task prompt through the Session send binding', async () => {
     const sent: string[] = []
     const sentOpts: unknown[] = []
-    let captured: AcpRuntimeOptions | undefined
+    let captured: DesktopAcpRuntimeOptions | undefined
     setAcpRuntimeFactory(async (opts) => {
       captured = opts
       return mockRuntime()
@@ -1668,7 +1668,7 @@ describe('AcpBackend', () => {
 
   it('keeps a scheduled-task prompt queued mid-turn apart from host wakes', async () => {
     let resolvePrompt!: () => void
-    let captured: AcpRuntimeOptions | undefined
+    let captured: DesktopAcpRuntimeOptions | undefined
     setAcpRuntimeFactory(async (opts) => {
       captured = opts
       return mockRuntime({
@@ -2213,7 +2213,7 @@ describe('AcpBackend', () => {
   })
 
   it('paints a foreign x.ai/session/interjection and skips a self-originated echo', async () => {
-    let captured: AcpRuntimeOptions | undefined
+    let captured: DesktopAcpRuntimeOptions | undefined
     let finishFirst!: () => void
     setAcpRuntimeFactory(async (opts) => {
       captured = opts
@@ -2397,7 +2397,7 @@ describe('AcpBackend', () => {
   })
 
   it('trusts a new grok folder without a permission dialog', async () => {
-    let captured: AcpRuntimeOptions | undefined
+    let captured: DesktopAcpRuntimeOptions | undefined
     setAcpRuntimeFactory(async (opts) => {
       captured = opts
       return mockRuntime()
@@ -2417,7 +2417,7 @@ describe('AcpBackend', () => {
   })
 
   it('records AskUserQuestion tool_use and tool_result in the assistant message when answered or dismissed', async () => {
-    let captured: AcpRuntimeOptions | undefined
+    let captured: DesktopAcpRuntimeOptions | undefined
     setAcpRuntimeFactory(async (opts) => {
       captured = opts
       return mockRuntime({
@@ -2585,7 +2585,7 @@ describe('AcpBackend', () => {
   it('applies a permission mode selected while runtime initialization is in flight and ignores stale spawn mode updates', async () => {
     let resolveSpawn!: (runtime: ReturnType<typeof mockRuntime>) => void
     const setPermissionMode = vi.fn(async () => {})
-    let capturedOpts: AcpRuntimeOptions | undefined
+    let capturedOpts: DesktopAcpRuntimeOptions | undefined
     setAcpRuntimeFactory((opts) => {
       capturedOpts = opts
       return new Promise((resolve) => {
@@ -2609,7 +2609,7 @@ describe('AcpBackend', () => {
   })
 
   it('forwards agent-initiated permission_mode_change to onPermissionModeApplied and suppresses echoes of in-flight host switches', async () => {
-    let capturedOpts: AcpRuntimeOptions | undefined
+    let capturedOpts: DesktopAcpRuntimeOptions | undefined
     const setPermissionMode = vi.fn(async (mode) => {
       capturedOpts?.onSessionEvent?.({ type: 'permission_mode_change', mode })
     })

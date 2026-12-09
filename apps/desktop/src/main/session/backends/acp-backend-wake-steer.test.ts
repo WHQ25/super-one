@@ -19,7 +19,7 @@ vi.mock('../../usage-stats-service', async (importOriginal) => {
 })
 
 import { AcpBackend, setAcpRuntimeFactory } from './acp-backend'
-import type { AcpRuntimeOptions } from '../../acp/acp-runtime'
+import type { DesktopAcpRuntimeOptions } from '../../acp/desktop-acp-runtime'
 import { acpStartOpts, mockAcpRuntime } from '../../../test/fixtures/acp-backend-fixtures'
 
 describe('AcpBackend wake steer & AskUserQuestion routing', () => {
@@ -32,7 +32,7 @@ describe('AcpBackend wake steer & AskUserQuestion routing', () => {
   })
 
   it('retargets post-steer wakeup session events and AskUserQuestion onto the steered bubble and clears state on completion', async () => {
-    let runtimeOpts: AcpRuntimeOptions | undefined
+    let runtimeOpts: DesktopAcpRuntimeOptions | undefined
     let promptActive = false
     const promptCalls: Array<{ text: string; messageId: string }> = []
     const interjects: Array<{ text: string; id?: string }> = []
@@ -167,7 +167,7 @@ describe('AcpBackend wake steer & AskUserQuestion routing', () => {
   })
 
   it('keeps AskUserQuestion resolution on the message where the question opened across a mid-question steer', async () => {
-    let runtimeOpts: AcpRuntimeOptions | undefined
+    let runtimeOpts: DesktopAcpRuntimeOptions | undefined
     let finishPrompt: (() => void) | null = null
 
     setAcpRuntimeFactory(async (opts) => {

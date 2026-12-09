@@ -7,7 +7,7 @@ import {
   RequestError,
   type Stream,
 } from '@agentclientprotocol/sdk'
-import { createAcpRuntime } from './acp-runtime'
+import { createDesktopAcpRuntime } from './desktop-acp-runtime'
 import { ACP_RATE_LIMITED_ERROR_CODE } from './acp-request-error'
 import type { AgentEvent } from '@superone/shared/agent-types'
 
@@ -65,7 +65,7 @@ async function startRuntime(
   extra: { cancelStopFallbackMs?: number } = {},
 ) {
   const events: AgentEvent[] = []
-  const runtime = await createAcpRuntime({
+  const runtime = await createDesktopAcpRuntime({
     launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
     permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
     streamFactory: async () => makeAgentStream(onPrompt),

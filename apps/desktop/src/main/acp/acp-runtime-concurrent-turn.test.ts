@@ -6,7 +6,7 @@ import {
   PROTOCOL_VERSION,
   type Stream,
 } from '@agentclientprotocol/sdk'
-import { createAcpRuntime } from './acp-runtime'
+import { createDesktopAcpRuntime } from './desktop-acp-runtime'
 import type { AgentEvent } from '@superone/shared/agent-types'
 import { withTempSuperoneHome } from '../../test/fixtures/temp-superone-home'
 
@@ -79,7 +79,7 @@ function makeCancelOnSecondPromptStream(): { stream: Stream; dispose: () => void
 
 describe('ACP concurrent prompts', () => {
   it('marks the cancelled turn interrupted on its own message id, not the newer turn', async () => {
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       streamFactory: async () => makeCancelOnSecondPromptStream(),
@@ -196,7 +196,7 @@ describe('ACP concurrent prompts', () => {
       }
     }
 
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'antigravity', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       streamFactory: async () => makeAntigravitySteerStream(),
@@ -287,7 +287,7 @@ describe('ACP concurrent prompts', () => {
       }
     }
 
-    const runtime = await createAcpRuntime({
+    const runtime = await createDesktopAcpRuntime({
       launch: { agentId: 'antigravity', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       streamFactory: async () => makeAntigravityRejectSteerStream(),

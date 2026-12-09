@@ -6,7 +6,7 @@ import {
   PROTOCOL_VERSION,
 } from '@agentclientprotocol/sdk'
 import type { AgentEvent } from '@superone/shared/agent-types'
-import { createAcpRuntime } from '../../acp/acp-runtime'
+import { createDesktopAcpRuntime } from '../../acp/desktop-acp-runtime'
 import { AcpBackend, setAcpRuntimeFactory } from './acp-backend'
 import type { BackendStartOptions } from '../types'
 
@@ -76,7 +76,7 @@ describe('AcpBackend auto-wake integration', () => {
       } catch { /* ignore */ }
     }
 
-    setAcpRuntimeFactory(async (opts) => createAcpRuntime({
+    setAcpRuntimeFactory(async (opts) => createDesktopAcpRuntime({
       ...opts,
       streamFactory: async () => ({ stream: clientStream, dispose }),
     }))

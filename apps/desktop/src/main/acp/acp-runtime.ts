@@ -1,4 +1,3 @@
-import { ensureShellPath } from '../shell-path'
 import { authenticateGrokCached } from './grok-cached-auth'
 import { parseFolderTrustRequest, settleFolderTrust } from './folder-trust'
 import {
@@ -13,8 +12,6 @@ import {
   type SessionUpdate,
   type Stream,
 } from '@agentclientprotocol/sdk'
-import log from '../logger'
-import { trace } from '../agent/event-trace'
 import {
   ACP_SESSION_SET_MODEL,
   buildSetModelParams,
@@ -33,7 +30,12 @@ import {
   type AcpModeConfig,
   type AcpModelConfig,
 } from '@superone/acp/config-map'
-import { spawnAcpProcess, type AcpProcessHandle } from './acp-process'
+import {
+  spawnAcpProcess,
+  type AcpProcessHandle,
+  type AcpProcessLogger,
+  type SpawnAcpProcessOptions,
+} from '@superone/acp/process'
 import {
   cancelOpenAcpTools,
   getAcpAgentChunkMessageId,
@@ -46,16 +48,10 @@ import {
 import { buildAcpPromptContentAsync } from './acp-prompt'
 import { AcpKnownToolCalls } from '@superone/acp/tool-normalization'
 import { loadAcpSession, type AcpSessionUpdateMessage } from '@superone/acp/session-resume'
-import { getUnsavedBuffer } from './acp-unsaved-buffer'
-import { resolveAcpClientVersion } from './acp-client-info'
-import {
-  clearMainThreadSessionGuard,
-  noteAcpTaskLifecycle,
-  noteParentMainThreadCall,
-} from '../mcp/main-thread-session-guard'
-import { buildAcpSessionMcpServers, omitUntrustedProjectMcpServers } from './acp-mcp'
+import { buildAcpSessionMcpServers, omitUntrustedProjectMcpServers, type AcpMcpSources } from './acp-mcp'
 import { acpHostContextText, isLeadingSlashPrompt } from './acp-host-context'
-import { antigravitySystemPromptAppend } from '../agent/superone-system-prompt'
+import { antigravitySystemPromptAppend } from '@superone/shared/superone-system-prompt'
+import type { ExternalCliHarnessId } from '@superone/shared/environment/external-cli-install'
 import { resolveAcpLaunch, type ResolvedAcpLaunch } from './agent-catalog'
 import { handleReadTextFile, handleWriteTextFile } from '@superone/acp/acp-fs'
 import { AcpTerminalManager } from '@superone/acp/acp-terminals'
@@ -125,7 +121,7 @@ import {
   grokSessionPermissionMeta,
   grokYoloModeNotificationParams,
   parentMainThreadToolName,
-} from './acp-permission-preapprove'
+} from './acp-permission-meta'
 import {
   pickNonInteractiveAcpAuthMethod,
 } from '@superone/acp/auth-method'
@@ -180,12 +176,6 @@ import {
   disposeAntigravitySubagentTracker,
   noteAntigravitySubagentEvents,
 } from '@superone/acp/antigravity-subagent'
-import {
-  assertExternalCliCompatible,
-  assertExternalCliVersionCompatible,
-  isHarnessNotReadyError,
-} from '../harness/resolve-runtime'
-import { pushBashOutput } from '../bash-output-watcher'
 import type {
   AgentErrorInfo,
   AgentEvent,
@@ -327,7 +317,56 @@ export interface AcpRuntime {
   getAgentCapabilities(): AcpAgentCapabilities | null
 }
 
+/** Main-process logging the driver writes to. */
+export interface AcpRuntimeLogger extends AcpProcessLogger {
+  info: (message: string, ...args: unknown[]) => void
+  error: (message: string, ...args: unknown[]) => void
+}
+
+/**
+ * Host services the ACP driver needs. Desktop binds its main-process services
+ * (`desktop-acp-runtime.ts`); a node runner binds its own.
+ */
+export interface AcpRuntimeHost {
+  log: AcpRuntimeLogger
+  /** Records one wire update for the host's event trace. */
+  trace: (source: string, type: string, data: unknown, tag?: string) => void
+  /** ACP `clientInfo.version`. */
+  clientVersion: () => string
+  /** Makes the login-shell PATH visible before an agent command is resolved. */
+  ensurePath: () => Promise<void>
+  /** The `grok` command and args the host runs, or null when it is not installed. */
+  resolveGrokLaunch: (launch: AcpRuntimeLaunchConfig) => Promise<{ command: string; args: string[] } | null>
+  /** The `agy` command and args the host runs, or null when it is not installed. */
+  resolveAntigravityLaunch: (launch: AcpRuntimeLaunchConfig) => { command: string; args: string[] } | null
+  /** Throws the host's not-ready error when the CLI at `command` is too old. */
+  assertCliCompatible: (harnessId: ExternalCliHarnessId, command: string) => void
+  /** Throws the host's not-ready error when the agent reports a version below the minimum. */
+  assertCliVersionCompatible: (harnessId: ExternalCliHarnessId, version: string | undefined) => void
+  /** True for the error the two asserts throw; it reaches the caller unwrapped. */
+  isHarnessNotReadyError: (err: unknown) => boolean
+  mcp: AcpMcpSources
+  /**
+   * Registers SuperOne's MCP server in agy's global config for this session.
+   * Returns the env the agent needs to reach it, or null when it is not set up.
+   */
+  prepareAntigravitySuperoneMcp: (superoneSessionId: string, geminiDir: string | null) => Record<string, string> | null
+  /** True when the host answers this permission request itself, so the Antigravity auto-allow rules must not. */
+  preDecidesPermission: (params: RequestPermissionRequest) => boolean
+  /** Streams a terminal's output to the host's live Bash view. */
+  pushBashOutput: (toolUseId: string, content: string, finished: boolean) => void
+  /** Editor contents not yet saved to disk, used when `opts.getUnsaved` has none. */
+  getUnsavedBuffer: (absolutePath: string) => string | null | undefined
+  /** Tracks which SuperOne tools a session may call from its main thread only. */
+  mainThreadGuard: {
+    noteTaskLifecycle: (superoneSessionId: string, event: AgentEvent) => void
+    noteParentCall: (superoneSessionId: string, toolCallId: string, toolName: string) => void
+    clear: (superoneSessionId: string) => void
+  }
+}
+
 export interface AcpRuntimeOptions {
+  host: AcpRuntimeHost
   signal?: AbortSignal
   launch: AcpRuntimeLaunchConfig
   permission: AcpPermissionGate
@@ -458,7 +497,9 @@ function formatProcessExit(
 }
 
 export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRuntime> {
-  await ensureShellPath()
+  const { host } = opts
+  const { log } = host
+  await host.ensurePath()
   if (opts.signal?.aborted) throw new Error('ACP runtime initialization aborted')
   const launch = resolveAcpLaunch(opts.launch)
   const grokConfigJson = opts.grokConfigOverlay
@@ -473,7 +514,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
     allowedRoots: fsRoots,
     onOutput: ({ toolUseId, content, finished }) => {
       if (!toolUseId) return
-      pushBashOutput(toolUseId, content, finished)
+      host.pushBashOutput(toolUseId, content, finished)
     },
   })
   let stampedRules = false
@@ -490,16 +531,16 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
     stream = custom.stream
     disposeStream = custom.dispose
   } else {
-    let spawnOptions: import('./acp-process').SpawnAcpProcessOptions | undefined
+    let spawnOptions: SpawnAcpProcessOptions | undefined
     if (launch.agentId === 'grok-build') {
-      const { resolveDesktopGrokLaunch } = await import('../harness/grok-launch')
-      const resolved = resolveDesktopGrokLaunch(opts.launch)
+      const resolved = await host.resolveGrokLaunch(opts.launch)
       if (!resolved) throw new Error('Grok command not found. Check Settings → Harnesses → Grok.')
-      assertExternalCliCompatible('acp-grok', resolved.command)
+      host.assertCliCompatible('acp-grok', resolved.command)
       launch.command = resolved.command
       launch.args = resolved.args
     } else if (launch.agentId === 'antigravity') {
       const antigravityLaunch = await prepareAntigravityProcessLaunch(
+        host,
         launch,
         opts.launch,
         opts.permissionMode,
@@ -509,7 +550,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
       spawnOptions = antigravityLaunch
     }
     try {
-      processHandle = spawnAcpProcess(launch, spawnOptions)
+      processHandle = spawnAcpProcess(launch, { log, ...spawnOptions })
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       throw new Error(
@@ -628,7 +669,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
         events.length,
       )
       for (const event of events) {
-        if (opts.superoneSessionId) noteAcpTaskLifecycle(opts.superoneSessionId, event)
+        if (opts.superoneSessionId) host.mainThreadGuard.noteTaskLifecycle(opts.superoneSessionId, event)
         xaiDeliver?.(event)
       }
       // Durable turn end for agent-initiated wakes (workflow-completed-*, …).
@@ -697,6 +738,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
           if (isUserInput) antigravityInteractionThinkingCtl.beforeInteraction()
           try {
             return await handleAntigravityPermissionRequest(
+              host,
               ctx.params,
               opts.permission,
               opts.askUserQuestion,
@@ -711,7 +753,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
       .onRequest(methods.client.fs.readTextFile, async (ctx) => {
         return handleReadTextFile(ctx.params, {
           roots: fsRoots,
-          getUnsaved: (abs) => opts.getUnsaved?.(abs) ?? getUnsavedBuffer(abs),
+          getUnsaved: (abs) => opts.getUnsaved?.(abs) ?? host.getUnsavedBuffer(abs),
         })
       })
       .onRequest(methods.client.fs.writeTextFile, async (ctx) => {
@@ -759,6 +801,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
       if (projectMcpUpdateStarted) return
       projectMcpUpdateStarted = true
       const servers = buildAcpSessionMcpServers({
+        sources: host.mcp,
         cwd: launch.cwd,
         superoneSessionId: opts.superoneSessionId,
         agentCapabilities,
@@ -807,7 +850,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
 
     connection = clientBuilder.connect(stream)
 
-    const clientVersion = resolveAcpClientVersion()
+    const clientVersion = host.clientVersion()
     // Grok runs locally and its read_file supports binary images. Advertising
     // ACP's text-only filesystem would route every read through UTF-8 and corrupt
     // PNG/JPEG bytes. Let Grok use its local filesystem, as we already do for its
@@ -838,9 +881,9 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
     const agentVersion = (initResult as { agentInfo?: { version?: unknown } | null }).agentInfo?.version
     if (typeof agentVersion === 'string') {
       if (launch.agentId === 'antigravity') {
-        assertExternalCliVersionCompatible('acp-antigravity', agentVersion)
+        host.assertCliVersionCompatible('acp-antigravity', agentVersion)
       } else if (launch.agentId === 'grok-build') {
-        assertExternalCliVersionCompatible('acp-grok', agentVersion)
+        host.assertCliVersionCompatible('acp-grok', agentVersion)
       }
     }
     {
@@ -898,6 +941,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
     // Grok treats host-forwarded `.claude/settings.json` servers as foreign.
     // Withhold project scope until folder trust, including when trust is not advertised.
     const mcpServers = buildAcpSessionMcpServers({
+      sources: host.mcp,
       cwd: launch.cwd,
       superoneSessionId: opts.superoneSessionId,
       agentCapabilities,
@@ -1095,7 +1139,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
     await processHandle?.kill().catch(() => undefined)
     disposeStream?.()
     connection?.close(err)
-    if (isHarnessNotReadyError(err)) throw err
+    if (host.isHarnessNotReadyError(err)) throw err
     const base = describeAcpRequestFailure(err)
     if (exitInfo) throw new Error(`${base}. ${formatProcessExit(exitInfo)}`)
     throw err
@@ -1353,7 +1397,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
         if (notifMeta) noteContextTokensFromMeta(xaiCorrelation, notifMeta)
         const nextContextTokens = xaiCorrelation.lastUsage?.totalTokens ?? 0
         const contextChanged = nextContextTokens > 0 && nextContextTokens !== prevContextTokens
-        trace('acp.session', update.sessionUpdate, update, turn?.lastMessageId ?? activeSession.sessionId)
+        host.trace('acp.session', update.sessionUpdate, update, turn?.lastMessageId ?? activeSession.sessionId)
         if (launch.agentId === 'antigravity') {
           if (isAntigravityCancelledChunk(update)) {
             continue
@@ -1475,10 +1519,10 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
         if (superoneSid) {
           if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
             const parentTool = parentMainThreadToolName(update)
-            if (parentTool) noteParentMainThreadCall(superoneSid, update.toolCallId, parentTool)
+            if (parentTool) host.mainThreadGuard.noteParentCall(superoneSid, update.toolCallId, parentTool)
           }
           for (const event of mapped) {
-            noteAcpTaskLifecycle(superoneSid, event)
+            host.mainThreadGuard.noteTaskLifecycle(superoneSid, event)
           }
         }
         for (const event of mapped) {
@@ -1494,7 +1538,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
             mapped,
             (ev) => {
               trackOpenAcpTools(scope().openToolIds, [ev])
-              if (superoneSid) noteAcpTaskLifecycle(superoneSid, ev)
+              if (superoneSid) host.mainThreadGuard.noteTaskLifecycle(superoneSid, ev)
               deliver(ev)
             },
           )
@@ -1758,7 +1802,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
         promptBlocks = await buildAcpPromptContentAsync(text, {
           images,
           cwd: launch.cwd,
-          getUnsaved: (abs) => opts.getUnsaved?.(abs) ?? getUnsavedBuffer(abs),
+          getUnsaved: (abs) => opts.getUnsaved?.(abs) ?? host.getUnsavedBuffer(abs),
         })
       } catch (err) {
         if (previousTurn) previousTurn.superseded = false
@@ -2045,7 +2089,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
         const promptBlocks = await buildAcpPromptContentAsync(text, {
           images,
           cwd: launch.cwd,
-          getUnsaved: (abs) => opts.getUnsaved?.(abs) ?? getUnsavedBuffer(abs),
+          getUnsaved: (abs) => opts.getUnsaved?.(abs) ?? host.getUnsavedBuffer(abs),
         })
         if (currentTurn !== turn || turn.superseded || !turn.steerAntigravity) {
           throw new Error('Antigravity turn settled before steer could be sent')
@@ -2119,7 +2163,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
     async updateMcpServers(servers) {
       const mcpServers = launch.agentId !== 'grok-build' || projectMcpTrusted
         ? servers
-        : omitUntrustedProjectMcpServers(servers, launch.cwd)
+        : omitUntrustedProjectMcpServers(servers, launch.cwd, host.mcp.listConfigs)
       await activeConnection.agent.request(xaiExtWireMethod(XAI_UPDATE_MCP_SERVERS), {
         sessionId: activeSession.sessionId,
         mcpServers,
@@ -2149,7 +2193,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
     async close() {
       pumping = false
       closed = true
-      if (opts.superoneSessionId) clearMainThreadSessionGuard(opts.superoneSessionId)
+      if (opts.superoneSessionId) host.mainThreadGuard.clear(opts.superoneSessionId)
       disposeAntigravitySubagentTracker(activeSession.sessionId)
       try { terminalManager.dispose() } catch { /* ignore */ }
       try { activeSession.dispose() } catch { /* ignore */ }

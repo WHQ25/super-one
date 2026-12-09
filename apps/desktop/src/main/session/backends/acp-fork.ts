@@ -15,7 +15,7 @@ import {
   parseGrokForkResponse,
 } from '../../acp/acp-xai-session-ops'
 import { resolveAcpClientVersion } from '../../acp/acp-client-info'
-import { GROK_ACP_CLIENT_IDENTIFIER } from '../../acp/acp-permission-preapprove'
+import { GROK_ACP_CLIENT_IDENTIFIER } from '../../acp/acp-permission-meta'
 import { resolveAcpLaunch } from '../../acp/agent-catalog'
 import { resolveDesktopGrokLaunch } from '../../harness/grok-launch'
 import { spawnAcpProcess } from '../../acp/acp-process'

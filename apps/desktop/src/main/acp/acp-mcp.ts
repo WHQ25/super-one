@@ -1,14 +1,30 @@
 import type { McpServer } from '@agentclientprotocol/sdk'
 import type { McpServerConfig } from '@superone/shared/agent-types'
-import { listMcpConfigs } from '../mcp/mcp-config-service'
-import { withBotMcpServers } from '../bots/bot-tools-scope'
-import {
-  getSuperoneMcpHttpConfig,
-  getSuperoneMcpStdioConfig,
-} from '../mcp/superone-mcp-stdio-state'
 import type { AcpAgentCapabilities } from './acp-capabilities'
 
 export const SUPERONE_ACP_MCP_NAME = 'superone'
+
+/** The SuperOne MCP bridge a host runs for one session. */
+export interface SuperoneMcpStdioConfig {
+  command: string
+  args: string[]
+  env: Record<string, string>
+}
+
+export interface SuperoneMcpHttpConfig {
+  url: string
+  headers: Record<string, string>
+}
+
+/** Host-owned inputs for an ACP session's MCP server list. */
+export interface AcpMcpSources {
+  /** The user's configured servers for a project, user scope first. */
+  listConfigs: (cwd: string) => McpServerConfig[]
+  /** Adds the servers a session gets beyond the user's own (a bot's tools). */
+  withSessionServers: (configs: readonly McpServerConfig[], superoneSessionId: string | undefined, cwd: string) => McpServerConfig[]
+  superoneHttpConfig: (superoneSessionId: string) => SuperoneMcpHttpConfig | null
+  superoneStdioConfig: (superoneSessionId: string) => SuperoneMcpStdioConfig | null
+}
 
 function bearerTokenMeta(file: string | undefined): { _meta: { 'x.ai/mcp/bearerTokenFile': string } } | Record<string, never> {
   const tokenFile = file?.trim()
@@ -18,10 +34,11 @@ function bearerTokenMeta(file: string | undefined): { _meta: { 'x.ai/mcp/bearerT
 
 export function buildSuperoneAcpMcpServer(
   superoneSessionId: string,
+  sources: AcpMcpSources,
   caps: AcpMcpTransportCaps = { http: false, sse: false },
 ): McpServer | null {
   if (caps.http) {
-    const config = getSuperoneMcpHttpConfig(superoneSessionId)
+    const config = sources.superoneHttpConfig(superoneSessionId)
     if (config) {
       return {
         type: 'http',
@@ -32,7 +49,7 @@ export function buildSuperoneAcpMcpServer(
     }
   }
 
-  const config = getSuperoneMcpStdioConfig(superoneSessionId)
+  const config = sources.superoneStdioConfig(superoneSessionId)
   if (!config) return null
   return {
     name: SUPERONE_ACP_MCP_NAME,
@@ -116,8 +133,7 @@ export function buildAcpSessionMcpServers(opts: {
   superoneSessionId?: string
   agentCapabilities?: AcpAgentCapabilities | null
   agentId?: string | null
-  /** Inject for tests — defaults to listMcpConfigs(cwd). */
-  listConfigs?: (cwd: string) => McpServerConfig[]
+  sources: AcpMcpSources
   /**
    * When false, omit `scope: 'project'` servers. Grok does not treat every
    * host project file as project-scoped, so the host must gate them itself.
@@ -134,24 +150,23 @@ export function buildAcpSessionMcpServers(opts: {
   if (opts.omitSuperone) {
     reserved.add(SUPERONE_ACP_MCP_NAME)
   } else if (opts.superoneSessionId) {
-    const superone = buildSuperoneAcpMcpServer(opts.superoneSessionId, caps)
+    const superone = buildSuperoneAcpMcpServer(opts.superoneSessionId, opts.sources, caps)
     if (superone) {
       servers.push(superone)
       reserved.add(SUPERONE_ACP_MCP_NAME)
     }
   }
 
-  const list = opts.listConfigs ?? listMcpConfigs
   const includeDisk = opts.includeDiskConfigs !== false
   const includeProject = opts.includeProjectScope !== false
   const disk = includeDisk
-    ? list(opts.cwd).filter((cfg) => includeProject || cfg.scope !== 'project')
+    ? opts.sources.listConfigs(opts.cwd).filter((cfg) => includeProject || cfg.scope !== 'project')
     : []
-  for (const cfg of withBotMcpServers(disk, opts.superoneSessionId, opts.cwd)) {
+  for (const cfg of opts.sources.withSessionServers(disk, opts.superoneSessionId, opts.cwd)) {
     if (reserved.has(cfg.name)) continue
     const mapped = toAcpMcpServer(cfg, caps)
     if (!mapped) continue
-    // Deduplicate by name (listMcpConfigs already prefers user then project, first wins).
+    // Deduplicate by name (listConfigs already prefers user then project, first wins).
     if (reserved.has(mapped.name)) continue
     servers.push(mapped)
     reserved.add(mapped.name)
@@ -168,11 +183,10 @@ function acpMcpName(name: string | undefined): string {
 /** Names Grok would not treat as project-scoped, so the host must drop them itself. */
 export function projectScopedMcpNames(
   cwd: string,
-  listConfigs?: (cwd: string) => McpServerConfig[],
+  listConfigs: (cwd: string) => McpServerConfig[],
 ): Set<string> {
-  const list = listConfigs ?? listMcpConfigs
   const names = new Set<string>()
-  for (const cfg of list(cwd)) {
+  for (const cfg of listConfigs(cwd)) {
     if (cfg.scope !== 'project') continue
     const name = acpMcpName(cfg.name)
     if (name) names.add(name)
@@ -187,7 +201,7 @@ export function projectScopedMcpNames(
 export function omitUntrustedProjectMcpServers<T>(
   servers: T[],
   cwd: string,
-  listConfigs?: (cwd: string) => McpServerConfig[],
+  listConfigs: (cwd: string) => McpServerConfig[],
 ): T[] {
   const blocked = projectScopedMcpNames(cwd, listConfigs)
   if (blocked.size === 0) return servers

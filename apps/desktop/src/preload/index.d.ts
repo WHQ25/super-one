@@ -296,7 +296,8 @@ interface AppAPI extends WindowLayoutAPI {
   listMarketplacePlugins(projectPath: string): Promise<MarketplacePlugin[]>
   installPlugin(projectPath: string, key: string, scope: ResourceScope): Promise<void>
   updatePlugins(projectPath: string, updates: Array<{ key: string; scope: ResourceScope }>): Promise<void>
-  updateMarketplace(name: string): Promise<void>
+  /** `projectPath` of a remote project makes that node refresh its own clone. */
+  updateMarketplace(name: string, projectPath?: string): Promise<void>
   getGithubStars(repoSlug: string): Promise<number | null>
   /** Repos under a GitHub user/org for the add-project picker (`owner/` search). */
   searchGithubRepos(owner: string): Promise<
@@ -343,8 +344,8 @@ interface AppAPI extends WindowLayoutAPI {
   cacheFavicon(pageUrl: string, faviconUrl: string, isDark: boolean): Promise<void>
   addMarketplace(source: string, scope: ResourceScope, projectPath: string): Promise<void>
   removeMarketplace(name: string, scope: MarketplaceScope, projectPath: string): Promise<void>
-  readMarketplacePlugin(marketplace: string, name: string): Promise<MarketplacePluginDetail | null>
-  readMarketplacePluginFile(marketplace: string, name: string, relativePath: string): Promise<string | null>
+  readMarketplacePlugin(marketplace: string, name: string, projectPath?: string): Promise<MarketplacePluginDetail | null>
+  readMarketplacePluginFile(marketplace: string, name: string, relativePath: string, projectPath?: string): Promise<string | null>
 
   // Agents
   listAgents(projectPath: string): Promise<(AgentInfo & { scope: 'user' | 'project' })[]>

@@ -1598,7 +1598,16 @@ export class AgentService {
       try { await this.sessionManager?.getActiveSession(projectPath)?.reloadPlugins() } catch (err) { log.debug('[agent] reloadPlugins skipped:', err) }
     })
 
-    windowIpc.handle(AgentIpcChannels.PLUGINS_UPDATE_MARKETPLACE, async (_event, name: string) => {
+    // A marketplace of a remote project is the node's clone, so the node refreshes and reads it.
+    windowIpc.handle(AgentIpcChannels.PLUGINS_UPDATE_MARKETPLACE, async (_event, name: string, projectPath?: string) => {
+      const { parseRemoteProjectKey } = await import('@superone/shared/remote-resource-key')
+      if (projectPath && parseRemoteProjectKey(projectPath)) {
+        const { getEnvironmentHost } = await import('../environment')
+        const { updateRemoteMarketplace } = await import('../environment/remote-resources')
+        const ok = await updateRemoteMarketplace(getEnvironmentHost(), projectPath, name)
+        if (!ok) throw new Error('Remote marketplace update failed')
+        return
+      }
       await updateMarketplace(name)
     })
 
@@ -1675,11 +1684,23 @@ export class AgentService {
       await removeMarketplace(name, scope, projectPath)
     })
 
-    windowIpc.handle(AgentIpcChannels.PLUGINS_READ_MARKETPLACE, (_event, marketplace: string, name: string) => {
+    windowIpc.handle(AgentIpcChannels.PLUGINS_READ_MARKETPLACE, async (_event, marketplace: string, name: string, projectPath?: string) => {
+      const { parseRemoteProjectKey } = await import('@superone/shared/remote-resource-key')
+      if (projectPath && parseRemoteProjectKey(projectPath)) {
+        const { getEnvironmentHost } = await import('../environment')
+        const { readRemoteMarketplacePlugin } = await import('../environment/remote-resources')
+        return readRemoteMarketplacePlugin(getEnvironmentHost(), projectPath, marketplace, name)
+      }
       return readMarketplacePluginContent(marketplace, name)
     })
 
-    windowIpc.handle(AgentIpcChannels.PLUGINS_READ_MARKETPLACE_FILE, (_event, marketplace: string, name: string, relativePath: string) => {
+    windowIpc.handle(AgentIpcChannels.PLUGINS_READ_MARKETPLACE_FILE, async (_event, marketplace: string, name: string, relativePath: string, projectPath?: string) => {
+      const { parseRemoteProjectKey } = await import('@superone/shared/remote-resource-key')
+      if (projectPath && parseRemoteProjectKey(projectPath)) {
+        const { getEnvironmentHost } = await import('../environment')
+        const { readRemoteMarketplacePluginFile } = await import('../environment/remote-resources')
+        return readRemoteMarketplacePluginFile(getEnvironmentHost(), projectPath, marketplace, name, relativePath)
+      }
       return readMarketplacePluginFile(marketplace, name, relativePath)
     })
 

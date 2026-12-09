@@ -54,12 +54,13 @@ const DSH_CONFIG_TABS: HarnessConfigSection[] = ['preferences', 'mcp', 'plugins'
 const SESSION_DEFAULTS_ONLY_TABS: HarnessConfigSection[] = ['preferences']
 
 /**
- * What a remote node serves for the settings target. Skills and MCP reach the
- * node only through one of its projects (see `HarnessesSettingsPage`).
+ * What a remote node serves for the settings target. Every tab but
+ * preferences reaches the node only through one of its projects (see
+ * `HarnessesSettingsPage`). Codex hooks have no node route.
  */
 const REMOTE_CONFIG_TABS: Partial<Record<SettingsProvider, HarnessConfigSection[]>> = {
-  claude: ['preferences', 'skills', 'mcp'],
-  codex: ['preferences', 'skills', 'mcp'],
+  claude: CLAUDE_CONFIG_TABS,
+  codex: CODEX_CONFIG_TABS.filter((section) => section !== 'hooks'),
 }
 
 export function configTabsFor(provider: SettingsProvider | undefined, remote = false): HarnessConfigSection[] | null {

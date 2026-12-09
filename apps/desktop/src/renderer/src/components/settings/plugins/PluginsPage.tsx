@@ -1917,7 +1917,7 @@ function MarketplacePluginsPage() {
               if (isCodex) {
                 await upgradeCodexMarketplace(selectedMarketplace!)
               } else {
-                await window.app.updateMarketplace(selectedMarketplace!)
+                await window.app.updateMarketplace(selectedMarketplace!, currentFolder ?? undefined)
               }
               await fetchMarketplacePlugins()
             }}

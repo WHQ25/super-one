@@ -739,7 +739,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
 
   readMarketplacePlugin: async (marketplace, name) => {
-    const detail = await window.app.readMarketplacePlugin(marketplace, name)
+    const detail = await window.app.readMarketplacePlugin(marketplace, name, getProjectPath())
     set({ marketplacePluginDetail: detail, marketplacePluginFileContent: null, marketplacePluginFilePath: null })
   },
 
@@ -748,7 +748,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       set({ marketplacePluginFileContent: null, marketplacePluginFilePath: relativePath })
       return
     }
-    const content = await window.app.readMarketplacePluginFile(marketplace, name, relativePath)
+    const content = await window.app.readMarketplacePluginFile(marketplace, name, relativePath, getProjectPath())
     set({ marketplacePluginFileContent: content, marketplacePluginFilePath: relativePath })
   },
 

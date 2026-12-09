@@ -4,13 +4,13 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { SessionUpdate } from '@agentclientprotocol/sdk'
 import type { AgentEvent } from '@superone/shared/agent-types'
-import { mapSessionUpdate } from '@superone/acp/agent-event-mapper'
+import { mapSessionUpdate } from './agent-event-mapper'
 import {
   extractAntigravityElicitationQuestion,
   makeAntigravityElicitationResponse,
   makeAntigravityUserInputResponse,
   normalizeAntigravitySessionUpdate,
-} from '@superone/acp/antigravity-protocol'
+} from './antigravity-protocol'
 import {
   extractAntigravityApiRetryEvent,
   isAntigravityCancelledChunk,
@@ -54,11 +54,11 @@ describe('antigravity invoke_subagent normalization and transcript lifecycle', (
       },
     } as SessionUpdate)
 
-    const startEvents = mapSessionUpdate(startUpdate, 'msg-1', () => undefined)
+    const startEvents = mapSessionUpdate(startUpdate, { messageId: 'msg-1' })
     expect(startEvents).toEqual([
       {
         type: 'content_delta',
-        messageId: undefined,
+        messageId: 'msg-1',
         delta: {
           type: 'tool_use',
           toolUseId: 'call_sub_1',
@@ -84,11 +84,11 @@ describe('antigravity invoke_subagent normalization and transcript lifecycle', (
       rawOutput: '',
     } as SessionUpdate)
 
-    const completedEvents = mapSessionUpdate(completedUpdate, 'msg-1', () => undefined)
+    const completedEvents = mapSessionUpdate(completedUpdate, { messageId: 'msg-1' })
     expect(completedEvents).toEqual([
       {
         type: 'content_delta',
-        messageId: undefined,
+        messageId: 'msg-1',
         delta: {
           type: 'tool_use',
           toolUseId: 'call_sub_1',
@@ -107,7 +107,7 @@ describe('antigravity invoke_subagent normalization and transcript lifecycle', (
       },
       {
         type: 'content_delta',
-        messageId: undefined,
+        messageId: 'msg-1',
         delta: {
           type: 'tool_result',
           toolUseId: 'call_sub_1',
@@ -403,10 +403,10 @@ describe('antigravity invoke_subagent normalization and transcript lifecycle', (
       rawInput: { questions: rawQ },
     } as SessionUpdate)
 
-    expect(mapSessionUpdate(startUpdate, 'msg-1', () => undefined)).toEqual([
+    expect(mapSessionUpdate(startUpdate, { messageId: 'msg-1' })).toEqual([
       {
         type: 'content_delta',
-        messageId: undefined,
+        messageId: 'msg-1',
         delta: {
           type: 'tool_use',
           toolUseId: 'call_ask_1',
@@ -445,10 +445,10 @@ describe('antigravity invoke_subagent normalization and transcript lifecycle', (
       rawOutput: '',
     } as SessionUpdate)
 
-    expect(mapSessionUpdate(completedUpdate, 'msg-1', () => undefined)).toEqual([
+    expect(mapSessionUpdate(completedUpdate, { messageId: 'msg-1' })).toEqual([
       {
         type: 'content_delta',
-        messageId: undefined,
+        messageId: 'msg-1',
         delta: {
           type: 'tool_result',
           toolUseId: 'call_ask_1',
@@ -525,10 +525,10 @@ describe('antigravity invoke_subagent normalization and transcript lifecycle', (
       status: 'completed',
       rawOutput: 'A1: Production',
     } as SessionUpdate)
-    expect(mapSessionUpdate(completedUpdate, 'msg-1', () => undefined)).toEqual([
+    expect(mapSessionUpdate(completedUpdate, { messageId: 'msg-1' })).toEqual([
       {
         type: 'content_delta',
-        messageId: undefined,
+        messageId: 'msg-1',
         delta: {
           type: 'tool_result',
           toolUseId: '14',
@@ -563,7 +563,7 @@ describe('antigravity invoke_subagent normalization and transcript lifecycle', (
       },
     } as unknown as SessionUpdate)
 
-    const startEvents = mapSessionUpdate(startUpdate, 'msg-1', () => undefined)
+    const startEvents = mapSessionUpdate(startUpdate, { messageId: 'msg-1' })
     expect(startEvents).toHaveLength(1)
     expect(startEvents[0]).toMatchObject({
       type: 'content_delta',

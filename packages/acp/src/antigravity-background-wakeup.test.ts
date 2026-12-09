@@ -4,10 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent } from '@superone/shared/agent-types'
 
-vi.mock('../logger', () => ({
-  default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
-}))
-
+import { antigravityHost, configureAntigravityHost } from './antigravity-host'
 import {
   disposeAntigravitySubagentTracker,
   markAntigravityForegroundTurnEnded,
@@ -15,6 +12,7 @@ import {
 } from './antigravity-subagent'
 
 const tempDirs: string[] = []
+const hostDefaults = { ...antigravityHost() }
 
 function makeTempBrainRoot(): string {
   const dir = mkdtempSync(join(tmpdir(), 'superone-agy-bg-task-'))
@@ -23,6 +21,7 @@ function makeTempBrainRoot(): string {
 }
 
 afterEach(() => {
+  configureAntigravityHost(hostDefaults)
   disposeAntigravitySubagentTracker()
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()
@@ -72,6 +71,8 @@ describe('antigravity background run_command live tracking', () => {
     ]
     writeFileSync(transcriptPath, `${initialLines.join('\n')}\n`, 'utf8')
 
+    const stopBashOutputWatch = vi.fn()
+    configureAntigravityHost({ stopBashOutputWatch })
     const emitted: AgentEvent[] = []
     noteAntigravitySubagentEvents(
       parentSid,
@@ -127,6 +128,7 @@ describe('antigravity background run_command live tracking', () => {
       ).toBe(true)
     })
     expect(emitted.some((e) => e.type === 'task_notification' && e.toolUseId === 'call_bg_494' && e.taskStatus === 'completed')).toBe(true)
+    expect(stopBashOutputWatch).toHaveBeenCalledWith('call_bg_494')
   })
 
   it('marks non-zero exit background run_command as failed and backfills tool_result error', async () => {
@@ -259,7 +261,7 @@ describe('antigravity background run_command live tracking', () => {
         {
           type: 'content_delta',
           messageId: 'msg-daemon-1',
-          delta: { type: 'tool_result', toolUseId: 'call_wire_13', toolName: 'Bash', isError: false, summary: 'ok' },
+          delta: { type: 'tool_result', toolUseId: 'call_wire_13', isError: false, summary: 'ok' },
         },
       ],
       (ev) => emitted.push(ev),

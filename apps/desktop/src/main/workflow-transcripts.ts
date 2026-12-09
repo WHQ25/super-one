@@ -7,7 +7,7 @@ export {
   resolveAntigravityWorkflowAgentTranscripts,
   summarizeAntigravityAgentTranscript,
   type WorkflowAgentTranscriptSummary,
-} from './antigravity-workflow-transcripts'
+} from '@superone/acp/antigravity-workflow-transcripts'
 
 export interface WorkflowOutputEnvelope {
   summary?: string

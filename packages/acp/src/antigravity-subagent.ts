@@ -10,20 +10,20 @@ import {
   syncBackgroundTasks,
   type BackgroundTaskTrackerState,
 } from './antigravity-background-task'
-import { resolveAntigravityBrainRoots } from '@superone/acp/antigravity-profile'
+import { resolveAntigravityBrainRoots } from './antigravity-profile'
 import {
   extractParentSubagentTranscriptState,
   type SpawnedSubagentRef,
-} from '@superone/acp/antigravity-subagent-transcript'
+} from './antigravity-subagent-transcript'
 import {
   emitStoppedTrackedSubagent,
   findAntigravityTranscriptPath,
   syncTrackedSubagentEntries,
   type SubagentSyncContext,
   type TrackedSubagent,
-} from '@superone/acp/antigravity-wakeup-emitter'
+} from './antigravity-wakeup-emitter'
 
-export * from '@superone/acp/antigravity-subagent-transcript'
+export * from './antigravity-subagent-transcript'
 export * from './antigravity-background-task'
 
 const POLL_INTERVAL_MS = 250
@@ -79,6 +79,8 @@ function syncSessionSubagents(state: SessionSubagentState): void {
   const anyActiveSubagent = [...state.trackedByToolUseId.values()].some((e) => !e.completed)
   if (anyActiveSubagent || bgSummary.anyActiveNonDaemon) {
     if (!state.timer) {
+      // agy reports subagent and background-task progress only in files, so
+      // poll them while any are active; the timer stops once all have finished.
       state.timer = setInterval(() => syncSessionSubagents(state), POLL_INTERVAL_MS)
       state.timer.unref?.()
     }

@@ -14,7 +14,7 @@ Last updated: 2026-12-03
 | Runtime | Entry | Notes |
 |---|---|---|
 | Desktop sessions | `apps/desktop/src/main/session/backends/acp-backend.ts` | Shared ACP session backend with `acpAgentId: 'antigravity'` |
-| Desktop ACP runtime | `apps/desktop/src/main/acp/acp-runtime.ts`, `apps/desktop/src/main/acp/antigravity-runtime-bridge.ts`, `apps/desktop/src/main/acp/antigravity-protocol.ts` | Handles JSON-RPC filtering, models, effort config options, auth methods, and `agent_ask_user` permissions |
+| Desktop ACP runtime | `apps/desktop/src/main/acp/acp-runtime.ts`, `apps/desktop/src/main/acp/antigravity-runtime-bridge.ts`, `packages/acp/src/antigravity-protocol.ts` | Handles JSON-RPC filtering, models, effort config options, auth methods, and `agent_ask_user` permissions |
 | Shared ACP protocol layer | `packages/acp/src` | Session-update mapping, tool normalization, config parsing, permission mapping and process spawn shared with node; see [Grok protocol layer ownership](../acp-grok/README.md#protocol-layer-ownership). The other Antigravity protocol modules stay desktop-only ([parity plan](../../plans/acp-node-parity.md)). |
 | Profile & launch | `packages/acp/src/antigravity-launch.ts`, `antigravity-profile.ts`, `antigravity-account-store.ts`; the API-key cipher port in `antigravity-host.ts` (desktop binds `safeStorage` in `apps/desktop/src/main/acp/antigravity-host-setup.ts`) | Shared by desktop and node: isolated `GEMINI_HOME` profile, 4 auth methods, stripped ambient Google env, permission-mode launch flags, auth-URL lines kept off the NDJSON stream |
 | Interactive login | `apps/desktop/src/main/acp/antigravity-auth-service.ts` | Desktop-only browser OAuth interception |

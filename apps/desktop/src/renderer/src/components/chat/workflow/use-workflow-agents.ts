@@ -14,7 +14,7 @@ export function useWorkflowAgents(transcriptDir: string | undefined, enabled: bo
   // Clear during render, not in the effect, so a re-enabled panel never shows the last list.
   if (!active && loaded) setLoaded(null)
   // The effect re-runs per refresh, not per list; it reads the rows shown for this run.
-  const readHeld = useEffectEvent(() => (loaded?.dir === transcriptDir ? loaded.agents : NO_AGENTS))
+  const readHeld = useEffectEvent(() => (loaded && loaded.dir === transcriptDir ? loaded.agents : NO_AGENTS))
 
   useEffect(() => {
     if (!enabled || !transcriptDir) return

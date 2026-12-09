@@ -70,6 +70,12 @@ export const SUBSCRIPTION_BRANDS: Record<SubscriptionHarness, { brandKey?: strin
   grok: { brandKey: 'grok', title: 'Grok' },
   cursor: { brandKey: 'cursor', title: 'Cursor' },
   opencode: { title: 'OpenCode' },
+  antigravity: { brandKey: 'antigravity', title: 'Antigravity' },
+}
+
+/** A kind a newer node lists and this build does not know shows under its own name. */
+export function subscriptionBrand(harness: string): { brandKey?: string; title: string } {
+  return Object.hasOwn(SUBSCRIPTION_BRANDS, harness) ? SUBSCRIPTION_BRANDS[harness as SubscriptionHarness] : { title: harness }
 }
 
 export function claudeHubKey(credentialDir: string | null | undefined): string {
@@ -101,10 +107,12 @@ const SUBSCRIPTION_HUB_KEY: Record<SubscriptionHarness, (row: SubscriptionUsage)
   grok: () => 'acp:grok-build',
   cursor: (row) => row.harness,
   opencode: (row) => row.harness,
+  antigravity: () => antigravityHubKey(null),
 }
 
 export function subscriptionHubKey(row: SubscriptionUsage): string {
-  return SUBSCRIPTION_HUB_KEY[row.harness](row)
+  // A newer node may list a kind this build does not know; key it by name instead of throwing.
+  return Object.hasOwn(SUBSCRIPTION_HUB_KEY, row.harness) ? SUBSCRIPTION_HUB_KEY[row.harness](row) : row.harness
 }
 
 export function nodeRowIsCurrentSession(

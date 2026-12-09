@@ -297,6 +297,11 @@ const NODE_SUBSCRIPTIONS: EnvironmentUsageReport = { accounts: [
   { harness: 'grok', account: 'grok@remote.test', planType: 'Heavy', windows: [{ label: 'Weekly', usedPercent: 22, resetsAt: null }] },
   { harness: 'cursor', account: 'cursor@remote.test', planType: 'Pro', windows: [], error: 'Expired login' },
   { harness: 'opencode', account: null, planType: 'Go', windows: [{ label: 'Monthly', usedPercent: 5, resetsAt: null }] },
+  { harness: 'antigravity', account: null, planType: null, windows: [
+    { label: 'Gemini · 5 Hours', usedPercent: 38, resetsAt: null },
+    { label: 'Gemini · Weekly', usedPercent: 71, resetsAt: null },
+    { label: 'Claude & GPT · 5 Hours', usedPercent: 9, resetsAt: null },
+  ] },
 ] }
 
 function RemoteSubscriptionsPreview({ state = 'loaded' }: { state?: 'loaded' | 'loading' | 'empty' | 'error' }) {

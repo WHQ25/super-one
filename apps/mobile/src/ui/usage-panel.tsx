@@ -45,6 +45,7 @@ export function usageBrandKey(usage: RemoteUsage): string | null {
   }
   if (title.includes('glm') || title.includes('zhipu')) return 'zhipu'
   if (title.includes('minimax')) return 'minimax'
+  if (title.includes('cursor')) return 'cursor'
   return null
 }
 

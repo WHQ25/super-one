@@ -17,6 +17,7 @@ import {
   PROTOCOL_GENERATION,
   harnessAdvertisementKey,
   isNodeHarnessId,
+  LEGACY_SUBSCRIPTION_HARNESSES,
   nodeProjectsDir,
   OPERATION_SCOPES,
   deriveOffered,
@@ -1188,13 +1189,16 @@ async function handleStatus(payload: unknown, ctx: HostRpcContext): Promise<RpcR
 async function handleUsage(payload: unknown, ctx: RpcContext): Promise<RpcResult> {
   const denied = requireScopes(ctx.client, OPERATION_SCOPES.readEnvironment)
   if (denied) return denied
+  const request = (payload ?? {}) as { force?: unknown; harnesses?: unknown }
+  const shown = new Set<string>(Array.isArray(request.harnesses) ? request.harnesses : LEGACY_SUBSCRIPTION_HARNESSES)
   const accounts = await readSubscriptionUsage({
     claudeAccounts: await ctx.subscriptionUsage?.claudeAccounts?.(),
     codexAccounts: await ctx.subscriptionUsage?.codexAccounts?.(),
-    force: (payload as { force?: unknown } | null)?.force === true,
+    antigravity: shown.has('antigravity') ? ctx.subscriptionUsage?.antigravity : undefined,
+    force: request.force === true,
     log: ctx.subscriptionUsage?.log,
   })
-  return { result: { accounts } satisfies EnvironmentUsageReport }
+  return { result: { accounts: accounts.filter((row) => shown.has(row.harness)) } satisfies EnvironmentUsageReport }
 }
 
 async function handleSystemInfo(ctx: RpcContext): Promise<RpcResult> {

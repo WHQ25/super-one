@@ -20,6 +20,8 @@ import {
   readGatewayRateLimits,
   readGrokRateLimits,
   readHarnessUsage,
+  readLocalCursorUsage,
+  readLocalOpenCodeGoUsage,
   type AntigravityUsageLaunch,
 } from '@superone/runtime/usage'
 import type { HarnessCatalogReader } from '@superone/runtime/harness'
@@ -46,7 +48,7 @@ export interface HarnessUsageRpcContext {
   providerOptions: () => ProviderResolveOptions
 }
 
-/** The node's Antigravity CLI run as its own login. */
+/** The node's Antigravity CLI run as its own login, for the meter and `environment.usage`. */
 export async function nodeAntigravityLaunch(harnesses: HarnessCatalogReader): Promise<AntigravityUsageLaunch | null> {
   const runtime = resolveAntigravityRuntime(harnesses)
   return runtime ? { command: runtime.command, cwd: homedir(), env: process.env } : null
@@ -108,6 +110,8 @@ export async function dispatchHarnessUsageRpc(method: string, payload: unknown, 
         if (!isAntigravityAcpAgent(agentId) || request.apiProviderId) return null
         return readAntigravityCliUsage({ cacheKey: ANTIGRAVITY_CLI_LOGIN_CACHE_KEY, force, launch: () => nodeAntigravityLaunch(ctx.harnesses) })
       },
+      openCodeRateLimits: async (_path, force) => (await readLocalOpenCodeGoUsage(force)).value,
+      cursorRateLimits: async (_path, force) => (await readLocalCursorUsage(force)).value,
     })
     return { result: { usage } }
   } catch (err) {

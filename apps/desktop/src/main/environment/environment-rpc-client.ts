@@ -1,4 +1,5 @@
-import type { ControlLease, EnvironmentLiveStatus, EnvironmentUsageReport, ExecutionEnvironmentDescriptor, TerminalReadResult, TopicSubscribeInput } from '@superone/shared/environment'
+import { SUBSCRIPTION_HARNESSES } from '@superone/shared/environment'
+import type { ControlLease, EnvironmentLiveStatus, EnvironmentUsageReport, EnvironmentUsageRequest, ExecutionEnvironmentDescriptor, TerminalReadResult, TopicSubscribeInput } from '@superone/shared/environment'
 import type { RpcStreamHandlers } from '@superone/shared/environment/rpc-connection'
 import type { DetailUpdate } from '@superone/shared/environment/detail'
 import type { TopicRef } from '@superone/shared/environment/topics'
@@ -31,7 +32,8 @@ export abstract class EnvironmentRpcClient {
   }
 
   async usage(force?: boolean): Promise<EnvironmentUsageReport> {
-    return this.rpc('environment.usage', force ? { force: true } : undefined)
+    const request: EnvironmentUsageRequest = { harnesses: SUBSCRIPTION_HARNESSES, ...(force ? { force: true } : {}) }
+    return this.rpc('environment.usage', request)
   }
 
   async terminalCreate(input: {

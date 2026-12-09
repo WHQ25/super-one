@@ -2,7 +2,7 @@ import { expect, jest, test } from '@jest/globals'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native'
 import type { RemoteUsage } from '@superone/shared/agent-types'
 import { renderWithTheme } from '../test-render'
-import { UsagePanel } from './usage-panel'
+import { UsagePanel, usageBrandKey } from './usage-panel'
 
 const now = Date.now()
 
@@ -116,4 +116,11 @@ test('the mobile panel shows the same runway and preserves actual rejection', as
   await renderWithTheme(<UsagePanel usage={usage} rateLimit={{ status: 'rejected', resetsAt: sampledAt / 1000 + 86400 }} />)
   expect(screen.getByText('Runs out in about 2h')).toBeTruthy()
   expect(screen.getByText('Rate limited')).toBeTruthy()
+})
+
+test('brands the login meters a host serves for each harness', () => {
+  const meter = (kind: RemoteUsage['kind'], title: string): RemoteUsage => ({ kind, title, account: null, planType: null, windows: [], extraUsage: null })
+  expect(usageBrandKey(meter('acp', 'Antigravity'))).toBe('antigravity')
+  expect(usageBrandKey(meter('provider', 'Cursor'))).toBe('cursor')
+  expect(usageBrandKey(meter('provider', 'OpenCode Go'))).toBeNull()
 })

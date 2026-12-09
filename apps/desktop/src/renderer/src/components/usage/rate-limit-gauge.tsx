@@ -31,7 +31,7 @@ import {
   nodeRowIsCurrentSession,
   PanelHeight,
   ResetCreditsRow,
-  SUBSCRIPTION_BRANDS,
+  subscriptionBrand,
   subscriptionHubKey,
 } from './usage-hub-shared'
 import { useSubscriptionHub } from './use-subscription-hub'
@@ -182,7 +182,7 @@ export function RateLimitGauge({
   }, [onOpen, prefetchSubscriptions])
 
   const detailTitle = selectedNodeSubscription
-    ? <ProviderLabel brandKey={SUBSCRIPTION_BRANDS[selectedNodeSubscription.harness].brandKey} fallback={SUBSCRIPTION_BRANDS[selectedNodeSubscription.harness].title} size={14} />
+    ? <ProviderLabel brandKey={subscriptionBrand(selectedNodeSubscription.harness).brandKey} fallback={subscriptionBrand(selectedNodeSubscription.harness).title} size={14} />
     : selectedClaudeAccount
       ? <ProviderLabel brandKey="claude" size={14} />
       : selectedCodexAccount

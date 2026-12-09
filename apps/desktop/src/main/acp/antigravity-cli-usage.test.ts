@@ -77,6 +77,8 @@ describe('antigravity-cli-usage', () => {
 
   beforeEach(() => {
     clearAntigravityUsageCache()
+    // Only oauth-personal profiles get SSH_CONNECTION from SuperOne; a run over SSH must not leak its own.
+    vi.stubEnv('SSH_CONNECTION', undefined)
   })
 
   afterEach(() => {
@@ -85,6 +87,7 @@ describe('antigravity-cli-usage', () => {
     }
     tempHomes = []
     clearAntigravityUsageCache()
+    vi.unstubAllEnvs()
   })
 
   it('parses agy usage --json output, sorts 5h before weekly, and drops epoch zero reset times', () => {

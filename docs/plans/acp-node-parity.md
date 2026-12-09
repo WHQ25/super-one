@@ -31,6 +31,7 @@ Long-term docs affected: [acp-grok README](../harness/acp-grok/README.md#protoco
     it also pulls in `../superone-home` (Electron `app`).
   - `antigravity-usage` re-exports `antigravity-cli-usage`, which pulls in
     `../harness/antigravity-launch`, then `harness/service`, then the database.
+    (Slice 6 deletes the re-export file.)
   - The desktop tests pass only because `apps/desktop/vitest.setup.ts` stubs `electron`.
 - **The node launch has the right binary but nothing else.** #442 made it start `agy`.
   It is still missing (slice 2 fixes this):
@@ -125,8 +126,6 @@ These stay on desktop:
   doesn't exist there? Since slice 2 the node strips ambient Google credentials the
   same way desktop does (decided 2026-12-09), so today only `agy`'s own OAuth login
   (`~/.gemini`) works. One candidate is an API-key account created from the CLI.
-- Should `packages/acp` depend on `better-sqlite3`, given the SQLite the packaged CLI
-  bundles?
 - How long should an idle agent process live on the node, and how many can it keep
   in memory?
 - `antigravity-site-customize*` and `antigravity-auto-bootstrap` have no callers
@@ -174,4 +173,18 @@ These stay on desktop:
     `unwatchBashOutput`).
   No node behaviour change: the one-shot `run-turn.ts` does not call these trackers;
   slice 8's resident runner will.
-- [ ] Slices 6–8.
+- [x] Slice 6: `antigravity-db-usage`, `-compaction`, `-turn-thinking` and `-cli-usage`
+  live in `packages/acp`; the `antigravity-usage` re-export file is gone, and
+  importers name the module they use.
+  - `packages/acp` depends on `better-sqlite3` like `packages/runtime` and
+    `packages/cursor`: desktop and the CLI use the same library and version, and
+    each host builds the native module for its own ABI (desktop through
+    `electron-rebuild`, the npm CLI as an external runtime dependency).
+  - Ports: `readAntigravityRateLimits` now requires `ensurePath` and
+    `resolveLaunch`; desktop's `acp-usage-service` passes its shell PATH and launch
+    resolver.
+  - `db-usage` and `turn-thinking` have no package test of their own (their tests
+    import desktop's runtime bridge); the acp typecheck shows they are Electron-free.
+  No node behaviour change: nothing in `apps/cli` or `run-turn.ts` calls these
+  modules yet.
+- [ ] Slices 7–8.

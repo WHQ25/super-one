@@ -242,7 +242,7 @@ export async function resumeDraft(
       const existing = useChatStore.getState().projectSessions[projectKey]?._sessions[newSid]
       const base = existing
         ? { ...existing }
-        : applyCachedCodexPermissionPreset(createDefaultPerSessionState())
+        : applyCachedCodexPermissionPreset(projectKey, createDefaultPerSessionState())
       base.cwd = projectKey
       const restored = applyPersistedFields(base, source)
       draftTrace('resume_path_mint', {

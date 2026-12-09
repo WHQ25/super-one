@@ -30,6 +30,7 @@ import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { logWorktreeWrite } from '@superone/shared/session-worktree-log'
 import { environmentIdForProjectKey, selectionForNewSession } from '@superone/shared/session-location'
 import { focusProjectImpl } from './focus-project'
+import { refreshNodePrefs } from './agent-defaults'
 import {
   clearMessagesImpl,
   disconnectRemoteSessionImpl,
@@ -98,7 +99,7 @@ export function resetSessionForWorktreeSwitchImpl(
   })
   set((s) => {
     const proj = getProject(s, projectPath)
-    const newSession = applyCachedCodexPermissionPreset(createDefaultPerSessionState())
+    const newSession = applyCachedCodexPermissionPreset(projectPath, createDefaultPerSessionState())
     newSession.cwd = opts?.wtPath ?? projectPath
     newSession.preferredProvider = nextProvider
     newSession.sessionProvider = nextProvider
@@ -106,11 +107,11 @@ export function resetSessionForWorktreeSwitchImpl(
     newSession._gitBranch = opts?.gitBranch ?? null
     if (environmentSelection) newSession.environmentSelection = environmentSelection
     seedNewSession(newSession, nextProvider, {
-      state: s, project: proj, claudeModels: projectClaudeModels(s, projectPath), previousSession,
+      state: s, projectPath, project: proj, claudeModels: projectClaudeModels(s, projectPath), previousSession,
     })
     // Every harness resolves its own mode now, Cursor's `agent` ladder included
     // — the carve-out this line used to need is gone.
-    const switchedDefaults = sessionDefaultsFor(nextProvider, newSession.acpAgentId)
+    const switchedDefaults = sessionDefaultsFor(projectPath, nextProvider, newSession.acpAgentId)
     if (switchedDefaults.permissionMode) newSession.permissionMode = switchedDefaults.permissionMode
     return {
       projectSessions: {
@@ -226,7 +227,7 @@ export async function resetSessionImpl(set: ChatStoreSet, get: () => ChatStore):
 
   set((s) => {
     const proj = getProject(s, activeProject)
-    const newSession = applyCachedCodexPermissionPreset(createDefaultPerSessionState())
+    const newSession = applyCachedCodexPermissionPreset(activeProject, createDefaultPerSessionState())
     newSession.cwd = activeProject
     if (freshSelection) {
       newSession._worktreePath = null
@@ -237,9 +238,9 @@ export async function resetSessionImpl(set: ChatStoreSet, get: () => ChatStore):
     newSession.sessionProvider = nextProvider
     // The outgoing session (captured before set()) is what a harness carries picks over from.
     seedNewSession(newSession, nextProvider, {
-      state: s, project: proj, claudeModels: projectClaudeModels(s, activeProject), previousSession: activeSession,
+      state: s, projectPath: activeProject, project: proj, claudeModels: projectClaudeModels(s, activeProject), previousSession: activeSession,
     })
-    const harnessDefaults = sessionDefaultsFor(nextProvider, newSession.acpAgentId)
+    const harnessDefaults = sessionDefaultsFor(activeProject, nextProvider, newSession.acpAgentId)
     if (harnessDefaults.permissionMode) newSession.permissionMode = harnessDefaults.permissionMode
     return {
       projectSessions: {
@@ -269,6 +270,8 @@ export async function resetSessionImpl(set: ChatStoreSet, get: () => ChatStore):
     after: activeProject,
     unsent: true,
   })
+  // The node's defaults may have changed since its last draft; the new one follows them.
+  if (isRemoteProject) refreshNodePrefs(activeProject)
   // Fresh session starts with an empty activity view (no dock layout inherit).
   // See resetSessionForWorktreeSwitchImpl — shared terminal/browser panel ids
   // are not safe to fork across sessions.

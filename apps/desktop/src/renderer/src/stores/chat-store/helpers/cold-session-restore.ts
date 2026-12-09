@@ -7,7 +7,7 @@ import { createDefaultPerSessionState } from '../defaults'
 import type { ChatProvider, ChatStore, PerSessionState, PersistedSessionState, ProjectState } from '../types'
 import { _getSessionCwd, _mergePersistedSessionState } from './persistence'
 import { _getDefaultPermissionMode, applyCachedCodexPermissionPreset } from './prefs-cache'
-import { getProject } from './store-helpers'
+import { getProject, projectClaudeModels } from './store-helpers'
 
 export interface ColdSessionRestoreResult {
   restoredSession: PerSessionState
@@ -64,9 +64,9 @@ export async function restoreColdLocalSession(
   if (onBeforeBuild) await onBeforeBuild()
 
   const freshProject = getProject(get(), projectPath)
-  const defaultPermissionMode = await _getDefaultPermissionMode(restoredProvider, savedAcpAgentId)
+  const defaultPermissionMode = await _getDefaultPermissionMode(projectPath, restoredProvider, savedAcpAgentId)
   const baseSession: PerSessionState = {
-    ...applyCachedCodexPermissionPreset(createDefaultPerSessionState()),
+    ...applyCachedCodexPermissionPreset(projectPath, createDefaultPerSessionState()),
     permissionMode: defaultPermissionMode,
     cwd: _getSessionCwd(projectPath, { _worktreePath: savedWorktreePath ?? null, _worktreeRemoved: false }),
   }
@@ -89,10 +89,10 @@ export async function restoreColdLocalSession(
         _historyHydrated: true,
       }
   const restoreStrategy = HARNESS_STRATEGIES[restoredProvider]
-  const claudeModels = get().harnessResources.claude?.models ?? []
+  const claudeModels = projectClaudeModels(get(), projectPath)
   Object.assign(restoredSession, restoreStrategy.restore
-    ? restoreStrategy.restore(restoredSession, { state: get(), project: freshProject, claudeModels })
-    : restoreStrategy.missingDefaults(restoredSession, freshProject, claudeModels))
+    ? restoreStrategy.restore(restoredSession, { state: get(), projectPath, project: freshProject, claudeModels })
+    : restoreStrategy.missingDefaults(restoredSession, freshProject, claudeModels, projectPath))
 
   return {
     restoredSession,

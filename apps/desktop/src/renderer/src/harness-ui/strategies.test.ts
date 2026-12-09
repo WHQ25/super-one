@@ -11,7 +11,7 @@ const CLAUDE_MODELS = [model('opus', { isDefault: true })]
 function context(resources: Partial<ChatStore['harnessResources']> = {}) {
   const project = { ...createDefaultProjectState(), codexModels: CODEX_MODELS }
   const state = { harnessResources: { claude: null, codex: null, 'acp-grok': null, 'acp-antigravity': null, ...resources } } as unknown as ChatStore
-  return { state, project, claudeModels: CLAUDE_MODELS }
+  return { state, projectPath: '/repo', project, claudeModels: CLAUDE_MODELS }
 }
 
 describe('selection access', () => {
@@ -126,8 +126,8 @@ describe('seedNewSession', () => {
 describe('missingDefaults and restore', () => {
   it('fills a Claude session without a model, and leaves a chosen one alone', () => {
     const { project } = context()
-    expect(HARNESS_STRATEGIES.claude.missingDefaults(createDefaultPerSessionState(), project, CLAUDE_MODELS)).toMatchObject({ selectedModel: 'opus' })
-    expect(HARNESS_STRATEGIES.claude.missingDefaults({ ...createDefaultPerSessionState(), selectedModel: 'sonnet' }, project, CLAUDE_MODELS)).toEqual({})
+    expect(HARNESS_STRATEGIES.claude.missingDefaults(createDefaultPerSessionState(), project, CLAUDE_MODELS, '/repo')).toMatchObject({ selectedModel: 'opus' })
+    expect(HARNESS_STRATEGIES.claude.missingDefaults({ ...createDefaultPerSessionState(), selectedModel: 'sonnet' }, project, CLAUDE_MODELS, '/repo')).toEqual({})
   })
 
   it('keeps a restored OpenCode pick while the catalog has not been probed', () => {

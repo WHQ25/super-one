@@ -33,6 +33,8 @@ export interface SelectionAccess {
 /** Context for seeding a new or switched-to session. */
 export interface SeedContext {
   state: ChatStore
+  /** The project key, which picks whose preferences seed the session (its node's for a remote one). */
+  projectPath: string
   project: ProjectState
   /** Claude catalog for this project: the node's for a remote project, else the desktop cache. */
   claudeModels: ModelOption[]
@@ -86,7 +88,7 @@ export interface HarnessStrategy {
   /** Writes the harness's own defaults onto a fresh session (new chat, worktree switch). */
   seed(session: PerSessionState, context: SeedContext): void
   /** Defaults a restored or switched-to session still lacks, as a patch. */
-  missingDefaults(session: PerSessionState, project: ProjectState, claudeModels: ModelOption[]): Partial<PerSessionState>
+  missingDefaults(session: PerSessionState, project: ProjectState, claudeModels: ModelOption[], projectPath: string): Partial<PerSessionState>
   /**
    * Patch for the session restored from storage at startup, reconciling its
    * pick with the catalog this desktop already holds. Absent: `missingDefaults`.
@@ -101,7 +103,7 @@ export interface HarnessStrategy {
   /** What a prewarmed runtime should start with. */
   prewarmHint(session: PerSessionState): Pick<AgentPrewarmHint, 'model' | 'effort' | 'acpAgentId'>
   /** The model and effort a turn runs with. Absent: the selection as stored. */
-  runModel?(session: PerSessionState, project: ProjectState): { model?: string; effort?: string }
+  runModel?(session: PerSessionState, project: ProjectState, projectPath: string): { model?: string; effort?: string }
   /** The harness's own fields of a turn. */
   turnSettings?(context: TurnContext): HostFields<SessionSendRequest>
   /**

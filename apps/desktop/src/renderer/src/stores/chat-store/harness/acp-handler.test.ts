@@ -89,7 +89,7 @@ describe('getCachedAcpCatalog', () => {
     expect(catalog?.modes.map((m) => m.id)).toEqual(['low', 'high'])
     expect(catalog?.selectedModeId).toBe('high')
     expect(catalog?.modeConfigId).toBeNull()
-    const patch = sessionPatchFromAcpCatalog(catalog!)
+    const patch = sessionPatchFromAcpCatalog(catalog!, { projectKey: '/repo' })
     expect(patch.acpModes?.map((m) => m.id)).toEqual(['low', 'high'])
     expect(patch.acpModeConfigId).toBeNull()
     expect(patch.selectedAcpModeId).toBe('high')
@@ -134,7 +134,7 @@ describe('getCachedAcpCatalog', () => {
     expect(catalog?.modeConfigId).toBe('reasoning_effort')
     expect(catalog?.modes.map((mode) => mode.id)).toEqual(['low', 'high', 'xhigh'])
     expect(catalog?.selectedModeId).toBe('high')
-    expect(sessionPatchFromAcpCatalog(catalog!).acpModeConfigId).toBe('reasoning_effort')
+    expect(sessionPatchFromAcpCatalog(catalog!, { projectKey: '/repo' }).acpModeConfigId).toBe('reasoning_effort')
   })
 
   it('returns null for missing agent or empty models', () => {
@@ -166,7 +166,7 @@ describe('sessionPatchFromAcpCatalog', () => {
       },
     }
     const catalog = getCachedAcpCatalog(withCommands, 'opencode')!
-    const patch = sessionPatchFromAcpCatalog(catalog)
+    const patch = sessionPatchFromAcpCatalog(catalog, { projectKey: '/repo' })
     expect(patch.acpModelsStatus).toBe('ready')
     expect(patch.selectedModel).toBe('opencode/big-pickle')
     expect(patch.modelUserChosen).toBe(false)
@@ -209,19 +209,19 @@ describe('sessionPatchFromAcpCatalog', () => {
       },
     }
     const catalog = getCachedAcpCatalog(withCommands, 'grok-build')!
-    const patch = sessionPatchFromAcpCatalog(catalog)
+    const patch = sessionPatchFromAcpCatalog(catalog, { projectKey: '/repo' })
     expect(patch.acpSlashCommands?.map((c) => c.name)).toEqual(['web', 'deep-research'])
   })
 
   it('honors preferSelected when present in catalog', () => {
     const catalog = getCachedAcpCatalog(resources, 'opencode')!
-    const patch = sessionPatchFromAcpCatalog(catalog, { preferSelected: 'openai/gpt-5.4' })
+    const patch = sessionPatchFromAcpCatalog(catalog, { projectKey: '/repo', preferSelected: 'openai/gpt-5.4' })
     expect(patch.selectedModel).toBe('openai/gpt-5.4')
   })
 
   it('ignores preferSelected when not in catalog', () => {
     const catalog = getCachedAcpCatalog(resources, 'opencode')!
-    const patch = sessionPatchFromAcpCatalog(catalog, { preferSelected: 'missing' })
+    const patch = sessionPatchFromAcpCatalog(catalog, { projectKey: '/repo', preferSelected: 'missing' })
     expect(patch.selectedModel).toBe('opencode/big-pickle')
   })
 
@@ -392,7 +392,7 @@ describe('sessionPatchFromAcpCatalog', () => {
         },
       }
       const catalog = getCachedAcpCatalog(antigravityResources, 'antigravity')!
-      const patch = sessionPatchFromAcpCatalog(catalog, { agentId: 'antigravity' })
+      const patch = sessionPatchFromAcpCatalog(catalog, { projectKey: '/repo', agentId: 'antigravity' })
       expect(patch.selectedModel).toBe('gemini-4-hydrogen')
       expect(patch.selectedAcpModeId).toBe('xhigh')
     } finally {

@@ -73,11 +73,12 @@ function openDraftFromSession(
     ...snapshotDraftSettings(session, project, null),
     ...(opts.continues ? { continuesFrom: fromSessionId } : {}),
   }
-  const base = applyCachedCodexPermissionPreset(createDefaultPerSessionState())
+  const base = applyCachedCodexPermissionPreset(projectPath, createDefaultPerSessionState())
   base.cwd = projectPath
   if (!parseRemoteProjectKey(projectPath)) {
     seedNewSession(base, resolveProvider(session), {
       state,
+      projectPath,
       project,
       claudeModels: projectClaudeModels(state, projectPath),
       previousSession: session,

@@ -160,6 +160,10 @@ These stay on desktop:
   `normalizeAntigravitySessionUpdate` and `antigravityPermissionRequestOptions` to
   Antigravity sessions and now passes `decisionReason` / `blockedPath` to
   permission prompts (for every ACP agent).
+  Like desktop's `handleAntigravityPermissionRequest`, it sends user-input
+  requests to the question UI, auto-allows what `antigravityPermissionDisposition`
+  allows, and marks sandbox escapes and security warnings as needing a human.
+  Desktop's host pre-decision (`decideAcpPermission`) stays desktop-only.
   Checked 2026-12-09 on the MBP with `agy 1.5.27`: a default-mode `rm -rf` reached
   `onPermission` as `Bash` with its command and decision reason, and the denial held.
 - [ ] Slices 5–8.

@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionUpdate } from '@agentclientprotocol/sdk'
-import type { AgentEvent } from '@superone/shared/agent-types'
 import {
   cancelOpenAcpTools,
-  createAcpAgentEventMapper,
   grokPromptMetaMode,
   mapSessionUpdate,
   mapStopReason,
@@ -11,7 +9,6 @@ import {
 } from './agent-event-mapper'
 import { formatAcpRawOutput } from './tool-result-map'
 import { AcpKnownToolCalls, normalizeAcpTool } from './tool-normalization'
-import { XAI_SESSION_NOTIFICATION, XAI_TASK_BACKGROUNDED, XAI_TASK_COMPLETED } from './xai-state'
 
 function update(value: Record<string, unknown>): SessionUpdate {
   return value as unknown as SessionUpdate
@@ -54,69 +51,6 @@ describe('ACP AgentEvent mapper', () => {
     expect(written.findIndex((event) => event.type === 'todos_updated')).toBeGreaterThan(
       written.findIndex((event) => event.type === 'content_delta' && event.delta.type === 'tool_result'),
     )
-  })
-
-  it('projects text, thought, tools, usage, and lifecycle without legacy deltas', () => {
-    const events: AgentEvent[] = []
-    const mapper = createAcpAgentEventMapper({
-      messageId: 'message-1',
-      emit: (event) => events.push(event),
-      now: () => 1_000,
-    })
-
-    mapper.start('acp-session-1')
-    expect(mapper.apply(update({
-      sessionUpdate: 'agent_message_chunk',
-      messageId: 'native-1',
-      content: { type: 'text', text: 'hello' },
-    })).textDelta).toBe('hello')
-    mapper.apply(update({
-      sessionUpdate: 'agent_thought_chunk',
-      messageId: 'native-1',
-      content: { type: 'text', text: 'thinking' },
-    }))
-    mapper.apply(update({
-      sessionUpdate: 'tool_call',
-      toolCallId: 'tool-1',
-      kind: 'execute',
-      title: 'Run command',
-      status: 'in_progress',
-      rawInput: { command: 'pwd' },
-      content: [],
-    }))
-    mapper.apply(update({
-      sessionUpdate: 'tool_call_update',
-      toolCallId: 'tool-1',
-      status: 'completed',
-      rawOutput: { stdout: '/tmp/project' },
-      content: [],
-    }))
-    mapper.apply(update({
-      sessionUpdate: 'usage_update',
-      used: 120,
-      size: 1_000,
-      cost: { amount: 0.05, currency: 'USD' },
-    }))
-    mapper.complete('end_turn')
-
-    expect(events.map((event) => event.type)).toEqual([
-      'message_start',
-      'status_change',
-      'provider_session_id',
-      'content_delta',
-      'content_delta',
-      'content_delta',
-      'content_delta',
-      'message_usage',
-      'message_complete',
-      'status_change',
-    ])
-    const blocks = events
-      .filter((event) => event.type === 'content_delta')
-      .map((event) => event.delta)
-    expect(blocks).toContainEqual(expect.objectContaining({ type: 'thinking', thinking: 'thinking' }))
-    expect(blocks).toContainEqual(expect.objectContaining({ type: 'tool_use', toolName: 'Bash', toolUseId: 'tool-1' }))
-    expect(blocks).toContainEqual(expect.objectContaining({ type: 'tool_result', toolUseId: 'tool-1', summary: '/tmp/project' }))
   })
 
   it('preserves Grok config and command extensions', () => {
@@ -206,99 +140,6 @@ describe('ACP AgentEvent mapper', () => {
     }
   })
 
-  it('shares correlation and context state across standard and xAI updates', () => {
-    const events: AgentEvent[] = []
-    const mapper = createAcpAgentEventMapper({
-      messageId: 'message-1',
-      emit: (event) => events.push(event),
-    })
-
-    mapper.start('acp-session-1')
-    mapper.apply(update({
-      sessionUpdate: 'tool_call_update',
-      toolCallId: 'workflow-tool',
-      status: 'completed',
-      rawOutput: { run_id: 'workflow-1' },
-      content: [],
-    }), { totalTokens: 42_000 })
-    mapper.applyXaiNotification(XAI_SESSION_NOTIFICATION, {
-      sessionId: 'acp-session-1',
-      update: {
-        sessionUpdate: 'workflow_updated',
-        run_id: 'workflow-1',
-        revision: 1,
-        name: 'review',
-        objective: 'Review changes',
-        status: 'active',
-      },
-    })
-
-    expect(events).toContainEqual(expect.objectContaining({
-      type: 'message_usage',
-      messageId: 'message-1',
-      contextTokens: 42_000,
-    }))
-    expect(events).toContainEqual(expect.objectContaining({
-      type: 'task_started',
-      taskId: 'workflow-1',
-      toolUseId: 'workflow-tool',
-    }))
-  })
-
-  it('holds background after the turn while a monitor is live', () => {
-    const events: AgentEvent[] = []
-    const mapper = createAcpAgentEventMapper({
-      messageId: 'message-1',
-      emit: (event) => events.push(event),
-    })
-
-    mapper.start('acp-session-1')
-    mapper.applyXaiNotification(XAI_TASK_BACKGROUNDED, {
-      tool_call_id: 'mon-tool',
-      task_id: 'mon-1',
-      command: 'tail -f build.log',
-      monitor_description: 'watch the build',
-    })
-    mapper.complete('end_turn')
-    expect(events.at(-1)).toEqual({ type: 'status_change', status: 'background' })
-
-    mapper.applyXaiNotification(XAI_TASK_COMPLETED, {
-      task_snapshot: {
-        task_id: 'mon-1',
-        completed: true,
-        exit_code: 0,
-      },
-    })
-    expect(events.at(-1)).toEqual({ type: 'status_change', status: 'idle' })
-  })
-
-  it('holds background after the turn while a bash task is live', () => {
-    const events: AgentEvent[] = []
-    const mapper = createAcpAgentEventMapper({
-      messageId: 'message-1',
-      emit: (event) => events.push(event),
-    })
-
-    mapper.start('acp-session-1')
-    mapper.applyXaiNotification(XAI_TASK_BACKGROUNDED, {
-      tool_call_id: 'bash-tool',
-      task_id: 'bash-1',
-      command: 'sleep 1200',
-      description: 'wait',
-      output_file: '/tmp/bash-1.log',
-    })
-    mapper.complete('end_turn')
-    expect(events.at(-1)).toEqual({ type: 'status_change', status: 'background' })
-
-    mapper.applyXaiNotification(XAI_TASK_COMPLETED, {
-      task_snapshot: {
-        task_id: 'bash-1',
-        completed: true,
-        exit_code: 0,
-      },
-    })
-    expect(events.at(-1)).toEqual({ type: 'status_change', status: 'idle' })
-  })
 })
 
 const ctx = { messageId: 'msg-1' }

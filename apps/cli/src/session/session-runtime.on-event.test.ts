@@ -7,7 +7,6 @@ import type { AgentEvent } from '@superone/shared/agent-types'
 import { mapNodeSessionEvents } from '@superone/shared/node-session-event-map'
 import type { ClaudeQueryFn } from '@superone/claude'
 import { createCodexAgentEventMapper } from '@superone/codex'
-import { createAcpAgentEventMapper } from '@superone/acp'
 import { createOpenCodeAgentEventMapper } from '@superone/opencode'
 import { openNodeDatabase } from '../db/database'
 import { EventLog } from './event-log'
@@ -181,29 +180,18 @@ describe('SessionRuntime onEvent durable projection (Stage 5-A)', () => {
       harnessId: 'acp',
       expectedType: 'task_progress',
       runner: (messageId: string, emit: NonNullable<Parameters<TurnRunner>[0]['onAgentEvent']>) => {
-        const mapper = createAcpAgentEventMapper({ messageId, emit })
-        mapper.start('acp-1')
-        mapper.apply({
-          sessionUpdate: 'agent_thought_chunk',
-          content: { type: 'text', text: 'reasoning' },
-        } as never)
-        mapper.apply({
-          sessionUpdate: 'agent_message_chunk',
-          content: { type: 'text', text: 'acp' },
-        } as never)
-        mapper.applyXaiNotification('x.ai/session_notification', {
-          sessionId: 'acp-1',
-          update: {
-            sessionUpdate: 'workflow_updated',
-            run_id: 'workflow-1',
-            revision: 1,
-            name: 'review',
-            objective: 'Review changes',
-            status: 'active',
-            current_phase: 'Inspect',
-          },
+        // What the shared ACP driver emits for a thought, a reply and a Grok workflow update.
+        emit({ type: 'content_delta', messageId, delta: { type: 'thinking', thinking: 'reasoning' } })
+        emit({ type: 'content_delta', messageId, delta: { type: 'text', text: 'acp' } })
+        emit({
+          type: 'task_progress',
+          taskId: 'workflow-1',
+          description: 'review',
+          summary: 'Inspect',
+          usage: { totalTokens: 0, toolUses: 0, durationMs: 0 },
         })
-        mapper.complete('end_turn')
+        emit({ type: 'message_complete', messageId })
+        emit({ type: 'status_change', status: 'idle' })
         return 'acp'
       },
     },

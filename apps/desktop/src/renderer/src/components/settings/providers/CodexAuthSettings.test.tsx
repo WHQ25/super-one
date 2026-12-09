@@ -13,16 +13,31 @@ const cancel = vi.fn()
 const logout = vi.fn()
 const setDefault = vi.fn()
 const remove = vi.fn()
+const project = vi.hoisted(() => ({ folder: '/project' as string | null }))
 vi.mock('@/stores/app', () => ({
-  selectSettingsProjectPath: (state: { currentFolder: string }) => state.currentFolder,
-  useAppStore: (select: (state: { currentFolder: string }) => unknown) => select({ currentFolder: '/project' }),
+  selectSettingsProjectPath: (state: { currentFolder: string | null }) => state.currentFolder,
+  useAppStore: (select: (state: { currentFolder: string | null }) => unknown) => select({ currentFolder: project.folder }),
 }))
+vi.mock('../SettingsTargetMenu', () => ({ SettingsProjectSelector: () => <div>project-picker</div> }))
 Object.defineProperty(window, 'app', { configurable: true, value: { codexGetRateLimits: limits, codexGetAccountUsage: usage, codexListAccounts: list, codexStartAccountLogin: start, codexCancelAccountLogin: cancel, codexLogoutAccount: logout, codexSetDefaultAccount: setDefault, codexRemoveAccount: remove } })
 const a: CodexAccount = { id: '11111111-1111-4111-8111-111111111111', signedIn: true, isDefault: true, email: 'a@example.test', planType: 'plus', authMode: 'chatgpt', requiresOpenaiAuth: true }
 const b: CodexAccount = { ...a, id: '22222222-2222-4222-8222-222222222222', email: 'b@example.test', isDefault: false }
-beforeEach(() => { vi.clearAllMocks(); list.mockResolvedValue([]); limits.mockResolvedValue(null); usage.mockResolvedValue(null) })
+beforeEach(() => { vi.clearAllMocks(); project.folder = '/project'; list.mockResolvedValue([]); limits.mockResolvedValue(null); usage.mockResolvedValue(null) })
 
 describe('Codex account management', () => {
+  it('offers a project picker when the target has no project to read accounts through', () => {
+    project.folder = null
+    render(<CodexAuthSettings />)
+    expect(screen.getByText('project-picker')).toBeInTheDocument()
+    expect(list).not.toHaveBeenCalled()
+  })
+
+  it('shows no project picker once a project is set', async () => {
+    render(<CodexAuthSettings />)
+    await waitFor(() => expect(list).toHaveBeenCalledWith('/project'))
+    expect(screen.queryByText('project-picker')).not.toBeInTheDocument()
+  })
+
   it('keeps each account usage inside its own card and isolates failures', async () => {
     list.mockResolvedValue([a, b])
     limits.mockImplementation(async (_path, id) => {

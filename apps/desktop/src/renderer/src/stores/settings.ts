@@ -361,6 +361,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   checkMcpServers: async () => {
     try {
       const pp = getProjectPath()
+      // The probe connects from this machine, so it says nothing about a node's servers.
+      if (isRemoteProjectPath(pp)) {
+        set({ mcpStatus: [], mcpMeta: {} })
+        return
+      }
       const result = await window.app.checkMcpServers(pp)
       set({ mcpStatus: result.status, mcpMeta: result.meta })
       await get().fetchMcpLibrary()
@@ -597,7 +602,13 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
   fetchCodexMcpStatus: async (serverName) => {
     try {
-      const result = await window.app.codexGetMcpStatus(getProjectPath(), serverName)
+      const pp = getProjectPath()
+      // Status comes from a local Codex app server; a node has no route for it.
+      if (isRemoteProjectPath(pp)) {
+        set({ codexMcpStatus: [] })
+        return
+      }
+      const result = await window.app.codexGetMcpStatus(pp, serverName)
       set({ codexMcpStatus: Array.isArray(result) ? result : [] })
     } catch {
       set({ codexMcpStatus: [] })

@@ -7,6 +7,7 @@ import { Input } from '@superone/ui/components/ui/input'
 import { Switch } from '@superone/ui/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@superone/ui/components/ui/tooltip'
 import { useSettingsStore } from '@/stores/settings'
+import { isRemoteProjectPath } from '@/lib/remote-resource-ops'
 import { settingsRowClassName } from '@/components/settings/SettingsSection'
 import { SettingsSegmentedControl } from '@/components/settings/SettingsSegmentedControl'
 import { cn } from '@superone/ui/lib/utils'
@@ -268,7 +269,8 @@ export function AddServerPanel({ provider, cwd, onClose, onInstalled, onError }:
   const { t } = useTranslation()
   const { saveMcpConfig, fetchMcpConfigs, fetchCodexMcpConfigs, checkMcpServers, fetchMcpbInstalled } = useSettingsStore()
 
-  const supportsBundles = provider !== 'dsh'
+  // A bundle unpacks onto this machine, so a node project only takes a manual server.
+  const supportsBundles = provider !== 'dsh' && !isRemoteProjectPath(cwd ?? '')
   const [tab, setTab] = useState<'manual' | 'bundle'>(supportsBundles ? 'bundle' : 'manual')
   const [scope, setScope] = useState<'user' | 'project'>('user')
   const [error, setError] = useState('')

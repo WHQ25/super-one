@@ -7,6 +7,7 @@ import { useSettingsStore } from '@/stores/settings'
 import { codexProjectForScope } from '@/lib/provider-host'
 import type { CodexAccountMeters } from '../../usage/CodexAccountMeters'
 import { CodexAccountsPanel } from './CodexAccountsPanel'
+import { SettingsProjectSelector } from '../SettingsTargetMenu'
 import { useProviderAccountMeters } from '../../usage/use-provider-account-meters'
 
 export function CodexAuthSettings({ onAuthChanged }: { onAuthChanged?: () => void }) {
@@ -133,7 +134,10 @@ export function CodexAuthSettings({ onAuthChanged }: { onAuthChanged?: () => voi
     finally { if (current === generation.current) setBusy(false) }
   }
 
-  return <CodexAccountsPanel
+  return <div className="flex flex-col gap-3">
+    {/* Codex accounts are read through a project; without one, offer the target machine's. */}
+    {!projectPath && <div className="flex justify-end"><SettingsProjectSelector /></div>}
+    <CodexAccountsPanel
     accounts={accounts} meters={meters} loading={loading} busy={busy} pending={pending}
     disabled={!projectPath} error={!projectPath ? t('settings.harnesses.codexAccount.noProject') : error}
     onRefresh={() => { void refresh() }}
@@ -145,5 +149,6 @@ export function CodexAuthSettings({ onAuthChanged }: { onAuthChanged?: () => voi
     onCancel={() => { void action(async (path) => { if (pending) await window.app.codexCancelAccountLogin(path, pending.loginId); setPending(null); await refresh() }) }}
     onOpenLogin={() => { const url = pending?.authUrl ?? pending?.verificationUrl; if (url) void window.app.openExternalLink(url) }}
     onCopyCode={() => { if (pending?.userCode) void navigator.clipboard.writeText(pending.userCode).then(() => toast.success(t('settings.harnesses.codexAccount.codeCopied'))).catch((error) => setError(String(error))) }}
-  />
+    />
+  </div>
 }

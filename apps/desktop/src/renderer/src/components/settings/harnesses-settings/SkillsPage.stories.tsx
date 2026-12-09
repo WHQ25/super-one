@@ -55,7 +55,10 @@ description: Read, merge, split and fill PDF files.
 Use \`pypdf\` for merging and splitting.
 `
 
-function seed(skills: SkillInfo[], { provider = 'claude', disabled = [] }: { provider?: 'claude' | 'codex'; disabled?: string[] } = {}) {
+const LOCAL_PROJECT = '/Users/demo/projects/superone'
+const NODE_PROJECT = 'remote:node-1:/work/app'
+
+function seed(skills: SkillInfo[], { provider = 'claude', disabled = [], folder = LOCAL_PROJECT }: { provider?: 'claude' | 'codex'; disabled?: string[]; folder?: string } = {}) {
   return (Story: () => ReactElement) => {
     let disabledSkills = [...disabled]
     let codexSkills = skills
@@ -76,7 +79,10 @@ function seed(skills: SkillInfo[], { provider = 'claude', disabled = [] }: { pro
     })
     mockIpc('app', 'selectFolder', async () => null)
     mockIpc('app', 'deleteSkill', async () => undefined)
-    useAppStore.setState({ settingsProvider: provider, currentFolder: '/Users/demo/projects/superone' })
+    // A node project lists through the node's resource RPC.
+    mockIpc('environment', 'listProjects', async () => [{ projectId: 'p1', path: '/work/app', name: 'app' }])
+    mockIpc('environment', 'listRemoteSkills', async () => ({ skills: codexSkills }))
+    useAppStore.setState({ settingsProvider: provider, currentFolder: folder })
     useSettingsStore.setState({ skills: [], skillDetail: null, skillFileContent: null, skillFilePath: null, disabledSkills })
     return <Story />
   }
@@ -122,6 +128,26 @@ export const Expanded: Story = {
 
 export const Codex: Story = {
   decorators: [seed(SKILLS.map((s, i) => ({ ...s, enabled: i !== 1, builtin: i === 3 })), { provider: 'codex' })],
+}
+
+/** A node project: no folder install, since the picker reads this machine. */
+export const RemoteNode: Story = {
+  decorators: [seed(SKILLS, { folder: NODE_PROJECT })],
+  play: async ({ canvasElement }) => {
+    const screen = body(canvasElement)
+    await expect(await screen.findByText('release')).toBeInTheDocument()
+    await expect(screen.queryByRole('button', { name: /Install/ })).not.toBeInTheDocument()
+  },
+}
+
+/** Codex on a node: the per-skill switch has no node route, so rows carry none. */
+export const RemoteNodeCodex: Story = {
+  decorators: [seed(SKILLS.map((s, i) => ({ ...s, enabled: i !== 1 })), { provider: 'codex', folder: NODE_PROJECT })],
+  play: async ({ canvasElement }) => {
+    const screen = body(canvasElement)
+    await expect(await screen.findByText('release')).toBeInTheDocument()
+    await expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+  },
 }
 
 export const Empty: Story = {

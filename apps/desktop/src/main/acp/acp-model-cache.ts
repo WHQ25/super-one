@@ -11,7 +11,7 @@ import type {
 import { isAcpEffortConfigId, isAcpEffortConfigOption } from '@superone/shared/effort-labels'
 import { overlayAcpModelList } from '@superone/shared/harness/acp-mode-catalog'
 import { withoutProjectScopedWorkflows } from '@superone/shared/workflow-commands'
-import { getBuiltinAgent } from './agent-catalog'
+import { getBuiltinAgent } from '@superone/acp/agent-catalog'
 import { createDesktopAcpRuntime } from './desktop-acp-runtime'
 import { discoverAntigravitySlashCommands } from '@superone/acp/antigravity-slash-commands'
 import {

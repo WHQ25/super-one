@@ -97,7 +97,7 @@ import { forgetSessionTerminalCommandRules } from '@superone/runtime/terminal/se
 import { nextEventSeq } from './event-seq'
 import { notifySessionRecapForeground, notifySessionRecapSessionRemoved } from '../acp/acp-recap-focus'
 import { asEffortLevel } from '@superone/acp/xai-config'
-import { grokPromptIndexForUserMessage } from '../acp/acp-xai-session-ops'
+import { grokPromptIndexForUserMessage } from '@superone/acp/acp-xai-session-ops'
 import { collectChangedMessageIds, shouldPersistSessionEvent } from './message-dirty'
 import { messageDialectFor } from './message-dialect'
 import {

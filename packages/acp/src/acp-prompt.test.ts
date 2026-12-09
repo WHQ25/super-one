@@ -21,7 +21,7 @@ describe('ACP prompt content', () => {
     })
     expect(blocks[0]).toMatchObject({ type: 'text', text: 'please read @foo.ts' })
     expect(blocks.some((b) => b.type === 'resource')).toBe(true)
-    const res = blocks.find((b) => b.type === 'resource') as { resource: { text: string } }
+    const res = blocks.find((b) => b.type === 'resource') as unknown as { resource: { text: string } }
     expect(res.resource.text).toBe('export const x = 1')
   })
 })

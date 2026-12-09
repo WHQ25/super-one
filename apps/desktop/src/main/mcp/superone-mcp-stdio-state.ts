@@ -14,6 +14,7 @@ import {
   SUPERONE_MCP_STARTUP_TIMEOUT_SEC,
 } from './superone-mcp-stdio-env'
 import { SUPERONE_MCP_TOOL_TIMEOUT_SEC } from '@superone/shared/superone-mcp-timeouts'
+import type { SuperoneMcpHttpConfig, SuperoneMcpStdioConfig } from '@superone/acp/acp-mcp'
 
 export {
   SUPERONE_MCP_IPC_ENDPOINT_ENV,
@@ -28,16 +29,7 @@ interface SuperoneMcpBridgeRuntime {
   bridgeScriptPath: string
 }
 
-export interface SuperoneMcpStdioConfig {
-  command: string
-  args: string[]
-  env: Record<string, string>
-}
-
-export interface SuperoneMcpHttpConfig {
-  url: string
-  headers: Record<string, string>
-}
+export type { SuperoneMcpHttpConfig, SuperoneMcpStdioConfig }
 
 export interface CodexSuperoneMcpConfig {
   url: string

@@ -12,7 +12,7 @@ import { mapPermissionRequest } from '@superone/acp/permission-map'
 import { decideAcpPermission, shouldAutoAllowAcpPermission } from './acp-permission-preapprove'
 import { createXaiCorrelationState } from '@superone/acp/xai-state'
 import { ensureAntigravityAutoBootstrap } from './antigravity-auto-bootstrap'
-import { closeAntigravityThinkingStep, finalizeAntigravityTurnThinking, openAntigravityThinkingStep, stampAntigravityThoughtDeltas, type AntigravityTurnThinkingScope } from './antigravity-runtime-bridge'
+import { closeAntigravityThinkingStep, finalizeAntigravityTurnThinking, openAntigravityThinkingStep, stampAntigravityThoughtDeltas, type AntigravityTurnThinkingScope } from '@superone/acp/antigravity-runtime-bridge'
 import { ANTIGRAVITY_SYSTEM_PROMPT_APPEND, antigravitySystemPromptAppend } from '../agent/superone-system-prompt'
 import { antigravityPermissionDisposition, antigravityPermissionRequestOptions, antigravityPermissionMode, antigravitySessionMeta, extractAntigravitySecurityWarning, extractAntigravityToolNameFromTitle, extractAntigravityUserInputQuestion, isAntigravityUserInputRequest, makeAntigravityUserInputResponse, normalizeAntigravitySessionUpdate, sanitizeAntigravityToolPayload, selectAntigravityAutoApprovedOptionId } from '@superone/acp/antigravity-protocol'
 import {

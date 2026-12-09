@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GrokAuthService } from './grok-auth-service'
-import { authenticateGrokCached } from './grok-cached-auth'
+import { authenticateGrokCached } from '@superone/acp/grok-cached-auth'
 import type { GrokAuthConnection } from './grok-auth-connection'
 vi.mock('./grok-auth-connection', () => ({ openGrokAuthConnection: vi.fn() }))
 

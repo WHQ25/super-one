@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import {
   agent,
   methods,
@@ -7,21 +7,10 @@ import {
   RequestError,
   type Stream,
 } from '@agentclientprotocol/sdk'
-import { createDesktopAcpRuntime } from './desktop-acp-runtime'
+import { createAcpRuntime } from './acp-runtime'
+import { createTestAcpRuntimeHost } from './testing/acp-runtime-host'
 import { ACP_RATE_LIMITED_ERROR_CODE } from './acp-request-error'
 import type { AgentEvent } from '@superone/shared/agent-types'
-
-vi.mock('../logger', () => ({
-  default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
-}))
-
-vi.mock('../agent/resolve-cli', () => ({
-  getNodeRuntime: () => ({ executable: '/fake/node', env: { NODE_FAKE: '1' } }),
-}))
-
-vi.mock('../mcp/mcp-config-service', () => ({
-  listMcpConfigs: vi.fn(() => []),
-}))
 
 type PromptHandler = (turn: number, sessionId: string, ctx: {
   client: { notify: (method: string, params: unknown) => Promise<void> }
@@ -65,7 +54,8 @@ async function startRuntime(
   extra: { cancelStopFallbackMs?: number } = {},
 ) {
   const events: AgentEvent[] = []
-  const runtime = await createDesktopAcpRuntime({
+  const runtime = await createAcpRuntime({
+    host: createTestAcpRuntimeHost(),
     launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
     permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
     streamFactory: async () => makeAgentStream(onPrompt),

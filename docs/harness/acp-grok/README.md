@@ -19,17 +19,19 @@ Last updated: 2026-12-03
 
 | Runtime | Entry | Notes |
 |---|---|---|
-| Desktop sessions | `apps/desktop/src/main/session/backends/acp-backend.ts`, `apps/desktop/src/main/acp/acp-runtime.ts` | Resident session: steer, fork, cancel fallback, host fs/terminals |
+| Desktop sessions | `apps/desktop/src/main/session/backends/acp-backend.ts`, `packages/acp/src/acp-runtime.ts` | Resident session: steer, fork, cancel fallback, host fs/terminals |
 | Node turns | `packages/acp/src/run-turn.ts` | Spawns one agent process per turn |
 | Protocol layer (both hosts) | `packages/acp/src` | `agent-event-mapper.ts`, `tool-normalization.ts`, `tool-result-map.ts`, `config-map.ts`, `permission-map.ts`, `process.ts`, `xai-event-map.ts`, `xai-state.ts`, `xai-elicit.ts` |
 | Runtime discovery | `packages/runtime/src/harness/grok-runtime.ts` | Resolves `grok` |
 
 ### Protocol layer ownership
 
-`packages/acp` owns ACP mapping, tool normalization, config parsing, permission
-mapping, process spawn, session load/resume (`session-resume`) and xAI
-notification state. Desktop deep-imports these modules (`@superone/acp/<file>`)
-and keeps only its driver and Electron glue.
+`packages/acp` owns the resident ACP driver (`acp-runtime`), ACP mapping, tool
+normalization, config parsing, permission mapping, process spawn, session
+load/resume (`session-resume`) and xAI notification state. Desktop deep-imports
+these modules (`@superone/acp/<file>`) and keeps its session backend
+(`acp-backend.ts`) and Electron glue; `desktop-acp-runtime.ts` binds the driver's
+host.
 Change ACP protocol behaviour in the package, not in desktop.
 
 Host differences are options, not copies:
@@ -41,6 +43,7 @@ Host differences are options, not copies:
 | `hostHandlesModelsUpdate`, `hostHandlesInterjections` | `true`: the runtime refreshes the model cache, the backend echoes interjections | unset: the mapper emits `acp_models` and `user_message_appended` |
 | `MapPermissionRequestOptions` | Antigravity raw-input rewrite and security warning (`antigravityPermissionRequestOptions`) for every agent | The same options for Antigravity sessions |
 | `SpawnAcpProcessOptions.log`, `createXaiCorrelationState({ debug })` | Main-process logger | none |
+| `AcpRuntimeHost` (`AcpRuntimeOptions.host`) | `desktopAcpRuntimeHost`: main-process logger and event trace, shell PATH, harness launch resolvers and CLI version checks, MCP config sources, permission pre-decision, live Bash view, unsaved editor buffers, main-thread guard | Not bound yet (slice 8) |
 | `AntigravityUsageReadDeps` (`readAntigravityRateLimits`) | Login-shell PATH and the desktop `agy` launch resolver | Not called yet |
 | `AntigravityHostPorts` (`configureAntigravityHost`) | `safeStorage` cipher for API keys; stops the bash-output log tail when a background Bash task ends | Plaintext keys; no log tail |
 

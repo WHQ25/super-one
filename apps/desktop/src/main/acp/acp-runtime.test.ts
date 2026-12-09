@@ -24,17 +24,17 @@ import {
   XAI_SCHEDULED_TASK_INJECT_PROMPT,
   XAI_YOLO_MODE_CHANGED,
   xaiExtWireMethod,
-} from './acp-xai-extensions'
-import { XAI_UPDATE_MCP_SERVERS } from './acp-xai-mcp-status'
+} from '@superone/acp/acp-xai-extensions'
+import { XAI_UPDATE_MCP_SERVERS } from '@superone/acp/acp-xai-mcp-status'
 import {
   XAI_COMPACT_CONVERSATION,
   XAI_INTERJECT,
   XAI_REWIND_EXECUTE,
-} from './acp-xai-session-ops'
+} from '@superone/acp/acp-xai-session-ops'
 import { setSuperoneMcpBridgeRuntime } from '../mcp/superone-mcp-stdio-state'
 import { deriveSuperoneMcpSessionToken } from '../mcp/superone-mcp-auth'
 import { ACP_SYSTEM_PROMPT_BLOCK } from '../agent/superone-system-prompt'
-import { acpHostContextText } from './acp-host-context'
+import { acpHostContextText } from '@superone/acp/acp-host-context'
 import type { AgentEvent } from '@superone/shared/agent-types'
 import { withTempSuperoneHome } from '../../test/fixtures/temp-superone-home'
 

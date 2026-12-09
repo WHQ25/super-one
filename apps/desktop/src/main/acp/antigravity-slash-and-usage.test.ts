@@ -23,7 +23,7 @@ import {
   stampAntigravityThoughtDeltas,
   syncAntigravityTurnFromDb,
   type AntigravityTurnThinkingScope,
-} from './antigravity-runtime-bridge'
+} from '@superone/acp/antigravity-runtime-bridge'
 import {
   discoverAntigravitySlashCommands,
   parseSkillFrontmatter,

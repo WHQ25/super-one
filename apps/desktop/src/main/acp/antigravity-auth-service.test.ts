@@ -17,7 +17,7 @@ import {
   prepareAntigravitySpawnContext,
   validateAntigravityLoginCodeResponse,
 } from '@superone/acp/antigravity-profile'
-import { authenticateAntigravityRuntime } from './antigravity-runtime-bridge'
+import { authenticateAntigravityRuntime } from '@superone/acp/antigravity-runtime-bridge'
 
 const tempHomes: string[] = []
 

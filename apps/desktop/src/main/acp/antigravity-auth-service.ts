@@ -23,7 +23,7 @@ import {
   validateAntigravityLoginCodeResponse,
   validateAntigravityOAuthUrl,
 } from '@superone/acp/antigravity-profile'
-import { clearAntigravityUsageCache } from './antigravity-cli-usage'
+import { clearAntigravityUsageCache } from '@superone/acp/antigravity-cli-usage'
 
 export type {
   AntigravityAuthConnection,

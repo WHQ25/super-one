@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { antigravityAccountProviderId } from '@superone/shared/antigravity-auth'
-import { antigravityAccountStore } from '@superone/acp/antigravity-profile'
+import type { AntigravityUsageCliRun } from '@superone/runtime/usage'
+import { antigravityAccountStore } from './antigravity-profile'
 import {
   ANTIGRAVITY_USAGE_CLI_ARGS,
   clearAntigravityUsageCache,
@@ -172,7 +173,7 @@ describe('antigravity-cli-usage', () => {
       JSON.stringify({ access_token: 'tok-biz', email: 'biz@corp.example' }),
     )
 
-    const runCli = vi.fn(async () => SAMPLE_CLI_OUTPUT)
+    const runCli = vi.fn(async (_run: AntigravityUsageCliRun) => SAMPLE_CLI_OUTPUT)
     const deps = {
       customHome,
       ensurePath: async () => {},

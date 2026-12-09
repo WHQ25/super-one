@@ -12,7 +12,7 @@ import { ANTIGRAVITY_SITE_CUSTOMIZE_SOURCE } from './antigravity-auto-bootstrap'
 import {
   extractAllAntigravityUsageRecords,
   extractAntigravityTurnUsageAndThinking,
-} from './antigravity-db-usage'
+} from '@superone/acp/antigravity-db-usage'
 import {
   advanceAntigravityThinkingStepAfterTools,
   closeAntigravityThinkingStep,

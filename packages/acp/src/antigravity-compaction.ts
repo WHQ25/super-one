@@ -6,7 +6,7 @@ import {
   parseAntigravityStepMetadata,
   stepTotalOutputTokens,
   type AntigravityStepMetadata,
-} from '@superone/acp/antigravity-db-proto'
+} from './antigravity-db-proto'
 import { resolveAntigravityConversationDbPath } from './antigravity-db-usage'
 
 /** Planner response. Compaction checkpoints are a different step and stay out of turn usage. */

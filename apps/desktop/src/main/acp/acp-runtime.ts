@@ -170,7 +170,7 @@ import {
   finishAntigravityManualCompaction,
   observeAntigravityCompaction,
   readAntigravityCompactionSteps,
-} from './antigravity-compaction'
+} from '@superone/acp/antigravity-compaction'
 import {
   isAntigravityUserInputRequest,
   normalizeAntigravitySessionUpdate,

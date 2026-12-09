@@ -3,14 +3,12 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import type { ProviderRateLimits } from '@superone/shared/agent-types'
 import { antigravityAccountId, isAntigravityAccountProvider } from '@superone/shared/antigravity-auth'
-import { resolveDesktopAntigravityLaunch } from '../harness/antigravity-launch'
-import { ensureShellPath } from '../shell-path'
 import {
   antigravityAccountStore,
   extractAntigravityAuthUrlsFromStderrChunk,
   isAccountAuthSatisfied,
   prepareAntigravitySpawnContext,
-} from '@superone/acp/antigravity-profile'
+} from './antigravity-profile'
 import {
   isAntigravityAuthPrompt,
   readAntigravityCliUsage,
@@ -64,8 +62,10 @@ export function ensureAntigravityCliHome(profileDir: string): string {
 export interface AntigravityUsageReadDeps {
   customHome?: string
   now?: () => number
-  ensurePath?: () => Promise<void>
-  resolveLaunch?: () => { command: string } | null
+  /** Makes the host's login-shell PATH visible before the CLI is resolved. */
+  ensurePath: () => Promise<void>
+  /** The host's `agy` launch, or null when Antigravity is not installed. */
+  resolveLaunch: () => { command: string } | null
   runCli?: (opts: AntigravityUsageCliRun) => Promise<string | null>
 }
 
@@ -80,9 +80,9 @@ function resolveRequestedAccountId(apiProviderId?: string | null): { valid: bool
 }
 
 export async function readAntigravityRateLimits(
-  force = false,
-  apiProviderId?: string | null,
-  deps: AntigravityUsageReadDeps = {},
+  force: boolean,
+  apiProviderId: string | null | undefined,
+  deps: AntigravityUsageReadDeps,
 ): Promise<ProviderRateLimits | null> {
   const { valid, accountId } = resolveRequestedAccountId(apiProviderId)
   if (!valid) return null
@@ -103,8 +103,8 @@ export async function readAntigravityRateLimits(
     now: deps.now,
     runCli: deps.runCli,
     launch: async () => {
-      await (deps.ensurePath ?? ensureShellPath)()
-      const launch = (deps.resolveLaunch ?? resolveDesktopAntigravityLaunch)()
+      await deps.ensurePath()
+      const launch = deps.resolveLaunch()
       if (!launch) return null
       const spawnCtx = prepareAntigravitySpawnContext({ accountId: account.id, customHome })
       const env: NodeJS.ProcessEnv = { ...spawnCtx.baseEnv, ...spawnCtx.extraEnv }

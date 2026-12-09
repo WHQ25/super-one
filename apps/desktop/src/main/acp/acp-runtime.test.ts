@@ -984,6 +984,30 @@ describe('createAcpRuntime (in-process agent)', () => {
     await runtime.close()
   })
 
+  // Grok starts sessions in its config `ui.permission_mode`; `_meta.autoMode: false`
+  // does not turn a configured Auto off, so create and load must send the baseline.
+  it.each([
+    { via: 'session/new', resumeSessionId: undefined },
+    { via: 'session/load', resumeSessionId: 'prior-grok-session' },
+  ])('sends the Ask baseline after Grok $via', async ({ resumeSessionId }) => {
+    const captured: CapturedRequests = { newSession: null, prompts: [], notifications: [] }
+    const loadCapture: CapturedLoad = { loads: [], news: 0 }
+    const runtime = await createDesktopAcpRuntime({
+      launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
+      permissionMode: 'default',
+      resumeSessionId,
+      permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
+      streamFactory: async () => makeEchoAgentStream(captured, { loadSession: true }, loadCapture),
+    })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(loadCapture.loads).toHaveLength(resumeSessionId ? 1 : 0)
+    expect(captured.notifications).toContainEqual({
+      method: XAI_YOLO_MODE_CHANGED_WIRE,
+      params: { yolo_mode: false, auto_mode: false, permission_mode: 'ask' },
+    })
+    await runtime.close()
+  })
+
   it('setPermissionMode notifies x.ai/yolo_mode_changed with always-approve params', async () => {
     const captured: CapturedRequests = { newSession: null, prompts: [], notifications: [] }
     const runtime = await createDesktopAcpRuntime({

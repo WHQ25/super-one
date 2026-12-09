@@ -368,6 +368,9 @@ interface CachedReading {
   value: ProviderRateLimits | null
 }
 
+/** One cache slot for the CLI's own login on a host without managed accounts. */
+export const ANTIGRAVITY_CLI_LOGIN_CACHE_KEY = 'cli-login'
+
 const cachedReadings = new Map<string, CachedReading>()
 const inFlightReadings = new Map<string, Promise<ProviderRateLimits | null>>()
 

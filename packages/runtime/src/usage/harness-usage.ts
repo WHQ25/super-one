@@ -3,8 +3,9 @@
  *
  * The desktop gauge picks its data source in the renderer (`UsageStatusIcon`);
  * a phone cannot, so the same four-way choice — Claude OAuth, third-party
- * Claude gateway, Codex ChatGPT, Grok over ACP — lives here and lands on the
- * shared `RemoteUsage` shape. Every source keeps its own throttle / cache, so
+ * Claude gateway, Codex ChatGPT, Grok / Antigravity over ACP — lives here and
+ * lands on the shared `RemoteUsage` shape. Desktop and node both serve it as `harness.usage`,
+ * each with its own sources. Every source keeps its own throttle / cache, so
  * calling this on each turn end costs no extra upstream requests.
  */
 
@@ -33,8 +34,11 @@ export interface HarnessUsageRequest {
 }
 
 export interface HarnessUsageDeps {
-  /** `claude auth status` `apiProvider` of the default login — `'firstParty'` means an OAuth subscription. */
-  claudeApiProvider: () => string | null | undefined
+  /**
+   * `claude auth status` `apiProvider` of the default login — `'firstParty'` means an OAuth subscription.
+   * A host that does not track it omits this and reads the stored login; no OAuth login reads as no meter.
+   */
+  claudeApiProvider?: () => string | null | undefined
   claudeRateLimits: (force: boolean, credentialDir: string | null) => Promise<ClaudeRateLimits | null>
   claudeAccounts: () => Promise<ClaudeAccount[]>
   providerRateLimits: (apiProviderId: string, force: boolean) => Promise<ProviderRateLimits | null>
@@ -93,7 +97,7 @@ export async function readHarnessUsage(request: HarnessUsageRequest, deps: Harne
       if (!limits || limits.windows.length === 0) return null
       return { ...limits, kind: 'provider', account: null }
     }
-    if (!isClaudeAccountProvider(apiProviderId) && deps.claudeApiProvider() !== 'firstParty') return null
+    if (!isClaudeAccountProvider(apiProviderId) && deps.claudeApiProvider && deps.claudeApiProvider() !== 'firstParty') return null
     const limits = await deps.claudeRateLimits(force, credentialDir)
     if (!limits || limits.windows.length === 0) return null
     const accounts = await deps.claudeAccounts().catch(() => [] as ClaudeAccount[])

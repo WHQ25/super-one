@@ -80,6 +80,12 @@ describe('readHarnessUsage', () => {
     expect(d.claudeRateLimits).not.toHaveBeenCalled()
   })
 
+  it('reads the stored default login when the host does not track its provider', async () => {
+    const d = deps({ claudeApiProvider: undefined })
+    expect(await readHarnessUsage({ provider: 'claude', projectPath: '/p' }, d)).toMatchObject({ kind: 'claude', account: 'a@x.io' })
+    expect(d.claudeRateLimits).toHaveBeenCalledWith(false, null)
+  })
+
   it('flattens Codex primary / secondary into labelled windows and carries credits and stats', async () => {
     const d = deps()
     const usage = await readHarnessUsage({ provider: 'codex', projectPath: '/p', sessionId: 's1' }, d)

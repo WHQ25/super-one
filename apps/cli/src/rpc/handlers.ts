@@ -32,6 +32,7 @@ import { dispatchSessionArchiveRpc, SESSION_ARCHIVE_RPC_METHODS } from './sessio
 import { dispatchResourceRpc, RESOURCE_RPC_METHODS, type ResourceHost } from '@superone/runtime/server/rpc-resources'
 import { AUTOMATION_RPC_METHODS, dispatchAutomationRpc } from '@superone/runtime/server/rpc-automations'
 import { CODEX_RPC_METHODS, dispatchCodexRpc } from './codex-handlers'
+import { dispatchHarnessUsageRpc, HARNESS_USAGE_RPC_METHODS } from './harness-usage-handlers'
 import { dispatchSessionProviderRpc, SESSION_PROVIDER_RPC_METHODS } from '@superone/runtime/server/rpc-session-providers'
 import { dispatchHarnessResourcesRpc, HARNESS_RESOURCES_RPC_METHODS } from './harness-resources-handlers'
 import { dispatchHarnessCatalogRpc, HARNESS_CATALOG_RPC_METHODS } from './harness-catalog-handlers'
@@ -114,6 +115,7 @@ export const CLI_EXTENSION_METHODS: ReadonlySet<string> = new Set([
   ...HARNESS_RESOURCES_RPC_METHODS,
   ...HARNESS_CATALOG_RPC_METHODS,
   ...CODEX_RPC_METHODS,
+  ...HARNESS_USAGE_RPC_METHODS,
   ...claudeAccounts.methods,
   ...VOICE_RPC_METHODS,
   ...BOT_TOOLS_RPC_METHODS,
@@ -202,6 +204,17 @@ export async function dispatchCliRpc(method: string, payload: unknown, ctx: RpcC
       ?? await dispatchHarnessCatalogRpc(method, payload, harnessCtx)
     if (harnessResult) return harnessResult
   }
+
+  const usage = await dispatchHarnessUsageRpc(method, payload, {
+    nodeHome: configDirname(ctx.settingsConfigPath),
+    client: ctx.client,
+    projects: ctx.projects,
+    sessions: ctx.sessions,
+    harnesses: ctx.harnesses,
+    providers: ctx.providers,
+    providerOptions: () => ({ experimentalClaudeOpenAiChatEnabled: loadNodeAgentSettings(ctx.settingsConfigPath).experimentalClaudeOpenAiChatEnabled }),
+  })
+  if (usage) return usage
 
   const codex = await dispatchCodexRpc(method, payload, {
     nodeHome: configDirname(ctx.settingsConfigPath),

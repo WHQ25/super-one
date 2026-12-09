@@ -1,8 +1,7 @@
 import { setCryptoBackend } from '@superone/relay-client'
 import { nodeChannelCrypto } from '@superone/relay-client/node-crypto'
 import { installNodeRemoteContent } from './session/remote-content'
-import { nodeDefaultClaudeProviderId } from './session/claude-accounts'
-import { nodeCodexAccountStore } from './session/codex-accounts'
+import { nodeDefaultApiProviderId } from './session/default-api-provider'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { watchHarnessCatalogStamp } from './session/harness-catalog-watch'
 import { compactEnvironmentEvents, EVENT_LOG_RETAIN_WINDOW_MS, readNodeEventStats, scheduleEventLogCompact } from '@superone/runtime/session/event-log-compact'
@@ -358,12 +357,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     identity.environmentId,
     turnRunner,
     {
-      defaultApiProviderId: (harness) => {
-        if (harness === 'claude') return nodeDefaultClaudeProviderId(providers.listBindings())
-        if (harness !== 'codex') return null
-        return providers.listBindings().find((binding) => binding.consumer === 'chat:codex')?.credentialId
-          ?? nodeCodexAccountStore(paths.nodeHome).defaultProviderId()
-      },
+      defaultApiProviderId: (harness) => nodeDefaultApiProviderId(harness, providers.listBindings(), paths.nodeHome),
       controllerLabel: (clientSessionId) => clientSessionLabel(auth, config.nodeHome, clientSessionId),
       terminalTabsGate: terminalTools.gate,
       routedTerminalGate: terminalTools.routedGate,

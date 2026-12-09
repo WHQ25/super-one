@@ -81,7 +81,7 @@ export const MarkdownWithSourceTab: Story = { args: { filePath: 'docs/guide.md' 
 export const Image: Story = { args: { filePath: 'shots/diagram.png' } }
 export const Svg: Story = {
   args: { filePath: 'shots/mark.svg' },
-  // The image menu's Copy Image reads the file through its media URL.
+  // The image menu's Copy Image and Copy Source read the file through its media URL.
   beforeEach: () => {
     const fetch = window.fetch
     window.fetch = async (input, init) => (String(input).endsWith('/shots/mark.svg') ? new Response(SVG) : fetch(input, init))

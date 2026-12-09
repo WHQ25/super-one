@@ -3410,12 +3410,14 @@ export type Messages = {
     image: {
       copyImage: string
       copyPrompt: string
+      copySource: string
       openFolder: string
       addToChat: string
       download: string
       saveAs: string
       copied: string
       promptCopied: string
+      sourceCopied: string
       copyFailed: string
       downloaded: string
       downloadFailed: string
@@ -10147,12 +10149,14 @@ export const en: Messages = {
     image: {
       copyImage: 'Copy Image',
       copyPrompt: 'Copy Prompt',
+      copySource: 'Copy Source',
       openFolder: 'Open Folder',
       addToChat: 'Add to Chat',
       download: 'Download',
       saveAs: 'Save As',
       copied: 'Image copied to clipboard',
       promptCopied: 'Prompt copied to clipboard',
+      sourceCopied: 'SVG source copied to clipboard',
       copyFailed: 'Copy failed: {{error}}',
       downloaded: 'Image saved to {{path}}',
       downloadFailed: 'Download failed: {{error}}',

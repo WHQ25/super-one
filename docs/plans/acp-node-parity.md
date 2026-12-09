@@ -63,10 +63,11 @@ dependencies.
 2. **Launch layer.**
    - Move `oauth-url`, `account-paths`, `account-store`, `profile` and
      `applyAntigravityPermissionLaunchArgs`.
-   - Ports: the home root and a secret cipher (`antigravity-host.ts`). Desktop binds
-     its variant home and `safeStorage`. The node keeps the defaults:
-     `resolveSuperoneHome()` and plaintext. It only reads accounts, and it never
-     hands out another host's ciphertext as a key.
+   - The home comes from `resolveSuperoneHome()`, which follows the
+     `SUPERONE_HOME` that desktop exports at startup. The one port is the secret
+     cipher (`antigravity-host.ts`): desktop binds `safeStorage`, and the node keeps
+     plaintext. The node only reads accounts, and it never hands out another
+     host's ciphertext as a key.
    - The node builds env and args for each turn from the turn's `permissionMode`.
 3. **Pure modules.**
    - `db-proto`, `permission` (and move `GrokAskUserQuestionParams` out of desktop's

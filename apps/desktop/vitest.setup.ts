@@ -27,8 +27,6 @@ vi.mock('electron', () => ({
   },
 }))
 vi.mock('@electron-toolkit/utils', () => ({ is: { dev: false } }))
-// Bind the shared Antigravity modules to the mocked app home, as the main entry does.
-await import('./src/main/acp/antigravity-host-setup')
 // Spawners await the login-shell PATH; tests must never run the user's shell.
 vi.mock('./src/main/shell-path', () => ({
   ensureShellPath: () => Promise.resolve(),

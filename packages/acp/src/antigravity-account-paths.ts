@@ -2,10 +2,11 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { ANTIGRAVITY_CLI_ACCOUNT_ID } from '@superone/shared/antigravity-auth'
-import { antigravityHost } from './antigravity-host'
+import { resolveSuperoneHome } from '@superone/runtime/fs/superone-home'
 
+/** Desktop exports its variant home as SUPERONE_HOME at startup; a node uses its own. */
 export function resolveAntigravityRoot(customHome?: string): string {
-  return join(customHome ?? antigravityHost().superoneHome(), 'antigravity')
+  return join(customHome ?? resolveSuperoneHome(), 'antigravity')
 }
 
 export function resolveAntigravityProfileDir(customHome?: string): string {

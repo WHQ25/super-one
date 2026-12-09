@@ -10,6 +10,12 @@ control leases, sessions, and harness execution. Root repository rules apply.
   and Cursor package adapters. Inspect that dispatcher for current support.
   Simulation is opt-in for tests (`allowSimulatedFallback: true`); missing
   production binaries or unsupported harnesses fail closed.
+- ACP sessions (`acp-grok`, `acp-antigravity`, `acp`) run on the driver desktop
+  uses: `@superone/acp/resident-runner` keeps one agent process per session,
+  bound to `src/session/node-acp-runtime-host.ts`. Like the other resident
+  harnesses it reports to the idle reaper (`listActiveRuntimes`), and the next
+  turn resumes the agent session. Host differences are in the
+  [Grok ownership table](../../docs/harness/acp-grok/README.md#protocol-layer-ownership).
 - `HarnessManager` persists installation readiness. The advertised harness list
   includes enabled, ready harnesses; `session.create` checks readiness.
   Catalog id `acp-grok` and session id `acp` are different contracts.

@@ -46,8 +46,8 @@ bunx vitest run \
   apps/desktop/src/main/acp/ \
   apps/desktop/src/main/session/backends/acp-backend.test.ts \
   packages/shared/src/harness/harness-capabilities.test.ts \
-  packages/acp/src/run-turn.test.ts \
-  packages/acp/src/xai-event-map.ts
+  packages/acp/src/resident-runner.test.ts \
+  packages/acp/src/xai-event-map.test.ts
 ```
 
 From `apps/desktop` for renderer permission chrome:
@@ -66,7 +66,7 @@ bunx vitest run \
 | Plan enter | setPermissionMode(plan) → set_mode, no yolo |
 | allow-always-mcp | auto-allow selects allow-always-mcp for builtins |
 | ExtNotification bus | `@superone/acp` `xai-event-map` parse + map workflow/subagent/usage |
-| Node reverse RPCs | `packages/acp` `run-turn` elicit; ask/exit after parity PR4 |
+| Node reverse RPCs | `packages/acp` `resident-runner`: permission, ask, exit-plan and elicit routing |
 | Permission card Always | ACP + `allowAlwaysAllow` uses the four-button row |
 | clientInfo.version | non-placeholder version string |
 | harness caps | acp supportsMcp/plan/todos |

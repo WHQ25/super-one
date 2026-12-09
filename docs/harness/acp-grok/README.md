@@ -20,7 +20,7 @@ Last updated: 2026-12-03
 | Runtime | Entry | Notes |
 |---|---|---|
 | Desktop sessions | `apps/desktop/src/main/session/backends/acp-backend.ts`, `packages/acp/src/acp-runtime.ts` | Resident session: steer, fork, cancel fallback, host fs/terminals |
-| Node turns | `packages/acp/src/run-turn.ts` | Spawns one agent process per turn |
+| Node sessions | `packages/acp/src/resident-runner.ts`, `apps/cli/src/session/node-acp-runtime-host.ts` | Same driver as desktop, one agent process per session: steer, interrupt, rewind, idle release |
 | Protocol layer (both hosts) | `packages/acp/src` | `agent-event-mapper.ts`, `tool-normalization.ts`, `tool-result-map.ts`, `config-map.ts`, `permission-map.ts`, `process.ts`, `xai-event-map.ts`, `xai-state.ts`, `xai-elicit.ts` |
 | Runtime discovery | `packages/runtime/src/harness/grok-runtime.ts` | Resolves `grok` |
 
@@ -34,28 +34,21 @@ these modules (`@superone/acp/<file>`) and keeps its session backend
 host.
 Change ACP protocol behaviour in the package, not in desktop.
 
-Host differences are options, not copies:
+Both hosts run the same driver. Host differences are ports and options, not copies:
 
-| Option | Desktop | Node |
+| Port or option | Desktop | Node |
 |---|---|---|
-| `AcpKnownToolCalls` (`MapSessionUpdateOptions.knownToolCalls`) | One per runtime, spanning turn and wake scopes | One per `createAcpAgentEventMapper` |
-| `yoloBaseline` | Tracked Ask/Auto/Always mode | The turn's permission mode |
-| `hostHandlesModelsUpdate`, `hostHandlesInterjections` | `true`: the runtime refreshes the model cache, the backend echoes interjections | unset: the mapper emits `acp_models` and `user_message_appended` |
+| `AcpRuntimeHost` (`AcpRuntimeOptions.host`) | `desktopAcpRuntimeHost`: main-process logger and event trace, shell PATH, harness launch resolvers and CLI version checks, MCP config sources, permission pre-decision, live Bash view, unsaved editor buffers, main-thread guard | `createNodeAcpRuntimeHost`: warnings and errors to the console, the launch the router already resolved, the same CLI version checks, SuperOne's host-action MCP over loopback HTTP plus a bound bot's MCP servers; no user MCP config, pre-decision, Bash view, buffers or guard |
 | `MapPermissionRequestOptions` | Antigravity raw-input rewrite and security warning (`antigravityPermissionRequestOptions`) for every agent | The same options for Antigravity sessions |
-| `SpawnAcpProcessOptions.log`, `createXaiCorrelationState({ debug })` | Main-process logger | none |
-| `AcpRuntimeHost` (`AcpRuntimeOptions.host`) | `desktopAcpRuntimeHost`: main-process logger and event trace, shell PATH, harness launch resolvers and CLI version checks, MCP config sources, permission pre-decision, live Bash view, unsaved editor buffers, main-thread guard | Not bound yet (slice 8) |
-| `AntigravityUsageReadDeps` (`readAntigravityRateLimits`) | Login-shell PATH and the desktop `agy` launch resolver | Not called yet |
+| Session control | `acp-backend.ts`: live model, effort, MCP login and reconnect, fork, `/compact` | `resident-runner.ts`: applies the turn's permission mode and model before each prompt; restarts the agent with resume when the launch, session append, extra roots or session MCP servers change |
+| `AntigravityUsageReadDeps` (`readAntigravityRateLimits`) | Login-shell PATH and the desktop `agy` launch resolver | Not called |
 | `AntigravityHostPorts` (`configureAntigravityHost`) | `safeStorage` cipher for API keys; stops the bash-output log tail when a background Bash task ends | Plaintext keys; no log tail |
 
-Node reopens the previous turn's agent session the same way desktop does, and
-launches `agy` through the shared Antigravity profile and launch modules. It
-normalizes Antigravity tool updates and permission prompts with the shared
-`antigravity-protocol`. The background-task, subagent and workflow trackers are
-in `packages/acp`, as are the usage, compaction and turn-thinking readers, but only
-desktop's resident runtime drives them; elicitation is still desktop-only
-([parity plan](../../plans/acp-node-parity.md)). `acp-fs` and
-`acp-terminals` are in `packages/acp`, but node still advertises no fs/terminal
-client capabilities to non-Grok agents.
+Both auto-trust the folder (`x.ai/folderTrust`): adding the project is the trust
+decision. Both hold the session status at `background` while a monitor or
+background Bash runs (`MonitorSessionHold`). The node's idle reaper releases an
+agent through `listActiveRuntimes` / `disposeSession` like other resident
+harnesses; the next turn resumes the agent session.
 
 ## Pin locations
 

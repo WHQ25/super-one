@@ -11,7 +11,7 @@ import { ROOM_MESSAGE_MAX, type RoomMember, type RoomPostOptions } from '@supero
 import { isComposerPasteChip } from '@superone/shared/user-message-parts'
 import { findMiniAppMentionMarkers } from '@superone/shared/miniapp-mention-marker'
 import type { MentionKind, ReplyComment } from '@/stores/chat'
-import { buildReplyCommentsText } from '@/stores/chat-store/helpers/reply-comments'
+import { messageContextSuffix } from '@superone/shared/message-context-text'
 import { useAppStore } from '@/stores/app'
 import { useMiniAppStore } from '@/stores/miniapp'
 import { cachedEnvironmentMentionLabels, loadEnvironmentMentionCandidates } from '@/lib/environment-mention-catalog'
@@ -177,18 +177,7 @@ export function RoomChatInput({
     const currentQuotes = quotesRef.current
     const currentReplyComments = replyCommentsRef.current
     if (!trimmed && currentQuotes.length === 0 && currentReplyComments.length === 0) return
-    let quoteSuffix = ''
-    if (currentQuotes.length === 1) {
-      quoteSuffix = `\n\n<quote>\n${currentQuotes[0]}\n</quote>`
-    } else if (currentQuotes.length > 1) {
-      const inner = currentQuotes
-        .map((q, i) => `<quote${i + 1}>\n${q}\n</quote${i + 1}>`)
-        .join('\n')
-      quoteSuffix = `\n\n<quote>\n${inner}\n</quote>`
-    }
-    const replyCommentText = buildReplyCommentsText(currentReplyComments)
-    const replyCommentSuffix = replyCommentText ? `\n\n${replyCommentText}` : ''
-    const suffix = `${quoteSuffix}${replyCommentSuffix}`
+    const suffix = messageContextSuffix({ userSelections: currentQuotes, replyComments: currentReplyComments })
     const payload = trimmed ? `${trimmed}${suffix}` : suffix.trimStart()
     if (payload.length > ROOM_MESSAGE_MAX) {
       toast.error(t('rooms.messageTooLong', { max: ROOM_MESSAGE_MAX }))

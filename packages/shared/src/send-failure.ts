@@ -1,5 +1,7 @@
-import type { AgentEvent, ChatMessage, ChatMessageContext, ContentBlock, ImageAttachment } from './agent-types'
+import type { AgentEvent, ChatMessage, ChatMessageContext, ChatMessageReplyComment, ContentBlock, ImageAttachment } from './agent-types'
 import { parseInputRequestError } from './input-request'
+import { messageContextSuffix } from './message-context-text'
+import { joinComposerTextSegments } from './user-message-parts'
 import type { DraftSessionSettings } from './environment/draft-rpc'
 
 /** Desktop recovery for a remote first turn that the node may never have seen. */
@@ -91,26 +93,37 @@ export function markSendFailure(messages: readonly ChatMessage[], id: string, er
 
 export interface FailedMessageResend {
   clientMessageId: string
+  /** What the agent reads: the user's words and every chip's text, as the first send built it. */
   content: string
+  /** The user's own words, for a session title. */
+  text: string
   userMessageContent: ContentBlock[]
   contexts?: ChatMessageContext[]
+  userSelections?: string[]
+  replyComments?: ChatMessageReplyComment[]
   images?: ImageAttachment[]
 }
 
 /**
  * A failed row sent again from what the transcript kept, for when the original
  * request is gone (a reload, a reconnect). Same id, so the host reuses its row.
- * Null when the row is not a failed send, or its form submission was refused
- * for good (an answered or expired request cannot be resent).
+ * The chips (quotes, comments, contexts) go back into the agent's text the way
+ * the first send appended them. Null when the row is not a failed send, or its
+ * form submission was refused for good (an answered or expired request cannot
+ * be resent).
  */
 export function failedMessageResend(message: ChatMessage): FailedMessageResend | null {
   const failure = message.metadata?.sendFailure
   if (!failure || parseInputRequestError(failure.error)) return null
+  const text = joinComposerTextSegments(message.content.flatMap((b) => (b.type === 'text' ? [b] : []))).trim()
   return {
     clientMessageId: message.id,
-    content: message.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join(''),
+    content: text + messageContextSuffix(message),
+    text,
     userMessageContent: message.content,
     ...(message.contexts?.length ? { contexts: message.contexts } : {}),
+    ...(message.userSelections?.length ? { userSelections: message.userSelections } : {}),
+    ...(message.replyComments?.length ? { replyComments: message.replyComments } : {}),
     ...(message.attachments?.length ? { images: message.attachments } : {}),
   }
 }

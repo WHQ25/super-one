@@ -456,10 +456,12 @@ export async function resendSessionMessage(
         images: resend.images,
         userMessageContent: resend.userMessageContent,
         contexts: resend.contexts,
+        userSelections: resend.userSelections,
+        replyComments: resend.replyComments,
       }),
       clientMessageId: resend.clientMessageId,
     },
-    titleText: resend.content,
+    titleText: resend.text || resend.content,
     // A stale Resend: the host already has this message and ran nothing new.
     onDelivered: (result) => {
       if (isDuplicateSend(result)) writeScope.patch(() => ({ awaitingAssistantReply: false }))

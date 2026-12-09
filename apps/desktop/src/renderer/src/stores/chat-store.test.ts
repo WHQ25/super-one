@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { AgentEvent, ChatMessage, ClaudeResources, CodexResources } from '@superone/shared/agent-types'
 import type { BrowserAnnotation } from './chat'
 import { useQueuedSteeringStore } from './queued-steering'
+import { failedMessageResend } from '@superone/shared/send-failure'
 
 const mockSetActiveWorktree = vi.fn()
 const mockClearWorktree = vi.fn().mockResolvedValue(undefined)
@@ -6594,6 +6595,26 @@ describe('reply comments (sticky notes on agent replies)', () => {
     expect(userMsg?.userSelections).toEqual(['a quote'])
     expect(userMsg?.replyComments).toEqual([{ quote: 'use a Range', text: 'why not marks?' }])
     expect(sess.replyComments).toEqual([])
+  })
+
+  it('a Resend from the transcript row gives the agent the same text the first send did', async () => {
+    const store = useChatStore.getState()
+    store.setMiniAppContext('app-a', { appName: 'App A', summary: 'info', content: 'ctx-data', mode: 'inject' })
+    store.addUserSelection('first quote')
+    store.addUserSelection('second quote')
+    store.addReplyComment(comment)
+    store.addBrowserAnnotation({ id: 'a1', kind: 'element', selector: '#btn', comment: 'too tight', pageUrl: 'https://x', pageTitle: 'X', screenshot: null, styleChanges: [] })
+    await store.sendMessage('fix it')
+    const payload = mockWindowEnvironment.sendSessionMessage.mock.calls[0][1]
+    const row = getActiveDraftSession('/test')!.messages.find((m) => m.role === 'user')!
+    const resend = failedMessageResend({ ...row, metadata: { sendFailure: { error: 'offline' } } })
+    expect(resend).toMatchObject({
+      content: payload.text,
+      text: 'fix it',
+      userSelections: ['first quote', 'second quote'],
+      replyComments: [{ quote: 'use a Range', text: 'why not marks?' }],
+      contexts: row.contexts,
+    })
   })
 })
 

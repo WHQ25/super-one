@@ -9,7 +9,7 @@ import { CodeCommentNoteHost } from '@/components/annotations/CodeCommentNoteHos
 import { closeCodeCommentNote } from '@/components/annotations/code-comment-note'
 import { useAppStore } from '@/stores/app'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat-store'
-import { buildReplyCommentsText } from '@/stores/chat-store/helpers/reply-comments'
+import { replyCommentsText } from '@superone/shared/message-context-text'
 import { CodeFileEditor } from './CodeFileEditor'
 
 describe('CodeFileEditor', () => {
@@ -215,7 +215,7 @@ describe('CodeFileEditor', () => {
         surface: 'code',
         quote: '/proj/src/app.ts:L2:C0-C13:D\n-const b = 2\n+const b = 999',
       })
-      const injected = buildReplyCommentsText(comments)
+      const injected = replyCommentsText(comments)
       expect(injected).toContain('1. On this passage:\n> a passage\nComment: from chat')
       expect(injected).toContain('2. On this passage:\n> /proj/src/app.ts:L2:C0-C13:D\n> -const b = 2\n> +const b = 999\nComment: keep the old default')
       await waitFor(() => {

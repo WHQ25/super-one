@@ -18,20 +18,3 @@ export interface ReplyComment {
 export function newReplyCommentId(): string {
   return `reply-comment-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
 }
-
-function quoteLines(quote: string): string {
-  return quote.split('\n').map((line) => `> ${line}`).join('\n')
-}
-
-/** The block the agent reads for the comments sent with a turn; empty when none. */
-export function buildReplyCommentsText(comments: readonly ReplyComment[]): string {
-  if (comments.length === 0) return ''
-  const items = comments.map((c, i) => `${i + 1}. On this passage:\n${quoteLines(c.quote)}\nComment: ${c.text}`)
-  return [
-    '<reply_comments>',
-    'The user commented on passages of this conversation:',
-    '',
-    items.join('\n\n'),
-    '</reply_comments>',
-  ].join('\n')
-}

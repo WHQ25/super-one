@@ -9,7 +9,7 @@ import { pendingSlashCommandFrom } from '@superone/chat-core'
 import { deliverUserSend } from './send-replay'
 import { newMessageId } from '@superone/shared/message-id'
 import { browserAnnotationContext, buildBrowserAnnotationText } from './browser-annotation'
-import { buildReplyCommentsText } from './reply-comments'
+import { miniAppContextText, quotedSelectionsText, replyCommentsText } from '@superone/shared/message-context-text'
 import { createDefaultPerSessionState, createSessionId } from '../defaults'
 import { createLocalTextUserMessage, formatCodexLoginStart, parseCodexCommand, type CodexCommand } from './codex-helpers'
 import { resetLock, type ChatStoreSet } from './lifecycle'
@@ -160,30 +160,19 @@ export async function sendMessageImpl(
   // nodes; fall back to session state for non-editor callers (e.g. remote commands).
   const userAttachments = explicitAttachments ?? session.attachments
   const attachments: ImageAttachment[] = [...userAttachments, ...annotationImages]
-  const annotationSuffix = annotations.length > 0
-    ? '\n\n' + annotations.map(buildBrowserAnnotationText).join('\n\n')
-    : ''
+  const annotationSuffix = annotations.map((a) => `\n\n${buildBrowserAnnotationText(a)}`).join('')
   const mentions: Mention[] = explicitMentions ?? session.mentions
 
   const rawContent = content.trim()
   const activeContexts = Object.values(session.miniAppContexts).filter(
     (slot) => slot.mode === 'inject' || slot.checked,
   )
-  const contextSuffix = activeContexts.length > 0
-    ? '\n\n' + activeContexts.map((ctx) => `<app-context app="${ctx.appName}" summary="${ctx.summary}">\n${ctx.content}\n</app-context>`).join('\n\n')
-    : ''
+  // A Resend rebuilds these blocks from the bubble with `messageContextSuffix`; keep the two in step.
+  const contextSuffix = activeContexts.map((ctx) => `\n\n${miniAppContextText(ctx)}`).join('')
   const userSelections = session.userSelections
-  let quoteSuffix = ''
-  if (userSelections.length === 1) {
-    quoteSuffix = `\n\n<quote>\n${userSelections[0]}\n</quote>`
-  } else if (userSelections.length > 1) {
-    const inner = userSelections
-      .map((s, i) => `<quote${i + 1}>\n${s}\n</quote${i + 1}>`)
-      .join('\n')
-    quoteSuffix = `\n\n<quote>\n${inner}\n</quote>`
-  }
+  const quoteSuffix = userSelections.length > 0 ? `\n\n${quotedSelectionsText(userSelections)}` : ''
   const replyComments = session.replyComments
-  const replyCommentSuffix = replyComments.length > 0 ? '\n\n' + buildReplyCommentsText(replyComments) : ''
+  const replyCommentSuffix = replyComments.length > 0 ? `\n\n${replyCommentsText(replyComments)}` : ''
   const messageReplyComments = replyComments.map(({ quote, text }) => ({ quote, text }))
   const effectiveProvider: ChatProvider = resolveProvider(session)
   // @codex / @grok — the agent id is already decided, so the reminder pins it

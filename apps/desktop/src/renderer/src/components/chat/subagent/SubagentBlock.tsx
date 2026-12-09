@@ -110,7 +110,7 @@ export function SubagentBlock({
   const tokens = useActiveSession(
     (state) => state.subagentTokens[taskBlock.toolUseId] ?? ZERO_TOKENS,
   )
-  const colors = useSubagentColors(taskBlock.toolUseId)
+  const colors = useSubagentColors(taskBlock.toolUseId, taskInput.isImageGenerator)
   const isPendingPermission = useActiveSession((state) => (
     state.pendingPermissions?.some((permission) => permission.toolUseId === taskBlock.toolUseId) ?? false
   ))

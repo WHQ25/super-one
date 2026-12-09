@@ -110,15 +110,39 @@ function backgroundShell(finished: boolean): ContentBlock[] {
   ]
 }
 
-function SubagentTurn({ childCount, running, named = 0, background, widgets = false }: {
+/** Antigravity's built-in image subagent next to an ordinary one, to compare the fixed colour with a pool draw. */
+function imageGeneratorShells(): ContentBlock[] {
+  const shell = (toolUseId: string, subagentType: string, description: string, isImageGenerator = false): ContentBlock => ({
+    type: 'tool_use',
+    toolName: 'Agent',
+    toolUseId,
+    status: 'complete',
+    input: JSON.stringify({ description, subagent_type: subagentType, ...(isImageGenerator ? { isImageGenerator } : {}) }),
+    remoteDetail: JSON.stringify(['subagent-turn', 'tool', toolUseId]),
+    taskUsage: { totalTokens: 18_240, toolUses: 2, durationMs: 21_000 },
+    // Finished without a saved path, so the turn-end gallery adds no placeholder.
+    taskStatus: 'completed',
+  } as ContentBlock)
+  return [
+    shell('banana-1', 'image-generator', 'Transparent Asset Generator', true),
+    { type: 'tool_result', toolUseId: 'banana-1', summary: 'Drew the glowing banana on a transparent background.' } as ContentBlock,
+    shell('browser-1', 'browser', 'Check the asset on the landing page'),
+    { type: 'tool_result', toolUseId: 'browser-1', summary: 'The asset renders.' } as ContentBlock,
+  ]
+}
+
+function SubagentTurn({ childCount, running, named = 0, background, widgets = false, imageGenerator = false }: {
   childCount: number
   running: boolean
   named?: number
   background?: 'running' | 'finished'
   widgets?: boolean
+  imageGenerator?: boolean
 }) {
   const status = running ? 'streaming' : 'complete'
-  const content: ContentBlock[] = background
+  const content: ContentBlock[] = imageGenerator
+    ? [{ type: 'text', text: 'Drawing the asset with the image generator.' } as ContentBlock, ...imageGeneratorShells()]
+    : background
     ? [{ type: 'text', text: 'Reviewing in the background.' } as ContentBlock, ...backgroundShell(background === 'finished')]
     : named > 0
     ? [
@@ -191,6 +215,11 @@ export const BackgroundRunningAfterTurn: Story = {
 export const BackgroundFinished: Story = {
   name: 'Background · finished once the task notification lands',
   args: { childCount: 0, running: false, background: 'finished' },
+}
+
+export const ImageGenerator: Story = {
+  name: 'Collapsed · Antigravity image generator (banana glyph, Nano Banana tag, fixed yellow)',
+  args: { childCount: 0, running: false, imageGenerator: true },
 }
 
 export const WidgetCalls: Story = {

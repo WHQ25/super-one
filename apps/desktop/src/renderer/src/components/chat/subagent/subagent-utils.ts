@@ -264,6 +264,7 @@ export interface ParsedTaskInput {
   model?: string
   runInBackground: boolean
   isSwarmWorker?: boolean
+  isImageGenerator?: boolean
 }
 
 /**
@@ -347,6 +348,7 @@ export function parseTaskInput(input: string): ParsedTaskInput {
     model: params.model ? String(params.model) : undefined,
     runInBackground: params.run_in_background === true || params.background === true,
     isSwarmWorker: params.isSwarmWorker === true,
+    isImageGenerator: params.isImageGenerator === true,
   }
 }
 

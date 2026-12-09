@@ -164,6 +164,11 @@ Non-obvious upstream behaviors that SuperOne depends on.
 - **SuperOne code**: `apps/desktop/src/main/acp/acp-mcp.ts`, `apps/desktop/src/main/acp/acp-runtime.ts`, `apps/desktop/src/main/acp/antigravity-mcp-config.ts`, `apps/desktop/src/main/session/backends/acp-backend.ts`, `apps/desktop/src/main/mcp/superone-mcp-stdio-inactive.ts`, `apps/desktop/src/main/mcp/superone-mcp-stdio-bridge.ts`
 - **Guard**: `apps/desktop/src/main/acp/acp-mcp.test.ts`, `apps/desktop/src/main/acp/acp-runtime.test.ts`, `apps/desktop/src/main/acp/antigravity-mcp-config.test.ts`, `apps/desktop/src/main/mcp/superone-mcp-stdio-bridge.test.ts`
 
+## 18. Built-in `image-generator` and `browser` subagent types on `invoke_subagent` (observed in 1.5.27)
 
-
-
+- **Behavior**:
+  1. `invoke_subagent` names its target in `rawInput.TypeName`. Besides agents the model defines with `define_subagent`, `agy` ships built-in types: `image-generator` (`customizations/builtin/agents/image_generator.go`, gated by the `enable-image-generator-subagent` flag) and `browser`. Across 63 local transcripts these were the only two `TypeName` values (26 and 6 calls).
+  2. `TypeName` is a plain string, and another harness can carry a custom agent called `image-generator`. `normalizeAntigravityRawInput` therefore sets `isImageGenerator: true` on the normalized `Agent` input next to `subagent_type`; the ACP mapper and the remote input projection keep the flag, and the subagent card reads only the flag for its banana glyph, "Nano Banana" tag and fixed colour. The saved-image gallery fallback still keys on the type name.
+  3. With a `Subagents: [...]` batch, only the first entry's type is read.
+- **SuperOne code**: `apps/desktop/src/main/acp/antigravity-protocol.ts`, `packages/acp/src/tool-normalization.ts`, `packages/shared/src/tool-ui.ts`, `packages/shared/src/remote-tool-input.ts`, `packages/chat-view/src/presenters/SubagentBlock.tsx`, `packages/chat-view/src/presenters/subagent-colors.ts`, `packages/chat-view/src/presenters/media-generation.ts`
+- **Guard**: `apps/desktop/src/main/acp/antigravity-subagent.test.ts`, `packages/acp/src/agent-event-mapper.test.ts`, `packages/shared/src/remote-tool-input.test.ts`, `apps/desktop/src/renderer/src/components/chat/subagent/subagent-utils.test.ts`, `packages/chat-view/src/presenters/subagent-colors.test.ts`

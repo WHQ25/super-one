@@ -98,8 +98,11 @@ import { parseWorkflowLaunch, stripWorkflowNamePrefix, workflowToolTargetLabel }
 import { TurnDetailSection } from './TurnDetailSection'
 
 /** Same pool and draw as the desktop store, keyed the way each card keys it there. */
-function usePortableSubagentColors(key: string) {
-  return useMemo(() => getSubagentColorClasses(key ? portableSubagentColorIndex(key) : undefined), [key])
+function usePortableSubagentColors(key: string, isImageGenerator = false) {
+  return useMemo(
+    () => getSubagentColorClasses(key ? portableSubagentColorIndex(key) : undefined, isImageGenerator),
+    [key, isImageGenerator],
+  )
 }
 
 function parseRecord(value: string): Record<string, unknown> {
@@ -693,6 +696,7 @@ function portableTaskInput(input: string, toolSummary?: string) {
     prompt: String(params.prompt ?? ''),
     model: typeof params.model === 'string' ? params.model : undefined,
     isSwarmWorker: params.isSwarmWorker === true,
+    isImageGenerator: params.isImageGenerator === true,
   }
 }
 
@@ -709,7 +713,6 @@ function PortableSubagent({
   isStreaming,
 }: TurnSubagentPresenterProps) {
   const [expanded, setExpanded] = useState(false)
-  const colors = usePortableSubagentColors(taskBlock.toolUseId)
   const isAsync = taskBlock.runInBackground === true || parseRecord(taskBlock.input).run_in_background === true
   // The phone has no `taskProgress`; the task facts patched onto the block stand
   // in for it. A background run's `tool_result` is only its launch receipt.
@@ -721,6 +724,8 @@ function PortableSubagent({
   const shellRun = subagentRunState({ ...runFacts, hasResult: !!shellResultBlock })
   const { detail, status: detailStatus, retry } = useDeferredToolDetail(taskBlock.remoteDetail, expanded, !shellRun.isRunning, taskBlock.toolUseId)
   const input = detail.input ?? taskBlock.input
+  const taskInput = portableTaskInput(input, taskBlock.toolSummary)
+  const colors = usePortableSubagentColors(taskBlock.toolUseId, taskInput.isImageGenerator)
   const childBlocks = detail.childBlocks ?? shellChildBlocks
   const resultBlock: ContentBlock | undefined = detail.result
     ? { type: 'tool_result', toolUseId: taskBlock.toolUseId, summary: detail.result }
@@ -762,7 +767,7 @@ function PortableSubagent({
   return (
     <SubagentBlockPresenter
       toolUseId={taskBlock.toolUseId}
-      taskInput={portableTaskInput(input, taskBlock.toolSummary)}
+      taskInput={taskInput}
       colors={colors}
       isAsync={isAsync}
       isRunning={isRunning}

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Bot, ArrowUp, ArrowDown, Wrench, Check, Loader2, TriangleAlert, CircleSlash } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 import { Streamdown } from 'streamdown'
-import { BeeIcon, SubagentIdentityTag, dedupeSubagentDescription } from '@superone/chat-view/presenters/SubagentBlock'
+import { SubagentIcon, SubagentIdentityTag, dedupeSubagentDescription } from '@superone/chat-view/presenters/SubagentBlock'
 import type { ContentBlock, ChatMessage } from '@superone/shared/agent-types'
 import { useActiveSession } from '@/stores/chat'
 import { useSubagentNavigation, type SubagentViewState } from './subagent-navigation-context'
@@ -101,7 +101,7 @@ function SubagentFullViewBody({ segment: shell }: { segment: SubagentSegment }) 
   const toolUseId = taskBlock.toolUseId
   const tokens = useActiveSession((s) => s.subagentTokens[toolUseId] ?? ZERO_TOKENS)
   const colorIdx = useActiveSession((s) => s.subagentColors[toolUseId])
-  const colors = useMemo(() => getSubagentColorClasses(colorIdx), [colorIdx])
+  const colors = useMemo(() => getSubagentColorClasses(colorIdx, taskInput.isImageGenerator), [colorIdx, taskInput.isImageGenerator])
 
   const toolResultMap = useMemo(() => buildToolResultMap(childBlocks), [childBlocks])
   const toolErrorMaps = useMemo(() => buildToolErrorMaps(childBlocks), [childBlocks])
@@ -157,11 +157,7 @@ function SubagentFullViewBody({ segment: shell }: { segment: SubagentSegment }) 
         >
           <ArrowLeft className="size-3.5" />
         </button>
-        {taskInput.isSwarmWorker ? (
-          <BeeIcon color="currentColor" className={cn('size-4 shrink-0', colors.text)} />
-        ) : (
-          <Bot className={cn('size-3.5 shrink-0', colors.text)} />
-        )}
+        <SubagentIcon input={taskInput} className={colors.text} />
         <SubagentIdentityTag input={taskInput} colors={colors} />
         <span className="min-w-0 truncate font-medium text-foreground">
           {dedupeSubagentDescription(headerTitle, taskInput)}

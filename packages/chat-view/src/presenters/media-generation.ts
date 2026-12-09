@@ -13,6 +13,7 @@ import {
   toSavedPaths,
   type GenerationResult,
 } from '@superone/chat-core/turn-process/media-tools'
+import { isImageGeneratorSubagentType } from '@superone/shared/tool-ui'
 
 export {
   isFailedGenerationResult,
@@ -157,8 +158,7 @@ export function subagentGeneratedImages(
   if (isSuccessfulGenerationResult(resultText)) {
     return toImageGenerationItems(id, input, resultText)
   }
-  const subagentType = typeof input.subagent_type === 'string' ? input.subagent_type.trim().toLowerCase() : ''
-  if (subagentType !== 'image-generator') return []
+  if (!isImageGeneratorSubagentType(input.subagent_type)) return []
   const source = [taskResultText, resultText].filter((s): s is string => typeof s === 'string' && s.length > 0).join('\n')
   if (source) {
     const savedPaths: string[] = []

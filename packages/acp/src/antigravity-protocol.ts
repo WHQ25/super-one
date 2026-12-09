@@ -6,7 +6,7 @@ import type { PermissionMode } from '@superone/shared/agent-types'
 import { looksLikeComputerUseOutline } from '@superone/shared/computer-use-result-shape'
 import { looksLikeSessionArchiveToon } from '@superone/shared/session-archive-result-shape'
 import { isOrchestratorDispatchToolName, isOrchestratorReportToolName } from '@superone/shared/orchestrator-tools'
-import { claudeMcpToolRuleName, formatAgentToolOutput, isSuperoneMcpServerName, parseMcpToolName, SUPERONE_KNOWN_MCP_BARE_TOOLS } from '@superone/shared/tool-ui'
+import { claudeMcpToolRuleName, formatAgentToolOutput, isImageGeneratorSubagentType, isSuperoneMcpServerName, parseMcpToolName, SUPERONE_KNOWN_MCP_BARE_TOOLS } from '@superone/shared/tool-ui'
 import {
   applyAntigravityBuiltinToolInput, compactDiffPair, inferAntigravityWireTool,
   isAntigravityNonBashExecuteTool, isAntigravityTranscriptOutputTool, resolveAntigravityTranscriptToolOutput,
@@ -300,6 +300,7 @@ export function normalizeAntigravityRawInput(
     inObj.variant = 'Agent'
     if (inObj.run_in_background === undefined) inObj.run_in_background = true
     setStringIfMissing(inObj, 'subagent_type', pickFromSubagent(['subagent_type', 'TypeName', 'type_name', 'agent_type', 'type']))
+    if (isImageGeneratorSubagentType(inObj.subagent_type)) inObj.isImageGenerator = true
     setStringIfMissing(inObj, 'prompt', pickFromSubagent(['prompt', 'Prompt', 'task', 'objective']))
     const model = pickFromSubagent(['model', 'Model'])
     if (model && model !== 'inherit') setStringIfMissing(inObj, 'model', model)

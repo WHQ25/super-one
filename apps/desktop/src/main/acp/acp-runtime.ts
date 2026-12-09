@@ -179,7 +179,7 @@ import {
   cancelAntigravitySubagentWakeupWait,
   disposeAntigravitySubagentTracker,
   noteAntigravitySubagentEvents,
-} from './antigravity-subagent'
+} from '@superone/acp/antigravity-subagent'
 import {
   assertExternalCliCompatible,
   assertExternalCliVersionCompatible,

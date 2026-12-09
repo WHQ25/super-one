@@ -1,18 +1,14 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentEvent } from '@superone/shared/agent-types'
 import { MonitorSessionHold } from '@superone/shared/monitor-session-hold'
-
-vi.mock('../logger', () => ({
-  default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
-}))
 
 import {
   extractBackgroundTaskLaunchFromText,
   extractSpawnedBackgroundTasksFromTranscript,
-} from '@superone/acp/antigravity-background-task-transcript'
+} from './antigravity-background-task-transcript'
 import {
   disposeAntigravitySubagentTracker,
   noteAntigravitySubagentEvents,

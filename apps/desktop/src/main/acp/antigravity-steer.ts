@@ -5,7 +5,7 @@ import {
   type AntigravityTurnThinkingScope,
   type AntigravityWireTurnUsage,
 } from './antigravity-runtime-bridge'
-import { markAntigravityForegroundTurnEnded } from './antigravity-subagent'
+import { markAntigravityForegroundTurnEnded } from '@superone/acp/antigravity-subagent'
 
 export interface AntigravityPromptWireResponse {
   stopReason?: unknown

@@ -4,12 +4,12 @@ import type { AgentEvent, WorkflowAgentRow, WorkflowPhaseRow } from '@superone/s
 import {
   normalizeWorkflowAgentState,
   parseAntigravityWorkflowLog,
-} from '@superone/chat-view/presenters/workflow-utils'
+} from '@superone/shared/workflow-log'
 import {
   deriveAntigravityBrainRootFromLogPath,
   summarizeAntigravityAgentTranscript,
-} from '../antigravity-workflow-transcripts'
-import { resolveAntigravityBrainRoots } from '@superone/acp/antigravity-profile'
+} from './antigravity-workflow-transcripts'
+import { resolveAntigravityBrainRoots } from './antigravity-profile'
 
 export interface AntigravityWorkflowLiveSnapshot {
   signature: string

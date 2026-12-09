@@ -4,10 +4,6 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent } from '@superone/shared/agent-types'
 
-vi.mock('../logger', () => ({
-  default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
-}))
-
 import {
   disposeAntigravitySubagentTracker,
   markAntigravityForegroundTurnEnded,
@@ -124,7 +120,6 @@ describe('antigravity background run_workflow live tracking', () => {
           delta: {
             type: 'tool_result',
             toolUseId: 'call_wf_6',
-            toolName: 'Workflow',
             summary: ackSummary,
             isError: false,
           },
@@ -343,7 +338,6 @@ describe('antigravity background run_workflow live tracking', () => {
           delta: {
             type: 'tool_result',
             toolUseId: 'call_wf_9',
-            toolName: 'Workflow',
             summary: 'done',
             isError: false,
           },

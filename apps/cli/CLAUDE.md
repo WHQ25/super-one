@@ -23,7 +23,10 @@ control leases, sessions, and harness execution. Root repository rules apply.
   events and legacy deltas must not emit the same text twice.
 - Permission responses settle once. Permission, question, and plan prompts have no
   deadline (desktop parity); interrupt/close deny pending work and emit terminal
-  events. Do not introduce busy polling or a second permission path.
+  events. Do not introduce busy polling or a second permission path. Reading an
+  agent's on-disk transcripts on a timer only while its subagents or background
+  tasks run (`antigravity-subagent`) is not busy polling: the agent emits no events
+  for them.
 - Remote capabilities go through CLI RPC → environment gateway → renderer by
   `connectionId`. Remote project keys must not reach a local SessionManager path.
 - Bots live on the desktop. A node runs the sessions of a bot bound to it:

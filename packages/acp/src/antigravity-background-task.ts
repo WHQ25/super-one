@@ -1,5 +1,5 @@
 import type { AgentEvent } from '@superone/shared/agent-types'
-import { unwatchBashOutput } from '../bash-output-watcher'
+import { antigravityHost } from './antigravity-host'
 import {
   expectedTranscriptToolNameForTracked,
   extractBackgroundTaskLaunchFromText,
@@ -7,7 +7,7 @@ import {
   extractSpawnedBackgroundTasksFromTranscript,
   normalizeSpawnedBackgroundToolName,
   parseBackgroundToolUseInput,
-} from '@superone/acp/antigravity-background-task-transcript'
+} from './antigravity-background-task-transcript'
 import {
   finishTrackedWorkflowTask,
   pollWorkflowTaskProgress,
@@ -115,7 +115,7 @@ function startTrackedBackgroundTask(
 
 function stopLogWatch(entry: TrackedBackgroundTask): void {
   if (entry.toolName !== 'Bash') return
-  unwatchBashOutput(entry.toolUseId)
+  antigravityHost().stopBashOutputWatch(entry.toolUseId)
 }
 
 function finishTrackedBackgroundTask(

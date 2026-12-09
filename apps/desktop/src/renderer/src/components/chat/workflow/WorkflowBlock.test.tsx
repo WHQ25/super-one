@@ -33,6 +33,7 @@ const hoisted = vi.hoisted(() => ({
     },
   },
   navOpen: vi.fn(),
+  readWorkflowScript: vi.fn(async (): Promise<string | null> => null),
 }))
 
 vi.mock('@/stores/chat', () => ({
@@ -75,6 +76,12 @@ vi.mock('./use-workflow-agents', async (importOriginal) => {
     },
   }
 })
+
+vi.mock('./workflow-artifacts', () => ({
+  useWorkflowSessionRef: () => null,
+  listWorkflowAgents: async () => null,
+  readWorkflowScript: hoisted.readWorkflowScript,
+}))
 
 vi.mock('./use-workflow-output', () => ({
   useWorkflowOutput: () => null,
@@ -125,6 +132,7 @@ function claudeResult(): ContentBlock {
 }
 
 beforeEach(() => {
+  hoisted.readWorkflowScript.mockReset().mockResolvedValue(null)
   hoisted.sessionState = {
     subagentTokens: {},
     subagentColors: {},
@@ -209,9 +217,7 @@ describe('WorkflowBlock — Grok launch without transcript', () => {
         #{ title: "Catalog", detail: "enumerate Grok Build capabilities" },
     ],
 };`
-    Object.assign(window, {
-      app: { readWorkflowScript: vi.fn().mockResolvedValue(rhai) },
-    })
+    hoisted.readWorkflowScript.mockResolvedValue(rhai)
     hoisted.sessionState.taskProgress = {
       tc_wf: {
         description: 'grok-build-parity',

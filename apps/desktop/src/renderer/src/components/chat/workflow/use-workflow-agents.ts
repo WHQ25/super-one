@@ -1,27 +1,32 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useEffectEvent } from 'react'
 import type { WorkflowAgentRow } from '@superone/shared/agent-types'
 import type { WorkflowNormalizedAgent } from '@superone/chat-view/presenters/workflow-utils'
+import { listWorkflowAgents, useWorkflowSessionRef } from './workflow-artifacts'
 
 export type WorkflowAgentInfo = WorkflowNormalizedAgent
 
+const NO_AGENTS: WorkflowAgentInfo[] = []
+
 export function useWorkflowAgents(transcriptDir: string | undefined, enabled: boolean, refreshKey?: unknown): WorkflowAgentInfo[] {
-  const [agents, setAgents] = useState<WorkflowAgentInfo[]>([])
+  const [loaded, setLoaded] = useState<{ dir: string; agents: WorkflowAgentInfo[] } | null>(null)
+  const session = useWorkflowSessionRef()
   const active = enabled && !!transcriptDir
   // Clear during render, not in the effect, so a re-enabled panel never shows the last list.
-  if (!active && agents.length > 0) setAgents([])
+  if (!active && loaded) setLoaded(null)
+  // The effect re-runs per refresh, not per list; it reads the rows shown for this run.
+  const readHeld = useEffectEvent(() => (loaded?.dir === transcriptDir ? loaded.agents : NO_AGENTS))
 
   useEffect(() => {
     if (!enabled || !transcriptDir) return
     let cancelled = false
-    Promise.resolve(window.app.listWorkflowAgents?.(transcriptDir)).then((list) => {
-      if (!cancelled) setAgents(Array.isArray(list) ? list : [])
-    }).catch(() => {
-      if (!cancelled) setAgents([])
+    // A poll the host did not answer keeps the rows already shown for this run.
+    void listWorkflowAgents(session, transcriptDir, readHeld()).then((agents) => {
+      if (!cancelled && agents) setLoaded({ dir: transcriptDir, agents })
     })
     return () => { cancelled = true }
-  }, [transcriptDir, enabled, refreshKey])
+  }, [transcriptDir, enabled, refreshKey, session])
 
-  return agents
+  return loaded && loaded.dir === transcriptDir ? loaded.agents : NO_AGENTS
 }
 
 export function mergeLiveWorkflowAgents(

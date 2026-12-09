@@ -39,7 +39,7 @@ const SESSION_READ = new Set([
   'session.suggestedTaskLaunchOptions', 'composer.await',
   'session.scheduledSend.get', 'session.previewRewind', 'session.contextUsage', 'session.mcpStatus',
   'session.inbox.list', 'session.connection.reconnect', 'session.catchUpPrompt', 'session.toolChunk',
-  'session.collaborationMailbox.list',
+  'session.collaborationMailbox.list', 'session.workflowAgents', 'session.workflowScript',
   'sessionList.scheduledSends', 'sessionList.page', 'sessionList.pinned', 'sessionList.settled',
   'sessionList.search', 'sessionList.find',
   'draft.list', 'collaboration.listProfiles',

@@ -1,5 +1,15 @@
 import { useEffect } from 'react'
 import { useChatStore } from '@/stores/chat'
+import { mockIpc } from '../../../../../../.storybook/mock-ipc'
+
+/** The session host's answers for a run's files (`session.workflowAgents`, `session.workflowScript`). */
+export function mockWorkflowFiles(files: { agents?: unknown[]; script?: (path: string) => string | null }): void {
+  mockIpc('environment', 'callSession', async (_connectionId: unknown, _sessionId: unknown, method: unknown, input: unknown) => {
+    if (method === 'session.workflowAgents') return files.agents ?? []
+    if (method === 'session.workflowScript') return files.script?.((input as { path: string }).path) ?? null
+    return null
+  })
+}
 
 export interface SeedTaskProgressValue {
   completed: boolean

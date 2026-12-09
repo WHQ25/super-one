@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { parseWorkflowGraph, attachWorkflowChildren, type WorkflowGraph } from './workflow-graph'
+import { readWorkflowScript, useWorkflowSessionRef } from './workflow-artifacts'
 
 export interface ChildWorkflowScript {
   name?: string
@@ -35,6 +36,7 @@ function collectChildScripts(
 export function useResolvedWorkflowGraph(script: string | undefined): ResolvedWorkflow {
   const root = useMemo(() => (script ? parseWorkflowGraph(script) : null), [script])
   const [scripts, setScripts] = useState<Map<string, string>>(new Map())
+  const session = useWorkflowSessionRef()
   // Clear during render, not in the effect, so a later script never resolves against old children.
   if (!root && scripts.size > 0) setScripts(new Map())
 
@@ -51,7 +53,7 @@ export function useResolvedWorkflowGraph(script: string | undefined): ResolvedWo
         for (const path of frontier) {
           if (visited.has(path)) continue
           visited.add(path)
-          const src = await Promise.resolve(window.app.readWorkflowScript?.(path)).catch(() => null)
+          const src = await readWorkflowScript(session, path)
           if (typeof src === 'string') {
             map.set(path, src)
             next.push(...childScriptPaths(parseWorkflowGraph(src)))
@@ -66,7 +68,7 @@ export function useResolvedWorkflowGraph(script: string | undefined): ResolvedWo
     return () => {
       cancelled = true
     }
-  }, [root])
+  }, [root, session])
 
   return useMemo(() => {
     if (!root) return { graph: null, childScripts: [] }

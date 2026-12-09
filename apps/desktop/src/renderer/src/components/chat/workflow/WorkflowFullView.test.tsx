@@ -15,6 +15,7 @@ const hoisted = vi.hoisted(() => ({
     }>,
   },
   navClose: vi.fn(),
+  listWorkflowAgents: vi.fn(async (): Promise<unknown[] | null> => null),
   subagentJsonlCalls: [] as Array<{ outputFile?: string; enabled: boolean; skipAuthoritativeRead?: boolean }>,
   subagentJsonlByFile: {} as Record<string, { entries: Array<{ type: string; toolName?: string; text?: string; result?: string; isError?: boolean }>; resultText?: string }>,
   codeBlockCalls: [] as Array<{ code: string; language: string }>,
@@ -22,6 +23,12 @@ const hoisted = vi.hoisted(() => ({
 
 vi.mock('@/stores/chat', () => ({
   useActiveSession: (selector: (s: typeof hoisted.sessionState) => unknown) => selector(hoisted.sessionState),
+}))
+
+vi.mock('./workflow-artifacts', () => ({
+  useWorkflowSessionRef: () => null,
+  listWorkflowAgents: hoisted.listWorkflowAgents,
+  readWorkflowScript: async () => null,
 }))
 
 vi.mock('react-i18next', () => ({
@@ -120,6 +127,7 @@ beforeEach(() => {
     taskProgress: {},
   }
   hoisted.navClose.mockClear()
+  hoisted.listWorkflowAgents.mockReset().mockResolvedValue(null)
   hoisted.subagentJsonlCalls = []
   hoisted.subagentJsonlByFile = {}
   hoisted.codeBlockCalls = []
@@ -293,11 +301,7 @@ describe('WorkflowFullView', () => {
       resultText: 'done',
     }
 
-    Object.assign(window, {
-      app: {
-        listWorkflowAgents: vi.fn().mockResolvedValue([claudeAgent]),
-      },
-    })
+    hoisted.listWorkflowAgents.mockResolvedValue([claudeAgent])
 
     const { unmount } = render(
       <WorkflowFullView
@@ -315,11 +319,7 @@ describe('WorkflowFullView', () => {
     unmount()
 
     hoisted.subagentJsonlCalls = []
-    Object.assign(window, {
-      app: {
-        listWorkflowAgents: vi.fn().mockResolvedValue([grokAgent]),
-      },
-    })
+    hoisted.listWorkflowAgents.mockResolvedValue([grokAgent])
     render(
       <WorkflowFullView
         view={{

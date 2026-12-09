@@ -19,7 +19,7 @@ Last updated: 2026-12-03
 | Profile & launch | `packages/acp/src/antigravity-launch.ts`, `antigravity-profile.ts`, `antigravity-account-store.ts`; the API-key cipher port in `antigravity-host.ts` (desktop binds `safeStorage` in `apps/desktop/src/main/acp/antigravity-host-setup.ts`) | Shared by desktop and node: isolated `GEMINI_HOME` profile, 4 auth methods, stripped ambient Google env, permission-mode launch flags, auth-URL lines kept off the NDJSON stream |
 | Interactive login | `apps/desktop/src/main/acp/antigravity-auth-service.ts` | Desktop-only browser OAuth interception |
 | Runtime delivery | `packages/runtime/src/harness/antigravity-runtime.ts` | Resolves the user-installed `agy` CLI on PATH or known bin dirs (no download); migrates a saved legacy `agy_acp_server` command |
-| Usage quota probe | `apps/desktop/src/main/acp/antigravity-cli-usage.ts`, `apps/desktop/src/main/acp/antigravity-usage.ts` | `agy usage --json` CLI probe and quota summary parser |
+| Usage quota probe | `packages/acp/src/antigravity-cli-usage.ts`, `packages/runtime/src/usage/antigravity.ts` | `agy usage --json` CLI probe and quota summary parser |
 
 ## Pin locations
 

@@ -15,9 +15,11 @@
   "dependencies": {
     "@agentclientprotocol/sdk": "2.12.1",
     "@superone/runtime": "workspace:*",
-    "@superone/shared": "workspace:*"
+    "@superone/shared": "workspace:*",
+    "better-sqlite3": "^13.2.0"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
     "typescript": "^7.0.2",
     "vitest": "^4.1.12"
   },

@@ -19,13 +19,12 @@ import {
   ANTIGRAVITY_DAILY_ENDPOINT,
   ANTIGRAVITY_PROD_ENDPOINT,
   parseAntigravityModelQuotas,
-  parseAntigravityPlannerResponse,
   parseAntigravityPlanType,
   parseAntigravityQuotaSummary,
-  parseAntigravityStepMetadata,
   parseAntigravityUserEmail,
   resolveAntigravityQuotaEndpoints,
-} from './antigravity-usage'
+} from '@superone/runtime/usage'
+import { parseAntigravityPlannerResponse, parseAntigravityStepMetadata } from '@superone/acp/antigravity-db-proto'
 
 describe('antigravity-protocol', () => {
   it('maps SuperOne permission modes and client policy to Antigravity', () => {

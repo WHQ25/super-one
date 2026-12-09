@@ -44,7 +44,7 @@ import {
   extractAntigravityPromptResponseUsage,
   extractAntigravityWireTurnUsage,
   type AntigravityWireTurnUsage,
-} from './antigravity-usage'
+} from '@superone/acp/antigravity-db-usage'
 import { decideAcpPermission } from './acp-permission-preapprove'
 import {
   advanceAntigravityThinkingStepAfterTools,
@@ -54,7 +54,7 @@ import {
   stampAntigravityThoughtDeltas,
   syncAntigravityTurnFromDb,
   type AntigravityTurnThinkingScope,
-} from './antigravity-turn-thinking'
+} from '@superone/acp/antigravity-turn-thinking'
 
 export {
   advanceAntigravityThinkingStepAfterTools,

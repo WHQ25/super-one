@@ -3,9 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const runtime = vi.hoisted(() => ({ readGrokRateLimits: vi.fn() }))
 const antigravityUsage = vi.hoisted(() => ({ readAntigravityRateLimits: vi.fn() }))
 vi.mock('@superone/runtime/usage', () => runtime)
-vi.mock('./antigravity-usage', () => antigravityUsage)
+vi.mock('@superone/acp/antigravity-cli-usage', () => antigravityUsage)
+vi.mock('../harness/antigravity-launch', () => ({ resolveDesktopAntigravityLaunch: vi.fn() }))
+vi.mock('../shell-path', () => ({ ensureShellPath: vi.fn() }))
 vi.mock('../agent/usage-log', () => ({ usageLog: { info: () => {}, warn: () => {} } }))
 
+import { resolveDesktopAntigravityLaunch } from '../harness/antigravity-launch'
+import { ensureShellPath } from '../shell-path'
 import { getAcpRateLimits } from './acp-usage-service'
 
 const SAMPLE = { title: 'Grok Build', planType: 'SuperGrok Heavy', windows: [{ label: 'Weekly limit', usedPercent: 12, resetsAt: null }], extraUsage: null }
@@ -36,6 +40,9 @@ describe('acp-usage-service', () => {
 
   it('reads Antigravity quota and forwards force and apiProviderId', async () => {
     await expect(getAcpRateLimits('antigravity', true, 'antigravity-account:cli')).resolves.toEqual(ANTIGRAVITY_SAMPLE)
-    expect(antigravityUsage.readAntigravityRateLimits).toHaveBeenCalledWith(true, 'antigravity-account:cli')
+    expect(antigravityUsage.readAntigravityRateLimits).toHaveBeenCalledWith(true, 'antigravity-account:cli', {
+      ensurePath: ensureShellPath,
+      resolveLaunch: resolveDesktopAntigravityLaunch,
+    })
   })
 })

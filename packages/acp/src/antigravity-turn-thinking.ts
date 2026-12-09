@@ -1,11 +1,11 @@
 import type { AgentEvent } from '@superone/shared/agent-types'
-import { noteContextWindow } from '@superone/acp/xai-event-map'
-import type { XaiCorrelationState } from '@superone/acp/xai-state'
+import { noteContextWindow } from './xai-event-map'
+import type { XaiCorrelationState } from './xai-state'
 import {
   extractAntigravityTurnUsageAndThinking,
   mergeWireTurnUsage,
   type AntigravityWireTurnUsage,
-} from './antigravity-usage'
+} from './antigravity-db-usage'
 
 export interface AntigravityTurnThinkingScope {
   sawAgentThoughtChunk: boolean

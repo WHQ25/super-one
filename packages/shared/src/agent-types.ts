@@ -284,6 +284,11 @@ interface ToolUseBase {
 export type ContentBlock = ContentBlockData & {
   remoteDetail?: string
   /**
+   * A summarized call whose result in the shell is its collapsed header: the
+   * row paints from it and loads `remoteDetail` when opened.
+   */
+  remoteHeader?: true
+  /**
    * Where a block of a partial window row sits in the whole message
    * (`stampContentKey`). Carried on the block so it survives the JSON and IPC
    * bridges between the window and the view that splits rows at compactions.

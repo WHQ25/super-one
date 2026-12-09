@@ -31,10 +31,11 @@ export function isPortableInteractiveTool(toolName: string, input: unknown): boo
 export function DeferredInteractiveTool(props: TurnToolPresenterProps): ReactNode {
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
+  const complete = props.status !== 'streaming'
   const { text, error, loading, retry } = useDeferredText(
     props.remoteDetail ? [props.remoteDetail] : undefined,
     expanded,
-    props.status !== 'streaming',
+    complete,
   )
   const detail = useMemo(() => parseDetail(text), [text])
   const input = detail.input || props.input
@@ -43,12 +44,13 @@ export function DeferredInteractiveTool(props: TurnToolPresenterProps): ReactNod
   const computerOp = portableComputerOp(props.toolName)
   const deviceOp = portableDeviceOp(props.toolName)
   const terminalOp = portableTerminalOp(props.toolName)
-  const waitsForResult = browserOp === 'screenshot'
+  // A row whose shell carries its header (`remoteHeader`) loads the rest when opened.
+  const loadsOnOpen = Boolean(props.remoteDetail) && (props.remoteHeader || browserOp === 'screenshot'
     || (browserOp != null && isReadBrowserOp(browserOp))
     || computerOp != null
     || deviceOp != null
-    || terminalOp != null
-  const pendingDetails = props.remoteDetail && !result && props.status !== 'streaming' && waitsForResult
+    || terminalOp != null)
+  const pendingDetails = loadsOnOpen && complete && !text
     ? (
       error
         ? (
@@ -68,7 +70,7 @@ export function DeferredInteractiveTool(props: TurnToolPresenterProps): ReactNod
     toolSummary: props.toolSummary,
     isStreaming: props.status === 'streaming',
     isError: props.isError,
-    onExpandedChange: props.remoteDetail && waitsForResult ? setExpanded : undefined,
+    onExpandedChange: loadsOnOpen ? setExpanded : undefined,
     pendingDetails,
   }
   if (browserOp) return <PortableBrowserTool op={browserOp} {...shared} />

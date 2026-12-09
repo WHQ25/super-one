@@ -61,7 +61,7 @@ export interface SessionArchiveToolBlockPresenterProps {
   isDenied?: boolean
   /** false when nested under a subagent card — header-only. */
   allowExpand?: boolean
-  deferred?: { onExpandedChange: (expanded: boolean) => void; detailStatus?: string; onDetailRetry?: () => void }
+  deferred?: { onExpandedChange: (expanded: boolean) => void; detailStatus?: string; onDetailRetry?: () => void; pendingDetails?: ReactNode }
   onOpenProject?: (projectPath: string) => void | Promise<void>
   onOpenSession?: (sessionId: string, projectId?: string | null, environmentId?: string) => void | Promise<void>
   renderHarnessIcon?: (harness: string, acpAgentId?: string | null) => ReactNode
@@ -799,7 +799,8 @@ export function SessionArchiveToolBlockPresenter({
     const expandable =
       canShowExpand
       && !isError
-      && (isMetaJson
+      && (pending !== undefined
+        || isMetaJson
         || isToolDetail
         || (!!markdownBody && markdownBody.length > 0))
 
@@ -811,8 +812,9 @@ export function SessionArchiveToolBlockPresenter({
         streaming={isStreaming}
         tone={tone}
         expandable={expandable}
+        onExpandedChange={deferred?.onExpandedChange}
       >
-        {isMetaJson ? (
+        {pending ?? (isMetaJson ? (
           <div className="space-y-1">
             {typeof rec.title === 'string' ? (
               <FieldRow label={t(`${a}.fields.title`)} value={rec.title} />
@@ -873,7 +875,7 @@ export function SessionArchiveToolBlockPresenter({
             ) : null}
             <PreBody text={markdownBody} />
           </div>
-        ) : null}
+        ) : null)}
       </ExpandableToolRow>
     )
   }

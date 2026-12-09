@@ -235,7 +235,7 @@ function DeviceToolBlockOperation({
   // for the agent. A refusal is the exception: its reason has to be readable
   // somewhere, and the header truncates.
   const expandable = !isStreaming
-    && (pendingDetails != null
+    && ((pendingDetails != null && !result)
       || (!!result && ((op !== 'request_control' && op !== 'boot' && op !== 'release') || failed)))
 
   return (
@@ -270,7 +270,7 @@ function DeviceToolBlockOperation({
               />
             )
           )}
-          {expanded && rich && hasResultJson && result && (
+          {expanded && rich && hasResultJson && result && pendingDetails == null && (
             <div className="rounded bg-muted/30">
               <CollapsedJsonRow
                 expanded={jsonExpanded}
@@ -284,8 +284,8 @@ function DeviceToolBlockOperation({
               )}
             </div>
           )}
-          {expanded && !rich && result && renderJson(result)}
-          {expanded && !result && pendingDetails}
+          {expanded && !rich && result && pendingDetails == null && renderJson(result)}
+          {expanded && pendingDetails}
         </div>
       ) : undefined}
       trailing={(

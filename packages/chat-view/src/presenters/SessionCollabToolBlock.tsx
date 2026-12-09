@@ -219,6 +219,9 @@ export interface SessionCollabToolBlockPresenterProps {
   isDenied?: boolean
   allowExpand?: boolean
   renderMarkdown: (content: string) => ReactNode
+  onExpandedChange?: (expanded: boolean) => void
+  /** The opened body while a summarized row's detail loads. */
+  pendingDetails?: ReactNode
 }
 
 export function SessionCollabToolBlockPresenter({
@@ -230,6 +233,8 @@ export function SessionCollabToolBlockPresenter({
   isDenied,
   allowExpand = true,
   renderMarkdown,
+  onExpandedChange,
+  pendingDetails,
 }: SessionCollabToolBlockPresenterProps) {
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
@@ -469,7 +474,10 @@ export function SessionCollabToolBlockPresenter({
     <div className={toolRowSurfaceClass(collabTone, true)}>
       <div
         className="flex items-center gap-1.5 px-2 py-1.5 text-xs"
-        onClick={() => setExpanded((value) => !value)}
+        onClick={() => {
+          setExpanded(!expanded)
+          onExpandedChange?.(!expanded)
+        }}
       >
         {header}
         <ChevronRight className={cn('ml-auto size-3 shrink-0 text-muted-foreground transition-transform duration-200', expanded && 'rotate-90')} />
@@ -479,7 +487,8 @@ export function SessionCollabToolBlockPresenter({
         style={{ gridTemplateRows: expanded ? '1fr' : '0fr' }}
       >
         <div className="overflow-hidden">
-          {inboxMessages.length > 0 && (
+          {pendingDetails != null && <div className="border-t border-border/40 px-2 py-2 text-xs">{pendingDetails}</div>}
+          {pendingDetails == null && inboxMessages.length > 0 && (
             <div className="space-y-2 border-t border-border/40 px-2 py-2 text-xs">
               {inboxMessages.map((msg, index) => (
                 <div
@@ -512,7 +521,7 @@ export function SessionCollabToolBlockPresenter({
               ))}
             </div>
           )}
-          {detailRows.length > 0 && (
+          {pendingDetails == null && detailRows.length > 0 && (
             <div className="space-y-1 border-t border-border/40 px-2 py-2 text-xs">
               {detailRows.map((row) => (
                 <div key={`${row.label}:${row.value.slice(0, 24)}`} className="flex items-baseline gap-2">

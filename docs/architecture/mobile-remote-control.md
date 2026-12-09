@@ -300,7 +300,14 @@ until it closes, so updates received during a read apply to the same baseline.
 uses `document-detail.ts` through RN's native bridge; the desktop uses its IPC
 detail client and existing presenters. A collapsed Bash row can show a short
 summary and execution state. Supported list tools display their subject and
-result count, and request their rows when expanded. A completed turn with one
+result count, and request their rows when expanded. SuperOne rows with their
+own chrome (browser, device, terminal, collaboration, `session_read`) carry a
+collapsed header: the result in its own format, cut to the statuses, counts,
+names and error line the collapsed row and its expand affordance read
+(`dedicated-tool-headers.ts`). The call is marked `remoteHeader`; the row paints
+its settled state on first frame and loads the detail when opened. A dedicated
+row without a header loads its detail when shown and paints the call's own
+status until then. A completed turn with one
 closed process fold needs only its reply and aggregate tool, file and diff
 counts until that fold opens. Multiple folds retain the file information
 needed to count a shared path once. Cards with visible interactive content

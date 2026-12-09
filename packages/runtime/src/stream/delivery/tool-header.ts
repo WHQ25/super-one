@@ -1,6 +1,7 @@
 import { decode } from '@toon-format/toon'
 import { isSuperoneMcpServerName, parseMcpToolName } from '@superone/shared/tool-ui'
 import { compactMediaToolResult, unwrapMcpEnvelope } from './remote-content'
+import { dedicatedToolHeader } from './dedicated-tool-headers'
 
 export const SHELL_INPUT_MAX = 1024
 const listFields: Record<string, string> = {
@@ -50,4 +51,13 @@ export function compactToolHeader(toolName: string, result: string, input: strin
     const summary = JSON.stringify(header)
     if (summary.length <= 200) return summary
   } catch { /* Older or unrecognized result formats still use the full detail. */ }
+}
+
+/**
+ * The collapsed header a window shell carries in place of a deferred call's
+ * result, or undefined when its row loads the result to paint.
+ */
+export function remoteToolHeader(toolName: string, result: { summary: string; isError?: boolean; isTimedOut?: boolean }, input: string): string | undefined {
+  const failed = !!result.isError || !!result.isTimedOut || result.summary.startsWith('[denied] ')
+  return (failed ? undefined : compactToolHeader(toolName, result.summary, input)) ?? dedicatedToolHeader(toolName, result.summary, failed)
 }

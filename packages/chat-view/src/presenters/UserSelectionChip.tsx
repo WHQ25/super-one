@@ -105,7 +105,7 @@ export function UserSelectionChip({ selections, onRemoveAt, onClear, readOnly = 
     triggerContent = (
       <>
         <Quote className="size-2.5 shrink-0 text-primary/50 transition-colors group-hover:text-primary/80" />
-        <span className="max-w-55 truncate">
+        <span className="min-w-0 max-w-55 truncate">
           {t('chat.userSelectionChip.title', { count: selections.length })}
         </span>
       </>
@@ -115,14 +115,14 @@ export function UserSelectionChip({ selections, onRemoveAt, onClear, readOnly = 
       <FileChipLabel
         filePath={firstParsed.filePath}
         rangeText={firstParsed.rangeText}
-        className="max-w-60"
+        className="max-w-60 min-w-0"
       />
     )
   } else {
     triggerContent = (
       <>
         <Quote className="size-2.5 shrink-0 text-primary/50 transition-colors group-hover:text-primary/80" />
-        <span className="max-w-55 truncate">{previewOf(selections[0])}</span>
+        <span className="min-w-0 max-w-55 truncate">{previewOf(selections[0])}</span>
       </>
     )
   }
@@ -133,7 +133,7 @@ export function UserSelectionChip({ selections, onRemoveAt, onClear, readOnly = 
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
-          className="group inline-flex items-center gap-1.5 rounded-md bg-muted/40 px-2 py-1 text-sm text-foreground/85 whitespace-nowrap select-none cursor-pointer transition-colors hover:bg-background/70 hover:text-foreground"
+          className="group inline-flex max-w-full items-center gap-1.5 rounded-md bg-muted/40 px-2 py-1 text-sm text-foreground/85 whitespace-nowrap select-none cursor-pointer transition-colors hover:bg-background/70 hover:text-foreground"
         >
           {triggerContent}
           {!readOnly && onClear && (

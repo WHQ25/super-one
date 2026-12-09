@@ -7,6 +7,7 @@
 import { BOT_REPLY_PREVIEW_MAX, formatForwardedTranscript, type BotAvatar, type ForwardableMessage } from './bot'
 import { formatCapabilityReminderLine, getBuiltinCapability, isBuiltinCapabilityId } from './capability-prompt-tags'
 import { formatEnvironmentMentionReminder } from './environment-mention'
+import { parseMessageContextText } from './message-context-text'
 import { expandPathRefTagsForAgent, stripMiniAppMarkup } from './miniapp-prompt-tags'
 import { parseUserMentions } from './user-mention-parser'
 
@@ -458,9 +459,11 @@ export function roomMessagePreview(
   const flat = (text: string) => stripMiniAppMarkup(text).replace(/\s+/g, ' ').trim()
   const first = message.forwarded?.[0]
   // A forward without a note previews the first message it carries.
+  // The user's quotes and comments preview as their words, or as the first comment when there are none.
+  const chips = message.sender.kind === 'user' ? parseMessageContextText(message.content) : null
   const content = message.sender.kind === 'bot'
     ? roomDisplayText(message.content, members.flatMap((member) => member.slug ? [{ name: member.name, slug: member.slug }] : []))
-    : message.content
+    : chips ? chips.text || chips.replyComments[0]?.text || chips.userSelections[0] || '' : message.content
   const body = flat(content) || (first ? flat(`${first.senderName}: ${first.content}`) : '')
   if (!body) return undefined
   const sender = message.sender

@@ -60,10 +60,10 @@ export function UserReplyCommentChip({ comments }: { comments: ChatMessageReplyC
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
-          className="group inline-flex items-center gap-1.5 rounded-md bg-muted/40 px-2 py-1 text-sm text-foreground/85 whitespace-nowrap select-none cursor-pointer transition-colors hover:bg-background/70 hover:text-foreground"
+          className="group inline-flex max-w-full items-center gap-1.5 rounded-md bg-muted/40 px-2 py-1 text-sm text-foreground/85 whitespace-nowrap select-none cursor-pointer transition-colors hover:bg-background/70 hover:text-foreground"
         >
           <StickyNote className="size-3 shrink-0 text-primary/60 transition-colors group-hover:text-primary/80" />
-          <span className="max-w-55 truncate">{count}</span>
+          <span className="min-w-0 max-w-55 truncate">{count}</span>
         </button>
       </PopoverTrigger>
       <PopoverContent

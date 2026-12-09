@@ -7,6 +7,7 @@ import { fileLinkComponents } from '../chat/markdown/chat-markdown-components'
 import { botApiFixture } from '../bots/bot-api-fixture'
 import { botFixture } from '../sidebar/bot-fixtures'
 import { liveRoomApi, ROOM_CONVERSATION, ROOM_MEMBERS, roomFixture, roomMessage } from './room-fixtures'
+import { messageContextSuffix } from '@superone/shared/message-context-text'
 
 const LONG = Array.from({ length: 12 }, (_, i) => `Step ${i + 1}: check the dashboard, compare the error rate against yesterday and note anything above two percent.`).join('\n')
 
@@ -179,6 +180,33 @@ export const ForwardedMessages: Story = {
 
 export const ForwardedMessagesNarrow: Story = {
   ...ForwardedMessages,
+  render: (args) => <div className="h-[560px] w-[320px] border border-border"><RoomView {...args} /></div>,
+}
+
+const QUOTED_LOG = [
+  roomMessage({ kind: 'user' }, `@qa can you double-check this?${messageContextSuffix({ userSelections: ['Ready when you are — the release branch is cut.'] })}`),
+  roomMessage({ kind: 'user' }, messageContextSuffix({
+    userSelections: ['src/release/notes.ts:L4-L5\nconst channel = "beta"\nconst rollout = 0.1'],
+    replyComments: [
+      { quote: 'Ready when you are', text: 'Who owns the rollback plan?' },
+      { quote: 'the release branch is cut', text: 'Which commit?\nLink it here.' },
+    ],
+  }).trimStart()),
+]
+
+/** Quotes and comments sent with words, and with none: both show their chips instead of the tags the bots read. */
+export const QuotesAndComments: Story = {
+  args: { roomId: 'room-release', api: botApiFixture([], { rooms: [roomFixture()], roomMessages: { 'room-release': QUOTED_LOG } }) },
+  render: (args) => <div className="h-[560px] w-[720px] border border-border"><RoomView {...args} /></div>,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByText(/double-check this/)).toBeVisible()
+    await expect(canvas.queryByText(/<quote>|<reply_comments>/)).toBeNull()
+  },
+}
+
+export const QuotesAndCommentsNarrow: Story = {
+  ...QuotesAndComments,
   render: (args) => <div className="h-[560px] w-[320px] border border-border"><RoomView {...args} /></div>,
 }
 

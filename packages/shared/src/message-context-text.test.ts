@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { messageContextSuffix, quotedSelectionsText, replyCommentsText } from './message-context-text'
+import { messageContextSuffix, parseMessageContextText, quotedSelectionsText, replyCommentsText } from './message-context-text'
 import { BROWSER_ANNOTATION_CONTEXT_PREFIX } from './user-message-parts'
 
 describe('replyCommentsText', () => {
@@ -56,5 +56,32 @@ describe('messageContextSuffix', () => {
       'Frame body',
     ].join('\n\n'))
     expect(messageContextSuffix({})).toBe('')
+  })
+})
+
+describe('parseMessageContextText', () => {
+  const roomPayload = (text: string, userSelections: string[], replyComments: { quote: string; text: string }[]) => {
+    const suffix = messageContextSuffix({ userSelections, replyComments })
+    return text ? `${text}${suffix}` : suffix.trimStart()
+  }
+
+  it.each([
+    ['words with one quote', 'look at this', ['a quoted line'], []],
+    ['quotes only, several', '', ['first\n\nwith a blank line', 'contains </quote> inside', 'third'], []],
+    ['a comment only, multi-line', '', [], [{ quote: 'use a Range', text: 'why not marks?\n\nand a second paragraph' }]],
+    ['a file-prefixed quote and comments', 'please fix', ['src/app.ts:L1-L2\nconst a = 1\nconst b = 2'], [
+      { quote: 'src/a.ts:L2:D\n-old\n+new', text: 'diff note' },
+      { quote: '  indented\n> already quoted\n', text: 'keep spacing' },
+    ]],
+    ['a lone selection that starts like a numbered one', '', ['<quote1>\nnot numbered'], []],
+  ])('reads back %s', (_name, text, userSelections, replyComments) => {
+    expect(parseMessageContextText(roomPayload(text, userSelections, replyComments))).toEqual({ text, userSelections, replyComments })
+  })
+
+  it('leaves text without a trailing block, or with a malformed one, as written', () => {
+    expect(parseMessageContextText('just words')).toBeNull()
+    expect(parseMessageContextText('see <quote>\ninline\n</quote> here')).toBeNull()
+    const misnumbered = replyCommentsText([{ quote: 'p', text: 'c' }]).replace('1. On this passage', '2. On this passage')
+    expect(parseMessageContextText(misnumbered)).toBeNull()
   })
 })

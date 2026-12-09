@@ -177,6 +177,7 @@ export function RoomChatInput({
     const currentQuotes = quotesRef.current
     const currentReplyComments = replyCommentsRef.current
     if (!trimmed && currentQuotes.length === 0 && currentReplyComments.length === 0) return
+    // The room keeps only this text; its bubble parses the chips back out (`parseMessageContextText`).
     const suffix = messageContextSuffix({ userSelections: currentQuotes, replyComments: currentReplyComments })
     const payload = trimmed ? `${trimmed}${suffix}` : suffix.trimStart()
     if (payload.length > ROOM_MESSAGE_MAX) {

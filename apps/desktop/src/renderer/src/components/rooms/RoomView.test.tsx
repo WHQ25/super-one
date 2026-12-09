@@ -793,7 +793,12 @@ describe('RoomView', () => {
       '<reply_comments>\nThe user commented on passages of this conversation:\n\n1. On this passage:\n> Ready when you are\nComment: Check this line\n</reply_comments>',
       undefined,
     ))
-    await waitFor(() => expect(screen.queryByText('chat.replyComments.count')).toBeNull())
+    // The composer's chip is cleared; the sent message shows the comment as its own chip.
+    await waitFor(() => {
+      const chips = screen.queryAllByText('chat.replyComments.count')
+      expect(chips).toHaveLength(1)
+      expect(chips[0]!.closest('[data-room-message="user"]')).not.toBeNull()
+    })
   })
 
   it('renders standalone image, video, and audio attachments outside prose bubbles in room bot messages', async () => {

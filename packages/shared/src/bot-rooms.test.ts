@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { wrapPathRefMention } from './miniapp-prompt-tags'
 import { isRoomPass, parseRoomMentions, readRoomTurnLimit, ROOM_CONVERSATION_RULE, ROOM_MENTION_ALL, ROOM_TURN_LIMIT_MAX, roomTurnLimitReached, readRoomForwarded, ROOM_FORWARDED_MAX, ROOM_FORWARDED_RULE, ROOM_TURN_CHARS_MAX, ROOM_TURN_MESSAGES_MAX, roomDisplayText, roomFloor, roomMessagePlainText, roomMessagePreview, roomMessageSize, roomMessageText, roomsEndedWithout, roomTurnText, selectRoomTurnMessages, type RoomMessage } from './bot-rooms'
+import { replyCommentsText } from './message-context-text'
 
 const members = [
   { botId: 'a', name: 'Ops', slug: 'ops' },
@@ -108,6 +109,10 @@ describe('room mentions and floor', () => {
     expect(roomMessagePreview({ sender: { kind: 'bot', botId: 'd' }, content: '@bot-2 请确认' }, team)).toBe('运维助手: @文档助手 请确认')
     // The user's own words are shown as typed.
     expect(roomMessagePreview({ sender: { kind: 'user' }, content: '@bot-2 请确认' }, team)).toBe('@bot-2 请确认')
+    // Quotes and comments preview as the words, or the first comment when nothing was typed.
+    const comments = replyCommentsText([{ quote: 'use a Range', text: 'why not marks?' }])
+    expect(roomMessagePreview({ sender: { kind: 'user' }, content: `look\n\n<quote>\nq\n</quote>` }, team)).toBe('look')
+    expect(roomMessagePreview({ sender: { kind: 'user' }, content: `<quote>\nq\n</quote>\n\n${comments}` }, team)).toBe('why not marks?')
   })
 
   it('sets what the user forwarded apart from what the user said', () => {

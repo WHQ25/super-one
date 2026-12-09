@@ -41,6 +41,17 @@ function messageKeywordMatches(message: ChatMessage, text: string | null | undef
   return byBlock
 }
 
+/** The quotes and comments a user message carried, as the chip row at the top of its bubble. */
+export function UserQuoteChips({ userSelections, replyComments }: Pick<ChatMessage, 'userSelections' | 'replyComments'>) {
+  if (!userSelections?.length && !replyComments?.length) return null
+  return (
+    <div className="flex flex-wrap gap-1 not-last:mb-1.5">
+      {!!userSelections?.length && <UserSelectionChip selections={userSelections} readOnly />}
+      {!!replyComments?.length && <UserReplyCommentChip comments={replyComments} />}
+    </div>
+  )
+}
+
 /**
  * A user bubble's content on both hosts: quoted selections, then the blocks in
  * the order they were written — attachments as inline chips, text through the
@@ -61,16 +72,7 @@ export function UserMessageContentPresenter({ message, text, promptKeywords, Blo
   return (
     <McpMentionSentProvider content={message.content}>
       <TooltipProvider delayDuration={200}>
-        {((message.userSelections && message.userSelections.length > 0) || (message.replyComments && message.replyComments.length > 0)) && (
-          <div className="flex flex-wrap gap-1 not-last:mb-1.5">
-            {message.userSelections && message.userSelections.length > 0 && (
-              <UserSelectionChip selections={message.userSelections} readOnly />
-            )}
-            {message.replyComments && message.replyComments.length > 0 && (
-              <UserReplyCommentChip comments={message.replyComments} />
-            )}
-          </div>
-        )}
+        <UserQuoteChips userSelections={message.userSelections} replyComments={message.replyComments} />
         {message.content.map((block, index) => {
           if (block.type === 'image' || block.type === 'document') {
             // A block whose attachment did not come along still shows its chip; opening it fetches the original.

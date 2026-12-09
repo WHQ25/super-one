@@ -14,6 +14,8 @@ import {
 import { buildRoomBotSegments, type BotRoomSegmentItem } from './bot-segments'
 import { MessageDateSeparator, MessageTimestamp } from './MessageTime'
 import { UserTextPresenter } from './UserText'
+import { UserQuoteChips } from './UserMessageContent'
+import { parseMessageContextText } from '@superone/shared/message-context-text'
 import { RoomMentionMembersProvider } from './RoomMentionMembers'
 
 export interface RoomReactionTarget {
@@ -138,6 +140,12 @@ export const RoomMessageRow = memo(function RoomMessageRow({
     () => (message.sender.kind === 'bot' ? roomDisplayText(message.content, members) : ''),
     [message.sender.kind, message.content, members],
   )
+  // A user message keeps its quotes and comments as the text the bots read; its bubble shows them as chips.
+  const userChips = useMemo(
+    () => (message.sender.kind === 'user' ? parseMessageContextText(message.content) : null),
+    [message.sender.kind, message.content],
+  )
+  const userWords = userChips ? userChips.text : message.content
   const useSegments = !(renderBody && !renderMarkdown)
   const builtSegments = useMemo(
     () => (message.sender.kind === 'bot' && useSegments ? buildRoomBotSegments(message.id, shown, message.content) : []),
@@ -193,7 +201,12 @@ export const RoomMessageRow = memo(function RoomMessageRow({
       ? null
       : (
         <RoomMentionMembersProvider members={members}>
-          {renderBody ? renderBody(message) : <UserTextPresenter text={message.content} promptKeywords={[]} />}
+          {renderBody
+            ? renderBody(message)
+            : <>
+              <UserQuoteChips userSelections={userChips?.userSelections} replyComments={userChips?.replyComments} />
+              {userWords && <UserTextPresenter text={userWords} promptKeywords={[]} />}
+            </>}
         </RoomMentionMembersProvider>
       )
     const userBody = message.forwarded?.length

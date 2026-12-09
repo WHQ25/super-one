@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { detectProvider, parseGlmUsage, parseMinimaxUsage } from './provider-usage-parse'
+import { afterEach, describe, it, expect, vi } from 'vitest'
+import { detectProvider, parseGlmUsage, parseMinimaxUsage, readGatewayRateLimits } from './provider-gateway'
 
 describe('detectProvider', () => {
   it('detects GLM CN from bigmodel base url', () => {
@@ -74,5 +74,30 @@ describe('parseMinimaxUsage', () => {
   it('returns empty windows when no model remains', () => {
     expect(parseMinimaxUsage({ data: {} }, 'global', 'MiniMax').windows).toEqual([])
     expect(parseMinimaxUsage(null, 'cn', 'MiniMax').windows).toEqual([])
+  })
+})
+
+describe('readGatewayRateLimits', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('reads a MiniMax meter once and serves the cached reading until forced', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ model_remains: [] }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const service = { baseUrl: 'https://api.minimax.io/anthropic', apiKey: 'k' }
+    const first = await readGatewayRateLimits('mm-cache', service)
+    expect(first).toMatchObject({ title: 'MiniMax' })
+    expect(fetchMock).toHaveBeenCalledWith('https://api.minimax.io/v1/token_plan/remains', expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer k' }) }))
+    await readGatewayRateLimits('mm-cache', service)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await readGatewayRateLimits('mm-cache', service, { force: true })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('has no meter without a key or for an unknown gateway', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await readGatewayRateLimits('none', null)).toBeNull()
+    expect(await readGatewayRateLimits('other', { baseUrl: 'https://example.com', apiKey: 'k' })).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

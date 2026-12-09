@@ -21,7 +21,7 @@ import type {
 import { claudeAccountCredentialDir, isClaudeAccountProvider } from '@superone/shared/agent-types'
 import { acpAgentIdForHarness, isAcpProtocolHarness, isAntigravityAcpAgent, isGrokAcpAgent } from '@superone/shared/acp-brand'
 import { isCodexAccountProvider } from '@superone/shared/codex-accounts'
-import { codexWindowLabel } from '@superone/runtime/usage'
+import { codexWindowLabel } from './codex'
 
 export interface HarnessUsageRequest {
   provider: HarnessId

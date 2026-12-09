@@ -33,11 +33,11 @@ import { deriveSuperoneMcpSessionToken } from '../mcp/superone-mcp-auth'
 import { ACP_SYSTEM_PROMPT_BLOCK } from '../agent/superone-system-prompt'
 import { acpHostContextText } from './acp-host-context'
 import type { AgentEvent } from '@superone/shared/agent-types'
-import { useTempSuperoneHome } from '../../test/fixtures/temp-superone-home'
+import { withTempSuperoneHome } from '../../test/fixtures/temp-superone-home'
 
 import { XAI_SUGGEST_PROMPT } from '@superone/shared/grok-suggest-prompt'
 
-useTempSuperoneHome()
+withTempSuperoneHome()
 
 // Grok routes x.ai methods only under the `_` wire prefix; the bare name is
 // rejected with `Method not found`. The in-process test agent mirrors the real

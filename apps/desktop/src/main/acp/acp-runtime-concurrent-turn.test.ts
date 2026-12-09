@@ -8,9 +8,9 @@ import {
 } from '@agentclientprotocol/sdk'
 import { createAcpRuntime } from './acp-runtime'
 import type { AgentEvent } from '@superone/shared/agent-types'
-import { useTempSuperoneHome } from '../../test/fixtures/temp-superone-home'
+import { withTempSuperoneHome } from '../../test/fixtures/temp-superone-home'
 
-useTempSuperoneHome()
+withTempSuperoneHome()
 
 vi.mock('../logger', () => ({
   default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },

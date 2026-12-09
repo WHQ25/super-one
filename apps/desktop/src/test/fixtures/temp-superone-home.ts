@@ -8,7 +8,7 @@ import { afterAll, beforeAll, vi } from 'vitest'
  * their state there (the Antigravity account store records sign-ins), and
  * vitest.setup clears the variable, so without this they write the real home.
  */
-export function useTempSuperoneHome(): void {
+export function withTempSuperoneHome(): void {
   let home = ''
   beforeAll(() => {
     home = mkdtempSync(join(tmpdir(), 'superone-test-home-'))

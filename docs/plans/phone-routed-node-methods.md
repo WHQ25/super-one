@@ -1,6 +1,6 @@
 # Phone methods a routed node does not serve
 
-Status: audit done, nothing implemented · Updated: 2026-12-06
+Status: audit done, `harness.usage` implemented · Updated: 2026-12-09
 Goal: every phone feature that can target a routed CLI node either works against
 that node or shows an explicit unsupported state. No feature should fail with a raw
 `unknown method: …` message, hide itself without saying so, or act on the desktop's data.
@@ -53,7 +53,7 @@ no change is needed.
 | `files.listDir` (file browser) | `navigation/use-remote-directory.ts:25`, reached from `mobile-app.tsx:1701` (`openFiles`) | Desktop | The desktop runs `readdir('remote:<conn>:<path>')`, which fails with ENOENT. The browser shows the desktop's raw message (`ENOENT … scandir 'remote:…'`), because `use-remote-directory.ts:31` displays `cause.message`. | P | Route by the project's environment. Use `workspace.listDir` for node projects. |
 | `files.mkdir` | `mobile-app.tsx:1715` | Desktop | The desktop runs `mkdir(join('remote:<conn>:…', name))` relative to its own working directory. It fails with ENOENT, shown in the folder prompt. | P | Use `workspace.mkdir` (project-relative) on the node. |
 | `files.upload`, `files.uploadComplete` | `relay-client` `uploadFile`, called from `attachments.ts:119` (project file upload, `mobile-app.tsx:2587`) and `input-request-upload.ts:20` (form file field) | Desktop | `handleUploadFile` cannot resolve a node session, or any session from the file browser. It returns `no_session` with "No mobile session is connected.", a misleading message. | P / N | For project files, use `workspace.writeFile` with `encoding: 'base64'`, up to its 10 MiB limit. Form uploads need a staging folder on the node, so the node must serve them (N). Until then, show an explicit "not supported on this node" message. |
-| `harness.usage` | `harness-usage.ts:45`, reached from `navigation/use-harness-usage.ts:41` | Routed | Fails silently: `catch → null`, so the usage meter never appears for node sessions. | N | The node already reads account usage (`readSubscriptionUsage`, behind `environment.usage`). That result is per account and cannot pick the credential a session bills. Move the selection logic in `apps/desktop/src/main/agent/harness-usage.ts` into the runtime, as #371 did for system info. |
+| `harness.usage` | `harness-usage.ts:45`, reached from `navigation/use-harness-usage.ts:41` | Routed | **Done.** The node serves it (`apps/cli/src/rpc/harness-usage-handlers.ts`) with the selection logic shared with the desktop (`packages/runtime/src/usage/harness-usage.ts`). Gateway (GLM, MiniMax) and Antigravity reads are shared too; the node reads Antigravity for its CLI login only. | N | — |
 | `git.worktreeInfo` | `git-resource-cache.ts`, reached from `navigation/use-project-git-info.ts:35`, `mobile-app.tsx:2713` and `navigation/shell-details.ts:31` | Routed | Fails silently (`catch → null`): the worktree list and picker are empty for node projects. | P | Build `WorktreeInfo` from `git.worktrees` and the project path. `WorktreeListEntry` has `path`, `branch`, `bare` and `head`. `isMain` is the first entry, and `isCurrent` is the entry matching the project path. No existing code does this conversion; the desktop window only uses `git.worktrees` to resolve paths (`remote-file-tree.ts:283`). |
 | `files.search` | `navigation/use-file-search.ts:43` (search in the file browser) | Routed | Fails silently (`catch → []`): "no matches" for every query. | P | Reuse `fetchProjectFileEntries` (`navigation/global-search-data.ts:333`): `workspace.listFiles` plus local filtering, falling back to `workspace.search`. Global search already uses this for remote projects. |
 | `mcp.status` | `mcp-status.ts:52`, reached from `mobile-app.tsx:2532` (the `/mcp` panel) | Routed | The panel shows `unknown method: mcp.status`. | P | Use `mcp.list` (configured servers for each provider, with no live state) and say they are configured only. For OpenCode sessions, use `session.mcpStatus`. Live status for other harnesses would need N. |
@@ -82,7 +82,7 @@ no change is needed.
    - The file browser on node projects: `workspace.listDir` and `workspace.mkdir` (P) — #378.
    - Project file upload: `workspace.writeFile` (P). Form uploads get an explicit unsupported state — #378.
 3. **P2, silent loss or harness-specific:**
-   - `harness.usage` (N), `git.worktreeInfo` (P), file browser search (P).
+   - `git.worktreeInfo` (P), file browser search (P). `harness.usage` (N) is done.
    - The `/mcp` panel (P).
    - `mcpApps.request` (N), Codex goal (N or an explicit unsupported state), `widget.saveTemplate` (D, routed to the desktop).
 4. **P3, niche or cosmetic:**
@@ -100,8 +100,6 @@ correct after N items ship. `environment-harness-options.ts` already falls back 
 
 ## Open decisions
 
-- `harness.usage`: serve it on the node, or map `environment.usage` on the phone and
-  accept account-level numbers?
 - Should features be gated by the node descriptor's method list (cross-cutting above),
   instead of per-site `isUnservedMethod` handling?
 

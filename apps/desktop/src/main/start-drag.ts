@@ -7,9 +7,10 @@ const IMAGE_DRAG_EXT = /\.(png|jpe?g|gif|webp|bmp|avif|ico|tiff?)$/i
 
 /**
  * A small copy of an image file for `webContents.startDrag`. Chat pictures
- * normally snapshot the `<img>`, but a `local-file://` preview taints the
- * canvas, so that snapshot is missing and the file icon is only a speck.
- * Returns null for non-images and for files Electron cannot decode.
+ * normally snapshot the `<img>`, but one loaded without `crossOrigin` taints
+ * the canvas, so that snapshot is missing and the file icon is only a speck.
+ * Returns null for non-images and for files Electron cannot decode — SVG
+ * among them, so an SVG surface must load its `<img>` CORS-clean.
  */
 export function imageDragThumbnail(source: NativeImage, filePath: string): NativeImage | null {
   if (!IMAGE_DRAG_EXT.test(filePath) || source.isEmpty()) return null

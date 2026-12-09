@@ -2,16 +2,23 @@
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
+import { tryCopySvgAsPng } from '@/lib/clipboard'
 import { useAppStore } from '@/stores/app'
 import { ImageInteractive } from './image-shared'
+
+vi.mock('@/lib/clipboard', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/clipboard')>()),
+  tryCopySvgAsPng: vi.fn(),
+}))
 
 beforeEach(() => {
   useAppStore.setState({ currentFolder: '/proj', liquidGlass: false })
 })
 
-function openMenu(label: string) {
+function openMenu(label: string, savedPath = '/tmp/cat.png') {
   render(
-    <ImageInteractive savedPath="/tmp/cat.png" downloadable onOpen={() => {}} className="" ariaLabel="cat">
+    <ImageInteractive savedPath={savedPath} downloadable onOpen={() => {}} className="" ariaLabel="cat">
       <img alt="cat" />
     </ImageInteractive>,
   )
@@ -33,6 +40,21 @@ describe('image context menu', () => {
     expect(screen.getByRole('menuitem', { name: 'Download' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Download' }))
     await waitFor(() => expect(saveFileAs).toHaveBeenCalledTimes(2))
+  })
+
+  it('copies an SVG as pixels rendered in the renderer, not through the main-process decoder', async () => {
+    const clipboardWriteImage = vi.fn()
+    Object.assign(window.app, { clipboardWriteImage })
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>'
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(svg))
+    vi.mocked(tryCopySvgAsPng).mockResolvedValueOnce(true)
+    const success = vi.spyOn(toast, 'success')
+
+    fireEvent.click(openMenu('Copy Image', '/tmp/logo.svg'))
+    await waitFor(() => expect(success).toHaveBeenCalledWith('Image copied to clipboard'))
+    expect(String(fetch.mock.calls[0]?.[0])).toMatch(/\/tmp\/logo\.svg$/)
+    await expect(vi.mocked(tryCopySvgAsPng).mock.calls[0]?.[0]).resolves.toBe(svg)
+    expect(clipboardWriteImage).not.toHaveBeenCalled()
   })
 
   it('starts a system file drag from the picture', () => {

@@ -79,7 +79,15 @@ export const CodeWithGitDiff: Story = {
 }
 export const MarkdownWithSourceTab: Story = { args: { filePath: 'docs/guide.md' } }
 export const Image: Story = { args: { filePath: 'shots/diagram.png' } }
-export const Svg: Story = { args: { filePath: 'shots/mark.svg' } }
+export const Svg: Story = {
+  args: { filePath: 'shots/mark.svg' },
+  // The image menu's Copy Image reads the file through its media URL.
+  beforeEach: () => {
+    const fetch = window.fetch
+    window.fetch = async (input, init) => (String(input).endsWith('/shots/mark.svg') ? new Response(SVG) : fetch(input, init))
+    return () => { window.fetch = fetch }
+  },
+}
 export const ImageNarrow: Story = { args: { filePath: 'shots/diagram.png' }, render: (args) => <Preview {...args} width={320} /> }
 export const Video: Story = { args: { filePath: 'onboarding.mp4' } }
 export const Audio: Story = { args: { filePath: 'song-with-cover.mp3' } }

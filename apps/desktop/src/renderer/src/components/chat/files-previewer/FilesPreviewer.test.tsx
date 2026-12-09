@@ -237,6 +237,8 @@ describe('files previewer card', () => {
     render(<FilesPreviewer payload={payload([image])} />)
 
     const img = stage().querySelector('img')!
+    // CORS-clean, so the drag can snapshot formats main cannot thumbnail (SVG).
+    expect(img).toHaveAttribute('crossorigin', 'anonymous')
     fireEvent.dragStart(img)
     expect(startDrag).toHaveBeenCalledWith(['/repo/docs/diagram.png'])
     expect(screen.queryByTestId('previewer-fullscreen')).toBeNull()

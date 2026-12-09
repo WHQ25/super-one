@@ -292,9 +292,7 @@ import {
 } from './cursor/cursor-cloud'
 import { getBaseProvider, updateBaseProviderConfig } from './session/session-provider-repo'
 import {
-  listWorkflowAgents,
   readWorkflowOutput,
-  readWorkflowScript,
   resolveAntigravityWorkflowAgentTranscripts,
 } from './workflow-transcripts'
 import { discoverGrokWorkflows } from './workflow-discovery'
@@ -4898,11 +4896,6 @@ function registerIpcHandlers(): void {
     return refreshModelCatalog()
   })
 
-  ipcMain.handle(AgentIpcChannels.LIST_WORKFLOW_AGENTS, async (_event, transcriptDir: string) => {
-    if (typeof transcriptDir !== 'string' || !isAbsolute(transcriptDir)) return []
-    return listWorkflowAgents(transcriptDir)
-  })
-
   ipcMain.handle(
     AgentIpcChannels.RESOLVE_WORKFLOW_AGENT_TRANSCRIPTS,
     async (_event, params: { agentIds?: unknown; logPath?: unknown }) => {
@@ -4916,11 +4909,6 @@ function registerIpcHandlers(): void {
   ipcMain.handle(AgentIpcChannels.READ_WORKFLOW_OUTPUT, async (_event, filePath: string) => {
     if (typeof filePath !== 'string' || !isAbsolute(filePath)) return null
     return readWorkflowOutput(filePath)
-  })
-
-  ipcMain.handle(AgentIpcChannels.READ_WORKFLOW_SCRIPT, async (_event, filePath: string) => {
-    if (typeof filePath !== 'string' || !isAbsolute(filePath)) return null
-    return readWorkflowScript(filePath)
   })
 
   ipcMain.handle(AgentIpcChannels.DISCOVER_GROK_WORKFLOWS, async (_event, projectPath?: string | null) => {

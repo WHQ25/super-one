@@ -1,5 +1,6 @@
 import { OPERATION_SCOPES } from '@superone/shared/environment'
 import { SESSION_OPERATION_METHODS, SESSION_OPERATION_READS, SESSION_LIST_OPERATION_METHODS } from '@superone/shared/environment/session-operations'
+import { listSessionWorkflowAgents, readSessionWorkflowScript } from '../workspace/workflow-artifacts'
 import { attachmentOriginal } from './session-attachments'
 import { asRecord, mapThrown, requireScopes } from './rpc-helpers'
 import { meshHarnessFilterActive, meshSessionVisible } from './mesh-visibility'
@@ -69,8 +70,19 @@ async function callOperation(payload: unknown, ctx: RpcContext, method: string):
     }
     // A parked draft keeps its origin id after that session row is gone. The
     // queued-send record is keyed by the id and can answer on its own.
-    if (method !== 'session.scheduledSend.get' && !ctx.sessions?.get(sessionId)) {
+    const record = ctx.sessions?.get(sessionId)
+    if (method !== 'session.scheduledSend.get' && !record) {
       throw Object.assign(new Error('session not found'), { code: 'not_found' })
+    }
+    // Host files of a run, read the same way on every host. A finished or
+    // closed session still shows its runs, so these never reach the runner.
+    if (method === 'session.workflowAgents') {
+      const have = Array.isArray(p.have) ? p.have.filter((id): id is string => typeof id === 'string') : []
+      return { result: await listSessionWorkflowAgents(requiredText(p, 'transcriptDir'), have) }
+    }
+    if (method === 'session.workflowScript') {
+      const cwd = record?.cwd ?? (record ? ctx.projects?.get(record.projectId)?.path : null)
+      return { result: await readSessionWorkflowScript(requiredText(p, 'path'), cwd) }
     }
     // Capture the exact proof before async native work; never read a newer UI lease.
     const leaseId = SESSION_OPERATION_READS.has(method) ? undefined : requiredText(p, 'leaseId')

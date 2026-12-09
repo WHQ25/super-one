@@ -1934,7 +1934,7 @@ export class SessionRuntime {
       onPermission: (interaction, signal) => this.waitForPermissionDecision(session, interaction, signal),
     })
   }
-  get servedOperations(): ReadonlySet<string> { return new Set(['session.answerAsyncQuestion', 'session.dequeue', 'session.steer', 'session.reportWorktreeRemoved', ...(this.turnRunner.servedOperations ?? [])]) }
+  get servedOperations(): ReadonlySet<string> { return new Set(['session.answerAsyncQuestion', 'session.dequeue', 'session.steer', 'session.reportWorktreeRemoved', 'session.workflowAgents', 'session.workflowScript', ...(this.turnRunner.servedOperations ?? [])]) }
 
   /**
    * A client saw the worktree is gone. Record it for every reader and stop the

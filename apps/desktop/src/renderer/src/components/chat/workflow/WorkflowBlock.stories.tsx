@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ReactNode } from 'react'
 import { WorkflowBlock } from './WorkflowBlock'
-import { SeedTaskProgress } from './workflow-story-fixtures'
+import { mockWorkflowFiles, SeedTaskProgress } from './workflow-story-fixtures'
 import type { ContentBlock } from '@superone/shared/agent-types'
 import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 
@@ -59,8 +59,7 @@ phase('Fix')
 await agent('fix all', { label: 'fix' })
 `
 function mockNestedRun(): void {
-  mockIpc('app', 'listWorkflowAgents', async () => NESTED_AGENTS)
-  mockIpc('app', 'readWorkflowScript', async (path: unknown) => (path === NESTED_CHILD_PATH ? NESTED_CHILD : null))
+  mockWorkflowFiles({ agents: NESTED_AGENTS, script: (path) => (path === NESTED_CHILD_PATH ? NESTED_CHILD : null) })
 }
 const nestedAgent = (agentId: string, prompt: string, label: string, phase: string, state: string, tokens: number) => (
   { agentId, jsonlPath: `/tmp/x/agent-${agentId}.jsonl`, prompt, label, phase, state, toolCount: Math.round(tokens / 4000), tokens }
@@ -125,7 +124,7 @@ const meta: Meta<typeof WorkflowBlock> = {
   title: 'Tool UI/General/WorkflowBlock',
   component: WorkflowBlock,
   parameters: { layout: 'padded' },
-  decorators: [(Story) => { mockIpc('app', 'listWorkflowAgents', async () => FAKE_AGENTS); return <StoryShell><Story /></StoryShell> }],
+  decorators: [(Story) => { mockWorkflowFiles({ agents: FAKE_AGENTS }); return <StoryShell><Story /></StoryShell> }],
 }
 
 export default meta
@@ -227,7 +226,7 @@ export const Stopped: Story = {
     defaultExpanded: true,
   },
   decorators: [(Story) => {
-    mockIpc('app', 'listWorkflowAgents', async () => FAKE_AGENTS.map((a, i) => (i < 2 ? a : { ...a, state: 'running' })))
+    mockWorkflowFiles({ agents: FAKE_AGENTS.map((a, i) => (i < 2 ? a : { ...a, state: 'running' })) })
     return (
       <>
         <SeedTaskProgress
@@ -249,7 +248,7 @@ export const ManyAgents: Story = {
     defaultExpanded: true,
   },
   decorators: [(Story) => {
-    mockIpc('app', 'listWorkflowAgents', async () => MANY_AGENTS)
+    mockWorkflowFiles({ agents: MANY_AGENTS })
     return (
       <>
         <SeedTaskProgress

@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -291,6 +291,28 @@ describe('session introspection on the local environment endpoint', () => {
     expect(authenticate).toHaveBeenCalledWith('github')
     await expect(runWindowControl(7, () => host.callSession('local', 'own', 'session.mcpAuthenticate', { serverName: '' }))).rejects.toMatchObject({ code: 'invalid_argument' })
     await expect(host.callSession('local', 'own', 'session.mcpAuthenticate', { serverName: 'github' })).rejects.toThrow('local session control needs a window')
+  })
+})
+
+describe('workflow run files on the local environment endpoint', () => {
+  it('lists a run\'s agents and reads its script through the session, without control', async () => {
+    const { host } = localRoute()
+    const home = mkdtempSync(join(tmpdir(), 'wf-local-home-'))
+    cleanup.push(() => { vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true }) })
+    vi.stubEnv('HOME', home)
+    vi.stubEnv('USERPROFILE', home)
+    const sessionDir = join(home, '.claude', 'projects', '-p', 'provider-session')
+    const transcriptDir = join(sessionDir, 'subagents', 'workflows', 'wf_1')
+    const scriptPath = join(sessionDir, 'workflows', 'scripts', 'demo-wf_1.js')
+    mkdirSync(transcriptDir, { recursive: true })
+    mkdirSync(join(sessionDir, 'workflows', 'scripts'), { recursive: true })
+    writeFileSync(join(transcriptDir, 'agent-a1.jsonl'), `${JSON.stringify({ type: 'user', message: { role: 'user', content: 'Read the dock code' } })}\n`)
+    writeFileSync(scriptPath, 'export const meta = { name: "demo" }\n')
+
+    expect(await host.callSession('local', 'own', 'session.workflowAgents', { transcriptDir }))
+      .toEqual([expect.objectContaining({ agentId: 'a1', label: 'Read the dock code', jsonlPath: join(transcriptDir, 'agent-a1.jsonl') })])
+    expect(await host.callSession('local', 'own', 'session.workflowScript', { path: scriptPath }))
+      .toBe('export const meta = { name: "demo" }\n')
   })
 })
 

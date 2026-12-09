@@ -1,5 +1,27 @@
 import type { RewindFilesResult, PermissionMode, SandboxInfo, ContextUsageInfo, McpServerInfo, SideChatStartResult, ScheduledSend, ScheduledSendPatch, HarnessResourcesMap } from '../agent-types'
 
+/** One agent of a workflow run, read from the transcript on the host that ran it. */
+export interface WorkflowAgentRecord {
+  agentId: string
+  /** Host path of the agent's transcript; tailed through `workspace.tailWatch*`. */
+  jsonlPath: string
+  label: string
+  prompt?: string
+  toolCount: number
+  tokens?: number
+  resultText?: string
+  result?: unknown
+  phase?: string
+  state?: string
+  /** The caller already holds this finished row: `prompt`, `resultText` and `result` are left out. */
+  bodyOmitted?: true
+}
+
+/** A finished agent's prompt and result no longer change, so a poll need not carry them again. */
+export function workflowAgentSettled(agent: Pick<WorkflowAgentRecord, 'state'>): boolean {
+  return agent.state === 'completed' || agent.state === 'failed'
+}
+
 /** Optional session families: a host advertises only the operations it implements. */
 export interface SessionOperationMethods {
   'session.authorizeMentionApps': {
@@ -36,6 +58,13 @@ export interface SessionOperationMethods {
   'session.rewind': { input: { checkpointId: string; mode: 'files' | 'conversation' | 'code+chat' }; result: RewindFilesResult }
   'session.previewRewind': { input: { checkpointId: string }; result: RewindFilesResult }
   'session.truncateAtCheckpoint': { input: { checkpointId: string }; result: boolean }
+  /**
+   * A workflow run's agents, from its transcript directory on the session's host.
+   * `have` names the finished agents the caller already holds; they come back `bodyOmitted`.
+   */
+  'session.workflowAgents': { input: { transcriptDir: string; have?: string[] }; result: WorkflowAgentRecord[] }
+  /** A workflow script on the session's host; null when missing or outside the workflow locations. */
+  'session.workflowScript': { input: { path: string }; result: string | null }
 }
 export type SessionOperationMethod = keyof SessionOperationMethods
 export const SESSION_OPERATION_METHODS: ReadonlySet<string> = new Set([
@@ -52,8 +81,9 @@ export const SESSION_OPERATION_METHODS: ReadonlySet<string> = new Set([
   'session.collaborationMailbox.list',
   'session.stopTask', 'session.backgroundTasks', 'session.startQueued', 'session.reset',
   'session.rewind', 'session.previewRewind', 'session.truncateAtCheckpoint',
+  'session.workflowAgents', 'session.workflowScript',
 ])
-export const SESSION_OPERATION_READS: ReadonlySet<string> = new Set(['session.scheduledSend.get', 'session.previewRewind', 'session.contextUsage', 'session.catchUpPrompt', 'session.mcpStatus', 'session.inbox.list', 'session.connection.reconnect', 'session.collaborationMailbox.list'])
+export const SESSION_OPERATION_READS: ReadonlySet<string> = new Set(['session.scheduledSend.get', 'session.previewRewind', 'session.contextUsage', 'session.catchUpPrompt', 'session.mcpStatus', 'session.inbox.list', 'session.connection.reconnect', 'session.collaborationMailbox.list', 'session.workflowAgents', 'session.workflowScript'])
 
 export interface SessionListOperationMethods {
   'sessionList.scheduledSends': { input: Record<string, never>; result: ScheduledSend[] }

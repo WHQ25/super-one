@@ -1880,14 +1880,10 @@ const appAPI = {
     ipcRenderer.invoke(AgentIpcChannels.MODEL_CATALOG_GET),
   refreshModelCatalog: () =>
     ipcRenderer.invoke(AgentIpcChannels.MODEL_CATALOG_REFRESH),
-  listWorkflowAgents: (transcriptDir: string) =>
-    ipcRenderer.invoke(AgentIpcChannels.LIST_WORKFLOW_AGENTS, transcriptDir),
   resolveWorkflowAgentTranscripts: (params: { agentIds: string[]; logPath?: string }) =>
     ipcRenderer.invoke(AgentIpcChannels.RESOLVE_WORKFLOW_AGENT_TRANSCRIPTS, params),
   readWorkflowOutput: (filePath: string) =>
     ipcRenderer.invoke(AgentIpcChannels.READ_WORKFLOW_OUTPUT, filePath),
-  readWorkflowScript: (filePath: string) =>
-    ipcRenderer.invoke(AgentIpcChannels.READ_WORKFLOW_SCRIPT, filePath),
   discoverGrokWorkflows: (projectPath?: string | null) =>
     ipcRenderer.invoke(AgentIpcChannels.DISCOVER_GROK_WORKFLOWS, projectPath) as Promise<Array<{
       name: string

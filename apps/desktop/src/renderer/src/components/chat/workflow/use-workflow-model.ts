@@ -8,6 +8,7 @@ import {
   genericWorkflowAdapter,
 } from '@superone/chat-view/presenters/workflow-utils'
 import type { WorkflowAgentInfo } from './use-workflow-agents'
+import { readWorkflowScript, useWorkflowSessionRef } from './workflow-artifacts'
 
 export function useWorkflowScriptSource({
   script,
@@ -23,6 +24,7 @@ export function useWorkflowScriptSource({
   enabled?: boolean
 }): { source?: string; path?: string } {
   const [loaded, setLoaded] = useState<{ source?: string; path?: string }>({})
+  const session = useWorkflowSessionRef()
   const candidateKey = scriptCandidates?.join('\0') ?? ''
   // The effect re-runs per candidate list (`candidateKey`), not per array identity.
   const readScriptCandidates = useEffectEvent(() => scriptCandidates)
@@ -37,14 +39,12 @@ export function useWorkflowScriptSource({
       ? [...new Set(scriptCandidates.filter((p): p is string => Boolean(p)))]
       : genericWorkflowAdapter.resolveScriptCandidates({ scriptPath, transcriptDir })
 
-    // No reader or no candidates falls through to the same clear as every candidate missing.
-    const reader = window.app?.readWorkflowScript
+    // No candidates falls through to the same clear as every candidate missing.
     void (async () => {
       for (const path of candidates) {
-        if (!reader) break
-        const src = await Promise.resolve(reader(path)).catch(() => null)
+        const src = await readWorkflowScript(session, path)
         if (cancelled) return
-        if (typeof src === 'string' && src.length > 0) {
+        if (src) {
           setLoaded({ source: src, path })
           return
         }
@@ -57,7 +57,7 @@ export function useWorkflowScriptSource({
     return () => {
       cancelled = true
     }
-  }, [candidateKey, enabled, script, scriptPath, transcriptDir])
+  }, [candidateKey, enabled, script, scriptPath, transcriptDir, session])
 
   return script ? { source: script } : loaded
 }

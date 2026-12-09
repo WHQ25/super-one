@@ -4,7 +4,7 @@ import { WorkflowFullView } from './WorkflowFullView'
 import { WorkflowNavigationContext, type WorkflowViewState } from './workflow-navigation-context'
 import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import type { WorkflowAgentInfo } from './use-workflow-agents'
-import { SeedTaskProgress } from './workflow-story-fixtures'
+import { mockWorkflowFiles, SeedTaskProgress } from './workflow-story-fixtures'
 
 const SCRIPT = `export const meta = {
   name: 'ui-test-minimal',
@@ -72,7 +72,7 @@ const meta: Meta<typeof FullViewHarness> = {
   title: 'Tool UI/General/WorkflowFullView',
   component: FullViewHarness,
   parameters: { layout: 'padded' },
-  decorators: [(Story) => { mockIpc('app', 'listWorkflowAgents', async () => FAKE_AGENTS); return <Story /> }],
+  decorators: [(Story) => { mockWorkflowFiles({ agents: FAKE_AGENTS }); return <Story /> }],
 }
 
 export default meta
@@ -113,7 +113,7 @@ export const Empty: Story = {
   args: {
     view: { toolUseId: 'wf-empty', transcriptDir: undefined, name: 'empty-workflow' },
   },
-  decorators: [(Story) => { mockIpc('app', 'listWorkflowAgents', async () => []); return <Story /> }],
+  decorators: [(Story) => { mockWorkflowFiles({}); return <Story /> }],
 }
 
 const ANTIGRAVITY_PYTHON_SCRIPT = `phase("Demo")

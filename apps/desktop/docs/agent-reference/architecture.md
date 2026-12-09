@@ -295,7 +295,7 @@ apps/desktop/src/renderer/src/components/
 │   ├── prompts/            — decision cards: permission, questions, plan approval, confirms, input requests
 │   ├── plan/               — PlanBlock, plan line review and feedback, Codex plan fullscreen and implement footer
 │   ├── subagent/           — SubagentBlock, SubagentFullView, subagent JSONL activity, Codex collab agents
-│   ├── workflow/           — WorkflowBlock, WorkflowFullView, DAG canvas, workflow graph parsing and replay
+│   ├── workflow/           — WorkflowBlock, WorkflowFullView, DAG canvas, workflow graph parsing and replay; a run's agents and script are read from the session's host (`session.workflowAgents`, `session.workflowScript`)
 │   ├── workdir/            — WorkDirIndicator, environment, branch and worktree menus, checkout sources
 │   └── chat-shared.ts      — Streamdown plugins, formatting
 ├── coding/       — CodingLayout, ProjectSelector, StatusBar, TerminalPanel

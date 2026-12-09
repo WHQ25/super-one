@@ -1571,6 +1571,18 @@ describe('Grok full tool set mapping', () => {
     })
   })
 
+  it('leaves a same-named Grok subagent unflagged as the Antigravity image generator', () => {
+    const normalized = normalizeAcpTool({
+      toolCallId: 'c_img',
+      title: 'spawn_subagent',
+      kind: 'other',
+      rawInput: { type: 'image-generator', description: 'draw an icon', prompt: 'draw' },
+      _meta: grokMeta('spawn_subagent', 'other', 'Spawn'),
+    } as never)
+    expect(normalized).toMatchObject({ toolName: 'Agent', input: { subagent_type: 'image-generator' } })
+    expect(normalized?.input).not.toHaveProperty('isImageGenerator')
+  })
+
   it('maps ask_user_question with questions payload', () => {
     const events = mapSessionUpdate({
       sessionUpdate: 'tool_call',

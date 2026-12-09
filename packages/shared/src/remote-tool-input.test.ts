@@ -23,6 +23,15 @@ describe('remote tool input exemptions', () => {
     ]) expect(sanitizeRemoteToolInput('mcp__superone__widget_show', input)).toBe(input)
   })
 
+  it('keeps the subagent header flags a remote card draws from and drops the rest', () => {
+    const input = JSON.stringify({
+      subagent_type: 'image-generator', description: 'Icon', prompt: 'draw', isImageGenerator: true, cwd: '/repo',
+    })
+    expect(JSON.parse(sanitizeRemoteToolInput('Agent', input))).toEqual({
+      subagent_type: 'image-generator', description: 'Icon', prompt: 'draw', isImageGenerator: true,
+    })
+  })
+
   it('projects patch file headers and code-mode identity without patch bodies or JavaScript source', () => {
     const patchText = '*** Begin Patch\n*** Update File: /repo/a.ts\n@@\n-secret-old\n+secret-new\n*** End Patch'
     for (const name of ['Patch', 'patch', 'apply_patch']) {

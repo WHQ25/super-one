@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import {
   ArrowDown,
   ArrowUp,
+  Banana,
   Bot,
   Check,
   ChevronRight,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 import { BeeIcon } from './BeeIcon'
+import { IMAGE_GENERATOR_SUBAGENT_LABEL } from './subagent-colors'
 import { useRunningSeconds } from '../use-working-duration'
 
 export { BeeIcon, getBeeColor } from './BeeIcon'
@@ -33,6 +35,8 @@ export interface SubagentDisplayInput {
   prompt: string
   model?: string
   isSwarmWorker?: boolean
+  /** Antigravity's built-in image subagent, as flagged by its normalizer. */
+  isImageGenerator?: boolean
 }
 
 export function dedupeSubagentDescription(
@@ -56,17 +60,44 @@ export function dedupeSubagentDescription(
   return trimmed
 }
 
+/**
+ * The card's leading glyph: a bee for a swarm worker, a glowing banana for the
+ * image generator, a bot otherwise. `className` carries the state colour; pass
+ * `glow={false}` once the run failed or stopped.
+ */
+export function SubagentIcon({
+  input,
+  glow = true,
+  className,
+}: {
+  input: Pick<SubagentDisplayInput, 'isSwarmWorker' | 'isImageGenerator'>
+  glow?: boolean
+  className?: string
+}) {
+  if (input.isSwarmWorker) return <BeeIcon color="currentColor" className={cn('size-4 shrink-0', className)} />
+  if (input.isImageGenerator) {
+    return (
+      <Banana
+        fill="currentColor"
+        fillOpacity={0.35}
+        className={cn('size-3.5 shrink-0', glow && 'drop-shadow-[0_0_3px_var(--color-yellow-400)]', className)}
+      />
+    )
+  }
+  return <Bot className={cn('size-3.5 shrink-0', className)} />
+}
+
 /** Agent name when given (addressable via SendMessage), otherwise its type. */
 export function SubagentIdentityTag({
   input,
   colors,
 }: {
-  input: Pick<SubagentDisplayInput, 'name' | 'teamName' | 'subagentType'>
+  input: Pick<SubagentDisplayInput, 'name' | 'teamName' | 'subagentType' | 'isImageGenerator'>
   colors: Pick<SubagentColorClasses, 'tagBg' | 'tagText'>
 }) {
   const label = input.name
     ? input.teamName ? `${input.name}@${input.teamName}` : input.name
-    : input.subagentType
+    : input.isImageGenerator ? IMAGE_GENERATOR_SUBAGENT_LABEL : input.subagentType
   if (!label) return null
   return (
     <span className={cn('shrink-0 rounded px-1 py-px text-xs', input.name && 'font-medium', colors.tagBg, colors.tagText)}>
@@ -330,30 +361,18 @@ export function SubagentBlockPresenter({
           isExpandable ? 'hover:bg-muted/40' : 'cursor-default',
         )}
       >
-        {taskInput.isSwarmWorker ? (
-          <BeeIcon
-            color="currentColor"
-            className={cn(
-              'size-4 shrink-0',
-              isFailed
-                ? 'text-amber-600 dark:text-amber-400'
-                : isStopped
-                  ? 'text-muted-foreground'
-                  : colors.text,
-              isRunning && !isExpanded && 'animate-pulse',
-            )}
-          />
-        ) : (
-          <Bot className={cn(
-            'size-3.5 shrink-0',
+        <SubagentIcon
+          input={taskInput}
+          glow={!isFailed && !isStopped}
+          className={cn(
             isFailed
               ? 'text-amber-600 dark:text-amber-400'
               : isStopped
                 ? 'text-muted-foreground'
                 : colors.text,
             isRunning && !isExpanded && 'animate-pulse',
-          )} />
-        )}
+          )}
+        />
         <SubagentIdentityTag input={taskInput} colors={colors} />
         {displayDescription && (
           <span className="min-w-0 truncate text-left text-muted-foreground">{displayDescription}</span>

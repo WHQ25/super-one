@@ -206,6 +206,15 @@ export function isSubagentToolName(name: string | undefined | null): boolean {
   return name === 'Agent' || name === 'Task'
 }
 
+/**
+ * The type name of Antigravity's built-in image subagent (`invoke_subagent`
+ * `TypeName`). Other harnesses can carry a custom agent of the same name, so
+ * agy-only presentation reads the `isImageGenerator` input flag its normalizer sets.
+ */
+export function isImageGeneratorSubagentType(subagentType: unknown): boolean {
+  return typeof subagentType === 'string' && subagentType.trim().toLowerCase() === 'image-generator'
+}
+
 const GENERIC_SUBAGENT_TYPES = new Set(['general-purpose', 'general'])
 const DESCRIPTION_PERSONA_RE = /^\[([a-zA-Z][a-zA-Z0-9_-]*)\]\s*/
 

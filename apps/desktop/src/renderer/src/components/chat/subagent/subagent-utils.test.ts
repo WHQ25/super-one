@@ -376,6 +376,12 @@ describe('parseTaskInput', () => {
     })
   })
 
+  it('reads the image generator from the Antigravity flag, not from the type name', () => {
+    const input = { subagent_type: 'image-generator', description: 'Icon' }
+    expect(parseTaskInput(JSON.stringify({ ...input, isImageGenerator: true })).isImageGenerator).toBe(true)
+    expect(parseTaskInput(JSON.stringify(input)).isImageGenerator).toBe(false)
+  })
+
   it('keeps a specific type and still strips the prefix', () => {
     expect(parseTaskInput(JSON.stringify({
       subagent_type: 'explore',

@@ -71,8 +71,8 @@ const BUILTIN_TOOL_INPUT_FIELDS: Record<string, readonly string[]> = {
   WebFetch: ['url'],
   Skill: ['skill'],
   Patch: ['files'],
-  Agent: ['name', 'subagent_type', 'description', 'model', 'team_name', 'prompt', 'run_in_background'],
-  Task: ['name', 'subagent_type', 'description', 'model', 'team_name', 'prompt', 'run_in_background'],
+  Agent: ['name', 'subagent_type', 'description', 'model', 'team_name', 'prompt', 'run_in_background', 'isImageGenerator'],
+  Task: ['name', 'subagent_type', 'description', 'model', 'team_name', 'prompt', 'run_in_background', 'isImageGenerator'],
   // `source` is Grok's `{ type: 'name' | 'script_path', name?, script_path? }` launch target.
   Workflow: ['name', 'script_path', 'scriptPath', 'source', 'validate_only', 'validateOnly'],
   TaskOutput: ['task_id', 'task_ids'],

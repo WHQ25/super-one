@@ -240,3 +240,58 @@ export const BackgroundedMidRun: Story = {
     defaultExpanded: true,
   },
 }
+
+const IMAGE_GENERATOR_FIELDS = {
+  subagent_type: 'image-generator',
+  description: 'Transparent Asset Generator',
+  prompt: 'Generate a glowing banana icon on a transparent background, 512x512.',
+}
+/** What the Antigravity normalizer emits: the type plus its `isImageGenerator` flag. */
+const IMAGE_GENERATOR_INPUT = JSON.stringify({ ...IMAGE_GENERATOR_FIELDS, isImageGenerator: true })
+
+/**
+ * Antigravity's built-in `image-generator` subagent: banana glyph, "Nano Banana"
+ * tag and one fixed banana yellow instead of a pool colour. Running, complete
+ * (expanded) and failed, where the failed card drops the glow for the warning colour.
+ * The last card is another harness's custom agent of the same type name, which
+ * carries no flag and stays an ordinary card.
+ */
+export const ImageGenerator: Story = {
+  render: () => (
+    <div className="flex flex-col gap-2">
+      <SubagentBlock
+        taskBlock={makeTaskBlock({ toolUseId: 'task-banana-running', input: IMAGE_GENERATOR_INPUT, status: 'streaming', elapsedSeconds: 6 })}
+        childBlocks={[]}
+        isStreaming
+      />
+      <SubagentBlock
+        taskBlock={makeTaskBlock({ toolUseId: 'task-banana-complete', input: IMAGE_GENERATOR_INPUT })}
+        childBlocks={[]}
+        resultBlock={{
+          type: 'tool_result',
+          toolUseId: 'task-banana-complete',
+          summary: 'Saved the icon to /tmp/assets/glowing-banana.png.',
+        } as ContentBlock}
+        isStreaming={false}
+        defaultExpanded
+      />
+      <SubagentBlock
+        taskBlock={makeTaskBlock({ toolUseId: 'task-banana-failed', input: IMAGE_GENERATOR_INPUT })}
+        childBlocks={[]}
+        resultBlock={{
+          type: 'tool_result',
+          toolUseId: 'task-banana-failed',
+          summary: 'Image generation quota exhausted.',
+          isError: true,
+        } as ContentBlock}
+        isStreaming={false}
+      />
+      <SubagentBlock
+        taskBlock={makeTaskBlock({ toolUseId: 'task-same-name-custom', input: JSON.stringify(IMAGE_GENERATOR_FIELDS) })}
+        childBlocks={[]}
+        resultBlock={{ type: 'tool_result', toolUseId: 'task-same-name-custom', summary: 'Done.' } as ContentBlock}
+        isStreaming={false}
+      />
+    </div>
+  ),
+}

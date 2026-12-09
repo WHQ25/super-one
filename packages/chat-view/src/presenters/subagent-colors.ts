@@ -64,7 +64,25 @@ export const SUBAGENT_COLOR_CLASSES: Record<SubagentColor, SubagentColorClasses>
 
 export const DEFAULT_SUBAGENT_COLOR_CLASSES = SUBAGENT_COLOR_CLASSES.purple
 
-export function getSubagentColorClasses(idx: number | undefined): SubagentColorClasses {
+/**
+ * Antigravity's built-in image subagent, which draws with Nano Banana. Only the
+ * Antigravity normalizer sets `isImageGenerator`, so a custom agent of the same
+ * type name on another harness keeps the ordinary card. Its banana yellow stays
+ * outside the pool, so no other card can draw it.
+ */
+export const IMAGE_GENERATOR_SUBAGENT_LABEL = 'Nano Banana'
+
+export const IMAGE_GENERATOR_SUBAGENT_COLOR_CLASSES: SubagentColorClasses = {
+  text: 'text-yellow-500 dark:text-yellow-300',
+  tagBg: 'bg-yellow-400/20 ring-1 ring-inset ring-yellow-500/50 dark:bg-yellow-400/10 dark:ring-yellow-300/50',
+  tagText: 'text-yellow-700 dark:text-yellow-300',
+  activityBg: 'bg-yellow-400/10 dark:bg-yellow-900/20',
+  borderL: 'border-yellow-500/40',
+}
+
+/** The pool colour drawn for a card, or the fixed colour the image generator owns. */
+export function getSubagentColorClasses(idx: number | undefined, isImageGenerator = false): SubagentColorClasses {
+  if (isImageGenerator) return IMAGE_GENERATOR_SUBAGENT_COLOR_CLASSES
   if (idx === undefined) return DEFAULT_SUBAGENT_COLOR_CLASSES
   const name = SUBAGENT_COLOR_POOL[idx % SUBAGENT_COLOR_POOL.length]
   return SUBAGENT_COLOR_CLASSES[name] ?? DEFAULT_SUBAGENT_COLOR_CLASSES

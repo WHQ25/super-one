@@ -9,6 +9,7 @@ import { Badge } from '@superone/ui/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@superone/ui/components/ui/dialog'
 import { selectSettingsProjectPath, useAppStore } from '@/stores/app'
 import { useSettingsStore } from '@/stores/settings'
+import { isRemoteProjectPath } from '@/lib/remote-resource-ops'
 import {
   ResourceScopeToolbar,
   type ResourceScopeView,
@@ -159,7 +160,9 @@ function SkillRow({ skill, readOnly }: { skill: SkillInfo; readOnly?: boolean })
   const canDelete = !readOnly && !skill.name.includes(':') && !skill.builtin
   const skillKind = getSkillKind(skill, readOnly)
   const isHidden = isCodex ? skill.enabled === false : disabledSkills.includes(skill.name)
-  const canToggle = isCodex ? !skill.builtin : true
+  // A node has no route for Codex's per-skill switch.
+  const remote = useAppStore((s) => isRemoteProjectPath(selectSettingsProjectPath(s) ?? ''))
+  const canToggle = isCodex ? !skill.builtin && !remote : true
 
   const doReadSkill = settingsProvider === 'codex' ? readCodexSkill : readSkill
   const doReadSkillFile = settingsProvider === 'codex' ? readCodexSkillFile : readSkillFile
@@ -357,6 +360,8 @@ export function SkillsPage() {
   const { skills, fetchSkills, fetchCodexSkills, installSkill, clearSkillDetail } = useSettingsStore()
   const [scope, setScope] = useState<ResourceScopeView>('user')
   const isCodex = settingsProvider === 'codex'
+  // Installing packs a folder of this machine; a node has no picker route for it.
+  const canInstall = !isCodex && !isRemoteProjectPath(currentFolder ?? '')
 
   useEffect(() => {
     clearSkillDetail()
@@ -394,7 +399,7 @@ export function SkillsPage() {
           scope={scope}
           onScopeChange={setScope}
           actions={
-            !isCodex ? (
+            canInstall ? (
               <Button size="sm" variant="outline" className="h-7" onClick={handleInstall}>
                 <FolderOpen className="size-3.5" />
                 {t('resources.skills.install')}
@@ -408,7 +413,7 @@ export function SkillsPage() {
         <SettingsEmptyState
           title={t('resources.skills.empty')}
           hint={pathHints}
-          action={!isCodex && (
+          action={canInstall && (
             <Button size="sm" className="h-7" onClick={handleInstall}>
               <FolderOpen className="size-3.5" />
               {t('resources.skills.install')}

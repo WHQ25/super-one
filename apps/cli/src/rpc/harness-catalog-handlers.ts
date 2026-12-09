@@ -9,9 +9,9 @@
  * back is one this node's `session.create` accepts.
  */
 
-import { hasAllScopes, OPERATION_SCOPES, type NodeAgentSettings, type RpcErrorCode } from '@superone/shared/environment'
+import { hasAllScopes, nodeAgentPreference, OPERATION_SCOPES, type NodeAgentSettings, type RpcErrorCode } from '@superone/shared/environment'
 import { isNodeHarnessId } from '@superone/shared/environment/harness-installation'
-import type { AppSettings, HarnessId, HarnessResourcesMap, RemoteHarnessOption, SandboxMode } from '@superone/shared/agent-types'
+import type { HarnessId, HarnessResourcesMap, RemoteHarnessOption, SandboxMode } from '@superone/shared/agent-types'
 import { harnessOptionsFromIds } from '@superone/shared/suggestion-harness-order'
 import { buildRemoteHarnessSystemInfo } from '@superone/runtime/harness/remote-system-info'
 import { meshSessionVisible } from '@superone/runtime/server/mesh-visibility'
@@ -61,27 +61,6 @@ function readyHarnessOf(ctx: HarnessCatalogRpcContext, p: Record<string, unknown
     throw new RpcFailure('failed_precondition', `${harnessId} is not ready on this node`, { unsupported: true, harnessId })
   }
   return harnessId as HarnessId
-}
-
-/**
- * The node's Claude and Codex defaults in the shape the shared builder reads.
- * Slots the node does not store stay absent and read as "not configured".
- */
-function nodeAgentPreference(settings: NodeAgentSettings): AppSettings['agentPreference'] {
-  return {
-    claude: {
-      defaultModel: settings.claude.defaultModel,
-      defaultEffort: settings.claude.defaultEffort,
-      defaultPermissionMode: settings.claude.permissionMode,
-      defaultSandboxMode: settings.claude.sandboxMode,
-    },
-    codex: {
-      defaultModel: settings.codex.defaultModel,
-      defaultReasoningEffort: settings.codex.defaultEffort,
-      defaultPermissionPreset: settings.codex.permissionPreset,
-      defaultFastMode: false,
-    },
-  } as unknown as AppSettings['agentPreference']
 }
 
 /** Ready harnesses in the product's suggestion order, as the desktop lists its own. */

@@ -106,4 +106,21 @@ describe('node-agent-settings', () => {
       disabledSkills: ['x'],
     })
   })
+
+  it.each(['opencode', 'cursor', 'acp-grok', 'acp-antigravity', 'deepseek'])(
+    'resolveAgentTurnDefaults leaves %s on its own defaults', (harnessId) => {
+      const settings = saveNodeAgentSettings(join(mkdtempSync(join(tmpdir(), 'nas-')), 'c.json'), {
+        ...DEFAULT_NODE_AGENT_SETTINGS,
+        claude: {
+          defaultModel: 'claude-opus-4',
+          defaultEffort: 'high',
+          permissionMode: 'acceptEdits',
+          sandboxMode: 'auto',
+          disabledSkills: ['x'],
+          askUserQuestionPreviewFormat: 'html',
+        },
+        codex: { defaultModel: 'gpt-5', defaultEffort: 'high', permissionPreset: 'full-access' },
+      })
+      expect(resolveAgentTurnDefaults(settings, harnessId)).toEqual({})
+    })
 })

@@ -127,10 +127,6 @@ These stay on desktop:
   (`~/.gemini`) works. One candidate is an API-key account created from the CLI.
 - Should `packages/acp` depend on `better-sqlite3`, given the SQLite the packaged CLI
   bundles?
-- The `setInterval` poll at `antigravity-subagent.ts:82` conflicts with the CLI rule
-  against busy polling.
-- The `@superone/chat-view` import in `background-workflow` must still fit the
-  package import boundaries.
 - How long should an idle agent process live on the node, and how many can it keep
   in memory?
 - `antigravity-site-customize*` and `antigravity-auto-bootstrap` have no callers
@@ -166,4 +162,16 @@ These stay on desktop:
   Desktop's host pre-decision (`decideAcpPermission`) stays desktop-only.
   Checked 2026-12-09 on the MBP with `agy 1.5.27`: a default-mode `rm -rf` reached
   `onPermission` as `Bash` with its command and decision reason, and the denial held.
-- [ ] Slices 5–8.
+- [x] Slice 5: `antigravity-background-workflow`, `-background-task`, `-subagent` and
+  `-workflow-transcripts` live in `packages/acp`. Decided 2026-12-09:
+  - The Antigravity workflow log parser and `normalizeWorkflowAgentState` moved down
+    to `@superone/shared/workflow-log`, so `packages/acp` does not depend on
+    `@superone/chat-view`; chat-view re-exports them.
+  - The transcript poll in `antigravity-subagent` stays. agy reports subagents and
+    background tasks only in files, and the timer runs only while one is active;
+    `apps/cli/CLAUDE.md` records this as not busy polling.
+  - Port: `AntigravityHostPorts.stopBashOutputWatch` (desktop binds
+    `unwatchBashOutput`).
+  No node behaviour change: the one-shot `run-turn.ts` does not call these trackers;
+  slice 8's resident runner will.
+- [ ] Slices 6–8.

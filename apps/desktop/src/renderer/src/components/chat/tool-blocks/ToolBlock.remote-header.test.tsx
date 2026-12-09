@@ -2,6 +2,7 @@
 
 import { act, fireEvent, render, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { sanitizeRemoteToolInput } from '@superone/shared/remote-tool-input'
 import type { ChatMessage, ContentBlock } from '@superone/shared/agent-types'
 import { projectWindowMessage } from '@superone/runtime/stream/delivery/window-projection'
 import { DetailViews } from '@superone/runtime/stream/delivery/projection'
@@ -16,9 +17,10 @@ Object.defineProperty(window, 'app', {
   configurable: true,
 })
 
-function source(fixture: DedicatedHeaderFixture): ChatMessage {
+function source(fixture: DedicatedHeaderFixture, remote = false): ChatMessage {
+  const input = JSON.stringify(fixture.input)
   return { id: 'turn', role: 'assistant', status: 'complete', createdAt: '', providerId: 'claude', content: [
-    { type: 'tool_use', toolName: fixture.toolName, toolUseId: 'call', input: JSON.stringify(fixture.input), status: 'complete' },
+    { type: 'tool_use', toolName: fixture.toolName, toolUseId: 'call', input: remote ? sanitizeRemoteToolInput(fixture.toolName, input) : input, status: 'complete' },
     { type: 'tool_result', toolUseId: 'call', summary: fixture.summary, isError: fixture.isError },
   ] }
 }
@@ -44,12 +46,14 @@ function row(container: HTMLElement) {
       tone: surface.className,
       chevron: header.querySelector('.lucide-chevron-right') !== null,
       running: container.querySelector('.animate-shimmer') !== null,
+      images: surface.querySelectorAll('img').length,
     },
   }
 }
 
 function renderFull(fixture: DedicatedHeaderFixture) {
-  const { call, result } = blocks(source(fixture))
+  // What the remote row shows once loaded: the full result, the input as sanitized for remote copies.
+  const { call, result } = blocks(source(fixture, true))
   return render(<ToolBlock {...call} result={result.summary} isError={result.isError} />)
 }
 
@@ -79,6 +83,8 @@ describe('a remote row painted from its collapsed header', () => {
     expect(painted.view).toEqual(expected.view)
     expect(painted.view.running).toBe(false)
     await act(async () => {})
+    // A thumbnail the collapsed row draws from the result's media path.
+    expect(row(shell.container).view).toEqual(row(full.container).view)
     expect(shell.subscribe).not.toHaveBeenCalled()
     if (!expected.view.chevron) return
 

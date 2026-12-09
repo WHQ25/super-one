@@ -7,12 +7,14 @@ import { installFakeNativeHost } from '@superone/chat-view/fixtures/native-host'
 import { projectWindowMessage } from '@superone/runtime/stream/delivery/window-projection'
 import { toolDetail } from '@superone/runtime/stream/delivery/progressive-tools'
 import { DEDICATED_HEADER_FIXTURES, type DedicatedHeaderFixture } from '@superone/runtime/stream/delivery/dedicated-tool-headers.test-fixtures'
+import { sanitizeRemoteToolInput } from '@superone/shared/remote-tool-input'
 import type { ChatMessage } from '@superone/shared/agent-types'
 import { renderWithNativeDetails } from './portable-detail.test-fixtures'
 
-function source(fixture: DedicatedHeaderFixture): ChatMessage {
+function source(fixture: DedicatedHeaderFixture, remote = false): ChatMessage {
+  const input = JSON.stringify(fixture.input)
   return { id: 'turn', role: 'assistant', status: 'complete', createdAt: '2026-01-01T00:00:00.000Z', providerId: 'claude', content: [
-    { type: 'tool_use', toolName: fixture.toolName, toolUseId: 'call', input: JSON.stringify(fixture.input), status: 'complete' },
+    { type: 'tool_use', toolName: fixture.toolName, toolUseId: 'call', input: remote ? sanitizeRemoteToolInput(fixture.toolName, input) : input, status: 'complete' },
     { type: 'tool_result', toolUseId: 'call', summary: fixture.summary, isError: fixture.isError },
   ] }
 }
@@ -29,6 +31,7 @@ function row(container: HTMLElement) {
       tone: surface.className,
       chevron: header.querySelector('.lucide-chevron-right') !== null,
       running: container.querySelector('.animate-shimmer') !== null,
+      images: surface.querySelectorAll('img').length,
     },
   }
 }
@@ -45,13 +48,17 @@ describe('a remote row on the phone painted from its collapsed header', () => {
       requested.push(String(message.payload?.detailRef))
       queueMicrotask(() => reply({ result: { subscriptionId: message.payload?.subscriptionId, revision: 0, offset: 0, text: toolDetail(full, 'call') } }))
     })
-    const expected = row(renderPlain(<PortableMessage message={full} scheme="dark" pendingPermission={null} />).container)
+    // What the remote row shows once loaded: the full result, the input as sanitized for remote copies.
+    const plain = renderPlain(<PortableMessage message={source(fixture, true)} scheme="dark" pendingPermission={null} />)
+    const expected = row(plain.container)
     const shell = renderWithNativeDetails(<PortableMessage message={projectWindowMessage(full)} scheme="dark" pendingPermission={null} />)
     const painted = row(shell.container)
 
     expect(painted.view).toEqual(expected.view)
     expect(painted.view.running).toBe(false)
     await act(async () => {})
+    // A thumbnail the collapsed row draws from the result's media path.
+    expect(row(shell.container).view).toEqual(row(plain.container).view)
     expect(requested).toEqual([])
     if (!expected.view.chevron) return
 

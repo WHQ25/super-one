@@ -9,6 +9,7 @@ import {
   type Platform,
   type ServiceEndpoint,
 } from '@superone/shared/platform-registry'
+import { credentialHost } from '@/lib/provider-host'
 import {
   applyDiscoveredModels,
   cachedDiscoveredModels,
@@ -32,6 +33,7 @@ export function useModelDiscovery({
   credential,
   updateCredential,
   updateCustomPlatform,
+  providerScope = 'local',
 }: {
   platform: Platform
   plan: Plan
@@ -41,6 +43,8 @@ export function useModelDiscovery({
     patch: { baseUrl?: string; overrides?: Record<string, EndpointOverride>; endpoints?: ServiceEndpoint[] },
   ) => Promise<void>
   updateCustomPlatform: (def: Platform) => Promise<void>
+  /** Machine whose store holds `credential`: `local`, or a node's connection id. */
+  providerScope?: string
 }) {
   const custom = isCustomPlatform(platform)
   const liveEndpoints = useMemo(
@@ -73,6 +77,7 @@ export function useModelDiscovery({
       const result = await window.app.discoverProviderModels({
         apiKey: '',
         credentialId: credential.id,
+        ...credentialHost(providerScope),
         baseUrl: effectiveBaseUrl,
       })
       setDiscovered(result.models)
@@ -87,7 +92,7 @@ export function useModelDiscovery({
     } catch (err) {
       setState({ status: 'error', message: err instanceof Error ? err.message : String(err) })
     }
-  }, [endpoint, credential, livePlan, custom, persistDiscovered, updateCredential])
+  }, [endpoint, credential, livePlan, custom, persistDiscovered, updateCredential, providerScope])
 
   const enableModels = useCallback(
     async (models: DiscoveredOpenAiModel[]) => {

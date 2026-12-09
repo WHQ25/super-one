@@ -5,7 +5,7 @@ vi.mock('../providers/credential-store', () => ({
   getCredentialDecrypted: (id: string) => getCredentialDecrypted(id),
 }))
 
-const { resolveTestApiKey } = await import('./provider-test-key')
+const { resolveTestApiKey, resolveTestApiKeyOn } = await import('./provider-test-key')
 
 describe('resolveTestApiKey', () => {
   beforeEach(() => {
@@ -49,5 +49,42 @@ describe('resolveTestApiKey', () => {
     expect(resolveTestApiKey({ api_key: '***abcdef' })).toBe('***abcdef')
     getCredentialDecrypted.mockReturnValue(undefined)
     expect(resolveTestApiKey({ api_key: '***abcdef', credential_id: 'missing' })).toBe('***abcdef')
+  })
+})
+
+describe('resolveTestApiKeyOn', () => {
+  beforeEach(() => {
+    getCredentialDecrypted.mockReset()
+  })
+
+  it('reads this desktop\'s store for a local target', async () => {
+    getCredentialDecrypted.mockReturnValue({ secret: 'sk-local' })
+    const readNode = vi.fn()
+
+    await expect(resolveTestApiKeyOn({ api_key: '', credential_id: 'c1', connectionId: 'local' }, readNode)).resolves.toBe('sk-local')
+    await expect(resolveTestApiKeyOn({ api_key: '', credential_id: 'c1' }, readNode)).resolves.toBe('sk-local')
+    expect(readNode).not.toHaveBeenCalled()
+  })
+
+  it('reads a node credential from that node and never from this desktop', async () => {
+    getCredentialDecrypted.mockReturnValue({ secret: 'sk-local-same-id' })
+    const readNode = vi.fn(async () => ({ secret: 'sk-on-node' }))
+
+    await expect(resolveTestApiKeyOn({ api_key: '***abcdef', credential_id: 'c1', connectionId: 'node-1' }, readNode)).resolves.toBe('sk-on-node')
+    expect(readNode).toHaveBeenCalledWith('node-1', 'c1')
+    expect(getCredentialDecrypted).not.toHaveBeenCalled()
+  })
+
+  it('uses a freshly typed key for a node target without asking the node', async () => {
+    const readNode = vi.fn()
+
+    await expect(resolveTestApiKeyOn({ api_key: 'sk-typed', credential_id: 'c1', connectionId: 'node-1' }, readNode)).resolves.toBe('sk-typed')
+    expect(readNode).not.toHaveBeenCalled()
+  })
+
+  it('refuses a node key that lives in the node\'s environment', async () => {
+    const readNode = vi.fn(async () => ({ secret: '', secretEnv: 'NODE_ONLY_KEY' }))
+
+    await expect(resolveTestApiKeyOn({ api_key: '', credential_id: 'c1', connectionId: 'node-1' }, readNode)).rejects.toThrow('NODE_ONLY_KEY')
   })
 })

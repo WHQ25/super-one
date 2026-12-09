@@ -1716,9 +1716,9 @@ const appAPI = {
     ipcRenderer.invoke(AgentIpcChannels.BINDINGS_SET, binding),
   clearBinding: (consumer: ConsumerId): Promise<void> =>
     ipcRenderer.invoke(AgentIpcChannels.BINDINGS_CLEAR, consumer),
-  testProviderEndpoint: (data: { apiKey: string; credentialId?: string; baseUrl: string; endpoints: ServiceEndpoint[] }) =>
+  testProviderEndpoint: (data: { apiKey: string; credentialId?: string; connectionId?: string; baseUrl: string; endpoints: ServiceEndpoint[] }) =>
     ipcRenderer.invoke(AgentIpcChannels.PROVIDERS_TEST_ENDPOINT, data) as Promise<ProviderEndpointTestResponse>,
-  discoverProviderModels: (data: { apiKey: string; credentialId?: string; baseUrl: string }) =>
+  discoverProviderModels: (data: { apiKey: string; credentialId?: string; connectionId?: string; baseUrl: string }) =>
     ipcRenderer.invoke(AgentIpcChannels.PROVIDERS_DISCOVER_MODELS, data) as Promise<DiscoverModelsResult>,
   grokAuth: (request: import('@superone/shared/grok-auth').GrokAuthRequest) =>
     ipcRenderer.invoke('acp:grok-auth', request) as Promise<import('@superone/shared/grok-auth').GrokAuthState>,

@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import type { EndpointTestResult } from '@superone/shared/agent-types'
+import { credentialHost } from '@/lib/provider-host'
 import {
   effectiveEndpoints,
   mergeEndpoint,
@@ -65,7 +66,8 @@ export type EndpointTestState =
   | { status: 'success'; results: EndpointTestResult[] }
   | { status: 'error'; message: string; results: EndpointTestResult[] }
 
-export function useEndpointTest() {
+/** `providerScope` is the machine whose store holds a `credentialId` passed to `run`. */
+export function useEndpointTest(providerScope = 'local') {
   const [state, setState] = useState<EndpointTestState>({ status: 'idle' })
 
   const run = useCallback(async (
@@ -80,7 +82,7 @@ export function useEndpointTest() {
     }
     setState({ status: 'testing' })
     try {
-      const res = await window.app.testProviderEndpoint({ apiKey, credentialId, baseUrl: siteRoot, endpoints })
+      const res = await window.app.testProviderEndpoint({ apiKey, credentialId, ...credentialHost(providerScope), baseUrl: siteRoot, endpoints })
       if (res.success) {
         setState({ status: 'success', results: res.results })
       } else {
@@ -97,7 +99,7 @@ export function useEndpointTest() {
         results: [],
       })
     }
-  }, [])
+  }, [providerScope])
 
   return { state, run, reset: () => setState({ status: 'idle' }) }
 }

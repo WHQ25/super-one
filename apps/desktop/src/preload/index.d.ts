@@ -459,8 +459,8 @@ interface AppAPI extends WindowLayoutAPI {
   listBindings(): Promise<ConsumerBinding[]>
   setBinding(binding: ConsumerBinding): Promise<void>
   clearBinding(consumer: ConsumerId): Promise<void>
-  testProviderEndpoint(data: { apiKey: string; credentialId?: string; baseUrl: string; endpoints: ServiceEndpoint[] }): Promise<ProviderEndpointTestResponse>
-  discoverProviderModels(data: { apiKey: string; credentialId?: string; baseUrl: string }): Promise<DiscoverModelsResult>
+  testProviderEndpoint(data: { apiKey: string; credentialId?: string; connectionId?: string; baseUrl: string; endpoints: ServiceEndpoint[] }): Promise<ProviderEndpointTestResponse>
+  discoverProviderModels(data: { apiKey: string; credentialId?: string; connectionId?: string; baseUrl: string }): Promise<DiscoverModelsResult>
   listAcpAgents(): Promise<import('@superone/shared/agent-types').AcpResources>
   grokAuth(request: import('@superone/shared/grok-auth').GrokAuthRequest): Promise<import('@superone/shared/grok-auth').GrokAuthState>
   antigravityAuth(request: import('@superone/shared/antigravity-auth').AntigravityAuthRequest): Promise<import('@superone/shared/antigravity-auth').AntigravityAccountsSnapshot>

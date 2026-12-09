@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { tryCopySvgAsPng } from '@/lib/clipboard'
 import { useAppStore } from '@/stores/app'
-import { ImageInteractive } from './image-shared'
+import { ImageInteractive, ImageViewer } from './image-shared'
+import { closeImageAIEditor, getImageAIEditorRequest } from './image-ai-editor/image-ai-editor-host'
 
 vi.mock('@/lib/clipboard', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/clipboard')>()),
@@ -74,6 +75,13 @@ describe('image context menu', () => {
     expect(screen.queryByRole('menuitem', { name: 'Copy Source' })).toBeNull()
   })
 
+  it('opens the AI editor on the picture', () => {
+    closeImageAIEditor()
+    fireEvent.click(openMenu('Edit with AI'))
+    expect(getImageAIEditorRequest()).toEqual({ path: '/tmp/cat.png' })
+    closeImageAIEditor()
+  })
+
   it('starts a system file drag from the picture', () => {
     const startDrag = vi.fn()
     Object.assign(window.app, { startDrag })
@@ -84,5 +92,25 @@ describe('image context menu', () => {
     )
     fireEvent.dragStart(screen.getByRole('button', { name: 'cat' }))
     expect(startDrag).toHaveBeenCalledWith(['/tmp/cat.png'])
+  })
+})
+
+describe('generated image viewer', () => {
+  const item = { id: 'a', type: 'image_generation' as const, status: 'completed', savedPath: '/tmp/edited.png', revisedPrompt: 'edited street' }
+
+  it('compares an edit with the picture it started from', () => {
+    render(<ImageViewer items={[{ ...item, referenceImagePaths: ['/tmp/street.png', '/tmp/street-ai-guide.png'] }]} index={0} open onOpenChange={() => {}} onIndexChange={() => {}} />)
+    expect(screen.queryByTestId('image-compare')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('image-viewer-compare-button'))
+    const images = screen.getByTestId('image-compare').querySelectorAll('img')
+    expect(images[0]?.getAttribute('src')).toContain('edited.png')
+    expect(images[1]?.getAttribute('src')).toMatch(/street\.png$/)
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Compare with Source' }), { key: 'ArrowRight' })
+    expect(screen.getByRole('slider', { name: 'Compare with Source' })).toHaveAttribute('aria-valuenow', '55')
+  })
+
+  it('offers no comparison for a picture made from a prompt alone', () => {
+    render(<ImageViewer items={[item]} index={0} open onOpenChange={() => {}} onIndexChange={() => {}} />)
+    expect(screen.queryByTestId('image-viewer-compare-button')).not.toBeInTheDocument()
   })
 })

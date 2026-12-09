@@ -14,6 +14,7 @@ import { AdaptiveContextMenu } from '@/components/AdaptiveContextMenu'
 import { ImagePreview } from '@/components/coding/ImagePreview'
 import { chatInputAPI } from '../composer/chat-input-api'
 import { lightboxButtonPosition } from '../image-lightbox'
+import { useYieldToImageAIEditor } from '../image-ai-editor/image-ai-editor-host'
 import { ImageAnnotationEditor } from '../image-editor/ImageAnnotationEditor'
 import {
   ImageInteractive,
@@ -40,6 +41,7 @@ export function ToolScreenshotView({
   const { t } = useTranslation()
   const { dataUri, loadError } = useImageDataUri(path, false)
   const [open, setOpen] = useState(false)
+  useYieldToImageAIEditor(open, () => setOpen(false))
   const [editing, setEditing] = useState(false)
   const [overrideSrc, setOverrideSrc] = useState<string | null>(null)
   const [downloading, setDownloading] = useState(false)

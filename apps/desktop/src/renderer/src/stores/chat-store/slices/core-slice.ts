@@ -2,6 +2,7 @@ import type { StateCreator } from 'zustand'
 import type { ImageAttachment } from '@superone/shared/agent-types'
 import type { ChatStore, Mention, SessionWriteTarget } from '../types'
 import type { BrowserAnnotation } from '../helpers/browser-annotation'
+import { removeImageEditChange, type ImageEditDraft } from '../helpers/image-edit'
 import type { ReplyComment } from '../helpers/reply-comments'
 import { commitPerSession, updateActivePerSession, updateProjectState } from '../index'
 
@@ -31,6 +32,8 @@ export interface CoreSlice {
   updateBrowserAnnotation: (id: string, patch: Partial<Pick<BrowserAnnotation, 'comment' | 'styleChanges' | 'screenshot'>>, target?: SessionWriteTarget) => void
   removeBrowserAnnotation: (id: string, target?: SessionWriteTarget) => void
   clearBrowserAnnotations: (target?: SessionWriteTarget) => void
+  addImageEdit: (edit: ImageEditDraft, target?: SessionWriteTarget) => void
+  removeImageEditChange: (editId: string, changeId: string, target?: SessionWriteTarget) => void
   addMention: (mention: Mention, target?: SessionWriteTarget) => void
   removeMention: (value: string, target?: SessionWriteTarget) => void
   setMiniAppContext: (appId: string, data: { appName: string; summary: string; content: string; mode: 'inject' | 'suggest'; color?: string }, target?: SessionWriteTarget) => void
@@ -151,6 +154,19 @@ export const createCoreSlice: StateCreator<ChatStore, [], [], CoreSlice> = (set,
 
   clearBrowserAnnotations: (target) => {
     set((s) => commitPerSession(s, target, () => ({ browserAnnotations: [] })))
+  },
+
+  addImageEdit: (edit, target) => {
+    set((s) => commitPerSession(s, target, (sess) => ({ imageEdits: [...sess.imageEdits, edit] })))
+  },
+
+  // An edit with no change left has nothing to ask for, so it goes with its last chip.
+  removeImageEditChange: (editId, changeId, target) => {
+    set((s) => commitPerSession(s, target, (sess) => ({
+      imageEdits: sess.imageEdits
+        .map((edit) => (edit.id === editId ? removeImageEditChange(edit, changeId) : edit))
+        .filter((edit) => edit.changes.length > 0),
+    })))
   },
 
   addMention: (mention, target) => {

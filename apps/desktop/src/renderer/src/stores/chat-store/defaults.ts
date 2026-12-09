@@ -38,6 +38,7 @@ export function createDefaultPerSessionState(): PerSessionState {
     draftId: null,
     attachments: [],
     browserAnnotations: [],
+    imageEdits: [],
     mentions: [],
     _gitBranch: null,
     _worktreePath: null,

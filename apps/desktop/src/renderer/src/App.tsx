@@ -33,6 +33,7 @@ import { OnboardingPage } from '@/components/onboarding/OnboardingPage'
 import { HarnessAlignPage } from '@/components/onboarding/HarnessAlignPage'
 import { ExternalLinkConfirm } from '@/components/ExternalLinkConfirm'
 import { CodeCommentNoteHost } from '@/components/annotations/CodeCommentNoteHost'
+import { ImageAIEditorHost } from '@/components/chat/image-ai-editor/ImageAIEditorHost'
 import { MiniAppClipboardGuard } from '@/components/MiniAppClipboardGuard'
 import { MiniAppMediaIndicator } from '@/components/miniapp/MiniAppMediaIndicator'
 import { MiniWindowHeader } from '@/components/shell/MiniWindowApp'
@@ -949,6 +950,7 @@ function AppContent(): React.JSX.Element {
       )}
       {activityFillsWindow && !inMiniWindow && <ChatPanel anchorBoundaryRef={mainWrapperRef} />}
       <CodeCommentNoteHost />
+      <ImageAIEditorHost />
       <ExternalLinkConfirm />
       <MiniAppClipboardGuard />
       {import.meta.env.DEV && <DebugPanel />}

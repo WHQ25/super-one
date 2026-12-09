@@ -332,8 +332,8 @@ only way to open a link, so a click still places the caret. The phone styles lin
 making them tappable, and opens them from a sent bubble like markdown links.
 
 A session open in more than one window (the main window and a spawned mini
-window) shares one draft: text, chips, attachments, browser annotations, and
-selections are relayed through the main process, which also seeds a window that
+window) shares one draft: text, chips, attachments, browser annotations, image
+edits, and selections are relayed through the main process, which also seeds a window that
 opens the session later. Browser annotations go to the session that owns the
 browser tab, so marking a page in the main window fills that session's composer
 wherever it is shown. The page's marks follow the chips: removing a chip in any

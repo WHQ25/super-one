@@ -6597,6 +6597,47 @@ describe('reply comments (sticky notes on agent replies)', () => {
     expect(sess.replyComments).toEqual([])
   })
 
+  const imageEdit = {
+    id: 'e1',
+    imageName: 'street.jpg',
+    intro: 'Edit "street.jpg" (800×600 px).',
+    changes: [
+      { id: '0', kind: 'move' as const, label: 'Move Buildings', text: 'Target 1: "Buildings" at [10, 10, 110, 60]\n- Move it 40 px right.' },
+      { id: '1', kind: 'remove' as const, label: 'Remove Car', text: 'Target 2: "Car" at [200, 10, 250, 60]\n- Remove it.', leftover: 'box 2 in "street-ai-guide.png"' },
+      { id: '2', kind: 'mask' as const, label: 'Masked Area', text: 'Mask: "street-ai-mask.png"' },
+    ],
+    ignored: [],
+  }
+
+  it('sends the image edit changes left in the composer as one request, and keeps a chip per change on the bubble', async () => {
+    const store = useChatStore.getState()
+    store.addImageEdit(imageEdit)
+    store.removeImageEditChange('e1', '1')
+    await store.sendMessage('')
+    // Like every block a send appends, the request starts with a blank line, typed words or not.
+    expect(mockWindowEnvironment.sendSessionMessage.mock.calls[0][1].text).toBe([
+      '',
+      '<image_edit>\nEdit "street.jpg" (800×600 px).',
+      // The guide was drawn before the chip was removed, so the agent is told what to skip in it.
+      'No longer part of this request, so ignore: box 2 in "street-ai-guide.png".',
+      'Target 1: "Buildings" at [10, 10, 110, 60]\n- Move it 40 px right.',
+      'Mask: "street-ai-mask.png"\n</image_edit>',
+    ].join('\n\n'))
+    const sess = getActiveDraftSession('/test')!
+    expect(sess.messages.find((m) => m.role === 'user')?.contexts?.map(({ appId, appName, summary }) => [appId, appName, summary])).toEqual([
+      ['image-edit:move:e1:0', 'street.jpg', 'Move Buildings'],
+      ['image-edit:mask:e1:2', 'street.jpg', 'Masked Area'],
+    ])
+    expect(sess.imageEdits).toEqual([])
+  })
+
+  it('drops an image edit with its last change', () => {
+    const store = useChatStore.getState()
+    store.addImageEdit(imageEdit)
+    for (const change of imageEdit.changes) store.removeImageEditChange('e1', change.id)
+    expect(getActiveDraftSession('/test')!.imageEdits).toEqual([])
+  })
+
   it('a Resend from the transcript row gives the agent the same text the first send did', async () => {
     const store = useChatStore.getState()
     store.setMiniAppContext('app-a', { appName: 'App A', summary: 'info', content: 'ctx-data', mode: 'inject' })
@@ -6604,6 +6645,7 @@ describe('reply comments (sticky notes on agent replies)', () => {
     store.addUserSelection('second quote')
     store.addReplyComment(comment)
     store.addBrowserAnnotation({ id: 'a1', kind: 'element', selector: '#btn', comment: 'too tight', pageUrl: 'https://x', pageTitle: 'X', screenshot: null, styleChanges: [] })
+    store.addImageEdit(imageEdit)
     await store.sendMessage('fix it')
     const payload = mockWindowEnvironment.sendSessionMessage.mock.calls[0][1]
     const row = getActiveDraftSession('/test')!.messages.find((m) => m.role === 'user')!

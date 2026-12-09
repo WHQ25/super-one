@@ -4803,13 +4803,14 @@ function registerIpcHandlers(): void {
     }
   })
 
-  const READABLE_IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif'])
+  const READABLE_IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg'])
   const READABLE_IMAGE_MIME: Record<string, string> = {
     '.png': 'image/png',
     '.jpg': 'image/jpeg',
     '.jpeg': 'image/jpeg',
     '.webp': 'image/webp',
     '.gif': 'image/gif',
+    '.svg': 'image/svg+xml',
   }
   const MAX_READABLE_IMAGE_BYTES = 10 * 1024 * 1024
 

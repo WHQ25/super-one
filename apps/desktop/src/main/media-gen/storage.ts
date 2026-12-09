@@ -9,6 +9,7 @@ const IMAGE_EXT_BY_MEDIA_TYPE: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/webp': 'webp',
   'image/gif': 'gif',
+  'image/svg+xml': 'svg',
 }
 
 const VIDEO_EXT_BY_MEDIA_TYPE: Record<string, string> = {

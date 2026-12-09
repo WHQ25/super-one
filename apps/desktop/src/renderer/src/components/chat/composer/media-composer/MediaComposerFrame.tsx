@@ -21,7 +21,7 @@ const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files'
  * under the box. Files dropped or pasted anywhere on the box go to `onFiles`.
  */
 export function MediaComposerFrame({
-  kind, prompt, onPromptChange, onSubmit, promptDisabled, controlsDisabled, onExit, above, references, leadingControls, controls, actions, status, onFiles,
+  kind, prompt, onPromptChange, onSubmit, promptDisabled, controlsDisabled, onExit, above, references, leadingControls, controls, actions, status, onFiles, placeholder,
 }: {
   kind: MediaComposerKind
   prompt: string
@@ -39,6 +39,8 @@ export function MediaComposerFrame({
   actions: ReactNode
   status?: ReactNode
   onFiles?: (files: File[]) => void
+  /** Replaces the kind's default placeholder. */
+  placeholder?: string
 }) {
   const { t } = useTranslation()
   const [dragging, setDragging] = useState(false)
@@ -69,7 +71,7 @@ export function MediaComposerFrame({
           disabled={promptDisabled}
           maxRows={5}
           maxLength={32_000}
-          placeholder={t(kind === 'image' ? 'mediaComposer.imagePlaceholder' : 'mediaComposer.videoPlaceholder')}
+          placeholder={placeholder ?? t(kind === 'image' ? 'mediaComposer.imagePlaceholder' : 'mediaComposer.videoPlaceholder')}
           // Absorb the text status bar inside the box; grow to the slot's measured
           // text height when its placeholder wraps or chat density increases it.
           className={cn('rounded-none border-0 bg-transparent px-0 text-sm leading-6 shadow-none focus-visible:ring-0 dark:bg-transparent', kind === 'image' ? 'grow min-h-[3.875rem] pt-0 pb-[1.625rem]' : 'min-h-9 py-1.5')}

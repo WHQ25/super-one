@@ -3436,6 +3436,9 @@ export type Messages = {
       paramAspectRatio: string
       paramReferenceImages: string
       edit: string
+      compare: string
+      compareSource: string
+      compareResult: string
     }
     imageEditor: {
       edit: string
@@ -3470,6 +3473,57 @@ export type Messages = {
       savedAs: string
       saveFailed: string
       addedToChat: string
+    }
+    imageAiEditor: {
+      editWithAi: string
+      toolSelect: string
+      toolBrush: string
+      toolEraser: string
+      brushSize: string
+      layers: string
+      showLayer: string
+      hideLayer: string
+      markLayer: string
+      layerEmpty: string
+      close: string
+      loading: string
+      loadFailed: string
+      namePlaceholder: string
+      notePlaceholder: string
+      notePlaceholderNamed: string
+      closeMenu: string
+      actionDescribe: string
+      actionColor: string
+      actionExtract: string
+      actionDelete: string
+      discardTarget: string
+      deleteHint: string
+      extractHint: string
+      colorValue: string
+      clearColor: string
+      transformMoved: string
+      resetTransform: string
+      done: string
+      cancelAdjust: string
+      instructionPlaceholder: string
+      instructionPlaceholderMarked: string
+      removeBackground: string
+      attachGuide: string
+      sentToAgent: string
+      changeMove: string
+      changeResize: string
+      changeRotate: string
+      changeTransform: string
+      changeRecolor: string
+      changeDescribe: string
+      changeRemove: string
+      changeExtract: string
+      changeMask: string
+      unnamedTarget: string
+      removeChange: string
+      handoffFailed: string
+      noChatInput: string
+      noSession: string
     }
     worktree: {
       searchBranchesPlaceholder: string
@@ -10185,6 +10239,9 @@ export const en: Messages = {
       paramAspectRatio: 'Aspect ratio',
       paramReferenceImages: 'Reference images',
       edit: 'Edit Image',
+      compare: 'Compare with Source',
+      compareSource: 'Source',
+      compareResult: 'Result',
     },
     imageEditor: {
       edit: 'Edit Image',
@@ -10219,6 +10276,57 @@ export const en: Messages = {
       savedAs: 'Saved to {{path}}',
       saveFailed: 'Save failed: {{error}}',
       addedToChat: 'Added to chat',
+    },
+    imageAiEditor: {
+      editWithAi: 'Edit with AI',
+      toolSelect: 'Mark Target',
+      toolBrush: 'Mask Brush',
+      toolEraser: 'Mask Eraser',
+      brushSize: 'Brush Size',
+      layers: 'Layers',
+      showLayer: 'Show Layer',
+      hideLayer: 'Hide Layer',
+      markLayer: 'Mark as Target',
+      layerEmpty: 'This layer draws nothing.',
+      close: 'Close',
+      loading: 'Loading image…',
+      loadFailed: 'Could not load this image.',
+      namePlaceholder: 'Name this target',
+      notePlaceholder: 'Describe changes for the selected area',
+      notePlaceholderNamed: 'Describe changes for {{name}}',
+      closeMenu: 'Close Menu',
+      actionDescribe: 'Describe Changes',
+      actionColor: 'Change Color',
+      actionExtract: 'Extract Element',
+      actionDelete: 'Remove from Image',
+      discardTarget: 'Discard Target',
+      deleteHint: 'This target will be removed and the area behind it filled in.',
+      extractHint: 'This target will be cut out as its own image on a transparent background.',
+      colorValue: 'Color Value',
+      clearColor: 'Clear Color',
+      transformMoved: 'Moved',
+      resetTransform: 'Reset Position and Size',
+      done: 'Done',
+      cancelAdjust: 'Undo Adjustment',
+      instructionPlaceholder: 'Drag on the image to mark a target, brush a mask, or just describe the edit',
+      instructionPlaceholderMarked: 'Add an overall instruction, or leave empty to apply only the marked changes',
+      removeBackground: 'Remove Background',
+      attachGuide: 'Attach Guide',
+      sentToAgent: 'Added the edit request to the chat input.',
+      changeMove: 'Move {{name}}',
+      changeResize: 'Resize {{name}}',
+      changeRotate: 'Rotate {{name}}',
+      changeTransform: 'Transform {{name}}',
+      changeRecolor: 'Recolor {{name}}',
+      changeDescribe: 'Edit {{name}}',
+      changeRemove: 'Remove {{name}}',
+      changeExtract: 'Extract {{name}}',
+      changeMask: 'Masked Area',
+      unnamedTarget: 'Target {{number}}',
+      removeChange: 'Remove Change',
+      handoffFailed: 'Could not hand over the edit: {{error}}',
+      noChatInput: 'Open a session first to send the edit request.',
+      noSession: 'Open a session first to generate the edit.',
     },
     worktree: {
       searchBranchesPlaceholder: 'Search branches…',

@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { chatActions, activeSessionState, editorState, useChatStore, mentionPopup, sessionScope, goalState, scheduledSend, providerSelection } = vi.hoisted(() => {
@@ -14,6 +14,7 @@ const { chatActions, activeSessionState, editorState, useChatStore, mentionPopup
     status: 'idle' as 'idle' | 'streaming',
     attachments: [] as Array<{ id?: string; mimeType: string; base64: string; name: string }>,
     browserAnnotations: [] as Array<{ id: string }>,
+    imageEdits: [] as Array<{ id: string; imageName: string; intro: string; changes: Array<{ id: string; kind: 'move' | 'mask'; label: string; text: string }>; ignored: string[] }>,
     mentions: [] as Array<{ kind: 'file' | 'directory' | 'agent'; value: string; displayName: string }>,
     permissionMode: 'default' as const,
     hasPendingInteraction: false,
@@ -93,6 +94,8 @@ const { chatActions, activeSessionState, editorState, useChatStore, mentionPopup
     removeAttachment: vi.fn(),
     removeAttachmentById: vi.fn(),
     clearAttachments: vi.fn(),
+    addImageEdit: vi.fn(),
+    removeImageEditChange: vi.fn(),
     addMention: vi.fn(),
     removeMention: vi.fn(),
     dismissSlashCommandOutput: vi.fn(),
@@ -448,6 +451,7 @@ import { useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
 import { useQueuedSteeringStore } from '@/stores/queued-steering'
 import { runClaudeInterceptedCommand } from '@/stores/chat'
 import { ChatInput } from './ChatInput'
+import { chatInputAPI } from './chat-input-api'
 import { useOriginalUploads } from './attachment-originals'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import type { HarnessId } from '@superone/shared/agent-types'
@@ -489,6 +493,7 @@ beforeEach(() => {
   activeSessionState.draftJson = null
   activeSessionState.status = 'idle'
   activeSessionState.attachments = []
+  activeSessionState.imageEdits = []
   activeSessionState.mentions = []
   activeSessionState.preferredProvider = 'claude'
   activeSessionState.sessionProvider = null
@@ -1973,6 +1978,33 @@ describe('ChatInput paste', () => {
     const { preventDefault } = paste('one\ntwo\nthree\nfour')
     expect(preventDefault).toHaveBeenCalled()
     expect(editorState.insertContentCalls).toEqual([{ type: 'pasteChip', attrs: { text: 'one\ntwo\nthree\nfour' } }])
+  })
+
+  it('stages an image edit handed over by the AI editor on its own session, one removable chip per change', async () => {
+    const edit = {
+      id: 'e1',
+      imageName: 'street.jpg',
+      intro: 'Edit "street.jpg" (800×600 px).',
+      changes: [
+        { id: '0', kind: 'move' as const, label: 'Move Buildings', text: 'Target 1: "Buildings" at [10, 10, 110, 60]' },
+        { id: '1', kind: 'mask' as const, label: 'Masked Area', text: 'Mask: "street-ai-mask.png"' },
+      ],
+      ignored: [],
+    }
+    sessionScope.value = { projectPath: '/project', sessionId: 'session-1' }
+    const { rerender } = render(<ChatInput />)
+    act(() => chatInputAPI.addImageEdit!(edit))
+    expect(chatActions.addImageEdit).toHaveBeenCalledWith(edit, sessionScope.value)
+
+    activeSessionState.imageEdits = [edit]
+    rerender(<ChatInput />)
+    expect(screen.getByText('Move Buildings')).toBeInTheDocument()
+    fireEvent.click(within(screen.getByText('Masked Area').closest('button')!).getByRole('button', { name: 'Remove Change' }))
+    expect(chatActions.removeImageEditChange).toHaveBeenCalledWith('e1', '1', sessionScope.value)
+
+    // The chips alone are something to send.
+    await clickSend()
+    expect(chatActions.sendMessage).toHaveBeenCalled()
   })
 
   it('leaves a short paste, and a lone link of any length, to the editor as text', () => {

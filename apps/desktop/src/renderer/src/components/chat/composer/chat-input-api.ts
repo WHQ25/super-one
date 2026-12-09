@@ -1,4 +1,4 @@
-import type { MentionKind, SessionWriteTarget } from '@/stores/chat'
+import type { ImageEditDraft, MentionKind, SessionWriteTarget } from '@/stores/chat'
 
 /** A file staged for a remote session: its upload status key, and the session a draft became. */
 export interface MentionUpload {
@@ -15,4 +15,6 @@ export const chatInputAPI: {
   insertMention: ((kind: MentionKind, value: string, displayName: string, upload?: MentionUpload) => void) | null
   addImageFromPath: ((absPath: string) => Promise<void> | void) | null
   addImageFromBase64: ((base64: string, mimeType: string, name: string, note?: string) => Promise<void> | void) | null
-} = { insertMention: null, addImageFromPath: null, addImageFromBase64: null }
+  /** Stage an edit from the AI image editor: one removable chip per change. */
+  addImageEdit: ((edit: ImageEditDraft) => void) | null
+} = { insertMention: null, addImageFromPath: null, addImageFromBase64: null, addImageEdit: null }

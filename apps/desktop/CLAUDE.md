@@ -17,6 +17,7 @@ test scope, commit rules, and UI story coverage.
 | Mini-app Host, WebView, bridge APIs, packaging | [miniapps.md](docs/agent-reference/miniapps.md) |
 | New dependencies, feature entry points, startup work, bundle size | [performance.md](docs/agent-reference/performance.md) |
 | Composer slot, decision prompts, focus and draft rules | [composer.md](../../docs/features/composer.md) |
+| AI image editing: targets, mask, the edit request and its exits | [image-ai-editor.md](docs/agent-reference/image-ai-editor.md) |
 
 ## Boundaries
 

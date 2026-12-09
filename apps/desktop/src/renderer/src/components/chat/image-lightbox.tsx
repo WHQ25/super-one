@@ -10,8 +10,9 @@ import type { AdaptiveMenuEntry } from '@/lib/native-context-menu'
 import { ImagePreview } from '@/components/coding/ImagePreview'
 import { chatInputAPI } from './composer/chat-input-api'
 import { ImageAnnotationEditor } from './image-editor/ImageAnnotationEditor'
+import { useYieldToImageAIEditor } from './image-ai-editor/image-ai-editor-host'
 
-export type LightboxButtonOffset = 'close' | 'second' | 'third' | 'fourth' | 'fifth'
+export type LightboxButtonOffset = 'close' | 'second' | 'third' | 'fourth' | 'fifth' | 'sixth'
 
 const OFFSET_CLASS: Record<LightboxButtonOffset, string> = {
   close: 'right-3',
@@ -19,6 +20,7 @@ const OFFSET_CLASS: Record<LightboxButtonOffset, string> = {
   third: 'right-[108px]',
   fourth: 'right-[156px]',
   fifth: 'right-[204px]',
+  sixth: 'right-[252px]',
 }
 
 /**
@@ -65,6 +67,7 @@ export function ImageLightbox({
   onReplaceAttachment?: (base64: string, mimeType: string) => Promise<void> | void
 }) {
   const { t } = useTranslation()
+  useYieldToImageAIEditor(open, () => onOpenChange(false))
   // Opening starts in the requested mode and closing leaves the editor, during render.
   const [editing, setEditing] = useState(open ? initialEditing : false)
   const [editingFor, setEditingFor] = useState([open, initialEditing])

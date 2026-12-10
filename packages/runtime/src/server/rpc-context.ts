@@ -155,6 +155,7 @@ export interface WorkspaceGitPort {
   /** `git init` at the project root. Already a repository: no-op. */
   init(projectId: string): Promise<unknown>
   worktrees(projectId: string): Promise<unknown>
+  worktreeInfo(projectId: string): Promise<unknown>
   checkedOutBranches(projectId: string): Promise<string[]>
   activateWorktree(
     projectId: string,

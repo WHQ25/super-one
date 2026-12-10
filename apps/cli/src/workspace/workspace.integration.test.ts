@@ -156,6 +156,11 @@ describe('Phase 2 workspace integration', () => {
       branches: string[]
     }
     expect(branches.branches.length).toBeGreaterThan(0)
+    // The phone's working-directory picker reads existing checkouts with this.
+    expect(await rpc('git.worktreeInfo', { projectId: opened.projectId })).toMatchObject({
+      isWorktree: false,
+      entries: [expect.objectContaining({ isMain: true })],
+    })
 
     await expect(
       rpc('workspace.readFile', { projectId: opened.projectId, relativePath: '../outside' }),

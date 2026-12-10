@@ -319,10 +319,6 @@ function createHandlers(host: PhoneMethodHost): Record<string, Handler> {
       if (p.mode === 'owner') return { repos: await listGithubReposForOwner(optionalText(p, 'value') ?? '') }
       return { repos: await searchGithubRepositories(optionalText(p, 'value') ?? '') }
     },
-    'git.worktreeInfo': async (p, ctx) => {
-      const { getWorktreeInfo } = await import('../git/worktree-ops')
-      return await getWorktreeInfo(projectPath(ctx, text(p, 'projectId'))) ?? { isWorktree: false, currentBranch: '', entries: [] }
-    },
     'git.defaultClonePath': async (p) => {
       const connectionId = await clonePathConnection(p)
       const { readAppSettings } = await import('../app-settings-service')

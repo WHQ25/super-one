@@ -7,12 +7,13 @@ import { resolveTestProject } from '../project-rpc.test-fixtures'
 
 type Payload = { query?: string; sessionId?: string }
 
-function hostClient() {
+/** `declared`: the host's descriptor methods; absent, the descriptor is unreadable. */
+function hostClient(declared?: string[]) {
   return {
     resolveProject: resolveTestProject,
     rpc: jest.fn(async (method: string, _payload: Payload) => method === 'mcp.searchMentions'
       ? { sources: [{ server: 'bits', tool: 'search_parts', title: 'Bits CAD', items: [{ uri: 'cad://parts/hex-bolt', label: 'Hex bolt' }] }] }
-      : {}),
+      : method === 'environment.descriptor' && declared ? { capabilities: { methods: declared } } : {}),
   }
 }
 
@@ -48,4 +49,17 @@ test('asks no server before a session exists or inside a portal', async () => {
   expect(mcpRequests(landing)).toEqual([])
   expect(mcpRequests(open)).toEqual([])
   expect(result.current.mcpMentions).toEqual(expect.objectContaining({ sources: [] }))
+})
+
+test('asks a host that declares MCP mention search and skips one that does not', async () => {
+  const desktop = hostClient(['mcp.searchMentions'])
+  const declared = await mount(desktop, 'session-1')
+  await act(async () => { declared.result.current.update('@hex') })
+  await waitFor(() => expect(mcpRequests(desktop)).toHaveLength(1))
+  const node = hostClient(['workspace.searchMentions'])
+  const { result } = await mount(node, 'session-1')
+  await act(async () => { result.current.update('@hex') })
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  expect(mcpRequests(node)).toEqual([])
+  expect(result.current.mentionRows.some((row) => row.item.kind === 'mcp-resource')).toBe(false)
 })

@@ -40,6 +40,7 @@ import { newMessageId } from '@superone/shared/message-id'
 import { isDuplicateSend } from '@superone/shared/send-failure'
 import { createSessionPayload } from './runtime-create-session'
 import { runtimeSessionRef, readRuntimeSession } from './runtime-session-rpc'
+import { environmentServes } from './environment-methods'
 import type { SessionLoadResult } from '@superone/shared/environment/session-messages'
 import type { SessionSendSelections } from '@superone/shared/environment/session-send'
 
@@ -146,6 +147,8 @@ export class ChatRuntime {
   }
 
   private sessionRef() { return runtimeSessionRef(this.client, this.sessionId, this.sourceEnvironmentId) }
+  /** Whether the host running this session serves `method`; a node serves a subset of the desktop's. */
+  serves(method: string): Promise<boolean> { return environmentServes(this.client, this.sessionRef().environmentId, method) }
   private read<T>(method: string, payload: Record<string, unknown> = {}): Promise<T> {
     return readRuntimeSession<T>(this.client, this.sessionRef(), method, payload)
   }

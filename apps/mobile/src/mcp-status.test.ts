@@ -37,11 +37,24 @@ describe('requestMcpServers', () => {
 
   it('reads the servers the session is running', async () => {
     const methods: string[] = []
-    const reading = { resolveProject: resolveTestProject, rpc: async (method: string) => { methods.push(method); return { servers: [server({ toolCount: 2 })] } } }
+    const reading = { resolveProject: resolveTestProject, rpc: async (method: string) => {
+      methods.push(method)
+      return method === 'environment.descriptor' ? { capabilities: { methods: ['mcp.status'] } } : { servers: [server({ toolCount: 2 })] }
+    } }
     const { rows } = await requestMcpServers(reading, '/work/app')
     expect(rows).toEqual([{ name: 'files', status: 'connected', detail: '2 tools', tone: 'ok' }])
     // Live status, not the `mcp.list` config the host also serves.
-    expect(methods).toEqual(['mcp.status'])
+    expect(methods).toEqual(['environment.descriptor', 'mcp.status'])
+  })
+
+  it('does not ask a host that does not declare MCP status', async () => {
+    const methods: string[] = []
+    const node = { resolveProject: resolveTestProject, rpc: async (method: string) => {
+      methods.push(method)
+      return { capabilities: { methods: ['mcp.list'] } }
+    } }
+    expect(await requestMcpServers(node, '/work/app')).toEqual({ rows: [], unsupported: true })
+    expect(methods).toEqual(['environment.descriptor'])
   })
 
   it('reports a host that could not answer', async () => {

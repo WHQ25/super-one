@@ -1,5 +1,6 @@
 import type { SessionRef } from '@superone/shared/environment/refs'
 import type { MobileRpcClient } from './runtime-session-rpc'
+import { environmentServes } from './environment-methods'
 import {
   createRecapFocusController,
   type FocusTracker,
@@ -7,9 +8,11 @@ import {
 } from '@superone/shared/recap-focus'
 
 export async function requestAutoSessionRecap(
-  client: Pick<MobileRpcClient, 'controlledRpc'>,
+  client: Pick<MobileRpcClient, 'controlledRpc' | 'rpc'>,
   session: SessionRef,
 ): Promise<boolean> {
+  // A host without recap (a node) is never asked, so returning to a chat stays quiet.
+  if (!await environmentServes(client, session.environmentId, 'session.recap')) return false
   try {
     const result = await client.controlledRpc(session, 'session.recap', { auto: true }) as { ok?: boolean }
     return result.ok === true

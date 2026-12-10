@@ -75,6 +75,7 @@ import { CollabRequestScreen } from '../screens/collab-request-screen'
 import { WorkflowsPanel } from '../ui/workflows-panel'
 import { workflowRunRows } from '../workflow-runs'
 import { requestMcpServers, type McpServerRow } from '../mcp-status'
+import { forgetEnvironmentMethods } from '../environment-methods'
 import { mentionTokenFromItem } from '../mention-selection'
 import { isPairingQrInput, isPhoneMeshJoinInput, normalizePairingInput } from '../pairing-input'
 import { parsePhoneMeshJoinQr, startPhoneMeshJoin } from '../mesh-join'
@@ -1264,6 +1265,7 @@ export function MobileApp() {
         await activeClient.followWorkspace()
         setComposerConnection(activeClient, true)
         invalidateGitResources(activeClient)
+        forgetEnvironmentMethods(activeClient)
         const runtime = runtimeRef.current
         const refreshDrafts = remoteDraftsRef.current.reconnect().catch((error) => {
           if (connectGeneration === connectGenerationRef.current) setStatus(error instanceof Error ? error.message : 'Could not restore drafts')
@@ -2417,6 +2419,11 @@ export function MobileApp() {
     if (isManualRecapCommand(text) && shouldInterceptGrokRecap(selectedProvider, selectedAcpAgentId)) {
       const runtime = runtimeRef.current
       if (!runtime?.sessionId) return
+      // The line stays in the draft: sent as a prompt it would not be a recap either.
+      if (!await runtime.serves('session.recap')) {
+        setStatus(t('Recap is not available on the device running this project.'))
+        return
+      }
       if (composerDraft.clearSent(sentDraft.revision) && !composerDraft.editorRef.current) suggestions.update('')
       void runtime.requestRecap()
       return
@@ -2432,6 +2439,10 @@ export function MobileApp() {
       // than posting it as a prompt, since there is no goal mode to enter.
       if (action?.type === 'compose') return
       if (action?.type === 'set') {
+        if (!await runtimeRef.current.serves('session.setGoal')) {
+          setStatus(t('Goals are not available on the device running this project.'))
+          return
+        }
         if (composerDraft.clearSent(sentDraft.revision) && !composerDraft.editorRef.current) suggestions.update('')
         // eslint-disable-next-line react-hooks/immutability -- sending runs from a user action, after render has declared `runGoalTransition`
         runGoalTransition((actions) => actions.save(action.objective))
@@ -2554,9 +2565,10 @@ export function MobileApp() {
     closeComposerPanels()
     setMcp({ open: true, loading: true, rows: [] })
     void requestMcpServers(client, project.path)
-      .then(({ rows, error }) => {
+      .then(({ rows, error, unsupported }) => {
         if (clientRef.current !== client) return
-        setMcp({ open: true, loading: false, rows, ...(error ? { error } : {}) })
+        const message = unsupported ? t('MCP status is not available on the device running this project.') : error
+        setMcp({ open: true, loading: false, rows, ...(message ? { error: message } : {}) })
       })
       .catch((error: unknown) => {
         if (clientRef.current !== client) return

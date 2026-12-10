@@ -80,6 +80,13 @@ describe('phone endpoint: desktop methods', () => {
     await expect(phone.rpc('client.markSeen', { sessionId: 'missing' })).rejects.toMatchObject({ code: 'not_found' })
   })
 
+  it('declares every method a phone checks before offering the feature', () => {
+    // The phone withholds MCP status, MCP `@` search, goals and recap on a host
+    // whose descriptor leaves them out, so the desktop must keep declaring them.
+    const { methods } = createPhoneMethods({ agent: {}, sessions: {} } as unknown as PhoneMethodHost)
+    for (const method of ['mcp.status', 'mcp.searchMentions', 'session.setGoal', 'session.recap']) expect(methods.has(method)).toBe(true)
+  })
+
   it('registers the asking phone for pushes and refuses anything but an Expo token', async () => {
     const { domain, registerPush } = methodsDomain()
     const phone = await connectPhone(domain)

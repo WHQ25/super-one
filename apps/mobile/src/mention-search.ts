@@ -3,6 +3,7 @@ import {
   createMcpMentionPreviewCache, formatMcpResourceReminder, mcpResourceTargets, parseMcpMentionValue, type McpMentionReadResource, type McpMentionSearchResult,
 } from '@superone/shared/mcp-app-mentions'
 import { projectRpc, type ProjectRpcClient } from './project-rpc'
+import { projectServes } from './environment-methods'
 import { mentionIconPngPayload } from './mentions'
 
 export type MentionSearchResult = {
@@ -87,6 +88,8 @@ export async function requestMcpMentionSearch(
   sessionId: string,
   query: string,
 ): Promise<McpMentionSearchResult> {
+  // A node has no MCP mention search; the desktop answers its own remote projects the same way.
+  if (!await projectServes(client, projectPath, 'mcp.searchMentions')) return { sources: [], unavailable: 'remote' }
   const reply = await projectRpc(client, projectPath, 'mcp.searchMentions', { sessionId, query }, { timeoutMs: MCP_MENTION_SEARCH_TIMEOUT_MS }) as (McpMentionSearchResult & { error?: string }) | null
   if (!reply || reply.error || !Array.isArray(reply.sources)) throw new Error(reply?.error ?? 'MCP mention search failed')
   return reply

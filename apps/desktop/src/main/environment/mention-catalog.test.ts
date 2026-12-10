@@ -23,6 +23,41 @@ describe('remote mention catalog', () => {
     expect(rpc).toHaveBeenCalledExactlyOnceWith('workspace.mentionCatalog', { projectId: 'b-project' })
   })
 
+  it('reads a node\'s @env machines as this desktop\'s sidebar does, and leaves the rest as the node said', async () => {
+    const catalog = { capabilityIds: [], apps: [], environments: [
+      { role: 'local', id: 'env-b', label: 'roster-node', status: 'connected' },
+      { role: 'remote-desktop', id: 'env-mbp-old', label: 'roster-mbp' },
+      { role: 'cli-node', id: 'env-c', label: 'roster-c' },
+      { role: 'cli-node', id: 'env-d', label: 'roster-d' },
+      { role: 'remote-desktop', id: 'env-e', label: 'roster-e' },
+      { role: 'cli-node', id: 'env-lab', label: 'Lab node' },
+    ] }
+    const gateway = new RemoteEnvironmentGateway({ rpc: vi.fn(async () => catalog) } as unknown as NodeRpcClient)
+    const host = Object.create(EnvironmentHost.prototype) as EnvironmentHost
+    const listEnvironments = vi.fn(async () => [
+      { connectionId: 'local', environmentId: 'env-mbp', environmentAliases: ['env-mbp-old'], label: '25\'s MBP 16', kind: 'local', state: 'connected' },
+      { connectionId: 'node-b', environmentId: 'env-b', label: 'Build node', kind: 'remote', state: 'connected', nodeUpgrade: { available: true } },
+      { connectionId: 'node-c', environmentId: 'env-c', label: 'Studio', kind: 'remote', state: 'connecting' },
+      { connectionId: 'node-d', environmentId: 'env-d', label: 'Tower', kind: 'remote', state: 'connected', desired: false },
+      { connectionId: 'desk-e', environmentId: 'env-e', label: 'Mac mini', kind: 'remote', state: 'offline' },
+    ])
+    Object.assign(host, {
+      connections: { listKnown: () => [{ connectionId: 'node-b', environmentId: 'env-b' }], getGateway: () => gateway },
+      listProjects: vi.fn(async () => [{ projectId: 'b-project', path: '/repo' }]),
+      listEnvironments,
+      getGateway: () => gateway,
+    })
+    expect((await host.getMentionCatalog('remote:node-b:/repo')).environments).toEqual([
+      { role: 'local', id: 'env-b', label: 'Build node', status: 'needs-upgrade' },
+      { role: 'remote-desktop', id: 'env-mbp-old', label: '25\'s MBP 16', status: 'connected' },
+      { role: 'cli-node', id: 'env-c', label: 'Studio', status: 'connecting' },
+      { role: 'cli-node', id: 'env-d', label: 'Tower', status: 'offline' },
+      { role: 'remote-desktop', id: 'env-e', label: 'Mac mini', status: 'offline' },
+      { role: 'cli-node', id: 'env-lab', label: 'Lab node' },
+    ])
+    expect(listEnvironments).toHaveBeenCalledWith({ includeDescriptors: true, cachedDescriptorsOnly: true })
+  })
+
   it('enables forwarded capabilities from this desktop settings only', async () => {
     vi.doMock('../app-settings-service', () => ({ readAppSettings: () => ({ cdpEnabled: true, computerUseEnabled: false }) }))
     const catalog = { capabilityIds: ['widget'], controllerCapabilityIds: ['computer', 'browser'], apps: [] }

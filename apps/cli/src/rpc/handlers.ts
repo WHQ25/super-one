@@ -10,6 +10,9 @@ import {
   type RpcResult,
 } from '@superone/runtime/server'
 import { loadNodeAgentSettings } from '@superone/runtime/settings'
+import { meshStatus } from '@superone/runtime/mesh'
+import { meshTargetMembers } from '@superone/runtime/mesh/peer-links'
+import { buildEnvironmentMentionCandidates, type EnvironmentMentionSource } from '@superone/shared/environment-mention'
 import type { AutomationService, AutomationStore } from '@superone/runtime/automations'
 import type { DraftControl } from '@superone/runtime/drafts'
 import type { SessionProviderStore } from '@superone/runtime/session'
@@ -151,6 +154,28 @@ function cliResourceHost(ctx: RpcContext): ResourceHost {
   }
 }
 
+/**
+ * The other desktops and nodes of this node's mesh that grant it at least one
+ * capability: a member that grants nothing is not reachable from a session
+ * here. Members are reached on demand, so this node cannot tell their
+ * connection state; the rows carry none.
+ */
+function meshMentionSources(ctx: RpcContext): EnvironmentMentionSource[] {
+  if (ctx.hooks.experimentalMeshEnabled?.() !== true) return []
+  const { nodeHome, publicKeyFingerprint } = ctx.identity
+  const roster = new Map((meshStatus(nodeHome).members ?? []).map((member) => [member.key, member]))
+  return meshTargetMembers(nodeHome, publicKeyFingerprint).flatMap((target): EnvironmentMentionSource[] => {
+    const member = roster.get(target.key)
+    if (!member || target.grantsCaller.length === 0 || (member.kind !== 'desktop' && member.kind !== 'node')) return []
+    return [{
+      kind: 'remote',
+      environmentId: member.environmentId,
+      label: member.name,
+      installationProfile: member.kind === 'desktop' ? 'local-electron' : null,
+    }]
+  })
+}
+
 /** Method families only the CLI node serves; null hands the method to the shared families. */
 export async function dispatchCliRpc(method: string, payload: unknown, ctx: RpcContext): Promise<RpcResult | null> {
   if (method === 'workspace.mentionCatalog') {
@@ -160,9 +185,10 @@ export async function dispatchCliRpc(method: string, payload: unknown, ctx: RpcC
     if (!projectId || !ctx.projects.get(projectId)) return { error: { code: 'not_found', message: 'project not found' } }
     // A headless node has no native desktop app/browser catalog. Never borrow its controller's.
     // Its SuperOne tools run on the controller as Host Actions: widget always, the rest per controller settings.
-    return { result: { capabilityIds: availableMentionCapabilityIds({}, process.platform), controllerCapabilityIds: ['computer', 'browser'], apps: [], environments: [{
-      role: 'local', id: ctx.identity.environmentId, label: ctx.identity.label, status: 'connected',
-    }] } }
+    return { result: { capabilityIds: availableMentionCapabilityIds({}, process.platform), controllerCapabilityIds: ['computer', 'browser'], apps: [], environments: buildEnvironmentMentionCandidates({ environments: [
+      { kind: 'local', environmentId: ctx.identity.environmentId, label: ctx.identity.label, state: 'connected' },
+      ...meshMentionSources(ctx),
+    ] }) } }
   }
   const mentions = dispatchMentionSearchRpc(method, payload, ctx)
   if (mentions) return mentions

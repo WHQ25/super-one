@@ -24,6 +24,10 @@ describe('environment mention rows', () => {
     })
   })
 
+  it('shows only the role for a machine whose connection state nobody can tell', () => {
+    expect(environmentMentionItems([{ role: 'cli-node', id: 'mesh-1', label: 'Lab' }], '')[0]).toMatchObject({ description: 'Remote node' })
+  })
+
   it('uses a different empty sentence when no machine can be mentioned', () => {
     expect(environmentMentionEmptyLabel(0)).toBe('No machines to mention')
     expect(environmentMentionEmptyLabel(2)).toBe('No matching environments')

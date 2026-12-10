@@ -35,7 +35,8 @@ export interface EnvironmentMentionSource {
   environmentId: string
   label: string
   installationProfile?: string | null
-  state: string
+  /** Connection state as the lister sees it; absent when it cannot tell (a mesh member it reaches on demand). */
+  state?: string
   desired?: boolean
   nodeUpgrade?: unknown
 }
@@ -44,7 +45,8 @@ export interface EnvironmentMentionCandidate {
   role: EnvironmentMentionRole
   id: string
   label: string
-  status: EnvironmentMentionStatus
+  /** Absent when the lister cannot tell; the row then shows no status. */
+  status?: EnvironmentMentionStatus
 }
 
 export interface EnvironmentMentionRow extends EnvironmentMentionCandidate {
@@ -92,7 +94,7 @@ export function environmentMentionAllowsSpaces(query: string, labels: readonly s
  * Same connection reading the sidebar uses: an explicit disconnect stays
  * offline, and a live node that needs an upgrade says so.
  */
-export function environmentMentionStatus(item: Pick<EnvironmentMentionSource, 'state' | 'desired' | 'nodeUpgrade'>): EnvironmentMentionStatus {
+export function environmentMentionStatus(item: Pick<EnvironmentMentionSource, 'desired' | 'nodeUpgrade'> & { state: string }): EnvironmentMentionStatus {
   if (item.desired === false) return 'offline'
   if (item.state === 'offline' || item.state === 'disconnected' || item.state === 'blocked') return 'offline'
   const live = item.state === 'connected' || item.state === 'synchronizing'
@@ -143,10 +145,11 @@ export function buildEnvironmentMentionCandidates(input: {
     const id = cleanId(item.environmentId)
     if (!id) continue
     const label = item.label.trim() || id
-    machines.push({ role, id, label, status: environmentMentionStatus(item) })
+    const { state } = item
+    machines.push({ role, id, label, ...(state === undefined ? {} : { status: environmentMentionStatus({ ...item, state }) }) })
   }
   const roleRank = (role: EnvironmentMentionRole) => role === 'local' ? 0 : role === 'cli-node' ? 1 : 2
-  const statusRank = (status: EnvironmentMentionStatus) => status === 'connected' ? 0 : status === 'connecting' ? 1 : status === 'needs-upgrade' ? 2 : 3
+  const statusRank = (status?: EnvironmentMentionStatus) => status === 'connected' ? 0 : status === 'connecting' ? 1 : status === 'needs-upgrade' ? 2 : status ? 3 : 1
   machines.sort((a, b) =>
     roleRank(a.role) - roleRank(b.role) || statusRank(a.status) - statusRank(b.status) || a.label.localeCompare(b.label))
   return machines

@@ -102,7 +102,7 @@ export type FlatItem =
       role: EnvironmentMentionRole
       id: string
       label: string
-      status: EnvironmentMentionStatus
+      status?: EnvironmentMentionStatus
       matchIndices: number[]
     }
   | {

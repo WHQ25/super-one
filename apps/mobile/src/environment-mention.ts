@@ -14,11 +14,12 @@ const STATUSES = new Set<EnvironmentMentionStatus>(['connected', 'connecting', '
 function isCandidate(value: unknown): value is EnvironmentMentionCandidate {
   if (!value || typeof value !== 'object') return false
   const row = value as EnvironmentMentionCandidate
-  return ROLES.has(row.role) && STATUSES.has(row.status) && typeof row.id === 'string' && typeof row.label === 'string'
+  return ROLES.has(row.role) && (row.status === undefined || STATUSES.has(row.status)) && typeof row.id === 'string' && typeof row.label === 'string'
 }
 
 function detail(row: EnvironmentMentionCandidate): string {
   const role = row.role === 'local' ? 'This machine' : row.role === 'remote-desktop' ? 'Remote desktop' : 'Remote node'
+  if (!row.status) return role
   const status = row.status === 'needs-upgrade' ? 'needs upgrade' : row.status
   return `${role} · ${status}`
 }

@@ -271,13 +271,15 @@ export const MentionPopupRow = memo(function MentionPopupRow({
       : item.role === 'remote-desktop'
         ? t('chat.mentionPopup.environmentRemoteDesktop')
         : t('chat.mentionPopup.environmentCliNode')
-    const statusLabel = item.status === 'connected'
-      ? t('chat.mentionPopup.environmentConnected')
-      : item.status === 'connecting'
-        ? t('chat.mentionPopup.environmentConnecting')
-        : item.status === 'needs-upgrade'
-          ? t('chat.mentionPopup.environmentNeedsUpgrade')
-          : t('chat.mentionPopup.environmentOffline')
+    const statusLabel = !item.status
+      ? null
+      : item.status === 'connected'
+        ? t('chat.mentionPopup.environmentConnected')
+        : item.status === 'connecting'
+          ? t('chat.mentionPopup.environmentConnecting')
+          : item.status === 'needs-upgrade'
+            ? t('chat.mentionPopup.environmentNeedsUpgrade')
+            : t('chat.mentionPopup.environmentOffline')
     const Icon = item.role === 'local' ? Laptop : item.role === 'remote-desktop' ? Monitor : Server
     return (
       <button
@@ -294,7 +296,7 @@ export const MentionPopupRow = memo(function MentionPopupRow({
             <HighlightedPath path={item.label} indices={item.matchIndices} />
           </span>
           <span className={SESSION_META_CLASS}>
-            <span className={STACKED_DETAIL_CLASS}>{roleLabel} · {statusLabel}</span>
+            <span className={STACKED_DETAIL_CLASS}>{statusLabel ? `${roleLabel} · ${statusLabel}` : roleLabel}</span>
           </span>
         </span>
       </button>

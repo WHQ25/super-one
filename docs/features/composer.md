@@ -477,7 +477,12 @@ at least a minute ago shows that age beside the project, as `12m`, `3h`, `2d`,
 `1w`, `4mo`, or `2y`. Anything newer omits the age.
 
 `@env` lists this machine, remote CLI nodes, and other SuperOne desktops this
-computer can control. `@env <name>` filters that list. Typing `@` and a
+computer can control. In a session on a remote node, the list is that node
+plus the other desktops and nodes of its device mesh that grant it at least
+one capability. A machine the desktop also lists shows its sidebar name and
+connection state; the node cannot tell the state of any other member, so
+those rows show none.
+`@env <name>` filters that list. Typing `@` and a
 machine's own name, including a name with a space such as `@Mac mini`, matches
 that row in the plain list while the typed text is still a prefix of a known
 label. A chosen row becomes an environment chip. The message tells the agent

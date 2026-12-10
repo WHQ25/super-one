@@ -335,6 +335,22 @@ export const EnvironmentDirectName: Story = { args: { query: 'mini' } }
 /** A name that matches nothing, with the catalog still loaded. */
 export const EnvironmentNoMatches: Story = { args: { query: 'env zzzz' } }
 
+/**
+ * `@env` in a node session: the node and the mesh members that grant it something. A machine this
+ * desktop lists shows its sidebar state; one it does not (`Lab node`) shows no state.
+ */
+export const EnvironmentNodeMesh: Story = {
+  args: {
+    remote: true,
+    query: 'env ',
+    catalog: async () => ({ capabilityIds: ['widget'], apps: [], environments: [
+      { role: 'local', id: 'node-1', label: 'studio', status: 'connected' },
+      { role: 'cli-node', id: 'lab-9', label: 'Lab node' },
+      { role: 'remote-desktop', id: 'desk-1', label: 'Mac mini', status: 'offline' },
+    ] }),
+  },
+}
+
 /** `@session`: newest sessions. Wide enough, the project and age sit together on the right. */
 export const SessionRecent: Story = { args: { query: 'session ' } }
 

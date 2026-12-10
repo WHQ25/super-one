@@ -1,4 +1,6 @@
 import type { AdvertisedHarnessId } from '@superone/shared/environment'
+import { isEnvironment } from '@superone/shared/environment'
+import { environmentMentionStatus } from '@superone/shared/environment-mention'
 import type { DetailTarget, DetailUpdate } from '@superone/shared/environment/detail'
 import type { RpcStreamHandlers } from '@superone/shared/environment/rpc-connection'
 import type { TunnelStream, TunnelStreamHandlers, TunnelTarget } from '@superone/shared/environment/loopback-tunnel'
@@ -1537,6 +1539,23 @@ export class EnvironmentHost {
     return this.asRemoteProviderGw(connectionId).getUsage(force)
   }
 
+  /**
+   * A node names `@env` machines its own way (mesh roster names) and cannot
+   * tell their connection state. One this desktop lists reads as its sidebar
+   * row: that name and that state. Others keep what the node said.
+   */
+  private async withSidebarEnvironments<T extends import('@superone/shared/mention-catalog').MentionCatalog>(catalog: T): Promise<T> {
+    if (!catalog?.environments?.length) return catalog
+    const items = await this.listEnvironments({ includeDescriptors: true, cachedDescriptorsOnly: true })
+    return {
+      ...catalog,
+      environments: catalog.environments.map((row) => {
+        const item = items.find((candidate) => isEnvironment(candidate, row.id))
+        return item ? { ...row, label: item.label, status: environmentMentionStatus(item) } : row
+      }),
+    }
+  }
+
   async getMentionCatalog(projectKey: string): Promise<import('@superone/shared/mention-catalog').MentionCatalog> {
     if (!parseRemoteProjectKey(projectKey)) {
       const { readMentionCatalog } = await import('../agent/remote-mention-search')
@@ -1545,7 +1564,9 @@ export class EnvironmentHost {
     const { resolveRemoteProjectContext } = await import('./remote-file-tree')
     const context = await resolveRemoteProjectContext(this, projectKey)
     if (!context) throw new Error('Mention project not found')
-    const catalog = await this.asRemoteProviderGw(parseRemoteProjectKey(projectKey)!.connectionId).mentionCatalog(context.projectId)
+    const catalog = await this.withSidebarEnvironments(
+      await this.asRemoteProviderGw(parseRemoteProjectKey(projectKey)!.connectionId).mentionCatalog(context.projectId),
+    )
     if (!catalog?.controllerCapabilityIds?.length) return catalog
     // Forwarded capabilities run here, so this desktop's settings decide them.
     const [{ readAppSettings }, { availableMentionCapabilityIds }, { BUILTIN_CAPABILITY_IDS }] = await Promise.all([

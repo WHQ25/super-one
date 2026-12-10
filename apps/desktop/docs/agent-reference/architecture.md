@@ -137,7 +137,8 @@ follow the globally focused project. `environment.getMentionCatalog` reads the
 host's `workspace.mentionCatalog` for capabilities, app metadata and `@env`
 targets; headless hosts return no desktop apps, the settings-free `widget`
 capability, and `controllerCapabilityIds` for tools they forward as Host Actions,
-which the desktop enables from its own settings.
+which the desktop enables from its own settings. The desktop overlays its sidebar
+names and connection states on the `@env` rows of machines it also lists.
 Collaborator profiles and session search likewise query that host. Missing or
 unreachable host resources never fall back to the controller's catalogs. App
 mention grants use the owning desktop host's leased `session.authorizeMentionApps`

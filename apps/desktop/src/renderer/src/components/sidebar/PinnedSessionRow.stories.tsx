@@ -1,11 +1,12 @@
 import { useLayoutEffect } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
-import { setSessionSettlePending } from '@/lib/session-settle-pending'
+import { setSessionDeletePhase, setSessionSettlePending } from '@/lib/session-action-pending'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
 import type { PinnedSessionEntry } from '@superone/shared/agent-types'
 import type { SessionHoverModel } from '@/lib/multi-host/session-hover'
 import { PinnedSessionRow } from './PinnedSessionRow'
+import { destructiveColor } from './session-delete-story-utils'
 
 const session: PinnedSessionEntry = {
   sessionId: 'pin-1',
@@ -71,16 +72,12 @@ export const Online: Story = {
   },
 }
 
-function SettlingPreview() {
-  useLayoutEffect(() => {
-    setSessionSettlePending(session.folderPath, session.sessionId, true)
-    return () => setSessionSettlePending(session.folderPath, session.sessionId, false)
-  }, [])
+function PinnedRowStage({ isActive = false }: { isActive?: boolean }) {
   return (
     <div className="w-72 bg-sidebar p-2 text-sidebar-foreground">
       <PinnedSessionRow
         session={session}
-        isActive={false}
+        isActive={isActive}
         status="idle"
         isUnseen={false}
         hover={hover}
@@ -90,6 +87,22 @@ function SettlingPreview() {
   )
 }
 
+function SettlingPreview() {
+  useLayoutEffect(() => {
+    setSessionSettlePending(session.folderPath, session.sessionId, true)
+    return () => setSessionSettlePending(session.folderPath, session.sessionId, false)
+  }, [])
+  return <PinnedRowStage />
+}
+
+function DeletingPreview({ isActive = false }: { isActive?: boolean }) {
+  useLayoutEffect(() => {
+    setSessionDeletePhase(session.folderPath, session.sessionId, 'deleting')
+    return () => setSessionDeletePhase(session.folderPath, session.sessionId, null)
+  }, [])
+  return <PinnedRowStage isActive={isActive} />
+}
+
 export const Settling: Story = {
   name: 'Settle shows a spinner',
   render: () => <SettlingPreview />,
@@ -97,6 +110,28 @@ export const Settling: Story = {
     const spinner = await within(canvasElement).findByLabelText('Settling…')
     await expect(spinner).toHaveClass('animate-spin')
     await expect(canvasElement.querySelector('.session-icon-ground')).toBeNull()
+  },
+}
+
+export const Deleting: Story = {
+  name: 'Delete shows a breathing trash',
+  render: () => <DeletingPreview />,
+  play: async ({ canvasElement }) => {
+    const glyph = await within(canvasElement).findByLabelText('Deleting…')
+    await expect(glyph).toHaveClass('animate-session-deleting', 'text-destructive', 'size-3.5')
+    await expect(canvasElement.querySelector('.session-icon-ground')).toBeNull()
+    await expect(canvasElement.querySelector('[data-delete-phase="deleting"]')).toHaveAttribute('inert')
+    await expect(canvasElement.querySelector('.animated-title-wrap')).toHaveClass('opacity-50')
+  },
+}
+
+export const DeletingSelected: Story = {
+  name: 'Delete on the selected row',
+  render: () => <DeletingPreview isActive />,
+  play: async ({ canvasElement }) => {
+    const glyph = await within(canvasElement).findByLabelText('Deleting…')
+    await expect(glyph.closest('.sidebar-selected')).not.toBeNull()
+    await expect(getComputedStyle(glyph).color).not.toBe(destructiveColor(canvasElement))
   },
 }
 

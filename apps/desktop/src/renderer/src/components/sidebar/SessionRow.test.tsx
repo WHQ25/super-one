@@ -15,7 +15,7 @@ import { SessionHoverBody, SessionHoverCard, SessionHoverCardTrigger } from './m
 import { PinnedSessionRow } from './PinnedSessionRow'
 import { SessionRow } from './SessionRow'
 import { useSidebarFocusStore } from '@/stores/sidebar-focus'
-import { clearSessionSettlePending, setSessionSettlePending } from '@/lib/session-settle-pending'
+import { clearSessionActionPending, setSessionSettlePending } from '@/lib/session-action-pending'
 import { useSessionMenuItems } from './useSessionMenuItems'
 
 const FOLDER = '/proj'
@@ -65,7 +65,7 @@ function menuIds(session: SessionHistoryEntry): string[] {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  clearSessionSettlePending()
+  clearSessionActionPending()
   useScheduledSendsStore.setState({ bySession: {} })
   useChatStore.setState({ projectSessions: {}, activeProject: null })
   useRealtimeCallStore.setState({ sessionId: null, state: 'idle' })

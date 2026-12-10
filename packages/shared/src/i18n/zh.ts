@@ -867,6 +867,7 @@ export const zh: Messages = {
       descriptionSuffix: '访问它：',
       dontAsk: '不再询问',
       delete: '删除',
+      deleting: '正在删除…',
     },
     removeProject: {
       title: '移除项目？',

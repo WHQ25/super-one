@@ -71,6 +71,34 @@
   animation: breathe 1.8s ease-in-out infinite;
 }
 
+/* A sidebar session row while its delete is in flight, and the shake when it
+   fails. Settle and send keep the spinner; a delete must not look like them.
+   The shake length is `SESSION_ROW_SHAKE_MS` in session-action-pending.ts. */
+@keyframes session-deleting {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+.animate-session-deleting {
+  animation: session-deleting 1.1s ease-in-out infinite;
+}
+
+@keyframes session-delete-shake {
+  25% { transform: translateX(-3px); }
+  75% { transform: translateX(3px); }
+}
+
+.animate-session-delete-shake {
+  animation: session-delete-shake 0.3s ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-session-deleting,
+  .animate-session-delete-shake {
+    animation: none;
+  }
+}
+
 /* The first sidebar focus level row, the one the back click actually opens.
    The arrow steps left, overshoots right, and settles. It rests between
    cycles. Deeper rows stay still. */

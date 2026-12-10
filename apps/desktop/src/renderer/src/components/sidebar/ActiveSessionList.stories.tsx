@@ -1,7 +1,9 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import type { SessionHistoryEntry } from '@superone/shared/agent-types'
+import { Button } from '@superone/ui/components/ui/button'
+import { runSessionDelete, setSessionDeletePhase } from '@/lib/session-action-pending'
 import { ActiveSessionList } from './ActiveSessionList'
 import { SessionRow } from './SessionRow'
 
@@ -183,4 +185,54 @@ export const Narrow: Story = {
       </ActiveSessionList>
     </Frame>
   ),
+}
+
+const deleteList = Array.from({ length: 6 }, (_, index) => entry(`row-${index}`, `Session ${index}`))
+
+/** The real virtual list around a delete, so the rows below the collapsing one are measured as they move. */
+function DeleteInListPreview() {
+  const [sessions, setSessions] = useState(deleteList)
+  useLayoutEffect(() => () => setSessionDeletePhase(FOLDER, 'row-1', null), [])
+  return (
+    <div className="flex flex-col gap-2">
+      <Frame>
+        <ActiveSessionList>
+          <Rows sessions={sessions} />
+        </ActiveSessionList>
+      </Frame>
+      <Button size="sm" variant="outline" onClick={() => {
+        void runSessionDelete(FOLDER, 'row-1', {
+          remove: () => new Promise<void>((resolve) => { setTimeout(resolve, 600) }),
+          commit: () => setSessions((current) => current.filter((session) => session.sessionId !== 'row-1')),
+        })
+      }}>Delete Session 1</Button>
+    </div>
+  )
+}
+
+/** Rows below a deleted session slide up once, with no gap reopening before the row leaves. */
+export const DeleteCollapsesInList: Story = {
+  render: () => <DeleteInListPreview />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const top = () => canvas.getByText('Session 2').getBoundingClientRect().top
+    const before = top()
+    const rowHeight = before - canvas.getByText('Session 1').getBoundingClientRect().top
+    const samples: number[] = []
+    // A timer, not rAF: a headless or background page runs few frames, and the
+    // positions are read from layout either way.
+    const sampler = setInterval(() => {
+      if (canvas.queryByText('Session 2')) samples.push(top())
+    }, 8)
+    await userEvent.click(canvas.getByRole('button', { name: 'Delete Session 1' }))
+    await waitFor(() => expect(canvas.queryByText('Session 1')).toBeNull(), { timeout: 3000 })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    clearInterval(sampler)
+    await expect(top()).toBeCloseTo(before - rowHeight, 0)
+    await expect(samples.length).toBeGreaterThan(5)
+    // Each frame stays put or moves up. A gap reopening would push a sample down.
+    for (let index = 1; index < samples.length; index += 1) {
+      await expect(samples[index]!).toBeLessThanOrEqual(samples[index - 1]! + 0.5)
+    }
+  },
 }

@@ -466,15 +466,13 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
     }
   }, [selectProject, switchSession, currentFolder, loadFolderSessions, folderSessionsRef])
 
-  const handleDeleteSession = useCallback(async () => {
+  // The dialog closes at once; the row carries the progress, as it does when the confirm is skipped.
+  const handleDeleteSession = useCallback(() => {
     if (!deleteTarget) return
     if (skipConfirm) setSkipDeleteConfirm()
-    try {
-      await executeDeleteSession(deleteTarget)
-    } finally {
-      setDeleteTarget(null)
-      setSkipConfirm(false)
-    }
+    setDeleteTarget(null)
+    setSkipConfirm(false)
+    void executeDeleteSession(deleteTarget)
   }, [deleteTarget, skipConfirm, executeDeleteSession])
 
   const deleteTargetCli = getDeleteSessionRecovery(deleteTarget?.provider ?? 'claude', deleteTarget?.sessionId ?? '')

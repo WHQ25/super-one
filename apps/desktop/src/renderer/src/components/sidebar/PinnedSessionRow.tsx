@@ -10,8 +10,9 @@ import { resolveSessionIcon } from '@superone/ui/components/harness/resolve-sess
 import { cn } from '@superone/ui/lib/utils'
 import { useChatStore } from '@/stores/chat'
 import { useStallLevel, getStallColor } from '@/lib/stall-utils'
-import { useSessionSettlePending } from '@/lib/session-settle-pending'
+import { useSessionDeletePhase, useSessionSettlePending } from '@/lib/session-action-pending'
 import { AdaptiveContextMenu } from '@/components/AdaptiveContextMenu'
+import { isSessionDeleteBusy, SessionDeleteFrame, SessionDeletingGlyph } from './SessionDeleteFrame'
 import { useSessionDragOut } from './useSessionDragOut'
 import { SessionTitleAnimated } from './AnimatedSessionTitle'
 import { useSessionMenuItems, type SessionMenuCallbacks } from './useSessionMenuItems'
@@ -26,6 +27,7 @@ const PINNED_ROW_HOVER_ACTION =
   'box-content w-0 shrink-0 overflow-hidden rounded p-0 text-sidebar-foreground/70 opacity-0 hover:text-sidebar-foreground group-hover/pin:w-3 group-hover/pin:p-0.5 group-hover/pin:opacity-100'
 
 function PinnedLeadingGlyph({
+  deletingLabel,
   settling,
   opening,
   settlingLabel,
@@ -35,6 +37,8 @@ function PinnedLeadingGlyph({
   harnessStatus,
   isActive,
 }: {
+  /** Set while a delete is in flight. Outranks every other state. */
+  deletingLabel: string | null
   settling: boolean
   opening: boolean
   settlingLabel: string
@@ -45,6 +49,7 @@ function PinnedLeadingGlyph({
   harnessStatus: SessionIconProps['status']
   isActive: boolean
 }) {
+  if (deletingLabel) return <SessionDeletingGlyph label={deletingLabel} className="size-3.5" />
   if (settling) {
     return <Loader2 aria-label={settlingLabel} className="size-3.5 animate-spin text-sidebar-foreground/70" />
   }
@@ -96,12 +101,15 @@ export const PinnedSessionRow = memo(function PinnedSessionRow({
     (s) => !!s.projectSessions[session.folderPath]?._sessions?.[session.sessionId]?.runningSlashCommand,
   )
   const settling = useSessionSettlePending(session.folderPath, session.sessionId)
+  const deletePhase = useSessionDeletePhase(session.folderPath, session.sessionId)
+  const deleting = isSessionDeleteBusy(deletePhase)
   const sendPending = useRemoteSendPending(session.folderPath, session.sessionId)
   const stallLevel = useStallLevel(isRunning && !inSlashCommand, readLastEventAt)
   const titleClassName = cn(
     'min-w-0 flex-1 text-sm',
     isRunning && 'transition-colors duration-500',
     isRunning && getStallColor(stallLevel, ''),
+    deleting && 'opacity-50',
   )
   const HarnessIcon = resolveSessionIcon(session.provider, session.acpAgentId)
   const harnessStatus: SessionIconProps['status'] = isRunning
@@ -140,6 +148,7 @@ export const PinnedSessionRow = memo(function PinnedSessionRow({
     >
       <span className="flex size-5 shrink-0 items-center justify-center">
         <PinnedLeadingGlyph
+          deletingLabel={deleting ? t('sidebar.deleteSession.deleting') : null}
           settling={settling}
           opening={opening}
           settlingLabel={t('sidebar.contextMenu.settling')}
@@ -199,9 +208,9 @@ export const PinnedSessionRow = memo(function PinnedSessionRow({
   )
 
   return (
-    <>
+    <SessionDeleteFrame phase={deletePhase}>
       {dragPreview}
       {hover ? <SessionHoverCard model={hover}>{rowMenu}</SessionHoverCard> : rowMenu}
-    </>
+    </SessionDeleteFrame>
   )
 })

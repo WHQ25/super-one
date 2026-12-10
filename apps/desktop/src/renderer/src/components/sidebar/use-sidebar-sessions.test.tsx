@@ -1,9 +1,9 @@
 /** @vitest-environment jsdom */
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { appState, chatState, mockEnvironment, notifyChat, sessionFixtures } from './AppSidebar.test-setup'
+import { appState, chatState, mockEnvironment, notifyChat, sessionFixtures, toastError } from './AppSidebar.test-setup'
 import { ACTIVE_SESSION_PAGE_SIZE } from '@/lib/session-list-ops'
-import { clearSessionSettlePending, isSessionSettlePending } from '@/lib/session-settle-pending'
+import { clearSessionActionPending, getSessionDeletePhase, isSessionSettlePending } from '@/lib/session-action-pending'
 import { useSidebarSessions } from './use-sidebar-sessions'
 
 const FOLDER = '/project-a'
@@ -185,7 +185,7 @@ it('shows settle as pending until the list refresh returns, and ignores a second
   sessionFixtures.byFolder[FOLDER] = [
     { sessionId: 'slow', title: 'Remote session', lastActiveAt: '2026-03-02T00:00:00.000Z', messageCount: 1 },
   ]
-  clearSessionSettlePending()
+  clearSessionActionPending()
   const gate = deferred<void>()
   mockEnvironment.setSessionUiFlags.mockImplementationOnce(async () => { await gate.promise })
   const { result } = setup()
@@ -201,6 +201,49 @@ it('shows settle as pending until the list refresh returns, and ignores a second
   gate.resolve()
   await act(async () => { await flight })
   expect(isSessionSettlePending(FOLDER, 'slow')).toBe(false)
+})
+
+it('keeps a deleting row listed until the host confirms, then drops it after the collapse', async () => {
+  sessionFixtures.byFolder[FOLDER] = [
+    { sessionId: 'doomed', title: 'Remote session', lastActiveAt: '2026-03-02T00:00:00.000Z', messageCount: 1 },
+  ]
+  clearSessionActionPending()
+  const gate = deferred<void>()
+  mockEnvironment.removeSession.mockImplementationOnce(async () => {
+    await gate.promise
+    sessionFixtures.byFolder[FOLDER] = []
+  })
+  const { result } = setup()
+  await act(async () => { await result.current.loadFolderSessions(FOLDER, 'expand') })
+
+  let flight!: Promise<void>
+  act(() => { flight = result.current.executeDeleteSession({ sessionId: 'doomed', folderPath: FOLDER }) })
+  expect(getSessionDeletePhase(FOLDER, 'doomed')).toBe('deleting')
+  await act(async () => { await result.current.executeDeleteSession({ sessionId: 'doomed', folderPath: FOLDER }) })
+  expect(mockEnvironment.removeSession).toHaveBeenCalledTimes(1)
+  expect(result.current.folderSessions[FOLDER]?.map((row) => row.sessionId)).toContain('doomed')
+
+  gate.resolve()
+  await act(async () => { await flight })
+  expect(result.current.folderSessions[FOLDER]?.map((row) => row.sessionId)).not.toContain('doomed')
+  expect(getSessionDeletePhase(FOLDER, 'doomed')).toBeNull()
+})
+
+it('keeps the row and reports the error when the delete fails', async () => {
+  sessionFixtures.byFolder[FOLDER] = [
+    { sessionId: 'kept', title: 'Remote session', lastActiveAt: '2026-03-02T00:00:00.000Z', messageCount: 1 },
+  ]
+  clearSessionActionPending()
+  toastError.mockClear()
+  mockEnvironment.removeSession.mockRejectedValueOnce(new Error('node offline'))
+  const { result } = setup()
+  await act(async () => { await result.current.loadFolderSessions(FOLDER, 'expand') })
+
+  await act(async () => { await result.current.executeDeleteSession({ sessionId: 'kept', folderPath: FOLDER }) })
+  expect(toastError).toHaveBeenCalledWith('node offline')
+  expect(getSessionDeletePhase(FOLDER, 'kept')).toBe('failed')
+  expect(result.current.folderSessions[FOLDER]?.map((row) => row.sessionId)).toContain('kept')
+  expect(chatState.removeSessionFromMemory).not.toHaveBeenCalledWith(FOLDER, 'kept')
 })
 
 it('clears the in-flight request after a failed load so a later refresh can recover', async () => {

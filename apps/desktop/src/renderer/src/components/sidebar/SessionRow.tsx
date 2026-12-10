@@ -26,7 +26,8 @@ import { useSessionDragOut } from './useSessionDragOut'
 import { SessionTitleAnimated } from './AnimatedSessionTitle'
 import { useSessionTitle } from '@/hooks/useSessionTitle'
 import { canSettleSession } from '@/lib/session-menu-items'
-import { useSessionSettlePending } from '@/lib/session-settle-pending'
+import { useSessionDeletePhase, useSessionSettlePending, type SessionDeletePhase } from '@/lib/session-action-pending'
+import { isSessionDeleteBusy, SessionDeleteFrame, SessionDeletingGlyph } from './SessionDeleteFrame'
 import { useSpawnChildTurnOpen } from '@/lib/spawn-child-turn'
 import { recordSidebarFocusClick, shouldAllowSidebarFocusDoubleClick } from './sidebar-double-click'
 import { focusSession } from '@/stores/sidebar-focus'
@@ -139,6 +140,7 @@ function sessionLeadingGlyph({
   sendingLabel,
   stallLevel,
   showHarnessIcon = false,
+  deletingLabel,
 }: {
   opening: boolean
   loadingLabel: string
@@ -154,7 +156,10 @@ function sessionLeadingGlyph({
   sendingLabel: string | null
   stallLevel: StallLevel
   showHarnessIcon?: boolean
+  /** Set while a delete is in flight. Outranks every other state. */
+  deletingLabel: string | null
 }) {
+  if (deletingLabel) return <SessionDeletingGlyph label={deletingLabel} className="size-3" />
   if (opening) return <Loader2 aria-label={loadingLabel} className="size-3 animate-spin text-sidebar-foreground/70" />
   if (scheduledLabel) return <Clock className="size-3 text-warning" aria-label={scheduledLabel} />
   if (voice && HarnessIcon) {
@@ -329,6 +334,7 @@ export const SessionRow = memo(function SessionRow({
   const stallLevel = useSessionStallLevel(folderPath, session.sessionId, isRunning)
   const childTurnOpen = useSpawnChildTurnOpen(folderPath, session.sessionId)
   const settling = useSessionSettlePending(folderPath, session.sessionId)
+  const deletePhase = useSessionDeletePhase(folderPath, session.sessionId)
   const sendPending = useRemoteSendPending(folderPath, session.sessionId)
   const view = sessionRowViewModel({
     hasRealProject,
@@ -412,6 +418,8 @@ export const SessionRow = memo(function SessionRow({
       menuItems={menuItems}
       onDrill={onDrill}
       settling={settling}
+      deletePhase={deletePhase}
+      deletingLabel={t('sidebar.deleteSession.deleting')}
       settleLabel={t('sidebar.contextMenu.settle')}
       settlingLabel={t('sidebar.contextMenu.settling')}
       loadingLabel={t('common.loading')}
@@ -450,6 +458,8 @@ function SessionRowFrame({
   menuItems,
   onDrill,
   settling,
+  deletePhase,
+  deletingLabel,
   settleLabel,
   settlingLabel,
   loadingLabel,
@@ -484,6 +494,8 @@ function SessionRowFrame({
   menuItems: ReturnType<typeof useSessionMenuItems>
   onDrill?: () => void
   settling: boolean
+  deletePhase: SessionDeletePhase | null
+  deletingLabel: string
   settleLabel: string
   settlingLabel: string
   loadingLabel: string
@@ -491,6 +503,9 @@ function SessionRowFrame({
   showHarnessIcon?: boolean
 }) {
   const focusKey = `session:${folderPath}:${session.sessionId}`
+  const deleting = isSessionDeleteBusy(deletePhase)
+  const showLeadingSettle = view.showLeadingSettle && !deleting
+  const titleClassName = cn(view.titleClassName, deleting && 'opacity-50')
   const rowInner = (
           <div
             ref={rowRef}
@@ -512,7 +527,7 @@ function SessionRowFrame({
           >
             {childSession && <CornerDownRight className="size-3 shrink-0 text-sidebar-foreground/45" />}
             <div className="relative flex size-4 shrink-0 items-center justify-center">
-              {view.showLeadingSettle && (
+              {showLeadingSettle && (
                 <button
                   onClick={(e) => {
                     e.stopPropagation()
@@ -533,7 +548,7 @@ function SessionRowFrame({
                     : <CircleCheck className="size-3" />}
                 </button>
               )}
-              <span className={cn('pointer-events-none', view.showLeadingSettle && (settling ? 'opacity-0' : 'group-hover/session:opacity-0'))}>
+              <span className={cn('pointer-events-none', showLeadingSettle && (settling ? 'opacity-0' : 'group-hover/session:opacity-0'))}>
                 {sessionLeadingGlyph({
                   opening,
                   loadingLabel,
@@ -548,12 +563,13 @@ function SessionRowFrame({
                   sendingLabel,
                   stallLevel,
                   showHarnessIcon,
+                  deletingLabel: deleting ? deletingLabel : null,
                 })}
               </span>
             </div>
             {animateTitle
-              ? <SessionTitleAnimated projectPath={folderPath} sessionId={session.sessionId} fallback={session.title} className={cn('min-w-0 flex-1', view.titleClassName)} animateOnMount={animateInitialTitle} />
-              : <PlainSessionTitle projectPath={folderPath} sessionId={session.sessionId} fallback={session.title} className={view.titleClassName} />
+              ? <SessionTitleAnimated projectPath={folderPath} sessionId={session.sessionId} fallback={session.title} className={cn('min-w-0 flex-1', titleClassName)} animateOnMount={animateInitialTitle} />
+              : <PlainSessionTitle projectPath={folderPath} sessionId={session.sessionId} fallback={session.title} className={titleClassName} />
             }
             {environmentOffline && (
               <Unplug className="size-3 shrink-0 text-sidebar-foreground/70" aria-label={offlineLabel} />
@@ -601,7 +617,7 @@ function SessionRowFrame({
   )
 
   return (
-    <div>
+    <SessionDeleteFrame phase={deletePhase}>
       {dragPreview}
       {hover ? <SessionHoverCard model={hover}>{rowMenu}</SessionHoverCard> : rowMenu}
       {pendingReason && (
@@ -613,6 +629,6 @@ function SessionRowFrame({
           <span className="min-w-0 truncate text-[11px] text-green-600 dark:text-green-400">{pendingReason}</span>
         </div>
       )}
-    </div>
+    </SessionDeleteFrame>
   )
 }

@@ -2,7 +2,7 @@ import { SessionActivityContext } from './use-session-activity'
 import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import type { RelayClient } from '@superone/relay-client'
 import type { Project } from '../project-types'
-import { flattenSessionGroups, mergeActivityIntoRows, type SessionListItem, type SessionListRow } from '../session-list-state'
+import { flattenSessionGroups, listActivityPaths, mergeActivityIntoRows, type SessionListItem, type SessionListRow } from '../session-list-state'
 import { resolveWorkspaceCacheKey, type WorkspaceListCache } from '../workspace-list-cache'
 import { readProjectSessions, SESSION_PAGE_SIZE } from './workspace-data'
 import { logSidebar } from '../relay-debug'
@@ -190,9 +190,10 @@ export function useProjectSessions({
   // A node's `session.list` also returns settled and hidden rows. Paging keeps
   // counting raw rows (`loadedCount`) so the next offset matches the host's.
   const listedCount = useMemo(() => rows.filter(isListedSession).length, [rows])
+  const activityPaths = useMemo(() => key && path ? listActivityPaths(key, path, environmentId) : null, [key, path, environmentId])
   const mergedRows = useMemo(
-    () => mergeActivityIntoRows(rows, activity, key).filter(isListedSession),
-    [rows, activity, key],
+    () => mergeActivityIntoRows(rows, activity, activityPaths).filter(isListedSession),
+    [rows, activity, activityPaths],
   )
 
   const loadMore = useCallback(() => {

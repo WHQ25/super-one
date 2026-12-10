@@ -41,8 +41,8 @@ describe('native encrypted workspace topic connection', () => {
     expect(frames).toHaveLength(1)
     expect(frames[0]).toMatchObject({ topic, cursor: { version: 0 }, snapshot: { sessions: [expect.objectContaining({ sessionId: 'own' })], projects: [expect.objectContaining({ projectId: 'p1' })] }, events: [] })
     const cursor = frames[0].cursor!
-    const publish = (path: string) => {
-      const event: AgentEvent = { type: 'session_list_changed', projectPath: path }
+    const publish = (path: string, change: Pick<Extract<AgentEvent, { type: 'session_list_changed' }>, 'upsert' | 'remove'> = {}) => {
+      const event: AgentEvent = { type: 'session_list_changed', projectPath: path, ...change }
       recovery.record(topic, event)
       hub.publish(topic, { kind: 'agent', event, source: 'list' })
     }
@@ -64,6 +64,12 @@ describe('native encrypted workspace topic connection', () => {
     expect(snapshots[0].snapshot).toMatchObject({ sessions: [expect.objectContaining({ sessionId: 'own' })] })
     publish('/live workspace')
     expect(arrived.at(-1)).toEqual([{ type: 'session_list_changed', projectPath: '/live workspace', environmentId: topic.environmentId }])
+    // The changed row rides the same notice to the phone intact.
+    const upsert = { sessionId: 'own', title: 'Renamed', lastActiveAt: '2026-12-10T00:00:00.000Z', unread: true }
+    publish('/live workspace', { upsert })
+    expect(arrived.at(-1)).toEqual([{ type: 'session_list_changed', projectPath: '/live workspace', upsert, environmentId: topic.environmentId }])
+    publish('/live workspace', { remove: 'own' })
+    expect(arrived.at(-1)).toEqual([{ type: 'session_list_changed', projectPath: '/live workspace', remove: 'own', environmentId: topic.environmentId }])
     expect(transcript).toEqual([])
     expect(client.releaseBuffer().batches).toEqual([])
     vi.useFakeTimers()

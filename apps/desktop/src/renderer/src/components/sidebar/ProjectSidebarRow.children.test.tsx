@@ -94,7 +94,8 @@ describe('project child lists', () => {
 
     const title = await screen.findByText('Remote running child')
     const parentRow = screen.getByText('Remote parent').closest('.group\\/session')!
-    expect(parentRow.parentElement?.parentElement).toContainElement(title)
+    // Row → SessionDeleteFrame (two divs) → the parent's group, which also holds its children.
+    expect(parentRow.parentElement?.parentElement?.parentElement).toContainElement(title)
     expect(title.closest('.group\\/session')?.querySelector('.lucide-corner-down-right')).not.toBeNull()
     expect(onLoadChildSessions).not.toHaveBeenCalled()
     expect(useChatStore.getState().projectSessions[path]._sessions['remote-child'].messages).toEqual([])

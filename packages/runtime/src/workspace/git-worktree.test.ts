@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from 'vitest'
-import { chmodSync, mkdtempSync, writeFileSync, rmSync, existsSync } from 'node:fs'
+import { chmodSync, mkdtempSync, writeFileSync, rmSync, existsSync, realpathSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { tmpdir, homedir } from 'node:os'
 import { execFileSync } from 'node:child_process'
@@ -116,6 +116,34 @@ describe('WorkspaceGitService worktree activate', () => {
     try {
       execFileSync('git', ['-C', dir, 'worktree', 'remove', '--force', result.path], { stdio: 'ignore' })
     } catch { /* */ }
+  })
+
+  it('lists the main checkout and linked worktrees for the picker', async () => {
+    const linked = `${dir}-linked`
+    try {
+      git(dir, ['worktree', 'add', '-q', '-b', 'feat/linked', linked])
+      const info = await svc.worktreeInfo('p1')
+      expect(info).toMatchObject({ isWorktree: false, currentBranch: 'main' })
+      expect(info.entries).toEqual([
+        expect.objectContaining({ path: realpathSync(dir), branch: 'main', isMain: true }),
+        expect.objectContaining({ path: realpathSync(linked), branch: 'feat/linked', isMain: false, head: expect.stringMatching(/^[0-9a-f]{40}$/) }),
+      ])
+    } finally {
+      rmSync(linked, { recursive: true, force: true })
+    }
+  })
+
+  it('reports no checkouts for a folder that is not a repository', async () => {
+    const plain = mkdtempSync(join(tmpdir(), 's1-plain-'))
+    try {
+      const svcPlain = new WorkspaceGitService({
+        get: () => ({ projectId: 'p2', path: plain, name: 'plain', repoIdentity: null }),
+        touch: () => {},
+      } as unknown as WorkspaceProjects)
+      expect(await svcPlain.worktreeInfo('p2')).toEqual({ isWorktree: false, currentBranch: '', entries: [] })
+    } finally {
+      rmSync(plain, { recursive: true, force: true })
+    }
   })
 
   it('rejects path outside the repo for assertRepoWorktreePath', async () => {

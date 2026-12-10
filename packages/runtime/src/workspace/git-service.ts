@@ -36,6 +36,7 @@ import {
   writeBundleChunk,
   samePath,
   worktreeGit,
+  worktreeInfoFromPorcelain,
   type ActivateWorktreeInput,
   type ActivateWorktreeResult,
   type AssignBranchResult,
@@ -47,7 +48,7 @@ import {
 } from '@superone/runtime/git'
 import type { WorkspaceProjects } from './workspace-projects'
 import type { GitHubItemState, GitMentionCapabilities, GitMentionRefKind, GitMentionRefsResult } from '@superone/shared/git-mention-query'
-import type { BranchImportConflictMode, BranchImportResult, BranchRelation, BranchTip, GitBundleExportResult } from '@superone/shared/agent-types'
+import type { BranchImportConflictMode, BranchImportResult, BranchRelation, BranchTip, GitBundleExportResult, WorktreeInfo } from '@superone/shared/agent-types'
 
 /** GitHub round-trips for `@gh`; a popup must never wait longer than this. */
 const GH_TIMEOUT_MS = 15_000
@@ -350,6 +351,16 @@ export class WorkspaceGitService {
       return parseWorktreePorcelain(await this.read(cwd, ['worktree', 'list', '--porcelain']))
     } catch {
       return []
+    }
+  }
+
+  /** The project's checkouts as the working-directory picker lists them; a non-repository has none. */
+  async worktreeInfo(projectId: string): Promise<WorktreeInfo> {
+    const cwd = this.root(projectId)
+    try {
+      return worktreeInfoFromPorcelain(await this.read(cwd, ['worktree', 'list', '--porcelain']), cwd)
+    } catch {
+      return { isWorktree: false, currentBranch: '', entries: [] }
     }
   }
 

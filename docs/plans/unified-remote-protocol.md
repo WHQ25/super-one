@@ -242,7 +242,7 @@ through the desktop today (`environment-commands.ts`), by envelope
 | `clone_repository`, `search_github_repos` | `git.clone`, **`git.searchGithub`** | |
 | `get_git_info`, `get_git_file_status`, `get_git_branches`, `list_git_mention_refs` | `git.status`, `git.status` (`paths`), `git.branches`, `git.mentionRefs` | |
 | `switch_git_branch`, `create_git_branch` | `git.switchBranch`, `git.createBranch` | |
-| `get_worktree_info`, `get_checked_out_branches` | `git.worktrees`, `git.worktreeCheckedOutBranches` | |
+| `get_worktree_info`, `get_checked_out_branches` | `git.worktreeInfo` (phone), `git.worktrees` (desktop controller), `git.worktreeCheckedOutBranches` | |
 | `list_harness_options`, `get_system_info`, `get_project_resources` | **`harness.options`**, **`harness.systemInfo`**, **`harness.projectResources`** (a routing desktop builds them from the node's `harness.resources`) | yes |
 | `get_usage`, `consume_rate_limit_reset`, `list_media_providers` | **`harness.usage`**, **`codex.consumeRateLimitReset`**, **`media.listProviders`** | |
 | `terminal_create`, `terminal_subscribe`, `terminal_unsubscribe`, `terminal_input`, `terminal_resize`, `terminal_kill` | `terminal.create`, `terminal.attach` + `topic.subscribe`, `topic.update`, `terminal.write`, `terminal.resize`, `terminal.kill` | |

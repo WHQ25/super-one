@@ -309,6 +309,7 @@ describe('DesktopNodeHost composer', () => {
     expect(await client.rpc('git.diff', { projectId: 'p1' })).toEqual({ diff: '' })
     expect(await client.rpc('git.worktrees', { projectId: 'p1' })).toEqual([expect.objectContaining({ bare: false })])
     expect(await client.rpc('git.worktreeCheckedOutBranches', { projectId: 'p1' })).toEqual({ branches: [expect.any(String)] })
+    expect(await client.rpc('git.worktreeInfo', { projectId: 'p1' })).toMatchObject({ isWorktree: false, entries: [expect.objectContaining({ isMain: true })] })
 
     // The API provider picker reads masked credentials; key material stays on B.
     expect(await client.rpc('provider.listCredentials')).toEqual([expect.objectContaining({ id: 'cred-b', name: 'Team key', secret: '***t-1234' })])

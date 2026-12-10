@@ -472,6 +472,7 @@ const HANDLERS: Readonly<Record<string, (payload: unknown, ctx: RpcContext, meth
   'git.worktreeRollback': (payload, ctx) => handleGitWorktreeRollback(payload, ctx),
   'git.fetch': (payload, ctx) => handleGitFetch(payload, ctx),
   'git.init': (payload, ctx) => handleGitInit(payload, ctx),
+  'git.worktreeInfo': (payload, ctx) => handleGitWorktreeInfo(payload, ctx),
   'git.worktreeCheckedOutBranches': (payload, ctx) => handleGitWorktreeCheckedOutBranches(payload, ctx),
   'git.worktreeAssignBranch': (payload, ctx) => handleGitWorktreeAssignBranch(payload, ctx),
   'git.worktreeHandoff': (payload, ctx) => handleGitWorktreeHandoff(payload, ctx),
@@ -2088,6 +2089,17 @@ async function handleGitWorktreeRollback(payload: unknown, ctx: RpcContext): Pro
     })
     ctx.idempotency.delete?.(ctx.client.clientSessionId, 'git.worktreeActivate', `collab-wt:${grantId}`)
     return { result: { ok: true, path } }
+  } catch (err) {
+    return mapThrown(err)
+  }
+}
+
+async function handleGitWorktreeInfo(payload: unknown, ctx: RpcContext): Promise<RpcResult> {
+  const denied = requireScopes(ctx.client, OPERATION_SCOPES.readWorkspace)
+  if (denied) return denied
+  const p = asRecord(payload)
+  try {
+    return { result: await ctx.workspaceGit.worktreeInfo(String(p.projectId ?? '')) }
   } catch (err) {
     return mapThrown(err)
   }

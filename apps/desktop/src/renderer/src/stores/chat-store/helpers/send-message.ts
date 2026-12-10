@@ -25,6 +25,7 @@ import { callSession, hostTakesDesktopChoices, resetHostSession } from '@/lib/se
 import { formatEnvironmentMentionReminder } from '@superone/shared/environment-mention'
 import { expandPathRefTagsForAgent } from '@superone/shared/miniapp-prompt-tags'
 import { imageEditTagIds } from '@superone/shared/image-edit-tags'
+import { attachmentBlock, joinComposerTextSegments } from '@superone/shared/user-message-parts'
 import { isBuiltinCapabilityId } from '@superone/shared/capability-prompt-tags'
 import { extensionBrowserForBundle, formatChromiumBrowserMentionReminder, isChromiumBrowserBundle } from '@superone/shared/chrome-browser-apps'
 import { sendStartsStreaming, shouldQueueUserSend } from './session-send-request'
@@ -175,6 +176,28 @@ export async function sendMessageImpl(
   const mentions: Mention[] = explicitMentions ?? session.mentions
 
   const rawContent = content.trim()
+  // When the composer supplies ordered segments, interleave text and attachment
+  // blocks so the sent message preserves each chip's inline position. Browser
+  // annotation screenshots have no inline anchor, so they trail at the end.
+  const hasInlineAttachments = !!segments?.some((s) => 'attachmentId' in s)
+  let userContent: ContentBlock[] = hasInlineAttachments
+    ? [
+        ...segments!.flatMap((seg): ContentBlock[] => {
+          if ('attachmentId' in seg) {
+            const att = userAttachments.find((a) => a.id === seg.attachmentId)
+            return att ? [attachmentBlock(att)] : []
+          }
+          return seg.text ? [{ type: 'text' as const, text: seg.text, isPaste: seg.isPaste }] : []
+        }),
+        ...annotationImages.map(attachmentBlock),
+      ]
+    : [
+        ...attachments.map(attachmentBlock),
+        ...(segments && segments.length > 0
+          ? segments.flatMap((s) => ('attachmentId' in s ? [] : [{ type: 'text' as const, text: s.text, isPaste: s.isPaste }]))
+          : rawContent ? [{ type: 'text' as const, text: rawContent }] : []),
+      ]
+
   const activeContexts = Object.values(session.miniAppContexts).filter(
     (slot) => slot.mode === 'inject' || slot.checked,
   )
@@ -234,7 +257,8 @@ export async function sendMessageImpl(
     mentions.filter((m) => m.kind === 'environment' && m.value),
   )
   let capabilityReminderSuffix = ''
-  let agentContent = expandPathRefTagsForAgent(rawContent)
+  // Attachments between words keep their place in the agent's text by name.
+  let agentContent = expandPathRefTagsForAgent(hasInlineAttachments ? joinComposerTextSegments(userContent).trim() : rawContent)
   if (
     /^\/workflow\s+\S+/i.test(agentContent) &&
     !(isAcpProtocolHarness(effectiveProvider) && isAntigravityAcpAgent(session.acpAgentId))
@@ -481,33 +505,6 @@ export async function sendMessageImpl(
     })
     if (ran) return
   }
-
-  const attachmentBlock = (att: ImageAttachment): ContentBlock =>
-    att.mimeType === 'application/pdf'
-      ? { type: 'document' as const, name: att.name, id: att.id }
-      : { type: 'image' as const, name: att.name, id: att.id }
-
-  // When the composer supplies ordered segments, interleave text and attachment
-  // blocks so the sent message preserves each chip's inline position. Browser
-  // annotation screenshots have no inline anchor, so they trail at the end.
-  const hasInlineAttachments = !!segments?.some((s) => 'attachmentId' in s)
-  let userContent: ContentBlock[] = hasInlineAttachments
-    ? [
-        ...segments!.flatMap((seg): ContentBlock[] => {
-          if ('attachmentId' in seg) {
-            const att = userAttachments.find((a) => a.id === seg.attachmentId)
-            return att ? [attachmentBlock(att)] : []
-          }
-          return seg.text ? [{ type: 'text' as const, text: seg.text, isPaste: seg.isPaste }] : []
-        }),
-        ...annotationImages.map(attachmentBlock),
-      ]
-    : [
-        ...attachments.map(attachmentBlock),
-        ...(segments && segments.length > 0
-          ? segments.flatMap((s) => ('attachmentId' in s ? [] : [{ type: 'text' as const, text: s.text, isPaste: s.isPaste }]))
-          : rawContent ? [{ type: 'text' as const, text: rawContent }] : []),
-      ]
 
   const userMessageId = options?.clientMessageId || newMessageId('user')
   // Annotations and image edits ride along as contexts so the bubble shows them even when nothing was typed.

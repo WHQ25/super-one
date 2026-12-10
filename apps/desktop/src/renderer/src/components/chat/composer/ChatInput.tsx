@@ -1297,7 +1297,7 @@ function SessionChatInput({
      */
     const scheduledDraft = useCallback((): ScheduledDraft => {
       const { segments, attachments: draftAttachments } = serializeDraft()
-      return { message: segmentsText(segments).trim() || null, attachments: draftAttachments }
+      return { message: segmentsText(segments, draftAttachments).trim() || null, attachments: draftAttachments }
     }, [serializeDraft])
 
     /**

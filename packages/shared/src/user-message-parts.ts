@@ -1,4 +1,4 @@
-import type { ChatMessage, ChatMessageContext, ImageAttachment } from './agent-types'
+import type { ChatMessage, ChatMessageContext, ContentBlock, ImageAttachment } from './agent-types'
 import { isStoredCapabilityId } from './capability-prompt-tags'
 import { imageEditTagIds } from './image-edit-tags'
 import { parseUserMentions } from './user-mention-parser'
@@ -14,9 +14,27 @@ export type UserMessagePart =
   | { paste: string }
   | { attachment: ImageAttachment }
 
-/** Model-facing text: a one-line paste joins adjacent words; other blocks start a line. */
-export function joinComposerTextSegments(texts: readonly { text: string; isPaste?: boolean }[]): string {
-  const inline = (segment: { text: string; isPaste?: boolean }) => segment.isPaste && !segment.text.includes('\n')
+/** The bubble block for an attachment: a PDF is a document, anything else an image. */
+export function attachmentBlock(attachment: ImageAttachment): Extract<ContentBlock, { type: 'image' | 'document' }> {
+  return { type: attachment.mimeType === 'application/pdf' ? 'document' : 'image', name: attachment.name, ...(attachment.id ? { id: attachment.id } : {}) }
+}
+
+type ComposerTextSegment = { text: string; isPaste?: boolean }
+/** A composer block as the agent text sees it: text, or an attachment chip by name. */
+export type ComposerTextPart = ComposerTextSegment | { type: 'image' | 'document'; name?: string }
+
+/**
+ * Model-facing text: a one-line paste joins adjacent words; other blocks start a
+ * line. An attachment between words stays in place as its name — the same name
+ * the attachment note lists — so "like [image: "style.png"] there" keeps its
+ * meaning; leading and trailing attachments are left to that note.
+ */
+export function joinComposerTextSegments(parts: readonly ComposerTextPart[]): string {
+  const first = parts.findIndex((part) => 'text' in part)
+  const last = parts.findLastIndex((part) => 'text' in part)
+  const texts = parts.flatMap((part, index): (ComposerTextSegment & { marker?: true })[] => 'text' in part ? [part]
+    : index > first && index < last ? [{ text: `[${part.type === 'document' ? 'file' : 'image'}: ${JSON.stringify(part.name ?? 'attachment')}]`, marker: true }] : [])
+  const inline = (segment: ComposerTextSegment & { marker?: true }) => segment.marker || (segment.isPaste && !segment.text.includes('\n'))
   return texts.map((segment, index) => index === 0 ? segment.text
     : (inline(segment) || inline(texts[index - 1]!) ? ' ' : '\n') + segment.text).join('')
 }

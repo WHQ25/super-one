@@ -18,4 +18,17 @@ describe('segmentsText', () => {
       { text: 'after', isPaste: false },
     ])).toBe('see\na\nb\nthen\nafter')
   })
+
+  it('names an attachment between words in place when the draft attachments are given', () => {
+    const segments = [
+      { attachmentId: 'lead' },
+      { text: 'make it look like', isPaste: false },
+      { attachmentId: 'style' },
+      { text: 'at night', isPaste: false },
+      { attachmentId: 'tail' },
+    ]
+    const image = (id: string) => ({ id, name: `${id}.png`, mimeType: 'image/png', base64: '' })
+    expect(segmentsText(segments, [image('lead'), image('style'), image('tail')])).toBe('make it look like [image: "style.png"] at night')
+    expect(segmentsText(segments)).toBe('make it look like\nat night')
+  })
 })

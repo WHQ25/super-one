@@ -9,7 +9,7 @@ vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi
 import { deleteScheduledSend, deleteScheduledSendBySource, ensureScheduledSendsSchema, upsertScheduledSend } from '../db/db-scheduled-sends'
 import { watchSessionList } from '../session/session-list-watch'
 import { listSessionsForFolder, setSessionSeenReceipt } from '../db/db-sessions'
-import { readRemoteSessionList } from './session-lists'
+import { readRemoteSessionList, readSessionListChange } from './session-lists'
 import type { Session } from '../session/types'
 
 let db: Database.Database
@@ -167,5 +167,27 @@ describe('mobile session list scheduled sends', () => {
     deleteScheduledSendBySource('one', 'manual')
     expect(changed).toEqual(['/repo'])
     expect(projectList().sessions[0].scheduledSendAt).toBeNull()
+  })
+})
+
+describe('session list change rows', () => {
+  // A phone patches its list with this row instead of re-reading the page, so the two must agree.
+  it('sends the row the project page lists, live state and armed send included', () => {
+    upsertScheduledSend('one', { sendAt, armed: true, source: 'manual' })
+    db.prepare("UPDATE sessions SET seen_completed_message_id = '', git_branch = 'main', tags_json = '[\"a\"]' WHERE id = 'one'").run()
+    const live = { snapshot: { selectedModel: 'live-model' }, activityStatus: () => 'streaming' } as unknown as Session
+    const manager = { getSession: (id: string) => id === 'one' ? live : null }
+    const pageRow = readRemoteSessionList({ kind: 'page', projectPath: '/repo' }, manager).sessions.find(row => row.sessionId === 'one')
+    expect(readSessionListChange('/repo', 'one', manager)).toEqual({ upsert: pageRow })
+  })
+
+  it.each([
+    ['hidden', 'UPDATE sessions SET is_hidden = 1 WHERE id = ?'],
+    ['settled', 'UPDATE sessions SET is_settled = 1 WHERE id = ?'],
+    ['deleted', 'DELETE FROM sessions WHERE id = ?'],
+  ])('removes a %s session, which the page no longer lists', (_label, sql) => {
+    db.prepare(sql).run('two')
+    expect(projectList().sessions.map(row => row.sessionId)).not.toContain('two')
+    expect(readSessionListChange('/repo', 'two')).toEqual({ remove: 'two' })
   })
 })

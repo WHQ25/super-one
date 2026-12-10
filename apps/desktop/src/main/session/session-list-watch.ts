@@ -13,7 +13,8 @@ import type { SessionRef } from '@superone/shared/environment/refs'
  * notification hung off each of those would be missed by whichever call site is
  * added next.
  */
-export type SessionListWatcher = (projectPath: string) => void
+/** `sessionId` names the one session a write changed; a bulk write leaves it out. */
+export type SessionListWatcher = (projectPath: string, sessionId?: string) => void
 
 const sessionListWatchers = new Set<SessionListWatcher>()
 
@@ -23,9 +24,9 @@ export function watchSessionList(watcher: SessionListWatcher): () => void {
 }
 
 /** No-op for a project that could not be resolved — there is nothing to name. */
-export function notifySessionList(projectPath: string | null | undefined): void {
+export function notifySessionList(projectPath: string | null | undefined, sessionId?: string): void {
   if (!projectPath) return
-  for (const watcher of sessionListWatchers) watcher(projectPath)
+  for (const watcher of sessionListWatchers) watcher(projectPath, sessionId)
 }
 
 /**

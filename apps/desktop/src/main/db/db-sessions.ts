@@ -205,6 +205,23 @@ export function listSessionsForProjectId(
 }
 
 /**
+ * One session as the project's default list (`listSessionsForProjectId`
+ * without options) would return it, or null when that list leaves it out.
+ * Hidden rows come back flagged; the list's readers drop them.
+ */
+export function findListedSession(projectPath: string, sessionId: string): SessionHistoryEntry | null {
+  const projectId = getProjectId(projectPath)
+  if (!projectId) return null
+  const db = getDb()
+  const row = db.prepare(`${RELATED_SESSIONS_CTE}
+        AND COALESCE(s.is_settled, 0) = 0
+        AND s.id = ?
+    )
+    SELECT * FROM related_sessions`).get(projectId, sessionId) as ListedSessionRow | undefined
+  return row ? mapListedSession(row, loadBotSourcesMap(db, [row])) : null
+}
+
+/**
  * Map the stored receipt onto the value `Session` expects at resume.
  * NULL (and a row that predates the column) means the history is read.
  * `''` is an explicit unread. Anything else is the message id that was seen.
@@ -233,7 +250,7 @@ export function setSessionSeenReceipt(sessionId: string, receipt: string | null)
   if (row.receipt === receipt) return
   const unreadChanged = (receipt === '') !== (row.receipt === '')
   db.prepare('UPDATE sessions SET seen_completed_message_id = ? WHERE id = ?').run(receipt, sessionId)
-  if (unreadChanged) notifySessionList(projectPathOfSession(sessionId))
+  if (unreadChanged) notifySessionList(projectPathOfSession(sessionId), sessionId)
 }
 
 export function clearSessionUnread(sessionId: string): void {
@@ -279,7 +296,7 @@ export function createSession(folderPath: string, sessionId: string, title?: str
       worktree_path = COALESCE(excluded.worktree_path, worktree_path)
   `).run(sessionId, projectId, title ?? null, now, now, isWorktree ? 1 : 0, gitBranch ?? null, worktreePath ?? null, providerId ?? null, providerId ? harnessIdFromProviderId(providerId) : null)
 
-  notifySessionList(folderPath)
+  notifySessionList(folderPath, sessionId)
   return sessionId
 }
 
@@ -317,7 +334,7 @@ export function createAutomationSession(
     worktree?.worktreePath ?? null,
   )
 
-  notifySessionList(folderPath)
+  notifySessionList(folderPath, sessionId)
   return sessionId
 }
 
@@ -328,7 +345,7 @@ export function renameSession(sessionId: string, title: string, source: 'user' |
   } else {
     db.prepare('UPDATE sessions SET title = ? WHERE id = ? AND is_user_renamed = 0').run(title, sessionId)
   }
-  notifySessionList(projectPathOfSession(sessionId))
+  notifySessionList(projectPathOfSession(sessionId), sessionId)
 }
 
 export function isSessionUserRenamed(sessionId: string): boolean {
@@ -586,7 +603,7 @@ export function deleteSession(sessionId: string): void {
   // Resolved while the row still exists; after the DELETE there is nothing to join.
   const projectPath = projectPathOfSession(sessionId)
   db.prepare('DELETE FROM sessions WHERE id = ?').run(sessionId)
-  notifySessionList(projectPath)
+  notifySessionList(projectPath, sessionId)
   notifySessionsDeleted([sessionId])
 }
 
@@ -620,7 +637,7 @@ export function deleteSessionsOlderThan(folderPath: string, cutoffDate: string):
 export function pinSession(sessionId: string, pinned: boolean): void {
   const db = getDb()
   db.prepare('UPDATE sessions SET is_pinned = ? WHERE id = ?').run(pinned ? 1 : 0, sessionId)
-  notifySessionList(projectPathOfSession(sessionId))
+  notifySessionList(projectPathOfSession(sessionId), sessionId)
 }
 
 /** Hide or unhide a session. */
@@ -684,7 +701,7 @@ export function countMessagesForSessions(sessionIds: string[]): Map<string, numb
 export function hideSession(sessionId: string, hidden: boolean): void {
   const db = getDb()
   db.prepare('UPDATE sessions SET is_hidden = ? WHERE id = ?').run(hidden ? 1 : 0, sessionId)
-  notifySessionList(projectPathOfSession(sessionId))
+  notifySessionList(projectPathOfSession(sessionId), sessionId)
 }
 
 function messageIdsForSession(sessionId: string): string[] {
@@ -700,7 +717,7 @@ function messageIdsForSession(sessionId: string): string[] {
 export function settleSession(sessionId: string, settled: boolean): void {
   const db = getDb()
   db.prepare('UPDATE sessions SET is_settled = ? WHERE id = ?').run(settled ? 1 : 0, sessionId)
-  notifySessionList(projectPathOfSession(sessionId))
+  notifySessionList(projectPathOfSession(sessionId), sessionId)
   if (!settled) return
   let messageIds: string[] = []
   try {

@@ -333,7 +333,7 @@ export function insertSessionRecord(input: InsertSessionInput): void {
   flushPendingRealtimeTimeline(input.id)
   // A hidden row is deliberately absent from every session list, so it is not a
   // change any list can show.
-  if (!input.isHidden) notifySessionList(input.projectPath)
+  if (!input.isHidden) notifySessionList(input.projectPath, input.id)
 }
 
 
@@ -545,10 +545,11 @@ export function saveSessionStateBySid(input: SaveSessionStateInput): void {
 
   const tx = db.transaction(() => {
     const sessionRow = db.prepare(`
-      SELECT created_at, usage_counted_at, provider_id, git_branch, worktree_path, acp_agent_id
+      SELECT created_at, usage_counted_at, provider_id, git_branch, worktree_path, acp_agent_id, last_user_message_at
       FROM sessions WHERE id = ?
     `).get(input.sid) as {
       created_at: string
+      last_user_message_at: string | null
       usage_counted_at: string | null
       provider_id: string | null
       git_branch: string | null
@@ -560,6 +561,8 @@ export function saveSessionStateBySid(input: SaveSessionStateInput): void {
       || sessionRow.git_branch !== (input.gitBranch ?? null)
       || sessionRow.worktree_path !== (input.worktreePath ?? null)
       || (input.acpAgentId != null && sessionRow.acp_agent_id !== input.acpAgentId)
+      // A new user message moves the row to the top of its project.
+      || (lastUserMessageAt != null && sessionRow.last_user_message_at !== lastUserMessageAt)
 
     upsertSession.run(
       input.sid,
@@ -647,12 +650,11 @@ export function saveSessionStateBySid(input: SaveSessionStateInput): void {
   // The opening voice line can arrive while this sid is still a draft.
   flushPendingRealtimeTimeline(input.sid)
 
-  // Only when the row appears or its harness/branch changes, not on every
-  // persist: this runs on each state change of a streaming turn, and clients
-  // answer the signal by re-reading the whole list. The row's other
-  // list-visible fields have their own notifications (`renameSession`,
-  // `pinSession`, `hideSession`).
-  if (listRowChanged) notifySessionList(input.projectPath)
+  // Only when the row appears, moves (a new user message) or its harness/branch
+  // changes, not on every persist: this runs on each state change of a
+  // streaming turn. The row's other list-visible fields have their own
+  // notifications (`renameSession`, `pinSession`, `hideSession`).
+  if (listRowChanged) notifySessionList(input.projectPath, input.sid)
 
   // Activity stats are best-effort and must not fail the message persist
   // acknowledgement: usage_counted_at is already committed above, so a throw
@@ -791,7 +793,7 @@ export function forkSessionRecord(input: ForkSessionRecordInput): void {
     }
   })()
 
-  notifySessionList(source.projectPath)
+  notifySessionList(source.projectPath, input.newId)
 }
 
 export interface LoadedSessionState {

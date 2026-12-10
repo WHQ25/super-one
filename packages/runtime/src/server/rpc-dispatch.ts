@@ -2,6 +2,7 @@ import { parseRoutedTerminalSubject } from '../terminal/routed'
 import { SESSION_OPERATION_HANDLERS } from './rpc-session-operations'
 import { dirname as configDirname, isAbsolute, join as pathJoin, resolve as pathResolve, sep } from 'node:path'
 import { attachmentOriginal } from './session-attachments'
+import { nodeSessionListRow } from './session-list-row'
 import { handleSessionCreate } from './rpc-session-create'
 import { isAllowedSessionCwd } from './session-cwd'
 import { existsSync, mkdirSync, readdirSync, statSync, watch, type FSWatcher } from 'node:fs'
@@ -22,7 +23,6 @@ import {
   OPERATION_SCOPES,
   deriveOffered,
   defaultHostProbes,
-  providerSessionIdFromResume,
   type EnvironmentAggregateType,
   type EnvironmentUsageReport,
   type ExecutionEnvironmentDescriptor,
@@ -2572,32 +2572,7 @@ async function handleGitClone(payload: unknown, ctx: RpcContext): Promise<RpcRes
  * local (harness SDK/thread id, not the SuperOne session UUID).
  */
 function mapSessionRow(s: NodeSessionRecord, ctx: RpcContext) {
-  const providerResume = s.providerResume ?? null
-  const providerSessionId = providerSessionIdFromResume(providerResume)
-  return {
-    sessionId: s.sessionId,
-    projectId: s.projectId,
-    harnessId: s.harnessId,
-    providerId: s.providerId,
-    title: s.title,
-    status: s.status,
-    messageCount: ctx.sessions.messageCount?.(s.sessionId) ?? (Array.isArray(s.transcript) ? s.transcript.length : 0),
-    cwd: s.cwd,
-    createdAt: s.createdAt,
-    updatedAt: s.updatedAt,
-    isPinned: s.isPinned,
-    isHidden: s.isHidden,
-    ...(s.isSettled ? { isSettled: true } : {}),
-    ...(s.unread ? { unread: true } : {}),
-    isAutomation: s.isAutomation === true,
-    automationId: s.automationId ?? null,
-    providerResume,
-    ...(providerSessionId ? { providerSessionId } : {}),
-    ...(s.parentSessionId ? { parentSessionId: s.parentSessionId } : {}),
-    ...(typeof s.childCount === 'number' && s.childCount > 0 ? { childCount: s.childCount } : {}),
-    ...(typeof s.acpAgentId === 'string' && s.acpAgentId ? { acpAgentId: s.acpAgentId } : {}),
-    tags: Array.isArray(s.tags) ? s.tags : [],
-  }
+  return nodeSessionListRow(s, ctx.sessions.messageCount?.(s.sessionId) ?? (Array.isArray(s.transcript) ? s.transcript.length : 0))
 }
 
 function handleSessionList(payload: unknown, ctx: RpcContext): RpcResult {

@@ -252,7 +252,7 @@ export async function takeOverBotWorkSession(bots: BotService, sessionId: string
   // What the session waits for is the user's from here on.
   getBotWorkRequests()?.release(sessionId)
   detachBotWorkSession(sessionId)
-  notifySessionList(projectPathOfSession(sessionId))
+  notifySessionList(projectPathOfSession(sessionId), sessionId)
   notifyBotList()
   if (previousControl !== 'user') {
     const title = sessionTitle(sessionId)?.trim() || sessionId.slice(0, 8)

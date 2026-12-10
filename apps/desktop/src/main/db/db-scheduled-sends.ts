@@ -274,5 +274,5 @@ export function deleteScheduledSendBySource(sessionId: string, source: Scheduled
 function notifyScheduledListChange(sessionId: string, prev: ScheduledSend | null, next: ScheduledSend | null): void {
   const previousTime = prev?.armed ? prev.sendAt : null
   const nextTime = next?.armed ? next.sendAt : null
-  if (previousTime !== nextTime) notifySessionList(projectPathOfSession(sessionId))
+  if (previousTime !== nextTime) notifySessionList(projectPathOfSession(sessionId), sessionId)
 }

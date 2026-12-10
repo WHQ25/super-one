@@ -110,9 +110,10 @@ describe('mesh grant gate', () => {
       envelope('6', 'session', 'ghost-unknown', {}),
     ]
     const pushed: Array<{ type?: string; frame?: { events?: Array<{ aggregateId: string }> } }> = []
-    const captured: { snapshot: { sessions?: Array<{ sessionId: string }> } | null; opened: { close(): void } | null } = {
+    const captured: { snapshot: { sessions?: Array<{ sessionId: string }> } | null; opened: { close(): void } | null; push: ((frame: unknown) => void) | null } = {
       snapshot: null,
       opened: null,
+      push: null,
     }
     const ctx = {
       ...host(nodeHome),
@@ -136,8 +137,9 @@ describe('mesh grant gate', () => {
         get: () => null,
       },
       topicNotices: {
-        open: (input: { snapshot: (topic: { kind: string }) => unknown }) => {
+        open: (input: { snapshot: (topic: { kind: string }) => unknown; push: (frame: unknown) => void }) => {
           captured.snapshot = input.snapshot({ kind: 'sessionList' }) as { sessions?: Array<{ sessionId: string }> }
+          captured.push = input.push
           return { close() {}, setTopics() {} }
         },
       },
@@ -177,6 +179,12 @@ describe('mesh grant gate', () => {
     expect(captured.snapshot?.sessions?.map((row) => row.sessionId)).toEqual(['codex-1'])
     const live = pushed.filter((message) => message.type === 'stream').flatMap((message) => message.frame?.events ?? [])
     expect(live.map((event) => event.aggregateId)).toEqual(['codex-1', 'ghost-codex'])
+    // A pushed list row would skip session.list's harness filter: the member re-reads instead.
+    captured.push?.({ topic: { kind: 'sessionList', environmentId: 'env-1' }, events: [
+      { type: 'session_list_changed', projectPath: '/p', upsert: { sessionId: 'claude-1', harnessId: 'claude', title: 'secret' } },
+    ] })
+    const notices = pushed.filter((message) => message.type === 'topic') as Array<{ frame?: { events?: unknown[] } }>
+    expect(notices.at(-1)?.frame?.events).toEqual([{ type: 'session_list_changed', projectPath: '/p' }])
     captured.opened?.close()
 
     const claudeTopic = await dispatchRpc('topic.subscribe', {

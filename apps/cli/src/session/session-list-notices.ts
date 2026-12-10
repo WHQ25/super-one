@@ -1,4 +1,4 @@
-import type { AgentEvent, AgentStatus, HarnessId, PermissionRequest, ScheduledSend } from '@superone/shared/agent-types'
+import type { AgentEvent, AgentStatus, HarnessId, PermissionRequest, ScheduledSend, SessionListChangeRow } from '@superone/shared/agent-types'
 import { SESSION_DURABLE_EVENT, type EnvironmentEventEnvelope } from '@superone/shared/environment'
 import { SESSION_LIST_EVENT_TYPES, topicKey, type TopicRef, type TopicVersionCursor } from '@superone/shared/environment/topics'
 import { summarizeSessionActivity, type SessionActivity } from '@superone/shared/session-activity'
@@ -35,6 +35,8 @@ export interface NodeSessionListNoticeDeps {
   listScheduledSends?(): ScheduledSend[]
   listSessions(): NodeSessionRecord[]
   getSession(sessionId: string): NodeSessionRecord | null
+  /** The session as `session.list` returns it. */
+  listRow(session: NodeSessionRecord): SessionListChangeRow
   /** The harness still runs background work (Bash, Monitor, subagent) after the turn. */
   isBackground?(sessionId: string): boolean
   projectPath(projectId: string): string | null
@@ -48,10 +50,11 @@ interface NoticeFollower {
 }
 
 /**
- * Sidebar notices for a CLI node. `session_list_changed` refreshes membership
- * (including a spawn child's parent). `session_activity` carries the row's
- * running state. Composer drafts stay on the draft stream: this publisher
- * covers `sessionList` only.
+ * Sidebar notices for a CLI node. `session_list_changed` carries the changed
+ * row (or its removal) for membership, including a spawn child's parent, and
+ * for order: a started turn moves the row. `session_activity` carries the
+ * row's running state. Composer drafts stay on the draft stream: this
+ * publisher covers `sessionList` only.
  */
 export function createNodeSessionListNotices(deps: NodeSessionListNoticeDeps) {
   const log = new VersionedTopicLog<AgentEvent>()
@@ -143,8 +146,9 @@ export function createNodeSessionListNotices(deps: NodeSessionListNoticeDeps) {
       const session = deps.getSession(sessionId)
       const projectPath = pathOf(session, sessionId)
       if (!projectPath) return
-      if (SESSION_LIST_EVENT_TYPES.has(envelope.eventType)) {
-        publish({ type: 'session_list_changed', projectPath })
+      if (SESSION_LIST_EVENT_TYPES.has(envelope.eventType) || envelope.eventType === SESSION_DURABLE_EVENT.turnStarted) {
+        const listed = session && envelope.eventType !== SESSION_DURABLE_EVENT.removed ? session : null
+        publish({ type: 'session_list_changed', projectPath, ...(listed ? { upsert: deps.listRow(listed) } : { remove: sessionId }) })
       }
       const statusEvent = isStatusAgentEvent(envelope)
       if (session && (ACTIVITY_EVENTS.has(envelope.eventType) || statusEvent)) {

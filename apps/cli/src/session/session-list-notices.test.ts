@@ -51,6 +51,7 @@ function harness() {
     environmentId: 'env-1',
     listSessions: () => [...sessions.values()],
     getSession: (sessionId) => sessions.get(sessionId) ?? null,
+    listRow: (record) => ({ sessionId: record.sessionId, title: record.title, updatedAt: record.updatedAt }),
     isBackground: (sessionId) => background.has(sessionId),
     projectPath: (projectId) => projectId === 'project-1' ? '/work/app' : null,
   })
@@ -99,14 +100,20 @@ describe('CLI session list notices', () => {
     expect(frames).toHaveLength(2)
   })
 
-  it('publishes a list change and the live status, then the idle completion', () => {
+  it('publishes the changed row and the live status, then the idle completion', () => {
     const { sessions, notices, frames, open } = harness()
     open()
     frames.length = 0
     notices.onSessionEvent(envelope(SESSION_DURABLE_EVENT.created))
     notices.onSessionEvent(envelope(SESSION_DURABLE_EVENT.turnStarted))
-    expect(frames.map((frame) => frame.events[0]?.type)).toEqual(['session_list_changed', 'session_activity'])
-    expect(frames[1]?.events[0]).toMatchObject({
+    // A started turn moves the row to the top of its project, so it carries the row too.
+    expect(frames.map((frame) => frame.events[0]?.type)).toEqual(['session_list_changed', 'session_list_changed', 'session_activity'])
+    expect(frames[0]?.events[0]).toEqual({
+      type: 'session_list_changed',
+      projectPath: '/work/app',
+      upsert: { sessionId: 'child', title: 'Worker', updatedAt: 2 },
+    })
+    expect(frames[2]?.events[0]).toMatchObject({
       type: 'session_activity',
       activity: { sessionId: 'child', status: 'streaming', parentSessionId: 'parent', projectPath: '/work/app' },
     })
@@ -148,10 +155,18 @@ describe('CLI session list notices', () => {
     frames.length = 0
     sessions.delete('child')
     notices.onSessionEvent(envelope(SESSION_DURABLE_EVENT.removed))
-    expect(frames[0]?.events[0]).toEqual({ type: 'session_list_changed', projectPath: '/work/app' })
+    expect(frames[0]?.events[0]).toEqual({ type: 'session_list_changed', projectPath: '/work/app', remove: 'child' })
     frames.length = 0
     notices.onSessionEvent(envelope(SESSION_DURABLE_EVENT.removed))
     expect(frames).toEqual([])
+  })
+
+  it('removes a session whose removal is logged while the record is still held', () => {
+    const { notices, frames, open } = harness()
+    open()
+    frames.length = 0
+    notices.onSessionEvent(envelope(SESSION_DURABLE_EVENT.removed))
+    expect(frames[0]?.events[0]).toEqual({ type: 'session_list_changed', projectPath: '/work/app', remove: 'child' })
   })
 
   it('puts a pending question on the activity chip', () => {

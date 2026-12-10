@@ -3,6 +3,7 @@ import type { ImageAttachment } from '@superone/shared/agent-types'
 import type { ChatStore, Mention, SessionWriteTarget } from '../types'
 import type { BrowserAnnotation } from '../helpers/browser-annotation'
 import type { ImageEditDraft } from '../helpers/image-edit'
+import { uniqueAttachmentName } from '../helpers/attachment-names'
 import type { ReplyComment } from '../helpers/reply-comments'
 import { commitPerSession, updateActivePerSession, updateProjectState } from '../index'
 
@@ -107,7 +108,7 @@ export const createCoreSlice: StateCreator<ChatStore, [], [], CoreSlice> = (set,
 
   addAttachment: (attachment, target) => {
     set((s) => commitPerSession(s, target, (sess) => ({
-      attachments: [...sess.attachments, attachment],
+      attachments: [...sess.attachments, { ...attachment, name: uniqueAttachmentName(attachment.name, new Set(sess.attachments.map((a) => a.name))) }],
     })))
   },
 

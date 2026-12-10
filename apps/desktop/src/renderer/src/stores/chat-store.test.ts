@@ -6675,6 +6675,15 @@ describe('reply comments (sticky notes on agent replies)', () => {
     })
   })
 
+  it('numbers a pasted picture whose name the draft already holds', () => {
+    const store = useChatStore.getState()
+    const pasted = (id: string) => ({ id, name: 'image.png', mimeType: 'image/png', base64: 'AAAA' })
+    store.addAttachment(pasted('p1'))
+    store.addAttachment(pasted('p2'))
+    store.addAttachment(pasted('p3'))
+    expect(getActiveDraftSession('/test')!.attachments.map((a) => a.name)).toEqual(['image.png', 'image-2.png', 'image-3.png'])
+  })
+
   it('keeps an attachment between words in place by name for the agent, and as a chip in the bubble', async () => {
     const file = (id: string, name: string, mimeType = 'image/png') => ({ id, name, mimeType, base64: 'AAAA' })
     const attachments = [file('lead', 'brief.pdf', 'application/pdf'), file('style', 'style.png'), file('spec', 'spec.pdf', 'application/pdf'), file('tail', 'tail.png')]

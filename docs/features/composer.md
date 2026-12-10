@@ -298,7 +298,10 @@ downscaled, the full-size original is kept for file-path tools, and the
 attachment note names it instead of the copy. An attachment chip placed between
 words stays in the agent's text by that same name (`like [image: "style.png"] at
 night`), so the sentence keeps its meaning; chips before or after all the text are
-left to the note. The bubble keeps the chip itself.
+left to the note. The bubble keeps the chip itself. So that a name points at one
+file, an attachment entering the draft (a paste, a restored send, a picture from
+the AI image editor) is numbered past the names already there: `image.png`,
+`image-2.png`.
 - **Where the original lives:**
   - Local session: the user's own file, or a pasted image beside the turn
     attachments.

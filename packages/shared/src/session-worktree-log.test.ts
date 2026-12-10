@@ -38,6 +38,15 @@ describe('logWorktreeWrite', () => {
     ])
   })
 
+  it('names the caller when one is given', () => {
+    const lines: string[] = []
+    setSessionWorktreeLogEmitter((line) => lines.push(line))
+    logWorktreeWrite('switchSession.savedWorktreePath', { ...write, via: 'sidebar' })
+    expect(lines).toEqual([
+      `[session-worktree] site=switchSession.savedWorktreePath sid=7572410b project=/repo before=null after=${stale} unsent=true via=sidebar`,
+    ])
+  })
+
   it('logs one unchanged non-null write, then logs again when the path changes', () => {
     const lines: string[] = []
     setSessionWorktreeLogEmitter((line) => lines.push(line))

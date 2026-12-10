@@ -10,7 +10,7 @@ export async function switchToProjectSession(get: () => NavigationState, project
   const state = get()
   if (projectPath === state.activeProject) {
     if (sessionId === state.projectSessions[projectPath]?._activeSessionId) return
-    await state.switchSession(sessionId)
+    await state.switchSession(sessionId, 'switchToSession')
     return
   }
   // Keep the sidebar and main chat in sync, including remote → local return.
@@ -24,5 +24,5 @@ export async function switchToProjectSession(get: () => NavigationState, project
   })
   const fresh = get()
   if (fresh.activeProject !== projectPath) throw new Error('Session project could not be opened')
-  await fresh.switchSession(sessionId)
+  await fresh.switchSession(sessionId, 'switchToSession')
 }

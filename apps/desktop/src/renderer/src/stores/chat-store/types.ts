@@ -581,7 +581,8 @@ export interface ChatStore {
 
   fetchSessions: () => Promise<void>
   fetchSessionsPage: () => Promise<void>
-  switchSession: (sessionId: string) => Promise<void>
+  /** `via` names the caller in the session-worktree log. */
+  switchSession: (sessionId: string, via?: string) => Promise<void>
   switchToSession: (projectPath: string, sessionId: string) => Promise<void>
   mountSession: (projectPath: string, sessionId: string) => Promise<void>
   unmountSession: (projectPath: string, sessionId: string) => void

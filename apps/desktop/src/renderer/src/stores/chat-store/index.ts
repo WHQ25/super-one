@@ -599,7 +599,7 @@ export const useChatStore = create<ChatStore>((set, get, store) => ({
     })
   },
 
-  switchSession: async (sessionId) => {
+  switchSession: async (sessionId, via) => {
     const { activeProject } = get()
     if (!activeProject) return
     window.app?.trace?.('drafts', 'switchSession_enter', {
@@ -905,6 +905,7 @@ export const useChatStore = create<ChatStore>((set, get, store) => ({
     logWorktreeWrite('switchSession.savedWorktreePath', {
       projectPath: activeProject,
       sessionId,
+      via,
       before: useAppStore.getState().getWorktreeState(activeProject).activePath,
       after: savedWorktreePath ?? null,
       unsent: savedMessages.length === 0,

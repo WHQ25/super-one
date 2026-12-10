@@ -809,7 +809,7 @@ describe('AppSidebar interactions', () => {
     fireEvent.click(screen.getByText('project-a'))
     fireEvent.click(await screen.findByText('Session B'))
     await waitFor(() => {
-      expect(chatState.switchSession).toHaveBeenCalledWith('sid-b')
+      expect(chatState.switchSession).toHaveBeenCalledWith('sid-b', 'sidebar')
     })
     expect(appState.selectProject).not.toHaveBeenCalled()
     expect(screen.queryByLabelText('Loading...')).toBeNull()
@@ -842,6 +842,31 @@ describe('AppSidebar interactions', () => {
     fireEvent.click(await screen.findByText('Remote session'))
     expect(await screen.findByLabelText('Loading...')).toBeInTheDocument()
     await act(async () => { release() })
+  })
+
+  it('does not open a remote session in the still-active project when its project fails to open', async () => {
+    appState.selectedHostConnectionId = 'env-remote'
+    appState.selectProject.mockResolvedValueOnce(false)
+    mockEnvironment.listItems.mockResolvedValue([
+      { connectionId: 'env-remote', state: 'connected', label: 'remote lab' },
+    ])
+    mockEnvironment.listProjects.mockResolvedValue([
+      { projectId: 'project-1', path: '/work/remote-app', name: 'remote-app', lastActiveAt: 1 },
+    ])
+    sessionFixtures.byFolder = {
+      'project-1': [
+        { sessionId: 'sid-remote', title: 'Remote session', lastActiveAt: '2026-03-02T00:00:00.000Z', messageCount: 1 },
+      ],
+    }
+
+    const { AppSidebar } = await import('./AppSidebar')
+    render(<AppSidebar />)
+
+    fireEvent.click(await screen.findByText('remote-app'))
+    fireEvent.click(await screen.findByText('Remote session'))
+    await waitFor(() => expect(appState.selectProject).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByLabelText('Loading...')).toBeNull())
+    expect(chatState.switchSession).not.toHaveBeenCalled()
   })
 
   it('keeps session order after clicking another session in the same project', async () => {
@@ -893,7 +918,7 @@ describe('AppSidebar interactions', () => {
 
     fireEvent.click(firstB)
     await waitFor(() => {
-      expect(chatState.switchSession).toHaveBeenCalledWith('sid-b')
+      expect(chatState.switchSession).toHaveBeenCalledWith('sid-b', 'sidebar')
     })
 
     const afterA = screen.getByText('Session A')
@@ -1181,7 +1206,7 @@ describe('AppSidebar interactions', () => {
     // A collapsed project still shows a session waiting on the user. Clicking
     // that row switches; it must not toggle the project open under the cursor.
     fireEvent.click(await screen.findByText('Unseen completed session'))
-    await waitFor(() => expect(chatState.switchSession).toHaveBeenCalledWith('sid-unseen'))
+    await waitFor(() => expect(chatState.switchSession).toHaveBeenCalledWith('sid-unseen', 'sidebar'))
     expect(screen.queryByText('Normal session 1')).toBeNull()
   })
 

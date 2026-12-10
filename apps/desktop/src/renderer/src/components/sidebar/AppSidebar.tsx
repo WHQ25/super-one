@@ -449,13 +449,16 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
     if (remote) setOpeningSession({ folderPath, sessionId })
     try {
       if (folderPath !== currentFolder || folderPath !== useChatStore.getState().activeProject) {
-        await selectProject(folderPath, {
+        const selected = await selectProject(folderPath, {
           connectionId: remote?.connectionId ?? 'local',
           projectId: project?.id,
           targetSessionId: sessionId,
         })
+        // Another project is still active; switching there would open this
+        // session's id as a new session of that project.
+        if (!selected) return
       }
-      await switchSession(sessionId)
+      await switchSession(sessionId, 'sidebar')
     } finally {
       setOpeningSession((current) => (
         current?.folderPath === folderPath && current.sessionId === sessionId ? null : current

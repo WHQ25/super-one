@@ -1,4 +1,5 @@
 import { OPERATION_SCOPES, type EnvironmentEventEnvelope, type SessionStreamFrame } from '@superone/shared/environment'
+import type { AgentEvent } from '@superone/shared/agent-types'
 import { AGENT_EVENT_BATCH_MS } from '@superone/shared/agent-event-batcher'
 import { readTopicRef, topicKey, type TopicRef, type TopicVersionCursor } from '@superone/shared/environment/topics'
 import { withoutDraftAttachmentBytes } from '@superone/shared/environment/draft-content'
@@ -85,10 +86,12 @@ export function handleTopicSubscribe(payload: unknown, ctx: RpcContext, servesMe
           streams.push({ type: 'topic', subscriptionId, frame })
           return
         }
-        const events = frame.events.filter((event) => {
-          if (event.type !== 'session_activity') return true
+        const events = frame.events.flatMap((event): AgentEvent[] => {
+          // A pushed list row skips the page read's harness filter: this client re-reads instead.
+          if (event.type === 'session_list_changed') return [{ type: event.type, projectPath: event.projectPath }]
+          if (event.type !== 'session_activity') return [event]
           const harness = ctx.sessions.get(event.activity.sessionId)?.harnessId ?? event.activity.provider
-          return meshSessionVisible(ctx.client, harness)
+          return meshSessionVisible(ctx.client, harness) ? [event] : []
         })
         let snapshot = frame.snapshot
         if (snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) && Array.isArray((snapshot as { activities?: unknown }).activities)) {

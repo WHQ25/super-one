@@ -786,6 +786,13 @@ export interface AgentErrorInfo {
  */
 export type ScheduledSendSource = 'rate_limit' | 'manual'
 
+/**
+ * One row of a project's session list, in its host's own list shape: a
+ * desktop's `sessionList.page` row or a node's `session.list` row. Clients
+ * normalize it as they normalize a page.
+ */
+export type SessionListChangeRow = { sessionId: string } & Record<string, unknown>
+
 /** A message queued to be sent to a session at a wall-clock time. */
 export interface ScheduledSend {
   /** Desktop-owned schedule for a remote session, retained for cancellation after an upgrade. */
@@ -2528,13 +2535,16 @@ export type AgentEventBase =
   | { type: 'session_title_changed'; sessionId: string; title: string; source: 'user' | 'agent' }
   /**
    * A project's session list gained, lost, or reordered a row — created, renamed,
-   * pinned, hidden or deleted. Deliberately carries no rows: it is an
-   * invalidation, so a remote client that is not looking at that list right now
-   * pays nothing, and one that is re-reads exactly what it needs. Carries no
-   * `sessionId` either, which is what makes `MobileBroadcaster` fan it out to
-   * every paired device rather than to one session's subscribers.
+   * pinned, hidden, settled, deleted, or moved by a new user message. When one
+   * session changed, the host sends the change itself: `upsert` is that row as
+   * the project's list page returns it, or `remove` names a session that left
+   * the page. A client patches its cached list in place, even one not on
+   * screen, instead of re-reading it. Without either (a bulk change) it is an
+   * invalidation, and the client re-reads. Carries no top-level `sessionId`,
+   * which keeps it a workspace notice for every paired device rather than one
+   * session's subscribers.
    */
-  | { type: 'session_list_changed'; projectPath: string }
+  | { type: 'session_list_changed'; projectPath: string; upsert?: SessionListChangeRow; remove?: string }
   /** Host-owned schedule state; attachment bytes stay on the host. */
   | { type: 'scheduled_send_changed'; sessionId: string; scheduled: ScheduledSend | null; delivered: boolean }
   /** A session's collaboration mailbox gained or lost unread mail on its host; read it again with `session.collaborationMailbox.list`. */

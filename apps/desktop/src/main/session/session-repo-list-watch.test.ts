@@ -29,7 +29,7 @@ import { bindSessionListNotifications } from './session-list-notifications'
  * and (for a fork) which project the source lives in. Every other statement is
  * a write whose result the code under test never looks at.
  */
-type StoredRow = { provider_id: string | null; git_branch: string | null; worktree_path?: string | null; acp_agent_id?: string | null }
+type StoredRow = { provider_id: string | null; git_branch: string | null; worktree_path?: string | null; acp_agent_id?: string | null; last_user_message_at?: string | null }
 
 function fakeDb(options: { sessionExists?: boolean; storedRow?: StoredRow; sourceProjectPath?: string } = {}) {
   return {
@@ -58,6 +58,7 @@ function fakeDb(options: { sessionExists?: boolean; storedRow?: StoredRow; sourc
               usage_counted_at: '2026-01-01T00:00:00.000Z',
               worktree_path: null,
               acp_agent_id: null,
+              last_user_message_at: '2026-01-01T00:00:00.000Z',
               ...row,
             }
           }
@@ -96,21 +97,32 @@ function persist(): void {
 
 describe('session list watchers on the session-repo writes', () => {
   const changed: string[] = []
+  const sessionIds: Array<string | undefined> = []
   let unwatch = () => {}
 
   beforeEach(() => {
     changed.length = 0
+    sessionIds.length = 0
     getDbMock.mockReset()
     getProjectIdMock.mockReset()
     getProjectIdMock.mockReturnValue('project-1')
     getDbMock.mockReturnValue(fakeDb())
-    unwatch = watchSessionList((projectPath) => { changed.push(projectPath) })
+    unwatch = watchSessionList((projectPath, sessionId) => { changed.push(projectPath); sessionIds.push(sessionId) })
   })
   afterEach(() => { unwatch() })
 
   it('reports the project when the first persist creates the session row', () => {
     persist()
     expect(changed).toEqual(['/repo'])
+    expect(sessionIds).toEqual(['session-1'])
+  })
+
+  // The list is ordered by the last user message: a new one moves the row.
+  it('reports an existing session that gained a user message', () => {
+    getDbMock.mockReturnValue(fakeDb({ storedRow: { provider_id: 'claude-base', git_branch: null, last_user_message_at: '2025-12-31T00:00:00.000Z' } }))
+    persist()
+    expect(changed).toEqual(['/repo'])
+    expect(sessionIds).toEqual(['session-1'])
   })
 
   // Every state change of a streaming turn reaches this write, and a client
@@ -144,7 +156,7 @@ describe('session list watchers on the session-repo writes', () => {
   it('invalidates desktop and phone lists when a voice-only session first becomes durable', () => {
     const desktopChanged = vi.fn()
     const remoteEvents: AgentEvent[] = []
-    const unbind = bindSessionListNotifications(desktopChanged, event => remoteEvents.push(event))
+    const unbind = bindSessionListNotifications(desktopChanged, event => remoteEvents.push(event), (_path, sessionId) => ({ remove: sessionId }))
     const voice = {
       sid: 'voice-session', projectPath: '/repo', providerId: 'codex-base',
       providerSessionId: 'thread-voice', messages: [], totalCostUsd: 0, contextTokens: 0,
@@ -153,7 +165,7 @@ describe('session list watchers on the session-repo writes', () => {
       saveSessionStateBySid(voice)
       expect(desktopChanged).toHaveBeenCalledTimes(1)
       expect(desktopChanged).toHaveBeenCalledWith('/repo')
-      expect(remoteEvents).toEqual([{ type: 'session_list_changed', projectPath: '/repo' }])
+      expect(remoteEvents).toEqual([{ type: 'session_list_changed', projectPath: '/repo', remove: 'voice-session' }])
       getDbMock.mockReturnValue(fakeDb({ storedRow: { provider_id: 'codex-base', git_branch: null } }))
       saveSessionStateBySid(voice)
       expect(desktopChanged).toHaveBeenCalledTimes(1)
@@ -164,6 +176,7 @@ describe('session list watchers on the session-repo writes', () => {
   it('reports a session inserted ahead of its first message', () => {
     insertSessionRecord({ id: 'session-2', projectPath: '/repo', providerId: 'claude-base' })
     expect(changed).toEqual(['/repo'])
+    expect(sessionIds).toEqual(['session-2'])
   })
 
   it('says nothing about a hidden session, which no list shows', () => {
@@ -182,5 +195,35 @@ describe('session list watchers on the session-repo writes', () => {
       title: 'Fork',
     })
     expect(changed).toEqual(['/other-repo'])
+    expect(sessionIds).toEqual(['fork-1'])
+  })
+})
+
+describe('session list notifications', () => {
+  let unbind = () => {}
+  afterEach(() => { unbind() })
+
+  it('sends phones the changed row, and a bare invalidation for a bulk write', async () => {
+    const { notifySessionList } = await import('./session-list-watch')
+    const remoteEvents: AgentEvent[] = []
+    unbind = bindSessionListNotifications(vi.fn(), event => remoteEvents.push(event),
+      (_path, sessionId) => ({ upsert: { sessionId, title: 'Row' } }))
+    notifySessionList('/repo', 'session-1')
+    notifySessionList('/repo')
+    expect(remoteEvents).toEqual([
+      { type: 'session_list_changed', projectPath: '/repo', upsert: { sessionId: 'session-1', title: 'Row' } },
+      { type: 'session_list_changed', projectPath: '/repo' },
+    ])
+  })
+
+  // The write already committed; its caller must not see the row read fail.
+  it('falls back to a bare invalidation when the row cannot be read', async () => {
+    const { notifySessionList } = await import('./session-list-watch')
+    const remoteEvents: AgentEvent[] = []
+    const desktopChanged = vi.fn()
+    unbind = bindSessionListNotifications(desktopChanged, event => remoteEvents.push(event), () => { throw new Error('db closed') })
+    expect(() => notifySessionList('/repo', 'session-1')).not.toThrow()
+    expect(desktopChanged).toHaveBeenCalledWith('/repo')
+    expect(remoteEvents).toEqual([{ type: 'session_list_changed', projectPath: '/repo' }])
   })
 })

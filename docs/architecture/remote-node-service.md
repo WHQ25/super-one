@@ -599,8 +599,10 @@ summaries for the sidebar (running, unread). A notice snapshot (a fresh
 subscribe, or changes the node no longer holds) re-reads the lists and
 replaces the summaries; a row it leaves out goes idle and keeps its unread
 dot (`remote-list-observer.ts`). A CLI node pushes `sessionList` the same way:
-`session_list_changed` for membership, including a spawn child's parent, and
-`session_activity` for the row's running state. Its `projects` topic stays on
+`session_list_changed` with the changed row (`upsert`, the `session.list`
+row) or `remove` for membership, including a spawn child's parent, and for
+order (a started turn moves the row), and `session_activity` for the row's
+running state. Its `projects` topic stays on
 the durable project log, and composer drafts stay on the draft stream. A
 controller window showing a remote session reports the read with
 `client.markSeen`, as a phone does.

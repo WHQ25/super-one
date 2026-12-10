@@ -201,6 +201,7 @@ import { remoteChildLabel } from './session/collaboration-remote'
 import { notifyBotList, watchBotList, watchProjectList, watchSessionDeletes } from './session/session-list-watch'
 import { BOT_CHANNELS } from '@superone/shared/bot-management'
 import { bindSessionListNotifications } from './session/session-list-notifications'
+import { readSessionListChange } from './remote/session-lists'
 import { listFailedRemoteSends, localDraftStore, resolveFailedRemoteSend, saveFailedRemoteSend } from './db/db-drafts'
 import { withoutDraftAttachmentBytes } from '@superone/shared/environment/draft-content'
 import { installDraftOpenFlush } from './remote/draft-open-flush'
@@ -5674,13 +5675,15 @@ function registerIpcHandlers(): void {
   agentService.setRemoteControlService(remoteControlService)
   // A mobile client used to re-read a project's session list every time its
   // drawer opened, because nothing told it when the list had changed. This is
-  // that signal: an invalidation carrying no rows, fanned out to every paired
-  // device (no `sessionId`, so `MobileBroadcaster` does not scope it to one
-  // session's subscribers). Wired here rather than inside `AgentService` so
-  // constructing the service in a test leaves no process-wide watcher behind.
+  // that signal, fanned out to every paired device (no top-level `sessionId`,
+  // so `MobileBroadcaster` does not scope it to one session's subscribers); a
+  // single-session write carries the changed row. Wired here rather than inside
+  // `AgentService` so constructing the service in a test leaves no
+  // process-wide watcher behind.
   bindSessionListNotifications(
     projectPath => safeSend(AgentIpcChannels.SESSIONS_CHANGED, projectPath),
     event => sessionEvents.publish({ event, source: 'list' }),
+    (projectPath, sessionId) => readSessionListChange(projectPath, sessionId, sessionManager),
   )
   watchProjectList(() => {
     sessionEvents.publish({ event: { type: 'project_list_changed' }, source: 'list' })

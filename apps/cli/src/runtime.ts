@@ -6,6 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { watchHarnessCatalogStamp } from './session/harness-catalog-watch'
 import { compactEnvironmentEvents, EVENT_LOG_RETAIN_WINDOW_MS, readNodeEventStats, scheduleEventLogCompact } from '@superone/runtime/session/event-log-compact'
 import { createNodeSessionListNotices } from './session/session-list-notices'
+import { nodeSessionListRow } from '@superone/runtime/server/session-list-row'
 import { AuthService } from './auth/auth-service'
 import { resolveRuntimeConfig, nodePaths, type NodeRuntimeConfig } from './config'
 import { openNodeDatabase, type NodeDatabase } from './db/database'
@@ -395,6 +396,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     listSessions: () => sessions.list(),
     listScheduledSends: () => sessions.scheduledSends.list(),
     getSession: (sessionId) => sessions.get(sessionId),
+    listRow: (session) => nodeSessionListRow(session, sessions.messageCount(session.sessionId)),
     isBackground: (sessionId) => sessions.isBackground(sessionId),
     projectPath: (projectId) => projects.get(projectId)?.path ?? null,
   })

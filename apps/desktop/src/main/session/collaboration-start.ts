@@ -507,7 +507,7 @@ async function startSessionAgentImpl(
 
   grant = isHandoff ? grant : { ...grant, child_session_id: childSessionId }
   notifyCollaborationSessionsChanged()
-  notifySessionList(projectPath)
+  notifySessionList(projectPath, childSessionId)
   if (parentBot) notifyBotList()
   await deliverInitialTask(grant, child)
   return toolResult({

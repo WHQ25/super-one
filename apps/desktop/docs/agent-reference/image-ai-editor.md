@@ -101,7 +101,8 @@ The composer's run mode picks the exit (`image-ai-editor-handoff.ts`):
   prompt as written, each mark a change chip (`ImageEditNode`, the same
   `ImageEditMentionChip` as the prompt's) and each reference picture an
   attachment where its token sat. A change the prompt has no place for (Remove
-  Background) follows it. Pictures are named by file name; the request states
+  Background) follows it. Pictures are named by file name, numbered past the
+  draft's own (`chatInputAPI.attachmentNames`) so the request and the chips agree; the request states
   the original's path and asks for it as the first reference, which is what
   **Compare with Source** later reads.
   - The request itself (`intro`, one text per change) waits in the session's

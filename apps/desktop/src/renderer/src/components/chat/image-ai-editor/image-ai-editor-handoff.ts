@@ -6,6 +6,7 @@ import type { AiEditImage } from './image-ai-editor-export'
 import { changeLabel } from './image-ai-editor-labels'
 import { MASK_MARK } from './image-ai-editor-mark-tokens'
 import { buildAiEditPrompt, buildAiEditRequest, MASK_NAME, targetName, type AiEditChange, type AiEditPromptImages } from './image-ai-editor-prompt'
+import { attachmentNamer } from '@/stores/chat-store/helpers/attachment-names'
 
 export interface AiEditSource {
   /** Path of the original on this machine. */
@@ -44,28 +45,34 @@ function changeName(change: AiEditChange): string {
  * sat. Changes the prompt has no place for (Remove Background) follow it.
  */
 export async function sendAiEditToAgent(submission: AiEditSubmission, source: AiEditSource): Promise<AiEditHandoff> {
-  const { insertImageEdit } = chatInputAPI
+  const { insertImageEdit, attachmentNames } = chatInputAPI
   if (!insertImageEdit) return { ok: false, reason: 'noChatInput' }
+  // The request names each picture as the draft will, so they are made unique against it here.
+  const name = attachmentNamer(attachmentNames?.() ?? [])
   const parts: ImageEditPart[] = []
-  let originalName = source.name
+  let originalName: string
   if (ATTACHABLE_FILE.test(source.path)) {
-    parts.push({ image: { path: source.path }, original: true })
+    originalName = name(source.name)
+    parts.push({ image: { path: source.path, name: originalName }, original: true })
   } else {
     const raster = submission.rasterOriginal()
-    originalName = raster.name
-    parts.push({ image: { base64: raster.base64, mimeType: raster.mimeType, name: raster.name, note: `rendering of ${source.path}` }, original: true })
+    originalName = name(raster.name)
+    parts.push({ image: { base64: raster.base64, mimeType: raster.mimeType, name: originalName, note: `rendering of ${source.path}` }, original: true })
   }
   const images: AiEditPromptImages = { original: JSON.stringify(originalName) }
   if (submission.guide) {
-    images.guide = JSON.stringify(submission.guide.name)
-    parts.push({ image: { ...submission.guide, note: 'markup guide, not the image to edit' } })
+    const guide = { ...submission.guide, name: name(submission.guide.name) }
+    images.guide = JSON.stringify(guide.name)
+    parts.push({ image: { ...guide, note: 'markup guide, not the image to edit' } })
   }
   if (submission.mask) {
-    images.mask = JSON.stringify(submission.mask.name)
-    parts.push({ image: { ...submission.mask, note: 'edit mask: white = change, black = keep' } })
+    const mask = { ...submission.mask, name: name(submission.mask.name) }
+    images.mask = JSON.stringify(mask.name)
+    parts.push({ image: { ...mask, note: 'edit mask: white = change, black = keep' } })
   }
+  const referenceNames = new Map(submission.references.map((reference) => [reference.id, name(reference.name)]))
   const references = submission.references.length
-    ? ` I also attached reference pictures for the edit: ${submission.references.map((reference) => JSON.stringify(reference.name)).join(', ')}.`
+    ? ` I also attached reference pictures for the edit: ${[...referenceNames.values()].map((item) => JSON.stringify(item)).join(', ')}.`
     : ''
   const request = buildAiEditRequest({ ...submission, instruction: '', images, sourceNote: sourceNote(submission, source) + references })
   const changes = request.changes.map((change, index) => ({
@@ -83,7 +90,7 @@ export async function sendAiEditToAgent(submission: AiEditSubmission, source: Ai
     return id ? [[id, changes[index]!] as const] : []
   }))
   const referencePart = (reference: AiEditSubmission['references'][number]): ImageEditPart => (
-    { image: { base64: reference.base64, mimeType: reference.mediaType, name: reference.name, note: 'reference picture for the edit' } }
+    { image: { base64: reference.base64, mimeType: reference.mediaType, name: referenceNames.get(reference.id)!, note: 'reference picture for the edit' } }
   )
   const placed = new Set<string>()
   for (const part of splitPrompt(submission.prompt)) {

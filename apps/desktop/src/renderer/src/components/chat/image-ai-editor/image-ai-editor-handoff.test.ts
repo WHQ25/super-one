@@ -39,13 +39,13 @@ const stagedText = () => imageEditContexts(stagedEdit()).map((ctx) => ctx.conten
 
 beforeEach(() => {
   vi.clearAllMocks()
-  Object.assign(chatInputAPI, { insertImageEdit })
+  Object.assign(chatInputAPI, { insertImageEdit, attachmentNames: null })
 })
 
 describe('sending an AI edit to the agent', () => {
   it('stages the original file, the guide and the mask, then a request that names them', async () => {
     expect(await sendAiEditToAgent(submission(), { path: '/tmp/street.jpg', name: 'street.jpg' })).toEqual({ ok: true })
-    expect(stagedParts()[0]).toEqual({ image: { path: '/tmp/street.jpg' }, original: true })
+    expect(stagedParts()[0]).toEqual({ image: { path: '/tmp/street.jpg', name: 'street.jpg' }, original: true })
     expect(stagedImages()).toEqual(['/tmp/street.jpg', 'street-ai-guide.png', 'street-ai-mask.png'])
     const prompt = stagedText()
     expect(prompt.startsWith('<image_edit>\nEdit "street.jpg" (800×600 px).')).toBe(true)
@@ -55,6 +55,19 @@ describe('sending an AI edit to the agent', () => {
     expect(prompt).toContain('The original file is at /tmp/street.jpg. When you call an image tool, pass the original as its first reference image.')
     expect(prompt).toContain('- "street-ai-guide.png": the same image with my markup')
     expect(prompt).toContain('Target 1: "sign" at [10, 10, 110, 60]')
+  })
+
+  it('names each picture apart from those already in the draft, in the request as in the chat input', async () => {
+    chatInputAPI.attachmentNames = () => ['street.jpg', 'street-ai-mask.png', 'image.png']
+    const reference = (id: string) => ({ id, name: 'image.png', mediaType: 'image/png', base64: 'BBBB', role: 'reference' as const })
+    await sendAiEditToAgent(submission({ references: [reference('a1'), reference('a2')] }), { path: '/tmp/street.jpg', name: 'street.jpg' })
+    expect(stagedParts()[0]).toEqual({ image: { path: '/tmp/street.jpg', name: 'street-2.jpg' }, original: true })
+    expect(stagedImages()).toEqual(['/tmp/street.jpg', 'street-ai-guide.png', 'street-ai-mask-2.png', 'image-2.png', 'image-3.png'])
+    const prompt = stagedText()
+    expect(prompt.startsWith('<image_edit>\nEdit "street-2.jpg"')).toBe(true)
+    expect(prompt).toContain('"street-ai-mask-2.png"')
+    expect(prompt).toContain('I also attached reference pictures for the edit: "image-2.png", "image-3.png".')
+    expect(prompt).not.toContain('"street.jpg"')
   })
 
   it('lays the prompt out as written: text, a chip for each mark and each reference picture where it sat', async () => {

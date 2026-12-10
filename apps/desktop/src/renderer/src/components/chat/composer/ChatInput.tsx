@@ -1829,7 +1829,7 @@ function SessionChatInput({
         const bin = atob(b64)
         const bytes = new Uint8Array(bin.length)
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
-        const name = image.path.split(/[\\/]/).pop() || 'image.png'
+        const name = image.name ?? (image.path.split(/[\\/]/).pop() || 'image.png')
         return buildChatImage(new File([bytes], name, { type: mime }), scope, image.path)
       },
       [sessionScope],
@@ -1870,6 +1870,7 @@ function SessionChatInput({
       [chatImage, stageAttachment, addImageEdit],
     )
     useLayoutEffect(() => { chatInputAPI.insertImageEdit = insertImageEdit })
+    useLayoutEffect(() => { chatInputAPI.attachmentNames = () => attachmentsRef.current.map((a) => a.name) })
 
     const handleFileSelect = useCallback(
       (e: React.ChangeEvent<HTMLInputElement>) => {

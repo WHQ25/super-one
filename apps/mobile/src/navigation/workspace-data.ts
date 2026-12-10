@@ -1,12 +1,12 @@
 import type { RelayClient } from '@superone/relay-client'
-import type { HarnessId, Locale } from '@superone/shared/agent-types'
+import type { Locale } from '@superone/shared/agent-types'
 import type { EnvironmentListItem } from '@superone/shared/environment/client-view'
 import type { ProjectSnapshot } from '@superone/shared/environment/events'
 import { isUnservedMethod } from '@superone/shared/environment/transcript-window'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import type { SessionTitleSearchOptions } from '@superone/shared/session-title-search'
 import { projectRpc } from '../project-rpc'
-import type { SessionListRow } from '../session-list-state'
+import { normalizeSessionListRow, type SessionListRow } from '../session-list-state'
 
 export type SessionPage = { sessions: SessionListRow[]; totalCount: number }
 
@@ -38,52 +38,11 @@ function isRemoteTarget(client: RelayClient, environmentId?: string): environmen
   return Boolean(environmentId && client.environmentId && environmentId !== client.environmentId)
 }
 
-function isoTimestamp(value: unknown): string | undefined {
-  if (typeof value === 'string' && value) return value
-  if (typeof value === 'number' && Number.isFinite(value)) return new Date(value).toISOString()
-  return undefined
-}
-
-function normalizeUniversalSessionRow(raw: Record<string, unknown>): SessionListRow {
-  const provider = (typeof raw.provider === 'string' && raw.provider
-    ? raw.provider
-    : typeof raw.harnessId === 'string' && raw.harnessId
-      ? raw.harnessId
-      : undefined) as HarnessId | undefined
-  const lastActiveAt = isoTimestamp(raw.lastActiveAt ?? raw.updatedAt ?? raw.createdAt)
-  return {
-    sessionId: String(raw.sessionId ?? ''),
-    title: typeof raw.title === 'string' ? raw.title : '',
-    ...(lastActiveAt ? { lastActiveAt } : {}),
-    ...(provider ? { provider } : {}),
-    ...(raw.acpAgentId !== undefined ? { acpAgentId: (raw.acpAgentId as string | null) } : {}),
-    ...(typeof raw.messageCount === 'number' ? { messageCount: raw.messageCount } : {}),
-    ...(typeof raw.gitBranch === 'string' ? { gitBranch: raw.gitBranch } : {}),
-    ...(raw.selectedModel !== undefined ? { selectedModel: (raw.selectedModel as string | null) } : {}),
-    ...(typeof raw.isUnseen === 'boolean'
-      ? { isUnseen: raw.isUnseen }
-      : typeof raw.unread === 'boolean'
-        ? { isUnseen: raw.unread }
-        : {}),
-    ...(typeof raw.pendingCount === 'number' ? { pendingCount: raw.pendingCount } : {}),
-    ...(typeof raw.status === 'string' ? { status: raw.status } : {}),
-    ...(Array.isArray(raw.tags) ? { tags: raw.tags.filter((tag): tag is string => typeof tag === 'string') } : {}),
-    ...(raw.parentSessionId !== undefined ? { parentSessionId: (raw.parentSessionId as string | null) } : {}),
-    ...(typeof raw.isPinned === 'boolean' ? { isPinned: raw.isPinned } : {}),
-    ...(typeof raw.isHidden === 'boolean' ? { isHidden: raw.isHidden } : {}),
-    ...(typeof raw.isSettled === 'boolean' ? { isSettled: raw.isSettled } : {}),
-    ...(typeof raw.isAutomation === 'boolean' ? { isAutomation: raw.isAutomation } : {}),
-    ...(raw.scheduledSendAt !== undefined ? { scheduledSendAt: (raw.scheduledSendAt as number | null) } : {}),
-    ...(typeof raw.projectPath === 'string' && raw.projectPath ? { projectPath: raw.projectPath } : {}),
-    ...(typeof raw.projectName === 'string' && raw.projectName ? { projectName: raw.projectName } : {}),
-  }
-}
-
 function normalizeUniversalRows(rows: unknown): SessionListRow[] {
   if (!Array.isArray(rows)) return []
   return rows
     .filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === 'object')
-    .map(normalizeUniversalSessionRow)
+    .map(normalizeSessionListRow)
     .filter((row) => row.sessionId.length > 0)
 }
 
@@ -297,7 +256,7 @@ export async function findSession(
         { sessionId },
         { environmentId },
       )
-      return row && typeof row === 'object' ? normalizeUniversalSessionRow(row) : null
+      return row && typeof row === 'object' ? normalizeSessionListRow(row) : null
     } catch (error) {
       if (isUnservedMethod(error)) return null
       throw error

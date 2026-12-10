@@ -81,4 +81,52 @@ describe('WorkspaceListCache', () => {
     expect(cache.get('remote:node-1:/repo')?.revision).not.toBe(cache.revisionOf('remote:node-1:/repo'))
     expect(cache.get('remote:node-2:/repo')?.revision).toBe(cache.revisionOf('remote:node-2:/repo'))
   })
+
+  describe('host-pushed row changes', () => {
+    it('patches a stored list without staling it, and tells a mounted list', () => {
+      const cache = new WorkspaceListCache()
+      cache.store('/a', list(cache.revisionOf('/a')))
+      const heard: unknown[] = []
+      const stop = cache.onDelta('/a', (delta) => heard.push(delta))
+      cache.applyDelta('/a', { upsert: { sessionId: 's2', title: 'New', lastActiveAt: '2026-12-10T00:00:00.000Z' } })
+      expect(cache.get('/a')?.rows.map((row) => row.sessionId)).toEqual(['s2', 's1'])
+      expect(cache.get('/a')?.revision).toBe(cache.revisionOf('/a'))
+      expect(heard).toHaveLength(1)
+      stop()
+      cache.applyDelta('/a', { remove: 's2' })
+      expect(heard).toHaveLength(1)
+      expect(cache.get('/a')?.rows.map((row) => row.sessionId)).toEqual(['s1'])
+    })
+
+    it('counts deltas per list, so a read in flight can tell it missed one', () => {
+      const cache = new WorkspaceListCache()
+      cache.applyDelta('/repo', { remove: 'x' }, 'node-1')
+      expect(cache.deltaCount('/repo', 'node-1')).toBe(1)
+      expect(cache.deltaCount('remote:node-1:/repo')).toBe(1)
+      expect(cache.deltaCount('/repo')).toBe(0)
+    })
+
+    it('re-reads Pinned only for a row that is or becomes pinned', () => {
+      const cache = new WorkspaceListCache()
+      cache.pinned = { rows: [{ sessionId: 'pinned', title: 'Pinned' }], revision: cache.pinnedRevision }
+      const start = cache.pinnedRevision
+      cache.applyDelta('/a', { upsert: { sessionId: 'plain', title: 'Plain' } })
+      expect(cache.pinnedRevision).toBe(start)
+      cache.applyDelta('/a', { upsert: { sessionId: 'plain', title: 'Plain', isPinned: true } })
+      cache.applyDelta('/a', { upsert: { sessionId: 'pinned', title: 'Renamed' } })
+      expect(cache.pinnedRevision).toBe(start + 2)
+    })
+
+    it('re-reads Settled only for a row that can move in or out of it', () => {
+      const cache = new WorkspaceListCache()
+      cache.storeSettled('/a', list(cache.settledRevisionOf('/a'), 'settled'))
+      const start = cache.settledRevisionOf('/a')
+      cache.applyDelta('/a', { upsert: { sessionId: 'plain', title: 'Plain' } })
+      expect(cache.settledRevisionOf('/a')).toBe(start)
+      cache.applyDelta('/a', { upsert: { sessionId: 'settled', title: 'Back in the list' } })
+      cache.applyDelta('/a', { remove: 'plain' })
+      expect(cache.settledRevisionOf('/a')).toBe(start + 2)
+      expect(cache.revisionOf('/a')).toBe(0)
+    })
+  })
 })

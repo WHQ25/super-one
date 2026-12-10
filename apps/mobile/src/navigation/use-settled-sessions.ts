@@ -73,7 +73,7 @@ export function useSettledSessions(options: {
     if (!client || !path || !key) { setBusy(false); setLoaded(true); return }
     setLoaded(false)
     setBusy(true)
-    const revision = cache.revisionOf(key)
+    const revision = cache.settledRevisionOf(key)
     void read(0)
       .then((page) => {
         if (request !== generation.current) return
@@ -102,7 +102,7 @@ export function useSettledSessions(options: {
     if (!client || !path || !key || refreshing.current) return
     refreshing.current = true
     const request = generation.current
-    const revision = cache.revisionOf(key)
+    const revision = cache.settledRevisionOf(key)
     logSidebar('settled refresh', { path: key, revision })
     void readSettledSessions(client, path, {
       limit: Math.max(loadedRef.current, SETTLED_PAGE_SIZE),
@@ -122,7 +122,7 @@ export function useSettledSessions(options: {
 
   useEffect(() => {
     if (!enabled || !visible || synced === null || !key) return
-    if (synced === cache.revisionOf(key)) return
+    if (synced === cache.settledRevisionOf(key)) return
     refresh()
   }, [enabled, visible, key, synced, listRevision, cache, refresh])
 

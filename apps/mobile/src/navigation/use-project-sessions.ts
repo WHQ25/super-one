@@ -1,8 +1,8 @@
 import { SessionActivityContext } from './use-session-activity'
-import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RelayClient } from '@superone/relay-client'
 import type { Project } from '../project-types'
-import { flattenSessionGroups, listActivityPaths, mergeActivityIntoRows, type SessionListItem, type SessionListRow } from '../session-list-state'
+import { applySessionListDelta, flattenSessionGroups, listActivityPaths, mergeActivityIntoRows, type SessionListItem, type SessionListRow } from '../session-list-state'
 import { resolveWorkspaceCacheKey, type WorkspaceListCache } from '../workspace-list-cache'
 import { readProjectSessions, SESSION_PAGE_SIZE } from './workspace-data'
 import { logSidebar } from '../relay-debug'
@@ -89,6 +89,12 @@ export function useProjectSessions({
     })
   }, [client, path, environmentId])
 
+  // A delta that landed while a read was in flight is missing from its page:
+  // mark the list stale so the revision check reads it once more.
+  const settleRead = useCallback((listKey: string, deltasAtStart: number) => {
+    if (cache.deltaCount(listKey) !== deltasAtStart) cache.invalidate(listKey)
+  }, [cache])
+
   // `seed` is a render-time array; the project path is what actually changes.
   const seedRows = useEffectEvent(() => seed)
   useEffect(() => {
@@ -110,9 +116,11 @@ export function useProjectSessions({
     if (!client || !path || !key) { setBusy(false); setLoaded(true); return }
     setBusy(true)
     const revision = cache.revisionOf(key)
+    const deltas = cache.deltaCount(key)
     void read(0)
       .then((page) => {
         if (request !== generation.current) return
+        settleRead(key, deltas)
         setRows(page.sessions)
         setTotal(page.totalCount)
         setSynced(revision)
@@ -124,10 +132,25 @@ export function useProjectSessions({
       .finally(() => { if (request !== generation.current) return; setBusy(false); setLoaded(true) })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- bumping the live generation is the point: it strands whatever this run left in flight
     return () => { generation.current++ }
-  }, [client, path, key, read, armed, cache, retryNonce])
+  }, [client, path, key, read, armed, cache, retryNonce, settleRead])
 
   const loadedCount = rows.length
   useEffect(() => { loadedRef.current = loadedCount }, [loadedCount])
+
+  // Host-pushed row changes patch the rows held here; the store effect below
+  // writes them back. Refs, so deltas in one batch build on each other.
+  const listRef = useRef({ rows, total })
+  useLayoutEffect(() => { listRef.current = { rows, total } }, [rows, total])
+  useEffect(() => {
+    if (!key) return
+    return cache.onDelta(key, (delta) => {
+      const next = applySessionListDelta(listRef.current, delta)
+      if (next === listRef.current) return
+      listRef.current = next
+      setRows(next.rows)
+      setTotal(next.total)
+    })
+  }, [cache, key])
 
   useEffect(() => {
     if (synced === null || !key) return
@@ -139,6 +162,7 @@ export function useProjectSessions({
     refreshing.current = true
     const request = generation.current
     const revision = cache.revisionOf(key)
+    const deltas = cache.deltaCount(key)
     logSidebar('list refresh', { path: key, revision })
     void readProjectSessions(client, path, {
       limit: Math.max(loadedRef.current, SESSION_PAGE_SIZE),
@@ -147,6 +171,7 @@ export function useProjectSessions({
     })
       .then((page) => {
         if (request !== generation.current) return
+        settleRead(key, deltas)
         setRows(page.sessions)
         setTotal(page.totalCount)
         setSynced(revision)
@@ -155,7 +180,7 @@ export function useProjectSessions({
       })
       .catch((cause: unknown) => logSidebar('list refresh failed', { path: key, reason: cause instanceof Error ? cause.message : String(cause) }))
       .finally(() => { refreshing.current = false })
-  }, [client, path, key, cache, environmentId])
+  }, [client, path, key, cache, environmentId, settleRead])
 
   useEffect(() => {
     if (!armed || !visible || !listExpanded || synced === null || !key) return

@@ -2,7 +2,7 @@ import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { EMPTY_DEVICE_LIST_LAYOUT, type DeviceListLayout } from './device-list-room'
 import { environmentProjectKey } from './multi-device-state'
 import type { PersistedWorkspace } from './persisted-workspace'
-import type { SessionListRow } from './session-list-state'
+import { applySessionListDelta, type SessionListDelta, type SessionListRow } from './session-list-state'
 import type { SidebarFocus } from './sidebar-focus-state'
 
 export type CachedSessionList = {
@@ -25,6 +25,9 @@ export function resolveWorkspaceCacheKey(path: string, scope?: string | null): s
 export class WorkspaceListCache {
   private readonly lists = new Map<string, CachedSessionList>()
   private readonly invalidations = new Map<string, number>()
+  private readonly settledInvalidations = new Map<string, number>()
+  private readonly deltaCounts = new Map<string, number>()
+  private readonly deltaListeners = new Map<string, Set<(delta: SessionListDelta) => void>>()
   private everyList = 0
   private pinnedRows: CachedPinnedList | null = null
   private readonly environmentPinned = new Map<string, CachedPinnedList>()
@@ -91,6 +94,45 @@ export class WorkspaceListCache {
   revisionOf(path: string, scope?: string | null): number {
     const key = resolveWorkspaceCacheKey(path, scope)
     return this.everyList + (this.invalidations.get(key) ?? 0)
+  }
+
+  /** The Settled group re-reads on every list invalidation, and on a delta that can move a row in or out of it. */
+  settledRevisionOf(path: string, scope?: string | null): number {
+    return this.revisionOf(path, scope) + (this.settledInvalidations.get(resolveWorkspaceCacheKey(path, scope)) ?? 0)
+  }
+
+  /** Counts deltas per list, so a read in flight while one lands knows it came back stale. */
+  deltaCount(path: string, scope?: string | null): number {
+    return this.deltaCounts.get(resolveWorkspaceCacheKey(path, scope)) ?? 0
+  }
+
+  /** A mounted list applies each delta to the rows it holds; the cache applies it to the stored copy. */
+  onDelta(path: string, listener: (delta: SessionListDelta) => void, scope?: string | null): () => void {
+    const key = resolveWorkspaceCacheKey(path, scope)
+    const listeners = this.deltaListeners.get(key) ?? new Set()
+    this.deltaListeners.set(key, listeners.add(listener))
+    return () => { listeners.delete(listener) }
+  }
+
+  /**
+   * One host-pushed row change. Patches the stored list in place, without a
+   * re-read: the list's revision stays put. Pinned and Settled re-read only
+   * when the row can be in them.
+   */
+  applyDelta(path: string, delta: SessionListDelta, scope?: string | null): void {
+    const key = resolveWorkspaceCacheKey(path, scope)
+    const stored = this.get(key)
+    if (stored) {
+      const next = applySessionListDelta(stored, delta)
+      if (next !== stored) this.store(key, next)
+    }
+    this.deltaCounts.set(key, (this.deltaCounts.get(key) ?? 0) + 1)
+    const sessionId = 'remove' in delta ? delta.remove : delta.upsert.sessionId
+    const pinned = [this.pinnedRows, ...this.environmentPinned.values()].some(list => list?.rows.some(row => row.sessionId === sessionId))
+    if (pinned || ('upsert' in delta && delta.upsert.isPinned)) this.pinnedRevision++
+    const settled = 'remove' in delta || delta.upsert.isSettled || this.settledLists.get(key)?.rows.some(row => row.sessionId === sessionId)
+    if (settled) this.settledInvalidations.set(key, (this.settledInvalidations.get(key) ?? 0) + 1)
+    for (const listener of [...this.deltaListeners.get(key) ?? []]) listener(delta)
   }
 
   invalidate(path: string, scope?: string | null): void {

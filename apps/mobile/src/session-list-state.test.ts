@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
+  applySessionListDelta,
   flattenSessionGroups,
   groupSessionRows,
   listActivityPaths,
   mergeActivityIntoRows,
   partitionSessionGroups,
   projectListChanged,
-  sessionListInvalidations,
+  sessionListChanges,
+  sortSessionRows,
   visibleSessionGroups,
   type SessionListRow,
 } from './session-list-state'
@@ -110,30 +112,90 @@ describe('reveal limit', () => {
   })
 })
 
-describe('sessionListInvalidations', () => {
-  it('picks the changed projects out of a mixed batch', () => {
-    expect(sessionListInvalidations([
+describe('sessionListChanges', () => {
+  it('reads the changes in a mixed batch in order', () => {
+    expect(sessionListChanges([
       { type: 'content_delta', sessionId: 's1' },
-      { type: 'session_list_changed', projectPath: '/repo' },
+      { type: 'session_list_changed', projectPath: '/repo', environmentId: 'desk' },
       { type: 'status_change', sessionId: 's1' },
-      { type: 'session_list_changed', projectPath: '/other' },
-    ])).toEqual(['/repo', '/other'])
+      { type: 'session_list_changed', projectPath: '/other', remove: 's2' },
+    ])).toEqual([
+      { projectPath: '/repo', environmentId: 'desk' },
+      { projectPath: '/other', delta: { remove: 's2' } },
+    ])
   })
 
-  it('collapses a burst affecting the same project', () => {
-    expect(sessionListInvalidations([
-      { type: 'session_list_changed', projectPath: '/repo' },
-      { type: 'session_list_changed', projectPath: '/repo' },
-    ])).toEqual(['/repo'])
+  it('normalizes a pushed row the way a page read does, whichever host sent it', () => {
+    const [desktop, node] = sessionListChanges([
+      { type: 'session_list_changed', projectPath: '/repo', upsert: { sessionId: 'a', title: 'A', provider: 'codex', lastActiveAt: '2026-12-10T00:00:00.000Z', unread: true } },
+      { type: 'session_list_changed', projectPath: '/repo', upsert: { sessionId: 'b', title: 'B', harnessId: 'claude', updatedAt: 1_765_324_800_000, isSettled: true } },
+    ])
+    expect(desktop?.delta).toEqual({ upsert: { sessionId: 'a', title: 'A', provider: 'codex', lastActiveAt: '2026-12-10T00:00:00.000Z', isUnseen: true } })
+    expect(node?.delta).toEqual({ upsert: { sessionId: 'b', title: 'B', provider: 'claude', lastActiveAt: new Date(1_765_324_800_000).toISOString(), isSettled: true } })
   })
 
-  it('ignores malformed frames rather than invalidating on them', () => {
-    expect(sessionListInvalidations([
+  it('ignores malformed frames, and re-reads on a change whose row is unusable', () => {
+    expect(sessionListChanges([
       null,
       'not an event',
       { type: 'session_list_changed' },
       { type: 'session_list_changed', projectPath: 42 },
-    ])).toEqual([])
+      { type: 'session_list_changed', projectPath: '/repo', upsert: { title: 'no id' }, remove: '' },
+    ])).toEqual([{ projectPath: '/repo' }])
+  })
+})
+
+const at = (sessionId: string, day: number, parentSessionId?: string): SessionListRow => ({
+  ...row(sessionId, parentSessionId),
+  lastActiveAt: `2026-12-${String(day).padStart(2, '0')}T00:00:00.000Z`,
+})
+
+describe('sortSessionRows', () => {
+  it('orders groups by their latest row and keeps a parent ahead of its children', () => {
+    const rows = [at('old', 1), at('parent', 2), at('child', 9, 'parent'), at('mid', 5)]
+    expect(sortSessionRows(rows).map((item) => item.sessionId)).toEqual(['parent', 'child', 'mid', 'old'])
+  })
+
+  it('keeps the current order of rows that tie', () => {
+    const rows = [at('b', 3), at('a', 3)]
+    expect(sortSessionRows(rows).map((item) => item.sessionId)).toEqual(['b', 'a'])
+  })
+})
+
+describe('applySessionListDelta', () => {
+  const list = { rows: [at('a', 9), at('b', 5), at('c', 2)], total: 3, revision: 4 }
+  const ids = (value: { rows: SessionListRow[] }) => value.rows.map((item) => item.sessionId)
+
+  it('moves a row that gained a user message to the top, keeping the count', () => {
+    const next = applySessionListDelta(list, { upsert: at('c', 10) })
+    expect(ids(next)).toEqual(['c', 'a', 'b'])
+    expect(next).toMatchObject({ total: 3, revision: 4 })
+  })
+
+  it('adds a new session and counts it', () => {
+    const next = applySessionListDelta(list, { upsert: at('new', 11) })
+    expect(ids(next)).toEqual(['new', 'a', 'b', 'c'])
+    expect(next.total).toBe(4)
+  })
+
+  it('replaces a renamed row in place', () => {
+    const next = applySessionListDelta(list, { upsert: { ...at('b', 5), title: 'Renamed' } })
+    expect(ids(next)).toEqual(['a', 'b', 'c'])
+    expect(next.rows[1]?.title).toBe('Renamed')
+  })
+
+  it('removes a row and uncounts it, and ignores one it never held', () => {
+    const next = applySessionListDelta(list, { remove: 'b' })
+    expect(ids(next)).toEqual(['a', 'c'])
+    expect(next.total).toBe(2)
+    expect(applySessionListDelta(list, { remove: 'unknown' })).toBe(list)
+  })
+
+  // Paging still owes rows past the window; one that sorts after them is for paging to bring.
+  it('leaves a partly loaded list alone for a row that sorts past what is loaded', () => {
+    const partial = { ...list, total: 10 }
+    expect(applySessionListDelta(partial, { upsert: at('older', 1) })).toBe(partial)
+    expect(ids(applySessionListDelta(partial, { upsert: at('newer', 12) }))).toEqual(['newer', 'a', 'b', 'c'])
   })
 })
 

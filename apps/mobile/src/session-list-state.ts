@@ -33,6 +33,51 @@ export type SessionListRow = {
   projectName?: string
 }
 
+function isoTimestamp(value: unknown): string | undefined {
+  if (typeof value === 'string' && value) return value
+  if (typeof value === 'number' && Number.isFinite(value)) return new Date(value).toISOString()
+  return undefined
+}
+
+/**
+ * A row in any host's list shape (a desktop's `sessionList.*`, a node's
+ * `session.list`) as the phone keeps it.
+ */
+export function normalizeSessionListRow(raw: Record<string, unknown>): SessionListRow {
+  const provider = (typeof raw.provider === 'string' && raw.provider
+    ? raw.provider
+    : typeof raw.harnessId === 'string' && raw.harnessId
+      ? raw.harnessId
+      : undefined) as HarnessId | undefined
+  const lastActiveAt = isoTimestamp(raw.lastActiveAt ?? raw.updatedAt ?? raw.createdAt)
+  return {
+    sessionId: String(raw.sessionId ?? ''),
+    title: typeof raw.title === 'string' ? raw.title : '',
+    ...(lastActiveAt ? { lastActiveAt } : {}),
+    ...(provider ? { provider } : {}),
+    ...(raw.acpAgentId !== undefined ? { acpAgentId: (raw.acpAgentId as string | null) } : {}),
+    ...(typeof raw.messageCount === 'number' ? { messageCount: raw.messageCount } : {}),
+    ...(typeof raw.gitBranch === 'string' ? { gitBranch: raw.gitBranch } : {}),
+    ...(raw.selectedModel !== undefined ? { selectedModel: (raw.selectedModel as string | null) } : {}),
+    ...(typeof raw.isUnseen === 'boolean'
+      ? { isUnseen: raw.isUnseen }
+      : typeof raw.unread === 'boolean'
+        ? { isUnseen: raw.unread }
+        : {}),
+    ...(typeof raw.pendingCount === 'number' ? { pendingCount: raw.pendingCount } : {}),
+    ...(typeof raw.status === 'string' ? { status: raw.status } : {}),
+    ...(Array.isArray(raw.tags) ? { tags: raw.tags.filter((tag): tag is string => typeof tag === 'string') } : {}),
+    ...(raw.parentSessionId !== undefined ? { parentSessionId: (raw.parentSessionId as string | null) } : {}),
+    ...(typeof raw.isPinned === 'boolean' ? { isPinned: raw.isPinned } : {}),
+    ...(typeof raw.isHidden === 'boolean' ? { isHidden: raw.isHidden } : {}),
+    ...(typeof raw.isSettled === 'boolean' ? { isSettled: raw.isSettled } : {}),
+    ...(typeof raw.isAutomation === 'boolean' ? { isAutomation: raw.isAutomation } : {}),
+    ...(raw.scheduledSendAt !== undefined ? { scheduledSendAt: (raw.scheduledSendAt as number | null) } : {}),
+    ...(typeof raw.projectPath === 'string' && raw.projectPath ? { projectPath: raw.projectPath } : {}),
+    ...(typeof raw.projectName === 'string' && raw.projectName ? { projectName: raw.projectName } : {}),
+  }
+}
+
 export type SessionListGroup = { parent: SessionListRow; children: SessionListRow[] }
 
 /** A parent row, or one of its collaboration children, in render order. */
@@ -226,21 +271,82 @@ export function mergeActivityIntoRows(
   return extras.length ? [...extras, ...merged] : merged
 }
 
+/** One row a host changed: its new state, or its removal from the project's list. */
+export type SessionListDelta = { upsert: SessionListRow } | { remove: string }
+
+/** A host's `session_list_changed`: a delta patches the cached list; without one the list is re-read. */
+export type SessionListChange = { projectPath: string; environmentId?: string; delta?: SessionListDelta }
+
 /**
- * Project paths whose session list the host just reported as changed. Reading
- * the raw batch rather than a typed event: this runs before the batch reaches
- * `ChatRuntime`, which is the only way the drawer stays current while no
- * session is open at all.
+ * The session list changes in a batch, in order. Reading the raw batch rather
+ * than a typed event: this runs before the batch reaches `ChatRuntime`, which
+ * is the only way the drawer stays current while no session is open at all.
  */
-export function sessionListInvalidations(events: unknown[]): string[] {
-  const paths: string[] = []
+export function sessionListChanges(events: unknown[]): SessionListChange[] {
+  const changes: SessionListChange[] = []
   for (const event of events) {
     if (!event || typeof event !== 'object') continue
-    const frame = event as { type?: unknown; projectPath?: unknown }
+    const frame = event as { type?: unknown; projectPath?: unknown; environmentId?: unknown; upsert?: unknown; remove?: unknown }
     if (frame.type !== 'session_list_changed' || typeof frame.projectPath !== 'string') continue
-    if (!paths.includes(frame.projectPath)) paths.push(frame.projectPath)
+    const upsert = frame.upsert && typeof frame.upsert === 'object' ? normalizeSessionListRow(frame.upsert as Record<string, unknown>) : null
+    const delta: SessionListDelta | null = upsert?.sessionId ? { upsert }
+      : typeof frame.remove === 'string' && frame.remove ? { remove: frame.remove } : null
+    changes.push({
+      projectPath: frame.projectPath,
+      ...(typeof frame.environmentId === 'string' ? { environmentId: frame.environmentId } : {}),
+      ...(delta ? { delta } : {}),
+    })
   }
-  return paths
+  return changes
+}
+
+const activeAt = (row: SessionListRow) => {
+  const at = row.lastActiveAt ? Date.parse(row.lastActiveAt) : Number.NaN
+  return Number.isFinite(at) ? at : 0
+}
+
+/**
+ * A project page's order: groups by their latest row, a parent ahead of its
+ * children, then each row by its own activity — the desktop's
+ * `listSessionsForProjectId`. Ties keep their current order.
+ */
+export function sortSessionRows(rows: SessionListRow[]): SessionListRow[] {
+  const ids = new Set(rows.map((row) => row.sessionId))
+  const rootOf = (row: SessionListRow) => row.parentSessionId && ids.has(row.parentSessionId) ? row.parentSessionId : row.sessionId
+  const groups = new Map<string, { at: number; first: number }>()
+  rows.forEach((row, index) => {
+    const root = rootOf(row)
+    const group = groups.get(root)
+    groups.set(root, { at: Math.max(group?.at ?? 0, activeAt(row)), first: Math.min(group?.first ?? index, index) })
+  })
+  return rows
+    .map((row, index) => ({ row, index, root: rootOf(row) }))
+    .sort((a, b) => {
+      const left = groups.get(a.root)!
+      const right = groups.get(b.root)!
+      return right.at - left.at || left.first - right.first
+        || Number(a.root !== a.row.sessionId) - Number(b.root !== b.row.sessionId)
+        || activeAt(b.row) - activeAt(a.row) || a.index - b.index
+    })
+    .map(({ row }) => row)
+}
+
+/**
+ * Patch one host change into a loaded list. A row outside the loaded window
+ * joins only when it sorts inside it; paging reaches the rest. An inserted
+ * row counts toward `total`: if it was already further down the host's list,
+ * the next page comes back short and settles the count.
+ */
+export function applySessionListDelta<T extends { rows: SessionListRow[]; total: number }>(list: T, delta: SessionListDelta): T {
+  if ('remove' in delta) {
+    const rows = list.rows.filter((row) => row.sessionId !== delta.remove)
+    return rows.length === list.rows.length ? list : { ...list, rows, total: Math.max(rows.length, list.total - 1) }
+  }
+  const { upsert } = delta
+  const listed = list.rows.some((row) => row.sessionId === upsert.sessionId)
+  const rows = sortSessionRows([...list.rows.filter((row) => row.sessionId !== upsert.sessionId), upsert])
+  if (!listed && list.rows.length < list.total && rows.at(-1)?.sessionId === upsert.sessionId) return list
+  return { ...list, rows, total: listed ? list.total : list.total + 1 }
 }
 
 /** Whether the host reported its project list as changed in this batch. */

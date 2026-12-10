@@ -1,12 +1,12 @@
 # Antigravity (ACP) API surface
 
-Minimum CLI version: `agy >= 1.5.22` (`@agentclientprotocol/sdk` `2.12.1`)
+Minimum CLI version: `agy >= 1.5.26` (`@agentclientprotocol/sdk` `2.12.1`)
 
 ## Connection & Lifecycle
 
 | Name | Status | Usage | Code |
 |---|---|---|---|
-| `initialize` | `used` | Handshake with `protocolVersion: 1`; enforces `agentInfo.version >= 1.5.22` (`assertExternalCliVersionCompatible`), reads `authMethods`, and infers Streamable HTTP MCP support (`mcp.http`) from `_meta.antigravity` / `agentInfo` | `packages/acp/src/acp-runtime.ts`, `packages/acp/src/acp-capabilities.ts`, `apps/desktop/src/main/harness/resolve-runtime.ts` |
+| `initialize` | `used` | Handshake with `protocolVersion: 1`; enforces `agentInfo.version >= 1.5.26` (`assertExternalCliVersionCompatible`), reads `authMethods`, and infers Streamable HTTP MCP support (`mcp.http`) from `_meta.antigravity` / `agentInfo` | `packages/acp/src/acp-runtime.ts`, `packages/acp/src/acp-capabilities.ts`, `apps/desktop/src/main/harness/resolve-runtime.ts` |
 | `authenticate` | `used` | Authenticates using configured `methodId` (`oauth-personal`, `oauth-business`, `gemini-api-key`, `agent-platform`), reusing native `~/.gemini` and OS Keyring OAuth credentials while aborting interactive OAuth URL prompts during session startup | `packages/acp/src/antigravity-runtime-bridge.ts#authenticateAntigravityRuntime` |
 | `session/new` | `used` | Starts an Antigravity session with workspace `cwd`, `additionalDirectories`, Streamable HTTP `superone` + user MCP servers, and `_meta.antigravity.systemPrompt.append`; extracts `models`, `modes`, and `configOptions` (overlaying suffixed `models.availableModels` onto `configOptions` base models to derive per-model `supportsEffort` / `supportedEffortLevels`, while ignoring Antigravity's permission `mode` select) | `packages/acp/src/acp-runtime.ts`, `packages/acp/src/config-map.ts`, `packages/shared/src/harness/acp-mode-catalog.ts` |
 | `session/resume` / `session/load` | `used` | Resumes an existing session by `sessionId` when supported, preserving `_meta.antigravity.systemPrompt.append` and `models.availableModels` metadata | `packages/acp/src/antigravity-runtime-bridge.ts#resumeAntigravitySession` |

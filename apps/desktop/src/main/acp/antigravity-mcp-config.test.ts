@@ -1,14 +1,14 @@
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../logger', () => ({ default: { warn: vi.fn() } }))
+
 import {
-  antigravityGlobalSuperoneServerName,
-  ensureAntigravityGlobalSuperoneMcpConfig,
-  extractSuperoneSessionEnv,
+  removeLegacyAntigravitySuperoneMcp,
   resolveAntigravityGlobalMcpConfigPath,
 } from './antigravity-mcp-config'
-import type { SuperoneMcpStdioConfig } from '../mcp/superone-mcp-stdio-state'
 
 const tempDirs: string[] = []
 
@@ -18,95 +18,75 @@ function makeTempHome(): string {
   return dir
 }
 
-const sampleStdioConfig: SuperoneMcpStdioConfig = {
+function writeConfig(configPath: string, content: string): void {
+  mkdirSync(join(configPath, '..'), { recursive: true })
+  writeFileSync(configPath, content, 'utf8')
+}
+
+const legacy = (variant: string) => ({
   command: '/app/Electron',
   args: ['/app/out/main/superone-mcp-stdio-bridge.js'],
-  env: {
-    ELECTRON_RUN_AS_NODE: '1',
-    CUSTOM_NODE_OPT: 'abc',
-    SUPERONE_MCP_IPC_ENDPOINT: '/tmp/superone.sock',
-    SUPERONE_MCP_IPC_TOKEN: 'secret-session-token',
-    SUPERONE_MCP_SESSION_ID: 'session-123',
-  },
-}
+  env: { ELECTRON_RUN_AS_NODE: '1', SUPERONE_MCP_EXPECTED_VARIANT: variant },
+})
 
 afterEach(() => {
   while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()!
-    rmSync(dir, { recursive: true, force: true })
+    rmSync(tempDirs.pop()!, { recursive: true, force: true })
   }
 })
 
-describe('antigravity-mcp-config', () => {
-  it('maps variants to distinct MCP server names', () => {
-    expect(antigravityGlobalSuperoneServerName('stable')).toBe('superone')
-    expect(antigravityGlobalSuperoneServerName('alpha')).toBe('superone-alpha')
-    expect(antigravityGlobalSuperoneServerName('dev')).toBe('superone-dev')
-  })
-
-  it('writes generic superone entry without session credentials and preserves existing servers', () => {
+describe('removeLegacyAntigravitySuperoneMcp', () => {
+  it('drops every entry SuperOne wrote and keeps user servers and settings', () => {
     const home = makeTempHome()
     const configPath = resolveAntigravityGlobalMcpConfigPath(home)
-    mkdirSync(join(home, '.gemini', 'config'), { recursive: true })
-    writeFileSync(
-      configPath,
-      JSON.stringify({
-        mcpServers: {
-          github: { command: 'npx', args: ['-y', '@modelcontextprotocol/server-github'] },
-        },
-        otherSetting: true,
-      }),
-      'utf8',
-    )
-
-    expect(ensureAntigravityGlobalSuperoneMcpConfig(sampleStdioConfig, home, 'dev')).toBe(true)
-    expect(ensureAntigravityGlobalSuperoneMcpConfig(sampleStdioConfig, home, 'alpha')).toBe(true)
-    expect(ensureAntigravityGlobalSuperoneMcpConfig(sampleStdioConfig, home, 'stable')).toBe(true)
-
-    const saved = JSON.parse(readFileSync(configPath, 'utf8'))
-    expect(saved.otherSetting).toBe(true)
-    expect(saved.mcpServers.github).toEqual({
-      command: 'npx',
-      args: ['-y', '@modelcontextprotocol/server-github'],
-    })
-    expect(saved.mcpServers['superone-dev']).toEqual({
-      command: '/app/Electron',
-      args: ['/app/out/main/superone-mcp-stdio-bridge.js'],
-      env: {
-        ELECTRON_RUN_AS_NODE: '1',
-        CUSTOM_NODE_OPT: 'abc',
-        SUPERONE_MCP_EXPECTED_VARIANT: 'dev',
+    writeConfig(configPath, JSON.stringify({
+      mcpServers: {
+        github: { command: 'npx', args: ['-y', '@modelcontextprotocol/server-github'] },
+        superone: legacy('stable'),
+        'superone-alpha': legacy('alpha'),
+        'superone-dev': legacy('dev'),
+        'superone-notes': { command: 'notes-mcp', env: { TOKEN: 'x' } },
       },
+      otherSetting: true,
+    }))
+
+    removeLegacyAntigravitySuperoneMcp(null, home)
+
+    expect(JSON.parse(readFileSync(configPath, 'utf8'))).toEqual({
+      mcpServers: {
+        github: { command: 'npx', args: ['-y', '@modelcontextprotocol/server-github'] },
+        'superone-notes': { command: 'notes-mcp', env: { TOKEN: 'x' } },
+      },
+      otherSetting: true,
     })
-    expect(saved.mcpServers['superone-alpha'].env.SUPERONE_MCP_EXPECTED_VARIANT).toBe('alpha')
-    expect(saved.mcpServers.superone.env.SUPERONE_MCP_EXPECTED_VARIANT).toBe('stable')
   })
 
-  it('is idempotent when entry already matches', () => {
+  it('cleans the account gemini dir when one is given', () => {
     const home = makeTempHome()
-    expect(ensureAntigravityGlobalSuperoneMcpConfig(sampleStdioConfig, home, 'dev')).toBe(true)
-    const configPath = resolveAntigravityGlobalMcpConfigPath(home)
-    const first = readFileSync(configPath, 'utf8')
-    expect(ensureAntigravityGlobalSuperoneMcpConfig(sampleStdioConfig, home, 'dev')).toBe(true)
-    expect(readFileSync(configPath, 'utf8')).toBe(first)
+    const geminiDir = join(home, 'profile')
+    const configPath = resolveAntigravityGlobalMcpConfigPath(home, geminiDir)
+    expect(configPath).toBe(join(geminiDir, 'config', 'mcp_config.json'))
+    writeConfig(configPath, JSON.stringify({ mcpServers: { 'superone-alpha': legacy('alpha') } }))
+
+    removeLegacyAntigravitySuperoneMcp(geminiDir, home)
+
+    expect(JSON.parse(readFileSync(configPath, 'utf8'))).toEqual({ mcpServers: {} })
   })
 
-  it('returns false without overwriting when existing mcp_config.json is invalid JSON', () => {
+  it('leaves files without legacy entries or with invalid JSON untouched', () => {
     const home = makeTempHome()
     const configPath = resolveAntigravityGlobalMcpConfigPath(home)
-    mkdirSync(join(home, '.gemini', 'config'), { recursive: true })
-    writeFileSync(configPath, '{ invalid json', 'utf8')
+    const untouched = '{"mcpServers":{"github":{"command":"gh"}}}'
+    writeConfig(configPath, untouched)
+    removeLegacyAntigravitySuperoneMcp(null, home)
+    expect(readFileSync(configPath, 'utf8')).toBe(untouched)
 
-    expect(ensureAntigravityGlobalSuperoneMcpConfig(sampleStdioConfig, home, 'dev')).toBe(false)
+    writeConfig(configPath, '{ invalid json')
+    removeLegacyAntigravitySuperoneMcp(null, home)
     expect(readFileSync(configPath, 'utf8')).toBe('{ invalid json')
   })
 
-  it('extracts session-specific env vars and active variant', () => {
-    expect(extractSuperoneSessionEnv(sampleStdioConfig, 'alpha')).toEqual({
-      SUPERONE_MCP_VARIANT: 'alpha',
-      SUPERONE_MCP_IPC_ENDPOINT: '/tmp/superone.sock',
-      SUPERONE_MCP_IPC_TOKEN: 'secret-session-token',
-      SUPERONE_MCP_SESSION_ID: 'session-123',
-    })
+  it('does nothing when the config file does not exist', () => {
+    expect(() => removeLegacyAntigravitySuperoneMcp(null, makeTempHome())).not.toThrow()
   })
 })

@@ -493,8 +493,8 @@ describe('first-party harness settings entries', () => {
                 ? {
                     diagnostic: {
                       code: 'incompatible',
-                      message: 'Antigravity CLI 1.5.3 is outdated (requires >= 1.5.22)',
-                      expectedVersion: '1.5.22',
+                      message: 'Antigravity CLI 1.5.3 is outdated (requires >= 1.5.26)',
+                      expectedVersion: '1.5.26',
                       actualVersion: '1.5.3',
                     },
                   }
@@ -540,17 +540,17 @@ describe('first-party harness settings entries', () => {
         'agy update',
       )
     })
-    expect(screen.getByText(/requires ≥ 1\.5\.22/i)).toBeInTheDocument()
-    expect(screen.getByText(/agy CLI 1\.5\.3 is below the minimum supported version 1\.5\.22/i)).toBeInTheDocument()
+    expect(screen.getByText(/requires ≥ 1\.5\.26/i)).toBeInTheDocument()
+    expect(screen.getByText(/agy CLI 1\.5\.3 is below the minimum supported version 1\.5\.26/i)).toBeInTheDocument()
     expect(
-      screen.queryByText('Antigravity CLI 1.5.3 is outdated (requires >= 1.5.22)'),
+      screen.queryByText('Antigravity CLI 1.5.3 is outdated (requires >= 1.5.26)'),
     ).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Run Shell' }))
     expect(installHarnessCli).toHaveBeenCalledWith('acp-antigravity')
 
     currentState = 'ready'
-    currentVersion = '1.5.22'
+    currentVersion = '1.5.26'
     await act(async () => {
       cliEventListener?.({ harnessId: 'acp-antigravity', phase: 'done', exitCode: 0 })
       resolveUpgrade({ ok: true, harnessId: 'acp-antigravity', exitCode: 0 })
@@ -559,7 +559,7 @@ describe('first-party harness settings entries', () => {
     await waitFor(() => {
       expect(container.querySelector('[data-chat-codeblock]')).toBeNull()
     })
-    expect(screen.queryByText(/requires ≥ 1\.5\.22/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/requires ≥ 1\.5\.26/i)).not.toBeInTheDocument()
   })
 
   it('shows current CLI version, detects newer release, and streams upgrade output in inline terminal', async () => {
@@ -596,7 +596,7 @@ describe('first-party harness settings entries', () => {
         latestVersion: '1.5.20',
         updateAvailable: currentVersion !== '1.5.20',
         belowMinimum: false,
-        minVersion: '1.5.22',
+        minVersion: '1.5.26',
         checkedAt: Date.now(),
       },
     }))

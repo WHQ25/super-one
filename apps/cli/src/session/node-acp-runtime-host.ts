@@ -64,7 +64,7 @@ export function createNodeAcpRuntimeHost(opts: NodeAcpRuntimeHostOptions): AcpRu
       superoneHttpConfig: (superoneSessionId) => opts.superoneHttpConfig?.(superoneSessionId) ?? null,
       superoneStdioConfig: () => null,
     },
-    prepareAntigravitySuperoneMcp: () => null,
+    removeLegacyAntigravitySuperoneMcp: noop,
     preDecidesPermission: () => false,
     pushBashOutput: noop,
     getUnsavedBuffer: () => null,

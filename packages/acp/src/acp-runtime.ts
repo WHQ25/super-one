@@ -349,10 +349,10 @@ export interface AcpRuntimeHost {
   isHarnessNotReadyError: (err: unknown) => boolean
   mcp: AcpMcpSources
   /**
-   * Registers SuperOne's MCP server in agy's global config for this session.
-   * Returns the env the agent needs to reach it, or null when it is not set up.
+   * Removes the SuperOne entries older builds wrote into agy's global
+   * `mcp_config.json`, so they cannot clash with the `superone` server sent in `session/new`.
    */
-  prepareAntigravitySuperoneMcp: (superoneSessionId: string, geminiDir: string | null) => Record<string, string> | null
+  removeLegacyAntigravitySuperoneMcp: (geminiDir: string | null) => void
   /** True when the host answers this permission request itself, so the Antigravity auto-allow rules must not. */
   preDecidesPermission: (params: RequestPermissionRequest) => boolean
   /** Streams a terminal's output to the host's live Bash view. */
@@ -527,7 +527,6 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
   let stream: Stream
   let exitInfo: { code: number | null; signal: NodeJS.Signals | null; stderr: string } | null = null
 
-  let antigravityGlobalMcpReady = false
   if (opts.streamFactory) {
     const custom = await opts.streamFactory(launch)
     stream = custom.stream
@@ -541,15 +540,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
       launch.command = resolved.command
       launch.args = resolved.args
     } else if (launch.agentId === 'antigravity') {
-      const antigravityLaunch = await prepareAntigravityProcessLaunch(
-        host,
-        launch,
-        opts.launch,
-        opts.permissionMode,
-        opts.superoneSessionId,
-      )
-      antigravityGlobalMcpReady = Boolean(antigravityLaunch.globalSuperoneMcpReady)
-      spawnOptions = antigravityLaunch
+      spawnOptions = await prepareAntigravityProcessLaunch(host, launch, opts.launch, opts.permissionMode)
     }
     try {
       processHandle = spawnAcpProcess(launch, { log, ...spawnOptions })
@@ -955,10 +946,8 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
       agentCapabilities,
       agentId: launch.agentId,
       includeProjectScope: launch.agentId !== 'grok-build',
-      includeDiskConfigs: launch.agentId !== 'antigravity',
-      omitSuperone: antigravityGlobalMcpReady,
     })
-    mcpAttached = antigravityGlobalMcpReady || mcpServers.some((s) => s.name === 'superone')
+    mcpAttached = mcpServers.some((s) => s.name === 'superone')
     const extraRoots = fsRoots.slice(1)
     const supportsExtraRoots = agentCapabilities?.sessionCapabilities.additionalDirectories ?? false
     const permissionMeta = grokSessionPermissionMeta(opts.permissionMode, {

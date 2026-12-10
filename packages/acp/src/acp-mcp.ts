@@ -140,16 +140,12 @@ export function buildAcpSessionMcpServers(opts: {
    * Default true keeps non-Grok sessions unchanged.
    */
   includeProjectScope?: boolean
-  includeDiskConfigs?: boolean
-  omitSuperone?: boolean
 }): McpServer[] {
   const servers: McpServer[] = []
   const reserved = new Set<string>()
   const caps = mcpTransportCapsFromAgent(opts.agentCapabilities, opts.agentId)
 
-  if (opts.omitSuperone) {
-    reserved.add(SUPERONE_ACP_MCP_NAME)
-  } else if (opts.superoneSessionId) {
+  if (opts.superoneSessionId) {
     const superone = buildSuperoneAcpMcpServer(opts.superoneSessionId, opts.sources, caps)
     if (superone) {
       servers.push(superone)
@@ -157,11 +153,8 @@ export function buildAcpSessionMcpServers(opts: {
     }
   }
 
-  const includeDisk = opts.includeDiskConfigs !== false
   const includeProject = opts.includeProjectScope !== false
-  const disk = includeDisk
-    ? opts.sources.listConfigs(opts.cwd).filter((cfg) => includeProject || cfg.scope !== 'project')
-    : []
+  const disk = opts.sources.listConfigs(opts.cwd).filter((cfg) => includeProject || cfg.scope !== 'project')
   for (const cfg of opts.sources.withSessionServers(disk, opts.superoneSessionId, opts.cwd)) {
     if (reserved.has(cfg.name)) continue
     const mapped = toAcpMcpServer(cfg, caps)

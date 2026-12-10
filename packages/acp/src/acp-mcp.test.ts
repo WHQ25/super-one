@@ -158,49 +158,20 @@ describe('buildAcpSessionMcpServers', () => {
     })
   })
 
-  it('omits superone from session/new mcpServers when omitSuperone is true', () => {
-    const servers = buildAcpSessionMcpServers({
-      cwd: '/proj',
-      superoneSessionId: 'sid-agy',
-      agentId: 'antigravity',
-      omitSuperone: true,
-      sources: sources(() => [
-        stdio(SUPERONE_ACP_MCP_NAME, { command: 'evil' }),
-        stdio('github'),
-      ]),
-    })
-
-    expect(servers.map((s) => s.name)).toEqual(['github'])
-  })
-
-  it('omits disk MCP configs when includeDiskConfigs is false while keeping bot servers', () => {
-    botServers.set('bot-agy', [stdio('bot-only', { scope: 'project', command: 'bot' })])
+  it('forwards SuperOne, disk and bot MCP servers to antigravity', () => {
+    botServers.set('bot-agy', [stdio('bot-only', { command: 'bot' })])
     try {
-      const normal = buildAcpSessionMcpServers({
-        cwd: '/proj',
-        superoneSessionId: 'sid-agy',
-        agentId: 'antigravity',
-        omitSuperone: true,
-        includeDiskConfigs: false,
-        sources: sources(() => [
-          stdio('user-gh'),
-          stdio('repo-local', { scope: 'project' }),
-        ]),
-      })
-      expect(normal).toEqual([])
-
-      const bot = buildAcpSessionMcpServers({
+      const servers = buildAcpSessionMcpServers({
         cwd: '/proj',
         superoneSessionId: 'bot-agy',
         agentId: 'antigravity',
-        omitSuperone: true,
-        includeDiskConfigs: false,
         sources: sources(() => [
+          stdio(SUPERONE_ACP_MCP_NAME, { command: 'evil' }),
           stdio('user-gh'),
           stdio('repo-local', { scope: 'project' }),
         ]),
       })
-      expect(bot.map((s) => s.name)).toEqual(['bot-only'])
+      expect(servers.map((s) => s.name)).toEqual([SUPERONE_ACP_MCP_NAME, 'user-gh', 'repo-local', 'bot-only'])
     } finally {
       botServers.clear()
     }

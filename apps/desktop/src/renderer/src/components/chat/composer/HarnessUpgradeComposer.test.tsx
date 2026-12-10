@@ -152,7 +152,7 @@ describe('ChatComposerShell external CLI upgrade composer', () => {
     expect(screen.getByTestId('harness-upgrade-composer')).toBeInTheDocument()
     expect(screen.queryByTestId('chat-input')).toBeNull()
     expect(screen.getByText('1.5.3')).toBeInTheDocument()
-    expect(screen.getByText(/requires ≥ 1\.5\.22/i)).toBeInTheDocument()
+    expect(screen.getByText(/requires ≥ 1\.5\.26/i)).toBeInTheDocument()
 
     const upgradeButton = screen.getByRole('button', { name: /upgrade/i })
     await user.click(upgradeButton)

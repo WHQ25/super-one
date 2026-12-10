@@ -1,5 +1,6 @@
 import type { ChatMessage, ChatMessageContext, ImageAttachment } from './agent-types'
 import { isStoredCapabilityId } from './capability-prompt-tags'
+import { imageEditTagIds } from './image-edit-tags'
 import { parseUserMentions } from './user-mention-parser'
 import { isSingleWebLink } from './web-links'
 
@@ -76,6 +77,12 @@ export function imageEditContextKind(context: Pick<ChatMessageContext, 'appId'>)
   return context.appId.slice(IMAGE_EDIT_CONTEXT_PREFIX.length).split(':')[0] ?? ''
 }
 
+/** The contexts a bubble shows above its text: all but the image edit changes its text mentions inline. */
+export function messageContextsAbove(message: Pick<ChatMessage, 'contexts' | 'content'>): ChatMessageContext[] {
+  const inline = new Set(message.content.flatMap((block) => (block.type === 'text' ? imageEditTagIds(block.text) : [])))
+  return (message.contexts ?? []).filter((context) => !inline.has(context.appId))
+}
+
 /**
  * Whether a user bubble has anything to draw: a message of only contexts (an
  * annotation, an image edit, an MCP App resource) shows its chips without an empty bubble.
@@ -85,7 +92,16 @@ export function userMessageHasBubbleContent(message: Pick<ChatMessage, 'content'
     || !!message.userSelections?.length || !!message.replyComments?.length
 }
 
-/** A user message's parts in the order it was written. */
+/**
+ * What a mention of an image edit change reads as outside its bubble (copied,
+ * put back in the composer): the label its chip shows, as plain text, since
+ * the change itself does not come along.
+ */
+export function imageEditMentionText(message: Pick<ChatMessage, 'contexts'>, contextId: string, name = ''): string {
+  return message.contexts?.find((context) => context.appId === contextId)?.summary || name
+}
+
+/** A user message's parts in the order it was written; an image edit mention becomes its label. */
 export function userMessageParts(message: ChatMessage): UserMessagePart[] {
   return message.content.flatMap((block): UserMessagePart[] => {
     if (block.type === 'image' || block.type === 'document') {
@@ -94,9 +110,11 @@ export function userMessageParts(message: ChatMessage): UserMessagePart[] {
     }
     if (block.type !== 'text') return []
     if (block.isPaste) return [{ paste: block.text }]
-    return parseUserMentions(block.text).map((seg): UserMessagePart => (seg.type === 'mention'
-      ? { mention: { kind: seg.kind, value: seg.value, displayName: seg.displayName ?? seg.value } }
-      : { text: seg.text }))
+    return parseUserMentions(block.text).map((seg): UserMessagePart => {
+      if (seg.type === 'text') return { text: seg.text }
+      if (seg.kind === 'image-edit') return { text: imageEditMentionText(message, seg.value, seg.displayName) }
+      return { mention: { kind: seg.kind, value: seg.value, displayName: seg.displayName ?? seg.value } }
+    })
   })
 }
 

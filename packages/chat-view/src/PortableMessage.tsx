@@ -17,7 +17,7 @@ import { isPartialMessage, wholeMessage } from './partial-message'
 import { ZERO_TURN_TOKENS, type TurnTokenCounts } from './presenters/turn-footer-model'
 import { PortableCollabTaskBubble } from './PortableCollabTaskBubble'
 import { UserMessageContentPresenter } from './presenters/UserMessageContent'
-import { userMessageHasBubbleContent } from '@superone/shared/user-message-parts'
+import { messageContextsAbove, userMessageHasBubbleContent } from '@superone/shared/user-message-parts'
 import { MessageContextChips } from './presenters/MessageContextChips'
 import { PortableUserBubblePorts } from './portable-user-bubble-ports'
 import { PortableToolRow } from './PortableToolRow'
@@ -149,6 +149,7 @@ export const PortableMessage = memo(function PortableMessage({
 }) {
   const { t } = useTranslation()
   const isUser = message.role === 'user'
+  const contextsAbove = useMemo(() => messageContextsAbove(message), [message])
   const generated = useGeneratedMedia(message, isUser)
   // A turn's own `status` is not enough: an interrupt or a dropped connection
   // leaves an older turn marked `streaming` forever, and without the session
@@ -282,9 +283,9 @@ export const PortableMessage = memo(function PortableMessage({
                 copyText={copyText}
               />
             )}
-          contexts={message.contexts?.length
+          contexts={contextsAbove.length
             ? (
-              <MessageContextChips contexts={message.contexts} />
+              <MessageContextChips contexts={contextsAbove} />
             )
             : undefined}
           sendFailure={isUser && message.metadata?.sendFailure

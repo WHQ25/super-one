@@ -1,7 +1,7 @@
 import { PNG_ATTACHMENT } from '@superone/shared/test-fixtures/attachments'
 import type { Meta, StoryObj } from '@storybook/react'
 import { useEffect, useEffectEvent, useState } from 'react'
-import { createDefaultPerSessionState, createDefaultProjectState, useChatStore, type PerSessionState } from '@/stores/chat'
+import { createDefaultPerSessionState, createDefaultProjectState, useChatStore, type ImageEditDraft, type PerSessionState } from '@/stores/chat'
 import { useAppStore } from '@/stores/app'
 import { ChatComposerShell } from './ChatComposerShell'
 import { plainTextToTiptapDoc } from '@/lib/composer/plain-text-to-tiptap-doc'
@@ -33,7 +33,25 @@ function updateDraft(fields: Partial<PerSessionState>) {
   })
 }
 
-function DraftPreview({ narrow = false, busy = false, failure = false, attachmentFailure, pasteOnly = false }: { narrow?: boolean; busy?: boolean; failure?: boolean; pasteOnly?: boolean; attachmentFailure?: 'invalid' | 'save' }) {
+/** An edit the AI image editor handed over: the original, then the prompt with each change as an inline chip. */
+const IMAGE_EDIT: ImageEditDraft = {
+  id: 'edit',
+  imageName: 'street.png',
+  originalAttachmentId: 'original',
+  intro: 'Edit "street.png" (1024×1536 px). Change only what is described below and keep everything else exactly as it is.',
+  changes: [
+    { id: '0', kind: 'move', label: 'Move Buildings', name: 'target 1', text: 'Target 1: "Buildings" at [40, 30, 840, 830]\n- Move it 420 px right.' },
+    { id: '1', kind: 'remove', label: 'Remove Vending Machines Next to the Ramen Shop Entrance', name: 'target 2', text: 'Target 2: "Vending Machines" at [36, 800, 220, 1030]\n- Remove it and fill the area so it matches the surroundings.' },
+    { id: '2', kind: 'mask', label: 'Masked Area', name: 'the masked area', text: 'Mask: "street-ai-mask.png" is the same size as the original.' },
+  ],
+  ignored: [],
+}
+const editChip = (index: number) => {
+  const change = IMAGE_EDIT.changes[index]!
+  return { type: 'imageEdit', attrs: { editId: IMAGE_EDIT.id, changeId: change.id, kind: change.kind, label: change.label, name: change.name } }
+}
+
+function DraftPreview({ narrow = false, busy = false, failure = false, attachmentFailure, pasteOnly = false, imageEdit = false }: { narrow?: boolean; busy?: boolean; failure?: boolean; pasteOnly?: boolean; attachmentFailure?: 'invalid' | 'save'; imageEdit?: boolean }) {
   const [ready, setReady] = useState(false)
   const [editorKey, setEditorKey] = useState(0)
   const [text, setText] = useState('Review the mobile draft layout and keep desktop edits visible.\nInclude the saved attachment and inline references.')
@@ -53,6 +71,15 @@ function DraftPreview({ narrow = false, busy = false, failure = false, attachmen
         draftText: '', draftRemoteDeviceId: null,
         draftJson: { type: 'doc', content: [{ type: 'paragraph', content: [
           { type: 'pasteChip', attrs: { text: 'First pasted line\nSecond pasted line\nThird pasted line\nFourth pasted line' } },
+        ] }] },
+      })
+      if (imageEdit) Object.assign(session, {
+        draftText: '', draftRemoteDeviceId: null,
+        attachments: [{ ...PNG_ATTACHMENT, id: 'original', name: 'street.png' }],
+        imageEdits: [IMAGE_EDIT],
+        draftJson: { type: 'doc', content: [{ type: 'paragraph', content: [
+          { type: 'attachment', attrs: { id: 'original' } },
+          editChip(0), { type: 'text', text: ' 挪到路口，' }, editChip(1), { type: 'text', text: ' 去掉，' }, editChip(2), { type: 'text', text: ' 改成晴朗的夜景' },
         ] }] },
       })
       useChatStore.setState({ activeProject: projectPath, projectSessions: {
@@ -77,9 +104,9 @@ function DraftPreview({ narrow = false, busy = false, failure = false, attachmen
       useChatStore.setState(previous)
       useAppStore.setState({ harnessCatalog: oldCatalog })
     }
-  }, [busy, failure, attachmentFailure, pasteOnly])
+  }, [busy, failure, attachmentFailure, pasteOnly, imageEdit])
   return <div style={{ width: narrow ? 320 : 620, maxWidth: '100%' }}>
-    {pasteOnly ? <button className="mb-5 text-sm underline" onClick={() => setEditorKey(key => key + 1)}>Reopen composer</button> : <label className="mb-5 block text-sm text-muted-foreground">Mobile draft
+    {pasteOnly || imageEdit ? <button className="mb-5 text-sm underline" onClick={() => setEditorKey(key => key + 1)}>Reopen composer</button> : <label className="mb-5 block text-sm text-muted-foreground">Mobile draft
       <textarea aria-label="Mobile draft" className="mt-2 block w-full rounded-md border p-2 text-foreground" value={text} disabled={!locked}
         onChange={(event) => {
           setText(event.target.value)
@@ -109,6 +136,20 @@ export const PasteOnlyDraft: Story = {
 export const PasteOnlyDraftNarrow: Story = { ...PasteOnlyDraft, render: () => <DraftPreview pasteOnly narrow /> }
 export const PasteOnlyDraftDark: Story = { ...PasteOnlyDraft, globals: { theme: 'dark' } }
 export const PasteOnlyDraftChinese: Story = { ...PasteOnlyDraft, globals: { locale: 'zh' } }
+
+/** An AI image edit staged in the chat input: each change an inline chip among the text, surviving a reopen. */
+export const ImageEditDraft: Story = {
+  render: () => <DraftPreview imageEdit />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const expectChips = () => expect(canvasElement.querySelectorAll('[data-testid="image-edit-chip"]')).toHaveLength(3)
+    await waitFor(expectChips)
+    await userEvent.click(canvas.getByRole('button', { name: 'Reopen composer' }))
+    await waitFor(expectChips)
+  },
+}
+export const ImageEditDraftNarrow: Story = { ...ImageEditDraft, render: () => <DraftPreview imageEdit narrow /> }
+export const ImageEditDraftDark: Story = { ...ImageEditDraft, globals: { theme: 'dark' } }
 
 export const Disconnecting: Story = { render: () => <DraftPreview busy /> }
 export const DisconnectError: Story = { render: () => <DraftPreview failure /> }

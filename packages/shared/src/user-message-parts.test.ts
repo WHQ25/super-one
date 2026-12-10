@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { attachmentForBlock, isComposerPasteChip, isLongPaste, joinComposerTextSegments, mentionLabel, pasteSummary } from './user-message-parts'
+import { attachmentForBlock, isComposerPasteChip, isLongPaste, joinComposerTextSegments, mentionLabel, messageContextsAbove, pasteSummary, userMessageParts } from './user-message-parts'
+import { wrapImageEditMention } from './image-edit-tags'
 
 describe('joinComposerTextSegments', () => {
   it('joins one-line pastes inline and multiline pastes on their own lines', () => {
@@ -60,5 +61,26 @@ describe('attachmentForBlock', () => {
     expect(attachmentForBlock({ attachments: [photo] }, { name: 'IMG_0005.jpg' })).toBe(photo)
     expect(attachmentForBlock({ attachments: [photo] }, { name: 'missing.jpg', id: 'nope' })).toBeUndefined()
     expect(attachmentForBlock({}, { name: 'IMG_0005.jpg' })).toBeUndefined()
+  })
+})
+
+describe('image edit mentions', () => {
+  const tag = wrapImageEditMention('image-edit:move:e1:0', 'target 1')
+  const message = {
+    id: 'm1', role: 'user' as const, timestamp: 0,
+    content: [{ type: 'text' as const, text: `move ${tag} left` }],
+    contexts: [
+      { appId: 'image-edit:move:e1:0', appName: 'street.jpg', summary: 'Move Buildings', content: '<image_edit>…' },
+      { appId: 'image-edit:removeBackground:e1:1', appName: 'street.jpg', summary: 'Remove Background', content: '…</image_edit>' },
+    ],
+  }
+
+  it('reads as the chip label outside the bubble, or the request name without its context', () => {
+    expect(userMessageParts(message)).toEqual([{ text: 'move ' }, { text: 'Move Buildings' }, { text: ' left' }])
+    expect(userMessageParts({ ...message, contexts: [] })).toEqual([{ text: 'move ' }, { text: 'target 1' }, { text: ' left' }])
+  })
+
+  it('keeps a context the text mentions out of the chip row above it', () => {
+    expect(messageContextsAbove(message).map((context) => context.appId)).toEqual(['image-edit:removeBackground:e1:1'])
   })
 })

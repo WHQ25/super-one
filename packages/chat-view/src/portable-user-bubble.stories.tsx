@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ChatMessage } from '@superone/shared/agent-types'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { installFakeNativeHost } from './fixtures/native-host'
-import { userBubbleGoalMessage, userBubbleLegacyPasteMessage, userBubbleMessage, userBubbleChipsOnlyMessage, USER_BUBBLE_ANNOTATIONS, USER_BUBBLE_IMAGE_EDITS } from './fixtures/user-bubble'
+import { userBubbleGoalMessage, userBubbleLegacyPasteMessage, userBubbleMessage, userBubbleChipsOnlyMessage, userBubbleImageEditMessage, USER_BUBBLE_ANNOTATIONS, USER_BUBBLE_IMAGE_EDITS } from './fixtures/user-bubble'
 import { initializeChatViewI18n } from './i18n'
 import { PortableMessage } from './PortableMessage'
 import { storyScheme } from './scheme.story-fixtures'
@@ -90,7 +90,13 @@ export const AnnotationWithPrompt: Story = {
   args: { message: userBubbleChipsOnlyMessage({ content: [{ type: 'text', text: 'Fix this spacing' }], contexts: USER_BUBBLE_ANNOTATIONS.slice(0, 1) }) },
 }
 
-/** An AI image edit sent with no prompt: one chip per change, each opening the text the agent read for it. */
+/** An AI image edit as the chat input sends it: each change an inline chip in the text, opening on hover what the agent read for it. */
+export const ImageEditInline: Story = { args: { message: userBubbleImageEditMessage() } }
+
+/** The same edit in a narrow pane: the chips wrap with the text. */
+export const ImageEditInlineNarrow: Story = { args: { width: 320, message: userBubbleImageEditMessage() } }
+
+/** An image edit from an older message, sent with no prompt: one chip per change above the bubble, each opening the text the agent read for it. */
 export const ImageEditOnly: Story = { args: { message: userBubbleChipsOnlyMessage({ contexts: USER_BUBBLE_IMAGE_EDITS }) } }
 
 /** One change sent with a prompt, in a narrow pane: the chip stays inside the row. */

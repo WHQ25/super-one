@@ -13,10 +13,11 @@ import { CODEX_REJECT_PLAN_PLACEHOLDER, getLatestCodexThreadId, runClaudeInterce
 import { useAppStore } from '@/stores/app'
 import { Loader2, X } from 'lucide-react'
 import type { ImageEditDraft, MentionKind, SessionWriteTarget } from '@/stores/chat'
+import type { ChatInputImage, ImageEditPart } from './chat-input-api'
 import { ContextUsage } from './ContextUsage'
 import { MentionPopup, type MentionPopupHandle } from './mentions/MentionPopup'
 import { useShallow } from 'zustand/react/shallow'
-import { useEditor, EditorContent } from '@tiptap/react'
+import { useEditor, EditorContent, type JSONContent } from '@tiptap/react'
 import { useComposerDraftSync } from './chat-input/useComposerDraftSync'
 import { COMPOSER_EDITOR_ATTRIBUTES, createComposerBaseExtensions } from './chat-input/composerEditorConfig'
 import { resolveComposerMentionAttrs } from './chat-input/resolveComposerMention'
@@ -66,7 +67,7 @@ import { internalDragSource } from '@/components/sidebar/drag-drop-utils'
 import { AttachmentNode } from './attachment-node'
 import { ChipSelection } from './chip-selection'
 import { BrowserAnnotationChips } from '../../browser/BrowserAnnotationChips'
-import { ImageEditChips } from './ImageEditChips'
+import { ImageEditNode } from './image-edit-node'
 import { ReplyCommentChips } from './ReplyCommentChips'
 import { requestReplyCommentEdit } from '../transcript/reply-comment-target'
 import { buildChatImage, buildChatImageFromBase64, stageRemoteFile, uploadPending, useOriginalUploads, watchOriginals } from './attachment-originals'
@@ -196,7 +197,6 @@ function SessionChatInput({
       removeBrowserAnnotation: s.removeBrowserAnnotation,
       clearBrowserAnnotations: s.clearBrowserAnnotations,
       addImageEdit: s.addImageEdit,
-      removeImageEditChange: s.removeImageEditChange,
       addMention: s.addMention,
       removeMention: s.removeMention,
       dismissCommandPopup: s.dismissSlashCommandOutput,
@@ -273,7 +273,7 @@ function SessionChatInput({
       setText, setDraftJson, editQueuedMessage, addAttachment, removeAttachment, removeAttachmentById, clearAttachments,
       removeBrowserAnnotation,
       clearBrowserAnnotations,
-      addImageEdit, removeImageEditChange,
+      addImageEdit,
       addMention, removeMention, dismissCommandPopup, toggleMiniAppContext,
       clearMiniAppContext, removeUserSelectionAt, clearUserSelections, removeReplyComment, clearReplyComments, addDir, removeDir,
       scopedInterrupt,
@@ -293,7 +293,6 @@ function SessionChatInput({
         removeBrowserAnnotation: (id: string) => storeActions.removeBrowserAnnotation(id, target),
         clearBrowserAnnotations: () => storeActions.clearBrowserAnnotations(target),
         addImageEdit: (edit: ImageEditDraft) => storeActions.addImageEdit(edit, target),
-        removeImageEditChange: (editId: string, changeId: string) => storeActions.removeImageEditChange(editId, changeId, target),
         addMention: (m: Parameters<typeof storeActions.addMention>[0]) => storeActions.addMention(m, target),
         removeMention: (v: string) => storeActions.removeMention(v, target),
         dismissCommandPopup: () => storeActions.dismissCommandPopup(target),
@@ -1706,15 +1705,22 @@ function SessionChatInput({
 
     // Store the attachment and insert an inline chip node at the cursor, so an
     // upload reads as a file reference sitting in the message where the caret is.
-    const attachFile = useCallback(
+    const stageAttachment = useCallback(
       (att: ImageAttachment, owner?: SessionWriteTarget) => {
         const id = crypto.randomUUID()
         // Staging an original can give a remote draft its node session id; the attachment follows it.
         if (owner) storeActions.addAttachment({ ...att, id }, owner)
         else addAttachment({ ...att, id })
-        editorRef.current?.chain().focus().insertContent({ type: 'attachment', attrs: { id } }).run()
+        return id
       },
       [addAttachment, storeActions]
+    )
+    const attachFile = useCallback(
+      (att: ImageAttachment, owner?: SessionWriteTarget) => {
+        const id = stageAttachment(att, owner)
+        editorRef.current?.chain().focus().insertContent({ type: 'attachment', attrs: { id } }).run()
+      },
+      [stageAttachment]
     )
     const attachImage = useCallback(
       async (file: File, sourcePath?: string) => {
@@ -1734,16 +1740,12 @@ function SessionChatInput({
           if ('mention' in part) addMention({ ...part.mention, kind: part.mention.kind as MentionKind })
           if (!('file' in part)) return [part]
           const image = images[index]
-          if (!image) return []
-          const id = crypto.randomUUID()
-          if (image.target) storeActions.addAttachment({ ...image.attachment, id }, image.target)
-          else addAttachment({ ...image.attachment, id })
-          return [{ attachmentId: id }]
+          return image ? [{ attachmentId: stageAttachment(image.attachment, image.target) }] : []
         })
         const content = draftInlineContent(draft)
         editorRef.current?.chain().focus().insertContent(content).run()
       },
-      [addAttachment, addMention, sessionScope, storeActions]
+      [addMention, sessionScope, stageAttachment]
     )
     useLayoutEffect(() => { pastePartsRef.current = pasteParts }, [pasteParts])
 
@@ -1805,40 +1807,70 @@ function SessionChatInput({
     )
     useLayoutEffect(() => { processSelectedFilesRef.current = processSelectedFiles }, [processSelectedFiles])
 
-    const addImageFromPath = useCallback(
-      async (absPath: string) => {
-        const res = await window.app.readFileAsDataUri(absPath)
-        if (!res.ok) return
+    // A picture as an attachment ready to stage, from bytes or from a file.
+    const chatImage = useCallback(
+      async (image: ChatInputImage) => {
+        const scope = sessionScope ?? undefined
+        if ('base64' in image) {
+          const raw = image.base64.includes(',') ? image.base64.split(',').pop()! : image.base64
+          const built = await buildChatImageFromBase64(raw, image.mimeType, image.name, scope)
+          return built && image.note ? { ...built, attachment: { ...built.attachment, note: image.note } } : built
+        }
+        const res = await window.app.readFileAsDataUri(image.path)
+        if (!res.ok) return null
         const [meta, b64] = res.dataUri.split(',')
-        if (!b64) return
+        if (!b64) return null
         const mime = meta.match(/data:([^;]+)/)?.[1] ?? 'image/png'
         if (mime === 'image/svg+xml') {
           // A model reads pixels, not SVG source: attach a rendering and say where the file is.
-          const fileName = (absPath.split(/[\\/]/).pop() || 'image.svg').replace(/\.svg$/i, '.png')
-          await chatInputAPI.addImageFromBase64?.(await rasterizeSvg(res.dataUri), 'image/png', fileName, `rendering of ${absPath}`)
-          return
+          const fileName = (image.path.split(/[\\/]/).pop() || 'image.svg').replace(/\.svg$/i, '.png')
+          const built = await buildChatImageFromBase64(await rasterizeSvg(res.dataUri), 'image/png', fileName, scope)
+          return built && { ...built, attachment: { ...built.attachment, note: `rendering of ${image.path}` } }
         }
         const bin = atob(b64)
         const bytes = new Uint8Array(bin.length)
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
-        const name = absPath.split(/[\\/]/).pop() || 'image.png'
-        await attachImage(new File([bytes], name, { type: mime }), absPath)
+        const name = image.path.split(/[\\/]/).pop() || 'image.png'
+        return buildChatImage(new File([bytes], name, { type: mime }), scope, image.path)
       },
-      [attachImage],
+      [sessionScope],
     )
-    useLayoutEffect(() => { chatInputAPI.addImageFromPath = addImageFromPath })
-
-    const addImageFromBase64 = useCallback(
-      async (base64: string, mimeType: string, name: string, note?: string) => {
-        const raw = base64.includes(',') ? base64.split(',').pop()! : base64
-        const image = await buildChatImageFromBase64(raw, mimeType, name, sessionScope ?? undefined)
-        if (image) attachFile(note ? { ...image.attachment, note } : image.attachment, image.target)
+    const addImage = useCallback(
+      async (image: ChatInputImage) => {
+        const built = await chatImage(image)
+        if (built) attachFile(built.attachment, built.target)
       },
-      [attachFile, sessionScope],
+      [chatImage, attachFile],
     )
-    useLayoutEffect(() => { chatInputAPI.addImageFromBase64 = addImageFromBase64 })
+    useLayoutEffect(() => {
+      chatInputAPI.addImageFromPath = (path) => addImage({ path })
+      chatInputAPI.addImageFromBase64 = (base64, mimeType, name, note) => addImage({ base64, mimeType, name, note })
+    })
 
-    useLayoutEffect(() => { chatInputAPI.addImageEdit = addImageEdit })
+    // The AI image editor's hand-over goes in with one insert, its chips where its prompt had them.
+    const insertImageEdit = useCallback(
+      async (edit: ImageEditDraft, parts: ImageEditPart[]) => {
+        const images = await Promise.all(parts.map((part) => ('image' in part ? chatImage(part.image) : null)))
+        let originalAttachmentId: string | undefined
+        const content = parts.flatMap((part, index): JSONContent[] => {
+          if ('text' in part) return plainTextToTiptapParagraphContent(part.text)
+          if ('changeId' in part) {
+            const change = edit.changes.find((item) => item.id === part.changeId)
+            return change ? [{ type: ImageEditNode.name, attrs: { editId: edit.id, changeId: change.id, kind: change.kind, label: change.label, name: change.name } }] : []
+          }
+          const image = images[index]
+          if (!image) return []
+          const id = stageAttachment(image.attachment, image.target)
+          if (part.original) originalAttachmentId = id
+          return [{ type: 'attachment', attrs: { id } }]
+        })
+        // The chips read their change from the store, so it goes in first.
+        addImageEdit(originalAttachmentId ? { ...edit, originalAttachmentId } : edit)
+        editorRef.current?.chain().focus().insertContent(content).run()
+      },
+      [chatImage, stageAttachment, addImageEdit],
+    )
+    useLayoutEffect(() => { chatInputAPI.insertImageEdit = insertImageEdit })
 
     const handleFileSelect = useCallback(
       (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1928,6 +1960,7 @@ function SessionChatInput({
         ...createComposerBaseExtensions(() => placeholderTextRef.current),
         MentionNode,
         AttachmentNode,
+        ImageEditNode,
         PasteChipNode,
         ChipSelection,
         SlashDecoration.configure({ slashCommands: activeSlashCommands }),
@@ -2492,8 +2525,6 @@ function SessionChatInput({
         <SlotList name="chat.composer.dock.top" props={{ sessionId: displayedSessionId ?? null, projectPath: sessionProject ?? null }} />
 
         <BrowserAnnotationChips annotations={browserAnnotations} onRemove={removeBrowserAnnotation} onClear={clearBrowserAnnotations} />
-
-        <ImageEditChips edits={imageEdits} onRemove={removeImageEditChange} />
 
         <ReplyCommentChips comments={replyComments} onOpen={requestReplyCommentEdit} onRemove={removeReplyComment} onClear={clearReplyComments} />
 

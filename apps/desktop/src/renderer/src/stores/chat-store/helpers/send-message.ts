@@ -9,7 +9,7 @@ import { pendingSlashCommandFrom } from '@superone/chat-core'
 import { deliverUserSend } from './send-replay'
 import { newMessageId } from '@superone/shared/message-id'
 import { browserAnnotationContext, buildBrowserAnnotationText } from './browser-annotation'
-import { imageEditContexts } from './image-edit'
+import { imageEditContexts, imageEditToSend } from './image-edit'
 import { miniAppContextText, quotedSelectionsText, replyCommentsText } from '@superone/shared/message-context-text'
 import { createDefaultPerSessionState, createSessionId } from '../defaults'
 import { createLocalTextUserMessage, formatCodexLoginStart, parseCodexCommand, type CodexCommand } from './codex-helpers'
@@ -24,6 +24,7 @@ import type { ChatProvider, ChatStore, InputSegment, Mention, SendMessageOptions
 import { callSession, hostTakesDesktopChoices, resetHostSession } from '@/lib/session-client'
 import { formatEnvironmentMentionReminder } from '@superone/shared/environment-mention'
 import { expandPathRefTagsForAgent } from '@superone/shared/miniapp-prompt-tags'
+import { imageEditTagIds } from '@superone/shared/image-edit-tags'
 import { isBuiltinCapabilityId } from '@superone/shared/capability-prompt-tags'
 import { extensionBrowserForBundle, formatChromiumBrowserMentionReminder, isChromiumBrowserBundle } from '@superone/shared/chrome-browser-apps'
 import { sendStartsStreaming, shouldQueueUserSend } from './session-send-request'
@@ -164,7 +165,12 @@ export async function sendMessageImpl(
   const userAttachments = explicitAttachments ?? session.attachments
   const attachments: ImageAttachment[] = [...userAttachments, ...annotationImages]
   const annotationSuffix = annotations.map((a) => `\n\n${buildBrowserAnnotationText(a)}`).join('')
-  const imageEditChips = (session.imageEdits ?? []).flatMap(imageEditContexts)
+  // An edit goes with the changes the text still mentions (deleting a chip drops its change), or alone with its original.
+  const mentionedEdits = new Set(imageEditTagIds(content))
+  const attachmentIds = new Set(userAttachments.flatMap((attachment) => (attachment.id ? [attachment.id] : [])))
+  const imageEditChips = (session.imageEdits ?? [])
+    .flatMap((edit) => imageEditToSend(edit, mentionedEdits, attachmentIds) ?? [])
+    .flatMap(imageEditContexts)
   const imageEditSuffix = imageEditChips.map((ctx) => `\n\n${ctx.content}`).join('')
   const mentions: Mention[] = explicitMentions ?? session.mentions
 

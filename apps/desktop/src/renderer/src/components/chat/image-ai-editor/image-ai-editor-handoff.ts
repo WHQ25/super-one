@@ -1,9 +1,11 @@
 import type { MediaComposerReference } from '@superone/shared/media-composer'
-import { chatInputAPI } from '../composer/chat-input-api'
+import { chatInputAPI, type ImageEditPart } from '../composer/chat-input-api'
+import { splitPrompt } from '../composer/media-composer/prompt-tokens'
 import type { AiEditSubmission } from './ImageAIEditor'
 import type { AiEditImage } from './image-ai-editor-export'
 import { changeLabel } from './image-ai-editor-labels'
-import { buildAiEditPrompt, buildAiEditRequest, type AiEditPromptImages } from './image-ai-editor-prompt'
+import { MASK_MARK } from './image-ai-editor-mark-tokens'
+import { buildAiEditPrompt, buildAiEditRequest, MASK_NAME, targetName, type AiEditChange, type AiEditPromptImages } from './image-ai-editor-prompt'
 
 export interface AiEditSource {
   /** Path of the original on this machine. */
@@ -30,50 +32,82 @@ function sourceNote(submission: AiEditSubmission, source: AiEditSource): string 
   return `The original is an SVG file at ${source.path}; the attached picture is a rendering of it. When the change can be made in the SVG source, edit the source; otherwise ${first.charAt(0).toLowerCase()}${first.slice(1)}${hidden}`
 }
 
+/** How the request names a change, which is what the agent reads where its chip sits in the message. */
+function changeName(change: AiEditChange): string {
+  if (change.number !== undefined) return targetName(change.number)
+  return change.kind === 'mask' ? MASK_NAME : 'the background removal'
+}
+
 /**
- * Stage the edit in the chat input: the pictures as attachments and each change
- * as a chip, for the agent to carry out with its image tools.
+ * Stage the edit in the chat input as the composer's prompt had it: the original, guide and
+ * mask, then the text with each mark as a change chip and each reference picture where it
+ * sat. Changes the prompt has no place for (Remove Background) follow it.
  */
 export async function sendAiEditToAgent(submission: AiEditSubmission, source: AiEditSource): Promise<AiEditHandoff> {
-  const { addImageFromPath, addImageFromBase64, addImageEdit } = chatInputAPI
-  if (!addImageFromPath || !addImageFromBase64 || !addImageEdit) return { ok: false, reason: 'noChatInput' }
+  const { insertImageEdit } = chatInputAPI
+  if (!insertImageEdit) return { ok: false, reason: 'noChatInput' }
+  const parts: ImageEditPart[] = []
   let originalName = source.name
   if (ATTACHABLE_FILE.test(source.path)) {
-    await addImageFromPath(source.path)
+    parts.push({ image: { path: source.path }, original: true })
   } else {
     const raster = submission.rasterOriginal()
     originalName = raster.name
-    await addImageFromBase64(raster.base64, raster.mimeType, raster.name, `rendering of ${source.path}`)
+    parts.push({ image: { base64: raster.base64, mimeType: raster.mimeType, name: raster.name, note: `rendering of ${source.path}` }, original: true })
   }
   const images: AiEditPromptImages = { original: JSON.stringify(originalName) }
   if (submission.guide) {
     images.guide = JSON.stringify(submission.guide.name)
-    await addImageFromBase64(submission.guide.base64, submission.guide.mimeType, submission.guide.name, 'markup guide, not the image to edit')
+    parts.push({ image: { ...submission.guide, note: 'markup guide, not the image to edit' } })
   }
   if (submission.mask) {
     images.mask = JSON.stringify(submission.mask.name)
-    await addImageFromBase64(submission.mask.base64, submission.mask.mimeType, submission.mask.name, 'edit mask: white = change, black = keep')
-  }
-  for (const reference of submission.references) {
-    await addImageFromBase64(reference.base64, reference.mediaType, reference.name, 'reference picture for the edit')
+    parts.push({ image: { ...submission.mask, note: 'edit mask: white = change, black = keep' } })
   }
   const references = submission.references.length
     ? ` I also attached reference pictures for the edit: ${submission.references.map((reference) => JSON.stringify(reference.name)).join(', ')}.`
     : ''
-  const request = buildAiEditRequest({ ...submission, images, sourceNote: sourceNote(submission, source) + references })
-  addImageEdit({
-    id: crypto.randomUUID(),
-    imageName: originalName,
-    intro: request.intro,
-    changes: request.changes.map((change, index) => ({
-      id: String(index),
-      kind: change.kind,
-      label: changeLabel(change, submission.instruction),
-      text: change.text,
-      leftover: change.leftover,
-    })),
-    ignored: [],
-  })
+  const request = buildAiEditRequest({ ...submission, instruction: '', images, sourceNote: sourceNote(submission, source) + references })
+  const changes = request.changes.map((change, index) => ({
+    id: String(index),
+    kind: change.kind,
+    label: changeLabel(change),
+    name: changeName(change),
+    text: change.text,
+    leftover: change.leftover,
+  }))
+  // The prompt mentions a mark by its id: a target's selection, or the mask.
+  const markId = (change: AiEditChange) => (change.number !== undefined ? submission.document.selections[change.number - 1]!.id : change.kind === 'mask' ? MASK_MARK : null)
+  const changeByMark = new Map(request.changes.flatMap((change, index) => {
+    const id = markId(change)
+    return id ? [[id, changes[index]!] as const] : []
+  }))
+  const referencePart = (reference: AiEditSubmission['references'][number]): ImageEditPart => (
+    { image: { base64: reference.base64, mimeType: reference.mediaType, name: reference.name, note: 'reference picture for the edit' } }
+  )
+  const placed = new Set<string>()
+  for (const part of splitPrompt(submission.prompt)) {
+    if ('text' in part) {
+      parts.push(part)
+      continue
+    }
+    const change = changeByMark.get(part.token)
+    const reference = submission.references.find((item) => item.id === part.token)
+    if (change) parts.push({ changeId: change.id })
+    else if (reference) parts.push(referencePart(reference))
+    placed.add(part.token)
+  }
+  for (const reference of submission.references) {
+    if (!placed.has(reference.id)) parts.push(referencePart(reference))
+  }
+  for (const [index, change] of changes.entries()) {
+    const id = markId(request.changes[index]!)
+    if (id && placed.has(id)) continue
+    const last = parts.at(-1)
+    if (last && 'text' in last && !/\s$/.test(last.text)) parts.push({ text: ' ' })
+    parts.push({ changeId: change.id })
+  }
+  await insertImageEdit({ id: crypto.randomUUID(), imageName: originalName, intro: request.intro, changes, ignored: [] }, parts)
   return { ok: true }
 }
 

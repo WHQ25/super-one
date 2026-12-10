@@ -32,7 +32,7 @@ import { CopyableMarkdown, InsightBlock } from '../markdown/CopyableMarkdown'
 import { CollabTaskBubble } from './CollabTaskBubble'
 import { CopyButton, useCopyFeedback } from './chat-message/copy-button'
 import { userCopyHtml } from './chat-message/user-copy-html'
-import { userMessageHasBubbleContent, userMessageParts } from '@superone/shared/user-message-parts'
+import { messageContextsAbove, userMessageHasBubbleContent, userMessageParts } from '@superone/shared/user-message-parts'
 import { tryCopy, tryCopyRich } from '@/lib/clipboard'
 import { fileLinkComponents } from '../markdown/chat-markdown-components'
 import { DesktopReasoning } from './ReasoningBlock'
@@ -229,6 +229,7 @@ export const ChatMessage = memo(function ChatMessage({
   // Text, images, mentions and paste chips in message order: the copy's HTML
   // flavour keeps each chip where it sat, so pasting restores the message.
   const userCopyParts = useMemo(() => (isUser ? userMessageParts(message) : []), [isUser, message])
+  const contextsAbove = useMemo(() => messageContextsAbove(message), [message])
   const hasUserImages = userCopyParts.some((part) => 'attachment' in part && part.attachment.mimeType.startsWith('image/'))
   const hasUserChips = hasUserImages || userCopyParts.some((part) => 'mention' in part || 'paste' in part)
   const { copied: userCopied, run: runUserCopy } = useCopyFeedback()
@@ -331,8 +332,8 @@ export const ChatMessage = memo(function ChatMessage({
           ? <TurnSummaryAboveFooter summary={message.metadata.turnSummary} />
           : undefined}
         assistantFooter={assistantFooter}
-        contexts={message.contexts && message.contexts.length > 0
-          ? <MessageContextChips contexts={message.contexts} />
+        contexts={contextsAbove.length > 0
+          ? <MessageContextChips contexts={contextsAbove} />
           : undefined}
         sendFailure={sendFailure
           ? (

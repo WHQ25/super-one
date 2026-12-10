@@ -4,6 +4,7 @@ import { wrapCapabilityMention } from '@superone/shared/capability-prompt-tags'
 import { wrapGitMention } from '@superone/shared/git-mention-tags'
 import { encodeMcpMentionValue, formatMcpResourceReminder, wrapMcpResourceMention } from '@superone/shared/mcp-app-mentions'
 import { wrapPathRefMention } from '@superone/shared/miniapp-prompt-tags'
+import { wrapImageEditMention } from '@superone/shared/image-edit-tags'
 import { BROWSER_ANNOTATION_CONTEXT_PREFIX, IMAGE_EDIT_CONTEXT_PREFIX } from '@superone/shared/user-message-parts'
 
 /**
@@ -84,7 +85,7 @@ export const USER_BUBBLE_ANNOTATIONS: ChatMessageContext[] = [
   },
 ]
 
-/** An AI image edit as sent: one context per change, their contents in order being the request the agent read. */
+/** An AI image edit as an older message sent it: one context per change, the instruction one of them, their contents in order being the request the agent read. */
 export const USER_BUBBLE_IMAGE_EDITS: ChatMessageContext[] = [
   {
     appId: `${IMAGE_EDIT_CONTEXT_PREFIX}move:e1:0`,
@@ -111,6 +112,24 @@ export const USER_BUBBLE_IMAGE_EDITS: ChatMessageContext[] = [
     content: 'Instruction: Make it a clear night with fewer people\n</image_edit>',
   },
 ]
+
+/**
+ * An AI image edit as the chat input sends it: the original first, then the prompt with each
+ * change as an inline chip, drawn from the context that carried it.
+ */
+export function userBubbleImageEditMessage(): ChatMessage {
+  const [move, remove, mask] = USER_BUBBLE_IMAGE_EDITS
+  const tag = (context: ChatMessageContext, name: string) => wrapImageEditMention(context.appId, name)
+  return userBubbleMessage({
+    content: [
+      { type: 'image', name: USER_BUBBLE_PHOTO.name, id: USER_BUBBLE_PHOTO.id },
+      { type: 'text', text: `${tag(move!, 'target 1')} 挪到路口，${tag(remove!, 'target 2')} 去掉，${tag(mask!, 'the masked area')} 改成晴朗的夜景，人少一点`, isPaste: false },
+    ],
+    attachments: [USER_BUBBLE_PHOTO],
+    userSelections: [],
+    contexts: [move!, remove!, { ...mask!, content: `${mask!.content}\n</image_edit>` }],
+  })
+}
 
 /** Sent with no prompt: chips only, no empty bubble. Pass the contexts and quotes it carries. */
 export function userBubbleChipsOnlyMessage(overrides: Partial<ChatMessage>): ChatMessage {

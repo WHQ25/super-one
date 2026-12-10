@@ -7,7 +7,10 @@ import { wrapMcpResourceMention } from '@superone/shared/mcp-app-mentions'
 import { wrapEnvironmentMention } from '@superone/shared/environment-mention'
 import { wrapSessionMention } from '@superone/shared/miniapp-prompt-tags'
 import { wrapPathRefMention } from '@superone/shared/user-mention-parser'
+import { wrapImageEditMention } from '@superone/shared/image-edit-tags'
+import { imageEditContextId } from '@/stores/chat-store/helpers/image-edit'
 import type { InputSegment } from '@/stores/chat-store/types'
+import type { ImageEditNodeAttrs } from '../image-edit-node'
 import type { MentionNodeAttrs } from '../mentions/mention-node'
 
 function mentionText(attrs: MentionNodeAttrs): string {
@@ -36,6 +39,9 @@ export function serializeComposerDocument(doc: JSONContent | null, text: string,
       const attrs = node.attrs as MentionNodeAttrs
       mentions.push(attrs)
       current += ` ${mentionText(attrs)} `
+    } else if (node.type === 'imageEdit') {
+      const { editId, changeId, kind, name } = node.attrs as ImageEditNodeAttrs
+      current += wrapImageEditMention(imageEditContextId(editId, { id: changeId, kind }), name)
     } else if (node.type === 'attachment') { flush(); segments.push({ attachmentId: node.attrs!.id }) }
     else if (node.type === 'hardBreak') current += '\n'
     else if (node.type === 'pasteChip') { flush(); segments.push({ text: node.attrs!.text, isPaste: true }) }

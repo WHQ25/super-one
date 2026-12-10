@@ -6,6 +6,8 @@ import type { AgentEvent, ChatMessage, ClaudeResources, CodexResources } from '@
 import type { BrowserAnnotation } from './chat'
 import { useQueuedSteeringStore } from './queued-steering'
 import { failedMessageResend } from '@superone/shared/send-failure'
+import { wrapImageEditMention } from '@superone/shared/image-edit-tags'
+import { imageEditContextId } from './chat-store/helpers/image-edit'
 
 const mockSetActiveWorktree = vi.fn()
 const mockClearWorktree = vi.fn().mockResolvedValue(undefined)
@@ -6602,21 +6604,23 @@ describe('reply comments (sticky notes on agent replies)', () => {
     imageName: 'street.jpg',
     intro: 'Edit "street.jpg" (800×600 px).',
     changes: [
-      { id: '0', kind: 'move' as const, label: 'Move Buildings', text: 'Target 1: "Buildings" at [10, 10, 110, 60]\n- Move it 40 px right.' },
-      { id: '1', kind: 'remove' as const, label: 'Remove Car', text: 'Target 2: "Car" at [200, 10, 250, 60]\n- Remove it.', leftover: 'box 2 in "street-ai-guide.png"' },
-      { id: '2', kind: 'mask' as const, label: 'Masked Area', text: 'Mask: "street-ai-mask.png"' },
+      { id: '0', kind: 'move' as const, label: 'Move Buildings', name: 'target 1', text: 'Target 1: "Buildings" at [10, 10, 110, 60]\n- Move it 40 px right.' },
+      { id: '1', kind: 'remove' as const, label: 'Remove Car', name: 'target 2', text: 'Target 2: "Car" at [200, 10, 250, 60]\n- Remove it.', leftover: 'box 2 in "street-ai-guide.png"' },
+      { id: '2', kind: 'mask' as const, label: 'Masked Area', name: 'the masked area', text: 'Mask: "street-ai-mask.png"' },
     ],
     ignored: [],
   }
+  /** How the composer writes a change's chip into the text. */
+  const editTag = (index: number) => wrapImageEditMention(imageEditContextId('e1', imageEdit.changes[index]!), imageEdit.changes[index]!.name)
 
-  it('sends the image edit changes left in the composer as one request, and keeps a chip per change on the bubble', async () => {
+  it('sends the image edit changes the text still mentions as one request, and keeps a context per change for the bubble', async () => {
     const store = useChatStore.getState()
     store.addImageEdit(imageEdit)
-    store.removeImageEditChange('e1', '1')
-    await store.sendMessage('')
-    // Like every block a send appends, the request starts with a blank line, typed words or not.
+    // The chip of change 1 was deleted from the composer.
+    const text = `Move ${editTag(0)} into ${editTag(2)}`
+    await store.sendMessage(text)
     expect(mockWindowEnvironment.sendSessionMessage.mock.calls[0][1].text).toBe([
-      '',
+      text,
       '<image_edit>\nEdit "street.jpg" (800×600 px).',
       // The guide was drawn before the chip was removed, so the agent is told what to skip in it.
       'No longer part of this request, so ignore: box 2 in "street-ai-guide.png".',
@@ -6631,11 +6635,23 @@ describe('reply comments (sticky notes on agent replies)', () => {
     expect(sess.imageEdits).toEqual([])
   })
 
-  it('drops an image edit with its last change', () => {
+  it('sends the intro alone while the original is left without a change, and nothing once that goes too', async () => {
     const store = useChatStore.getState()
-    store.addImageEdit(imageEdit)
-    for (const change of imageEdit.changes) store.removeImageEditChange('e1', change.id)
-    expect(getActiveDraftSession('/test')!.imageEdits).toEqual([])
+    store.addAttachment({ id: 'original', name: 'street.jpg', mimeType: 'image/jpeg', base64: 'AAAA' })
+    store.addImageEdit({ ...imageEdit, originalAttachmentId: 'original' })
+    await store.sendMessage('make it night')
+    expect(mockWindowEnvironment.sendSessionMessage.mock.calls[0][1].text).toBe([
+      'make it night',
+      '<image_edit>\nEdit "street.jpg" (800×600 px).',
+      'No longer part of this request, so ignore: box 2 in "street-ai-guide.png".\n</image_edit>',
+    ].join('\n\n'))
+    expect(getActiveDraftSession('/test')!.messages.find((m) => m.role === 'user')?.contexts?.map(({ appId, summary }) => [appId, summary])).toEqual([
+      ['image-edit:edit:e1', 'street.jpg'],
+    ])
+
+    store.addImageEdit({ ...imageEdit, originalAttachmentId: 'original' })
+    await store.sendMessage('unrelated')
+    expect(mockWindowEnvironment.sendSessionMessage.mock.calls[1][1].text).toBe('unrelated')
   })
 
   it('a Resend from the transcript row gives the agent the same text the first send did', async () => {
@@ -6646,13 +6662,13 @@ describe('reply comments (sticky notes on agent replies)', () => {
     store.addReplyComment(comment)
     store.addBrowserAnnotation({ id: 'a1', kind: 'element', selector: '#btn', comment: 'too tight', pageUrl: 'https://x', pageTitle: 'X', screenshot: null, styleChanges: [] })
     store.addImageEdit(imageEdit)
-    await store.sendMessage('fix it')
+    await store.sendMessage(`fix ${editTag(0)}`)
     const payload = mockWindowEnvironment.sendSessionMessage.mock.calls[0][1]
     const row = getActiveDraftSession('/test')!.messages.find((m) => m.role === 'user')!
     const resend = failedMessageResend({ ...row, metadata: { sendFailure: { error: 'offline' } } })
     expect(resend).toMatchObject({
       content: payload.text,
-      text: 'fix it',
+      text: `fix ${editTag(0)}`,
       userSelections: ['first quote', 'second quote'],
       replyComments: [{ quote: 'use a Range', text: 'why not marks?' }],
       contexts: row.contexts,

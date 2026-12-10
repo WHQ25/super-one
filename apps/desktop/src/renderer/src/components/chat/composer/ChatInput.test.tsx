@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { chatActions, activeSessionState, editorState, useChatStore, mentionPopup, sessionScope, goalState, scheduledSend, providerSelection } = vi.hoisted(() => {
@@ -14,7 +14,7 @@ const { chatActions, activeSessionState, editorState, useChatStore, mentionPopup
     status: 'idle' as 'idle' | 'streaming',
     attachments: [] as Array<{ id?: string; mimeType: string; base64: string; name: string }>,
     browserAnnotations: [] as Array<{ id: string }>,
-    imageEdits: [] as Array<{ id: string; imageName: string; intro: string; changes: Array<{ id: string; kind: 'move' | 'mask'; label: string; text: string }>; ignored: string[] }>,
+    imageEdits: [] as Array<{ id: string; imageName: string; intro: string; changes: Array<{ id: string; kind: 'move' | 'mask'; label: string; name: string; text: string }>; ignored: string[] }>,
     mentions: [] as Array<{ kind: 'file' | 'directory' | 'agent'; value: string; displayName: string }>,
     permissionMode: 'default' as const,
     hasPendingInteraction: false,
@@ -95,7 +95,6 @@ const { chatActions, activeSessionState, editorState, useChatStore, mentionPopup
     removeAttachmentById: vi.fn(),
     clearAttachments: vi.fn(),
     addImageEdit: vi.fn(),
-    removeImageEditChange: vi.fn(),
     addMention: vi.fn(),
     removeMention: vi.fn(),
     dismissSlashCommandOutput: vi.fn(),
@@ -1980,31 +1979,41 @@ describe('ChatInput paste', () => {
     expect(editorState.insertContentCalls).toEqual([{ type: 'pasteChip', attrs: { text: 'one\ntwo\nthree\nfour' } }])
   })
 
-  it('stages an image edit handed over by the AI editor on its own session, one removable chip per change', async () => {
+  it('stages an image edit handed over by the AI editor on its own session, in one insert with its chips where the prompt had them', async () => {
     const edit = {
       id: 'e1',
-      imageName: 'street.jpg',
-      intro: 'Edit "street.jpg" (800×600 px).',
+      imageName: 'street.png',
+      intro: 'Edit "street.png" (800×600 px).',
       changes: [
-        { id: '0', kind: 'move' as const, label: 'Move Buildings', text: 'Target 1: "Buildings" at [10, 10, 110, 60]' },
-        { id: '1', kind: 'mask' as const, label: 'Masked Area', text: 'Mask: "street-ai-mask.png"' },
+        { id: '0', kind: 'move' as const, label: 'Move Buildings', name: 'target 1', text: 'Target 1: "Buildings" at [10, 10, 110, 60]' },
+        { id: '1', kind: 'mask' as const, label: 'Masked Area', name: 'the masked area', text: 'Mask: "street-ai-mask.png"' },
       ],
       ignored: [],
     }
+    const png = (name: string) => ({ base64: 'QUJD', mimeType: 'image/png', name })
     sessionScope.value = { projectPath: '/project', sessionId: 'session-1' }
-    const { rerender } = render(<ChatInput />)
-    act(() => chatInputAPI.addImageEdit!(edit))
-    expect(chatActions.addImageEdit).toHaveBeenCalledWith(edit, sessionScope.value)
+    render(<ChatInput />)
+    await act(() => chatInputAPI.insertImageEdit!(edit, [
+      { image: png('street.png'), original: true },
+      { text: 'move ' },
+      { changeId: '0' },
+      { text: ' like ' },
+      { image: png('style.png') },
+      { changeId: '1' },
+    ]))
 
-    activeSessionState.imageEdits = [edit]
-    rerender(<ChatInput />)
-    expect(screen.getByText('Move Buildings')).toBeInTheDocument()
-    fireEvent.click(within(screen.getByText('Masked Area').closest('button')!).getByRole('button', { name: 'Remove Change' }))
-    expect(chatActions.removeImageEditChange).toHaveBeenCalledWith('e1', '1', sessionScope.value)
-
-    // The chips alone are something to send.
-    await clickSend()
-    expect(chatActions.sendMessage).toHaveBeenCalled()
+    const ids = chatActions.addAttachment.mock.calls.map((call) => (call[0] as { id: string }).id)
+    expect(chatActions.addAttachment.mock.calls.map((call) => (call[0] as { name: string }).name)).toEqual(['street.png', 'style.png'])
+    // The chips read their change from the store, so the edit is there before they are.
+    expect(chatActions.addImageEdit).toHaveBeenCalledWith({ ...edit, originalAttachmentId: ids[0] }, sessionScope.value)
+    expect(editorState.insertContentCalls).toEqual([[
+      { type: 'attachment', attrs: { id: ids[0] } },
+      { type: 'text', text: 'move ' },
+      { type: 'imageEdit', attrs: { editId: 'e1', changeId: '0', kind: 'move', label: 'Move Buildings', name: 'target 1' } },
+      { type: 'text', text: ' like ' },
+      { type: 'attachment', attrs: { id: ids[1] } },
+      { type: 'imageEdit', attrs: { editId: 'e1', changeId: '1', kind: 'mask', label: 'Masked Area', name: 'the masked area' } },
+    ]])
   })
 
   it('leaves a short paste, and a lone link of any length, to the editor as text', () => {

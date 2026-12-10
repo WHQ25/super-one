@@ -9,6 +9,7 @@ import {
   AGENT_TAG_REGEX,
   encodeAgentMentionValue,
 } from './agent-mention-tags'
+import { IMAGE_EDIT_TAG_REGEX } from './image-edit-tags'
 import { GIT_HOST_TAG_REGEX, GIT_TAG_REGEX, GITHUB_CONTEXT_REGEX, gitTagDisplayName, gitTagValue } from './git-mention-tags'
 import { MCP_RESOURCE_REMINDER_REGEX, MCP_RESOURCE_TAG_REGEX, mcpResourceTagMention } from './mcp-app-mentions'
 import { MCP_APP_TOOLS_REMINDER_REGEX } from './mcp-app-tools'
@@ -39,6 +40,8 @@ export type UserMentionKind =
   | 'git'
   /** MCP server item (`mentions/search`) — value is `<server>:<uri>` (see `mcp-app-mentions`). */
   | 'mcp-resource'
+  /** A change from the AI image editor — value is its context's app id (see `image-edit-tags`). */
+  | 'image-edit'
   | StoredCapabilityId
 
 export type UserTextSegment =
@@ -172,6 +175,16 @@ function findMcpResourceTags(text: string): TagMatch[] {
   return out
 }
 
+function findImageEditTags(text: string): TagMatch[] {
+  return Array.from(text.matchAll(IMAGE_EDIT_TAG_REGEX), (m) => ({
+    start: m.index,
+    end: m.index + m[0].length,
+    kind: 'image-edit' as const,
+    displayName: m[1]!.trim(),
+    value: m[2]!.trim(),
+  }))
+}
+
 function findAgentTags(text: string): TagMatch[] {
   const out: TagMatch[] = []
   const re = new RegExp(AGENT_TAG_REGEX)
@@ -239,6 +252,7 @@ export function parseUserMentions(text: string): UserTextSegment[] {
     ...findEnvironmentTags(withoutReminder),
     ...findGitTags(withoutReminder),
     ...findMcpResourceTags(withoutReminder),
+    ...findImageEditTags(withoutReminder),
     ...findAgentTags(withoutReminder),
     ...findPathRefTags(withoutReminder),
   ].sort((a, b) => a.start - b.start)

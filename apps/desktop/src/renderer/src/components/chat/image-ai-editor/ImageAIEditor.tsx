@@ -21,7 +21,7 @@ import { AiLayerPanel } from './AiLayerPanel'
 import { AiSelectionPanel } from './AiSelectionPanel'
 import { buildAiEditGeneration, imageOrdinal } from './image-ai-editor-handoff'
 import { changeLabel } from './image-ai-editor-labels'
-import { buildAiEditRequest } from './image-ai-editor-prompt'
+import { buildAiEditRequest, MASK_NAME, targetName } from './image-ai-editor-prompt'
 import { MASK_MARK, applyPromptMarks, emptyRemovedMarks } from './image-ai-editor-mark-tokens'
 import { buildAiEditResult, type AiEditResult } from './image-ai-editor-export'
 import {
@@ -49,6 +49,8 @@ export interface AiEditSubmission extends AiEditResult {
   hiddenLayers: string[]
   /** Pictures the user added in the composer, which travel after the original, guide and mask. */
   references: ComposerReference[]
+  /** The composer's prompt with its marks and references as tokens, which the agent hand-over lays out inline. */
+  prompt: string
 }
 
 export interface ImageAIEditorProps {
@@ -254,12 +256,12 @@ export function ImageAIEditor({ src, name, filePath, session, initialDocument = 
   const selectedSummary = selectedChange && { kind: selectedChange.kind, label: changeLabel(selectedChange) }
   const references = media.form.references
   /** The prompt as the request reads it: marks by their target number, references as the receiver names them. */
-  const resolveInstruction = useCallback((referenceName: (index: number, reference: ComposerReference) => string) => resolvePromptTokens(prompt, (id) => {
-    if (id === MASK_MARK) return 'the masked area'
+  const resolveInstruction = useCallback((referenceName: (index: number) => string) => resolvePromptTokens(prompt, (id) => {
+    if (id === MASK_MARK) return MASK_NAME
     const target = doc.selections.findIndex((selection) => selection.id === id)
-    if (target >= 0) return `target ${target + 1}`
+    if (target >= 0) return targetName(target + 1)
     const index = references.findIndex((reference) => reference.id === id)
-    return index >= 0 ? referenceName(index, references[index]!) : ''
+    return index >= 0 ? referenceName(index) : ''
   }), [prompt, doc.selections, references])
   const markChip = useCallback((id: string): PromptChip | undefined => {
     const change = markChanges.get(id)
@@ -304,11 +306,12 @@ export function ImageAIEditor({ src, name, filePath, session, initialDocument = 
     setHandoffError('')
     try {
       const result = buildAiEditResult(image.element, image, history.present, '', name, { guide: includeGuide })
-      // A model gets the original, the guide and the mask before the references; the agent sees file names.
+      // A model gets the original, the guide and the mask before the references; the agent gets the prompt as it is.
       const before = 1 + (result.guide ? 1 : 0) + (result.mask ? 1 : 0)
       const submission: AiEditSubmission = {
         ...result,
-        instruction: resolveInstruction((index, reference) => (agentMode ? JSON.stringify(reference.name) : imageOrdinal(before + index))),
+        instruction: agentMode ? '' : resolveInstruction((index) => imageOrdinal(before + index)),
+        prompt,
         svg,
         hiddenLayers: layers.filter((layer) => hiddenLayers.has(layer.index)).map((layer) => layer.label),
         references,
@@ -331,7 +334,7 @@ export function ImageAIEditor({ src, name, filePath, session, initialDocument = 
     } finally {
       setSubmitting(false)
     }
-  }, [image, canSubmit, history.present, resolveInstruction, references, name, includeGuide, svg, layers, hiddenLayers, agentMode, onSendToAgent, onClose, filePath, session, resultTarget, media, t])
+  }, [image, canSubmit, history.present, resolveInstruction, prompt, references, name, includeGuide, svg, layers, hiddenLayers, agentMode, onSendToAgent, onClose, filePath, session, resultTarget, media, t])
 
   useEffect(() => {
     // The editor is the top layer. A key it uses, or one a viewer underneath would act on

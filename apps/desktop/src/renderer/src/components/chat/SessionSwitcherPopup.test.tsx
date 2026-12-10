@@ -547,6 +547,7 @@ describe('SessionSwitcherPopup commit routing', () => {
 
     const selectProjectMock = vi.fn(async (projectPath?: string) => {
       useChatStore.setState({ activeProject: projectPath ?? null })
+      return true
     })
     const switchSessionMock = vi.fn().mockResolvedValue(undefined)
     const focusProjectMock = vi.fn().mockResolvedValue(undefined)
@@ -586,7 +587,7 @@ describe('SessionSwitcherPopup commit routing', () => {
       _previousFocusedSession: { projectPath: '/p', sessionId: 's2' },
     })
 
-    const selectProjectMock = vi.fn().mockResolvedValue(undefined)
+    const selectProjectMock = vi.fn().mockResolvedValue(true)
     const switchSessionMock = vi.fn().mockResolvedValue(undefined)
     useAppStore.setState({ selectProject: selectProjectMock })
     useChatStore.setState({ switchSession: switchSessionMock })
@@ -603,7 +604,7 @@ describe('SessionSwitcherPopup commit routing', () => {
     })
     await act(async () => { await Promise.resolve() })
 
-    expect(switchSessionMock).toHaveBeenCalledWith('s2')
+    expect(switchSessionMock).toHaveBeenCalledWith('s2', 'switchToSession')
     expect(selectProjectMock).not.toHaveBeenCalled()
   })
 })

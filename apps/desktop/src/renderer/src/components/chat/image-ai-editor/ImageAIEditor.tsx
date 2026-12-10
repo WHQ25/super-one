@@ -2,24 +2,27 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Brush, Eraser, ImageOff, Layers, Loader2, Redo2, ScanSearch, SquareDashedMousePointer, Trash2, Undo2, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button } from '@superone/ui/components/ui/button'
 import { CommandShortcut } from '@superone/ui/components/ui/command'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { cn } from '@superone/ui/lib/utils'
-import { ImageEditChip } from '@superone/chat-view/presenters/MessageContextChips'
 import type { SessionWriteTarget } from '@/stores/chat'
 import type { ComposerValue } from '../composer/composer-slot/composer-stack'
-import { ImageComposerBody } from '../composer/media-composer/ImageComposer'
+import { ImageComposerBody, type PromptMarks } from '../composer/media-composer/ImageComposer'
+import type { PromptChip } from '../composer/media-composer/ImagePromptField'
+import type { ComposerReference } from '../composer/media-composer/MediaReferences'
+import { toggleControl } from '../composer/media-composer/MediaSelectors'
 import { holdMediaRun } from '../composer/media-composer/media-composer-runs'
 import { prepareMediaTarget } from '../composer/media-composer/prepare-media-target'
+import { resolvePromptTokens } from '../composer/media-composer/prompt-tokens'
 import { useMediaComposer } from '../composer/media-composer/use-media-composer'
 import { pushHistory, redoHistory, undoHistory } from '../image-editor/image-editor-model'
 import { AiEditorStage, type AiStageLayout } from './AiEditorStage'
 import { AiLayerPanel } from './AiLayerPanel'
 import { AiSelectionPanel } from './AiSelectionPanel'
-import { buildAiEditGeneration } from './image-ai-editor-handoff'
+import { buildAiEditGeneration, imageOrdinal } from './image-ai-editor-handoff'
 import { changeLabel } from './image-ai-editor-labels'
 import { buildAiEditRequest } from './image-ai-editor-prompt'
+import { MASK_MARK, applyPromptMarks, emptyRemovedMarks } from './image-ai-editor-mark-tokens'
 import { buildAiEditResult, type AiEditResult } from './image-ai-editor-export'
 import {
   EMPTY_AI_DOCUMENT,
@@ -44,6 +47,8 @@ export interface AiEditSubmission extends AiEditResult {
   svg: boolean
   /** Labels of the SVG layers the user switched off. */
   hiddenLayers: string[]
+  /** Pictures the user added in the composer, which travel after the original, guide and mask. */
+  references: ComposerReference[]
 }
 
 export interface ImageAIEditorProps {
@@ -128,7 +133,9 @@ export function ImageAIEditor({ src, name, filePath, session, initialDocument = 
   const [draft, setDraft] = useState<AiEditDocument | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [freshId, setFreshId] = useState<string | null>(null)
-  /** The selected target as it was before the user dragged, resized or rotated it; its panel shrinks to Done. */
+  /** The target whose full menu is open, a fresh one included; any other picked target shows its summary first. Only it can be dragged. */
+  const [menuId, setMenuId] = useState<string | null>(null)
+  /** The selected target as it was before the user dragged, resized or rotated it; its panel shrinks to Done, and × restores it. */
   const [adjustedFrom, setAdjustedFrom] = useState<AiSelection | null>(null)
   const [tool, setTool] = useState<AiEditorTool>('select')
   const [brushRatio, setBrushRatio] = useState(0.05)
@@ -142,7 +149,8 @@ export function ImageAIEditor({ src, name, filePath, session, initialDocument = 
   // The run lives outside the composer slot, for as long as the editor is open.
   useEffect(() => holdMediaRun(instanceId), [instanceId])
   const media = useMediaComposer('image', { instanceId, session: session ?? NO_SESSION, value: composerValue, onValueChange: setComposerValue, active: true })
-  const instruction = media.form.prompt
+  /** The prompt with the marks and references it mentions as tokens; `resolveInstruction` gives what the request reads. */
+  const prompt = media.form.prompt
   const agentMode = media.form.runMode === 'agent'
   const composerRef = useRef<HTMLDivElement>(null)
   const [composerHeight, setComposerHeight] = useState(140)
@@ -233,12 +241,60 @@ export function ImageAIEditor({ src, name, filePath, session, initialDocument = 
 
   const selectedIndex = doc.selections.findIndex((selection) => selection.id === selectedId)
   const selected = selectedIndex >= 0 ? doc.selections[selectedIndex]! : null
-  // The marks as the chips the chat input will show; each picks its mark here.
-  const markChanges = useMemo(() => buildAiEditRequest({ document: doc, width: image?.width ?? 1, height: image?.height ?? 1, instruction: '', images: { original: JSON.stringify(name), mask: 'the mask' } })
-    .changes.filter((change) => change.number !== undefined || change.kind === 'mask'), [doc, image?.width, image?.height, name])
+  // Each mark as the chip the chat input will show, by the id its prompt token carries.
+  const markChanges = useMemo(() => {
+    const changes = buildAiEditRequest({ document: doc, width: image?.width ?? 1, height: image?.height ?? 1, instruction: '', images: { original: JSON.stringify(name), mask: 'the mask' } }).changes
+    return new Map(changes.flatMap((change) => {
+      if (change.number !== undefined) return [[doc.selections[change.number - 1]!.id, change] as const]
+      return change.kind === 'mask' ? [[MASK_MARK, change] as const] : []
+    }))
+  }, [doc, image?.width, image?.height, name])
+  const markIds = useMemo(() => [...markChanges.keys()], [markChanges])
+  const selectedChange = selected ? markChanges.get(selected.id) : undefined
+  const selectedSummary = selectedChange && { kind: selectedChange.kind, label: changeLabel(selectedChange) }
+  const references = media.form.references
+  /** The prompt as the request reads it: marks by their target number, references as the receiver names them. */
+  const resolveInstruction = useCallback((referenceName: (index: number, reference: ComposerReference) => string) => resolvePromptTokens(prompt, (id) => {
+    if (id === MASK_MARK) return 'the masked area'
+    const target = doc.selections.findIndex((selection) => selection.id === id)
+    if (target >= 0) return `target ${target + 1}`
+    const index = references.findIndex((reference) => reference.id === id)
+    return index >= 0 ? referenceName(index, references[index]!) : ''
+  }), [prompt, doc.selections, references])
+  const markChip = useCallback((id: string): PromptChip | undefined => {
+    const change = markChanges.get(id)
+    if (!change) return undefined
+    const mask = id === MASK_MARK
+    return {
+      type: 'mark',
+      kind: change.kind,
+      content: change.text,
+      label: changeLabel(change),
+      active: mask ? tool !== 'select' : id === selectedId && tool === 'select',
+      onActivate: () => {
+        setFreshId(null)
+        if (id !== selectedId) setMenuId(null)
+        setSelectedId(mask ? null : id)
+        setTool(mask ? 'brush' : 'select')
+      },
+    }
+  }, [markChanges, selectedId, tool])
+  /** Marks whose chips were deleted in the prompt, so the prompt's own undo can bring them back. */
+  const promptRemoved = useRef(emptyRemovedMarks())
+  /** A chip deleted in the prompt drops its mark, and one the prompt brings back restores it, as one undo step. */
+  const marks = useMemo((): PromptMarks => ({
+    ids: markIds,
+    chip: markChip,
+    onPromptEdit: (current, next) => {
+      const present = applyPromptMarks(history.present, current, next, promptRemoved.current)
+      if (present === history.present) return
+      setHistory((state) => pushHistory(state, present))
+      setSelectedId((selected) => (selected && !present.selections.some((selection) => selection.id === selected) ? null : selected))
+    },
+  }), [markIds, markChip, history.present])
   /** There is something to draw on a guide. */
   const marked = doc.selections.length > 0 || hasMask(doc)
-  const hasRequest = !isDocumentEmpty(doc) || instruction.trim().length > 0
+  const hasRequest = !isDocumentEmpty(doc) || resolveInstruction(() => '').length > 0
   const canSubmit = Boolean(image) && !submitting && hasRequest && (agentMode ? !media.busy : media.ready && Boolean(session))
 
   /** Send to Agent stages the edit in the chat input; Generate runs it here with the chosen model. */
@@ -247,11 +303,15 @@ export function ImageAIEditor({ src, name, filePath, session, initialDocument = 
     setSubmitting(true)
     setHandoffError('')
     try {
-      const result = buildAiEditResult(image.element, image, history.present, instruction, name, { guide: includeGuide })
+      const result = buildAiEditResult(image.element, image, history.present, '', name, { guide: includeGuide })
+      // A model gets the original, the guide and the mask before the references; the agent sees file names.
+      const before = 1 + (result.guide ? 1 : 0) + (result.mask ? 1 : 0)
       const submission: AiEditSubmission = {
         ...result,
+        instruction: resolveInstruction((index, reference) => (agentMode ? JSON.stringify(reference.name) : imageOrdinal(before + index))),
         svg,
         hiddenLayers: layers.filter((layer) => hiddenLayers.has(layer.index)).map((layer) => layer.label),
+        references,
       }
       if (agentMode) {
         if (await onSendToAgent(submission)) onClose()
@@ -265,14 +325,13 @@ export function ImageAIEditor({ src, name, filePath, session, initialDocument = 
         return
       }
       setResultTarget(target)
-      // Pictures the user added in the composer travel after the original, guide and mask.
-      media.generate({ prompt: generation.prompt, references: [...generation.references, ...media.form.references], session: target })
+      media.generate({ prompt: generation.prompt, references: [...generation.references, ...submission.references.map(({ id: _id, ...reference }) => reference)], session: target })
     } catch (error) {
       toast.error(t('chat.imageAiEditor.handoffFailed', { error: error instanceof Error ? error.message : String(error) }))
     } finally {
       setSubmitting(false)
     }
-  }, [image, canSubmit, history.present, instruction, name, includeGuide, svg, layers, hiddenLayers, agentMode, onSendToAgent, onClose, filePath, session, resultTarget, media, t])
+  }, [image, canSubmit, history.present, resolveInstruction, references, name, includeGuide, svg, layers, hiddenLayers, agentMode, onSendToAgent, onClose, filePath, session, resultTarget, media, t])
 
   useEffect(() => {
     // The editor is the top layer. A key it uses, or one a viewer underneath would act on
@@ -282,6 +341,8 @@ export function ImageAIEditor({ src, name, filePath, session, initialDocument = 
       const key = event.key.toLowerCase()
       // A selector of the composer is open: its arrows, Escape and typing are its own.
       if (inPopup(event.target)) return
+      // So are a dialog's opened over the editor, like a reference picture's viewer.
+      if (event.target instanceof Element && !rootRef.current?.contains(event.target) && event.target.closest('[role="dialog"]')) return
       const typing = isEditableTarget(event.target)
       const consume = () => {
         event.preventDefault()
@@ -331,6 +392,7 @@ export function ImageAIEditor({ src, name, filePath, session, initialDocument = 
     const selection = selectionFromBox(crypto.randomUUID(), layer.label, box)
     setHistory((state) => pushHistory(state, { ...state.present, selections: [...state.present.selections, selection] }))
     setSelectedId(selection.id)
+    setMenuId(selection.id)
     setTool('select')
   }, [image, svgText, t])
 
@@ -354,11 +416,15 @@ export function ImageAIEditor({ src, name, filePath, session, initialDocument = 
           height={image.height}
           document={doc}
           selectedId={selectedId}
+          editingId={selected && menuId === selected.id ? selected.id : null}
           tool={tool}
           brushSize={brushSize}
           inset={inset}
           onSelect={(id) => {
-            if (id !== selectedId) setAdjustedFrom(null)
+            if (id !== selectedId) {
+              setAdjustedFrom(null)
+              setMenuId(null)
+            }
             setSelectedId(id)
             setFreshId(null)
           }}
@@ -367,6 +433,7 @@ export function ImageAIEditor({ src, name, filePath, session, initialDocument = 
             // A box that was just drawn asks for its name straight away.
             const added = next && next.selections.length > history.present.selections.length ? next.selections[next.selections.length - 1]! : null
             setFreshId(added?.id ?? null)
+            if (added) setMenuId(added.id)
             // Moving the selected box turns its menu into Done; the first adjustment of a round is what × goes back to.
             const before = selected && !added ? history.present.selections.find((selection) => selection.id === selected.id) : undefined
             const after = before && next?.selections.find((selection) => selection.id === before.id)
@@ -387,12 +454,14 @@ export function ImageAIEditor({ src, name, filePath, session, initialDocument = 
               onRemove={() => discardSelection(selected.id)}
               autoFocusName={freshId === selected.id}
               adjusted={adjustedFrom?.id === selected.id}
+              summary={menuId === selected.id ? undefined : selectedSummary}
+              onOpenMenu={() => setMenuId(selected.id)}
               onDone={() => {
                 setAdjustedFrom(null)
                 setSelectedId(null)
               }}
               onCancelAdjust={() => {
-                if (adjustedFrom) changeSelection({ ...selected, target: adjustedFrom.target })
+                if (adjustedFrom) changeSelection(adjustedFrom)
                 setAdjustedFrom(null)
               }}
             />
@@ -517,7 +586,7 @@ export function ImageAIEditor({ src, name, filePath, session, initialDocument = 
         />
       )}
 
-      {/* The image composer, with what the marks will ask for above the prompt */}
+      {/* The image composer; its prompt mentions each mark as a chip */}
       <div
         ref={composerRef}
         className="absolute bottom-4 left-1/2 z-30 w-[min(760px,calc(100%-24px))] -translate-x-1/2 rounded-2xl bg-background/95 pt-3 shadow-lg backdrop-blur-md"
@@ -530,69 +599,17 @@ export function ImageAIEditor({ src, name, filePath, session, initialDocument = 
           active={Boolean(image)}
           onUse={onClose}
           onReturn={onClose}
-          placeholder={t(doc.selections.length || doc.strokes.length ? 'chat.imageAiEditor.instructionPlaceholderMarked' : 'chat.imageAiEditor.instructionPlaceholder')}
           canGenerate={canSubmit}
           onGenerate={() => void submit()}
           preparing={submitting}
           error={handoffError || (!session && !agentMode ? t('chat.imageAiEditor.noSession') : '')}
-          above={
-            <div className="flex items-center gap-1.5 pb-2">
-              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [&>*]:shrink-0" data-testid="ai-editor-chips">
-              {markChanges.map((change) => {
-                const selection = change.number !== undefined ? doc.selections[change.number - 1] : undefined
-                return (
-                  <ImageEditChip
-                    key={selection?.id ?? change.kind}
-                    kind={change.kind}
-                    label={changeLabel(change)}
-                    imageName={name}
-                    content={change.text}
-                    active={selection ? selection.id === selectedId && tool === 'select' : tool !== 'select'}
-                    onActivate={() => {
-                      setFreshId(null)
-                      if (selection) {
-                        setSelectedId(selection.id)
-                        setTool('select')
-                      } else {
-                        setSelectedId(null)
-                        setTool('brush')
-                      }
-                    }}
-                    onRemove={() => (selection
-                      ? discardSelection(selection.id)
-                      : setHistory((state) => pushHistory(state, { ...state.present, strokes: [] })))}
-                  />
-                )
-              })}
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                aria-pressed={doc.removeBackground}
-                onClick={() => setHistory((state) => pushHistory(state, { ...state.present, removeBackground: !state.present.removeBackground }))}
-                className={cn('h-6 gap-1.5 rounded-full px-2 text-xs', doc.removeBackground && 'border-primary/40 bg-primary/15 text-primary hover:bg-primary/20 hover:text-primary')}
-                data-testid="ai-editor-remove-background"
-              >
-                <span className="image-checkerboard size-3.5 rounded-sm border border-border/60" style={{ backgroundSize: '6px 6px' }} />
-                {t('chat.imageAiEditor.removeBackground')}
-              </Button>
-              {marked && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  aria-pressed={includeGuide}
-                  onClick={() => setIncludeGuide((value) => !value)}
-                  className={cn('h-6 gap-1.5 rounded-full px-2 text-xs', includeGuide && 'border-primary/40 bg-primary/15 text-primary hover:bg-primary/20 hover:text-primary')}
-                  data-testid="ai-editor-attach-guide"
-                >
-                  <ScanSearch className="size-3.5" />
-                  {t('chat.imageAiEditor.attachGuide')}
-                </Button>
-              )}
-            </div>
-          }
+          marks={marks}
+          placeholder={t('chat.imageAiEditor.instructionPlaceholder')}
+          options={[
+            toggleControl('removeBackground', t('chat.imageAiEditor.removeBackground'), ImageOff, doc.removeBackground,
+              (removeBackground) => setHistory((state) => pushHistory(state, { ...state.present, removeBackground }))),
+            ...(marked ? [toggleControl('attachGuide', t('chat.imageAiEditor.attachGuide'), ScanSearch, includeGuide, setIncludeGuide)] : []),
+          ]}
         />
       </div>
     </div>

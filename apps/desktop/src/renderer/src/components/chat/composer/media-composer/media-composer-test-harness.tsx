@@ -7,6 +7,7 @@ import { useAppStore } from '@/stores/app'
 import { topComposer, useComposerStacks, type ComposerValue } from '../composer-slot/composer-stack'
 import { composerForSession, renderComposer } from '../composer-slot/composer-registry'
 import { openMediaComposer } from './open-media-composer'
+import type { ComposerReference } from './MediaReferences'
 
 export const owner = { projectPath: '/media-composer-test', sessionId: 'first' }
 export const api = { mediaModels: vi.fn(), mediaGenerate: vi.fn(), mediaCancel: vi.fn(), mediaVideoStatus: vi.fn(), mediaPendingVideos: vi.fn() } satisfies MediaComposerAPI
@@ -58,13 +59,13 @@ export function setupMediaComposerHarness() {
   })
 }
 
-export async function openComposer(kind: MediaComposerKind = 'image', prefill?: ComposerValue) {
-  await act(async () => { void openMediaComposer(owner, kind, { prompt: 'A mountain', prefill }) })
+export async function openComposer(kind: MediaComposerKind = 'image', prefill?: ComposerValue, options?: { prompt?: string; references?: ComposerReference[] }) {
+  await act(async () => { void openMediaComposer(owner, kind, { prompt: 'A mountain', prefill, ...options }) })
   render(<Harness />)
   await waitFor(() => expect(screen.getByRole('button', { name: prefill?.runMode === 'agent' ? 'Send' : 'Generate' })).toBeEnabled())
 }
 
-export async function openWithoutWaiting(kind: MediaComposerKind) {
-  await act(async () => { void openMediaComposer(owner, kind) })
+export async function openWithoutWaiting(kind: MediaComposerKind, options?: { prompt?: string; references?: ComposerReference[] }) {
+  await act(async () => { void openMediaComposer(owner, kind, options) })
   render(<Harness />)
 }

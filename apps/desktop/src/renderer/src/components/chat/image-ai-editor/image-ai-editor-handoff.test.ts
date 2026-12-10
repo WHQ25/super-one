@@ -21,6 +21,7 @@ function submission(overrides: Partial<AiEditSubmission> = {}): AiEditSubmission
     rasterOriginal: () => png('street.png'),
     svg: false,
     hiddenLayers: [],
+    references: [],
     ...overrides,
   }
 }
@@ -51,10 +52,17 @@ describe('sending an AI edit to the agent', () => {
     expect(prompt).toContain('Target 1: "sign" at [10, 10, 110, 60]')
   })
 
+  it('attaches the pictures added in the composer after the mask and names them in the request', async () => {
+    const reference = { id: 'style', name: 'style.png', mediaType: 'image/png', base64: 'BBBB', role: 'reference' as const }
+    await sendAiEditToAgent(submission({ references: [reference] }), { path: '/tmp/street.jpg', name: 'street.jpg' })
+    expect(addImageFromBase64.mock.calls.map((call) => call[2])).toEqual(['street-ai-guide.png', 'street-ai-mask.png', 'style.png'])
+    expect(stagedText()).toContain('I also attached reference pictures for the edit: "style.png".')
+  })
+
   it('stages one chip per change, named after what it does', async () => {
-    const moved = moveTarget(selectionFromBox('a', 'Buildings', { x: 10, y: 10, width: 100, height: 50 }), 40, 0)
+    const moved = moveTarget({ ...selectionFromBox('a', 'Buildings', { x: 10, y: 10, width: 100, height: 50 }), action: 'transform' as const }, 40, 0)
     const removed = { ...selectionFromBox('b', '', { x: 200, y: 10, width: 50, height: 50 }), action: 'delete' as const }
-    const recoloured = { ...moveTarget(selectionFromBox('c', 'car', { x: 300, y: 10, width: 50, height: 50 }), 0, 20), color: '#ff0000' }
+    const recoloured = { ...selectionFromBox('c', 'car', { x: 300, y: 10, width: 50, height: 50 }), action: 'color' as const, color: '#ff0000' }
     await sendAiEditToAgent(
       submission({ document: { selections: [moved, removed, recoloured], strokes: submission().document.strokes, removeBackground: true } }),
       { path: '/tmp/street.jpg', name: 'street.jpg' },
@@ -64,7 +72,7 @@ describe('sending an AI edit to the agent', () => {
     expect(edit.changes.map(({ kind, label }) => [kind, label])).toEqual([
       ['move', 'Move Buildings'],
       ['remove', 'Remove Target 2'],
-      ['describe', 'Edit car'],
+      ['recolor', 'Recolor car'],
       ['mask', 'Masked Area'],
       ['removeBackground', 'Remove Background'],
       ['instruction', 'make it night'],

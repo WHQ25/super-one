@@ -20,24 +20,49 @@ and the editor keeps the keys it uses from anything left underneath.
 
 All geometry is in original-image pixels (`image-ai-editor-model.ts`).
 
-- **Target**: a box drawn by hand, with an optional name. `source` is where the
-  thing is and never moves; `target` is where the user wants it. Dragging the
-  box moves the target, a corner resizes it (Shift keeps the proportions),
-  the knob rotates it (Shift snaps to 15°). The three combine, and the request
-  describes each one that differs from the source. Clicking a box opens its
-  menu; once it is dragged, resized or rotated the menu shrinks to **Done**,
-  which lets go of it, and ×, which puts the box back where that round of
-  adjustments started.
-- **Per-target action**: describe a change, set a colour (`#RRGGBB`), remove it
-  from the image, or extract it. Remove and extract drop the transform.
+- **Target**: a box drawn by hand, with an optional name and exactly one task
+  (`AiSelectionAction`): describe a change (the default), transform, set a
+  colour (`#RRGGBB`), extract it, or remove it. `setSelectionAction` switches
+  the task and drops what the previous one set, and the request reads only the
+  current task's field. `source` is where the thing is and never moves;
+  `target` differs from it only for a transform.
+- **Editing a target**: a box just drawn opens its menu; picking a target again,
+  on the stage or from its prompt chip, shows its summary (what its chip says),
+  which opens the menu, or × discards the target. Only the target whose menu is
+  open can be dragged (past a 3 px threshold, so a click keeps the task), resized
+  at a corner (Shift keeps the proportions) or rotated at the knob (Shift snaps
+  to 15°); doing so makes transforming it the task. The menu shows the task
+  picker, the name and the current task's input with its Done: in the note for
+  describe, in the swatches for colour, in the name for extract, and in the
+  transform readout, whose reset turns the target back into a description.
+  Picking remove finishes at once. Right after a drag the panel shrinks to
+  **Done**, which lets go of the target, and ×, which restores it as it was
+  before that round, task included.
+- **On the stage**: boxes are soft white and only the selected target's label
+  takes the accent colour; a transformed box is tinted and joined corner to
+  corner to the outline of where it was; a removed target carries a red chip
+  under its box (inside it at the picture's bottom edge), which gives way to a
+  red summary while the target is picked. The guide picture
+  keeps a colour per number.
 - **Mask**: brush and eraser strokes, kept as vectors and rendered on export.
 - **Image-wide**: remove the background, and a free-text instruction.
 - **Composer**: the bottom bar is the image composer itself
   (`ImageComposerBody`, shared with `superone.image`): its prompt is the
-  instruction, with the same model, size and run-mode controls. Above the
-  prompt, each mark shows as the chip the chat input will show
-  (`ImageEditChip`); a click picks the target, or the brush for the mask, and
-  × drops it.
+  instruction, with the same model, options and send controls. Each mark sits
+  in the prompt beside the reference pictures as an inline chip
+  (`ImagePromptField`, passed through `ImageComposerBody`'s `marks`), styled as
+  the chat input's mention chips and labelled like the chip the chat input
+  will show; hovering it shows the text the request carries for that mark, a
+  click picks the target, or the brush for the mask, and deleting the chip
+  drops the mark. The prompt keeps a mark as a private-use token around its id
+  (`prompt-tokens.ts`, `image-ai-editor-mark-tokens.ts`): marks added or
+  removed on the stage, by undo too, are appended or dropped, and the request
+  reads each token as `target N` or `the masked area`. A prompt of chips alone
+  is no instruction, and shows no placeholder; a removal's chip is red. Remove
+  Background and Attach Guide sit in the composer's More Settings panel.
+  Pictures dragged or pasted into the prompt travel after the original, guide
+  and mask on both exits; their chips read as the image's ordinal for a model
+  (`imageOrdinal`) or as the file name for the agent.
 - **SVG source**: its top-level groups are listed as layers. A layer can be
   hidden, or marked as a target (its painted bounds become the box). The SVG is
   only ever shown through `<img>`, so nothing in it runs.

@@ -2,20 +2,23 @@ import { useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
-import type { MediaComposerKind, MediaComposerReference } from '@superone/shared/media-composer'
+import type { MediaComposerReference } from '@superone/shared/media-composer'
 import { MediaOptionSelector } from './MediaOptionSelector'
 
 const REFERENCE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 const MAX_REFERENCES = 8
 type ReferenceRole = NonNullable<MediaComposerReference['role']>
 
+/** A reference in a composer's form; the id names it in the image composer's prompt. */
+export type ComposerReference = MediaComposerReference & { id: string }
+
 /** Reads dropped or picked files; rejects the whole batch when it breaks the request limits. */
-export async function readReferenceFiles(files: File[], existing: MediaComposerReference[]): Promise<MediaComposerReference[]> {
+export async function readReferenceFiles(files: File[], existing: ComposerReference[]): Promise<ComposerReference[]> {
   if (existing.length + files.length > MAX_REFERENCES || files.some(file => !REFERENCE_TYPES.includes(file.type)) ||
     files.reduce((total, file) => total + file.size, 0) + existing.reduce((total, ref) => total + ref.base64.length * 0.75, 0) > 24 * 1024 * 1024) throw new Error()
-  const added = await Promise.all(files.map(file => new Promise<MediaComposerReference>((resolve, reject) => {
+  const added = await Promise.all(files.map(file => new Promise<ComposerReference>((resolve, reject) => {
     const reader = new FileReader()
-    reader.onload = () => resolve({ name: file.name, mediaType: file.type, base64: String(reader.result).split(',')[1]!, role: 'reference' })
+    reader.onload = () => resolve({ id: crypto.randomUUID(), name: file.name, mediaType: file.type, base64: String(reader.result).split(',')[1]!, role: 'reference' })
     reader.onerror = () => reject(reader.error)
     reader.readAsDataURL(file)
   })))
@@ -24,7 +27,7 @@ export async function readReferenceFiles(files: File[], existing: MediaComposerR
   return references
 }
 
-export function useReferenceFiles(references: MediaComposerReference[], onChange: (references: MediaComposerReference[]) => void) {
+export function useReferenceFiles(references: ComposerReference[], onChange: (references: ComposerReference[]) => void) {
   const { t } = useTranslation()
   return (files: File[]) => {
     if (!files.length) return
@@ -55,7 +58,7 @@ function ReferenceThumb({ src, name, onRemove, caption }: { src: string; name: s
   )
 }
 
-/** A file picker shared by the toolbar, empty drop target and reference add tile. */
+/** A file picker shared by the empty drop target and the reference add tile. */
 export function MediaReferencePicker({ onAdd, className, children }: { onAdd: (files: File[]) => void; className: string; children?: ReactNode }) {
   const { t } = useTranslation()
   const input = useRef<HTMLInputElement>(null)
@@ -68,13 +71,12 @@ export function MediaReferencePicker({ onAdd, className, children }: { onAdd: (f
   </>
 }
 
-/** Editable reference images: a drop target when empty, thumbnails plus an add tile otherwise. */
-export function MediaReferences({ kind, references, roles, onChange, onAdd }: {
-  kind: MediaComposerKind
-  references: MediaComposerReference[]
-  /** Video roles the selected model reads, in menu order; images always take plain references. */
-  roles?: ReferenceRole[]
-  onChange: (references: MediaComposerReference[]) => void
+/** The video composer's reference images: a drop target when empty, thumbnails with their roles plus an add tile otherwise. */
+export function MediaReferences({ references, roles, onChange, onAdd }: {
+  references: ComposerReference[]
+  /** Roles the selected model reads, in menu order. */
+  roles: ReferenceRole[]
+  onChange: (references: ComposerReference[]) => void
   onAdd: (files: File[]) => void
 }) {
   const { t } = useTranslation()
@@ -89,7 +91,7 @@ export function MediaReferences({ kind, references, roles, onChange, onAdd }: {
           <Upload className="size-4 shrink-0" />
           <span className="flex min-w-0 flex-col">
             <span className="truncate text-xs">{t('mediaComposer.dropReferences')}</span>
-            <span className="truncate text-[0.6875rem] text-muted-foreground">{t(kind === 'image' ? 'mediaComposer.imageReferenceHint' : 'mediaComposer.videoReferenceHint')}</span>
+            <span className="truncate text-[0.6875rem] text-muted-foreground">{t('mediaComposer.videoReferenceHint')}</span>
           </span>
         </MediaReferencePicker>
       </div>
@@ -99,11 +101,11 @@ export function MediaReferences({ kind, references, roles, onChange, onAdd }: {
     <div className="flex flex-wrap items-start gap-2.5 pb-2 pt-1.5">
       {references.map((ref, index) => (
         <ReferenceThumb
-          key={index}
+          key={ref.id}
           src={`data:${ref.mediaType};base64,${ref.base64}`}
           name={ref.name}
           onRemove={() => onChange(references.filter((_, i) => i !== index))}
-          caption={kind === 'video' && roles && roles.length > 1 && (
+          caption={roles.length > 1 && (
             <MediaOptionSelector
               title={ref.name}
               label={t(`mediaComposer.${ref.role ?? 'reference'}`)}

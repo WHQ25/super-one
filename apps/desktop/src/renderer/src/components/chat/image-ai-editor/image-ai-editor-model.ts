@@ -15,12 +15,14 @@ export type AiEditorTool = 'select' | 'brush' | 'eraser'
 export type AiCornerHandle = 'nw' | 'ne' | 'se' | 'sw'
 
 /**
- * What the user wants done with a target:
- * - `edit`: move / resize / rotate, recolour and describe, in any combination
+ * The one thing the user wants done with a target:
+ * - `describe`: a change in the user's words (`note`)
+ * - `transform`: move / resize / rotate it to `target`
+ * - `color`: recolour it to `color`
  * - `delete`: remove it and fill the hole
  * - `extract`: cut it out as its own picture
  */
-export type AiSelectionAction = 'edit' | 'delete' | 'extract'
+export type AiSelectionAction = 'describe' | 'transform' | 'color' | 'delete' | 'extract'
 
 export type AiFrame = BoxRect & { rotation: number }
 
@@ -30,11 +32,12 @@ export interface AiSelection {
   name: string
   /** Where the target is in the picture. Fixed once drawn: it is what the model has to find. */
   source: BoxRect
-  /** Where the user wants it. Equals `source` until it is moved, resized or rotated. `rotation` is radians, clockwise. */
+  /** Where the user wants it: differs from `source` only for a transform. `rotation` is radians, clockwise. */
   target: AiFrame
   action: AiSelectionAction
+  /** The describe task's text. */
   note: string
-  /** `#RRGGBB` the target should become. */
+  /** `#RRGGBB` the color task asks for. */
   color?: string
 }
 
@@ -57,6 +60,9 @@ export type AiEditHistory = EditorHistoryState<AiEditDocument>
 export const EMPTY_AI_DOCUMENT: AiEditDocument = { selections: [], strokes: [], removeBackground: false }
 
 /** Colours that tell targets apart, on screen and in the exported guide. */
+/** The one colour targets are drawn in on the editor's stage and panels. */
+export const AI_MARK_COLOR = '#3b82f6'
+
 export const AI_SELECTION_COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#f59e0b', '#a855f7', '#ec4899', '#14b8a6', '#f97316'] as const
 
 export function selectionColor(index: number): string {
@@ -72,11 +78,18 @@ export function createSelection(id: string, a: Point, b: Point, bounds: { width:
   const end = clamp(b)
   const source = normalizeBox(start.x, start.y, end.x, end.y)
   if (source.width < MIN_SELECTION_SIZE || source.height < MIN_SELECTION_SIZE) return null
-  return { id, name: '', source, target: { ...source, rotation: 0 }, action: 'edit', note: '' }
+  return { id, name: '', source, target: { ...source, rotation: 0 }, action: 'describe', note: '' }
 }
 
 export function selectionFromBox(id: string, name: string, box: BoxRect): AiSelection {
-  return { id, name, source: box, target: { ...box, rotation: 0 }, action: 'edit', note: '' }
+  return { id, name, source: box, target: { ...box, rotation: 0 }, action: 'describe', note: '' }
+}
+
+/** Give the target another task, dropping what the previous one had set. */
+export function setSelectionAction(selection: AiSelection, action: AiSelectionAction): AiSelection {
+  if (selection.action === action) return selection
+  const target = action === 'transform' ? selection.target : { ...selection.source, rotation: 0 }
+  return { ...selection, action, target, note: '', color: undefined }
 }
 
 export function moveTarget(selection: AiSelection, dx: number, dy: number): AiSelection {
@@ -160,8 +173,9 @@ export interface AiTransform {
   rotated: boolean
 }
 
-/** What separates the target from the source, or null when the box was never touched. */
+/** What separates the target from the source, or null for another task or a box that was never touched. */
 export function selectionTransform(selection: AiSelection): AiTransform | null {
+  if (selection.action !== 'transform') return null
   const { source, target } = selection
   const from = boxCenter(source)
   const to = boxCenter(target)

@@ -5,6 +5,7 @@ import { mockIpc } from '../../../../../../../.storybook/mock-ipc'
 import { ChatComposerShell } from '../ChatComposerShell'
 import { ImageComposer } from './ImageComposer'
 import { LONG_PROMPT, MediaComposerStory, imageResult, storyReference, type MediaStoryArgs } from './media-composer-story-fixtures'
+import { promptToken } from './prompt-tokens'
 
 /** Mocks every story in this file uses; registered per story because the preview resets them. */
 function mockStoryIpc(): void {
@@ -28,7 +29,8 @@ type Story = StoryObj<typeof meta>
 const prompt = 'An orange cat in an astronaut helmet on the Moon, Earth in the sky, film grain'
 export const Empty: Story = { args: { value: {} } }
 export const EmptyNarrow: Story = { args: { value: {}, width: 360 } }
-export const TopAlignment: Story = {
+/** Beside the chat composer, for comparing the two at rest: a one-line placeholder, with no drop zone. */
+export const BesideChatComposer: Story = {
   args: { width: 600 },
   render: args => <div className="flex items-end gap-6" style={{ width: (args.width ?? 760) * 2 + 24 }}>
     <div data-testid="default-composer" style={{ width: args.width ?? 760 }}><ChatComposerShell showTodoPopup={false} autoFocusOnMount={false} /></div>
@@ -36,23 +38,15 @@ export const TopAlignment: Story = {
   </div>,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(await canvas.findByRole('textbox', { name: i18n.t('mediaComposer.prompt') })).toHaveAttribute('placeholder', i18n.t('mediaComposer.imagePlaceholder'))
+    await canvas.findByTestId('image-prompt')
+    await waitFor(() => expect(canvasElement.querySelector('[data-image-prompt-editor] [data-placeholder]')).toHaveAttribute('data-placeholder', i18n.t('mediaComposer.imagePlaceholder')))
     await expect(canvas.queryByText(i18n.t('mediaComposer.dropReferences'))).not.toBeInTheDocument()
-    await waitFor(() => {
-      const textBox = canvasElement.querySelector('[data-chat-input-editor]')?.closest('.rounded-xl')
-      const imageBox = canvasElement.querySelector('[data-media-composer="image"] > div')
-      const statusBar = canvasElement.querySelector('[data-testid="default-composer"]')?.lastElementChild
-      expect(textBox).not.toBeNull()
-      expect(imageBox).not.toBeNull()
-      expect(statusBar).not.toBeNull()
-      expect(imageBox!.getBoundingClientRect().height).toBe(textBox!.getBoundingClientRect().height + statusBar!.getBoundingClientRect().height)
-      expect(imageBox!.getBoundingClientRect().top).toBe(textBox!.getBoundingClientRect().top)
-    })
+    await waitFor(() => expect(canvasElement.querySelector('[data-chat-input-editor]')).not.toBeNull())
   },
 }
-export const TopAlignmentNoModels: Story = { ...TopAlignment, args: { width: 600, models: 'empty' } }
-export const TopAlignmentLoadingModels: Story = { ...TopAlignment, args: { width: 600, models: 'loading' } }
-export const TopAlignmentModelCatalogError: Story = { ...TopAlignment, args: { width: 600, models: 'error' } }
+export const BesideChatComposerNoModels: Story = { ...BesideChatComposer, args: { width: 600, models: 'empty' } }
+export const BesideChatComposerLoadingModels: Story = { ...BesideChatComposer, args: { width: 600, models: 'loading' } }
+export const BesideChatComposerModelCatalogError: Story = { ...BesideChatComposer, args: { width: 600, models: 'error' } }
 export const Ready: Story = {
   args: { value: { prompt, aspectRatio: '16:9', size: '2K' } },
   play: async ({ canvasElement }) => {
@@ -60,11 +54,49 @@ export const Ready: Story = {
   },
 }
 export const SeedreamTiers: Story = { args: { value: { prompt, providerId: 'ark', model: 'seedream', size: '4K' } } }
-export const WithReferences: Story = { args: { value: { prompt, references: [storyReference('cat.png'), storyReference('helmet.png')] } } }
+/** References sit in the prompt as picture chips, where the words mention them. */
+export const WithReferences: Story = {
+  args: { value: { prompt: `The cat from ${promptToken('cat.png')} wearing the helmet in ${promptToken('helmet.png')}, standing on the Moon`, references: [storyReference('cat.png'), storyReference('helmet.png')] } },
+  play: async ({ canvasElement }) => {
+    const prompt = within(await within(canvasElement).findByTestId('image-prompt'))
+    await expect(await prompt.findByRole('button', { name: /cat\.png/ })).toBeVisible()
+    await expect(prompt.getByRole('button', { name: /helmet\.png/ })).toBeVisible()
+  },
+}
+/** A prompt of chips alone says nothing to generate. */
+export const ReferencesOnly: Story = {
+  args: { value: { references: [storyReference('cat.png')] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await within(await canvas.findByTestId('image-prompt')).findByRole('button', { name: /cat\.png/ })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Generate' })).toBeDisabled()
+  },
+}
 export const AskAgent: Story = {
   args: { value: { prompt, runMode: 'agent', aspectRatio: '1:1' } },
   play: async ({ canvasElement }) => {
     await expect(await within(canvasElement).findByRole('button', { name: 'Send' })).toBeEnabled()
+  },
+}
+/** Hovering the send button switches what it does; the button itself stays one icon. */
+export const SendModeMenu: Story = {
+  args: { value: { prompt } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.hover(await canvas.findByTestId('media-send'))
+    await userEvent.click(await within(document.body).findByRole('menuitemradio', { name: new RegExp(i18n.t('mediaComposer.runAgent')) }))
+    await expect(await canvas.findByRole('button', { name: i18n.t('mediaComposer.sendToAgent') })).toBeEnabled()
+    await userEvent.hover(canvas.getByTestId('media-send'))
+  },
+}
+/** Model, ratio and size stay on the toolbar; there is no settings panel without other options. */
+export const ToolbarControls: Story = {
+  args: { value: { prompt, aspectRatio: '16:9', size: '2K' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByRole('button', { name: `${i18n.t('mediaComposer.aspectRatio')}: 16:9` })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: `${i18n.t('mediaComposer.size')}: 2K` })).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: i18n.t('mediaComposer.moreSettings') })).not.toBeInTheDocument()
   },
 }
 export const Generating: Story = { args: { value: { prompt }, run: { requestId: 'story-request' } } }

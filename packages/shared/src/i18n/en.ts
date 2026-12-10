@@ -3491,22 +3491,18 @@ export type Messages = {
       namePlaceholder: string
       notePlaceholder: string
       notePlaceholderNamed: string
-      closeMenu: string
       actionDescribe: string
       actionColor: string
       actionExtract: string
       actionDelete: string
       discardTarget: string
-      deleteHint: string
-      extractHint: string
+      editTarget: string
       colorValue: string
-      clearColor: string
       transformMoved: string
       resetTransform: string
       done: string
       cancelAdjust: string
       instructionPlaceholder: string
-      instructionPlaceholderMarked: string
       removeBackground: string
       attachGuide: string
       sentToAgent: string
@@ -10294,22 +10290,18 @@ export const en: Messages = {
       namePlaceholder: 'Name this target',
       notePlaceholder: 'Describe changes for the selected area',
       notePlaceholderNamed: 'Describe changes for {{name}}',
-      closeMenu: 'Close Menu',
       actionDescribe: 'Describe Changes',
       actionColor: 'Change Color',
       actionExtract: 'Extract Element',
       actionDelete: 'Remove from Image',
       discardTarget: 'Discard Target',
-      deleteHint: 'This target will be removed and the area behind it filled in.',
-      extractHint: 'This target will be cut out as its own image on a transparent background.',
+      editTarget: 'Edit Target',
       colorValue: 'Color Value',
-      clearColor: 'Clear Color',
       transformMoved: 'Moved',
       resetTransform: 'Reset Position and Size',
       done: 'Done',
       cancelAdjust: 'Undo Adjustment',
-      instructionPlaceholder: 'Drag on the image to mark a target, brush a mask, or just describe the edit',
-      instructionPlaceholderMarked: 'Add an overall instruction, or leave empty to apply only the marked changes',
+      instructionPlaceholder: 'What should change?',
       removeBackground: 'Remove Background',
       attachGuide: 'Attach Guide',
       sentToAgent: 'Added the edit request to the chat input.',

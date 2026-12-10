@@ -52,7 +52,7 @@ function ratioControl(t: TFunction, ratios: string[], value: string, allowAuto: 
 }
 
 /** An on/off option shown as a pressed chip in the toolbar and a switch in the settings panel. */
-function toggleControl(id: string, label: string, Icon: LucideIcon, checked: boolean, onChange: (checked: boolean) => void, chipLabel = label): ToolbarControl {
+export function toggleControl(id: string, label: string, Icon: LucideIcon, checked: boolean, onChange: (checked: boolean) => void, chipLabel = label): ToolbarControl {
   return {
     id, label,
     control: (
@@ -124,7 +124,7 @@ export function useVideoControls({ settings, allowAuto, onChange, ...model }: Mo
   settings: VideoSettings
   /** User-started requests may leave choices to the model; agent requests carry concrete values. */
   allowAuto: boolean
-  onChange: (patch: VideoSettings) => void
+  onChange: (patch: Omit<VideoSettings, 'references'>) => void
 }): ToolbarControl[] {
   const { t } = useTranslation()
   const capabilities = model.selected?.video ?? GENERIC_VIDEO

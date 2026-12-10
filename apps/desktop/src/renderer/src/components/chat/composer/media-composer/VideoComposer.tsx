@@ -59,7 +59,7 @@ export function VideoComposer(props: OpenedComposerProps) {
       onFiles={roles.length ? media.addFiles : undefined}
       above={run.result?.status === 'succeeded' && <MediaComposerResults target={session} result={run.result} disabled={!active}
         onUse={() => submit({ result: run.result })} onReturn={() => composerForSession(session).returnToChat()} />}
-      references={roles.length > 0 && <MediaReferences kind="video" references={form.references} roles={roles} onChange={references => change({ references })} onAdd={media.addFiles} />}
+      references={roles.length > 0 && <MediaReferences references={form.references} roles={roles} onChange={references => change({ references })} onAdd={media.addFiles} />}
       controls={controls}
       actions={<>
         <MediaRunModeSelector value={form.runMode} onChange={runMode => change({ runMode })} />

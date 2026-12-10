@@ -1,17 +1,18 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowRight, Palette, Pencil, RotateCcw, Scissors, SquareX, Trash2, X } from 'lucide-react'
+import { Check, Palette, Pencil, RotateCcw, Scissors, SquareX, Trash2, X } from 'lucide-react'
 import { Button } from '@superone/ui/components/ui/button'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { Input } from '@superone/ui/components/ui/input'
 import { Textarea } from '@superone/ui/components/ui/textarea'
 import { cn } from '@superone/ui/lib/utils'
+import { ImageEditIcon } from '@superone/chat-view/presenters/MessageContextChips'
 import { EDITOR_COLORS } from '../image-editor/image-editor-model'
 import {
   frameBounds,
-  resetTarget,
-  selectionColor,
+  AI_MARK_COLOR,
   selectionTransform,
+  setSelectionAction,
   uniformScale,
   type AiSelection,
   type AiSelectionAction,
@@ -38,23 +39,26 @@ export interface AiSelectionPanelProps {
   autoFocusName: boolean
   /** The box was just dragged, resized or rotated: only Done and × are offered. */
   adjusted?: boolean
-  /** Keep the adjustment and let go of the target. */
+  /** Finish the target's task and let go of it. */
   onDone?: () => void
-  /** Put the box back where it was before this round of adjustments. */
+  /** Put the target back as it was before this round of adjustments, task included. */
   onCancelAdjust?: () => void
+  /** Show only what the target asks for, as the prompt chip does; a click opens the menu. */
+  summary?: { kind: string; label: string }
+  onOpenMenu?: () => void
 }
 
 const HEX = /^#[0-9a-f]{6}$/i
 
 interface ScreenBox { left: number; top: number; right: number; bottom: number }
 
-/** The target's box on screen, including the rotate knob above it. */
-function panelReach(selection: AiSelection, layout: AiStageLayout): ScreenBox {
+/** The target's box on screen, with the rotate knob above it while it is edited. */
+function panelReach(selection: AiSelection, layout: AiStageLayout, editing: boolean): ScreenBox {
   const { target } = selection
   const bounds = frameBounds(target)
   const xs = [bounds.x, bounds.x + bounds.width]
   const ys = [bounds.y, bounds.y + bounds.height]
-  if (selection.action === 'edit') {
+  if (editing) {
     const reach = target.height / 2 + ROTATE_REACH / layout.scale
     xs.push(target.x + target.width / 2 + Math.sin(target.rotation) * reach)
     ys.push(target.y + target.height / 2 - Math.cos(target.rotation) * reach)
@@ -123,13 +127,17 @@ function PanelAction({ id, icon: Icon, label, active, destructive, onClick }: {
   )
 }
 
-/** Name, quick actions and note for the selected target, floating next to its box; after an adjustment, just Done. */
+/**
+ * The selected target's task picker, name and the one task's input, floating next to its box;
+ * after an adjustment, just Done; for a target picked again, a summary that opens the menu.
+ */
 export function AiSelectionPanel(props: AiSelectionPanelProps) {
-  return props.adjusted ? <AdjustedBar {...props} /> : <SelectionMenu {...props} />
+  if (props.adjusted) return <AdjustedBar {...props} />
+  return props.summary ? <SummaryChip {...props} summary={props.summary} /> : <SelectionMenu {...props} />
 }
 
 /** Where a floating element of the panel goes, re-placed as its own size changes. */
-function usePanelPlacement(selection: AiSelection, layout: AiStageLayout, stage: AiSelectionPanelProps['stage'], width: number, initialHeight: number) {
+function usePanelPlacement(selection: AiSelection, layout: AiStageLayout, stage: AiSelectionPanelProps['stage'], width: number, initialHeight: number, editing: boolean) {
   const ref = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width, height: initialHeight })
   useLayoutEffect(() => {
@@ -141,12 +149,12 @@ function usePanelPlacement(selection: AiSelection, layout: AiStageLayout, stage:
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
-  return { ref, ...placePanel(panelReach(selection, layout), size, stage) }
+  return { ref, ...placePanel(panelReach(selection, layout, editing), size, stage) }
 }
 
 function AdjustedBar({ selection, layout, stage, onDone, onCancelAdjust }: AiSelectionPanelProps) {
   const { t } = useTranslation()
-  const { ref, left, top } = usePanelPlacement(selection, layout, stage, 132, 40)
+  const { ref, left, top } = usePanelPlacement(selection, layout, stage, 132, 40, true)
   return (
     <div
       ref={ref}
@@ -168,22 +176,59 @@ function AdjustedBar({ selection, layout, stage, onDone, onCancelAdjust }: AiSel
   )
 }
 
+function SummaryChip({ selection, layout, stage, summary, onOpenMenu, onRemove }: AiSelectionPanelProps & { summary: { kind: string; label: string } }) {
+  const { t } = useTranslation()
+  const { ref, left, top } = usePanelPlacement(selection, layout, stage, 200, 40, false)
+  // A removal reads in red, standing in for its chip on the stage.
+  const removal = selection.action === 'delete'
+  const onRed = removal && 'text-white hover:bg-white/15 hover:text-white'
+  return (
+    <div
+      ref={ref}
+      style={{ left, top }}
+      className={cn(
+        'absolute z-20 flex max-w-80 items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur-md',
+        removal ? 'border-destructive bg-destructive text-white' : 'border-border/60 bg-background/95',
+      )}
+      onPointerDown={(event) => event.stopPropagation()}
+      data-testid="ai-selection-summary"
+    >
+      <Button type="button" size="sm" variant="ghost" title={t('chat.imageAiEditor.editTarget')} onClick={onOpenMenu}
+        className={cn('h-8 min-w-0 gap-2 px-2.5 text-sm font-medium', onRed)} data-testid="ai-selection-open">
+        <ImageEditIcon kind={summary.kind} className="size-4 shrink-0" />
+        <span className="truncate">{summary.label}</span>
+      </Button>
+      <IconButton
+        size="sm" variant="ghost" tooltip={t('chat.imageAiEditor.discardTarget')} aria-label={t('chat.imageAiEditor.discardTarget')}
+        onClick={onRemove} className={cn('size-8 shrink-0', onRed)} data-testid="ai-selection-summary-discard"
+      >
+        <X />
+      </IconButton>
+    </div>
+  )
+}
+
+function DoneButton({ onClick, className }: { onClick?: () => void; className?: string }) {
+  const { t } = useTranslation()
+  return (
+    <IconButton
+      size="md" tooltip={t('chat.imageAiEditor.done')} aria-label={t('chat.imageAiEditor.done')} onClick={onClick} data-testid="ai-selection-confirm"
+      className={cn('shrink-0 rounded-full bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:text-primary-foreground', className)}
+    >
+      <Check />
+    </IconButton>
+  )
+}
+
 function SelectionMenu({ selection, index, layout, stage, onEdit, onChange, onRemove, autoFocusName, onDone }: AiSelectionPanelProps) {
   const { t } = useTranslation()
   const noteRef = useRef<HTMLTextAreaElement>(null)
-  const [colorOpen, setColorOpen] = useState(Boolean(selection.color))
+  const nameRef = useRef<HTMLInputElement>(null)
   const [hexDraft, setHexDraft] = useState(selection.color ?? '')
-  // Another target shows its own colour state.
-  const [shownFor, setShownFor] = useState(selection.id)
-  if (shownFor !== selection.id) {
-    setShownFor(selection.id)
-    setColorOpen(Boolean(selection.color))
-    setHexDraft(selection.color ?? '')
-  }
 
-  const { ref: panelRef, left, top } = usePanelPlacement(selection, layout, stage, PANEL_WIDTH, 150)
+  const { ref: panelRef, left, top } = usePanelPlacement(selection, layout, stage, PANEL_WIDTH, 150, true)
 
-  const transform = selection.action === 'edit' ? selectionTransform(selection) : null
+  const transform = selectionTransform(selection)
   const transformParts: string[] = []
   if (transform?.moved) transformParts.push(t('chat.imageAiEditor.transformMoved'))
   if (transform?.resized) {
@@ -196,27 +241,23 @@ function SelectionMenu({ selection, index, layout, stage, onEdit, onChange, onRe
   }
   if (transform?.rotated) transformParts.push(`${Math.round(transform.rotation)}°`)
 
-  const setAction = (action: AiSelectionAction) => {
-    // Removing or extracting a target leaves no room for a move; switching back keeps the plain box.
-    onChange(action === 'edit' ? { ...selection, action } : { ...resetTarget(selection), action, color: undefined })
-    if (action !== 'edit') setColorOpen(false)
+  const pick = (action: AiSelectionAction, focus?: { current: HTMLElement | null }) => {
+    if (action !== selection.action) onChange(setSelectionAction(selection, action))
+    if (action === 'color') setHexDraft('')
+    if (focus) requestAnimationFrame(() => focus.current?.focus())
   }
-  const setColor = (color: string | undefined) => {
-    setHexDraft(color ?? '')
-    onChange({ ...selection, action: 'edit', color })
+  const setColor = (color: string) => {
+    setHexDraft(color)
+    onChange({ ...selection, color })
   }
-
-  const editing = selection.action === 'edit'
-  const describe = () => {
-    if (!editing) setAction('edit')
-    setColorOpen(false)
-    requestAnimationFrame(() => noteRef.current?.focus())
-  }
-  const recolour = () => {
-    if (!editing) setAction('edit')
-    setColorOpen((open) => !open)
+  /** Enter finishes the task, except while an IME is composing. */
+  const doneOnEnter = (event: ReactKeyboardEvent) => {
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+    event.preventDefault()
+    onDone?.()
   }
 
+  const { action } = selection
   const card = 'rounded-2xl border border-border/60 bg-background/95 shadow-lg backdrop-blur-md'
   const name = selection.name.trim()
 
@@ -228,16 +269,31 @@ function SelectionMenu({ selection, index, layout, stage, onEdit, onChange, onRe
       onPointerDown={(event) => event.stopPropagation()}
       data-testid="ai-selection-panel"
     >
+      <div className="grid grid-cols-4 gap-2" role="group">
+        <PanelAction id="describe" icon={Pencil} label={t('chat.imageAiEditor.actionDescribe')} active={action === 'describe'} onClick={() => pick('describe', noteRef)} />
+        <PanelAction id="color" icon={Palette} label={t('chat.imageAiEditor.actionColor')} active={action === 'color'} onClick={() => pick('color')} />
+        <PanelAction id="extract" icon={Scissors} label={t('chat.imageAiEditor.actionExtract')} active={action === 'extract'} onClick={() => pick('extract', nameRef)} />
+        <PanelAction
+          id="delete" icon={Trash2} label={t('chat.imageAiEditor.actionDelete')} active={action === 'delete'} destructive
+          onClick={() => {
+            pick('delete')
+            onDone?.()
+          }}
+        />
+      </div>
+
       <div className={cn(card, 'flex items-center gap-1.5 p-1.5')}>
         <span
           className="flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
-          style={{ backgroundColor: selectionColor(index) }}
+          style={{ backgroundColor: AI_MARK_COLOR }}
         >
           {index + 1}
         </span>
         <Input
+          ref={nameRef}
           value={selection.name}
           onChange={(event) => onEdit({ ...selection, name: event.target.value })}
+          onKeyDown={action === 'extract' ? doneOnEnter : undefined}
           placeholder={t('chat.imageAiEditor.namePlaceholder')}
           aria-label={t('chat.imageAiEditor.namePlaceholder')}
           autoFocus={autoFocusName}
@@ -247,22 +303,10 @@ function SelectionMenu({ selection, index, layout, stage, onEdit, onChange, onRe
         <IconButton size="sm" variant="ghost" tooltip={t('chat.imageAiEditor.discardTarget')} aria-label={t('chat.imageAiEditor.discardTarget')} onClick={onRemove} data-testid="ai-selection-discard">
           <SquareX />
         </IconButton>
+        {action === 'extract' && <DoneButton onClick={onDone} />}
       </div>
 
-      <div className="grid grid-cols-4 gap-2" role="group">
-        <PanelAction id="describe" icon={Pencil} label={t('chat.imageAiEditor.actionDescribe')} active={editing && !colorOpen} onClick={describe} />
-        <PanelAction id="color" icon={Palette} label={t('chat.imageAiEditor.actionColor')} active={editing && colorOpen} onClick={recolour} />
-        <PanelAction
-          id="extract" icon={Scissors} label={t('chat.imageAiEditor.actionExtract')} active={selection.action === 'extract'}
-          onClick={() => setAction(selection.action === 'extract' ? 'edit' : 'extract')}
-        />
-        <PanelAction
-          id="delete" icon={Trash2} label={t('chat.imageAiEditor.actionDelete')} active={selection.action === 'delete'} destructive
-          onClick={() => setAction(selection.action === 'delete' ? 'edit' : 'delete')}
-        />
-      </div>
-
-      {selection.action === 'edit' && colorOpen && (
+      {action === 'color' && (
         <div className={cn(card, 'flex flex-wrap items-center gap-1.5 p-2')} data-testid="ai-selection-colors">
           {EDITOR_COLORS.map((swatch) => (
             <button
@@ -288,7 +332,7 @@ function SelectionMenu({ selection, index, layout, stage, onEdit, onChange, onRe
               // The system picker reports every step of a drag: follow it without an undo step each.
               onChange={(event) => {
                 setHexDraft(event.target.value)
-                onEdit({ ...selection, action: 'edit', color: event.target.value })
+                onEdit({ ...selection, color: event.target.value })
               }}
               className="absolute inset-0 cursor-pointer opacity-0"
               aria-label={t('chat.imageEditor.customColor')}
@@ -300,68 +344,47 @@ function SelectionMenu({ selection, index, layout, stage, onEdit, onChange, onRe
               const value = event.target.value.trim()
               setHexDraft(value)
               const hex = value.startsWith('#') ? value : `#${value}`
-              if (HEX.test(hex)) onChange({ ...selection, action: 'edit', color: hex.toLowerCase() })
+              if (HEX.test(hex)) onChange({ ...selection, color: hex.toLowerCase() })
             }}
+            onKeyDown={doneOnEnter}
             placeholder="#RRGGBB"
             aria-label={t('chat.imageAiEditor.colorValue')}
             spellCheck={false}
             className="h-6 w-24 px-1.5 font-mono text-xs uppercase"
             data-testid="ai-selection-hex"
           />
-          {selection.color && (
-            <IconButton size="xs" variant="ghost" tooltip={t('chat.imageAiEditor.clearColor')} aria-label={t('chat.imageAiEditor.clearColor')} onClick={() => setColor(undefined)}>
-              <X />
-            </IconButton>
-          )}
+          <DoneButton onClick={onDone} className="ml-auto" />
         </div>
       )}
 
-      <div className={cn(card, 'relative flex flex-col gap-1 p-3')}>
-        {selection.action === 'edit' ? (
+      {action === 'describe' && (
+        <div className={cn(card, 'flex items-end gap-2 p-3 pr-2')}>
           <Textarea
             ref={noteRef}
             value={selection.note}
             onChange={(event) => onEdit({ ...selection, note: event.target.value })}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault()
-                onDone?.()
-              }
-            }}
+            onKeyDown={doneOnEnter}
             placeholder={name ? t('chat.imageAiEditor.notePlaceholderNamed', { name }) : t('chat.imageAiEditor.notePlaceholder')}
             aria-label={t('chat.imageAiEditor.notePlaceholder')}
             rows={2}
-            className="min-h-12 resize-none border-0 bg-transparent p-0 pr-7 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent"
+            className="min-h-12 flex-1 resize-none border-0 bg-transparent p-0 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent"
             data-testid="ai-selection-note"
           />
-        ) : (
-          <p className="pr-7 text-xs leading-relaxed text-muted-foreground">
-            {t(selection.action === 'delete' ? 'chat.imageAiEditor.deleteHint' : 'chat.imageAiEditor.extractHint')}
-          </p>
-        )}
-        <IconButton
-          size="sm" variant="ghost" tooltip={t('chat.imageAiEditor.closeMenu')} aria-label={t('chat.imageAiEditor.closeMenu')}
-          onClick={onDone} className="absolute right-1.5 top-1.5" data-testid="ai-selection-close"
-        >
-          <X />
-        </IconButton>
-        <div className="flex items-center justify-between gap-2">
-          {transformParts.length > 0 ? (
-            <div className="flex min-w-0 items-center gap-0.5 rounded-full bg-muted/60 py-0.5 pl-2.5 pr-0.5 text-xs text-muted-foreground" data-testid="ai-selection-transform">
-              <span className="truncate">{transformParts.join(' · ')}</span>
-              <IconButton size="xs" variant="ghost" tooltip={t('chat.imageAiEditor.resetTransform')} aria-label={t('chat.imageAiEditor.resetTransform')} onClick={() => onChange(resetTarget(selection))}>
-                <RotateCcw />
-              </IconButton>
-            </div>
-          ) : <span />}
-          <IconButton
-            size="sm" variant="ghost" tooltip={t('chat.imageAiEditor.done')} aria-label={t('chat.imageAiEditor.done')}
-            onClick={onDone} className="rounded-full bg-muted/60" data-testid="ai-selection-confirm"
-          >
-            <ArrowRight />
-          </IconButton>
+          <DoneButton onClick={onDone} />
         </div>
-      </div>
+      )}
+
+      {action === 'transform' && (
+        <div className={cn(card, 'flex items-center justify-between gap-2 p-1.5 pl-3')} data-testid="ai-selection-transform">
+          <span className="min-w-0 truncate text-sm text-muted-foreground">{transformParts.join(' · ')}</span>
+          <div className="flex shrink-0 items-center gap-1">
+            <IconButton size="md" variant="ghost" tooltip={t('chat.imageAiEditor.resetTransform')} aria-label={t('chat.imageAiEditor.resetTransform')} onClick={() => pick('describe')}>
+              <RotateCcw />
+            </IconButton>
+            <DoneButton onClick={onDone} />
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -437,6 +437,7 @@ export const mobileEnglish: Record<string, string> = {
   'Untitled': 'Untitled',
   'Scheduled send': 'Scheduled Send',
   'Sending': 'Sending',
+  'Deleting': 'Deleting',
   'Stop': 'Stop',
   'Send': 'Send',
   'Browse project root': 'Browse Project Root',

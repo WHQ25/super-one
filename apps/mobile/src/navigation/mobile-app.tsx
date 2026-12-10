@@ -37,7 +37,7 @@ import { useSessionContinuationHint } from './use-session-continuation-hint'
 import { continuationComposer } from '../session-continuation'
 import { SessionHandoffComposer } from '../prompts/SessionHandoffComposer'
 import { useKeyboardVisible } from '../ui/use-keyboard-visible'
-import { SendingSessionContext, SessionActivityContext, useWorkspaceActivity } from './use-session-activity'
+import { DeletingSessionsContext, SendingSessionContext, SessionActivityContext, useWorkspaceActivity } from './use-session-activity'
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { StatusBar } from 'expo-status-bar'
 import * as Clipboard from 'expo-clipboard'
@@ -305,6 +305,7 @@ export function MobileApp() {
   const [terminalUi, setTerminalUi] = useState<TerminalUi>({ writable: false, title: 'Terminal', tabs: [], activeId: '' })
   const [streaming, setStreaming] = useState(false)
   const [sendingSessionId, setSendingSessionId] = useState<string | null>(null)
+  const [deletingSessionIds, setDeletingSessionIds] = useState<ReadonlySet<string>>(() => new Set())
   const [sessionLoading, setSessionLoading] = useState(false)
   const [hasTranscript, setHasTranscript] = useState(false)
   const [connectionState, setConnectionState] = useState<'connected' | 'reconnecting' | 'offline'>('offline')
@@ -2125,8 +2126,18 @@ export function MobileApp() {
       runSessionOp(() => pinSession(row, pinned, p), `failed to ${pinned ? 'pin' : 'unpin'} session`),
     onSettleSession: (p: Project, row: SessionRow, settled: boolean) =>
       runSessionOp(() => settleSession(row, settled, p), `failed to ${settled ? 'settle' : 'unsettle'} session`),
-    onDeleteSession: (p: Project, row: SessionRow) =>
-      runSessionOp(() => removeSession(row, p), 'failed to delete session'),
+    onDeleteSession: async (p: Project, row: SessionRow) => {
+      setDeletingSessionIds((current) => new Set(current).add(row.sessionId))
+      const ok = await runSessionOp(() => removeSession(row, p), 'failed to delete session')
+      if (!ok) {
+        setDeletingSessionIds((current) => {
+          const next = new Set(current)
+          next.delete(row.sessionId)
+          return next
+        })
+      }
+      return ok
+    },
   }
 
   /**
@@ -3144,6 +3155,7 @@ export function MobileApp() {
   return (
     <SessionActivityContext.Provider value={workspaceActivity.sessions}>
     <SendingSessionContext.Provider value={sendingSessionId}>
+    <DeletingSessionsContext.Provider value={deletingSessionIds}>
     <SafeAreaView edges={foldChrome ? ['left', 'right'] : undefined} style={styles.root}>
       <StatusBar style={tokens.scheme === 'dark' ? 'light' : 'dark'} />
       <MobileKeyboardFrame documentKeyboard={documentInputFocused}>
@@ -3693,6 +3705,7 @@ export function MobileApp() {
         onDismiss={() => setFolderPrompt(null)}
       /> : null}
     </SafeAreaView>
+    </DeletingSessionsContext.Provider>
     </SendingSessionContext.Provider>
     </SessionActivityContext.Provider>
   )

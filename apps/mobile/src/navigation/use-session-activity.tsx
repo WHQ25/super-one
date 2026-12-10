@@ -13,6 +13,13 @@ export const useSessionActivity = (sessionId: string) => useContext(SessionActiv
  */
 export const SendingSessionContext = createContext<string | null>(null)
 export const useSessionSending = (sessionId: string) => useContext(SendingSessionContext) === sessionId
+/**
+ * Sessions this phone asked the host to delete. A mark stays after success:
+ * the row leaves with the next list update, and clearing it first would flash
+ * the row back to normal. A failure clears it.
+ */
+export const DeletingSessionsContext = createContext<ReadonlySet<string>>(new Set())
+export const useSessionDeleting = (sessionId: string) => useContext(DeletingSessionsContext).has(sessionId)
 
 /**
  * Independent of the open chat and drawer; reconnect replaces stale summaries.

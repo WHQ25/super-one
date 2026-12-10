@@ -1,5 +1,6 @@
 import { SessionUnseenGallery } from './SessionUnseenGallery'
 import { SessionScheduledSendGallery } from './SessionScheduledSendGallery'
+import { SessionDeletingGallery } from './SessionDeletingGallery'
 import { SessionAttentionGallery } from './SessionAttentionGallery'
 import { useEffect, useMemo, useState } from 'react'
 import { ScrollView, View } from 'react-native'
@@ -96,6 +97,7 @@ export function SessionStatusGallery(props: { onOpenBranch: () => void }) {
   return (
     <ScrollView contentContainerStyle={{ padding: 12, gap: 4 }}>
       <SessionScheduledSendGallery />
+      <SessionDeletingGallery />
       <SessionAttentionGallery />
       <SessionUnseenGallery />
       <SessionTitleGallery />

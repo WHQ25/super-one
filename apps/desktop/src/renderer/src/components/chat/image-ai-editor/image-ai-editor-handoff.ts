@@ -17,7 +17,10 @@ export type AiEditHandoff = { ok: true } | { ok: false; reason: 'noChatInput' }
 const REFERENCE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 /** Files the chat input attaches as they are; anything else (SVG, BMP, ICO) goes as a PNG rendering. */
 const ATTACHABLE_FILE = /\.(png|jpe?g|webp|gif)$/i
-const ORDINALS = ['the first image', 'the second image', 'the third image']
+const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth']
+
+/** How an image-model prompt names the picture at `index` among the references it is sent. */
+export const imageOrdinal = (index: number) => (index < ORDINALS.length ? `the ${ORDINALS[index]} image` : `image ${index + 1}`)
 
 function sourceNote(submission: AiEditSubmission, source: AiEditSource): string {
   // The path is always stated: an attachment can be downscaled, or too large to attach at all.
@@ -51,7 +54,13 @@ export async function sendAiEditToAgent(submission: AiEditSubmission, source: Ai
     images.mask = JSON.stringify(submission.mask.name)
     await addImageFromBase64(submission.mask.base64, submission.mask.mimeType, submission.mask.name, 'edit mask: white = change, black = keep')
   }
-  const request = buildAiEditRequest({ ...submission, images, sourceNote: sourceNote(submission, source) })
+  for (const reference of submission.references) {
+    await addImageFromBase64(reference.base64, reference.mediaType, reference.name, 'reference picture for the edit')
+  }
+  const references = submission.references.length
+    ? ` I also attached reference pictures for the edit: ${submission.references.map((reference) => JSON.stringify(reference.name)).join(', ')}.`
+    : ''
+  const request = buildAiEditRequest({ ...submission, images, sourceNote: sourceNote(submission, source) + references })
   addImageEdit({
     id: crypto.randomUUID(),
     imageName: originalName,
@@ -92,9 +101,9 @@ export interface AiEditGeneration {
 /** The request for an image model: the pictures as references, named by position in the prompt. */
 export async function buildAiEditGeneration(submission: AiEditSubmission, source: AiEditSource): Promise<AiEditGeneration> {
   const pictures = [await originalReference(submission, source), submission.guide, submission.mask].filter((image): image is AiEditImage => Boolean(image))
-  const images: AiEditPromptImages = { original: ORDINALS[0]! }
-  if (submission.guide) images.guide = ORDINALS[1]!
-  if (submission.mask) images.mask = ORDINALS[submission.guide ? 2 : 1]!
+  const images: AiEditPromptImages = { original: imageOrdinal(0) }
+  if (submission.guide) images.guide = imageOrdinal(1)
+  if (submission.mask) images.mask = imageOrdinal(submission.guide ? 2 : 1)
   return {
     prompt: buildAiEditPrompt({ ...submission, images, sourceNote: submission.svg ? 'The first image is a rendering of an SVG drawing.' : undefined }),
     references: pictures.map((image) => ({ name: image.name, mediaType: image.mimeType, base64: image.base64 })),

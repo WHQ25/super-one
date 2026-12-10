@@ -159,7 +159,7 @@ export function renderGuide(image: CanvasImageSource, doc: AiEditDocument, width
       ctx.stroke()
       ctx.restore()
     }
-    const transform = selection.action === 'edit' ? selectionTransform(selection) : null
+    const transform = selectionTransform(selection)
     if (transform) {
       strokeFrame(ctx, selection.target, color, unit, true)
       if (transform.moved) drawArrow(ctx, boxCenter(selection.source), boxCenter(selection.target), color, unit)

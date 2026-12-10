@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, spyOn, userEvent, waitFor, within } from 'storybook/test'
 import i18n from 'i18next'
+import { PNG_ATTACHMENT } from '@superone/shared/test-fixtures/attachments'
 import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import { installMediaFixture, storyTarget } from '../composer/media-composer/media-composer-story-fixtures'
 import { ImageAIEditor, type AiEditSubmission, type ImageAIEditorProps } from './ImageAIEditor'
@@ -32,13 +33,14 @@ async function rasterize(svg: string, width: number, height: number): Promise<st
 const sign: AiSelection = { ...selectionFromBox('sign', 'neon sign', { x: 380, y: 170, width: 90, height: 230 }), note: 'make it glow brighter' }
 const moved: AiSelection = {
   ...selectionFromBox('lamp', 'yellow billboard', { x: 700, y: 300, width: 150, height: 70 }),
+  action: 'transform',
   target: { x: 560, y: 400, width: 225, height: 105, rotation: Math.PI / 12 },
-  color: '#22c55e',
 }
+const recoloured: AiSelection = { ...selectionFromBox('cyan', 'cyan sign', { x: 110, y: 250, width: 70, height: 200 }), action: 'color', color: '#22c55e' }
 const removed: AiSelection = { ...selectionFromBox('ball', 'pink umbrella', { x: 186, y: 526, width: 68, height: 68 }), action: 'delete' }
 const extracted: AiSelection = { ...selectionFromBox('moon', '', { x: 754, y: 64, width: 92, height: 92 }), action: 'extract' }
 const marked: AiEditDocument = { ...EMPTY_AI_DOCUMENT, selections: [sign] }
-const combined: AiEditDocument = { ...EMPTY_AI_DOCUMENT, selections: [sign, moved, removed, extracted] }
+const combined: AiEditDocument = { ...EMPTY_AI_DOCUMENT, selections: [sign, moved, removed, extracted, recoloured] }
 const masked: AiEditDocument = {
   ...EMPTY_AI_DOCUMENT,
   strokes: [
@@ -93,8 +95,141 @@ type Story = StoryObj<typeof meta>
 export const Empty: Story = {}
 /** One named target with a note. Click it to open its panel. */
 export const Marked: Story = { args: { initialDocument: marked } }
-/** Move, resize, rotate and recolour combined; one target removed, one extracted. */
-export const Combined: Story = { args: { initialDocument: combined } }
+/**
+ * One target per task: described, moved, removed (its red chip under the box), extracted and recoloured.
+ * Each mark is a chip inside the prompt, which shows no placeholder beside them.
+ */
+export const Combined: Story = {
+  args: { initialDocument: combined },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const prompt = await canvas.findByTestId('image-prompt')
+    await expect(await within(prompt).findAllByTestId('ai-editor-mark-chip')).toHaveLength(5)
+    await expect(prompt.querySelector('.is-empty')).toBeNull()
+    await expect(canvas.getAllByTestId('ai-delete-chip')).toHaveLength(1)
+  },
+}
+/** Picking a target again, here from its chip, shows what it asks for; a click opens its menu and × discards it. */
+export const PickedTarget: Story = {
+  args: { initialDocument: combined },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const chip = (await canvas.findAllByTestId('ai-editor-mark-chip'))[1]!
+    await userEvent.click(chip)
+    await expect(await canvas.findByTestId('ai-selection-summary')).toHaveTextContent(chip.textContent!)
+  },
+}
+/** A picked removal swaps its red chip on the stage for a red summary. */
+export const PickedRemoval: Story = {
+  args: { initialDocument: combined },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click((await canvas.findAllByTestId('ai-editor-mark-chip'))[2]!)
+    await expect(await canvas.findByTestId('ai-selection-summary')).toHaveClass('bg-destructive')
+    await expect(canvas.queryByTestId('ai-delete-chip')).toBeNull()
+  },
+}
+/** Opens the menu of the target behind the chip at `index`, as a click on its summary does. */
+async function openMenu(canvasElement: HTMLElement, index: number) {
+  const canvas = within(canvasElement)
+  await userEvent.click((await canvas.findAllByTestId('ai-editor-mark-chip'))[index]!)
+  await userEvent.click(await canvas.findByTestId('ai-selection-open'))
+  return canvas.findByTestId('ai-selection-panel')
+}
+/** Describe: only the note field, with Done inside it. */
+export const DescribeMenu: Story = {
+  args: { initialDocument: combined },
+  play: async ({ canvasElement }) => {
+    const panel = within(await openMenu(canvasElement, 0))
+    await expect(panel.getByTestId('ai-selection-note')).toHaveValue('make it glow brighter')
+    await expect(panel.getAllByTestId('ai-selection-confirm')).toHaveLength(1)
+    await expect(panel.queryByTestId('ai-selection-colors')).toBeNull()
+  },
+}
+/** Transform: the handles are live and the readout with reset and Done replaces any text field. */
+export const TransformMenu: Story = {
+  args: { initialDocument: combined },
+  play: async ({ canvasElement }) => {
+    const panel = within(await openMenu(canvasElement, 1))
+    await expect(panel.getByTestId('ai-selection-transform')).toHaveTextContent('150%')
+    await expect(panel.queryByTestId('ai-selection-note')).toBeNull()
+    await expect(await within(canvasElement).findByTestId('ai-handle-rotate')).toBeInTheDocument()
+  },
+}
+/** Extract: Done sits in the name field. */
+export const ExtractMenu: Story = {
+  args: { initialDocument: combined },
+  play: async ({ canvasElement }) => {
+    const panel = within(await openMenu(canvasElement, 3))
+    await expect(panel.queryByTestId('ai-selection-note')).toBeNull()
+    await expect(panel.getByTestId('ai-selection-confirm')).toBeInTheDocument()
+  },
+}
+/** Colour: Done sits in the swatches. */
+export const ColorMenu: Story = {
+  args: { initialDocument: combined },
+  play: async ({ canvasElement }) => {
+    const panel = within(await openMenu(canvasElement, 4))
+    await expect(within(panel.getByTestId('ai-selection-colors')).getByTestId('ai-selection-confirm')).toBeInTheDocument()
+    await expect(panel.queryByTestId('ai-selection-note')).toBeNull()
+  },
+}
+/** Types an instruction and drops a picture on the prompt, which appends its chip after the words. */
+async function mentionDroppedPicture(canvasElement: HTMLElement) {
+  const prompt = await within(canvasElement).findByTestId('image-prompt')
+  await userEvent.click(within(prompt).getByRole('textbox'))
+  await userEvent.keyboard('Paint it in the colours of')
+  // A native event: fireEvent copies only a DataTransfer's own properties, which it has none of.
+  const data = new DataTransfer()
+  data.items.add(new File([Uint8Array.from(atob(PNG_ATTACHMENT.base64), (c) => c.charCodeAt(0))], 'palette.png', { type: 'image/png' }))
+  prompt.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }))
+  await expect(await within(prompt).findByRole('button', { name: /palette\.png/ })).toBeVisible()
+}
+/**
+ * A picture dropped on the composer becomes a chip in the prompt where the words mention it;
+ * the agent's request names it by its file name.
+ */
+export const ReferenceInPrompt: Story = {
+  args: { initialDocument: marked },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await mentionDroppedPicture(canvasElement)
+    await userEvent.hover(canvas.getByTestId('media-send'))
+    await userEvent.click(await within(document.body).findByRole('menuitemradio', { name: new RegExp(i18n.t('mediaComposer.runAgent')) }))
+    await userEvent.click(await canvas.findByRole('button', { name: i18n.t('mediaComposer.sendToAgent') }))
+    const handed = await canvas.findByTestId('ai-editor-handed')
+    await waitFor(() => expect(handed).toHaveTextContent('Paint it in the colours of "palette.png"'))
+    await expect(handed.textContent).not.toMatch(/[\uE000\uE001]/)
+  },
+}
+/** Generating here names the dropped picture by its place among the references, after the original and the guide. */
+export const GenerateWithReference: Story = {
+  args: { initialDocument: marked },
+  play: async ({ canvasElement }) => {
+    const generate = spyOn(window.environment, 'mediaGenerate')
+    await mentionDroppedPicture(canvasElement)
+    await userEvent.click(within(canvasElement).getByRole('button', { name: i18n.t('mediaComposer.generate') }))
+    await waitFor(() => expect(generate).toHaveBeenCalledTimes(1))
+    const request = generate.mock.calls[0]![0]
+    const references = request.references ?? []
+    // The original, the guide, then the picture.
+    await expect(references).toHaveLength(3)
+    await expect(references[2]).toEqual(expect.objectContaining({ name: 'palette.png' }))
+    await expect(references[2]).not.toHaveProperty('id')
+    await expect(request.prompt).toContain('Instruction: target 1 Paint it in the colours of the third image')
+    await expect(request.prompt).not.toMatch(/[\uE000\uE001]/)
+  },
+}
+/** Remove Background and Attach Guide sit in More Settings; ratio and size stay on the toolbar. */
+export const Options: Story = {
+  args: { initialDocument: masked },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole('button', { name: i18n.t('mediaComposer.moreSettings') }))
+    const panel = within(document.body)
+    await expect(await panel.findByRole('switch', { name: i18n.t('chat.imageAiEditor.removeBackground') })).toBeChecked()
+    await expect(panel.getByRole('switch', { name: i18n.t('chat.imageAiEditor.attachGuide') })).toBeChecked()
+  },
+}
 /** A brushed mask with an erased strip, and the background switched off. */
 export const Masked: Story = { args: { initialDocument: masked } }
 /** An SVG source lists its layers: hide them or turn one into a target. */

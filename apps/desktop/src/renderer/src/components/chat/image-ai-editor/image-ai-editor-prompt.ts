@@ -59,21 +59,33 @@ function percent(scale: number): string {
   return `${Math.round(scale * 100)}%`
 }
 
+const REFERENCE_LINE = 'This is the thing the instruction refers to.'
+
 function selectionLines(selection: AiSelection, width: number, height: number): string[] {
-  if (selection.action === 'delete') return ['Remove it and fill the area so it matches the surroundings.']
-  if (selection.action === 'extract') {
-    return ['Extract it as a separate image on a transparent background, cropped to the target, leaving the original as it is.']
+  switch (selection.action) {
+    case 'delete': return ['Remove it and fill the area so it matches the surroundings.']
+    case 'extract': return ['Extract it as a separate image on a transparent background, cropped to the target, leaving the original as it is.']
+    case 'color': return [selection.color ? `Change its colour to ${selection.color.toUpperCase()}.` : REFERENCE_LINE]
+    case 'describe': {
+      const note = selection.note.trim()
+      return [note ? `Change: ${note}` : REFERENCE_LINE]
+    }
+    case 'transform': return transformLines(selection, width, height)
   }
-  const lines: string[] = []
+}
+
+function transformLines(selection: AiSelection, width: number, height: number): string[] {
   const transform = selectionTransform(selection)
-  if (transform?.moved) {
+  if (!transform) return [REFERENCE_LINE]
+  const lines: string[] = []
+  if (transform.moved) {
     const parts: string[] = []
     if (Math.abs(transform.dx) >= 1) parts.push(`${px(Math.abs(transform.dx))} px ${transform.dx > 0 ? 'right' : 'left'}`)
     if (Math.abs(transform.dy) >= 1) parts.push(`${px(Math.abs(transform.dy))} px ${transform.dy > 0 ? 'down' : 'up'}`)
     const center = boxCenter(selection.target)
     lines.push(`Move it ${parts.join(' and ')}, so its centre lands at (${px(center.x)}, ${px(center.y)}).`)
   }
-  if (transform?.resized) {
+  if (transform.resized) {
     const uniform = uniformScale(transform)
     lines.push(
       uniform !== null
@@ -81,21 +93,13 @@ function selectionLines(selection: AiSelection, width: number, height: number): 
         : `Resize it to ${percent(transform.scaleX)} of its current width and ${percent(transform.scaleY)} of its current height.`,
     )
   }
-  if (transform?.rotated) {
+  if (transform.rotated) {
     lines.push(`Rotate it ${Math.round(Math.abs(transform.rotation))}° ${transform.rotation > 0 ? 'clockwise' : 'counterclockwise'}.`)
   }
-  if (transform) {
-    lines.push(`After that it should occupy ${describeBox(frameBounds(selection.target), width, height)}.`)
-    lines.push('Fill the area it leaves behind so it matches the surroundings, and blend it into its new place.')
-  }
-  if (selection.color) lines.push(`Change its colour to ${selection.color.toUpperCase()}.`)
-  const note = selection.note.trim()
-  if (note) lines.push(`Change: ${note}`)
-  if (!lines.length) lines.push('This is the thing the instruction refers to.')
+  lines.push(`After that it should occupy ${describeBox(frameBounds(selection.target), width, height)}.`)
+  lines.push('Fill the area it leaves behind so it matches the surroundings, and blend it into its new place.')
   return lines
 }
-
-const TRANSFORM_KINDS: ImageEditChangeKind[] = ['move', 'resize', 'rotate']
 
 /** True when a corner of the box stayed where it was: the centre moved only because a corner was dragged. */
 function keepsCorner(source: BoxRect, target: BoxRect): boolean {
@@ -104,20 +108,24 @@ function keepsCorner(source: BoxRect, target: BoxRect): boolean {
     && (near(source.y, target.y) || near(source.y + source.height, target.y + target.height))
 }
 
-/** The one word for what happens to a target: its only change, or `transform` / `describe` for a mix. */
+/** The one word for what happens to a target: its task, with a transform named by what it changes. */
 function selectionKind(selection: AiSelection): ImageEditChangeKind {
-  if (selection.action === 'delete') return 'remove'
-  if (selection.action === 'extract') return 'extract'
-  const transform = selectionTransform(selection)
-  const kinds: ImageEditChangeKind[] = []
-  const cornerResize = Boolean(transform?.resized && !transform.rotated && keepsCorner(selection.source, selection.target))
-  if (transform?.moved && !cornerResize) kinds.push('move')
-  if (transform?.resized) kinds.push('resize')
-  if (transform?.rotated) kinds.push('rotate')
-  if (selection.color) kinds.push('recolor')
-  if (selection.note.trim()) kinds.push('describe')
-  if (kinds.length <= 1) return kinds[0] ?? 'target'
-  return kinds.every((kind) => TRANSFORM_KINDS.includes(kind)) ? 'transform' : 'describe'
+  switch (selection.action) {
+    case 'delete': return 'remove'
+    case 'extract': return 'extract'
+    case 'color': return selection.color ? 'recolor' : 'target'
+    case 'describe': return selection.note.trim() ? 'describe' : 'target'
+    case 'transform': {
+      const transform = selectionTransform(selection)
+      if (!transform) return 'target'
+      const cornerResize = transform.resized && !transform.rotated && keepsCorner(selection.source, selection.target)
+      const kinds: ImageEditChangeKind[] = []
+      if (transform.moved && !cornerResize) kinds.push('move')
+      if (transform.resized) kinds.push('resize')
+      if (transform.rotated) kinds.push('rotate')
+      return kinds.length === 1 ? kinds[0]! : 'transform'
+    }
+  }
 }
 
 /**

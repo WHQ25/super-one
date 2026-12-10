@@ -2,6 +2,7 @@ import { useState } from 'react'
 import {
   Brush, ImageOff, MessageSquareText, Move, Palette, Pencil, RotateCw, Scaling, Scissors, SquareDashed, SquareDashedMousePointer, Trash2, X,
   type LucideIcon,
+  type LucideProps,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ChatMessageContext } from '@superone/shared/agent-types'
@@ -113,6 +114,12 @@ const IMAGE_EDIT_ICONS: Record<ImageEditChangeKind, LucideIcon> = {
   instruction: MessageSquareText,
 }
 
+/** The icon of an image edit change; anything that is not an `ImageEditChangeKind` gets the generic edit icon. */
+export function ImageEditIcon({ kind, ...props }: { kind: string } & LucideProps) {
+  const Icon = IMAGE_EDIT_ICONS[kind as ImageEditChangeKind] ?? Pencil
+  return <Icon {...props} />
+}
+
 interface ImageEditChipProps {
   /** An `ImageEditChangeKind`; anything else draws the generic edit icon. */
   kind: string
@@ -132,7 +139,6 @@ interface ImageEditChipProps {
 export function ImageEditChip({ kind, label, imageName, content, onRemove, onActivate, active }: ImageEditChipProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  const Icon = IMAGE_EDIT_ICONS[kind as ImageEditChangeKind] ?? Pencil
   const chip = (
     <button
       type="button"
@@ -143,7 +149,7 @@ export function ImageEditChip({ kind, label, imageName, content, onRemove, onAct
         active && 'bg-primary/15 text-primary ring-1 ring-primary/30 hover:bg-primary/20 hover:text-primary',
       )}
     >
-      <Icon className="size-3 shrink-0 text-primary/60 transition-colors group-hover:text-primary/80" />
+      <ImageEditIcon kind={kind} className="size-3 shrink-0 text-primary/60 transition-colors group-hover:text-primary/80" />
       <span className="truncate">{label}</span>
       {onRemove && (
         <span

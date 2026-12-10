@@ -777,10 +777,12 @@ html:not(.dark) [data-sidebar-inner] .is-scrolling::-webkit-scrollbar-thumb:hove
 
 /* Composer chips sit in a node-view wrapper. Their side spacing moves from the
    chip's margin to the wrapper's padding so the selection fill covers it. */
-[data-chat-input-editor] .mention-chip-wrapper {
+[data-chat-input-editor] .mention-chip-wrapper,
+[data-image-prompt-editor] .mention-chip-wrapper {
   padding-inline: 0.25em;
 }
-[data-chat-input-editor] .mention-chip {
+[data-chat-input-editor] .mention-chip,
+[data-image-prompt-editor] .mention-chip {
   margin-inline: 0;
 }
 /* Chips the native highlight skips or leaves gaps around are filled by hand:

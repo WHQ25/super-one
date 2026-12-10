@@ -1,9 +1,10 @@
-import { useState, type ClipboardEvent, type DragEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, Bot, Clapperboard, ImagePlus, Loader2, Sparkles, Square } from 'lucide-react'
+import { ArrowUp, Bot, Check, Clapperboard, ImagePlus, Loader2, Sparkles, Square } from 'lucide-react'
 import type { MediaComposerKind } from '@superone/shared/media-composer'
 import { AutoResizeTextarea } from '@superone/ui/components/ui/auto-resize-textarea'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
+import { Popover, PopoverAnchor, PopoverContent } from '@superone/ui/components/ui/popover'
 import { cn } from '@superone/ui/lib/utils'
 import { ComposerModeChip } from '../ComposerModeChip'
 import { MediaOptionSelector } from './MediaOptionSelector'
@@ -11,17 +12,18 @@ import { OverflowControls, type ToolbarControl } from './OverflowControls'
 
 export type MediaRunMode = 'direct' | 'agent'
 
-/** The most common controls stay on the toolbar; the rest live in More Settings. */
-const MAX_TOOLBAR_CONTROLS = 4
+/** The most common controls stay on the toolbar; the rest live in More Settings. Image keeps model, ratio and size out. */
+const MAX_TOOLBAR_CONTROLS = { image: 3, video: 4 } satisfies Record<MediaComposerKind, number>
 const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files')
 
 /**
  * The media generation composer, laid out like the chat composer: optional rows
- * above the prompt, a toolbar with the mode chip and selectors, and a status row
- * under the box. Files dropped or pasted anywhere on the box go to `onFiles`.
+ * above the prompt, then the video references, a toolbar with the mode chip
+ * and selectors, and a status row under the box. Files dropped or pasted
+ * anywhere on the box go to `onFiles`.
  */
 export function MediaComposerFrame({
-  kind, prompt, onPromptChange, onSubmit, promptDisabled, controlsDisabled, onExit, above, references, leadingControls, controls, actions, status, onFiles, placeholder,
+  kind, prompt, onPromptChange, onSubmit, promptDisabled, controlsDisabled, onExit, above, references, controls, actions, status, onFiles, placeholder, promptField,
 }: {
   kind: MediaComposerKind
   prompt: string
@@ -33,14 +35,15 @@ export function MediaComposerFrame({
   onExit?: () => void
   above?: ReactNode
   references?: ReactNode
-  leadingControls?: ReactNode
-  /** Toolbar controls in priority order; past the fourth, or when out of room, they move to the settings panel. */
+  /** Toolbar controls in priority order; past the kind's toolbar limit, or when out of room, they move to the settings panel. */
   controls: ToolbarControl[]
   actions: ReactNode
   status?: ReactNode
   onFiles?: (files: File[]) => void
   /** Replaces the kind's default placeholder. */
   placeholder?: string
+  /** Replaces the plain prompt field; the image prompt holds its references as chips. */
+  promptField?: ReactNode
 }) {
   const { t } = useTranslation()
   const [dragging, setDragging] = useState(false)
@@ -56,13 +59,14 @@ export function MediaComposerFrame({
     event.preventDefault()
     onFiles(files)
   }
+  const referenceRow = references && <div inert={controlsDisabled} className={cn(controlsDisabled && 'opacity-60')}>{references}</div>
   return (
     <div className="@container" data-media-composer={kind}>
-      <div className={cn('relative mx-3 mb-1 rounded-xl border border-border px-3 py-2', kind === 'image' && 'flex flex-col', dragging && 'ring-2 ring-inset ring-primary/50')}
-        style={kind === 'image' ? { minHeight: 'calc(var(--composer-base-height, 0px) - var(--spacing))' } : undefined} {...dropTarget}>
+      <div className={cn('relative mx-3 mb-1 rounded-xl border border-border px-3 py-2', dragging && 'ring-2 ring-inset ring-primary/50')} {...dropTarget}>
         {above}
-        <div inert={controlsDisabled} className={cn(controlsDisabled && 'opacity-60')}>{references}</div>
-        <AutoResizeTextarea
+        {/* An image prompt shows its references inline; video lists them with their roles. */}
+        {referenceRow}
+        {promptField ?? <AutoResizeTextarea
           aria-label={t('mediaComposer.prompt')}
           value={prompt}
           onValueChange={onPromptChange}
@@ -71,11 +75,9 @@ export function MediaComposerFrame({
           disabled={promptDisabled}
           maxRows={5}
           maxLength={32_000}
-          placeholder={placeholder ?? t(kind === 'image' ? 'mediaComposer.imagePlaceholder' : 'mediaComposer.videoPlaceholder')}
-          // Absorb the text status bar inside the box; grow to the slot's measured
-          // text height when its placeholder wraps or chat density increases it.
-          className={cn('rounded-none border-0 bg-transparent px-0 text-sm leading-6 shadow-none focus-visible:ring-0 dark:bg-transparent', kind === 'image' ? 'grow min-h-[3.875rem] pt-0 pb-[1.625rem]' : 'min-h-9 py-1.5')}
-        />
+          placeholder={placeholder ?? t('mediaComposer.videoPlaceholder')}
+          className="min-h-9 rounded-none border-0 bg-transparent px-0 py-1.5 text-sm leading-6 shadow-none focus-visible:ring-0 dark:bg-transparent"
+        />}
         <div className="mt-1.5 flex items-center gap-1">
           <ComposerModeChip
             icon={kind === 'image' ? ImagePlus : Clapperboard}
@@ -84,8 +86,7 @@ export function MediaComposerFrame({
             onExit={onExit}
             className={cn('text-primary', onExit && 'hover:bg-primary/10')}
           />
-          {leadingControls && <div inert={controlsDisabled} className={cn('flex shrink-0 items-center', controlsDisabled && 'opacity-60')}>{leadingControls}</div>}
-          <OverflowControls controls={controls} max={MAX_TOOLBAR_CONTROLS} moreLabel={t('mediaComposer.moreSettings')} disabled={controlsDisabled} />
+          <OverflowControls controls={controls} max={MAX_TOOLBAR_CONTROLS[kind]} moreLabel={t('mediaComposer.moreSettings')} disabled={controlsDisabled} />
           <div className="flex shrink-0 items-center gap-1.5">{actions}</div>
         </div>
       </div>
@@ -119,6 +120,78 @@ export function MediaStopButton({ label, onClick, disabled }: { label: string; o
     <IconButton variant="ghost" tooltip={label} disabled={disabled} onClick={onClick} className="size-6 rounded-full border border-border disabled:opacity-30">
       <Square className="size-3 rounded-[2px]" />
     </IconButton>
+  )
+}
+
+const HOVER_CLOSE_MS = 150
+
+/**
+ * One send button for both run modes, like the chat composer's: a click runs the
+ * current mode, and hovering opens a panel that switches it.
+ */
+export function MediaSendButton({ mode, onModeChange, disabled, busy, onClick }: {
+  mode: MediaRunMode; onModeChange: (mode: MediaRunMode) => void; disabled?: boolean; busy?: boolean; onClick: () => void
+}) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const anchorRef = useRef<HTMLDivElement>(null)
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(closeTimer.current), [])
+  const hoverIn = () => { clearTimeout(closeTimer.current); setOpen(true) }
+  const hoverOut = () => { clearTimeout(closeTimer.current); closeTimer.current = setTimeout(() => setOpen(false), HOVER_CLOSE_MS) }
+  const Icon = busy ? Loader2 : mode === 'agent' ? ArrowUp : Sparkles
+  const option = (value: MediaRunMode, ItemIcon: typeof Bot) => (
+    <button
+      key={value}
+      type="button"
+      role="menuitemradio"
+      aria-checked={mode === value}
+      onClick={() => { onModeChange(value); setOpen(false) }}
+      className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent"
+    >
+      <ItemIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-sm">{t(value === 'agent' ? 'mediaComposer.runAgent' : 'mediaComposer.runDirect')}</span>
+        <span className="text-xs text-muted-foreground">{t(value === 'agent' ? 'mediaComposer.runAgentHint' : 'mediaComposer.runDirectHint')}</span>
+      </span>
+      <Check className={cn('mt-0.5 size-3.5 shrink-0 text-primary', mode !== value && 'invisible')} />
+    </button>
+  )
+  return (
+    // Anchor, not Trigger: a click on the button runs it rather than toggling the panel.
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverAnchor asChild>
+        <div ref={anchorRef} onPointerEnter={hoverIn} onPointerLeave={hoverOut} className="inline-flex items-center" data-testid="media-send" data-mode={mode}>
+          <IconButton
+            variant="ghost"
+            onClick={onClick}
+            disabled={disabled}
+            aria-label={t(mode === 'agent' ? 'mediaComposer.sendToAgent' : 'mediaComposer.generate')}
+            className="size-6 rounded-full border border-border disabled:opacity-30"
+          >
+            <Icon className={cn(busy && 'animate-spin')} />
+          </IconButton>
+        </div>
+      </PopoverAnchor>
+      <PopoverContent
+        align="end"
+        side="top"
+        sideOffset={6}
+        role="menu"
+        aria-label={t('mediaComposer.runMode')}
+        // The strip under the panel spans the gap, so crossing it keeps the panel open.
+        className="w-64 p-1 after:absolute after:inset-x-0 after:top-full after:h-2 after:content-['']"
+        onOpenAutoFocus={event => event.preventDefault()}
+        onCloseAutoFocus={event => event.preventDefault()}
+        onPointerEnter={hoverIn}
+        onPointerLeave={hoverOut}
+        onInteractOutside={event => { if (anchorRef.current?.contains(event.target as Node)) event.preventDefault() }}
+      >
+        <div className="px-2 pb-1 pt-1.5 text-xs text-muted-foreground">{t('mediaComposer.runMode')}</div>
+        {option('direct', Sparkles)}
+        {option('agent', Bot)}
+      </PopoverContent>
+    </Popover>
   )
 }
 

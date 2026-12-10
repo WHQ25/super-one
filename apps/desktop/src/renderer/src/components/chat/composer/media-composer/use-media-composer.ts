@@ -4,16 +4,18 @@ import { useAppStore } from '@/stores/app'
 import type { SessionWriteTarget } from '@/stores/chat'
 import { composerForSession, type OpenedComposerProps } from '../composer-slot/composer-registry'
 import type { MediaRunMode } from './MediaComposerFrame'
-import { useReferenceFiles } from './MediaReferences'
+import { useReferenceFiles, type ComposerReference } from './MediaReferences'
 import { GENERIC_IMAGE, GENERIC_VIDEO, fitImageSettings, fitVideoSettings, referenceRoles } from './media-capabilities'
 import { delegateMediaToAgent } from './media-composer-output'
 import { runMediaGeneration, useMediaRuns, type MediaRun } from './media-composer-runs'
+import { resolvePromptTokens } from './prompt-tokens'
 
 export interface MediaComposerForm {
+  /** The image composer's prompt carries a token per reference chip; see `prompt-tokens.ts`. */
   prompt: string
   providerId?: string
   model?: string
-  references: MediaComposerReference[]
+  references: ComposerReference[]
   size?: string
   aspectRatio?: string
   duration?: number
@@ -87,9 +89,16 @@ export function useMediaComposer(kind: MediaComposerKind, { instanceId, session,
   const busy = !!run.requestId || run.result?.status === 'running' || delegating
   /** Everything but the prompt is in place. */
   const ready = active && !busy && !loading && !!selected
-  const canGenerate = ready && !!form.prompt.trim()
   // References only travel when the model reads image inputs at all.
   const references = kind === 'video' && !referenceRoles(videoCapabilities).length ? [] : form.references
+  /** The id only links a reference to its chip; requests carry the picture alone. */
+  const sent = references.map(({ id: _id, ...reference }) => reference)
+  /** The prompt as sent: each reference chip named as the receiver numbers the pictures it gets. */
+  const promptFor = (mode: MediaRunMode) => resolvePromptTokens(form.prompt, (id) => {
+    const index = references.findIndex(ref => ref.id === id)
+    return index < 0 ? '' : `${mode === 'agent' ? 'attached image' : 'image'} ${index + 1}`
+  })
+  const canGenerate = ready && !!promptFor(form.runMode)
   const settings = kind === 'image'
     ? { aspectRatio: form.aspectRatio || undefined, size: form.size || undefined }
     : { aspectRatio: form.aspectRatio || undefined, duration: form.duration, resolution: form.resolution || undefined,
@@ -99,14 +108,14 @@ export function useMediaComposer(kind: MediaComposerKind, { instanceId, session,
     setError('')
     if (!override && form.runMode === 'agent') {
       setDelegating(true)
-      void delegateMediaToAgent(session, { kind, model: selected, prompt: form.prompt, references, ...settings })
+      void delegateMediaToAgent(session, { kind, model: selected, prompt: promptFor('agent'), references: sent, ...settings })
         .then(() => composerForSession(session).returnToChat())
         .catch(cause => setError(cause instanceof Error ? cause.message : String(cause)))
         .finally(() => setDelegating(false))
       return
     }
     void runMediaGeneration(instanceId, { ...(override?.session ?? session), requestId: crypto.randomUUID(), kind,
-      providerId: selected.providerId, model: selected.model, prompt: override?.prompt ?? form.prompt, references: override?.references ?? references, ...settings })
+      providerId: selected.providerId, model: selected.model, prompt: override?.prompt ?? promptFor('direct'), references: override?.references ?? sent, ...settings })
   }
   const selectModel = (model: MediaComposerModel) => change({ providerId: model.providerId, model: model.model,
     ...(kind === 'image' ? fitImageSettings(form, model.image ?? GENERIC_IMAGE) : fitVideoSettings(form, model.video ?? GENERIC_VIDEO, true)) })

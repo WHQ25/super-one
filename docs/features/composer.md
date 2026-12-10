@@ -62,15 +62,21 @@ chat composer: an Image or Video mode chip whose icon turns into a close control
 on hover (the same chip as Codex plan mode), selectors styled like the model
 selector, and a status row under the box. Existing chat text, rich content and
 attachments stay in the chat draft; supported attached images also seed the
-reference list. The image prompt includes the text composer's status-bar height,
-so their top edges line up in the bottom-anchored slot. Its reference drop hint
-lives in the prompt placeholder, with a toolbar attachment button for choosing
-the first reference. The prompt starts at one row and grows with content; Enter
+reference list. Its toolbar keeps the mode chip,
+model, ratio and size on the left, and a single send button on the right. The prompt starts at one row and grows with content; Enter
 generates, while Shift+Enter and Alt+Enter insert a newline.
 
 Reference images (PNG, JPEG, WebP; up to 8 and 24 MB) are dropped or pasted
-anywhere on the box, or picked from the reference area. Video references can be
-marked as start frame, end frame or reference; start and end frames are unique.
+anywhere on the box; video also picks them from its reference area, where each
+can be marked as start frame, end frame or reference (start and end frames are
+unique). The image prompt (`ImagePromptField`, TipTap) has no reference area
+and keeps its placeholder to one short line: pictures dragged or pasted in each
+sit in the text as an inline attachment chip, like the chat input's. The prompt keeps a
+chip as a private-use token around the reference's id (`prompt-tokens.ts`): a
+new picture is appended at the end, deleting its chip drops the reference (the
+prompt's undo brings it back), and the request names each token as the receiver
+numbers the pictures, `image N` for the model or `attached image N` for the
+agent. A prompt of chips alone does not generate.
 
 Reference images reach the provider at full size unless they exceed the model's
 input limits. The image and video services shrink only those
@@ -94,17 +100,20 @@ sizes, which every adapter maps onto its own tiers; Sora has no ratio control
 because its size carries the orientation. A model whose endpoint no adapter
 serves gets the common controls.
 
-The toolbar shows at most four controls on one row, in priority order (model,
-ratio, size or resolution, duration). The rest (audio, seed, fixed camera,
+The video toolbar shows at most four controls on one row, in priority order
+(model, ratio, size or resolution, duration). The rest (audio, seed, fixed camera,
 watermark), and any of the four that do not fit at the current width, live in a
 More Settings panel behind a sliders button, where each appears as a labelled
-row; on/off options become switches.
+row; on/off options become switches. The image toolbar keeps model, ratio and
+size out; a host's own options (the AI image editor's) sit in More Settings.
 Widths come from an invisible copy of the controls, so changing a label or the
 pane width re-fits the row.
 
 `openMediaComposer(target, kind, { lifetime, prompt, references, prefill, signal })`
-loads and registers both composers lazily, then opens the session's stack. Next
-to Generate, a user-started request chooses Generate Here or Ask Agent. Generate
+loads and registers both composers lazily, then opens the session's stack. A
+user-started request chooses Generate Here or Ask Agent: video next to its
+Generate button, image from the menu its one send button opens on hover (the
+button's icon and label follow the choice). Generate
 Here calls the provider and keeps the completed result in the composer with Copy,
 Save, Insert into Draft, Send to Agent and Use Results actions. Use Results
 resolves the open promise; a temporary composer pops and a persistent one stays.

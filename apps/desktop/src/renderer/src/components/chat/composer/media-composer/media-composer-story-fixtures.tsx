@@ -9,7 +9,7 @@ import { useMediaRuns, type MediaRun } from './media-composer-runs'
 
 export const storyTarget = { projectPath: '/preview', sessionId: 'preview' }
 export const storyReference = (name: string, role: 'reference' | 'first' | 'last' = 'reference') =>
-  ({ name, mediaType: PNG_ATTACHMENT.mimeType, base64: PNG_ATTACHMENT.base64, role })
+  ({ id: name, name, mediaType: PNG_ATTACHMENT.mimeType, base64: PNG_ATTACHMENT.base64, role })
 export const imageResult: MediaComposerResult = { generationId: 'story-image', kind: 'image', status: 'succeeded', files: [
   { path: '/preview/generated-1.png', agentPath: '/preview/generated-1.png', mediaType: PNG_ATTACHMENT.mimeType, base64: PNG_ATTACHMENT.base64 },
   { path: '/preview/generated-2.png', agentPath: '/preview/generated-2.png', mediaType: PNG_ATTACHMENT.mimeType, base64: PNG_ATTACHMENT.base64 },

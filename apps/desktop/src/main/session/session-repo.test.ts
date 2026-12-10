@@ -278,7 +278,7 @@ function makeFakeDb() {
       if (/DELETE FROM sessions WHERE id/.test(sql)) {
         return { run: (id: string) => { sessionsRows.delete(id) } }
       }
-      if (/^SELECT created_at, usage_counted_at, provider_id, git_branch, worktree_path, acp_agent_id\s+FROM sessions WHERE id/.test(sql)) {
+      if (/^SELECT created_at, usage_counted_at, provider_id, git_branch, worktree_path, acp_agent_id, last_user_message_at\s+FROM sessions WHERE id/.test(sql)) {
         return {
           get: (id: string) => {
             const row = sessionsRows.get(id)
@@ -287,6 +287,7 @@ function makeFakeDb() {
                   created_at: row.created_at, usage_counted_at: null,
                   provider_id: row.provider_id ?? null, git_branch: row.git_branch ?? null,
                   worktree_path: row.worktree_path ?? null, acp_agent_id: row.acp_agent_id ?? null,
+                  last_user_message_at: row.last_user_message_at,
                 }
               : undefined
           },

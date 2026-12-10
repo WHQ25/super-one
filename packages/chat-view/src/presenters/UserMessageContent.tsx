@@ -1,5 +1,5 @@
 import { useMemo, type ComponentType } from 'react'
-import type { ChatMessage, CodexAsyncUserInputQuestion, ContentBlock } from '@superone/shared/agent-types'
+import type { ChatMessage, ChatMessageContext, CodexAsyncUserInputQuestion, ContentBlock } from '@superone/shared/agent-types'
 import { codexAsyncAnswerQuestions, codexAsyncReplyText } from '@superone/shared/codex-async-question'
 import { CodexAsyncQuestionAnswer } from './CodexAsyncQuestionAnswer'
 import type { PromptKeyword, PromptKeywordMatch } from '@superone/shared/prompt-keywords'
@@ -10,10 +10,13 @@ import { TooltipProvider } from '@superone/ui/components/ui/tooltip'
 import { ModSite } from '../mod-ui/react'
 import { stringProp, userMessageProps } from '../mod-ui/site-props'
 import { AttachmentChipPresenter } from './AttachmentChip'
+import { MessageContextsProvider } from './MessageContextChips'
 import { McpMentionSentProvider } from './McpMentionCard'
 import { UserReplyCommentChip } from './UserReplyCommentChip'
 import { UserSelectionChip } from './UserSelectionChip'
 import { UserTextPresenter } from './UserText'
+
+const NO_CONTEXTS: ChatMessageContext[] = []
 
 /** Stands for a chip block (an attachment, a paste) in the scan: one non-word character, as in the composer's draft. */
 const CHIP_SEGMENT: UserTextSegment = { type: 'mention', kind: 'file', value: '' }
@@ -71,29 +74,31 @@ export function UserMessageContentPresenter({ message, text, promptKeywords, Blo
   if (questions?.length && reply !== null) return <CodexAsyncQuestionAnswer questions={questions} reply={reply} />
   return (
     <McpMentionSentProvider content={message.content}>
-      <TooltipProvider delayDuration={200}>
-        <UserQuoteChips userSelections={message.userSelections} replyComments={message.replyComments} />
-        {message.content.map((block, index) => {
-          if (block.type === 'image' || block.type === 'document') {
-            // A block whose attachment did not come along still shows its chip; opening it fetches the original.
-            const att = attachmentForBlock(message, block) ?? { name: block.name, mimeType: '', base64: '', ...(block.id ? { id: block.id } : {}) }
-            return <AttachmentChipPresenter key={index} att={att} document={block.type === 'document'} messageId={message.id} selectable />
-          }
-          if (block.type === 'text') {
-            const blockText = text ?? block.text
-            return (
-              <ModSite key={index} component="UserMessage" instanceId={index === 0 ? message.id : `${message.id}:${index}`} props={userMessageProps(blockText)}>
-                {(p) => {
-                  const shown = stringProp(p, 'text', blockText)
-                  // A mod that rewrote the text gets it scanned on its own.
-                  return <UserTextPresenter text={shown} isPaste={block.isPaste} promptKeywords={promptKeywords} keywordMatches={shown === blockText ? keywordMatches.get(index) : undefined} />
-                }}
-              </ModSite>
-            )
-          }
-          return <Block key={index} block={block} index={index} message={message} />
-        })}
-      </TooltipProvider>
+      <MessageContextsProvider value={message.contexts ?? NO_CONTEXTS}>
+        <TooltipProvider delayDuration={200}>
+          <UserQuoteChips userSelections={message.userSelections} replyComments={message.replyComments} />
+          {message.content.map((block, index) => {
+            if (block.type === 'image' || block.type === 'document') {
+              // A block whose attachment did not come along still shows its chip; opening it fetches the original.
+              const att = attachmentForBlock(message, block) ?? { name: block.name, mimeType: '', base64: '', ...(block.id ? { id: block.id } : {}) }
+              return <AttachmentChipPresenter key={index} att={att} document={block.type === 'document'} messageId={message.id} selectable />
+            }
+            if (block.type === 'text') {
+              const blockText = text ?? block.text
+              return (
+                <ModSite key={index} component="UserMessage" instanceId={index === 0 ? message.id : `${message.id}:${index}`} props={userMessageProps(blockText)}>
+                  {(p) => {
+                    const shown = stringProp(p, 'text', blockText)
+                    // A mod that rewrote the text gets it scanned on its own.
+                    return <UserTextPresenter text={shown} isPaste={block.isPaste} promptKeywords={promptKeywords} keywordMatches={shown === blockText ? keywordMatches.get(index) : undefined} />
+                  }}
+                </ModSite>
+              )
+            }
+            return <Block key={index} block={block} index={index} message={message} />
+          })}
+        </TooltipProvider>
+      </MessageContextsProvider>
     </McpMentionSentProvider>
   )
 }

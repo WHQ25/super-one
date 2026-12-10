@@ -1,6 +1,6 @@
 import type { ChatMessage } from '@superone/shared/agent-types'
 import { parseUserMentions } from '@superone/shared/user-mention-parser'
-import { mentionLabel } from '@superone/shared/user-message-parts'
+import { imageEditMentionText, mentionLabel } from '@superone/shared/user-message-parts'
 import { codexAsyncAnswerCopyText, codexAsyncAnswerQuestions, codexAsyncReplyText } from '@superone/shared/codex-async-question'
 
 /**
@@ -16,7 +16,9 @@ export function userMessageCopyText(message: ChatMessage): string {
   for (const block of message.content) {
     if (block.type !== 'text') continue
     const rendered = parseUserMentions(block.text)
-      .map((segment) => segment.type === 'text' ? segment.text : `@${mentionLabel(segment.kind, segment.value, segment.displayName)}`)
+      .map((segment) => segment.type === 'text' ? segment.text
+        : segment.kind === 'image-edit' ? imageEditMentionText(message, segment.value, segment.displayName)
+        : `@${mentionLabel(segment.kind, segment.value, segment.displayName)}`)
       .join('')
     if (rendered.trim()) parts.push(rendered)
   }

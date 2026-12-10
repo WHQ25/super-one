@@ -96,22 +96,30 @@ result.
 
 The composer's run mode picks the exit (`image-ai-editor-handoff.ts`):
 
-- **Send to Agent** attaches the original, guide and mask to the chat input and
-  stages the request there (`chatInputAPI.addImageEdit`), naming pictures by
-  file name. The request states the original's path and asks for it as the
-  first reference, which is what **Compare with Source** later reads.
-  - The composer shows one chip per change (`ImageEditChips`), labelled with
-    what it does ("Move Buildings"); × drops that change, and an edit goes with
-    its last chip.
-  - The pictures are made once, at hand-over, and stay attached. A removed
-    change leaves its box or mask in them, so the request names those leftovers
-    (`ignored`) for the agent to skip.
-  - The edit waits in the session's `imageEdits`, mirrored across windows like
-    the rest of the draft.
-  - On send, each change becomes a message context
-    (`image-edit:<kind>:<edit>:<change>`, `imageEditContexts`). Their contents
-    in order are the `<image_edit>` block the agent reads, so the bubble draws
-    the same chips on every host and a Resend rebuilds the same text.
+- **Send to Agent** stages the edit in the chat input with one insert
+  (`chatInputAPI.insertImageEdit`): the original, guide and mask, then the
+  prompt as written, each mark a change chip (`ImageEditNode`, the same
+  `ImageEditMentionChip` as the prompt's) and each reference picture an
+  attachment where its token sat. A change the prompt has no place for (Remove
+  Background) follows it. Pictures are named by file name; the request states
+  the original's path and asks for it as the first reference, which is what
+  **Compare with Source** later reads.
+  - The request itself (`intro`, one text per change) waits in the session's
+    `imageEdits`, mirrored across windows like the rest of the draft. A chip
+    sends as a `<superone-image-edit>` tag (`image-edit-tags.ts`) naming its
+    change the way the request does (`target 1`, `the masked area`), so the
+    agent reads the sentence as written.
+  - On send, the changes whose tags the text still holds become message
+    contexts (`image-edit:<kind>:<edit>:<change>`, `imageEditToSend`,
+    `imageEditContexts`); their contents in order are the `<image_edit>` block
+    the agent reads, and a Resend rebuilds the same text. Deleting a chip drops
+    its change. The pictures were made at hand-over and keep its box or mask,
+    so the request names those leftovers (`ignored`) for the agent to skip. With
+    no chip left the intro still goes while the original is attached, and the
+    edit goes with it otherwise.
+  - The bubble draws each tag as the chip, from the context it names, and keeps
+    the contexts above its text only for older messages (whose instruction was
+    a change of its own) and an edit left without chips.
 - **Generate** runs in the editor with the chosen model
   (`buildAiEditGeneration`): the original, guide and mask go as references,
   named by position in the prompt, followed by pictures the user added in the

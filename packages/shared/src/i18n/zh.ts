@@ -3621,7 +3621,6 @@ export const zh: Messages = {
       changeExtract: '提取 {{name}}',
       changeMask: '蒙版区域',
       unnamedTarget: '目标 {{number}}',
-      removeChange: '移除此改动',
       handoffFailed: '无法提交编辑：{{error}}',
       noChatInput: '请先打开一个会话，再发送编辑请求。',
       noSession: '请先打开一个会话，再生成。',

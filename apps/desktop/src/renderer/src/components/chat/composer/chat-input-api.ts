@@ -6,6 +6,16 @@ export interface MentionUpload {
   owner?: SessionWriteTarget
 }
 
+/** A picture for the chat input: a file on this machine (an SVG goes as a PNG rendering), or bytes in hand. */
+export type ChatInputImage = { path: string } | { base64: string; mimeType: string; name: string; note?: string }
+
+/** A piece of an AI image edit, in the order the chat input shows it: text, a change's chip, or a picture. */
+export type ImageEditPart =
+  | { text: string }
+  | { changeId: string }
+  /** `original` marks the picture being edited, which keeps the request alive without any change chip. */
+  | { image: ChatInputImage; original?: boolean }
+
 /**
  * Mutable handles ChatInput installs on mount.
  * Kept in this leaf module so sidebar/markdown callers do not import ChatInput
@@ -15,6 +25,6 @@ export const chatInputAPI: {
   insertMention: ((kind: MentionKind, value: string, displayName: string, upload?: MentionUpload) => void) | null
   addImageFromPath: ((absPath: string) => Promise<void> | void) | null
   addImageFromBase64: ((base64: string, mimeType: string, name: string, note?: string) => Promise<void> | void) | null
-  /** Stage an edit from the AI image editor: one removable chip per change. */
-  addImageEdit: ((edit: ImageEditDraft) => void) | null
-} = { insertMention: null, addImageFromPath: null, addImageFromBase64: null, addImageEdit: null }
+  /** Stage an edit from the AI image editor: its pictures, text and change chips inline at the caret. */
+  insertImageEdit: ((edit: ImageEditDraft, parts: ImageEditPart[]) => Promise<void>) | null
+} = { insertMention: null, addImageFromPath: null, addImageFromBase64: null, insertImageEdit: null }

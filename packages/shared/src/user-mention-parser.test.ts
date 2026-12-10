@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { parseUserMentions, wrapPathRefMention } from './user-mention-parser'
+import { imageEditTagIds, wrapImageEditMention } from './image-edit-tags'
 
 describe('parseUserMentions', () => {
   it('returns empty array for empty input', () => {
@@ -226,5 +227,15 @@ describe('parseUserMentions', () => {
         { type: 'mention', kind: 'file', value: 'file.ts', displayName: 'file.ts' },
       ])
     })
+  })
+
+  it('reads an image edit change as a chip keyed by its context', () => {
+    const tag = wrapImageEditMention('image-edit:move:e1:0', 'target 1')
+    expect(parseUserMentions(`move ${tag} left`)).toEqual([
+      { type: 'text', text: 'move ' },
+      { type: 'mention', kind: 'image-edit', value: 'image-edit:move:e1:0', displayName: 'target 1' },
+      { type: 'text', text: ' left' },
+    ])
+    expect(imageEditTagIds(`${tag} and ${wrapImageEditMention('image-edit:mask:e1:1', 'the masked area')}`)).toEqual(['image-edit:move:e1:0', 'image-edit:mask:e1:1'])
   })
 })

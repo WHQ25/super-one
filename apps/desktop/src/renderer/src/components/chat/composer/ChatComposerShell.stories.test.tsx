@@ -69,3 +69,16 @@ it('names a phone routed through this computer to a remote session and offers Di
     restore()
   }
 })
+
+it.each(['ImageEditDraft', 'ImageEditDraftNarrow'] as const)('keeps an image edit\'s inline chips after reopening the composer (%s)', async (name) => {
+  const view = render(stories[name].render!({ showTodoPopup: false }, {} as never))
+  try {
+    const expectChips = () => expect(view.container.querySelectorAll('[data-testid="image-edit-chip"]')).toHaveLength(3)
+    await waitFor(expectChips)
+    expect(view.container.querySelector('[data-image-edit]')?.closest('[data-chat-input-editor]')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Reopen composer' }))
+    await waitFor(expectChips)
+  } finally {
+    view.unmount()
+  }
+})

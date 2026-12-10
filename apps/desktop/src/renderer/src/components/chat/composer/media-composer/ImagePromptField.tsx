@@ -4,10 +4,8 @@ import type { Node as PMNode } from '@tiptap/pm/model'
 import { EditorContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, type NodeViewProps } from '@tiptap/react'
 import { useTranslation } from 'react-i18next'
 import type { ImageAttachment } from '@superone/shared/agent-types'
-import { ChipHoverCard } from '@superone/ui/components/chat/chip-hover-card'
 import { AttachmentChipPresenter } from '@superone/chat-view/presenters/AttachmentChip'
-import { MentionChipContent } from '@superone/chat-view/presenters/MentionChipBody'
-import { ImageEditIcon } from '@superone/chat-view/presenters/MessageContextChips'
+import { ImageEditMentionChip } from '@superone/chat-view/presenters/MessageContextChips'
 import { createComposerBaseExtensions } from '../chat-input/composerEditorConfig'
 import { DesktopUserBubblePorts } from '../../transcript/user-bubble-ports'
 import { promptToken, splitPrompt } from './prompt-tokens'
@@ -35,26 +33,6 @@ export type PromptChip =
 
 const ChipsContext = createContext<(id: string) => PromptChip | undefined>(() => undefined)
 
-function MarkChip({ chip }: { chip: Extract<PromptChip, { type: 'mark' }> }) {
-  // Plain CSS colours a blended chip, so the tone goes inline to win over it.
-  const tone = chip.kind === 'remove' ? 'var(--destructive)' : chip.active ? 'var(--primary)' : undefined
-  return (
-    <ChipHoverCard title={chip.label} card={<p className="whitespace-pre-wrap break-words text-muted-foreground">{chip.content}</p>}>
-      <MentionChipContent
-        kind="image-mark"
-        role="button"
-        aria-pressed={chip.active}
-        icon={<ImageEditIcon kind={chip.kind} />}
-        label={chip.label}
-        onClick={chip.onActivate}
-        className="cursor-pointer"
-        style={tone ? { color: tone } : undefined}
-        data-testid="ai-editor-mark-chip"
-      />
-    </ChipHoverCard>
-  )
-}
-
 function ChipView({ node }: NodeViewProps) {
   const chip = useContext(ChipsContext)(node.attrs.id as string)
   // What the chip stood for is gone and the prompt is about to drop its token.
@@ -62,7 +40,7 @@ function ChipView({ node }: NodeViewProps) {
   return (
     <NodeViewWrapper as="span" contentEditable={false} className="select-none">
       {chip.type === 'mark'
-        ? <MarkChip chip={chip} />
+        ? <ImageEditMentionChip kind={chip.kind} label={chip.label} content={chip.content} active={chip.active} onActivate={chip.onActivate} data-testid="ai-editor-mark-chip" />
         : <AttachmentChipPresenter att={chip.image} onReplaceAttachment={chip.onReplace} />}
     </NodeViewWrapper>
   )

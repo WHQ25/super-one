@@ -3516,7 +3516,6 @@ export type Messages = {
       changeExtract: string
       changeMask: string
       unnamedTarget: string
-      removeChange: string
       handoffFailed: string
       noChatInput: string
       noSession: string
@@ -10315,7 +10314,6 @@ export const en: Messages = {
       changeExtract: 'Extract {{name}}',
       changeMask: 'Masked Area',
       unnamedTarget: 'Target {{number}}',
-      removeChange: 'Remove Change',
       handoffFailed: 'Could not hand over the edit: {{error}}',
       noChatInput: 'Open a session first to send the edit request.',
       noSession: 'Open a session first to generate the edit.',

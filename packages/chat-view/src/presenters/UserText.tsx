@@ -8,6 +8,7 @@ import { parseUserMentions, type UserMentionKind } from '@superone/shared/user-m
 import { isLongPaste, mentionCopyText, mentionLabel, type UserMention } from '@superone/shared/user-message-parts'
 import { findWebLinks } from '@superone/shared/web-links'
 import type { ReactNode } from 'react'
+import { SentImageEditChip } from './MessageContextChips'
 import { PasteChipPresenter } from './PasteChip'
 import { useRoomAgentMentionIcon } from './RoomMentionMembers'
 import { useUserBubblePorts, type ChipActions } from './user-bubble-ports'
@@ -99,9 +100,11 @@ export function UserTextPresenter({ text, isPaste, promptKeywords = [], keywordM
   // so its label owns the baseline and long text wraps beside it.
   return (
     <span className="user-text-with-mentions">
-      {segments.map((segment, i) => (segment.type === 'mention'
-        ? <UserMentionChip key={i} kind={segment.kind} value={segment.value} displayName={segment.displayName} />
-        : <RestText key={i} text={segment.text} plain={isPaste === false} keywords={keywordMatches?.[i]} />))}
+      {segments.map((segment, i) => (segment.type === 'text'
+        ? <RestText key={i} text={segment.text} plain={isPaste === false} keywords={keywordMatches?.[i]} />
+        : segment.kind === 'image-edit'
+          ? <SentImageEditChip key={i} contextId={segment.value} name={segment.displayName ?? ''} className="break-normal select-text" />
+          : <UserMentionChip key={i} kind={segment.kind} value={segment.value} displayName={segment.displayName} />))}
     </span>
   )
 }

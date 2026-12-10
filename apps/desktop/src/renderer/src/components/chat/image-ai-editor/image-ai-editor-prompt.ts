@@ -59,7 +59,12 @@ function percent(scale: number): string {
   return `${Math.round(scale * 100)}%`
 }
 
-const REFERENCE_LINE = 'This is the thing the instruction refers to.'
+const REFERENCE_LINE = 'This is the thing the request refers to.'
+
+/** How a request names the target numbered `number` on the guide, in the instruction and in the agent's message. */
+export const targetName = (number: number) => `target ${number}`
+/** How a request names the brushed area. */
+export const MASK_NAME = 'the masked area'
 
 function selectionLines(selection: AiSelection, width: number, height: number): string[] {
   switch (selection.action) {
@@ -173,8 +178,8 @@ export function buildAiEditRequest({ document, width, height, instruction, image
   if (hasMask(document) && images.mask) {
     const tint = images.guide ? ` It is tinted red in ${images.guide}.` : ''
     const scope = document.selections.length
-      ? 'Changes may also touch the masked area; apply the instruction there.'
-      : 'Apply the instruction only inside the masked area.'
+      ? 'Changes may also touch the masked area; apply the request there.'
+      : 'Apply the request only inside the masked area.'
     changes.push({
       kind: 'mask',
       name: '',

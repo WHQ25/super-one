@@ -1,16 +1,18 @@
-import { useState } from 'react'
+import { createContext, useContext, useState, type ComponentPropsWithoutRef } from 'react'
 import {
-  Brush, ImageOff, MessageSquareText, Move, Palette, Pencil, RotateCw, Scaling, Scissors, SquareDashed, SquareDashedMousePointer, Trash2, X,
+  Brush, ImageOff, MessageSquareText, Move, Palette, Pencil, RotateCw, Scaling, Scissors, SquareDashed, SquareDashedMousePointer, Trash2,
   type LucideIcon,
   type LucideProps,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ChatMessageContext } from '@superone/shared/agent-types'
 import { imageEditContextKind, isBrowserAnnotationContext, isImageEditContext, type ImageEditChangeKind } from '@superone/shared/user-message-parts'
+import { ChipHoverCard } from '@superone/ui/components/chat/chip-hover-card'
 import { ContextAttachments } from '@superone/ui/components/chat/context-attachments'
 import { Popover, PopoverContent, PopoverTrigger } from '@superone/ui/components/ui/popover'
 import { deriveColors } from '@superone/ui/lib/chat/context-colors'
 import { cn } from '@superone/ui/lib/utils'
+import { MentionChipContent } from './MentionChipBody'
 import { useUserBubblePorts } from './user-bubble-ports'
 
 /** What a mini-app context hands the agent: its app, summary and content. */
@@ -120,66 +122,83 @@ export function ImageEditIcon({ kind, ...props }: { kind: string } & LucideProps
   return <Icon {...props} />
 }
 
-interface ImageEditChipProps {
-  /** An `ImageEditChangeKind`; anything else draws the generic edit icon. */
-  kind: string
-  label: string
-  imageName: string
-  /** What the agent reads for this change. */
-  content: string
-  /** Present in the composer, where a change can still be dropped. */
-  onRemove?: () => void
-  /** In the editor, a click picks the mark this change comes from instead of previewing its text. */
-  onActivate?: () => void
-  /** The mark this change comes from is the one being edited. */
-  active?: boolean
-}
-
-/** One change marked in the AI image editor, in the composer and on a sent bubble; the popover shows what the agent reads. */
-export function ImageEditChip({ kind, label, imageName, content, onRemove, onActivate, active }: ImageEditChipProps) {
-  const { t } = useTranslation()
+/** An image edit context the bubble's text does not mention (an older message, or an edit left with only its original): a chip above the text whose popover shows what the agent read. */
+function ImageEditChip({ kind, label, imageName, content }: { kind: string; label: string; imageName: string; content: string }) {
   const [open, setOpen] = useState(false)
-  const chip = (
-    <button
-      type="button"
-      aria-pressed={onActivate ? Boolean(active) : undefined}
-      onClick={onActivate ?? (() => setOpen(!open))}
-      className={cn(
-        'group inline-flex max-w-[min(18rem,100%)] items-center gap-1.5 rounded-md bg-muted/40 px-2 py-1 text-sm whitespace-nowrap text-foreground/85 cursor-pointer select-none transition-colors hover:bg-background/70 hover:text-foreground',
-        active && 'bg-primary/15 text-primary ring-1 ring-primary/30 hover:bg-primary/20 hover:text-primary',
-      )}
-    >
-      <ImageEditIcon kind={kind} className="size-3 shrink-0 text-primary/60 transition-colors group-hover:text-primary/80" />
-      <span className="truncate">{label}</span>
-      {onRemove && (
-        <span
-          role="button"
-          tabIndex={0}
-          aria-label={t('chat.imageAiEditor.removeChange')}
-          onClick={(e) => { e.stopPropagation(); onRemove() }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onRemove() }
-          }}
-          className="ml-0.5 shrink-0 cursor-pointer text-muted-foreground/70 hover:text-foreground"
-        >
-          <X className="size-3" />
-        </span>
-      )}
-    </button>
-  )
-  if (onActivate) return chip
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>{chip}</PopoverTrigger>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          onClick={() => setOpen(!open)}
+          className="group inline-flex max-w-[min(18rem,100%)] items-center gap-1.5 rounded-md bg-muted/40 px-2 py-1 text-sm whitespace-nowrap text-foreground/85 cursor-pointer select-none transition-colors hover:bg-background/70 hover:text-foreground"
+        >
+          <ImageEditIcon kind={kind} className="size-3 shrink-0 text-primary/60 transition-colors group-hover:text-primary/80" />
+          <span className="truncate">{label}</span>
+        </button>
+      </PopoverTrigger>
       <PopoverContent
         side="top"
-        align={onRemove ? 'start' : 'end'}
+        align="end"
         className="w-80 max-w-[calc(100vw-2rem)] p-3"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         <ContextPreviewContent appName={imageName} summary={label} content={content} />
       </PopoverContent>
     </Popover>
+  )
+}
+
+/**
+ * A change from the AI image editor where a prompt mentions it (the image composer, the chat
+ * input, a sent bubble): a mention chip, red for a removal and accented while `active`, with
+ * what the request says for it on hover.
+ */
+export function ImageEditMentionChip({ kind, label, content, active = false, onActivate, className, style, ...rest }: {
+  /** An `ImageEditChangeKind`; anything else draws the generic edit icon. */
+  kind: string
+  label: string
+  content: string
+  /** The mark is the one being edited on the stage. */
+  active?: boolean
+  /** Picks the mark on the stage. */
+  onActivate?: () => void
+} & Omit<ComponentPropsWithoutRef<'span'>, 'children' | 'onClick'>) {
+  // Plain CSS colours a blended chip, so the tone goes inline to win over it.
+  const tone = kind === 'remove' ? 'var(--destructive)' : active ? 'var(--primary)' : undefined
+  return (
+    <ChipHoverCard title={label} card={content ? <p className="whitespace-pre-wrap break-words text-muted-foreground">{content}</p> : undefined}>
+      <MentionChipContent
+        {...rest}
+        kind="image-mark"
+        role={onActivate ? 'button' : undefined}
+        aria-pressed={onActivate ? active : undefined}
+        icon={<ImageEditIcon kind={kind} />}
+        label={label}
+        onClick={onActivate}
+        className={cn(onActivate && 'cursor-pointer', className)}
+        style={tone ? { ...style, color: tone } : style}
+      />
+    </ChipHoverCard>
+  )
+}
+
+const MessageContexts = createContext<readonly ChatMessageContext[]>([])
+/** The contexts of the message whose text is being drawn, for the image edit chips inside it. */
+export const MessageContextsProvider = MessageContexts.Provider
+
+/** An image edit change a sent message mentions inline, drawn from the context that carried it. */
+export function SentImageEditChip({ contextId, name, className }: { contextId: string; name: string; className?: string }) {
+  const context = useContext(MessageContexts).find((item) => item.appId === contextId)
+  const label = context?.summary || name
+  return (
+    <ImageEditMentionChip
+      kind={imageEditContextKind({ appId: contextId })}
+      label={label}
+      content={context?.content ?? ''}
+      className={className}
+      data-copy-text={label}
+    />
   )
 }
 

@@ -563,7 +563,6 @@ export interface ChatStore {
   removeBrowserAnnotation: (id: string, target?: SessionWriteTarget) => void
   clearBrowserAnnotations: (target?: SessionWriteTarget) => void
   addImageEdit: (edit: ImageEditDraft, target?: SessionWriteTarget) => void
-  removeImageEditChange: (editId: string, changeId: string, target?: SessionWriteTarget) => void
 
   respondToPermission: (requestId: string, allow: boolean, alwaysAllow?: boolean, reason?: string, selectedSuggestions?: number[], decision?: 'cancel', formAnswers?: Record<string, unknown>, target?: SessionWriteTarget) => Promise<boolean>
   setPermissionMode: (mode: PermissionMode, target?: SessionWriteTarget) => Promise<void>

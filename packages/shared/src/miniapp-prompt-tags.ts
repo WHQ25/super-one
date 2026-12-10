@@ -1,4 +1,5 @@
 import { wrapMiniAppMention } from './miniapp-mention-marker'
+import { IMAGE_EDIT_TAG_REGEX } from './image-edit-tags'
 import { replaceCapabilityTagsWithMention, stripCapabilityMarkup } from './capability-prompt-tags'
 import { ENVIRONMENT_REMINDER_REGEX, ENVIRONMENT_TAG_REGEX } from './environment-mention'
 import { replaceGitTagsWithMention } from './git-mention-tags'
@@ -60,6 +61,7 @@ export function replaceMiniAppTagsWithMention(text: string): string {
       .replace(SESSION_TAG_REGEX, (_, title) => `@${String(title).trim()}`)
       .replace(ENVIRONMENT_TAG_REGEX, (_, name) => `@${String(name).trim()}`)
       .replace(DESKTOP_APP_TAG_REGEX, (_, name) => `@${String(name).trim()}`)
+      .replace(IMAGE_EDIT_TAG_REGEX, (_, name) => String(name).trim())
       .replace(PATH_REF_TAG_REGEX, (_full, _kind, name, value) => {
         const v = String(value).trim()
         const n = String(name).trim()
@@ -83,6 +85,7 @@ export function stripMiniAppMarkup(text: string): string {
       .replace(SESSION_TAG_REGEX, (_, title) => `@${String(title).trim()}`)
       .replace(ENVIRONMENT_TAG_REGEX, (_, name) => `@${String(name).trim()}`)
       .replace(DESKTOP_APP_TAG_REGEX, (_, name) => `@${String(name).trim()}`)
+      .replace(IMAGE_EDIT_TAG_REGEX, (_, name) => String(name).trim())
       .replace(PATH_REF_TAG_REGEX, (_full, _kind, name, value) => {
         const n = String(name).trim()
         const v = String(value).trim()

@@ -25,7 +25,7 @@ import { callSession, hostTakesDesktopChoices, resetHostSession } from '@/lib/se
 import { formatEnvironmentMentionReminder } from '@superone/shared/environment-mention'
 import { expandPathRefTagsForAgent } from '@superone/shared/miniapp-prompt-tags'
 import { imageEditTagIds } from '@superone/shared/image-edit-tags'
-import { attachmentBlock, joinComposerTextSegments } from '@superone/shared/user-message-parts'
+import { attachmentBlock, composerTextParts, joinComposerTextSegments } from '@superone/shared/user-message-parts'
 import { isBuiltinCapabilityId } from '@superone/shared/capability-prompt-tags'
 import { extensionBrowserForBundle, formatChromiumBrowserMentionReminder, isChromiumBrowserBundle } from '@superone/shared/chrome-browser-apps'
 import { sendStartsStreaming, shouldQueueUserSend } from './session-send-request'
@@ -258,7 +258,7 @@ export async function sendMessageImpl(
   )
   let capabilityReminderSuffix = ''
   // Attachments between words keep their place in the agent's text by name.
-  let agentContent = expandPathRefTagsForAgent(hasInlineAttachments ? joinComposerTextSegments(userContent).trim() : rawContent)
+  let agentContent = expandPathRefTagsForAgent(hasInlineAttachments ? joinComposerTextSegments(composerTextParts(userContent)).trim() : rawContent)
   if (
     /^\/workflow\s+\S+/i.test(agentContent) &&
     !(isAcpProtocolHarness(effectiveProvider) && isAntigravityAcpAgent(session.acpAgentId))

@@ -72,7 +72,7 @@ describe('external CLI update checker', () => {
         state: 'ready',
         runtimeSource: 'external',
         requiresAuth: false,
-        runtimeVersion: '1.5.22',
+        runtimeVersion: '1.5.26',
       },
       {
         id: 'acp-grok',
@@ -95,7 +95,7 @@ describe('external CLI update checker', () => {
     const fetchImpl = vi.fn<typeof fetch>(async (input) => {
       const url = String(input)
       if (url.includes('antigravity')) {
-        return new Response(JSON.stringify({ version: '1.5.24' }), { status: 200 })
+        return new Response(JSON.stringify({ version: '1.5.28' }), { status: 200 })
       }
       if (url.includes('grok')) {
         return new Response(JSON.stringify({ version: '1.0.92' }), { status: 200 })
@@ -116,11 +116,11 @@ describe('external CLI update checker', () => {
 
     expect(result['acp-antigravity']).toEqual({
       harnessId: 'acp-antigravity',
-      currentVersion: '1.5.22',
-      latestVersion: '1.5.24',
+      currentVersion: '1.5.26',
+      latestVersion: '1.5.28',
       updateAvailable: true,
       belowMinimum: false,
-      minVersion: '1.5.22',
+      minVersion: '1.5.26',
       checkedAt: 2_000_000,
     })
     expect(result['acp-grok']).toEqual({

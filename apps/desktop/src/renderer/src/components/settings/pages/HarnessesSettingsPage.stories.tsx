@@ -282,7 +282,7 @@ export const ExternalCliOutdatedUpgrade: Story = withScenario(
         command: '/Users/demo/.local/bin/agy',
         diagnostic: {
           code: 'incompatible',
-          message: 'runtime version or platform is incompatible (expected 1.5.22, actual 1.5.3)',
+          message: 'runtime version or platform is incompatible (expected 1.5.26, actual 1.5.3)',
         },
       },
     }),

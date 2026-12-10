@@ -2501,7 +2501,7 @@ describe('ACP host integration (MCP + system prompt)', () => {
     expect(resumeCalls[1]?.additionalDirectories).toBeUndefined()
   })
 
-  it('does not forward disk MCP configs on antigravity session/new or session/resume', async () => {
+  it('forwards disk MCP configs on antigravity session/new and session/resume', async () => {
     const { listMcpConfigs } = await import('../mcp/mcp-config-service')
     vi.mocked(listMcpConfigs).mockImplementation(() => [
       { name: 'user-gh', type: 'stdio', scope: 'user', command: 'gh-mcp', args: [] },
@@ -2512,7 +2512,7 @@ describe('ACP host integration (MCP + system prompt)', () => {
     const resumeMethod =
       (methods.agent.session as Record<string, unknown>).resume ?? 'session/resume'
     const runSession = async (resumeSessionId?: string) => {
-      const agentApp = agent({ name: 'antigravity-no-disk-mcp' })
+      const agentApp = agent({ name: 'antigravity-disk-mcp' })
         .onRequest(methods.agent.initialize, async () => ({
           protocolVersion: PROTOCOL_VERSION,
           agentCapabilities: {},
@@ -2546,8 +2546,10 @@ describe('ACP host integration (MCP + system prompt)', () => {
     try {
       await runSession()
       await runSession('prior-agy-session')
-      expect(newCalls[0]?.mcpServers).toEqual([])
-      expect(resumeCalls[0]?.mcpServers).toEqual([])
+      const names = (calls: Array<Record<string, unknown>>) =>
+        (calls[0]?.mcpServers as Array<{ name: string }>).map((server) => server.name)
+      expect(names(newCalls)).toEqual(['user-gh', 'repo-local'])
+      expect(names(resumeCalls)).toEqual(['user-gh', 'repo-local'])
     } finally {
       vi.mocked(listMcpConfigs).mockImplementation(() => [])
     }

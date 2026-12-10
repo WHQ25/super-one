@@ -4,8 +4,7 @@ import type { RequestPermissionRequest } from '@agentclientprotocol/sdk'
 const mocks = vi.hoisted(() => ({
   listMcpConfigs: vi.fn(() => [{ name: 'user-gh', command: 'gh' }]),
   getSuperoneMcpStdioConfig: vi.fn((sid: string) => ({ command: '/node', args: [], env: { SID: sid } })),
-  ensureAntigravityGlobalSuperoneMcpConfig: vi.fn(() => true),
-  extractSuperoneSessionEnv: vi.fn(() => ({ SUPERONE_MCP_SESSION_ID: 'sid-1' })),
+  removeLegacyAntigravitySuperoneMcp: vi.fn(),
   decideAcpPermission: vi.fn(() => ({ kind: 'prompt' })),
   getUnsavedBuffer: vi.fn(() => 'draft'),
   pushBashOutput: vi.fn(),
@@ -20,8 +19,7 @@ vi.mock('../mcp/superone-mcp-stdio-state', () => ({
   getSuperoneMcpStdioConfig: mocks.getSuperoneMcpStdioConfig,
 }))
 vi.mock('./antigravity-mcp-config', () => ({
-  ensureAntigravityGlobalSuperoneMcpConfig: mocks.ensureAntigravityGlobalSuperoneMcpConfig,
-  extractSuperoneSessionEnv: mocks.extractSuperoneSessionEnv,
+  removeLegacyAntigravitySuperoneMcp: mocks.removeLegacyAntigravitySuperoneMcp,
 }))
 vi.mock('./acp-permission-preapprove', () => ({ decideAcpPermission: mocks.decideAcpPermission }))
 vi.mock('./acp-unsaved-buffer', () => ({ getUnsavedBuffer: mocks.getUnsavedBuffer }))
@@ -43,13 +41,9 @@ describe('desktopAcpRuntimeHost', () => {
     expect(host.mcp.superoneStdioConfig('sid-1')?.env).toEqual({ SID: 'sid-1' })
   })
 
-  it('registers the SuperOne MCP in agy and returns its env', () => {
-    expect(host.prepareAntigravitySuperoneMcp('sid-1', '/gemini')).toEqual({ SUPERONE_MCP_SESSION_ID: 'sid-1' })
-    expect(mocks.ensureAntigravityGlobalSuperoneMcpConfig).toHaveBeenCalledWith(
-      expect.objectContaining({ command: '/node' }), undefined, undefined, '/gemini',
-    )
-    mocks.ensureAntigravityGlobalSuperoneMcpConfig.mockReturnValueOnce(false)
-    expect(host.prepareAntigravitySuperoneMcp('sid-1', null)).toBeNull()
+  it('removes legacy SuperOne entries from the account agy config', () => {
+    host.removeLegacyAntigravitySuperoneMcp('/gemini')
+    expect(mocks.removeLegacyAntigravitySuperoneMcp).toHaveBeenCalledWith('/gemini')
   })
 
   it('pre-decides only what desktop does not leave to the prompt', () => {

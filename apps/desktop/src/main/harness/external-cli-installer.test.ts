@@ -57,7 +57,7 @@ describe('external CLI install specs', () => {
       language: 'bash',
       command: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
       upgradeCommand: 'agy update',
-      minVersion: '1.5.22',
+      minVersion: '1.5.26',
     })
     expect(getExternalCliInstallSpec('acp-antigravity', 'win32')).toEqual({
       harnessId: 'acp-antigravity',
@@ -65,7 +65,7 @@ describe('external CLI install specs', () => {
       language: 'powershell',
       command: 'irm https://antigravity.google/cli/install.ps1 | iex',
       upgradeCommand: 'agy update',
-      minVersion: '1.5.22',
+      minVersion: '1.5.26',
     })
     expect(getExternalCliInstallSpec('opencode', 'darwin')).toEqual({
       harnessId: 'opencode',

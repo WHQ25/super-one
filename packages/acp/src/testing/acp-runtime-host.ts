@@ -20,7 +20,7 @@ export function createTestAcpRuntimeHost(overrides: Partial<AcpRuntimeHost> = {}
       superoneHttpConfig: () => null,
       superoneStdioConfig: () => null,
     },
-    prepareAntigravitySuperoneMcp: () => null,
+    removeLegacyAntigravitySuperoneMcp: noop,
     preDecidesPermission: () => false,
     pushBashOutput: noop,
     getUnsavedBuffer: () => null,

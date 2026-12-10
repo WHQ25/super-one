@@ -19,7 +19,7 @@ import { pushBashOutput } from '../bash-output-watcher'
 import { decideAcpPermission } from './acp-permission-preapprove'
 import { getUnsavedBuffer } from './acp-unsaved-buffer'
 import { resolveAcpClientVersion } from './acp-client-info'
-import { ensureAntigravityGlobalSuperoneMcpConfig, extractSuperoneSessionEnv } from './antigravity-mcp-config'
+import { removeLegacyAntigravitySuperoneMcp } from './antigravity-mcp-config'
 import type { AcpMcpSources } from '@superone/acp/acp-mcp'
 import {
   createAcpRuntime,
@@ -51,12 +51,7 @@ export const desktopAcpRuntimeHost: AcpRuntimeHost = {
   assertCliVersionCompatible: (harnessId, version) => assertExternalCliVersionCompatible(harnessId, version),
   isHarnessNotReadyError: (err) => isHarnessNotReadyError(err),
   mcp: desktopAcpMcpSources,
-  prepareAntigravitySuperoneMcp: (superoneSessionId, geminiDir) => {
-    const stdioConfig = getSuperoneMcpStdioConfig(superoneSessionId)
-    if (!stdioConfig) return null
-    if (!ensureAntigravityGlobalSuperoneMcpConfig(stdioConfig, undefined, undefined, geminiDir)) return null
-    return extractSuperoneSessionEnv(stdioConfig)
-  },
+  removeLegacyAntigravitySuperoneMcp: (geminiDir) => removeLegacyAntigravitySuperoneMcp(geminiDir),
   preDecidesPermission: (params) => decideAcpPermission(params).kind !== 'prompt',
   pushBashOutput: (toolUseId, content, finished) => pushBashOutput(toolUseId, content, finished),
   getUnsavedBuffer: (absolutePath) => getUnsavedBuffer(absolutePath),

@@ -16,12 +16,12 @@ describe('external CLI minimum version management', () => {
     expect(EXTERNAL_CLI_MIN_VERSIONS).toEqual({
       opencode: '2.0.0',
       'acp-grok': '1.0.92',
-      'acp-antigravity': '1.5.22',
+      'acp-antigravity': '1.5.26',
     })
-    expect(getExternalCliMinVersion('acp-antigravity')).toBe('1.5.22')
+    expect(getExternalCliMinVersion('acp-antigravity')).toBe('1.5.26')
     expect(getExternalCliMinVersion('acp-grok')).toBe('1.0.92')
     expect(getExternalCliMinVersion('opencode')).toBe('2.0.0')
-    expect(getExternalCliInstallSpec('acp-antigravity', 'darwin').minVersion).toBe('1.5.22')
+    expect(getExternalCliInstallSpec('acp-antigravity', 'darwin').minVersion).toBe('1.5.26')
   })
 
   it('normalizes version strings from CLI outputs', () => {
@@ -47,20 +47,20 @@ describe('external CLI minimum version management', () => {
   })
 
   it('checks compatibility against the harness minimum version', () => {
-    expect(checkExternalCliVersion('acp-antigravity', '1.5.21')).toEqual({
+    expect(checkExternalCliVersion('acp-antigravity', '1.5.25')).toEqual({
       ok: false,
-      actualVersion: '1.5.21',
-      minVersion: '1.5.22',
+      actualVersion: '1.5.25',
+      minVersion: '1.5.26',
     })
-    expect(checkExternalCliVersion('acp-antigravity', '1.5.22')).toEqual({
+    expect(checkExternalCliVersion('acp-antigravity', '1.5.26')).toEqual({
       ok: true,
-      actualVersion: '1.5.22',
-      minVersion: '1.5.22',
+      actualVersion: '1.5.26',
+      minVersion: '1.5.26',
     })
-    expect(checkExternalCliVersion('acp-antigravity', 'agy 1.5.23')).toEqual({
+    expect(checkExternalCliVersion('acp-antigravity', 'agy 1.5.27')).toEqual({
       ok: true,
-      actualVersion: '1.5.23',
-      minVersion: '1.5.22',
+      actualVersion: '1.5.27',
+      minVersion: '1.5.26',
     })
     expect(checkExternalCliVersion('acp-grok', '1.0.91')).toEqual({
       ok: false,
@@ -84,11 +84,11 @@ describe('external CLI minimum version management', () => {
     })
     expect(checkExternalCliVersion('acp-antigravity', undefined)).toEqual({
       ok: true,
-      minVersion: '1.5.22',
+      minVersion: '1.5.26',
     })
     expect(checkExternalCliVersion('acp-antigravity', 'not-a-version')).toEqual({
       ok: true,
-      minVersion: '1.5.22',
+      minVersion: '1.5.26',
     })
   })
 

@@ -73,17 +73,12 @@ function notifyInteractiveAuthPrompt(): void {
   }
 }
 
-export interface AntigravityProcessLaunchOptions extends SpawnAcpProcessOptions {
-  globalSuperoneMcpReady?: boolean
-}
-
 export async function prepareAntigravityProcessLaunch(
   host: AcpRuntimeHost,
   launch: ResolvedAcpLaunch,
   rawLaunch: AcpRuntimeLaunchConfig,
   permissionMode?: PermissionMode | null,
-  superoneSessionId?: string,
-): Promise<AntigravityProcessLaunchOptions> {
+): Promise<SpawnAcpProcessOptions> {
   const resolved = host.resolveAntigravityLaunch(rawLaunch)
   if (!resolved) {
     throw new Error('Antigravity runtime not found. Check Settings → Harnesses → Antigravity.')
@@ -99,15 +94,8 @@ export async function prepareAntigravityProcessLaunch(
   launch.command = resolved.command
   launch.args = prepared.args
   launch.env = prepared.env
-  let globalSuperoneMcpReady = false
-  if (superoneSessionId) {
-    const mcpEnv = host.prepareAntigravitySuperoneMcp(superoneSessionId, prepared.geminiDir)
-    if (mcpEnv) {
-      launch.env = { ...launch.env, ...mcpEnv }
-      globalSuperoneMcpReady = true
-    }
-  }
-  return { ...prepared.spawnOptions, globalSuperoneMcpReady }
+  host.removeLegacyAntigravitySuperoneMcp(prepared.geminiDir)
+  return prepared.spawnOptions
 }
 
 export async function handleAntigravityPermissionRequest(

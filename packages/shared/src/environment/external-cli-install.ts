@@ -67,7 +67,7 @@ interface PlatformInstallCommands {
 export const EXTERNAL_CLI_MIN_VERSIONS: Readonly<Record<ExternalCliHarnessId, string>> = {
   opencode: '2.0.0',
   'acp-grok': '1.0.92',
-  'acp-antigravity': '1.5.22',
+  'acp-antigravity': '1.5.26',
 }
 
 const INSTALL_COMMANDS: Record<ExternalCliHarnessId, PlatformInstallCommands> = {

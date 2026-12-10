@@ -1,6 +1,7 @@
 import { useContext, type ReactNode } from 'react'
+import { View } from 'react-native'
 import { CircleCheck, Pin, PinOff, Trash2, Undo2 } from 'lucide-react-native'
-import { SessionActivityContext } from '../navigation/use-session-activity'
+import { SessionActivityContext, useSessionDeleting } from '../navigation/use-session-activity'
 import { LIVE_SESSION_STATUSES, spawnChildWorking } from '../session-activity-state'
 import { SwipeRow, type SwipeAction } from './swipe-row'
 
@@ -24,6 +25,7 @@ export function SwipeSessionRow(props: {
   const subject = props.title || 'session'
   const activityMap = useContext(SessionActivityContext)
   const activity = props.sessionId ? activityMap[props.sessionId] : undefined
+  const deleting = useSessionDeleting(props.sessionId ?? '')
   // A running turn, a live voice call, or a spawn child in either state is
   // still working. Unsettle stays.
   const working = !props.settled && (
@@ -57,9 +59,12 @@ export function SwipeSessionRow(props: {
       },
     },
   ]
+  // A session being deleted takes no tap or swipe; the row shows the progress.
   return (
-    <SwipeRow subject={subject} variant="floating" alignActions="start" onPress={props.onPress} actions={actions}>
-      {props.children}
-    </SwipeRow>
+    <View pointerEvents={deleting ? 'none' : 'auto'} accessibilityState={{ busy: deleting }}>
+      <SwipeRow subject={subject} variant="floating" alignActions="start" onPress={props.onPress} actions={actions}>
+        {props.children}
+      </SwipeRow>
+    </View>
   )
 }

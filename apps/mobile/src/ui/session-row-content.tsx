@@ -1,7 +1,7 @@
 import { sessionActivityIconStatus } from '../session-activity-state'
-import { useSessionActivity, useSessionSending } from '../navigation/use-session-activity'
+import { useSessionActivity, useSessionDeleting, useSessionSending } from '../navigation/use-session-activity'
 import { useMobileLocale } from '../i18n/context'
-import { Bot, ChevronDown, ChevronRight, Clock, CornerDownRight, MessageSquare } from 'lucide-react-native'
+import { Bot, ChevronDown, ChevronRight, Clock, CornerDownRight, MessageSquare, Trash2 } from 'lucide-react-native'
 import { ActivityIndicator, Pressable, View } from 'react-native'
 import { Text } from './text'
 import type { SessionListItem } from '../session-list-state'
@@ -9,6 +9,7 @@ import { useMobileTheme } from '../theme/context'
 import { AnimatedSessionTitle } from './animated-session-title'
 import { HarnessIcon, sessionIconState } from './harness-icon'
 import { formatScheduledSendTime } from '../scheduled-send-time'
+import { Pulse } from './pulse'
 
 /**
  * One session row: icon, title, and — on a collaboration parent — the expand
@@ -20,7 +21,9 @@ import { formatScheduledSendTime } from '../scheduled-send-time'
  * uses a message glyph when idle — even if the same session is pinned above —
  * and only swaps to the harness mark for running / background / unseen /
  * automation. An armed scheduled send replaces the leading glyph with a clock,
- * and a turn this phone sent shows a spinner until the host starts it.
+ * and a turn this phone sent shows a spinner until the host starts it. A delete
+ * this phone asked for outranks both: a breathing red trash and a dimmed title,
+ * so it cannot be mistaken for the send spinner.
  *
  * A child carries no extra padding either: like the desktop sidebar, the corner
  * arrow is the whole nesting cue, and it already shifts the row by its own width.
@@ -53,6 +56,7 @@ export function SessionRowContent({ item, selected, revealed, subtitle, surface 
   const session = { ...item.session, ...activity }
   const iconStatus = sessionActivityIconStatus(session)
   const sending = useSessionSending(item.session.sessionId) && sessionIconState(iconStatus) !== 'running'
+  const deleting = useSessionDeleting(item.session.sessionId)
   const iconSize = branded ? 22 : 18
   const pendingReason = activity?.pendingReason?.[locale]
   const Chevron = item.collapsed ? ChevronRight : ChevronDown
@@ -72,7 +76,13 @@ export function SessionRowContent({ item, selected, revealed, subtitle, surface 
     borderRadius: radius.md, paddingVertical: 6, paddingHorizontal: 12,
   }}>
     {item.child ? <CornerDownRight size={13} color={dim} /> : null}
-    {session.scheduledSendAt != null ? <View
+    {deleting ? <View
+      accessible accessibilityRole="progressbar" accessibilityLabel={t('Deleting')}
+      testID="session-deleting"
+      style={{ width: iconSize, height: iconSize, flexShrink: 0, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Pulse active><Trash2 size={iconSize - 2} color={colors.destructive} /></Pulse>
+    </View> : session.scheduledSendAt != null ? <View
       accessible accessibilityRole="image"
       accessibilityLabel={`${t('Scheduled send')}: ${formatScheduledSendTime(session.scheduledSendAt, locale)}`}
       testID="session-scheduled-send"
@@ -90,7 +100,7 @@ export function SessionRowContent({ item, selected, revealed, subtitle, surface 
       : <View testID="session-list-icon" accessible={false} style={{ width: 18, height: 18 }}>
           <MessageSquare size={18} color={dim} />
         </View>}
-    <View style={{ flex: 1, minWidth: 0 }}>
+    <View style={{ flex: 1, minWidth: 0, opacity: deleting ? 0.5 : 1 }}>
       <AnimatedSessionTitle key={session.sessionId} title={session.title || 'Untitled'} style={{ color: ink, fontSize: 15, fontWeight: selected ? '500' : '400' }} />
       {subtitle ? <Text numberOfLines={1} style={{ color: dim, fontSize: 12, marginTop: 2 }}>{subtitle}</Text> : null}
     </View>

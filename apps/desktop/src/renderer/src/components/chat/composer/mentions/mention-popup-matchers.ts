@@ -297,7 +297,7 @@ export function toEnvironmentFlatItems(
       role: row.role,
       id: row.id,
       label: row.label,
-      status: row.status,
+      ...(row.status ? { status: row.status } : {}),
       matchIndices: row.matchIndices,
     }]
   })

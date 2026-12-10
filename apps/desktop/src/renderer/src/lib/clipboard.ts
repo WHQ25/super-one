@@ -1,3 +1,5 @@
+import { svgDataUrl } from './svg-source'
+
 export async function tryCopy(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text)
@@ -61,8 +63,6 @@ export async function tryCopySvgAsPng(source: Promise<string>): Promise<boolean>
     return false
   }
 }
-
-const svgDataUrl = (svg: string): string => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 
 /** Draw an image to a PNG; `minEdge` upscales small vectors so they paste at a usable size. */
 async function redrawAsPng(src: string, minEdge = 0): Promise<Blob> {

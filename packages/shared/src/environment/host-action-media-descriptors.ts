@@ -49,7 +49,7 @@ export const HOST_ACTION_MEDIA_DESCRIPTORS: HostActionSuperoneToolDescriptor[] =
         },
         "size": {
           "type": "string",
-          "description": "Size for the image. OpenAI: pixel size like \"1024x1024\". Ark: \"2K\"/\"4K\" or \"WxH\". Google Gemini image models: resolution tier \"1K\"/\"2K\"/\"4K\" (or \"512\"); pair with aspect_ratio. Check media_list_providers sizeNote."
+          "description": "Size for the image. OpenAI: pixel size like \"1024x1024\". Ark: \"2K\"/\"4K\" or \"WxH\". Google Gemini image models: resolution tier \"1K\"/\"2K\"/\"4K\" (or \"512\"; \"8K\" on gemini-nano-banana-3); pair with aspect_ratio. Check media_list_providers sizeNote."
         },
         "reference_image_paths": {
           "type": "array",

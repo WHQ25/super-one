@@ -1,5 +1,6 @@
 import type { ChatMessage, ContentBlock } from '@superone/shared/agent-types'
 import { formatEnvironmentMentionReminder } from '@superone/shared/environment-mention'
+import { formatAgentMentionReminder } from '@superone/shared/agent-mention-tags'
 import { userMessageParts } from '@superone/shared/user-message-parts'
 import { plainMentionText, serializeMentionDocument, type MentionDocument, type MentionSegment, type MentionToken } from './mention-document'
 import type { ComposerDraftSnapshot } from './composer-draft-state'
@@ -19,9 +20,10 @@ export function composerMessageContent(document: MentionDocument, pasteChipsVisi
     } else text += 'text' in segment ? segment.text : 'paste' in segment ? segment.paste : ` ${serializeMentionDocument([segment])} `
   }
   flush()
-  const environmentMentions = document.flatMap((segment) =>
-    'mention' in segment && segment.mention.kind === 'environment' ? [segment.mention] : [])
-  const reminder = formatEnvironmentMentionReminder(environmentMentions)
+  const mentionsOf = (kind: MentionToken['kind']) => document.flatMap((segment) =>
+    'mention' in segment && segment.mention.kind === kind ? [segment.mention] : [])
+  // The desktop composer pins `@claude` / `@agent <env> <name>` the same way before sending.
+  const reminder = formatEnvironmentMentionReminder(mentionsOf('environment')) + formatAgentMentionReminder(mentionsOf('agent-profile'))
   if (reminder) {
     const last = content.at(-1)
     if (last?.type === 'text' && last.isPaste !== true) last.text += reminder

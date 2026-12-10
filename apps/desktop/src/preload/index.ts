@@ -910,6 +910,8 @@ const environmentAPI = {
 
   listRemoteCollabProfiles: (connectionId: string) =>
     ipcRenderer.invoke(AgentIpcChannels.ENVIRONMENT_COLLAB_LIST_PROFILES, connectionId),
+  listAgentMentionEnvironments: (connectionId: string | null) =>
+    ipcRenderer.invoke(AgentIpcChannels.ENVIRONMENT_AGENT_MENTION_ENVIRONMENTS, connectionId),
 
   remoteAgentProfiles: (environmentId: string, force?: boolean) =>
     ipcRenderer.invoke(AgentIpcChannels.ENVIRONMENT_REMOTE_AGENT_PROFILES, environmentId, force === true),

@@ -324,8 +324,9 @@ export function matchProject(projects: ProjectSnapshot[], repository: string): P
 export async function localCollabEnvironment(): Promise<{ environmentId: string; label: string } | undefined> {
   try {
     const { getEnvironmentHost } = await import('../environment/environment-host')
-    const descriptor = await getEnvironmentHost().getLocalGateway().getDescriptor()
-    return { environmentId: descriptor.environmentId, label: descriptor.label || 'This desktop' }
+    const host = getEnvironmentHost()
+    const [descriptor, label] = await Promise.all([host.getLocalGateway().getDescriptor(), host.localLabel()])
+    return { environmentId: descriptor.environmentId, label: label || 'This desktop' }
   } catch {
     return undefined
   }

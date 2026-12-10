@@ -9,9 +9,11 @@ import { sortByMentionMatch } from '@superone/shared/mention-match-tier'
 import { desktopMentionScope } from '@superone/shared/chrome-browser-apps'
 import { mcpMentionGroupKey, mcpMentionHasStatus } from '@superone/shared/mcp-app-mentions'
 import { parseEnvironmentMentionQuery } from '@superone/shared/environment-mention'
+import { isAgentEnvironmentMentionQuery, parseAgentEnvironmentMentionQuery } from '@superone/shared/agent-environment-mention'
 import { useMentionContext } from './use-mention-context'
 import { useMentionCatalog } from '@/lib/mention-catalog'
 import { useAgentMentionTargets } from '@/lib/agent-mention-targets'
+import { useAgentMentionEnvironments } from '@/lib/agent-mention-environments'
 import {
   SESSION_MENTION_NAV_PREFIX,
   listSessionProjectCompletions,
@@ -45,6 +47,8 @@ import {
   matchMiniApps,
   matchRoomDirectBots,
   resolveMentionGroupLabel,
+  isNavigateOnlyItem,
+  toAgentEnvironmentFlatItems,
   toEnvironmentFlatItems,
   toGitRefItems,
   toSessionFlatItems,
@@ -131,12 +135,25 @@ export const MentionPopup = memo(
     const isSessionMode = parsedSessionQuery !== null
     const parsedEnvironmentQuery = useMemo(() => parseEnvironmentMentionQuery(query), [query])
     const isEnvironmentMode = parsedEnvironmentQuery !== null
+    const agentPortalOpen = !activeBot && !isRoomMode && isAgentEnvironmentMentionQuery(query)
+    const agentEnvironments = useAgentMentionEnvironments(activeProject, agentPortalOpen)
+    const parsedAgentEnvironmentQuery = useMemo(
+      () => (agentPortalOpen ? parseAgentEnvironmentMentionQuery(query, agentEnvironments.environments) : null),
+      [agentPortalOpen, query, agentEnvironments.environments],
+    )
+    const isAgentEnvironmentMode = parsedAgentEnvironmentQuery !== null
+    const agentEnvironmentChrome = useMemo(
+      () => (parsedAgentEnvironmentQuery
+        ? { parsed: parsedAgentEnvironmentQuery, loading: agentEnvironments.loading, failed: agentEnvironments.failed, environmentCount: agentEnvironments.environments.length }
+        : null),
+      [parsedAgentEnvironmentQuery, agentEnvironments],
+    )
     const botData = useBotMentionData(activeBot)
     const parsedBotQuery = useMemo(() => (activeBot ? parseBotMentionQuery(query) : null), [activeBot, query])
     const isBotPortalMode = parsedBotQuery !== null
     const git = useGitMention(activeBot || isRoomMode ? '' : query, activeBot || isRoomMode ? null : fileRoot)
     const isGitMode = !activeBot && !isRoomMode && git.isGitMode
-    const isPortalMode = isSessionMode || isEnvironmentMode || isGitMode || isBotPortalMode
+    const isPortalMode = isSessionMode || isEnvironmentMode || isAgentEnvironmentMode || isGitMode || isBotPortalMode
     const directSearch = !isPortalMode && shouldDirectSearch(query, activeBot || isRoomMode ? [] : git.portals)
 
     const isBrowseMode = !isPortalMode && (!query || query.endsWith('/'))
@@ -177,6 +194,8 @@ export const MentionPopup = memo(
       ? `bot:${parsedBotQuery.portal}`
       : isEnvironmentMode
         ? 'environment'
+        : parsedAgentEnvironmentQuery
+          ? `agent:${parsedAgentEnvironmentQuery.phase === 'agent' ? parsedAgentEnvironmentQuery.environment.environmentId : ''}`
         : isSessionMode
           ? `session:${parsedSessionQuery?.phase ?? ''}`
           : isGitMode
@@ -237,6 +256,10 @@ export const MentionPopup = memo(
       () => (parsedEnvironmentQuery ? toEnvironmentFlatItems(environmentRows, parsedEnvironmentQuery.nameQuery) : []),
       [parsedEnvironmentQuery, environmentRows],
     )
+    const matchedAgentEnvironmentItems = useMemo(
+      () => (parsedAgentEnvironmentQuery ? toAgentEnvironmentFlatItems(parsedAgentEnvironmentQuery, agentEnvironments.environments) : []),
+      [parsedAgentEnvironmentQuery, agentEnvironments.environments],
+    )
     const plainEnvironments = useMemo(
       () => (!directSearch || (isBrowseMode && query) ? [] : toEnvironmentFlatItems(environmentRows, query.trim())),
       [directSearch, isBrowseMode, query, environmentRows],
@@ -296,13 +319,13 @@ export const MentionPopup = memo(
     const flatItems: FlatItem[] = useMemo(
       () => assembleFlatMentionItems({
         isBotPortalMode, matchedBotPortalItems, directBotItems, isEnvironmentMode, matchedEnvironments, plainEnvironments,
-        isGitMode, matchedGitItems, isSessionMode, matchedSessionProjects, matchedSessions, plainSessions, plainGitItems,
+        isAgentEnvironmentMode, matchedAgentEnvironmentItems, isGitMode, matchedGitItems, isSessionMode, matchedSessionProjects, matchedSessions, plainSessions, plainGitItems,
         isBrowseMode, browseDir, query, searchResults, dirEntries, agentEntries, scopeDir, fileFallback, directSearch,
         matchedCapabilities, matchedDesktopApps, matchedMiniApps, matchedAgentTargets, mcpItems,
       }),
       [
         isBotPortalMode, matchedBotPortalItems, directBotItems, isEnvironmentMode, matchedEnvironments, plainEnvironments,
-        isGitMode, matchedGitItems, isSessionMode, matchedSessionProjects, matchedSessions, plainSessions, plainGitItems,
+        isAgentEnvironmentMode, matchedAgentEnvironmentItems, isGitMode, matchedGitItems, isSessionMode, matchedSessionProjects, matchedSessions, plainSessions, plainGitItems,
         isBrowseMode, browseDir, query, searchResults, dirEntries, agentEntries, scopeDir, fileFallback, directSearch,
         matchedCapabilities, matchedDesktopApps, matchedMiniApps, matchedAgentTargets, mcpItems,
       ],
@@ -351,7 +374,7 @@ export const MentionPopup = memo(
         confirmTab: () => {
           const item = getSelectedItem()
           if (!item) return
-          if (item.kind === 'bot-portal' || item.kind === 'session-portal' || item.kind === 'session-project' || item.kind === 'environment-portal' || item.kind === 'git-portal' || item.kind === 'git-kind') {
+          if (isNavigateOnlyItem(item)) {
             handleItemClick(item, 'navigate')
             return
           }
@@ -360,7 +383,7 @@ export const MentionPopup = memo(
         confirmEnter: () => {
           const item = getSelectedItem()
           if (!item) return
-          if (item.kind === 'bot-portal' || item.kind === 'session-portal' || item.kind === 'session-project' || item.kind === 'environment-portal' || item.kind === 'git-portal' || item.kind === 'git-kind') {
+          if (isNavigateOnlyItem(item)) {
             handleItemClick(item, 'navigate')
             return
           }
@@ -398,7 +421,7 @@ export const MentionPopup = memo(
 
     const mcpStatus = isPortalMode ? null : <McpMentionStatus state={mcp} />
     const fileGroupIndex = mentionGroups.findIndex((group) => group.key === 'file')
-    const showPortalEmpty = orderedItems.length === 0 && Boolean(parsedBotQuery || git.parsed || isEnvironmentMode || isSessionMode)
+    const showPortalEmpty = orderedItems.length === 0 && Boolean(parsedBotQuery || git.parsed || isEnvironmentMode || isAgentEnvironmentMode || isSessionMode)
 
     return (
       <div
@@ -418,6 +441,7 @@ export const MentionPopup = memo(
             gitParsed={git.parsed}
             isEnvironmentMode={isEnvironmentMode}
             parsedEnvironmentQuery={parsedEnvironmentQuery}
+            agentEnvironment={agentEnvironmentChrome}
             isSessionMode={isSessionMode}
             sessionScopeLabel={parsedSessionQuery?.projects?.[0]?.label ?? ''}
             sessionTitleQ={parsedSessionQuery?.titleQuery ?? ''}
@@ -436,6 +460,7 @@ export const MentionPopup = memo(
               isEnvironmentMode={isEnvironmentMode}
               environmentLoading={!catalogReady}
               environmentCount={environmentRows.length}
+              agentEnvironment={agentEnvironmentChrome}
               isSessionMode={isSessionMode}
               sessionLoading={sessionLoading}
               sessionPhase={parsedSessionQuery?.phase}
@@ -465,6 +490,7 @@ export const MentionPopup = memo(
           <MentionPopupLoadingRows
             isEnvironmentMode={isEnvironmentMode}
             environmentLoading={!catalogReady}
+            agentEnvironmentLoading={Boolean(agentEnvironmentChrome?.loading)}
             isSessionMode={isSessionMode}
             sessionLoading={sessionLoading}
             isGitMode={isGitMode}
@@ -478,6 +504,7 @@ export const MentionPopup = memo(
           gitParsed={git.parsed}
           isEnvironmentMode={isEnvironmentMode}
           parsedEnvironmentQuery={parsedEnvironmentQuery}
+          agentEnvironment={agentEnvironmentChrome}
           isSessionMode={isSessionMode}
           parsedSessionQuery={parsedSessionQuery}
         />

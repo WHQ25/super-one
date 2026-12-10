@@ -403,3 +403,27 @@ test('reports a failed root catalog and reloads it on retry', async () => {
   expect(result.current.mentionSearch.error).toBeUndefined()
   expect(result.current.mentionRows.some((row) => row.item.path === 'board')).toBe(true)
 })
+
+test('@agent lists other machines, then a chosen machine\'s collaborators as chips carrying it', async () => {
+  const client = mentionClient()
+  const rpc = client.rpc.getMockImplementation()!
+  client.rpc.mockImplementation(async (method, payload, options) => method === 'environment.agentMentionTargets'
+    ? { environments: [{ environmentId: 'env-mbp', label: "25's MBP 16", agents: [
+      { ref: 'codex-base', providerId: 'codex-base', harnessId: 'codex', slug: 'codex', aliases: ['gpt'], displayName: 'Codex', brandKey: 'codex', isBase: true },
+    ] }] }
+    : rpc(method, payload, options))
+  const { result } = await mount(client)
+  await act(async () => { result.current.update('@agent ') })
+  await waitFor(() => expect(result.current.mentionSearch.loading).toBe(false))
+  // A desktop project: the desktop answers for itself, and the portal owns the list.
+  expect(client.rpc).toHaveBeenCalledWith('environment.agentMentionTargets', {})
+  expect(result.current.mentionRows.map((row) => row.item)).toEqual([
+    expect.objectContaining({ kind: 'agent-environment', label: "25's MBP 16", navigateTo: "agent 25's MBP 16 " }),
+  ])
+
+  await act(async () => { result.current.insert(result.current.mentionRows[0]!.item) })
+  await waitFor(() => expect(result.current.mentionRows[0]?.item.kind).toBe('agent-profile'))
+  expect(result.current.mentionRows.map((row) => row.item)).toEqual([
+    expect.objectContaining({ path: 'codex-base@env-mbp', label: "Codex · 25's MBP 16" }),
+  ])
+})

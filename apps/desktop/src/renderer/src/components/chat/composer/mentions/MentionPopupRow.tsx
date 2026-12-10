@@ -9,6 +9,7 @@ import { resolveSessionIconFromBrandKey } from '@superone/ui/components/harness/
 import { formatCompactAge } from '@superone/shared/relative-time'
 import type { BuiltinCapabilityId } from '@superone/shared/capability-prompt-tags'
 import { ENVIRONMENT_MENTION_KEYWORD } from '@superone/shared/environment-mention'
+import { AGENT_ENVIRONMENT_MENTION_KEYWORD } from '@superone/shared/agent-environment-mention'
 import type { MentionKind } from '@/stores/chat'
 import { useAppIcon } from '@/hooks/use-app-icon'
 import { isBotMentionFlatItem } from '@/components/bots/bot-mentions'
@@ -17,7 +18,7 @@ import { GitKindRow, GitPortalRow, GitRefRow } from './GitMentionRows'
 import { McpMentionRow } from './McpMentionRows'
 import { SESSION_MENTION_KEYWORD } from './session-mention-query'
 import { SESSION_META_CLASS, STACKED_BODY_CLASS, STACKED_DETAIL_CLASS, STACKED_ICON_CLASS, STACKED_ROW_CLASS, mentionRowClass } from './mention-row-layout'
-import type { FlatItem, SessionPortalId } from './mention-popup-types'
+import { agentProfileSelection, type FlatItem, type SessionPortalId } from './mention-popup-types'
 import { ResolvedIcon } from '../resolved-icon'
 
 function HighlightedPath({ path, indices }: { path: string; indices: number[] }) {
@@ -212,6 +213,56 @@ export const MentionPopupRow = memo(function MentionPopupRow({
       </button>
     )
   }
+  if (item.kind === 'agent-environment-portal') {
+    return (
+      <button
+        ref={refCb}
+        type="button"
+        onMouseDown={preventMouseDown}
+        onClick={handleNavigate}
+        onMouseEnter={handleHover}
+        className={rowClass}
+      >
+        <Bot className="size-3.5 shrink-0 text-foreground" />
+        <span className="min-w-0 flex-1 truncate">
+          <span className="font-medium">
+            <HighlightedPath path={item.displayName} indices={item.matchIndices} />
+          </span>
+          <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+            <HighlightedHandle keyword={AGENT_ENVIRONMENT_MENTION_KEYWORD} indices={item.keywordMatchIndices} />
+          </span>
+        </span>
+        <span className="shrink-0 text-2xs text-muted-foreground">
+          <Kbd>tab</Kbd>
+        </span>
+      </button>
+    )
+  }
+  if (item.kind === 'agent-environment') {
+    return (
+      <button
+        ref={refCb}
+        type="button"
+        onMouseDown={preventMouseDown}
+        onClick={handleNavigate}
+        onMouseEnter={handleHover}
+        className={rowClass}
+      >
+        <Server className="size-3.5 shrink-0 text-foreground" />
+        <span className="min-w-0 flex-1 truncate">
+          <span className="font-medium">
+            <HighlightedPath path={item.label} indices={item.matchIndices} />
+          </span>
+          <span className="ml-1.5 text-2xs font-normal text-muted-foreground">
+            {t('chat.mentionPopup.agentEnvironmentCount', { count: item.agentCount })}
+          </span>
+        </span>
+        <span className="shrink-0 text-2xs text-muted-foreground">
+          <Kbd>tab</Kbd>
+        </span>
+      </button>
+    )
+  }
   if (item.kind === 'session-project') {
     return (
       <button
@@ -309,7 +360,10 @@ export const MentionPopupRow = memo(function MentionPopupRow({
         ref={refCb}
         type="button"
         onMouseDown={preventMouseDown}
-        onClick={() => onSelectRaw(item.target.ref, 'select', 'agent-profile', item.target.displayName)}
+        onClick={() => {
+          const { value, displayName } = agentProfileSelection(item)
+          onSelectRaw(value, 'select', 'agent-profile', displayName)
+        }}
         onMouseEnter={handleHover}
         className={rowClass}
       >
@@ -328,6 +382,11 @@ export const MentionPopupRow = memo(function MentionPopupRow({
             <HighlightedHandle keyword={item.target.slug} indices={item.keywordMatchIndices} />
           </span>
         </span>
+        {item.environment ? (
+          <span className="min-w-0 max-w-40 shrink truncate text-2xs text-muted-foreground" title={item.environment.label}>
+            {item.environment.label}
+          </span>
+        ) : null}
       </button>
     )
   }

@@ -1,4 +1,6 @@
 import type { ContentBlock } from '@superone/shared/agent-types'
+import type { AgentMentionEnvironment } from '@superone/shared/agent-environment-mention'
+import { agentMentionTargetsFromProfiles } from '@superone/shared/agent-mention-tags'
 import type { MentionItem } from '../mentions'
 import { browseItems } from '../mention-browse'
 import type { SlashCommandInfo } from '../slash'
@@ -55,6 +57,19 @@ export const previewAgentProfiles: MentionItem[] = [
 ]
 
 /** Only these are switched on, so the rest render disabled rather than absent. */
+/** Other machines for `@agent <machine> <name>`; one label has spaces and an apostrophe. */
+export const previewAgentEnvironments: AgentMentionEnvironment[] = [
+  {
+    environmentId: 'env-mbp',
+    label: "25's MBP 16",
+    agents: agentMentionTargetsFromProfiles([
+      { id: 'codex-base', name: 'Codex (Base)', harnessId: 'codex' },
+      { id: 'claude-base', name: 'Claude (Base)', harnessId: 'claude' },
+    ]),
+  },
+  { environmentId: 'env-lab', label: 'lab', agents: agentMentionTargetsFromProfiles([{ id: 'codex-base', name: 'Codex (Base)', harnessId: 'codex' }]) },
+]
+
 export const previewCapabilityIds = ['widget']
 
 /** Long enough that both the label and the second line have to truncate. */

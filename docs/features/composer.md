@@ -490,6 +490,16 @@ to omit `environmentId` for this machine, and to pass `environmentId` for any
 other machine, including `session_collab_request`'s `environment` field.
 Paired phones are not listed. `@environment` stays a plain name search.
 
+`@claude`, `@codex` and the other collaborator rows are the session host's own
+agents. A collaborator on another machine is chosen through
+`@agent <env> <name>`: `@agent` lists the machines the session can launch
+collaborators on, as `session_collab_list_agents` lists them for that host,
+by sidebar name. Choosing one rewrites the query to `agent <label> `, which
+lists that machine's collaborators; a label may contain spaces, and the
+longest label the text starts with wins. The chip reads `Codex · Mac mini`
+and stores the machine's environment id. The message pins the agent id and
+that environment, so the agent launches it there.
+
 `@git` and `@gh` still open on a kind picker. `@git <query>` searches branch,
 tag, worktree, and commit together. `@gh <query>` searches issues and pull
 requests together. `@git <kind> <query>` and `@gh <kind> <query>` stay on that

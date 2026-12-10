@@ -30,6 +30,7 @@ import { isComposerPasteChip } from '@superone/shared/user-message-parts'
 import { DesktopUserBubblePorts } from '../transcript/user-bubble-ports'
 import { SlashDecoration } from './slash/slash-decoration'
 import { EnvironmentMentionDecoration } from './mentions/environment-mention-decoration'
+import { AgentEnvironmentMentionDecoration } from './mentions/agent-environment-mention-decoration'
 import { SessionMentionDecoration, syncPortalMentionDismissed } from './mentions/session-mention-decoration'
 import { GitMentionDecoration } from './mentions/git-mention-decoration'
 import { useMentionContext } from './mentions/use-mention-context'
@@ -1916,6 +1917,7 @@ function SessionChatInput({
         SlashDecoration.configure({ slashCommands: activeSlashCommands }),
         SessionMentionDecoration.configure({ context: sessionProjectOptions }),
         EnvironmentMentionDecoration.configure({ context: null }),
+        AgentEnvironmentMentionDecoration.configure({ context: null }),
         GitMentionDecoration.configure({ context: effectiveGitPortals }),
         BotMentionDecoration.configure({ context: Boolean(activeBot) }),
         PromptKeywordDecoration.configure({ keywords: promptKeywords }),

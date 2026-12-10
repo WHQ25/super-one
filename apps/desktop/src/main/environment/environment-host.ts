@@ -349,6 +349,11 @@ export class EnvironmentHost {
   /** Name this computer shows for itself. Absent means the descriptor's name. */
   private localDisplayName: string | null = null
 
+  /** Name this computer shows for itself, as the sidebar does. */
+  async localLabel(): Promise<string> {
+    return this.localDisplayName || (await this.registry.getLocal().getDescriptor()).label
+  }
+
   constructor(userDataDir?: string, options: EnvironmentHostOptions = {}) {
     this.legacyScheduledSends = options.legacyScheduledSends
     const dataDir = userDataDir || app.getPath('userData')
@@ -1581,6 +1586,11 @@ export class EnvironmentHost {
       capabilityIds: BUILTIN_CAPABILITY_IDS.filter((id) =>
         catalog.capabilityIds.includes(id) || (forwarded.includes(id) && local.includes(id))),
     }
+  }
+
+  /** The environment a known connection reaches; null for one this desktop does not know. */
+  environmentIdForConnection(connectionId: string): string | null {
+    return this.connections.listKnown().find((known) => known.connectionId === connectionId)?.environmentId ?? null
   }
 
   async listRemoteCollabProfiles(connectionId: string, force = false): Promise<unknown> {

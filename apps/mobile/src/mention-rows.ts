@@ -5,6 +5,7 @@ import { compareBuiltinMentionMatches, matchBuiltinMention } from '@superone/sha
 import type { PopupGroup } from '@superone/shared/popup-groups'
 import { SESSION_MENTION_KEYWORD, SESSION_MENTION_NAV_PREFIX } from '@superone/shared/session-mention-query'
 import { ENVIRONMENT_MENTION_KEYWORD, ENVIRONMENT_MENTION_NAV_PREFIX } from '@superone/shared/environment-mention'
+import { AGENT_ENVIRONMENT_MENTION_KEYWORD, AGENT_ENVIRONMENT_MENTION_NAV_PREFIX } from '@superone/shared/agent-environment-mention'
 import { GH_MENTION_KEYWORD, GH_MENTION_NAV_PREFIX, GIT_MENTION_KEYWORD, GIT_MENTION_NAV_PREFIX, isGitHubRefKind, parseGitMentionValue, type GitMentionCapabilities } from '@superone/shared/git-mention-query'
 import { encodeMcpMentionValue, mcpMentionGroupKey, mcpMentionMatchIndices, type McpMentionSource } from '@superone/shared/mcp-app-mentions'
 import { GH_UNAVAILABLE_HINT } from './git-mention'
@@ -28,6 +29,7 @@ export const MENTION_GROUP_ORDER = [
   'session-project',
   'session',
   'environment',
+  'agent-environment',
   'git-kind',
   'git-branch',
   'git-commit',
@@ -51,6 +53,7 @@ export const MENTION_GROUP_LABELS: Record<MentionGroupKey, string> = {
   'session-project': 'Project scope',
   session: 'Sessions',
   environment: 'Environments',
+  'agent-environment': 'Machines',
   'git-kind': 'Ref type',
   'git-branch': 'Branches',
   'git-commit': 'Commits',
@@ -114,11 +117,12 @@ export function mentionGroupKey(item: MentionItem): MentionGroupKey | McpMention
   if (item.kind === 'mcp-resource' && item.mcpGroup) return item.mcpGroup
   // The session portal is a built-in the user reaches the same way, so it
   // belongs in the same group and the same ranking.
-  if (item.kind === 'builtin' || item.kind === 'session-portal' || item.kind === 'environment-portal' || item.kind === 'git-portal' || isBuiltinCapabilityId(item.kind)) return 'capability'
+  if (item.kind === 'builtin' || item.kind === 'session-portal' || item.kind === 'environment-portal' || item.kind === 'agent-environment-portal' || item.kind === 'git-portal' || isBuiltinCapabilityId(item.kind)) return 'capability'
   if (item.kind === 'agent-profile') return 'agent-profile'
   if (item.kind === 'session-project') return 'session-project'
   if (item.kind === 'session') return 'session'
   if (item.kind === 'environment') return 'environment'
+  if (item.kind === 'agent-environment') return 'agent-environment'
   if (item.kind === 'git-kind') return 'git-kind'
   if (item.kind === 'git-ref') return `git-${parseGitMentionValue(item.path)?.kind ?? 'branch'}`
   if (item.kind === 'desktop-app') return 'desktop-app'
@@ -210,6 +214,11 @@ const ENVIRONMENT_PORTAL = {
   id: ENVIRONMENT_MENTION_KEYWORD,
   displayName: 'Environment',
 }
+/** `@agent <env> <name>`: a collaborator on another machine. */
+const AGENT_ENVIRONMENT_PORTAL = {
+  id: AGENT_ENVIRONMENT_MENTION_KEYWORD,
+  displayName: 'Agent on Another Machine',
+}
 const GIT_PORTALS = [
   { id: GIT_MENTION_KEYWORD, displayName: 'Git', aliases: [] as string[], nav: GIT_MENTION_NAV_PREFIX },
   { id: GH_MENTION_KEYWORD, displayName: 'GitHub', aliases: ['issue', 'pr'], nav: GH_MENTION_NAV_PREFIX },
@@ -278,26 +287,26 @@ function capabilityRows(query: string, capabilityIds: unknown[], gitAvailability
       },
     })
   }
-  const environmentPortal = matchBuiltinMention(
-    ENVIRONMENT_PORTAL.id,
-    [ENVIRONMENT_PORTAL.displayName],
-    query,
-  )
-  if (environmentPortal) {
+  for (const portal of [
+    { ...ENVIRONMENT_PORTAL, kind: 'environment-portal', nav: ENVIRONMENT_MENTION_NAV_PREFIX },
+    { ...AGENT_ENVIRONMENT_PORTAL, kind: 'agent-environment-portal', nav: AGENT_ENVIRONMENT_MENTION_NAV_PREFIX },
+  ]) {
+    const scored = matchBuiltinMention(portal.id, [portal.displayName], query)
+    if (!scored) continue
     matches.push({
-      keyword: ENVIRONMENT_PORTAL.id,
-      rank: environmentPortal.rank,
+      keyword: portal.id,
+      rank: scored.rank,
       row: {
         item: {
-          kind: 'environment-portal',
-          path: ENVIRONMENT_PORTAL.id,
-          label: ENVIRONMENT_PORTAL.displayName,
-          navigateTo: ENVIRONMENT_MENTION_NAV_PREFIX,
+          kind: portal.kind,
+          path: portal.id,
+          label: portal.displayName,
+          navigateTo: portal.nav,
         } as MentionItem,
-        label: ENVIRONMENT_PORTAL.displayName,
-        labelIndices: environmentPortal.labelIndices,
-        inline: `@${ENVIRONMENT_PORTAL.id}`,
-        inlineIndices: environmentPortal.keywordIndices,
+        label: portal.displayName,
+        labelIndices: scored.labelIndices,
+        inline: `@${portal.id}`,
+        inlineIndices: scored.keywordIndices,
       },
     })
   }
@@ -415,7 +424,7 @@ function remoteRow(item: MentionItem, scopeDir: string): MentionRow {
     return { ...row, ...(item.description ? { hint: item.description } : {}),
       ...(item.badge ? { hintTrailing: item.badge } : {}) }
   }
-  if (item.kind === 'session-project' || item.kind === 'git-kind') {
+  if (item.kind === 'session-project' || item.kind === 'git-kind' || item.kind === 'agent-environment' || item.kind === 'agent-profile') {
     // `current project` / the path: the desktop shows it inline, not underneath.
     return { ...row, ...(item.description ? { inline: item.description } : {}) }
   }
@@ -471,7 +480,7 @@ function rowMatchKey(row: MentionRow, query: string): MentionMatchKey | null {
     }, query)
   }
   // A session's or environment's path is an id, and an MCP item's is a chip value: not what the user typed.
-  if (key === 'session' || key === 'environment' || item.kind === 'mcp-resource') return mentionMatchKey(row.label, query)
+  if (key === 'session' || key === 'environment' || key === 'agent-environment' || item.kind === 'mcp-resource') return mentionMatchKey(row.label, query)
   // A collaborator's handle rides in `description`; elsewhere that is prose.
   const handle = item.kind === 'agent-profile' ? item.description?.replace(/^@/, '') : undefined
   return bestMentionMatchKey([row.label, item.path, handle, ...(item.aliases ?? [])], query)

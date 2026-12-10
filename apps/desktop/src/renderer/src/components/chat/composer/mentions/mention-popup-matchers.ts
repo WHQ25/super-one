@@ -15,7 +15,16 @@ import type { MentionKind } from '@/stores/chat'
 import { encodeGitMentionValue, gitMentionDisplayName } from './git-mention-query'
 import { gitMentionGroupLabelKey } from './GitMentionRows'
 import { SESSION_MENTION_NAV_PREFIX } from './session-mention-query'
-import { getNavigatePath, getSelectPath, isDirItem } from './mention-popup-types'
+import { agentProfileSelection, getNavigatePath, getSelectPath, isDirItem } from './mention-popup-types'
+import {
+  AGENT_ENVIRONMENT_MENTION_KEYWORD,
+  AGENT_ENVIRONMENT_MENTION_NAV_PREFIX,
+  agentEnvironmentNavigateValue,
+  filterAgentMentionEnvironments,
+  filterAgentMentionTargets,
+  type AgentMentionEnvironment,
+  type ParsedAgentEnvironmentMentionQuery,
+} from '@superone/shared/agent-environment-mention'
 
 type MentionCatalogApp = MentionCatalog['apps'][number]
 import { compareBuiltinMentionMatches, matchBuiltinMention } from '@superone/shared/mention-capability-match'
@@ -47,36 +56,7 @@ export function matchMiniApps(miniApps: readonly MentionCatalogApp[], query: str
 }
 
 export function matchAgentTargets(agentTargets: readonly AgentMentionTarget[], query: string): FlatItem[] {
-  const matches: Array<Extract<FlatItem, { kind: 'agent-profile' }>> = []
-  for (const target of agentTargets) {
-    let scored = matchBuiltinMention(target.slug, [target.displayName], query)
-    if (!scored) {
-      for (const alias of target.aliases) {
-        const aliasMatch = matchBuiltinMention(alias, [target.displayName], query)
-        if (aliasMatch) {
-          scored = { ...aliasMatch, keywordIndices: [] }
-          break
-        }
-      }
-    }
-    if (!scored) continue
-    matches.push({
-      kind: 'agent-profile',
-      target,
-      matchIndices: scored.labelIndices,
-      keywordMatchIndices: scored.keywordIndices,
-      matchRank: scored.rank,
-    })
-  }
-  if (query.trim()) {
-    matches.sort((a, b) =>
-      compareBuiltinMentionMatches(
-        { rank: a.matchRank, keyword: a.target.slug },
-        { rank: b.matchRank, keyword: b.target.slug },
-      ),
-    )
-  }
-  return matches
+  return filterAgentMentionTargets(agentTargets, query).map((match) => ({ kind: 'agent-profile' as const, ...match }))
 }
 
 function capabilityLabel(id: BuiltinCapabilityId, t: TFunction): string {
@@ -97,7 +77,7 @@ export function matchCapabilities(params: {
 }): FlatItem[] {
   const { query, t, catalogReady, capabilityEnabled, activeBot, isRoomMode, gitAvailability, gitGithubAvailable } = params
   const matches: Array<
-    Extract<FlatItem, { kind: 'capability' | 'session-portal' | 'environment-portal' | 'git-portal' | 'bot-portal' }>
+    Extract<FlatItem, { kind: 'capability' | 'session-portal' | 'environment-portal' | 'agent-environment-portal' | 'git-portal' | 'bot-portal' }>
   > = []
 
   for (const cap of BUILTIN_CAPABILITIES) {
@@ -140,6 +120,21 @@ export function matchCapabilities(params: {
       keywordMatchIndices: envScored.keywordIndices,
       matchRank: envScored.rank,
     })
+  }
+
+  if (!activeBot && !isRoomMode) {
+    const agentLabel = t('chat.mentionPopup.capabilityAgentEnvironment')
+    const agentScored = matchBuiltinMention(AGENT_ENVIRONMENT_MENTION_KEYWORD, [agentLabel, 'Agent'], query)
+    if (agentScored) {
+      matches.push({
+        kind: 'agent-environment-portal',
+        id: AGENT_ENVIRONMENT_MENTION_KEYWORD,
+        displayName: agentLabel,
+        matchIndices: agentScored.labelIndices,
+        keywordMatchIndices: agentScored.keywordIndices,
+        matchRank: agentScored.rank,
+      })
+    }
   }
 
   if (activeBot) {
@@ -303,11 +298,37 @@ export function toEnvironmentFlatItems(
   })
 }
 
+/** `@agent …` rows: the machines, or one machine's collaborators once it is chosen. */
+export function toAgentEnvironmentFlatItems(
+  parsed: ParsedAgentEnvironmentMentionQuery,
+  environments: readonly AgentMentionEnvironment[],
+): FlatItem[] {
+  if (parsed.phase === 'environment') {
+    return filterAgentMentionEnvironments(environments, parsed.environmentQuery).map((environment) => ({
+      kind: 'agent-environment' as const,
+      environmentId: environment.environmentId,
+      label: environment.label,
+      agentCount: environment.agents.length,
+      matchIndices: environment.matchIndices,
+    }))
+  }
+  const environment = { environmentId: parsed.environment.environmentId, label: parsed.environment.label }
+  return filterAgentMentionTargets(parsed.environment.agents, parsed.nameQuery)
+    .map((match) => ({ kind: 'agent-profile' as const, ...match, environment }))
+}
+
 export function toGitRefItems(refs: readonly GitMentionRef[], refQuery: string): FlatItem[] {
   return refs.map((ref) => {
     const indices = gitRefMatchIndices(ref, refQuery)
     return { kind: 'git-ref' as const, ref, matchIndices: indices.label, detailMatchIndices: indices.detail }
   })
+}
+
+/** Rows that open a portal step instead of inserting a chip, on Tab and Enter alike. */
+export function isNavigateOnlyItem(item: FlatItem): boolean {
+  return item.kind === 'bot-portal' || item.kind === 'session-portal' || item.kind === 'session-project'
+    || item.kind === 'environment-portal' || item.kind === 'agent-environment-portal' || item.kind === 'agent-environment'
+    || item.kind === 'git-portal' || item.kind === 'git-kind'
 }
 
 export function dispatchMentionItemSelect(
@@ -322,6 +343,8 @@ export function dispatchMentionItemSelect(
   if (item.kind === 'bot-project') { onSelect(`${item.path}/`, 'select', 'directory', item.name); return }
   if (item.kind === 'session-portal') { onSelect(SESSION_MENTION_NAV_PREFIX, 'navigate'); return }
   if (item.kind === 'environment-portal') { onSelect(ENVIRONMENT_MENTION_NAV_PREFIX, 'navigate'); return }
+  if (item.kind === 'agent-environment-portal') { onSelect(AGENT_ENVIRONMENT_MENTION_NAV_PREFIX, 'navigate'); return }
+  if (item.kind === 'agent-environment') { onSelect(agentEnvironmentNavigateValue(item), 'navigate'); return }
   if (item.kind === 'environment') {
     const value = encodeEnvironmentMentionValue(item.role, item.id)
     if (value) onSelect(value, 'select', 'environment', item.label)
@@ -332,7 +355,11 @@ export function dispatchMentionItemSelect(
   if (item.kind === 'git-portal') { if (item.disabledReason === undefined) onSelect(`${item.id} `, 'navigate'); return }
   if (item.kind === 'git-kind') { onSelect(`${item.portal} ${item.refKind} `, 'navigate'); return }
   if (item.kind === 'git-ref') { onSelect(encodeGitMentionValue(item.ref.kind, item.ref.id, item.ref.host), 'select', 'git', gitMentionDisplayName(item.ref)); return }
-  if (item.kind === 'agent-profile') { onSelect(item.target.ref, 'select', 'agent-profile', item.target.displayName); return }
+  if (item.kind === 'agent-profile') {
+    const { value, displayName } = agentProfileSelection(item)
+    onSelect(value, 'select', 'agent-profile', displayName)
+    return
+  }
   if (item.kind === 'mcp-resource') { onSelect(encodeMcpMentionValue(item.server, item.item.uri), 'select', 'mcp-resource', item.item.label); return }
   if (action === 'navigate' && isDirItem(item)) onSelect(getNavigatePath(item), 'navigate')
   else if (item.kind === 'miniapp') onSelect(item.appId, 'select', 'miniapp', item.displayName)
@@ -346,6 +373,8 @@ export function assembleFlatMentionItems(params: {
   matchedBotPortalItems: FlatItem[]
   isEnvironmentMode: boolean
   matchedEnvironments: FlatItem[]
+  isAgentEnvironmentMode: boolean
+  matchedAgentEnvironmentItems: FlatItem[]
   isGitMode: boolean
   matchedGitItems: FlatItem[]
   isSessionMode: boolean
@@ -372,6 +401,7 @@ export function assembleFlatMentionItems(params: {
 }): FlatItem[] {
   if (params.isBotPortalMode) return params.matchedBotPortalItems
   if (params.isEnvironmentMode) return params.matchedEnvironments
+  if (params.isAgentEnvironmentMode) return params.matchedAgentEnvironmentItems
   if (params.isGitMode) return params.matchedGitItems
   if (params.isSessionMode) return [...params.matchedSessionProjects, ...params.matchedSessions]
   if (params.isBrowseMode && (params.dirEntries.length > 0 || !params.query)) {
@@ -430,6 +460,7 @@ export function resolveMentionGroupLabel(
   if (key === 'bot-memory') return t('chat.mentionPopup.sectionMemory')
   if (key === 'bot-project') return t('chat.mentionPopup.sectionProjects')
   if (key === 'agent-profile') return t('chat.mentionPopup.groupCollaborators')
+  if (key === 'agent-environment') return t('chat.mentionPopup.groupAgentEnvironments')
   if (key === 'capability') return t('chat.mentionPopup.groupCapabilities')
   if (key === 'session-project') return t('chat.mentionPopup.groupSessionProjects')
   if (key === 'session') {

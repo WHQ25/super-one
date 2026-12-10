@@ -9,13 +9,15 @@ import { browseItems } from '../mention-browse'
 import { mentionBreadcrumbs } from '../mention-browse-state'
 import { sessionItems, sessionProjectItems, sessionProjectOptions } from '../session-mention'
 import { gitKindItems, gitRefItems } from '../git-mention'
+import { parseAgentEnvironmentMentionQuery } from '@superone/shared/agent-environment-mention'
+import { agentEnvironmentMentionEmptyLabel, agentEnvironmentMentionItems } from '../agent-environment-mention'
 import type { GitMentionRef } from '@superone/shared/git-mention-query'
 import { mcpServerRows } from '../mcp-status'
 import { McpPanel } from '../ui/mcp-panel'
 import { WorkflowsPanel } from '../ui/workflows-panel'
 import { workflowRunRows } from '../workflow-runs'
 import {
-  previewAgentProfiles, previewCapabilityIds, previewLongMentionItems, previewMentionItems,
+  previewAgentEnvironments, previewAgentProfiles, previewCapabilityIds, previewLongMentionItems, previewMentionItems,
   previewMcpServers, previewNestedEntries, previewRootMentionItems, previewSessionProjects, previewSessionRows,
   previewSlashCatalog, previewWorkflowMessages,
 } from './composer-fixtures'
@@ -68,6 +70,14 @@ export function ComposerSuggestionsGallery() {
     agentProfiles: previewAgentProfiles,
     capabilityIds: previewCapabilityIds,
   })
+  // `@agent` runs the same parse → rows → empty-label chain the hook does.
+  const agentPortal = (query: string, environments = previewAgentEnvironments) => {
+    const parsed = parseAgentEnvironmentMentionQuery(query, environments)!
+    return {
+      rows: buildMentionRows('', { remote: agentEnvironmentMentionItems(parsed, environments), agentProfiles: [], scoped: true }),
+      emptyLabel: agentEnvironmentMentionEmptyLabel(parsed, environments.length),
+    }
+  }
   return <ScrollView testID="composer-suggestions-gallery" contentContainerStyle={{ padding: 16, gap: 20 }}>
     <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>
       Real overlays over a fixture catalog. Slash rows are ranked by the shipping matcher.
@@ -182,6 +192,17 @@ export function ComposerSuggestionsGallery() {
         breadcrumbs={mentionBreadcrumbs('src/ui/comp')}
       />
     </Section>
+
+    {([
+      ['Mention · @agent machines', 'agent ', 'Other machines that can run a collaborator for this session. Tapping one opens its collaborators.', previewAgentEnvironments],
+      ['Mention · @agent <machine> co', "agent 25's MBP 16 co", "A label with spaces still parses; the chip reads 'Codex · 25's MBP 16'.", previewAgentEnvironments],
+      ['Mention · @agent nobody', 'agent ', 'No other machine is reachable: say so instead of an empty list.', []],
+    ] as const).map(([title, query, note, environments]) => {
+      const portal = agentPortal(query, [...environments])
+      return <Section key={title} title={title} note={note}>
+        <MentionSuggestions rows={portal.rows} onSelect={() => {}} search={{ active: true, loading: false, emptyLabel: portal.emptyLabel }} />
+      </Section>
+    })}
 
     <Section title="Mention · @session recent" note="Nothing after the keyword: newest sessions across projects. The project and age sit together on the second line.">
       <MentionSuggestions

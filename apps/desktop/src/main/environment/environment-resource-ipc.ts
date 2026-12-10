@@ -179,6 +179,15 @@ export function ensureEnvironmentResourceIpcRegistered(): void {
     },
   )
   ipcMain.handle(
+    AgentIpcChannels.ENVIRONMENT_AGENT_MENTION_ENVIRONMENTS,
+    async (_e, connectionId: string | null) => {
+      const hostEnvironmentId = connectionId ? (await host()).environmentIdForConnection(connectionId) : null
+      if (connectionId && !hostEnvironmentId) return []
+      const { listAgentMentionEnvironments } = await import('../session/agent-mention-environments')
+      return listAgentMentionEnvironments(hostEnvironmentId)
+    },
+  )
+  ipcMain.handle(
     AgentIpcChannels.ENVIRONMENT_REMOTE_AGENT_PROFILES,
     async (_e, environmentId: string, force?: boolean) => {
       const { remoteAgentProfiles } = await import('../session/collaboration-remote')

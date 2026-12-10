@@ -7,6 +7,7 @@ import {
 import {
   AGENT_REMINDER_REGEX,
   AGENT_TAG_REGEX,
+  encodeAgentMentionValue,
 } from './agent-mention-tags'
 import { GIT_HOST_TAG_REGEX, GIT_TAG_REGEX, GITHUB_CONTEXT_REGEX, gitTagDisplayName, gitTagValue } from './git-mention-tags'
 import { MCP_RESOURCE_REMINDER_REGEX, MCP_RESOURCE_TAG_REGEX, mcpResourceTagMention } from './mcp-app-mentions'
@@ -181,7 +182,7 @@ function findAgentTags(text: string): TagMatch[] {
       end: m.index + m[0].length,
       kind: 'agent-profile',
       displayName: m[1].trim(),
-      value: m[2].trim(),
+      value: encodeAgentMentionValue(m[2], m[3]),
     })
   }
   return out

@@ -78,6 +78,7 @@ vi.mock('../git/git-run', async () => ({ gitRun: (await import('@superone/runtim
 vi.mock('../environment/environment-host', () => ({
   getEnvironmentHost: () => ({
     getLocalGateway: () => ({ getDescriptor: async () => ({ environmentId: 'env-local' }) }),
+    localLabel: async () => '',
   }),
 }))
 vi.mock('../mcp/superone-mcp-server', () => ({ getSessionHost: () => state.sessionHost }))

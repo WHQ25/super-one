@@ -201,6 +201,12 @@ function createHandlers(host: PhoneMethodHost): Record<string, Handler> {
       return readPhoneEnvironments()
     },
     'environment.mentionTargets': async () => ({ targets: host.mentionTargets ? await host.mentionTargets() : [] }),
+    // `hostEnvironmentId` is the node the phone's session runs on; absent is this desktop.
+    'environment.agentMentionTargets': async (p) => {
+      const hostEnvironmentId = typeof p.hostEnvironmentId === 'string' && p.hostEnvironmentId.trim() ? p.hostEnvironmentId.trim() : null
+      const { listAgentMentionEnvironments } = await import('../session/agent-mention-environments')
+      return { environments: await listAgentMentionEnvironments(hostEnvironmentId) }
+    },
 
     'sessionList.page': async (p, ctx) => {
       const { readRemoteSessionList, sessionListPageNumber } = await import('./session-lists')

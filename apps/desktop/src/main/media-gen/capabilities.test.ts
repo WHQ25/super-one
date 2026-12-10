@@ -16,6 +16,8 @@ it('follows the New API vendor behind the model id', () => {
 it('sizes images the way each adapter reads them', () => {
   expect(imageCapabilities('ark', 'doubao-seedream-4-0')).toEqual({ aspectRatios: [], sizes: ['2K', '4K'] })
   expect(imageCapabilities('google', 'gemini-2.5-flash-image')).toMatchObject({ sizes: ['1K', '2K', '4K'] })
+  expect(imageCapabilities('google', 'gemini-nano-banana-2.1')).toMatchObject({ sizes: ['1K', '2K', '4K'] })
+  expect(imageCapabilities('google', 'gemini-nano-banana-3')).toMatchObject({ sizes: ['1K', '2K', '4K', '8K'] })
   expect(imageCapabilities('google', 'imagen-4.0-generate-001').sizes).toEqual([])
   expect(imageCapabilities('openai', 'dall-e-3').sizes).toContain('1792x1024')
 })

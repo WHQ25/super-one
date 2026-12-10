@@ -45,7 +45,7 @@
   "dependencies": {
     "@agentclientprotocol/sdk": "2.12.1",
     "@ai-sdk/elevenlabs": "^3.0.91",
-    "@ai-sdk/google": "^4.0.129",
+    "@ai-sdk/google": "^4.0.137",
     "@ai-sdk/openai": "^4.0.126",
     "@ai-sdk/openai-compatible": "^3.0.97",
     "@ai-sdk/typesafe-ai": "^3.0.47",

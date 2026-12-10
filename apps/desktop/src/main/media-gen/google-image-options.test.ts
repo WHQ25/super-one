@@ -21,10 +21,11 @@ function params(overrides: Partial<GenerateMediaCoreParams> = {}): GenerateMedia
 }
 
 describe('parseGoogleImageSizeTier', () => {
-  it('accepts 1K/2K/4K/512 case-insensitively', () => {
+  it('accepts 1K/2K/4K/8K/512 case-insensitively', () => {
     expect(parseGoogleImageSizeTier('1K')).toBe('1K')
     expect(parseGoogleImageSizeTier('2k')).toBe('2K')
     expect(parseGoogleImageSizeTier(' 4K ')).toBe('4K')
+    expect(parseGoogleImageSizeTier('8k')).toBe('8K')
     expect(parseGoogleImageSizeTier('512')).toBe('512')
   })
 

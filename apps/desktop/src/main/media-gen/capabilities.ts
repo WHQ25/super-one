@@ -58,7 +58,10 @@ export function imageCapabilities(kind: MediaProviderKind, model: string): Media
       // Seedream rejects images under ~3.7 MP, so only its tiers are offered.
       return { aspectRatios: [], sizes: ['2K', '4K'] }
     case 'google':
-      return { aspectRatios: COMMON_RATIOS, sizes: /gemini.*image/i.test(model) ? ['1K', '2K', '4K'] : [] }
+      // Gemini image ids end in `-image` (`gemini-3-pro-image`) or name the series (`gemini-nano-banana-3`);
+      // Nano Banana 3 alone adds 8K (ai.google.dev/gemini-api/docs/image-generation).
+      if (/gemini-nano-banana-3/i.test(model)) return { aspectRatios: COMMON_RATIOS, sizes: ['1K', '2K', '4K', '8K'] }
+      return { aspectRatios: COMMON_RATIOS, sizes: /gemini.*(image|nano-banana)/i.test(model) ? ['1K', '2K', '4K'] : [] }
     case 'newapi':
       return { aspectRatios: COMMON_RATIOS, sizes: [] }
   }

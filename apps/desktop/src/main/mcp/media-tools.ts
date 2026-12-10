@@ -53,7 +53,7 @@ function sizeNoteForKind(kind: string): string | undefined {
     return 'Accepts "2K" / "4K" or an explicit "WxH". Seedream models reject anything under ~3.7MP, so "1024x1024" fails — omit `size` to use the 2K default.'
   }
   if (kind === 'google') {
-    return 'Prefer aspect_ratio for framing. For Gemini image models (gemini-*-image*), also pass size as "1K" / "2K" / "4K" (or "512") for resolution; Imagen models ignore size.'
+    return 'Prefer aspect_ratio for framing. For Gemini image models (gemini-*-image*, gemini-nano-banana-*), also pass size as "1K" / "2K" / "4K" (or "512"; "8K" on gemini-nano-banana-3) for resolution; Imagen models ignore size.'
   }
   return undefined
 }
@@ -478,7 +478,7 @@ export function registerMediaTools(server: McpServer, deps: BuiltInSuperoneToolD
           .string()
           .optional()
           .describe(
-            'Size for the image. OpenAI: pixel size like "1024x1024". Ark: "2K"/"4K" or "WxH". Google Gemini image models: resolution tier "1K"/"2K"/"4K" (or "512"); pair with aspect_ratio. Check media_list_providers sizeNote.',
+            'Size for the image. OpenAI: pixel size like "1024x1024". Ark: "2K"/"4K" or "WxH". Google Gemini image models: resolution tier "1K"/"2K"/"4K" (or "512"; "8K" on gemini-nano-banana-3); pair with aspect_ratio. Check media_list_providers sizeNote.',
           ),
         reference_image_paths: z
           .array(z.string())

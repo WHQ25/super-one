@@ -19,7 +19,7 @@ describe('cross-project session navigation', () => {
     })
     await switchToProjectSession(() => state, target, 'target')
     expect(app.selectProject).toHaveBeenCalledWith(target, { connectionId: 'cli-lab', targetSessionId: 'target' })
-    expect(state.switchSession).toHaveBeenCalledWith('target')
+    expect(state.switchSession).toHaveBeenCalledWith('target', 'switchToSession')
   })
 
   it('opens a local source on local when returning from a remote sidebar selection', async () => {
@@ -30,7 +30,7 @@ describe('cross-project session navigation', () => {
     })
     await switchToProjectSession(() => state, '/source', 'source')
     expect(app.selectProject).toHaveBeenCalledWith('/source', { connectionId: 'local', targetSessionId: 'source' })
-    expect(state.switchSession).toHaveBeenCalledWith('source')
+    expect(state.switchSession).toHaveBeenCalledWith('source', 'switchToSession')
   })
 
   it('uses the cached remote project to reach a failed first turn from another project', async () => {
@@ -42,7 +42,7 @@ describe('cross-project session navigation', () => {
     app.selectProject.mockImplementation(async path => { state.activeProject = path })
     await switchToProjectSession(() => state, target, 'failed', 'project')
     expect(app.selectProject).toHaveBeenCalledWith(target, { connectionId: 'cli-lab', projectId: 'project', targetSessionId: 'failed', useCachedProject: true })
-    expect(state.switchSession).toHaveBeenCalledWith('failed')
+    expect(state.switchSession).toHaveBeenCalledWith('failed', 'switchToSession')
   })
 
   it('does not restore a session into the old project when project selection fails', async () => {
@@ -59,7 +59,7 @@ describe('cross-project session navigation', () => {
     state.projectSessions[target] = { _activeSessionId: 'target' } as NavigationState['projectSessions'][string]
     app.selectProject.mockImplementation(async path => { state.activeProject = path })
     await switchToProjectSession(() => state, target, 'target')
-    expect(state.switchSession).toHaveBeenCalledWith('target')
+    expect(state.switchSession).toHaveBeenCalledWith('target', 'switchToSession')
   })
 
   it('does not select a project or restore the already active session', async () => {
@@ -68,6 +68,6 @@ describe('cross-project session navigation', () => {
     expect(app.selectProject).not.toHaveBeenCalled()
     expect(state.switchSession).not.toHaveBeenCalled()
     await switchToProjectSession(() => state, '/source', 'other')
-    expect(state.switchSession).toHaveBeenCalledWith('other')
+    expect(state.switchSession).toHaveBeenCalledWith('other', 'switchToSession')
   })
 })

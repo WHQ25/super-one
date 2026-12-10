@@ -30,7 +30,7 @@ export const appState = {
   fetchRecentFolders: vi.fn(async () => {}),
   setShowSidebar: vi.fn(),
   navigateTo: vi.fn(),
-  selectProject: vi.fn(async () => {}),
+  selectProject: vi.fn(async () => true),
   removeRecentFolder: vi.fn(async () => {}),
   setSidebarTab: vi.fn((tab: 'sessions' | 'files') => { appState.sidebarTab = tab; notifyApp() }),
   setCustomSidebarTab: vi.fn((tab: string | null) => { appState.customSidebarTab = tab; notifyApp() }),

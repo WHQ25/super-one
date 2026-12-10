@@ -43,15 +43,16 @@ export function useStandaloneSessionBoot(projectPath: string, sessionId: string)
 
         const remote = parseRemoteProjectKey(projectPath)
         if (remote) {
-          await useAppStore.getState().selectProject(projectPath, {
+          const selected = await useAppStore.getState().selectProject(projectPath, {
             connectionId: remote.connectionId,
             targetSessionId: sessionId,
           })
+          if (!selected) throw new Error('Session project could not be opened')
         } else {
           await focusProject(projectPath, { targetSessionId: sessionId })
         }
         if (cancelled) return
-        await switchSession(sessionId)
+        await switchSession(sessionId, 'standalone')
         if (cancelled) return
         // Mount also fills persisted history/title for sessions that arrived via
         // live message events rather than a complete snapshot.

@@ -244,10 +244,11 @@ interface AppState extends HarnessThemeState {
   // Unified project-switch entry. Omit folderPath to prompt a system folder picker.
   // Aligns app-level currentFolder with chat-level activeProject.
   // `connectionId` defaults to selectedHostConnectionId; remote skips local openFolder.
+  // False when the project did not become active: cancelled, failed or superseded.
   selectProject: (
     folderPath?: string,
     options?: ProjectSelectionOptions,
-  ) => Promise<void>
+  ) => Promise<boolean>
   openTmpFolder: () => Promise<void>
   removeRecentFolder: (folderPath: string, options?: { deleteData?: boolean }) => Promise<void>
   startInstall: () => Promise<void>
@@ -828,10 +829,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   selectProject: async (folderPath, options) => {
     const connectionId = options?.connectionId ?? get().selectedHostConnectionId ?? 'local'
     // System folder picker is local-only.
-    if (!folderPath && connectionId !== 'local') return
+    if (!folderPath && connectionId !== 'local') return false
     const path = folderPath ?? (await window.app.selectFolder())
-    if (!path) return
-    await applyProjectSelection(path, set, { ...options, connectionId })
+    if (!path) return false
+    return applyProjectSelection(path, set, { ...options, connectionId })
   },
 
   openTmpFolder: async () => {

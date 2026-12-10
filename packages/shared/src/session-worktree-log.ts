@@ -19,6 +19,8 @@ export interface WorktreeWrite {
   before?: string | null
   after?: string | null
   unsent: boolean
+  /** The caller, for a write whose site has several. */
+  via?: string
 }
 
 const lastSignature = new Map<string, string>()
@@ -71,7 +73,7 @@ function sidToken(sessionId: string | null | undefined): string {
 }
 
 export function formatSessionWorktreeLine(site: string, fields: WorktreeWrite): string {
-  return `[session-worktree] site=${site} sid=${sidToken(fields.sessionId)} project=${pathToken(fields.projectPath)} before=${pathToken(fields.before)} after=${pathToken(fields.after)} unsent=${fields.unsent ? 'true' : 'false'}`
+  return `[session-worktree] site=${site} sid=${sidToken(fields.sessionId)} project=${pathToken(fields.projectPath)} before=${pathToken(fields.before)} after=${pathToken(fields.after)} unsent=${fields.unsent ? 'true' : 'false'}${fields.via ? ` via=${fields.via}` : ''}`
 }
 
 function normalized(value: string | null | undefined): string | null {

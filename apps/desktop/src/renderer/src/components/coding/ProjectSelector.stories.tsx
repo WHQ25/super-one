@@ -14,7 +14,7 @@ const meta: Meta<typeof ProjectSelector> = {
       selectedHostConnectionId: 'local',
       currentFolder: '/demo/project',
       recentFolders: [{ id: 'demo', path: '/demo/project', name: 'Demo Project', addedAt: '', lastOpened: '' }],
-      selectProject: async () => {},
+      selectProject: async () => true,
       fetchRecentFolders: async () => {},
     })
     mockIpc('app', 'getAppSettings', async () => ({ defaultClonePaths: {} }))

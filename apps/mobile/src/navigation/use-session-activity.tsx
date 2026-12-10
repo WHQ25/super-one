@@ -3,6 +3,7 @@ import type { RelayClient } from '@superone/relay-client'
 import type { SessionActivity } from '@superone/shared/session-activity'
 import { AppState } from 'react-native'
 import { completionSeen, countAttentionSessions, mergeSessionActivity, replaceWorkspaceActivity, type MobileSessionActivity, type WorkspaceActivity } from '../session-activity-state'
+import { logSidebar } from '../relay-debug'
 
 export const SessionActivityContext = createContext<WorkspaceActivity>({})
 export const useSessionActivity = (sessionId: string) => useContext(SessionActivityContext)[sessionId]
@@ -65,6 +66,8 @@ export function useWorkspaceActivity(client: RelayClient | null, connected: bool
       if (frame?.type === 'session_activity' && frame.activity) changed.push({ activity: frame.activity, completed: frame.completed })
     }
     if (!changed.length) return
+    // Next to the connection steps, arrival times tell a chip that came late from one that rendered late.
+    for (const frame of changed) logSidebar('activity arrived', { session: frame.activity.sessionId, status: frame.activity.status, completed: frame.completed === true })
     const reset = claimSource(source)
     for (const frame of changed) updates.current[frame.activity.sessionId] = frame.activity
     const viewing = visibleSession()
@@ -95,9 +98,11 @@ export function useWorkspaceActivity(client: RelayClient | null, connected: bool
     let active = true
     const revision = snapshotRevision.current
     updates.current = {}
+    const startedAt = Date.now()
     void client.rpc('session.activity').then(result => {
       if (!active || owner.current !== client || snapshotRevision.current !== revision) return
       const rows = (result as { sessions?: SessionActivity[] }).sessions
+      logSidebar('activity snapshot', { rows: rows?.length ?? 0, ms: Date.now() - startedAt })
       if (rows) {
         const viewing = visibleSession()
         // The session on screen was read whatever happened while offline.

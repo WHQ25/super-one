@@ -163,6 +163,7 @@ export function useProjectSessions({
     const request = generation.current
     const revision = cache.revisionOf(key)
     const deltas = cache.deltaCount(key)
+    const startedAt = Date.now()
     logSidebar('list refresh', { path: key, revision })
     void readProjectSessions(client, path, {
       limit: Math.max(loadedRef.current, SESSION_PAGE_SIZE),
@@ -176,7 +177,7 @@ export function useProjectSessions({
         setTotal(page.totalCount)
         setSynced(revision)
         setError('')
-        logSidebar('list refreshed', { path: key, revision, rows: page.sessions.length })
+        logSidebar('list refreshed', { path: key, revision, rows: page.sessions.length, ms: Date.now() - startedAt })
       })
       .catch((cause: unknown) => logSidebar('list refresh failed', { path: key, reason: cause instanceof Error ? cause.message : String(cause) }))
       .finally(() => { refreshing.current = false })

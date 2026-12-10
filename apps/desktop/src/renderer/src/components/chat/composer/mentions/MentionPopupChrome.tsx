@@ -9,12 +9,19 @@ import { BotMentionEmpty, BotMentionFooter, BotMentionHeader } from '@/component
 import { GitMentionEmpty, GitMentionFooter, GitMentionHeader } from './GitMentionRows'
 import type { ParsedGitMentionQuery, GitMentionRefsUnavailable } from './git-mention-query'
 import { SESSION_MENTION_NAV_PREFIX, type ParsedSessionMentionQuery } from './session-mention-query'
+import {
+  AgentEnvironmentMentionEmpty,
+  AgentEnvironmentMentionFooter,
+  AgentEnvironmentMentionHeader,
+  type AgentEnvironmentChromeState,
+} from './AgentEnvironmentMentionChrome'
 
 export function MentionPopupHeader({
   parsedBotQuery,
   gitParsed,
   isEnvironmentMode,
   parsedEnvironmentQuery,
+  agentEnvironment,
   isSessionMode,
   sessionScopeLabel,
   sessionTitleQ,
@@ -27,6 +34,7 @@ export function MentionPopupHeader({
   gitParsed: ParsedGitMentionQuery | null
   isEnvironmentMode: boolean
   parsedEnvironmentQuery: ParsedEnvironmentMentionQuery | null
+  agentEnvironment: AgentEnvironmentChromeState | null
   isSessionMode: boolean
   sessionScopeLabel: string
   sessionTitleQ: string
@@ -42,6 +50,7 @@ export function MentionPopupHeader({
   if (gitParsed) {
     return <GitMentionHeader parsed={gitParsed} onNavigate={onNavigate} />
   }
+  if (agentEnvironment) return <AgentEnvironmentMentionHeader state={agentEnvironment} onNavigate={onNavigate} />
   if (isEnvironmentMode) {
     return (
       <div className="flex min-w-0 items-center gap-1.5 border-b border-border/50 px-2 py-1.5 text-xs">
@@ -142,6 +151,7 @@ export function MentionPopupEmptyState({
   isEnvironmentMode,
   environmentLoading,
   environmentCount,
+  agentEnvironment,
   isSessionMode,
   sessionLoading,
   sessionPhase,
@@ -153,6 +163,7 @@ export function MentionPopupEmptyState({
   isEnvironmentMode: boolean
   environmentLoading: boolean
   environmentCount: number
+  agentEnvironment: AgentEnvironmentChromeState | null
   isSessionMode: boolean
   sessionLoading: boolean
   sessionPhase?: ParsedSessionMentionQuery['phase']
@@ -169,6 +180,7 @@ export function MentionPopupEmptyState({
       />
     )
   }
+  if (agentEnvironment) return <AgentEnvironmentMentionEmpty state={agentEnvironment} />
   if (isEnvironmentMode && !environmentLoading) {
     return (
       <div className="px-2 py-3 text-xs text-muted-foreground">
@@ -197,6 +209,7 @@ export function MentionPopupEmptyState({
 export function MentionPopupLoadingRows({
   isEnvironmentMode,
   environmentLoading,
+  agentEnvironmentLoading,
   isSessionMode,
   sessionLoading,
   isGitMode,
@@ -205,6 +218,7 @@ export function MentionPopupLoadingRows({
 }: {
   isEnvironmentMode: boolean
   environmentLoading: boolean
+  agentEnvironmentLoading: boolean
   isSessionMode: boolean
   sessionLoading: boolean
   isGitMode: boolean
@@ -214,7 +228,7 @@ export function MentionPopupLoadingRows({
   const { t } = useTranslation()
   return (
     <>
-      {isEnvironmentMode && environmentLoading ? (
+      {(isEnvironmentMode && environmentLoading) || agentEnvironmentLoading ? (
         <div className="px-2 py-1.5 text-2xs text-muted-foreground">
           {t('chat.mentionPopup.loadingEnvironments')}
         </div>
@@ -238,6 +252,7 @@ export function MentionPopupFooter({
   gitParsed,
   isEnvironmentMode,
   parsedEnvironmentQuery,
+  agentEnvironment,
   isSessionMode,
   parsedSessionQuery,
 }: {
@@ -245,6 +260,7 @@ export function MentionPopupFooter({
   gitParsed: ParsedGitMentionQuery | null
   isEnvironmentMode: boolean
   parsedEnvironmentQuery: ParsedEnvironmentMentionQuery | null
+  agentEnvironment: AgentEnvironmentChromeState | null
   isSessionMode: boolean
   parsedSessionQuery: ParsedSessionMentionQuery | null
 }) {
@@ -255,6 +271,8 @@ export function MentionPopupFooter({
         <BotMentionFooter parsed={parsedBotQuery} />
       ) : gitParsed ? (
         <GitMentionFooter parsed={gitParsed} />
+      ) : agentEnvironment ? (
+        <AgentEnvironmentMentionFooter state={agentEnvironment} />
       ) : isEnvironmentMode && !parsedEnvironmentQuery?.nameQuery ? (
         <>
           <Kbd>↵</Kbd> {t('chat.mentionPopup.hintSelectEnvironment')}

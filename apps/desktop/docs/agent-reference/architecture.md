@@ -140,7 +140,11 @@ capability, and `controllerCapabilityIds` for tools they forward as Host Actions
 which the desktop enables from its own settings. The desktop overlays its sidebar
 names and connection states on the `@env` rows of machines it also lists.
 Collaborator profiles and session search likewise query that host. Missing or
-unreachable host resources never fall back to the controller's catalogs. App
+unreachable host resources never fall back to the controller's catalogs. The
+`@agent <env> <name>` portal is the exception by design: other machines are
+launched through this desktop, so `environment.listAgentMentionEnvironments`
+answers from the desktop with the list `session_collab_list_agents` gives a
+session on that host (`session/agent-mention-environments.ts`). App
 mention grants use the owning desktop host's leased `session.authorizeMentionApps`
 operation; file chips retain their source root through previews and drag paths.
 

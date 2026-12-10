@@ -5601,6 +5601,8 @@ export const AgentIpcChannels = {
   /** Node session_providers CRUD. */
   /** Node-side collaboration agent profiles — authoritative agentIds for @-mentions on a remote session. */
   ENVIRONMENT_COLLAB_LIST_PROFILES: 'environment:collabListProfiles',
+  /** Other machines and their collaborators for `@agent <env> <name>` in a pane on a connection ('' = this desktop). */
+  ENVIRONMENT_AGENT_MENTION_ENVIRONMENTS: 'environment:agentMentionEnvironments',
   /** Agent profiles a remote collaboration child can run on an environmentId (RemoteAgentProfiles). */
   ENVIRONMENT_REMOTE_AGENT_PROFILES: 'environment:remoteAgentProfiles',
   ENVIRONMENT_SESSION_PROVIDERS_LIST: 'environment:sessionProvidersList',

@@ -70,9 +70,14 @@ describe('buildMentionRows', () => {
 
   it('keeps catalog order for a bare @, and lists the switched-off ones too', () => {
     const rows = buildMentionRows('', { remote: [], agentProfiles: [], capabilityIds: ['debug', 'widget'] })
-    expect(rows.map((row) => row.item.path)).toEqual(['computer', 'browser', 'widget', 'session', 'env', 'git', 'gh'])
+    expect(rows.map((row) => row.item.path)).toEqual(['computer', 'browser', 'widget', 'session', 'env', 'agent', 'git', 'gh'])
     // Unknown git availability stays enterable until the host answers, matching the grammar gate.
     expect(rows.filter((row) => row.disabled).map((row) => row.item.path)).toEqual(['computer', 'browser'])
+  })
+
+  it('offers the @agent portal as a waypoint among the built-ins', () => {
+    const [portal] = buildMentionRows('ag', { remote: [], agentProfiles: [], capabilityIds: [] })
+    expect(portal).toMatchObject({ item: { kind: 'agent-environment-portal', navigateTo: 'agent ' }, inline: '@agent' })
   })
 
   it('matches an alias but highlights only what the row shows', () => {

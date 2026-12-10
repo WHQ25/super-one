@@ -13,6 +13,9 @@ import { useChatStore } from '@/stores/chat'
 import { MentionPopup, type MentionPopupHandle } from './MentionPopup'
 import { clearMentionCatalogCache } from '@/lib/mention-catalog'
 import { clearAgentMentionTargetsCache } from '@/lib/agent-mention-targets'
+import { clearAgentMentionEnvironmentsCache } from '@/lib/agent-mention-environments'
+import { agentMentionTargetsFromProfiles } from '@superone/shared/agent-mention-tags'
+import type { AgentMentionEnvironment } from '@superone/shared/agent-environment-mention'
 import { mockIpc } from '../../../../../../../.storybook/mock-ipc'
 import { CAD_ICON, TRACKER_ICON } from '@/components/mcp-apps/story-fixture'
 import { MountAfterSeed } from '../../__fixtures__/mount-after-seed'
@@ -108,10 +111,23 @@ const DEFAULT_MENTION_CATALOG: MentionCatalog = {
 }
 let catalogAnswer: () => Promise<MentionCatalog> = async () => DEFAULT_MENTION_CATALOG
 
+const MACHINE_AGENTS = agentMentionTargetsFromProfiles([
+  { id: 'claude-base', name: 'Claude (Base)', harnessId: 'claude' },
+  { id: 'codex-base', name: 'Codex (Base)', harnessId: 'codex' },
+  { id: 'acp-grok', name: 'Grok', harnessId: 'acp-grok' },
+])
+const DEFAULT_AGENT_ENVIRONMENTS: AgentMentionEnvironment[] = [
+  { environmentId: 'desk-1', label: 'Mac mini', agents: MACHINE_AGENTS },
+  { environmentId: 'node-1', label: 'studio', agents: MACHINE_AGENTS.slice(1) },
+]
+type AgentEnvironmentsAnswer = () => Promise<AgentMentionEnvironment[]>
+let agentEnvironmentsAnswer: AgentEnvironmentsAnswer = async () => DEFAULT_AGENT_ENVIRONMENTS
+
 /** Mocks every story in this file uses; registered per story because the preview resets them. */
 function mockStoryIpc(): void {
   mockIpc('environment', 'getMentionCatalog', () => catalogAnswer())
   mockIpc('environment', 'listRemoteCollabProfiles', async () => [{ id: 'node-reviewer', name: 'Node reviewer', harnessId: 'codex' }])
+  mockIpc('environment', 'listAgentMentionEnvironments', () => agentEnvironmentsAnswer())
   mockIpc('app', 'getAppSettings', async () => ({ computerUseEnabled: false, cdpEnabled: false }))
   mockIpc('app', 'onAppSettingsChange', () => () => {})
   mockIpc('app', 'getGitMentionCapabilities', async (_root: unknown, refresh?: unknown) => {
@@ -165,13 +181,13 @@ type McpAnswer = (query: string) => Promise<{ ok: true; value: McpMentionSearchR
 const answerWith = (value: McpMentionSearchResult): McpAnswer => async () => ({ ok: true, value })
 let mcpSession = 0
 
-function Preview({ remote = false, catalog, query, repo = true, github = true, refs, files, width = 560, mcp, typeAfter, folders }: { remote?: boolean; catalog?: () => Promise<MentionCatalog>; query: string; repo?: boolean; github?: boolean; refs?: RefsAnswer; files?: FilesAnswer; width?: number; mcp?: McpAnswer; typeAfter?: string; folders?: { path: string; name: string }[] }) {
+function Preview({ remote = false, catalog, agentEnvironments, query, repo = true, github = true, refs, files, width = 560, mcp, typeAfter, folders }: { remote?: boolean; catalog?: () => Promise<MentionCatalog>; agentEnvironments?: AgentEnvironmentsAnswer; query: string; repo?: boolean; github?: boolean; refs?: RefsAnswer; files?: FilesAnswer; width?: number; mcp?: McpAnswer; typeAfter?: string; folders?: { path: string; name: string }[] }) {
   // A fresh session per render keeps the hook's known-sections cache from leaking between stories.
   const [mcpRoute] = useState(() => mcp ? { projectPath: PROJECT, sessionId: `story-mcp-${++mcpSession}` } : null)
   const [selected, setSelected] = useState(0)
   const [current, setCurrent] = useState(query)
   // Re-seeding the stories' fixtures (below) also resets the typed query.
-  const seedInputs = [query, repo, github, refs, files, folders, remote, catalog]
+  const seedInputs = [query, repo, github, refs, files, folders, remote, catalog, agentEnvironments]
   const [seededFor, setSeededFor] = useState(seedInputs)
   if (seedInputs.some((input, i) => input !== seededFor[i])) {
     setSeededFor(seedInputs)
@@ -187,7 +203,9 @@ function Preview({ remote = false, catalog, query, repo = true, github = true, r
   useEffect(() => {
     clearMentionCatalogCache()
     clearAgentMentionTargetsCache()
+    clearAgentMentionEnvironmentsCache()
     catalogAnswer = catalog ?? (async () => DEFAULT_MENTION_CATALOG)
+    agentEnvironmentsAnswer = agentEnvironments ?? (async () => DEFAULT_AGENT_ENVIRONMENTS)
     if (remote) useChatStore.getState().ensureSession('remote:storybook-node:/srv/repo')
     capabilities = { repo: repo ? 'ready' : 'not-repo', github: repo && github }
     refsResult = refs ?? defaultRefs
@@ -201,7 +219,7 @@ function Preview({ remote = false, catalog, query, repo = true, github = true, r
       useAppStore.setState({ currentFolder: prevApp.currentFolder, _worktrees: prevApp._worktrees, recentFolders: prevApp.recentFolders })
       useChatStore.setState(prevChat)
     }
-  }, [query, repo, github, refs, files, folders, remote, catalog])
+  }, [query, repo, github, refs, files, folders, remote, catalog, agentEnvironments])
   useEffect(() => {
     if (typeAfter === undefined) return
     const timer = setTimeout(() => setCurrent(typeAfter), 800)
@@ -334,6 +352,45 @@ export const EnvironmentDirectName: Story = { args: { query: 'mini' } }
 
 /** A name that matches nothing, with the catalog still loaded. */
 export const EnvironmentNoMatches: Story = { args: { query: 'env zzzz' } }
+
+/** `@agent`: other machines this session can launch collaborators on, each with its collaborator count. */
+export const AgentEnvironmentMachines: Story = {
+  args: { query: 'agent ' },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Mac mini')).toBeVisible()
+    await expect(canvas.getByText('studio')).toBeVisible()
+  },
+}
+
+/** `@agent Mac mini `: that machine's collaborators; the row names the machine it runs on. */
+export const AgentEnvironmentCollaborators: Story = {
+  args: { query: 'agent Mac mini ' },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByText('Codex'))
+    await expect(await canvas.findByText('agent-profile · Codex · Mac mini → codex-base@desk-1')).toBeVisible()
+  },
+}
+
+/** `@agent Mac mini gr` filters by name or keyword. */
+export const AgentEnvironmentFilter: Story = { args: { query: 'agent Mac mini gr' } }
+
+/** No other machine can run a collaborator for this session. */
+export const AgentEnvironmentNone: Story = { args: { query: 'agent ', agentEnvironments: async () => [] } }
+
+/** Other machines are still being asked. */
+export const AgentEnvironmentLoading: Story = { args: { query: 'agent ', agentEnvironments: () => new Promise(() => {}) } }
+
+/** Listing other machines failed. */
+export const AgentEnvironmentFailed: Story = { args: { query: 'agent ', agentEnvironments: async () => { throw new Error('offline') } } }
+
+/** A long machine label truncates in a narrow composer. */
+export const AgentEnvironmentLongNarrow: Story = {
+  args: {
+    query: 'agent ',
+    width: 340,
+    agentEnvironments: async () => [{ environmentId: 'desk-2', label: "25's MacBook Pro 16-inch on the studio network", agents: MACHINE_AGENTS }],
+  },
+}
 
 /**
  * `@env` in a node session: the node and the mesh members that grant it something. A machine this

@@ -1008,6 +1008,8 @@ export interface EnvironmentAPI extends MediaComposerAPI {
   findLineNumber(projectPath: string, filePath: string, text: string): Promise<number | null>
   searchFiles(projectPath: string, query: string, additionalDirs?: string[], scopeDir?: string): Promise<FileSearchResult[]>
   listRemoteCollabProfiles(connectionId: string): Promise<unknown>
+  /** Other machines and their collaborators for `@agent <env> <name>`; null is a pane on this desktop. */
+  listAgentMentionEnvironments(connectionId: string | null): Promise<import('@superone/shared/agent-environment-mention').AgentMentionEnvironment[]>
   getMentionCatalog(projectPath: string): Promise<import('@superone/shared/mention-catalog').MentionCatalog>
   searchMentions(projectPath: string, query: string, agents: { name: string; model: string }[], additionalDirs?: string[], scopeDir?: string): Promise<MentionSearchItem[]>
   disconnectSessionController(sessionId?: string): Promise<void>

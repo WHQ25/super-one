@@ -23,6 +23,7 @@ vi.mock('../bots/bot-service', () => ({ getBotService: () => null }))
 vi.mock('../environment/environment-host', () => ({
   getEnvironmentHost: () => ({
     getLocalGateway: () => ({ getDescriptor: async () => ({ environmentId: 'env-desk', label: 'Mac' }) }),
+    localLabel: async () => 'Mac',
     listProjects: async (connectionId: string) => (connectionId === 'local' ? state.localProjects : []),
     cloneRepository: async (connectionId: string, input: { remoteUrl: string; parentPath: string }) => {
       if (connectionId !== 'local') throw new Error('unexpected remote clone')

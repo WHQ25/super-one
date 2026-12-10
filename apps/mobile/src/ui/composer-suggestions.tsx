@@ -168,6 +168,8 @@ export function MentionIdentity({ item, size = 16 }: { item: MentionItem; size?:
     : item.kind === 'git-kind' ? `git:${item.path}`
     : item.kind === 'git-ref' ? `git:${parseGitMentionValue(item.path)?.kind ?? 'branch'}`
     : item.kind === 'environment-portal' ? 'environment:cli-node'
+    : item.kind === 'agent-environment' ? 'environment:cli-node'
+    : item.kind === 'agent-environment-portal' ? 'agent'
     : item.kind === 'environment' ? (item.path.startsWith('local:') ? 'environment:local' : item.path.startsWith('remote-desktop:') ? 'environment:remote-desktop' : 'environment:cli-node')
     : item.kind
   const glyph = mentionGlyphArtwork(glyphKind, scheme, colors.foreground)

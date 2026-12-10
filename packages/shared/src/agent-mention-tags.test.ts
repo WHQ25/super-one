@@ -1,7 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import {
   AGENT_TAG_REGEX,
+  agentMentionTargetsFromProfiles,
+  brandKeyForAgentRef,
+  decodeAgentMentionValue,
   decodeAgentRef,
+  encodeAgentMentionValue,
   dedupeAgentSlugs,
   encodeAgentRef,
   formatAgentMentionReminder,
@@ -82,24 +86,64 @@ describe('agent mention tags', () => {
   })
 })
 
+describe('agent mentions on another machine', () => {
+  it('round-trips a chip value with and without an environment', () => {
+    expect(encodeAgentMentionValue('acp-base:grok-build', 'env-mbp')).toBe('acp-base:grok-build@env-mbp')
+    expect(decodeAgentMentionValue('acp-base:grok-build@env-mbp')).toEqual({ ref: 'acp-base:grok-build', environmentId: 'env-mbp' })
+    expect(encodeAgentMentionValue('codex-base')).toBe('codex-base')
+    expect(decodeAgentMentionValue('codex-base')).toEqual({ ref: 'codex-base' })
+  })
+
+  it('stores the environment in the tag and reads it back, while old tags parse unchanged', () => {
+    const remote = wrapAgentMention('claude-base@env-mbp', 'Claude · MBP')
+    expect(remote).toBe('<superone-agent><name>Claude · MBP</name><ref>claude-base</ref><environment>env-mbp</environment></superone-agent>')
+    const remoteMatch = new RegExp(AGENT_TAG_REGEX).exec(remote)
+    expect([remoteMatch?.[1], remoteMatch?.[2], remoteMatch?.[3]]).toEqual(['Claude · MBP', 'claude-base', 'env-mbp'])
+    const local = new RegExp(AGENT_TAG_REGEX).exec(wrapAgentMention('claude-base', 'Claude'))
+    expect([local?.[2], local?.[3]]).toEqual(['claude-base', undefined])
+    expect(replaceAgentTagsWithMention(`ask ${remote}`)).toBe('ask @Claude · MBP')
+  })
+
+  it('brands a chip by its agent, not its machine', () => {
+    expect(brandKeyForAgentRef('acp-base:grok-build@env-mbp')).toBe(brandKeyForAgentRef('acp-base:grok-build'))
+  })
+
+  it('builds targets from a machine\'s profiles, skipping legacy bare-harness duplicates', () => {
+    const targets = agentMentionTargetsFromProfiles([
+      { id: 'claude-base', name: 'Claude (Base)', harnessId: 'claude' },
+      { id: 'claude', name: 'Claude', harnessId: 'claude' },
+      { id: 'codex-1', name: 'Reviewer', harnessId: 'codex' },
+    ])
+    expect(targets.map((target) => [target.ref, target.slug, target.isBase])).toEqual([
+      ['claude-base', 'claude', true],
+      ['codex-1', 'reviewer', false],
+    ])
+  })
+})
+
 describe('agent mention reminder', () => {
   it('is empty when nothing was mentioned', () => {
     expect(formatAgentMentionReminder([])).toBe('')
   })
 
   it('pins the agent id and forbids re-deriving it', () => {
-    const out = formatAgentMentionReminder([{ displayName: 'Codex', providerId: 'codex-base' }])
+    const out = formatAgentMentionReminder([{ displayName: 'Codex', value: 'codex-base' }])
     expect(out).toContain('- "Codex" → agentId "codex-base"')
     expect(out).toContain('do NOT call session_collab_list_agents')
     expect(out).toContain('<superone-agent-reminder>')
+    expect(out).not.toContain('environment')
   })
 
-  it('lists one line per provider even when mentioned twice', () => {
+  it('lists one line per provider and machine, and maps the legacy ACP row to its harness', () => {
     const out = formatAgentMentionReminder([
-      { displayName: 'Codex', providerId: 'codex-base' },
-      { displayName: 'Codex', providerId: 'codex-base' },
-      { displayName: 'Grok', providerId: 'acp-base' },
+      { displayName: 'Codex', value: 'codex-base' },
+      { displayName: 'Codex', value: 'codex-base' },
+      { displayName: 'Codex · MBP', value: 'codex-base@env-mbp' },
+      { displayName: 'Grok', value: 'acp-base:grok-build' },
     ])
-    expect(out.match(/→ agentId/g)).toHaveLength(2)
+    expect(out.match(/→ agentId/g)).toHaveLength(3)
+    expect(out).toContain('- "Codex · MBP" → agentId "codex-base", environment "env-mbp"')
+    expect(out).toContain('- "Grok" → agentId "acp-grok"')
+    expect(out).toContain('pass it as that launch\'s environment')
   })
 })

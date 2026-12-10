@@ -5194,6 +5194,14 @@ export type Messages = {
       hintNavigate: string
       hintClose: string
       loadingEnvironments: string
+      capabilityAgentEnvironment: string
+      groupAgentEnvironments: string
+      noAgentEnvironmentTargets: string
+      agentEnvironmentsFailed: string
+      noAgentsOnEnvironment: string
+      agentEnvironmentCount: string
+      hintOpenEnvironment: string
+      hintSelectAgent: string
       environmentCliNode: string
       environmentRemoteDesktop: string
       environmentLocal: string
@@ -11888,6 +11896,14 @@ export const en: Messages = {
       hintNavigate: 'navigate',
       hintClose: 'close',
       loadingEnvironments: 'Loading…',
+      capabilityAgentEnvironment: 'Agent on Another Machine',
+      groupAgentEnvironments: 'Machines',
+      noAgentEnvironmentTargets: 'No other machine can run a collaborator for this session',
+      agentEnvironmentsFailed: 'Could not list other machines',
+      noAgentsOnEnvironment: 'No matching collaborators on this machine',
+      agentEnvironmentCount: '{{count}} collaborators',
+      hintOpenEnvironment: 'open machine',
+      hintSelectAgent: 'select collaborator',
       environmentCliNode: 'Remote node',
       environmentRemoteDesktop: 'Remote desktop',
       environmentLocal: 'This machine',

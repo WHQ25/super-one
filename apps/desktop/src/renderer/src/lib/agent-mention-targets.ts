@@ -5,13 +5,13 @@
  * Remote: the node's own collaboration profiles — a remote session's
  * `session_collab_request` validates `agentId` against the NODE's provider
  * rows, so offering the desktop's list there would produce
- * "Unknown agent profile" on launch.
+ * "Unknown agent profile" on launch. Collaborators on other machines come
+ * through `@agent <env> <name>` (`agent-mention-environments.ts`).
  */
 
 import { useEffect, useSyncExternalStore } from 'react'
-import { isAcpProtocolHarness } from '@superone/shared/acp-brand'
-import { AgentIpcChannels, type AgentMentionTarget, type HarnessId } from '@superone/shared/agent-types'
-import { buildAgentMentionTargets } from '@superone/shared/agent-mention-tags'
+import { AgentIpcChannels, type AgentMentionTarget } from '@superone/shared/agent-types'
+import { agentMentionTargetsFromProfiles } from '@superone/shared/agent-mention-tags'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 
 const TARGETS_FRESH_TTL_MS = 15_000
@@ -102,11 +102,7 @@ function asTargets(raw: unknown): AgentMentionTarget[] {
   return Array.isArray(raw) ? (raw as AgentMentionTarget[]) : []
 }
 
-/**
- * Node profiles are `SessionAgentProfile`, not mention targets. They are the
- * authoritative agentIds for that node, so derive slugs/brand from them with
- * the same shared builder the desktop path uses.
- */
+/** Node profiles are `SessionAgentProfile` rows, the authoritative agentIds for that node. */
 function profilesToTargets(raw: unknown): AgentMentionTarget[] {
   const list = Array.isArray(raw)
     ? raw
@@ -115,32 +111,7 @@ function profilesToTargets(raw: unknown): AgentMentionTarget[] {
       : Array.isArray((raw as { profiles?: unknown } | null)?.profiles)
         ? (raw as { profiles: unknown[] }).profiles
         : []
-  const rows = list.flatMap((entry) => {
-    const profile = entry as {
-      id?: unknown
-      name?: unknown
-      harnessId?: unknown
-      acpAgentId?: unknown
-    }
-    if (typeof profile.id !== 'string' || typeof profile.harnessId !== 'string') return []
-    // Nodes older than the alias cleanup list each base row twice: once as
-    // `claude-base`, once under the bare harness id for legacy tool callers.
-    // Current nodes only accept the bare form, they no longer advertise it.
-    if (profile.id === profile.harnessId) return []
-    return [{
-      providerId: profile.id,
-      harnessId: profile.harnessId as HarnessId,
-      name: typeof profile.name === 'string' ? profile.name : profile.id,
-      isBase:
-        profile.id === `${profile.harnessId}-base`
-        // The stored provider row is still `acp-base` after the harness id
-        // became `acp-grok` or `acp-antigravity`.
-        || profile.id === 'acp-base'
-        || isAcpProtocolHarness(profile.id),
-      acpAgentId: typeof profile.acpAgentId === 'string' ? profile.acpAgentId : null,
-    }]
-  })
-  return buildAgentMentionTargets(rows)
+  return agentMentionTargetsFromProfiles(list as Parameters<typeof agentMentionTargetsFromProfiles>[0])
 }
 
 async function fetchAgentMentionTargets(

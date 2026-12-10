@@ -155,7 +155,7 @@ function legacyOf(method: string): AuthScope | null {
     return 'node:admin'
   }
   if (method.startsWith('environment.')) {
-    if (method === 'environment.list' || method === 'environment.mentionTargets' || method === 'environment.favicon') return 'session:read'
+    if (method === 'environment.list' || method === 'environment.mentionTargets' || method === 'environment.agentMentionTargets' || method === 'environment.favicon') return 'session:read'
     return 'environment:read'
   }
   if (method === 'project.list' || method === 'project.get') return 'project:read'

@@ -5,6 +5,7 @@ import { sortByMentionMatch } from '@superone/shared/mention-match-tier'
 import { SESSION_MENTION_SEARCH_LIMIT } from '@superone/shared/session-mention-query'
 import { enabledGitMentionPortals, gitMentionSearchKinds, loadGitMentionRefsForKinds, PLAIN_GIT_MENTION_KINDS } from '@superone/shared/git-mention-query'
 import { isEnvironmentMentionQuery, parseEnvironmentMentionQuery } from '@superone/shared/environment-mention'
+import { isAgentEnvironmentMentionQuery, parseAgentEnvironmentMentionQuery } from '@superone/shared/agent-environment-mention'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import type { HarnessId } from '@superone/shared/agent-types'
 import { requestMentionIcons, requestMentionSearch, type MentionSearchOptions, type MentionSearchResult } from '../mention-search'
@@ -23,6 +24,7 @@ import {
   sessionEmptyLabel, sessionItems, sessionProjectItems, sessionProjectOptions,
 } from '../session-mention'
 import { cachedEnvironmentMentionLabels, requestEnvironmentMentions } from '../environment-mention'
+import { agentEnvironmentMentionEmptyLabel, agentEnvironmentMentionItems, requestAgentMentionEnvironments } from '../agent-environment-mention'
 import { searchSessions } from './workspace-data'
 import {
   gitEmptyLabel, gitKindItems, gitRefItems, isGitMentionQuery, parseGitMentionQuery,
@@ -284,6 +286,15 @@ export function useComposerSuggestions(
     }
   }
 
+  /** `@agent <env> <name>`: other machines, then a chosen machine's collaborators, as the desktop lists them. */
+  const agentEnvironmentLookup = (query: string, client: RelayClient | null): (() => Promise<MentionFetch>) => async () => {
+    if (!client) return { remote: [], emptyLabel: 'No other machine can run a collaborator for this session' }
+    const environments = await requestAgentMentionEnvironments(client, projectPath)
+    const parsed = parseAgentEnvironmentMentionQuery(query, environments)
+    if (!parsed) return { remote: [] }
+    return { remote: agentEnvironmentMentionItems(parsed, environments), emptyLabel: agentEnvironmentMentionEmptyLabel(parsed, environments.length) }
+  }
+
   /** `@git` / `@gh`: a kind is optional. Omitted, every kind of that portal is searched. */
   /** Portals the host said it can serve; a portal that is off does not own the grammar. */
   const gitPortals = () => enabledGitMentionPortals(mentionCatalogRef.current?.gitAvailability)
@@ -384,6 +395,7 @@ export function useComposerSuggestions(
   ): (() => Promise<MentionFetch>) | null => {
     if (isSessionMentionQuery(query)) return sessionLookup(query, client)
     if (isEnvironmentMentionQuery(query)) return environmentLookup(query, client)
+    if (isAgentEnvironmentMentionQuery(query)) return agentEnvironmentLookup(query, client)
     if (isGitMentionQuery(query, gitPortals())) return gitLookup(query, client)
     const mode = deriveMentionMode(query)
     const canSearch = !!(runtime || (client && projectPath))
@@ -559,6 +571,7 @@ export function useComposerSuggestions(
    * queries, not inside a portal and not while a folder is being browsed.
    */
   const mcpQuery = mentionQuery !== null && !isSessionMentionQuery(mentionQuery) && !isEnvironmentMentionQuery(mentionQuery)
+    && !isAgentEnvironmentMentionQuery(mentionQuery)
     && !isGitMentionQuery(mentionQuery, enabledGitMentionPortals(mentionCatalog?.gitAvailability)) && !mentionQuery.endsWith('/')
     ? mentionQuery : null
   const mcpMentions = useMcpMentionSearch(host.client, connected, projectPath, host.sessionId, mcpQuery)
@@ -575,7 +588,7 @@ export function useComposerSuggestions(
     if (mentionQuery === null) return []
     const mode = deriveMentionMode(mentionQuery)
     // A portal grammar (session / git) owns the list: no needle, no file scope.
-    const session = isSessionMentionQuery(mentionQuery) || isEnvironmentMentionQuery(mentionQuery)
+    const session = isSessionMentionQuery(mentionQuery) || isEnvironmentMentionQuery(mentionQuery) || isAgentEnvironmentMentionQuery(mentionQuery)
       || isGitMentionQuery(mentionQuery, enabledGitMentionPortals(mentionCatalog?.gitAvailability))
     const anchored = !!mentionScopeDir(mentionQuery)
     // Fallback hits are project-wide. Slicing them at the typed directory

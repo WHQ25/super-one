@@ -90,27 +90,32 @@ function nodeConfirmEmitter(caller: NodeSessionCaller) {
 }
 
 /**
- * The caller's machines to launch on: this desktop with its own profiles (the
- * caller's `agent` grant here, checked before any tool, covers it), and the
- * other connected machines that each accept `agent` from this desktop. Only
- * the harnesses that grant admits are listed.
+ * The machines a session on node `hostEnvironmentId` can launch on: this
+ * desktop with its own profiles (the caller's `agent` grant here, checked
+ * before any tool, covers it), and the other connected machines that each
+ * accept `agent` from this desktop. Only the harnesses that grant admits are listed.
  */
-async function listNodeSessionAgents(caller: NodeSessionCaller, args: { id?: string; environment?: string }): Promise<ToolReply> {
+export async function nodeSessionAgentEnvironments(hostEnvironmentId: string): Promise<Awaited<ReturnType<typeof listRemoteAgentEnvironments>>> {
   const local = listSessionAgentProfiles()
   const [desktop, remotes] = await Promise.all([
     localCollabEnvironment(),
     listRemoteAgentEnvironments(
       local,
-      (environmentId) => environmentId !== caller.environmentId && checkNodeAgentLaunch(caller.environmentId, [environmentId]).ok,
+      (environmentId) => environmentId !== hostEnvironmentId && checkNodeAgentLaunch(hostEnvironmentId, [environmentId]).ok,
     ),
   ])
   const admitted = new Map<string, boolean>()
   const admits = (harnessId: string) => {
-    if (!admitted.has(harnessId)) admitted.set(harnessId, checkNodeAgentLaunch(caller.environmentId, [], [harnessId]).ok)
+    if (!admitted.has(harnessId)) admitted.set(harnessId, checkNodeAgentLaunch(hostEnvironmentId, [], [harnessId]).ok)
     return admitted.get(harnessId)!
   }
-  const environments: typeof remotes = (desktop ? [{ ...desktop, agents: local }, ...remotes] : remotes)
+  return (desktop ? [{ ...desktop, agents: local }, ...remotes] : remotes)
     .map((env) => ({ ...env, agents: env.agents.filter((agent) => admits(agent.harnessId)) }))
+}
+
+/** The caller's machines to launch on, as `nodeSessionAgentEnvironments` lists them. */
+async function listNodeSessionAgents(caller: NodeSessionCaller, args: { id?: string; environment?: string }): Promise<ToolReply> {
+  const environments = await nodeSessionAgentEnvironments(caller.environmentId)
   const id = args.id?.trim()
   const environment = args.environment?.trim()
   if (id && environment) {

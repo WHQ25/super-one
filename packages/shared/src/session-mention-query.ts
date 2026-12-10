@@ -22,6 +22,7 @@
  * Everything here is pure. Listing sessions is host work.
  */
 
+import { isAgentEnvironmentMentionQuery } from './agent-environment-mention'
 import { environmentMentionAllowsSpaces, isEnvironmentMentionQuery } from './environment-mention'
 import { fuzzyMatch } from './fuzzy-match'
 import { isGitMentionQuery, type GitMentionPortal } from './git-mention-query'
@@ -82,6 +83,7 @@ export function mentionQueryAllowsSpaces(
 ): boolean {
   return isSessionMentionQuery(queryAfterAt)
     || isEnvironmentMentionQuery(queryAfterAt)
+    || isAgentEnvironmentMentionQuery(queryAfterAt)
     || environmentMentionAllowsSpaces(queryAfterAt, opts?.environmentLabels ?? [])
     || isGitMentionQuery(queryAfterAt, opts?.gitPortals)
 }

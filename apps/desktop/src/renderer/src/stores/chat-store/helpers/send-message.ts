@@ -182,21 +182,8 @@ export async function sendMessageImpl(
   let agentReminderSuffix = ''
   const agentMentions = mentions.filter((m) => m.kind === 'agent-profile' && m.value)
   if (agentMentions.length > 0) {
-    const { decodeAgentRef, formatAgentMentionReminder } = await import(
-      '@superone/shared/agent-mention-tags'
-    )
-    const { isAntigravityAcpAgent } = await import('@superone/shared/acp-brand')
-    agentReminderSuffix = formatAgentMentionReminder(
-      agentMentions.flatMap((m) => {
-        const decoded = decodeAgentRef(m.value)
-        if (!decoded) return []
-        const providerId =
-          decoded.providerId === 'acp-base'
-            ? (isAntigravityAcpAgent(decoded.acpAgentId) ? 'acp-antigravity' : 'acp-grok')
-            : decoded.providerId
-        return [{ displayName: m.displayName || providerId, providerId }]
-      }),
-    )
+    const { formatAgentMentionReminder } = await import('@superone/shared/agent-mention-tags')
+    agentReminderSuffix = formatAgentMentionReminder(agentMentions)
   }
 
   const miniAppMentions = mentions.filter((m) => m.kind === 'miniapp')

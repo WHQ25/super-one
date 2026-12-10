@@ -15,7 +15,7 @@
  */
 
 import type { AgentMentionTarget, HarnessId } from './agent-types'
-import { resolveHarnessBrandKey } from './harness/acp-brand'
+import { isAcpProtocolHarness, isAntigravityAcpAgent, resolveHarnessBrandKey } from './harness/acp-brand'
 
 /** Identity of a launchable agent: a provider row, plus the ACP agent when relevant. */
 export interface AgentMentionRef {
@@ -46,6 +46,27 @@ export function decodeAgentRef(raw: string): AgentMentionRef | null {
   return acpAgentId ? { providerId, acpAgentId } : { providerId }
 }
 
+const ENVIRONMENT_SEPARATOR = '@'
+
+/**
+ * A chip's value: the ref, and `@<environmentId>` for an agent on another
+ * machine (`@agent <env> <name>`). Without one the agent runs on the session's host.
+ */
+export function encodeAgentMentionValue(ref: string, environmentId?: string | null): string {
+  const env = environmentId?.trim()
+  return env ? `${ref.trim()}${ENVIRONMENT_SEPARATOR}${env}` : ref.trim()
+}
+
+/** Inverse of `encodeAgentMentionValue`. A ref never contains the separator; an environment id never does either. */
+export function decodeAgentMentionValue(value: string): { ref: string; environmentId?: string } {
+  const trimmed = value.trim()
+  const at = trimmed.lastIndexOf(ENVIRONMENT_SEPARATOR)
+  if (at < 0) return { ref: trimmed }
+  const environmentId = trimmed.slice(at + 1).trim()
+  const ref = trimmed.slice(0, at).trim()
+  return environmentId ? { ref, environmentId } : { ref }
+}
+
 /**
  * Brand identity of a stored ref, for rendering a chip in an old message.
  *
@@ -53,8 +74,8 @@ export function decodeAgentRef(raw: string): AgentMentionRef | null {
  * `codex-<uuid>`), so the prefix survives in the tag and we never have to
  * freeze a brand key into the message — a re-branded harness re-renders.
  */
-export function brandKeyForAgentRef(ref: string): string {
-  const decoded = decodeAgentRef(ref)
+export function brandKeyForAgentRef(value: string): string {
+  const decoded = decodeAgentRef(decodeAgentMentionValue(value).ref)
   if (!decoded) return 'claude'
   const providerId = decoded.providerId
   const acpAgentId = decoded.acpAgentId
@@ -170,17 +191,49 @@ export function buildAgentMentionTargets(
   return dedupeAgentSlugs(targets)
 }
 
+/**
+ * Collaboration profiles (`SessionAgentProfile` rows a node or another machine
+ * lists) as `@` targets. They are that machine's authoritative agent ids.
+ */
+export function agentMentionTargetsFromProfiles(
+  profiles: ReadonlyArray<{ id?: unknown; name?: unknown; harnessId?: unknown; acpAgentId?: unknown }>,
+): AgentMentionTarget[] {
+  return buildAgentMentionTargets(profiles.flatMap((profile) => {
+    if (typeof profile.id !== 'string' || typeof profile.harnessId !== 'string') return []
+    // Nodes older than the alias cleanup list each base row twice: once as
+    // `claude-base`, once under the bare harness id for legacy tool callers.
+    // Current nodes only accept the bare form, they no longer advertise it.
+    if (profile.id === profile.harnessId) return []
+    return [{
+      providerId: profile.id,
+      harnessId: profile.harnessId as HarnessId,
+      name: typeof profile.name === 'string' ? profile.name : profile.id,
+      isBase:
+        profile.id === `${profile.harnessId}-base`
+        // The stored provider row is still `acp-base` after the harness id
+        // became `acp-grok` or `acp-antigravity`.
+        || profile.id === 'acp-base'
+        || isAcpProtocolHarness(profile.id),
+      acpAgentId: typeof profile.acpAgentId === 'string' ? profile.acpAgentId : null,
+    }]
+  }))
+}
+
 // --- Serialized tags ---------------------------------------------------------
 
+/** Groups: name, ref, and the environment id of an agent on another machine (optional). */
 export const AGENT_TAG_REGEX =
-  /<superone-agent>\s*<name>([\s\S]*?)<\/name>\s*<ref>([\s\S]*?)<\/ref>\s*<\/superone-agent>/g
+  /<superone-agent>\s*<name>([\s\S]*?)<\/name>\s*<ref>([\s\S]*?)<\/ref>\s*(?:<environment>([\s\S]*?)<\/environment>\s*)?<\/superone-agent>/g
 
 export const AGENT_REMINDER_REGEX =
   /\n*<superone-agent-reminder>[\s\S]*?<\/superone-agent-reminder>\n*/g
 
-export function wrapAgentMention(ref: string, displayName: string): string {
+/** Stored tag for a chip value from `encodeAgentMentionValue`. */
+export function wrapAgentMention(value: string, displayName: string): string {
+  const { ref, environmentId } = decodeAgentMentionValue(value)
   const name = displayName.trim() || ref
-  return `<superone-agent><name>${name}</name><ref>${ref}</ref></superone-agent>`
+  const environment = environmentId ? `<environment>${environmentId}</environment>` : ''
+  return `<superone-agent><name>${name}</name><ref>${ref}</ref>${environment}</superone-agent>`
 }
 
 export function replaceAgentTagsWithMention(text: string): string {
@@ -197,27 +250,42 @@ export function stripAgentMarkup(text: string): string {
  * The prompt-side payload. The whole point of `@codex` is that the agent id is
  * already decided, so this block exists to stop the model from re-deriving it
  * via `session_collab_list_agents` and to pin the collaboration shape.
+ * Takes chip values (`encodeAgentMentionValue`); an agent on another machine
+ * keeps its environment, so `@claude` here and on that machine stay two lines.
  */
 export function formatAgentMentionReminder(
-  targets: ReadonlyArray<{ displayName: string; providerId: string }>,
+  mentions: ReadonlyArray<{ value: string; displayName?: string }>,
 ): string {
-  if (targets.length === 0) return ''
-  const lines = [
+  const lines: string[] = []
+  const seen = new Set<string>()
+  let remote = false
+  for (const mention of mentions) {
+    const { ref, environmentId } = decodeAgentMentionValue(mention.value)
+    const decoded = decodeAgentRef(ref)
+    if (!decoded) continue
+    // The stored provider row is still `acp-base` after the harness id became `acp-grok` or `acp-antigravity`.
+    const providerId = decoded.providerId === 'acp-base'
+      ? (isAntigravityAcpAgent(decoded.acpAgentId) ? 'acp-antigravity' : 'acp-grok')
+      : decoded.providerId
+    const key = `${environmentId ?? ''}/${providerId}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    const name = mention.displayName?.trim() || providerId
+    if (environmentId) remote = true
+    lines.push(environmentId
+      ? `- "${name}" → agentId "${providerId}", environment "${environmentId}"`
+      : `- "${name}" → agentId "${providerId}"`)
+  }
+  if (lines.length === 0) return ''
+  return `\n\n<superone-agent-reminder>\n${[
     'The user @-mentioned these agents to collaborate with. Their agent ids are given below —'
     + ' do NOT call session_collab_list_agents, and do NOT substitute a different agent.',
-  ]
-  const seen = new Set<string>()
-  for (const target of targets) {
-    if (seen.has(target.providerId)) continue
-    seen.add(target.providerId)
-    lines.push(`- "${target.displayName}" → agentId "${target.providerId}"`)
-  }
-  lines.push(
+    ...lines,
     '',
     'Launch each of them with session_collab_request({ launches: [{ mode: "spawn", agentId, name, role, summary }] }),',
     'then session_collab_start({ launchId, task }) with the full brief, then session_collab_send / session_collab_retrieve to work with them.',
     'Use mode "handoff" instead only when the user wants to hand the work over one-way and never hear back.',
     'Leave config out to launch on the user\'s defaults for that agent; set a field only when the user asks for something else.',
-  )
-  return `\n\n<superone-agent-reminder>\n${lines.join('\n')}\n</superone-agent-reminder>`
+    ...(remote ? ['An agent whose line gives an environment runs on that machine: pass it as that launch\'s environment.'] : []),
+  ].join('\n')}\n</superone-agent-reminder>`
 }

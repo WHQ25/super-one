@@ -3,6 +3,8 @@ import type { AgentMentionTarget, ListDirEntry } from '@superone/shared/agent-ty
 import { BUILTIN_CAPABILITIES, type BuiltinCapabilityId } from '@superone/shared/capability-prompt-tags'
 import type { BuiltinMentionMatchRank } from '@superone/shared/mention-capability-match'
 import type { ENVIRONMENT_MENTION_KEYWORD, EnvironmentMentionRole, EnvironmentMentionStatus } from '@superone/shared/environment-mention'
+import { agentEnvironmentMentionDisplayName, type AGENT_ENVIRONMENT_MENTION_KEYWORD } from '@superone/shared/agent-environment-mention'
+import { encodeAgentMentionValue } from '@superone/shared/agent-mention-tags'
 import { rankMentionGroups } from '@superone/shared/mention-group-rank'
 import { bestMentionMatchKey, fileMentionMatchKey, gitMentionRefMatchKey, type MentionMatchKey } from '@superone/shared/mention-match-tier'
 import { mcpMentionGroupKey } from '@superone/shared/mcp-app-mentions'
@@ -48,6 +50,8 @@ export type FlatItem =
   | {
       kind: 'agent-profile'
       target: AgentMentionTarget
+      /** Set for a collaborator on another machine (`@agent <env> <name>`). */
+      environment?: { environmentId: string; label: string }
       matchIndices: number[]
       keywordMatchIndices: number[]
       matchRank: BuiltinMentionMatchRank
@@ -98,6 +102,21 @@ export type FlatItem =
       matchRank: BuiltinMentionMatchRank
     }
   | {
+      kind: 'agent-environment-portal'
+      id: typeof AGENT_ENVIRONMENT_MENTION_KEYWORD
+      displayName: string
+      matchIndices: number[]
+      keywordMatchIndices: number[]
+      matchRank: BuiltinMentionMatchRank
+    }
+  | {
+      kind: 'agent-environment'
+      environmentId: string
+      label: string
+      agentCount: number
+      matchIndices: number[]
+    }
+  | {
       kind: 'environment'
       role: EnvironmentMentionRole
       id: string
@@ -126,6 +145,7 @@ export const MENTION_GROUP_ORDER = [
   'session-project',
   'session',
   'environment',
+  'agent-environment',
   ...GIT_MENTION_GROUP_ORDER,
   'desktop-app',
   'agent',
@@ -162,7 +182,7 @@ export function getSelectPath(item: FlatItem): string {
     return item.prefix + name
   }
   if (item.kind === 'file') return item.isDirectory ? item.path + '/' : item.path
-  if (item.kind === 'agent-profile') return item.target.ref
+  if (item.kind === 'agent-profile') return agentProfileSelection(item).value
   if (item.kind === 'agent') return item.name
   if (item.kind === 'miniapp') return item.appId
   if (item.kind === 'capability') return item.id
@@ -170,11 +190,20 @@ export function getSelectPath(item: FlatItem): string {
   return ''
 }
 
+/** A collaborator row's chip value and label; one on another machine carries it in both. */
+export function agentProfileSelection(item: Extract<FlatItem, { kind: 'agent-profile' }>): { value: string; displayName: string } {
+  const { target, environment } = item
+  return environment
+    ? { value: encodeAgentMentionValue(target.ref, environment.environmentId), displayName: agentEnvironmentMentionDisplayName(target, environment) }
+    : { value: target.ref, displayName: target.displayName }
+}
+
 export function mentionGroupKey(item: FlatItem): string {
   if (isBotMentionFlatItem(item)) return botMentionGroupKey(item)
   if (isGitFlatItem(item)) return gitMentionGroupKey(item)
   if (item.kind === 'agent-profile') return 'agent-profile'
-  if (item.kind === 'capability' || item.kind === 'session-portal' || item.kind === 'environment-portal') return 'capability'
+  if (item.kind === 'capability' || item.kind === 'session-portal' || item.kind === 'environment-portal' || item.kind === 'agent-environment-portal') return 'capability'
+  if (item.kind === 'agent-environment') return 'agent-environment'
   if (item.kind === 'session-project') return 'session-project'
   if (item.kind === 'session') return 'session'
   if (item.kind === 'environment') return 'environment'
@@ -198,10 +227,12 @@ export function flatItemKey(item: FlatItem): string {
   if (item.kind === 'mcp-resource') return `mcp-${item.server}-${item.tool}-${item.item.uri}`
   if (item.kind === 'session-portal') return 'c-session-portal'
   if (item.kind === 'environment-portal') return 'c-environment-portal'
+  if (item.kind === 'agent-environment-portal') return 'c-agent-environment-portal'
+  if (item.kind === 'agent-environment') return `agenv-${item.environmentId}`
   if (item.kind === 'session-project') return `sp-${item.token}`
   if (item.kind === 'session') return `sess-${item.sessionId}`
   if (item.kind === 'environment') return `env-${item.role}-${item.id}`
-  if (item.kind === 'agent-profile') return `ag-${item.target.ref}`
+  if (item.kind === 'agent-profile') return `ag-${item.environment?.environmentId ?? ''}-${item.target.ref}`
   if (item.kind === 'capability') return `c-${item.id}`
   if (item.kind === 'desktop-app') return `d-${item.bundleId}`
   if (item.kind === 'miniapp') return `m-${item.appId}`
@@ -221,10 +252,12 @@ function itemMatchKey(item: FlatItem, trimmed: string): MentionMatchKey | null {
 function itemMatchTexts(item: FlatItem): readonly (string | undefined)[] {
   switch (item.kind) {
     case 'session': return [item.title]
-    case 'environment': return [item.label]
+    case 'environment':
+    case 'agent-environment': return [item.label]
     case 'capability': return [item.id, item.displayName, BUILTIN_CAPABILITIES.find((cap) => cap.id === item.id)?.displayName]
     case 'session-portal':
     case 'environment-portal':
+    case 'agent-environment-portal':
     case 'git-portal': return [item.id, item.displayName]
     case 'bot-portal': return [item.portal, item.displayName]
     case 'bot-ref': return [item.slug, item.name]

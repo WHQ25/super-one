@@ -129,17 +129,25 @@ inside the effect, which runs after the first commit, so the list paints
 
 The drawer keeps its loaded rows while it is closed:
 nulling the project on hide cleared the list and made every open pay for a fresh
-page-one fetch. **Re-reading is push-driven, not open-driven.** Every desktop
-write that adds, removes or reorders a row emits `session_list_changed`
-(projectPath, no rows — an invalidation, and no `sessionId`; it rides the
-`sessionList` topic every connected device subscribes to). The shell reads it in
+page-one fetch. **Updates are push-driven, not open-driven.** Every host
+write that adds, removes, renames or reorders a row (a new user message moves it)
+emits `session_list_changed` on the `sessionList` topic every connected device
+subscribes to, with no top-level `sessionId`. When one session changed it carries
+that row as the project page lists it (`upsert`) or its removal from the page
+(`remove`); a bulk write sends the bare invalidation. The shell reads it in
 `onArrived`, off each raw batch as it arrives — not `onEvents`, which a session
-restore holds back and then hands only to that session's runtime — and bumps one
-counter; drafts and session activity are read there for the same reason; the drawer re-reads only
-when that counter moves, which also covers the cross-project Pinned section. A
-reconnect bumps it once — events sent while the socket was down were never
-delivered. The re-read is `refresh()`: in place, no spinner, no wipe, and a
-failure leaves the cached list alone.
+restore holds back and then hands only to that session's runtime; drafts and
+session activity are read there for the same reason. A delta patches the cached
+list (`WorkspaceListCache.applyDelta`, re-sorted like the desktop page) and any
+mounted list, so a closed drawer opens current without a read; Pinned and
+Settled re-read only when the row can be in them. A read in flight while a delta
+lands re-reads once (`deltaCount`), since its page predates the delta. A bare
+invalidation bumps the list's revision, and the drawer re-reads only when that
+moves. A reconnect bumps every list once — events sent while the socket was down
+were never delivered. The re-read is `refresh()`: in place, no spinner, no wipe,
+and a failure leaves the cached list alone. A mesh member whose grant narrows
+harnesses gets only the bare invalidation (`rpc-topic-subscriptions.ts`): a
+pushed row would skip the page's harness filter.
 
 Project rows follow the same rule. The recents store (`recent-folders.ts`) emits
 `project_list_changed` on a first registration, a removal or a rename; the shell

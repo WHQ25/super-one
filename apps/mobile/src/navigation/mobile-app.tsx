@@ -117,7 +117,7 @@ import {
 import { foldGlassBottomInset, foldableContentInsets, isFoldedCoverWindow, isInnerFoldableWindow, shouldUseTabletMultiPane, workspaceSidebarWidth } from '../layout-state'
 import { useHingePosture } from '../hinge-state'
 import { WorkspaceSidebar } from './workspace-sidebar'
-import { projectListChanged, sessionListInvalidations, type SessionListRow as SessionRow } from '../session-list-state'
+import { projectListChanged, sessionListChanges, type SessionListRow as SessionRow } from '../session-list-state'
 import { WorkspaceListCache } from '../workspace-list-cache'
 import { injectHostMessage as inject, resolveNativeRequest, type NativeActionPorts } from '../native-actions'
 import { useSuggestedTaskLaunch } from './use-suggested-task-launch'
@@ -1165,23 +1165,26 @@ export function MobileApp() {
         scheduledSendRef.current?.ingest(events)
         workspaceActivity.ingest(events, client)
         additionalDirsRef.current.ingest(events)
-        const invalidated = sessionListInvalidations(events)
-        if (invalidated.length) {
-          const remoteEnvIds = new Set<string>()
-          for (const event of events) {
-            if (event && typeof event === 'object') {
-              const frame = event as { type?: unknown; environmentId?: unknown; projectPath?: unknown }
-              if (frame.type === 'session_list_changed' && typeof frame.environmentId === 'string' && frame.environmentId !== client.environmentId) {
-                const scope = resolveEnvironmentCacheScope(multiDeviceRef.current.buckets, frame.environmentId)
-                remoteEnvIds.add(scope)
-                if (typeof frame.projectPath === 'string') cache.invalidate(frame.projectPath, scope)
-              }
+        const listChanges = sessionListChanges(events)
+        if (listChanges.length) {
+          // A change carrying its row patches the cached list in place; a bare one makes it re-read.
+          const remoteScopes = new Set<string>()
+          let deltas = 0
+          for (const change of listChanges) {
+            const scope = change.environmentId && change.environmentId !== client.environmentId
+              ? resolveEnvironmentCacheScope(multiDeviceRef.current.buckets, change.environmentId)
+              : undefined
+            if (change.delta) {
+              deltas++
+              cache.applyDelta(change.projectPath, change.delta, scope)
+            } else {
+              cache.invalidate(change.projectPath, scope)
+              if (scope) remoteScopes.add(scope)
             }
           }
-          for (const path of invalidated) cache.invalidate(path)
-          for (const envId of remoteEnvIds) cache.invalidateEnvironment(envId)
+          for (const scope of remoteScopes) cache.invalidateEnvironment(scope)
           setSessionListRevision((n) => n + 1)
-          logSidebar('lists invalidated', { paths: invalidated.join(',') })
+          logSidebar('lists changed', { paths: [...new Set(listChanges.map((change) => change.projectPath))].join(','), deltas, invalidations: listChanges.length - deltas })
         }
         if (projectListChanged(events)) {
           logSidebar('project list changed')

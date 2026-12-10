@@ -1,11 +1,11 @@
 import { expect, test } from '@jest/globals'
-import { renderHook, waitFor } from '@testing-library/react-native'
+import { act, renderHook, waitFor } from '@testing-library/react-native'
 import type { RelayClient } from '@superone/relay-client'
 import { WorkspaceListCache } from '../workspace-list-cache'
 import { useProjectSessions } from './use-project-sessions'
 import { SESSION_PAGE_SIZE } from './workspace-data'
 
-type Row = { sessionId: string; title: string; isSettled?: boolean; isHidden?: boolean }
+type Row = { sessionId: string; title: string; isSettled?: boolean; isHidden?: boolean; updatedAt?: number }
 
 /** A node reached through the paired desktop: its `session.list` pages every row, settled ones included. */
 function nodeClient(rows: Row[], failAfterFirst = false) {
@@ -85,4 +85,46 @@ test('a page read stranded by a re-armed list does not leave its loading row beh
   await waitFor(() => expect(result.current.loaded).toBe(true))
   await new Promise(resolve => setTimeout(resolve, 20))
   expect(result.current.loadingMore).toBe(false)
+})
+
+const DAY = 86_400_000
+
+test('a pushed row patches the open list in place, without reading it again', async () => {
+  const { client, offsets } = nodeClient([row('a', { updatedAt: 3 * DAY }), row('b', { updatedAt: 2 * DAY })])
+  const cache = new WorkspaceListCache()
+  const project = { path: '/repo', name: 'repo' }
+  const { result } = await renderHook(() => useProjectSessions({ client, project, cache, environmentId: 'node' }))
+  await waitFor(() => expect(result.current.loaded).toBe(true))
+
+  await act(async () => {
+    cache.applyDelta('/repo', { upsert: { sessionId: 'b', title: 'b', lastActiveAt: new Date(4 * DAY).toISOString() } }, 'node')
+    cache.applyDelta('/repo', { upsert: { sessionId: 'new', title: 'new', lastActiveAt: new Date(5 * DAY).toISOString() } }, 'node')
+  })
+  expect(result.current.items.map(item => item.session.sessionId)).toEqual(['new', 'b', 'a'])
+  await new Promise(resolve => setTimeout(resolve, 20))
+  expect(offsets).toEqual([0])
+  expect(cache.get('/repo', 'node')?.rows.map(item => item.sessionId)).toEqual(['new', 'b', 'a'])
+})
+
+test('a row pushed while the first page is in flight makes the list read once more', async () => {
+  let release: (() => void) | undefined
+  const offsets: number[] = []
+  const client = {
+    environmentId: 'desk',
+    rpc: async (method: string, payload: { limit: number; offset: number }) => {
+      if (method === 'project.list') return [{ projectId: 'p1', path: '/repo' }]
+      offsets.push(payload.offset)
+      if (offsets.length === 1) await new Promise<void>(resolve => { release = resolve })
+      return offsets.length === 1 ? [row('a')] : [row('new'), row('a')]
+    },
+  } as unknown as RelayClient
+  const cache = new WorkspaceListCache()
+  const project = { path: '/repo', name: 'repo' }
+  const { result } = await renderHook(() => useProjectSessions({ client, project, cache, environmentId: 'node' }))
+  await waitFor(() => expect(release).toBeDefined())
+
+  await act(async () => { cache.applyDelta('/repo', { upsert: { sessionId: 'new', title: 'new' } }, 'node') })
+  await act(async () => { release?.() })
+  await waitFor(() => expect(offsets).toEqual([0, 0]))
+  await waitFor(() => expect(result.current.items.map(item => item.session.sessionId)).toEqual(['new', 'a']))
 })

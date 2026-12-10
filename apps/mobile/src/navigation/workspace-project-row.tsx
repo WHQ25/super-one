@@ -6,7 +6,7 @@ import type { RelayClient } from '@superone/relay-client'
 import { useMobileLocale } from '../i18n/context'
 import type { Project } from '../project-types'
 import { projectHasAttention } from '../session-activity-state'
-import type { SessionListItem, SessionListRow } from '../session-list-state'
+import { listActivityPaths, type SessionListItem, type SessionListRow } from '../session-list-state'
 import { useMobileTheme } from '../theme/context'
 import { SessionListBody, SwipeSessionRow, type SessionListActions } from '../ui'
 import { sessionListSlots } from '../ui/session-list-body'
@@ -50,8 +50,8 @@ export function WorkspaceProjectRow(props: WorkspaceProjectRowProps) {
   const { tokens: { colors, radius } } = useMobileTheme()
   const activity = useContext(SessionActivityContext)
   const storageKey = props.cacheKey ?? resolveWorkspaceCacheKey(props.project.path, props.environmentId)
-  const needsAttention = projectHasAttention(activity, storageKey)
-    || (!props.environmentId && storageKey !== props.project.path && projectHasAttention(activity, props.project.path))
+  const needsAttention = listActivityPaths(storageKey, props.project.path, props.environmentId)
+    .some((path) => projectHasAttention(activity, path))
   const expanded = props.hideHeader ? true : props.expanded
   // Read the first time this project is expanded, and kept after. Collapsing
   // hides the ordinary list instead of dropping it, so re-expanding costs no

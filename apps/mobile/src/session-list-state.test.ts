@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   flattenSessionGroups,
   groupSessionRows,
+  listActivityPaths,
   mergeActivityIntoRows,
   partitionSessionGroups,
   projectListChanged,
@@ -227,7 +228,7 @@ describe('mergeActivityIntoRows', () => {
       elsewhere: {
         sessionId: 'elsewhere', projectPath: '/other', status: 'idle', pendingCount: 1, title: 'Other',
       },
-    }, '/repo')
+    }, ['/repo'])
     expect(merged.map((session) => session.sessionId)).toEqual(['missing', 'listed', 'other-project'])
     expect(merged[0]).toMatchObject({ title: 'Allow Bash?', pendingCount: 1, provider: 'claude' })
     expect(merged[1]?.pendingCount).toBe(1)
@@ -236,7 +237,7 @@ describe('mergeActivityIntoRows', () => {
   it('keeps the collaboration parent of a live session it inserts', () => {
     const merged = mergeActivityIntoRows([row('parent')], {
       child: { sessionId: 'child', projectPath: '/repo', status: 'streaming', pendingCount: 0, parentSessionId: 'parent' },
-    }, '/repo')
+    }, ['/repo'])
     expect(groupSessionRows(merged).map(({ parent, children }) => [parent.sessionId, children.map((child) => child.sessionId)]))
       .toEqual([['parent', ['child']]])
   })
@@ -245,7 +246,7 @@ describe('mergeActivityIntoRows', () => {
     const merged = mergeActivityIntoRows([row('listed')], {
       listed: { sessionId: 'listed', projectPath: '/repo', status: 'idle', pendingCount: 0, realtimeActive: true },
       voice: { sessionId: 'voice', projectPath: '/repo', status: 'idle', pendingCount: 0, realtimeActive: true, title: 'Call' },
-    }, '/repo')
+    }, ['/repo'])
     expect(merged.map((session) => [session.sessionId, session.realtimeActive])).toEqual([['voice', true], ['listed', true]])
     expect(partitionSessionGroups(groupSessionRows(merged)).attention).toHaveLength(2)
   })
@@ -262,9 +263,25 @@ describe('mergeActivityIntoRows', () => {
       idle: {
         sessionId: 'idle', projectPath: '/repo', status: 'idle', pendingCount: 0, title: 'Idle elsewhere',
       },
-    }, '/repo')
+    }, ['/repo'])
     expect(merged.map((session) => session.sessionId)).toEqual(['running', 'listed'])
     expect(merged[0]).toMatchObject({ title: 'Long running task', status: 'streaming' })
+  })
+
+  it('leaves a row alone when the same session id is live in another project', () => {
+    const listed = { ...row('shared'), provider: 'claude' as const }
+    const merged = mergeActivityIntoRows([listed], {
+      shared: { sessionId: 'shared', projectPath: '/desktop/repo', status: 'idle', pendingCount: 1, provider: 'acp-antigravity' },
+    }, ['remote:node:/repo'])
+    expect(merged).toEqual([listed])
+  })
+})
+
+describe('listActivityPaths', () => {
+  it('also accepts the bare path for a host-less list keyed apart from it', () => {
+    expect(listActivityPaths('remote:node:/repo', '/repo')).toEqual(['remote:node:/repo', '/repo'])
+    expect(listActivityPaths('remote:node:/repo', '/repo', 'node')).toEqual(['remote:node:/repo'])
+    expect(listActivityPaths('/repo', '/repo')).toEqual(['/repo'])
   })
 })
 

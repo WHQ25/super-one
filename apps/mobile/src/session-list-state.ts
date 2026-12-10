@@ -157,10 +157,21 @@ const holdsSession = (group: SessionListGroup, sessionId: string) =>
   group.parent.sessionId === sessionId || group.children.some((child) => child.sessionId === sessionId)
 
 /**
+ * The activity `projectPath`s that belong to one listed project: its list key,
+ * plus the bare path when a host-less list keys it differently.
+ */
+export function listActivityPaths(key: string, projectPath: string, environmentId?: string | null): string[] {
+  return !environmentId && key !== projectPath ? [key, projectPath] : [key]
+}
+
+/**
  * Overlay live activity onto listed rows, and insert a live/unseen/pending
  * session the host has not paged in yet so the sidebar can still name it. An
  * inserted collaboration child keeps its parent, so it nests rather than
  * rendering beside the parent it belongs to.
+ *
+ * Activity is keyed by session id alone and arrives from every host the phone
+ * hears, so only an entry for this project (`projectPaths`) touches its rows.
  */
 export function mergeActivityIntoRows(
   rows: SessionListRow[],
@@ -176,11 +187,12 @@ export function mergeActivityIntoRows(
     realtimeActive?: boolean
     parentSessionId?: string | null
   }>>,
-  projectPath?: string | null,
+  projectPaths?: readonly string[] | null,
 ): SessionListRow[] {
+  const inProject = (path: string) => !projectPaths || projectPaths.includes(path)
   const merged = rows.map((row) => {
     const extra = activity[row.sessionId]
-    if (!extra) return row
+    if (!extra || !inProject(extra.projectPath)) return row
     return {
       ...row,
       pendingCount: extra.pendingCount,
@@ -195,7 +207,7 @@ export function mergeActivityIntoRows(
   const known = new Set(merged.map((row) => row.sessionId))
   const extras: SessionListRow[] = []
   for (const session of Object.values(activity)) {
-    if (projectPath && session.projectPath !== projectPath) continue
+    if (!inProject(session.projectPath)) continue
     if (known.has(session.sessionId)) continue
     if (!sessionIsLive(session)) continue
     extras.push({

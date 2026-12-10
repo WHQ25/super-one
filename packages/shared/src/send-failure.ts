@@ -1,7 +1,7 @@
 import type { AgentEvent, ChatMessage, ChatMessageContext, ChatMessageReplyComment, ContentBlock, ImageAttachment } from './agent-types'
 import { parseInputRequestError } from './input-request'
 import { messageContextSuffix } from './message-context-text'
-import { joinComposerTextSegments } from './user-message-parts'
+import { composerTextParts, joinComposerTextSegments } from './user-message-parts'
 import type { DraftSessionSettings } from './environment/draft-rpc'
 
 /** Desktop recovery for a remote first turn that the node may never have seen. */
@@ -116,10 +116,9 @@ export function failedMessageResend(message: ChatMessage): FailedMessageResend |
   const failure = message.metadata?.sendFailure
   if (!failure || parseInputRequestError(failure.error)) return null
   const text = joinComposerTextSegments(message.content.flatMap((b) => (b.type === 'text' ? [b] : []))).trim()
-  const parts = message.content.flatMap((b) => (b.type === 'text' || b.type === 'image' || b.type === 'document' ? [b] : []))
   return {
     clientMessageId: message.id,
-    content: joinComposerTextSegments(parts).trim() + messageContextSuffix(message),
+    content: joinComposerTextSegments(composerTextParts(message.content)).trim() + messageContextSuffix(message),
     text,
     userMessageContent: message.content,
     ...(message.contexts?.length ? { contexts: message.contexts } : {}),

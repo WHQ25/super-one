@@ -7,6 +7,9 @@ let stories: typeof import('./ChatComposerShell.stories')
 beforeAll(async () => {
   // jsdom has no FontFaceSet; the editor waits for browser font metrics.
   Object.defineProperty(document, 'fonts', { configurable: true, value: { ready: Promise.resolve() } })
+  // jsdom has no Range geometry; ProseMirror measures the caret in a text draft to scroll it into view.
+  Range.prototype.getClientRects ??= () => ({ length: 0, item: () => null, [Symbol.iterator]: function* () {} }) as unknown as DOMRectList
+  Range.prototype.getBoundingClientRect ??= () => new DOMRect(0, 0, 0, 0)
   stories = await import('./ChatComposerShell.stories')
   window.app.collaborationMailbox = { list: async () => [], onChanged: () => () => {} }
 }, 60_000)

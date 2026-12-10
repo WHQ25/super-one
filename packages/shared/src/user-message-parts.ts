@@ -23,6 +23,11 @@ type ComposerTextSegment = { text: string; isPaste?: boolean }
 /** A composer block as the agent text sees it: text, or an attachment chip by name. */
 export type ComposerTextPart = ComposerTextSegment | { type: 'image' | 'document'; name?: string }
 
+/** The blocks of a user message that make up its agent text. */
+export function composerTextParts(blocks: readonly ContentBlock[]): ComposerTextPart[] {
+  return blocks.flatMap((block) => (block.type === 'text' || block.type === 'image' || block.type === 'document' ? [block] : []))
+}
+
 /**
  * Model-facing text: a one-line paste joins adjacent words; other blocks start a
  * line. An attachment between words stays in place as its name — the same name

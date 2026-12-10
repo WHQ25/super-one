@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { attachmentForBlock, isComposerPasteChip, isLongPaste, joinComposerTextSegments, mentionLabel, messageContextsAbove, pasteSummary, userMessageParts } from './user-message-parts'
+import type { ChatMessage } from './agent-types'
 import { wrapImageEditMention } from './image-edit-tags'
 
 describe('joinComposerTextSegments', () => {
@@ -66,9 +67,9 @@ describe('attachmentForBlock', () => {
 
 describe('image edit mentions', () => {
   const tag = wrapImageEditMention('image-edit:move:e1:0', 'target 1')
-  const message = {
-    id: 'm1', role: 'user' as const, timestamp: 0,
-    content: [{ type: 'text' as const, text: `move ${tag} left` }],
+  const message: ChatMessage = {
+    id: 'm1', role: 'user', status: 'complete', createdAt: '2026-12-10T00:00:00.000Z', providerId: 'user',
+    content: [{ type: 'text', text: `move ${tag} left` }],
     contexts: [
       { appId: 'image-edit:move:e1:0', appName: 'street.jpg', summary: 'Move Buildings', content: '<image_edit>…' },
       { appId: 'image-edit:removeBackground:e1:1', appName: 'street.jpg', summary: 'Remove Background', content: '…</image_edit>' },

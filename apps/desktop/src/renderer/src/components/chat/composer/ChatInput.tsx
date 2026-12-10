@@ -215,7 +215,7 @@ function SessionChatInput({
     const [modArgMatches, setModArgMatches] = useState<ReturnType<typeof computeMatchingSlashCommands>>([])
     const sessionScope = useSessionScope()
     const mcpRoute = useMcpAppFileRoute(sessionScope)
-    const { text, draftJson, status, interruptPending, attachments, browserAnnotations, imageEdits, mentions, permissionMode, openCodeAgentId, hasPendingInteraction, queuedMessages, miniAppContexts, userSelections, replyComments, projectExtraDirs, additionalDirs, additionalDirsDirty } =
+    const { text, draftJson, status, interruptPending, attachments, browserAnnotations, mentions, permissionMode, openCodeAgentId, hasPendingInteraction, queuedMessages, miniAppContexts, userSelections, replyComments, projectExtraDirs, additionalDirs, additionalDirsDirty } =
       useActiveSession(useShallow((s) => ({
         text: s.draftText,
         draftJson: s.draftJson,
@@ -223,7 +223,6 @@ function SessionChatInput({
         interruptPending: s.interruptPending,
         attachments: s.attachments,
         browserAnnotations: s.browserAnnotations,
-        imageEdits: s.imageEdits,
         mentions: s.mentions,
         permissionMode: s.permissionMode,
         openCodeAgentId: s.openCodeAgentId,
@@ -408,7 +407,7 @@ function SessionChatInput({
     const canOpenSideChat = useCanOpenSideChat()
     const isCodexPlanMode = activeProviderForResources === 'codex' && selectedCodexCollaborationMode === 'plan'
     const planMode = inPlanMode(activeProviderForResources, { permissionMode, selectedCodexCollaborationMode, openCodeAgentId })
-    const hasContent = text.trim().length > 0 || attachments.length > 0 || browserAnnotations.length > 0 || imageEdits.length > 0 || replyComments.length > 0 || mentions.length > 0 || hasPasteChips
+    const hasContent = text.trim().length > 0 || attachments.length > 0 || browserAnnotations.length > 0 || replyComments.length > 0 || mentions.length > 0 || hasPasteChips
     const codexDirsPendingNextTurn = activeProviderForResources === 'codex' && isStreaming && additionalDirsDirty
     const sessionProject = sessionScope?.projectPath ?? activeProject
     const scheduleServed = useEnvironmentServes(sessionProject, 'session.scheduledSend.set')

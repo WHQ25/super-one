@@ -8,6 +8,17 @@ describe('joinComposerTextSegments', () => {
     expect(joinComposerTextSegments([{ text: 'Before', isPaste: false }, { text: 'paste', isPaste: true }, { text: 'after', isPaste: false }])).toBe('Before paste after')
     expect(joinComposerTextSegments([{ text: 'Before', isPaste: false }, { text: 'line one\nline two', isPaste: true }, { text: 'after', isPaste: false }])).toBe('Before\nline one\nline two\nafter')
   })
+
+  it('names attachments between words in place and leaves leading and trailing ones to the attachment note', () => {
+    expect(joinComposerTextSegments([
+      { type: 'image', name: 'lead.png' },
+      { text: 'like', isPaste: false },
+      { type: 'image', name: 'a.png' },
+      { type: 'document', name: 'b.pdf' },
+      { text: 'line one\nline two', isPaste: true },
+      { type: 'image', name: 'tail.png' },
+    ])).toBe('like [image: "a.png"] [file: "b.pdf"] line one\nline two')
+  })
 })
 
 describe('pasteSummary', () => {

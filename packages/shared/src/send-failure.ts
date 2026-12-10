@@ -116,9 +116,10 @@ export function failedMessageResend(message: ChatMessage): FailedMessageResend |
   const failure = message.metadata?.sendFailure
   if (!failure || parseInputRequestError(failure.error)) return null
   const text = joinComposerTextSegments(message.content.flatMap((b) => (b.type === 'text' ? [b] : []))).trim()
+  const parts = message.content.flatMap((b) => (b.type === 'text' || b.type === 'image' || b.type === 'document' ? [b] : []))
   return {
     clientMessageId: message.id,
-    content: text + messageContextSuffix(message),
+    content: joinComposerTextSegments(parts).trim() + messageContextSuffix(message),
     text,
     userMessageContent: message.content,
     ...(message.contexts?.length ? { contexts: message.contexts } : {}),

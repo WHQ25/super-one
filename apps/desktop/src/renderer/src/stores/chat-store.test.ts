@@ -6674,6 +6674,25 @@ describe('reply comments (sticky notes on agent replies)', () => {
       contexts: row.contexts,
     })
   })
+
+  it('keeps an attachment between words in place by name for the agent, and as a chip in the bubble', async () => {
+    const file = (id: string, name: string, mimeType = 'image/png') => ({ id, name, mimeType, base64: 'AAAA' })
+    const attachments = [file('lead', 'brief.pdf', 'application/pdf'), file('style', 'style.png'), file('spec', 'spec.pdf', 'application/pdf'), file('tail', 'tail.png')]
+    await useChatStore.getState().sendMessage('make the sign\nlike\nneon', [
+      { attachmentId: 'lead' },
+      { text: 'make the sign', isPaste: false },
+      { attachmentId: 'style' },
+      { text: 'like', isPaste: false },
+      { attachmentId: 'spec' },
+      { text: 'neon', isPaste: false },
+      { attachmentId: 'tail' },
+    ], [], attachments)
+    const payload = mockWindowEnvironment.sendSessionMessage.mock.calls[0][1]
+    expect(payload.text).toBe('make the sign [image: "style.png"] like [file: "spec.pdf"] neon')
+    const row = getActiveDraftSession('/test')!.messages.find((m) => m.role === 'user')!
+    expect(row.content.map((b) => (b.type === 'text' ? b.text : b.type))).toEqual(['document', 'make the sign', 'image', 'like', 'document', 'neon', 'image'])
+    expect(failedMessageResend({ ...row, metadata: { sendFailure: { error: 'offline' } } })?.content).toBe(payload.text)
+  })
 })
 
 describe('streamingTokens lifecycle around turn boundaries', () => {

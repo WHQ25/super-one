@@ -295,7 +295,10 @@ the editor mounts; old restore requests do not take focus on later mounts.
 Image attachments are downscaled to at most 2000 px for the agent to view: Claude,
 ACP and OpenCode get them inline, Codex as `localImage`. When the copy was
 downscaled, the full-size original is kept for file-path tools, and the
-attachment note names it instead of the copy.
+attachment note names it instead of the copy. An attachment chip placed between
+words stays in the agent's text by that same name (`like [image: "style.png"] at
+night`), so the sentence keeps its meaning; chips before or after all the text are
+left to the note. The bubble keeps the chip itself.
 - **Where the original lives:**
   - Local session: the user's own file, or a pasted image beside the turn
     attachments.

@@ -1,5 +1,6 @@
 import type { McpServerInfo } from '@superone/shared/agent-types'
 import { projectRpc, type ProjectRpcClient } from './project-rpc'
+import { projectServes } from './environment-methods'
 
 export type McpServerRow = {
   name: string
@@ -48,7 +49,8 @@ export function mcpServerRows(servers: readonly McpServerInfo[]): McpServerRow[]
 export async function requestMcpServers(
   client: ProjectRpcClient,
   projectPath: string,
-): Promise<{ rows: McpServerRow[]; error?: string }> {
+): Promise<{ rows: McpServerRow[]; error?: string; unsupported?: true }> {
+  if (!await projectServes(client, projectPath, 'mcp.status')) return { rows: [], unsupported: true }
   const reply = await projectRpc(client, projectPath, 'mcp.status') as { servers?: McpServerInfo[]; error?: string }
   if (typeof reply?.error === 'string' && reply.error) return { rows: [], error: reply.error }
   return { rows: mcpServerRows(Array.isArray(reply?.servers) ? reply.servers : []) }

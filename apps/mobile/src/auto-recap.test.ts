@@ -3,17 +3,26 @@ import { AWAY_RECAP_POLL_MS, LOSE_DEBOUNCE_MS } from '@superone/shared/recap-foc
 import { createMobileAutoRecap, requestAutoSessionRecap } from './auto-recap'
 
 describe('requestAutoSessionRecap', () => {
+  /** A host whose descriptor declares `methods`. */
+  const declares = (...methods: string[]) => async () => ({ capabilities: { methods } }) as never
+
   it('sends auto true and treats ok as success', async () => {
     const controlledRpc = vi.fn(async () => ({ ok: true }))
     const resource = { environmentId: 'desktop', sessionId: 'sid' }
-    await expect(requestAutoSessionRecap({ controlledRpc }, resource)).resolves.toBe(true)
+    await expect(requestAutoSessionRecap({ controlledRpc, rpc: declares('session.recap') }, resource)).resolves.toBe(true)
     expect(controlledRpc).toHaveBeenCalledWith(resource, 'session.recap', { auto: true })
   })
 
   it('returns false when the host skips or the RPC throws', async () => {
     const resource = { environmentId: 'desktop', sessionId: 'sid' }
-    await expect(requestAutoSessionRecap({ controlledRpc: async () => ({ ok: false }) }, resource)).resolves.toBe(false)
-    await expect(requestAutoSessionRecap({ controlledRpc: async () => { throw new Error('offline') } }, resource)).resolves.toBe(false)
+    await expect(requestAutoSessionRecap({ controlledRpc: async () => ({ ok: false }), rpc: declares('session.recap') }, resource)).resolves.toBe(false)
+    await expect(requestAutoSessionRecap({ controlledRpc: async () => { throw new Error('offline') }, rpc: declares('session.recap') }, resource)).resolves.toBe(false)
+  })
+
+  it('does not ask a host that does not declare recap', async () => {
+    const controlledRpc = vi.fn(async () => ({ ok: true }))
+    await expect(requestAutoSessionRecap({ controlledRpc, rpc: declares('session.send') }, { environmentId: 'node-1', sessionId: 'sid' })).resolves.toBe(false)
+    expect(controlledRpc).not.toHaveBeenCalled()
   })
 })
 

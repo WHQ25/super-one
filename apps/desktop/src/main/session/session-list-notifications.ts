@@ -14,8 +14,8 @@ export function bindSessionListNotifications(
   remoteEvent: (event: AgentEvent) => void,
   readChange: (projectPath: string, sessionId: string) => SessionListChange,
 ): () => void {
-  return watchSessionList((projectPath, sessionId) => {
-    desktopChanged(projectPath)
+  return watchSessionList((projectPath, sessionId, options) => {
+    if (!options?.remoteOnly) desktopChanged(projectPath)
     let change: SessionListChange | null = null
     // The write already committed: a failed row read costs phones a re-read, not the write.
     if (sessionId) {

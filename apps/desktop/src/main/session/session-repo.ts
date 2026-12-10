@@ -542,6 +542,7 @@ export function saveSessionStateBySid(input: SaveSessionStateInput): void {
   // runtime (phone/node create) carries no harness or branch yet, so this
   // persist is also what corrects the list's icon and branch.
   let listRowChanged = false
+  let listRowMoved = false
 
   const tx = db.transaction(() => {
     const sessionRow = db.prepare(`
@@ -561,8 +562,8 @@ export function saveSessionStateBySid(input: SaveSessionStateInput): void {
       || sessionRow.git_branch !== (input.gitBranch ?? null)
       || sessionRow.worktree_path !== (input.worktreePath ?? null)
       || (input.acpAgentId != null && sessionRow.acp_agent_id !== input.acpAgentId)
-      // A new user message moves the row to the top of its project.
-      || (lastUserMessageAt != null && sessionRow.last_user_message_at !== lastUserMessageAt)
+    // A new user message moves the row to the top of its project.
+    listRowMoved = lastUserMessageAt != null && sessionRow?.last_user_message_at !== lastUserMessageAt
 
     upsertSession.run(
       input.sid,
@@ -650,11 +651,14 @@ export function saveSessionStateBySid(input: SaveSessionStateInput): void {
   // The opening voice line can arrive while this sid is still a draft.
   flushPendingRealtimeTimeline(input.sid)
 
-  // Only when the row appears, moves (a new user message) or its harness/branch
-  // changes, not on every persist: this runs on each state change of a
-  // streaming turn. The row's other list-visible fields have their own
-  // notifications (`renameSession`, `pinSession`, `hideSession`).
+  // Only when the row appears, moves or its harness/branch changes, not on
+  // every persist: this runs on each state change of a streaming turn. The
+  // row's other list-visible fields have their own notifications
+  // (`renameSession`, `pinSession`, `hideSession`). A move alone goes to remote
+  // clients only: a desktop window answers the signal by re-reading its whole
+  // sidebar, and every send is not worth that.
   if (listRowChanged) notifySessionList(input.projectPath, input.sid)
+  else if (listRowMoved) notifySessionList(input.projectPath, input.sid, { remoteOnly: true })
 
   // Activity stats are best-effort and must not fail the message persist
   // acknowledgement: usage_counted_at is already committed above, so a throw

@@ -13,8 +13,15 @@ import type { SessionRef } from '@superone/shared/environment/refs'
  * notification hung off each of those would be missed by whichever call site is
  * added next.
  */
-/** `sessionId` names the one session a write changed; a bulk write leaves it out. */
-export type SessionListWatcher = (projectPath: string, sessionId?: string) => void
+/**
+ * `sessionId` names the one session a write changed; a bulk write leaves it
+ * out. `remoteOnly` is a change only remote clients need to hear.
+ */
+export type SessionListWatcher = (projectPath: string, sessionId?: string, options?: SessionListNotifyOptions) => void
+
+export interface SessionListNotifyOptions {
+  remoteOnly?: boolean
+}
 
 const sessionListWatchers = new Set<SessionListWatcher>()
 
@@ -24,9 +31,9 @@ export function watchSessionList(watcher: SessionListWatcher): () => void {
 }
 
 /** No-op for a project that could not be resolved — there is nothing to name. */
-export function notifySessionList(projectPath: string | null | undefined, sessionId?: string): void {
+export function notifySessionList(projectPath: string | null | undefined, sessionId?: string, options?: SessionListNotifyOptions): void {
   if (!projectPath) return
-  for (const watcher of sessionListWatchers) watcher(projectPath, sessionId)
+  for (const watcher of sessionListWatchers) watcher(projectPath, sessionId, options)
 }
 
 /**

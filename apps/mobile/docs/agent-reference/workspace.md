@@ -134,7 +134,10 @@ write that adds, removes, renames or reorders a row (a new user message moves it
 emits `session_list_changed` on the `sessionList` topic every connected device
 subscribes to, with no top-level `sessionId`. When one session changed it carries
 that row as the project page lists it (`upsert`) or its removal from the page
-(`remove`); a bulk write sends the bare invalidation. The shell reads it in
+(`remove`); a bulk write, or a send being armed (the page lists those first,
+so an old row must be read into place), sends the bare invalidation. Desktop
+windows do not hear a row that only moved: they re-read their whole sidebar on
+the signal. The shell reads it in
 `onArrived`, off each raw batch as it arrives — not `onEvents`, which a session
 restore holds back and then hands only to that session's runtime; drafts and
 session activity are read there for the same reason. A delta patches the cached

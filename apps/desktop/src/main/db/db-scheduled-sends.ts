@@ -270,9 +270,14 @@ export function deleteScheduledSendBySource(sessionId: string, source: Scheduled
   if (prev?.source === source) notifyScheduledListChange(sessionId, prev, null)
 }
 
-/** Draft mirroring can write every second; only a visible time change rereads the list. */
+/**
+ * Draft mirroring can write every second; only a visible time change rereads
+ * the list. A bare invalidation, not the row: the project page lists armed
+ * sends first, so an old session's row can join a partly loaded list on the
+ * phone only through a re-read.
+ */
 function notifyScheduledListChange(sessionId: string, prev: ScheduledSend | null, next: ScheduledSend | null): void {
   const previousTime = prev?.armed ? prev.sendAt : null
   const nextTime = next?.armed ? next.sendAt : null
-  if (previousTime !== nextTime) notifySessionList(projectPathOfSession(sessionId), sessionId)
+  if (previousTime !== nextTime) notifySessionList(projectPathOfSession(sessionId))
 }

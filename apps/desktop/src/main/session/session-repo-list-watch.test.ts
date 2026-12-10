@@ -98,16 +98,18 @@ function persist(): void {
 describe('session list watchers on the session-repo writes', () => {
   const changed: string[] = []
   const sessionIds: Array<string | undefined> = []
+  const remoteOnly: Array<boolean | undefined> = []
   let unwatch = () => {}
 
   beforeEach(() => {
     changed.length = 0
     sessionIds.length = 0
+    remoteOnly.length = 0
     getDbMock.mockReset()
     getProjectIdMock.mockReset()
     getProjectIdMock.mockReturnValue('project-1')
     getDbMock.mockReturnValue(fakeDb())
-    unwatch = watchSessionList((projectPath, sessionId) => { changed.push(projectPath); sessionIds.push(sessionId) })
+    unwatch = watchSessionList((projectPath, sessionId, options) => { changed.push(projectPath); sessionIds.push(sessionId); remoteOnly.push(options?.remoteOnly) })
   })
   afterEach(() => { unwatch() })
 
@@ -115,14 +117,16 @@ describe('session list watchers on the session-repo writes', () => {
     persist()
     expect(changed).toEqual(['/repo'])
     expect(sessionIds).toEqual(['session-1'])
+    expect(remoteOnly).toEqual([undefined])
   })
 
   // The list is ordered by the last user message: a new one moves the row.
-  it('reports an existing session that gained a user message', () => {
+  it('reports an existing session that gained a user message, to remote clients only', () => {
     getDbMock.mockReturnValue(fakeDb({ storedRow: { provider_id: 'claude-base', git_branch: null, last_user_message_at: '2025-12-31T00:00:00.000Z' } }))
     persist()
     expect(changed).toEqual(['/repo'])
     expect(sessionIds).toEqual(['session-1'])
+    expect(remoteOnly).toEqual([true])
   })
 
   // Every state change of a streaming turn reaches this write, and a client
@@ -214,6 +218,17 @@ describe('session list notifications', () => {
       { type: 'session_list_changed', projectPath: '/repo', upsert: { sessionId: 'session-1', title: 'Row' } },
       { type: 'session_list_changed', projectPath: '/repo' },
     ])
+  })
+
+  // A desktop window re-reads its whole sidebar on the signal; a send is not worth that.
+  it('sends a row moved by a new user message to remote clients only', async () => {
+    const { notifySessionList } = await import('./session-list-watch')
+    const remoteEvents: AgentEvent[] = []
+    const desktopChanged = vi.fn()
+    unbind = bindSessionListNotifications(desktopChanged, event => remoteEvents.push(event), (_path, sessionId) => ({ remove: sessionId }))
+    notifySessionList('/repo', 'session-1', { remoteOnly: true })
+    expect(desktopChanged).not.toHaveBeenCalled()
+    expect(remoteEvents).toEqual([{ type: 'session_list_changed', projectPath: '/repo', remove: 'session-1' }])
   })
 
   // The write already committed; its caller must not see the row read fail.

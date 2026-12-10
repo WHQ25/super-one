@@ -184,6 +184,7 @@ import {
   type SessionStore,
 } from '@superone/runtime/session'
 import { createNodeSessionListNotices } from '../../../../cli/src/session/session-list-notices'
+import { nodeSessionListRow } from '@superone/runtime/server/session-list-row'
 import { resetDeliveryDatabase } from '../../test/fixtures/delivery-db'
 import { _resetHoldersForTests } from './delivery-holders'
 import { sealZoneFile } from './zone-delivery'
@@ -247,6 +248,7 @@ function listFramesFor(runtime: SessionRuntime, appended: Array<{ sessionId: str
     environmentId: 'env-1',
     listSessions: () => [...runtime.list()],
     getSession: (sessionId) => runtime.get(sessionId),
+    listRow: (session) => nodeSessionListRow(session, runtime.messageCount(session.sessionId)),
     projectPath: (projectId) => (projectId === 'p1' ? '/work/app' : null),
   })
   const frames: Array<{ events: Array<{ type: string; projectPath?: string }> }> = []
@@ -727,8 +729,8 @@ describe('desktopHostActionExecutor', () => {
     expect(mcpSurface.executeSuperoneMcpTool).not.toHaveBeenCalled()
     expect(renameTags.applyRenameTags).not.toHaveBeenCalled()
     const frames = listFramesFor(runtime, appended)
-    expect(frames.map((frame) => frame.events[0])).toEqual([
-      { type: 'session_list_changed', projectPath: '/work/app' },
+    expect(frames.map((frame) => frame.events[0])).toMatchObject([
+      { type: 'session_list_changed', projectPath: '/work/app', upsert: { sessionId: created.sessionId, tags: ['oauth'] } },
     ])
     await runtime.dispose()
   })
@@ -937,9 +939,10 @@ describe('desktopHostActionExecutor', () => {
     expect(mcpSurface.executeSuperoneMcpTool).not.toHaveBeenCalled()
 
     const frames = listFramesFor(runtime, appended)
-    expect(frames.map((frame) => frame.events[0])).toEqual([
-      { type: 'session_list_changed', projectPath: '/work/app' },
-      { type: 'session_list_changed', projectPath: '/work/app' },
+    const listed = { sessionId: created.sessionId, title: '排查远程节点 GPT 语音 404', tags: ['bug', 'voice', 'remote-node'] }
+    expect(frames.map((frame) => frame.events[0])).toMatchObject([
+      { type: 'session_list_changed', projectPath: '/work/app', upsert: listed },
+      { type: 'session_list_changed', projectPath: '/work/app', upsert: listed },
     ])
     const projects: Array<string | undefined> = []
     remoteListObserver('conn-1', new Map(), {

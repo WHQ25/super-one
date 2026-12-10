@@ -57,7 +57,7 @@ export function SessionArchiveToolBlock(props: SessionArchiveToolBlockProps) {
   return (
     <SessionArchiveToolBlockPresenter
       {...props}
-      onOpenProject={(projectPath) => useAppStore.getState().selectProject(projectPath.trim())}
+      onOpenProject={async (projectPath) => { await useAppStore.getState().selectProject(projectPath.trim()) }}
       onOpenSession={open}
       renderHarnessIcon={(harness, acpAgentId) => {
         const Icon = resolveSessionIcon(harness || null, acpAgentId)

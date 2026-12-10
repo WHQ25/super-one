@@ -70,7 +70,7 @@ it('names a phone routed through this computer to a remote session and offers Di
   }
 })
 
-it.each(['ImageEditDraft', 'ImageEditDraftNarrow'] as const)('keeps an image edit\'s inline chips after reopening the composer (%s)', async (name) => {
+it.each(['ImageEditStaged', 'ImageEditStagedNarrow'] as const)('keeps an image edit\'s inline chips after reopening the composer (%s)', async (name) => {
   const view = render(stories[name].render!({ showTodoPopup: false }, {} as never))
   try {
     const expectChips = () => expect(view.container.querySelectorAll('[data-testid="image-edit-chip"]')).toHaveLength(3)

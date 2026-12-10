@@ -138,7 +138,7 @@ export const PasteOnlyDraftDark: Story = { ...PasteOnlyDraft, globals: { theme: 
 export const PasteOnlyDraftChinese: Story = { ...PasteOnlyDraft, globals: { locale: 'zh' } }
 
 /** An AI image edit staged in the chat input: each change an inline chip among the text, surviving a reopen. */
-export const ImageEditDraft: Story = {
+export const ImageEditStaged: Story = {
   render: () => <DraftPreview imageEdit />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -148,8 +148,8 @@ export const ImageEditDraft: Story = {
     await waitFor(expectChips)
   },
 }
-export const ImageEditDraftNarrow: Story = { ...ImageEditDraft, render: () => <DraftPreview imageEdit narrow /> }
-export const ImageEditDraftDark: Story = { ...ImageEditDraft, globals: { theme: 'dark' } }
+export const ImageEditStagedNarrow: Story = { ...ImageEditStaged, render: () => <DraftPreview imageEdit narrow /> }
+export const ImageEditStagedDark: Story = { ...ImageEditStaged, globals: { theme: 'dark' } }
 
 export const Disconnecting: Story = { render: () => <DraftPreview busy /> }
 export const DisconnectError: Story = { render: () => <DraftPreview failure /> }

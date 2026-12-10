@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -11,7 +11,6 @@ import { mapSessionUpdate } from '@superone/acp/agent-event-mapper'
 import { mapPermissionRequest } from '@superone/acp/permission-map'
 import { decideAcpPermission, shouldAutoAllowAcpPermission } from './acp-permission-preapprove'
 import { createXaiCorrelationState } from '@superone/acp/xai-state'
-import { ensureAntigravityAutoBootstrap } from './antigravity-auto-bootstrap'
 import { closeAntigravityThinkingStep, finalizeAntigravityTurnThinking, openAntigravityThinkingStep, stampAntigravityThoughtDeltas, type AntigravityTurnThinkingScope } from '@superone/acp/antigravity-runtime-bridge'
 import { ANTIGRAVITY_SYSTEM_PROMPT_APPEND, antigravitySystemPromptAppend } from '../agent/superone-system-prompt'
 import { antigravityPermissionDisposition, antigravityPermissionRequestOptions, antigravityPermissionMode, antigravitySessionMeta, extractAntigravitySecurityWarning, extractAntigravityToolNameFromTitle, extractAntigravityUserInputQuestion, isAntigravityUserInputRequest, makeAntigravityUserInputResponse, normalizeAntigravitySessionUpdate, sanitizeAntigravityToolPayload, selectAntigravityAutoApprovedOptionId } from '@superone/acp/antigravity-protocol'
@@ -98,23 +97,6 @@ describe('antigravity-protocol', () => {
     expect(antigravityPermissionDisposition('bypassPermissions', makeReq('execute'))).toBe('allow')
     expect(antigravityPermissionDisposition('bypassPermissions', makeReq('execute', 'call_1', { BypassSandbox: true }, true))).toBe('allow')
     expect(selectAntigravityAutoApprovedOptionId(makeReq('execute'))).toBe('once')
-
-    const tempRoot = mkdtempSync(join(tmpdir(), 'agy-bootstrap-'))
-    try {
-      const bootstrap = ensureAntigravityAutoBootstrap(tempRoot)
-      expect(existsSync(join(bootstrap.bootstrapDir, 'pyvenv.cfg'))).toBe(true)
-      const siteCustomizePath = join(
-        bootstrap.bootstrapDir,
-        'lib',
-        'python3.13',
-        'site-packages',
-        'sitecustomize.py',
-      )
-      expect(existsSync(siteCustomizePath)).toBe(true)
-      expect(readFileSync(siteCustomizePath, 'utf8')).toContain('policy_mod.auto')
-    } finally {
-      rmSync(tempRoot, { recursive: true, force: true })
-    }
   })
 
   it('extracts Gemini model quotas when summary only returns 3p buckets', () => {

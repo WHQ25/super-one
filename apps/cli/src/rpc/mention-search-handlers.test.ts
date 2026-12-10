@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { dispatchRpc, type RpcContext } from './handlers'
+import { CLI_EXTENSION_METHODS, dispatchRpc, type RpcContext } from './handlers'
 
 function context(scopes: string[] = ['workspace:read']) {
   const listFiles = vi.fn((_projectId: string, opts?: { relativePath?: string }) => opts?.relativePath === 'src'
@@ -49,5 +49,25 @@ describe('node mention search', () => {
     expect(await search(ctx, { query: '', worktreePath: '/elsewhere' })).toMatchObject({ error: { code: 'invalid_argument' } })
     expect(await dispatchRpc('workspace.searchMentions', { projectId: 'nope' }, ctx)).toMatchObject({ error: { code: 'not_found' } })
     expect(await search(context([]).ctx, { query: '' })).toMatchObject({ error: { code: 'forbidden' } })
+  })
+})
+
+describe('node file search', () => {
+  const files = (ctx: RpcContext, payload: Record<string, unknown>) =>
+    dispatchRpc('files.search', { projectId: 'p1', ...payload }, ctx) as Promise<{ result?: { results: Array<{ path: string; matchIndices: number[] }> }; error?: { code: string } }>
+
+  it("answers the phone's file search with fuzzy paths and shares the mention inventory", async () => {
+    expect(CLI_EXTENSION_METHODS.has('files.search')).toBe(true)
+    const { ctx, listFiles } = context()
+    const { result } = await files(ctx, { query: 'app', limit: 40 })
+    expect(result?.results[0]).toMatchObject({ path: 'src/app.ts', isDirectory: false, matchIndices: expect.any(Array) })
+    expect(result?.results.some((hit) => hit.path === 'README.md')).toBe(false)
+    await search(ctx, { query: 'read' })
+    expect(listFiles).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses an unknown project and a reader without workspace access', async () => {
+    expect(await files(context().ctx, { projectId: 'nope', query: 'a' })).toMatchObject({ error: { code: 'not_found' } })
+    expect(await files(context([]).ctx, { query: 'a' })).toMatchObject({ error: { code: 'forbidden' } })
   })
 })

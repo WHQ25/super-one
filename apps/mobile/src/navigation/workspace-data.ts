@@ -152,12 +152,13 @@ export async function readProjectSessions(
     }
   }
   const result = await projectRpc(client, projectPath, 'sessionList.page', { limit, offset }) as {
-    sessions?: SessionListRow[]
+    sessions?: unknown
     totalCount?: number
     error?: string
   }
   if (result.error) throw new Error(result.error)
-  const sessions = result.sessions ?? []
+  // The same normalizer as a pushed row, so a patched list and a re-read agree.
+  const sessions = normalizeUniversalRows(result.sessions)
   return {
     sessions,
     totalCount: result.totalCount ?? offset + sessions.length + (sessions.length === limit ? 1 : 0),

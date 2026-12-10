@@ -847,6 +847,7 @@ export type Messages = {
       descriptionSuffix: string
       dontAsk: string
       delete: string
+      deleting: string
     }
     removeProject: {
       title: string
@@ -7488,6 +7489,7 @@ export const en: Messages = {
       descriptionSuffix: ':',
       dontAsk: "Don't ask again",
       delete: 'Delete',
+      deleting: 'Deleting…',
     },
     removeProject: {
       title: 'Remove Project?',

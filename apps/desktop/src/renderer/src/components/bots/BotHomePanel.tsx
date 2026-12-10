@@ -16,7 +16,7 @@ import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilit
 import { projectSessionKey } from '@superone/shared/remote-resource-key'
 import { closeSessionBoundTabs } from '@/lib/session-bound-tabs'
 import { isRunningChildSettleError, setSessionFlags, setSessionRead } from '@/lib/session-client'
-import { withSessionSettlePending } from '@/lib/session-settle-pending'
+import { withSessionSettlePending } from '@/lib/session-action-pending'
 import { useChatStore } from '@/stores/chat'
 import { setUnseenCompleted } from '@/stores/chat-store/helpers/unseen-completed'
 import { TodoListPanel, type TodoListPanelItem } from '../chat/TodoListPanel'

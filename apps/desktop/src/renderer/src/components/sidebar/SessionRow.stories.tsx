@@ -1,14 +1,16 @@
-import { useEffectEvent, useLayoutEffect } from 'react'
+import { useEffectEvent, useLayoutEffect, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import type { SessionHistoryEntry } from '@superone/shared/agent-types'
 import { useAppStore } from '@/stores/app'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
 import { useRealtimeCallStore } from '@/stores/realtime-call'
 import { useScheduledSendsStore } from '@/stores/scheduled-sends'
 import { connectionIdForProjectKey } from '@/lib/session-list-ops'
-import { setSessionSettlePending } from '@/lib/session-settle-pending'
+import { Button } from '@superone/ui/components/ui/button'
+import { runSessionDelete, setSessionDeletePhase, setSessionSettlePending, type SessionDeletePhase } from '@/lib/session-action-pending'
 import { SessionRow } from './SessionRow'
+import { destructiveColor } from './session-delete-story-utils'
 
 const FOLDER = '/storybook/super-one'
 
@@ -195,6 +197,93 @@ export const Unsettling: Story = {
     await expect(spinner.className).toContain('opacity-100')
     await expect(spinner.className.split(/\s+/)).not.toContain('w-0')
     await expect(canvasElement.querySelector('.lucide-undo-2')).toBeNull()
+  },
+}
+
+const DELETE_ROWS = [
+  entry('before', 'Fix relay reconnect loop'),
+  entry('doomed', 'Delete this remote session'),
+  entry('after', 'Review PR 412 settle flow'),
+]
+
+function DeletePhasePreview({ phase, activeId }: { phase: SessionDeletePhase; activeId?: string }) {
+  useLayoutEffect(() => {
+    setSessionDeletePhase(FOLDER, 'doomed', phase)
+    return () => setSessionDeletePhase(FOLDER, 'doomed', null)
+  }, [phase])
+  return <Preview activeId={activeId} rows={DELETE_ROWS.map((session) => ({ session }))} />
+}
+
+export const Deleting: Story = {
+  name: 'Delete shows a breathing trash',
+  render: () => <DeletePhasePreview phase="deleting" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const glyph = await canvas.findByLabelText('Deleting…')
+    await expect(glyph).toHaveClass('animate-session-deleting', 'text-destructive')
+    await expect(canvasElement.querySelector('[data-delete-phase="deleting"]')).toHaveAttribute('inert')
+    await expect(canvas.getByText('Delete this remote session').closest('.opacity-50')).not.toBeNull()
+    await expect(canvas.getByText('Fix relay reconnect loop').closest('.opacity-50')).toBeNull()
+  },
+}
+
+export const DeletingSelected: Story = {
+  name: 'Delete on the selected row',
+  render: () => <DeletePhasePreview phase="deleting" activeId="doomed" />,
+  play: async ({ canvasElement }) => {
+    const glyph = await within(canvasElement).findByLabelText('Deleting…')
+    await expect(glyph.closest('.sidebar-selected')).not.toBeNull()
+    await expect(getComputedStyle(glyph).color).not.toBe(destructiveColor(canvasElement))
+  },
+}
+
+/** Runs the real delete phases against a fake host call that settles after a moment. */
+function DeleteFlowPreview() {
+  const [rows, setRows] = useState(DELETE_ROWS)
+  useLayoutEffect(() => () => setSessionDeletePhase(FOLDER, 'doomed', null), [])
+  const run = (fail: boolean) => {
+    void runSessionDelete(FOLDER, 'doomed', {
+      remove: () => new Promise<void>((resolve, reject) => {
+        setTimeout(() => (fail ? reject(new Error('Node offline')) : resolve()), 1200)
+      }),
+      commit: () => setRows((current) => current.filter((row) => row.sessionId !== 'doomed')),
+    }).catch(() => {})
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <Preview rows={rows.map((session) => ({ session }))} />
+      <div className="flex gap-2">
+        <Button size="sm" variant="outline" onClick={() => run(false)}>Delete (succeeds)</Button>
+        <Button size="sm" variant="outline" onClick={() => run(true)}>Delete (fails)</Button>
+        <Button size="sm" variant="ghost" onClick={() => setRows(DELETE_ROWS)}>Reset</Button>
+      </div>
+    </div>
+  )
+}
+
+export const DeleteSucceeds: Story = {
+  name: 'Delete collapses the row once the host confirms',
+  render: () => <DeleteFlowPreview />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: 'Delete (succeeds)' }))
+    await expect(await canvas.findByLabelText('Deleting…')).toBeInTheDocument()
+    await waitFor(() => expect(canvasElement.querySelector('[data-delete-phase="removing"]')).not.toBeNull(), { timeout: 3000 })
+    await waitFor(() => expect(canvas.queryByText('Delete this remote session')).toBeNull(), { timeout: 3000 })
+    await expect(canvas.getByText('Review PR 412 settle flow')).toBeInTheDocument()
+  },
+}
+
+export const DeleteFails: Story = {
+  name: 'Delete shakes the row back when the host fails',
+  render: () => <DeleteFlowPreview />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: 'Delete (fails)' }))
+    await waitFor(() => expect(canvasElement.querySelector('[data-delete-phase="failed"]')).toHaveClass('animate-session-delete-shake'), { timeout: 3000 })
+    await waitFor(() => expect(canvasElement.querySelector('[data-delete-phase]')).toBeNull(), { timeout: 3000 })
+    await expect(canvas.getByText('Delete this remote session')).toBeInTheDocument()
+    await expect(canvas.queryByLabelText('Deleting…')).toBeNull()
   },
 }
 

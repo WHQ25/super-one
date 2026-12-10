@@ -13,7 +13,7 @@ import { hasFailedFirstSend } from '@/stores/chat-store/helpers/session-liveness
 import { closeSessionBoundTabs } from '@/lib/session-bound-tabs'
 import { isRunningChildSettleError, removeSession, setSessionFlags, setSessionRead } from '@/lib/session-client'
 import { canSettleSession } from '@/lib/session-menu-items'
-import { withSessionSettlePending } from '@/lib/session-settle-pending'
+import { runSessionDelete, withSessionSettlePending } from '@/lib/session-action-pending'
 import { spawnChildTurnOpen } from '@/lib/spawn-child-turn'
 import { ACTIVE_SESSION_PAGE_SIZE, isListedSession } from '@/lib/session-list-ops'
 import { useRealtimeCallStore } from '@/stores/realtime-call'
@@ -738,17 +738,9 @@ export function useSidebarSessions({ currentFolder, selectedHostConnectionId, ho
     }
   }, [applySettleSession, refreshFolderSessions, refreshPinned, refreshSettled, t])
 
-  const executeDeleteSession = useCallback(async (target: { sessionId: string; folderPath: string }) => {
+  /** Drops a session the host has already deleted from the open chat, renderer memory and every list. */
+  const dropDeletedSession = useCallback(async (target: { sessionId: string; folderPath: string }) => {
     const remote = parseRemoteProjectKey(target.folderPath)
-    const cached = useChatStore.getState().projectSessions[target.folderPath]?._sessions[target.sessionId]
-    const failed = remote && hasFailedFirstSend(cached) ? cached.messages[0] : null
-    if (failed && cached.firstSendDraft && !cached.hostSessionOwned) {
-      await consumeDraftForSession(target.folderPath, target.sessionId)
-    } else {
-      await removeSession(target.folderPath, target.sessionId)
-    }
-    if (failed) await resolveFailedRemoteSend(target.folderPath, failed.id)
-
     const current = useChatStore.getState().projectSessions[target.folderPath]
     if (current?._activeSessionId === target.sessionId) {
       if (remote) {
@@ -815,6 +807,29 @@ export function useSidebarSessions({ currentFolder, selectedHostConnectionId, ho
       refreshSettled()
     }
   }, [refreshFolderSessions, refreshPinned, refreshSettled, resetSession, removeSessionFromMemory])
+
+  /** Every delete entry point (confirm dialog, skip-confirm menu item) lands here, so it owns the error toast. */
+  const executeDeleteSession = useCallback(async (target: { sessionId: string; folderPath: string }) => {
+    const remote = parseRemoteProjectKey(target.folderPath)
+    const cached = useChatStore.getState().projectSessions[target.folderPath]?._sessions[target.sessionId]
+    const failed = remote && hasFailedFirstSend(cached) ? cached.messages[0] : null
+    try {
+      await runSessionDelete(target.folderPath, target.sessionId, {
+        remove: async () => {
+          if (failed && cached.firstSendDraft && !cached.hostSessionOwned) {
+            await consumeDraftForSession(target.folderPath, target.sessionId)
+          } else {
+            await removeSession(target.folderPath, target.sessionId)
+          }
+          if (failed) await resolveFailedRemoteSend(target.folderPath, failed.id)
+        },
+        commit: () => dropDeletedSession(target),
+      })
+    } catch (err) {
+      console.warn('[sidebar] delete failed:', err)
+      toast.error(err instanceof Error ? err.message : String(err))
+    }
+  }, [dropDeletedSession])
 
 
   return {

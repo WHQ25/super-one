@@ -249,4 +249,49 @@ describe('AskUserQuestionBlockPresenter', () => {
     expect(container!.textContent).toContain('Pricing layout')
     expect(container!.textContent).toContain('Which pricing layout do you prefer?')
   })
+
+  it('shows an Other answer without a preview placeholder and returns to it after inspecting an option', async () => {
+    const { button } = await mount({
+      toolUseId: 'auq-other',
+      params: {
+        previewFormat: 'html',
+        answers: { 'Where?': 'Bottom row' },
+        questions: [{
+          question: 'Where?',
+          header: 'Placement',
+          multiSelect: false,
+          options: [
+            { label: 'Status', description: 'Status line', preview: '<p>status</p>' },
+            { label: 'Card', description: 'Decision card', preview: '<p>card</p>' },
+          ],
+        }],
+      },
+    })
+    expect(container!.textContent).not.toContain('chat.askUser.selectOptionPreview')
+    expect(container!.querySelector('[data-preview]')).toBeNull()
+
+    await act(async () => button('Card').click())
+    expect(container!.querySelector('[data-preview]')?.textContent).toBe('<p>card</p>')
+
+    await act(async () => button('Bottom row').click())
+    expect(container!.querySelector('[data-preview]')).toBeNull()
+    expect(container!.textContent).toContain('Bottom row')
+  })
+
+  it('lays an Other answer out in one column when no preview is shown', async () => {
+    await mount({
+      params: {
+        previewFormat: 'markdown',
+        answers: { 'Where?': 'Bottom row' },
+        questions: [{
+          question: 'Where?',
+          header: 'Placement',
+          multiSelect: false,
+          options: [{ label: 'Card', description: 'Decision card', preview: '## card' }],
+        }],
+      },
+    })
+    expect(container!.querySelector('[class*="max-w-[40%]"]')).toBeNull()
+    expect(container!.textContent).toContain('Bottom row')
+  })
 })

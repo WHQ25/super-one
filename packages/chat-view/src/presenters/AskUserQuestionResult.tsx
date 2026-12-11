@@ -114,6 +114,22 @@ function QuestionNoteBox({ label, text }: { label: string; text: string }) {
   )
 }
 
+/** The Other answer; while an option is inspected, clicking it returns to the answer. */
+function OtherAnswerBox({ text, inspecting, onClick }: { text: string; inspecting: boolean; onClick: () => void }) {
+  const { t } = useTranslation()
+  if (!inspecting) return <QuestionNoteBox label={t('chat.askUser.otherLabel')} text={text} />
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="mt-2 flex w-full cursor-pointer items-baseline gap-2 rounded bg-muted/50 px-2 py-1 text-left text-xs text-foreground transition hover:bg-muted"
+    >
+      <span className="shrink-0 text-muted-foreground">{t('chat.askUser.otherLabel')}</span>
+      <span className="min-w-0 break-words">{text}</span>
+    </button>
+  )
+}
+
 function StatusBadge({ dismissed }: { dismissed: boolean }) {
   const { t } = useTranslation()
   if (!dismissed) return null
@@ -347,6 +363,14 @@ export function AskUserQuestionBlockPresenter({
     />
   )
 
+  const otherAnswer = otherText ? (
+    <OtherAnswerBox
+      text={otherText}
+      inspecting={inspectedLabel != null}
+      onClick={() => setInspectedByTab((prev) => ({ ...prev, [safeTab]: null }))}
+    />
+  ) : null
+
   return (
     <div
       data-tool-use-id={toolUseId}
@@ -386,21 +410,15 @@ export function AskUserQuestionBlockPresenter({
         <p className="mb-2 text-xs font-medium text-foreground">{activeQuestion.question}</p>
       )}
 
-      {isPreview ? (
+      {activePreview ? (
         <div className={cn('flex flex-col gap-3', !isHtml && '@[420px]:flex-row')}>
           <div className={cn('shrink-0', !isHtml && '@[420px]:max-w-[40%]')}>
             {optionButtons}
             {descriptionNode}
-            {otherText && <QuestionNoteBox label={t('chat.askUser.otherLabel')} text={otherText} />}
+            {otherAnswer}
           </div>
           <div className="min-w-0 flex-1">
-            {activePreview ? (
-              <QuestionPreviewBox content={activePreview} format={previewFormat} renderPreview={renderPreview} />
-            ) : (
-              <div className="flex h-full items-center justify-center rounded-md border border-dashed border-border/30 p-3 text-xs text-muted-foreground">
-                {t('chat.askUser.selectOptionPreview')}
-              </div>
-            )}
+            <QuestionPreviewBox content={activePreview} format={previewFormat} renderPreview={renderPreview} />
             {notes && <QuestionNoteBox label={t('chat.askUser.noteLabel')} text={notes} />}
           </div>
         </div>
@@ -408,7 +426,7 @@ export function AskUserQuestionBlockPresenter({
         <div>
           {optionButtons}
           {descriptionNode}
-          {otherText && <QuestionNoteBox label={t('chat.askUser.otherLabel')} text={otherText} />}
+          {otherAnswer}
           {notes && <QuestionNoteBox label={t('chat.askUser.noteLabel')} text={notes} />}
         </div>
       )}

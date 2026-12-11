@@ -105,6 +105,7 @@ describe('dispatchVoiceRpc', () => {
       attemptId: 'attempt-1',
       leaseId: 'lease-1',
       generation: 'g1',
+      // An older client may still send a voice; Codex 0.176+ takes it from the ChatGPT account.
       request: { sdp: 'v=0\r\na=offer', voice: 'juniper' },
     }, ctx)
 
@@ -121,10 +122,10 @@ describe('dispatchVoiceRpc', () => {
     expect(calls[1]?.params).toMatchObject({
       threadId: 'thread-1',
       version: 'v3',
-      voice: 'juniper',
       transport: { type: 'webrtc', sdp: 'v=0\r\na=offer' },
       initialItems: [{ role: 'developer', text: expect.stringContaining('SuperOne realtime voice session') }],
     })
+    expect(calls[1]?.params).not.toHaveProperty('voice')
     expect(calls[0]?.params).toMatchObject({ threadId: 'thread-1', model: 'gpt-5', effort: 'high', summary: 'concise' })
     expect(setVoiceActive).toHaveBeenCalledWith(true)
     expect(pushed).toEqual([expect.objectContaining({

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react-native'
-import { Animated, Easing } from 'react-native'
+import { Animated, Easing, type StyleProp, type ViewStyle } from 'react-native'
 import { useIconMotion } from './use-icon-motion'
 
 const SPIN_DURATION_MS = 1_100
@@ -18,9 +18,18 @@ export function SpinningIcon(props: {
   /** Slower than a busy spinner when the icon marks state rather than waiting. */
   durationMs?: number
 }) {
+  const Icon = props.icon
+  return (
+    <Spinning durationMs={props.durationMs}>
+      <Icon color={props.color} size={props.size} strokeWidth={props.strokeWidth} />
+    </Spinning>
+  )
+}
+
+/** Any mark rotating under the same motion gate as `SpinningIcon`. */
+export function Spinning(props: { durationMs?: number; style?: StyleProp<ViewStyle>; children: ReactNode }) {
   const animate = useIconMotion()
   const [spin] = useState(() => new Animated.Value(0))
-  const Icon = props.icon
   const duration = props.durationMs ?? SPIN_DURATION_MS
 
   useEffect(() => {
@@ -39,9 +48,5 @@ export function SpinningIcon(props: {
   }, [animate, duration, spin])
 
   const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] })
-  return (
-    <Animated.View style={{ transform: [{ rotate }] }}>
-      <Icon color={props.color} size={props.size} strokeWidth={props.strokeWidth} />
-    </Animated.View>
-  )
+  return <Animated.View style={[props.style, { transform: [{ rotate }] }]}>{props.children}</Animated.View>
 }

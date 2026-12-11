@@ -437,6 +437,7 @@ export const mobileChinese: Record<string, string> = {
   'Sending': '发送中',
   'Deleting': '删除中',
   'Stop': '停止',
+  'Stopping…': '正在停止…',
   'Send': '发送',
   'Browse project root': '浏览项目根目录',
   'Uncommitted changes': '未提交的更改',

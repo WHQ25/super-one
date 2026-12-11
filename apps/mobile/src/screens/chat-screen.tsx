@@ -133,6 +133,8 @@ export function ChatScreen(props: {
   previewMcpMention?: (value: string) => Promise<McpMentionReadResource | null>
   draft: string
   streaming: boolean
+  /** Stop was sent and the turn has not ended yet. */
+  stopping?: boolean
   /** See `ChatComposerProps.composerMode`. */
   composerMode?: ComposerMode | null
   onWebMessage: (raw: string) => void

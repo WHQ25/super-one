@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SUPERONE_SYSTEM_PROMPT_APPEND } from './superone-system-prompt'
+import { ANTIGRAVITY_SYSTEM_PROMPT_APPEND, SUPERONE_SYSTEM_PROMPT_APPEND } from './superone-system-prompt'
 import { TERMINAL_TABS_DESCRIPTION } from './superone-tool-descriptions'
 import { BROWSER_MEMORY_DISCOVERY_HINT, MEMORY_READ_POLICY, MEMORY_WRITE_POLICY } from './browser-memory'
 import { COMPUTER_MEMORY_DISCOVERY_HINT, DEVICE_MEMORY_DISCOVERY_HINT, INTERACTION_MEMORY_TOOL_DEFS } from './interaction-memory'
@@ -86,5 +86,11 @@ describe('SUPERONE_SYSTEM_PROMPT_APPEND', () => {
     expect(SUPERONE_SYSTEM_PROMPT_APPEND).toMatch(/!\[screenshot\]\(<\/Users\/me\/Library\/Application Support\/SuperOne\/shot\.png>\)/)
     expect(SUPERONE_SYSTEM_PROMPT_APPEND).toContain('@native/ui/media-gallery')
     expect(SUPERONE_SYSTEM_PROMPT_APPEND).toContain('@native/ui/files-previewer')
+  })
+
+  it('tells antigravity that image-generator subagent images are displayed automatically', () => {
+    expect(ANTIGRAVITY_SYSTEM_PROMPT_APPEND).toContain('`image-generator` subagent')
+    expect(ANTIGRAVITY_SYSTEM_PROMPT_APPEND).toMatch(/displayed automatically/)
+    expect(ANTIGRAVITY_SYSTEM_PROMPT_APPEND).toMatch(/Do not embed or link the generated image again/)
   })
 })

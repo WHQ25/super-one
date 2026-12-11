@@ -197,6 +197,16 @@ describe('applySessionListDelta', () => {
     expect(applySessionListDelta(partial, { upsert: at('older', 1) })).toBe(partial)
     expect(ids(applySessionListDelta(partial, { upsert: at('newer', 12) }))).toEqual(['newer', 'a', 'b', 'c'])
   })
+
+  // Host pages count listed rows; the next page's offset must too.
+  it('keeps a row that became settled until the next read but leaves it out of the count', () => {
+    const settled = applySessionListDelta(list, { upsert: { ...at('b', 5), isSettled: true } })
+    expect(ids(settled)).toEqual(['a', 'b', 'c'])
+    expect(settled.total).toBe(2)
+    expect(applySessionListDelta(settled, { remove: 'b' }).total).toBe(2)
+    expect(applySessionListDelta(settled, { upsert: at('b', 5) }).total).toBe(3)
+    expect(applySessionListDelta(list, { upsert: { ...at('elsewhere', 12), isSettled: true } })).toBe(list)
+  })
 })
 
 it('promotes pending groups ahead of recency, like the desktop sidebar', () => {

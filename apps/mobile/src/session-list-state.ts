@@ -1,5 +1,6 @@
 import type { HarnessId } from '@superone/shared/agent-types'
 import { sessionIsLive } from './session-activity-state'
+import { isListedSession } from '@superone/shared/session-list-visibility'
 
 /** One row of a remote project's session list, as `list_sessions` returns it. */
 export type SessionListRow = {
@@ -333,20 +334,25 @@ export function sortSessionRows(rows: SessionListRow[]): SessionListRow[] {
 
 /**
  * Patch one host change into a loaded list. A row outside the loaded window
- * joins only when it sorts inside it; paging reaches the rest. An inserted
- * row counts toward `total`: if it was already further down the host's list,
- * the next page comes back short and settles the count.
+ * joins only when it sorts inside it; paging reaches the rest. `total` counts
+ * listed rows, as host pages do: a row that becomes settled or hidden stays
+ * held until the next read but leaves the count. An inserted row counts: if it
+ * was already further down the host's list, the next page comes back short
+ * and settles the count.
  */
 export function applySessionListDelta<T extends { rows: SessionListRow[]; total: number }>(list: T, delta: SessionListDelta): T {
   if ('remove' in delta) {
-    const rows = list.rows.filter((row) => row.sessionId !== delta.remove)
-    return rows.length === list.rows.length ? list : { ...list, rows, total: Math.max(rows.length, list.total - 1) }
+    const removed = list.rows.find((row) => row.sessionId === delta.remove)
+    if (!removed) return list
+    const rows = list.rows.filter((row) => row !== removed)
+    return { ...list, rows, total: isListedSession(removed) ? Math.max(rows.filter(isListedSession).length, list.total - 1) : list.total }
   }
   const { upsert } = delta
-  const listed = list.rows.some((row) => row.sessionId === upsert.sessionId)
-  const rows = sortSessionRows([...list.rows.filter((row) => row.sessionId !== upsert.sessionId), upsert])
-  if (!listed && list.rows.length < list.total && rows.at(-1)?.sessionId === upsert.sessionId) return list
-  return { ...list, rows, total: listed ? list.total : list.total + 1 }
+  const held = list.rows.find((row) => row.sessionId === upsert.sessionId)
+  if (!held && !isListedSession(upsert)) return list
+  const rows = sortSessionRows([...list.rows.filter((row) => row !== held), upsert])
+  if (!held && list.rows.filter(isListedSession).length < list.total && rows.at(-1)?.sessionId === upsert.sessionId) return list
+  return { ...list, rows, total: list.total + Number(isListedSession(upsert)) - Number(!!held && isListedSession(held)) }
 }
 
 /** Whether the host reported its project list as changed in this batch. */

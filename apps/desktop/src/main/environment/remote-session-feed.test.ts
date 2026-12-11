@@ -115,6 +115,8 @@ describe('RemoteSessionFeed', () => {
     const stream = await joining
     source.topic(change(6))
     expect(onTopic.mock.calls.map(([frame]) => [frame.cursor.version, 'snapshot' in frame])).toEqual([[4, true], [4, false], [5, false], [6, false]])
+    // Where the reader would rejoin: the cut, and the newest version it was given of each topic.
+    expect(stream.position()).toEqual({ afterSequence: '7', epoch: 'e', versions: {}, topicCursors: { 'sessionList:env': { epoch: 'e', version: 6 } } })
     stream.close(); feed.close()
   })
   it('shares desktop/native interests and deduplicates a cursor cut against frames held during its read', async () => {

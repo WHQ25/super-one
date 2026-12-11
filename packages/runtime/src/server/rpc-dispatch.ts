@@ -34,6 +34,7 @@ import {
 import { meshDescriptorMembers, type MeshDescriptorMember } from '@superone/shared/environment/mesh-tool-schema'
 import { applySessionTagOp, parseSessionTagOp } from '@superone/shared/session-tags'
 import { parseSessionSearchProjectPaths, sessionSearchTier } from '@superone/shared/session-title-search'
+import { isListedSession } from '@superone/shared/session-list-visibility'
 import { cloneRepository, type CloneRepositoryInput } from '../git/clone'
 import { isGitRemoteName, samePath } from '../git/index'
 import { isGitMentionRefKind } from '@superone/shared/git-mention-query'
@@ -2607,9 +2608,12 @@ function handleSessionList(payload: unknown, ctx: RpcContext): RpcResult {
     ...(parentSessionId ? { parentSessionId } : {}),
   }
   // A narrowed grant has to see every row before the page cut, or a page of
-  // hidden harnesses would hide the sessions the grant does allow.
-  const rows = meshHarnessFilterActive(ctx.client)
-    ? meshRows(ctx.client, ctx.sessions.list(projectId, query)).slice(offset, offset + limit)
+  // hidden harnesses would hide the sessions the grant does allow. `listedOnly`
+  // cuts after dropping hidden and settled rows, so a sidebar page is full.
+  const listedOnly = p.listedOnly === true
+  const rows = meshHarnessFilterActive(ctx.client) || listedOnly
+    ? meshRows(ctx.client, ctx.sessions.list(projectId, query))
+      .filter(row => !listedOnly || isListedSession(row)).slice(offset, offset + limit)
     : ctx.sessions.list(projectId, { limit, offset, ...query })
   return { result: rows.map(s => mapSessionRow(s, ctx)) }
 }

@@ -406,5 +406,5 @@ test('forwards remote environmentId to session RPCs and isolates cache from loca
 
   await waitFor(() => expect(screen.getByText('Remote thread')).toBeTruthy())
   expect(screen.queryByText('Local thread')).toBeNull()
-  expect(request).toHaveBeenCalledWith('session.list', { projectId: 'proj-remote', limit: 31, offset: 0 }, { environmentId: 'env-remote' })
+  expect(request).toHaveBeenCalledWith('session.list', { projectId: 'proj-remote', limit: 31, offset: 0, listedOnly: true }, { environmentId: 'env-remote' })
 })

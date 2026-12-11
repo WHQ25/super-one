@@ -140,9 +140,12 @@ export async function readProjectSessions(
     // more follow; guessing from a full page instead made every refresh (which
     // asks for exactly the rows already loaded) report one more row, and the
     // list then paged for it and drew its loading row again each time.
+    // `listedOnly` leaves settled and hidden rows out of the page, as the
+    // desktop's does: a project of mostly settled sessions otherwise paged
+    // through them, one routed read and loading row per near-empty page.
     const rows = normalizeUniversalRows(await client.rpc<unknown[]>(
       'session.list',
-      { projectId, limit: limit + 1, offset },
+      { projectId, limit: limit + 1, offset, listedOnly: true },
       { environmentId },
     ))
     const sessions = rows.slice(0, limit)

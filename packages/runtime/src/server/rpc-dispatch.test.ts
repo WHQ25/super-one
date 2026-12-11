@@ -115,6 +115,25 @@ describe('session list brand', () => {
     expect(result.find((row) => row.sessionId === 'a')).not.toHaveProperty('acpAgentId')
   })
 
+  it('pages only listed rows when asked, so settled rows do not fill a sidebar page', async () => {
+    const mixed = [
+      sessionRecord({ sessionId: 's1', isSettled: true }),
+      sessionRecord({ sessionId: 'h', isHidden: true }),
+      sessionRecord({ sessionId: 'l1' }),
+      sessionRecord({ sessionId: 's2', isSettled: true }),
+      sessionRecord({ sessionId: 'l2' }),
+    ]
+    const host = projectsOnlyHost({ sessions: {
+      list: (_project: string, page?: { limit?: number; offset?: number }) => page?.limit === undefined ? mixed : mixed.slice(page.offset ?? 0, (page.offset ?? 0) + page.limit),
+      get: () => null,
+    } as unknown as SessionHostPort })
+    const ids = async (payload: Record<string, unknown>) =>
+      ((await dispatchRpc('session.list', { projectId: 'p1', ...payload }, host)).result as Array<{ sessionId: string }>).map(row => row.sessionId)
+    expect(await ids({ limit: 1, offset: 0, listedOnly: true })).toEqual(['l1'])
+    expect(await ids({ limit: 1, offset: 1, listedOnly: true })).toEqual(['l2'])
+    expect(await ids({ limit: 2, offset: 0 })).toEqual(['s1', 'h'])
+  })
+
   it('returns the session agent, then the provider config, and omits the field when neither exists', async () => {
     const own = await dispatchRpc('session.get', { sessionId: 'g', includeTranscript: false }, projectsOnlyHost({ sessions }))
     expect(own.result).toMatchObject({ acpAgentId: 'grok-build' })

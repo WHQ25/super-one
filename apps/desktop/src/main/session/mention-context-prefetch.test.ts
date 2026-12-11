@@ -12,6 +12,13 @@ vi.mock('../environment/environment-host', () => ({
   getEnvironmentHost: () => ({ listEnvironments: host.listEnvironments, getGateway: host.getGateway }),
 }))
 vi.mock('../mcp/environment-archive-tools', () => ({ otherMachinesRefusal: host.refusal }))
+vi.mock('../db/db-sessions', () => ({
+  loadSessionState: (id: string) => id === 's-desk' ? {
+    title: 'Desk work', provider: 'codex', selectedModel: 'gpt', gitBranch: 'main',
+    messages: [{ id: 'u1', role: 'user', status: 'complete', providerId: 'codex', createdAt: '2026-12-11T00:00:00Z', content: [{ type: 'text', text: 'desk note' }] }],
+  } : null,
+}))
+vi.mock('../db/database', () => ({ getDb: () => ({ prepare: () => ({ get: () => ({ created_at: '2026-12-10T00:00:00Z', tags_json: '[]' }) }) }) }))
 
 const { prefetchSessionMentions } = await import('./mention-context')
 
@@ -41,6 +48,14 @@ describe('prefetchSessionMentions', () => {
     expect(listMessages).toHaveBeenCalledWith(expect.objectContaining({ session: { environmentId: 'env-node', sessionId: 's-node' } }))
     expect(data).toMatchObject({ sessionId: 's-node', environmentId: 'env-node', title: 'Node work', harness: 'claude', messageCount: 9 })
     expect(data!.messages.map((m) => m.id)).toEqual(['u1', 'a1'])
+  })
+
+  it('reads a session on this desktop for a node, which cannot reach it', async () => {
+    const text = wrapSessionMention('s-desk', 'Desk work', undefined, 'env-desk')
+    const [data] = await prefetchSessionMentions(text, { sessionId: 's-node-agent', connectionId: 'c-node' })
+    expect(host.getGateway).not.toHaveBeenCalled()
+    expect(data).toMatchObject({ sessionId: 's-desk', environmentId: 'env-desk', title: 'Desk work', harness: 'codex', messageCount: 1 })
+    expect(data!.messages[0]!.content).toEqual([{ type: 'text', text: 'desk note' }])
   })
 
   it('skips tags without a host and tags naming the receiving host', async () => {

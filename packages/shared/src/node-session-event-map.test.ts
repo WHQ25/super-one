@@ -120,6 +120,13 @@ describe('mapNodeSessionEvents (text-only)', () => {
     } })], ctx)
     expect(events).toMatchObject([{ type: 'permission_request', request: { requestId: 'f1', requestKind: 'input_request', inputRequest, allowAlwaysAllow: false } }])
   })
+  it("carries a question's option previews and the node's previewFormat", () => {
+    const options = [{ label: 'Card', description: '', preview: '<div>card</div>' }]
+    expect(mapNodeSessionEvents([envelope({
+      eventType: 'session.question_requested',
+      payload: { interactionId: 'q2', kind: 'question', input: { previewFormat: 'html', questions: [{ question: 'Where?', header: 'Q', options, multiSelect: false }] } },
+    })], ctx)).toMatchObject([{ type: 'ask_user_question', request: { requestId: 'q2', previewFormat: 'html', questions: [{ options }] } }])
+  })
   it('keeps a provider approval lifetime and does not invent one on replay', () => {
     expect(mapNodeSessionEvents([envelope({
       eventType: 'session.permission_requested',

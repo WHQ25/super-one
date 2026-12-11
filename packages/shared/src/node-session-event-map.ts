@@ -21,13 +21,13 @@ import type {
   PermissionMode,
   PermissionRequest,
   PlanApprovalRequest,
-  UserQuestion,
 } from './agent-types'
 import { buildAgentErrorInfo } from './agent-error'
 import { stampCompletedAt } from './message-completed-at'
 import type { EnvironmentEventEnvelope } from './environment/events'
 import { SESSION_DURABLE_EVENT } from './environment/session-events'
 import { pendingSlashCommandFrom } from './slash-commands'
+import { questionRequestFromInput } from './node-session-messages'
 
 export type NodeSessionEventMapContext = {
   /** Desktop project key (`remote:<connectionId>:<hostPath>`) for chat routing. */
@@ -97,52 +97,16 @@ function stamp(
 function mapQuestionRequest(
   payload: Record<string, unknown>,
   fallbackId: string,
-): AskUserQuestionRequest | null {
+): AskUserQuestionRequest {
   const interactionId =
     asString(payload.interactionId) ?? asString(payload.requestId) ?? fallbackId
   const input = asRecord(payload.input)
-  const rawQuestions = Array.isArray(payload.questions)
-    ? payload.questions
-    : Array.isArray(input.questions)
-      ? input.questions
-      : []
-  const questions: UserQuestion[] = []
-  for (const q of rawQuestions) {
-    if (!q || typeof q !== 'object') continue
-    const row = q as Record<string, unknown>
-    const question = asString(row.question) ?? asString(row.header) ?? ''
-    if (!question) continue
-    const optionsRaw = Array.isArray(row.options) ? row.options : []
-    const options = optionsRaw
-      .map((opt) => {
-        if (!opt || typeof opt !== 'object') return null
-        const o = opt as Record<string, unknown>
-        const label = asString(o.label) ?? asString(o.value) ?? ''
-        if (!label) return null
-        return {
-          label,
-          description: asString(o.description) ?? '',
-          ...(asString(o.preview) ? { preview: asString(o.preview) } : {}),
-        }
-      })
-      .filter((o): o is NonNullable<typeof o> => o != null)
-    questions.push({
-      question,
-      header: asString(row.header) ?? question,
-      options,
-      multiSelect: row.multiSelect === true || row.multiple === true,
-    })
-  }
-  if (questions.length === 0) {
-    // Still surface a minimal prompt so the UI can answer and unblock the turn.
-    questions.push({
-      question: asString(payload.toolName) ? `Respond to ${asString(payload.toolName)}` : 'Continue?',
-      header: 'Question',
-      options: [{ label: 'Yes', description: '' }, { label: 'No', description: '' }],
-      multiSelect: false,
-    })
-  }
-  return { requestId: interactionId, lifetime: 'session', questions }
+  const toolName = asString(payload.toolName)
+  return questionRequestFromInput(
+    interactionId,
+    Array.isArray(payload.questions) ? { ...input, questions: payload.questions } : input,
+    toolName ? `Respond to ${toolName}` : undefined,
+  )
 }
 
 function mapPlanRequest(
@@ -694,8 +658,7 @@ export function createNodeSessionEventMapper(ctx: NodeSessionEventMapContext): N
       }
 
       case SESSION_DURABLE_EVENT.questionRequested: {
-        const request = mapQuestionRequest(payload, envelope.eventId)
-        if (request) push({ type: 'ask_user_question', request })
+        push({ type: 'ask_user_question', request: mapQuestionRequest(payload, envelope.eventId) })
         break
       }
 

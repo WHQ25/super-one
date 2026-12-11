@@ -208,49 +208,49 @@ export function nodePendingToPermissionRequest(
   }
 }
 
+function str(value: unknown): string | undefined {
+  return typeof value === 'string' && value ? value : undefined
+}
+
 /**
- * Map node question pendingInteraction into chat-store `pendingQuestion`
- * (`AskUserQuestionRequest`).
+ * Parse an AskUserQuestion tool input (as a node stamps it onto a pending
+ * interaction) into the chat-store request. Shared by the snapshot and the
+ * durable-event paths so both keep option previews and the preview format.
  */
-export function nodePendingToQuestionRequest(
-  pending: NodePendingInteraction | null | undefined,
-): AskUserQuestionRequest | null {
-  if (!pending?.interactionId || pending.kind !== 'question') return null
-  const input =
-    pending.input && typeof pending.input === 'object' ? pending.input : {}
-  const raw = Array.isArray((input as { questions?: unknown }).questions)
-    ? ((input as { questions: unknown[] }).questions)
-    : []
+export function questionRequestFromInput(
+  requestId: string,
+  input: Record<string, unknown>,
+  fallbackQuestion = 'Continue?',
+): AskUserQuestionRequest {
+  const raw = Array.isArray(input.questions) ? input.questions : []
   const questions: UserQuestion[] = []
   for (const q of raw) {
     if (!q || typeof q !== 'object') continue
     const row = q as Record<string, unknown>
-    const question = typeof row.question === 'string' ? row.question : ''
+    const question = str(row.question) ?? str(row.header)
     if (!question) continue
     const optionsRaw = Array.isArray(row.options) ? row.options : []
     const options = optionsRaw
       .map((opt) => {
         if (!opt || typeof opt !== 'object') return null
         const o = opt as Record<string, unknown>
-        const label = typeof o.label === 'string' ? o.label : ''
+        const label = str(o.label) ?? str(o.value)
         if (!label) return null
-        return {
-          label,
-          description: typeof o.description === 'string' ? o.description : '',
-          ...(typeof o.preview === 'string' ? { preview: o.preview } : {}),
-        }
+        const preview = str(o.preview)
+        return { label, description: str(o.description) ?? '', ...(preview ? { preview } : {}) }
       })
       .filter((o): o is NonNullable<typeof o> => o != null)
     questions.push({
       question,
-      header: typeof row.header === 'string' ? row.header : question,
+      header: str(row.header) ?? question,
       options,
       multiSelect: row.multiSelect === true || row.multiple === true,
     })
   }
   if (questions.length === 0) {
+    // Still surface a minimal prompt so the UI can answer and unblock the turn.
     questions.push({
-      question: 'Continue?',
+      question: fallbackQuestion,
       header: 'Question',
       options: [
         { label: 'Yes', description: '' },
@@ -261,17 +261,25 @@ export function nodePendingToQuestionRequest(
   }
   // The node stamps its own toolConfig format onto the tool input (it is what the
   // model was asked to produce) — the desktop's local preference does not apply here.
-  const previewFormat = asQuestionPreviewFormat(
-    typeof (input as { previewFormat?: unknown }).previewFormat === 'string'
-      ? (input as { previewFormat: string }).previewFormat
-      : undefined,
-  )
+  const previewFormat = asQuestionPreviewFormat(str(input.previewFormat))
   return {
-    requestId: pending.interactionId,
+    requestId,
     lifetime: 'session',
     questions,
     ...(previewFormat ? { previewFormat } : {}),
   }
+}
+
+/**
+ * Map node question pendingInteraction into chat-store `pendingQuestion`
+ * (`AskUserQuestionRequest`).
+ */
+export function nodePendingToQuestionRequest(
+  pending: NodePendingInteraction | null | undefined,
+): AskUserQuestionRequest | null {
+  if (!pending?.interactionId || pending.kind !== 'question') return null
+  const input = pending.input && typeof pending.input === 'object' ? pending.input : {}
+  return questionRequestFromInput(pending.interactionId, input)
 }
 
 /** @deprecated Use {@link nodePendingToQuestionRequest}. */

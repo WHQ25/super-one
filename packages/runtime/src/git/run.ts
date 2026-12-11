@@ -23,6 +23,15 @@ const GIT_MAX_BUFFER = 64 * 1024 * 1024
  */
 const NO_OPTIONAL_LOCKS = '--no-optional-locks'
 
+/**
+ * Emit non-ASCII paths as raw UTF-8. With git's default `core.quotepath`, a
+ * file named `中文.txt` comes back from `diff`/`status` as the octal-quoted
+ * `"\344\270\255\346\226\207.txt"`, which every path parser downstream would
+ * have to decode. Paths with quotes, backslashes or control characters are
+ * still C-quoted.
+ */
+export const GIT_UTF8_PATHS_ARGS = ['-c', 'core.quotepath=false'] as const
+
 export interface GitRunOptions {
   /**
    * Kill git after this many ms and reject. Off by default: mutating commands
@@ -42,7 +51,7 @@ export function gitRun(
   return new Promise((resolve, reject) => {
     execFile(
       'git',
-      [NO_OPTIONAL_LOCKS, ...args],
+      [NO_OPTIONAL_LOCKS, ...GIT_UTF8_PATHS_ARGS, ...args],
       {
         cwd: folderPath,
         env: env ? buildSafeEnv(env) : undefined,

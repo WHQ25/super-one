@@ -94,6 +94,19 @@ describe('git-private-snapshot', () => {
     const committed = await getWorkspaceFullDiff(repoDir, { mode: 'commit', commitSha: firstCommitSha })
     expect(committed.files.map((f) => f.path)).toEqual(['app.ts'])
   })
+
+  it('lists non-ASCII file names as UTF-8 paths', async () => {
+    const repoDir = createTempGitRepo()
+    writeFileSync(join(repoDir, '中文.ts'), 'export const a = 1\n')
+    execFileSync('git', ['add', '中文.ts'], { cwd: repoDir })
+    execFileSync('git', ['commit', '-m', 'add'], { cwd: repoDir })
+    writeFileSync(join(repoDir, '中文.ts'), 'export const a = 2\n')
+    writeFileSync(join(repoDir, '新文件.ts'), 'export const b = 1\n')
+
+    const ws = await getWorkspaceFullDiff(repoDir)
+    expect(ws.files.map((f) => [f.path, f.status])).toEqual([['中文.ts', 'modified'], ['新文件.ts', 'added']])
+    expect(ws.files[0].patch).toContain('diff --git a/中文.ts b/中文.ts')
+  })
 })
 
 describe('tool-diff-extract', () => {

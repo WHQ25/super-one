@@ -5,6 +5,9 @@ import { cn } from '@superone/ui/lib/utils'
 const COLLAPSE_TIMING = 'grid transition-[grid-template-rows] duration-[120ms] ease-out motion-reduce:transition-none'
 const HEIGHT_MS = 120
 
+/** Set on a `SidebarHeightMorph` box while it eases: the height in px it will settle at. */
+export const SIDEBAR_MORPH_TARGET_ATTRIBUTE = 'data-height-morph-to'
+
 function prefersReducedMotion(): boolean {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 }
@@ -132,10 +135,18 @@ export function SidebarHeightMorph({
     if (!keyChanged || fill || from == null || !outer) return
     if (from === to || typeof outer.animate !== 'function' || prefersReducedMotion()) return
     animationRef.current?.cancel()
-    animationRef.current = outer.animate(
+    const animation = outer.animate(
       [{ gridTemplateRows: `${from}px` }, { gridTemplateRows: `${to}px` }],
       { duration: HEIGHT_MS, easing: 'ease-out' },
     )
+    animationRef.current = animation
+    // Lets a parent that sizes lists from content read where this box will settle.
+    outer.setAttribute(SIDEBAR_MORPH_TARGET_ATTRIBUTE, String(to))
+    const settle = () => {
+      if (animationRef.current === animation) outer.removeAttribute(SIDEBAR_MORPH_TARGET_ATTRIBUTE)
+    }
+    animation.onfinish = settle
+    animation.oncancel = settle
   }, [morphKey, fill])
 
   return (

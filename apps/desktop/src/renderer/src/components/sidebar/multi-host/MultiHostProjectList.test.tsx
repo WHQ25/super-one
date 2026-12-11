@@ -403,14 +403,26 @@ describe('environment sections', () => {
     expect(list.style.maxHeight).toBe(`${640 - 36 * 2 - 36}px`)
   })
 
-  it('defers sibling height rebalancing during the toggle double-click window and applies it after', () => {
+  interface TwoHostPane {
+    rerender: (collapsedEnvironmentIds: string[], expandedProjectKeys?: string[]) => void
+    /** Changes a host's measured content and lets the resize observers report it. */
+    resizeContent: (environmentId: string, contentPx: number) => void
+  }
+
+  /** Two open hosts in a 640px pane: desktop wants 14 rows, node-1 wants 10, so each gets 284px. */
+  function withTwoHostPane(run: (pane: TwoHostPane) => void) {
     vi.useFakeTimers()
     const OriginalResizeObserver = globalThis.ResizeObserver
+    const resizeCallbacks: ResizeObserverCallback[] = []
     globalThis.ResizeObserver = class {
+      constructor(callback: ResizeObserverCallback) {
+        resizeCallbacks.push(callback)
+      }
       observe() {}
       unobserve() {}
       disconnect() {}
     } as unknown as typeof ResizeObserver
+    const contentPx = new Map([['desktop', 14 * 36], ['node-1', 10 * 36]])
 
     try {
       const desktopProjects = Array.from({ length: 14 }, (_, index) => checkout({
@@ -441,7 +453,7 @@ describe('environment sections', () => {
         const envList = this.parentElement?.parentElement
         if (envList?.hasAttribute('data-environment-project-list')) {
           const envId = envList.closest('[data-environment-id]')?.getAttribute('data-environment-id')
-          return mockRect(envId === 'desktop' ? 14 * 36 : 10 * 36)
+          return mockRect(contentPx.get(envId ?? '') ?? 0)
         }
         return mockRect(0)
       })
@@ -461,10 +473,38 @@ describe('environment sections', () => {
       }
 
       const { rerender } = render(<MultiHostEnvironmentScroll {...baseProps} collapsedEnvironmentIds={[]} />)
-      const desktopList = document.querySelector<HTMLElement>('[data-environment-id="desktop"] [data-environment-project-list]')!
+      run({
+        rerender: (collapsedEnvironmentIds, expandedProjectKeys = []) => {
+          rerender(
+            <MultiHostEnvironmentScroll
+              {...baseProps}
+              collapsedEnvironmentIds={collapsedEnvironmentIds}
+              expandedProjectKeys={new Set(expandedProjectKeys)}
+            />,
+          )
+        },
+        resizeContent: (environmentId, px) => {
+          contentPx.set(environmentId, px)
+          act(() => {
+            for (const callback of resizeCallbacks) callback([], {} as ResizeObserver)
+          })
+        },
+      })
+    } finally {
+      globalThis.ResizeObserver = OriginalResizeObserver
+    }
+  }
+
+  const environmentList = (environmentId: string) => document.querySelector<HTMLElement>(
+    `[data-environment-id="${environmentId}"] [data-environment-project-list]`,
+  )!
+
+  it('holds the lists above a toggled host through the double-click window and rebalances them after', () => {
+    withTwoHostPane(({ rerender }) => {
+      const desktopList = environmentList('desktop')
       expect(desktopList.style.maxHeight).toBe('284px')
 
-      rerender(<MultiHostEnvironmentScroll {...baseProps} collapsedEnvironmentIds={['node-1']} />)
+      rerender(['node-1'])
       expect(desktopList.style.maxHeight).toBe('284px')
 
       act(() => {
@@ -476,9 +516,41 @@ describe('environment sections', () => {
         vi.advanceTimersByTime(50)
       })
       expect(desktopList.style.maxHeight).toBe(`${640 - 36 * 2}px`)
-    } finally {
-      globalThis.ResizeObserver = OriginalResizeObserver
-    }
+    })
+  })
+
+  it('gives the lists below a toggled host their new height with the fold', () => {
+    withTwoHostPane(({ rerender }) => {
+      const nodeList = environmentList('node-1')
+      expect(nodeList.style.maxHeight).toBe('284px')
+
+      rerender(['desktop'])
+      expect(nodeList.style.maxHeight).toBe(`${640 - 36 * 2}px`)
+
+      act(() => {
+        vi.advanceTimersByTime(MULTI_HOST_REBALANCE_DELAY_MS)
+      })
+      expect(nodeList.style.maxHeight).toBe(`${640 - 36 * 2}px`)
+    })
+  })
+
+  it('lets the lists below a toggled project follow its content while the ones above hold', () => {
+    withTwoHostPane(({ rerender, resizeContent }) => {
+      const desktopList = environmentList('desktop')
+      const nodeList = environmentList('node-1')
+
+      rerender([], ['remote:cli-1:/node/0'])
+      // Desktop shrinking would hand node-1 room, but desktop sits above the clicked row.
+      resizeContent('desktop', 100)
+      expect(desktopList.style.maxHeight).toBe('284px')
+      expect(nodeList.style.maxHeight).toBe(`${640 - 36 * 2 - 100}px`)
+
+      act(() => {
+        vi.advanceTimersByTime(MULTI_HOST_REBALANCE_DELAY_MS)
+      })
+      expect(desktopList.style.maxHeight).not.toBe('284px')
+      expect(nodeList.style.maxHeight).toBe(`${640 - 36 * 2 - 100}px`)
+    })
   })
 
   it('offers Settle All Idle Sessions on a repo group menu with only online checkouts', () => {

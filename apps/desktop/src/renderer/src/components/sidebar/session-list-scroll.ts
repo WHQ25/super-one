@@ -1,6 +1,7 @@
 import { observeElementRect } from '@tanstack/react-virtual'
 import { SESSION_LIST_CAP_PX, shareListRoom } from '@superone/shared/list-room-share'
-import { environmentSections } from '@/lib/multi-host/group-projects'
+import { environmentSections, type EnvironmentSection } from '@/lib/multi-host/group-projects'
+import { SIDEBAR_MORPH_TARGET_ATTRIBUTE } from './SidebarCollapse'
 import type { EnvironmentBucket, SidebarSort } from '@/lib/multi-host/types'
 
 /** One line plus the row's vertical padding. `measureElement` corrects a wrap or an open child list. */
@@ -156,9 +157,31 @@ function scrollContent(scrollArea: Element): HTMLElement | null {
   return scrollArea.querySelector<HTMLElement>(':scope > [data-slot="scroll-area-viewport"] > *')
 }
 
+/**
+ * Height a device's content will have once its easing project bodies settle,
+ * minus what it shows now. Only the outermost easing box counts: its target
+ * already includes whatever it contains.
+ */
+function unsettledMorphPx(content: Element): number {
+  let px = 0
+  for (const morph of content.querySelectorAll<HTMLElement>(`[${SIDEBAR_MORPH_TARGET_ATTRIBUTE}]`)) {
+    const enclosing = morph.parentElement?.closest(`[${SIDEBAR_MORPH_TARGET_ATTRIBUTE}]`)
+    if (enclosing && content.contains(enclosing)) continue
+    const target = Number(morph.getAttribute(SIDEBAR_MORPH_TARGET_ATTRIBUTE))
+    if (Number.isFinite(target)) px += target - morph.getBoundingClientRect().height
+  }
+  return px
+}
+
+/**
+ * `settled` measures each device as it will be once its project bodies finish
+ * easing, so a toggle can size every list for its end state on the first
+ * frame. Without it the measure follows the ease, frame by frame.
+ */
 export function measureMultiHostSections(
   root: HTMLElement,
   track: (element: Element) => void,
+  settled = false,
 ): Map<string, MultiHostSectionMeasure> {
   const sizes = new Map<string, MultiHostSectionMeasure>()
   for (const list of root.querySelectorAll('[data-environment-id] [data-environment-project-list]')) {
@@ -176,7 +199,13 @@ export function measureMultiHostSections(
       boxesPx += active.getBoundingClientRect().height
       sessions.push({ key, contentPx: Math.ceil(inner.getBoundingClientRect().height) })
     }
-    sizes.set(environmentId, { fixedPx: Math.ceil(content.getBoundingClientRect().height - boxesPx), sessions })
+    const contentPx = content.getBoundingClientRect().height
+    // The easing box and its target are fractional mid-ease; the small slack keeps
+    // their constant sum from rounding up a pixel on some frames.
+    const fixedPx = settled
+      ? Math.ceil(contentPx + unsettledMorphPx(content) - boxesPx - 0.01)
+      : Math.ceil(contentPx - boxesPx)
+    sizes.set(environmentId, { fixedPx, sessions })
   }
   return sizes
 }
@@ -187,6 +216,89 @@ export const MULTI_HOST_REBALANCE_DELAY_MS = 400
 export interface MultiHostHeights {
   projects: Map<string, ProjectFocusListMax>
   sessions: Map<string, number>
+}
+
+/** Environment project lists and per-project session lists, by environment id and project path. */
+export interface MultiHostListKeys {
+  environments: ReadonlySet<string>
+  sessions: ReadonlySet<string>
+}
+
+export interface MultiHostToggleState {
+  collapsedEnvironmentIds: readonly string[]
+  expandedProjectKeys: ReadonlySet<string>
+}
+
+function symmetricDifference(a: Iterable<string>, b: Iterable<string>): string[] {
+  const left = new Set(a)
+  const right = new Set(b)
+  return [...[...left].filter((key) => !right.has(key)), ...[...right].filter((key) => !left.has(key))]
+}
+
+/** One environment or project toggled by a single click. */
+export interface MultiHostToggle {
+  environmentId: string
+  /** Set when a project row, not its environment header, was toggled. */
+  projectKey?: string
+  /** The toggle opened the list instead of closing it. */
+  opened: boolean
+  /** Lists rendered before the toggled row. */
+  above: MultiHostListKeys
+}
+
+/**
+ * A row's top is the sum of the heights before it in the pane, so only the
+ * lists in `above` can slide the clicked row out from under the pointer.
+ * Returns null unless exactly one environment or project changed.
+ */
+export function multiHostToggle(
+  sections: readonly EnvironmentSection[],
+  prev: MultiHostToggleState,
+  next: MultiHostToggleState,
+): MultiHostToggle | null {
+  const environmentChanges = symmetricDifference(prev.collapsedEnvironmentIds, next.collapsedEnvironmentIds)
+  const projectChanges = symmetricDifference(prev.expandedProjectKeys, next.expandedProjectKeys)
+  if (environmentChanges.length + projectChanges.length !== 1) return null
+  const environments = new Set<string>()
+  const sessions = new Set<string>()
+  for (const { bucket, checkouts } of sections) {
+    const environmentId = bucket.environmentId
+    if (environmentId === environmentChanges[0]) {
+      const opened = !next.collapsedEnvironmentIds.includes(environmentId)
+      return { environmentId, opened, above: { environments, sessions } }
+    }
+    const projectKey = projectChanges[0]
+    const projectIndex = checkouts.findIndex((checkout) => checkout.pathKey === projectKey)
+    if (projectKey !== undefined && projectIndex >= 0) {
+      for (const checkout of checkouts.slice(0, projectIndex)) sessions.add(checkout.pathKey)
+      const opened = next.expandedProjectKeys.has(projectKey)
+      return { environmentId, projectKey, opened, above: { environments, sessions } }
+    }
+    environments.add(environmentId)
+    for (const checkout of checkouts) sessions.add(checkout.pathKey)
+  }
+  return null
+}
+
+/** `target`, with each held list kept at its height in `base`. */
+export function holdMultiHostHeights(
+  target: MultiHostHeights,
+  base: MultiHostHeights,
+  held: MultiHostListKeys,
+): MultiHostHeights {
+  const projects = new Map(target.projects)
+  const sessions = new Map(target.sessions)
+  for (const id of held.environments) {
+    const max = base.projects.get(id)
+    if (max) projects.set(id, max)
+    else projects.delete(id)
+  }
+  for (const key of held.sessions) {
+    const max = base.sessions.get(key)
+    if (max != null) sessions.set(key, max)
+    else sessions.delete(key)
+  }
+  return { projects, sessions }
 }
 
 export function heightSections(
@@ -324,7 +436,8 @@ function animateElementMaxHeight(
 export function animateMultiHostHeightChanges(
   viewport: HTMLElement,
   collapsedIds: ReadonlySet<string>,
-  newlyOpenedIds: ReadonlySet<string>,
+  /** Lists that just mounted inside an opening fold take their height at once. */
+  newlyOpened: MultiHostListKeys,
   prevHeights: ReadonlyMap<string, number>,
   renderedHeights: Map<string, number>,
   animations: Map<string, Animation>,
@@ -332,7 +445,7 @@ export function animateMultiHostHeightChanges(
   for (const section of viewport.querySelectorAll<HTMLElement>('[data-environment-id]')) {
     const environmentId = section.getAttribute('data-environment-id')
     if (!environmentId || collapsedIds.has(environmentId)) continue
-    const skip = newlyOpenedIds.has(environmentId)
+    const skip = newlyOpened.environments.has(environmentId)
     const list = section.querySelector<HTMLElement>('[data-environment-project-list]')
     if (list) {
       animateElementMaxHeight(list, `env:${environmentId}`, prevHeights, renderedHeights, animations, skip)
@@ -341,7 +454,7 @@ export function animateMultiHostHeightChanges(
       const projectKey = project.getAttribute('data-project-key')
       const active = project.querySelector<HTMLElement>('[data-active-session-list]')
       if (!projectKey || !active) continue
-      animateElementMaxHeight(active, `session:${projectKey}`, prevHeights, renderedHeights, animations, skip)
+      animateElementMaxHeight(active, `session:${projectKey}`, prevHeights, renderedHeights, animations, skip || newlyOpened.sessions.has(projectKey))
     }
   }
 }

@@ -1,11 +1,14 @@
 /** @vitest-environment jsdom */
 
 import { describe, expect, it, vi } from 'vitest'
+import type { EnvironmentBucket, HostCheckout } from '@/lib/multi-host/types'
 import {
   animateMultiHostHeightChanges,
   chainSessionListWheel,
+  holdMultiHostHeights,
   measureMultiHostSections,
   multiHostProjectListMaxHeights,
+  multiHostToggle,
   projectFocusSessionListMaxHeights,
   SESSION_LIST_CAP_PX,
   SESSION_LIST_SCROLL_CLASS,
@@ -165,6 +168,72 @@ describe('multiHostProjectListMaxHeights', () => {
   })
 })
 
+describe('multiHostToggle', () => {
+  const section = (environmentId: string, keys: string[]) => ({
+    bucket: { environmentId } as EnvironmentBucket,
+    checkouts: keys.map((pathKey) => ({ pathKey }) as HostCheckout),
+  })
+  const sections = [section('mac', ['/a', '/b']), section('node', ['/c', '/d', '/e']), section('studio', ['/f'])]
+  const state = (collapsed: string[], expanded: string[]) => ({
+    collapsedEnvironmentIds: collapsed,
+    expandedProjectKeys: new Set(expanded),
+  })
+
+  it('holds only the environments before a toggled environment', () => {
+    expect(multiHostToggle(sections, state([], ['/a']), state(['node'], ['/a']))).toEqual({
+      environmentId: 'node',
+      opened: false,
+      above: { environments: new Set(['mac']), sessions: new Set(['/a', '/b']) },
+    })
+    expect(multiHostToggle(sections, state(['mac'], []), state([], []))).toEqual({
+      environmentId: 'mac',
+      opened: true,
+      above: { environments: new Set(), sessions: new Set() },
+    })
+  })
+
+  it('holds earlier environments and the projects above a toggled project', () => {
+    expect(multiHostToggle(sections, state([], []), state([], ['/d']))).toEqual({
+      environmentId: 'node',
+      projectKey: '/d',
+      opened: true,
+      above: { environments: new Set(['mac']), sessions: new Set(['/a', '/b', '/c']) },
+    })
+  })
+
+  it('returns null unless exactly one list changed', () => {
+    expect(multiHostToggle(sections, state([], []), state([], []))).toBeNull()
+    expect(multiHostToggle(sections, state([], []), state(['mac'], ['/c']))).toBeNull()
+    expect(multiHostToggle(sections, state([], []), state([], ['/gone']))).toBeNull()
+  })
+})
+
+describe('holdMultiHostHeights', () => {
+  it('keeps held lists at their earlier height, including the cap, and takes the rest from the target', () => {
+    const base = {
+      projects: new Map([['mac', { kind: 'px', maxHeight: 284 } as const]]),
+      sessions: new Map([['/a', 300]]),
+    }
+    const target = {
+      projects: new Map([
+        ['mac', { kind: 'px', maxHeight: 400 } as const],
+        ['node', { kind: 'px', maxHeight: 500 } as const],
+      ]),
+      sessions: new Map([['/a', 320], ['/b', 280], ['/c', 290]]),
+    }
+    expect(holdMultiHostHeights(target, base, {
+      environments: new Set(['mac']),
+      sessions: new Set(['/a', '/b']),
+    })).toEqual({
+      projects: new Map([
+        ['mac', { kind: 'px', maxHeight: 284 }],
+        ['node', { kind: 'px', maxHeight: 500 }],
+      ]),
+      sessions: new Map([['/a', 300], ['/c', 290]]),
+    })
+  })
+})
+
 describe('measureMultiHostSections', () => {
   const box = (html: string) => {
     const root = document.createElement('div')
@@ -199,6 +268,28 @@ describe('measureMultiHostSections', () => {
 
     expect(sizes.get('desktop')).toEqual({ fixedPx: 144, sessions: [{ key: '/src/app', contentPx: 640 }] })
     expect(tracked.map((element) => element.id)).toEqual(['device', 'sessions'])
+  })
+
+  it('reads an easing project body at its settled height only when asked', () => {
+    const root = box(`
+      <div data-environment-id="desktop">
+        <div data-environment-project-list>
+          <div data-slot="scroll-area-viewport"><div id="device">
+            <div id="opening" data-height-morph-to="292">
+              <div id="nested" data-height-morph-to="500"></div>
+            </div>
+            <div id="closing" data-height-morph-to="36"></div>
+          </div></div>
+        </div>
+      </div>`)
+    // Mid-ease: the opening body shows 100 of 292px, the closing one 200 of 36px.
+    sized(root, '#device', 72 + 100 + 200)
+    sized(root, '#opening', 100)
+    sized(root, '#nested', 50)
+    sized(root, '#closing', 200)
+
+    expect(measureMultiHostSections(root, () => {}).get('desktop')?.fixedPx).toBe(372)
+    expect(measureMultiHostSections(root, () => {}, true).get('desktop')?.fixedPx).toBe(72 + 292 + 36)
   })
 })
 
@@ -313,7 +404,7 @@ describe('multi-host height sync and animation', () => {
     animateMultiHostHeightChanges(
       viewport,
       new Set(),
-      new Set(['vensena']),
+      { environments: new Set(['vensena']), sessions: new Set() },
       new Map([['env:mac', 504]]),
       rendered,
       animations,

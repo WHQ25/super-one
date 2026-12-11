@@ -94,7 +94,9 @@ export interface Mention {
   value: string
   displayName: string
   upToMessageId?: string
-  /** A session mention's host, as an absolute environment id. */
+  /** The machine a mentioned session lives on, as this desktop's connection id (`local` for this one). */
+  hostConnectionId?: string
+  /** That machine's absolute environment id; filled in when the draft is serialized, never stored. */
   environmentId?: string
   /** A file staged for a remote session: this machine's copy, keying its upload status. */
   uploadPath?: string | null

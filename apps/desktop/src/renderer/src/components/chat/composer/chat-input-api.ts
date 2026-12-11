@@ -9,8 +9,8 @@ export interface MentionUpload {
 /** What a mention carries besides its value: a staged file's upload, or a session's host. */
 export interface MentionExtra {
   upload?: MentionUpload
-  /** A mentioned session's machine; the chip names it only when the composer runs elsewhere. */
-  sessionHost?: { connectionId: string; environmentId: string }
+  /** A mentioned session's machine, as this desktop's connection id. */
+  hostConnectionId?: string
 }
 
 /** A picture for the chat input: a file on this machine (an SVG goes as a PNG rendering), or bytes in hand. */

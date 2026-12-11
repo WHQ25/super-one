@@ -27,8 +27,17 @@ function mentionText(attrs: MentionNodeAttrs): string {
   return wrapPathRefMention(kind === 'directory' || kind === 'agent' ? kind : 'file', path, displayName || path)
 }
 
-/** Shared by the text composer and native media output; preserves chips and attachment order. */
-export function serializeComposerDocument(doc: JSONContent | null, text: string, attachments: ImageAttachment[]) {
+/**
+ * Shared by the text composer and native media output; preserves chips and attachment order.
+ * `environmentIdOf` names a session chip's host for the agent. The chip keeps its host whatever
+ * machine the draft later runs on, so every session tag says where its session lives.
+ */
+export function serializeComposerDocument(
+  doc: JSONContent | null,
+  text: string,
+  attachments: ImageAttachment[],
+  environmentIdOf?: (connectionId: string) => string | undefined,
+) {
   const segments: InputSegment[] = []
   const mentions: MentionNodeAttrs[] = []
   let current = ''
@@ -36,7 +45,9 @@ export function serializeComposerDocument(doc: JSONContent | null, text: string,
   function visit(node: JSONContent) {
     if (node.type === 'text') current += node.text ?? ''
     else if (node.type === 'mention') {
-      const attrs = node.attrs as MentionNodeAttrs
+      const stored = node.attrs as MentionNodeAttrs
+      const environmentId = stored.kind === 'session' && stored.hostConnectionId ? environmentIdOf?.(stored.hostConnectionId) : undefined
+      const attrs = environmentId ? { ...stored, environmentId } : stored
       mentions.push(attrs)
       current += ` ${mentionText(attrs)} `
     } else if (node.type === 'imageEdit') {

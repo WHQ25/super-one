@@ -14,6 +14,7 @@ import { resolveProvider } from '@/stores/chat-store/helpers/provider-routing'
 import { projectClaudeModels } from '@/stores/chat-store/helpers/store-helpers'
 import { seedNewSession } from '@/harness-ui/strategies'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
+import { environmentIdForProjectKey } from '@superone/shared/session-location'
 import {
   applyDraftWorktreeUi,
   projectSandboxFromSettings,
@@ -27,13 +28,15 @@ import { selectSessionTitle } from './session-title'
 import { activateSession } from './draft-resume'
 
 function buildSessionMentionDraft(
-  from: { sessionId: string; title: string; upToMessageId?: string },
+  from: { sessionId: string; title: string; projectPath: string; upToMessageId?: string },
   prior?: PerSessionState,
 ): Pick<PerSessionState, 'draftText' | 'draftJson' | 'attachments' | 'mentions'> {
   const mention: Mention = {
     kind: 'session',
     value: from.sessionId,
     displayName: from.title,
+    // The draft may move to another machine before it is sent; the chip keeps the source's.
+    hostConnectionId: environmentIdForProjectKey(from.projectPath),
     ...(from.upToMessageId ? { upToMessageId: from.upToMessageId } : {}),
   }
   const priorJson = prior ? (prior.draftJson ?? plainTextToTiptapDoc(prior.draftText)) as JSONContent : null
@@ -54,10 +57,10 @@ function buildSessionMentionDraft(
 }
 
 /** The composer of the new session: the old session as a mention chip, then its unsent draft. */
-export function continuationDraft(from: { sessionId: string; title: string; session: PerSessionState }): Pick<
+export function continuationDraft(from: { sessionId: string; title: string; projectPath: string; session: PerSessionState }): Pick<
   PerSessionState, 'draftText' | 'draftJson' | 'attachments' | 'mentions'
 > {
-  return buildSessionMentionDraft({ sessionId: from.sessionId, title: from.title }, from.session)
+  return buildSessionMentionDraft({ sessionId: from.sessionId, title: from.title, projectPath: from.projectPath }, from.session)
 }
 
 function openDraftFromSession(
@@ -97,7 +100,7 @@ function openDraftFromSession(
     ...base,
     ...sessionFieldsFromSettings(settings),
     ...buildSessionMentionDraft(
-      { sessionId: fromSessionId, title, upToMessageId: opts.upToMessageId },
+      { sessionId: fromSessionId, title, projectPath, upToMessageId: opts.upToMessageId },
       opts.continues ? session : undefined,
     ),
   }

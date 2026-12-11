@@ -15,12 +15,11 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Added
 
-- AI Image Editor & Media: add an inline AI image editor with edit marks, prompt image references, and inline edit diffs in the chat input and bubble; offer resolution tiers up to 8K for Nano Banana models; surface Antigravity's image subagent as Nano Banana; add `Copy source` and image copy/drag to the SVG menu.
-- Chat & Mentions: mention collaborators on another machine with `@agent` and list reachable mesh machines in a node session's `@env`.
+- AI Image Editor & Media: add an inline AI image editor with edit marks, prompt image references, and inline edit diffs in the chat input and bubble (passing edits by persisted file paths with Attach Guide off by default); offer resolution tiers up to 8K for Nano Banana models; surface Antigravity's image subagent as Nano Banana; add `Copy source` and image copy/drag to the SVG menu.
+- Chat & Mentions: mention collaborators on another machine with `@agent` (including ACP harnesses), reference sessions from another machine with preserved host context, and list reachable mesh machines in a node session's `@env`.
 - Node ACP & Settings: keep node ACP agents resident on the shared driver, edit a node's session defaults in Preferences, open node Agents, Hooks, and Plugins settings tabs, and push live session list row updates to mobile.
-- Usage Meters: add Cursor, OpenCode Go, and node Antigravity subscription meters across desktop and mobile.
-- Usage Statistics: record token and activity statistics on remote nodes and show them in Settings → Usage when that machine is the Settings target.
-- Sidebar & Mobile: rebalance sidebar lists smoothly with row folds and show in-flight deleting states on desktop and mobile session rows.
+- Usage Meters & Statistics: add Cursor, OpenCode Go, and node Antigravity subscription meters across desktop and mobile, and record per-machine usage statistics on CLI nodes for Settings → Usage.
+- Sidebar & Mobile: rebalance sidebar lists smoothly with row folds, show in-flight deleting states on desktop and mobile session rows, and show a busy stopping state on mobile's Stop button until the turn ends.
 
 ### Changed
 
@@ -28,14 +27,35 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Fixed
 
-- ACP & Antigravity: keep Antigravity turn chunks on a single assistant message, send the Grok permission baseline on create and load, and align node Antigravity launch, resume, tool updates, and permission rules with desktop.
-- Chat, Bots & Media: keep draft attachment names unique, prevent leftover image edits from keeping Send enabled, render remote SuperOne tool rows from collapsed headers, read workflow run files from the session's host, stop opening sessions in projects that failed to open, and render/resend room quotes, comments, and contexts as chips.
-- CLI & Node Settings: serve `files.search` and `git.worktreeInfo` on nodes, isolate node Claude defaults, hide unsupported node settings controls, test node credentials with the node's own key, and name device runtimes apart from their platform.
-- Mobile: skip desktop-only features on unsupported hosts, normalize and scope pushed session list updates, and switch new-session harnesses with the picked device.
+- ACP & Antigravity: keep Antigravity turn chunks on a single assistant message, show images saved by an Antigravity subagent after `SendMessage`, send the Grok permission baseline on create and load, and align node Antigravity launch, resume, tool updates, and permission rules with desktop.
+- Chat, Bots & Media: keep draft attachment names unique, prevent leftover image edits from keeping Send enabled, keep full turn usage and model metadata on node messages, render remote SuperOne tool rows from collapsed headers, read workflow run files from the session's host, stop opening sessions in projects that failed to open, and render/resend room quotes, comments, and contexts as chips.
+- Desktop & CLI: show non-ASCII file names in review and file tree, serve `files.search` and `git.worktreeInfo` on nodes, isolate node Claude defaults, hide unsupported node settings controls, test node credentials with the node's own key, and name device runtimes apart from their platform.
+- Mobile & Remote Mesh: skip desktop-only features on unsupported hosts, normalize and scope pushed session list updates, page node session lists by listed rows, keep routed workspace feeds and cached projects intact across node reconnects and reachability pushes, preserve all routed events expanded from a single source envelope, and switch new-session harnesses with the picked device.
 
 ### Performance
 
 - Mobile: open a project from cached lists and refresh in place.
+
+## [0.90.0-alpha.1] - 2026-12-11
+
+### Added
+
+- Usage & Statistics: record daily token and activity statistics on CLI nodes (`environment.usageStats`) and switch Settings → Usage by target machine.
+- Mobile: show a busy stopping ring on the Stop button until the host answers `session.interrupt` or the turn ends.
+
+### Changed
+
+- AI Image Editor: default Attach Guide to off and pass the original, mask, optional guide, and references to the agent by persisted file paths instead of inline image attachments.
+
+### Fixed
+
+- Chat & Mentions: carry the source host on cross-machine session chips (including when drafts move between machines), keep ACP base harnesses (`acp-grok`, `acp-antigravity`) in collaborator `@` lists, keep full turn usage (including cache reads) and model metadata on node messages, and display images saved by an Antigravity subagent after `SendMessage`.
+- Desktop: pass `-c core.quotepath=false` in git status/review runners so non-ASCII file names display properly in the review panel and file tree.
+- Mobile & Remote Mesh: keep routed workspace feeds alive across node feed losses and reachability changes without wiping cached projects, start routed workspace `topic.catchUp` at the topic cut with live list snapshots, page node session lists by listed rows only, and preserve all routed events expanded from a single source envelope.
+
+### Tests
+
+- Cover cross-machine mention prefetch, routed interrupt expansion, routed workspace joins, and typed mesh routed-frame fixtures.
 
 ## [0.90.0-alpha] - 2026-12-11
 

@@ -1241,6 +1241,9 @@ export function MobileApp() {
           } else if (topic.kind === 'sessionList') {
             cache.invalidateEnvironment(resolveEnvironmentCacheScope(multiDeviceRef.current.buckets, topic.environmentId))
             setSessionListRevision(n => n + 1)
+            // The host's live rows (running, waiting for input) merge in as pushed ones: replacing would drop other hosts' rows.
+            const { activities } = snapshot as { activities?: import('@superone/shared/session-activity').SessionActivity[] }
+            if (Array.isArray(activities)) workspaceActivity.ingest(activities.map(activity => ({ type: 'session_activity', activity, environmentId: topic.environmentId })), client)
           }
           return
         }

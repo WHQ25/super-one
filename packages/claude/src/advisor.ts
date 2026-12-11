@@ -12,8 +12,13 @@
  * result, so the chat shows the wait instead of a frozen turn, and re-emit the
  * call with what the card shows once it is known (`AdvisorCallInput`, elapsed
  * seconds).
+ *
+ * A call issued in the same message as a client tool call never runs: the API
+ * ends the message on the client call, the CLI leaves the unanswered call out
+ * of the next request, and the model usually asks again. The tracker drops such
+ * a call once its message ends, so the chat does not show it next to the retry.
  */
-import type { ContentBlock } from '@superone/shared/agent-types'
+import type { AgentEvent, ContentBlock } from '@superone/shared/agent-types'
 import { ADVISOR_REDACTED_RESULT, ADVISOR_TOOL_NAME, type AdvisorCallInput } from '@superone/shared/claude-advisor'
 
 export interface AdvisorRunUpdate {
@@ -26,6 +31,8 @@ export interface AdvisorRunUpdate {
    * subagent's frames reach the mapper without the stream event that does so.
    */
   status?: 'streaming'
+  /** The call's message ended without running it; retract its block. */
+  dropped?: true
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- untyped Claude SDK wire JSON, read field by field
@@ -90,6 +97,18 @@ export function advisorUpdateDelta(update: AdvisorRunUpdate): ContentBlock {
   }
 }
 
+/** The events that carry tracker updates onto `messageId`: deltas, and one retraction for dropped calls. */
+export function advisorUpdateEvents(updates: AdvisorRunUpdate[], messageId: string): AgentEvent[] {
+  const events: AgentEvent[] = updates
+    .filter((update) => !update.dropped)
+    .map((update) => ({ type: 'content_delta', messageId, delta: advisorUpdateDelta(update) }))
+  const dropped = updates.filter((update) => update.dropped)
+  if (dropped.length > 0) {
+    events.push({ type: 'content_retracted', messageId, blocks: dropped.map(({ toolUseId }) => ({ type: 'tool_use', toolUseId })) })
+  }
+  return events
+}
+
 function frameTime(raw: Raw): number {
   const parsed = typeof raw.timestamp === 'string' ? Date.parse(raw.timestamp) : NaN
   return Number.isFinite(parsed) ? parsed : Date.now()
@@ -100,13 +119,44 @@ function frameTime(raw: Raw): number {
  * the elapsed time between the call and result frames, and the advisor's model
  * and tokens from `usage.iterations` (live on `message_delta`; transcript frames
  * carry it on the assistant frame), paired in order with the calls that did
- * not fail: a failed call has no advisor inference to report.
+ * not fail: a failed call has no advisor inference to report. A call still
+ * unanswered when its message ends is reported `dropped`; the end is the live
+ * `message_delta`, or else the next message in the scope (`message_start`, or
+ * an assistant frame with another message id).
  */
 export function createAdvisorTracker() {
   const callsByScope = new Map<string, string[]>()
+  const unansweredByScope = new Map<string, Set<string>>()
+  const apiMessageByScope = new Map<string, string>()
   const startedAt = new Map<string, number>()
   const elapsed = new Map<string, number>()
   const inputs = new Map<string, AdvisorCallInput>()
+
+  const forget = (toolUseId: string) => {
+    startedAt.delete(toolUseId)
+    elapsed.delete(toolUseId)
+    inputs.delete(toolUseId)
+  }
+
+  const dropUnanswered = (scope: string, parentToolUseId: string | null): AdvisorRunUpdate[] => {
+    const unanswered = unansweredByScope.get(scope)
+    unansweredByScope.delete(scope)
+    if (!unanswered?.size) return []
+    callsByScope.set(scope, (callsByScope.get(scope) ?? []).filter((id) => !unanswered.has(id)))
+    return [...unanswered].map((toolUseId) => {
+      forget(toolUseId)
+      return { toolUseId, parentToolUseId, dropped: true }
+    })
+  }
+
+  /** The scope's API message is over: drop its unanswered calls and forget the rest. */
+  const settle = (scope: string, parentToolUseId: string | null): AdvisorRunUpdate[] => {
+    const dropped = dropUnanswered(scope, parentToolUseId)
+    for (const toolUseId of callsByScope.get(scope) ?? []) forget(toolUseId)
+    callsByScope.delete(scope)
+    apiMessageByScope.delete(scope)
+    return dropped
+  }
 
   const update = (toolUseId: string, parentToolUseId: string | null): AdvisorRunUpdate => {
     const input = inputs.get(toolUseId)
@@ -146,26 +196,27 @@ export function createAdvisorTracker() {
       const scope = parentToolUseId ?? ''
       if (message.type === 'stream_event') {
         const event = message.event
-        if (event?.type === 'message_start') {
-          // A new API message in this scope: the previous one's calls are settled.
-          for (const toolUseId of callsByScope.get(scope) ?? []) {
-            startedAt.delete(toolUseId)
-            elapsed.delete(toolUseId)
-            inputs.delete(toolUseId)
-          }
-          callsByScope.delete(scope)
-        } else if (event?.type === 'message_delta') {
-          return pairUsage(scope, parentToolUseId, event.usage)
+        if (event?.type === 'message_start') return settle(scope, parentToolUseId)
+        if (event?.type === 'message_delta') {
+          // Every block of the message has arrived; drop first so usage pairs with calls that ran.
+          const dropped = dropUnanswered(scope, parentToolUseId)
+          return [...dropped, ...pairUsage(scope, parentToolUseId, event.usage)]
         }
         return []
       }
       if (message.type !== 'assistant') return []
       const content = message.message?.content
       if (!Array.isArray(content)) return []
+      const apiMessageId = typeof message.message?.id === 'string' ? message.message.id : ''
+      const previousApiMessageId = apiMessageByScope.get(scope)
+      const settled = previousApiMessageId && apiMessageId && previousApiMessageId !== apiMessageId
+        ? settle(scope, parentToolUseId)
+        : []
+      if (apiMessageId) apiMessageByScope.set(scope, apiMessageId)
       const at = frameTime(message)
       const opened: string[] = []
       const answered = new Set<string>()
-      const updates: AdvisorRunUpdate[] = []
+      const updates: AdvisorRunUpdate[] = [...settled]
       for (const block of content) {
         if (isAdvisorUse(block)) {
           const calls = callsByScope.get(scope) ?? []
@@ -173,10 +224,12 @@ export function createAdvisorTracker() {
           if (!startedAt.has(block.id)) {
             startedAt.set(block.id, at)
             opened.push(block.id)
+            unansweredByScope.set(scope, (unansweredByScope.get(scope) ?? new Set()).add(block.id))
           }
         } else if (isAdvisorResult(block)) {
           const toolUseId: string = block.tool_use_id
           answered.add(toolUseId)
+          unansweredByScope.get(scope)?.delete(toolUseId)
           if (isRecord(block.content) && block.content.type === 'advisor_tool_result_error') {
             callsByScope.set(scope, (callsByScope.get(scope) ?? []).filter((id) => id !== toolUseId))
           }

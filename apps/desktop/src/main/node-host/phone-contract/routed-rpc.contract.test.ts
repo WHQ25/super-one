@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SessionLoadResult, SessionStreamFrame } from '@superone/shared/environment'
-import type { ChatMessage } from '@superone/shared/agent-types'
+import type { AgentEvent, ChatMessage } from '@superone/shared/agent-types'
 import type { DetailUpdate } from '@superone/shared/environment/detail'
 vi.mock('../../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() } }))
 import { encryptedPhone } from '../encrypted-phone-test-fixtures'
 import { phoneDomain } from '../phone-endpoint-test-fixtures'
 import { routedNode } from '../routed-phone-test-fixtures'
 import { createMemberRpcRouter } from '@superone/runtime/mesh/member-router'
+import { createDesktopTopicHub } from '../../stream/desktop-topics'
+import { LocalTopicRecovery } from '../../stream/topic-recovery'
+import { createDesktopTopicNotices } from '../desktop-topic-notices'
 
 const cleanup: Array<() => void> = []
 afterEach(() => { while (cleanup.length) cleanup.pop()!() })
@@ -41,6 +44,44 @@ describe('native routed encrypted phone RPC', () => {
     expect(updates).toHaveLength(1)
     await stream.close()
     expect(node.opened()).toBe(1)
+  })
+  it.each(['lan', 'relay'] as const)('starts a routed workspace at the node\'s list version when the desktop already follows it over %s', async tier => {
+    const hub = createDesktopTopicHub()
+    let recovery!: LocalTopicRecovery
+    let notices!: ReturnType<typeof createDesktopTopicNotices>
+    const source: ReturnType<typeof phoneDomain> = phoneDomain(cleanup, { topicNotices: { open: input => {
+      recovery ??= new LocalTopicRecovery(source.domain.identity.environmentId, () => null)
+      notices ??= createDesktopTopicNotices(hub, recovery, source.domain.identity.environmentId)
+      return notices.open(input)
+    } } })
+    const node = await routedNode(cleanup, source.domain, tier)
+    const topic = { kind: 'sessionList', environmentId: node.environmentId } as const
+    const publish = (projectPath: string) => {
+      const event: AgentEvent = { type: 'session_list_changed', projectPath }
+      recovery.record(topic, event)
+      hub.publish(topic, { kind: 'agent', event, source: 'list' })
+    }
+    // The desktop watches the node's list first, so the node owes the phone's join no snapshot of its own.
+    const desktopSaw = vi.fn()
+    await node.feed.observe({ notice: desktopSaw })
+    await vi.waitFor(() => expect(desktopSaw).toHaveBeenCalledWith(expect.objectContaining({ topic, snapshot: expect.anything() })))
+    publish('/before')
+    const root = phoneDomain(cleanup, { rpcRouter: createMemberRpcRouter(() => node, { pairedClients: true }) })
+    const snapshots: string[] = []
+    const arrived: unknown[][] = []
+    const recovered = vi.fn()
+    const phone = await encryptedPhone(cleanup, root.domain, tier, 'a', [], {
+      onWorkspaceSnapshot: snapshotTopic => snapshots.push(snapshotTopic.kind),
+      onArrived: events => arrived.push(events),
+      onWorkspaceRecovery: recovered,
+    })
+    await phone.followWorkspace(node.environmentId)
+    expect(snapshots).toContain('sessionList')
+    publish('/after')
+    await vi.waitFor(() => expect(arrived.flat()).toContainEqual({ type: 'session_list_changed', projectPath: '/after', environmentId: node.environmentId }))
+    expect(recovered).not.toHaveBeenCalled()
+    expect(node.opened()).toBe(1)
+    await phone.stopWorkspace(node.environmentId)
   })
   it.each(['lan', 'relay'] as const)('shares the node feed, fences phone delegates and catches the load/subscribe gap over %s', async tier => {
     const lost = vi.fn()

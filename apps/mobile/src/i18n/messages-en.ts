@@ -439,6 +439,7 @@ export const mobileEnglish: Record<string, string> = {
   'Sending': 'Sending',
   'Deleting': 'Deleting',
   'Stop': 'Stop',
+  'Stopping…': 'Stopping…',
   'Send': 'Send',
   'Browse project root': 'Browse Project Root',
   'Uncommitted changes': 'Uncommitted Changes',

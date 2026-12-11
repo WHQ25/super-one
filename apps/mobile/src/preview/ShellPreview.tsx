@@ -294,6 +294,8 @@ export function ShellPreview({ initialPage = 'New session', initialHarness = 'cl
   const { t } = useMobileLocale()
   const { width, height, fontScale } = useWindowDimensions()
   const [page, setPage] = useState<Page>(initialPage)
+  // Stop spins until the host reports the turn ended, as on a slow mesh route.
+  const [stopping, setStopping] = useState(false)
   const [devicesRefreshing, setDevicesRefreshing] = useState(false)
   const [provider, setProvider] = useState<HarnessId>(initialHarness)
   const [acpAgentId, setAcpAgentId] = useState<string | null>(null)
@@ -577,7 +579,7 @@ export function ShellPreview({ initialPage = 'New session', initialHarness = 'cl
             } : undefined}
             selection={{ ...pickerCatalogs, model, models: previewModels, effort, efforts, onModel: chooseModel, onEffort: setEffort }}
             webRef={web} permissionModes={HARNESS_LAUNCH_OPTIONS[provider].permissionModes} permissionMode={mode} slashHits={slashDismissed ? [] : filterSlashCommands(chatDraft.draft, previewSlashCatalog, provider)} slashCatalogStatus={!slashDismissed && chatDraft.draft.startsWith('/') ? slashStatus : 'ready'} mentionRows={mentionRows} attachments={attachments} projectDirs={page === 'New session' ? previewDirs : []} sessionDirs={page === 'New session' ? previewSessionDirs : []} onManageDirectories={() => setPage('Additional folders')}
-todos={page === 'Chat' ? previewTodos : {}} draft={chatDraft.draft} streaming={page === 'Chat'}
+todos={page === 'Chat' ? previewTodos : {}} draft={chatDraft.draft} streaming={page === 'Chat'} stopping={stopping}
             contextAttachments={page === 'Chat' && appContext ? [previewAppContext] : []} onRemoveContext={() => setAppContext(false)}
             focused={documentInputFocused ? false : undefined}
             collapsedPrompts={page === 'Chat' && pending === 'collapsed' ? [{ kind: 'permission', request: ordinaryPermission }] : undefined}
@@ -616,7 +618,7 @@ todos={page === 'Chat' ? previewTodos : {}} draft={chatDraft.draft} streaming={p
             onInsertSnippet={(snippet) => changeDraft(`${chatDraft.draft}${snippet}`)}
             mcpMentions={previewMcpMentions} previewMcpMention={readPreviewMcpMention}
             nativeDraft={nativeEditor ? { controller: chatDraft.editorRef, document: chatDraft.document.current, generation: chatDraft.generation, onChange: acceptDraft, onError: setEditorError } : undefined}
-            onDraft={changeDraft} onSubmitFromKeyboard={send} onSend={send} onStop={() => setPage('New session')} /> : null}
+            onDraft={changeDraft} onSubmitFromKeyboard={send} onSend={send} onStop={() => { setStopping(true); setTimeout(() => { setStopping(false); setPage('New session') }, 2_000) }} /> : null}
           {page === 'Devices' || page === 'Pairing' ? <PairingsScreen scannerOpen={false} paste="" lan=""
             code={page === 'Pairing' ? '123456' : null}
             pairings={previewDevices.map((item) => item.pairing)}

@@ -341,6 +341,31 @@ describe('ChatRuntime', () => {
     expect(client.sent).toContainEqual(expect.objectContaining({ method: 'session.interrupt', sessionId: 's' }))
   })
 
+  it('spins Stop from the tap until the turn ends, and not into the next turn', async () => {
+    const client = fakeClient(), answer = client.dispatch.getMockImplementation()!
+    let fail: ((error: Error) => void) | undefined
+    client.dispatch.mockImplementation(call => call.method === 'session.interrupt' && fail === undefined
+      ? new Promise((_resolve, reject) => { fail = reject }) : answer(call))
+    const runtime = new ChatRuntime(client as never, vi.fn())
+    runtime.projectPath = '/p'
+    runtime.sessionId = 's'
+    runtime.session = { ...runtime.session, status: 'streaming' }
+    const failed = runtime.interrupt()
+    expect(runtime.interrupting).toBe(true)
+    fail!(new Error('Control denied'))
+    await expect(failed).rejects.toThrow('Control denied')
+    expect(runtime.interrupting).toBe(false)
+
+    await runtime.interrupt()
+    expect(runtime.interrupting).toBe(true)
+    runtime.ingest([{ type: 'status_change', status: 'idle' }])
+    runtime.flush()
+    expect(runtime.interrupting).toBe(false)
+    runtime.ingest([{ type: 'status_change', status: 'streaming' }])
+    runtime.flush()
+    expect(runtime.interrupting).toBe(false)
+  })
+
   it('takes a new session worktree from the atomic host snapshot', async () => {
     const client = fakeClient(), answer = client.dispatch.getMockImplementation()!
     client.dispatch.mockImplementation(async call => call.method === 'session.load'

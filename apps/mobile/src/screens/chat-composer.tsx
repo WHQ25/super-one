@@ -13,7 +13,7 @@ import { AttachmentStrip } from '../ui/attachment-strip'
 import { SlashSuggestions, MentionSuggestions, PromptSuggestions } from '../ui/composer-suggestions'
 import { ModelPicker } from '../ui/model-picker'
 import { AgentSelector } from '../ui/agent-selector'
-import { ArrowUp, AtSign, FileText, Image as ImageIcon, Paperclip, ShipWheel, Square } from 'lucide-react-native'
+import { ArrowUp, AtSign, FileText, Image as ImageIcon, Paperclip, ShipWheel } from 'lucide-react-native'
 import { ScrollView, TextInput, View, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { shouldUseTabletComposer } from '../layout-state'
@@ -40,7 +40,7 @@ import { isGitMentionQuery } from '../git-mention'
 import type { MentionRow } from '../mention-rows'
 import { useMobileTheme } from '../theme/context'
 import { Text } from '../ui/text'
-import { AdditionalDirsChip, ContextRing, GoalChip, IconButton, PermissionModeSelector, SandboxSelector } from '../ui'
+import { AdditionalDirsChip, ContextRing, GoalChip, IconButton, PermissionModeSelector, SandboxSelector, StopButton } from '../ui'
 import type { UsageMeterProps } from '../ui/usage-panel'
 import { CHIP_HEIGHT } from '../ui/chip-metrics'
 import { ComposerModeBorder } from '../ui/composer-mode-border'
@@ -72,6 +72,8 @@ export type ChatComposerProps = {
   contextError?: string
   onRemoveContext?: (id: string) => void
   draft: string; streaming: boolean; attachments: ImageAttachment[]
+  /** Stop was sent and the turn has not ended yet. */
+  stopping?: boolean
   /**
    * What the next turn runs as, when it is special (Ultracode, ultrathink,
    * Codex Ultra): the input's border turns in that mode's colours.
@@ -244,8 +246,7 @@ export function ChatComposer(props: ChatComposerProps) {
     iconSize={tablet ? 13 : 20}
     disabled={props.loadingConversation}
     onPress={props.onSend} />
-  const stop = props.streaming ? <IconButton icon={Square} label="Stop" tone="danger"
-    chrome={tablet ? 'circle' : 'plain'} iconSize={tablet ? 13 : 22} onPress={props.onStop} /> : null
+  const stop = props.streaming ? <StopButton stopping={!!props.stopping} tablet={tablet} onStop={props.onStop} /> : null
   const steer = !empty && !deliveryHeld && props.streaming && props.canSteer
     ? <IconButton icon={ShipWheel} label="Steer now" chrome={tablet ? 'circle' : 'plain'}
       iconSize={tablet ? 13 : 18} onPress={() => props.onSteer?.()} /> : null

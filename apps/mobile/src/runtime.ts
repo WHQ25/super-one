@@ -64,6 +64,7 @@ type PagePatch = { seq?: number; patch: TranscriptWindowPatch }
 
 export class ChatRuntime {
   sourceEnvironmentId: string | null = null
+  private interruptingSessionId: string | null = null
   private readonly appContexts = new McpAppContextAttachments()
   get contextAttachments() { return this.appContexts.items(this.session.messages) }
   removeContextAttachment(id: string): Promise<void> {
@@ -1069,15 +1070,30 @@ export class ChatRuntime {
     this.flush()
   }
 
-  interrupt(): void {
+  /** Stop was sent and the turn still runs: the button spins until the host reports the turn ended. */
+  get interrupting(): boolean {
+    return this.interruptingSessionId === this.sessionId && this.session.status === 'streaming'
+  }
+
+  async interrupt(): Promise<void> {
+    const { sessionId } = this
+    if (this.interrupting) return
+    this.interruptingSessionId = sessionId
     // Stop before the reply started: nothing will come back to clear the
     // pending line, so drop it here — the desktop store does the same.
-    if (this.session.awaitingAssistantReply) {
-      this.session = { ...this.session, awaitingAssistantReply: false }
-      this.dirty = true
-      this.flush()
+    if (this.session.awaitingAssistantReply) this.session = { ...this.session, awaitingAssistantReply: false }
+    this.dirty = true
+    this.flush()
+    try {
+      await this.control('session.interrupt')
+    } catch (error) {
+      if (this.interruptingSessionId === sessionId) {
+        this.interruptingSessionId = null
+        this.dirty = true
+        this.flush()
+      }
+      throw error
     }
-    this.command('session.interrupt')
   }
 
   setPermissionMode(mode: string): void {
@@ -1327,6 +1343,8 @@ export class ChatRuntime {
   flush(hydrate = false): void {
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
+    // The stopped turn ended; a later turn of this session must not inherit the spinner.
+    if (this.session.status !== 'streaming') this.interruptingSessionId = null
     if (!this.dirty) return
     this.dirty = false
     this.onPaint(this.session, hydrate)

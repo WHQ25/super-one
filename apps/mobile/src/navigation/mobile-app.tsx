@@ -304,6 +304,7 @@ export function MobileApp() {
   const sessionDrafts = useRef(new SessionComposerDrafts()).current
   const [terminalUi, setTerminalUi] = useState<TerminalUi>({ writable: false, title: 'Terminal', tabs: [], activeId: '' })
   const [streaming, setStreaming] = useState(false)
+  const [stopping, setStopping] = useState(false)
   const [sendingSessionId, setSendingSessionId] = useState<string | null>(null)
   const [deletingSessionIds, setDeletingSessionIds] = useState<ReadonlySet<string>>(() => new Set())
   const [sessionLoading, setSessionLoading] = useState(false)
@@ -728,6 +729,7 @@ export function MobileApp() {
     if (includeMcpIcons) mcpIconsRevisionRef.current = iconsRevision
     setHasTranscript(runtime.session.messages.length > 0)
     setStreaming(runtime.streaming)
+    setStopping(runtime.interrupting)
     // `streaming` also covers an awaited reply; the row only spins until the host starts the turn.
     setSendingSessionId(runtime.pendingTurn && runtime.session.status !== 'streaming' ? runtime.sessionId || null : null)
     setContextAttachments(runtime.contextAttachments)
@@ -3407,6 +3409,7 @@ export function MobileApp() {
           onExpandPrompt={promptCollapse.expand}
           draft={draft}
           streaming={streaming}
+          stopping={stopping}
           onWebMessage={handleChatViewMessage}
           onWebProcessError={recoverChatView}
           onPermissionMode={(mode) => runUiAction(() => {

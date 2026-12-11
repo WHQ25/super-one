@@ -287,6 +287,16 @@ test('an empty unfocused streaming phone keeps Stop on the input row without Sen
   expect(screen.getByLabelText('Stop')).toBeTruthy()
 })
 
+test.each([false, true])('a sent Stop stays in place as a busy Stopping mark that takes no second tap (tablet %p)', async (tablet) => {
+  const onStop = jest.fn()
+  await renderWithTheme(composer({ tablet, streaming: true, stopping: true, onStop }))
+  expect(screen.queryByLabelText('Stop')).toBeNull()
+  const stopping = screen.getByLabelText('Stopping…')
+  expect(stopping.props.accessibilityState).toEqual({ disabled: true, busy: true })
+  fireEvent.press(stopping)
+  expect(onStop).not.toHaveBeenCalled()
+})
+
 test('keyboard transitions move both delivery modes together and retain the draft', async () => {
   await renderWithTheme(composer({ tablet: false, draft: 'hello', voiceEntry: <MobileVoiceEntry enabled busy={false} onStart={() => {}} /> }))
   const editor = screen.getByLabelText('Message')

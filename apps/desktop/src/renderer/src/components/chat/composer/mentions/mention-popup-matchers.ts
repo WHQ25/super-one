@@ -11,7 +11,6 @@ import {
 import type { MentionCatalog } from '@superone/shared/mention-catalog'
 import { encodeMcpMentionValue, mcpMentionGroupKey, type McpMentionSource } from '@superone/shared/mcp-app-mentions'
 import { ENVIRONMENT_MENTION_NAV_PREFIX } from '@superone/shared/environment-mention'
-import type { MentionKind } from '@/stores/chat'
 import { encodeGitMentionValue, gitMentionDisplayName } from './git-mention-query'
 import { gitMentionGroupLabelKey } from './GitMentionRows'
 import { SESSION_MENTION_NAV_PREFIX } from './session-mention-query'
@@ -36,7 +35,7 @@ import { gitPortalLabelKey, type GitPortalEntryId } from './GitMentionRows'
 import { GH_MENTION_KEYWORD, GIT_MENTION_KEYWORD, gitRefMatchIndices, type GitMentionRef } from './git-mention-query'
 import type { GitMentionAvailability } from './use-git-mention'
 import { SESSION_MENTION_KEYWORD, titleMatchIndices } from './session-mention-query'
-import { DESKTOP_APP_MENTION_LIMIT, fuzzyMatchIndices, type FlatItem } from './mention-popup-types'
+import { DESKTOP_APP_MENTION_LIMIT, fuzzyMatchIndices, type FlatItem, type MentionSelect } from './mention-popup-types'
 
 export function matchMiniApps(miniApps: readonly MentionCatalogApp[], query: string): FlatItem[] {
   const matches: FlatItem[] = []
@@ -267,12 +266,14 @@ export function toSessionFlatItems(
   rows: readonly PinnedSessionEntry[],
   titleQ: string,
   showProject: boolean,
+  hostConnectionId: string,
 ): FlatItem[] {
   return rows.map((row) => {
     const title = (row.title || 'Untitled').trim() || 'Untitled'
     return {
       kind: 'session' as const,
       sessionId: row.sessionId,
+      hostConnectionId,
       title,
       lastActiveAt: row.lastActiveAt,
       projectLabel: showProject ? row.folderName : '',
@@ -334,7 +335,7 @@ export function isNavigateOnlyItem(item: FlatItem): boolean {
 export function dispatchMentionItemSelect(
   item: FlatItem,
   action: 'navigate' | 'select',
-  onSelect: (value: string, action: 'navigate' | 'select', kind?: MentionKind, displayName?: string) => void,
+  onSelect: MentionSelect,
 ): void {
   if (item.kind === 'capability' && (item.disabled || item.pending)) return
   if (item.kind === 'bot-portal') { onSelect(`${item.portal} `, 'navigate'); return }
@@ -351,7 +352,7 @@ export function dispatchMentionItemSelect(
     return
   }
   if (item.kind === 'session-project') { onSelect(`${SESSION_MENTION_KEYWORD} ${item.token} `, 'navigate'); return }
-  if (item.kind === 'session') { onSelect(item.sessionId, 'select', 'session', item.title); return }
+  if (item.kind === 'session') { onSelect(item.sessionId, 'select', 'session', item.title, { hostConnectionId: item.hostConnectionId }); return }
   if (item.kind === 'git-portal') { if (item.disabledReason === undefined) onSelect(`${item.id} `, 'navigate'); return }
   if (item.kind === 'git-kind') { onSelect(`${item.portal} ${item.refKind} `, 'navigate'); return }
   if (item.kind === 'git-ref') { onSelect(encodeGitMentionValue(item.ref.kind, item.ref.id, item.ref.host), 'select', 'git', gitMentionDisplayName(item.ref)); return }

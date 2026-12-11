@@ -32,10 +32,13 @@ export interface MentionPopupHandle {
   resetSelection?: () => void
 }
 
+/** A picked row. `extra.hostConnectionId` is a session row's machine. */
+export type MentionSelect = (value: string, action: 'navigate' | 'select', kind?: MentionKind, displayName?: string, extra?: { hostConnectionId?: string }) => void
+
 export interface MentionPopupProps {
   query: string
   selectedIndex?: number
-  onSelect: (value: string, action: 'navigate' | 'select', kind?: MentionKind, displayName?: string) => void
+  onSelect: MentionSelect
   onSetSelectedIndex?: (index: number) => void
   onClose: () => void
   onResultState?: (query: string, isEmpty: boolean) => void
@@ -88,6 +91,8 @@ export type FlatItem =
   | {
       kind: 'session'
       sessionId: string
+      /** The connection the session search ran on. */
+      hostConnectionId: string
       title: string
       lastActiveAt: string
       projectLabel: string

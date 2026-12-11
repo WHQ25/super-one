@@ -11,6 +11,7 @@ import { mcpMentionGroupKey, mcpMentionHasStatus } from '@superone/shared/mcp-ap
 import { parseEnvironmentMentionQuery } from '@superone/shared/environment-mention'
 import { isAgentEnvironmentMentionQuery, parseAgentEnvironmentMentionQuery } from '@superone/shared/agent-environment-mention'
 import { useMentionContext } from './use-mention-context'
+import { connectionIdForProjectKey } from '@/lib/session-list-ops'
 import { useMentionCatalog } from '@/lib/mention-catalog'
 import { useAgentMentionTargets } from '@/lib/agent-mention-targets'
 import { useAgentMentionEnvironments } from '@/lib/agent-mention-environments'
@@ -87,6 +88,8 @@ export const MentionPopup = memo(
     const activeProject = isRoomMode ? (contextProject ?? roomBots?.[0]?.homePath ?? '~') : contextProject
     const isRemoteHost = Boolean(parseRemoteProjectKey(fileRoot || activeProject || ''))
     const isLocalProject = !parseRemoteProjectKey(activeProject || '')
+    // The machine `searchSessionMentions` reads; session chips keep it.
+    const sessionHost = connectionIdForProjectKey(activeProject || '')
     const recentFolders = useAppStore((s) => s.recentFolders)
     const agents = useActiveSession((s) => s.agents)
     const additionalDirs = useActiveSession((s) => s.additionalDirs)
@@ -249,8 +252,8 @@ export const MentionPopup = memo(
       }))
     }, [parsedSessionQuery, projectOptions, activeProject])
     const matchedSessions = useMemo(
-      () => (parsedSessionQuery ? toSessionFlatItems(sessionRows, parsedSessionQuery.titleQuery, parsedSessionQuery.projects == null) : []),
-      [parsedSessionQuery, sessionRows],
+      () => (parsedSessionQuery ? toSessionFlatItems(sessionRows, parsedSessionQuery.titleQuery, parsedSessionQuery.projects == null, sessionHost) : []),
+      [parsedSessionQuery, sessionRows, sessionHost],
     )
     const matchedEnvironments = useMemo(
       () => (parsedEnvironmentQuery ? toEnvironmentFlatItems(environmentRows, parsedEnvironmentQuery.nameQuery) : []),
@@ -268,8 +271,8 @@ export const MentionPopup = memo(
       if (!directSearch) return []
       const titleQ = query.trim()
       const ranked = sortByMentionMatch(sessionRows, titleQ, (row) => (row.title || 'Untitled').trim() || 'Untitled')
-      return toSessionFlatItems(ranked, titleQ, true)
-    }, [directSearch, sessionRows, query])
+      return toSessionFlatItems(ranked, titleQ, true, sessionHost)
+    }, [directSearch, sessionRows, query, sessionHost])
 
     const gitPortalUnavailable = useMemo<'not-repo' | 'unsupported' | 'gh-unavailable' | null>(() => {
       const parsed = git.parsed

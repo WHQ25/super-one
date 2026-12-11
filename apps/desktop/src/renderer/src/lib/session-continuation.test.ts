@@ -15,24 +15,24 @@ describe('continuationDraft', () => {
       mentions: [{ kind: 'file' as const, value: 'src/a.ts', displayName: 'a.ts' }],
     }
 
-    const draft = continuationDraft({ sessionId: 'old', title: 'Refactor', session })
+    const draft = continuationDraft({ sessionId: 'old', title: 'Refactor', projectPath: '/repo', session })
 
     expect(draft.draftText).toBe('@Refactor and fix the tests')
     expect(draft.draftJson).toEqual({
       type: 'doc',
       content: [
-        { type: 'paragraph', content: [{ type: 'mention', attrs: { kind: 'session', value: 'old', displayName: 'Refactor' } }, { type: 'text', text: ' ' }] },
+        { type: 'paragraph', content: [{ type: 'mention', attrs: { kind: 'session', value: 'old', displayName: 'Refactor', hostConnectionId: 'local' } }, { type: 'text', text: ' ' }] },
         { type: 'paragraph', content: [{ type: 'text', text: 'and fix the tests' }] },
       ],
     })
     expect(draft.mentions).toEqual([
-      { kind: 'session', value: 'old', displayName: 'Refactor' },
+      { kind: 'session', value: 'old', displayName: 'Refactor', hostConnectionId: 'local' },
       { kind: 'file', value: 'src/a.ts', displayName: 'a.ts' },
     ])
   })
 
   it('holds only the mention when there was no draft', () => {
-    const draft = continuationDraft({ sessionId: 'old', title: 'Refactor', session: createDefaultPerSessionState() })
+    const draft = continuationDraft({ sessionId: 'old', title: 'Refactor', projectPath: '/repo', session: createDefaultPerSessionState() })
 
     expect(draft.draftText).toBe('@Refactor')
     expect((draft.draftJson as { content: unknown[] }).content).toHaveLength(1)
@@ -70,14 +70,16 @@ describe('handoffToNewSession', () => {
     expect(next._worktreePath).toBe('/repo/.worktrees/auth')
     expect(next._gitBranch).toBe('feat/auth')
     expect(next.mentions).toEqual([
-      { kind: 'session', value: 'src-1', displayName: 'Auth Debug', upToMessageId: 'msg-2' },
+      { kind: 'session', value: 'src-1', displayName: 'Auth Debug', hostConnectionId: 'local', upToMessageId: 'msg-2' },
     ])
     expect(proj._sessions['src-1'].draftText).toBe('unsent note')
 
-    const serialized = serializeComposerDocument(next.draftJson as Parameters<typeof serializeComposerDocument>[0], next.draftText, [])
+    // The draft keeps naming the source's machine wherever it is later sent from.
+    const serialized = serializeComposerDocument(next.draftJson as Parameters<typeof serializeComposerDocument>[0], next.draftText, [],
+      (connectionId) => (connectionId === 'local' ? 'env-desk' : undefined))
     expect(serialized.segments).toEqual([
       {
-        text: '<superone-session><title>Auth Debug</title><sessionId>src-1</sessionId><upToMessageId>msg-2</upToMessageId></superone-session>',
+        text: '<superone-session><title>Auth Debug</title><sessionId>src-1</sessionId><upToMessageId>msg-2</upToMessageId><environmentId>env-desk</environmentId></superone-session>',
         isPaste: false,
       },
     ])
@@ -102,7 +104,7 @@ describe('handoffToNewSession', () => {
     const nextId = handoffToNewSession('/repo', 'src-1')
     const next = useChatStore.getState().projectSessions['/repo']._sessions[nextId!]
     expect(next.mentions).toEqual([
-      { kind: 'session', value: 'src-1', displayName: 'Auth Debug' },
+      { kind: 'session', value: 'src-1', displayName: 'Auth Debug', hostConnectionId: 'local' },
     ])
 
     const serialized = serializeComposerDocument(next.draftJson as Parameters<typeof serializeComposerDocument>[0], next.draftText, [])
@@ -194,7 +196,7 @@ describe('handoffToNewSession', () => {
     expect(next.selectedModel).toBe('grok-4')
     expect(next.acpModels).toEqual(remoteModels)
     expect(next.mentions).toEqual([
-      { kind: 'session', value: 'remote-src', displayName: 'Remote Task', upToMessageId: 'm-1' },
+      { kind: 'session', value: 'remote-src', displayName: 'Remote Task', hostConnectionId: 'node-1', upToMessageId: 'm-1' },
     ])
   })
 })

@@ -6,7 +6,6 @@ import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilit
 import type { HarnessId, SessionForkMode, SessionHistoryEntry } from '@superone/shared/agent-types'
 import { environmentIdForProjectKey } from '@superone/shared/session-location'
 import { chatInputAPI } from '@/components/chat/composer/chat-input-api'
-import { environmentIdForConnection } from '@/lib/environment-list'
 import { buildSessionMenuItems, canSettleSession } from '@/lib/session-menu-items'
 import { useSpawnChildTurnOpen } from '@/lib/spawn-child-turn'
 import { setSessionRead } from '@/lib/session-client'
@@ -104,12 +103,7 @@ export function useSessionMenuItems(
     }),
     onAddToChat: () => {
       const title = (session.title || 'Untitled').trim()
-      // The composer may run on another machine than this row's; it names the row's host if so.
-      const connectionId = environmentIdForProjectKey(folderPath)
-      void environmentIdForConnection(connectionId)
-        .catch(() => undefined)
-        .then((environmentId) => chatInputAPI.insertMention?.('session', session.sessionId, title,
-          environmentId ? { sessionHost: { connectionId, environmentId } } : undefined))
+      chatInputAPI.insertMention?.('session', session.sessionId, title, { hostConnectionId: environmentIdForProjectKey(folderPath) })
     },
   }, { includeTags: false, unread, allowSettle, menuContributions })
 }

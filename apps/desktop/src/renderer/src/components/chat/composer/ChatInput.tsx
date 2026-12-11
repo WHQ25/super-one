@@ -122,7 +122,7 @@ import { resolveProvider } from '@/stores/chat-store/helpers/provider-routing'
 import { cachedEnvironmentMentionLabels, loadEnvironmentMentionCandidates } from '@/lib/environment-mention-catalog'
 import { mentionQueryAllowsSpaces, sessionProjectsOnHost } from './mentions/session-mention-query'
 import { chatInputAPI, type MentionExtra } from './chat-input-api'
-import { sessionEnvironmentId } from '@/lib/composer/composer-location'
+import { useEnvironmentItems } from '@/hooks/use-environment-label'
 import { rasterizeSvg } from '@/lib/svg-source'
 import { patchExtensionStorage } from './chat-input/extension-storage'
 import { isUnsentSession } from '@/stores/chat-store/helpers/session-liveness'
@@ -1200,7 +1200,7 @@ function SessionChatInput({
     }, [removeDir])
 
     const handleMentionSelect = useCallback(
-      (value: string, action: 'navigate' | 'select', kindHint?: MentionKind, displayNameHint?: string) => {
+      (value: string, action: 'navigate' | 'select', kindHint?: MentionKind, displayNameHint?: string, extra?: { hostConnectionId?: string }) => {
         const info = mentionInfoRef.current
         const ed = editorRef.current
         if (!info || !ed) return
@@ -1223,13 +1223,14 @@ function SessionChatInput({
           (name) => showAgentMentions && agents.some((a) => a.name === name),
         )
 
-        addMention({ kind, value: mentionValue, displayName })
+        const host = kind === 'session' && extra?.hostConnectionId ? { hostConnectionId: extra.hostConnectionId } : {}
+        addMention({ kind, value: mentionValue, displayName, ...host })
 
         ed.chain()
           .focus()
           .deleteRange({ from: info.atPos, to: info.atPos + 1 + info.query.length })
           .insertContentAt(info.atPos, [
-            { type: 'mention', attrs: { kind, value: mentionValue, displayName } },
+            { type: 'mention', attrs: { kind, value: mentionValue, displayName, ...host } },
           ])
           .run()
 
@@ -1271,10 +1272,12 @@ function SessionChatInput({
      * Split out from `serializeAndClear` because a scheduled send mirrors the
      * draft continuously — it has to be able to look without consuming.
      */
+    const environmentItems = useEnvironmentItems()
     const serializeDraft = useCallback(() => {
       const ed = editorRef.current
-      return serializeComposerDocument(ed?.getJSON() ?? null, text, attachmentsRef.current)
-    }, [text])
+      const environmentIdOf = (connectionId: string) => environmentItems.find((item) => item.connectionId === connectionId)?.environmentId
+      return serializeComposerDocument(ed?.getJSON() ?? null, text, attachmentsRef.current, environmentIdOf)
+    }, [text, environmentItems])
 
     /** Empty the composer and every popup state that hangs off its content. */
     const clearDraft = useCallback(() => {
@@ -1662,11 +1665,8 @@ function SessionChatInput({
     useLayoutEffect(() => { handleKeyDownRef.current = handleKeyDownCore })
 
     const insertMention = useCallback(
-      (kind: MentionKind, value: string, displayName: string, { upload, sessionHost }: MentionExtra = {}) => {
-        const project = sessionProject ?? null
-        const composerSession = project && displayedSessionId ? useChatStore.getState().projectSessions[project]?._sessions[displayedSessionId] : undefined
-        const elsewhere = sessionHost && sessionHost.connectionId !== sessionEnvironmentId(project, composerSession)
-        const mention = { kind, value, displayName, ...(upload ? { uploadPath: upload.path } : {}), ...(elsewhere ? { environmentId: sessionHost.environmentId } : {}) }
+      (kind: MentionKind, value: string, displayName: string, { upload, hostConnectionId }: MentionExtra = {}) => {
+        const mention = { kind, value, displayName, ...(upload ? { uploadPath: upload.path } : {}), ...(hostConnectionId ? { hostConnectionId } : {}) }
         // Staging a file can give a remote draft its node session id; the mention follows it.
         if (upload?.owner) storeActions.addMention(mention, upload.owner)
         else addMention(mention)
@@ -1685,7 +1685,7 @@ function SessionChatInput({
         // left by a previous editor instance no longer describes it.
         storeActions.setDraftText(`${text}@${value}`, sessionScope ?? undefined)
       },
-      [addMention, storeActions, sessionScope, text, sessionProject, displayedSessionId],
+      [addMention, storeActions, sessionScope, text],
     )
     // Re-registered on every commit: the most recently rendered composer owns the API.
     useLayoutEffect(() => { chatInputAPI.insertMention = insertMention })

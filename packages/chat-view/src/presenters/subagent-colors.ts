@@ -74,7 +74,7 @@ export const IMAGE_GENERATOR_SUBAGENT_LABEL = 'Nano Banana'
 
 export const IMAGE_GENERATOR_SUBAGENT_COLOR_CLASSES: SubagentColorClasses = {
   text: 'text-yellow-500 dark:text-yellow-300',
-  tagBg: 'bg-yellow-400/20 ring-1 ring-inset ring-yellow-500/50 dark:bg-yellow-400/10 dark:ring-yellow-300/50',
+  tagBg: 'bg-yellow-500/15 dark:bg-yellow-900/40',
   tagText: 'text-yellow-700 dark:text-yellow-300',
   activityBg: 'bg-yellow-400/10 dark:bg-yellow-900/20',
   borderL: 'border-yellow-500/40',

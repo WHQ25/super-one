@@ -163,6 +163,15 @@ export interface SessionStreamFrame {
   recover?: TopicRef[]
 }
 
+/**
+ * `topic.catchUp`: the session events after the cursor, plus each workspace
+ * topic's resume (a replay above its `topicCursors` entry, or a snapshot) at
+ * the same cut, so a reader joining a shared stream starts from a version.
+ */
+export interface TopicCatchUpFrame extends SessionStreamFrame {
+  notices?: TopicNoticeFrame[]
+}
+
 /** Server → client message carrying a stream frame. */
 export interface SessionStreamMessage {
   type: 'stream'

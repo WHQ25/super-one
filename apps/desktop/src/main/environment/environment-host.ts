@@ -4,7 +4,7 @@ import { environmentMentionStatus } from '@superone/shared/environment-mention'
 import type { DetailTarget, DetailUpdate } from '@superone/shared/environment/detail'
 import type { RpcStreamHandlers } from '@superone/shared/environment/rpc-connection'
 import type { TunnelStream, TunnelStreamHandlers, TunnelTarget } from '@superone/shared/environment/loopback-tunnel'
-import type { NodeAgentSettings, NodeAgentSettingsPatch, SandboxProbeRpcResult, SessionStreamFrame, SettingsGetResult, SettingsPatchResult, TopicSubscribeInput } from '@superone/shared/environment'
+import type { NodeAgentSettings, NodeAgentSettingsPatch, SandboxProbeRpcResult, SettingsGetResult, SettingsPatchResult, TopicCatchUpFrame, TopicSubscribeInput } from '@superone/shared/environment'
 import type { RemoteTopicStream } from './remote-topic-followers'
 import type { RemoteTerminalNode } from './remote-terminal-controller'
 import type { EnvironmentRpcClient } from './environment-rpc-client'
@@ -540,7 +540,7 @@ export class EnvironmentHost {
   /** A native reader of a node's topics, joining the node's one shared feed at a cursor cut. */
   private topicFollower(connectionId: string, client: Pick<EnvironmentRpcClient, 'rpc'>, environmentId: string) {
     return (input: Omit<TopicSubscribeInput, 'subscriptionId'>, handlers: RpcStreamHandlers): Promise<RemoteTopicStream> =>
-      this.feedFor(connectionId).followTopics(input, handlers, () => client.rpc<SessionStreamFrame>('topic.catchUp', input, environmentId))
+      this.feedFor(connectionId).followTopics(input, handlers, () => client.rpc<TopicCatchUpFrame>('topic.catchUp', input, environmentId))
   }
 
   /** A connected node's terminals, read and followed the way its phones do. */

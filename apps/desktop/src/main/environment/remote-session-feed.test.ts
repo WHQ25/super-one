@@ -3,7 +3,7 @@ import type { EnvironmentEventEnvelope } from '@superone/shared/environment'
 import type { TerminalEvent } from '@superone/shared/agent-types'
 import type { TopicRef } from '@superone/shared/environment/topics'
 import { RemoteSessionFeed, type RemoteSessionFeedSource } from './remote-session-feed'
-import type { SessionStreamFrame, TopicNoticeFrame } from '@superone/shared/environment'
+import type { SessionStreamFrame, TopicCatchUpFrame, TopicNoticeFrame } from '@superone/shared/environment'
 
 const envelope = (version: number, aggregateId: string, aggregateType = 'session', eventType = 'session.agent_event') =>
   ({ environmentId: 'env', sequence: String(version), sessionVersion: version, aggregateType, aggregateId, eventType, payload: {} }) as unknown as EnvironmentEventEnvelope
@@ -91,6 +91,30 @@ describe('RemoteSessionFeed', () => {
     const stream = await joining
     expect(onFrame.mock.calls.flatMap(([frame]) => frame.events)).toEqual([])
     expect(onFrame).toHaveBeenCalledWith(expect.objectContaining({ epoch: 'e', recover: topics, resnapshot: ['a'] }))
+    stream.close(); feed.close()
+  })
+  it('starts a native workspace reader at the cut\'s notices and holds live notices until them', async () => {
+    const source = pushSource()
+    const feed = new RemoteSessionFeed(source, 'env')
+    // The desktop already follows the node's list, so the node sends no snapshot when the reader joins.
+    await feed.observe({ notice: vi.fn() })
+    const topic: TopicRef = { kind: 'sessionList', environmentId: 'env' }
+    source.topic({ topic, cursor: { epoch: 'e', version: 3 }, events: [], snapshot: {} })
+    const onTopic = vi.fn()
+    const catchUp = vi.fn()
+    let complete!: (frame: TopicCatchUpFrame) => void
+    const joining = feed.followTopics({ afterSequence: '7', topics: [topic], topicCursors: {} }, { onFrame: vi.fn(), onTopic, onEnd: vi.fn() },
+      () => { catchUp(); return new Promise(resolve => { complete = resolve }) })
+    await flush()
+    const change = (version: number): TopicNoticeFrame => ({ topic, cursor: { epoch: 'e', version },
+      events: [{ type: 'session_list_changed', projectPath: '/p' }] })
+    source.topic(change(4))
+    source.topic(change(5))
+    expect(onTopic).not.toHaveBeenCalled()
+    complete({ sequence: '7', epoch: 'e', events: [], notices: [{ topic, cursor: { epoch: 'e', version: 4 }, events: [], snapshot: { activities: [] } }] })
+    const stream = await joining
+    source.topic(change(6))
+    expect(onTopic.mock.calls.map(([frame]) => [frame.cursor.version, 'snapshot' in frame])).toEqual([[4, true], [4, false], [5, false], [6, false]])
     stream.close(); feed.close()
   })
   it('shares desktop/native interests and deduplicates a cursor cut against frames held during its read', async () => {

@@ -10,6 +10,7 @@ import type {
   ReviewWorkspaceData,
   ReviewWorkspaceFilter,
 } from '@superone/shared/review-types'
+import { GIT_UTF8_PATHS_ARGS } from '@superone/runtime/git/run'
 import { ensureShellPath } from '../shell-path'
 import {
   countPatchLines,
@@ -36,7 +37,7 @@ async function execGit(
   return new Promise((res) => {
     execFile(
       'git',
-      args,
+      [...GIT_UTF8_PATHS_ARGS, ...args],
       {
         cwd,
         env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...extraEnv },

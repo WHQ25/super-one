@@ -48,6 +48,14 @@ describe('gitRun index locking', () => {
   })
 })
 
+describe('gitRun path encoding', () => {
+  it('reports non-ASCII paths as UTF-8 instead of octal-quoted', async () => {
+    const dir = makeRepo()
+    writeFileSync(join(dir, '中文.txt'), 'new\n')
+    expect(await gitRun(dir, ['status', '--porcelain', '-uall'])).toBe('?? 中文.txt')
+  })
+})
+
 describe('gitRun failure reporting', () => {
   it('attaches stderr and argv to the rejection so callers can log the real reason', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'git-run-'))

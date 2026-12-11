@@ -11,16 +11,6 @@ import { findCheckpointTarget } from '@superone/shared/checkpoint-target'
 import { buildRecapMessage, withRecapRow } from '@superone/shared/recap-row'
 import { messageUsageMetadata } from '@superone/shared/usage-stats'
 
-export interface PersistedClaudeSessionState {
-  messages: ChatMessage[]
-  totalCostUsd: number
-  contextTokens: number
-  isWorktree: boolean
-  gitBranch: string | null
-  worktreePath: string | null
-  provider: string
-}
-
 export interface TaskProgressEntry {
   description: string
   taskId?: string
@@ -42,18 +32,6 @@ export interface ClaudeSessionRuntime {
   gitBranch: string | null
   worktreePath: string | null
   taskProgress: Record<string, TaskProgressEntry>
-}
-
-function mergeMessages(savedMessages: ChatMessage[], runtimeMessages: ChatMessage[]): ChatMessage[] {
-  const runtimeById = new Map(runtimeMessages.map((message) => [message.id, message]))
-  const merged = savedMessages.map((message) => runtimeById.get(message.id) ?? message)
-  const seen = new Set(merged.map((message) => message.id))
-  for (const message of runtimeMessages) {
-    if (seen.has(message.id)) continue
-    merged.push(message)
-    seen.add(message.id)
-  }
-  return merged
 }
 
 function upsertMessage(messages: ChatMessage[], next: ChatMessage): ChatMessage[] {
@@ -91,21 +69,6 @@ export function createClaudeRuntime(
   }
 }
 
-export function hydrateClaudeRuntime(
-  projectPath: string,
-  sessionId: string,
-  saved: PersistedClaudeSessionState | null,
-  cwd?: string,
-): ClaudeSessionRuntime {
-  return createClaudeRuntime(projectPath, sessionId, {
-    messages: saved?.messages ?? [],
-    totalCostUsd: saved?.totalCostUsd ?? 0,
-    contextTokens: saved?.contextTokens ?? 0,
-    gitBranch: saved?.gitBranch ?? null,
-    worktreePath: saved?.worktreePath ?? (cwd && cwd !== projectPath ? cwd : null),
-  })
-}
-
 /**
  * Cumulative per-model usage from the newest assistant result. The SDK saves
  * the same totals in its transcript and a resumed session's first result
@@ -119,37 +82,6 @@ export function lastModelUsageSnapshot(messages: ChatMessage[]): Record<string, 
     if (usage && Object.keys(usage).length > 0) return usage
   }
   return undefined
-}
-
-export function mergeClaudeRuntimes(
-  base: ClaudeSessionRuntime,
-  incoming: ClaudeSessionRuntime,
-): ClaudeSessionRuntime {
-  return {
-    ...base,
-    ...incoming,
-    sessionId: incoming.sessionId ?? base.sessionId,
-    messages: mergeMessages(base.messages, incoming.messages),
-    totalCostUsd: Math.max(base.totalCostUsd, incoming.totalCostUsd),
-    contextTokens: Math.max(base.contextTokens, incoming.contextTokens),
-    session: incoming.session ?? base.session,
-    gitBranch: incoming.gitBranch ?? base.gitBranch,
-    worktreePath: incoming.worktreePath ?? base.worktreePath,
-  }
-}
-
-export function syncClaudeRuntimeLocation(
-  runtime: ClaudeSessionRuntime,
-  projectPath: string,
-  gitBranch?: string | null,
-  worktreePath?: string | null,
-  cwd?: string,
-): ClaudeSessionRuntime {
-  return {
-    ...runtime,
-    gitBranch: gitBranch ?? runtime.gitBranch,
-    worktreePath: worktreePath ?? runtime.worktreePath ?? (cwd && cwd !== projectPath ? cwd : null),
-  }
 }
 
 export { extractResultText, extractToolEntries } from '@superone/runtime/stream/delivery/agent-output'
@@ -567,9 +499,6 @@ export function buildUserMessage(
     ...(metadata ? { metadata } : {}),
   }
 }
-
-/** @deprecated Use buildUserMessage. Kept as alias for compatibility. */
-export const buildClaudeUserMessage = buildUserMessage
 
 export function extractClaudeTitle(messages: ChatMessage[]): string | undefined {
   const text = messages.find((message) => message.role === 'user')?.content

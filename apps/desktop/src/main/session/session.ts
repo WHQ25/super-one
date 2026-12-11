@@ -64,7 +64,7 @@ import { trace } from '../agent/event-trace'
 import { getSandboxCapability } from '../sandbox-platform'
 import {
   applyClaudeEventToRuntime,
-  buildClaudeUserMessage,
+  buildUserMessage,
   extractClaudeTitle,
   lastModelUsageSnapshot,
   type ClaudeSessionRuntime,
@@ -72,7 +72,6 @@ import {
 } from '../agent/claude-session-runtime'
 import {
   applyCodexEventToRuntime,
-  extractCodexTitle,
   finalizeCodexAssistantMessage,
   type CodexSessionRuntime,
 } from '../agent/codex-session-runtime'
@@ -3029,7 +3028,7 @@ export class Session implements SessionContract {
           userMessageContent: [{ type: 'text' as const, text: taskNotificationDisplayText(request.content) }],
         }
       : request
-    const msg = buildClaudeUserMessage(displayRequest, messageOrigin)
+    const msg = buildUserMessage(displayRequest, messageOrigin)
     const requestedModel = sessionRequestSelection(this.harnessId, request).model ?? this.sessionCurrentModel()
     const modelMeta = resolveSendModelMetadata(this._messages, requestedModel)
     if (!modelMeta.model && !modelMeta.modelChange) return msg
@@ -3341,10 +3340,7 @@ export class Session implements SessionContract {
   private computeTitle(): string | null {
     if (this._title) return this._title
     if (this._messages.length === 0) return null
-    const title = messageDialectFor(this.harnessId) === 'codex'
-      ? extractCodexTitle(this._messages)
-      : extractClaudeTitle(this._messages)
-    return title ?? null
+    return extractClaudeTitle(this._messages) ?? null
   }
 
   private assertStarted(): void {

@@ -134,8 +134,19 @@ and agent settings with the builder the desktop uses
 node cannot start. Claude, Codex and OpenCode carry node models; ACP, Cursor
 and DeepSeek fall back to the harness's own default model. The phone reads
 `harness.options` per environment and keeps the desktop's list for a node that
-predates it. A node's `session.list` includes settled and hidden rows, so the
-phone filters them at display time and pages on raw rows.
+predates it. The phone reads a node's `session.list` with `listedOnly`, which
+cuts the page after dropping settled and hidden rows, so pages and their
+offsets count listed rows as the desktop's do. A pushed row that was just
+settled stays held until the next read and leaves the list's count.
+
+A phone reaching a node through the desktop follows the node's workspace topics
+on the desktop's shared feed of that node. `topic.catchUp` returns each topic's
+resume (a replay above the reader's `topicCursors`, or a snapshot) at the join's
+cut, and the desktop holds live notices until that cut. When that feed dies, the
+reader parks and rejoins the next feed from the versions it last delivered
+(`apps/desktop/src/main/environment/resumable-topic-stream.ts`); it ends only
+when the node is forgotten. Drafts and terminal-list events missed while parked
+are not replayed.
 
 A node also answers the phone's `@` search (`workspace.searchMentions`,
 `apps/cli/src/rpc/mention-search-handlers.ts`). It ranks the asking checkout's

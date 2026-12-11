@@ -78,3 +78,15 @@ it('takes a transcript window patch at the version of the event before it, but n
   await feed.follow(input)
   expect(deliver.mock.calls.flatMap(([events]) => events.map((event: { type: string }) => event.type))).toEqual(['status_change', 'transcript_window'])
 })
+it('takes every event a routing host expanded from one source event, but not a repeat of that version', async () => {
+  const deliver = vi.fn()
+  const at = (version: number, event: unknown) => ({ ...frame(version).events[0]!, payload: { event } })
+  const interrupted = (version: number) => ({ ...frame(version), events: [
+    at(version, { type: 'message_interrupted', messageId: 'a' }), at(version, { type: 'status_change', status: 'idle' })] })
+  const feed = new PhoneSessionFeed(async (_input, handlers) => {
+    handlers.onFrame(interrupted(10)); handlers.onFrame(interrupted(11)); handlers.onFrame(interrupted(11))
+    return { close: vi.fn(), update: vi.fn() }
+  }, deliver, vi.fn())
+  await feed.follow(input)
+  expect(deliver.mock.calls.flatMap(([events]) => events.map((event: { type: string }) => event.type))).toEqual(['message_start', 'message_interrupted', 'status_change'])
+})

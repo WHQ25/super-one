@@ -36,3 +36,19 @@ describe('routed voice backing details', () => {
     expect(() => views.detail('source', input, delivery)).toThrow('Detail not found')
   })
 })
+
+describe('routed live frames', () => {
+  it('expands an interrupted turn into its row and idle status at the source version', () => {
+    const views = new RoutedDelivery(), delivery = new ConnectionDelivery(deliveryPolicy('relay', 'phone'))
+    views.load('source', load(), delivery)
+    const envelope = (version: number, eventType: string, payload: unknown) => ({ eventId: `e${version}`, sequence: String(version), timestamp: 1,
+      environmentId: 'source', aggregateType: 'session', aggregateId: 's', eventType, eventVersion: 1, sessionVersion: version, payload })
+    const frame = views.frame('source', { sequence: '4', epoch: 'epoch', events: [
+      envelope(2, 'session.turn_started', {}),
+      envelope(3, 'session.agent_event', { event: { type: 'message_start', message: { id: 'a', role: 'assistant', status: 'streaming', createdAt: '', content: [] } } }),
+      envelope(4, 'session.turn_interrupted', { reason: 'client_interrupt' }),
+    ] }, delivery, () => {})
+    expect(frame.events.filter(event => event.sessionVersion === 4).map(event => (event.payload as { event: { type: string; status?: string } }).event))
+      .toEqual([expect.objectContaining({ type: 'message_interrupted', messageId: 'a' }), expect.objectContaining({ type: 'status_change', status: 'idle' })])
+  })
+})

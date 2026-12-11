@@ -46,11 +46,14 @@ export class PhoneSessionFeed {
             return
           }
           const events: AgentEvent[] = []
+          // A routing host expands one source event into several envelopes at its version, all in one frame.
+          let expanding: number | undefined
           for (const envelope of frame.events) {
             if (envelope.environmentId !== input.session.environmentId || envelope.aggregateType !== 'session' || envelope.aggregateId !== input.session.sessionId) continue
             const next = envelope.sessionVersion ?? Number(envelope.sequence)
             // A transcript window patch takes the position of the frame's last event for its session.
-            if (next < version || next === version && !isTranscriptWindowEnvelope(envelope)) continue
+            if (next < version || next === version && next !== expanding && !isTranscriptWindowEnvelope(envelope)) continue
+            if (next > version) expanding = next
             version = next
             events.push(...mapper.map(envelope).map(event => ({ ...event, environmentId: input.session.environmentId })))
           }

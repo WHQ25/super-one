@@ -114,7 +114,11 @@ const {
   buildNodeReplDisableCliOverrides,
   isCodexAppServerConnectionError,
   limitAppServerStderrDiagnostic,
+  THREAD_WRITER_WAIT_NOTICE_MS,
+  forceQuitThreadWriter,
+  onThreadWriterWait,
 } = await import('./app-server-connection')
+type ThreadWriterWait = import('./app-server-connection').ThreadWriterWait
 const { resolveChatService } = await import('../providers/resolver')
 const { localProxyApiKey } = await import('../providers/llm-proxy-manager')
 
@@ -790,5 +794,158 @@ describe('getCodexProviderOverrideFor (session-scoped)', () => {
   it('returns null when the resolved service has no base_url', () => {
     vi.mocked(resolveChatService).mockReturnValue(resolvedService({ baseUrl: '' }))
     expect(getCodexProviderOverrideFor('missing')).toBeNull()
+  })
+})
+
+describe('app-server thread writer handoff', () => {
+  beforeEach(() => {
+    spawnMock.mockReset()
+    vi.mocked(resolveChatService).mockReturnValue(null)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function createSlowExitChild(): FakeChild {
+    const child = createFakeChild()
+    child.kill = vi.fn(() => {
+      child.killed = true
+      return true
+    })
+    return child
+  }
+
+  async function connect(child: FakeChild) {
+    spawnMock.mockReturnValueOnce(child)
+    const connecting = createAppServerConnection({ mode: 'apiKey' })
+    await nextTick()
+    writeLineToChild(child, { id: 1, result: {} })
+    return connecting
+  }
+
+  function exitChild(child: FakeChild, code: number | null, signal: NodeJS.Signals | null): void {
+    child.stdout.end()
+    child.stderr.end()
+    child.emit('exit', code, signal)
+  }
+
+  it('holds a thread/resume until the closing app-server that opened the thread exits', async () => {
+    const oldChild = createSlowExitChild()
+    const oldHandle = await connect(oldChild)
+    const opened = oldHandle.connection.request('thread/resume', { threadId: 'thread-1' })
+    await nextTick()
+    writeLineToChild(oldChild, { id: 2, result: { thread: { id: 'thread-1' } } })
+    await opened
+    await oldHandle.close()
+
+    const newChild = createFakeChild()
+    const newHandle = await connect(newChild)
+    const written = collectStdinLines(newChild)
+    const resumed = newHandle.connection.request('thread/resume', { threadId: 'thread-1' })
+    await nextTick()
+    expect(written.join('')).not.toContain('thread/resume')
+
+    exitChild(oldChild, 0, null)
+    await nextTick()
+    expect(written.join('')).toContain('thread/resume')
+    writeLineToChild(newChild, { id: 2, result: { thread: { id: 'thread-1' } } })
+    await expect(resumed).resolves.toEqual({ thread: { id: 'thread-1' } })
+
+    // The handoff is spent once the old process has exited.
+    const again = newHandle.connection.request('thread/start', {})
+    await nextTick()
+    writeLineToChild(newChild, { id: 3, result: { thread: { id: 'thread-2' } } })
+    await again
+    await newHandle.close()
+  })
+
+  it('does not hold threads the closing app-server never opened', async () => {
+    const oldChild = createSlowExitChild()
+    const oldHandle = await connect(oldChild)
+    await oldHandle.close()
+
+    const newChild = createFakeChild()
+    const newHandle = await connect(newChild)
+    const written = collectStdinLines(newChild)
+    void newHandle.connection.request('thread/resume', { threadId: 'thread-1' }).catch(() => {})
+    await nextTick()
+    expect(written.join('')).toContain('thread/resume')
+    exitChild(oldChild, 0, null)
+    await newHandle.close()
+  })
+
+  it('announces a wait that outlasts a normal exit, and lets the user force the old app-server to quit', async () => {
+    const oldChild = createSlowExitChild()
+    const oldHandle = await connect(oldChild)
+    const opened = oldHandle.connection.request('thread/resume', { threadId: 'thread-3' })
+    await nextTick()
+    writeLineToChild(oldChild, { id: 2, result: { thread: { id: 'thread-3' } } })
+    await opened
+    await oldHandle.close()
+    oldChild.kill.mockImplementation((signal?: NodeJS.Signals) => {
+      if (signal === 'SIGKILL') exitChild(oldChild, null, 'SIGKILL')
+      return true
+    })
+
+    const waits: ThreadWriterWait[] = []
+    const unsubscribe = onThreadWriterWait(wait => waits.push(wait))
+    const newChild = createFakeChild()
+    const newHandle = await connect(newChild)
+    const written = collectStdinLines(newChild)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const resumed = newHandle.connection.request('thread/resume', { threadId: 'thread-3' })
+    await vi.advanceTimersByTimeAsync(THREAD_WRITER_WAIT_NOTICE_MS - 1)
+    expect(waits).toEqual([])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(waits).toEqual([{ threadId: 'thread-3', waiting: true }])
+
+    expect(forceQuitThreadWriter('thread-3')).toBe(true)
+    expect(oldChild.kill).toHaveBeenLastCalledWith('SIGKILL')
+    vi.useRealTimers()
+    await nextTick()
+    expect(waits).toEqual([{ threadId: 'thread-3', waiting: true }, { threadId: 'thread-3', waiting: false }])
+    expect(written.join('')).toContain('thread/resume')
+    expect(forceQuitThreadWriter('thread-3')).toBe(false)
+    writeLineToChild(newChild, { id: 2, result: { thread: { id: 'thread-3' } } })
+    await resumed
+    unsubscribe()
+    await newHandle.close()
+  })
+
+  it('does not announce a wait for an app-server that exits promptly', async () => {
+    const oldChild = createSlowExitChild()
+    const oldHandle = await connect(oldChild)
+    const opened = oldHandle.connection.request('thread/start', {})
+    await nextTick()
+    writeLineToChild(oldChild, { id: 2, result: { thread: { id: 'thread-4' } } })
+    await opened
+    await oldHandle.close()
+
+    const waits: ThreadWriterWait[] = []
+    const unsubscribe = onThreadWriterWait(wait => waits.push(wait))
+    const newChild = createFakeChild()
+    const newHandle = await connect(newChild)
+    const resumed = newHandle.connection.request('thread/resume', { threadId: 'thread-4' })
+    exitChild(oldChild, 0, null)
+    await nextTick()
+    writeLineToChild(newChild, { id: 2, result: { thread: { id: 'thread-4' } } })
+    await resumed
+    expect(waits).toEqual([])
+    unsubscribe()
+    await newHandle.close()
+  })
+
+  it('does not hold a thread whose resume Codex refused', async () => {
+    const oldChild = createSlowExitChild()
+    const oldHandle = await connect(oldChild)
+    const refused = oldHandle.connection.request('thread/resume', { threadId: 'thread-5' })
+    await nextTick()
+    writeLineToChild(oldChild, { id: 2, error: { code: -32600, message: 'thread thread-5 already has an active writer' } })
+    await expect(refused).rejects.toThrow('active writer')
+    await oldHandle.close()
+
+    expect(forceQuitThreadWriter('thread-5')).toBe(false)
+    exitChild(oldChild, 0, null)
   })
 })

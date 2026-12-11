@@ -38,7 +38,8 @@ vi.mock('./app-server-connection', async () => {
 })
 
 const { createCodexSession } = await import('./codex-session')
-const { runCodexTurn, closeSessionConnection, resetCodexSession } = await import('./codex-turn')
+const { runCodexTurn, closeSessionConnection, resetCodexSession, withThreadConnection } = await import('./codex-turn')
+const { JsonRpcError, resolvePermissionProfile } = await import('./app-server-connection')
 const { CodexExperimentService } = await import('./codex-experiment-service')
 const { isCodexBrowserAndComputerUseDenied } = await import('./codex-managed-capability-policy')
 
@@ -202,5 +203,78 @@ describe('Codex session connection reuse', () => {
 
     await runCodexTurn(session, auth, '/project', { prompt: 'second', model: 'gpt-5.4', permissionPreset: 'default' })
     expect(createHandleMock).toHaveBeenCalledTimes(2)
+  })
+  it('shares one thread/resume between concurrent callers on the same connection', async () => {
+    const handle = makeFakeHandle()
+    handle.connection.nextNotification.mockImplementation(() => new Promise(() => {}))
+    const resumeWaiters: Array<(value: Record<string, unknown>) => void> = []
+    const defaultRequest = handle.connection.request.getMockImplementation()!
+    handle.connection.request.mockImplementation(async (method, params) => {
+      if (method === 'thread/resume') return new Promise(resolve => { resumeWaiters.push(resolve) })
+      return defaultRequest(method, params)
+    })
+    createHandleMock.mockResolvedValue(handle)
+    const session = trackSession(createCodexSession('sid-shared', '/project', 'gpt-5.4', 'thread-abc'))
+    const run = () => withThreadConnection(
+      session, { mode: 'auto' }, undefined, '/project', '/project', resolvePermissionProfile('default'),
+      async ({ threadId }) => threadId,
+    )
+
+    const first = run()
+    const second = run()
+    await vi.waitFor(() => expect(handle.connection.request).toHaveBeenCalledWith('thread/resume', expect.anything()))
+    await new Promise((r) => setImmediate(r))
+    for (const resolve of resumeWaiters) resolve({ thread: { id: 'thread-abc' } })
+
+    await expect(Promise.all([first, second])).resolves.toEqual(['thread-abc', 'thread-abc'])
+    const resumes = handle.connection.request.mock.calls.filter(([method]) => method === 'thread/resume')
+    expect(resumes).toHaveLength(1)
+  })
+
+  it('keeps the shared connection when the app-server rejects a request', async () => {
+    const handle = makeFakeHandle()
+    handle.connection.nextNotification.mockImplementation(() => new Promise(() => {}))
+    let stderr = ''
+    handle.getStderr = () => stderr
+    const defaultRequest = handle.connection.request.getMockImplementation()!
+    handle.connection.request.mockImplementation(async (method, params) => {
+      if (method === 'thread/resume') {
+        stderr += 'ERROR codex_app_server: thread thread-abc already has an active writer\n'
+        throw new JsonRpcError(-32600, 'thread thread-abc already has an active writer')
+      }
+      return defaultRequest(method, params)
+    })
+    createHandleMock.mockResolvedValue(handle)
+    const session = trackSession(createCodexSession('sid-rejected', '/project', 'gpt-5.4', 'thread-abc'))
+
+    await expect(withThreadConnection(
+      session, { mode: 'auto' }, undefined, '/project', '/project', resolvePermissionProfile('default'),
+      async ({ threadId }) => threadId,
+    )).rejects.toThrow('Another process')
+    expect(handle.close).not.toHaveBeenCalled()
+    expect(session.connectionHandle).toBe(handle)
+  })
+  it('stops a run whose thread resume never finishes', async () => {
+    const handle = makeFakeHandle()
+    handle.connection.nextNotification.mockImplementation(() => new Promise(() => {}))
+    const defaultRequest = handle.connection.request.getMockImplementation()!
+    handle.connection.request.mockImplementation(async (method, params) => {
+      if (method === 'thread/resume') return new Promise(() => {})
+      return defaultRequest(method, params)
+    })
+    createHandleMock.mockResolvedValue(handle)
+    const session = trackSession(createCodexSession('sid-stopped', '/project', 'gpt-5.4', 'thread-abc'))
+    const controller = new AbortController()
+    const operation = vi.fn(async () => 'ran')
+
+    const run = withThreadConnection(
+      session, { mode: 'auto' }, controller.signal, '/project', '/project', resolvePermissionProfile('default'), operation,
+    )
+    await vi.waitFor(() => expect(handle.connection.request).toHaveBeenCalledWith('thread/resume', expect.anything()))
+    // The previous app-server never exits, so the resume never answers.
+    controller.abort()
+
+    await expect(run).rejects.toThrow('Codex run interrupted')
+    expect(operation).not.toHaveBeenCalled()
   })
 })

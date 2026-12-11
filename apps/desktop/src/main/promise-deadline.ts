@@ -28,3 +28,13 @@ export async function withDeadline<T>(
 
 /** Shared budget for a provider-side cancel/interrupt round trip. */
 export const INTERRUPT_CANCEL_TIMEOUT_MS = 5_000
+
+/** Settle with `work`, or reject with `reason()` once `signal` aborts. `work` itself keeps running. */
+export function untilAborted<T>(work: Promise<T>, signal: AbortSignal, reason: () => Error): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(reason())
+    if (signal.aborted) { abort(); return }
+    signal.addEventListener('abort', abort, { once: true })
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
+  })
+}

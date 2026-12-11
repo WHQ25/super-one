@@ -8,7 +8,7 @@ import {
   DEFAULT_CODEX_PERMISSION_PRESET,
   DEFAULT_CODEX_PERMISSION_PROFILE,
 } from '@superone/shared/agent-types'
-import type { AppServerConnectionHandle, CodexProjectAuth } from './app-server-connection'
+import type { AppServerConnection, AppServerConnectionHandle, CodexProjectAuth } from './app-server-connection'
 import type { NotificationDispatcher } from './codex-notification-dispatcher'
 import type { CodexPromptPrediction } from '@superone/codex/prompt-prediction'
 import type { ForkListenerHandle } from './codex-fork-listener'
@@ -70,6 +70,8 @@ export interface CodexSession {
   connectionAuth: CodexProjectAuth | null
   connectionPromise: Promise<AppServerConnectionHandle> | null
   connectionPromiseAuth: CodexProjectAuth | null
+  /** In-flight `thread/start` / `thread/resume`; callers on the same connection share it. */
+  threadResolution: { connection: AppServerConnection; promise: Promise<string> } | null
   apiProviderId: string | null
   notificationDispatcher: NotificationDispatcher | null
   promptPrediction: CodexPromptPrediction | null
@@ -131,6 +133,7 @@ export function createCodexSession(
     connectionAuth: null,
     connectionPromise: null,
     connectionPromiseAuth: null,
+    threadResolution: null,
     apiProviderId: apiProviderId ?? null,
     notificationDispatcher: null,
     promptPrediction: null,

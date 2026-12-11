@@ -2,6 +2,7 @@ import type { IpcMainInvokeEvent } from 'electron'
 import { McpAppsError, type McpAppsBinding, type McpAppOrigin, type McpAppsProvider, type McpToolDescriptor } from '@superone/shared/mcp-apps'
 import type { McpAppsRpcResult } from '@superone/shared/environment/mcp-apps-rpc'
 import type { Session } from '../session/types'
+import { untilAborted as untilSignalAborted } from '../promise-deadline'
 
 /** Host-originated tool lookups (file entrypoints, mention search) shared by their IPC handlers. */
 
@@ -26,12 +27,7 @@ export function hostSessionResolver(getSession: (id: string) => Session | null, 
 }
 
 export function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const abort = () => reject(new McpAppsError('timeout', 'MCP request timed out'))
-    if (signal.aborted) { abort(); return }
-    signal.addEventListener('abort', abort, { once: true })
-    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
-  })
+  return untilSignalAborted(work, signal, () => new McpAppsError('timeout', 'MCP request timed out'))
 }
 
 /** A provider for this signal's lifetime; one that arrives after the deadline is disposed. */

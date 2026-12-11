@@ -91,6 +91,41 @@ export const HtmlPreview: Story = {
   ),
 }
 
+/** An Other answer has no preview of its own; click an option to inspect it, click the answer to return. */
+export const HtmlPreviewOtherAnswer: Story = {
+  name: 'Answered · HTML preview, Other answer',
+  render: () => (
+    <ToolBlock
+      toolName="AskUserQuestion"
+      status="complete"
+      input={JSON.stringify({
+        questions: [
+          {
+            question: 'Which hero style do you like?',
+            header: 'Hero style',
+            multiSelect: false,
+            options: [
+              {
+                label: 'Bold gradient',
+                description: 'High-contrast gradient background',
+                preview: '<div style="padding:24px;border-radius:8px;background:linear-gradient(135deg,#f97316,#ec4899);color:white;font-family:sans-serif"><h2 style="margin:0 0 8px">Ship faster</h2><p style="margin:0">A bold gradient hero section.</p></div>',
+              },
+              {
+                label: 'Minimal',
+                description: 'Plain background, large type',
+                preview: '<div style="padding:24px;font-family:sans-serif"><h2 style="margin:0 0 8px">Ship faster</h2><p style="margin:0;color:#666">A minimal, quiet hero section.</p></div>',
+              },
+            ],
+          },
+        ],
+        answers: { 'Which hero style do you like?': 'A photo of the product, no gradient' },
+        previewFormat: 'html',
+      })}
+      result={'"Which hero style do you like?"="A photo of the product, no gradient"'}
+    />
+  ),
+}
+
 /** Older sessions recorded before annotations.preview existed — falls back to plain Q&A text. */
 export const LegacyWithoutPreview: Story = {
   name: 'Answered · legacy without preview',

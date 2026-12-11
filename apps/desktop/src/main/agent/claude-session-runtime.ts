@@ -9,6 +9,7 @@ import { newMessageId } from '@superone/shared/message-id'
 import { applySubagentTaskStarted, resolveDeltaHomeMessageId, resolveTaskToolUseId } from '@superone/shared/subagent-routing'
 import { findCheckpointTarget } from '@superone/shared/checkpoint-target'
 import { buildRecapMessage, withRecapRow } from '@superone/shared/recap-row'
+import { messageUsageMetadata } from '@superone/shared/usage-stats'
 
 export interface PersistedClaudeSessionState {
   messages: ChatMessage[]
@@ -291,9 +292,6 @@ export function applyClaudeEventToRuntime(
       }
     }
     case 'message_usage': {
-      const hasTurnUsage = event.inputTokens > 0
-        || event.outputTokens > 0
-        || (event.cacheReadTokens ?? 0) > 0
       return {
         ...runtime,
         contextTokens: typeof event.contextTokens === 'number' && event.contextTokens > 0
@@ -302,29 +300,11 @@ export function applyClaudeEventToRuntime(
         totalCostUsd: typeof event.costUsd === 'number' && event.costUsd >= 0
           ? event.costUsd
           : runtime.totalCostUsd,
-        messages: hasTurnUsage
-          ? runtime.messages.map((message) => (
-              message.id !== event.messageId
-                ? message
-                : {
-                    ...message,
-                    metadata: {
-                      ...message.metadata,
-                      ...(event.model ? { model: event.model } : {}),
-                      usage: {
-                        inputTokens: event.inputTokens,
-                        outputTokens: event.outputTokens,
-                        cacheReadInputTokens: event.cacheReadTokens ?? 0,
-                        cacheCreationInputTokens: 0,
-                      },
-                      // Persist footer tokens for history restore (Grok mid/late usage).
-                      ...(event.inputTokens > 0 || event.outputTokens > 0
-                        ? { consumedTokens: { input: event.inputTokens, output: event.outputTokens } }
-                        : {}),
-                    },
-                  }
-            ))
-          : runtime.messages,
+        messages: runtime.messages.map((message) => {
+          if (message.id !== event.messageId) return message
+          const metadata = messageUsageMetadata(message.metadata, event)
+          return metadata ? { ...message, metadata } : message
+        }),
       }
     }
     case 'turn_summary': {

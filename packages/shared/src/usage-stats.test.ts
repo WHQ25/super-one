@@ -67,7 +67,7 @@ describe('deriveSessionUsage', () => {
     expect(activity[0]).toMatchObject({ sessions_started: 1, assistant_messages: 1 })
   })
 
-  it('falls back to the footer tokens a node message keeps when it has no usage', () => {
+  it('falls back to the footer tokens older node messages keep when they have no usage', () => {
     const { usage } = deriveSessionUsage([assistant(DAY1, { consumedTokens: { input: 12, output: 3 } })], 'opencode', DAY1)
     expect(usage).toEqual([
       { day: localDay(DAY1), harness: 'opencode', model: 'opencode', input_tokens: 12, output_tokens: 3, cache_read_tokens: 0, cache_creation_tokens: 0 },

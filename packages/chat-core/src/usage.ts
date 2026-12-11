@@ -1,5 +1,6 @@
 import type { AgentEvent } from '@superone/shared/agent-types'
 import { applySeqToMessage, isReplayedEventForMessage } from '@superone/shared/event-seq-utils'
+import { messageUsageMetadata } from '@superone/shared/usage-stats'
 import { accumulateCodexFooterTokens, getCodexContextTokens } from './codex-pure'
 import type { ChatCoreSession } from './types'
 import { defaultChatCorePorts, type ChatCorePorts } from './ports'
@@ -37,9 +38,13 @@ export function reduceUsage(
           messages: messagesWithSeq,
         }
       }
+      // The turn's usage and model on the message, as the desktop persists them.
+      const usageMetadata = usageTarget ? messageUsageMetadata(usageTarget.metadata, event) : null
       const patch: Partial<ChatCoreSession> = {
         lastEventAt: ports.now(),
-        messages: messagesWithSeq,
+        messages: usageMetadata
+          ? messagesWithSeq.map((m) => (m.id === event.messageId ? { ...m, metadata: usageMetadata } : m))
+          : messagesWithSeq,
       }
       // Context-only updates (input/output both 0) must not wipe footer turn tokens.
       if (event.inputTokens > 0 || event.outputTokens > 0) {

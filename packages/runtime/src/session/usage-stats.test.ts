@@ -86,6 +86,25 @@ describe('node usage statistics', () => {
     await restarted.runtime.dispose()
   })
 
+  it('records an ACP turn with the cache reads and model its usage events carry', async () => {
+    const node = boot(dbPath(), async ({ messageId: id, onAgentEvent }) => {
+      const messageId = id!
+      const emit = (event: AgentEvent) => onAgentEvent?.(event)
+      emit({ type: 'message_start', message: { id: messageId, role: 'assistant', status: 'streaming', content: [], createdAt: new Date().toISOString(), providerId: 'acp' } })
+      emit({ type: 'message_usage', messageId, inputTokens: 80, outputTokens: 20, cacheReadTokens: 500, model: 'grok-4.5' })
+      emit({ type: 'message_complete', messageId })
+      return { finalText: '', providerResume: null, skipAssistantTranscript: true }
+    })
+    const { sessionId } = node.runtime.create({ projectId: 'p', harnessId: 'acp-grok' })
+    await node.runtime.send({ sessionId, text: 'go', clientMessageId: 'go', client, ...lease })
+    await until(() => node.runtime.get(sessionId)?.status === 'idle')
+    expect(queryUsageStats(node.db).rows).toEqual([{
+      day: localDay(new Date()), harness: 'grok', model: 'grok-4.5',
+      input_tokens: 80, output_tokens: 20, cache_read_tokens: 500, cache_creation_tokens: 0,
+    }])
+    await node.runtime.dispose()
+  })
+
   it('keeps usage a rewritten session no longer holds', () => {
     const db = openNodeDatabase(dbPath())
     dbs.push(db)

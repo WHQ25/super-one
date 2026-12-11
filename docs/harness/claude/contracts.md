@@ -943,3 +943,23 @@ module that runs inside the CLI process. Upstream docs:
 - **Guard:** `mod-surface.test.ts` (2.1.335 recording), `audio.test.ts`,
   `client.test.ts`, `command-row.test.ts`, `event-log-live-only.test.ts`,
   `tool-result-meta.test.ts`.
+
+### Unchecked auto-mode calls end the turn as an error
+
+- **Behavior:** where auto mode's safety check cannot run (a gateway that drops
+  it, an outage), the CLI refuses the call, lists it in `permission_denials`
+  with `auto_mode_unchecked` (`no_check_in_session` | `no_verdict`), and ends the
+  turn as `subtype: 'success'` with `is_error: true` and the final assistant
+  text in `result`; the SDK then throws. `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1`
+  opts out. With `Options.askWhenAutoModeCannotCheck` the call goes to
+  `canUseTool` with `autoModeUnchecked: true` instead, and permission updates
+  sent with its allow are dropped. Calls stay refused when the check fails or
+  times out, and under auto-mode deny rules.
+- **Observed:** SDK 0.3.337 (error result) and 0.3.339 (option), from
+  `sdk.d.ts` and the changelog; not reproduced live.
+- **Depends on it:** `isClaudeResultError` in `packages/claude/src/result-failure.ts`
+  (reports the turn as `message_error`), the desktop option in
+  `apps/desktop/src/main/claude/claude-query.ts` and allow-once in
+  `apps/desktop/src/main/claude/claude-permissions.ts`.
+- **Guard:** `claude-query.test.ts`, `claude-permissions.test.ts` (option and
+  allow-once only); the error-result shape is unguarded.

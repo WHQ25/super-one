@@ -80,6 +80,7 @@ function ClaudePreferencesPage() {
   const [defaultEffort, setDefaultEffort] = useState<EffortLevel | ''>('')
   const [askPreviewFormat, setAskPreviewFormat] = useState<QuestionPreviewFormat>('markdown')
   const [drawMods, setDrawMods] = useState(true)
+  const [askWhenUnchecked, setAskWhenUnchecked] = useState(true)
   const [modDevFolders, setModDevFolders] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -102,6 +103,7 @@ function ClaudePreferencesPage() {
     setDefaultEffort(claude.defaultEffort)
     setAskPreviewFormat(claude.askUserQuestionPreviewFormat)
     if (claude.drawModInterfaces !== undefined) setDrawMods(claude.drawModInterfaces)
+    if (claude.askWhenAutoModeCannotCheck !== undefined) setAskWhenUnchecked(claude.askWhenAutoModeCannotCheck)
     if (claude.modDevFolders !== undefined) setModDevFolders(claude.modDevFolders)
   }
 
@@ -145,6 +147,7 @@ function ClaudePreferencesPage() {
     defaultEffort?: EffortLevel | ''
     askUserQuestionPreviewFormat?: QuestionPreviewFormat
     drawModInterfaces?: boolean
+    askWhenAutoModeCannotCheck?: boolean
     modDevFolders?: string[]
   }, successMessage: string) {
     if (saving) return
@@ -156,6 +159,7 @@ function ClaudePreferencesPage() {
           defaultEffort: patch.defaultEffort ?? defaultEffort,
           askUserQuestionPreviewFormat: patch.askUserQuestionPreviewFormat ?? askPreviewFormat,
           ...(patch.drawModInterfaces === undefined ? {} : { drawModInterfaces: patch.drawModInterfaces }),
+          ...(patch.askWhenAutoModeCannotCheck === undefined ? {} : { askWhenAutoModeCannotCheck: patch.askWhenAutoModeCannotCheck }),
           ...(patch.modDevFolders === undefined ? {} : { modDevFolders: patch.modDevFolders }),
         },
       })
@@ -401,6 +405,20 @@ function ClaudePreferencesPage() {
 
           {!remote && (
             <>
+              <SettingsRow
+                label={t('settings.preferences.askWhenAutoModeCannotCheck.label')}
+                description={t('settings.preferences.askWhenAutoModeCannotCheck.description')}
+              >
+                <Switch
+                  checked={askWhenUnchecked}
+                  onCheckedChange={(checked) => void saveClaudeDefaults(
+                    { askWhenAutoModeCannotCheck: checked },
+                    t(checked ? 'settings.preferences.askWhenAutoModeCannotCheck.on' : 'settings.preferences.askWhenAutoModeCannotCheck.off'),
+                  )}
+                  disabled={disabled}
+                />
+              </SettingsRow>
+
               <SettingsRow
                 label={t('settings.preferences.drawModInterfaces.label')}
                 description={t('settings.preferences.drawModInterfaces.description')}

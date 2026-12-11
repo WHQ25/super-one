@@ -345,6 +345,31 @@ describe('createCanUseTool', () => {
     await promise
   })
 
+  it('offers allow-once only for a call auto mode could not check', async () => {
+    const { canUseTool } = createCanUseTool(perms, questions, plans, emit)
+    const suggestions = [{ type: 'addRules', rules: [{ toolName: 'Bash' }], behavior: 'allow', destination: 'session' }] as never
+    const promise = canUseTool('Bash', { command: 'ls' }, makeContext({ suggestions, autoModeUnchecked: true }))
+    expect(events[0]).toMatchObject({ type: 'permission_request', request: { allowAlwaysAllow: false, suggestions: undefined } })
+    respondToPermission(perms, [...perms.keys()][0], true, true)
+    const result = await promise
+    expect(result).toMatchObject({ behavior: 'allow', decisionClassification: 'user_temporary' })
+    expect('updatedPermissions' in result && result.updatedPermissions).toBeUndefined()
+  })
+
+  it('classifies who decided each permission answer', async () => {
+    const { canUseTool } = createCanUseTool(perms, questions, plans, emit)
+    const suggestions = [{ type: 'addRules', rules: [{ toolName: 'Bash' }], behavior: 'allow', destination: 'session' }] as never
+    expect(await canUseTool('mcp__superone__widget_show', {}, makeContext())).toMatchObject({ decisionClassification: 'config' })
+
+    const always = canUseTool('Bash', { command: 'ls' }, makeContext({ suggestions }))
+    respondToPermission(perms, [...perms.keys()][0], true, true)
+    expect(await always).toMatchObject({ behavior: 'allow', decisionClassification: 'user_permanent' })
+
+    const denied = canUseTool('Bash', { command: 'ls' }, makeContext({ toolUseID: 'tu-2' }))
+    respondToPermission(perms, [...perms.keys()].at(-1)!, false)
+    expect(await denied).toMatchObject({ behavior: 'deny', decisionClassification: 'user_reject' })
+  })
+
   it('should auto-approve all built-in superone tools (system tools, not user code)', async () => {
     const { canUseTool } = createCanUseTool(perms, questions, plans, emit)
     for (const tool of [

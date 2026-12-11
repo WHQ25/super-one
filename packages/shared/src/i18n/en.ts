@@ -2761,6 +2761,12 @@ export type Messages = {
         updated: string
         options: { markdown: string; html: string }
       }
+      askWhenAutoModeCannotCheck: {
+        label: string
+        description: string
+        on: string
+        off: string
+      }
       drawModInterfaces: {
         label: string
         description: string
@@ -9539,6 +9545,12 @@ export const en: Messages = {
         description: 'Format Claude uses for option previews in the "Ask user a question" tool. HTML renders rich previews; Markdown renders plain text.',
         updated: 'Question preview format updated',
         options: { markdown: 'Markdown', html: 'HTML' },
+      },
+      askWhenAutoModeCannotCheck: {
+        label: 'Ask When Auto Mode Cannot Check',
+        description: 'When auto mode\'s safety check is unavailable, for example behind an API gateway that drops it, ask you to approve each action instead of refusing it. An approval covers that action only.',
+        on: 'Unchecked actions now ask for approval',
+        off: 'Unchecked actions are now refused',
       },
       drawModInterfaces: {
         label: 'Draw Mod Interfaces',

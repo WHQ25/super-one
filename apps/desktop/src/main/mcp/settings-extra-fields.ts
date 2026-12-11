@@ -54,6 +54,12 @@ export const THEME_MODE_FIELD: SettingsFieldDef = {
 
 export const CLAUDE_EXTRA_FIELDS: SettingsFieldDef[] = [
   {
+    key: 'claudeAskWhenAutoModeCannotCheck', label: 'Ask When Auto Mode Cannot Check', type: 'boolean',
+    note: 'Applies when a Claude session next starts its runtime.',
+    read: (s) => s.agentPreference.claude.askWhenAutoModeCannotCheck,
+    toPatch: (v) => ({ agentPreference: { claude: { askWhenAutoModeCannotCheck: v as boolean } } }),
+  },
+  {
     key: 'claudeDrawModInterfaces', label: 'Draw Mod Interfaces', type: 'boolean',
     read: (s) => s.agentPreference.claude.drawModInterfaces,
     toPatch: (v) => ({ agentPreference: { claude: { drawModInterfaces: v as boolean } } }),

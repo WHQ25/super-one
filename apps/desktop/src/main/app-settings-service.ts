@@ -205,6 +205,7 @@ const defaults: AppSettings = {
       tokenOverrides: {}, darkTokenOverrides: {},
       disabledSkills: [],
       askUserQuestionPreviewFormat: 'markdown',
+      askWhenAutoModeCannotCheck: true,
       drawModInterfaces: true,
       modDevFolders: [],
     },
@@ -662,6 +663,9 @@ function readClaudePreference(data: Record<string, unknown>): ClaudePref {
     askUserQuestionPreviewFormat: isQuestionPreviewFormat(claudePreference?.askUserQuestionPreviewFormat)
       ? claudePreference.askUserQuestionPreviewFormat
       : defaults.agentPreference.claude.askUserQuestionPreviewFormat,
+    askWhenAutoModeCannotCheck: typeof claudePreference?.askWhenAutoModeCannotCheck === 'boolean'
+      ? claudePreference.askWhenAutoModeCannotCheck
+      : defaults.agentPreference.claude.askWhenAutoModeCannotCheck,
     drawModInterfaces: typeof claudePreference?.drawModInterfaces === 'boolean'
       ? claudePreference.drawModInterfaces
       : defaults.agentPreference.claude.drawModInterfaces,

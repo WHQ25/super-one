@@ -2849,6 +2849,12 @@ export const zh: Messages = {
         updated: '问题预览格式已更新',
         options: { markdown: 'Markdown', html: 'HTML' },
       },
+      askWhenAutoModeCannotCheck: {
+        label: '自动模式无法检查时询问',
+        description: '自动模式的安全检查不可用时（例如 API 网关不支持），逐个请你审批操作，而不是直接拒绝。每次批准只对当次操作有效。',
+        on: '无法检查的操作将请你审批',
+        off: '无法检查的操作将被拒绝',
+      },
       drawModInterfaces: {
         label: '显示 Mod 界面',
         description: '显示 Claude Code mod 绘制的内容：面板、输入框上方的横条和重绘的消息行。关闭后 mod 的钩子仍会运行。',

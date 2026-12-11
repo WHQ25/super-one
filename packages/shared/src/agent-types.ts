@@ -6426,6 +6426,12 @@ export interface AppSettings {
       defaultSandboxMode: SandboxMode | ''
       disabledSkills: string[]
       askUserQuestionPreviewFormat: QuestionPreviewFormat
+      /**
+       * Where auto mode's safety check cannot run (a gateway that drops it), ask in
+       * the permission prompt instead of refusing the call (SDK
+       * `askWhenAutoModeCannotCheck`). Unattended sessions never ask.
+       */
+      askWhenAutoModeCannotCheck: boolean
       /** Draw Claude Code mods' interface (panes, band, redrawn rows). Their hooks run either way. */
       drawModInterfaces: boolean
       /** Mod folders loaded from disk with hot reload (`CLAUDE_CODE_PLUGIN_DIRS`), for developing a mod. */

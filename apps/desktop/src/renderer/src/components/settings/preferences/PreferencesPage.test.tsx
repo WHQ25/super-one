@@ -34,6 +34,7 @@ function freshClaudePrefs() {
     defaultPermissionMode: '' as const,
     defaultSandboxMode: '' as const,
     askUserQuestionPreviewFormat: 'markdown' as const,
+    askWhenAutoModeCannotCheck: true,
     drawModInterfaces: true,
     modDevFolders: [] as string[],
   }

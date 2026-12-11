@@ -280,6 +280,7 @@ export class ClaudeBackend implements SessionBackend {
       settingsEnv,
       enabledSkills,
       askUserQuestionPreviewFormat: claudePref.askUserQuestionPreviewFormat,
+      askWhenAutoModeCannotCheck: claudePref.askWhenAutoModeCannotCheck,
       modUiEnabled: () => readAppSettings().agentPreference.claude.drawModInterfaces,
       modDevFolders: readAppSettings().agentPreference.claude.modDevFolders,
       systemPromptAppend: opts.systemPromptAppend,

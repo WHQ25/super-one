@@ -93,6 +93,7 @@ describe('AntigravityAuthSettings multi-account UI', () => {
 
     await user.click(screen.getByRole('button', { name: /Sign In/i }))
     const codeInput = await screen.findByPlaceholderText(/4\/0A/i)
+    expect(document.querySelector('.animate-spin')).toBeNull()
     await user.type(codeInput, '4/0Ab-test-code')
     await user.click(screen.getByRole('button', { name: /Complete Sign-in/i }))
 

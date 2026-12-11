@@ -39,6 +39,32 @@ export interface StartAntigravityCodeLoginOptions {
   customHome?: string
 }
 
+function createLineBufferedUrlHandler(
+  extract: (line: string) => string[],
+  onAuthUrl: (rawUrl: string) => void,
+) {
+  let buffer = ''
+  return {
+    push: (chunk: Buffer | string) => {
+      buffer += chunk.toString()
+      const lines = buffer.split(/\r?\n/)
+      buffer = lines.pop() ?? ''
+      for (const line of lines) {
+        for (const url of extract(line)) {
+          onAuthUrl(url)
+        }
+      }
+    },
+    flush: () => {
+      if (!buffer.trim()) return
+      for (const url of extract(buffer)) {
+        onAuthUrl(url)
+      }
+      buffer = ''
+    },
+  }
+}
+
 export async function openAntigravityAuthConnection(
   opts: OpenAntigravityAuthConnectionOptions,
 ): Promise<AntigravityAuthConnection | null> {
@@ -49,6 +75,10 @@ export async function openAntigravityAuthConnection(
     accountId: opts.accountId,
     customHome: opts.customHome,
   })
+  const stderrHandler = createLineBufferedUrlHandler(
+    extractAntigravityAuthUrlsFromStderrChunk,
+    opts.onAuthUrl,
+  )
   const proc = spawnAcpProcess(
     {
       agentId: 'antigravity',
@@ -68,11 +98,12 @@ export async function openAntigravityAuthConnection(
         return false
       },
       onStderrData: (chunk) => {
-        for (const url of extractAntigravityAuthUrlsFromStderrChunk(chunk)) {
-          opts.onAuthUrl(url)
-        }
+        stderrHandler.push(chunk)
       },
-      onExit: spawnCtx.cleanup,
+      onExit: () => {
+        stderrHandler.flush()
+        spawnCtx.cleanup()
+      },
     },
   )
   const connection = client({ name: 'superone' }).connect(proc.stream)
@@ -122,21 +153,16 @@ export async function startAntigravityCodeLoginProcess(
     env,
     stdio: ['pipe', 'pipe', 'pipe'],
   })
-  let stdoutBuf = ''
-  child.stdout?.on('data', (chunk: Buffer | string) => {
-    stdoutBuf += chunk.toString()
-    const lines = stdoutBuf.split(/\r?\n/)
-    stdoutBuf = lines.pop() ?? ''
-    for (const line of lines) {
-      const url = extractAntigravityAuthUrlFromStdoutLine(line)
-      if (url) opts.onAuthUrl(url)
-    }
-  })
-  child.stderr?.on('data', (chunk: Buffer | string) => {
-    for (const url of extractAntigravityAuthUrlsFromStderrChunk(chunk.toString())) {
-      opts.onAuthUrl(url)
-    }
-  })
+  const stdoutHandler = createLineBufferedUrlHandler((line) => {
+    const url = extractAntigravityAuthUrlFromStdoutLine(line)
+    return url ? [url] : []
+  }, opts.onAuthUrl)
+  const stderrHandler = createLineBufferedUrlHandler(
+    extractAntigravityAuthUrlsFromStderrChunk,
+    opts.onAuthUrl,
+  )
+  child.stdout?.on('data', stdoutHandler.push)
+  child.stderr?.on('data', stderrHandler.push)
 
   const completed = new Promise<void>((resolvePromise, rejectPromise) => {
     child.on('error', (err) => {
@@ -144,10 +170,8 @@ export async function startAntigravityCodeLoginProcess(
       rejectPromise(err)
     })
     child.on('close', (code) => {
-      if (stdoutBuf.trim()) {
-        const url = extractAntigravityAuthUrlFromStdoutLine(stdoutBuf)
-        if (url) opts.onAuthUrl(url)
-      }
+      stdoutHandler.flush()
+      stderrHandler.flush()
       spawnCtx.cleanup()
       if (code === 0) resolvePromise()
       else rejectPromise(new Error('Antigravity could not finish Google sign-in. Start sign-in again.'))

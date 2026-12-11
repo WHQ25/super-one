@@ -107,6 +107,18 @@ describe('Antigravity multi-account store, isolation & auth service', () => {
         `__SUPERONE_ANTIGRAVITY_AUTH_URL__http://127.0.0.1:43123/\nPlease visit the following URL to authorize: ${codeUrl}\n`,
       ),
     ).toContain(codeUrl)
+    const ansiLoopbackUrl =
+      'https://accounts.google.com/o/oauth2/auth?response_type=code&client_id=abc&redirect_uri=http%3A%2F%2Flocalhost%3A54321%2Fauth%2Fcallback&state=st456'
+    expect(
+      extractAntigravityAuthUrlsFromStderrChunk(
+        `\u001b[1mPlease visit the following URL to authorize the application:\n\u001b[34m${ansiLoopbackUrl}\u001b[0m\n`,
+      ),
+    ).toEqual([ansiLoopbackUrl])
+    expect(
+      extractAntigravityAuthUrlsFromStderrChunk(
+        `Opening your browser to sign in with Google...\nIf the browser doesn't open automatically, visit:\n\n  ${ansiLoopbackUrl}\n`,
+      ),
+    ).toEqual([ansiLoopbackUrl])
     expect(
       validateAntigravityLoginCodeResponse(
         { redirectUri: 'https://antigravity.google/oauth-callback', state: 'st123' },

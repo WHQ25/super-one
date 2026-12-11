@@ -92,44 +92,45 @@ export function validateAntigravityOAuthUrl(
   }
 }
 
-export function extractAntigravityAuthUrlFromStdoutLine(line: string): string | null {
-  const trimmed = line.trim()
-  if (!trimmed) return null
-  if (trimmed.startsWith('https://accounts.google.com/')) {
-    return trimmed
+const ANSI_ESCAPE_PATTERN = new RegExp(`${String.fromCharCode(0x1b)}\\[[0-9;?]*[ -/]*[@-~]`, 'g')
+
+function stripAnsi(value: string): string {
+  return value.replace(ANSI_ESCAPE_PATTERN, '')
+}
+
+function extractAuthUrlFromLine(rawLine: string): string | null {
+  const line = stripAnsi(rawLine).trim()
+  if (!line) return null
+  const markerIdx = line.indexOf(ANTIGRAVITY_AUTH_BROWSER_MARKER)
+  if (markerIdx >= 0) {
+    const candidate = line.slice(markerIdx + ANTIGRAVITY_AUTH_BROWSER_MARKER.length).trim()
+    return candidate || null
   }
-  for (const prefix of [ANTIGRAVITY_AUTH_STDOUT_PREFIX, ANTIGRAVITY_AUTH_STDERR_PREFIX]) {
-    if (trimmed.startsWith(prefix)) {
-      const candidate = trimmed.slice(prefix.length).trim()
+  for (const prefix of [ANTIGRAVITY_AUTH_STDERR_PREFIX, ANTIGRAVITY_AUTH_STDOUT_PREFIX]) {
+    const idx = line.indexOf(prefix)
+    if (idx >= 0) {
+      const candidate = line.slice(idx + prefix.length).trim()
       if (candidate) return candidate
     }
   }
+  if (line.startsWith('https://accounts.google.com/')) {
+    return line
+  }
   return null
+}
+
+export function extractAntigravityAuthUrlFromStdoutLine(line: string): string | null {
+  return extractAuthUrlFromLine(line)
 }
 
 export function extractAntigravityAuthUrlsFromStderrChunk(chunk: string): string[] {
   const urls: string[] = []
   const seen = new Set<string>()
-  const pushUnique = (raw: string) => {
-    const candidate = raw.trim()
-    if (!candidate || seen.has(candidate)) return
+  for (const rawLine of chunk.split(/\r?\n/)) {
+    const candidate = extractAuthUrlFromLine(rawLine)
+    if (!candidate || seen.has(candidate)) continue
     seen.add(candidate)
     urls.push(candidate)
-  }
-  for (const rawLine of chunk.split(/\r?\n/)) {
-    const line = rawLine.trim()
-    if (!line) continue
-    const markerIdx = line.indexOf(ANTIGRAVITY_AUTH_BROWSER_MARKER)
-    if (markerIdx >= 0) {
-      pushUnique(line.slice(markerIdx + ANTIGRAVITY_AUTH_BROWSER_MARKER.length))
-      continue
-    }
-    for (const prefix of [ANTIGRAVITY_AUTH_STDERR_PREFIX, ANTIGRAVITY_AUTH_STDOUT_PREFIX]) {
-      const idx = line.indexOf(prefix)
-      if (idx >= 0) {
-        pushUnique(line.slice(idx + prefix.length))
-      }
-    }
   }
   return urls
 }

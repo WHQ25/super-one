@@ -29,10 +29,14 @@ export function AntigravityLoginPanel({
     if (response.trim()) onSubmitResponse(response.trim())
   }
 
+  const awaitingCodePaste = activeLogin.status === 'waiting' && activeLogin.mode === 'code'
+
   return (
     <div className="flex flex-col gap-3" role="status">
       <div className="flex flex-wrap items-center gap-2">
-        <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
+        {!awaitingCodePaste && (
+          <Loader2 className="size-3.5 animate-spin text-muted-foreground" aria-hidden="true" />
+        )}
         {activeLogin.authUrl && (
           <Button size="sm" className="h-7" onClick={() => onOpenBrowser(activeLogin.authUrl!)}>
             <ExternalLink data-icon="inline-start" />

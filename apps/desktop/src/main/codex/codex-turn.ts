@@ -9,7 +9,7 @@ import { mapCodexCommandItem } from '@superone/codex/command-item'
 import { readCodexMcpAppFields } from '@superone/codex/mcp-apps'
 import log from '../logger'
 import { botCliEnvForSession, botToolsBinPath, codexBotMcpServersForSession } from '../bots/bot-tools-scope'
-import { DEADLINE_EXCEEDED, INTERRUPT_CANCEL_TIMEOUT_MS, withDeadline } from '../promise-deadline'
+import { DEADLINE_EXCEEDED, INTERRUPT_CANCEL_TIMEOUT_MS, untilAborted, withDeadline } from '../promise-deadline'
 import { trace } from '../agent/event-trace'
 import { ensureCodexProxyUrl } from '../providers/llm-proxy-manager'
 import {
@@ -20,6 +20,7 @@ import {
   createAppServerConnection,
   getCodexProviderOverrideFor,
   isCodexAppServerConnectionError,
+  JsonRpcError,
   normalizeApiKey,
   readAppServerStderrSince,
   readString,
@@ -1117,7 +1118,10 @@ export async function withSessionConnection<T>(
     const stderr = readAppServerStderrSince(handle, stderrBaseline)
     const childExited = session.connectionHandle !== handle
     const connectionFailed = isCodexAppServerConnectionError(error)
-    if (stderr || childExited || connectionFailed) {
+    // A JSON-RPC error is a live server's answer to this call. Closing the
+    // shared connection for it would fail every other caller's request too.
+    const rpcRejected = error instanceof JsonRpcError
+    if ((stderr && !rpcRejected) || childExited || connectionFailed) {
       log.error('[codex] app-server error:', error instanceof Error ? error.message : String(error))
       if (stderr) log.error('[codex] app-server stderr:', stderr)
       await closeSessionConnection(session)
@@ -1157,9 +1161,14 @@ export async function withThreadConnection<T>(
       return await withSessionConnection(session, auth, signal, async (connection, dispatcher, handle) => {
         attemptedHandle = handle
         const wasThreadReady = session.threadReady
-        const threadId = await resolveThread(connection, session, projectPath, cwd, permissionProfile, {
+        const resolving = resolveThread(connection, session, projectPath, cwd, permissionProfile, {
           onStartingNewThread: () => { mutationStarted = true },
         })
+        // A resume can wait on the previous app-server's exit; Stop must not.
+        // Only this caller gives up: the shared resolution carries on.
+        const threadId = signal
+          ? await untilAborted(resolving, signal, () => new Error('Codex run interrupted'))
+          : await resolving
         threadResolved = true
         return operation({
           connection,
@@ -1327,90 +1336,107 @@ export async function resolveThread(
     return session.threadId
   }
 
-  const startNewThread = async () => {
-    options?.onStartingNewThread?.()
-    const startedAt = Date.now()
-    try {
-      const result = await connection.request(
-        'thread/start',
-        compactRecord({
-          ...(session.model ? { model: session.model } : {}),
-          model_provider: modelProvider,
-          ...(session.serviceTier ? { serviceTier: session.serviceTier } : {}),
-          cwd,
-          approvalPolicy: permissionProfile.approvalPolicy,
-          approvalsReviewer: permissionProfile.approvalsReviewer,
-          sandbox: permissionProfile.sandboxMode,
-          config: threadConfig,
-          historyMode: 'paginated',
-          experimentalRawEvents: false,
-          // Persisted and restored on resume. Besides analytics, Codex surfaces
-          // MCP forms in full-access threads only for user threads (with the
-          // `openai/standard-form-input` client extension).
-          threadSource: 'user',
-        }),
-      )
-      trace('codex.thread', 'start_response', {
-        cwd,
-        model: session.model,
-        permissionPreset: permissionProfile.permissionPreset,
-        durMs: Date.now() - startedAt,
-      }, session.threadId ?? undefined)
-      return result
-    } catch (error) {
-      log.warn(
-        '[codex] thread/start failed sid=%s: %s',
-        session.superoneSessionId,
-        error instanceof Error ? error.message : String(error),
-      )
-      throw error
-    }
-  }
-
-  const threadResult = session.threadId
-    ? await connection.request(
-        'thread/resume',
-        compactRecord({
-          threadId: session.threadId,
-          ...(session.model ? { model: session.model } : {}),
-          model_provider: modelProvider,
-          ...(session.serviceTier ? { serviceTier: session.serviceTier } : {}),
-          cwd,
-          approvalPolicy: permissionProfile.approvalPolicy,
-          approvalsReviewer: permissionProfile.approvalsReviewer,
-          sandbox: permissionProfile.sandboxMode,
-          config: threadConfig,
-        }),
-      ).catch((err) => {
-        const failedThreadId = session.threadId
-        const message = err instanceof Error ? err.message : String(err)
-        if (!isCodexThreadNotFoundError(err)) throw err
-        log.info('[codex] thread/resume failed thread=%s: %s', failedThreadId ?? 'unknown', message)
-        trace('codex.thread', 'resume_failed', {
-          threadId: failedThreadId,
+  const openThread = async (): Promise<string> => {
+    const startNewThread = async () => {
+      options?.onStartingNewThread?.()
+      const startedAt = Date.now()
+      try {
+        const result = await connection.request(
+          'thread/start',
+          compactRecord({
+            ...(session.model ? { model: session.model } : {}),
+            model_provider: modelProvider,
+            ...(session.serviceTier ? { serviceTier: session.serviceTier } : {}),
+            cwd,
+            approvalPolicy: permissionProfile.approvalPolicy,
+            approvalsReviewer: permissionProfile.approvalsReviewer,
+            sandbox: permissionProfile.sandboxMode,
+            config: threadConfig,
+            historyMode: 'paginated',
+            experimentalRawEvents: false,
+            // Persisted and restored on resume. Besides analytics, Codex surfaces
+            // MCP forms in full-access threads only for user threads (with the
+            // `openai/standard-form-input` client extension).
+            threadSource: 'user',
+          }),
+        )
+        trace('codex.thread', 'start_response', {
           cwd,
           model: session.model,
           permissionPreset: permissionProfile.permissionPreset,
-          error: message,
-        }, failedThreadId ?? undefined)
-        throw new Error(`Cannot resume Codex thread ${failedThreadId}: ${message}. Saved chat history is unchanged; retry restoration or start a new session explicitly.`, { cause: err })
-      })
-    : await startNewThread()
+          durMs: Date.now() - startedAt,
+        }, session.threadId ?? undefined)
+        return result
+      } catch (error) {
+        log.warn(
+          '[codex] thread/start failed sid=%s: %s',
+          session.superoneSessionId,
+          error instanceof Error ? error.message : String(error),
+        )
+        throw error
+      }
+    }
 
-  const thread = asRecord(threadResult.thread)
-  const resolvedThreadId = readString(thread?.id)
-  if (!resolvedThreadId) {
-    throw new Error('Failed to resolve Codex thread id')
+    const threadResult = session.threadId
+      ? await connection.request(
+          'thread/resume',
+          compactRecord({
+            threadId: session.threadId,
+            ...(session.model ? { model: session.model } : {}),
+            model_provider: modelProvider,
+            ...(session.serviceTier ? { serviceTier: session.serviceTier } : {}),
+            cwd,
+            approvalPolicy: permissionProfile.approvalPolicy,
+            approvalsReviewer: permissionProfile.approvalsReviewer,
+            sandbox: permissionProfile.sandboxMode,
+            config: threadConfig,
+          }),
+        ).catch((err) => {
+          const failedThreadId = session.threadId
+          const message = err instanceof Error ? err.message : String(err)
+          // SuperOne's own exiting app-servers are awaited in the connection
+          // layer; a writer still here is another process.
+          if (err instanceof JsonRpcError && /already has an active writer/i.test(message)) {
+            throw new JsonRpcError(err.code, 'Another process is still writing to this conversation, such as codex in a terminal or a Codex process left from before SuperOne restarted. Wait for it to exit or close it, then send again.')
+          }
+          if (!isCodexThreadNotFoundError(err)) throw err
+          log.info('[codex] thread/resume failed thread=%s: %s', failedThreadId ?? 'unknown', message)
+          trace('codex.thread', 'resume_failed', {
+            threadId: failedThreadId,
+            cwd,
+            model: session.model,
+            permissionPreset: permissionProfile.permissionPreset,
+            error: message,
+          }, failedThreadId ?? undefined)
+          throw new Error(`Cannot resume Codex thread ${failedThreadId}: ${message}. Saved chat history is unchanged; retry restoration or start a new session explicitly.`, { cause: err })
+        })
+      : await startNewThread()
+
+    const thread = asRecord(threadResult.thread)
+    const resolvedThreadId = readString(thread?.id)
+    if (!resolvedThreadId) {
+      throw new Error('Failed to resolve Codex thread id')
+    }
+
+    const resolvedModel = readString(threadResult.model)
+    if (resolvedModel) session.model = resolvedModel
+    const resolvedTier = readString(threadResult.serviceTier)
+    if (resolvedTier) session.serviceTier = resolvedTier
+    session.threadId = resolvedThreadId
+    session.threadReady = true
+    syncCodexPromptSampling(session, threadResult.collaborationMode ?? thread?.collaborationMode)
+    return resolvedThreadId
   }
 
-  const resolvedModel = readString(threadResult.model)
-  if (resolvedModel) session.model = resolvedModel
-  const resolvedTier = readString(threadResult.serviceTier)
-  if (resolvedTier) session.serviceTier = resolvedTier
-  session.threadId = resolvedThreadId
-  session.threadReady = true
-  syncCodexPromptSampling(session, threadResult.collaborationMode ?? thread?.collaborationMode)
-  return resolvedThreadId
+  const pending = session.threadResolution
+  if (pending?.connection === connection) return pending.promise
+  const promise = openThread()
+  session.threadResolution = { connection, promise }
+  try {
+    return await promise
+  } finally {
+    if (session.threadResolution?.promise === promise) session.threadResolution = null
+  }
 }
 
 /** Plan mode and a custom model provider do not sample. An unknown mode keeps the last one. */

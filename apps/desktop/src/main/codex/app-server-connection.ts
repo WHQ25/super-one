@@ -229,6 +229,66 @@ function isBackpressureError(err: unknown): boolean {
   return err instanceof JsonRpcError && err.code === APP_SERVER_BACKPRESSURE_CODE
 }
 
+const THREAD_OWNING_METHODS = new Set<string>(['thread/start', 'thread/resume', 'thread/fork'])
+
+/** A wait shorter than this is a normal exit (tens of ms) and is not announced. */
+export const THREAD_WRITER_WAIT_NOTICE_MS = 1_000
+
+interface ThreadWriterHandoff {
+  released: Promise<void>
+  /** SIGKILL the exiting app-server. Codex may lose what it had not yet written. */
+  forceQuit(): void
+}
+
+/**
+ * Codex keeps a per-thread writer lock (`$CODEX_HOME/thread-writer-locks/`) until
+ * its process exits, and rejects `thread/resume` elsewhere with "already has an
+ * active writer". A terminating app-server registers every thread it opened
+ * here; a connection resuming one of them waits for that exit. Codex drains
+ * in-flight work on SIGTERM (21 s observed), so the user, not a timer, decides
+ * whether to cut that short.
+ */
+const threadWriterHandoffs = new Map<string, ThreadWriterHandoff>()
+
+export interface ThreadWriterWait {
+  threadId: string
+  waiting: boolean
+}
+
+const threadWriterWaitListeners = new Set<(wait: ThreadWriterWait) => void>()
+
+/** Announces a resume blocked on an exiting app-server, and its end. */
+export function onThreadWriterWait(listener: (wait: ThreadWriterWait) => void): () => void {
+  threadWriterWaitListeners.add(listener)
+  return () => { threadWriterWaitListeners.delete(listener) }
+}
+
+/** Force the exiting app-server that holds `threadId` to quit. False when none does. */
+export function forceQuitThreadWriter(threadId: string): boolean {
+  const handoff = threadWriterHandoffs.get(threadId)
+  if (!handoff) return false
+  log.warn('[codex] force-quitting the previous app-server for thread=%s', threadId)
+  handoff.forceQuit()
+  return true
+}
+
+async function waitForThreadWriter(threadId: string, handoff: ThreadWriterHandoff): Promise<void> {
+  const notify = (waiting: boolean) => {
+    for (const listener of threadWriterWaitListeners) {
+      try { listener({ threadId, waiting }) } catch (err) { log.warn('[codex] thread writer wait listener error:', err) }
+    }
+  }
+  let announced = false
+  const timer = setTimeout(() => { announced = true; notify(true) }, THREAD_WRITER_WAIT_NOTICE_MS)
+  timer.unref?.()
+  try {
+    await handoff.released
+  } finally {
+    clearTimeout(timer)
+    if (announced) notify(false)
+  }
+}
+
 export function normalizeApiKey(value?: string): string | undefined {
   const key = value?.trim()
   return key ? key : undefined
@@ -660,13 +720,28 @@ export async function createAppServerConnection(
     }
   })
 
-  const onAbort = () => {
-    if (!child.killed) child.kill()
-  }
-  signal?.addEventListener('abort', onAbort)
-
   const closedListeners = new Set<(info: AppServerExitInfo) => void>()
   let exitInfo: AppServerExitInfo | null = null
+  const exited = new Promise<void>(resolve => child.once('exit', () => resolve()))
+  const ownedThreadIds = new Set<string>()
+
+  const terminate = (): void => {
+    if (exitInfo || child.killed) return
+    const handoff: ThreadWriterHandoff = {
+      released: exited.finally(() => {
+        for (const threadId of ownedThreadIds) {
+          if (threadWriterHandoffs.get(threadId) === handoff) threadWriterHandoffs.delete(threadId)
+        }
+      }),
+      forceQuit: () => { if (!exitInfo) child.kill('SIGKILL') },
+    }
+    for (const threadId of ownedThreadIds) threadWriterHandoffs.set(threadId, handoff)
+    child.kill()
+  }
+
+  const onAbort = () => terminate()
+  signal?.addEventListener('abort', onAbort)
+
   child.on('exit', (code, sigName) => {
     diagnostics.close()
     exitInfo = { code, signal: sigName, stderr: stderrChunks.join('') }
@@ -904,6 +979,29 @@ export async function createAppServerConnection(
   const connection: AppServerConnection = {
     request: async (method, params, options) => {
       if (method === 'config/mcpServer/reload') invalidateCodexMcpAppsCatalog(connection.request)
+      if (THREAD_OWNING_METHODS.has(method)) {
+        const requestedThreadId = readString(params?.threadId)
+        const handoff = requestedThreadId ? threadWriterHandoffs.get(requestedThreadId) : undefined
+        if (requestedThreadId && handoff) {
+          log.info('[codex] %s waits for the previous app-server to release thread=%s conn=%s', method, requestedThreadId, connectionId)
+          await waitForThreadWriter(requestedThreadId, handoff)
+        }
+        // A resume that times out here may still take the writer in Codex; an
+        // explicit refusal did not.
+        const claimed = method === 'thread/resume' && requestedThreadId && !ownedThreadIds.has(requestedThreadId)
+          ? requestedThreadId
+          : null
+        if (claimed) ownedThreadIds.add(claimed)
+        try {
+          const result = await sendOnce(method, params, options)
+          const openedThreadId = readString(asRecord(result.thread)?.id)
+          if (openedThreadId) ownedThreadIds.add(openedThreadId)
+          return result
+        } catch (err) {
+          if (claimed && err instanceof JsonRpcError) ownedThreadIds.delete(claimed)
+          throw err
+        }
+      }
       if (!APP_SERVER_IDEMPOTENT_METHODS.has(method)) {
         return sendOnce(method, params, options)
       }
@@ -996,7 +1094,7 @@ export async function createAppServerConnection(
     } catch {
       // ignore
     }
-    if (!child.killed) child.kill()
+    terminate()
   }
 
   try {

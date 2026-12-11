@@ -146,7 +146,10 @@ cut, and the desktop holds live notices until that cut. When that feed dies, the
 reader parks and rejoins the next feed from the versions it last delivered
 (`apps/desktop/src/main/environment/resumable-topic-stream.ts`); it ends only
 when the node is forgotten. Drafts and terminal-list events missed while parked
-are not replayed.
+are not replayed. The phone reads `environment.list` when it connects; when a
+node becomes reachable or stops being reachable, the desktop pushes
+`environment_list_changed` on its own `environment` topic, and the phone reads
+the list again, then follows or stops that node's workspace.
 
 A node also answers the phone's `@` search (`workspace.searchMentions`,
 `apps/cli/src/rpc/mention-search-handlers.ts`). It ranks the asking checkout's

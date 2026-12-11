@@ -41,6 +41,7 @@ const NODE_MUTATING_METHODS: ReadonlySet<string> = new Set([
   'session.inbox.cancel', 'session.inbox.update',
   'session.reportWorktreeRemoved',
   'session.forceRecover',
+  'session.forceQuitPreviousRuntime',
   'session.scheduledSend.set',
   'session.scheduledSend.clear',
   'sessionList.deleteOlderThan',

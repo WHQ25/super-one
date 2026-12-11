@@ -33,6 +33,8 @@ export interface SessionOperationMethods {
   'session.dequeue': { input: { clientMessageId: string }; result: { removed: boolean } }
   'session.steer': { input: { clientMessageId: string }; result: { ok: boolean } }
   'session.forceRecover': { input: { message?: string }; result: { ok: true } }
+  /** Kill the previous runtime process the session waits on (`runtime_handoff`); `ok` false when it waits on none. */
+  'session.forceQuitPreviousRuntime': { input: Record<string, never>; result: { ok: boolean } }
   'session.reportWorktreeRemoved': { input: Record<string, never>; result: null }
   'session.scheduledSend.get': { input: Record<string, never>; result: ScheduledSend | null }
   'session.scheduledSend.set': { input: { patch: ScheduledSendPatch }; result: ScheduledSend | null }
@@ -73,6 +75,7 @@ export const SESSION_OPERATION_METHODS: ReadonlySet<string> = new Set([
   'session.dequeue', 'session.steer',
   'session.reportWorktreeRemoved',
   'session.forceRecover',
+  'session.forceQuitPreviousRuntime',
   'session.scheduledSend.get', 'session.scheduledSend.set', 'session.scheduledSend.clear',
   'session.sideChatStart', 'session.sideChatClose',
   'session.contextUsage', 'session.catchUpPrompt', 'session.mcpStatus', 'session.mcpAuthenticate', 'session.refreshResources',

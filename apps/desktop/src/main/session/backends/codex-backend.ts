@@ -46,7 +46,7 @@ import {
 } from '../../codex/codex-session'
 import { updateCodexPermissionMode } from './codex-backend-permissions'
 import { botToolsBinPath } from '../../bots/bot-tools-scope'
-import { resolvePermissionProfile, type AppServerConnectionHandle, type CodexProjectAuth } from '../../codex/app-server-connection'
+import { forceQuitThreadWriter, onThreadWriterWait, resolvePermissionProfile, type AppServerConnectionHandle, type CodexProjectAuth } from '../../codex/app-server-connection'
 import { notifyCodexSkillsChanged } from '../../codex/codex-skills-watcher'
 import { createCodexSessionDispatcher } from '../../codex/codex-session-dispatcher'
 import {
@@ -227,6 +227,9 @@ export class CodexBackend implements SessionBackend {
 
   private started = false
   private disposed = false
+  /** Thread whose resume waits on the previous app-server's exit (`runtime_handoff`). */
+  private writerWaitThreadId: string | null = null
+  private writerWaitUnsub: (() => void) | null = null
   private providerSessionId: string | null = null
   private startOpts: BackendStartOptions | null = null
   private currentMessageId: string | null = null
@@ -415,6 +418,15 @@ export class CodexBackend implements SessionBackend {
     this.authChangedUnsub = this.service.onAuthChanged(opts.projectPath, (providerId) => {
       if (providerId && providerId !== (opts.apiProviderId ?? codexAccountProviderId(CODEX_CLI_ACCOUNT_ID))) return
       this.handleAuthChanged()
+    })
+    this.writerWaitUnsub ??= onThreadWriterWait(({ threadId, waiting }) => {
+      if (!waiting) {
+        if (threadId === this.writerWaitThreadId) this.endWriterWait()
+        return
+      }
+      if (this.writerWaitThreadId || threadId !== this.session?.threadId) return
+      this.writerWaitThreadId = threadId
+      this.emit({ type: 'runtime_handoff', waiting: true })
     })
     this.started = true
     if (opts.providerSessionId) await this.restoreDurableQueue()
@@ -1212,6 +1224,9 @@ export class CodexBackend implements SessionBackend {
       try { this.authChangedUnsub() } catch { /* ignore */ }
       this.authChangedUnsub = null
     }
+    this.writerWaitUnsub?.()
+    this.writerWaitUnsub = null
+    this.endWriterWait()
     this.session = null
     this.disposed = true
     this.started = false
@@ -1340,6 +1355,16 @@ export class CodexBackend implements SessionBackend {
       percentage: maxTokens > 0 ? Math.min(100, Math.round((promptTokens / maxTokens) * 1000) / 10) : 0,
       model: this.session?.model ?? '',
     }
+  }
+
+  forceQuitPreviousRuntime(): boolean {
+    return this.writerWaitThreadId ? forceQuitThreadWriter(this.writerWaitThreadId) : false
+  }
+
+  private endWriterWait(): void {
+    if (!this.writerWaitThreadId) return
+    this.writerWaitThreadId = null
+    this.emit({ type: 'runtime_handoff', waiting: false })
   }
 
   hasActiveBackgroundTasks(): boolean {

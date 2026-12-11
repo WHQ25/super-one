@@ -2875,6 +2875,13 @@ export type Messages = {
       takeOver: string
       takeOverFailed: string
     }
+    runtimeHandoff: {
+      waiting: string
+      stop: string
+      forceQuit: string
+      forceQuitHint: string
+      forceQuitFailed: string
+    }
     botControl: {
       controlling: string
       takeOver: string
@@ -9659,6 +9666,13 @@ export const en: Messages = {
       reconnectFailed: 'Could not reconnect: {{message}}',
       takeOver: 'Take Over',
       takeOverFailed: 'Could not take over: {{message}}',
+    },
+    runtimeHandoff: {
+      waiting: 'The previous agent process is still writing to this session. It continues once that process exits.',
+      stop: 'Stop',
+      forceQuit: 'Force Quit',
+      forceQuitHint: 'Ends that process now. Anything it has not written yet is lost.',
+      forceQuitFailed: 'Could not force quit: {{message}}',
     },
     botControl: {
       controlling: '<bot>{{name}}</bot> is currently using this session.',

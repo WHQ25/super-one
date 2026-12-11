@@ -202,6 +202,14 @@ The phone uses the same form in its bottom dock and the same user bubble.
 Worktree-removed, disabled-harness, and remote-locked states retain their
 existing read-only behavior and suppress session decision prompts.
 
+While a session waits for its previous runtime process to exit
+(`runtime_handoff`, Codex today), desktop and phone show
+`RuntimeHandoffBanner` in place of the composer. It offers Stop while a send
+waits (giving up that send; the old process still exits on its own) and Force
+Quit when the host serves `session.forceQuitPreviousRuntime`. The wait ends on
+its own when the process exits; see
+[Codex contracts](../harness/codex/contracts.md#one-writer-per-thread-until-its-process-exits).
+
 A session another client drives shows a banner in place of the composer that
 names the holder (`RemoteControlBanner`, from the session's control holder).
 On the computer the session runs on, a controller desktop's hold offers

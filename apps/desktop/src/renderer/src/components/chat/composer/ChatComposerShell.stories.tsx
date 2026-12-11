@@ -209,6 +209,83 @@ export const DisconnectController: Story = {
 export const DisconnectControllerPending: Story = { render: () => <RemoteControlledPreview label="MacBook Air" outcome="busy" /> }
 export const DisconnectControllerError: Story = { render: () => <RemoteControlledPreview label="MacBook Air" outcome="error" /> }
 
+/**
+ * The session waits for its previous runtime process to exit: the composer gives
+ * way to that status line, and Force Quit ends the wait (the host then announces it).
+ */
+function RuntimeHandoffPreview({ narrow = false, outcome = 'ok', sending = false }: { narrow?: boolean; outcome?: ControlOutcome; sending?: boolean }) {
+  useEffect(() => {
+    const previous = useChatStore.getState()
+    const project = createDefaultProjectState()
+    const session = createDefaultPerSessionState()
+    session.runtimeHandoffWaiting = true
+    if (sending) session.status = 'streaming'
+    const environment = window.environment
+    const interrupt = previous.interrupt
+    useChatStore.setState({ activeProject: projectPath, projectSessions: {
+      ...previous.projectSessions,
+      [projectPath]: { ...project, _activeSessionId: sessionId, _sessions: { [sessionId]: session } },
+    } })
+    window.environment = {
+      ...environment,
+      callSession: (() => settle(outcome, () =>
+        useChatStore.getState().handleAgentEvent({ type: 'runtime_handoff', waiting: false, projectPath, sessionId }))) as typeof environment.callSession,
+    }
+    // Stop gives up the send: the session goes idle, which also closes the wait here.
+    useChatStore.setState({ interrupt: async () => {
+      useChatStore.getState().handleAgentEvent({ type: 'status_change', status: 'idle', projectPath, sessionId })
+    } })
+    return () => {
+      window.environment = environment
+      useChatStore.setState({ ...previous, interrupt })
+    }
+  }, [outcome, sending])
+  return <div style={{ width: narrow ? 320 : 620, maxWidth: '100%' }}>
+    <MountAfterSeed><TooltipProvider><ChatComposerShell showTodoPopup={false} /><Toaster /></TooltipProvider></MountAfterSeed>
+  </div>
+}
+
+export const RuntimeHandoffWaiting: Story = { render: () => <RuntimeHandoffPreview /> }
+export const RuntimeHandoffNarrow: Story = { render: () => <RuntimeHandoffPreview narrow /> }
+export const RuntimeHandoffWhileSendingNarrow: Story = { render: () => <RuntimeHandoffPreview sending narrow /> }
+
+/** Stop gives up the waiting send; the composer comes back. */
+export const RuntimeHandoffStop: Story = {
+  render: () => <RuntimeHandoffPreview sending />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: i18n.t('chat.runtimeHandoff.stop') }))
+    await waitFor(() => expect(canvas.queryByRole('button', { name: i18n.t('chat.runtimeHandoff.stop') })).toBeNull())
+  },
+}
+
+/** Force Quit ends the wait: the banner leaves and the composer opens. */
+export const RuntimeHandoffForceQuit: Story = {
+  render: () => <RuntimeHandoffPreview />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: i18n.t('chat.runtimeHandoff.forceQuit') }))
+    await waitFor(() => expect(canvas.queryByRole('button', { name: i18n.t('chat.runtimeHandoff.forceQuit') })).toBeNull())
+  },
+}
+export const RuntimeHandoffForceQuitPending: Story = {
+  render: () => <RuntimeHandoffPreview outcome="busy" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const button = await canvas.findByRole('button', { name: i18n.t('chat.runtimeHandoff.forceQuit') })
+    await userEvent.click(button)
+    await waitFor(() => expect(button).toBeDisabled())
+  },
+}
+export const RuntimeHandoffForceQuitError: Story = {
+  render: () => <RuntimeHandoffPreview outcome="error" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: i18n.t('chat.runtimeHandoff.forceQuit') }))
+    await waitFor(() => expect(canvas.getByRole('button', { name: i18n.t('chat.runtimeHandoff.forceQuit') })).toBeEnabled())
+  },
+}
+
 const remoteProjectPath = 'remote:mini:/Users/vensen/super-one'
 
 /** A session on another computer whose user took it back: "<that computer> is controlling", Reconnect drives it again. */

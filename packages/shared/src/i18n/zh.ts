@@ -2963,6 +2963,13 @@ export const zh: Messages = {
       takeOver: '接管',
       takeOverFailed: '无法接管：{{message}}',
     },
+    runtimeHandoff: {
+      waiting: '上一个 Agent 进程仍在写入此会话，它退出后会话会继续。',
+      stop: '停止',
+      forceQuit: '强制结束',
+      forceQuitHint: '立即结束该进程，它尚未写入的内容会丢失。',
+      forceQuitFailed: '无法强制结束：{{message}}',
+    },
     botControl: {
       controlling: '<bot>{{name}}</bot> 正在使用此会话。',
       takeOver: '接管',

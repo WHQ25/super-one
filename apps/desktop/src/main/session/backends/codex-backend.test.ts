@@ -133,6 +133,23 @@ const realtimeMocks = vi.hoisted(() => {
 
 vi.mock('../../codex/codex-realtime', () => realtimeMocks)
 
+const handoffMocks = vi.hoisted(() => {
+  const listeners = new Set<(wait: { threadId: string; waiting: boolean }) => void>()
+  return {
+    listeners,
+    notify: (wait: { threadId: string; waiting: boolean }) => { for (const listener of listeners) listener(wait) },
+    forceQuit: vi.fn((_threadId: string) => true),
+  }
+})
+vi.mock('../../codex/app-server-connection', async (original) => ({
+  ...(await original<typeof import('../../codex/app-server-connection')>()),
+  onThreadWriterWait: (listener: (wait: { threadId: string; waiting: boolean }) => void) => {
+    handoffMocks.listeners.add(listener)
+    return () => { handoffMocks.listeners.delete(listener) }
+  },
+  forceQuitThreadWriter: handoffMocks.forceQuit,
+}))
+
 vi.mock('../../codex/codex-session', () => ({
   createCodexSession: (
     superoneSessionId: string,
@@ -2158,5 +2175,48 @@ describe('CodexBackend behind the host Session', () => {
       expect(request).toMatchObject({ permissionPreset: 'full-access', collaborationMode: 'plan' })
     }
     await session.dispose()
+  })
+})
+
+describe('CodexBackend runtime handoff', () => {
+  const handoffEvents = (events: AgentEvent[]) => events.filter((e) => e.type === 'runtime_handoff')
+
+  it('reports a wait on its own thread, forwards force quit to it, and clears on close', async () => {
+    const listenersBefore = handoffMocks.listeners.size
+    const backend = new CodexBackend(makeFakeService())
+    const events: AgentEvent[] = []
+    backend.onEvent((e) => events.push(e))
+    await backend.start(makeStartOpts())
+    ;(backend as unknown as { session: { threadId: string } }).session.threadId = 'thread-1'
+    expect(backend.forceQuitPreviousRuntime()).toBe(false)
+
+    handoffMocks.notify({ threadId: 'thread-other', waiting: true })
+    handoffMocks.notify({ threadId: 'thread-1', waiting: true })
+    expect(handoffEvents(events)).toEqual([{ type: 'runtime_handoff', waiting: true }])
+
+    handoffMocks.forceQuit.mockClear()
+    expect(backend.forceQuitPreviousRuntime()).toBe(true)
+    expect(handoffMocks.forceQuit).toHaveBeenCalledWith('thread-1')
+
+    await backend.close()
+    expect(handoffEvents(events)).toEqual([{ type: 'runtime_handoff', waiting: true }, { type: 'runtime_handoff', waiting: false }])
+    expect(handoffMocks.listeners.size).toBe(listenersBefore)
+  })
+
+  it('clears the wait when the previous app-server exits, even after the thread was torn down', async () => {
+    const backend = new CodexBackend(makeFakeService())
+    const events: AgentEvent[] = []
+    backend.onEvent((e) => events.push(e))
+    await backend.start(makeStartOpts())
+    const session = (backend as unknown as { session: { threadId: string | null } }).session
+    session.threadId = 'thread-1'
+    handoffMocks.notify({ threadId: 'thread-1', waiting: true })
+    session.threadId = null
+    handoffMocks.notify({ threadId: 'thread-1', waiting: false })
+
+    expect(handoffEvents(events)).toEqual([{ type: 'runtime_handoff', waiting: true }, { type: 'runtime_handoff', waiting: false }])
+    expect(backend.forceQuitPreviousRuntime()).toBe(false)
+    await backend.close()
+    expect(handoffEvents(events)).toHaveLength(2)
   })
 })

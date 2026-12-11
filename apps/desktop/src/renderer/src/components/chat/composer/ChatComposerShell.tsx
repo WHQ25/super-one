@@ -31,6 +31,9 @@ import { useBotSelectionStore } from '../transcript/chat-content/bot-selection-s
 import { HarnessUpgradeComposer } from './HarnessUpgradeComposer'
 import { RemoteComposerBanner } from './RemoteComposerBanner'
 import { RemoteControlBanner } from './RemoteControllerBanner'
+import { RuntimeHandoffBanner } from './RuntimeHandoffBanner'
+import { callSession } from '@/lib/session-client'
+import { useEnvironmentServes } from '@/hooks/use-environment-serves'
 import { BotControlBanner } from './BotControlBanner'
 import { CursorApiKeyDialog } from '../CursorApiKeyDialog'
 import { TodoPopup } from '../TodoPopup'
@@ -50,6 +53,9 @@ export const ChatComposerShell = memo(function ChatComposerShell({
 }) {
   const { t } = useTranslation()
   const worktreeRemoved = useActiveSession((s) => s._worktreeRemoved)
+  const runtimeHandoffWaiting = useActiveSession((s) => s.runtimeHandoffWaiting)
+  const sending = useActiveSession((s) => s.status === 'streaming')
+  const interrupt = useChatStore((s) => s.interrupt)
   const sessionProvider = useActiveSession((s) => s.sessionProvider)
   const preferredProvider = useActiveSession((s) => s.preferredProvider)
   const acpAgentId = useActiveSession((s) => s.acpAgentId)
@@ -62,6 +68,7 @@ export const ChatComposerShell = memo(function ChatComposerShell({
   const scope = useSessionScope()
   const projectPath = useChatStore((s) => scope?.projectPath ?? s.activeProject)
   const [controlBusy, setControlBusy] = useState(false)
+  const servesForceQuit = useEnvironmentServes(projectPath, 'session.forceQuitPreviousRuntime')
   /** Connection of the computer this session runs on; null for this computer's own sessions. */
   const remoteOn = projectPath ? parseRemoteProjectKey(projectPath)?.connectionId ?? null : null
   /** Connection of the computer that took this session back; null while this pane may drive it. */
@@ -198,15 +205,18 @@ export const ChatComposerShell = memo(function ChatComposerShell({
       />
     )
   }
-  /** Disconnect, Reconnect or Take over; the toast names which one failed. */
-  const changeControl = (action: 'disconnect' | 'reconnect' | 'takeOver', change: (sid: string) => Promise<unknown>) => {
+  /** Runs one banner action on the pane's session; the toast says what failed. */
+  const runBannerAction = (change: (sid: string) => Promise<unknown>, failed: (message: string) => string) => {
     const sid = sessionId()
     if (!sid) return
     setControlBusy(true)
     void change(sid)
-      .catch((error) => toast.error(t(`chat.remoteController.${action}Failed`, { message: error instanceof Error ? error.message : String(error) })))
+      .catch((error) => toast.error(failed(error instanceof Error ? error.message : String(error))))
       .finally(() => setControlBusy(false))
   }
+  /** Disconnect, Reconnect or Take over. */
+  const changeControl = (action: 'disconnect' | 'reconnect' | 'takeOver', change: (sid: string) => Promise<unknown>) =>
+    runBannerAction(change, (message) => t(`chat.remoteController.${action}Failed`, { message }))
   if (remoteController) {
     // The session announces the change, which reopens the composer here.
     return <RemoteControlBanner label={remoteController.label} action="disconnect" busy={controlBusy}
@@ -232,6 +242,14 @@ export const ChatComposerShell = memo(function ChatComposerShell({
       action={byWindow ? 'takeOver' : undefined} busy={controlBusy}
       onAction={() => changeControl('takeOver', (sid) => window.environment.reclaimSessionControl(remoteOn, sid)
         .then(() => useChatStore.setState((s) => applyControlHolder(s, projectPath, sid, null))))} />
+  }
+  if (runtimeHandoffWaiting && projectPath) {
+    // The session announces the end of the wait, which reopens the composer.
+    // Stop interrupts this pane's session, as the composer's Stop does.
+    return <RuntimeHandoffBanner busy={controlBusy} onStop={sending ? () => void interrupt(scope ?? undefined) : undefined} onForceQuit={servesForceQuit
+      ? () => runBannerAction((sid) => callSession(projectPath, sid, 'session.forceQuitPreviousRuntime', {}),
+        (message) => t('chat.runtimeHandoff.forceQuitFailed', { message }))
+      : undefined} />
   }
   if (sessionEntry?.botSource && sessionEntry.botControl === 'bot' && !isBotDm) {
     const botSource = sessionEntry.botSource

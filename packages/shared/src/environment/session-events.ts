@@ -178,11 +178,13 @@ export function streamingEventKey(eventType: string, payload: unknown): Streamin
  * Whether a session event only matters to the readers connected as it is
  * made: published live, never stored, kept in the streaming ring or replayed.
  * A mod's audio clip (`mod_audio`) is heard now or not at all, and its pieces
- * are up to 1 MiB.
+ * are up to 1 MiB. A runtime handoff wait stored in the log would outlive the
+ * process that waited.
  */
 export function isLiveOnlySessionEvent(eventType: string, payload: unknown): boolean {
   if (eventType !== SESSION_DURABLE_EVENT.agentEvent) return false
-  return ((payload ?? {}) as { event?: AgentEvent }).event?.type === 'mod_audio'
+  const type = ((payload ?? {}) as { event?: AgentEvent }).event?.type
+  return type === 'mod_audio' || type === 'runtime_handoff'
 }
 
 /**

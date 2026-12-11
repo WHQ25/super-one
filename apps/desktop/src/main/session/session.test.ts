@@ -1708,6 +1708,15 @@ describe('Session state machine', () => {
     expect(events[0]).toMatchObject({ messages: [] })
   })
 
+  it('replays an open runtime handoff wait to late subscribers until it ends', () => {
+    const { session: s, backend: b } = makeSession()
+    const handoff = () => s.getReplayEvents().filter((event) => event.type === 'runtime_handoff')
+    b.emit({ type: 'runtime_handoff', waiting: true })
+    expect(handoff()).toEqual([expect.objectContaining({ type: 'runtime_handoff', waiting: true, sessionId: 'sess-1' })])
+    b.emit({ type: 'runtime_handoff', waiting: false })
+    expect(handoff()).toEqual([])
+  })
+
   it('broadcasts the host queue with attachments to every client and replays it to late subscribers', async () => {
     const { session: s, backend: b } = makeSession()
     const events: AgentEvent[] = []

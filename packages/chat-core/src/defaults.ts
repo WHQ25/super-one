@@ -21,6 +21,7 @@ export function createDefaultChatCoreSession(): ChatCoreSession {
     permissionMode: 'default',
     pluginStatus: {},
     apiRetry: null,
+    runtimeHandoffWaiting: false,
     session: null,
     _providerSessionId: null,
     sessionProvider: null,

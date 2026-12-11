@@ -382,6 +382,8 @@ export class Session implements SessionContract {
   private unsubs: Array<() => void> = []
   private _cachedInitReady: AgentEvent | null = null
   private _cachedWorktreeMissing: AgentEvent | null = null
+  /** The open `runtime_handoff` wait, for readers that join during it. */
+  private _cachedRuntimeHandoff: AgentEvent | null = null
   /** Last ACP catalog events — replayed for mini-window / late subscribers. */
   private _cachedAcpModels: AgentEvent | null = null
   private _cachedAcpModes: AgentEvent | null = null
@@ -696,7 +698,10 @@ export class Session implements SessionContract {
     this.getActiveDefaultApiProviderId = opts.getActiveDefaultApiProviderId
     this.onBeforeInterrupt = opts.onBeforeInterrupt
 
-    this.unsubs.push(this.backend.onEvent((e) => this.forwardEvent(e)))
+    this.unsubs.push(this.backend.onEvent((e) => {
+      const forwarded = this.forwardEvent(e)
+      if (e.type === 'runtime_handoff') this._cachedRuntimeHandoff = e.waiting ? forwarded : null
+    }))
     this.unsubs.push(this.backend.onProviderSessionId((id) => {
       if (this._providerSessionId === id) return
       this._providerSessionId = id
@@ -1725,6 +1730,12 @@ export class Session implements SessionContract {
     }
   }
 
+  /** Kill the previous runtime process this session waits on. False when it waits on none. */
+  forceQuitPreviousRuntime(): boolean {
+    this.lease.assertMutation()
+    return this.backend.forceQuitPreviousRuntime?.() ?? false
+  }
+
   /** Cursor local: expire wedged run via LocalSendOptions.force. */
   async forceRecoverRun(message?: string): Promise<void> {
     this.lease.assertMutation()
@@ -2134,6 +2145,7 @@ export class Session implements SessionContract {
     if (this._cachedInitReady) out.push(this._cachedInitReady)
     if (this._cachedSessionCommands) out.push(this._cachedSessionCommands)
     if (this._cachedWorktreeMissing) out.push(this._cachedWorktreeMissing)
+    if (this._cachedRuntimeHandoff) out.push(this._cachedRuntimeHandoff)
     // Full composer UI state when it diverges from defaults. Live snapshots also
     // carry uiSettings for mini-window cold paint; this covers Session.on() late
     // subscribers without flooding every listener with empty defaults.

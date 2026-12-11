@@ -7,7 +7,7 @@ import type { ChatRuntime, SessionWorktreeFacts } from '../runtime'
 export type SessionIndicatorSource = Pick<ChatRuntime,
   'sandboxInfo' | 'worktree' | 'contextTokens' | 'contextWindow' | 'totalCostUsd'
 > & {
-  session: Pick<ChatRuntime['session'], 'sessionGoal' | 'sessionAgents' | '_worktreeRemoved' | 'rateLimitInfo' | 'messages'>
+  session: Pick<ChatRuntime['session'], 'sessionGoal' | 'sessionAgents' | '_worktreeRemoved' | 'runtimeHandoffWaiting' | 'rateLimitInfo' | 'messages'>
 }
 
 /** Native readouts belong to the runtime being viewed, including during transitions. */
@@ -19,6 +19,7 @@ export function useSessionIndicators() {
   const [sessionWorktree, setSessionWorktree] = useState<SessionWorktreeFacts & { removed: boolean }>(
     { isWorktree: false, worktreePath: null, gitBranch: null, removed: false },
   )
+  const [runtimeHandoffWaiting, setRuntimeHandoffWaiting] = useState(false)
   const [usage, setUsage] = useState({ contextTokens: 0, contextWindow: null as number | null, totalCostUsd: 0 })
   /** A live limit tints the meter before its next polled reading. */
   const [rateLimit, setRateLimit] = useState<LiveRateLimit | null>(null)
@@ -35,6 +36,7 @@ export function useSessionIndicators() {
         && current.gitBranch === next.gitBranch && current.removed === next.removed
         ? current : next
     })
+    setRuntimeHandoffWaiting(runtime.session.runtimeHandoffWaiting)
     setUsage((current) => (
       current.contextTokens === runtime.contextTokens && current.contextWindow === runtime.contextWindow
         && current.totalCostUsd === runtime.totalCostUsd
@@ -52,10 +54,11 @@ export function useSessionIndicators() {
     setSessionGoal(null)
     setSessionAgents(null)
     setSessionWorktree({ isWorktree: false, worktreePath: null, gitBranch: null, removed: false })
+    setRuntimeHandoffWaiting(false)
     setUsage({ contextTokens: 0, contextWindow: null, totalCostUsd: 0 })
     setRateLimit(null)
     setCacheExpiry(null)
   }
 
-  return { sandboxInfo, sessionGoal, sessionAgents, sessionWorktree, usage, rateLimit, cacheExpiry, sync, reset }
+  return { sandboxInfo, sessionGoal, sessionAgents, sessionWorktree, runtimeHandoffWaiting, usage, rateLimit, cacheExpiry, sync, reset }
 }

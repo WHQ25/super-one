@@ -2463,6 +2463,12 @@ export type AgentEventBase =
   | { type: 'session_unseen' }
   | { type: 'codex_plan_approval'; messageId: string; status: 'approved' | 'rejected'; feedback?: string }
   | { type: 'api_retry'; attempt: number; maxRetries?: number; delayMs: number; message?: string; phase?: 'retrying' | 'exhausted' | 'failed' }
+  /**
+   * The previous runtime process still holds the session and the next one waits
+   * for it to exit (`waiting: true`) until it does (`false`). Live only: a late
+   * reader gets the open wait from the host's replay.
+   */
+  | { type: 'runtime_handoff'; waiting: boolean }
   | { type: 'mcp_status'; servers: McpServerInfo[]; init?: { connected: number; total: number } | null }
   | {
       type: 'model_fallback'

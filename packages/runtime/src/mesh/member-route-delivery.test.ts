@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatMessage } from '@superone/shared/agent-types'
-import type { SessionLoadResult } from '@superone/shared/environment'
+import type { EnvironmentEventEnvelope, SessionLoadResult } from '@superone/shared/environment'
 import { ConnectionDelivery, deliveryPolicy } from '../stream'
 import { RoutedDelivery } from './member-route-delivery'
 
@@ -43,7 +43,7 @@ describe('routed live frames', () => {
     if (open === 'load') views.load('source', load(), delivery)
     else views.window('source', { sessionId: 's', schema: 1, messages: [], older: null, newer: null, total: 0,
       cursor: { sequence: '1', version: 1, epoch: 'epoch' } }, delivery, 'phone')
-    const envelope = (version: number, eventType: string, payload: unknown) => ({ eventId: `e${version}`, sequence: String(version), timestamp: 1,
+    const envelope = (version: number, eventType: string, payload: unknown): EnvironmentEventEnvelope => ({ eventId: `e${version}`, sequence: String(version), timestamp: 1,
       environmentId: 'source', aggregateType: 'session', aggregateId: 's', eventType, eventVersion: 1, sessionVersion: version, payload })
     const frame = views.frame('source', { sequence: '4', epoch: 'epoch', events: [
       envelope(2, 'session.turn_started', {}),

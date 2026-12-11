@@ -41,7 +41,7 @@ With the keyboard down, voice and Send share the input's right edge, voice first
 A draft that wraps past one line while Stop is outside the box moves that
 delivery cluster under Stop, so the text keeps the column; one line leaves Send
 inside. A tapped Stop turns into a busy dashed ring (`ui/stop-button.tsx`) until
-the host reports the turn ended (`ChatRuntime.interrupting`); a failed stop restores it. With the keyboard up, both stay together on the upper action row;
+the host answers the stop (`ChatRuntime.interrupting`), which it does once the turn has stopped. With the keyboard up, both stay together on the upper action row;
 attachment/slash/mention actions scroll horizontally on narrow phones. Send
 stays hidden for an empty draft without attachments. During a call in the voice view, the compact bottom voice
 Composer replaces the text surface while retaining its mounted draft editor;

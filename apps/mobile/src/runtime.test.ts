@@ -341,28 +341,28 @@ describe('ChatRuntime', () => {
     expect(client.sent).toContainEqual(expect.objectContaining({ method: 'session.interrupt', sessionId: 's' }))
   })
 
-  it('spins Stop from the tap until the turn ends, and not into the next turn', async () => {
+  it('spins Stop while the host answers it, whether the stop lands or fails', async () => {
     const client = fakeClient(), answer = client.dispatch.getMockImplementation()!
-    let fail: ((error: Error) => void) | undefined
-    client.dispatch.mockImplementation(call => call.method === 'session.interrupt' && fail === undefined
-      ? new Promise((_resolve, reject) => { fail = reject }) : answer(call))
+    const replies: Array<{ resolve: (value: unknown) => void; reject: (error: Error) => void }> = []
+    client.dispatch.mockImplementation(call => call.method === 'session.interrupt'
+      ? new Promise((resolve, reject) => { replies.push({ resolve, reject }) }) : answer(call))
     const runtime = new ChatRuntime(client as never, vi.fn())
     runtime.projectPath = '/p'
     runtime.sessionId = 's'
     runtime.session = { ...runtime.session, status: 'streaming' }
     const failed = runtime.interrupt()
     expect(runtime.interrupting).toBe(true)
-    fail!(new Error('Control denied'))
+    void runtime.interrupt()
+    expect(replies).toHaveLength(1)
+    replies[0]!.reject(new Error('Control denied'))
     await expect(failed).rejects.toThrow('Control denied')
     expect(runtime.interrupting).toBe(false)
 
-    await runtime.interrupt()
+    const stopped = runtime.interrupt()
     expect(runtime.interrupting).toBe(true)
-    runtime.ingest([{ type: 'status_change', status: 'idle' }])
-    runtime.flush()
-    expect(runtime.interrupting).toBe(false)
-    runtime.ingest([{ type: 'status_change', status: 'streaming' }])
-    runtime.flush()
+    replies[1]!.resolve({ ok: true, status: 'stopped' })
+    await stopped
+    // The stopped turn's events may trail the answer; the next turn starts with a plain Stop.
     expect(runtime.interrupting).toBe(false)
   })
 

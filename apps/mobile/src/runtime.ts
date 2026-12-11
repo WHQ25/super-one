@@ -1070,7 +1070,10 @@ export class ChatRuntime {
     this.flush()
   }
 
-  /** Stop was sent and the turn still runs: the button spins until the host reports the turn ended. */
+  /**
+   * Stop is in flight for the running turn. The host answers only after the turn
+   * has stopped, so the button spins for the whole stop, as on desktop.
+   */
   get interrupting(): boolean {
     return this.interruptingSessionId === this.sessionId && this.session.status === 'streaming'
   }
@@ -1086,13 +1089,12 @@ export class ChatRuntime {
     this.flush()
     try {
       await this.control('session.interrupt')
-    } catch (error) {
+    } finally {
       if (this.interruptingSessionId === sessionId) {
         this.interruptingSessionId = null
         this.dirty = true
         this.flush()
       }
-      throw error
     }
   }
 
@@ -1343,8 +1345,6 @@ export class ChatRuntime {
   flush(hydrate = false): void {
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
-    // The stopped turn ended; a later turn of this session must not inherit the spinner.
-    if (this.session.status !== 'streaming') this.interruptingSessionId = null
     if (!this.dirty) return
     this.dirty = false
     this.onPaint(this.session, hydrate)

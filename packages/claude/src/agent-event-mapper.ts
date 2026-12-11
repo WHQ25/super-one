@@ -18,7 +18,7 @@ import { mapPluginErrors, mapPluginUiMessage } from './plugin-notice-wire'
 import { artifactResultTitle } from './artifact-result'
 import { mapClaudeSystemNotice } from './system-notice'
 import { mcpResourceLinks, toolResultResourceLinks } from './resource-links'
-import { advisorUpdateDelta, createAdvisorTracker, normalizeAdvisorFrame, type AdvisorRunUpdate, type Raw } from './advisor'
+import { advisorUpdateEvents, createAdvisorTracker, normalizeAdvisorFrame, type AdvisorRunUpdate, type Raw } from './advisor'
 import { rewrittenToolResultIds } from './tool-result-meta'
 
 export interface ClaudeAgentEventMapperOptions {
@@ -308,7 +308,7 @@ export function createClaudeAgentEventMapper(
   }
 
   const emitAdvisorUpdates = (updates: AdvisorRunUpdate[]) => {
-    for (const update of updates) emit({ type: 'content_delta', messageId, delta: advisorUpdateDelta(update) })
+    for (const event of advisorUpdateEvents(updates, messageId)) emit(event)
   }
 
   const applySystem = (system: Raw) => {

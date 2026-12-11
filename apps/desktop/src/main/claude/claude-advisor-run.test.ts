@@ -8,7 +8,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, ChatMessage } from '@superone/shared/agent-types'
 import { ADVISOR_REDACTED_RESULT } from '@superone/shared/claude-advisor'
-import { ADVISOR_CALL_ID, advisorCapturedTurn } from '@superone/claude/advisor-fixtures'
+import { ADVISOR_CALL_ID, DROPPED_ADVISOR_CALL_ID, advisorBesideClientCall, advisorCapturedTurn } from '@superone/claude/advisor-fixtures'
 import type { MessageBridge } from '../agent/message-bridge'
 
 const state = vi.hoisted(() => ({
@@ -86,5 +86,14 @@ describe('Claude advisor run', () => {
     expect(JSON.parse((call as { input: string }).input)).toEqual({ model: 'claude-fable-5-2', inputTokens: 25078, outputTokens: 416 })
     expect(turn.content).toContainEqual(expect.objectContaining({ type: 'tool_result', toolUseId: ADVISOR_CALL_ID, summary: ADVISOR_REDACTED_RESULT }))
     expect(turn.content.filter((b) => b.type === 'text').map((b) => (b as { text: string }).text)).toEqual(['OK'])
+  })
+
+  it('drops an advisor call the API ended its message without running', async () => {
+    const retry = advisorCapturedTurn({ type: 'advisor_redacted_result', encrypted_content: 'x' })
+    const turn = await runTurnThroughRuntime([...advisorBesideClientCall(), ...retry, { type: 'result', subtype: 'success', usage: {} }])
+
+    const advisorIds = turn.content.filter((b) => b.type === 'tool_use' && b.toolName === 'advisor').map((b) => (b as { toolUseId: string }).toolUseId)
+    expect(advisorIds).toEqual([ADVISOR_CALL_ID])
+    expect(advisorIds).not.toContain(DROPPED_ADVISOR_CALL_ID)
   })
 })

@@ -14,7 +14,7 @@ import {
   isResumeDropsTurnRefusal,
   RESUME_DROPS_TURN_REFUSAL_PREFIX,
 } from '@superone/claude'
-import { advisorUpdateDelta, createAdvisorTracker, normalizeAdvisorFrame, type AdvisorRunUpdate } from '@superone/claude/advisor'
+import { advisorUpdateEvents, createAdvisorTracker, normalizeAdvisorFrame, type AdvisorRunUpdate } from '@superone/claude/advisor'
 import { withMcpAppsHostEnv, type ClaudeToolApps } from '@superone/claude/mcp-apps'
 import { mapPluginErrors, mapPluginUiMessage } from '@superone/claude/plugin-notice-wire'
 import { mapClaudeSystemNotice } from '@superone/claude/system-notice'
@@ -459,7 +459,8 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
       const msg = normalizeAdvisorFrame(sdkMsg)
       let messageId = turnMessageId
       const emitAdvisorUpdates = (updates: AdvisorRunUpdate[]) => {
-        for (const update of updates) emit({ type: 'content_delta', messageId, delta: advisorUpdateDelta(update) })
+        for (const update of updates) if (update.dropped) unresolvedToolUses.delete(update.toolUseId)
+        for (const event of advisorUpdateEvents(updates, messageId)) emit(event)
       }
 
       // Storage and hook notices belong to the process, even after Stop/result.

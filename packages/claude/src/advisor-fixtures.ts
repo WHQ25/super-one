@@ -42,3 +42,33 @@ export function advisorCapturedTurn(result: Record<string, unknown>) {
     streamEvent({ type: 'message_stop' }),
   ]
 }
+
+export const DROPPED_ADVISOR_CALL_ID = 'srvtoolu_orphan'
+export const droppedAdvisorUse = { ...advisorUse, id: DROPPED_ADVISOR_CALL_ID }
+export const clientToolUse = { type: 'tool_use', id: 'toolu_client', name: 'ToolSearch', input: { query: 'x' } }
+
+/** One block per frame, in message `id`. */
+export function assistantIn(id: string, content: unknown[], timestamp: string) {
+  const frame = assistant(content, timestamp)
+  return { ...frame, message: { ...frame.message, id } }
+}
+
+/**
+ * A message that issues the advisor beside a client tool call, reconstructed
+ * from transcripts (block order and ids) in live stream order: the API ends it
+ * on the client call without running the advisor, the client call gets its
+ * result, and the model asks again in its next message.
+ */
+export function advisorBesideClientCall(blocks: unknown[] = [clientToolUse, droppedAdvisorUse]) {
+  return [
+    streamEvent({ type: 'message_start', message: { id: 'msg_a', model: 'claude-opus-5-5' } }),
+    ...blocks.flatMap((block, index) => [
+      streamEvent({ type: 'content_block_start', index, content_block: { ...(block as Record<string, unknown>), input: {} } }),
+      assistantIn('msg_a', [block], `2026-12-08T16:11:58.48${index}Z`),
+      streamEvent({ type: 'content_block_stop', index }),
+    ]),
+    streamEvent({ type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 40 } }),
+    streamEvent({ type: 'message_stop' }),
+    { type: 'user', parent_tool_use_id: null, session_id: 's', uuid: 'u-client', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: clientToolUse.id, content: 'ok' }] } },
+  ]
+}

@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentEvent, ContentBlock } from '@superone/shared/agent-types'
 import { ADVISOR_REDACTED_RESULT } from '@superone/shared/claude-advisor'
-import { applyContentDelta } from '@superone/shared/content-delta'
+import { applyContentDelta, retractContentBlocks } from '@superone/shared/content-delta'
 import { createClaudeAgentEventMapper } from './agent-event-mapper'
 import { createAdvisorTracker, normalizeAdvisorFrame } from './advisor'
 import {
   ADVISOR_CALL_ID as CALL_ID,
+  DROPPED_ADVISOR_CALL_ID,
+  advisorBesideClientCall,
   advisorCapturedTurn as capturedTurn,
   advisorResult,
   advisorUse,
   assistant,
+  assistantIn,
+  clientToolUse,
+  droppedAdvisorUse,
   streamEvent,
   usageWithAdvisor,
 } from './advisor-fixtures'
@@ -21,6 +26,7 @@ function runTurn(frames: unknown[]) {
   let content: ContentBlock[] = []
   for (const event of events) {
     if (event.type === 'content_delta') content = applyContentDelta(content, event.delta, () => 1_000)
+    else if (event.type === 'content_retracted') content = retractContentBlocks(content, event.blocks)
   }
   return { events, content }
 }
@@ -80,8 +86,45 @@ describe('Claude advisor runs', () => {
     tracker.observe(assistant([failedUse], '2026-12-01T00:00:00.000Z'))
     tracker.observe(assistant([{ type: 'advisor_tool_result', tool_use_id: 'srvtoolu_failed', content: { type: 'advisor_tool_result_error', error_code: 'max_uses_exceeded' } }], '2026-12-01T00:00:01.000Z'))
     tracker.observe(assistant([advisorUse], '2026-12-01T00:00:02.000Z'))
+    tracker.observe(assistant([advisorResult({ type: 'advisor_redacted_result', encrypted_content: 'x' })], '2026-12-01T00:00:09.000Z'))
     const updates = tracker.observe(streamEvent({ type: 'message_delta', usage: usageWithAdvisor }))
     expect(updates).toEqual([expect.objectContaining({ toolUseId: CALL_ID, input: { model: 'claude-fable-5-2', inputTokens: 25078, outputTokens: 416 } })])
+  })
+
+  describe('a call issued beside a client tool call', () => {
+    const inSubagent = (frame: ReturnType<typeof assistant>) => ({ ...frame, parent_tool_use_id: 'agent_1' })
+    const advisorIds = (content: ContentBlock[]) =>
+      content.filter((block) => block.type === 'tool_use' && block.toolName === 'advisor').map((block) => (block as { toolUseId: string }).toolUseId)
+
+    it.each([
+      ['after the client call', [clientToolUse, droppedAdvisorUse]],
+      ['before the client call', [droppedAdvisorUse, clientToolUse]],
+    ])('retracts the call that never ran when it comes %s', (_, blocks) => {
+      const retry = capturedTurn({ type: 'advisor_redacted_result', encrypted_content: 'x' })
+      const { content, events } = runTurn([...advisorBesideClientCall(blocks), ...retry])
+      expect(advisorIds(content)).toEqual([CALL_ID])
+      expect(content).toContainEqual(expect.objectContaining({ type: 'tool_use', toolUseId: clientToolUse.id }))
+      expect(events).toContainEqual({ type: 'content_retracted', messageId: 'm1', blocks: [{ type: 'tool_use', toolUseId: DROPPED_ADVISOR_CALL_ID }] })
+      const call = content.find((block) => block.type === 'tool_use' && block.toolName === 'advisor')
+      expect(JSON.parse((call as { input: string }).input)).toEqual({ model: 'claude-fable-5-2', inputTokens: 25078, outputTokens: 416 })
+    })
+
+    it('retracts it from frames alone once the next message starts', () => {
+      const { content } = runTurn([
+        inSubagent(assistantIn('msg_a', [clientToolUse], '2026-12-01T00:00:00.000Z')),
+        inSubagent(assistantIn('msg_a', [droppedAdvisorUse], '2026-12-01T00:00:00.050Z')),
+        inSubagent(assistantIn('msg_b', [advisorUse], '2026-12-01T00:00:02.000Z')),
+        inSubagent(assistantIn('msg_b', [advisorResult({ type: 'advisor_redacted_result', encrypted_content: 'x' })], '2026-12-01T00:00:30.000Z')),
+      ])
+      expect(advisorIds(content)).toEqual([CALL_ID])
+    })
+
+    it('keeps a call that is still running', () => {
+      const frames = capturedTurn({ type: 'advisor_redacted_result', encrypted_content: 'x' }).slice(0, 5)
+      const { content, events } = runTurn([...frames, assistant([clientToolUse], '2026-12-01T14:36:27.000Z')])
+      expect(advisorIds(content)).toEqual([CALL_ID])
+      expect(events.some((event) => event.type === 'content_retracted')).toBe(false)
+    })
   })
 
   it('leaves frames without advisor blocks untouched', () => {

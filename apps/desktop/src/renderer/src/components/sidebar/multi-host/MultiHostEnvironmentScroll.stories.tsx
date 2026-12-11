@@ -467,3 +467,116 @@ export const DoubleClickFocusKeepsRowStill: Story = {
     await expect(canvasElement.querySelector('[data-sidebar-focus-title]')).toHaveTextContent('VensenA')
   },
 }
+
+/**
+ * Click `toggle` and sample every frame through the double-click window. The
+ * clicked row must stay put, and each watched list must ease one way only and
+ * settle with the 120ms fold instead of moving again after the window.
+ */
+async function expectSingleMotion(toggle: HTMLElement, lists: HTMLElement[]) {
+  const initialTop = toggle.getBoundingClientRect().top
+  const initialHeights = lists.map((list) => list.getBoundingClientRect().height)
+  await userEvent.click(toggle)
+  const start = performance.now()
+  const samples: { at: number; top: number; heights: number[] }[] = []
+  while (performance.now() - start < 650) {
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    samples.push({
+      at: performance.now() - start,
+      top: toggle.getBoundingClientRect().top,
+      heights: lists.map((list) => list.getBoundingClientRect().height),
+    })
+  }
+  const finalHeights = samples.at(-1)!.heights
+  for (const sample of samples) {
+    await expect(Math.abs(sample.top - initialTop)).toBeLessThanOrEqual(1)
+  }
+  for (const [index, finalHeight] of finalHeights.entries()) {
+    for (const sample of samples) {
+      if (sample.at >= 250) await expect(Math.abs(sample.heights[index]! - finalHeight)).toBeLessThanOrEqual(1)
+    }
+  }
+  for (const [index, finalHeight] of finalHeights.entries()) {
+    const direction = Math.sign(finalHeight - initialHeights[index]!)
+    let previous = initialHeights[index]!
+    for (const sample of samples) {
+      const height = sample.heights[index]!
+      // Neither overshoots its end nor steps back on the way.
+      await expect((height - previous) * direction).toBeGreaterThanOrEqual(-1)
+      await expect((height - finalHeight) * direction).toBeLessThanOrEqual(1)
+      previous = height
+    }
+  }
+  const eased = lists.map((_, index) => samples.filter(({ heights }) => (
+    Math.abs(heights[index]! - initialHeights[index]!) > 1 && Math.abs(heights[index]! - finalHeights[index]!) > 1
+  )).length)
+  return { initialHeights, finalHeights, eased }
+}
+
+const studioAboveMac = [
+  makeBucket('studio', 'cli-studio', 'Studio-M2-Ultra', studioCheckouts),
+  makeBucket('mac', 'local', '25s-MacBook-Pro.local', macCheckouts),
+]
+
+const studioServiceSessions = makeSessions('studio-0', [
+  'Roll the ingest workers onto the new queue',
+  'Trace slow cold starts in the build cache',
+  'Rotate the staging database credentials',
+  'Split the metrics exporter per region',
+  'Backfill missing audit rows from last week',
+  'Pin the base image digest in CI',
+  'Shorten health-check intervals for the gateway',
+  'Investigate flaky upload retries',
+])
+
+const environmentList = (canvasElement: HTMLElement, environmentId: string) => canvasElement.querySelector<HTMLElement>(
+  `[data-environment-id="${environmentId}"] [data-environment-project-list]`,
+)!
+
+/** Collapsing the upper host grows the lower one in the same 120ms ease, with no second rebalance later. */
+export const UpperToggleGrowsLowerHostWithFold: Story = {
+  args: { environments: studioAboveMac },
+  play: async ({ canvasElement }) => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const studioButton = canvasElement.querySelector<HTMLElement>(
+      '[data-environment-id="studio"] > [data-slot="environment-section-header"] button',
+    )!
+    const { initialHeights, finalHeights } = await expectSingleMotion(studioButton, [environmentList(canvasElement, 'mac')])
+    await expect(finalHeights[0]!).toBeGreaterThan(initialHeights[0]! + 100)
+  },
+}
+
+/** Opening a project takes room from the host below it while the session list folds open. */
+export const ProjectToggleRebalancesLowerHostWithFold: Story = {
+  args: {
+    // Three projects fit before the open list makes this host overflow too.
+    environments: [
+      makeBucket('studio', 'cli-studio', 'Studio-M2-Ultra', studioCheckouts.slice(0, 3)),
+      makeBucket('mac', 'local', '25s-MacBook-Pro.local', macCheckouts),
+    ],
+    initialExpandedProjects: [macCheckouts[0]!.pathKey],
+    folderSessions: {
+      [macCheckouts[0]!.pathKey]: macSuperOneSessions,
+      [studioCheckouts[0]!.pathKey]: studioServiceSessions,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const projectRow = canvasElement.querySelector<HTMLElement>(
+      `[data-project-key="${studioCheckouts[0]!.pathKey}"] [class~="h-9"]`,
+    )!
+    const lists = [environmentList(canvasElement, 'studio'), environmentList(canvasElement, 'mac')]
+    const opened = await expectSingleMotion(projectRow, lists)
+    await expect(opened.finalHeights[0]!).toBeGreaterThan(opened.initialHeights[0]! + 100)
+    await expect(opened.finalHeights[1]!).toBeLessThan(opened.initialHeights[1]! - 100)
+    // The lower host eases through frames instead of stepping to its new height.
+    await expect(opened.eased[1]!).toBeGreaterThan(1)
+
+    // Wait out the double-click guard so the next click is a fresh toggle.
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const closed = await expectSingleMotion(projectRow, lists)
+    await expect(closed.finalHeights[0]!).toBeLessThan(closed.initialHeights[0]! - 100)
+    await expect(closed.finalHeights[1]!).toBeGreaterThan(closed.initialHeights[1]! + 100)
+    await expect(closed.eased[1]!).toBeGreaterThan(1)
+  },
+}

@@ -119,6 +119,17 @@ describe('agent mentions on another machine', () => {
       ['codex-1', 'reviewer', false],
     ])
   })
+
+  it('keeps ACP base rows, whose canonical provider id is the harness id itself', () => {
+    const targets = agentMentionTargetsFromProfiles([
+      { id: 'acp-grok', name: 'Grok', harnessId: 'acp-grok', acpAgentId: 'grok-build' },
+      { id: 'acp-antigravity', name: 'Antigravity', harnessId: 'acp-antigravity', acpAgentId: 'antigravity' },
+    ])
+    expect(targets.map((target) => [target.providerId, target.slug, target.isBase])).toEqual([
+      ['acp-grok', 'grok', true],
+      ['acp-antigravity', 'antigravity', true],
+    ])
+  })
 })
 
 describe('agent mention reminder', () => {

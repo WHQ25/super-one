@@ -1653,6 +1653,7 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
           offset: options.offset,
           ...(options.rootsOnly ? { rootsOnly: true } : {}),
           ...(parentSessionId ? { parentSessionId } : {}),
+          ...(options.listedOnly ? { listedOnly: true } : {}),
         })
       },
       listPinned: async (environmentId: string, options) => {

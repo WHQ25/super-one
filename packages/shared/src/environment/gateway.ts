@@ -122,6 +122,8 @@ export interface ListSessionsOptions {
   rootsOnly?: boolean
   /** Page the spawn children of this session instead of the project list. */
   parentSessionId?: string
+  /** Cut the page after dropping hidden and settled rows, as an active list shows them. */
+  listedOnly?: boolean
 }
 
 export interface SessionGateway {

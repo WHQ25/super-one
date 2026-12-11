@@ -121,7 +121,8 @@ import { ComposerToolbarCompactProvider, useToolbarChipCompact } from './compose
 import { resolveProvider } from '@/stores/chat-store/helpers/provider-routing'
 import { cachedEnvironmentMentionLabels, loadEnvironmentMentionCandidates } from '@/lib/environment-mention-catalog'
 import { mentionQueryAllowsSpaces, sessionProjectsOnHost } from './mentions/session-mention-query'
-import { chatInputAPI, type MentionUpload } from './chat-input-api'
+import { chatInputAPI, type MentionExtra } from './chat-input-api'
+import { sessionEnvironmentId } from '@/lib/composer/composer-location'
 import { rasterizeSvg } from '@/lib/svg-source'
 import { patchExtensionStorage } from './chat-input/extension-storage'
 import { isUnsentSession } from '@/stores/chat-store/helpers/session-liveness'
@@ -1661,8 +1662,11 @@ function SessionChatInput({
     useLayoutEffect(() => { handleKeyDownRef.current = handleKeyDownCore })
 
     const insertMention = useCallback(
-      (kind: MentionKind, value: string, displayName: string, upload?: MentionUpload) => {
-        const mention = { kind, value, displayName, ...(upload ? { uploadPath: upload.path } : {}) }
+      (kind: MentionKind, value: string, displayName: string, { upload, sessionHost }: MentionExtra = {}) => {
+        const project = sessionProject ?? null
+        const composerSession = project && displayedSessionId ? useChatStore.getState().projectSessions[project]?._sessions[displayedSessionId] : undefined
+        const elsewhere = sessionHost && sessionHost.connectionId !== sessionEnvironmentId(project, composerSession)
+        const mention = { kind, value, displayName, ...(upload ? { uploadPath: upload.path } : {}), ...(elsewhere ? { environmentId: sessionHost.environmentId } : {}) }
         // Staging a file can give a remote draft its node session id; the mention follows it.
         if (upload?.owner) storeActions.addMention(mention, upload.owner)
         else addMention(mention)
@@ -1681,7 +1685,7 @@ function SessionChatInput({
         // left by a previous editor instance no longer describes it.
         storeActions.setDraftText(`${text}@${value}`, sessionScope ?? undefined)
       },
-      [addMention, storeActions, sessionScope, text],
+      [addMention, storeActions, sessionScope, text, sessionProject, displayedSessionId],
     )
     // Re-registered on every commit: the most recently rendered composer owns the API.
     useLayoutEffect(() => { chatInputAPI.insertMention = insertMention })
@@ -1767,7 +1771,7 @@ function SessionChatInput({
           const staged = await stageRemoteFile(f.path, f.name, target)
           if (!staged) continue
           target = staged.target ?? target
-          insertMention('file', staged.nodePath, f.name, { path: staged.uploadPath, owner: staged.target })
+          insertMention('file', staged.nodePath, f.name, { upload: { path: staged.uploadPath, owner: staged.target } })
         }
       },
       [insertMention, sessionScope, t],

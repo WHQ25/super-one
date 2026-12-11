@@ -24,12 +24,14 @@ export function setOtherMachinesPolicy(next: OtherMachinesPolicy | null): void {
   otherMachinesPolicy = next
 }
 
+/** Why session `sessionId`, calling from `connectionId`, may not read another machine; null when it may. */
+export async function otherMachinesRefusal(sessionId: string, connectionId: string): Promise<string | null> {
+  return connectionId === 'local' || !otherMachinesPolicy ? null : otherMachinesPolicy({ sessionId, connectionId })
+}
+
 export function createEnvironmentArchiveTools(sessionId: string, connectionId?: string) {
   /** Asked only about a call from a node that reaches past the caller's own machine. */
-  const otherMachinesRefusal = async (): Promise<string | null> => {
-    const callerConnection = connectionId ?? currentCallOwner() ?? 'local'
-    return callerConnection === 'local' || !otherMachinesPolicy ? null : otherMachinesPolicy({ sessionId, connectionId: callerConnection })
-  }
+  const callerRefusal = (): Promise<string | null> => otherMachinesRefusal(sessionId, connectionId ?? currentCallOwner() ?? 'local')
   const environments = async (includeDescriptors = false) => {
     const { getEnvironmentHost } = await import('../environment/environment-host')
     const host = getEnvironmentHost()
@@ -50,7 +52,7 @@ export function createEnvironmentArchiveTools(sessionId: string, connectionId?: 
         let selected = args.environmentIds ? unique.filter(item => args.environmentIds!.includes(item.environmentId)) : unique
         // A caller held to its own machine is told about that one alone.
         if (selected.some(item => item.environmentId !== source.environmentId)) {
-          const refusal = await otherMachinesRefusal()
+          const refusal = await callerRefusal()
           if (refusal && args.environmentIds) throw new Error(refusal)
           if (refusal) selected = selected.filter(item => item.environmentId === source.environmentId)
         }
@@ -73,7 +75,7 @@ export function createEnvironmentArchiveTools(sessionId: string, connectionId?: 
         if (!target) throw new Error('Unknown environment. Discover IDs with environment_list.')
         // Compared once the id is resolved, so another name for a machine is the same machine.
         if (target.environmentId !== source.environmentId) {
-          const refusal = await otherMachinesRefusal()
+          const refusal = await callerRefusal()
           if (refusal) throw new Error(refusal)
         }
         if (target.kind !== 'local') {

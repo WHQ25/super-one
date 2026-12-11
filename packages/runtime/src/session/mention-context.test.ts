@@ -1,11 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
+import { wrapSessionMention } from '@superone/shared/miniapp-prompt-tags'
 import {
   buildMentionForkPreamble,
+  compactMentionedSession,
   enrichMentionContext,
   extractGitHubMentionTargets,
   extractSessionMentionIds,
   extractSessionMentionTargets,
   hasMentionContextTargets,
+  parseMentionedSessions,
+  type MentionedSessionData,
 } from './mention-context'
 
 describe('mention-context', () => {
@@ -178,5 +182,84 @@ describe('mention-context', () => {
     expect(enriched).toContain('messages: 2 · cutoff: upToMessageId=a1')
     expect(enriched).not.toContain('Future secret step')
     expect(enriched).not.toContain('Future secret reply')
+  })
+
+  describe('sessions on another machine', () => {
+    const message = (id: string, role: 'user' | 'assistant', content: MentionedSessionData['messages'][number]['content']) =>
+      ({ id, role, status: 'complete' as const, providerId: 'claude', content, createdAt: '2026-12-11T10:00:00Z' })
+    const remote: MentionedSessionData = {
+      sessionId: 's-mbp',
+      environmentId: 'env-mbp',
+      title: 'On the laptop',
+      harness: 'claude',
+      messageCount: 2,
+      messages: [
+        message('u1', 'user', [{ type: 'text', text: 'Investigate the leak' }]),
+        message('a1', 'assistant', [{ type: 'text', text: 'Found it in the pool' }]),
+      ],
+    }
+
+    it('round-trips the host through the tag and leaves same-host tags unchanged', () => {
+      expect(wrapSessionMention('s-1', 'Local')).toBe('<superone-session><title>Local</title><sessionId>s-1</sessionId></superone-session>')
+      const text = `${wrapSessionMention('s-mbp', 'On the laptop', 'a1', 'env-mbp')} ${wrapSessionMention('s-1', 'Local')}`
+      expect(extractSessionMentionTargets(text)).toEqual([
+        { sessionId: 's-mbp', upToMessageId: 'a1', environmentId: 'env-mbp' },
+        { sessionId: 's-1' },
+      ])
+    })
+
+    it('uses the prefetched copy instead of reading this host', async () => {
+      const readSession = vi.fn(async () => null)
+      const text = `Look at ${wrapSessionMention('s-mbp', 'On the laptop', undefined, 'env-mbp')}`
+      const enriched = await enrichMentionContext(text, { readSession, prefetchedSessions: [remote] })
+      expect(readSession).not.toHaveBeenCalled()
+      expect(enriched).toContain('### Session "On the laptop" (sessionId: s-mbp, environmentId: env-mbp)')
+      expect(enriched).toContain('Found it in the pool')
+    })
+
+    it('reads this host when no copy names the tag host, so a same-host tag still works', async () => {
+      const readSession = vi.fn(async (id: string) => ({ ...remote, environmentId: undefined, sessionId: id }))
+      const text = wrapSessionMention('s-here', 'Here', undefined, 'env-node')
+      const enriched = await enrichMentionContext(text, { readSession, prefetchedSessions: [remote] })
+      expect(readSession).toHaveBeenCalledWith('s-here')
+      expect(enriched).toContain('(sessionId: s-here)')
+    })
+
+    it('matches the copy read for the same cutoff', async () => {
+      const cut = compactMentionedSession(remote, 'u1')!
+      const text = wrapSessionMention('s-mbp', 'On the laptop', 'u1', 'env-mbp')
+      const enriched = await enrichMentionContext(text, { prefetchedSessions: [{ ...remote }, cut] })
+      expect(enriched).toContain('Investigate the leak')
+      expect(enriched).not.toContain('Found it in the pool')
+      expect(await enrichMentionContext(wrapSessionMention('s-mbp', 'x', 'a1', 'env-mbp'), { prefetchedSessions: [cut] }))
+        .not.toContain('<superone-session-context>')
+    })
+
+    it('compacts to text and bare tool calls, and drops a copy whose cutoff is missing', () => {
+      const data: MentionedSessionData = {
+        ...remote,
+        messages: [
+          { ...message('u1', 'user', [{ type: 'text', text: 'Run it' }]), attachments: [{ id: 'i', name: 'a.png', mimeType: 'image/png', base64: 'AAAA' }] },
+          message('a1', 'assistant', [
+            { type: 'thinking', thinking: 'secret reasoning' },
+            { type: 'tool_use', toolUseId: 't1', toolName: 'Bash', input: '{"command":"long"}' },
+            { type: 'tool_result', toolUseId: 't1', content: 'huge output' },
+            { type: 'text', text: 'Done' },
+          ] as MentionedSessionData['messages'][number]['content']),
+        ],
+      }
+      const compact = compactMentionedSession(data)!
+      expect(compact.messages[0]).not.toHaveProperty('attachments')
+      expect(compact.messages[1]!.content).toEqual([
+        { type: 'tool_use', toolUseId: 't1', toolName: 'Bash', input: '' },
+        { type: 'text', text: 'Done' },
+      ])
+      expect(compactMentionedSession(data, 'gone')).toBeNull()
+    })
+
+    it('accepts only well-formed copies from a send request', () => {
+      expect(parseMentionedSessions(undefined)).toBeUndefined()
+      expect(parseMentionedSessions([{ sessionId: 's' }, remote, 'x'])).toEqual([remote])
+    })
   })
 })

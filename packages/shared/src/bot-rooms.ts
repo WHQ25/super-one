@@ -8,7 +8,7 @@ import { BOT_REPLY_PREVIEW_MAX, formatForwardedTranscript, type BotAvatar, type 
 import { formatCapabilityReminderLine, getBuiltinCapability, isBuiltinCapabilityId } from './capability-prompt-tags'
 import { formatEnvironmentMentionReminder } from './environment-mention'
 import { parseMessageContextText } from './message-context-text'
-import { expandPathRefTagsForAgent, stripMiniAppMarkup } from './miniapp-prompt-tags'
+import { expandPathRefTagsForAgent, formatSessionMentionLine, stripMiniAppMarkup } from './miniapp-prompt-tags'
 import { parseUserMentions } from './user-mention-parser'
 
 /**
@@ -289,7 +289,7 @@ function buildRoomMentionReminders(
     for (const mention of sessionMentions) {
       if (seen.has(mention.value)) continue
       seen.add(mention.value)
-      lines.push(`- "${mention.displayName || mention.value}" (sessionId: ${mention.value}${mention.upToMessageId ? `, upToMessageId: ${mention.upToMessageId}` : ''})`)
+      lines.push(formatSessionMentionLine(mention))
     }
     suffixes.push(`<superone-session-reminder>\n${lines.join('\n')}\n</superone-session-reminder>`)
   }

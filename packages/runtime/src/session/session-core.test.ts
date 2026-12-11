@@ -292,6 +292,30 @@ describe('SessionRuntime.fork', () => {
     expect(rt.get(forked.sessionId)?.forkMeta?.pendingPreamble).toBeUndefined()
   })
 
+  it('gives the model sessions a desktop read on other machines, never the transcript', async () => {
+    const { store, events, leases } = memoryPorts()
+    const seenTexts: string[] = []
+    const rt = new SessionRuntime(store, events, leases, 'env-1', async (opts) => {
+      seenTexts.push(opts.text)
+      opts.onInputAccepted?.()
+      return { finalText: 'ok' }
+    })
+    const created = rt.create({ projectId: 'p1', harnessId: 'claude', title: 'Here' })
+    const text = 'Compare <superone-session><title>Laptop</title><sessionId>s-mbp</sessionId><environmentId>env-mbp</environmentId></superone-session>'
+    await rt.send({
+      sessionId: created.sessionId, text, client: { clientSessionId: 'c1' }, leaseId: 'l1', generation: '1',
+      mentionedSessions: [{
+        sessionId: 's-mbp', environmentId: 'env-mbp', title: 'Laptop', messages: [
+          { id: 'u1', role: 'user', status: 'complete', providerId: 'claude', content: [{ type: 'text', text: 'laptop only note' }], createdAt: '2026-12-11T00:00:00Z' },
+        ],
+      }],
+    })
+    await vi.waitFor(() => expect(seenTexts).toHaveLength(1))
+    expect(seenTexts[0]).toContain('(sessionId: s-mbp, environmentId: env-mbp)')
+    expect(seenTexts[0]).toContain('laptop only note')
+    expect(rt.get(created.sessionId)?.transcript.find((row) => row.role === 'user')?.text).toBe(text)
+  })
+
   it('rejects empty session with no resume', () => {
     const { store, events, leases } = memoryPorts()
     const rt = new SessionRuntime(store, events, leases, 'env-1', createSimulatedTurnRunner({ delayMs: 0 }))

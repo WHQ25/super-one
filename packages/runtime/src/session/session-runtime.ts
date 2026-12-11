@@ -1527,6 +1527,8 @@ export class SessionRuntime {
     reviewTarget?: unknown
     /** Claude Ultracode from this turn on; omitted keeps the live process's. */
     ultracode?: boolean
+    /** Mentioned sessions on other machines, read by the sending desktop. */
+    mentionedSessions?: MentionedSessionData[]
   } & SessionSendSelections): Promise<NodeSessionRecord> {
     if (this.disposing) {
       throw Object.assign(new Error('runtime is shutting down'), { code: 'failed_precondition' })
@@ -1617,6 +1619,7 @@ export class SessionRuntime {
       reviewTarget: input.reviewTarget,
       ultracode: input.ultracode,
       claudeFastMode: input.claudeFastMode ?? session.claudeFastMode ?? undefined,
+      ...(input.mentionedSessions ? { mentionedSessions: input.mentionedSessions } : {}),
     }
 
     const submit = async () => {
@@ -2202,6 +2205,7 @@ export class SessionRuntime {
         ? await enrichMentionContext(textWithFork, {
             ...(session.cwd ? { gh: (args) => ghRun(session.cwd!, args, MENTION_CONTEXT_GH_TIMEOUT_MS) } : {}),
             readSession: (targetId) => this.readMentionedSession(targetId),
+            prefetchedSessions: opts.mentionedSessions,
             skipSessionId: session.sessionId,
           })
         : textWithFork

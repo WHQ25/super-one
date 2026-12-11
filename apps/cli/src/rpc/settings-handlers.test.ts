@@ -212,6 +212,16 @@ describe('settings RPC', () => {
     expect(send.mock.calls.map(([input]) => (input as { ultracode?: boolean }).ultracode)).toEqual([true, undefined])
   })
 
+  it('session.send passes sessions a desktop read on other machines to the turn', async () => {
+    const ctx = baseCtx({ settingsConfigPath: configPath })
+    const send = ctx.sessions.send as ReturnType<typeof vi.fn>
+    const turn = { sessionId: 's1', text: 'hi', leaseId: 'l1', generation: '1' }
+    const copy = { sessionId: 's-mbp', environmentId: 'env-mbp', messages: [] }
+    await dispatchRpc('session.send', { ...turn, options: { mentionedSessions: [copy, { sessionId: 'bad' }] } }, ctx)
+    await dispatchRpc('session.send', turn, ctx)
+    expect(send.mock.calls.map(([input]) => (input as { mentionedSessions?: unknown }).mentionedSessions)).toEqual([[copy], undefined])
+  })
+
   it('sandbox.probe returns capability booleans', async () => {
     const ctx = baseCtx({
       settingsConfigPath: configPath,

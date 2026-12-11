@@ -52,7 +52,6 @@ export function CodexPreferencesPage() {
   const [defaultReasoningEffort, setDefaultReasoningEffort] = useState<CodexReasoningEffort | ''>('')
   const [defaultPermissionPreset, setDefaultPermissionPreset] = useState<CodexPermissionPreset | ''>('')
   const [defaultFastMode, setDefaultFastMode] = useState(false)
-  const [realtimeVoice, setRealtimeVoice] = useState('')
   const [localModels, setCodexModels] = useState<ModelOption[]>([])
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -82,13 +81,11 @@ export function CodexPreferencesPage() {
     }
   }, [accountPath])
 
-  /** Voice is this desktop's own: a node's answer carries none and leaves it alone. */
   function showCodexDefaults(codex: AppSettings['agentPreference']['codex']) {
     setDefaultModel(codex.defaultModel)
     setDefaultReasoningEffort(codex.defaultReasoningEffort)
     setDefaultPermissionPreset(codex.defaultPermissionPreset)
     setDefaultFastMode(codex.defaultFastMode)
-    if (codex.realtimeVoice !== undefined) setRealtimeVoice(codex.realtimeVoice)
   }
 
   const [loadingFor, setLoadingFor] = useState({ source, reload })
@@ -179,7 +176,6 @@ export function CodexPreferencesPage() {
     defaultReasoningEffort?: CodexReasoningEffort | ''
     defaultPermissionPreset?: CodexPermissionPreset | ''
     defaultFastMode?: boolean
-    realtimeVoice?: string
   }, successMessage: string) {
     if (saving) return
     setSaving(true)
@@ -190,7 +186,6 @@ export function CodexPreferencesPage() {
           defaultReasoningEffort: patch.defaultReasoningEffort ?? defaultReasoningEffort,
           defaultPermissionPreset: patch.defaultPermissionPreset ?? defaultPermissionPreset,
           defaultFastMode: patch.defaultFastMode ?? defaultFastMode,
-          realtimeVoice: patch.realtimeVoice ?? realtimeVoice,
         },
       })
       showCodexDefaults(result.codex)
@@ -231,13 +226,6 @@ export function CodexPreferencesPage() {
     setPermissionOpen(false)
   }
 
-  async function handleRealtimeVoiceSelect(voice: string) {
-    await saveCodexDefaults(
-      { realtimeVoice: voice },
-      t('settings.preferences.realtimeVoice.updated', { voice }),
-    )
-  }
-
   async function handleFastModeChange(enabled: boolean) {
     await saveCodexDefaults(
       { defaultFastMode: enabled },
@@ -276,9 +264,8 @@ export function CodexPreferencesPage() {
             {!remote && (
               <CodexRealtimeVoicePreference
                 projectPath={currentFolder}
-                value={realtimeVoice}
+                accountKey={defaultProviderId}
                 disabled={disabled}
-                onChange={handleRealtimeVoiceSelect}
               />
             )}
 

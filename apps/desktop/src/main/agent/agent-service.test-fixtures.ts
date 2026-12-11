@@ -219,7 +219,7 @@ vi.mock('../app-settings-service', () => ({
     locale: '',
     agentPreference: {
       claude: { defaultModel: '', defaultEffort: '', defaultPermissionMode: '', defaultSandboxMode: '' },
-      codex: { defaultModel: '', defaultReasoningEffort: '', defaultPermissionPreset: '', realtimeVoice: '' },
+      codex: { defaultModel: '', defaultReasoningEffort: '', defaultPermissionPreset: '' },
       'acp-grok': { defaultModel: '', defaultEffort: '', defaultPermissionMode: '', brandHue: null, tokenOverrides: {} },
       'acp-antigravity': { defaultModel: '', defaultEffort: '', defaultPermissionMode: '', brandHue: null, tokenOverrides: {} },
     },

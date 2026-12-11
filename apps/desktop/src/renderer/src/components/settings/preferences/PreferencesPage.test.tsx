@@ -326,7 +326,7 @@ describe('Codex default provider', () => {
   })
   const accounts = [account('cli', 'personal@example.test', true), account(workId, 'work@example.test')]
   const apiKey = { ...GLM_CREDENTIAL, id: 'openai-key', platformId: 'openai', planId: 'api' }
-  const appMethods = ['codexListAccounts', 'codexSetDefaultAccount', 'codexListModels', 'codexListRealtimeVoices', 'codexListRealtimeVoicePreviews', 'listPlatforms', 'listCredentials', 'listBindings', 'clearBinding', 'setBinding'] as const
+  const appMethods = ['codexListAccounts', 'codexSetDefaultAccount', 'codexListModels', 'codexReadVoiceSettings', 'listPlatforms', 'listCredentials', 'listBindings', 'clearBinding', 'setBinding'] as const
 
   afterEach(() => {
     for (const method of appMethods) Reflect.deleteProperty(window.app, method)
@@ -339,7 +339,7 @@ describe('Codex default provider', () => {
     const clearBinding = vi.fn(async () => { binding = null })
     const setBinding = vi.fn(async ({ credentialId }: { credentialId: string }) => { binding = credentialId })
     Object.assign(window.app, {
-      getAppSettings: async () => ({ agentPreference: { codex: { defaultModel: '', defaultReasoningEffort: '', defaultPermissionPreset: '', defaultFastMode: false, realtimeVoice: '' } } }),
+      getAppSettings: async () => ({ agentPreference: { codex: { defaultModel: '', defaultReasoningEffort: '', defaultPermissionPreset: '', defaultFastMode: false } } }),
       codexListAccounts: async () => [
         ...accounts.map((entry) => ({ ...entry, isDefault: entry.id === defaultId })),
         { ...account('signed-out', 'signed-out@example.test'), signedIn: false },
@@ -347,8 +347,7 @@ describe('Codex default provider', () => {
       ],
       codexSetDefaultAccount,
       codexListModels,
-      codexListRealtimeVoices: async () => ({ voices: [], defaultVoice: '' }),
-      codexListRealtimeVoicePreviews: async () => ({}),
+      codexReadVoiceSettings: async () => ({ selected: 'cove', voices: [{ voice: 'cove', name: 'Cove' }] }),
       listPlatforms: async () => BUILTIN_PLATFORMS.filter((platform) => platform.id === 'openai'),
       listCredentials: async () => [apiKey],
       listBindings: async () => binding ? [{ consumer: 'chat:codex', credentialId: binding }] : [],

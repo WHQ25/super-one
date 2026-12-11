@@ -2700,7 +2700,6 @@ export interface CodexTimelineMetadata {
 export interface RealtimeVoiceStartRequest {
   attemptId?: string
   sdp: string
-  voice?: string
   additionalDirs?: string[]
   /** Backing Codex thread selection; never overrides the realtime audio model. */
   selection?: {
@@ -2712,10 +2711,19 @@ export interface RealtimeVoiceStartRequest {
   }
 }
 
-/** Codex realtime voices flattened for the protocol version SuperOne uses. */
-export interface CodexRealtimeVoiceCatalog {
-  voices: string[]
-  defaultVoice: string
+/** The ChatGPT account voice preference, which Codex realtime sessions use. */
+export interface CodexVoiceSettings {
+  selected: string
+  voices: CodexVoiceOption[]
+}
+
+export interface CodexVoiceOption {
+  voice: string
+  name: string
+  /** Primary language/accent label supplied by ChatGPT; not a list of supported languages. */
+  accent?: string
+  /** Validated public HTTPS sample. */
+  previewUrl?: string
 }
 
 export interface RealtimeTimelineSegment {
@@ -4719,8 +4727,8 @@ export const AgentIpcChannels = {
   CODEX_GET_SERVER_DIAGNOSTICS: 'codex:get-server-diagnostics',
   CODEX_GET_CONFIG_REQUIREMENTS: 'codex:get-config-requirements',
   CODEX_CONSUME_RATE_LIMIT_RESET: 'codex:consume-rate-limit-reset',
-  CODEX_LIST_REALTIME_VOICES: 'codex:list-realtime-voices',
-  CODEX_LIST_REALTIME_VOICE_PREVIEWS: 'codex:list-realtime-voice-previews',
+  CODEX_READ_VOICE_SETTINGS: 'codex:read-voice-settings',
+  CODEX_WRITE_VOICE_SETTINGS: 'codex:write-voice-settings',
   CODEX_MCP_OAUTH_LOGIN: 'codex:mcp-oauth-login',
   CODEX_EXTERNAL_AGENT_DETECT: 'codex:external-agent-detect',
   CODEX_EXTERNAL_AGENT_IMPORT: 'codex:external-agent-import',
@@ -6429,8 +6437,6 @@ export interface AppSettings {
       defaultPermissionPreset: CodexPermissionPreset | ''
       /** Enable the model's Fast service tier for new Codex sessions. */
       defaultFastMode: boolean
-      /** Empty string follows the Codex app-server default voice. */
-      realtimeVoice: string
     } & HarnessBrandPreference
     'acp-grok': BrandOnlyAgentPreference & {
       defaultModel: string

@@ -1,7 +1,6 @@
 import type { RpcContext } from '@superone/runtime/server'
 import type { RealtimeVoiceStartRequest } from '@superone/shared/agent-types'
 import { redactVoiceText, type VoiceIdentity } from '@superone/shared/realtime-voice'
-import { preferredVoiceRequest } from '../voice/realtime-voice-control'
 import { runFencedSessionControl } from '../session/control-context'
 import type { SessionManagerImpl } from '../session/session-manager'
 import type { VoiceEndpoint } from '../voice/realtime-voice-host'
@@ -9,7 +8,6 @@ import { phoneMethodText as text, invalidPhoneArgument as invalid } from './phon
 
 export interface PhoneVoiceHost {
   manager: Pick<SessionManagerImpl, 'getSession' | 'resumeSession' | 'realtimeVoice'>
-  preferredVoice(): string
 }
 type Handler = (p: Record<string, unknown>, ctx: RpcContext) => unknown | Promise<unknown>
 
@@ -47,7 +45,7 @@ export function createPhoneVoiceMethods(host: PhoneVoiceHost): Record<string, Ha
           return voice.ready(session, endpoint, identity)
         }
         if (!p.request || typeof p.request !== 'object' || Array.isArray(p.request)) throw invalid('request is required')
-        return voice.start(session, endpoint, attemptId, preferredVoiceRequest(p.request as RealtimeVoiceStartRequest, host.preferredVoice()))
+        return voice.start(session, endpoint, attemptId, p.request as RealtimeVoiceStartRequest)
       })
     } catch (error) {
       if (error instanceof Error) error.message = redactVoiceText(error.message)

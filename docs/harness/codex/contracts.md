@@ -355,7 +355,34 @@ items still map to Agent cards.
 
 ## Realtime voice
 
+### The realtime voice is the ChatGPT account preference
+
+- **Behavior:** From 0.176, `thread/realtime/start` has no `voice` parameter and
+  `realtime.voice` is ignored. The session uses the ChatGPT account's voice,
+  read and written with experimental `account/voiceSettings/read|write`. Both
+  act on the serving app-server's own login and fail with `invalid_request`
+  unless it is ChatGPT auth. Read proxies `settings/voices?voice_mode=wingman`
+  (with optional `spokenLanguage`) and returns `selected` plus `voices[]` in the
+  account voice ID space (`fathom`, `glimmer`, `orbit`, …), so no aliasing is
+  needed. An empty `previewUrl` becomes `null`, and a missing `name` falls back
+  to the voice ID. A write changes the voice in ChatGPT as well.
+- **Observed:** `rust-v0.177.1` `account_processor/voice_settings.rs`,
+  `backend-client/src/client.rs`, and
+  [openai/codex#63810](https://github.com/openai/codex/pull/63810). No live
+  read or write was run here; this node has no Codex login.
+- **Depends on it:** `codex-realtime.ts#mapCodexVoiceSettings`,
+  `CodexExperimentService#readVoiceSettings/writeVoiceSettings` (always the
+  default Codex account), and `CodexRealtimeVoicePreference`. A conversation
+  bound to another account speaks with that account's voice.
+- **Guard:** `codex-realtime.test.ts` (mapping and preview URL filter),
+  `codex-voice-ipc.test.ts` and `CodexRealtimeVoicePreference.test.tsx`;
+  stories cover loading, sign-in failure with retry, write failure, missing
+  samples, playback failure and narrow layouts.
+
 ### Voice samples come from ChatGPT HTTP, independently of the selectable catalog
+
+- **Retired in 0.177.1:** `account/voiceSettings/read` returns the same samples
+  and accents through the app-server. SuperOne no longer calls the endpoint.
 
 - **Behavior:** `GET /backend-api/settings/voices` with `voice_mode=wingman` and
   `spoken_language` returns primary language/accent labels in `accent` and
@@ -402,6 +429,9 @@ items still map to Agent cards.
   follow-up that omits it. They do not cover a `fileId`-only item.
 
 ### V3 owns its catalog but still uses the legacy default field
+
+- **Retired in 0.177.1:** realtime sessions no longer take a voice, and the
+  picker reads the account voice list instead of `thread/realtime/listVoices`.
 
 - **Behavior:** 0.163.0 validates v3 voices against the dedicated `voices.v3`
   catalog (25 voices). `voices.v1` remains the nine legacy voices and

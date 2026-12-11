@@ -65,7 +65,7 @@ function makeSettings(overrides: Partial<AppSettings> = {}): AppSettings {
     suggestionMenuHarness: null,
     agentPreference: {
       claude: { defaultModel: '', defaultEffort: '', defaultPermissionMode: '', defaultSandboxMode: '', brandHue: null, tokenOverrides: {}, disabledSkills: [], askUserQuestionPreviewFormat: 'markdown' },
-      codex: { defaultModel: '', defaultReasoningEffort: '', defaultPermissionPreset: '', defaultFastMode: false, realtimeVoice: '', brandHue: null, tokenOverrides: {} },
+      codex: { defaultModel: '', defaultReasoningEffort: '', defaultPermissionPreset: '', defaultFastMode: false, brandHue: null, tokenOverrides: {} },
       'acp-grok': { defaultModel: '', defaultEffort: '', defaultPermissionMode: '', brandHue: null, tokenOverrides: {} },
       'acp-antigravity': { defaultModel: '', defaultEffort: '', defaultPermissionMode: '', brandHue: null, tokenOverrides: {} },
       cursor: { defaultPermissionMode: '', defaultSandboxMode: '', brandHue: null, tokenOverrides: {} },
@@ -85,21 +85,21 @@ describe('settings registry validation', () => {
     expect(patch.notifications).toEqual({ enabled: true, kinds: { question: false, completed: false } })
   })
 
-  it('exposes theme, power, voice, Claude Mod and protocol preferences', () => {
+  it('exposes theme, power, Claude Mod and protocol preferences', () => {
     const { patch, rejected } = buildPatchFromValues({
-      themeMode: 'dark', powerMode: 'lid-closed-on-ac', codexRealtimeVoice: 'marin',
+      themeMode: 'dark', powerMode: 'lid-closed-on-ac',
       claudeDrawModInterfaces: false, experimentalClaudeOpenAiChatEnabled: true,
     }, makeSettings())
     expect(rejected).toEqual([])
     expect(patch).toMatchObject({
       themeMode: 'dark', powerMode: 'lid-closed-on-ac', experimentalClaudeOpenAiChatEnabled: true,
-      agentPreference: { claude: { drawModInterfaces: false }, codex: { realtimeVoice: 'marin' } },
+      agentPreference: { claude: { drawModInterfaces: false } },
     })
   })
 
-  it('rejects invalid voice and power choices instead of reporting an unapplied change', () => {
-    expect(buildPatchFromValues({ codexRealtimeVoice: '../voice', powerMode: 'never' }, makeSettings()).applied).toEqual([])
-    expect(buildPatchFromValues({ codexRealtimeVoice: ' MARIN ' }, makeSettings()).patch.agentPreference?.codex?.realtimeVoice).toBe('marin')
+  it('rejects invalid power choices and the removed voice key instead of reporting an unapplied change', () => {
+    // The realtime voice is a ChatGPT account preference; agents cannot change it here.
+    expect(buildPatchFromValues({ codexRealtimeVoice: 'marin', powerMode: 'never' }, makeSettings()).applied).toEqual([])
   })
 
   it('accepts native lists and revalidates edited JSON before saving Mod directories', () => {

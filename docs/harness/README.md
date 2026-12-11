@@ -12,7 +12,7 @@ downloaded, installed and gated is in [runtime-delivery.md](runtime-delivery.md)
 
 | Harness | Pin | Ledger |
 |---|---|---|
-| [codex](codex/README.md) | `@openai/codex` 0.173.0 | 0.173.0, script-checked |
+| [codex](codex/README.md) | `@openai/codex` 0.177.1 | 0.177.1, script-checked |
 | [claude](claude/README.md) | `@anthropic-ai/claude-agent-sdk` 0.3.335 | 0.3.335, script-checked |
 | [dsh](dsh/README.md) | `@deepseek-ai/dsh-*` 0.2.2-rc.5 | 0.2.2-rc.1, manual inventory |
 | [cursor](cursor/README.md) | `@cursor/sdk` 1.5.3 | 1.5.3, partial; no inventory extractor |

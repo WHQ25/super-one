@@ -569,7 +569,7 @@ export const AdditionalPreferences: Story = {
     field({ domain: 'general', key: 'notificationCompleted', label: 'Notifications: completed', type: 'boolean', currentValue: true, proposedValue: false }),
     field({ domain: 'general', key: 'powerMode', label: 'Power Mode', type: 'enum', enumValues: ['system', 'prevent-idle-sleep', 'lid-closed-on-ac'], currentValue: 'system', proposedValue: 'prevent-idle-sleep' }),
     field({ domain: 'appearance', key: 'themeMode', label: 'Theme Mode', type: 'enum', enumValues: ['system', 'light', 'dark'], currentValue: 'system', proposedValue: 'dark' }),
-    field({ domain: 'agent-codex', key: 'codexRealtimeVoice', label: 'Realtime Voice', type: 'string', clearable: true, currentValue: '', proposedValue: 'marin' }),
+    field({ domain: 'agent-codex', key: 'codexDefaultModel', label: 'Default Model', type: 'string', clearable: true, currentValue: '', proposedValue: 'gpt-5.5' }),
     field({ domain: 'agent-claude', key: 'claudeModDevFolders', label: 'Mod Development Folders', type: 'json', currentValue: '[]', proposedValue: JSON.stringify(['/tmp/example-mod-with-a-long-development-directory-name'], null, 2) }),
     field({ domain: 'agent-dsh', key: 'dshSubagentModelSelection', label: 'Subagent Model Selection', type: 'json', currentValue: '{}', proposedValue: JSON.stringify({ enabled: true, allowedModels: [{ provider: 'deepseek-official', model: 'deepseek-flash' }] }, null, 2) }),
   ] }} />,

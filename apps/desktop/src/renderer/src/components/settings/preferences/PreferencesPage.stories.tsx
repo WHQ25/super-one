@@ -120,7 +120,7 @@ function settingsFor(): unknown {
     dshSubagentModelSelection: { enabled: false, allowedModels: [] },
     agentPreference: {
       claude: { defaultModel: 'claude-opus-5-5', defaultEffort: 'high', defaultPermissionMode: '', defaultSandboxMode: '', askUserQuestionPreviewFormat: 'markdown', drawModInterfaces: true, modDevFolders: ['/Users/me/src/my-mod', '/Users/me/src/an-exceptionally-long-folder-name-for-a-work-in-progress-mod'] },
-      codex: { defaultModel: 'gpt-5.5-codex', defaultReasoningEffort: 'medium', defaultPermissionPreset: '', defaultFastMode: false, realtimeVoice: 'cove' },
+      codex: { defaultModel: 'gpt-5.5-codex', defaultReasoningEffort: 'medium', defaultPermissionPreset: '', defaultFastMode: false },
       opencode: { defaultPermissionMode: '' },
       acp: { defaultPermissionMode: '' },
       dsh: { defaultPermissionMode: '' },
@@ -160,8 +160,10 @@ function Frame({ scenario, children }: { scenario: Scenario; children: ReactNode
       codexAccounts = codexAccounts.map((account) => ({ ...account, isDefault: account.id === id }))
     })
     mockIpc('app', 'codexListModels', async () => (scenario.noModels ? [] : CODEX_MODELS))
-    mockIpc('app', 'codexListRealtimeVoices', async () => ({ voices: ['cove', 'juniper', 'ember'], defaultVoice: 'cove' }))
-    mockIpc('app', 'codexListRealtimeVoicePreviews', async () => ({}))
+    mockIpc('app', 'codexReadVoiceSettings', async () => ({
+      selected: 'cove',
+      voices: ['cove', 'juniper', 'ember'].map((voice) => ({ voice, name: `${voice[0].toUpperCase()}${voice.slice(1)}` })),
+    }))
     mockIpc('app', 'codexDetectExternalAgentConfig', async () => [])
     mockIpc('app', 'connectDeepseek', async () => ({ models: [] }))
 

@@ -14,7 +14,7 @@ callers without one receive an error with no changes.
 | `general` | `powerMode`, `notificationsEnabled`, `notificationPermission`, `notificationQuestion`, `notificationPlan`, `notificationConfirm`, `notificationCompleted`, `notificationStalled`, `experimentalClaudeOpenAiChatEnabled`, plus the existing general settings |
 | `appearance` | `themeMode`: `system`, `light`, `dark`, plus fonts and palettes |
 | `agent-claude` | `claudeDrawModInterfaces`, `claudeModDevFolders`, plus model/effort/permission defaults |
-| `agent-codex` | `codexRealtimeVoice` (empty restores the harness default), plus model/effort/permission/Fast defaults |
+| `agent-codex` | Model/effort/permission/Fast defaults. The realtime voice is a ChatGPT account preference set in Preferences, not here |
 | `agent-dsh` | `dshSubagentModelSelection`, plus permission defaults |
 
 JSON fields accept native arrays/objects. The confirmation shows editable JSON,

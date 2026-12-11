@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   buildCodexRealtimeStartParams,
   listCodexRealtimeTimelinePages,
-  mapCodexRealtimeVoiceCatalog,
   mapCodexRealtimeNotification,
   mapCodexRealtimeTimeline,
+  mapCodexVoiceSettings,
 } from './codex-realtime'
 
 describe('Codex realtime protocol mapping', () => {
@@ -94,43 +94,38 @@ describe('Codex realtime protocol mapping', () => {
     expect(instructions).toMatch(/Codex, Claude Code, or another configured harness/)
   })
 
-  it('prefers the dedicated v3 voice catalog', () => {
-    expect(mapCodexRealtimeVoiceCatalog({
-      voices: {
-        v1: ['juniper', 'cove'],
-        v2: ['marin'],
-        v3: ['cove', 'aube', 'miko'],
-        defaultV1: 'cove',
-        defaultV2: 'marin',
-      },
-    })).toEqual({ voices: ['cove', 'aube', 'miko'], defaultVoice: 'cove' })
-  })
-
-  it.each([undefined, [], null, 'invalid', [null, '', 7]].map((v3) => [v3]))('falls back to the legacy v1 catalog when v3 is %j', (v3) => {
-    expect(mapCodexRealtimeVoiceCatalog({
-      voices: {
-        v1: ['juniper', 'cove'],
-        v2: ['marin'],
-        v3,
-        defaultV1: 'cove',
-        defaultV2: 'marin',
-      },
-    })).toEqual({ voices: ['juniper', 'cove'], defaultVoice: 'cove' })
-  })
-
-  it('accepts a v3 catalog without legacy voices and removes invalid or duplicate entries', () => {
-    expect(mapCodexRealtimeVoiceCatalog({
-      voices: { v3: ['cove', 'aube', 'aube', null, '', 1], defaultV1: 'cove' },
-    })).toEqual({ voices: ['cove', 'aube'], defaultVoice: 'cove' })
+  it('maps account voice settings, falling back to the voice id for a missing name', () => {
+    expect(mapCodexVoiceSettings({
+      selected: 'fathom',
+      voices: [
+        { voice: 'fathom', name: ' Fathom ', accent: 'British English', previewUrl: 'https://persistent.oaistatic.com/voice/fathom.m4a' },
+        { voice: 'cove', name: null, accent: null, previewUrl: null },
+        { voice: 'fathom', name: 'Duplicate' },
+        { name: 'No id' },
+      ],
+    })).toEqual({
+      selected: 'fathom',
+      voices: [
+        { voice: 'fathom', name: 'Fathom', accent: 'British English', previewUrl: 'https://persistent.oaistatic.com/voice/fathom.m4a' },
+        { voice: 'cove', name: 'cove' },
+      ],
+    })
   })
 
   it.each([
-    {},
-    { voices: { v1: [], v3: [], defaultV1: 'cove' } },
-    { voices: { v3: ['aube'], defaultV1: 'cove' } },
-    { voices: { v3: ['cove'] } },
-  ])('rejects an unusable voice catalog: %j', (response) => {
-    expect(() => mapCodexRealtimeVoiceCatalog(response)).toThrow('invalid realtime voice catalog')
+    'http://persistent.oaistatic.com/a',
+    'https://example.com/a',
+    'https://persistent.oaistatic.com.example.com/a',
+    'https://user:password@persistent.oaistatic.com/a',
+    'https://persistent.oaistatic.com:444/a',
+    'not-a-url',
+  ])('drops a preview URL the renderer must not load: %s', (previewUrl) => {
+    expect(mapCodexVoiceSettings({ selected: 'cove', voices: [{ voice: 'cove', name: 'Cove', previewUrl }] }).voices)
+      .toEqual([{ voice: 'cove', name: 'Cove' }])
+  })
+
+  it('rejects settings without any voice', () => {
+    expect(() => mapCodexVoiceSettings({ selected: 'cove', voices: [] })).toThrow('no account voices')
   })
 
   it('maps SDP and transcript notifications to harness-neutral events', () => {

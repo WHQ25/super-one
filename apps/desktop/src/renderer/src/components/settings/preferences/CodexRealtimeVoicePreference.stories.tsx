@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { mockIpc } from '../../../../../../.storybook/mock-ipc'
@@ -32,39 +32,44 @@ function silentSample(): string {
   return `data:audio/wav;base64,${btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''))}`
 }
 const SAMPLE = silentSample()
-type State = 'ready' | 'loading' | 'error' | 'previews-loading' | 'previews-delayed' | 'previews-error' | 'previews-empty' | 'playback-error'
+type State = 'ready' | 'loading' | 'signed-out' | 'write-error' | 'previews-empty' | 'playback-error'
+
+function voiceName(voice: string): string {
+  return `${voice[0].toUpperCase()}${voice.slice(1)}`
+}
 
 function Preview({ state = 'ready', disabled = false, width = 640 }: {
   state?: State; disabled?: boolean; width?: number
 }) {
-  const [value, setValue] = useState('cove')
   useMemo(() => {
     let attempts = 0
-    mockIpc('app', 'codexListRealtimeVoices', async () => {
+    mockIpc('app', 'codexReadVoiceSettings', async () => {
       if (state === 'loading') return new Promise(() => {})
-      if (state === 'error') throw new Error('Voice catalog unavailable')
-      return { voices: VOICES, defaultVoice: 'cove' }
+      if (state === 'signed-out' && attempts++ === 0) throw new Error('ChatGPT authentication required for voice settings')
+      return {
+        selected: 'cove',
+        voices: VOICES.map((voice) => ({
+          voice,
+          name: voiceName(voice),
+          accent: ACCENTS[voice],
+          previewUrl: voice === 'porto' || state === 'previews-empty'
+            ? undefined
+            : state === 'playback-error' ? 'data:audio/wav;base64,AAAA' : SAMPLE,
+        })),
+      }
     })
-    mockIpc('app', 'codexListRealtimeVoicePreviews', async () => {
-      if (state === 'previews-loading') return new Promise(() => {})
-      if (state === 'previews-delayed') await new Promise((resolve) => setTimeout(resolve, 1500))
-      if (state === 'previews-error' && attempts++ === 0) throw new Error('Previews unavailable')
-      if (state === 'previews-empty') return {}
-      return Object.fromEntries(VOICES.map((voice) => [voice, {
-        accent: ACCENTS[voice],
-        previewUrl: voice === 'porto' ? undefined : state === 'playback-error' ? 'data:audio/wav;base64,AAAA' : SAMPLE,
-      }]))
+    mockIpc('app', 'codexWriteVoiceSettings', async () => {
+      if (state === 'write-error') throw new Error('Unable to save the voice. Try again.')
     })
   }, [state])
   return <div className="rounded-lg border bg-background text-foreground" style={{ width, maxWidth: '100%' }}>
-    <CodexRealtimeVoicePreference projectPath={null} value={value} disabled={disabled}
-      onChange={async (voice) => { setValue(voice) }} />
+    <CodexRealtimeVoicePreference projectPath={null} accountKey="codex-account:default" disabled={disabled} />
   </div>
 }
 
 const meta = {
   title: 'Settings/CodexRealtimeVoicePreference', component: CodexRealtimeVoicePreference,
-  parameters: { layout: 'padded' }, args: { projectPath: null, value: 'cove', onChange: async () => {} },
+  parameters: { layout: 'padded' }, args: { projectPath: null, accountKey: null },
 } satisfies Meta<typeof CodexRealtimeVoicePreference>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -73,7 +78,7 @@ const expand: NonNullable<Story['play']> = async ({ canvasElement }) => {
   await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Cove' }))
 }
 
-export const V3Catalog: Story = {
+export const AccountVoices: Story = {
   render: () => <Preview />,
   play: async (context) => {
     await expand(context)
@@ -82,26 +87,36 @@ export const V3Catalog: Story = {
     const menu = await body.findByRole('dialog')
     await expect(within(menu).getByRole('button', { name: 'Preview Porto' })).toBeDisabled()
     await userEvent.click(within(menu).getByRole('button', { name: 'Miko' }))
-    await expect(canvas.getByRole('button', { name: 'Miko' })).toBeEnabled()
+    await expect(await canvas.findByRole('button', { name: 'Miko' })).toBeEnabled()
     await expect(body.queryByRole('dialog')).not.toBeInTheDocument()
   },
 }
 export const Expanded: Story = { render: () => <Preview />, play: expand }
 export const Loading: Story = { render: () => <Preview state="loading" /> }
-export const LoadError: Story = { render: () => <Preview state="error" /> }
 export const Disabled: Story = { render: () => <Preview disabled /> }
-export const PreviewsLoading: Story = { render: () => <Preview state="previews-loading" /> }
-export const PreviewsDelayed: Story = { render: () => <Preview state="previews-delayed" /> }
-export const NoPreviews: Story = { render: () => <Preview state="previews-empty" />, play: expand }
-export const PreviewsRetry: Story = {
-  render: () => <Preview state="previews-error" />,
-  play: async (context) => {
-    await expand(context)
-    const body = within(context.canvasElement.ownerDocument.body)
-    await userEvent.click(await body.findByRole('button', { name: 'Retry' }))
-    await expect(body.getByRole('button', { name: 'Preview Cove' })).toBeEnabled()
+export const SignedOutRetry: Story = {
+  render: () => <Preview state="signed-out" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByRole('button', { name: 'Voices unavailable' })).toBeDisabled()
+    await userEvent.click(canvas.getByRole('button', { name: 'Retry' }))
+    await expect(await canvas.findByRole('button', { name: 'Cove' })).toBeEnabled()
   },
 }
+export const WriteError: Story = {
+  render: () => <Preview state="write-error" />,
+  play: async (context) => {
+    await expand(context)
+    const canvas = within(context.canvasElement)
+    const body = within(context.canvasElement.ownerDocument.body)
+    await userEvent.click(within(await body.findByRole('dialog')).getByRole('button', { name: 'Miko' }))
+    // The failure toast renders in the app shell; here the picker stays open on the old voice.
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    await expect(body.getByRole('dialog')).toBeInTheDocument()
+    await expect(canvas.getByRole('button', { name: 'Cove' })).toBeInTheDocument()
+  },
+}
+export const NoPreviews: Story = { render: () => <Preview state="previews-empty" />, play: expand }
 export const Playback: Story = {
   render: () => <Preview />,
   play: async (context) => {
@@ -122,7 +137,6 @@ export const PlaybackError: Story = {
     await expect(await body.findByRole('alert')).toHaveTextContent('Preview could not play')
   },
 }
-export const PreviewLoadError: Story = { render: () => <Preview state="previews-error" />, play: expand }
 export const NarrowExpanded: Story = {
   render: () => <Preview width={320} />, play: expand,
 }

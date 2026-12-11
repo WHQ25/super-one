@@ -58,6 +58,10 @@ reason). Behavior these rows rely on: [contracts.md](contracts.md).
 | 48 | `thread/sample.model` | 0.172.0 | Use a different model for one composer suggestion | Measure latency, cost and quality before departing from the thread model | open |
 | 49 | Bedrock `providerId` on `account/bedrock/setup` and `account/login/start` | 0.172.0 | Choose Bedrock Runtime during sign-in or setup | Requires a Bedrock provider and credential UI | open |
 | 50 | `AppToolConfig.approvals_reviewer` and hook `onFailure` policy | 0.172.0 / 0.173.0 | Per-tool reviewers and fail-closed checks for supported synchronous hooks | Runtime handles configured policy; editor changes need separate design for scope and policy provenance | open |
+| 51 | `thread/sample.stream` + `thread/sample/textDelta` | 0.175.0 | Ghost text appears while a suggestion is still generating | Provisional text must be replaced by the final RPC result without flicker, and cancellation must drop late deltas | open; deferred in [0.177.1](upgrades/0.177.1.md) |
+| 52 | `useSearchMcp` on thread start/resume/fork | 0.176.0 | Choose MCP-based or native web search per thread | No product need yet; the default routing is unchanged when omitted | open |
+| 53 | `TurnStartParams.clientTurnId` / `Turn.clientTurnId` | 0.176.0 | Correlate a sent message with its Codex turn without waiting for `turn/started` | Delivery already maps turns by response; adoption touches start, steer and history replay | open |
+| 54 | `DynamicToolSpec.outputSchema` and structured `item/tool/call` replies | 0.176.0 | Typed dynamic tool results in Code Mode | SuperOne exposes host tools through MCP, not dynamic tools | open |
 
 The 0.159.0 review also includes runtime-native transparent image generation and
 file-backed image edits (0.158.0). Existing attachment/image-result paths can carry

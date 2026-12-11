@@ -515,3 +515,16 @@ describe('applyContentDelta: streamed tool output', () => {
   })
 })
 
+
+describe('applyContentDelta: a late result patch', () => {
+  it('adds fields to the stored result and keeps the text the model read', () => {
+    let content: ContentBlock[] = [
+      { type: 'tool_use', toolUseId: 'send-1', toolName: 'SendMessage', input: '{"to":"sub-1"}' },
+      { type: 'tool_result', toolUseId: 'send-1', summary: 'Message sent to "sub-1".' },
+    ]
+    content = applyContentDelta(content, { type: 'tool_result', toolUseId: 'send-1', summary: '', savedImagePaths: ['/tmp/a.jpg'] })
+    expect(content.filter((b) => b.type === 'tool_result')).toEqual([
+      { type: 'tool_result', toolUseId: 'send-1', summary: 'Message sent to "sub-1".', savedImagePaths: ['/tmp/a.jpg'] },
+    ])
+  })
+})

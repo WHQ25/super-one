@@ -109,6 +109,23 @@ describe('native widget_show results — hide/collect contract', () => {
       },
     ])
   })
+
+  it('collects the images a SendMessage call woke a subagent to save, in that turn', () => {
+    const call: ContentBlock = {
+      type: 'tool_use',
+      toolUseId: 'send-1',
+      toolName: 'SendMessage',
+      input: JSON.stringify({ to: 'sub-1', message: 'Move the headset left' }),
+    }
+    const receipt = 'Message sent to "sub-1".'
+    const result = (extra: object): ContentBlock => ({ type: 'tool_result', toolUseId: 'send-1', summary: receipt, ...extra })
+    const results = new Map([['send-1', receipt]])
+
+    expect(collectGeneratedMedia([call, result({})], results)).toEqual([])
+    expect(collectGeneratedMedia([call, result({ savedImagePaths: ['/tmp/desk_edited.jpg'] })], results)).toEqual([
+      { id: 'send-1-0', type: 'image_generation', status: 'completed', savedPath: '/tmp/desk_edited.jpg' },
+    ])
+  })
 })
 
 describe('coordination tool rows', () => {

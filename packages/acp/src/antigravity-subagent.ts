@@ -18,6 +18,7 @@ import {
 import {
   emitStoppedTrackedSubagent,
   findAntigravityTranscriptPath,
+  syncResumedSubagentRuns,
   syncTrackedSubagentEntries,
   type SubagentSyncContext,
   type TrackedSubagent,
@@ -68,6 +69,7 @@ function syncSessionSubagents(state: SessionSubagentState): void {
     ...(killedAllAtStepIndex !== undefined ? { killedAllAtStepIndex } : {}),
     ...(killedSwarmNames ? { killedSwarmNames } : {}),
   })
+  syncResumedSubagentRuns(state)
 
   const bgSummary = parentRaw
     ? syncBackgroundTasks(state.bgTasks, parentRaw, state.emitEvent, {
@@ -76,8 +78,7 @@ function syncSessionSubagents(state: SessionSubagentState): void {
       })
     : { anyActiveNonDaemon: false }
 
-  const anyActiveSubagent = [...state.trackedByToolUseId.values()].some((e) => !e.completed)
-  if (anyActiveSubagent || bgSummary.anyActiveNonDaemon) {
+  if (hasActiveSubagent(state) || bgSummary.anyActiveNonDaemon) {
     if (!state.timer) {
       // agy reports subagent and background-task progress only in files, so
       // poll them while any are active; the timer stops once all have finished.
@@ -87,6 +88,40 @@ function syncSessionSubagents(state: SessionSubagentState): void {
   } else {
     stopPollingTimer(state)
   }
+}
+
+function hasActiveSubagent(state: SessionSubagentState): boolean {
+  return state.resumedRuns.size > 0 || [...state.trackedByToolUseId.values()].some((e) => !e.completed)
+}
+
+/** A run whose first result already landed; a `SendMessage` to it starts another one. */
+function noteSendMessage(state: SessionSubagentState, messageId: string, toolUseId: string, input: string): void {
+  if (state.resumedRuns.has(toolUseId)) return
+  let to: unknown
+  try {
+    to = (JSON.parse(input) as Record<string, unknown>).to
+  } catch {
+    return
+  }
+  // A conversation id names a brain directory; anything else is not a subagent.
+  if (typeof to !== 'string' || !/^[\w-]+$/.test(to)) return
+  // A run still in progress reports its own images on its Agent block.
+  for (const entry of state.trackedByToolUseId.values()) {
+    if (entry.conversationId === to && !entry.completed) return
+  }
+  const outputFile = findAntigravityTranscriptPath(to, state.brainRoots)
+  if (!outputFile) return
+  let baseline: number
+  try {
+    baseline = readFileSync(outputFile, 'utf8').length
+  } catch {
+    return
+  }
+  // The newest message is the one the subagent is answering.
+  for (const run of state.resumedRuns.values()) {
+    if (run.outputFile === outputFile) state.resumedRuns.delete(run.toolUseId)
+  }
+  state.resumedRuns.set(toolUseId, { toolUseId, messageId, outputFile, baseline, emittedImageCount: 0 })
 }
 
 function getOrCreateSessionState(
@@ -103,6 +138,7 @@ function getOrCreateSessionState(
       emitEvent,
       boundConversationIds: new Set(),
       trackedByToolUseId: new Map(),
+      resumedRuns: new Map(),
       bgTasks: createBackgroundTaskTrackerState(),
       activeMessageId: messageId,
       timer: null,
@@ -131,6 +167,7 @@ export function noteAntigravitySubagentEvents(
       ev.type === 'content_delta' &&
       ((ev.delta.type === 'tool_use' &&
         (isSubagentToolName(ev.delta.toolName) ||
+          ev.delta.toolName === 'SendMessage' ||
           ev.delta.toolName === 'Bash' ||
           ev.delta.toolName === 'Workflow' ||
           ev.delta.toolName.toLowerCase() === 'schedule')) ||
@@ -143,7 +180,14 @@ export function noteAntigravitySubagentEvents(
 
   let notedSubagent = false
   for (const event of mappedEvents) {
-    if (event.type !== 'content_delta' || event.delta.type !== 'tool_use') continue
+    if (event.type !== 'content_delta') continue
+    // A message that was not delivered wakes nothing.
+    if (event.delta.type === 'tool_result' && event.delta.isError) state.resumedRuns.delete(event.delta.toolUseId)
+    if (event.delta.type !== 'tool_use') continue
+    if (event.delta.toolName === 'SendMessage') {
+      noteSendMessage(state, messageId, event.delta.toolUseId, event.delta.input)
+      continue
+    }
     if (!isSubagentToolName(event.delta.toolName)) continue
 
     notedSubagent = true
@@ -202,8 +246,7 @@ export function noteAntigravitySubagentEvents(
     state.emitEvent,
     state.brainRoots,
   )
-  const anyActiveSubagent = [...state.trackedByToolUseId.values()].some((e) => !e.completed)
-  if (notedSubagent || notedBg || anyActiveSubagent) {
+  if (notedSubagent || notedBg || hasActiveSubagent(state)) {
     syncSessionSubagents(state)
   }
 }

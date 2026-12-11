@@ -142,6 +142,7 @@ function planSliced(message: FoldMessage, cuts: readonly ChatMessage[]): Process
   const calls = new Set<string>()
   const sliceEnds = new Set<number>()
   const spans: number[][] = []
+  const gallery = savedImageCallIds(message.content)
   for (const row of transcriptView([source, ...cuts]).rows) {
     if (row.source.id !== source.id) continue
     const indexes: number[] = []
@@ -153,7 +154,7 @@ function planSliced(message: FoldMessage, cuts: readonly ChatMessage[]): Process
     const slice = groupTurn(turnDisplayContent(row.message))
     const following = row.following ? groupTurn(turnDisplayContent(row.following)) : undefined
     const runs = compactTurnRuns(slice.segments, isPortablePinnedSegment, { source: grouped.segments, following: following?.segments })
-    markFoldable(runs, (block) => indexOf.get(block), foldable, anchored, calls)
+    markFoldable(runs, (block) => indexOf.get(block), foldable, anchored, calls, gallery)
   }
   // A tool result captured before the cut can be rewritten later in the message.
   // Those copies stay on the earlier slice, so its highest index sits past the
@@ -190,7 +191,7 @@ function planContent(message: FoldMessage, content: readonly ContentBlock[]): Pr
   const foldable = new Array<ContentBlock | undefined>(content.length)
   const anchored = new Map<number, RenderSegment>()
   const calls = new Set<string>()
-  markFoldable(runs, (block) => indexes[position.get(block)!], foldable, anchored, calls)
+  markFoldable(runs, (block) => indexes[position.get(block)!], foldable, anchored, calls, savedImageCallIds(content))
   for (const block of blocks) {
     if (isToolResultBlock(block) && calls.has(block.toolUseId)) foldable[indexes[position.get(block)!]] = block
   }
@@ -210,6 +211,15 @@ function visibility(grouped: ReturnType<typeof groupContentPresenter>) {
   }
 }
 
+/** Calls whose result carries images a run they woke saved later; the turn-end gallery reads them too. */
+function savedImageCallIds(content: readonly ContentBlock[]): ReadonlySet<string> {
+  const ids = new Set<string>()
+  for (const block of content) {
+    if (block.type === 'tool_result' && block.savedImagePaths?.length) ids.add(block.toolUseId)
+  }
+  return ids
+}
+
 /** Collapsible runs become foldable blocks. A gallery source stays in the window so the turn-end gallery can still read it. */
 function markFoldable(
   runs: ReturnType<typeof compactTurnRuns<RenderSegment>>,
@@ -217,6 +227,7 @@ function markFoldable(
   foldable: Array<ContentBlock | undefined>,
   anchored: Map<number, RenderSegment>,
   calls: Set<string>,
+  gallery: ReadonlySet<string>,
 ): void {
   for (const run of runs) {
     if (!run.collapsible) continue
@@ -227,7 +238,7 @@ function markFoldable(
       for (const block of members) {
         const index = contentIndex(block)
         if (index === undefined) continue
-        if ('toolName' in block && isTurnGallerySourceTool(block.toolName)) continue
+        if ('toolName' in block && (isTurnGallerySourceTool(block.toolName) || gallery.has(block.toolUseId))) continue
         foldable[index] = block
         if ('toolName' in block) calls.add(block.toolUseId)
       }

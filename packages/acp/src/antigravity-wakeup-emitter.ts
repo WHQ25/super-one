@@ -23,11 +23,50 @@ export interface TrackedSubagent {
   completed: boolean
 }
 
+/**
+ * A finished subagent that a parent `SendMessage` woke for another run. agy appends
+ * that run to the same transcript, after the first run's terminal record, and
+ * reports nothing else; its images belong to the turn that sent the message.
+ */
+export interface ResumedSubagentRun {
+  /** The `SendMessage` call. */
+  toolUseId: string
+  messageId: string
+  outputFile: string
+  /** Transcript length when the call was seen; the resumed run is what follows. */
+  baseline: number
+  emittedImageCount: number
+}
+
 export interface SubagentSyncContext {
   brainRoots: string[]
   boundConversationIds: Set<string>
   trackedByToolUseId: Map<string, TrackedSubagent>
+  resumedRuns: Map<string, ResumedSubagentRun>
   emitEvent: (event: AgentEvent) => void
+}
+
+export function syncResumedSubagentRuns(ctx: Pick<SubagentSyncContext, 'resumedRuns' | 'emitEvent'>): void {
+  for (const run of ctx.resumedRuns.values()) {
+    let raw: string
+    try {
+      raw = readFileSync(run.outputFile, 'utf8')
+    } catch {
+      continue
+    }
+    if (raw.length <= run.baseline) continue
+    const parsed = parseAntigravitySubagentTranscript(raw.slice(run.baseline))
+    if (parsed.savedImagePaths.length > run.emittedImageCount) {
+      run.emittedImageCount = parsed.savedImagePaths.length
+      // An empty summary merges into the call's result and keeps the text the model read.
+      ctx.emitEvent({
+        type: 'content_delta',
+        messageId: run.messageId,
+        delta: { type: 'tool_result', toolUseId: run.toolUseId, summary: '', savedImagePaths: parsed.savedImagePaths },
+      })
+    }
+    if (parsed.completed) ctx.resumedRuns.delete(run.toolUseId)
+  }
 }
 
 export function findAntigravityTranscriptPath(

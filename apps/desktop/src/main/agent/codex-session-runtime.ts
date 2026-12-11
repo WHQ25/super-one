@@ -4,16 +4,6 @@ import { sealCodexItems, sealCodexMetadata, sealStreamingTools } from '@superone
 import { applySeqToMessage, isReplayedEventForMessage } from '@superone/shared/event-seq-utils'
 import { applyContentDeltaEvent, buildUserMessage } from './message-session-runtime'
 
-export interface PersistedCodexSessionState {
-  messages: ChatMessage[]
-  totalCostUsd: number
-  contextTokens: number
-  isWorktree: boolean
-  gitBranch: string | null
-  worktreePath: string | null
-  provider: string
-}
-
 export interface CodexSessionRuntime {
   projectPath: string
   sessionId: string
@@ -97,81 +87,6 @@ function findCheckpointTarget(messages: ChatMessage[], assistantMessageId: strin
     if (messages[i].role === 'user') return i
   }
   return -1
-}
-
-function mergeMessages(savedMessages: ChatMessage[], runtimeMessages: ChatMessage[]): ChatMessage[] {
-  const runtimeById = new Map(runtimeMessages.map((message) => [message.id, message]))
-  const merged = savedMessages.map((message) => runtimeById.get(message.id) ?? message)
-  const seen = new Set(merged.map((message) => message.id))
-  for (const message of runtimeMessages) {
-    if (seen.has(message.id)) continue
-    merged.push(message)
-    seen.add(message.id)
-  }
-  return merged
-}
-
-export function createCodexRuntime(
-  projectPath: string,
-  sessionId: string,
-  overrides: Partial<CodexSessionRuntime> = {},
-): CodexSessionRuntime {
-  return {
-    projectPath,
-    sessionId,
-    messages: [],
-    totalCostUsd: 0,
-    contextTokens: 0,
-    gitBranch: null,
-    worktreePath: null,
-    streamingTokensByMessageId: {},
-    lastUsageByMessageId: {},
-    ...overrides,
-  }
-}
-
-export function hydrateCodexRuntime(
-  projectPath: string,
-  sessionId: string,
-  saved: PersistedCodexSessionState | null,
-  cwd?: string,
-): CodexSessionRuntime {
-  return createCodexRuntime(projectPath, sessionId, {
-    messages: saved?.messages ?? [],
-    totalCostUsd: saved?.totalCostUsd ?? 0,
-    contextTokens: saved?.contextTokens ?? 0,
-    gitBranch: saved?.gitBranch ?? null,
-    worktreePath: saved?.worktreePath ?? (cwd && cwd !== projectPath ? cwd : null),
-  })
-}
-
-export function syncCodexRuntimeLocation(
-  runtime: CodexSessionRuntime,
-  projectPath: string,
-  gitBranch?: string | null,
-  worktreePath?: string | null,
-  cwd?: string,
-): CodexSessionRuntime {
-  return {
-    ...runtime,
-    projectPath,
-    gitBranch: gitBranch ?? runtime.gitBranch,
-    worktreePath: worktreePath ?? runtime.worktreePath ?? (cwd && cwd !== projectPath ? cwd : null),
-  }
-}
-
-export function mergeCodexRuntimes(base: CodexSessionRuntime, incoming: CodexSessionRuntime): CodexSessionRuntime {
-  return {
-    ...base,
-    ...incoming,
-    messages: mergeMessages(base.messages, incoming.messages),
-    totalCostUsd: Math.max(base.totalCostUsd, incoming.totalCostUsd),
-    contextTokens: Math.max(base.contextTokens, incoming.contextTokens),
-    gitBranch: incoming.gitBranch ?? base.gitBranch,
-    worktreePath: incoming.worktreePath ?? base.worktreePath,
-    streamingTokensByMessageId: { ...base.streamingTokensByMessageId, ...incoming.streamingTokensByMessageId },
-    lastUsageByMessageId: { ...base.lastUsageByMessageId, ...incoming.lastUsageByMessageId },
-  }
 }
 
 export function appendCodexTurnMessages(

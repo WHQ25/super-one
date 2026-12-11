@@ -2,9 +2,17 @@ import { mergeMcpAppBlocks } from '@superone/shared/mcp-apps-state'
 import type { AgentEvent, ChatMessage, CodexRunResult, CodexUsageInfo } from '@superone/shared/agent-types'
 import { sealCodexItems, sealCodexMetadata, sealStreamingTools } from '@superone/shared/content-delta'
 import { applySeqToMessage, isReplayedEventForMessage } from '@superone/shared/event-seq-utils'
-import { applyContentDeltaEvent, buildClaudeUserMessage, extractClaudeTitle, type PersistedClaudeSessionState } from './claude-session-runtime'
+import { applyContentDeltaEvent, buildUserMessage } from './claude-session-runtime'
 
-export type PersistedCodexSessionState = PersistedClaudeSessionState
+export interface PersistedCodexSessionState {
+  messages: ChatMessage[]
+  totalCostUsd: number
+  contextTokens: number
+  isWorktree: boolean
+  gitBranch: string | null
+  worktreePath: string | null
+  provider: string
+}
 
 export interface CodexSessionRuntime {
   projectPath: string
@@ -176,7 +184,7 @@ export function appendCodexTurnMessages(
     images?: Array<{ mimeType: string; base64: string; name: string }>
   },
 ): CodexSessionRuntime {
-  const userMessage = buildClaudeUserMessage({
+  const userMessage = buildUserMessage({
     content: args.userText,
     images: args.images,
     clientMessageId: args.userMessageId,
@@ -399,4 +407,3 @@ export function finalizeCodexAssistantMessage(
   }
 }
 
-export { buildClaudeUserMessage as buildCodexUserMessage, extractClaudeTitle as extractCodexTitle }

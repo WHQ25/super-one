@@ -758,10 +758,14 @@ export class EnvironmentHost {
 
     const { gateway, environmentId } = this.resolveRemote(connectionId)
     const parentSessionId = options.parentSessionId?.trim() || ''
+    // An active page is cut after the node drops settled rows, as the local
+    // query does. Cutting first filled a page with settled rows the sidebar
+    // hides, and a list too short to scroll never asked for the next page.
     const listed = await gateway.sessions.list({ environmentId, projectId }, {
       ...pageOpts,
       ...(options.rootsOnly ? { rootsOnly: true } : {}),
       ...(parentSessionId ? { parentSessionId } : {}),
+      ...(options.includeSettled ? {} : { listedOnly: true }),
     })
     const mapped: SessionHistoryEntry[] = []
     for (const row of Array.isArray(listed) ? listed : []) {

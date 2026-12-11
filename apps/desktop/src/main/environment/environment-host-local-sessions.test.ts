@@ -48,3 +48,23 @@ describe('EnvironmentHost local session list', () => {
     host.dispose()
   })
 })
+
+describe('EnvironmentHost remote session list', () => {
+  // A node cuts the page before the sidebar hides settled rows unless asked
+  // otherwise; a page of settled rows left a list too short to scroll for more.
+  it('asks the node for listed rows on an active page and for every row in history', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'eh-remote-'))
+    dirs.push(dir)
+    const host = new EnvironmentHost(dir)
+    const list = vi.fn(async () => [])
+    vi.spyOn(host as unknown as { resolveRemote: () => unknown }, 'resolveRemote')
+      .mockReturnValue({ gateway: { sessions: { list } }, environmentId: 'env-1' })
+
+    await host.listSessions('conn-1', 'p1', { limit: 20, offset: 0, rootsOnly: true })
+    await host.listSessions('conn-1', 'p1', { limit: 20, offset: 0, includeSettled: true })
+
+    expect(list).toHaveBeenNthCalledWith(1, { environmentId: 'env-1', projectId: 'p1' }, { limit: 20, offset: 0, rootsOnly: true, listedOnly: true })
+    expect(list).toHaveBeenNthCalledWith(2, { environmentId: 'env-1', projectId: 'p1' }, { limit: 20, offset: 0 })
+    host.dispose()
+  })
+})

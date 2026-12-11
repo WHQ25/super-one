@@ -56,10 +56,12 @@ export async function routedNode(cleanup: Array<() => void>, domain: DesktopDoma
   }
   const client = new Client()
   const gateway = new RemoteEnvironmentGateway(client)
-  const feed = new RemoteSessionFeed({ head: () => gateway.eventHeadSequence(),
+  /** Another shared feed of the node, as the desktop builds after one died. */
+  const newFeed = () => new RemoteSessionFeed({ head: () => gateway.eventHeadSequence(),
     subscribe: (afterSequence, signal, handlers) => gateway.subscribeEvents({ environmentId: domain.identity.environmentId,
       afterSequence, signal, topics: handlers.interest.current(), ...handlers }) }, domain.identity.environmentId)
+  const feed = newFeed()
   cleanup.push(() => { feed.close(); rpc.dispose(); connection.close(new Error('fixture closed')); wire.close() })
-  return { client, feed, opened: () => opened, environmentId: domain.identity.environmentId,
+  return { client, feed, newFeed, opened: () => opened, environmentId: domain.identity.environmentId,
     follow: (input: Omit<TopicSubscribeInput, 'subscriptionId'>, handlers: RpcStreamHandlers) => feed.followTopics(input, handlers, () => client.rpc('topic.catchUp', input)) }
 }

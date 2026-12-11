@@ -32,6 +32,7 @@ class FakeNodeClient extends EnvironmentRpcClient {
   failSubscribeAs: 'protocol' | 'deadline' = 'protocol'
   subscribeCount = 0
   readonly sends: string[] = []
+  readonly catchUps: unknown[] = []
   private enders: Array<(err: Error) => void> = []
 
   drop(err: Error): void {
@@ -54,6 +55,10 @@ class FakeNodeClient extends EnvironmentRpcClient {
       return { leaseId: 'lease', generation: '1', expiresAt: Date.now() + 60_000 } as T
     }
     if (method === 'project.list') return [] as T
+    if (method === 'topic.catchUp') {
+      this.catchUps.push(payload)
+      return { sequence: '4', epoch: 'e', events: [] } as T
+    }
     return {} as T
   }
 
@@ -97,6 +102,8 @@ interface HostInternals {
   lastStatus: Map<string, SupervisorSnapshot>
   publishStatus: (snapshot: SupervisorSnapshot) => void
   sessionFeeds: Map<string, { hasFailed(): boolean }>
+  abortConnectionSessionDrains: (connectionId: string, reason: 'disconnect' | 'forget' | 'dispose') => void
+  connectedClient: (environmentId: string) => { known: { connectionId: string; environmentId: string }; client: EnvironmentRpcClient }
 }
 
 const CONNECTION = 'mini'
@@ -183,6 +190,38 @@ describe('remote session feed after the node returns', () => {
     expect(client.sends).toEqual(['hello'])
     expect(client.subscribeCount).toBeGreaterThan(subscribesWhileDead)
     expect(client.subscribeCount).toBeLessThan(6)
+    host.dispose()
+  })
+
+  it('keeps a phone\'s routed workspace reader through the node going away, and ends it when the node is forgotten', async () => {
+    const { host, client, raw } = setup()
+    raw.connectedClient = () => {
+      if (!client.socketOpen) throw Object.assign(new Error('Remote environment is disconnected'), { code: 'unavailable' })
+      return { known: { connectionId: CONNECTION, environmentId: ENV }, client }
+    }
+    raw.lastStatus.set(CONNECTION, connected(1))
+    const topics = [{ kind: 'sessionList' as const, environmentId: ENV }]
+    const onEnd = vi.fn()
+    const reader = await host.phoneRouteTarget(ENV).follow({ afterSequence: '0', topics, topicCursors: {} }, { onFrame: vi.fn(), onTopic: vi.fn(), onEnd })
+    expect(client.catchUps).toHaveLength(1)
+
+    raw.lastStatus.set(CONNECTION, { ...connected(1), state: 'offline', lastError: 'network offline' })
+    client.socketOpen = false
+    client.drop(new Error('not connected'))
+    await vi.waitFor(() => expect(raw.sessionFeeds.get(CONNECTION)?.hasFailed()).toBe(true))
+    expect(onEnd).not.toHaveBeenCalled()
+
+    client.socketOpen = true
+    raw.publishStatus(connected(2))
+    // It rejoins the new feed from where it stood: the cut it was given.
+    await vi.waitFor(() => expect(client.catchUps).toHaveLength(2))
+    expect(client.catchUps[1]).toMatchObject({ afterSequence: '4', epoch: 'e', topics })
+    expect(onEnd).not.toHaveBeenCalled()
+
+    // Forgetting the node closes the feed under it; with nothing to come back to, the reader ends.
+    raw.abortConnectionSessionDrains(CONNECTION, 'forget')
+    expect(onEnd).toHaveBeenCalledTimes(1)
+    reader.close()
     host.dispose()
   })
 

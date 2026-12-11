@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { SessionLoadResult, SessionStreamFrame } from '@superone/shared/environment'
+import type { SessionLoadResult, SessionStreamFrame, TopicSubscribeInput } from '@superone/shared/environment'
+import type { RpcStreamHandlers } from '@superone/shared/environment/rpc-connection'
 import type { AgentEvent, ChatMessage } from '@superone/shared/agent-types'
 import type { DetailUpdate } from '@superone/shared/environment/detail'
 vi.mock('../../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() } }))
@@ -10,6 +11,7 @@ import { createMemberRpcRouter } from '@superone/runtime/mesh/member-router'
 import { createDesktopTopicHub } from '../../stream/desktop-topics'
 import { LocalTopicRecovery } from '../../stream/topic-recovery'
 import { createDesktopTopicNotices } from '../desktop-topic-notices'
+import { openResumableTopicStream, type ParkedTopicReader } from '../../environment/resumable-topic-stream'
 
 const cleanup: Array<() => void> = []
 afterEach(() => { while (cleanup.length) cleanup.pop()!() })
@@ -81,6 +83,50 @@ describe('native routed encrypted phone RPC', () => {
     await vi.waitFor(() => expect(arrived.flat()).toContainEqual({ type: 'session_list_changed', projectPath: '/after', environmentId: node.environmentId }))
     expect(recovered).not.toHaveBeenCalled()
     expect(node.opened()).toBe(1)
+    await phone.stopWorkspace(node.environmentId)
+  })
+  it.each(['lan', 'relay'] as const)('keeps a routed workspace through the desktop\'s node feed dying and coming back over %s', async tier => {
+    const hub = createDesktopTopicHub()
+    let recovery!: LocalTopicRecovery
+    let notices!: ReturnType<typeof createDesktopTopicNotices>
+    const source: ReturnType<typeof phoneDomain> = phoneDomain(cleanup, { topicNotices: { open: input => {
+      recovery ??= new LocalTopicRecovery(source.domain.identity.environmentId, () => null)
+      notices ??= createDesktopTopicNotices(hub, recovery, source.domain.identity.environmentId)
+      return notices.open(input)
+    } } })
+    const node = await routedNode(cleanup, source.domain, tier)
+    const topic = { kind: 'sessionList', environmentId: node.environmentId } as const
+    const publish = (projectPath: string) => {
+      const event: AgentEvent = { type: 'session_list_changed', projectPath }
+      recovery.record(topic, event)
+      hub.publish(topic, { kind: 'agent', event, source: 'list' })
+    }
+    // The desktop host's wiring: a workspace reader parks while the node feed is down and rejoins the next one.
+    let feed = node.feed
+    const parked = new Set<ParkedTopicReader>()
+    const target = { ...node, follow: (input: Omit<TopicSubscribeInput, 'subscriptionId'>, handlers: RpcStreamHandlers) => openResumableTopicStream(
+      (next, nextHandlers) => feed.followTopics(next, nextHandlers, () => node.client.rpc('topic.catchUp', next)),
+      input, handlers, reader => { parked.add(reader); return () => { parked.delete(reader) } }) }
+    const root = phoneDomain(cleanup, { rpcRouter: createMemberRpcRouter(() => target, { pairedClients: true }) })
+    const arrived: unknown[][] = []
+    const recovered = vi.fn()
+    const phone = await encryptedPhone(cleanup, root.domain, tier, 'a', [], { onArrived: events => arrived.push(events), onWorkspaceRecovery: recovered })
+    await phone.followWorkspace(node.environmentId)
+    const paths = () => arrived.flat().flatMap(event => (event as { type?: string }).type === 'session_list_changed' ? [(event as { projectPath: string }).projectPath] : [])
+    publish('/before')
+    await vi.waitFor(() => expect(paths()).toEqual(['/before']))
+
+    feed.close()
+    expect(parked.size).toBe(1)
+    publish('/while away')
+    feed = node.newFeed()
+    cleanup.push(() => feed.close())
+    for (const reader of [...parked]) { parked.delete(reader); reader.resume() }
+    // The node replays what the reader missed from its version, then the stream goes on.
+    await vi.waitFor(() => expect(paths()).toEqual(['/before', '/while away']))
+    publish('/after')
+    await vi.waitFor(() => expect(paths()).toEqual(['/before', '/while away', '/after']))
+    expect(recovered).not.toHaveBeenCalled()
     await phone.stopWorkspace(node.environmentId)
   })
   it.each(['lan', 'relay'] as const)('shares the node feed, fences phone delegates and catches the load/subscribe gap over %s', async tier => {

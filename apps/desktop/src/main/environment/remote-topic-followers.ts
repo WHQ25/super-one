@@ -1,14 +1,21 @@
 import type { SessionStreamFrame, TopicCatchUpFrame, TopicNoticeFrame, TopicSubscribeInput } from '@superone/shared/environment'
-import { TERMINAL_LIST_EVENT_TYPES, topicKey, type TopicRef } from '@superone/shared/environment/topics'
+import { TERMINAL_LIST_EVENT_TYPES, topicKey, type TopicRef, type TopicVersionCursor } from '@superone/shared/environment/topics'
 import type { RpcStreamHandlers } from '@superone/shared/environment/rpc-connection'
 import { isTranscriptWindowEnvelope } from '@superone/shared/environment/transcript-window'
 import { streamFilterMatcher } from '@superone/runtime/server/event-stream'
 
-export interface RemoteTopicStream { close(): void; update(topics: TopicRef[]): Promise<void> }
+/** Where a reader stands: what it would subscribe with to continue after this stream ends. */
+export type RemoteTopicPosition = Required<Pick<TopicSubscribeInput, 'afterSequence' | 'versions' | 'topicCursors'>> & Pick<TopicSubscribeInput, 'epoch'>
+
+export interface RemoteTopicStream {
+  close(): void
+  update(topics: TopicRef[]): Promise<void>
+  position(): RemoteTopicPosition
+}
 interface Follower {
   topics: TopicRef[]
   handlers: RpcStreamHandlers
-  cursor: { sequence: string; epoch?: string; versions: Record<string, number> }
+  cursor: { sequence: string; epoch?: string; versions: Record<string, number>; topics: Record<string, TopicVersionCursor> }
   pending: SessionStreamFrame[] | null
   /** Workspace notices held with `pending`: they follow the cut's own notices, which set each topic's version. */
   pendingNotices: TopicNoticeFrame[]
@@ -27,7 +34,7 @@ export class RemoteTopicFollowers {
   async open(input: Omit<TopicSubscribeInput, 'subscriptionId'>, handlers: RpcStreamHandlers,
     join: () => Promise<void>, catchUp: () => Promise<TopicCatchUpFrame>): Promise<RemoteTopicStream> {
     const reader: Follower = { topics: input.topics, handlers, cursor: {
-      sequence: input.afterSequence, epoch: input.epoch, versions: { ...input.versions },
+      sequence: input.afterSequence, epoch: input.epoch, versions: { ...input.versions }, topics: { ...input.topicCursors },
     }, pending: [], pendingNotices: [], bytes: 0, overflow: false, closed: false }
     this.readers.add(reader)
     const close = () => { reader.closed = true; if (this.readers.delete(reader)) void this.applyInterest().catch(() => {}) }
@@ -43,7 +50,10 @@ export class RemoteTopicFollowers {
       for (const notice of [...notices, ...reader.pendingNotices.splice(0)]) this.notice(reader, notice)
       if (reader.overflow || held.some(frame => frame.epoch !== cut.epoch)) this.recover(reader)
       else for (const frame of held) this.deliver(reader, frame)
-      return { close, update: async topics => {
+      return { close, position: () => ({
+        afterSequence: reader.cursor.sequence, epoch: reader.cursor.epoch,
+        versions: { ...reader.cursor.versions }, topicCursors: { ...reader.cursor.topics },
+      }), update: async topics => {
         if (reader.closed) throw new Error('topic stream closed')
         const previous = reader.topics
         reader.topics = topics
@@ -93,7 +103,12 @@ export class RemoteTopicFollowers {
   }
 
   private notice(reader: Follower, frame: TopicNoticeFrame): void {
-    if (!reader.closed && reader.topics.some(topic => topicKey(topic) === topicKey(frame.topic))) reader.handlers.onTopic?.(frame)
+    const key = topicKey(frame.topic)
+    if (reader.closed || !reader.topics.some(topic => topicKey(topic) === key)) return
+    const seen = reader.cursor.topics[key]
+    // A held notice the cut already covers moves nothing back.
+    if (frame.cursor && (!seen || seen.epoch !== frame.cursor.epoch || frame.cursor.version > seen.version)) reader.cursor.topics[key] = frame.cursor
+    reader.handlers.onTopic?.(frame)
   }
 
   private recover(reader: Follower): void {

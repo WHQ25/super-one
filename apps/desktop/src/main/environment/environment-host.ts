@@ -6,6 +6,7 @@ import type { RpcStreamHandlers } from '@superone/shared/environment/rpc-connect
 import type { TunnelStream, TunnelStreamHandlers, TunnelTarget } from '@superone/shared/environment/loopback-tunnel'
 import type { NodeAgentSettings, NodeAgentSettingsPatch, SandboxProbeRpcResult, SettingsGetResult, SettingsPatchResult, TopicCatchUpFrame, TopicSubscribeInput } from '@superone/shared/environment'
 import type { RemoteTopicStream } from './remote-topic-followers'
+import { followsWorkspaceOnly, openResumableTopicStream, type ParkedTopicReader } from './resumable-topic-stream'
 import type { RemoteTerminalNode } from './remote-terminal-controller'
 import type { EnvironmentRpcClient } from './environment-rpc-client'
 import type { ProviderBundle } from '@superone/shared/platform-registry'
@@ -531,9 +532,15 @@ export class EnvironmentHost {
 
   phoneRouteTarget(environmentId: string) {
     const { known, client } = this.connectedClient(environmentId)
+    // A rejoin after the node came back reads its cut over the connection of that time.
+    const join = (input: Omit<TopicSubscribeInput, 'subscriptionId'>, handlers: RpcStreamHandlers) =>
+      this.topicFollower(known.connectionId, this.connectedClient(environmentId).client, environmentId)(input, handlers)
     return {
       client, environmentId,
-      follow: this.topicFollower(known.connectionId, client, environmentId),
+      // A phone's workspace topics outlive this desktop's feed of the node; session readers recover on their own.
+      follow: (input: Omit<TopicSubscribeInput, 'subscriptionId'>, handlers: RpcStreamHandlers) => followsWorkspaceOnly(input.topics)
+        ? openResumableTopicStream(join, input, handlers, reader => this.parkTopicReader(known.connectionId, reader))
+        : this.topicFollower(known.connectionId, client, environmentId)(input, handlers),
     }
   }
 
@@ -2014,11 +2021,28 @@ export class EnvironmentHost {
     this.restoreSessionFeed(connectionId)
   }
 
-  /** Drop a dead stream, watch the list again, and ask open chats to read what they missed. */
+  /** Drop a dead stream, watch the list again, and ask open chats and routed readers to catch up. */
   private restoreSessionFeed(connectionId: string): void {
     this.replaceFailedSessionFeed(connectionId)
     this.watchSessionList(connectionId)
     this.resyncLostSessions(connectionId)
+    this.releaseTopicReaders(connectionId, reader => reader.resume())
+  }
+
+  /** Routed workspace readers waiting for a node's feed to come back, by connection. */
+  private readonly parkedTopicReaders = new Map<string, Set<ParkedTopicReader>>()
+
+  private parkTopicReader(connectionId: string, reader: ParkedTopicReader): () => void {
+    let parked = this.parkedTopicReaders.get(connectionId)
+    if (!parked) this.parkedTopicReaders.set(connectionId, parked = new Set())
+    parked.add(reader)
+    return () => { parked.delete(reader) }
+  }
+
+  private releaseTopicReaders(connectionId: string, release: (reader: ParkedTopicReader) => void): void {
+    const parked = this.parkedTopicReaders.get(connectionId)
+    this.parkedTopicReaders.delete(connectionId)
+    for (const reader of parked ?? []) release(reader)
   }
 
   /** Why following a node's events can no longer recover, or null while it still can. */
@@ -2045,7 +2069,7 @@ export class EnvironmentHost {
     this.followListener?.({ environmentId: key.slice(0, separator), sessionId: key.slice(separator + 1) }, false)
   }
 
-  private abortConnectionSessionDrains(connectionId: string, _reason: string): void {
+  private abortConnectionSessionDrains(connectionId: string, reason: 'disconnect' | 'forget' | 'dispose'): void {
     const prefix = `${connectionId}:`
     for (const key of [...this.followedSessions.keys()]) {
       if (!key.startsWith(prefix)) continue
@@ -2056,6 +2080,8 @@ export class EnvironmentHost {
     this.sessionFeeds.get(connectionId)?.close()
     this.sessionFeeds.delete(connectionId)
     this.watchedSessionLists.delete(connectionId)
+    // A disconnected node comes back; a forgotten one does not, so its routed readers end.
+    if (reason !== 'disconnect') this.releaseTopicReaders(connectionId, reader => reader.end(new Error(`node ${reason}`)))
   }
 
   /** Listeners told which machine's session list changed, and in which project when the node says. */

@@ -3,6 +3,7 @@ import type { Kv, RelayClient } from '@superone/relay-client'
 import type { Locale } from '@superone/shared/agent-types'
 import {
   applyEnvironmentHarnessOptions,
+  applyEnvironmentList,
   applyEnvironmentProjectsError,
   applyMutedEnvironments,
   applyEnvironmentProjectsLoading,
@@ -51,6 +52,8 @@ export interface MultiDeviceEnvironmentsState {
   setActiveEnvironmentId: (environmentId: string | null) => void
   refreshEnvironments: () => Promise<void>
   refreshEnvironment: (environmentId: string) => Promise<void>
+  /** A machine came up or went away: re-reads the list, keeps what was read, and reads projects only for machines that came up. */
+  refreshReachability: () => Promise<void>
   /** Re-reads what each node advertises from the desktop's environment list; no node is asked. */
   refreshHarnessOptions: () => Promise<void>
   mutedEnvironmentIds: ReadonlySet<string>
@@ -72,6 +75,7 @@ export function useMultiDeviceEnvironments({
   const [muted, setMuted] = useState<ReadonlySet<string>>(NO_MUTED)
   const mutedRef = useLatestRef(muted)
   const buckets = useMemo(() => applyMutedEnvironments(rawBuckets, muted), [rawBuckets, muted])
+  const bucketsRef = useLatestRef(buckets)
   const [meshRoster, setMeshRoster] = useState<MeshRosterReply | null>(null)
   const [activeEnvironmentId, setActiveEnvironmentIdState] = useState<string | null>(initialEnvironmentId)
   const generationRef = useRef(0)
@@ -172,6 +176,23 @@ export function useMultiDeviceEnvironments({
     }
   }, [client, connected, fallbackLocalLabel, timeoutMs])
 
+  const refreshReachability = useCallback(async () => {
+    if (!client || !connected) return
+    const generation = generationRef.current
+    try {
+      const { environmentId: localEnvId, environments } = await readEnvironmentList(client, timeoutMs)
+      if (!mountedRef.current || generationRef.current !== generation) return
+      const fresh = normalizeEnvironmentBuckets(environments, localEnvId, fallbackLocalLabel)
+      const loadable = new Set(bucketsRef.current.filter(canLoadBucketProjects).map((bucket) => bucket.environmentId))
+      setBuckets((current) => applyEnvironmentList(current, fresh))
+      const cameUp = applyMutedEnvironments(fresh, mutedRef.current)
+        .filter((bucket) => canLoadBucketProjects(bucket) && !loadable.has(bucket.environmentId))
+      await Promise.all(cameUp.map((bucket) => loadProjectsForBucket(client, bucket.environmentId, generation)))
+    } catch {
+      // The list held stands.
+    }
+  }, [bucketsRef, client, connected, fallbackLocalLabel, loadProjectsForBucket, mutedRef, timeoutMs])
+
   const refreshEnvironment = useCallback(async (environmentId: string) => {
     if (!client || !connected || mutedRef.current.has(environmentId)) return
     const generation = generationRef.current
@@ -264,6 +285,7 @@ export function useMultiDeviceEnvironments({
     setActiveEnvironmentId,
     refreshEnvironments,
     refreshEnvironment,
+    refreshReachability,
     refreshHarnessOptions,
     mutedEnvironmentIds: muted,
     setEnvironmentMuted,

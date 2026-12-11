@@ -1205,7 +1205,7 @@ export function MobileApp() {
         // A machine that came up gets its projects read and its workspace followed; one that went away stops.
         if (environmentListChanged(events)) {
           logSidebar('environment list changed')
-          void multiDeviceRef.current.refreshEnvironments()
+          void multiDeviceRef.current.refreshReachability()
         }
       },
       onEvents: (events, epoch) => {

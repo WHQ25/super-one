@@ -339,6 +339,20 @@ export function applyEnvironmentHarnessOptions(
   return changed ? next : buckets
 }
 
+/** A re-read environment list over the held one: machines still listed keep the projects already read for them. */
+export function applyEnvironmentList(
+  buckets: readonly MobileEnvironmentBucket[],
+  fresh: readonly MobileEnvironmentBucket[],
+): MobileEnvironmentBucket[] {
+  const held = new Map(buckets.map((bucket) => [bucket.environmentId, bucket]))
+  return fresh.map((bucket) => {
+    const current = held.get(bucket.environmentId)
+    if (!current) return bucket
+    const { projectsStatus, projects, projectsError } = current
+    return { ...bucket, projectsStatus, projects, ...(projectsError ? { projectsError } : {}) }
+  })
+}
+
 export function applyEnvironmentProjectsError(
   buckets: readonly MobileEnvironmentBucket[],
   environmentId: string,

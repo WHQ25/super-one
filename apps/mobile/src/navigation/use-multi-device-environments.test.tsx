@@ -72,7 +72,7 @@ test('a stored switch-off is never followed, and a muted active host falls back 
   expect(result.current.activeEnvironmentId).toBe('env-local')
 })
 
-test('a host that comes up after the phone connected is followed once the list is read again', async () => {
+test('a host that comes up after the phone connected is followed and read, and the hosts already read are left alone', async () => {
   jest.mocked(readEnvironmentList).mockResolvedValue({
     environmentId: 'env-local',
     environments: [item('env-local', 'local'), { ...item('env-a', 'remote'), state: 'available' }],
@@ -81,13 +81,26 @@ test('a host that comes up after the phone connected is followed once the list i
   const { result } = await renderHook(() => useMultiDeviceEnvironments({ client: relay, connected: true, kv, pairingId: 'desk' }))
   await flush()
   expect(client.followWorkspace).not.toHaveBeenCalled()
+  const local = result.current.buckets.find((bucket) => bucket.environmentId === 'env-local')
+  expect(local?.projectsStatus).toBe('ready')
 
+  jest.mocked(readEnvironmentProjects).mockClear()
   jest.mocked(readEnvironmentList).mockResolvedValue({
     environmentId: 'env-local',
     environments: [item('env-local', 'local'), item('env-a', 'remote')],
   } as Awaited<ReturnType<typeof readEnvironmentList>>)
-  await act(async () => { await result.current.refreshEnvironments() })
+  await act(async () => { await result.current.refreshReachability() })
   await flush()
   expect(client.followWorkspace).toHaveBeenCalledWith('env-a')
-  expect(readEnvironmentProjects).toHaveBeenCalledWith(relay, 'env-a', expect.any(Number))
+  expect(jest.mocked(readEnvironmentProjects).mock.calls.map(([, id]) => id)).toEqual(['env-a'])
+  expect(result.current.buckets.find((bucket) => bucket.environmentId === 'env-local')?.projects).toBe(local?.projects)
+
+  jest.mocked(readEnvironmentList).mockResolvedValue({
+    environmentId: 'env-local',
+    environments: [item('env-local', 'local'), { ...item('env-a', 'remote'), state: 'available' }],
+  } as Awaited<ReturnType<typeof readEnvironmentList>>)
+  await act(async () => { await result.current.refreshReachability() })
+  await flush()
+  expect(client.stopWorkspace).toHaveBeenCalledWith('env-a')
+  expect(readEnvironmentProjects).toHaveBeenCalledTimes(1)
 })

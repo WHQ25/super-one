@@ -371,10 +371,13 @@ items still map to Agent cards.
   [openai/codex#63810](https://github.com/openai/codex/pull/63810). No live
   read or write was run here; this node has no Codex login.
 - **Depends on it:** `codex-realtime.ts#mapCodexVoiceSettings`,
-  `CodexExperimentService#readVoiceSettings/writeVoiceSettings` (always the
-  default Codex account), and `CodexRealtimeVoicePreference`. A conversation
-  bound to another account speaks with that account's voice.
+  `CodexExperimentService#readVoiceSettings/writeVoiceSettings`, and
+  `CodexRealtimeVoicePreference`. They use the default Codex account; when Codex
+  chat is bound to another provider they use that provider's auth, and the
+  picker shows the voices as unavailable. A conversation bound to another
+  account speaks with that account's voice.
 - **Guard:** `codex-realtime.test.ts` (mapping and preview URL filter),
+  `codex-experiment-service.test.ts` (account selection),
   `codex-voice-ipc.test.ts` and `CodexRealtimeVoicePreference.test.tsx`;
   stories cover loading, sign-in failure with retry, write failure, missing
   samples, playback failure and narrow layouts.

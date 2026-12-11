@@ -457,6 +457,41 @@ describe('CodexExperimentService auth state', () => {
     expect(createHandleMock).toHaveBeenCalledTimes(2)
   })
 
+  it('reads and writes the voice preference on the default Codex account', async () => {
+    const store = new CodexAccountStore(join(accountFixture.root, 'accounts'), join(accountFixture.root, 'cli'))
+    const first = store.allocate()
+    const second = store.allocate()
+    store.update(first, { signedIn: true, authMode: 'chatgpt', email: 'first@example.test' })
+    store.update(second, { signedIn: true, authMode: 'chatgpt', email: 'second@example.test' })
+    store.setDefault(second)
+    const handle = makeModelHandle()
+    vi.mocked(handle.connection.request).mockImplementation(async (method: string) =>
+      method === 'account/voiceSettings/read' ? { selected: 'cove', voices: [{ voice: 'cove', name: 'Cove' }] } : {})
+    createHandleMock.mockResolvedValue(handle)
+    const service = new CodexExperimentService()
+
+    await expect(service.readVoiceSettings('/project', 'zh')).resolves.toEqual({ selected: 'cove', voices: [{ voice: 'cove', name: 'Cove' }] })
+    await service.writeVoiceSettings('/project', 'juniper')
+
+    // Both requests share the pooled metadata connection of the default account.
+    expect(createHandleMock.mock.calls.map(([auth]) => (auth as { accountId?: string }).accountId)).toEqual([second])
+    expect(handle.connection.request).toHaveBeenCalledWith('account/voiceSettings/read', { spokenLanguage: 'zh' })
+    expect(handle.connection.request).toHaveBeenCalledWith('account/voiceSettings/write', { voice: 'juniper' })
+  })
+
+  it('does not fall back to a Codex account when Codex chat is bound to another provider', async () => {
+    const store = new CodexAccountStore(join(accountFixture.root, 'accounts'), join(accountFixture.root, 'cli'))
+    const account = store.allocate()
+    store.update(account, { signedIn: true, authMode: 'chatgpt', email: 'only@example.test' })
+    vi.mocked(getActiveProviderRaw).mockReturnValue(codexProviderRow('p1', 'https://gateway.example.com/v1') as never)
+    createHandleMock.mockResolvedValue(makeModelHandle())
+    const service = new CodexExperimentService()
+
+    await service.readVoiceSettings('/project', 'en').catch(() => {})
+
+    expect((createHandleMock.mock.calls[0]?.[0] as { accountId?: string }).accountId).toBeUndefined()
+  })
+
   it('getRateLimits returns null for apiKey mode without spinning up a connection', async () => {
     const service = new CodexExperimentService()
     service.setAuth('/project', { mode: 'apiKey', apiKey: 'sk-test' })

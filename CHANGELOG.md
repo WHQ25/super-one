@@ -15,6 +15,60 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Added
 
+- AI Image Editor & Media: add an inline AI image editor with edit marks, prompt image references, and inline edit diffs in the chat input and bubble; offer resolution tiers up to 8K for Nano Banana models; surface Antigravity's image subagent as Nano Banana; add `Copy source` and image copy/drag to the SVG menu.
+- Chat & Mentions: mention collaborators on another machine with `@agent` and list reachable mesh machines in a node session's `@env`.
+- Node ACP & Settings: keep node ACP agents resident on the shared driver, edit a node's session defaults in Preferences, open node Agents, Hooks, and Plugins settings tabs, and push live session list row updates to mobile.
+- Usage Meters: add Cursor, OpenCode Go, and node Antigravity subscription meters across desktop and mobile.
+- Sidebar & Mobile: rebalance sidebar lists smoothly with row folds and show in-flight deleting states on desktop and mobile session rows.
+
+### Changed
+
+- Antigravity (ACP): pass `superone` and disk MCP servers through `session/new` (`BREAKING CHANGE`: Antigravity now requires `agy >= 1.5.26`; older CLIs are shown as incompatible).
+
+### Fixed
+
+- ACP & Antigravity: keep Antigravity turn chunks on a single assistant message, send the Grok permission baseline on create and load, and align node Antigravity launch, resume, tool updates, and permission rules with desktop.
+- Chat, Bots & Media: keep draft attachment names unique, prevent leftover image edits from keeping Send enabled, render remote SuperOne tool rows from collapsed headers, read workflow run files from the session's host, stop opening sessions in projects that failed to open, and render/resend room quotes, comments, and contexts as chips.
+- CLI & Node Settings: serve `files.search` and `git.worktreeInfo` on nodes, isolate node Claude defaults, hide unsupported node settings controls, test node credentials with the node's own key, and name device runtimes apart from their platform.
+- Mobile: skip desktop-only features on unsupported hosts, normalize and scope pushed session list updates, and switch new-session harnesses with the picked device.
+
+### Performance
+
+- Mobile: open a project from cached lists and refresh in place.
+
+## [0.90.0-alpha] - 2026-12-11
+
+### Added
+
+- AI Image Editor & Media: add an inline AI image editor with edit marks, image references in prompts, and inline edit changes in the chat input and bubble; offer resolution tiers and 8K for Nano Banana models; show Antigravity's image subagent as Nano Banana with auto-display notes and matching badge styling; add `Copy source` and real-picture copy/drag to the SVG image menu.
+- Chat & Mentions: mention a collaborator on another machine with `@agent` and list reachable mesh machines in a node session's `@env`.
+- Node ACP & Settings: run node ACP agents persistently on the shared driver with desktop-parity Antigravity sessions, edit a node's session defaults in Preferences (and seed remote drafts from them), and open node Agents, Hooks, and Plugins settings tabs.
+- Usage Meters: add Cursor, OpenCode Go, and node Antigravity subscription meters, and serve `harness.usage` on nodes for mobile.
+- Sidebar & Mobile: rebalance sidebar lists below a toggled row with its fold, show a breathing trash icon on desktop and a deleting state on mobile while session deletion is in flight, and push changed session rows with list notices for incremental mobile list patching.
+
+### Changed
+
+- Antigravity (ACP): pass `superone` and disk MCP servers through `session/new` again instead of writing to the global `mcp_config.json` (`BREAKING CHANGE`: Antigravity now requires `agy >= 1.5.26`; older CLIs are shown as incompatible).
+
+### Fixed
+
+- ACP & Antigravity: keep Antigravity turn chunks on a single assistant message, send the Grok permission baseline on create and load, tell node users to sign in with `agy`, and align node Antigravity launch, resume, `SUPERONE_HOME`, tool updates, and question/auto-allow rules with desktop.
+- Chat, Bots & Media: keep draft attachment names unique, insert attachment names between words in agent text, prevent leftover image edits from keeping Send enabled, paint remote SuperOne tool rows from collapsed headers, read workflow run files from the session's host, stop opening sessions in projects that failed to open, render room quotes/comments/contexts as chips (including on prompt-less messages), and resend them with failed messages.
+- CLI & Node Settings: serve `files.search` and `git.worktreeInfo` on nodes, keep node Claude defaults off other harnesses, hide unsupported node settings controls, test node credentials with the node's own key, and name device runtimes apart from their platform.
+- Mobile: skip desktop-only features on hosts that lack them, normalize desktop list pages like pushed rows, overlay session activity only onto its own project's rows, send row moves to phones only, and switch new-session harnesses with the picked device.
+
+### Performance
+
+- Mobile: open a project from cached lists and refresh in place.
+
+### Tests
+
+- Cover collapsed-header parity, SVG `drawImage` rendering, sidebar delete states, and staged image edit stories; isolate ACP runtime tests from the real SuperOne home and ambient SSH env.
+
+## [0.89.0] - 2026-12-08
+
+### Added
+
 - Automation: move automation creation and editing into an inline pane and composer with multi-slot daily schedules, per-run worktree targeting (`local`, `existing`, `create`), and node-local execution and approval gating.
 - Device Mesh: archive meshes as switchable profiles (`Switch` / `Forget` on desktop and `superone mesh profiles|switch|forget` in CLI); let owners and admins move members across meshes, let admin phones join a mesh desktop into another mesh, promote members to admins, support Wi-Fi-first LAN/mDNS phone pairing and relay-optional local invites with `lan > tailscale ~ ssh > relay` route priority, route by fewest relay legs while preserving CLI node relay rooms, let members dial each other directly with member keys and signed grant chains, run cross-member terminal calls (decided like a local run, including in auto mode, approved on the session host under its permission mode and remembered rules, opened in the member's checkout of the project) and controller-desktop agent launches and session links for node sessions, deliver provider files to the session host, enforce device-level capability limits, split Add Device actions by device kind, and add Join Mesh for legacy SSH nodes.
 - Phone: focus the sidebar on a device, project, or session (swipe right to go up a level), switch that project's checkout across paired environments, search sessions and files with touch-first global search that shows session tags and gives each result detail its own line, pick the target device in new-session creation, swipe for host/project actions, and scroll each device's projects independently in a shared-room list.
@@ -49,135 +103,6 @@ Every alpha release keeps its own notes on its GitHub Release.
 - Desktop: tail-read bash output logs on demand and stop watching them in Bot DMs.
 - Bots: virtualize the room log and trim bot transcript render work.
 - Sidebar: open a new session on a remote checkout without waiting for a node round trip.
-
-## [0.89.0-alpha.5] - 2026-12-08
-
-### Added
-
-- Mobile: give each global search result detail its own line — session rows show every tag on a wrapping line, and message and file hits show their project/environment line with the same device icon as sessions.
-
-### Fixed
-
-- Chat: stop already-sent messages from reappearing at the end of a reopened remote session (#429), resolve an inline media gallery against a node session's project, and name the machine a link peer runs on in the link confirm card.
-- Desktop: show images generated under a Codex subscription profile on first load instead of failing with a 403.
-- Terminal: let the harness decide a routed terminal run like a local one, so Claude's auto mode no longer asks every time.
-- Device Mesh: ask a node session's host before handing it a desktop device, tell a remote session to run adb/simctl on the device's machine, list what another member reports instead of what it is granted, and name a mapped input by its node path in the reply.
-- Mobile: limit a started session's workdir panel to the desktop's actions (fork into a new worktree, worktree status, branch assignment, hand-off to the main checkout), create sessions on a headless node reached through the desktop, show a branch icon on the local work-dir chip, and put every expand chevron at the end of its row.
-
-### Tests
-
-- Enforce mechanical repo conventions (import boundaries, the renderer-only `@/` alias, Metro-safe shared modules, and more) as repo invariant tests.
-
-## [0.89.0-alpha.4] - 2026-12-08
-
-### Added
-
-- Device Mesh: let a node session launch agents on its controller desktop and link sessions through it under the desktop's `agent` grant; a harness-narrowed grant now limits which harnesses it can launch or link.
-- Settings: always open on this machine, with a sidebar picker to configure a paired headless CLI node (AI Provider, Claude/Codex default provider, Skills, MCP).
-- Collaboration: let agents pin an Antigravity child session to a managed account from `session_collab_list_agents`.
-- Mobile: show session tags in global search results, drop the selected-filter row and Selected tab, label the entry points "Search" / "Search anything", swipe right to leave a sidebar focus level, and merge the new-session work-dir and branch chips into one.
-
-### Fixed
-
-- Chat: name the phone or mesh member controlling a session (local, on a node, or routed through this desktop) instead of "Remote session active", and name the member in the desktop's connection notice.
-- Chat: upload files dropped or picked into a remote session's composer to the node instead of mentioning a desktop path.
-- Terminal: decide a routed terminal command on the session host under its permission mode and remembered rules, wait for that approval without the 60 s RPC timeout, open routed runs in the member's checkout of the session's project, dock the routed tab in its session's activity panel, and let harness-narrowed agent grants run terminal tools.
-- Device Mesh: offer Simulators & Devices when this desktop has Xcode or adb, list this desktop's actual offers in `environment_get_info`, and accept a phone's session create routed through a desktop to a node.
-- ACP: restart the idle Antigravity agents of an account that signs in or out, so sessions stop authenticating with the previous login.
-- Sessions: show a node session's permission mode to phones and other readers.
-- Mobile: let a new session on a node reached through the desktop send, stop a node project's list from paging again after every refresh, pin a focused project's Settled group below its lists with foldable per-host headings, and keep one arrow on parent session rows.
-
-### Performance
-
-- Sidebar: open a new session on a remote checkout without waiting for a node round trip.
-
-### Tests
-
-- Mock the routed control holder selector and the settings project for the Codex account panel.
-
-## [0.89.0-alpha.3] - 2026-12-08
-
-### Added
-
-- Device Mesh: let desktops and nodes dial each other directly with member keys, exchange self-signed route hints, route calls along signed grant chains, deliver provider files to the session host, run cross-member terminal calls from desktop or node sessions, launch agents for a node session on its controller desktop under mesh grants, bind paired members with mutual grants, and retry/pace waiting actions and redials.
-- Mobile: make global search touch-first, group a focused project's settled sessions together, move host and project actions behind swipe gestures, pick the target device under the new-session title, scroll each device's projects independently in a shared-room list, and add a mesh mode to the offline preview.
-- CLI (Node): serve phone composer catalogs, `@` search, and attachment originals on a routed node.
-- Global Search: match session tags in global search (`Cmd+K`).
-- System One: route System One model calls through the AI SDK and allow selecting the fast loop's decision model in Providers.
-
-### Fixed
-
-- Device Mesh: fail closed on unregistered scope keys, evaluate grants by origin and provider grants, block cross-member terminal calls and stale routed approvals, keep a node session's own launches local without asking the desktop, and type mesh port reports and chains strictly.
-- Mobile: offer a routed node's own harnesses on new sessions, exclude settled node sessions from the active list, separate a node's clone parent from the desktop's, browse/upload/read node project files on the node or via the paired desktop, and keep search filter menu refs out of render.
-- Chat & CLI: open a new assistant row when a harness continues a turn, type the node catalog resource reader per harness, and clear retired npm package dirs before remote node install.
-- Session & Desktop: exclude `issue-*` / `pr-*` ref tags from the 8-tag cap, and move JEV decision provider and remote grants state initialization out of render effects.
-
-### Tests
-
-- Device Mesh, Mobile & CLI: cover waiting-action claims, member file-writing tool returns, member exchange waits, targeted local-session routing, phone host switching, CLI terminal abort signals, and isolated remote probe tests.
-
-## [0.89.0-alpha.2] - 2026-12-06
-
-### Added
-
-- Phone: focus the sidebar on a device, project, or session, switch that project's checkout across paired environments, and search sessions and files from the focus.
-- Device Mesh: add Join Mesh for legacy SSH nodes.
-- Chat: change the composer placeholder to "Make a wish". The Android mention field uses the same hint.
-- Desktop: log 50–400 ms scroll-jank bursts to main.log. Frames under the 500 ms stall threshold, and wheel events excluded from Event Timing, left no record.
-
-### Fixed
-
-- Device Mesh: treat `harness.options` and `harness.projectResources` as session reads under the agent capability, hide harnesses a mesh peer is not allowed to see, and refuse a peer host action when this desktop cannot read its own grant limits.
-- Swarm: keep earlier workspaces and workers when replaying a multi-phase plan that overwrites plan.json, and keep the replay cursor pinned while paused.
-- Chat: keep a late highlight on a plain code block instead of clearing it on the next edit.
-- Desktop: drop a network capture from the pending set once it settles.
-- ACP: make remote-node sessions match desktop for permission prompts (normalized tool name, input, and path), x.ai pause, failure, and goal subagents, usage, mode, and skills, unwrapped MCP tool envelopes with per-mapper tool memory, and de-duplicated model names.
-
-### Performance
-
-- Desktop: tail-read bash output logs on demand and stop watching them in Bot DMs.
-- Bots: virtualize the room log and trim bot transcript render work.
-
-### CI
-
-- Lint every workspace with the recommended ESLint rules, including the React Compiler hooks rules, and remove the bulk suppressions file.
-
-## [0.89.0-alpha.1] - 2026-12-06
-
-### Added
-
-- Terminal: default to PowerShell on Windows and polish Windows terminal tab titles and icons.
-
-### Fixed
-
-- Device Mesh & Mobile: route phone frames between `RelayNodeHost` and `RemoteControlService`, sync `meshRelay` across active node-host state changes, preserve target desktop names and distinct mesh pairings on mobile, add LAN `/pair` and mDNS mesh advertisement with 128-bit QR tokens (hiding manual confirmation codes on phone admission UI), allow relay-optional local invites, and enforce `lan > tailscale ~ ssh > relay` routing priority.
-- Runtime & Codex: forward Codex Responses `namespace` MCP and subagent tools through the runtime node chat proxy so remote nodes using Chat Completions providers see all MCP tools; consolidate desktop and runtime `llm-proxy` transformers onto `@superone/runtime`.
-- Chat Mentions: rank mention popup sections by top-row match score across desktop and mobile (`rankMentionGroups`), score keywords/IDs/aliases, tier nested basename hits above path-only matches, and rank apps before applying the 12-app cap.
-- Shared & Windows: centralize `file://` URI decoding in `fileUriToPath` so Windows drive paths resolve consistently without leading slashes, and replace preload `window` `@ts-ignore` suppressions with inferred bridge types.
-
-### Tests
-
-- Desktop & Shared: update `nativePhoneWire` to supply `transport` to `receiveRelayRpc`, add a `fileUriToPath` duplication ratchet, fail on `@ts-ignore` in preload, and reject `NODE_ENV !== 'production'` guards.
-
-## [0.89.0-alpha] - 2026-12-06
-
-### Added
-
-- Automation: replace the automation modal with an inline `AutomationPane` and landing composer, support multi-slot day schedules and per-run worktree targets (`local`, `existing`, `create`), and add node-local automation execution and approval gating.
-- Device Mesh: archive joined and left meshes as switchable profiles (`Switch` / `Forget` on desktop and `superone mesh profiles|switch|forget` in CLI); let owners and admins move members across meshes (`mesh.move`), let admin phones join a mesh desktop into another mesh (and leave with brought members), appoint members with roster keys as admins, route by fewest relay legs while keeping CLI node relay rooms, enforce device-level capability limits across grant checks, and separate Add Device actions by target (`Add Phone`, `Add SSH Host`, `Add Desktop`, `Join Another Mesh`).
-- Desktop (Windows & Tray): replace the dedicated Windows title-bar strip with compact in-card window caption controls matching macOS's single-row header, add system tray icon and menu controls, and support configuring the main window close action (`minimize-to-tray` or `ask` confirmation dialogs).
-- Chat: show a distinct square-terminal icon for Claude Code's PowerShell tool.
-
-### Changed
-
-- Device Mesh: drop Remote Control pairing-to-mesh conversion and legacy member ID compatibility (`BREAKING CHANGE`: mesh join signatures and roster hashes no longer include `legacy`; update all devices, leave older meshes, and rejoin by code).
-
-### Fixed
-
-- Files & Media: allow local previews, remote file chips (`fs.readTempFile`), `@native/files-previewer` cards, and inline chat media (`app:grant-preview-media`) to resolve absolute paths outside the project root (such as agent git worktrees) while keeping built-in browser roots fenced.
-- Desktop (Windows & Linux): use web context menus in Windows liquid glass mode, tint native context-menu icons on Windows and Linux to match the native theme, and fall back to recursive copies when Windows lacks symlink permissions while staging the Chrome extension.
-- Device Mesh (CLI & Mobile): enable `experimentalMeshEnabled` automatically on `superone mesh join`, and reject unreadable roster keys in mobile mesh key handling.
-- Bots: reset empty `useBotSlashCommands`, `useRooms`, and `useBotMentionData` state to shared module-level arrays to avoid render loops.
 
 ## [0.88.2] - 2026-12-05
 

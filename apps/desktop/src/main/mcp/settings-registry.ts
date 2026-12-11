@@ -5,7 +5,6 @@ import { SESSION_CONTINUATION_MIN_CONTEXT_TOKENS } from '@superone/shared/sessio
 import { CLAUDE_EXTRA_FIELDS, DSH_SUBAGENT_FIELD, GENERAL_EXTRA_FIELDS, THEME_MODE_FIELD } from './settings-extra-fields'
 import {
   parseSuggestionHarnessKey,
-  readCodexRealtimeVoice,
   serializeSuggestionHarness,
 } from '../app-settings-service'
 
@@ -495,17 +494,6 @@ const ALL_SETTINGS_DOMAINS: SettingsDomainDef[] = [
     label: 'Codex Defaults',
     description: 'Default settings for new Codex chat sessions.',
     fields: [
-      {
-        key: 'codexRealtimeVoice', label: 'Realtime Voice', type: 'string', clearTo: '',
-        note: 'Codex realtime voice id. Empty restores the harness default.',
-        parse: (value) => {
-          const voice = readCodexRealtimeVoice(value)
-          if (voice === null) throw new Error('Invalid Codex realtime voice id')
-          return voice
-        },
-        read: (s) => s.agentPreference.codex.realtimeVoice,
-        toPatch: (v) => ({ agentPreference: { codex: { realtimeVoice: (v ?? '') as string } } }),
-      },
       {
         key: 'codexDefaultModel',
         label: 'Default Model',

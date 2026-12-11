@@ -15,7 +15,7 @@ describe.each(['lan', 'relay'] as const)('native voice over %s', transport => {
     let signal: (event: AgentEvent) => void = () => {}
     const voice = new RealtimeVoiceHost()
     const methods = createPhoneMethods({ agent: {} as never, voice: {
-      manager: { getSession: () => session, resumeSession: () => session, realtimeVoice: voice }, preferredVoice: () => '',
+      manager: { getSession: () => session, resumeSession: () => session, realtimeVoice: voice },
     } })
     const { domain, own } = phoneDomain(cleanup, { phoneMethods: methods })
     own.harnessId = 'codex'

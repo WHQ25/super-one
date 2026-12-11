@@ -24,6 +24,7 @@ Every alpha release keeps its own notes on its GitHub Release.
 ### Changed
 
 - Antigravity (ACP): pass `superone` and disk MCP servers through `session/new` (`BREAKING CHANGE`: Antigravity now requires `agy >= 1.5.26`; older CLIs are shown as incompatible).
+- Codex: upgrade the desktop and managed App Server runtime to `0.177.1`. The Realtime voice is now your default Codex account's ChatGPT voice, shared with ChatGPT; a voice chosen earlier in SuperOne is not carried over.
 
 ### Fixed
 

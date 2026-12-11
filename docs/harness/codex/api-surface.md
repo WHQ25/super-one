@@ -12,15 +12,6 @@ means the method is called or its event is consumed; `partial` names runtime or
 payload limits. Generic routing or safe rejection alone does not count as a
 feature integration. Unlisted new optional fields are tolerated and unused.
 
-Desktop voice previews additionally use ChatGPT's internal HTTP
-`GET /backend-api/settings/voices` (`voice_mode=wingman`), outside the App Server
-RPC inventory. `apps/desktop/src/main/codex/codex-voice-previews.ts` reads the
-default Codex account's existing OAuth login through Chromium `net.fetch` and
-returns only public accent labels and validated sample URLs. Official account
-aliases (`fathom`/`glimmer`/`orbit`) map to `arbor`/`sol`/`spruce`. Selectable
-voices still come from
-`thread/realtime/listVoices`; preview playback creates no realtime session.
-
 ## Stable client requests
 
 | Name | Status | Usage | Code |
@@ -144,8 +135,8 @@ voices still come from
 | `account/bedrock/discover` | unused | No client call or dedicated handler. | — |
 | `account/bedrock/setup` | unused | No client call or dedicated handler. | — |
 | `account/gcp/setup` | unused | No native GCP onboarding flow. | — |
-| `account/voiceSettings/read` | unused | No client call or dedicated handler. | — |
-| `account/voiceSettings/write` | unused | No client call or dedicated handler. | — |
+| `account/voiceSettings/read` | used | Desktop voice preference for the default Codex account, with `spokenLanguage` from the UI locale. Preview URLs pass only for plain HTTPS on `persistent.oaistatic.com`. | `apps/desktop/src/main/codex/codex-realtime.ts`, `apps/desktop/src/main/codex/codex-experiment-service.ts` |
+| `account/voiceSettings/write` | used | Desktop voice picker saves the default Codex account's ChatGPT voice. The settings tool cannot change it. | `apps/desktop/src/main/codex/codex-realtime.ts`, `apps/desktop/src/main/codex/codex-experiment-service.ts` |
 | `accountSession/list` | unused | SuperOne owns isolated account profiles. | — |
 | `accountSession/switch` | unused | Conversations remain bound to their selected account. | — |
 | `collaborationMode/list` | unused | No client call or dedicated handler. | — |
@@ -206,7 +197,7 @@ voices still come from
 | `thread/realtime/appendSpeech` | unused | No client call or dedicated handler. | — |
 | `thread/realtime/appendText` | unused | No client call or dedicated handler. | — |
 | `thread/realtime/list` | unused | Voice timeline uses `thread/timeline/list`; dedicated realtime query unused. | — |
-| `thread/realtime/listVoices` | partial | Desktop/phone official-account voice catalog prefers v3, falls back to v1, and validates defaultV1. | `apps/desktop/src/main/codex/codex-realtime.ts` |
+| `thread/realtime/listVoices` | unused | The voice picker reads `account/voiceSettings/read`; realtime sessions no longer accept a voice. | — |
 | `thread/realtime/start` | partial | Desktop and paired-phone official-account WebRTC. The voice is the ChatGPT account preference; 0.176 removed the `voice` parameter. backendReasoningStatus, voiceSessionId, and custom-provider audio are unused. | `apps/desktop/src/main/codex/codex-realtime.ts` |
 | `thread/realtime/stop` | partial | Host-owned desktop/paired-phone voice lifecycle; stop preserves delegated turns. | `apps/desktop/src/main/codex/codex-realtime.ts` |
 | `thread/sample` | used | After a successful root turn, and when an idle composer shows a thread whose latest turn already completed, desktop and node request one prompt suggestion at `effort: low`. Plan mode, custom providers, child threads, and in-flight turns are skipped. `allowInProgressTurn` and `model` are omitted. The server uses the parent model and keeps the parent effort when a cache-preserving change is unsupported. Unreadable text leaves the composer unchanged. | `packages/codex/src/prompt-sample.ts`, `packages/codex/src/prompt-prediction.ts` |

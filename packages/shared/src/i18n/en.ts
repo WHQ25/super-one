@@ -2690,9 +2690,7 @@ export type Messages = {
         updated: string
         preview: string
         stopPreview: string
-        previewLoading: string
-        previewLoadFailed: string
-        previewRetry: string
+        retry: string
         previewUnavailable: string
         previewFailed: string
         groups: {
@@ -9464,16 +9462,14 @@ export const en: Messages = {
       },
       realtimeVoice: {
         label: 'Realtime Voice',
-        description: 'Used for new Realtime conversations.',
+        description: 'Your default Codex account\'s ChatGPT voice, shared with ChatGPT. Used for new Realtime conversations.',
         menuTitle: 'Choose a voice',
         loading: 'Loading voices…',
         loadFailed: 'Voices unavailable',
         updated: 'Realtime voice set to {{voice}}',
         preview: 'Preview {{voice}}',
         stopPreview: 'Stop {{voice}} Preview',
-        previewLoading: 'Loading previews…',
-        previewLoadFailed: 'Voice previews could not be loaded.',
-        previewRetry: 'Retry',
+        retry: 'Retry',
         previewUnavailable: 'No preview available for this voice',
         previewFailed: 'Preview could not play. Try again.',
         groups: {

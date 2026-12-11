@@ -1,4 +1,3 @@
-import type { CodexVoicePreviews } from '@superone/shared/codex-voice-previews'
 import type { SessionTitleSearchOptions } from '@superone/shared/session-title-search'
 import { windowLayoutAPI } from './window-layout-api'
 import { superonePluginAPI } from './superone-plugin-api'
@@ -9,7 +8,7 @@ import { collaborationMailbox } from './collaboration-mailbox'
 import { mediaComposerAPI } from './media-composer-api'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
-import { AgentIpcChannels, type AgentEvent, type NativeContextMenuItemSpec, type AgentPrewarmHint, type BashOutputEvent, type CodexExternalAgentItem, type CodexMcpOauthLoginOptions, type ProviderEndpointTestResponse, type DiscoverModelsResult, type RemoteDeviceConfig, type WorktreeActivateRequest, type WorktreeHandoffResult, type WorktreeAssignResult, type BranchImportResult, type CheckoutFromSourceRequest, type CheckoutProgress, type CheckoutSource, type CheckoutSourceBranchesResult, type CheckoutSourcesInfo, type LocalBranchSource, type GitDirtyStatus, type HookSavePayload, type TerminalEvent, type TerminalListItem, type TerminalSnapshot, type HarnessId, type BrowserAudioState, type BrowserCertError, type BrowserDownloadItem, type BrowserOpenTabRequest, type SpeechSpeakRequest, type SpeechSpeakClip, type SpeechSpeakResult, type SpeechSavedResult, type SpeechVoiceCatalogResult, type SpeechVoicePreviewResult, type ThemeMode, type ComputerUseDisplayInfo, type ComputerUseViewfinderClaim, type ComputerUseViewfinderFrame, type RealtimeVoiceStartRequest, type RealtimeTimelineResult, type CodexRealtimeVoiceCatalog } from '@superone/shared/agent-types'
+import { AgentIpcChannels, type AgentEvent, type NativeContextMenuItemSpec, type AgentPrewarmHint, type BashOutputEvent, type CodexExternalAgentItem, type CodexMcpOauthLoginOptions, type ProviderEndpointTestResponse, type DiscoverModelsResult, type RemoteDeviceConfig, type WorktreeActivateRequest, type WorktreeHandoffResult, type WorktreeAssignResult, type BranchImportResult, type CheckoutFromSourceRequest, type CheckoutProgress, type CheckoutSource, type CheckoutSourceBranchesResult, type CheckoutSourcesInfo, type LocalBranchSource, type GitDirtyStatus, type HookSavePayload, type TerminalEvent, type TerminalListItem, type TerminalSnapshot, type HarnessId, type BrowserAudioState, type BrowserCertError, type BrowserDownloadItem, type BrowserOpenTabRequest, type SpeechSpeakRequest, type SpeechSpeakClip, type SpeechSpeakResult, type SpeechSavedResult, type SpeechVoiceCatalogResult, type SpeechVoicePreviewResult, type ThemeMode, type ComputerUseDisplayInfo, type ComputerUseViewfinderClaim, type ComputerUseViewfinderFrame, type RealtimeVoiceStartRequest, type RealtimeTimelineResult, type CodexVoiceSettings } from '@superone/shared/agent-types'
 import type { McpbInstallRequest } from '@superone/shared/mcpb-types'
 import type { MobileAppDownloads } from '@superone/shared/mobile-updates'
 import type { TerminalCommandRule } from '@superone/shared/terminal-command-rules'
@@ -1317,10 +1316,10 @@ const appAPI = {
   codexGetRateLimits: (projectPath: string, apiProviderId?: string | null, force = false, preferCached = false) =>
     ipcRenderer.invoke(AgentIpcChannels.CODEX_GET_RATE_LIMITS, projectPath, apiProviderId, force, preferCached),
 
-  codexListRealtimeVoices: (projectPath?: string | null) =>
-    ipcRenderer.invoke(AgentIpcChannels.CODEX_LIST_REALTIME_VOICES, projectPath) as Promise<CodexRealtimeVoiceCatalog>,
-  codexListRealtimeVoicePreviews: (language: string) =>
-    ipcRenderer.invoke(AgentIpcChannels.CODEX_LIST_REALTIME_VOICE_PREVIEWS, language) as Promise<CodexVoicePreviews>,
+  codexReadVoiceSettings: (projectPath: string | null, language: string) =>
+    ipcRenderer.invoke(AgentIpcChannels.CODEX_READ_VOICE_SETTINGS, projectPath, language) as Promise<CodexVoiceSettings>,
+  codexWriteVoiceSettings: (projectPath: string | null, voice: string) =>
+    ipcRenderer.invoke(AgentIpcChannels.CODEX_WRITE_VOICE_SETTINGS, projectPath, voice) as Promise<void>,
 
   codexGetAccountUsage: (projectPath: string, apiProviderId?: string | null, threadId?: string | null, force = false, preferCached = false) =>
     ipcRenderer.invoke(AgentIpcChannels.CODEX_GET_ACCOUNT_USAGE, projectPath, apiProviderId, threadId, force, preferCached),

@@ -87,7 +87,6 @@ function sample(path: string, initial: unknown): unknown {
     if (key === 'disabledSkills') return ['contract-skill']
     if (key === 'modDevFolders') return ['/tmp/contract-mod']
     if (key === 'askUserQuestionPreviewFormat') return 'html'
-    if (key === 'realtimeVoice') return 'marin'
   }
   throw new Error(`A new global setting needs a valid contract sample: ${path}`)
 }

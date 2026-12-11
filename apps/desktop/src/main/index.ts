@@ -1562,7 +1562,7 @@ async function applyNodeHostSettings(settings: AppSettings): Promise<void> {
       phoneMethods: createPhoneMethods({
         agent: agentService,
         sessions: createPhoneSessionHost(sessionManager, openMiniAppForm),
-        voice: { manager: sessionManager, preferredVoice: () => readAppSettings().agentPreference.codex.realtimeVoice },
+        voice: { manager: sessionManager },
         desktopPair: async (input) => (await desktopPairing()).handleDesktopPairCommand(input),
         registerPush: (deviceId, token, route) => setPairedDevicePushToken(deviceId, token, route),
         mentionTargets: () => import('./remote/environment-mention-targets').then(({ readEnvironmentMentionTargets }) =>

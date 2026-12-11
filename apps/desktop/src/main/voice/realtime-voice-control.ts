@@ -1,14 +1,10 @@
 import type { WebContents } from 'electron'
-import { AgentIpcChannels, type RealtimeVoiceStartRequest } from '@superone/shared/agent-types'
+import { AgentIpcChannels } from '@superone/shared/agent-types'
 import type { VoiceIdentity } from '@superone/shared/realtime-voice'
 import type { SessionManagerImpl } from '../session/session-manager'
 import type { Session } from '../session/types'
 import type { VoiceSeat } from '@superone/shared/realtime-voice-admission'
 import type { VoiceEndpoint } from './realtime-voice-host'
-
-export function preferredVoiceRequest(request: RealtimeVoiceStartRequest, preferred: string): RealtimeVoiceStartRequest {
-  return request.voice || !preferred ? request : { ...request, voice: preferred }
-}
 
 export function windowVoiceEndpoint(sender: WebContents, target: { id: string; projectPath: string }): VoiceEndpoint {
   const endpoint: VoiceEndpoint = {

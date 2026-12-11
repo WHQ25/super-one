@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  AgentService, sessionRepo, AgentIpcChannels, appSettings,
+  AgentService, sessionRepo, AgentIpcChannels,
   dshMcpMocks, remoteDshMcpMocks, mockExistsSync, makeMockSession,
   getRegisteredIpcHandler, realtimeTimelineRepoMocks,
 } from './agent-service.test-fixtures'
@@ -522,14 +522,6 @@ describe('AgentService Realtime Voice', () => {
       call: { owned: true, attemptId: 'a1', hostEpoch: 'e', callId: 'c', generation: 1, state: 'starting', projectPath, sessionId: 'sid-voice' },
     }
     remoteDshMcpMocks.host.callVoice.mockResolvedValue(status)
-    const currentSettings = appSettings.readAppSettings()
-    vi.mocked(appSettings.readAppSettings).mockReturnValue({
-      ...currentSettings,
-      agentPreference: {
-        ...currentSettings.agentPreference,
-        codex: { ...currentSettings.agentPreference.codex, realtimeVoice: 'juniper' },
-      },
-    })
 
     try {
       const handler = getRegisteredIpcHandler(AgentIpcChannels.START_REALTIME_VOICE)!
@@ -541,11 +533,10 @@ describe('AgentService Realtime Voice', () => {
         'env-1',
         'sid-voice',
         'session.voiceStart',
-        { attemptId: 'a1', request: { ...request, voice: 'juniper' } },
+        { attemptId: 'a1', request },
         projectPath,
       )
     } finally {
-      vi.mocked(appSettings.readAppSettings).mockReturnValue(currentSettings)
       remoteDshMcpMocks.host.callVoice.mockReset()
     }
   })
@@ -572,29 +563,15 @@ describe('AgentService Realtime Voice', () => {
     service.setup()
     const handler = getRegisteredIpcHandler(AgentIpcChannels.START_REALTIME_VOICE)!
     const request = { sdp: 'v=0\na=offer', attemptId: 'draft-attempt' }
-    const currentSettings = appSettings.readAppSettings()
-    // Not `...Once`: creating the session reads the settings too, now that every
-    // harness resolves its own defaults, and a one-shot would be spent there.
-    vi.mocked(appSettings.readAppSettings).mockReturnValue({
-      ...currentSettings,
-      agentPreference: {
-        ...currentSettings.agentPreference,
-        codex: { ...currentSettings.agentPreference.codex, realtimeVoice: 'juniper' },
-      },
-    })
 
-    try {
-      await handler({ sender: { id: 1 } }, '/repo/main', 'draft-voice', request)
+    await handler({ sender: { id: 1 } }, '/repo/main', 'draft-voice', request)
 
-      expect(createSession).toHaveBeenCalledWith(expect.objectContaining({
-        projectPath: '/repo/main',
-        providerId: 'codex-base',
-        id: 'draft-voice',
-      }))
-      expect(startRealtimeVoice).toHaveBeenCalledWith({ ...request, voice: 'juniper' })
-    } finally {
-      vi.mocked(appSettings.readAppSettings).mockReturnValue(currentSettings)
-    }
+    expect(createSession).toHaveBeenCalledWith(expect.objectContaining({
+      projectPath: '/repo/main',
+      providerId: 'codex-base',
+      id: 'draft-voice',
+    }))
+    expect(startRealtimeVoice).toHaveBeenCalledWith(request)
   })
 })
 

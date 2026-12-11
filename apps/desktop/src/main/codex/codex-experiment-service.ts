@@ -33,7 +33,7 @@ import { clearCodexProxyCache } from '../providers/llm-proxy-manager'
 import { tryResolveHarnessRuntime } from '../harness/resolve-runtime'
 import { resolveChatService } from '../providers/resolver'
 import { codexReasoningOptions, resolveCodexChatReasoning } from '@superone/runtime/llm-proxy/codex-responses/reasoning'
-import { listCodexRealtimeVoices } from './codex-realtime'
+import { readCodexVoiceSettings, writeCodexVoiceSettings } from './codex-realtime'
 import type {
   CodexAuthStatus,
   CodexAccountUsage,
@@ -44,10 +44,10 @@ import type {
   CodexMcpOauthLoginOptions,
   CodexRateLimits,
   CodexRateLimitResetOutcome,
-  CodexRealtimeVoiceCatalog,
   CodexReasoningEffort,
   CodexSetAuthRequest,
   CodexServerDiagnostics,
+  CodexVoiceSettings,
   ModelOption,
   ReasoningEffortOption,
 } from '@superone/shared/agent-types'
@@ -294,6 +294,11 @@ async function closeEphemeralAppServer(handle: AppServerConnectionHandle): Promi
     if (timeout) clearTimeout(timeout)
     unsubscribe()
   }
+}
+
+/** Account-wide reads go to the default Codex account unless a chat service overrides Codex. */
+function defaultAccountProviderId(): string | null {
+  return resolveChatService('codex') ? null : codexAccountStore().defaultProviderId()
 }
 
 export class CodexExperimentService {
@@ -610,7 +615,7 @@ export class CodexExperimentService {
   }
 
   private resolveModelCatalogTarget(projectPath: string, apiProviderId: string | null) {
-    if (apiProviderId == null && !resolveChatService('codex')) apiProviderId = codexAccountStore().defaultProviderId()
+    apiProviderId ??= defaultAccountProviderId()
     const auth = this.getProjectAuth(projectPath, apiProviderId)
     return { apiProviderId, auth, sig: modelCacheSignature(auth, apiProviderId) }
   }
@@ -700,12 +705,17 @@ export class CodexExperimentService {
     }
   }
 
-  async listRealtimeVoices(projectPath: string): Promise<CodexRealtimeVoiceCatalog> {
-    return this.withAppServerRequest(projectPath, listCodexRealtimeVoices)
+  /** The voice preference belongs to this desktop's default Codex account. */
+  async readVoiceSettings(projectPath: string, spokenLanguage: string): Promise<CodexVoiceSettings> {
+    return this.withAppServerRequest(projectPath, (request) => readCodexVoiceSettings(request, spokenLanguage), defaultAccountProviderId())
+  }
+
+  async writeVoiceSettings(projectPath: string, voice: string): Promise<void> {
+    return this.withAppServerRequest(projectPath, (request) => writeCodexVoiceSettings(request, voice), defaultAccountProviderId())
   }
 
   async getRateLimits(projectPath: string, apiProviderId: string | null = null, force = false, preferCached = false): Promise<CodexRateLimits | null> {
-    if (apiProviderId == null && !resolveChatService('codex')) apiProviderId = codexAccountStore().defaultProviderId()
+    apiProviderId ??= defaultAccountProviderId()
     const auth = this.getProjectAuth(projectPath, apiProviderId)
     if (resolveMode(auth.mode, auth.apiKey) !== 'chatgpt') return null
     if (getCodexProviderOverrideFor(apiProviderId)) return null
@@ -827,7 +837,7 @@ export class CodexExperimentService {
   }
 
   async getAccountUsage(projectPath: string, apiProviderId: string | null = null, threadId?: string | null, force = false, preferCached = false): Promise<CodexAccountUsage | null> {
-    if (apiProviderId == null && !resolveChatService('codex')) apiProviderId = codexAccountStore().defaultProviderId()
+    apiProviderId ??= defaultAccountProviderId()
     const auth = this.getProjectAuth(projectPath, apiProviderId)
     if (resolveMode(auth.mode, auth.apiKey) !== 'chatgpt') return null
     if (getCodexProviderOverrideFor(apiProviderId)) return null

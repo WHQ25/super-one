@@ -4,8 +4,9 @@ import type {
   AgentEvent,
   ChatMessage,
   CodexRunResult,
-  CodexRealtimeVoiceCatalog,
   CodexThreadItem,
+  CodexVoiceOption,
+  CodexVoiceSettings,
   RealtimeTimelineResult,
   RealtimeTranscriptRole,
   RealtimeVoiceStartRequest,
@@ -57,27 +58,52 @@ export interface CodexRealtimeDelegatedTurnHandler {
   onError(error: Error): void
 }
 
-function readVoiceList(value: unknown): string[] {
-  if (!Array.isArray(value)) return []
-  return [...new Set(value.filter((voice): voice is string => typeof voice === 'string' && voice.length > 0))]
-}
+const PREVIEW_HOST = 'persistent.oaistatic.com'
 
-/** Prefer the dedicated v3 catalog, with compatibility for older runtimes. */
-export function mapCodexRealtimeVoiceCatalog(response: Record<string, unknown>): CodexRealtimeVoiceCatalog {
-  const voicesRecord = asRecord(response.voices)
-  const v3Voices = readVoiceList(voicesRecord?.v3)
-  const voices = v3Voices.length > 0 ? v3Voices : readVoiceList(voicesRecord?.v1)
-  const defaultVoice = readString(voicesRecord?.defaultV1)
-  if (voices.length === 0 || !defaultVoice || !voices.includes(defaultVoice)) {
-    throw new Error('Codex returned an invalid realtime voice catalog.')
+// The renderer plays samples directly, so only plain HTTPS URLs on ChatGPT's sample host pass.
+function previewUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' && url.hostname === PREVIEW_HOST && !url.username && !url.password && !url.port
+      ? url.href
+      : undefined
+  } catch {
+    return undefined
   }
-  return { voices, defaultVoice }
 }
 
-export async function listCodexRealtimeVoices(
+export function mapCodexVoiceSettings(response: Record<string, unknown>): CodexVoiceSettings {
+  const voices: CodexVoiceOption[] = []
+  const seen = new Set<string>()
+  for (const entry of Array.isArray(response.voices) ? response.voices : []) {
+    const record = asRecord(entry)
+    const voice = readString(record?.voice)
+    if (!voice || seen.has(voice)) continue
+    seen.add(voice)
+    const accent = readString(record?.accent)?.trim()
+    const url = previewUrl(record?.previewUrl)
+    voices.push({
+      voice,
+      name: readString(record?.name)?.trim() || voice,
+      ...(accent ? { accent } : {}),
+      ...(url ? { previewUrl: url } : {}),
+    })
+  }
+  if (voices.length === 0) throw new Error('Codex returned no account voices.')
+  return { selected: readString(response.selected) ?? '', voices }
+}
+
+/** Requires ChatGPT sign-in; the app-server rejects other auth modes. */
+export async function readCodexVoiceSettings(
   request: AppServerConnection['request'],
-): Promise<CodexRealtimeVoiceCatalog> {
-  return mapCodexRealtimeVoiceCatalog(await request('thread/realtime/listVoices', {}))
+  spokenLanguage: string,
+): Promise<CodexVoiceSettings> {
+  return mapCodexVoiceSettings(await request('account/voiceSettings/read', { spokenLanguage }))
+}
+
+export async function writeCodexVoiceSettings(request: AppServerConnection['request'], voice: string): Promise<void> {
+  await request('account/voiceSettings/write', { voice })
 }
 
 function transcriptRole(value: unknown): RealtimeTranscriptRole {

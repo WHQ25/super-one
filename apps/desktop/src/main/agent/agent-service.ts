@@ -1,6 +1,6 @@
 import { registerBotIpc, unregisterBotIpc } from '../bots/bot-ipc'
 import { readDefaultSessionPrefs } from '../session/session-preferences'
-import { preferredVoiceRequest, readyWindowVoice, windowVoiceEndpoint, windowVoiceSeat } from '../voice/realtime-voice-control'
+import { readyWindowVoice, windowVoiceEndpoint, windowVoiceSeat } from '../voice/realtime-voice-control'
 import { codexAccountStore } from '../codex/codex-account-store'
 import { resolveProjectExtraDirs } from '@superone/shared/project-extra-dirs'
 import { findAttachment } from '../remote/attachment-thumbnail'
@@ -1207,7 +1207,7 @@ export class AgentService {
       if (!request.attemptId) throw new Error('Voice attempt is required.')
       const remoteVoice = await forwardRemoteVoice(projectPath, sessionId, 'session.voiceStart', {
         attemptId: request.attemptId,
-        request: preferredVoiceRequest(request, readAppSettings().agentPreference.codex.realtimeVoice),
+        request,
       })
       if (remoteVoice !== null) return remoteVoice
       const mgr = this.requireSessionManager()
@@ -1216,7 +1216,7 @@ export class AgentService {
       const session = existing ?? await this.getOrCreateActiveSession(projectPath, sessionId, { provider: 'codex' })
       session.lease.assertMutation()
       const endpoint = windowVoiceEndpoint(event.sender, session)
-      return mgr.realtimeVoice.start(session, endpoint, request.attemptId, preferredVoiceRequest(request, readAppSettings().agentPreference.codex.realtimeVoice))
+      return mgr.realtimeVoice.start(session, endpoint, request.attemptId, request)
     })
 
     windowIpc.handle(AgentIpcChannels.STOP_REALTIME_VOICE, async (event, projectPath: string, sessionId: string, attemptId: string) => {

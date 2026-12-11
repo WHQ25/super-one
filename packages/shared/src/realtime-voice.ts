@@ -38,7 +38,6 @@ export function validateVoiceStart(request: RealtimeVoiceStartRequest): void {
   if (!request || typeof request.sdp !== 'string' || !/^v=0\r?\n/.test(request.sdp) || request.sdp.length > MAX_VOICE_SDP_CHARS) {
     throw new Error('Invalid voice offer')
   }
-  if (request.voice !== undefined && (typeof request.voice !== 'string' || request.voice.length > 128)) throw new Error('Invalid voice selection')
   if (request.additionalDirs !== undefined && (!Array.isArray(request.additionalDirs) || request.additionalDirs.length > 64
     || request.additionalDirs.some(dir => typeof dir !== 'string' || dir.length > 4096 || dir.includes('\0')))) throw new Error('Invalid voice directories')
   const selection = request.selection

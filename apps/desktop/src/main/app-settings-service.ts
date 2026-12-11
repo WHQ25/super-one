@@ -213,7 +213,6 @@ const defaults: AppSettings = {
       defaultReasoningEffort: '',
       defaultPermissionPreset: 'auto-review',
       defaultFastMode: false,
-      realtimeVoice: '',
       brandHue: null,
       darkBrandHue: null,
       tokenOverrides: {}, darkTokenOverrides: {},
@@ -672,12 +671,6 @@ function readClaudePreference(data: Record<string, unknown>): ClaudePref {
   }
 }
 
-export function readCodexRealtimeVoice(value: unknown): string | null {
-  if (typeof value !== 'string') return null
-  const voice = value.trim().toLowerCase()
-  return voice === '' || /^[a-z][a-z0-9_-]{0,63}$/.test(voice) ? voice : null
-}
-
 function readCodexPreference(data: Record<string, unknown>): CodexPref {
   const agentPreference = data.agentPreference && typeof data.agentPreference === 'object'
     ? data.agentPreference as Record<string, unknown>
@@ -704,8 +697,6 @@ function readCodexPreference(data: Record<string, unknown>): CodexPref {
     defaultFastMode: typeof codexPreference?.defaultFastMode === 'boolean'
       ? codexPreference.defaultFastMode
       : defaults.agentPreference.codex.defaultFastMode,
-    realtimeVoice: readCodexRealtimeVoice(codexPreference?.realtimeVoice)
-      ?? defaults.agentPreference.codex.realtimeVoice,
     ...readHarnessBrandPreference(codexPreference),
   }
 }
@@ -1201,10 +1192,6 @@ export function saveAppSettings(patch: AppSettingsPatch): AppSettings {
       codex: {
         ...current.agentPreference.codex,
         ...patch.agentPreference?.codex,
-        realtimeVoice: patch.agentPreference?.codex?.realtimeVoice === undefined
-          ? current.agentPreference.codex.realtimeVoice
-          : (readCodexRealtimeVoice(patch.agentPreference.codex.realtimeVoice)
-              ?? current.agentPreference.codex.realtimeVoice),
       },
       'acp-grok': {
         ...current.agentPreference['acp-grok'],

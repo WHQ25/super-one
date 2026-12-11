@@ -2771,16 +2771,14 @@ export const zh: Messages = {
       },
       realtimeVoice: {
         label: '实时语音音色',
-        description: '用于新的 Realtime 语音对话。',
+        description: '默认 Codex 账户的 ChatGPT 音色，与 ChatGPT 共用。用于新的 Realtime 语音对话。',
         menuTitle: '选择音色',
         loading: '正在加载音色…',
         loadFailed: '音色暂不可用',
         updated: '实时语音音色已设为 {{voice}}',
         preview: '试听 {{voice}}',
         stopPreview: '停止试听 {{voice}}',
-        previewLoading: '正在加载试听…',
-        previewLoadFailed: '试听音频加载失败。',
-        previewRetry: '重试',
+        retry: '重试',
         previewUnavailable: '此音色暂无试听',
         previewFailed: '试听播放失败，请重试。',
         groups: {

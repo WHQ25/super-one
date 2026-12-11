@@ -22,7 +22,6 @@ function preferences(overrides: Partial<Preferences> = {}): Preferences {
       defaultReasoningEffort: '',
       defaultPermissionPreset: '',
       defaultFastMode: false,
-      realtimeVoice: '',
       brandHue: null, darkBrandHue: null,
       tokenOverrides: {}, darkTokenOverrides: {},
     },

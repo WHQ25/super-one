@@ -2780,6 +2780,7 @@ export type Messages = {
     usage: {
       title: string
       backfilling: string
+      loadFailed: string
       presets: {
         today: string
         '7d': string
@@ -9560,6 +9561,7 @@ export const en: Messages = {
     usage: {
       title: 'Usage Statistics',
       backfilling: 'Generating statistics from history sessions...',
+      loadFailed: 'Could not load usage statistics: {{error}}',
       presets: {
         today: 'Today',
         '7d': 'Last 7 Days',

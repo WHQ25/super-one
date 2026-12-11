@@ -5600,6 +5600,8 @@ export const AgentIpcChannels = {
   ENVIRONMENT_HARNESS_RESOURCES: 'environment:harnessResources',
   /** Node `environment.usage`: the logins on that machine, not this desktop. */
   ENVIRONMENT_USAGE: 'environment:usage',
+  /** Node `environment.usageStats`: that machine's Settings → Usage rows. */
+  ENVIRONMENT_USAGE_STATS: 'environment:usage-stats',
   /** Node session_providers CRUD. */
   /** Node-side collaboration agent profiles — authoritative agentIds for @-mentions on a remote session. */
   ENVIRONMENT_COLLAB_LIST_PROFILES: 'environment:collabListProfiles',

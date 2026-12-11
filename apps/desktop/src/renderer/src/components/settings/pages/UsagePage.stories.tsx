@@ -6,6 +6,7 @@ import type { CatalogModel, ModelCatalog } from '@superone/shared/model-catalog-
 import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import { UsagePage } from './UsagePage'
 import { withWidth } from '@/components/story-helpers'
+import { useAppStore } from '@/stores/app'
 
 type Harness = 'claude' | 'codex' | 'grok'
 interface Row {
@@ -74,6 +75,7 @@ function buildRows(days: number): Row[] {
 let rows: Row[] = []
 let pending = false
 let backfilling = false
+let remoteError: string | null = null
 
 /** Mocks every story in this file uses; registered per story because the preview resets them. */
 function mockStoryIpc(): void {
@@ -90,14 +92,24 @@ function mockStoryIpc(): void {
     return Promise.resolve({ sessions: days * 7, messages: days * 164 })
   })
   mockIpc('app', 'getUsageBackfillStatus', async () => (backfilling ? 'pending' : 'done'))
+  // A node answers rows and counts in one `environment.usageStats` call.
+  mockIpc('environment', 'getUsageStats', (_connectionId: unknown, range: unknown) => {
+    if (remoteError) return Promise.reject(new Error(remoteError))
+    const { from, to } = (range ?? {}) as { from?: string; to?: string }
+    const inRange = rows.filter((r) => (!from || r.day >= from) && (!to || r.day <= to))
+    const days = new Set(inRange.map((r) => r.day)).size
+    return Promise.resolve({ rows: inRange, counts: { sessions: days * 3, messages: days * 58 } })
+  })
 }
 
 /** The page queries on mount, so a story seeds the mocks during render — before that effect runs. */
-function seed(opts: { days?: number; pending?: boolean; backfilling?: boolean }) {
+function seed(opts: { days?: number; pending?: boolean; backfilling?: boolean; remote?: boolean; remoteError?: string }) {
   return (Story: () => ReactElement) => {
     rows = buildRows(opts.days ?? 0)
     pending = opts.pending ?? false
     backfilling = opts.backfilling ?? false
+    remoteError = opts.remoteError ?? null
+    useAppStore.setState({ settingsTarget: { connectionId: opts.remote ? 'node-1' : 'local', projectPath: null } })
     return <Story />
   }
 }
@@ -164,4 +176,17 @@ export const Backfilling: Story = { decorators: [seed({ days: 3, backfilling: tr
 /** Settings pane squeezed by a narrow window: tiles go two-up and the table scrolls sideways. */
 export const Narrow: Story = {
   decorators: [seed({ days: 120 }), withWidth(560)],
+}
+
+/** A remote node targeted in Settings: rows and counts come from that machine, with no local backfill status. */
+export const RemoteNode: Story = { decorators: [seed({ days: 40, remote: true })] }
+
+/** A node too old to serve `environment.usageStats`: the error and a retry sit above empty tiles. */
+export const RemoteUnsupported: Story = {
+  decorators: [seed({ remote: true, remoteError: 'Unsupported method: environment.usageStats' })],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByRole('alert')).toHaveTextContent('environment.usageStats')
+    await expect(canvas.getByRole('button', { name: i18n.t('common.retry') })).toBeVisible()
+  },
 }

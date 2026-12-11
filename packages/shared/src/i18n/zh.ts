@@ -2868,6 +2868,7 @@ export const zh: Messages = {
     usage: {
       title: '用量统计',
       backfilling: '正在从历史会话生成统计...',
+      loadFailed: '无法读取用量统计：{{error}}',
       presets: {
         today: '今日',
         '7d': '近 7 天',

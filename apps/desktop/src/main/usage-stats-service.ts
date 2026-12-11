@@ -2,79 +2,50 @@ import type {
   CodexUsageInfo,
   HarnessId,
   HarnessSessionRank,
-  ModelUsageInfo,
   UsageInfo,
 } from '@superone/shared/agent-types'
 import { isAcpProtocolHarness, resolveLegacyHarnessId } from '@superone/shared/acp-brand'
+import {
+  codexUsageStepDelta,
+  isZeroDelta,
+  localDay,
+  mergeUsageRows,
+  normalizeUsageModel,
+  usageInfoToStepDelta,
+  type UsageCountsQueryRange,
+  type UsageCountsResult,
+  type UsageDailyRow,
+  type UsageHarnessKind,
+  type UsageQueryRange,
+  type UsageStepDelta,
+} from '@superone/shared/usage-stats'
 import { getDb } from './db/database'
 export {
   backfillFromHistory,
   getBackfillStatus,
   type BackfillSummary,
 } from './usage-stats-backfill'
+export {
+  activityHarnessKind,
+  codexUsageStepDelta,
+  codexUsageTotalDelta,
+  isZeroDelta,
+  localDay,
+  modelUsageInfoToDelta,
+  subtractDelta,
+  usageInfoToStepDelta,
+  type ActivityDailyRow,
+  type UsageCountsQueryRange,
+  type UsageCountsResult,
+  type UsageDailyRow,
+  type UsageQueryRange,
+  type UsageStepDelta,
+} from '@superone/shared/usage-stats'
 
-export type HarnessKind = 'claude' | 'codex' | 'grok' | 'antigravity' | 'cursor' | 'opencode'
-
-export function activityHarnessKind(provider: string | null | undefined, acpAgentId?: string | null): HarnessKind | null {
-  const resolved = resolveLegacyHarnessId(provider, { acpAgentId })
-  if (resolved === 'acp-grok') return 'grok'
-  if (resolved === 'acp-antigravity') return 'antigravity'
-  if (resolved === 'claude' || resolved === 'codex' || resolved === 'cursor' || resolved === 'opencode') return resolved
-  return null
-}
-
-export interface UsageDailyRow {
-  day: string
-  harness: HarnessKind
-  model: string
-  input_tokens: number
-  output_tokens: number
-  cache_read_tokens: number
-  cache_creation_tokens: number
-}
-
-export interface UsageStepDelta {
-  inputTokens: number
-  outputTokens: number
-  cacheReadTokens: number
-  cacheCreationTokens: number
-}
-
-export interface ActivityDailyRow {
-  day: string
-  harness: HarnessKind
-  sessions_started: number
-  user_messages: number
-  assistant_messages: number
-}
-
-export interface UsageQueryRange {
-  from?: string
-  to?: string
-}
+export type HarnessKind = UsageHarnessKind
 
 export interface UsageQueryResult {
   rows: UsageDailyRow[]
-}
-
-export function localDay(iso: string | number | Date): string {
-  const date = iso instanceof Date ? iso : new Date(iso)
-  if (Number.isNaN(date.getTime())) return ''
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, '0')
-  const d = String(date.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
-}
-
-export function isZeroDelta(delta: UsageStepDelta): boolean {
-  return delta.inputTokens === 0
-    && delta.outputTokens === 0
-    && delta.cacheReadTokens === 0
-    && delta.cacheCreationTokens === 0
-}
-
-function normalizeUsageModel(harness: HarnessKind, model: string): string {
-  return harness === 'claude' ? model.replace(/\[1m\]$/i, '') : model
 }
 
 export function upsertUsage(
@@ -103,24 +74,6 @@ export function upsertUsage(
   )
 }
 
-export function modelUsageInfoToDelta(u: ModelUsageInfo): UsageStepDelta {
-  return {
-    inputTokens: u.inputTokens ?? 0,
-    outputTokens: u.outputTokens ?? 0,
-    cacheReadTokens: u.cacheReadInputTokens ?? 0,
-    cacheCreationTokens: u.cacheCreationInputTokens ?? 0,
-  }
-}
-
-export function subtractDelta(curr: UsageStepDelta, prev: UsageStepDelta): UsageStepDelta {
-  return {
-    inputTokens: Math.max(0, curr.inputTokens - prev.inputTokens),
-    outputTokens: Math.max(0, curr.outputTokens - prev.outputTokens),
-    cacheReadTokens: Math.max(0, curr.cacheReadTokens - prev.cacheReadTokens),
-    cacheCreationTokens: Math.max(0, curr.cacheCreationTokens - prev.cacheCreationTokens),
-  }
-}
-
 export function recordClaudeStepDeltas(
   perModelDelta: Record<string, UsageStepDelta>,
   createdAt: string | number | Date,
@@ -129,33 +82,6 @@ export function recordClaudeStepDeltas(
   if (!day) return
   for (const [model, delta] of Object.entries(perModelDelta)) {
     upsertUsage(day, 'claude', model, delta)
-  }
-}
-
-export function codexUsageStepDelta(usage: CodexUsageInfo): UsageStepDelta {
-  return {
-    inputTokens: Math.max(0, (usage.lastInputTokens ?? 0) - (usage.lastCachedInputTokens ?? 0)),
-    outputTokens: usage.lastOutputTokens ?? 0,
-    cacheReadTokens: usage.lastCachedInputTokens ?? 0,
-    cacheCreationTokens: usage.lastCacheWriteInputTokens ?? 0,
-  }
-}
-
-export function codexUsageTotalDelta(usage: CodexUsageInfo): UsageStepDelta {
-  return {
-    inputTokens: Math.max(0, (usage.totalInputTokens ?? 0) - (usage.totalCachedInputTokens ?? 0)),
-    outputTokens: usage.totalOutputTokens ?? 0,
-    cacheReadTokens: usage.totalCachedInputTokens ?? 0,
-    cacheCreationTokens: usage.totalCacheWriteInputTokens ?? 0,
-  }
-}
-
-export function usageInfoToStepDelta(usage: UsageInfo): UsageStepDelta {
-  return {
-    inputTokens: usage.inputTokens ?? 0,
-    outputTokens: usage.outputTokens ?? 0,
-    cacheReadTokens: usage.cacheReadInputTokens ?? 0,
-    cacheCreationTokens: usage.cacheCreationInputTokens ?? 0,
   }
 }
 
@@ -247,15 +173,6 @@ export function recordMessageCounts(
   upsertActivity(localDay(createdAt), harness, delta)
 }
 
-export interface UsageCountsQueryRange extends UsageQueryRange {
-  harness?: HarnessKind
-}
-
-export interface UsageCountsResult {
-  sessions: number
-  messages: number
-}
-
 export function queryCounts(range: UsageCountsQueryRange = {}): UsageCountsResult {
   const where: string[] = []
   const params: (string | number)[] = []
@@ -304,21 +221,7 @@ export function queryUsage(range: UsageQueryRange = {}): UsageQueryResult {
   `
   const rows = getDb().prepare(sql).all(...params) as UsageDailyRow[]
   // Normalize existing records too, without rebuilding historical usage.
-  const byModel = new Map<string, UsageDailyRow>()
-  for (const row of rows) {
-    const model = normalizeUsageModel(row.harness, row.model)
-    const key = JSON.stringify([row.day, row.harness, model])
-    const existing = byModel.get(key)
-    if (existing) {
-      existing.input_tokens += row.input_tokens
-      existing.output_tokens += row.output_tokens
-      existing.cache_read_tokens += row.cache_read_tokens
-      existing.cache_creation_tokens += row.cache_creation_tokens
-    } else {
-      byModel.set(key, { ...row, model })
-    }
-  }
-  return { rows: Array.from(byModel.values()) }
+  return { rows: mergeUsageRows(rows) }
 }
 
 function normalizeSessionProvider(raw: string | null | undefined, acpAgentId?: string | null): HarnessId {

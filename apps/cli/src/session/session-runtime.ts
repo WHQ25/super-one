@@ -15,8 +15,10 @@ import {
   type TurnRunner,
 } from '@superone/runtime/session'
 import { CollaborationStore, listUnreadMailbox } from '@superone/runtime/collaboration'
+import { queryUsageStats } from '@superone/runtime/session/usage-stats'
 import { NodeScheduledSends } from './scheduled-sends'
 import type { ScheduledSendPatch } from '@superone/shared/agent-types'
+import type { UsageCountsQueryRange, UsageStatsResult } from '@superone/shared/usage-stats'
 import type { NodeDatabase } from '../db/database'
 import type { ControlLeaseService } from '@superone/runtime/lease'
 import type { AutomationToolGate, EventLog, TerminalTabsGate } from '@superone/runtime/session'
@@ -46,7 +48,7 @@ export class SessionRuntime extends CoreSessionRuntime {
   private readonly collaborationStore: CollaborationStore
 
   constructor(
-    db: NodeDatabase,
+    private readonly db: NodeDatabase,
     events: EventLog & SessionEventLog,
     leases: ControlLeaseService & LeaseGuard,
     environmentId: string,
@@ -94,6 +96,11 @@ export class SessionRuntime extends CoreSessionRuntime {
       return this.scheduledSends.set(sessionId, input.patch as ScheduledSendPatch)
     }
     return super.callOperation(sessionId, method, input, assertControl)
+  }
+
+  /** Settings → Usage for this node: token rows and session/message counts in the range. */
+  usageStats(range: UsageCountsQueryRange): UsageStatsResult {
+    return queryUsageStats(this.db, range)
   }
 
   callListOperation(method: string) {

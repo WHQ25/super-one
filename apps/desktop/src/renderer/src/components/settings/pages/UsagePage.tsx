@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
+import { Button } from '@superone/ui/components/ui/button'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, LabelList, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts'
 import { cn } from '@superone/ui/lib/utils'
 import { buildCatalogModelIndex, normalizeModelId } from '@superone/shared/platform-registry'
@@ -175,6 +176,10 @@ export function UsagePage() {
   const [counts, setCounts] = useState<{ sessions: number; messages: number }>({ sessions: 0, messages: 0 })
   const [loading, setLoading] = useState(true)
   const [backfilling, setBackfilling] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  // A node serves its own statistics; this desktop's are local and backfilled here.
+  const connectionId = useAppStore((s) => s.settingsTarget.connectionId)
+  const remoteConnectionId = connectionId === 'local' ? null : connectionId
   const [preset, setPreset] = useState<RangePreset>('today')
   const [harnessFilter, setHarnessFilter] = useState<HarnessFilter>('all')
   const harnessColors = useHarnessColors()
@@ -203,11 +208,18 @@ export function UsagePage() {
     return { from: localDay(from), to: localDay(to) }
   }, [preset])
 
+  // Only the newest request lands: a slow machine must not overwrite the one selected after it.
+  const latestRequest = useRef(0)
   // Callers show loading first.
   const fetchUsage = useCallback(
-    () =>
-      (async () => {
+    () => {
+      const request = ++latestRequest.current
+      return (async () => {
         const harnessParam = harnessFilter === 'all' ? undefined : harnessFilter
+        if (remoteConnectionId) {
+          const stats = await window.environment.getUsageStats(remoteConnectionId, { ...range, harness: harnessParam })
+          return [stats, stats.counts, 'done'] as const
+        }
         return Promise.all([
           window.app.queryUsage(range),
           window.app.queryUsageCounts({ ...range, harness: harnessParam }),
@@ -215,17 +227,23 @@ export function UsagePage() {
         ])
       })().then(
         ([main, countsResp, status]) => {
+          if (request !== latestRequest.current) return
           setRows(main.rows)
           setCounts(countsResp)
           setBackfilling(status === 'pending')
+          setLoadError(null)
           setLoading(false)
         },
         (e: unknown) => {
+          if (request !== latestRequest.current) return
+          setRows([])
+          setCounts({ sessions: 0, messages: 0 })
+          setLoadError(e instanceof Error ? e.message : String(e))
           setLoading(false)
-          throw e
         },
-      ),
-    [range, harnessFilter],
+      )
+    },
+    [range, harnessFilter, remoteConnectionId],
   )
 
   const refresh = useCallback(async () => {
@@ -234,9 +252,9 @@ export function UsagePage() {
   }, [fetchUsage])
 
   // A new range or filter reloads, so it shows loading in the same render.
-  const [loadingFor, setLoadingFor] = useState({ range, harnessFilter })
-  if (loadingFor.range !== range || loadingFor.harnessFilter !== harnessFilter) {
-    setLoadingFor({ range, harnessFilter })
+  const [loadingFor, setLoadingFor] = useState({ range, harnessFilter, remoteConnectionId })
+  if (loadingFor.range !== range || loadingFor.harnessFilter !== harnessFilter || loadingFor.remoteConnectionId !== remoteConnectionId) {
+    setLoadingFor({ range, harnessFilter, remoteConnectionId })
     setLoading(true)
   }
 
@@ -245,12 +263,13 @@ export function UsagePage() {
   }, [fetchUsage])
 
   useEffect(() => {
+    if (remoteConnectionId) return
     const off = window.app.onUsageBackfillDone(() => {
       setBackfilling(false)
       refresh()
     })
     return off
-  }, [refresh])
+  }, [refresh, remoteConnectionId])
 
   const filteredRows = useMemo(() => {
     if (harnessFilter === 'all') return rows
@@ -438,6 +457,13 @@ export function UsagePage() {
           options={PRESETS.map((p) => ({ value: p.id, label: t(`settings.usage.presets.${p.id}`) }))}
         />
       </div>
+
+      {loadError && (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-destructive/40 px-3 py-2 text-sm text-destructive">
+          <span className="min-w-0 break-words">{t('settings.usage.loadFailed', { error: loadError })}</span>
+          <Button variant="outline" size="sm" onClick={() => void refresh()}>{t('common.retry')}</Button>
+        </div>
+      )}
 
       {/* Tiles follow the pane width, not the window: the settings sidebar eats into the viewport. */}
       <div className="@container">

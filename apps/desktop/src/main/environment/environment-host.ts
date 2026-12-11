@@ -1551,6 +1551,11 @@ export class EnvironmentHost {
     return this.asRemoteProviderGw(connectionId).getUsage(force)
   }
 
+  /** The node's own Settings → Usage rows; this desktop's live in `usage_daily`. */
+  async getUsageStats(connectionId: string, range: import('@superone/shared/usage-stats').UsageCountsQueryRange): Promise<import('@superone/shared/usage-stats').UsageStatsResult> {
+    return this.asRemoteProviderGw(connectionId).getUsageStats(range)
+  }
+
   /**
    * A node names `@env` machines its own way (mesh roster names) and cannot
    * tell their connection state. One this desktop lists reads as its sidebar

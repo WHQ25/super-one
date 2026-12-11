@@ -19,6 +19,7 @@ Every alpha release keeps its own notes on its GitHub Release.
 - Chat & Mentions: mention collaborators on another machine with `@agent` and list reachable mesh machines in a node session's `@env`.
 - Node ACP & Settings: keep node ACP agents resident on the shared driver, edit a node's session defaults in Preferences, open node Agents, Hooks, and Plugins settings tabs, and push live session list row updates to mobile.
 - Usage Meters: add Cursor, OpenCode Go, and node Antigravity subscription meters across desktop and mobile.
+- Usage Statistics: record token and activity statistics on remote nodes and show them in Settings → Usage when that machine is the Settings target.
 - Sidebar & Mobile: rebalance sidebar lists smoothly with row folds and show in-flight deleting states on desktop and mobile session rows.
 
 ### Changed

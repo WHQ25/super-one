@@ -357,5 +357,14 @@ export function applySessionListDelta<T extends { rows: SessionListRow[]; total:
 
 /** Whether the host reported its project list as changed in this batch. */
 export function projectListChanged(events: unknown[]): boolean {
-  return events.some(event => !!event && typeof event === 'object' && (event as { type?: unknown }).type === 'project_list_changed')
+  return hasEventOfType(events, 'project_list_changed')
+}
+
+/** Whether a machine the host reaches came up or went away in this batch. */
+export function environmentListChanged(events: unknown[]): boolean {
+  return hasEventOfType(events, 'environment_list_changed')
+}
+
+function hasEventOfType(events: unknown[], type: string): boolean {
+  return events.some(event => !!event && typeof event === 'object' && (event as { type?: unknown }).type === type)
 }

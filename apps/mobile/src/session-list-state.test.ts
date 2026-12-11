@@ -6,6 +6,7 @@ import {
   listActivityPaths,
   mergeActivityIntoRows,
   partitionSessionGroups,
+  environmentListChanged,
   projectListChanged,
   sessionListChanges,
   sortSessionRows,
@@ -361,5 +362,12 @@ describe('projectListChanged', () => {
   it('spots the signal in a mixed batch and ignores malformed frames', () => {
     expect(projectListChanged([null, { type: 'content_delta', sessionId: 's1' }, { type: 'project_list_changed' }])).toBe(true)
     expect(projectListChanged([null, 'project_list_changed', { type: 'session_list_changed', projectPath: '/repo' }])).toBe(false)
+  })
+})
+
+describe('environmentListChanged', () => {
+  it('spots a machine coming up or going away and nothing else', () => {
+    expect(environmentListChanged([null, { type: 'environment_list_changed', environmentId: 'desk' }])).toBe(true)
+    expect(environmentListChanged([{ type: 'project_list_changed' }, 'environment_list_changed'])).toBe(false)
   })
 })

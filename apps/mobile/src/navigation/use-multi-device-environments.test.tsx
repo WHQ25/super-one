@@ -71,3 +71,23 @@ test('a stored switch-off is never followed, and a muted active host falls back 
   expect(result.current.mutedEnvironmentIds.has('env-b')).toBe(true)
   expect(result.current.activeEnvironmentId).toBe('env-local')
 })
+
+test('a host that comes up after the phone connected is followed once the list is read again', async () => {
+  jest.mocked(readEnvironmentList).mockResolvedValue({
+    environmentId: 'env-local',
+    environments: [item('env-local', 'local'), { ...item('env-a', 'remote'), state: 'available' }],
+  } as Awaited<ReturnType<typeof readEnvironmentList>>)
+  const { kv, client, relay } = setup()
+  const { result } = await renderHook(() => useMultiDeviceEnvironments({ client: relay, connected: true, kv, pairingId: 'desk' }))
+  await flush()
+  expect(client.followWorkspace).not.toHaveBeenCalled()
+
+  jest.mocked(readEnvironmentList).mockResolvedValue({
+    environmentId: 'env-local',
+    environments: [item('env-local', 'local'), item('env-a', 'remote')],
+  } as Awaited<ReturnType<typeof readEnvironmentList>>)
+  await act(async () => { await result.current.refreshEnvironments() })
+  await flush()
+  expect(client.followWorkspace).toHaveBeenCalledWith('env-a')
+  expect(readEnvironmentProjects).toHaveBeenCalledWith(relay, 'env-a', expect.any(Number))
+})

@@ -2551,6 +2551,8 @@ export type AgentEventBase =
   | { type: 'collaboration_mailbox_changed'; sessionId: string }
   /** The host's project list gained, lost or renamed a project. Same invalidation shape as above. */
   | { type: 'project_list_changed' }
+  /** A machine this host reaches came up or went away; clients read `environment.list` again. */
+  | { type: 'environment_list_changed' }
   | { type: 'session_activity'; activity: import('./session-activity').SessionActivity; completed?: boolean }
   /**
    * Ultra-short one-line summary of the just-finished turn (Grok `last_turn_summary`).

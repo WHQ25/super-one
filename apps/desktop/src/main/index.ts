@@ -181,6 +181,7 @@ import { TerminalManager } from './terminal/terminal-manager'
 import { addTerminalCommandRule, isTerminalCommandPreapproved, listAllTerminalCommandRules, removeTerminalCommandRule } from './db/db-terminal-command-rules'
 import { addSessionTerminalCommandRule, isTerminalCommandAllowedForSession } from '@superone/runtime/terminal/session-rules'
 import { RemoteTerminalController } from './environment/remote-terminal-controller'
+import { reachabilityChanges } from './environment/reachability-changes'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { isGitMentionRefKind, type GitMentionRefKind } from '@superone/shared/git-mention-query'
 import { AUDIO_EXTENSIONS, BINARY_IMAGE_EXTENSIONS, MODEL_EXTENSIONS, OFFICE_PREVIEW_MAX_BYTES, PDF_EXTENSIONS, VIDEO_EXTENSIONS, officePreviewKind } from '@superone/shared/file-preview'
@@ -2342,6 +2343,10 @@ function attachEnvironmentStatusBridge(host: EnvironmentHost): void {
     safeSend(AgentIpcChannels.ENVIRONMENT_STATUS_EVENT, snapshot)
     if (snapshot.state === 'connected') remoteTerminalController.resume(snapshot.connectionId)
   })
+  // Phones list machines once when they connect: tell them when one comes up or goes away.
+  host.onStatusChange(reachabilityChanges(() => {
+    sessionEvents.publish({ event: { type: 'environment_list_changed' }, source: 'environment' })
+  }))
   // `harness enable` on the node does not change supervisor state. Reuse the
   // status event the renderer already uses to drop its environment-list cache.
   host.onHarnessCatalogChanged((snapshot) => {

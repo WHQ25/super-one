@@ -5,7 +5,7 @@ import type { DesktopDomain } from '../desktop-domain'
 import { topicKey } from '@superone/shared/environment/topics'
 
 vi.mock('../../logger', () => ({ default: { warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() } }))
-import { createDesktopTopicHub } from '../../stream/desktop-topics'
+import { createDesktopTopicHub, publishHubEvent } from '../../stream/desktop-topics'
 import { LocalTopicRecovery } from '../../stream/topic-recovery'
 import { createDesktopTopicNotices } from '../desktop-topic-notices'
 import { encryptedPhone } from '../encrypted-phone-test-fixtures'
@@ -70,6 +70,9 @@ describe('native encrypted workspace topic connection', () => {
     expect(arrived.at(-1)).toEqual([{ type: 'session_list_changed', projectPath: '/live workspace', upsert, environmentId: topic.environmentId }])
     publish('/live workspace', { remove: 'own' })
     expect(arrived.at(-1)).toEqual([{ type: 'session_list_changed', projectPath: '/live workspace', remove: 'own', environmentId: topic.environmentId }])
+    // A machine coming up or going away reaches the phone, which reads `environment.list` again.
+    publishHubEvent(hub, { event: { type: 'environment_list_changed' }, source: 'environment' }, { localEnvironmentId: topic.environmentId, recovery, getSession: () => null, spawnParentOf: () => null })
+    expect(arrived.at(-1)).toEqual([{ type: 'environment_list_changed', environmentId: topic.environmentId }])
     expect(transcript).toEqual([])
     expect(client.releaseBuffer().batches).toEqual([])
     vi.useFakeTimers()

@@ -16,6 +16,7 @@
 
 import type { AgentMentionTarget, HarnessId } from './agent-types'
 import { isAcpProtocolHarness, isAntigravityAcpAgent, resolveHarnessBrandKey } from './harness/acp-brand'
+import { baseSessionProviderId } from './session-provider-definitions'
 
 /** Identity of a launchable agent: a provider row, plus the ACP agent when relevant. */
 export interface AgentMentionRef {
@@ -203,7 +204,8 @@ export function agentMentionTargetsFromProfiles(
     // Nodes older than the alias cleanup list each base row twice: once as
     // `claude-base`, once under the bare harness id for legacy tool callers.
     // Current nodes only accept the bare form, they no longer advertise it.
-    if (profile.id === profile.harnessId) return []
+    // An ACP base row's canonical id IS its harness id (`acp-grok`), so keep it.
+    if (profile.id === profile.harnessId && profile.id !== baseSessionProviderId(profile.harnessId)) return []
     return [{
       providerId: profile.id,
       harnessId: profile.harnessId as HarnessId,

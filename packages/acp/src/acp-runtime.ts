@@ -1416,7 +1416,8 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
         let messageId = turn?.lastMessageId
           ?? agentInitiatedMessageId
           ?? `acp_session_${activeSession.sessionId}`
-        const agentMid = getAcpAgentChunkMessageId(update)
+        const agentMid =
+          launch.agentId === 'antigravity' ? null : getAcpAgentChunkMessageId(update)
         if (turn) {
           if (agentMid) {
             const existing = turn.agentMsgToLocal.get(agentMid)

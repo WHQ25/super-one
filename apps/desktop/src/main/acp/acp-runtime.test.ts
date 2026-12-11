@@ -2554,4 +2554,83 @@ describe('ACP host integration (MCP + system prompt)', () => {
       vi.mocked(listMcpConfigs).mockImplementation(() => [])
     }
   })
+
+  it('keeps antigravity reasoning and markdown chunks on the primary message when chunks carry distinct messageIds', async () => {
+    const agentApp = agent({ name: 'antigravity-single-bubble' })
+      .onRequest(methods.agent.initialize, async () => ({
+        protocolVersion: PROTOCOL_VERSION,
+        agentCapabilities: {},
+      }))
+      .onRequest(methods.agent.authenticate, async () => ({}))
+      .onRequest(methods.agent.session.new, async () => ({ sessionId: 'agy-s1' }))
+      .onRequest(methods.agent.session.prompt, async (ctx) => {
+        const send = (update: Record<string, unknown>) =>
+          ctx.client.notify(methods.client.session.update, {
+            sessionId: 'agy-s1',
+            update: update as never,
+          })
+        await send({
+          sessionUpdate: 'agent_thought_chunk',
+          messageId: 'thought-1',
+          content: { type: 'text', text: 'First thinking' },
+        })
+        await send({
+          sessionUpdate: 'agent_message_chunk',
+          messageId: 'msg-1',
+          content: { type: 'text', text: 'First reply' },
+        })
+        await send({
+          sessionUpdate: 'tool_call',
+          toolCallId: 'call-1',
+          title: 'Read',
+          status: 'in_progress',
+        })
+        await send({
+          sessionUpdate: 'tool_call_update',
+          toolCallId: 'call-1',
+          status: 'completed',
+          rawOutput: { content: 'ok' },
+        })
+        await send({
+          sessionUpdate: 'agent_thought_chunk',
+          messageId: 'thought-2',
+          content: { type: 'text', text: 'Second thinking' },
+        })
+        await send({
+          sessionUpdate: 'agent_message_chunk',
+          messageId: 'msg-2',
+          content: { type: 'text', text: 'Final reply' },
+        })
+        return { stopReason: 'end_turn' as const }
+      })
+      .onNotification(methods.agent.session.cancel, async () => {})
+
+    const clientToAgent = new TransformStream<Uint8Array>()
+    const agentToClient = new TransformStream<Uint8Array>()
+    agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
+
+    const runtime = await createDesktopAcpRuntime({
+      launch: { agentId: 'antigravity', command: 'unused', defaultCwd: '/tmp/proj' },
+      permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
+      streamFactory: async () => ({
+        stream: ndJsonStream(clientToAgent.writable, agentToClient.readable),
+        dispose: () => {},
+      }),
+    })
+
+    const events: AgentEvent[] = []
+    await runtime.prompt('hi', 'primary-msg-1', (event) => {
+      events.push(event)
+    })
+
+    expect(events.filter((e) => e.type === 'message_start')).toEqual([])
+    const contentEvents = events.filter((e) => e.type === 'content_delta')
+    expect(contentEvents.length).toBeGreaterThanOrEqual(4)
+    expect(new Set(contentEvents.map((e) => e.messageId))).toEqual(new Set(['primary-msg-1']))
+    expect(events.filter((e) => e.type === 'message_complete')).toEqual([
+      { type: 'message_complete', messageId: 'primary-msg-1' },
+    ])
+
+    await runtime.close()
+  })
 })

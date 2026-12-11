@@ -375,7 +375,9 @@ items still map to Agent cards.
   `CodexRealtimeVoicePreference`. They use the default Codex account; when Codex
   chat is bound to another provider they use that provider's auth, and the
   picker shows the voices as unavailable. A conversation bound to another
-  account speaks with that account's voice.
+  account speaks with that account's voice, and a voice call hosted on a remote
+  node (`apps/cli/src/rpc/voice-handlers.ts`) uses the node account's voice,
+  which SuperOne offers no picker for.
 - **Guard:** `codex-realtime.test.ts` (mapping and preview URL filter),
   `codex-experiment-service.test.ts` (account selection),
   `codex-voice-ipc.test.ts` and `CodexRealtimeVoicePreference.test.tsx`;

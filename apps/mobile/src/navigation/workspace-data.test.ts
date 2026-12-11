@@ -133,7 +133,7 @@ describe('workspace-data multi-environment helpers', () => {
         return [{ projectId: 'proj-r1', path: '/srv/app', name: 'app' }]
       }
       if (method === 'session.list' && options?.environmentId === 'env-remote') {
-        expect(payload).toEqual({ projectId: 'proj-r1', limit: 31, offset: 0 })
+        expect(payload).toEqual({ projectId: 'proj-r1', limit: 31, offset: 0, listedOnly: true })
         return [{ sessionId: 's-remote', title: 'Remote', harnessId: 'codex', updatedAt: 1700000000000, unread: true }]
       }
       if (method === 'session.listSettled' && options?.environmentId === 'env-remote') {

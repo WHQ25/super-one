@@ -213,8 +213,8 @@ export function useProjectSessions({
 
   const hasMore = loadedCount < total
 
-  // A node's `session.list` also returns settled and hidden rows. Paging keeps
-  // counting raw rows (`loadedCount`) so the next offset matches the host's.
+  // Held rows can still be settled or hidden (a pushed row that was just
+  // settled). Paging keeps counting raw rows (`loadedCount`) for the next offset.
   const listedCount = useMemo(() => rows.filter(isListedSession).length, [rows])
   const activityPaths = useMemo(() => key && path ? listActivityPaths(key, path, environmentId) : null, [key, path, environmentId])
   const mergedRows = useMemo(

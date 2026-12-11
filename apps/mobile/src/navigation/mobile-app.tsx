@@ -118,7 +118,7 @@ import {
 import { foldGlassBottomInset, foldableContentInsets, isFoldedCoverWindow, isInnerFoldableWindow, shouldUseTabletMultiPane, workspaceSidebarWidth } from '../layout-state'
 import { useHingePosture } from '../hinge-state'
 import { WorkspaceSidebar } from './workspace-sidebar'
-import { projectListChanged, sessionListChanges, type SessionListRow as SessionRow } from '../session-list-state'
+import { environmentListChanged, projectListChanged, sessionListChanges, type SessionListRow as SessionRow } from '../session-list-state'
 import { WorkspaceListCache } from '../workspace-list-cache'
 import { injectHostMessage as inject, resolveNativeRequest, type NativeActionPorts } from '../native-actions'
 import { useSuggestedTaskLaunch } from './use-suggested-task-launch'
@@ -1201,6 +1201,11 @@ export function MobileApp() {
               }
             }
           }
+        }
+        // A machine that came up gets its projects read and its workspace followed; one that went away stops.
+        if (environmentListChanged(events)) {
+          logSidebar('environment list changed')
+          void multiDeviceRef.current.refreshEnvironments()
         }
       },
       onEvents: (events, epoch) => {

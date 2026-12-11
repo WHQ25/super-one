@@ -4,7 +4,7 @@
  * messages its read model commits. Both serve the same rows to Settings → Usage.
  */
 
-import type { ChatMessage, CodexUsageInfo, ModelUsageInfo, UsageInfo } from './agent-types'
+import type { AgentEvent, ChatMessage, CodexUsageInfo, MessageMetadata, ModelUsageInfo, UsageInfo } from './agent-types'
 import { resolveLegacyHarnessId } from './acp-brand'
 
 export type UsageHarnessKind = 'claude' | 'codex' | 'grok' | 'antigravity' | 'cursor' | 'opencode'
@@ -147,6 +147,34 @@ export function mergeUsageRows(rows: readonly UsageDailyRow[]): UsageDailyRow[] 
   return Array.from(byModel.values())
 }
 
+type MessageUsageEvent = Extract<AgentEvent, { type: 'message_usage' }>
+
+/**
+ * A message's metadata after a `message_usage` event: the turn's usage so far
+ * (with cache reads), the model that served it, and the footer tokens. Every
+ * reducer that keeps messages applies it, so a node's committed messages hold
+ * what the desktop persists and both derive the same statistics from them.
+ * Null when the event carries no turn usage (a context-only update).
+ */
+export function messageUsageMetadata(metadata: MessageMetadata | undefined, event: MessageUsageEvent): MessageMetadata | null {
+  const cacheReadTokens = event.cacheReadTokens ?? 0
+  if (event.inputTokens <= 0 && event.outputTokens <= 0 && cacheReadTokens <= 0) return null
+  return {
+    ...metadata,
+    ...(event.model ? { model: event.model } : {}),
+    usage: {
+      inputTokens: event.inputTokens,
+      outputTokens: event.outputTokens,
+      cacheReadInputTokens: cacheReadTokens,
+      cacheCreationInputTokens: 0,
+    },
+    // Footer tokens for history restore (Grok reports usage mid and late in a turn).
+    ...(event.inputTokens > 0 || event.outputTokens > 0
+      ? { consumedTokens: { input: event.inputTokens, output: event.outputTokens } }
+      : {}),
+  }
+}
+
 export interface SessionUsage {
   usage: UsageDailyRow[]
   activity: ActivityDailyRow[]
@@ -234,7 +262,7 @@ export function deriveSessionUsage(
     } else if (metadata.usage) {
       add(day, metadata.model || harness, usageInfoToStepDelta(metadata.usage))
     } else if (metadata.consumedTokens) {
-      // A node message keeps only the turn's footer tokens: no cache reads or model.
+      // Older node messages kept only the turn's footer tokens: no cache reads or model.
       const { input, output } = metadata.consumedTokens
       add(day, metadata.model || harness, { inputTokens: input, outputTokens: output, cacheReadTokens: 0, cacheCreationTokens: 0 })
     }

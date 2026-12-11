@@ -26,6 +26,7 @@ import { injectHostMessage } from '../native-actions'
 import { TodoPanel } from '../ui/todo-panel'
 import { PendingPromptBar } from '../ui/pending-prompt-bar'
 import { WorktreeRemovedBanner } from '../ui/worktree-removed-banner'
+import { RuntimeHandoffBanner } from '../ui/runtime-handoff-banner'
 import type { PendingPrompt } from '../pending-prompt-state'
 import { useMobileLocale } from '../i18n/context'
 import type { ComposerMode } from '@superone/shared/composer-mode'
@@ -61,6 +62,9 @@ export function ChatScreen(props: {
   loadingConversation?: boolean
   /** The host withdrew the session checkout; replace all composer surfaces with a notice. */
   worktreeRemoved?: boolean
+  /** The previous runtime process still holds the session (`runtime_handoff`). */
+  runtimeHandoffWaiting?: boolean
+  onForceQuitPreviousRuntime?: () => Promise<unknown>
   selection?: ComposerSelection
   webRef: RefObject<WebView | null>
   permissionModes: string[]
@@ -191,8 +195,8 @@ export function ChatScreen(props: {
   // send (landing → live transcript) is not a switch: both of these are then
   // false, and the keyboard stays for the next message.
   useEffect(() => {
-    if (showLanding || props.loadingConversation || voiceComposerShown || props.worktreeRemoved || props.questionDocked) Keyboard.dismiss()
-  }, [showLanding, props.loadingConversation, voiceComposerShown, props.worktreeRemoved, props.questionDocked])
+    if (showLanding || props.loadingConversation || voiceComposerShown || props.worktreeRemoved || props.runtimeHandoffWaiting || props.questionDocked) Keyboard.dismiss()
+  }, [showLanding, props.loadingConversation, voiceComposerShown, props.worktreeRemoved, props.runtimeHandoffWaiting, props.questionDocked])
   const coveringRestore = props.loadingConversation || hold || (coverUntilReady && !rendererReady)
   const hideRenderer = coveringRestore || showLanding || !rendererReady
   // Captured on first mount: changing `injectedJavaScriptBeforeContentLoaded`
@@ -264,11 +268,12 @@ export function ChatScreen(props: {
       {/* Hidden, never unmounted: the native editor clears a sent draft asynchronously, and
           unmounting it mid-send would restore the draft on the way back. */}
       <View testID="chat-composer-stack" style={props.composerHidden ? { display: 'none' } : undefined}>
-        {props.worktreeRemoved ? <WorktreeRemovedBanner /> : <>
+        {props.worktreeRemoved ? <WorktreeRemovedBanner /> : props.runtimeHandoffWaiting && props.onForceQuitPreviousRuntime
+          ? <RuntimeHandoffBanner onStop={props.streaming ? props.onStop : undefined} onForceQuit={props.onForceQuitPreviousRuntime} /> : <>
           {!props.loadingConversation && !props.voiceComposer ? <TodoPanel todos={props.todos} onAllTodosCompleted={props.onAllTodosCompleted} /> : null}
           {props.questionDocked ? null : props.inputComposer ?? props.voiceComposer}
         </>}
-        <View testID="chat-text-composer" style={props.worktreeRemoved || props.inputComposer || props.voiceComposer || props.questionDocked ? { display: 'none' } : undefined}><ChatComposer {...props} /></View>
+        <View testID="chat-text-composer" style={props.worktreeRemoved || props.runtimeHandoffWaiting || props.inputComposer || props.voiceComposer || props.questionDocked ? { display: 'none' } : undefined}><ChatComposer {...props} /></View>
       </View>
     </View>
   )

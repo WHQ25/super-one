@@ -1,7 +1,7 @@
 import { expect, jest, test } from '@jest/globals'
 import { createRef, type ReactNode } from 'react'
 import { Keyboard, Text } from 'react-native'
-import { screen, within } from '@testing-library/react-native'
+import { act, fireEvent, screen, within } from '@testing-library/react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import type { WebView } from 'react-native-webview'
 import { renderWithTheme } from '../test-render'
@@ -30,6 +30,10 @@ function screenUi(overrides: {
   voiceComposer?: ReactNode
   inputComposer?: ReactNode
   worktreeRemoved?: boolean
+  runtimeHandoffWaiting?: boolean
+  streaming?: boolean
+  onStop?: () => void
+  onForceQuitPreviousRuntime?: () => Promise<unknown>
   draft?: string
   collapsedPrompts?: PendingPrompt[]
 } = {}) {
@@ -47,6 +51,8 @@ function screenUi(overrides: {
       voiceComposer={overrides.voiceComposer}
       inputComposer={overrides.inputComposer}
       worktreeRemoved={overrides.worktreeRemoved}
+      runtimeHandoffWaiting={overrides.runtimeHandoffWaiting}
+      onForceQuitPreviousRuntime={overrides.onForceQuitPreviousRuntime}
       collapsedPrompts={overrides.collapsedPrompts}
       permissionModes={['default']}
       permissionMode="default"
@@ -63,7 +69,7 @@ function screenUi(overrides: {
       todos={overrides.todos ? { a: { id: 'a', subject: 'Ship it', description: '', status: 'pending' } } : {}}
       onManageDirectories={noop}
       draft={overrides.draft ?? ''}
-      streaming={false}
+      streaming={overrides.streaming ?? false}
       onWebMessage={noop}
       onWebProcessError={noop}
       onPermissionMode={noop}
@@ -79,7 +85,7 @@ function screenUi(overrides: {
       onDraft={noop}
       onSubmitFromKeyboard={noop}
       onSend={noop}
-      onStop={noop}
+      onStop={overrides.onStop ?? noop}
     />
   </SafeAreaProvider>
 }
@@ -164,6 +170,33 @@ test.each([
   expect(screen.queryByTestId('todo-panel')).toBeNull()
   expect(screen.queryByText('Answer question')).toBeNull()
   expect(screen.queryByText('Voice controls')).toBeNull()
+})
+
+test.each([
+  { scheme: 'dark', locale: 'en', message: 'The previous agent process is still writing to this session. It continues once that process exits.', action: 'Force Quit' },
+  { scheme: 'light', locale: 'zh', message: '上一个 Agent 进程仍在写入此会话，它退出后会话会继续。', action: '强制结束' },
+] as const)('a runtime handoff wait replaces the composer and offers Force Quit in $scheme / $locale', async ({ scheme, locale, message, action }) => {
+  let finish: () => void = () => {}
+  const onForceQuit = jest.fn(() => new Promise<void>((resolve) => { finish = resolve }))
+  await renderWithTheme(screenUi({ runtimeHandoffWaiting: true, onForceQuitPreviousRuntime: onForceQuit, draft: 'Keep this draft' }), scheme, locale)
+
+  expect(screen.getByText(message)).toBeTruthy()
+  expect(screen.queryByLabelText('Message')).toBeNull()
+  const button = screen.getByTestId('runtime-handoff-force-quit')
+  expect(within(button).getByText(action)).toBeTruthy()
+  await act(async () => { fireEvent.press(button) })
+  expect(onForceQuit).toHaveBeenCalledTimes(1)
+  expect(screen.getByTestId('runtime-handoff-force-quit')).toBeDisabled()
+  await act(async () => { finish() })
+  expect(screen.getByTestId('runtime-handoff-force-quit')).not.toBeDisabled()
+  expect(screen.queryByTestId('runtime-handoff-stop')).toBeNull()
+})
+
+test('a send waiting on the runtime handoff can still be stopped', async () => {
+  const onStop = jest.fn()
+  await renderWithTheme(screenUi({ runtimeHandoffWaiting: true, streaming: true, onStop, onForceQuitPreviousRuntime: async () => {} }))
+  await act(async () => { fireEvent.press(screen.getByTestId('runtime-handoff-stop')) })
+  expect(onStop).toHaveBeenCalledTimes(1)
 })
 
 test('a live worktree removal dismisses the keyboard and preserves the editor through session switching', async () => {

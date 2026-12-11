@@ -143,6 +143,15 @@ describe('local sessions on the environment route', () => {
     await expect(runWindowControl(7, () => host.callSession('local', 'own', 'session.reportWorktreeRemoved', {}))).resolves.toBeNull()
   })
 
+  it('forces the previous runtime to quit only for a window holding control', async () => {
+    const { host, own } = localRoute()
+    const forceQuit = vi.fn(() => { own.lease.assertMutation(); return true })
+    Object.assign(own, { forceQuitPreviousRuntime: forceQuit })
+    await expect(host.callSession('local', 'own', 'session.forceQuitPreviousRuntime', {})).rejects.toThrow('local session control needs a window')
+    await expect(runWindowControl(7, () => host.callSession('local', 'own', 'session.forceQuitPreviousRuntime', {}))).resolves.toEqual({ ok: true })
+    expect(forceQuit).toHaveBeenCalledOnce()
+  })
+
   it('gives each window its own grant, yields to a phone, and edits metadata without one', async () => {
     const { host, domain, store } = localRoute()
     await runWindowControl(7, () => host.interruptSession('local', 'own'))

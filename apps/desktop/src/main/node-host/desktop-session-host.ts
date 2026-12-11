@@ -272,6 +272,7 @@ export class DesktopSessionHost extends DesktopSessionReads<DesktopSessionRow> i
       'sessionList.deleteOlderThan',
       'session.reportWorktreeRemoved',
       'session.forceRecover',
+      'session.forceQuitPreviousRuntime',
     ])
   }
 
@@ -417,6 +418,7 @@ export class DesktopSessionHost extends DesktopSessionReads<DesktopSessionRow> i
         await session.forceRecoverRun(input.message as string | undefined)
         return { ok: true }
       }
+      case 'session.forceQuitPreviousRuntime': return { ok: session.forceQuitPreviousRuntime() }
       case 'session.reportWorktreeRemoved': {
         const { worktreePath, projectPath } = session.snapshot
         if (worktreePath && !worktreeExists(worktreePath, projectPath)) await session.markWorktreeRemoved()

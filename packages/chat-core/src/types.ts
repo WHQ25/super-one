@@ -92,6 +92,8 @@ export interface ChatCoreSession {
    * by plugin name in the order the plugins first set one.
    */
   pluginStatus: Record<string, string>
+  /** The previous runtime process still holds the session; the next one waits for it to exit. */
+  runtimeHandoffWaiting: boolean
   apiRetry: {
     attempt: number
     maxRetries?: number

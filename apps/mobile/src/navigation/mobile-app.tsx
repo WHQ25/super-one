@@ -157,7 +157,7 @@ import { ProjectPickerScreen } from '../screens/project-picker-screen'
 import { SessionSearchScreen } from '../screens/session-search-screen'
 import { AddProjectScreen } from '../screens/add-project-screen'
 import { WorktreeScreen } from '../screens/worktree-screen'
-import { errorMessage, isTransientChannelStatus, runUiAction } from '../ui-action'
+import { errorMessage, isTransientChannelStatus, runUiAction, runUiActionResult } from '../ui-action'
 import { FilesScreen } from '../screens/files-screen'
 import { ChatScreen } from '../screens/chat-screen'
 import { PairingsScreen } from '../screens/pairings-screen'
@@ -354,7 +354,7 @@ export function MobileApp() {
   )
   const [workflowsOpen, setWorkflowsOpen] = useState(false)
   const {
-    sandboxInfo, sessionGoal, sessionAgents, sessionWorktree, usage, rateLimit, cacheExpiry,
+    sandboxInfo, sessionGoal, sessionAgents, sessionWorktree, runtimeHandoffWaiting, usage, rateLimit, cacheExpiry,
     sync: syncSessionIndicators, reset: resetSessionIndicators,
   } = useSessionIndicators()
   /**
@@ -3319,6 +3319,8 @@ export function MobileApp() {
       {route === 'chat' ? (
         <ChatScreen provider={selectedProvider}
           worktreeRemoved={sessionWorktree.removed}
+          runtimeHandoffWaiting={runtimeHandoffWaiting}
+          onForceQuitPreviousRuntime={() => runUiActionResult(() => runtimeRef.current?.forceQuitPreviousRuntime(), setStatus, 'failed to force quit')}
           scheduledSend={scheduledSend.controls}
           hasConversation={hasTranscript}
           composerMode={nextTurnMode}

@@ -24,6 +24,30 @@ enabled by `apps/desktop/src/main/codex/app-server-connection.ts`).
   send uses `thread/resume`. Desktop `codex-turn.test.ts` covers missing/empty
   rollouts, retained identity, and retries on fresh conversations.
 
+## One writer per thread until its process exits
+
+- **Behavior:** an app-server that opened a thread (`thread/start`, `thread/resume`,
+  `thread/fork`) holds an OS lock under `$CODEX_HOME/thread-writer-locks/` until
+  the process exits. Another process's `thread/resume` fails with JSON-RPC
+  `-32600` "thread … already has an active writer" and logs an `ERROR` line to
+  stderr. The lock file names no PID. On SIGTERM Codex drains in-flight work
+  before exiting (21 s observed); SIGKILL releases the lock at once.
+- **Observed:** Codex 0.173.0 `app-server`, two processes on one `CODEX_HOME`
+  after a first turn (the rollout must exist), with SIGTERM and SIGKILL.
+- **Depends on it:** desktop `app-server-connection.ts` records the threads each
+  app-server opened; when it is closed, a resume of one of them on another
+  connection waits for that exit and announces a wait longer than a second
+  (`runtime_handoff`). The user may force quit the old process
+  (`session.forceQuitPreviousRuntime`); nothing kills it on a timer. A writer
+  that is not SuperOne's own surfaces as a readable resume error. A JSON-RPC
+  refusal does not recycle the shared connection, even with fresh stderr. The
+  node runner instead awaits its own process exit, with SIGKILL after 2 s
+  (`packages/codex/src/app-server-client.ts`).
+- **Guard:** desktop `app-server-connection.test.ts` (handoff, announcement,
+  force quit, refused resume), `codex-connection-reuse.test.ts` (shared resume,
+  refusal keeps the connection, Stop during a resume), `codex-backend.test.ts`
+  (`runtime_handoff` events and force quit).
+
 ## Remote plugin catalog identity
 
 - **Behavior:** A remote-only marketplace has `path: null`; its plugin source is

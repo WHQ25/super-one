@@ -204,6 +204,9 @@ function reduceEvent(
     case 'api_retry':
       return reduceUsage(session, event, ports)
 
+    case 'runtime_handoff':
+      return { runtimeHandoffWaiting: event.waiting }
+
     case 'hook_started':
     case 'hook_complete':
     case 'hook_progress':

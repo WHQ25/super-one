@@ -229,6 +229,8 @@ export function reduceLifecycle(
         // Terminal state of an undeclared wire message can go missing; clearing on
         // any turn end guarantees the running indicator cannot get stranded.
         ...(event.status !== 'streaming' ? { runningSlashCommand: null } : {}),
+        // A live-only wait whose end this client missed must not keep the composer away.
+        ...(event.status === 'idle' ? { runtimeHandoffWaiting: false } : {}),
       }
 
     case 'session_init':

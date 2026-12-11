@@ -28,4 +28,18 @@ describe('EventLog live-only session events', () => {
     expect(log.streaming()).toEqual([])
     expect(log.streamingAfter('s', 0) ?? []).toEqual([])
   })
+
+  it('publishes a runtime handoff wait live without storing it', () => {
+    const db = openNodeDatabase(':memory:')
+    dbs.push(db)
+    const log = new EventLog(db, 'env')
+    const seen: EnvironmentEventEnvelope[] = []
+    log.onAppend((envelope) => seen.push(envelope))
+
+    const wait = log.appendSession({ sessionId: 's', eventType: 'session.agent_event', payload: { event: { type: 'runtime_handoff', waiting: true } } })
+
+    expect(seen).toHaveLength(1)
+    expect(wait.ephemeral).toBe(true)
+    expect(db.prepare('SELECT payload_json FROM environment_events').all()).toEqual([])
+  })
 })

@@ -977,6 +977,10 @@ export class ChatRuntime {
     if (action === 'cancel') await this.client.controlledRpc(ref, 'session.inbox.cancel', { inboxId })
     else await this.client.controlledRpc(ref, 'session.inbox.update', { inboxId, delivery: action })
   }
+  /** Kill the previous runtime process this session waits on (`runtime_handoff`). */
+  async forceQuitPreviousRuntime(): Promise<void> {
+    await this.control('session.forceQuitPreviousRuntime')
+  }
   async reconnectAgent() {
     const result = await readRuntimeSession<{ ok: boolean }>(this.client, this.sessionRef(), 'session.connection.reconnect')
     if (!result.ok) throw new Error('This session is not connected to an agent')

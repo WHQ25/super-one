@@ -398,6 +398,8 @@ export interface SessionBackend {
   setUltracode?(enabled: boolean): Promise<void>
   setClaudeFastMode?(enabled: boolean): Promise<void>
   hasActiveBackgroundTasks?(): boolean
+  /** Kill the previous runtime process the next one waits on (`runtime_handoff`). False when none. */
+  forceQuitPreviousRuntime?(): boolean
   /** Subscription account the live runtime signed in with; null without a runtime or when untracked. */
   runtimeAccountId?(): string | null
   /** Timers inside the runtime (Claude CronCreate / ScheduleWakeup / `/loop`) that a release would drop. */
@@ -605,6 +607,8 @@ export interface Session {
   startQueuedMessages(): Promise<boolean>
   /** Cursor local: expire wedged run via LocalSendOptions.force. Optional on other harnesses. */
   forceRecoverRun?(message?: string): Promise<void>
+  /** Kill the previous runtime process this session waits on. False when it waits on none. */
+  forceQuitPreviousRuntime(): boolean
   prewarm(hint?: PrewarmHint): void
   dequeueMessage(clientMessageId: string): Promise<boolean>
   /** `queued_messages_changed` for the current host queue; null when it is empty. */

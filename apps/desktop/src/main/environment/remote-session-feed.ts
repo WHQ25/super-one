@@ -1,4 +1,4 @@
-import { HARNESS_CATALOG_CHANGED, type AdvertisedHarnessId, type EnvironmentEventEnvelope, type SessionStreamFrame, type TopicInterest, type TopicNoticeFrame, type TopicSubscribeInput } from '@superone/shared/environment'
+import { HARNESS_CATALOG_CHANGED, type AdvertisedHarnessId, type EnvironmentEventEnvelope, type SessionStreamFrame, type TopicCatchUpFrame, type TopicInterest, type TopicNoticeFrame, type TopicSubscribeInput } from '@superone/shared/environment'
 import { harnessIdsFromCatalogEvent } from './harness-catalog-refresh'
 import { SESSION_LIST_EVENT_TYPES, topicKey, type TopicRef } from '@superone/shared/environment/topics'
 import type { RpcStreamHandlers } from '@superone/shared/environment/rpc-connection'
@@ -104,7 +104,7 @@ export class RemoteSessionFeed {
 
   /** A native downstream joins this same upstream, with a one-shot cursor cut rather than another socket stream. */
   followTopics(input: Omit<TopicSubscribeInput, 'subscriptionId'>, handlers: RpcStreamHandlers,
-    catchUp: () => Promise<SessionStreamFrame>): Promise<RemoteTopicStream> {
+    catchUp: () => Promise<TopicCatchUpFrame>): Promise<RemoteTopicStream> {
     if (this.failure) return Promise.reject(this.failure)
     return this.native.open(input, handlers, async () => { await this.start(); await this.applyInterest() }, catchUp)
   }

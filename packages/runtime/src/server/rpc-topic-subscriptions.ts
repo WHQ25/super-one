@@ -1,4 +1,4 @@
-import { OPERATION_SCOPES, type EnvironmentEventEnvelope, type SessionStreamFrame } from '@superone/shared/environment'
+import { OPERATION_SCOPES, type EnvironmentEventEnvelope, type TopicCatchUpFrame, type TopicNoticeFrame } from '@superone/shared/environment'
 import type { AgentEvent } from '@superone/shared/agent-types'
 import { AGENT_EVENT_BATCH_MS } from '@superone/shared/agent-event-batcher'
 import { readTopicRef, topicKey, type TopicRef, type TopicVersionCursor } from '@superone/shared/environment/topics'
@@ -82,34 +82,8 @@ export function handleTopicSubscribe(payload: unknown, ctx: RpcContext, servesMe
     const notices = ctx.topicNotices?.open({ topics, cursors, policy: streams.delivery?.policy,
       snapshot: topic => snapshotTopic(topic, ctx),
       push: frame => {
-        if (!meshHarnessFilterActive(ctx.client)) {
-          streams.push({ type: 'topic', subscriptionId, frame })
-          return
-        }
-        const events = frame.events.flatMap((event): AgentEvent[] => {
-          // A pushed list row skips the page read's harness filter: this client re-reads instead.
-          if (event.type === 'session_list_changed') return [{ type: event.type, projectPath: event.projectPath }]
-          if (event.type !== 'session_activity') return [event]
-          const harness = ctx.sessions.get(event.activity.sessionId)?.harnessId ?? event.activity.provider
-          return meshSessionVisible(ctx.client, harness) ? [event] : []
-        })
-        let snapshot = frame.snapshot
-        if (snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) && Array.isArray((snapshot as { activities?: unknown }).activities)) {
-          const base = snapshot as { activities: Array<{ sessionId?: string; provider?: string | null; harnessId?: string | null }> }
-          snapshot = {
-            ...base,
-            activities: base.activities.filter((activity) => {
-              const harness = (activity.sessionId ? ctx.sessions.get(activity.sessionId)?.harnessId : undefined) ?? activity.harnessId ?? activity.provider
-              return meshSessionVisible(ctx.client, harness)
-            }),
-          }
-        }
-        if (events.length === 0 && snapshot === undefined && frame.events.length > 0) return
-        streams.push({
-          type: 'topic',
-          subscriptionId,
-          frame: { ...frame, events, ...(snapshot !== undefined ? { snapshot } : {}) },
-        })
+        const visible = visibleNotice(frame, ctx)
+        if (visible) streams.push({ type: 'topic', subscriptionId, frame: visible })
       },
     }) ?? null
     streams.open(subscriptionId, combineStreams(stream, terminals, drafts, notices))
@@ -120,16 +94,42 @@ export function handleTopicSubscribe(payload: unknown, ctx: RpcContext, servesMe
   }
 }
 
+/** A notice as this client may see it: a narrowed mesh grant drops other harnesses' rows; null when nothing is left. */
+function visibleNotice(frame: TopicNoticeFrame, ctx: RpcContext): TopicNoticeFrame | null {
+  if (!meshHarnessFilterActive(ctx.client)) return frame
+  const events = frame.events.flatMap((event): AgentEvent[] => {
+    // A pushed list row skips the page read's harness filter: this client re-reads instead.
+    if (event.type === 'session_list_changed') return [{ type: event.type, projectPath: event.projectPath }]
+    if (event.type !== 'session_activity') return [event]
+    const harness = ctx.sessions.get(event.activity.sessionId)?.harnessId ?? event.activity.provider
+    return meshSessionVisible(ctx.client, harness) ? [event] : []
+  })
+  let snapshot = frame.snapshot
+  if (snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) && Array.isArray((snapshot as { activities?: unknown }).activities)) {
+    const base = snapshot as { activities: Array<{ sessionId?: string; provider?: string | null; harnessId?: string | null }> }
+    snapshot = {
+      ...base,
+      activities: base.activities.filter((activity) => {
+        const harness = (activity.sessionId ? ctx.sessions.get(activity.sessionId)?.harnessId : undefined) ?? activity.harnessId ?? activity.provider
+        return meshSessionVisible(ctx.client, harness)
+      }),
+    }
+  }
+  if (events.length === 0 && snapshot === undefined && frame.events.length > 0) return null
+  return { ...frame, events, ...(snapshot !== undefined ? { snapshot } : {}) }
+}
+
 /** A bounded cursor read for consumers joining an already shared upstream stream. */
 export function handleTopicCatchUp(payload: unknown, ctx: RpcContext): RpcResult {
   const p = asRecord(payload)
   const afterSequence = String(p.afterSequence ?? '')
   const versions = streamVersions(p.versions)
   const topics = readTopics(p.topics)
-  if (!/^\d+$/.test(afterSequence) || !versions || !topics) return { error: { code: 'invalid_argument', message: 'valid topic cursor required' } }
+  const cursors = topicCursors(p.topicCursors)
+  if (!/^\d+$/.test(afterSequence) || !versions || !topics || !cursors) return { error: { code: 'invalid_argument', message: 'valid topic cursor required' } }
   const denied = authorizeTopics(topics, ctx)
   if (denied) return denied
-  const frame: SessionStreamFrame = { sequence: afterSequence, epoch: ctx.sessions.streamEpoch(), events: [] }
+  const frame: TopicCatchUpFrame = { sequence: afterSequence, epoch: ctx.sessions.streamEpoch(), events: [] }
   let bytes = 0
   let overflow = false
   const recovery = new Set<string>()
@@ -161,7 +161,14 @@ export function handleTopicCatchUp(payload: unknown, ctx: RpcContext): RpcResult
   if (overflow) frame.recover = topics
   else if (recovered.length) frame.recover = recovered
   if (recovery.size) { frame.resnapshot = [...recovery]; frame.recover ??= topics.filter(topic => topic.kind === 'session' && recovery.has(topic.sessionId)) }
-  return { result: ctx.streams?.delivery ? deliverFrame(frame, ctx.streams.delivery, ctx.sessions).frame : frame }
+  // Each workspace topic resumes at this same cut: publishers push the replay or snapshot while opening.
+  const notices: TopicNoticeFrame[] = []
+  ctx.topicNotices?.open({ topics, cursors, policy: ctx.streams?.delivery?.policy,
+    snapshot: topic => snapshotTopic(topic, ctx),
+    push: notice => { const visible = visibleNotice(notice, ctx); if (visible) notices.push(visible) },
+  }).close()
+  const delivered = ctx.streams?.delivery ? deliverFrame(frame, ctx.streams.delivery, ctx.sessions).frame : frame
+  return { result: notices.length ? { ...delivered, notices } : delivered }
 }
 
 /** A stream's topics, or null when any entry is not a topic ref. An empty list is a stream that is idle for now. */

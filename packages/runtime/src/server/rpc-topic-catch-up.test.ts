@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { SessionStreamFrame } from '@superone/shared/environment'
+import type { SessionStreamFrame, TopicCatchUpFrame } from '@superone/shared/environment'
+import type { AgentEvent } from '@superone/shared/agent-types'
+import { topicKey, type TopicRef } from '@superone/shared/environment/topics'
+import { VersionedTopicLog } from '../stream'
 import { openNodeDatabase, type NodeDatabase } from '../db'
 import { EventLog } from '../session/event-log'
 import { CATCH_UP_MAX_ROWS } from './event-stream'
@@ -73,6 +76,32 @@ describe('native cursor cut for a shared stream follower', () => {
     expect(frame.events).toEqual([])
     expect(frame.recover).toEqual(f.topics)
     expect(frame.sequence).toBe(f.log.headSequence())
+  })
+  it('resumes each workspace topic at the cut, from its cursor or a snapshot', () => {
+    const f = fixture()
+    const list: TopicRef = { kind: 'sessionList', environmentId: 'env' }
+    const log = new VersionedTopicLog<AgentEvent>()
+    for (let i = 0; i < 3; i++) log.append({ type: 'session_list_changed', projectPath: '/p' })
+    const close = vi.fn()
+    // A publisher pushes each topic's resume while opening, as the CLI and desktop ones do.
+    f.ctx.topicNotices = { open: input => {
+      for (const topic of input.topics) {
+        const resumed = log.since(input.cursors[topicKey(topic)])
+        input.push(resumed.kind === 'replay'
+          ? { topic, cursor: resumed.cursor, events: resumed.items }
+          : { topic, cursor: resumed.cursor, events: [], snapshot: input.snapshot(topic) })
+      }
+      return { setTopics: () => {}, close }
+    } }
+    f.ctx.projects = { list: () => [] } as unknown as RpcContext['projects']
+    Object.assign(f.ctx.sessions, { list: () => [] })
+    const fresh = handleTopicCatchUp({ afterSequence: '0', topics: [list] }, f.ctx).result as TopicCatchUpFrame
+    expect(fresh.notices).toEqual([{ topic: list, cursor: log.cursor(), events: [], snapshot: expect.anything() }])
+    const resumed = handleTopicCatchUp({ afterSequence: '0', topics: [list],
+      topicCursors: { [topicKey(list)]: { epoch: log.cursor().epoch, version: 1 } } }, f.ctx).result as TopicCatchUpFrame
+    expect(resumed.notices).toEqual([{ topic: list, cursor: log.cursor(), events: [expect.anything(), expect.anything()] }])
+    expect(close).toHaveBeenCalledTimes(2)
+    expect(handleTopicCatchUp({ afterSequence: '0', topics: [list], topicCursors: { bad: 1 } }, f.ctx).error?.code).toBe('invalid_argument')
   })
   it('refuses invalid cursors, cross-environment topics and missing scopes before reading', () => {
     const f = fixture()

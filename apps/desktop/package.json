@@ -214,7 +214,7 @@
     "@modelcontextprotocol/ext-apps": "2.1.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@musistudio/llms": "1.0.53",
-    "@openai/codex": "0.173.0",
+    "@openai/codex": "0.177.1",
     "@opencode-ai/models": "^0.0.151",
     "@opencode-ai/sdk": "^1.19.6",
     "@opencode/client": "2.4.4",

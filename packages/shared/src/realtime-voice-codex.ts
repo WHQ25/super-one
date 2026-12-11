@@ -139,7 +139,6 @@ export function buildCodexRealtimeStartParams(threadId: string, request: Realtim
     ...(startInstructions ? { realtimeStartInstructions: startInstructions } : {}),
     ...(endInstructions ? { realtimeEndInstructions: endInstructions } : {}),
     flushTranscriptTailOnSessionEnd: true,
-    ...(request.voice ? { voice: request.voice } : {}),
     transport: { type: 'webrtc', sdp: request.sdp },
   }
 }

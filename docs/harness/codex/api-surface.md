@@ -1,10 +1,10 @@
 # Codex API surface
 
-Ledger version: `0.173.0` · Check: `bun scripts/harness-api-inventory.ts codex`
+Ledger version: `0.177.1` · Check: `bun scripts/harness-api-inventory.ts codex`
 
 Inventoried from the pinned npm binary, with and without `--experimental`. The
 checker covers RPC method names; field-level changes and feature flags are
-reviewed in [the upgrade record](upgrades/0.173.0.md). A notification appearing
+reviewed in [the upgrade record](upgrades/0.177.1.md). A notification appearing
 in the stable generated schema does not make its underlying feature stable.
 
 Statuses describe actual SuperOne integration, not every upstream field. `used`
@@ -144,12 +144,15 @@ voices still come from
 | `account/bedrock/discover` | unused | No client call or dedicated handler. | — |
 | `account/bedrock/setup` | unused | No client call or dedicated handler. | — |
 | `account/gcp/setup` | unused | No native GCP onboarding flow. | — |
+| `account/voiceSettings/read` | unused | No client call or dedicated handler. | — |
+| `account/voiceSettings/write` | unused | No client call or dedicated handler. | — |
 | `accountSession/list` | unused | SuperOne owns isolated account profiles. | — |
 | `accountSession/switch` | unused | Conversations remain bound to their selected account. | — |
 | `collaborationMode/list` | unused | No client call or dedicated handler. | — |
 | `environment/add` | unused | No client call or dedicated handler. | — |
 | `environment/info` | unused | No client call or dedicated handler. | — |
 | `environment/status` | unused | No client call or dedicated handler. | — |
+| `fs/createUniqueDirectory` | unused | No client call or dedicated handler. | — |
 | `fuzzyFileSearch/sessionStart` | unused | No client call or dedicated handler. | — |
 | `fuzzyFileSearch/sessionStop` | unused | No client call or dedicated handler. | — |
 | `fuzzyFileSearch/sessionUpdate` | unused | No client call or dedicated handler. | — |
@@ -183,11 +186,13 @@ voices still come from
 | `thread/backgroundTerminals/list` | unused | No client call or dedicated handler. | — |
 | `thread/backgroundTerminals/terminate` | unused | No client call or dedicated handler. | — |
 | `thread/decrement_elicitation` | unused | No client call or dedicated handler. | — |
+| `thread/environment/attach` | unused | SuperOne does not select remote environments mid-turn. | — |
 | `thread/guardianReview` | unused | No injected-command review caller. | — |
 | `thread/increment_elicitation` | unused | No client call or dedicated handler. | — |
 | `thread/items/read` | unused | Experimental bounded item lookup; SuperOne owns transcript pagination. | — |
 | `thread/memory/read` | unused | Experimental memory-summary read. No client call. | — |
 | `thread/memoryMode/set` | unused | No client call or dedicated handler. | — |
+| `thread/metadata/list` | unused | No client call or dedicated handler. | — |
 | `thread/prepareApprovedPlan` | unused | Experimental plan handoff into a fresh thread. SuperOne owns plan approval. | — |
 | `thread/prediction/request` | unused | Unused. Source through rust-v0.169.0 still returns not implemented. The last live probe was 0.165.0. Suggestions use `thread/sample`. | — |
 | `thread/queue/add` | used | Calls the app-server RPC. | `apps/desktop/src/main/session/backends/codex-backend.ts` |
@@ -202,7 +207,7 @@ voices still come from
 | `thread/realtime/appendText` | unused | No client call or dedicated handler. | — |
 | `thread/realtime/list` | unused | Voice timeline uses `thread/timeline/list`; dedicated realtime query unused. | — |
 | `thread/realtime/listVoices` | partial | Desktop/phone official-account voice catalog prefers v3, falls back to v1, and validates defaultV1. | `apps/desktop/src/main/codex/codex-realtime.ts` |
-| `thread/realtime/start` | partial | Desktop and paired-phone official-account WebRTC; backendReasoningStatus, voiceSessionId, and custom-provider audio are unused. | `apps/desktop/src/main/codex/codex-realtime.ts` |
+| `thread/realtime/start` | partial | Desktop and paired-phone official-account WebRTC. The voice is the ChatGPT account preference; 0.176 removed the `voice` parameter. backendReasoningStatus, voiceSessionId, and custom-provider audio are unused. | `apps/desktop/src/main/codex/codex-realtime.ts` |
 | `thread/realtime/stop` | partial | Host-owned desktop/paired-phone voice lifecycle; stop preserves delegated turns. | `apps/desktop/src/main/codex/codex-realtime.ts` |
 | `thread/sample` | used | After a successful root turn, and when an idle composer shows a thread whose latest turn already completed, desktop and node request one prompt suggestion at `effort: low`. Plan mode, custom providers, child threads, and in-flight turns are skipped. `allowInProgressTurn` and `model` are omitted. The server uses the parent model and keeps the parent effort when a cache-preserving change is unsupported. Unreadable text leaves the composer unchanged. | `packages/codex/src/prompt-sample.ts`, `packages/codex/src/prompt-prediction.ts` |
 | `thread/sample/cancel` | used | Abort or the 30s sample timeout cancels that request id. | `packages/codex/src/app-server-client.ts`, `apps/desktop/src/main/codex/app-server-connection.ts` |
@@ -315,6 +320,7 @@ None in the pinned schema.
 | `thread/realtime/transcript/delta` | used | Consumes the notification. | `apps/desktop/src/main/codex/codex-realtime.ts` |
 | `thread/realtime/transcript/done` | used | Consumes the notification. | `apps/desktop/src/main/codex/codex-realtime.ts` |
 | `thread/reverted` | unused | No client call or dedicated handler. | — |
+| `thread/sample/textDelta` | unused | Prompt suggestions omit `stream`, so the server does not emit it. | — |
 | `thread/section/changed` | n/a | SuperOne owns sidebar organization. | — |
 | `thread/search/partial` | unused | Streaming search partials; no `thread/search/stream` caller. | — |
 | `thread/settings/updated` | partial | Diagnostic logging only; no complete settings reducer. | `apps/desktop/src/main/codex/codex-notification-dispatcher.ts` |

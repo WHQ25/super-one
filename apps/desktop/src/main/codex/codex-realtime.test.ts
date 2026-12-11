@@ -62,17 +62,18 @@ describe('Codex realtime protocol mapping', () => {
   })
 
   it('uses frameless v3 so Codex negotiates quicksilver v2', () => {
-    const params = buildCodexRealtimeStartParams('t1', { sdp: 'offer', voice: 'cove' })
+    const params = buildCodexRealtimeStartParams('t1', { sdp: 'offer' })
 
     expect(params).toMatchObject({
       threadId: 't1',
       version: 'v3',
       outputModality: 'audio',
       codexResponseHandoffMode: 'bemTags',
-      voice: 'cove',
       transport: { type: 'webrtc', sdp: 'offer' },
     })
     expect(params).not.toHaveProperty('model')
+    // 0.176 removed the parameter; the ChatGPT account preference picks the voice.
+    expect(params).not.toHaveProperty('voice')
     expect(params).not.toHaveProperty('prompt')
     expect(params).not.toHaveProperty('realtimeStartInstructions')
     expect(params).not.toHaveProperty('realtimeEndInstructions')
@@ -91,10 +92,6 @@ describe('Codex realtime protocol mapping', () => {
     expect(instructions).toMatch(/session_collab_start/)
     expect(instructions).toMatch(/Do not use.*spawn_agent/i)
     expect(instructions).toMatch(/Codex, Claude Code, or another configured harness/)
-  })
-
-  it('lets app-server choose its current default voice when none is configured', () => {
-    expect(buildCodexRealtimeStartParams('t1', { sdp: 'offer' })).not.toHaveProperty('voice')
   })
 
   it('prefers the dedicated v3 voice catalog', () => {

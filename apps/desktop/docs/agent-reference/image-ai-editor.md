@@ -134,7 +134,7 @@ The composer's run mode picks the exit (`image-ai-editor-handoff.ts`):
 - Transparent pixels show on a checkerboard (`.image-checkerboard`) in the
   editor and in `ImagePreview`.
 - `ImagePreview` scales an SVG to fill the view regardless of its declared size.
-- The generated-image viewer offers **Compare with Source** (`ImageCompare`)
+- The generated-image viewer offers **Compare with Source** (`image-ai-editor/ImageCompare`)
   when the item has reference images; the first reference is the source.
 - `readFileAsDataUri` reads `.svg`; adding an SVG to the chat attaches a PNG
   rendering (`rasterizeSvg` in `lib/svg-source.ts`) and notes the file's path.

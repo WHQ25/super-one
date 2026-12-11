@@ -6,10 +6,11 @@ import type { HarnessId } from './types'
  * gets persisted. The renderer keeps its own unified reducer for live display,
  * so a mismatch here is invisible until the session is reopened cold.
  *
- * - `claude`: `message_start` → `content_delta`* → `message_complete`.
+ * - `message-lifecycle`: `message_start` → `content_delta`* → `message_complete`.
+ *   Named by event shape: every streamed harness but Codex speaks it.
  * - `codex`: `content_delta`* + a terminal `metadata.codex` payload.
  */
-export type MessageDialect = 'claude' | 'codex'
+export type MessageDialect = 'message-lifecycle' | 'codex'
 
 /**
  * Exhaustive by construction: `Record<HarnessId, …>` means a new harness fails
@@ -19,12 +20,12 @@ export type MessageDialect = 'claude' | 'codex'
  * transcripts rendered live and came back user-only after a restart.
  */
 export const MESSAGE_DIALECT_BY_HARNESS: Record<HarnessId, MessageDialect> = {
-  claude: 'claude',
-  'acp-grok': 'claude',
-  'acp-antigravity': 'claude',
-  cursor: 'claude',
-  opencode: 'claude',
-  dsh: 'claude',
+  claude: 'message-lifecycle',
+  'acp-grok': 'message-lifecycle',
+  'acp-antigravity': 'message-lifecycle',
+  cursor: 'message-lifecycle',
+  opencode: 'message-lifecycle',
+  dsh: 'message-lifecycle',
   codex: 'codex',
 }
 

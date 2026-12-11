@@ -97,7 +97,7 @@ export const DEFAULT_AGENTS_CONFIRM_TIMEOUT_MS = SESSION_AGENTS_CONFIRM_TIMEOUT_
 
 // TurnImageAttachment used by TurnOpts / send queue.
 
-/** Match desktop extractClaudeTitle: first user text, stripped, capped at SESSION_TITLE_MAX_CHARS. */
+/** Match desktop extractFirstUserTitle: first user text, stripped, capped at SESSION_TITLE_MAX_CHARS. */
 export function deriveSessionTitleFromUserText(text: string): string | null {
   const cleaned = stripMiniAppMarkup(text).trim().replace(/\s+/g, ' ')
   if (!cleaned) return null

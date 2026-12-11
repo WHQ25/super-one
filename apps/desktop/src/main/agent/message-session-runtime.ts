@@ -22,7 +22,7 @@ export interface TaskProgressEntry {
   toolHistory: Array<{ toolName: string; description: string }>
 }
 
-export interface ClaudeSessionRuntime {
+export interface MessageSessionRuntime {
   projectPath: string
   sessionId: string | null
   messages: ChatMessage[]
@@ -41,20 +41,20 @@ function upsertMessage(messages: ChatMessage[], next: ChatMessage): ChatMessage[
 }
 
 function appendSessionRecap(
-  runtime: ClaudeSessionRuntime,
+  runtime: MessageSessionRuntime,
   summary: string,
   auto?: boolean,
-): ClaudeSessionRuntime {
+): MessageSessionRuntime {
   const row = buildRecapMessage(`session_recap_${Date.now().toString(36)}`, new Date().toISOString(), summary, auto)
   const messages = withRecapRow(runtime.messages, row)
   return messages ? { ...runtime, messages } : runtime
 }
 
-export function createClaudeRuntime(
+export function createMessageRuntime(
   projectPath: string,
   sessionId: string | null,
-  overrides: Partial<ClaudeSessionRuntime> = {},
-): ClaudeSessionRuntime {
+  overrides: Partial<MessageSessionRuntime> = {},
+): MessageSessionRuntime {
   return {
     projectPath,
     sessionId,
@@ -156,10 +156,10 @@ export function applyContentDeltaEvent(
   })
 }
 
-export function applyClaudeEventToRuntime(
-  runtime: ClaudeSessionRuntime,
+export function applyMessageEventToRuntime(
+  runtime: MessageSessionRuntime,
   event: AgentEvent,
-): ClaudeSessionRuntime {
+): MessageSessionRuntime {
   switch (event.type) {
     case 'message_start': {
       const inherited = withInheritedRealtimeDelegation(runtime.messages, event.message)
@@ -500,7 +500,7 @@ export function buildUserMessage(
   }
 }
 
-export function extractClaudeTitle(messages: ChatMessage[]): string | undefined {
+export function extractFirstUserTitle(messages: ChatMessage[]): string | undefined {
   const text = messages.find((message) => message.role === 'user')?.content
     .filter((block) => block.type === 'text')
     .map((block) => block.text)

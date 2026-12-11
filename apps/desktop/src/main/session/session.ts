@@ -63,13 +63,13 @@ import { logWorktreeWrite } from '@superone/shared/session-worktree-log'
 import { trace } from '../agent/event-trace'
 import { getSandboxCapability } from '../sandbox-platform'
 import {
-  applyClaudeEventToRuntime,
+  applyMessageEventToRuntime,
   buildUserMessage,
-  extractClaudeTitle,
+  extractFirstUserTitle,
   lastModelUsageSnapshot,
-  type ClaudeSessionRuntime,
+  type MessageSessionRuntime,
   type TaskProgressEntry,
-} from '../agent/claude-session-runtime'
+} from '../agent/message-session-runtime'
 import {
   applyCodexEventToRuntime,
   finalizeCodexAssistantMessage,
@@ -2821,8 +2821,8 @@ export class Session implements SessionContract {
     }
     const dialect = messageDialectFor(this.harnessId)
     switch (dialect) {
-      case 'claude':
-        this.applyClaudeDialectEvent(event)
+      case 'message-lifecycle':
+        this.applyMessageLifecycleEvent(event)
         return
       case 'codex':
         this.applyCodexDialectEvent(event)
@@ -2834,8 +2834,8 @@ export class Session implements SessionContract {
     }
   }
 
-  private applyClaudeDialectEvent(event: AgentEvent): void {
-    const runtime: ClaudeSessionRuntime = {
+  private applyMessageLifecycleEvent(event: AgentEvent): void {
+    const runtime: MessageSessionRuntime = {
       projectPath: this.projectPath,
       sessionId: this.id,
       messages: this._messages,
@@ -2846,7 +2846,7 @@ export class Session implements SessionContract {
       worktreePath: null,
       taskProgress: this._taskProgress,
     }
-    const next = applyClaudeEventToRuntime(runtime, event)
+    const next = applyMessageEventToRuntime(runtime, event)
     this.replaceMessages(next.messages)
     this._totalCostUsd = next.totalCostUsd
     this._contextTokens = next.contextTokens
@@ -3340,7 +3340,7 @@ export class Session implements SessionContract {
   private computeTitle(): string | null {
     if (this._title) return this._title
     if (this._messages.length === 0) return null
-    return extractClaudeTitle(this._messages) ?? null
+    return extractFirstUserTitle(this._messages) ?? null
   }
 
   private assertStarted(): void {

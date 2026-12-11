@@ -275,7 +275,7 @@ varies per harness is how good the classification is, so the gap is never "no UI
 | Event payload | `message_error` carries `errorInfo?: AgentErrorInfo` (`packages/shared/src/agent-types.ts`) |
 | Shared classifier | `packages/shared/src/agent-error.ts` — `buildAgentErrorInfo(raw, overrides)`; explicit overrides always beat the text regex |
 | Renderer state | `packages/chat-core/src/lifecycle.ts` → `metadata.errorInfo` (no text block) |
-| **Persistence** | `M/agent/claude-session-runtime.ts` (claude/acp/opencode/cursor) **and** the codex branch of `M/session/session.ts` (codex/dsh) — two reducers, both must store it |
+| **Persistence** | `M/agent/message-session-runtime.ts` (every `message-lifecycle` harness) **and** `M/agent/codex-session-runtime.ts` (codex); `M/session/message-dialect.ts` maps harness → reducer — two reducers, both must store it |
 | Presentation | `packages/chat-view/src/presenters/agent-error-presentation.ts` (code→kind), `MessageErrorBadge.tsx`, i18n `chat.error.title.*` / `chat.error.hint.*` |
 | Mobile | `stripMessagesForRemote` in `packages/runtime/src/stream/delivery/remote-content.ts` re-materializes the raw text — mobile has no badge |
 

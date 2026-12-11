@@ -43,10 +43,10 @@ vi.mock('../mcp/superone-mcp-server', () => ({
 }))
 
 import { createSessionQuery } from './claude-query'
-import { applyClaudeEventToRuntime, createClaudeRuntime } from '../agent/claude-session-runtime'
+import { applyMessageEventToRuntime, createMessageRuntime } from '../agent/message-session-runtime'
 
 import { createSessionQuery } from './claude-query'
-import { applyClaudeEventToRuntime, createClaudeRuntime } from '../agent/claude-session-runtime'
+import { applyMessageEventToRuntime, createMessageRuntime } from '../agent/message-session-runtime'
 
 const TURN_ID = 'msg-turn'
 
@@ -64,8 +64,8 @@ async function runTurnThroughRuntime(frames: Array<Record<string, unknown>>): Pr
   await handle.iterationDone
 
   const turn: ChatMessage = { id: TURN_ID, role: 'assistant', status: 'streaming', content: [], createdAt: '', providerId: 'claude' }
-  let runtime = createClaudeRuntime('/repo', 'sess-1', { messages: [turn] })
-  for (const event of events) runtime = applyClaudeEventToRuntime(runtime, event)
+  let runtime = createMessageRuntime('/repo', 'sess-1', { messages: [turn] })
+  for (const event of events) runtime = applyMessageEventToRuntime(runtime, event)
   const persisted = runtime.messages.find((m) => m.id === TURN_ID)
   if (!persisted) throw new Error('the turn message was evicted from the transcript')
   return persisted

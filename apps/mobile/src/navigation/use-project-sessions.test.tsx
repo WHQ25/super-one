@@ -7,17 +7,17 @@ import { SESSION_PAGE_SIZE } from './workspace-data'
 
 type Row = { sessionId: string; title: string; isSettled?: boolean; isHidden?: boolean; updatedAt?: number }
 
-/** A node reached through the paired desktop: its `session.list` pages every row, settled ones included. */
-function nodeClient(rows: Row[], failAfterFirst = false) {
+/** A node reached through the paired desktop: `listedOnly` pages leave settled and hidden rows out. */
+function nodeClient(rows: Row[]) {
   const offsets: number[] = []
   const client = {
     environmentId: 'desk',
-    rpc: async (method: string, payload: { limit: number; offset: number }) => {
+    rpc: async (method: string, payload: { limit: number; offset: number; listedOnly?: boolean }) => {
       if (method === 'project.list') return [{ projectId: 'p1', path: '/repo' }]
       if (method !== 'session.list') throw new Error(`unexpected ${method}`)
       offsets.push(payload.offset)
-      if (failAfterFirst && offsets.length > 1) throw new Error('disconnected')
-      return rows.slice(payload.offset, payload.offset + payload.limit)
+      const listed = payload.listedOnly ? rows.filter(item => !item.isSettled && !item.isHidden) : rows
+      return listed.slice(payload.offset, payload.offset + payload.limit)
     },
   } as unknown as RelayClient
   return { client, offsets }
@@ -25,31 +25,34 @@ function nodeClient(rows: Row[], failAfterFirst = false) {
 
 const row = (id: string, extra: Partial<Row> = {}): Row => ({ sessionId: id, title: id, ...extra })
 
-test('a node page of settled and hidden rows stays out of the list and paging continues past it', async () => {
-  const settled = Array.from({ length: SESSION_PAGE_SIZE - 1 }, (_, index) => row(`settled-${index}`, { isSettled: true }))
+test('a node project of mostly settled rows fills its first page without paging through them', async () => {
+  const settled = Array.from({ length: 3 * SESSION_PAGE_SIZE }, (_, index) => row(`settled-${index}`, { isSettled: true }))
   const { client, offsets } = nodeClient([...settled, row('hidden', { isHidden: true }), row('a'), row('b')])
   const cache = new WorkspaceListCache()
   const project = { path: '/repo', name: 'repo' }
   const { result } = await renderHook(() => useProjectSessions({ client, project, cache, environmentId: 'node' }))
 
   await waitFor(() => expect(result.current.items.map(item => item.session.sessionId)).toEqual(['a', 'b']))
-  // The second read starts after every raw row of the first, not after the listed ones.
-  expect(offsets).toEqual([0, SESSION_PAGE_SIZE])
-  expect(result.current.loadedCount).toBe(SESSION_PAGE_SIZE + 2)
+  await new Promise(resolve => setTimeout(resolve, 20))
+  expect(offsets).toEqual([0])
+  expect(result.current.hasMore).toBe(false)
 })
 
-test('an offline page read is tried once, not in a loop', async () => {
-  const settled = Array.from({ length: SESSION_PAGE_SIZE }, (_, index) => row(`settled-${index}`, { isSettled: true }))
-  const { client, offsets } = nodeClient([...settled, row('a')], true)
+test('a row settled since the last read does not shift the next page past a listed row', async () => {
+  const DAY_MS = 86_400_000
+  const rows = Array.from({ length: SESSION_PAGE_SIZE + 1 }, (_, index) => row(`r${index}`, { updatedAt: (100 - index) * DAY_MS }))
+  const { client, offsets } = nodeClient(rows)
   const cache = new WorkspaceListCache()
   const project = { path: '/repo', name: 'repo' }
   const { result } = await renderHook(() => useProjectSessions({ client, project, cache, environmentId: 'node' }))
+  await waitFor(() => expect(result.current.loaded).toBe(true))
 
-  await waitFor(() => expect(offsets).toEqual([0, SESSION_PAGE_SIZE]))
-  await waitFor(() => expect(result.current.loadingMore).toBe(false))
-  await new Promise(resolve => setTimeout(resolve, 50))
-  expect(offsets).toEqual([0, SESSION_PAGE_SIZE])
-  expect(result.current.error).toBe('')
+  // The host settles r0: its listed pages now start one row earlier.
+  rows[0] = { ...rows[0]!, isSettled: true }
+  await act(async () => { cache.applyDelta('/repo', { upsert: { sessionId: 'r0', title: 'r0', isSettled: true } }, 'node') })
+  await act(async () => { await result.current.loadMore() })
+  expect(offsets).toEqual([0, SESSION_PAGE_SIZE - 1])
+  expect(result.current.items.map(item => item.session.sessionId)).toContain(`r${SESSION_PAGE_SIZE}`)
 })
 
 test('a node list that fits its loaded rows has no more to page, so no loading row comes back', async () => {
@@ -64,9 +67,8 @@ test('a node list that fits its loaded rows has no more to page, so no loading r
 })
 
 test('a page read stranded by a re-armed list does not leave its loading row behind', async () => {
-  const settled = Array.from({ length: SESSION_PAGE_SIZE }, (_, index) => row(`settled-${index}`, { isSettled: true }))
   let release: (() => void) | undefined
-  const rows = [...settled, row('a')]
+  const rows = Array.from({ length: SESSION_PAGE_SIZE + 1 }, (_, index) => row(`r${index}`))
   const client = {
     environmentId: 'desk',
     rpc: async (method: string, payload: { limit: number; offset: number }) => {
@@ -79,6 +81,8 @@ test('a page read stranded by a re-armed list does not leave its loading row beh
   const { result, rerender } = await renderHook(({ cache }: { cache: WorkspaceListCache }) => useProjectSessions({ client, project, cache, environmentId: 'node' }),
     { initialProps: { cache: new WorkspaceListCache() } })
 
+  await waitFor(() => expect(result.current.loaded).toBe(true))
+  await act(async () => { void result.current.loadMore() })
   await waitFor(() => expect(result.current.loadingMore).toBe(true))
   await rerender({ cache: new WorkspaceListCache() })
   release?.()

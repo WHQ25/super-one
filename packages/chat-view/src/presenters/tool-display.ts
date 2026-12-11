@@ -384,6 +384,11 @@ export function collectGeneratedMedia(
     }
   }
   for (const block of content) {
+    if (block.type === 'tool_result' && block.savedImagePaths?.length) {
+      // Saved by a background run the call woke, after its result came back.
+      items.push(...toImageGenerationItems(block.toolUseId, {}, JSON.stringify({ savedPaths: block.savedImagePaths })))
+      continue
+    }
     if (block.type !== 'tool_use') continue
     const { toolName, toolUseId } = block
     const result = toolResultMap.get(toolUseId)

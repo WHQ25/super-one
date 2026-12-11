@@ -1,9 +1,10 @@
 import { useCallback } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import type { ImageGenerationItem } from '@superone/shared/agent-types'
+import type { ChatMessage, ImageGenerationItem } from '@superone/shared/agent-types'
 import { installFakeNativeHost } from './fixtures/native-host'
 import { useFakeNativeHost } from './fixtures/use-fake-native-host'
 import { PortableHostImage } from './PortableHostImage'
+import { PortableMessage } from './PortableMessage'
 import { PortableGeneratedMediaGallery } from './PortableMediaGalleries'
 import { PortableMarkdown } from './PortableMarkdown'
 import { PortableNativeGallery } from './PortableNativeGallery'
@@ -137,6 +138,43 @@ export const GalleryRelay: Story = {
   name: 'Turn-end gallery · relay, chips wait for a Load tap',
   args: { mode: 'relay' },
   render: () => <PortableGeneratedMediaGallery items={[GENERATED('relay-a'), GENERATED('relay-b')]} />,
+}
+
+/**
+ * An Antigravity turn that wakes a finished image subagent with SendMessage. The
+ * call's result is only the delivery receipt; the run's new image lands on that
+ * result later, and the turn that sent the message shows it.
+ */
+const RESUMED_SUBAGENT_TURN = {
+  id: 'resumed-subagent-turn',
+  role: 'assistant',
+  providerId: 'acp',
+  createdAt: '2026-12-11T04:14:49Z',
+  status: 'complete',
+  content: [
+    { type: 'text', text: 'Asking the image generator to move the headset and keep one phone.' },
+    {
+      type: 'tool_use',
+      toolUseId: 'send-1',
+      toolName: 'SendMessage',
+      status: 'complete',
+      input: JSON.stringify({ to: '10f93791', message: 'Edit the image: keep one phone on the stand and move the headset to the left.' }),
+    },
+    {
+      type: 'tool_result',
+      toolUseId: 'send-1',
+      summary: 'Message sent to "10f93791".',
+      savedImagePaths: [`/Users/me/.gemini/antigravity-cli/brain/8ce8004a/desk_edited-${Date.now()}.jpg`],
+    },
+    { type: 'text', text: 'Done: one phone on the stand, and the headset now sits on the left.' },
+  ],
+} as ChatMessage
+
+export const ResumedSubagentGallery: Story = {
+  name: 'Turn-end gallery · image a SendMessage woke a finished subagent to save',
+  render: () => (
+    <PortableMessage message={RESUMED_SUBAGENT_TURN} scheme="dark" pendingPermission={null} isLastAssistant sessionStreaming={false} />
+  ),
 }
 
 export const NativeWidgetGallery: Story = {

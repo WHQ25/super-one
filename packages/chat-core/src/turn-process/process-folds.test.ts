@@ -73,6 +73,20 @@ describe('planProcessFolds', () => {
     expect(total).toBe(7)
   })
 
+  it('keeps a call whose result carries images a woken run saved', () => {
+    const bash = (ids: string[]) => ids.flatMap((id) => [call('Bash', id, { command: `echo ${id}` }), result(id)])
+    const content: ContentBlock[] = [
+      ...bash(['b1', 'b2', 'b3']),
+      call('SendMessage', 's', { to: 'sub-1', message: 'edit it' }),
+      { type: 'tool_result', toolUseId: 's', summary: 'Message sent to "sub-1".', savedImagePaths: ['/a.jpg'] },
+      ...bash(['b4', 'b5', 'b6']),
+      { type: 'text', text: 'done' },
+    ]
+    const folded = new Set(planProcessFolds(turn(content)).ranges.flatMap(({ start, end }) => Array.from({ length: end - start + 1 }, (_, i) => start + i)))
+    expect(folded.size).toBeGreaterThan(0)
+    expect(folded.has(content.findIndex((block) => block.type === 'tool_result' && block.toolUseId === 's'))).toBe(false)
+  })
+
   it('leaves off-transcript text out of folds', () => {
     const content: ContentBlock[] = [
       ...['b1', 'b2'].flatMap((id) => [call('Bash', id), result(id)]),

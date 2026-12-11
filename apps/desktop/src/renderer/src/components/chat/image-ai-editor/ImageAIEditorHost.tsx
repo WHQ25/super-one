@@ -28,7 +28,7 @@ export function ImageAIEditorHost() {
 
   const sendToAgent = async (submission: AiEditSubmission): Promise<boolean> => {
     const { sendAiEditToAgent } = await import('./image-ai-editor-handoff')
-    const result = await sendAiEditToAgent(submission, { path: request.path, name })
+    const result = await sendAiEditToAgent(submission, { path: request.path, name }, session)
     if (result.ok) {
       toast.success(t('chat.imageAiEditor.sentToAgent'))
       return true

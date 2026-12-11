@@ -478,7 +478,7 @@ interface AppAPI extends WindowLayoutAPI {
   /** Write an Office package. Refuses a remote project and a non-Office path. */
   saveFileBytes(folderPath: string, filePath: string, bytes: Uint8Array): Promise<FileOpResult>
   readFileAsDataUri(absPath: string): Promise<{ ok: true; dataUri: string } | { ok: false; error: string }>
-  stageAttachmentOriginal(request: StageAttachmentOriginalRequest): Promise<{ path: string }>
+  stageAttachmentOriginal(request: StageAttachmentOriginalRequest): Promise<{ path: string; nodePath?: string }>
   attachmentOriginalStatus(paths: string[]): Promise<Record<string, AttachmentOriginalStatus>>
   retryAttachmentOriginal(path: string): Promise<void>
   /** Copy a dropped file into a remote session's sync zone; it uploads to the node in the background. */

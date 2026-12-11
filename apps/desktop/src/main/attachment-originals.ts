@@ -32,7 +32,7 @@ import { ensureZoneDir, readZoneOwner } from './environment/zone-owner'
 import { desktopMirrorPath, nodeZonePath, parseNodeZonePath, type NodeSyncZone } from './environment/sync-zone-paths'
 import { assertZoneSessionId, producerDir, zoneRelativePath } from './media/media-output-paths'
 
-export async function stageAttachmentOriginal(request: StageAttachmentOriginalRequest): Promise<{ path: string }> {
+export async function stageAttachmentOriginal(request: StageAttachmentOriginalRequest): Promise<{ path: string; nodePath?: string }> {
   const { projectPath, sessionId, name, mimeType, sourcePath, bytes } = request ?? {}
   if (typeof projectPath !== 'string' || typeof sessionId !== 'string' || typeof name !== 'string' ||
     typeof mimeType !== 'string' || !mimeType.startsWith('image/')) throw new Error('Invalid attachment original')
@@ -50,14 +50,15 @@ export async function stageAttachmentOriginal(request: StageAttachmentOriginalRe
   }
 
   const host = await remoteSessionHost(remote.connectionId, sessionId)
+  const zone = host.getSyncZone(remote.connectionId)
   const data = sourcePath ? await readFile(sourcePath) : Buffer.from(bytes!)
   const dir = ensureZoneDir(producerDir(sessionId, 'attachment'), remote.connectionId)
-  const path = join(dir, `${randomUUID()}-${safeFileBase(name, mimeType)}`)
-  // Written and sealed in one synchronous sequence (§8.4), so no mirror sees an unrecorded file.
+  const fileName = `${randomUUID()}-${safeFileBase(name, mimeType)}`
+  const path = join(dir, fileName)
   writeFileSync(path, data, { flag: 'wx' })
   sealZoneFile({ sessionId, path, origin: 'attachment', connectionId: remote.connectionId, bytes: data })
   host.artifactTransfers?.wake(remote.connectionId)
-  return { path }
+  return { path, ...(zone ? { nodePath: nodeZonePath(zone, sessionId, `attachment/${fileName}`) } : {}) }
 }
 
 async function remoteSessionHost(connectionId: string, sessionId: string) {

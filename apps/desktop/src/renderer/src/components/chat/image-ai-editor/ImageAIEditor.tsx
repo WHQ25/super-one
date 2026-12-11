@@ -141,7 +141,7 @@ export function ImageAIEditor({ src, name, filePath, session, initialDocument = 
   const [adjustedFrom, setAdjustedFrom] = useState<AiSelection | null>(null)
   const [tool, setTool] = useState<AiEditorTool>('select')
   const [brushRatio, setBrushRatio] = useState(0.05)
-  const [includeGuide, setIncludeGuide] = useState(true)
+  const [includeGuide, setIncludeGuide] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [handoffError, setHandoffError] = useState('')
   /** Where the last generation went; preparing a remote draft can replace `session`. */

@@ -43,8 +43,9 @@ it('keeps a local original where it is, or beside the turn attachments when past
 })
 
 it('stages a remote original as a silent delivery and maps it to the node once it lands', async () => {
-  const { path } = await stageAttachmentOriginal({ projectPath: 'remote:node:/repo', sessionId: 'remote-session', name: 'photo.png', mimeType: 'image/png', bytes })
+  const { path, nodePath } = await stageAttachmentOriginal({ projectPath: 'remote:node:/repo', sessionId: 'remote-session', name: 'photo.png', mimeType: 'image/png', bytes })
   expect(path).toContain(join('sync', 'remote-session', 'attachment'))
+  expect(nodePath).toBe(`/node/sync/remote-session/attachment/${basename(path)}`)
   expect(readFileSync(path)).toEqual(Buffer.from(bytes))
   const row = findDeliveryByPath('remote-session', path)!
   expect(row).toMatchObject({ origin: 'attachment', phase: 'sealed', connectionId: 'node' })

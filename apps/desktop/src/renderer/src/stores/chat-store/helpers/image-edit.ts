@@ -27,6 +27,7 @@ export interface ImageEditDraft {
   changes: ImageEditChange[]
   /** Leftovers of removed changes. The pictures were made before the removal, so the agent is told to ignore these. */
   ignored: string[]
+  uploadPaths?: string[]
 }
 
 /** The app id of the context that carries a change, which the message text mentions it by. */
@@ -62,6 +63,6 @@ export function imageEditContexts(edit: ImageEditDraft): ChatMessageContext[] {
     appId: imageEditContextId(edit.id, change),
     appName: edit.imageName,
     summary: change.label,
-    content: `${index === 0 ? `<image_edit>\n${intro}\n\n` : ''}${change.text}${index === last ? '\n</image_edit>' : ''}`,
+    content: `${index === 0 ? `<image_edit>\n${intro}${change.text ? '\n\n' : ''}` : ''}${change.text}${index === last ? '\n</image_edit>' : ''}`,
   }))
 }

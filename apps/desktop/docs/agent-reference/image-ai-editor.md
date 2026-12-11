@@ -78,10 +78,9 @@ original's exact pixel size, so coordinates line up across all of them:
 | mask | White where the brush painted, black elsewhere |
 | raster original | PNG rendering, used when the source cannot be sent as it is (SVG) |
 
-**Attach Guide** (on by default) can leave the guide out, so the request relies
-on its text alone: the boxes' coordinates, and the mask picture, which text
-cannot replace. Image models place edits far less reliably from coordinates
-than from drawn boxes, so the switch exists to compare the two.
+**Attach Guide** (off by default) can include the marked-up guide picture when
+enabled; by default the request relies on its text alone (boxes' coordinates)
+plus the mask picture when brushed.
 
 `buildAiEditRequest` (`image-ai-editor-prompt.ts`) writes the English request
 as an intro (the picture, its companions, how to read positions) and one entry
@@ -97,14 +96,18 @@ result.
 The composer's run mode picks the exit (`image-ai-editor-handoff.ts`):
 
 - **Send to Agent** stages the edit in the chat input with one insert
-  (`chatInputAPI.insertImageEdit`): the original, guide and mask, then the
-  prompt as written, each mark a change chip (`ImageEditNode`, the same
-  `ImageEditMentionChip` as the prompt's) and each reference picture an
-  attachment where its token sat. A change the prompt has no place for (Remove
-  Background) follows it. Pictures are named by file name, numbered past the
-  draft's own (`chatInputAPI.attachmentNames`) so the request and the chips agree; the request states
-  the original's path and asks for it as the first reference, which is what
-  **Compare with Source** later reads.
+  (`chatInputAPI.insertImageEdit`) without attaching image pixels: only the
+  prompt text, each mark as a change chip (`ImageEditNode`, the same
+  `ImageEditMentionChip` as the prompt's), and each reference picture as an
+  inline file mention chip where its token sat. A change the prompt has no
+  place for (Remove Background) follows it; when there are no marks at all, a
+  fallback edit chip named after the original leads the prompt so the edit
+  context stays attached. The original's path on disk, plus persisted file
+  paths for any mask, explicitly enabled guide, or reference picture
+  (`stageImagePath`), are passed in the `<image_edit>` request text (for remote
+  sessions, files are staged into the session's sync zone and `uploadPaths`
+  holds sending until ready); the request asks for the original as the first
+  reference, which is what **Compare with Source** later reads.
   - The request itself (`intro`, one text per change) waits in the session's
     `imageEdits`, mirrored across windows like the rest of the draft. A chip
     sends as a `<superone-image-edit>` tag (`image-edit-tags.ts`) naming its

@@ -135,6 +135,46 @@ export async function stageRemoteFile(sourcePath: string, name: string, target?:
   }
 }
 
+export interface StagedImagePath {
+  path: string
+  uploadPath?: string
+  target?: SessionWriteTarget
+}
+
+function decodeBase64Bytes(base64: string): Uint8Array {
+  const raw = base64.includes(',') ? base64.split(',').pop()! : base64
+  const binary = atob(raw)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return bytes
+}
+
+export async function stageImagePath(
+  image: { name: string; mimeType: string; sourcePath?: string; base64?: string },
+  target?: SessionWriteTarget,
+): Promise<StagedImagePath> {
+  const scope = resolveWriteScope(useChatStore.getState(), target)
+  const projectPath = scope.projectPath ?? ''
+  const sessionId = scope.sessionId ?? ''
+  const remote = Boolean(projectPath && parseRemoteProjectKey(projectPath))
+  if (!remote && image.sourcePath) return { path: image.sourcePath }
+  const owner = remote
+    ? await prepareMediaTarget({ projectPath, sessionId })
+    : { projectPath, sessionId }
+  if (!owner) throw new Error('No session to send the file to')
+  const staged = await window.app.stageAttachmentOriginal({
+    ...owner,
+    name: image.name,
+    mimeType: image.mimeType,
+    ...(image.sourcePath ? { sourcePath: image.sourcePath } : { bytes: decodeBase64Bytes(image.base64 ?? '') }),
+  })
+  if (remote) {
+    trackUpload(staged.path)
+    return { path: staged.nodePath ?? staged.path, uploadPath: staged.path, target: owner }
+  }
+  return { path: staged.path }
+}
+
 /** `buildChatImage` for bytes in hand (pasted, fetched or generated images). */
 export function buildChatImageFromBase64(base64: string, mimeType: string, name: string, target?: SessionWriteTarget): Promise<ChatImage | null> {
   return buildChatImage(base64ToFile(base64, mimeType, name), target)

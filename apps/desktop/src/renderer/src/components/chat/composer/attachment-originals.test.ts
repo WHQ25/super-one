@@ -10,7 +10,7 @@ vi.mock('./image-compress', () => ({
 vi.mock('./media-composer/prepare-media-target', () => ({ prepareMediaTarget: f.prepare }))
 vi.mock('sonner', () => ({ toast: { error: f.toast } }))
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
-import { buildChatImage, originalPending, stageRemoteFile, uploadPending, useOriginalUploads, waitForOriginals } from './attachment-originals'
+import { buildChatImage, originalPending, stageImagePath, stageRemoteFile, uploadPending, useOriginalUploads, waitForOriginals } from './attachment-originals'
 
 const previous = useChatStore.getState()
 const app = { getPathForFile: vi.fn(() => ''), stageAttachmentOriginal: vi.fn(), stageRemoteFile: vi.fn(), attachmentOriginalStatus: vi.fn(), retryAttachmentOriginal: vi.fn() }
@@ -85,4 +85,22 @@ it('names nothing when a file cannot be staged, and says so', async () => {
   app.stageRemoteFile.mockRejectedValue(new Error('This remote node cannot receive files'))
   expect(await stageRemoteFile('/Users/me/report.xlsx', 'report.xlsx', remote)).toBeNull()
   expect(f.toast).toHaveBeenCalledWith(expect.any(String), { description: 'This remote node cannot receive files' })
+})
+
+it('returns local disk paths directly and persists memory-only bytes or remote files via stageImagePath', async () => {
+  expect(await stageImagePath({ name: 'street.jpg', mimeType: 'image/jpeg', sourcePath: '/tmp/street.jpg' }, local)).toEqual({ path: '/tmp/street.jpg' })
+  expect(app.stageAttachmentOriginal).not.toHaveBeenCalled()
+
+  app.stageAttachmentOriginal.mockResolvedValueOnce({ path: '/attachments/mask.png' })
+  expect(await stageImagePath({ name: 'mask.png', mimeType: 'image/png', base64: 'QUJD' }, local)).toEqual({ path: '/attachments/mask.png' })
+  expect(app.stageAttachmentOriginal).toHaveBeenCalledWith(expect.objectContaining({ ...local, name: 'mask.png', mimeType: 'image/png', bytes: expect.any(Uint8Array) }))
+
+  f.prepare.mockResolvedValue({ ...remote, sessionId: 'node-session' })
+  app.stageAttachmentOriginal.mockResolvedValueOnce({ path: '/zone/node-session/attachment/mask.png', nodePath: '/node/sync/node-session/attachment/mask.png' })
+  const remoteStaged = await stageImagePath({ name: 'mask.png', mimeType: 'image/png', base64: 'QUJD' }, remote)
+  expect(remoteStaged).toEqual({
+    path: '/node/sync/node-session/attachment/mask.png',
+    uploadPath: '/zone/node-session/attachment/mask.png',
+    target: { ...remote, sessionId: 'node-session' },
+  })
 })

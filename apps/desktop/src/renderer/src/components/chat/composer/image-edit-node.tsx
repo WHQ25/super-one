@@ -15,7 +15,10 @@ export interface ImageEditNodeAttrs {
 
 function ImageEditChipNode({ node }: NodeViewProps) {
   const { editId, changeId, kind, label } = node.attrs as ImageEditNodeAttrs
-  const content = useActiveSession((s) => s.imageEdits.find((edit) => edit.id === editId)?.changes.find((change) => change.id === changeId)?.text)
+  const content = useActiveSession((s) => {
+    const edit = s.imageEdits.find((item) => item.id === editId)
+    return edit?.changes.find((item) => item.id === changeId)?.text || edit?.intro
+  })
   return (
     <NodeViewWrapper as="span" contentEditable={false} className="select-none">
       <ImageEditMentionChip kind={kind} label={label} content={content ?? ''} data-testid="image-edit-chip" />

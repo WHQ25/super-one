@@ -20,6 +20,7 @@ export type ChatInputImage = { path: string; name?: string } | { base64: string;
 export type ImageEditPart =
   | { text: string }
   | { changeId: string }
+  | { mention: { kind: MentionKind; value: string; displayName: string; uploadPath?: string } }
   /** `original` marks the picture being edited, which keeps the request alive without any change chip. */
   | { image: ChatInputImage; original?: boolean }
 
@@ -35,5 +36,5 @@ export const chatInputAPI: {
   /** The names the draft's attachments hold, which a new picture's name must not repeat. */
   attachmentNames: (() => string[]) | null
   /** Stage an edit from the AI image editor: its pictures, text and change chips inline at the caret. */
-  insertImageEdit: ((edit: ImageEditDraft, parts: ImageEditPart[]) => Promise<void>) | null
+  insertImageEdit: ((edit: ImageEditDraft, parts: ImageEditPart[], owner?: SessionWriteTarget) => Promise<void>) | null
 } = { insertMention: null, addImageFromPath: null, addImageFromBase64: null, attachmentNames: null, insertImageEdit: null }

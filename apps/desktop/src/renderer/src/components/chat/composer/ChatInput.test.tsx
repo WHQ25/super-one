@@ -14,7 +14,7 @@ const { chatActions, activeSessionState, editorState, useChatStore, mentionPopup
     status: 'idle' as 'idle' | 'streaming',
     attachments: [] as Array<{ id?: string; mimeType: string; base64: string; name: string }>,
     browserAnnotations: [] as Array<{ id: string }>,
-    imageEdits: [] as Array<{ id: string; imageName: string; intro: string; changes: Array<{ id: string; kind: 'move' | 'mask'; label: string; name: string; text: string }>; ignored: string[] }>,
+    imageEdits: [] as Array<{ id: string; imageName: string; intro: string; changes: Array<{ id: string; kind: 'move' | 'mask'; label: string; name: string; text: string }>; ignored: string[]; uploadPaths?: string[] }>,
     mentions: [] as Array<{ kind: 'file' | 'directory' | 'agent'; value: string; displayName: string }>,
     permissionMode: 'default' as const,
     hasPendingInteraction: false,
@@ -2013,6 +2013,37 @@ describe('ChatInput paste', () => {
       { type: 'text', text: ' like ' },
       { type: 'attachment', attrs: { id: ids[1] } },
       { type: 'imageEdit', attrs: { editId: 'e1', changeId: '1', kind: 'mask', label: 'Masked Area', name: 'the masked area' } },
+    ]])
+  })
+
+  it('inserts path-only AI image edits with change chips and file mentions without attaching images', async () => {
+    const edit = {
+      id: 'e2',
+      imageName: 'street.png',
+      intro: 'Edit "street.png" (800×600 px).',
+      changes: [
+        { id: '0', kind: 'move' as const, label: 'Move Buildings', name: 'target 1', text: 'Target 1: "Buildings" at [10, 10, 110, 60]' },
+      ],
+      ignored: [],
+    }
+    const mention = { kind: 'file' as const, value: '/staged/style.png', displayName: 'style.png' }
+    sessionScope.value = { projectPath: '/project', sessionId: 'session-1' }
+    render(<ChatInput />)
+    await act(() => chatInputAPI.insertImageEdit!(edit, [
+      { text: 'move ' },
+      { changeId: '0' },
+      { text: ' like ' },
+      { mention },
+    ]))
+
+    expect(chatActions.addAttachment).not.toHaveBeenCalled()
+    expect(chatActions.addMention).toHaveBeenCalledWith(mention, sessionScope.value)
+    expect(chatActions.addImageEdit).toHaveBeenCalledWith(edit, sessionScope.value)
+    expect(editorState.insertContentCalls).toEqual([[
+      { type: 'text', text: 'move ' },
+      { type: 'imageEdit', attrs: { editId: 'e2', changeId: '0', kind: 'move', label: 'Move Buildings', name: 'target 1' } },
+      { type: 'text', text: ' like ' },
+      { type: 'mention', attrs: mention },
     ]])
   })
 

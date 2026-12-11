@@ -192,7 +192,7 @@ export function buildAiEditResult(
   instruction: string,
   name: string,
   /** False leaves the guide out, so the request relies on the text alone. */
-  { guide = true }: { guide?: boolean } = {},
+  { guide = false }: { guide?: boolean } = {},
 ): AiEditResult {
   const stem = fileStem(name)
   const { width, height } = size

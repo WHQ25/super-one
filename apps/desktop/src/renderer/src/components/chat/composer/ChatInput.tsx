@@ -216,7 +216,7 @@ function SessionChatInput({
     const [modArgMatches, setModArgMatches] = useState<ReturnType<typeof computeMatchingSlashCommands>>([])
     const sessionScope = useSessionScope()
     const mcpRoute = useMcpAppFileRoute(sessionScope)
-    const { text, draftJson, status, interruptPending, attachments, browserAnnotations, mentions, permissionMode, openCodeAgentId, hasPendingInteraction, queuedMessages, miniAppContexts, userSelections, replyComments, projectExtraDirs, additionalDirs, additionalDirsDirty } =
+    const { text, draftJson, status, interruptPending, attachments, browserAnnotations, imageEdits, mentions, permissionMode, openCodeAgentId, hasPendingInteraction, queuedMessages, miniAppContexts, userSelections, replyComments, projectExtraDirs, additionalDirs, additionalDirsDirty } =
       useActiveSession(useShallow((s) => ({
         text: s.draftText,
         draftJson: s.draftJson,
@@ -224,6 +224,7 @@ function SessionChatInput({
         interruptPending: s.interruptPending,
         attachments: s.attachments,
         browserAnnotations: s.browserAnnotations,
+        imageEdits: s.imageEdits,
         mentions: s.mentions,
         permissionMode: s.permissionMode,
         openCodeAgentId: s.openCodeAgentId,
@@ -436,8 +437,8 @@ function SessionChatInput({
     // So does a file staged for a remote session's agent, named by a mention chip.
     const originalStatuses = useOriginalUploads((s) => s.statuses)
     const uploadPaths = useMemo(
-      () => [...attachments.flatMap((a) => (a.originalPath ? [a.originalPath] : [])), ...mentionUploads],
-      [attachments, mentionUploads],
+      () => [...attachments.flatMap((a) => (a.originalPath ? [a.originalPath] : [])), ...mentionUploads, ...imageEdits.flatMap((e) => e.uploadPaths ?? [])],
+      [attachments, mentionUploads, imageEdits],
     )
     const originalsHeld = uploadPaths.some((path) => uploadPending(path, originalStatuses))
     // A failed one waits on the user instead, through its chip.
@@ -1852,7 +1853,7 @@ function SessionChatInput({
 
     // The AI image editor's hand-over goes in with one insert, its chips where its prompt had them.
     const insertImageEdit = useCallback(
-      async (edit: ImageEditDraft, parts: ImageEditPart[]) => {
+      async (edit: ImageEditDraft, parts: ImageEditPart[], owner?: SessionWriteTarget) => {
         const images = await Promise.all(parts.map((part) => ('image' in part ? chatImage(part.image) : null)))
         let originalAttachmentId: string | undefined
         const content = parts.flatMap((part, index): JSONContent[] => {
@@ -1861,17 +1862,23 @@ function SessionChatInput({
             const change = edit.changes.find((item) => item.id === part.changeId)
             return change ? [{ type: ImageEditNode.name, attrs: { editId: edit.id, changeId: change.id, kind: change.kind, label: change.label, name: change.name } }] : []
           }
+          if ('mention' in part) {
+            if (owner) storeActions.addMention(part.mention, owner)
+            else addMention(part.mention)
+            return [{ type: 'mention', attrs: part.mention }]
+          }
           const image = images[index]
           if (!image) return []
-          const id = stageAttachment(image.attachment, image.target)
+          const id = stageAttachment(image.attachment, image.target ?? owner)
           if (part.original) originalAttachmentId = id
           return [{ type: 'attachment', attrs: { id } }]
         })
-        // The chips read their change from the store, so it goes in first.
-        addImageEdit(originalAttachmentId ? { ...edit, originalAttachmentId } : edit)
+        const stagedEdit = originalAttachmentId ? { ...edit, originalAttachmentId } : edit
+        if (owner) storeActions.addImageEdit(stagedEdit, owner)
+        else addImageEdit(stagedEdit)
         editorRef.current?.chain().focus().insertContent(content).run()
       },
-      [chatImage, stageAttachment, addImageEdit],
+      [chatImage, stageAttachment, addImageEdit, addMention, storeActions],
     )
     useLayoutEffect(() => { chatInputAPI.insertImageEdit = insertImageEdit })
     useLayoutEffect(() => { chatInputAPI.attachmentNames = () => attachmentsRef.current.map((a) => a.name) })

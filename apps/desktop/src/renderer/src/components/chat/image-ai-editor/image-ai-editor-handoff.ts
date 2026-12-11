@@ -1,4 +1,6 @@
 import type { MediaComposerReference } from '@superone/shared/media-composer'
+import type { ImageEditChange, SessionWriteTarget } from '@/stores/chat'
+import { stageImagePath } from '../composer/attachment-originals'
 import { chatInputAPI, type ImageEditPart } from '../composer/chat-input-api'
 import { splitPrompt } from '../composer/media-composer/prompt-tokens'
 import type { AiEditSubmission } from './ImageAIEditor'
@@ -6,76 +8,91 @@ import type { AiEditImage } from './image-ai-editor-export'
 import { changeLabel } from './image-ai-editor-labels'
 import { MASK_MARK } from './image-ai-editor-mark-tokens'
 import { buildAiEditPrompt, buildAiEditRequest, MASK_NAME, targetName, type AiEditChange, type AiEditPromptImages } from './image-ai-editor-prompt'
-import { attachmentNamer } from '@/stores/chat-store/helpers/attachment-names'
 
 export interface AiEditSource {
-  /** Path of the original on this machine. */
   path: string
   name: string
 }
 
 export type AiEditHandoff = { ok: true } | { ok: false; reason: 'noChatInput' }
 
-/** What image models take as a reference picture. */
 const REFERENCE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
-/** Files the chat input attaches as they are; anything else (SVG, BMP, ICO) goes as a PNG rendering. */
-const ATTACHABLE_FILE = /\.(png|jpe?g|webp|gif)$/i
+const EXTENSION_MIME_TYPES: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  bmp: 'image/bmp',
+  ico: 'image/x-icon',
+  svg: 'image/svg+xml',
+}
 const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth']
 
-/** How an image-model prompt names the picture at `index` among the references it is sent. */
 export const imageOrdinal = (index: number) => (index < ORDINALS.length ? `the ${ORDINALS[index]} image` : `image ${index + 1}`)
 
-function sourceNote(submission: AiEditSubmission, source: AiEditSource): string {
-  // The path is always stated: an attachment can be downscaled, or too large to attach at all.
-  const first = 'When you call an image tool, pass the original as its first reference image.'
-  if (!submission.svg) return `The original file is at ${source.path}. ${first}`
-  const hidden = submission.hiddenLayers.length ? ` These layers were switched off: ${submission.hiddenLayers.join(', ')}.` : ''
-  return `The original is an SVG file at ${source.path}; the attached picture is a rendering of it. When the change can be made in the SVG source, edit the source; otherwise ${first.charAt(0).toLowerCase()}${first.slice(1)}${hidden}`
+function mimeTypeForSource(source: AiEditSource, svg: boolean): string {
+  if (svg) return 'image/svg+xml'
+  const ext = source.path.split('.').pop()?.toLowerCase() ?? ''
+  return EXTENSION_MIME_TYPES[ext] ?? 'image/png'
 }
 
-/** How the request names a change, which is what the agent reads where its chip sits in the message. */
+function sourceNote(submission: AiEditSubmission, originalPath: string, referencePaths: readonly string[]): string {
+  const first = 'When you call an image tool, pass the original as its first reference image.'
+  const base = submission.svg
+    ? `The original is an SVG file at ${originalPath}. When the change can be made in the SVG source, edit the source; otherwise ${first.charAt(0).toLowerCase()}${first.slice(1)}${submission.hiddenLayers.length ? ` These layers were switched off: ${submission.hiddenLayers.join(', ')}.` : ''}`
+    : `The original file is at ${originalPath}. ${first}`
+  const references = referencePaths.length
+    ? ` Reference pictures for the edit: ${referencePaths.map((item) => JSON.stringify(item)).join(', ')}.`
+    : ''
+  return base + references
+}
+
 function changeName(change: AiEditChange): string {
   if (change.number !== undefined) return targetName(change.number)
   return change.kind === 'mask' ? MASK_NAME : 'the background removal'
 }
 
-/**
- * Stage the edit in the chat input as the composer's prompt had it: the original, guide and
- * mask, then the text with each mark as a change chip and each reference picture where it
- * sat. Changes the prompt has no place for (Remove Background) follow it.
- */
-export async function sendAiEditToAgent(submission: AiEditSubmission, source: AiEditSource): Promise<AiEditHandoff> {
-  const { insertImageEdit, attachmentNames } = chatInputAPI
+function appendSpaceIfNeeded(parts: ImageEditPart[]): void {
+  const last = parts.at(-1)
+  if (last && 'text' in last && !/\s$/.test(last.text)) parts.push({ text: ' ' })
+}
+
+export async function sendAiEditToAgent(submission: AiEditSubmission, source: AiEditSource, session?: SessionWriteTarget): Promise<AiEditHandoff> {
+  const { insertImageEdit } = chatInputAPI
   if (!insertImageEdit) return { ok: false, reason: 'noChatInput' }
-  // The request names each picture as the draft will, so they are made unique against it here.
-  const name = attachmentNamer(attachmentNames?.() ?? [])
-  const parts: ImageEditPart[] = []
-  let originalName: string
-  if (ATTACHABLE_FILE.test(source.path)) {
-    originalName = name(source.name)
-    parts.push({ image: { path: source.path, name: originalName }, original: true })
-  } else {
-    const raster = submission.rasterOriginal()
-    originalName = name(raster.name)
-    parts.push({ image: { base64: raster.base64, mimeType: raster.mimeType, name: originalName, note: `rendering of ${source.path}` }, original: true })
+  const uploadPaths: string[] = []
+  let owner = session
+  const stage = async (image: { name: string; mimeType: string; sourcePath?: string; base64?: string }, trackOnEdit = true) => {
+    const staged = await stageImagePath(image, owner)
+    if (staged.target) owner = staged.target
+    if (trackOnEdit && staged.uploadPath) uploadPaths.push(staged.uploadPath)
+    return staged
   }
-  const images: AiEditPromptImages = { original: JSON.stringify(originalName) }
+
+  const original = await stage({ name: source.name, mimeType: mimeTypeForSource(source, submission.svg), sourcePath: source.path })
+  const images: AiEditPromptImages = { original: JSON.stringify(source.name) }
   if (submission.guide) {
-    const guide = { ...submission.guide, name: name(submission.guide.name) }
-    images.guide = JSON.stringify(guide.name)
-    parts.push({ image: { ...guide, note: 'markup guide, not the image to edit' } })
+    const guide = await stage({ name: submission.guide.name, mimeType: submission.guide.mimeType, base64: submission.guide.base64 })
+    images.guide = JSON.stringify(guide.path)
   }
   if (submission.mask) {
-    const mask = { ...submission.mask, name: name(submission.mask.name) }
-    images.mask = JSON.stringify(mask.name)
-    parts.push({ image: { ...mask, note: 'edit mask: white = change, black = keep' } })
+    const mask = await stage({ name: submission.mask.name, mimeType: submission.mask.mimeType, base64: submission.mask.base64 })
+    images.mask = JSON.stringify(mask.path)
   }
-  const referenceNames = new Map(submission.references.map((reference) => [reference.id, name(reference.name)]))
-  const references = submission.references.length
-    ? ` I also attached reference pictures for the edit: ${[...referenceNames.values()].map((item) => JSON.stringify(item)).join(', ')}.`
-    : ''
-  const request = buildAiEditRequest({ ...submission, instruction: '', images, sourceNote: sourceNote(submission, source) + references })
-  const changes = request.changes.map((change, index) => ({
+  const referenceFiles = new Map<string, { path: string; uploadPath?: string; name: string }>()
+  for (const reference of submission.references) {
+    const staged = await stage({ name: reference.name, mimeType: reference.mediaType, base64: reference.base64 }, false)
+    referenceFiles.set(reference.id, { path: staged.path, uploadPath: staged.uploadPath, name: reference.name })
+  }
+
+  const request = buildAiEditRequest({
+    ...submission,
+    instruction: '',
+    images,
+    sourceNote: sourceNote(submission, original.path, [...referenceFiles.values()].map((item) => item.path)),
+  })
+  const changes: ImageEditChange[] = request.changes.map((change, index) => ({
     id: String(index),
     kind: change.kind,
     label: changeLabel(change),
@@ -83,38 +100,68 @@ export async function sendAiEditToAgent(submission: AiEditSubmission, source: Ai
     text: change.text,
     leftover: change.leftover,
   }))
-  // The prompt mentions a mark by its id: a target's selection, or the mask.
+  const fallbackOnly = changes.length === 0
+  if (fallbackOnly) {
+    changes.push({ id: '0', kind: 'describe', label: source.name, name: JSON.stringify(source.name), text: '' })
+  }
+
   const markId = (change: AiEditChange) => (change.number !== undefined ? submission.document.selections[change.number - 1]!.id : change.kind === 'mask' ? MASK_MARK : null)
   const changeByMark = new Map(request.changes.flatMap((change, index) => {
     const id = markId(change)
     return id ? [[id, changes[index]!] as const] : []
   }))
-  const referencePart = (reference: AiEditSubmission['references'][number]): ImageEditPart => (
-    { image: { base64: reference.base64, mimeType: reference.mediaType, name: referenceNames.get(reference.id)!, note: 'reference picture for the edit' } }
-  )
+  const referencePart = (referenceId: string): ImageEditPart | null => {
+    const file = referenceFiles.get(referenceId)
+    if (!file) return null
+    return { mention: { kind: 'file', value: file.path, displayName: file.name, ...(file.uploadPath ? { uploadPath: file.uploadPath } : {}) } }
+  }
+
+  const parts: ImageEditPart[] = []
+  const promptParts = splitPrompt(submission.prompt)
+  if (fallbackOnly) {
+    parts.push({ changeId: '0' })
+    const first = promptParts[0]
+    if (first && (!('text' in first) || !/^\s/.test(first.text))) parts.push({ text: ' ' })
+  }
   const placed = new Set<string>()
-  for (const part of splitPrompt(submission.prompt)) {
+  for (const part of promptParts) {
     if ('text' in part) {
       parts.push(part)
       continue
     }
     const change = changeByMark.get(part.token)
-    const reference = submission.references.find((item) => item.id === part.token)
+    const refPart = referencePart(part.token)
     if (change) parts.push({ changeId: change.id })
-    else if (reference) parts.push(referencePart(reference))
+    else if (refPart) parts.push(refPart)
     placed.add(part.token)
   }
   for (const reference of submission.references) {
-    if (!placed.has(reference.id)) parts.push(referencePart(reference))
+    if (placed.has(reference.id)) continue
+    const refPart = referencePart(reference.id)
+    if (!refPart) continue
+    appendSpaceIfNeeded(parts)
+    parts.push(refPart)
   }
-  for (const [index, change] of changes.entries()) {
-    const id = markId(request.changes[index]!)
-    if (id && placed.has(id)) continue
-    const last = parts.at(-1)
-    if (last && 'text' in last && !/\s$/.test(last.text)) parts.push({ text: ' ' })
-    parts.push({ changeId: change.id })
+  if (!fallbackOnly) {
+    for (const [index, change] of changes.entries()) {
+      const id = markId(request.changes[index]!)
+      if (id && placed.has(id)) continue
+      appendSpaceIfNeeded(parts)
+      parts.push({ changeId: change.id })
+    }
   }
-  await insertImageEdit({ id: crypto.randomUUID(), imageName: originalName, intro: request.intro, changes, ignored: [] }, parts)
+  await insertImageEdit(
+    {
+      id: crypto.randomUUID(),
+      imageName: source.name,
+      intro: request.intro,
+      changes,
+      ignored: [],
+      ...(uploadPaths.length ? { uploadPaths } : {}),
+    },
+    parts,
+    owner,
+  )
   return { ok: true }
 }
 
@@ -123,7 +170,6 @@ function dataUriImage(dataUri: string, name: string): AiEditImage | null {
   return match ? { name, mimeType: match[1]!, base64: match[2]! } : null
 }
 
-/** The original as a reference picture: the file itself when a model can read it, else a PNG rendering. */
 async function originalReference(submission: AiEditSubmission, source: AiEditSource): Promise<AiEditImage> {
   if (!submission.svg && source.path) {
     const res = await window.app.readFileAsDataUri(source.path)
@@ -135,11 +181,9 @@ async function originalReference(submission: AiEditSubmission, source: AiEditSou
 
 export interface AiEditGeneration {
   prompt: string
-  /** The original first (Compare with Source reads it), then the guide and the mask. */
   references: MediaComposerReference[]
 }
 
-/** The request for an image model: the pictures as references, named by position in the prompt. */
 export async function buildAiEditGeneration(submission: AiEditSubmission, source: AiEditSource): Promise<AiEditGeneration> {
   const pictures = [await originalReference(submission, source), submission.guide, submission.mask].filter((image): image is AiEditImage => Boolean(image))
   const images: AiEditPromptImages = { original: imageOrdinal(0) }

@@ -212,11 +212,10 @@ export const GenerateWithReference: Story = {
     await waitFor(() => expect(generate).toHaveBeenCalledTimes(1))
     const request = generate.mock.calls[0]![0]
     const references = request.references ?? []
-    // The original, the guide, then the picture.
-    await expect(references).toHaveLength(3)
-    await expect(references[2]).toEqual(expect.objectContaining({ name: 'palette.png' }))
-    await expect(references[2]).not.toHaveProperty('id')
-    await expect(request.prompt).toContain('Instruction: target 1 Paint it in the colours of the third image')
+    await expect(references).toHaveLength(2)
+    await expect(references[1]).toEqual(expect.objectContaining({ name: 'palette.png' }))
+    await expect(references[1]).not.toHaveProperty('id')
+    await expect(request.prompt).toContain('Instruction: target 1 Paint it in the colours of the second image')
     await expect(request.prompt).not.toMatch(/[\uE000\uE001]/)
   },
 }
@@ -227,7 +226,7 @@ export const Options: Story = {
     await userEvent.click(await within(canvasElement).findByRole('button', { name: i18n.t('mediaComposer.moreSettings') }))
     const panel = within(document.body)
     await expect(await panel.findByRole('switch', { name: i18n.t('chat.imageAiEditor.removeBackground') })).toBeChecked()
-    await expect(panel.getByRole('switch', { name: i18n.t('chat.imageAiEditor.attachGuide') })).toBeChecked()
+    await expect(panel.getByRole('switch', { name: i18n.t('chat.imageAiEditor.attachGuide') })).not.toBeChecked()
   },
 }
 /** A brushed mask with an erased strip, and the background switched off. */

@@ -67,7 +67,7 @@ function memoryPorts() {
 }
 
 describe('deriveSessionTitleFromUserText', () => {
-  it('trims and truncates like desktop extractClaudeTitle', () => {
+  it('trims and truncates like desktop extractFirstUserTitle', () => {
     expect(deriveSessionTitleFromUserText('  hello world  ')).toBe('hello world')
     expect(deriveSessionTitleFromUserText('x'.repeat(SESSION_TITLE_MAX_CHARS + 20))).toBe(
       `${'x'.repeat(SESSION_TITLE_MAX_CHARS)}…`,

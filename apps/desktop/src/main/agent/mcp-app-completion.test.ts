@@ -4,7 +4,7 @@ import type { ToolAppAttachment } from '@superone/shared/mcp-apps'
 import { createCodexContentStream } from '@superone/shared/codex-content'
 import { findMcpAppAttachment, updateMcpAppAttachments } from '@superone/shared/mcp-apps-state'
 import { applyCodexEventToRuntime, finalizeCodexAssistantMessage, type CodexSessionRuntime } from './codex-session-runtime'
-import { applyClaudeEventToRuntime, type ClaudeSessionRuntime } from './claude-session-runtime'
+import { applyMessageEventToRuntime, type MessageSessionRuntime } from './message-session-runtime'
 
 const app: ToolAppAttachment = { appInstanceId: 'view', binding: { node: 'local', session: 's', server: 'cad', configGeneration: 1, configFingerprint: 'cfg' }, origin: { providerSessionId: 'thread' }, resourceUri: 'ui://cad', status: 'pending' }
 const hostState = { resource: { hash: 'a'.repeat(64), meta: { prefersBorder: true } }, presentation: { toolTitle: 'Host title' }, modelContext: { updateId: 'u', content: [{ type: 'text' as const, text: 'Selection' }], source: { appInstanceId: 'view', server: 'cad' } } }
@@ -24,9 +24,9 @@ it('keeps host resource/context/presentation through Codex streaming and final c
 })
 
 it('keeps host resource/context/presentation through Claude result and completion events', () => {
-  let runtime: ClaudeSessionRuntime = { projectPath: '/project', sessionId: 's', messages: [{ ...message, providerId: 'claude', content: [{ type: 'tool_use', toolUseId: 'call', toolName: 'cad.library', input: '{}', status: 'streaming', app }] }], totalCostUsd: 0, contextTokens: 0, gitBranch: null, worktreePath: null, taskProgress: {}, session: null }
+  let runtime: MessageSessionRuntime = { projectPath: '/project', sessionId: 's', messages: [{ ...message, providerId: 'claude', content: [{ type: 'tool_use', toolUseId: 'call', toolName: 'cad.library', input: '{}', status: 'streaming', app }] }], totalCostUsd: 0, contextTokens: 0, gitBranch: null, worktreePath: null, taskProgress: {}, session: null }
   runtime.messages = updateMcpAppAttachments(runtime.messages, 'view', hostState)
-  runtime = applyClaudeEventToRuntime(runtime, { type: 'content_delta', messageId: 'm', delta: { type: 'tool_result', toolUseId: 'call', summary: 'done', app: { ...app, status: 'result' } } })
-  runtime = applyClaudeEventToRuntime(runtime, { type: 'message_complete', messageId: 'm' })
+  runtime = applyMessageEventToRuntime(runtime, { type: 'content_delta', messageId: 'm', delta: { type: 'tool_result', toolUseId: 'call', summary: 'done', app: { ...app, status: 'result' } } })
+  runtime = applyMessageEventToRuntime(runtime, { type: 'message_complete', messageId: 'm' })
   expect(findMcpAppAttachment(runtime.messages, 'view')?.app).toMatchObject({ ...hostState, status: 'result' })
 })

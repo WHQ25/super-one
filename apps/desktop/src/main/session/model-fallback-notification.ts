@@ -27,7 +27,7 @@ export function modelFallbackSignature(event: ModelFallbackEvent): string {
  * its chronological position among the messages it applies to.
  *
  * It is a `providerId: 'system'` assistant message so it stays out of
- * `extractClaudeTitle` (which titles a session from its first *user* message),
+ * `extractFirstUserTitle` (which titles a session from its first *user* message),
  * and its text block
  * is plain prose because DB rows, transcript exports and the mobile snapshot all
  * read it directly — only the desktop chat knows how to render

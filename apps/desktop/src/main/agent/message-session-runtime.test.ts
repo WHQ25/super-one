@@ -2,12 +2,12 @@ import { describe, it, expect } from 'vitest'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { applyClaudeEventToRuntime, createClaudeRuntime, extractResultText, extractToolEntries, buildUserMessage, extractClaudeTitle } from './claude-session-runtime'
+import { applyMessageEventToRuntime, createMessageRuntime, extractResultText, extractToolEntries, buildUserMessage, extractFirstUserTitle } from './message-session-runtime'
 import type { AgentEvent, ChatMessage, SendMessageRequest } from '@superone/shared/agent-types'
 import { SESSION_TITLE_MAX_CHARS } from '@superone/shared/session-title'
 
 function makeRuntime(messages: ChatMessage[]) {
-  return createClaudeRuntime('/test', 'sess-1', { messages })
+  return createMessageRuntime('/test', 'sess-1', { messages })
 }
 
 function agentMessage(toolUseId: string): ChatMessage {
@@ -23,7 +23,7 @@ function agentMessage(toolUseId: string): ChatMessage {
   }
 }
 
-function getAgentBlock(runtime: ReturnType<typeof createClaudeRuntime>, toolUseId: string) {
+function getAgentBlock(runtime: ReturnType<typeof createMessageRuntime>, toolUseId: string) {
   for (const msg of runtime.messages) {
     for (const block of msg.content) {
       if (block.type === 'tool_use' && block.toolUseId === toolUseId) return block
@@ -32,12 +32,12 @@ function getAgentBlock(runtime: ReturnType<typeof createClaudeRuntime>, toolUseI
   return null
 }
 
-describe('applyClaudeEventToRuntime task events', () => {
+describe('applyMessageEventToRuntime task events', () => {
   const TID = 'toolu_0167ioZRcAwRefQPx1BR68Cj'
 
   it('task_started initializes taskProgress entry', () => {
     let rt = makeRuntime([agentMessage(TID)])
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'task_started',
       taskId: 'a1aadbabbdc64b4a3',
       toolUseId: TID,
@@ -58,13 +58,13 @@ describe('applyClaudeEventToRuntime task events', () => {
 
   it('task_progress patches Agent block with taskUsage and taskToolHistory', () => {
     let rt = makeRuntime([agentMessage(TID)])
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'task_started',
       taskId: 'a1aadbabbdc64b4a3',
       toolUseId: TID,
       description: 'Explore exit plan mode UI',
     } as AgentEvent)
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'task_progress',
       taskId: 'a1aadbabbdc64b4a3',
       toolUseId: TID,
@@ -83,15 +83,15 @@ describe('applyClaudeEventToRuntime task events', () => {
 
   it('task_progress accumulates toolHistory across multiple events', () => {
     let rt = makeRuntime([agentMessage(TID)])
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'task_started', taskId: 't1', toolUseId: TID, description: 'step 1',
     } as AgentEvent)
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'task_progress', taskId: 't1', toolUseId: TID,
       description: 'step 2', lastToolName: 'Grep',
       usage: { totalTokens: 100, toolUses: 1, durationMs: 500 },
     } as AgentEvent)
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'task_progress', taskId: 't1', toolUseId: TID,
       description: 'step 3', lastToolName: 'Read',
       usage: { totalTokens: 200, toolUses: 2, durationMs: 1000 },
@@ -107,15 +107,15 @@ describe('applyClaudeEventToRuntime task events', () => {
 
   it('task_notification writes final state to Agent block', () => {
     let rt = makeRuntime([agentMessage(TID)])
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'task_started', taskId: 't1', toolUseId: TID, description: 'starting',
     } as AgentEvent)
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'task_progress', taskId: 't1', toolUseId: TID,
       description: 'reading files', lastToolName: 'Read',
       usage: { totalTokens: 14450, toolUses: 1, durationMs: 6722 },
     } as AgentEvent)
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'task_notification', taskId: 't1', toolUseId: TID,
       taskStatus: 'completed',
       summary: 'Agent "Explore exit plan mode UI" completed',
@@ -132,10 +132,10 @@ describe('applyClaudeEventToRuntime task events', () => {
 
   it('task data persists in block even without task_notification (interrupt case)', () => {
     let rt = makeRuntime([agentMessage(TID)])
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'task_started', taskId: 't1', toolUseId: TID, description: 'step 1',
     } as AgentEvent)
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'task_progress', taskId: 't1', toolUseId: TID,
       description: 'step 2', lastToolName: 'Bash',
       summary: 'partial work',
@@ -158,7 +158,7 @@ describe('applyClaudeEventToRuntime task events', () => {
       createdAt: '', providerId: 'claude',
     }
     let rt = makeRuntime([msg])
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'task_notification', taskId: 't1', toolUseId: TID,
       taskStatus: 'completed', summary: 'done',
       outputFile: '/tmp/output.md',
@@ -196,7 +196,7 @@ describe('applyClaudeEventToRuntime task events', () => {
     }
     let rt = makeRuntime([other, owner])
     const otherRef = rt.messages[0]
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'task_notification', taskId: 't1', toolUseId: TID,
       taskStatus: 'completed', summary: 'done',
       outputFile: '/tmp/output.md',
@@ -222,10 +222,10 @@ describe('applyClaudeEventToRuntime task events', () => {
 
     try {
       let rt = makeRuntime([agentMessage(TID)])
-      rt = applyClaudeEventToRuntime(rt, {
+      rt = applyMessageEventToRuntime(rt, {
         type: 'task_started', taskId: 't1', toolUseId: TID, description: 'exploring',
       } as AgentEvent)
-      rt = applyClaudeEventToRuntime(rt, {
+      rt = applyMessageEventToRuntime(rt, {
         type: 'task_notification', taskId: 't1', toolUseId: TID,
         taskStatus: 'completed', summary: 'done',
         outputFile: file,
@@ -241,7 +241,7 @@ describe('applyClaudeEventToRuntime task events', () => {
 
   it('task_notification without outputFile has no taskResultText', () => {
     let rt = makeRuntime([agentMessage(TID)])
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'task_notification', taskId: 't1', toolUseId: TID,
       taskStatus: 'completed', summary: 'done',
       usage: { totalTokens: 100, toolUses: 1, durationMs: 500 },
@@ -258,7 +258,7 @@ describe('applyClaudeEventToRuntime task events', () => {
       content: [{ type: 'tool_use', toolName: 'Workflow', toolUseId: WF, input: '{"source":{"type":"name","name":"parity"}}' }],
     }
     let rt = makeRuntime([message])
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'task_progress', taskId: 'wf_1', toolUseId: WF,
       description: 'parity: gap SuperOne coverage',
       usage: { totalTokens: 10, toolUses: 2, durationMs: 1000 },
@@ -273,7 +273,7 @@ describe('applyClaudeEventToRuntime task events', () => {
     expect(block!.workflowAgents).toEqual([{ label: 'cataloger', toolCount: 3, tokens: 10, state: 'running' }])
     expect(block!.taskStatus).toBeUndefined()
 
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'task_notification', taskId: 'wf_1', toolUseId: WF,
       taskStatus: 'completed', outputFile: '', summary: 'Wrote the plan',
       resultText: 'Plan written to docs/plan.md',
@@ -301,9 +301,9 @@ describe('message_start is an idempotent upsert', () => {
       providerId: 'claude',
       metadata: { durationMs: 57000, costUsd: 0.01 },
     }
-    let rt = createClaudeRuntime('/test', 'sess-1', { messages: [completed] })
+    let rt = createMessageRuntime('/test', 'sess-1', { messages: [completed] })
 
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'message_start',
       message: {
         id: 'msg-1',
@@ -324,8 +324,8 @@ describe('message_start is an idempotent upsert', () => {
 
 describe('message_usage persistence', () => {
   it('stores per-turn Grok usage and model metadata for history backfill', () => {
-    let rt = createClaudeRuntime('/tmp/project', 'session-grok')
-    rt = applyClaudeEventToRuntime(rt, {
+    let rt = createMessageRuntime('/tmp/project', 'session-grok')
+    rt = applyMessageEventToRuntime(rt, {
       type: 'message_start',
       message: {
         id: 'msg-grok',
@@ -336,7 +336,7 @@ describe('message_usage persistence', () => {
         providerId: 'acp',
       },
     })
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'message_usage',
       messageId: 'msg-grok',
       inputTokens: 800,
@@ -359,7 +359,7 @@ describe('message_usage persistence', () => {
   })
 
   it('freezes metadata.usage into consumedTokens on message_complete when missing', () => {
-    let rt = createClaudeRuntime('/tmp/project', 'session-grok', {
+    let rt = createMessageRuntime('/tmp/project', 'session-grok', {
       messages: [{
         id: 'msg-1',
         role: 'assistant',
@@ -377,7 +377,7 @@ describe('message_usage persistence', () => {
         },
       }],
     })
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'message_complete',
       messageId: 'msg-1',
       metadata: { durationMs: 1200 },
@@ -392,7 +392,7 @@ describe('message_usage persistence', () => {
 
 describe('turn_summary persistence', () => {
   it('attaches turn_summary onto the matching assistant message', () => {
-    let rt = createClaudeRuntime('/tmp/project', 'session-grok', {
+    let rt = createMessageRuntime('/tmp/project', 'session-grok', {
       messages: [{
         id: 'msg-a',
         role: 'assistant',
@@ -402,7 +402,7 @@ describe('turn_summary persistence', () => {
         providerId: 'acp',
       }],
     })
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'turn_summary',
       summary: '  fixed the race  ',
       messageId: 'msg-a',
@@ -412,7 +412,7 @@ describe('turn_summary persistence', () => {
   })
 
   it('falls back to last assistant when messageId is missing', () => {
-    let rt = createClaudeRuntime('/tmp/project', 'session-grok', {
+    let rt = createMessageRuntime('/tmp/project', 'session-grok', {
       messages: [
         {
           id: 'msg-old',
@@ -432,7 +432,7 @@ describe('turn_summary persistence', () => {
         },
       ],
     })
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'turn_summary',
       summary: 'latest turn only',
     })
@@ -441,8 +441,8 @@ describe('turn_summary persistence', () => {
   })
 
   it('does not mint a system marker when no assistant exists', () => {
-    let rt = createClaudeRuntime('/tmp/project', 'session-empty')
-    rt = applyClaudeEventToRuntime(rt, {
+    let rt = createMessageRuntime('/tmp/project', 'session-empty')
+    rt = applyMessageEventToRuntime(rt, {
       type: 'turn_summary',
       summary: 'orphan',
     })
@@ -452,7 +452,7 @@ describe('turn_summary persistence', () => {
 
 describe('session_recap persistence', () => {
   it('appends a recap system marker so history restore keeps the row', () => {
-    let rt = createClaudeRuntime('/tmp/project', 'session-grok', {
+    let rt = createMessageRuntime('/tmp/project', 'session-grok', {
       messages: [{
         id: 'msg-a',
         role: 'assistant',
@@ -462,7 +462,7 @@ describe('session_recap persistence', () => {
         providerId: 'acp',
       }],
     })
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'session_recap',
       summary: '  Wired recap onto mobile restore.  ',
       auto: true,
@@ -480,17 +480,17 @@ describe('session_recap persistence', () => {
   })
 
   it('does not mint an empty recap', () => {
-    let rt = createClaudeRuntime('/tmp/project', 'session-grok')
-    rt = applyClaudeEventToRuntime(rt, { type: 'session_recap', summary: '  ' })
+    let rt = createMessageRuntime('/tmp/project', 'session-grok')
+    rt = applyMessageEventToRuntime(rt, { type: 'session_recap', summary: '  ' })
     expect(rt.messages).toEqual([])
   })
 
   it('does not duplicate the same recap on replay', () => {
-    let rt = createClaudeRuntime('/tmp/project', 'session-grok')
+    let rt = createMessageRuntime('/tmp/project', 'session-grok')
     const event = { type: 'session_recap' as const, summary: 'Same recap', auto: true }
-    rt = applyClaudeEventToRuntime(rt, event)
+    rt = applyMessageEventToRuntime(rt, event)
     const first = rt.messages
-    rt = applyClaudeEventToRuntime(rt, event)
+    rt = applyMessageEventToRuntime(rt, event)
     expect(rt.messages).toBe(first)
     expect(rt.messages).toHaveLength(1)
   })
@@ -498,7 +498,7 @@ describe('session_recap persistence', () => {
 
 describe('message_timestamp', () => {
   it('patches createdAt when the SDK origin timestamp arrives', () => {
-    let rt = createClaudeRuntime('/test', 'sess-1', {
+    let rt = createMessageRuntime('/test', 'sess-1', {
       messages: [{
         id: 'msg-1',
         role: 'assistant',
@@ -508,7 +508,7 @@ describe('message_timestamp', () => {
         providerId: 'claude',
       }],
     })
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'message_timestamp',
       messageId: 'msg-1',
       timestamp: '2024-01-01T00:00:01.500Z',
@@ -517,7 +517,7 @@ describe('message_timestamp', () => {
   })
 
   it('ignores timestamps for unknown message ids', () => {
-    let rt = createClaudeRuntime('/test', 'sess-1', {
+    let rt = createMessageRuntime('/test', 'sess-1', {
       messages: [{
         id: 'msg-1',
         role: 'assistant',
@@ -527,7 +527,7 @@ describe('message_timestamp', () => {
         providerId: 'claude',
       }],
     })
-    rt = applyClaudeEventToRuntime(rt, {
+    rt = applyMessageEventToRuntime(rt, {
       type: 'message_timestamp',
       messageId: 'msg-missing',
       timestamp: '2024-01-01T00:00:01.500Z',
@@ -540,12 +540,12 @@ describe('content_delta never leaks subagent text/thinking into the main agent',
   function emptyAssistant(): ChatMessage {
     return { id: 'msg-1', role: 'assistant', status: 'streaming', content: [], createdAt: '', providerId: 'claude' }
   }
-  function delta(rt: ReturnType<typeof createClaudeRuntime>, d: Record<string, unknown>) {
-    return applyClaudeEventToRuntime(rt, { type: 'content_delta', messageId: 'msg-1', delta: d } as AgentEvent)
+  function delta(rt: ReturnType<typeof createMessageRuntime>, d: Record<string, unknown>) {
+    return applyMessageEventToRuntime(rt, { type: 'content_delta', messageId: 'msg-1', delta: d } as AgentEvent)
   }
 
   it('keeps a subagent text stream attributed and out of the top-level text block when streams interleave', () => {
-    let rt = createClaudeRuntime('/test', 'sess-1', { messages: [emptyAssistant()] })
+    let rt = createMessageRuntime('/test', 'sess-1', { messages: [emptyAssistant()] })
     // Top-level agent and a running sub-agent stream concurrently into one message.
     rt = delta(rt, { type: 'text', text: 'Top ', parentToolUseId: null })
     rt = delta(rt, { type: 'text', text: 'subagent reply', parentToolUseId: 'toolu_sub' })
@@ -561,7 +561,7 @@ describe('content_delta never leaks subagent text/thinking into the main agent',
   })
 
   it('does not fold a subagent thinking delta into the top-level agent thinking block', () => {
-    let rt = createClaudeRuntime('/test', 'sess-1', { messages: [emptyAssistant()] })
+    let rt = createMessageRuntime('/test', 'sess-1', { messages: [emptyAssistant()] })
     rt = delta(rt, { type: 'thinking', thinking: 'Top-level reasoning', parentToolUseId: null, startedAt: 1000, endedAt: 1000 })
     rt = delta(rt, { type: 'thinking', thinking: 'Subagent reasoning', parentToolUseId: 'toolu_sub', startedAt: 1500, endedAt: 1500 })
 
@@ -632,7 +632,7 @@ function assistantMsg(id: string): ChatMessage {
 describe('checkpoint_captured', () => {
   it('anchors a steered input to its explicit user id within the original assistant turn', () => {
     const rt = makeRuntime([userMsg('u1', { checkpointId: 'original' }), assistantMsg('a1'), userMsg('u2')])
-    const updated = applyClaudeEventToRuntime(rt, {
+    const updated = applyMessageEventToRuntime(rt, {
       type: 'checkpoint_captured', messageId: 'a1', userMessageId: 'u2', checkpointId: 'steered', resumePointId: 'steered',
     })
     expect(updated.messages[0].checkpointId).toBe('original')
@@ -640,7 +640,7 @@ describe('checkpoint_captured', () => {
   })
   it('assigns checkpointId to the user message before the assistant message', () => {
     const rt = makeRuntime([userMsg('u1'), assistantMsg('a1')])
-    const updated = applyClaudeEventToRuntime(rt, {
+    const updated = applyMessageEventToRuntime(rt, {
       type: 'checkpoint_captured', messageId: 'a1', checkpointId: 'cp1', resumePointId: 'rp1',
     } as AgentEvent)
     expect(updated.messages[0].checkpointId).toBe('cp1')
@@ -649,7 +649,7 @@ describe('checkpoint_captured', () => {
 
   it('overwrites existing checkpointId (replay then new message)', () => {
     const rt = makeRuntime([userMsg('u1', { checkpointId: 'old' }), assistantMsg('a1')])
-    const updated = applyClaudeEventToRuntime(rt, {
+    const updated = applyMessageEventToRuntime(rt, {
       type: 'checkpoint_captured', messageId: 'a1', checkpointId: 'new', resumePointId: 'rp2',
     } as AgentEvent)
     expect(updated.messages[0].checkpointId).toBe('new')
@@ -658,7 +658,7 @@ describe('checkpoint_captured', () => {
 
   it('falls back to last user message when assistant message is not found', () => {
     const rt = makeRuntime([userMsg('u1'), assistantMsg('a1')])
-    const updated = applyClaudeEventToRuntime(rt, {
+    const updated = applyMessageEventToRuntime(rt, {
       type: 'checkpoint_captured', messageId: 'unknown', checkpointId: 'cp1', resumePointId: 'rp1',
     } as AgentEvent)
     expect(updated.messages[0].checkpointId).toBe('cp1')
@@ -666,7 +666,7 @@ describe('checkpoint_captured', () => {
 
   it('returns runtime unchanged when there are no user messages', () => {
     const rt = makeRuntime([assistantMsg('a1')])
-    const updated = applyClaudeEventToRuntime(rt, {
+    const updated = applyMessageEventToRuntime(rt, {
       type: 'checkpoint_captured', messageId: 'a1', checkpointId: 'cp1', resumePointId: 'rp1',
     } as AgentEvent)
     expect(updated).toBe(rt)
@@ -677,10 +677,10 @@ describe('checkpoint_captured', () => {
       userMsg('u1'), assistantMsg('a1'),
       userMsg('u2'), assistantMsg('a2'),
     ])
-    let updated = applyClaudeEventToRuntime(rt, {
+    let updated = applyMessageEventToRuntime(rt, {
       type: 'checkpoint_captured', messageId: 'a1', checkpointId: 'cp1', resumePointId: 'rp1',
     } as AgentEvent)
-    updated = applyClaudeEventToRuntime(updated, {
+    updated = applyMessageEventToRuntime(updated, {
       type: 'checkpoint_captured', messageId: 'a2', checkpointId: 'cp2', resumePointId: 'rp2',
     } as AgentEvent)
     expect(updated.messages[0].checkpointId).toBe('cp1')
@@ -793,7 +793,7 @@ describe('voice delegation stamp', () => {
   it('stamps the delegated user row and the assistant that follows it', () => {
     const delegated = user('voice-user', { codexTimeline: { provenance: 'realtime-delegated', turnId: 'voice-user' } })
     const appended = { type: 'user_message_appended', message: delegated, seq: 11 } as AgentEvent
-    let runtime = applyClaudeEventToRuntime(makeRuntime([delegated]), appended)
+    let runtime = applyMessageEventToRuntime(makeRuntime([delegated]), appended)
     expect(runtime.messages[0]?.metadata?.codexTimeline).toMatchObject({
       provenance: 'realtime-delegated',
       turnId: 'voice-user',
@@ -801,7 +801,7 @@ describe('voice delegation stamp', () => {
     })
 
     const started = { type: 'message_start', message: assistant('agent-1'), seq: 12 } as AgentEvent
-    runtime = applyClaudeEventToRuntime(runtime, started)
+    runtime = applyMessageEventToRuntime(runtime, started)
     expect(runtime.messages[1]?.metadata?.codexTimeline).toMatchObject({
       provenance: 'realtime-delegated',
       turnId: 'voice-user',
@@ -811,7 +811,7 @@ describe('voice delegation stamp', () => {
   })
 
   it('does not stamp an assistant that follows an ordinary typed user', () => {
-    const runtime = applyClaudeEventToRuntime(
+    const runtime = applyMessageEventToRuntime(
       makeRuntime([user('typed')]),
       { type: 'message_start', message: assistant('agent-2'), seq: 20 } as AgentEvent,
     )
@@ -819,7 +819,7 @@ describe('voice delegation stamp', () => {
   })
 })
 
-describe('extractClaudeTitle', () => {
+describe('extractFirstUserTitle', () => {
   function userMessage(text: string): ChatMessage {
     return {
       id: 'u1',
@@ -832,36 +832,36 @@ describe('extractClaudeTitle', () => {
   }
 
   it('returns plain user text', () => {
-    expect(extractClaudeTitle([userMessage('write me a haiku')])).toBe('write me a haiku')
+    expect(extractFirstUserTitle([userMessage('write me a haiku')])).toBe('write me a haiku')
   })
 
   it('returns undefined when no user message', () => {
-    expect(extractClaudeTitle([])).toBeUndefined()
+    expect(extractFirstUserTitle([])).toBeUndefined()
   })
 
   it('truncates long text at the shared session-title cap', () => {
     const long = 'x'.repeat(SESSION_TITLE_MAX_CHARS + 50)
-    expect(extractClaudeTitle([userMessage(long)])).toBe('x'.repeat(SESSION_TITLE_MAX_CHARS))
+    expect(extractFirstUserTitle([userMessage(long)])).toBe('x'.repeat(SESSION_TITLE_MAX_CHARS))
   })
 
   it('replaces miniapp tag with @AppName so title shows app name only', () => {
     const input = '<superone-miniapp><appname>Standalone Demo</appname><appid>standalone-demo</appid></superone-miniapp> increment please'
-    expect(extractClaudeTitle([userMessage(input)])).toBe('@Standalone Demo increment please')
+    expect(extractFirstUserTitle([userMessage(input)])).toBe('@Standalone Demo increment please')
   })
 
   it('strips miniapp reminder block from title', () => {
     const input = 'do the thing\n\n<superone-miniapp-reminder>\ntools available\n</superone-miniapp-reminder>'
-    expect(extractClaudeTitle([userMessage(input)])).toBe('do the thing')
+    expect(extractFirstUserTitle([userMessage(input)])).toBe('do the thing')
   })
 
   it('handles miniapp tag plus reminder block together', () => {
     const input = '<superone-miniapp><appname>Notes</appname><appid>notes</appid></superone-miniapp> jot this down\n\n<superone-miniapp-reminder>\ntool info\n</superone-miniapp-reminder>'
-    expect(extractClaudeTitle([userMessage(input)])).toBe('@Notes jot this down')
+    expect(extractFirstUserTitle([userMessage(input)])).toBe('@Notes jot this down')
   })
 
   it('returns undefined for message that is only tags', () => {
     const input = '<superone-miniapp-reminder>only reminder</superone-miniapp-reminder>'
-    expect(extractClaudeTitle([userMessage(input)])).toBeUndefined()
+    expect(extractFirstUserTitle([userMessage(input)])).toBeUndefined()
   })
 
   it('uses only the first user message', () => {
@@ -869,7 +869,7 @@ describe('extractClaudeTitle', () => {
       userMessage('first one'),
       userMessage('second one'),
     ]
-    expect(extractClaudeTitle(messages)).toBe('first one')
+    expect(extractFirstUserTitle(messages)).toBe('first one')
   })
 })
 
@@ -880,9 +880,9 @@ describe('resuming a completed sub-agent via SendMessage (runtime)', () => {
 
   function firstRun() {
     let rt = makeRuntime([agentMessage(ORIG)])
-    rt = applyClaudeEventToRuntime(rt, { type: 'task_started', taskId: TASK, toolUseId: ORIG, description: 'analyze' } as AgentEvent)
-    rt = applyClaudeEventToRuntime(rt, { type: 'content_delta', messageId: 'msg-1', delta: { type: 'text', text: 'first run', parentToolUseId: ORIG } } as AgentEvent)
-    rt = applyClaudeEventToRuntime(rt, { type: 'task_notification', taskId: TASK, toolUseId: ORIG, taskStatus: 'completed', outputFile: '' } as AgentEvent)
+    rt = applyMessageEventToRuntime(rt, { type: 'task_started', taskId: TASK, toolUseId: ORIG, description: 'analyze' } as AgentEvent)
+    rt = applyMessageEventToRuntime(rt, { type: 'content_delta', messageId: 'msg-1', delta: { type: 'text', text: 'first run', parentToolUseId: ORIG } } as AgentEvent)
+    rt = applyMessageEventToRuntime(rt, { type: 'task_notification', taskId: TASK, toolUseId: ORIG, taskStatus: 'completed', outputFile: '' } as AgentEvent)
     return rt
   }
 
@@ -893,9 +893,9 @@ describe('resuming a completed sub-agent via SendMessage (runtime)', () => {
 
   it('re-homes resumed sub-agent content under the Agent block, not the new message', () => {
     let rt = firstRun()
-    rt = applyClaudeEventToRuntime(rt, { type: 'message_start', message: { id: 'msg-2', role: 'assistant', status: 'streaming', content: [], createdAt: '', providerId: 'claude' } } as AgentEvent)
-    rt = applyClaudeEventToRuntime(rt, { type: 'content_delta', messageId: 'msg-2', delta: { type: 'text', text: 'main summary', parentToolUseId: null } } as AgentEvent)
-    rt = applyClaudeEventToRuntime(rt, { type: 'content_delta', messageId: 'msg-2', delta: { type: 'text', text: 'RESUMED-OUTPUT', parentToolUseId: ORIG } } as AgentEvent)
+    rt = applyMessageEventToRuntime(rt, { type: 'message_start', message: { id: 'msg-2', role: 'assistant', status: 'streaming', content: [], createdAt: '', providerId: 'claude' } } as AgentEvent)
+    rt = applyMessageEventToRuntime(rt, { type: 'content_delta', messageId: 'msg-2', delta: { type: 'text', text: 'main summary', parentToolUseId: null } } as AgentEvent)
+    rt = applyMessageEventToRuntime(rt, { type: 'content_delta', messageId: 'msg-2', delta: { type: 'text', text: 'RESUMED-OUTPUT', parentToolUseId: ORIG } } as AgentEvent)
 
     const msg1 = rt.messages.find((m) => m.id === 'msg-1')!
     const msg2 = rt.messages.find((m) => m.id === 'msg-2')!
@@ -905,8 +905,8 @@ describe('resuming a completed sub-agent via SendMessage (runtime)', () => {
 
   it('routes the resume notification (SendMessage toolUseId) back to the original Agent block', () => {
     let rt = firstRun()
-    rt = applyClaudeEventToRuntime(rt, { type: 'task_progress', taskId: TASK, toolUseId: ORIG, description: 'resumed work', usage: { totalTokens: 50, toolUses: 2, durationMs: 10 } } as AgentEvent)
-    rt = applyClaudeEventToRuntime(rt, { type: 'task_notification', taskId: TASK, toolUseId: SENDMSG, taskStatus: 'completed', outputFile: '', usage: { totalTokens: 99, toolUses: 3, durationMs: 20 } } as AgentEvent)
+    rt = applyMessageEventToRuntime(rt, { type: 'task_progress', taskId: TASK, toolUseId: ORIG, description: 'resumed work', usage: { totalTokens: 50, toolUses: 2, durationMs: 10 } } as AgentEvent)
+    rt = applyMessageEventToRuntime(rt, { type: 'task_notification', taskId: TASK, toolUseId: SENDMSG, taskStatus: 'completed', outputFile: '', usage: { totalTokens: 99, toolUses: 3, durationMs: 20 } } as AgentEvent)
 
     expect(rt.taskProgress[SENDMSG]).toBeUndefined()
     expect(rt.taskProgress[ORIG].totalTokens).toBe(99)
@@ -915,7 +915,7 @@ describe('resuming a completed sub-agent via SendMessage (runtime)', () => {
   })
 })
 
-describe('applyClaudeEventToRuntime: content_retracted', () => {
+describe('applyMessageEventToRuntime: content_retracted', () => {
   function plain(id: string, content: ChatMessage['content'] = []): ChatMessage {
     return { id, role: 'assistant', status: 'complete', content, createdAt: '', providerId: 'claude' }
   }
@@ -926,7 +926,7 @@ describe('applyClaudeEventToRuntime: content_retracted', () => {
       { type: 'tool_result', toolUseId: 'tu_1', summary: 'ok' },
     ]
     const runtime = makeRuntime([plain('a1'), plain('a2', [...work, { type: 'text', text: 'I can help with' }])])
-    const next = applyClaudeEventToRuntime(runtime, {
+    const next = applyMessageEventToRuntime(runtime, {
       type: 'content_retracted',
       messageId: 'a2',
       blocks: [{ type: 'text', text: 'I can help with' }],
@@ -938,7 +938,7 @@ describe('applyClaudeEventToRuntime: content_retracted', () => {
 
   it('is a no-op for blocks already gone, so a replayed eviction cannot churn state', () => {
     const runtime = makeRuntime([plain('a1')])
-    const next = applyClaudeEventToRuntime(runtime, {
+    const next = applyMessageEventToRuntime(runtime, {
       type: 'content_retracted',
       messageId: 'a1',
       blocks: [{ type: 'tool_use', toolUseId: 'gone' }],
@@ -968,7 +968,7 @@ describe('terminal events seal in-flight tool rows before persistence', () => {
     }
   }
 
-  function sealedStatus(rt: ReturnType<typeof createClaudeRuntime>): unknown {
+  function sealedStatus(rt: ReturnType<typeof createMessageRuntime>): unknown {
     const block = rt.messages[0].content[0]
     return block.type === 'tool_use' ? block.status : null
   }
@@ -981,7 +981,7 @@ describe('terminal events seal in-flight tool rows before persistence', () => {
     ['message_complete', { type: 'message_complete', messageId: 'msg-1' }, 'complete'],
   ] as const)('%s seals the tool_use the SDK never resolved', (_name, event, expectedStatus) => {
     let rt = makeRuntime([streamingToolMessage()])
-    rt = applyClaudeEventToRuntime(rt, event as AgentEvent)
+    rt = applyMessageEventToRuntime(rt, event as AgentEvent)
     expect(rt.messages[0].status).toBe(expectedStatus)
     expect(sealedStatus(rt)).toBe('complete')
   })

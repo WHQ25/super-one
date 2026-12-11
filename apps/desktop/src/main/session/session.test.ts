@@ -2459,7 +2459,7 @@ describe('Session message accumulation', () => {
     expect(msg?.content).toEqual([{ type: 'text', text: 'Hi' }])
   })
 
-  // Regression: dsh speaks the Claude dialect but used to fall through to the
+  // Regression: dsh speaks the message-lifecycle dialect but used to fall through to the
   // Codex reducer, which drops content_delta and then finalizes the message
   // with empty text. Live rendering hid it; reopening showed user turns only.
   it('accumulates content_delta for dsh harness and keeps text on message_complete', () => {

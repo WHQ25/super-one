@@ -2,7 +2,7 @@ import { mergeMcpAppBlocks } from '@superone/shared/mcp-apps-state'
 import type { AgentEvent, ChatMessage, CodexRunResult, CodexUsageInfo } from '@superone/shared/agent-types'
 import { sealCodexItems, sealCodexMetadata, sealStreamingTools } from '@superone/shared/content-delta'
 import { applySeqToMessage, isReplayedEventForMessage } from '@superone/shared/event-seq-utils'
-import { applyContentDeltaEvent, buildUserMessage } from './claude-session-runtime'
+import { applyContentDeltaEvent, buildUserMessage } from './message-session-runtime'
 
 export interface PersistedCodexSessionState {
   messages: ChatMessage[]

@@ -10,14 +10,14 @@ describe('message dialect registry', () => {
     expect(Object.keys(MESSAGE_DIALECT_BY_HARNESS).sort()).toEqual(harnessIds.sort())
   })
 
-  it('routes codex to the codex reducer and everything else to claude', () => {
+  it('routes codex to the codex reducer and everything else to message-lifecycle', () => {
     expect(messageDialectFor('codex')).toBe('codex')
-    expect(messageDialectFor('claude')).toBe('claude')
-    expect(messageDialectFor('acp-grok')).toBe('claude')
-    expect(messageDialectFor('acp-antigravity')).toBe('claude')
-    expect(messageDialectFor('cursor')).toBe('claude')
-    expect(messageDialectFor('opencode')).toBe('claude')
+    expect(messageDialectFor('claude')).toBe('message-lifecycle')
+    expect(messageDialectFor('acp-grok')).toBe('message-lifecycle')
+    expect(messageDialectFor('acp-antigravity')).toBe('message-lifecycle')
+    expect(messageDialectFor('cursor')).toBe('message-lifecycle')
+    expect(messageDialectFor('opencode')).toBe('message-lifecycle')
     // dsh emits message_start → content_delta* → message_complete.
-    expect(messageDialectFor('dsh')).toBe('claude')
+    expect(messageDialectFor('dsh')).toBe('message-lifecycle')
   })
 })

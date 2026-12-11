@@ -23,7 +23,7 @@ import { CLAUDE_INTERCEPTED_COMMANDS, isRemoteSession } from '../index'
 import type { ChatProvider, ChatStore, InputSegment, Mention, SendMessageOptions, SessionWriteTarget } from '../types'
 import { callSession, hostTakesDesktopChoices, resetHostSession } from '@/lib/session-client'
 import { formatEnvironmentMentionReminder } from '@superone/shared/environment-mention'
-import { expandPathRefTagsForAgent } from '@superone/shared/miniapp-prompt-tags'
+import { expandPathRefTagsForAgent, formatSessionMentionLine } from '@superone/shared/miniapp-prompt-tags'
 import { imageEditTagIds } from '@superone/shared/image-edit-tags'
 import { attachmentBlock, composerTextParts, joinComposerTextSegments } from '@superone/shared/user-message-parts'
 import { isBuiltinCapabilityId } from '@superone/shared/capability-prompt-tags'
@@ -226,12 +226,12 @@ export async function sendMessageImpl(
       'User @-mentioned SuperOne session(s). Use SuperOne sessionId (NOT provider/harness session ids).',
       '',
       'Archive (read-only):',
-      '- session_read({ sessionId, view: "meta" | "user" | "assistant" | "text" | "tools" })',
+      '- session_read({ sessionId, environmentId?, view: "meta" | "user" | "assistant" | "text" | "tools" })',
       '- session_search / session_list when you need to locate messages first',
       'Prefer progressive views; do not dump entire transcripts into context.',
       '',
       'Live collaboration with an existing session (requires user approval):',
-      '- session_collab_request({ launches: [{ mode: "link", sessionId, summary, task? }] })',
+      '- session_collab_request({ launches: [{ mode: "link", sessionId, environmentId?, summary, task? }] })',
       '- You MUST pass sessionId from the list below; never invent ids.',
       '- After approval: session_collab_start → session_collab_send / session_collab_retrieve.',
       '- Do NOT use mode "spawn" or "handoff" for an already-existing session (both create a new session).',
@@ -242,7 +242,7 @@ export async function sendMessageImpl(
     for (const m of sessionMentions) {
       if (!m.value || seen.has(m.value)) continue
       seen.add(m.value)
-      lines.push(`- "${m.displayName || m.value}" (sessionId: ${m.value}${m.upToMessageId ? `, upToMessageId: ${m.upToMessageId} — do not read past this message` : ''})`)
+      lines.push(formatSessionMentionLine(m))
     }
     if (session.continuesFrom && seen.has(session.continuesFrom)) {
       lines.push(

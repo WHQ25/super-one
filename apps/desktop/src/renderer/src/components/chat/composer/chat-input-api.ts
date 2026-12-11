@@ -6,6 +6,13 @@ export interface MentionUpload {
   owner?: SessionWriteTarget
 }
 
+/** What a mention carries besides its value: a staged file's upload, or a session's host. */
+export interface MentionExtra {
+  upload?: MentionUpload
+  /** A mentioned session's machine; the chip names it only when the composer runs elsewhere. */
+  sessionHost?: { connectionId: string; environmentId: string }
+}
+
 /** A picture for the chat input: a file on this machine (an SVG goes as a PNG rendering), or bytes in hand. */
 export type ChatInputImage = { path: string; name?: string } | { base64: string; mimeType: string; name: string; note?: string }
 
@@ -22,7 +29,7 @@ export type ImageEditPart =
  * (TipTap + slash popups) just to mention a file or session.
  */
 export const chatInputAPI: {
-  insertMention: ((kind: MentionKind, value: string, displayName: string, upload?: MentionUpload) => void) | null
+  insertMention: ((kind: MentionKind, value: string, displayName: string, extra?: MentionExtra) => void) | null
   addImageFromPath: ((absPath: string) => Promise<void> | void) | null
   addImageFromBase64: ((base64: string, mimeType: string, name: string, note?: string) => Promise<void> | void) | null
   /** The names the draft's attachments hold, which a new picture's name must not repeat. */

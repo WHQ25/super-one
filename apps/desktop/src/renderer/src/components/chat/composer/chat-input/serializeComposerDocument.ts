@@ -14,10 +14,10 @@ import type { ImageEditNodeAttrs } from '../image-edit-node'
 import type { MentionNodeAttrs } from '../mentions/mention-node'
 
 function mentionText(attrs: MentionNodeAttrs): string {
-  const { kind, value, displayName, upToMessageId } = attrs
+  const { kind, value, displayName, upToMessageId, environmentId } = attrs
   if (kind === 'miniapp') return `<superone-miniapp><appname>${displayName}</appname><appid>${value}</appid></superone-miniapp>`
   if (kind === 'desktop-app') return `<superone-desktop-app><name>${displayName}</name><bundleId>${value}</bundleId></superone-desktop-app>`
-  if (kind === 'session') return wrapSessionMention(value, displayName, upToMessageId || undefined)
+  if (kind === 'session') return wrapSessionMention(value, displayName, upToMessageId || undefined, environmentId || undefined)
   if (kind === 'environment') return wrapEnvironmentMention(displayName, value)
   if (kind === 'git') return wrapGitMention(value, displayName)
   if (kind === 'mcp-resource') return wrapMcpResourceMention(value, displayName)

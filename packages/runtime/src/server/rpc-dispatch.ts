@@ -1,5 +1,6 @@
 import { parseRoutedTerminalSubject } from '../terminal/routed'
 import { SESSION_OPERATION_HANDLERS } from './rpc-session-operations'
+import { parseMentionedSessions } from '../session/mention-context'
 import { dirname as configDirname, isAbsolute, join as pathJoin, resolve as pathResolve, sep } from 'node:path'
 import { attachmentOriginal } from './session-attachments'
 import { nodeSessionListRow } from './session-list-row'
@@ -3277,6 +3278,7 @@ async function handleSessionSend(payload: unknown, ctx: RpcContext): Promise<Rpc
       ...parseMessageDisplay(options),
       ...selections,
       echoUserMessage: options.echoUserMessage === true,
+      mentionedSessions: parseMentionedSessions(options.mentionedSessions),
       ...forwardedVoiceDelegation({ source: options.source, codexTimeline: options.codexTimeline }),
       client: { clientSessionId: ctx.client.clientSessionId },
       leaseId: String(p.leaseId ?? ''),

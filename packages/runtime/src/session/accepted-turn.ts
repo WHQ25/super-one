@@ -1,6 +1,7 @@
 import type { MessageDisplayFields } from '@superone/shared/message-display'
 import type { ChatMessageSource, CodexTimelineMetadata } from '@superone/shared/agent-types'
 import type { TurnImageAttachment } from './types'
+import type { MentionedSessionData } from './mention-context'
 import type { InputAdmission } from './input-admission'
 
 export interface TurnOpts extends MessageDisplayFields {
@@ -38,6 +39,8 @@ export interface TurnOpts extends MessageDisplayFields {
   /** Claude Ultracode from this turn on; omitted keeps the live process's. */
   ultracode?: boolean
   claudeFastMode?: boolean
+  /** Mentioned sessions on other machines, read by the sending desktop. Model input only. */
+  mentionedSessions?: MentionedSessionData[]
   /** The transcript user row this turn runs; absent for a model-only host wake. */
   userBlockId?: string
 }

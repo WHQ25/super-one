@@ -171,6 +171,11 @@ export function writeFocusedSelection(
 
 type CreateSelection = Extract<NewSessionWorktreeSelection, { kind: 'create' }>
 
+/** The machine (connection id) a composer session runs on: its own pick, else its project's. */
+export function sessionEnvironmentId(projectPath: string | null | undefined, session: LocationSession | undefined): string {
+  return session?.environmentSelection?.environmentId ?? environmentIdForProjectKey(projectPath)
+}
+
 /** Update the focused session's pending worktree from the user's latest edit. */
 export function patchFocusedCreate(
   projectPath: string,
@@ -180,7 +185,7 @@ export function patchFocusedCreate(
   const project = state.projectSessions[projectPath]
   const sessionId = project?._activeSessionId
   const session = sessionId ? project?._sessions[sessionId] : undefined
-  const environmentId = session?.environmentSelection?.environmentId ?? environmentIdForProjectKey(projectPath)
+  const environmentId = sessionEnvironmentId(projectPath, session)
   const previous = session?.environmentSelection?.selection.kind === 'create'
     ? session.environmentSelection.selection
     : null

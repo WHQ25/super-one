@@ -2576,6 +2576,11 @@ export class EnvironmentHost {
     if (disabledSkills.length > 0) options.disabledSkills = disabledSkills
     if (apiProviderId) options.apiProviderId = apiProviderId
     if (images.length > 0) options.images = images
+    if (!local) {
+      const { prefetchSessionMentions } = await import('../session/mention-context')
+      const mentionedSessions = await prefetchSessionMentions(input.text, { sessionId: input.sessionId, connectionId }, this)
+      if (mentionedSessions.length > 0) options.mentionedSessions = mentionedSessions
+    }
     Object.assign(options, parseMessageDisplay(input))
     if (input.echoUserMessage) options.echoUserMessage = true
     const voice = forwardedVoiceDelegation(input)

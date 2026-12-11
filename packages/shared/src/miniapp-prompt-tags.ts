@@ -9,11 +9,21 @@ export const MINIAPP_TAG_REGEX = /<superone-miniapp>\s*<appname>([\s\S]*?)<\/app
 export const MINIAPP_REMINDER_REGEX = /\n*<superone-miniapp-reminder>[\s\S]*?<\/superone-miniapp-reminder>\n*/g
 
 export const SESSION_TAG_REGEX =
-  /<superone-session>\s*<title>([\s\S]*?)<\/title>\s*<sessionId>([\s\S]*?)<\/sessionId>(?:\s*<upToMessageId>([\s\S]*?)<\/upToMessageId>)?\s*<\/superone-session>/g
+  /<superone-session>\s*<title>([\s\S]*?)<\/title>\s*<sessionId>([\s\S]*?)<\/sessionId>(?:\s*<upToMessageId>([\s\S]*?)<\/upToMessageId>)?(?:\s*<environmentId>([\s\S]*?)<\/environmentId>)?\s*<\/superone-session>/g
 
-export function wrapSessionMention(sessionId: string, title: string, upToMessageId?: string): string {
+/** `environmentId` is the absolute id of the session's host, set only when it differs from the receiving session's host. */
+export function wrapSessionMention(sessionId: string, title: string, upToMessageId?: string, environmentId?: string): string {
   const cutoff = upToMessageId?.trim()
-  return `<superone-session><title>${title}</title><sessionId>${sessionId}</sessionId>${cutoff ? `<upToMessageId>${cutoff}</upToMessageId>` : ''}</superone-session>`
+  const env = environmentId?.trim()
+  return `<superone-session><title>${title}</title><sessionId>${sessionId}</sessionId>${cutoff ? `<upToMessageId>${cutoff}</upToMessageId>` : ''}${env ? `<environmentId>${env}</environmentId>` : ''}</superone-session>`
+}
+
+/** One "Mentioned sessions" reminder row; shared by the composer and bot rooms. */
+export function formatSessionMentionLine(mention: { value: string; displayName?: string; upToMessageId?: string; environmentId?: string }): string {
+  const fields = [`sessionId: ${mention.value}`]
+  if (mention.environmentId) fields.push(`environmentId: ${mention.environmentId} — pass it to session_read and session_collab_request`)
+  if (mention.upToMessageId) fields.push(`upToMessageId: ${mention.upToMessageId} — do not read past this message`)
+  return `- "${mention.displayName || mention.value}" (${fields.join(', ')})`
 }
 export const SESSION_REMINDER_REGEX =
   /\n*<superone-session-reminder>[\s\S]*?<\/superone-session-reminder>\n*/g

@@ -1,8 +1,9 @@
 import type { ChatMessage } from '@superone/shared/agent-types'
+import { readableContent } from '@superone/shared/codex-content'
 import { parseGitMentionValue, parseGitHubIssueOrPrUrl } from '@superone/shared/git-mention-query'
 import { GIT_HOST_TAG_REGEX, gitTagValue } from '@superone/shared/git-mention-tags'
 import { SESSION_TAG_REGEX, wrapSessionMention } from '@superone/shared/miniapp-prompt-tags'
-import { formatTextBlocks, pageTextBlocks, sliceMessagesUpTo } from '@superone/shared/session-transcript-view'
+import { formatTextBlocks, isToolUseBlock, pageTextBlocks, sliceMessagesUpTo } from '@superone/shared/session-transcript-view'
 
 export const MENTION_CONTEXT_GH_TIMEOUT_MS = 8_000
 const MAX_GITHUB_MENTIONS = 5
@@ -61,6 +62,10 @@ export interface GitHubMentionTarget {
 
 export interface MentionedSessionData {
   sessionId: string
+  /** Set when the session lives on another machine than the agent reading it. */
+  environmentId?: string
+  /** The mention's cutoff this copy was read for; `messages` already ends there. */
+  upToMessageId?: string
   title?: string | null
   harness?: string | null
   model?: string | null
@@ -74,7 +79,10 @@ export interface MentionedSessionData {
 
 export interface MentionContextDeps {
   gh?: (args: string[]) => Promise<string>
+  /** Reads a session on the agent's own host; tags naming another machine use `prefetchedSessions`. */
   readSession?: (sessionId: string) => MentionedSessionData | null | Promise<MentionedSessionData | null>
+  /** Sessions on other machines, read by the desktop that can reach them before the turn is sent. */
+  prefetchedSessions?: readonly MentionedSessionData[]
   skipSessionId?: string
 }
 
@@ -195,6 +203,8 @@ export function extractGitHubMentionTargets(text: string): GitHubMentionTarget[]
 export interface SessionMentionTarget {
   sessionId: string
   upToMessageId?: string
+  /** Absolute host id when the session is on another machine than the receiving session. */
+  environmentId?: string
 }
 
 export interface ForkContextMeta {
@@ -244,11 +254,12 @@ export function extractSessionMentionTargets(text: string, skipSessionId?: strin
   while ((match = re.exec(text)) !== null) {
     const id = match[2].trim()
     const upToMessageId = match[3]?.trim() || undefined
+    const environmentId = match[4]?.trim() || undefined
     if (!id || id === skipSessionId) continue
-    const key = `${id}:${upToMessageId ?? ''}`
+    const key = `${environmentId ?? ''}:${id}:${upToMessageId ?? ''}`
     if (seen.has(key)) continue
     seen.add(key)
-    targets.push({ sessionId: id, ...(upToMessageId ? { upToMessageId } : {}) })
+    targets.push({ sessionId: id, ...(upToMessageId ? { upToMessageId } : {}), ...(environmentId ? { environmentId } : {}) })
     if (targets.length >= MAX_SESSION_MENTIONS) break
   }
   return targets
@@ -419,7 +430,8 @@ async function resolveGitHubItem(
 function formatMentionedSession(data: MentionedSessionData, upToMessageId?: string): string {
   const title = data.title?.trim() || 'Untitled'
   const messages = upToMessageId ? sliceMessagesUpTo(data.messages, upToMessageId) : [...data.messages]
-  const lines: string[] = [`### Session "${title}" (sessionId: ${data.sessionId})`]
+  const env = data.environmentId
+  const lines: string[] = [`### Session "${title}" (sessionId: ${data.sessionId}${env ? `, environmentId: ${env}` : ''})`]
   const meta: string[] = []
   if (data.harness) meta.push(`harness: ${data.harness}`)
   if (data.model) meta.push(`model: ${data.model}`)
@@ -448,8 +460,8 @@ function formatMentionedSession(data: MentionedSessionData, upToMessageId?: stri
       lines.push(
         '',
         upToMessageId
-          ? `Use session_read({ sessionId: "${data.sessionId}", messageId: "${upToMessageId}", view: "text" | "user" | "assistant" | "tools" }) for earlier messages or tool details before the cutoff (do not read past "${upToMessageId}").`
-          : `Use session_read({ sessionId: "${data.sessionId}", view: "text" | "user" | "assistant" | "tools" }) for earlier messages or tool details.`,
+          ? `Use session_read({ sessionId: "${data.sessionId}",${env ? ` environmentId: "${env}",` : ''} messageId: "${upToMessageId}", view: "text" | "user" | "assistant" | "tools" }) for earlier messages or tool details before the cutoff (do not read past "${upToMessageId}").`
+          : `Use session_read({ sessionId: "${data.sessionId}",${env ? ` environmentId: "${env}",` : ''} view: "text" | "user" | "assistant" | "tools" }) for earlier messages or tool details.`,
       )
     }
   } else {
@@ -458,11 +470,60 @@ function formatMentionedSession(data: MentionedSessionData, upToMessageId?: stri
   return lines.join('\n')
 }
 
+/** Messages a prefetched copy carries; more than the excerpt's text blocks need. */
+const PREFETCH_MESSAGE_LIMIT = 40
+const PREFETCH_TEXT_BLOCK_TYPES = new Set(['text', 'plan', 'review'])
+
+/**
+ * The part of a session the excerpt reads, small enough to send to another
+ * machine: the last messages up to the cutoff, text blocks, and tool calls
+ * without their input or result. Null when the cutoff is not among them.
+ */
+export function compactMentionedSession(data: MentionedSessionData, upToMessageId?: string): MentionedSessionData | null {
+  const messages = sliceMessagesUpTo(data.messages, upToMessageId)
+  if (messages.length === 0 && upToMessageId) return null
+  return {
+    ...data,
+    ...(upToMessageId ? { upToMessageId } : {}),
+    messages: messages.slice(-PREFETCH_MESSAGE_LIMIT).map((message) => ({
+      id: message.id,
+      role: message.role,
+      status: message.status,
+      providerId: message.providerId,
+      createdAt: message.createdAt,
+      // Legacy Codex messages keep their text in metadata items; the copy drops metadata.
+      content: readableContent(message).flatMap((block): ChatMessage['content'] => isToolUseBlock(block)
+        ? [{ ...block, input: '' } as ChatMessage['content'][number]]
+        : PREFETCH_TEXT_BLOCK_TYPES.has(block.type) ? [block] : []),
+    })),
+  }
+}
+
+/** `mentionedSessions` from a send request: copies a desktop read on other machines (`compactMentionedSession`). */
+export function parseMentionedSessions(value: unknown): MentionedSessionData[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const sessions = value.filter((item): item is MentionedSessionData => {
+    const data = item as Partial<MentionedSessionData> | null
+    return typeof data?.sessionId === 'string' && typeof data.environmentId === 'string' && Array.isArray(data.messages)
+  }).slice(0, MAX_SESSION_MENTIONS)
+  return sessions.length > 0 ? sessions : undefined
+}
+
+/** A tag names another machine only when a prefetched copy says so; otherwise it is this host's session. */
+async function readMentionTarget(target: SessionMentionTarget, deps: MentionContextDeps): Promise<MentionedSessionData | null> {
+  const prefetched = target.environmentId
+    ? deps.prefetchedSessions?.find((data) => data.sessionId === target.sessionId
+      && data.environmentId === target.environmentId && data.upToMessageId === target.upToMessageId)
+    : undefined
+  if (prefetched) return prefetched
+  return (await deps.readSession?.(target.sessionId)) ?? null
+}
+
 export async function enrichMentionContext(text: string, deps: MentionContextDeps): Promise<string> {
   if (!hasMentionContextTargets(text)) return text
 
   const ghTargets = deps.gh ? extractGitHubMentionTargets(text) : []
-  const sessionTargets = deps.readSession ? extractSessionMentionTargets(text, deps.skipSessionId) : []
+  const sessionTargets = deps.readSession || deps.prefetchedSessions?.length ? extractSessionMentionTargets(text, deps.skipSessionId) : []
   if (ghTargets.length === 0 && sessionTargets.length === 0) return text
 
   const [ghResults, sessionResults] = await Promise.all([
@@ -470,7 +531,7 @@ export async function enrichMentionContext(text: string, deps: MentionContextDep
     Promise.all(
       sessionTargets.map(async (target) => {
         try {
-          const data = await deps.readSession!(target.sessionId)
+          const data = await readMentionTarget(target, deps)
           return data ? formatMentionedSession(data, target.upToMessageId) : null
         } catch {
           return null

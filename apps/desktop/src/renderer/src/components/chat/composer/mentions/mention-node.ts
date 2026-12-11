@@ -19,6 +19,8 @@ export interface MentionNodeAttrs {
   value: string
   displayName: string
   upToMessageId?: string
+  /** A session mention's host, as an absolute environment id; the agent needs it when that is another machine. */
+  environmentId?: string
   /** A file staged for a remote session: this machine's copy, keying its upload status. */
   uploadPath?: string | null
 }
@@ -37,6 +39,7 @@ export const MentionNode = Node.create({
       value: { default: '' },
       displayName: { default: '' },
       upToMessageId: { default: undefined },
+      environmentId: { default: undefined },
       // Kept in the draft's JSON so a restored draft still waits for the upload; not in the DOM.
       uploadPath: { default: null, rendered: false },
     }

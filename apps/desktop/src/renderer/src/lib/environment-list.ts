@@ -81,6 +81,11 @@ export function loadEnvironmentItems(): Promise<EnvironmentListItem[]> {
   return promise
 }
 
+/** Absolute environment id of a connection (`local` is this desktop); undefined when it is not listed. */
+export async function environmentIdForConnection(connectionId: string): Promise<string | undefined> {
+  return (await loadEnvironmentItems()).find((item) => item.connectionId === connectionId)?.environmentId
+}
+
 /**
  * Re-read after the next status push. The bridge is installed only while
  * someone is listening, so a test that replaces `window.environment` binds

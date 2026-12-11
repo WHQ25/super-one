@@ -25,6 +25,7 @@ import { EnvironmentHost, resetEnvironmentHostForTests } from './environment-hos
 
 const dirs: string[] = []
 let runtime: NodeRuntime | null = null
+let other: NodeRuntime | null = null
 let host: EnvironmentHost | null = null
 
 afterEach(async () => {
@@ -33,6 +34,8 @@ afterEach(async () => {
   resetEnvironmentHostForTests()
   await runtime?.stop().catch(() => {})
   runtime = null
+  await other?.stop().catch(() => {})
+  other = null
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
   electron.store.clear()
 })
@@ -109,5 +112,36 @@ describe('EnvironmentHost remote Claude turn options', () => {
     await runtime.sessions.send({ sessionId, text, source: 'task-notification', clientMessageId: 'collab-message:remote-1',
       client: { clientSessionId: controller }, leaseId: lease.leaseId, generation: lease.generation })
     expect(seen).toHaveLength(2)
+  }, 60_000)
+
+  it('hands a node the session mentioned from another node, which it cannot reach itself', async () => {
+    const [ud, homeA, homeB, projectDir] = ['eh-mx-ud-', 'eh-mx-a-', 'eh-mx-b-', 'eh-mx-proj-'].map((prefix) => mkdtempSync(join(tmpdir(), prefix)))
+    dirs.push(ud!, homeA!, homeB!, projectDir!)
+    electron.userData = ud!
+    const seenA: string[] = []
+    runtime = await startNodeRuntime({ nodeHome: homeA!, bindHost: '127.0.0.1', bindPort: 0, simulatedHarness: true,
+      turnRunner: async ({ text }) => { seenA.push(text); return { finalText: 'ok' } } })
+    other = await startNodeRuntime({ nodeHome: homeB!, bindHost: '127.0.0.1', bindPort: 0, simulatedHarness: true,
+      turnRunner: async () => ({ finalText: 'B found the leak in the pool' }) })
+
+    host = new EnvironmentHost(ud!)
+    const open = async (node: NodeRuntime, label: string) => {
+      const { connectionId, descriptor } = await host!.pairRemote({ baseUrl: node.server.url, pairingToken: node.auth.createPairingToken().token, label })
+      const project = await host!.getGateway(descriptor.environmentId)!.openProject(projectDir!)
+      const { sessionId } = await host!.createSession(connectionId, { projectId: project.projectId, harnessId: 'claude' }) as { sessionId: string }
+      return { connectionId, environmentId: descriptor.environmentId, sessionId, projectPath: `remote:${connectionId}:${projectDir}`, providerId: 'claude' }
+    }
+    const a = await open(runtime, 'a')
+    const b = await open(other, 'b')
+    await host.sendSessionMessage(b.connectionId, { sessionId: b.sessionId, projectPath: b.projectPath, providerId: 'claude', text: 'why does memory grow?' })
+    await vi.waitFor(() => expect(other!.sessions.get(b.sessionId)?.status).toBe('idle'))
+
+    const text = `compare with <superone-session><title>Leak</title><sessionId>${b.sessionId}</sessionId><environmentId>${b.environmentId}</environmentId></superone-session>`
+    await host.sendSessionMessage(a.connectionId, { sessionId: a.sessionId, projectPath: a.projectPath, providerId: 'claude', text })
+    await vi.waitFor(() => expect(seenA).toHaveLength(1))
+    expect(seenA[0]).toContain(`(sessionId: ${b.sessionId}, environmentId: ${b.environmentId})`)
+    expect(seenA[0]).toContain('why does memory grow?')
+    expect(seenA[0]).toContain('B found the leak in the pool')
+    expect(runtime.sessions.listMessages({ sessionId: a.sessionId }).messages.find((m) => m.role === 'user')?.text).toBe(text)
   }, 60_000)
 })

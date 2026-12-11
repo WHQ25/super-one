@@ -1778,8 +1778,8 @@ async function applyAppSettingsPatch(patch: AppSettingsPatch): Promise<AppSettin
   if (patch?.agentPreference?.claude?.drawModInterfaces !== undefined) {
     sessionManager.forEachSession((session) => session.refreshModUi())
   }
-  if (patch?.agentPreference?.claude?.modDevFolders !== undefined) {
-    // Spawn-time env: the next turn starts a runtime that loads the folders.
+  if (patch?.agentPreference?.claude?.modDevFolders !== undefined || patch?.agentPreference?.claude?.askWhenAutoModeCannotCheck !== undefined) {
+    // Spawn-time inputs (env, initialize options): the next turn starts a runtime that reads them.
     sessionManager.forEachSession((session) => {
       if (session.snapshot.harnessId === 'claude') session.markNeedsRebuild()
     })

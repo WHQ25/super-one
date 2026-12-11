@@ -92,6 +92,8 @@ export interface SessionQueryOptions {
   systemPromptAppend?: string
   /** No approval surface: SDK `permissionPrompts: 'none'` (0.3.259+). */
   unattended?: boolean
+  /** User preference: route calls auto mode could not check to `canUseTool` (ignored when unattended). */
+  askWhenAutoModeCannotCheck?: boolean
   /** The user's "draw mod interfaces" preference, read whenever availability is decided. */
   modUiEnabled?: () => boolean
   /** Mod folders to load from disk with hot reload (spawn-time; a change needs a new runtime). */
@@ -142,6 +144,10 @@ export function buildClaudeOptions(opts: SessionQueryOptions): Options {
     allowDangerouslySkipPermissions: true,
     canUseTool: opts.canUseTool,
     ...(opts.unattended ? { permissionPrompts: 'none' as const } : {}),
+    // Only where a person answers. claude-permissions offers allow-once for these calls;
+    // built-in, preapproved and gated SuperOne tools keep their host policy, as they do
+    // against the classifier (see allowedTools above).
+    ...(opts.askWhenAutoModeCannotCheck && !opts.unattended ? { askWhenAutoModeCannotCheck: true } : {}),
     onElicitation: opts.onElicitation,
     sandbox: opts.sandboxInfo?.enabled && getSandboxCapability().supportLevel !== 'unsupported'
       ? { enabled: true, autoAllowBashIfSandboxed: opts.sandboxInfo.autoAllowBash, failIfUnavailable: false }

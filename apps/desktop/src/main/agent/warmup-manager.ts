@@ -86,6 +86,7 @@ export class WarmupManager {
       ultracode: typeof opts.settings === 'object' && opts.settings.ultracode === true,
       permissionMode: opts.permissionMode ?? 'default',
       bypass: opts.allowDangerouslySkipPermissions ?? false,
+      askWhenAutoModeCannotCheck: opts.askWhenAutoModeCannotCheck ?? false,
       sandbox: opts.sandbox ? `${!!opts.sandbox.enabled}|${!!opts.sandbox.autoAllowBashIfSandboxed}` : '',
       additionalDirectories: [...(opts.additionalDirectories ?? [])].sort(),
       env: envEntries,

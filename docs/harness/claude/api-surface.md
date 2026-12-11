@@ -1,6 +1,6 @@
 # Claude Agent SDK API surface
 
-Ledger version: `0.3.335` · Check: `bun scripts/harness-api-inventory.ts claude`
+Ledger version: `0.3.341` · Check: `bun scripts/harness-api-inventory.ts claude`
 
 Every upstream interface of `@anthropic-ai/claude-agent-sdk` and how SuperOne uses it. Runtimes: **desktop** (local sessions), **node** (remote node CLI through `packages/claude`), **probe** (catalog queries with `maxTurns: 0`). Status vocabulary and row format: [docs/harness/README.md](../README.md#ledger-api-surfacemd). Undeclared messages and methods SuperOne relies on are in [contracts.md](contracts.md#typed-messages-may-not-be-emitted-untyped-ones-may-be).
 
@@ -70,8 +70,9 @@ Fields of `Options` passed to `query()` / `startup()`. "(warmup key)" marks fiel
 | `agentProgressSummaries` | used | `true` on desktop and node, which gives `task_progress.summary` for subagent rows. | `apps/desktop/src/main/claude/claude-query.ts`, `packages/claude/src/claude-live-session.ts`, `packages/claude/src/run-sdk-turn.ts` |
 | `allowDangerouslySkipPermissions` | used | Always `true` on desktop; on node `applyRootPermissionGuard` sets it `false` under root without a sandbox opt-in (warmup key as `bypass`). | `apps/desktop/src/main/claude/claude-query.ts`, `packages/claude/src/claude-live-session.ts`, `packages/claude/src/root-permission-guard.ts` |
 | `allowedTools` | partial | Desktop only: lists the static host-owned SuperOne MCP tools so `auto` mode skips the classifier round-trip; node relies on the `canUseTool` short-circuit instead. | `apps/desktop/src/main/claude/claude-query.ts` |
+| `askWhenAutoModeCannotCheck` | partial | Desktop only, from the "Ask When Auto Mode Cannot Check" preference (default on) and never when `unattended`; warmup key field. `createCanUseTool` offers allow-once only (no rule suggestions) for `autoModeUnchecked` calls; built-in, preapproved and gated SuperOne tools keep their host policy. Node leaves it unset, so unchecked calls are refused there. | `apps/desktop/src/main/claude/claude-query.ts`, `apps/desktop/src/main/claude/claude-permissions.ts`, `apps/desktop/src/main/agent/warmup-manager.ts` |
 | `betas` | unused | Would enable API betas; we only read `betas` from the init message. | — |
-| `canUseTool` | used | Permission, AskUserQuestion and ExitPlanMode bridge. Desktop uses `createCanUseTool` wrapped with a pause timer; node uses `buildCanUseTool` / `buildLiveOptions`, which auto-allow host-owned SuperOne tools. | `apps/desktop/src/main/claude/claude-permissions.ts`, `packages/claude/src/claude-live-session.ts`, `packages/claude/src/run-sdk-turn.ts` |
+| `canUseTool` | used | Permission, AskUserQuestion and ExitPlanMode bridge. Desktop uses `createCanUseTool` wrapped with a pause timer and returns `decisionClassification` (`config` for host-policy answers, `user_*` for prompt answers); node uses `buildCanUseTool` / `buildLiveOptions`, which auto-allow host-owned SuperOne tools. | `apps/desktop/src/main/claude/claude-permissions.ts`, `packages/claude/src/claude-live-session.ts`, `packages/claude/src/run-sdk-turn.ts` |
 | `continue` | unused | We always resume by explicit session id. | — |
 | `cwd` | used | Session cwd (project or worktree) on every runtime; probes use the project or probe cwd (warmup key). | `apps/desktop/src/main/claude/claude-query.ts`, `packages/claude/src/claude-live-session.ts`, `packages/claude/src/fetch-models.ts` |
 | `debug` | unused | Unused; desktop forwards stderr through its custom spawn (which also honours `DEBUG_CLAUDE_AGENT_SDK`, `claude-spawn.ts`). | — |

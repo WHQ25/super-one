@@ -24,6 +24,7 @@ Every alpha release keeps its own notes on its GitHub Release.
 ### Changed
 
 - Antigravity (ACP): pass `superone` and disk MCP servers through `session/new` (`BREAKING CHANGE`: Antigravity now requires `agy >= 1.5.26`; older CLIs are shown as incompatible).
+- Claude: upgrade `@anthropic-ai/claude-agent-sdk` from `0.3.335` to `0.3.341` (Claude Code `2.1.341`). When auto mode's safety check is unavailable, for example behind an API gateway, desktop Claude sessions now ask you to approve the action instead of failing the turn; turn this off with Preferences → Ask When Auto Mode Cannot Check. Upstream `acceptEdits` no longer auto-approves `mv`.
 - Codex: upgrade the desktop and managed App Server runtime to `0.177.1`. The Realtime voice is now your default Codex account's ChatGPT voice, shared with ChatGPT; a voice chosen earlier in SuperOne is not carried over.
 
 ### Fixed

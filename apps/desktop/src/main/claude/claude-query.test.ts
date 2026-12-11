@@ -146,6 +146,13 @@ describe('buildClaudeOptions permissionMode', () => {
     // caller override via `options` is not clobbered.
     expect('permissionPrompts' in buildClaudeOptions(base)).toBe(false)
   })
+
+  it('asks when auto mode cannot check only when the preference is on and a person answers', () => {
+    const base = { projectPath: '/repo', cwd: '/repo', permissionMode: 'auto' as const }
+    expect(buildClaudeOptions({ ...base, askWhenAutoModeCannotCheck: true }).askWhenAutoModeCannotCheck).toBe(true)
+    expect('askWhenAutoModeCannotCheck' in buildClaudeOptions({ ...base, askWhenAutoModeCannotCheck: true, unattended: true })).toBe(false)
+    expect('askWhenAutoModeCannotCheck' in buildClaudeOptions(base)).toBe(false)
+  })
 })
 
 describe('buildClaudeOptions settingsEnv', () => {

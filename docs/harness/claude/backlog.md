@@ -68,6 +68,7 @@ declares less than upstream offers.
 | G5 | Mod commands registered `immediate: true` queue behind a running turn | The SDK command list carries no `immediate` flag, so SuperOne cannot tell them from other commands | open, wait for the flag in `initializationResult().commands` |
 | G6 | Remote-node composers do not relay `prompt.edit` | A mod's live draft rewrite works only for local desktop sessions; a keystroke per network round trip was judged too costly | open |
 | G7 | Mod review and plugin options are local only | The Plugins page shows the hooks review and the `userConfig` form only for this Mac's plugins | open |
+| G8 | Remote node sets neither `askWhenAutoModeCannotCheck` nor `decisionClassification` | Node Claude sessions in `auto` mode behind a gateway that drops the safety check end the turn with an error, where desktop asks; the CLI infers who answered node prompts | open, needs a node-local setting and the node prompt path checked for unattended callers |
 
 SDK 0.3.289 adds an optional opaque `tag` to informational messages (item 1)
 and per-model `autoCompactWindow` settings. Both retain their existing handling;

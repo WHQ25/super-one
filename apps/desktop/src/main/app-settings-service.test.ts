@@ -40,6 +40,7 @@ describe('app-settings-service', () => {
     tokenOverrides: {}, darkTokenOverrides: {},
     disabledSkills: [],
     askUserQuestionPreviewFormat: 'markdown',
+    askWhenAutoModeCannotCheck: true,
     drawModInterfaces: true,
     modDevFolders: [],
   }
@@ -320,6 +321,7 @@ describe('app-settings-service', () => {
             tokenOverrides: {}, darkTokenOverrides: {},
             disabledSkills: [],
             askUserQuestionPreviewFormat: 'markdown',
+            askWhenAutoModeCannotCheck: true,
             drawModInterfaces: true,
             modDevFolders: [],
           },

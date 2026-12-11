@@ -159,6 +159,8 @@ export function createCanUseTool(
       defaultToNo?: boolean
       /** SDK 0.3.268+: the "always allow" rule would grant more than this call. */
       suppressAlwaysAllowRule?: boolean
+      /** SDK 0.3.339+: auto mode's safety check did not run; an allow covers this call only. */
+      autoModeUnchecked?: true
     }
   ) => {
     trace('permission.flow', 'canUseTool_enter', { toolName, toolUseId: context.toolUseID, agentId: context.agentID })
@@ -177,11 +179,14 @@ export function createCanUseTool(
         behavior: 'deny' as const,
         message: `Denied: ${bare} can only be called from the main thread. You are running inside a subagent (Task/Agent worker) and must not retry this call.`,
         toolUseID: context.toolUseID,
+        decisionClassification: 'config' as const,
       }
     }
 
+    // Host policy, not a person's answer: report `config` (SDK 0.3.336+) so the CLI
+    // does not read the allow as a sign that someone is present.
     if (isBuiltInSuperoneTool(toolName)) {
-      return { behavior: 'allow' as const, updatedInput: input, toolUseID: context.toolUseID }
+      return { behavior: 'allow' as const, updatedInput: input, toolUseID: context.toolUseID, decisionClassification: 'config' as const }
     }
 
     // `terminal_tabs` is withheld from allowedTools so the auto-mode classifier sees the
@@ -212,7 +217,7 @@ export function createCanUseTool(
 
     // Args-aware: miniapp_call resolves appId+tool from input (see miniapp-call-policy).
     if (isToolPreapproved(toolName, input as Record<string, unknown>)) {
-      return { behavior: 'allow' as const, updatedInput: input, toolUseID: context.toolUseID }
+      return { behavior: 'allow' as const, updatedInput: input, toolUseID: context.toolUseID, decisionClassification: 'config' as const }
     }
 
     // AskUserQuestion — different flow: emit question, wait for answers
@@ -231,6 +236,9 @@ export function createCanUseTool(
       log.debug('[canUseTool] suggestions:', JSON.stringify(context.suggestions, null, 2))
     }
 
+    // The CLI drops permission updates sent with an unchecked call's allow, so the
+    // prompt offers no rule choices for it: allow-once only.
+    const suggestions = context.autoModeUnchecked ? undefined : context.suggestions
     const permEvent: AgentEvent = {
       type: 'permission_request',
       request: {
@@ -240,9 +248,9 @@ export function createCanUseTool(
         input,
         decisionReason: context.decisionReason,
         blockedPath: context.blockedPath,
-        allowAlwaysAllow: (context.suggestions?.length ?? 0) > 0 && !context.suppressAlwaysAllowRule,
+        allowAlwaysAllow: (suggestions?.length ?? 0) > 0 && !context.suppressAlwaysAllowRule,
         ...(context.defaultToNo ? { defaultToNo: true } : {}),
-        suggestions: context.suggestions as Array<Record<string, unknown>> | undefined,
+        suggestions: suggestions as Array<Record<string, unknown>> | undefined,
       },
     }
     const result = await new Promise<{ allow: boolean; alwaysAllow?: boolean; reason?: string; selectedSuggestions?: number[] }>((resolve) => {
@@ -254,7 +262,7 @@ export function createCanUseTool(
 
       pendingPermissions.set(requestId, {
         resolve,
-        suggestions: context.suggestions,
+        suggestions,
         toolUseID: context.toolUseID,
         event: permEvent,
       })
@@ -274,10 +282,10 @@ export function createCanUseTool(
 
     if (result.allow) {
       let updatedPermissions: PermissionUpdate[] | undefined
-      if (result.selectedSuggestions && context.suggestions) {
-        updatedPermissions = context.suggestions.filter((_, i) => result.selectedSuggestions!.includes(i))
+      if (result.selectedSuggestions && suggestions) {
+        updatedPermissions = suggestions.filter((_, i) => result.selectedSuggestions!.includes(i))
       } else if (result.alwaysAllow) {
-        updatedPermissions = context.suggestions
+        updatedPermissions = suggestions
       }
       if (onPermissionModeApplied && updatedPermissions?.length) {
         const sessionSetMode = [...updatedPermissions].reverse().find(
@@ -295,10 +303,11 @@ export function createCanUseTool(
         updatedInput: input,
         updatedPermissions,
         toolUseID,
+        decisionClassification: updatedPermissions?.length ? 'user_permanent' as const : 'user_temporary' as const,
       }
     }
     const denyMsg = result.reason || 'User denied permission'
-    return { behavior: 'deny' as const, message: `[denied] ${denyMsg}`, toolUseID }
+    return { behavior: 'deny' as const, message: `[denied] ${denyMsg}`, toolUseID, decisionClassification: 'user_reject' as const }
   }
 
   return { canUseTool, trackPlanFile }

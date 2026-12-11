@@ -23,6 +23,7 @@ import { arrayTranscript, sqliteTranscript, type TranscriptAccess } from '../str
 import type { EventLog } from './event-log'
 import { buildSessionMessageCatalog } from './message-catalog'
 import type { NodeSessionRecord } from './types'
+import { recordSessionUsage } from './usage-stats'
 
 /** Idle sessions kept reduced in memory; others reload from their checkpoint. */
 const MAX_IDLE_SESSIONS = 64
@@ -324,6 +325,8 @@ export class SessionReadModel {
           `INSERT OR REPLACE INTO session_read_models (session_id, applied_version, state_json, updated_at) VALUES (?, ?, ?, ?)`,
         )
         .run(sessionId, session.applied, JSON.stringify(state), Date.now())
+      const record = this.records.get(sessionId)
+      if (record) recordSessionUsage(this.db, sessionId, record, messages)
     })()
     session.storedOrder = order
   }

@@ -1498,6 +1498,12 @@ export interface EnvironmentAPI extends MediaComposerAPI {
     force?: boolean,
   ): Promise<import('@superone/shared/environment').EnvironmentUsageReport>
 
+  /** The node's Settings → Usage rows: daily tokens per harness and model, plus counts for `range.harness`. */
+  getUsageStats(
+    connectionId: string,
+    range: import('@superone/shared/usage-stats').UsageCountsQueryRange,
+  ): Promise<import('@superone/shared/usage-stats').UsageStatsResult>
+
   /** Agents a collaboration child can run on another machine, from that machine's catalog. */
   /** `force` skips the target's catalog cache and probes again. */
   remoteAgentProfiles(environmentId: string, force?: boolean): Promise<import('@superone/shared/agent-types').RemoteAgentProfiles>

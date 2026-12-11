@@ -511,6 +511,10 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
     return this.client.usage(force)
   }
 
+  async getUsageStats(range: import('@superone/shared/usage-stats').UsageCountsQueryRange) {
+    return this.client.usageStats(range)
+  }
+
   async openProject(
     path: string,
     name?: string,

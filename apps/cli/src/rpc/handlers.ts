@@ -36,6 +36,7 @@ import { dispatchResourceRpc, RESOURCE_RPC_METHODS, type ResourceHost } from '@s
 import { AUTOMATION_RPC_METHODS, dispatchAutomationRpc } from '@superone/runtime/server/rpc-automations'
 import { CODEX_RPC_METHODS, dispatchCodexRpc } from './codex-handlers'
 import { dispatchHarnessUsageRpc, HARNESS_USAGE_RPC_METHODS, nodeAntigravityLaunch } from './harness-usage-handlers'
+import { dispatchUsageStatsRpc, USAGE_STATS_RPC_METHODS } from './usage-stats-handlers'
 import { dispatchSessionProviderRpc, SESSION_PROVIDER_RPC_METHODS } from '@superone/runtime/server/rpc-session-providers'
 import { dispatchHarnessResourcesRpc, HARNESS_RESOURCES_RPC_METHODS } from './harness-resources-handlers'
 import { dispatchHarnessCatalogRpc, HARNESS_CATALOG_RPC_METHODS } from './harness-catalog-handlers'
@@ -119,6 +120,7 @@ export const CLI_EXTENSION_METHODS: ReadonlySet<string> = new Set([
   ...HARNESS_CATALOG_RPC_METHODS,
   ...CODEX_RPC_METHODS,
   ...HARNESS_USAGE_RPC_METHODS,
+  ...USAGE_STATS_RPC_METHODS,
   ...claudeAccounts.methods,
   ...VOICE_RPC_METHODS,
   ...BOT_TOOLS_RPC_METHODS,
@@ -242,6 +244,9 @@ export async function dispatchCliRpc(method: string, payload: unknown, ctx: RpcC
     providerOptions: () => ({ experimentalClaudeOpenAiChatEnabled: loadNodeAgentSettings(ctx.settingsConfigPath).experimentalClaudeOpenAiChatEnabled }),
   })
   if (usage) return usage
+
+  const usageStats = dispatchUsageStatsRpc(method, payload, ctx)
+  if (usageStats) return usageStats
 
   const codex = await dispatchCodexRpc(method, payload, {
     nodeHome: configDirname(ctx.settingsConfigPath),

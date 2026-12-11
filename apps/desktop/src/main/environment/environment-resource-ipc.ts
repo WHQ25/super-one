@@ -173,6 +173,12 @@ export function ensureEnvironmentResourceIpcRegistered(): void {
     },
   )
   ipcMain.handle(
+    AgentIpcChannels.ENVIRONMENT_USAGE_STATS,
+    async (_e, connectionId: string, range: import('@superone/shared/usage-stats').UsageCountsQueryRange) => {
+      return (await host()).getUsageStats(connectionId, range)
+    },
+  )
+  ipcMain.handle(
     AgentIpcChannels.ENVIRONMENT_COLLAB_LIST_PROFILES,
     async (_e, connectionId: string) => {
       return (await host()).listRemoteCollabProfiles(connectionId)

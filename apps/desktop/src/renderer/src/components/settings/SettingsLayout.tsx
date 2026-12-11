@@ -36,7 +36,7 @@ const tabGroups = [
       { id: 'app-settings' as const, labelKey: 'settings.layout.tabs.general', icon: Settings },
       { id: 'appearance' as const, labelKey: 'settings.layout.tabs.appearance', icon: Paintbrush },
       { id: 'storage' as const, labelKey: 'settings.layout.tabs.storage', icon: HardDrive },
-      { id: 'usage' as const, labelKey: 'settings.layout.tabs.usage', icon: BarChart3 },
+      { id: 'usage' as const, labelKey: 'settings.layout.tabs.usage', icon: BarChart3, remote: true },
     ],
   },
   {

@@ -17,6 +17,7 @@ import type { AttachmentOriginalStatus, ControllerPairingEvent, NodePairingEvent
 import type { GitHubItemState, GitHubRefKind, GitMentionCapabilities, GitMentionRefKind, GitMentionRefsResult } from '@superone/shared/git-mention-query'
 import type { ConsumerBinding, ConsumerId, Credential, EndpointOverride, Platform, ServiceEndpoint } from '@superone/shared/platform-registry'
 import type { DraftListEntry, DraftUpsertRequest, EnvironmentUsageReport, ExternalCliHarnessId, ExternalCliInstallEvent, ExternalCliInstallResult, ExternalCliUpdateCheckOptions, ExternalCliUpdateInfo, PairRemoteInput, ProjectSnapshot, RepairPairingInput } from '@superone/shared/environment'
+import type { UsageCountsQueryRange, UsageStatsResult } from '@superone/shared/usage-stats'
 import type { IosSimulatorChrome, IosSimulatorCreateRequest, IosSimulatorDevice, IosSimulatorRuntimeOption, IosSimulatorStatus } from '@superone/shared/ios-simulator'
 import type { DeviceCapture, DeviceDescriptor, DeviceFrame, DeviceInput, DeviceInputResult, DeviceState, DeviceStreamOptions, DeviceViewfinderClaim } from '@superone/shared/device'
 import type { DeviceSetupKind, DeviceSetupOption } from '@superone/shared/device-setup'
@@ -907,6 +908,14 @@ const environmentAPI = {
       connectionId,
       force,
     ) as Promise<EnvironmentUsageReport>,
+
+  /** The node's Settings → Usage rows (`environment.usageStats`). */
+  getUsageStats: (connectionId: string, range: UsageCountsQueryRange) =>
+    ipcRenderer.invoke(
+      AgentIpcChannels.ENVIRONMENT_USAGE_STATS,
+      connectionId,
+      range,
+    ) as Promise<UsageStatsResult>,
 
   listRemoteCollabProfiles: (connectionId: string) =>
     ipcRenderer.invoke(AgentIpcChannels.ENVIRONMENT_COLLAB_LIST_PROFILES, connectionId),

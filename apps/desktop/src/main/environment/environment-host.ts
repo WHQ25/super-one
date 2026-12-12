@@ -1322,13 +1322,6 @@ export class EnvironmentHost {
     return gateway.artifacts.notifyCompleted(input)
   }
 
-  async artifactDelete(connectionId: string, sessionId: string, relativePath?: string): Promise<void> {
-    const { gateway } = this.resolveRemote(connectionId)
-    const control = await this.ensureSessionLease(connectionId, sessionId)
-    await gateway.artifacts.delete({ sessionId, relativePath }, control)
-  }
-
-
   private asRemoteProviderGw(connectionId: string): RemoteEnvironmentGateway {
     const { gateway } = this.resolveRemote(connectionId)
     if (!(gateway instanceof RemoteEnvironmentGateway)) {
@@ -2902,17 +2895,9 @@ export class EnvironmentHost {
       /* ended sessions may not need a lease */
     }
     this.unfollowRemoteSession(this.sessionCursorKey(connectionId, sessionId))
-    // Cancel local transfer jobs and delete the node's zone directory before the
-    // session row is gone — afterwards the controller binding artifact.delete needs
-    // no longer holds (docs/architecture/session-sync-zone.md §7).
+    // Cancel local transfer jobs; the node deletes its zone directory inside
+    // session.remove (docs/architecture/session-sync-zone.md §5.2).
     this.transfers?.dropSession(sessionId)
-    if (!local && control?.leaseId && this.getSyncZone(connectionId)) {
-      try {
-        await this.artifactDelete(connectionId, sessionId)
-      } catch {
-        // The node drops it too on session.remove; a failure here is not fatal.
-      }
-    }
     const result = await gateway.removeSession(sessionId, control)
     notifySessionClosed({ environmentId: connectionId, sessionId })
     this.forgetSessionLeases(connectionId, sessionId)

@@ -1428,3 +1428,42 @@ describe('node Codex writer handoff', () => {
     }
   })
 })
+
+describe('node Codex connection loss', () => {
+  it('replaces a connection whose stdin broke instead of reusing it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cbr-epipe-'))
+    const bin = join(dir, 'codex')
+    writeFileSync(bin, '#!/bin/sh\n')
+    const children: FakeChild[] = []
+    const spawnFn: CodexSpawnFn = () => {
+      const child = createFakeChild()
+      const broken = children.length === 0
+      children.push(child)
+      child.stdin.on('data', (b: Buffer) => {
+        for (const line of b.toString().split('\n').filter(Boolean)) {
+          const request = JSON.parse(line)
+          if (request.id === undefined) continue
+          if (broken && request.method === 'turn/start') {
+            child.stdin.emit('error', Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }))
+            continue
+          }
+          const result = request.method.startsWith('thread/') ? { thread: { id: 'th-1' } }
+            : request.method === 'turn/start' ? { turn: { id: 'turn-1' } } : {}
+          child.stdout.write(`${JSON.stringify({ id: request.id, result })}\n`)
+          if (request.method === 'turn/start') child.stdout.write(`${JSON.stringify({ method: 'turn/completed', params: { turn: { id: 'turn-1', status: 'completed' } } })}\n`)
+        }
+      })
+      return asSpawnChild(child)
+    }
+    const runner = createNodeCodexTurnRunner({ binaryPath: bin, resolveProjectPath: () => dir, spawnFn, mcpMergeMode: 'host-action-only' })
+    try {
+      await expect(runner({ session: session(), text: 'one', onDelta: () => {}, signal: new AbortController().signal })).rejects.toThrow(/EPIPE/)
+      await runner({ session: session({ providerResume: 'thread:th-1', transcript: [{ id: 'u1', role: 'user', text: 'one', createdAt: 1 }] }),
+        text: 'two', onDelta: () => {}, signal: new AbortController().signal })
+      expect(children).toHaveLength(2)
+    } finally {
+      await runner.disposeAll!()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})

@@ -201,6 +201,7 @@ export async function openCodexAppServer(
       binaryPath: opts.binaryPath,
       args: opts.cliArgs ?? [],
       env,
+      signal: opts.signal,
       spawn: (command, args, options) => spawnFn(command, args, { env: options.env, stdio: options.stdio, windowsHide: options.windowsHide }),
       initializeParams: {
         clientInfo: {

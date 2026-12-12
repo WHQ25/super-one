@@ -99,7 +99,7 @@ async function checkCodex(): Promise<boolean> {
   try {
     const start = await client.request('thread/start', { cwd: root, approvalPolicy: 'never', sandbox: 'read-only', config: { mcp_servers: { fixture: { url: server.url } } } })
     const threadId = (start.thread as { id: string }).id
-    return await exercise('codex', () => createCodexMcpAppsProvider(binding, threadId, client.request.bind(client)), threadId, false)
+    return await exercise('codex', () => createCodexMcpAppsProvider(binding, threadId, client.request.bind(client), client.catalogKey), threadId, false)
   } finally {
     await client.close()
     await client.exited

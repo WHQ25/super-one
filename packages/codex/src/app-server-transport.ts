@@ -1,7 +1,8 @@
 /**
  * The Codex app-server process and its JSON-RPC stdio link, shared by desktop
  * and the remote node. Callers own policy: which binary, CLI overrides, the
- * final environment, `initialize` params, diagnostics and redaction.
+ * final environment, `initialize` params, diagnostics and redaction
+ * (docs/harness/codex/README.md, "Integration shape").
  */
 import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process'
 import { createInterface } from 'node:readline'
@@ -515,7 +516,8 @@ export async function openCodexAppServerTransport(opts: CodexTransportOptions): 
       if (method === 'config/mcpServer/reload') invalidateCodexMcpAppsCatalog(connection)
       if (THREAD_OWNING_METHODS.has(method)) {
         const requestedThreadId = readString(params?.threadId)
-        const handoff = requestedThreadId ? threadWriterHandoffs.get(requestedThreadId) : undefined
+        // A fork takes no lock on its source thread (docs/harness/codex/contracts.md), so only a resume waits.
+        const handoff = method === 'thread/resume' && requestedThreadId ? threadWriterHandoffs.get(requestedThreadId) : undefined
         if (requestedThreadId && handoff) {
           observe({ type: 'writer-wait', method, threadId: requestedThreadId })
           await waitForThreadWriter(requestedThreadId, handoff, options?.signal)
@@ -616,6 +618,8 @@ export async function openCodexAppServerTransport(opts: CodexTransportOptions): 
     observe({ type: 'close', pid })
     signal?.removeEventListener('abort', onAbort)
     rl.close()
+    // Codex keeps writing while it drains; a paused pipe would block its exit.
+    stdout.resume()
     try {
       stdin.end()
     } catch {

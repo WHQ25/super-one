@@ -2199,6 +2199,21 @@ describe('ChatInput remote file drop', () => {
     confirm.mockRestore()
   })
 
+  it('names a row of another project on the same node by its node path, without fetching it', async () => {
+    sessionScope.value = REMOTE
+    const fetchRemoteEntries = vi.fn()
+    Object.assign(window.app, { fetchRemoteEntries })
+    render(<ChatInput />)
+    const row = JSON.stringify([{ folder: 'remote:node:/other', path: 'docs/notes.txt', isDirectory: false }])
+    fireEvent.drop(screen.getByTestId('editor'), { dataTransfer: {
+      files: [], types: ['application/x-superone-tree-entries'], getData: () => row,
+    } })
+    await waitFor(() => expect(chatActions.addMention).toHaveBeenCalled())
+    expect(fetchRemoteEntries).not.toHaveBeenCalled()
+    expect(app().stageRemoteFile).not.toHaveBeenCalled()
+    expect(chatActions.addMention.mock.calls[0]?.[0]).toMatchObject({ kind: 'file', value: '/other/docs/notes.txt' })
+  })
+
   it('fetches a remote tree row on drop into a local session and names the local copy', async () => {
     sessionScope.value = { projectPath: '/Users/me', sessionId: 'local' }
     const fetchRemoteEntries = vi.fn(async () => [{ path: '/cache/notes.txt', size: 1, isDirectory: false }])

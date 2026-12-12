@@ -1929,11 +1929,17 @@ function SessionChatInput({
           insertMention(isDir ? 'directory' : 'file', mentionValue, displayName)
         }
         if (entries) {
-          // Rows of this session's tree are mentioned in place; rows of another
-          // project or node are fetched now, as a real file this agent can read.
-          const elsewhere = entries.filter((entry) => !fileRoot || !isWithinFolder(toAbsolutePath(entry.folder, entry.path), fileRoot))
+          // Rows of this session's tree are mentioned in place, and rows of another
+          // project on the session's own node by their path there: that agent
+          // reads them where they are. Only rows it cannot reach are fetched.
+          const sessionNode = sessionProject ? parseRemoteProjectKey(sessionProject)?.connectionId : undefined
+          const elsewhere: typeof entries = []
           for (const entry of entries) {
-            if (!elsewhere.includes(entry)) mentionPath(toAbsolutePath(entry.folder, entry.path), entry.isDirectory)
+            const abs = toAbsolutePath(entry.folder, entry.path)
+            const onNode = parseRemoteProjectKey(abs)
+            if (fileRoot && isWithinFolder(abs, fileRoot)) mentionPath(abs, entry.isDirectory)
+            else if (onNode && onNode.connectionId === sessionNode) mentionPath(onNode.path, entry.isDirectory)
+            else elsewhere.push(entry)
           }
           const copies = elsewhere.length ? await fetchDroppedRows(elsewhere) : null
           if (!copies) return

@@ -184,7 +184,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@modelcontextprotocol/client": "^2.4.0",
+    "@modelcontextprotocol/client": "^2.5.0",
     "@modelcontextprotocol/ext-apps": "2.1.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@shikijs/core": "^4.4.3",
@@ -203,7 +203,7 @@
     "diff": "^8.0.3",
     "i18next": "^26.7.2",
     "katex": "^0.19.1",
-    "lucide-react": "^1.41.0",
+    "lucide-react": "^1.89.0",
     "mermaid": "^11.12.3",
     "motion": "^13.5.1",
     "react-i18next": "^17.1.13",
@@ -222,8 +222,8 @@
     "@superone/runtime": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",
     "@types/mdast": "^4.0.4",
-    "@types/react": "^19.2.13",
-    "@types/react-dom": "^19.2.3",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.0.0",
     "tailwindcss": "^4.1.18",
     "typescript": "^5.8.3",

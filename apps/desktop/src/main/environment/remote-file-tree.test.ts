@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 const zoneState = vi.hoisted(() => ({ userData: '' }))
 // The zone's delivery record: a table that cannot be read protects every zone file (R5).
@@ -21,6 +21,7 @@ import {
   deleteRemoteFile,
   copyLocalPathsIntoRemote,
   exportRemotePath,
+  localCopyOfRemotePath,
   movePathsIntoRemote,
   MAX_MEDIA_TRANSFER_BYTES,
   readRemoteProjectFile,
@@ -896,5 +897,13 @@ describe('exportRemotePath', () => {
     await exportRemotePath(host, 'remote:conn-1:/work/app/docs/a.md', join(dest, 'a.md'))
     expect(readFileSync(join(dest, 'a.md'), 'utf8')).toBe('A')
     expect(node.readFile).toHaveBeenCalledWith(expect.objectContaining({ relativePath: 'docs/a.md' }))
+  })
+
+  it('exports a folder beside the preview cache for a drop target', async () => {
+    const { host } = exportHost()
+    const copy = await localCopyOfRemotePath(host, 'remote:conn-1:/work/app/docs')
+    dirs.push(dirname(copy))
+    expect(copy.endsWith('/docs')).toBe(true)
+    expect(readFileSync(join(copy, 'sub/b.txt'), 'utf8')).toBe('B')
   })
 })

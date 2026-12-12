@@ -7,6 +7,8 @@ import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { Popover, PopoverAnchor, PopoverContent } from '@superone/ui/components/ui/popover'
 import { cn } from '@superone/ui/lib/utils'
 import { ComposerModeChip } from '../ComposerModeChip'
+import { isTreeOrFileDrag, readTreeEntries } from '@/components/sidebar/drag-drop-utils'
+import { fetchDroppedRowFiles } from '@/components/sidebar/remote-drag-out'
 import { MediaOptionSelector } from './MediaOptionSelector'
 import { OverflowControls, type ToolbarControl } from './OverflowControls'
 
@@ -14,7 +16,6 @@ export type MediaRunMode = 'direct' | 'agent'
 
 /** The most common controls stay on the toolbar; the rest live in More Settings. Image keeps model, ratio and size out. */
 const MAX_TOOLBAR_CONTROLS = { image: 3, video: 4 } satisfies Record<MediaComposerKind, number>
-const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files')
 
 /**
  * The media generation composer, laid out like the chat composer: optional rows
@@ -49,9 +50,17 @@ export function MediaComposerFrame({
   const [dragging, setDragging] = useState(false)
   const acceptsFiles = !!onFiles && !controlsDisabled
   const dropTarget = acceptsFiles ? {
-    onDragOver: (event: DragEvent) => { if (!hasFiles(event)) return; event.preventDefault(); setDragging(true) },
+    onDragOver: (event: DragEvent) => { if (!isTreeOrFileDrag(event.dataTransfer)) return; event.preventDefault(); setDragging(true) },
     onDragLeave: (event: DragEvent) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false) },
-    onDrop: (event: DragEvent) => { if (!hasFiles(event)) return; event.preventDefault(); setDragging(false); onFiles(Array.from(event.dataTransfer.files)) },
+    onDrop: (event: DragEvent) => {
+      if (!isTreeOrFileDrag(event.dataTransfer)) return
+      event.preventDefault()
+      setDragging(false)
+      // A remote tree row has no file yet: fetch it now that it has landed.
+      const rows = readTreeEntries(event.dataTransfer)
+      if (rows) void fetchDroppedRowFiles(rows).then((files) => { if (files.length) onFiles(files) })
+      else onFiles(Array.from(event.dataTransfer.files))
+    },
   } : {}
   const paste = (event: ClipboardEvent) => {
     const files = Array.from(event.clipboardData.files)

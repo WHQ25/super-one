@@ -517,6 +517,8 @@ interface AppAPI extends WindowLayoutAPI {
   showInFolder(folderPath: string, relPath: string): Promise<void>
   /** Save a remote tree entry into Downloads and reveal it. */
   downloadRemoteEntry(folderPath: string, relPath: string): Promise<FileOpResult>
+  /** Local copies of remote tree rows (`remote:` keys), for a drop target that needs real files; readable over `local-file://`. */
+  fetchRemoteEntries(keys: string[]): Promise<Array<{ path: string; size: number; isDirectory: boolean }>>
   /** Loopback URL prefix that serves remote tree rows to `DownloadURL` drag-out; append `?key=`. */
   remoteDragDownloadBase(): Promise<string>
   showContextMenu(items: NativeContextMenuItemSpec[]): Promise<string | null>

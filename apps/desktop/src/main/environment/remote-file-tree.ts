@@ -11,6 +11,7 @@
  * - between remote projects: unsupported
  */
 
+import { randomUUID } from 'node:crypto'
 import {
   copyFileSync,
   existsSync,
@@ -55,7 +56,7 @@ import { createKeyedGitReadCache } from '../git/keyed-git-read-cache'
 import type { EnvironmentHost } from './environment-host'
 import { RemoteEnvironmentGateway } from './remote-environment-gateway'
 import { localRepoTwins, type LocalBlobSource } from './local-repo-twins'
-import { materializeRemoteProjectFile, resolveSessionFile, resolverDepsFor, type RemoteProjectFileSource } from './session-file-resolver'
+import { materializeRemoteProjectFile, remoteProjectCacheRoot, resolveSessionFile, resolverDepsFor, type RemoteProjectFileSource } from './session-file-resolver'
 import { parseNodeZonePath } from './sync-zone-paths'
 import { toLocalFileUrl } from '@superone/shared/path-display'
 import { mediaFileGrants } from '../media/media-file-grants'
@@ -726,6 +727,23 @@ function exportEntry(entry: RemotePathHandle, localAbs: string): Promise<void> {
       copyFileSync(localPath, target)
     },
   })
+}
+
+/**
+ * A local path for a remote row dropped on a target that needs a real file: a
+ * file is its preview-cache copy, a folder is exported beside the cache. Both
+ * are removed when the app exits.
+ */
+export async function localCopyOfRemotePath(host: EnvironmentHost, key: string): Promise<string> {
+  const entry = await openRemotePath(host, key)
+  if (entry.isDirectory) {
+    const target = join(remoteProjectCacheRoot(), 'drops', randomUUID(), entry.name)
+    await exportEntry(entry, target)
+    return target
+  }
+  let copy = ''
+  await entry.walk({ file: (_sub, localPath) => { copy = localPath } })
+  return copy
 }
 
 type MediaLanguage = 'image' | 'pdf' | 'video' | 'audio' | 'model' | 'office'

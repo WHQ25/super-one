@@ -4602,6 +4602,22 @@ function registerIpcHandlers(): void {
     }
   })
 
+  ipcMain.handle(AgentIpcChannels.FILE_FETCH_REMOTE, async (_event, keys: string[]) => {
+    const { getEnvironmentHost } = await import('./environment')
+    const { localCopyOfRemotePath } = await import('./environment/remote-file-tree')
+    const { mediaFileGrants } = await import('./media/media-file-grants')
+    const copies: Array<{ path: string; size: number; isDirectory: boolean }> = []
+    for (const key of keys) {
+      if (!parseRemoteProjectKey(key)) throw new Error(`not a remote entry: ${key}`)
+      const path = await localCopyOfRemotePath(getEnvironmentHost(), key)
+      const info = await stat(path)
+      // Grant a finished file copy so the renderer can read it as a dropped file.
+      if (info.isFile()) mediaFileGrants().add(path)
+      copies.push({ path, size: info.size, isDirectory: info.isDirectory() })
+    }
+    return copies
+  })
+
   ipcMain.handle(AgentIpcChannels.REMOTE_DRAG_DOWNLOAD_BASE, async () => {
     const { getEnvironmentHost } = await import('./environment')
     const { remoteDragDownloadBase } = await import('./environment/remote-drag-download')

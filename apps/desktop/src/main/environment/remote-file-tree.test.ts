@@ -261,20 +261,22 @@ describe('copyLocalPathsIntoRemote', () => {
 })
 
 describe('drops onto a taken remote name', () => {
-  it('refuses to overwrite and keeps the local source, like the local handlers', async () => {
+  it('refuses the whole drop before writing anything, like the local handlers', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'remote-taken-'))
-    const local = join(dir, 'a.ts')
-    writeFileSync(local, 'local')
+    const a = join(dir, 'a.ts')
+    const b = join(dir, 'b.ts')
+    writeFileSync(a, 'a')
+    writeFileSync(b, 'b')
     const writeFile = vi.fn()
-    const listDir = vi.fn(async () => [{ name: 'a.ts', path: 'src/a.ts', type: 'file' }])
+    const listDir = vi.fn(async () => [{ name: 'b.ts', path: 'src/b.ts', type: 'file' }])
     const host = mockHost({ workspace: () => ({ listDir, writeFile, mkdir: vi.fn() }) })
     try {
-      const refused = { ok: false, error: 'Target already exists: a.ts' }
-      expect(await copyLocalPathsIntoRemote(host, 'remote:conn-1:/work/app', 'src', [local])).toEqual(refused)
-      expect(await movePathsIntoRemote(host, 'remote:conn-1:/work/app', 'src', [local])).toEqual(refused)
+      const refused = { ok: false, error: 'Target already exists: b.ts' }
+      expect(await copyLocalPathsIntoRemote(host, 'remote:conn-1:/work/app', 'src', [a, b])).toEqual(refused)
+      expect(await movePathsIntoRemote(host, 'remote:conn-1:/work/app', 'src', [a, b])).toEqual(refused)
       expect(listDir).toHaveBeenCalledWith({ project: { environmentId: 'env-1', projectId: 'proj-1' }, relativePath: 'src' })
       expect(writeFile).not.toHaveBeenCalled()
-      expect(existsSync(local)).toBe(true)
+      expect(existsSync(a) && existsSync(b)).toBe(true)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -876,5 +878,23 @@ describe('exportRemotePath', () => {
   it('rejects a path outside every registered project', async () => {
     const { host } = exportHost()
     await expect(exportRemotePath(host, 'remote:conn-1:/elsewhere/a.md', join(tmpdir(), 'never'))).rejects.toThrow('not in a remote project')
+  })
+
+  it('resolves a path under nested projects to the innermost one', async () => {
+    const { node } = exportHost()
+    const listDir = vi.fn(async (input: { project: { projectId: string }; relativePath: string }) =>
+      input.project.projectId === 'proj-1' && input.relativePath === 'docs' ? [{ name: 'a.md', path: 'docs/a.md', type: 'file' }] : [])
+    const host = mockHost({
+      listProjects: vi.fn().mockResolvedValue([
+        { projectId: 'outer', path: '/work', name: 'work' },
+        { projectId: 'proj-1', path: '/work/app', name: 'app' },
+      ]),
+      workspace: () => ({ readFile: node.readFile, listDir }),
+    })
+    const dest = mkdtempSync(join(tmpdir(), 'remote-nested-'))
+    dirs.push(dest)
+    await exportRemotePath(host, 'remote:conn-1:/work/app/docs/a.md', join(dest, 'a.md'))
+    expect(readFileSync(join(dest, 'a.md'), 'utf8')).toBe('A')
+    expect(node.readFile).toHaveBeenCalledWith(expect.objectContaining({ relativePath: 'docs/a.md' }))
   })
 })

@@ -557,6 +557,27 @@ async function copyLocalPathIntoRemote(
 const BETWEEN_REMOTE_PROJECTS = 'moving files between remote projects is not supported'
 
 /**
+ * Check every local source of a drop before anything is written, so a taken
+ * name or a missing source refuses the whole drop instead of half of it.
+ */
+async function checkLocalSources(
+  host: EnvironmentHost,
+  ctx: RemoteProjectContext,
+  destDir: string,
+  paths: string[],
+): Promise<FileOpResult | null> {
+  if (paths.length === 0) return null
+  for (const p of paths) {
+    if (parseRemoteProjectKey(p)) return { ok: false, error: BETWEEN_REMOTE_PROJECTS }
+    if (!existsSync(p)) return { ok: false, error: `source not found: ${p}` }
+  }
+  const siblings = await host.workspace().listDir({ project: projectRef(ctx), relativePath: destDir || '.' })
+  const taken = new Set(siblings.map((e) => e.name))
+  const name = paths.map((p) => basename(p)).find((n) => taken.has(n))
+  return name ? targetExists(name) : null
+}
+
+/**
  * Copy local filesystem paths into a remote project (FILE_COPY_IN).
  * Returns null when folderPath is not remote.
  */
@@ -570,23 +591,14 @@ export async function copyLocalPathsIntoRemote(
   if (!ctx) return null
   try {
     const destDir = destDirRelPath.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+    // Paths that already belong to this remote project should use move, not copy-in.
+    if (absolutePaths.some((p) => relativePathUnderRemoteProject(folderPath, p) != null)) {
+      return { ok: false, error: 'use move for paths already inside this remote project' }
+    }
+    const refused = await checkLocalSources(host, ctx, destDir, absolutePaths)
+    if (refused) return refused
     for (const abs of absolutePaths) {
-      if (parseRemoteProjectKey(abs) && relativePathUnderRemoteProject(folderPath, abs) == null) {
-        return { ok: false, error: BETWEEN_REMOTE_PROJECTS }
-      }
-      if (!existsSync(abs)) {
-        return { ok: false, error: `source not found: ${abs}` }
-      }
-      // Paths that already belong to this remote project should use move, not copy-in.
-      if (relativePathUnderRemoteProject(folderPath, abs) != null) {
-        return {
-          ok: false,
-          error: 'use move for paths already inside this remote project',
-        }
-      }
-      const name = basename(abs)
-      if (await remoteNameTaken(host, ctx, destDir, name)) return targetExists(name)
-      await copyLocalPathIntoRemote(host, ctx, abs, joinProjectRel(destDir, name))
+      await copyLocalPathIntoRemote(host, ctx, abs, joinProjectRel(destDir, basename(abs)))
     }
     return { ok: true }
   } catch (err) {
@@ -609,6 +621,9 @@ export async function movePathsIntoRemote(
   if (!ctx) return null
   try {
     const destDir = destDirRelPath.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '') || '.'
+    const local = paths.filter((p) => relativePathUnderRemoteProject(folderPath, p) == null)
+    const refused = await checkLocalSources(host, ctx, destDir === '.' ? '' : destDir, local)
+    if (refused) return refused
     for (const p of paths) {
       const rel = relativePathUnderRemoteProject(folderPath, p)
       if (rel != null) {
@@ -619,13 +634,7 @@ export async function movePathsIntoRemote(
         })
         continue
       }
-      if (parseRemoteProjectKey(p)) return { ok: false, error: BETWEEN_REMOTE_PROJECTS }
-      if (!existsSync(p)) {
-        return { ok: false, error: `source not found: ${p}` }
-      }
-      const name = basename(p)
-      if (await remoteNameTaken(host, ctx, destDir, name)) return targetExists(name)
-      await copyLocalPathIntoRemote(host, ctx, p, joinProjectRel(destDir === '.' ? '' : destDir, name))
+      await copyLocalPathIntoRemote(host, ctx, p, joinProjectRel(destDir === '.' ? '' : destDir, basename(p)))
       rmSync(p, { recursive: true, force: true })
     }
     return { ok: true }
@@ -642,13 +651,15 @@ async function remoteProjectOfPath(
   const remote = parseRemoteProjectKey(key)
   if (!remote) return null
   const full = normalizeHostPath(remote.path)
+  // Nested projects: the innermost root owns the path, as it does for the preview cache key.
+  let owner: { folderPath: string; relativePath: string; rootLength: number } | null = null
   for (const project of await host.listProjects(remote.connectionId)) {
     const root = normalizeHostPath(project.path)
-    if (full.startsWith(`${root}/`)) {
-      return { folderPath: `remote:${remote.connectionId}:${project.path}`, relativePath: full.slice(root.length + 1) }
+    if (full.startsWith(`${root}/`) && root.length > (owner?.rootLength ?? -1)) {
+      owner = { folderPath: `remote:${remote.connectionId}:${project.path}`, relativePath: full.slice(root.length + 1), rootLength: root.length }
     }
   }
-  return null
+  return owner && { folderPath: owner.folderPath, relativePath: owner.relativePath }
 }
 
 export interface RemotePathHandle {
@@ -660,7 +671,7 @@ export interface RemotePathHandle {
    * the preview cache, so a file already opened is not sent again.
    */
   walk(visit: {
-    directory?: (sub: string) => void
+    directory?: (sub: string) => Promise<void> | void
     file: (sub: string, localPath: string) => Promise<void> | void
   }): Promise<void>
 }
@@ -685,7 +696,7 @@ export async function openRemotePath(host: EnvironmentHost, key: string): Promis
       const source = await remoteProjectFileSource(host, ctx)
       const step = async (rel: string, sub: string, dir: boolean): Promise<void> => {
         if (dir) {
-          visit.directory?.(sub)
+          await visit.directory?.(sub)
           for (const child of await host.workspace().listDir({ project, relativePath: rel })) {
             if (SKIP_NAMES.has(child.name)) continue
             await step(joinProjectRel(rel, child.name), sub ? `${sub}/${child.name}` : child.name, child.type === 'directory')
@@ -703,9 +714,12 @@ export async function openRemotePath(host: EnvironmentHost, key: string): Promis
 
 /** Copy the node file or directory at a `remote:` path key to `localAbs`. */
 export async function exportRemotePath(host: EnvironmentHost, key: string, localAbs: string): Promise<void> {
-  const entry = await openRemotePath(host, key)
-  await entry.walk({
-    directory: (sub) => mkdirSync(join(localAbs, sub), { recursive: true }),
+  await exportEntry(await openRemotePath(host, key), localAbs)
+}
+
+function exportEntry(entry: RemotePathHandle, localAbs: string): Promise<void> {
+  return entry.walk({
+    directory: (sub) => { mkdirSync(join(localAbs, sub), { recursive: true }) },
     file: (sub, localPath) => {
       const target = join(localAbs, sub)
       mkdirSync(dirname(target), { recursive: true })

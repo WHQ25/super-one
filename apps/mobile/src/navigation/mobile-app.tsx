@@ -3678,12 +3678,14 @@ export function MobileApp() {
         filePreview={filePreview}
         mediaPorts={mediaPorts}
         documentPorts={nativeActionPorts}
+        previewOverlay={composerQuotes.sheet}
         desktopUpgrade={{ problem: desktopUpgrade.problem, busy: desktopUpgrade.busy, error: desktopUpgrade.error,
           onReconnect: () => void desktopUpgrade.reconnect(),
           onDismiss: () => void runUiAction(desktopUpgrade.dismiss, setStatus, 'Could not close the workspace') }}
       />
       {suggestedTasks.sheet ? <SuggestedTaskLaunchSheet {...suggestedTasks.sheet} /> : null}
-      {composerQuotes.sheet}
+      {/* Over an open file preview it renders inside the preview's window instead. */}
+      {filePreview.state ? null : composerQuotes.sheet}
       {multiDeviceActions.deviceMenuAnchor ? (
         <WorkspaceDeviceMenu
           anchor={multiDeviceActions.deviceMenuAnchor}

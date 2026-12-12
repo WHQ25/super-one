@@ -63,7 +63,7 @@ const meta = {
   parameters: { layout: 'fullscreen' },
   decorators: [(Story) => <div className="w-[390px]"><Story /></div>],
   args: {
-    document: { text: DOCUMENT, directory: '/Users/me/proj/docs/architecture' },
+    document: { text: DOCUMENT, directory: '/Users/me/proj/docs/architecture', path: '/Users/me/proj/docs/architecture/README.md' },
     scheme: 'dark' as const,
   },
   render: (args, context) => (
@@ -80,7 +80,7 @@ export const Default: Story = {
 
 export const Empty: Story = {
   name: 'Empty file',
-  args: { document: { text: '', directory: '/Users/me/proj' } },
+  args: { document: { text: '', directory: '/Users/me/proj', path: '/Users/me/proj/EMPTY.md' } },
 }
 
 export const LongContent: Story = {
@@ -88,6 +88,7 @@ export const LongContent: Story = {
   args: {
     document: {
       directory: '/Users/me/proj',
+      path: '/Users/me/proj/RELEASE.md',
       text: [
         '# Release notes',
         ...Array.from({ length: 30 }, (_, i) => `- Item ${i + 1}: ${'a fairly long line of prose that wraps on a phone '.repeat(2)}`),

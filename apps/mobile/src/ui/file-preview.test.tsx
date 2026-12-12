@@ -1,7 +1,8 @@
 import { beforeAll, expect, jest, test } from '@jest/globals'
 import { act, fireEvent, screen } from '@testing-library/react-native'
 import * as Clipboard from 'expo-clipboard'
-import { Animated, View } from 'react-native'
+import type { ReactNode } from 'react'
+import { Animated, Text, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import type { Locale } from '@superone/shared/agent-types'
 import type { FilePreviewState } from '../file-preview-state'
@@ -53,7 +54,7 @@ async function runMenuAction(label: string) {
 
 function mount(
   state: FilePreviewState | null,
-  options: { ports?: MediaPorts; generationPorts?: ImageGenerationPorts; onDismiss?: () => void; onStartTransfer?: () => void; onRetry?: () => void; locale?: Locale } = {},
+  options: { ports?: MediaPorts; generationPorts?: ImageGenerationPorts; onDismiss?: () => void; onStartTransfer?: () => void; onRetry?: () => void; locale?: Locale; overlay?: ReactNode } = {},
 ) {
   // The chrome reads the status-bar inset directly; outside a provider that hook throws.
   return renderWithTheme(
@@ -65,6 +66,7 @@ function mount(
         onStartTransfer={options.onStartTransfer ?? (() => {})}
         onRetry={options.onRetry ?? (() => {})}
         generationPorts={options.generationPorts}
+        overlay={options.overlay}
       />
     </SafeAreaProvider>,
     'dark',
@@ -327,17 +329,22 @@ test('a playback failure shows the platform reason and logs it without the file 
   expect(recordDiagnostic).toHaveBeenCalledWith('file-preview.video', { step: 'error', ext: '.mkv', message: 'Decoder failed for <video> (<video>)' })
 })
 
-test('text offers Save to Files, renders a numbered listing and marks the cited line', async () => {
+test('text lists in the code document with the selection menu and offers Save to Files', async () => {
   await mount(TEXT)
   expect(screen.getByText('App.tsx')).toBeTruthy()
   expect(screen.getByTestId('file-preview-type-icon')).toBeTruthy()
-  expect(screen.getByText('const a = 1')).toBeTruthy()
-  expect(screen.getByText('const c = 3')).toBeTruthy()
-  // The trailing newline terminates line 3; it does not add an empty line 4.
-  expect(screen.queryByText('4')).toBeNull()
-  expect(screen.getByTestId('file-preview-cited-line')).toBeTruthy()
+  const document = screen.getByTestId('code-document')
+  expect((document.props as { menuItems: { key: string }[] }).menuItems.map((item) => item.key)).toEqual(['copy', 'addToChat', 'addComment'])
+  expect(screen.queryByTestId('markdown-document')).toBeNull()
+  expect(screen.queryByText('const a = 1')).toBeNull()
   await act(async () => { fireEvent.press(screen.getByLabelText('More')) })
   expect(await screen.findByText('Save to Files')).toBeTruthy()
+})
+
+test('a sheet opened over the preview renders inside its window', async () => {
+  await mount(TEXT, { overlay: <Text>Comment sheet</Text> })
+  // The real sheet is a Modal of its own; this stand-in sits beside the modal view, which hides it from queries.
+  expect(screen.getByText('Comment sheet', { includeHiddenElements: true })).toBeTruthy()
 })
 
 test('markdown renders as a document in the chat renderer, not as a listing', async () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ArrowLeft, Check, CircleAlert, FileDown, FolderDown, ImageDown, MoreHorizontal, Share2, X } from 'lucide-react-native'
 import { ActivityIndicator, Animated, Modal, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -18,11 +18,10 @@ import { useMobileLocale } from '../i18n/context'
 import type { MarkdownDocumentPorts } from '../markdown-document-requests'
 import { useMobileTheme } from '../theme/context'
 import { AnchoredMenu, MenuRow, useMenuAnchor } from './anchored-menu'
-import { CodeListing } from './code-listing'
 import { EdgeSwipeArea } from './edge-swipe'
 import { FileTypeIcon } from './file-icon'
 import { IconButton } from './icon-button'
-import { MarkdownDocumentView } from './markdown-document'
+import { CodeDocumentView, MarkdownDocumentView } from './markdown-document'
 import { MenuHost } from './menu-host'
 import { Button } from './primitives'
 import { Text } from './text'
@@ -38,7 +37,7 @@ export type FilePreviewModalProps = {
   /** What to show; `null` keeps the modal closed. */
   state: FilePreviewState | null
   /**
-   * Pages under `state`, oldest first. Markdown documents among them stay
+   * Pages under `state`, oldest first. Text documents among them stay
    * mounted behind it, so back lands on the same scroll position without a reload.
    */
   covered?: readonly FilePreviewState[]
@@ -50,8 +49,13 @@ export type FilePreviewModalProps = {
   onRetry: () => void
   /** Host access for a generated image's info panel; without it the panel shows ids and file names. */
   generationPorts?: ImageGenerationPorts
-  /** Host access for a Markdown file's images, links and diagrams; without it they stay inert. */
+  /** Host access for a document's images, links, diagrams and selection menu; without it they stay inert. */
   documentPorts?: MarkdownDocumentPorts
+  /**
+   * A sheet opened over the preview, such as a comment note. The preview is a
+   * native Modal, its own window, so a sheet behind it would never show.
+   */
+  overlay?: ReactNode
 }
 
 const FEEDBACK_MS = 1000
@@ -81,7 +85,7 @@ type PreviewFeedback = {
  * only gets the chrome out of the way, so a finger that lands while lining up
  * a pinch cannot close the thing it was reaching for.
  */
-export function FilePreviewModal({ state, covered = [], ports, onDismiss, onStartTransfer, onRetry, generationPorts, documentPorts }: FilePreviewModalProps) {
+export function FilePreviewModal({ state, covered = [], ports, onDismiss, onStartTransfer, onRetry, generationPorts, documentPorts, overlay }: FilePreviewModalProps) {
   const { tokens: { colors } } = useMobileTheme()
   const [chromeVisible, setChromeVisible] = useState(true)
   const [feedback, setFeedback] = useState<PreviewFeedback | null>(null)
@@ -94,6 +98,15 @@ export function FilePreviewModal({ state, covered = [], ports, onDismiss, onStar
     setChromeVisible(true)
     setFeedback(null)
   }
+
+  // Add to Chat lands in a composer the preview covers, so say it happened.
+  const pagePorts = useMemo(() => documentPorts && {
+    ...documentPorts,
+    addSelectionToChat: async (text: string) => {
+      await documentPorts.addSelectionToChat?.(text)
+      setFeedback({ message: FILE_PREVIEW_TEXT.addedToChat, tone: 'info' })
+    },
+  }, [documentPorts])
 
   useEffect(() => {
     if (!feedback || feedback.tone === 'error' || feedback.offerSettings) return
@@ -118,7 +131,7 @@ export function FilePreviewModal({ state, covered = [], ports, onDismiss, onStar
           {/* Tapping the picture clears the status bar along with the chrome. */}
           <WindowStatusBar hidden={state.kind === 'image' && !chromeVisible} />
           <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]} accessibilityViewIsModal onAccessibilityEscape={onDismiss}>
-            <DocumentLayers pages={[...covered, state]} ports={documentPorts} />
+            <DocumentLayers pages={[...covered, state]} ports={pagePorts} />
             {isDocumentPage(state) ? null : (
               <PreviewBody state={state} chromeVisible={chromeVisible} onToggleChrome={toggleChrome} onStartTransfer={onStartTransfer} onRetry={onRetry} generationPorts={generationPorts} />
             )}
@@ -128,6 +141,7 @@ export function FilePreviewModal({ state, covered = [], ports, onDismiss, onStar
               <PreviewFeedbackHud feedback={feedback} onOpenSettings={ports.openSettings} onDismiss={() => setFeedback(null)} />
             ) : null}
           </View>
+          {overlay}
         </MenuHost>
       ) : null}
     </Modal>
@@ -138,15 +152,16 @@ export function FilePreviewModal({ state, covered = [], ports, onDismiss, onStar
 const CHROME_ROW_HEIGHT = 48
 
 /**
- * A page the Markdown renderer owns: a Markdown file, or one still loading.
- * Starting the renderer at `loading` overlaps its boot with the host read.
+ * A page the chat renderer owns: a text file, or a Markdown file still
+ * loading. Starting the renderer at `loading` overlaps its boot with the host
+ * read; any other name may still turn out to be a picture or a PDF.
  */
 function isDocumentPage(state: FilePreviewState): state is Extract<FilePreviewState, { kind: 'text' | 'loading' }> {
-  return state.kind === 'text' ? state.markdown : state.kind === 'loading' && isMarkdownFileName(state.name)
+  return state.kind === 'text' || (state.kind === 'loading' && isMarkdownFileName(state.name))
 }
 
 /**
- * Every Markdown page in the stack, the current one on top. A covered document
+ * Every document page in the stack, the current one on top. A covered document
  * stays mounted under the page opened from it — a diagram, a picture, a linked
  * file — so going back shows it as it was left instead of booting the renderer
  * again. A page's key is its stack position, so it survives being covered.
@@ -165,7 +180,9 @@ function DocumentLayers({ pages, ports }: { pages: readonly FilePreviewState[]; 
         accessibilityElementsHidden={!current}
         importantForAccessibility={current ? 'auto' : 'no-hide-descendants'}
       >
-        <MarkdownDocumentView text={page.kind === 'text' ? page.text : undefined} path={page.path} ports={ports} placeholder={<LoadingBody />} />
+        {page.kind === 'text' && !page.markdown
+          ? <CodeDocumentView text={page.text} path={page.path} line={page.line} ports={ports} placeholder={<LoadingBody />} />
+          : <MarkdownDocumentView text={page.kind === 'text' ? page.text : undefined} path={page.path} ports={ports} placeholder={<LoadingBody />} />}
       </View>
     )
   })
@@ -269,11 +286,8 @@ function PreviewBody({ state, chromeVisible, onToggleChrome, onStartTransfer, on
     )
   }
 
-  return (
-    <View style={[styles.flex, { paddingLeft: insets.left, paddingRight: insets.right }]}>
-      <CodeListing text={state.text} name={state.name} line={state.line} topInset={offset?.paddingTop ?? 0} />
-    </View>
-  )
+  // Text pages are documents (`DocumentLayers`) and never get here.
+  return null
 }
 
 function LoadingBody() {

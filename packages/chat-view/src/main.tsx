@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { ChatView, ChatViewErrorBoundary } from './ChatView'
 import { initializeChatViewI18n } from './i18n'
 import { MarkdownDocumentView } from './MarkdownDocumentView'
+import { CodeDocumentView } from './CodeDocumentView'
 import { currentChatViewMode } from './view-mode'
 import './theme.css'
 
@@ -12,13 +13,16 @@ document.documentElement.style.setProperty('--brand-hue', '250')
 // when no host did (dev server, Storybook).
 if (!document.documentElement.style.colorScheme) document.documentElement.classList.add('dark')
 
+const ROOTS = { 'chat': ChatView, 'markdown-document': MarkdownDocumentView, 'code-document': CodeDocumentView }
+
 async function start(): Promise<void> {
   await initializeChatViewI18n('en')
   const root = document.getElementById('root')
   if (!root) throw new Error('chat-view root element is missing')
+  const Root = ROOTS[currentChatViewMode()]
   createRoot(root).render(
     <ChatViewErrorBoundary>
-      {currentChatViewMode() === 'markdown-document' ? <MarkdownDocumentView /> : <ChatView />}
+      <Root />
     </ChatViewErrorBoundary>,
   )
 }

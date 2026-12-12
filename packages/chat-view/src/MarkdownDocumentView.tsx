@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { frontmatterAsCodeBlock } from '@superone/shared/markdown-frontmatter'
-import { installHostBridge, postHost } from './bridge'
-import { applyDocumentTheme, initialDocumentScheme, type DocumentTheme } from './document-theme'
-import { applyDocumentViewport } from './document-viewport'
+import { captureFileSelection } from '@superone/ui/lib/selection/file-selection'
+import type { DocumentTheme } from './document-theme'
+import { useDocumentHost } from './document-host'
 import { PortableMarkdown } from './PortableMarkdown'
 import { PortableTurnContext, type PortableTurnContextValue } from './portable-turn-context'
 
@@ -10,6 +10,8 @@ export interface MarkdownDocument {
   text: string
   /** The file's folder on the host; relative links and images resolve against it. */
   directory: string
+  /** The file on the host, for the quotes and comments its selections make. */
+  path: string
 }
 
 /**
@@ -33,38 +35,18 @@ export function MarkdownDocumentContent({ document: doc, scheme }: { document: M
   )
 }
 
-/** The `markdown-document` root (`view-mode.ts`): theme and content come from the host. */
+/**
+ * The `markdown-document` root (`view-mode.ts`): theme and content come from the host.
+ * A selection quotes as the desktop's Markdown preview quotes it: with the
+ * file's lines when the selected text appears once in the source, else as is.
+ */
 export function MarkdownDocumentView() {
-  const [theme, setTheme] = useState<DocumentTheme>(() => ({ hue: 250, scheme: initialDocumentScheme(document.documentElement) }))
-  const [doc, setDoc] = useState<MarkdownDocument | null>(null)
-
-  useEffect(() => {
-    const removeBridge = installHostBridge((message) => {
-      if (message.type === 'setTheme') {
-        setTheme((previous) => ({
-          hue: typeof message.hue === 'number' ? message.hue : previous.hue,
-          scheme: message.scheme ?? previous.scheme,
-        }))
-      } else if (message.type === 'setViewport') {
-        applyDocumentViewport(message)
-      } else if (message.type === 'showMarkdownDocument') {
-        setDoc({ text: message.text, directory: message.directory })
-      }
-    })
-    postHost({ type: 'ready' })
-    return removeBridge
-  }, [])
-
-  useEffect(() => {
-    applyDocumentTheme(document.documentElement, document.body, theme)
-  }, [theme])
-
-  // The host keeps its loading indicator up until the first frame with the document in it.
-  useEffect(() => {
-    if (!doc) return
-    const frame = requestAnimationFrame(() => postHost({ type: 'documentRendered' }))
-    return () => cancelAnimationFrame(frame)
-  }, [doc])
-
-  return doc ? <MarkdownDocumentContent document={doc} scheme={theme.scheme} /> : null
+  const { doc, scheme } = useDocumentHost<MarkdownDocument>(
+    (message) => message.type === 'showMarkdownDocument' ? { text: message.text, directory: message.directory, path: message.path } : undefined,
+    (selection, current) => {
+      const captured = captureFileSelection(current.path, selection, current.text)
+      return captured && { ...captured, anchor: null }
+    },
+  )
+  return doc ? <MarkdownDocumentContent document={doc} scheme={scheme} /> : null
 }

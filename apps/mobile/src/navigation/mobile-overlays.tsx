@@ -1,4 +1,4 @@
-import type { RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import type {
   PermissionRequest,
   PlanApprovalRequest,
@@ -28,6 +28,8 @@ export function MobileOverlays(props: {
   filePreview: ReturnType<typeof useFilePreview>
   mediaPorts: MediaPorts
   documentPorts: MarkdownDocumentPorts
+  /** A sheet to show over the file preview while it is open. */
+  previewOverlay?: ReactNode
   desktopUpgrade: DesktopUpgradeSheetProps
 }) {
   const runtime = () => props.runtimeRef.current
@@ -84,6 +86,7 @@ export function MobileOverlays(props: {
         onRetry={props.filePreview.retry}
         generationPorts={props.filePreview.generationPorts}
         documentPorts={props.documentPorts}
+        overlay={props.previewOverlay}
       />
       <DesktopUpgradeSheet {...props.desktopUpgrade} />
     </>

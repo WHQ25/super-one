@@ -189,7 +189,7 @@ const STAGES: Stage[] = [
   },
   {
     title: "Project row",
-    caption: "On a project in the sidebar — quick jump to its session history, or remove it.",
+    caption: "On a project in the sidebar — settle idle sessions, edit or open it, or remove it.",
     menu: PROJECT_ROW_CONTEXT_MENU,
     menuWidth: 192,
     context: PROJECT_DEMO,

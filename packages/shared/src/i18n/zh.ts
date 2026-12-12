@@ -845,9 +845,6 @@ export const zh: Messages = {
     downloaded: '已将 {{name}} 保存到「下载」',
     downloadFailed: '无法下载 {{name}}：{{error}}',
     search: {
-      allEnvironments: '全部环境',
-      noSessions: '没有匹配的会话',
-      loadFailed: '部分环境的会话加载失败。',
       placeholder: '搜索文件...',
       noResults: '没有匹配的文件',
     },
@@ -934,7 +931,6 @@ export const zh: Messages = {
       name: '显示名称',
     },
     contextMenu: {
-      sessionHistory: '会话历史',
       editProject: '编辑项目',
       removeProject: '移除项目',
       automations: '自动化',

@@ -355,64 +355,13 @@ export const NewSessionFromEnvironmentNarrow: Story = {
 export const EnvironmentActions: Story = {
   render: () => <CrossEnvironmentFocus />,
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
     const active = canvasElement.querySelector('[data-project-focus-active]') as HTMLElement
     const remote = active.querySelector('[data-focus-environment="server"]') as HTMLElement
-    await userEvent.click(within(remote).getByLabelText('Search sessions…'))
-    await expect(within(remote).getByPlaceholderText('Search sessions…')).toBeVisible()
-    await userEvent.type(within(remote).getByPlaceholderText('Search sessions…'), 'Remote')
-    await expect(within(remote).getByText('Remote active session')).toBeVisible()
-    await userEvent.click(within(remote).getByRole('button', { name: 'Close' }))
     await userEvent.click(within(remote).getByLabelText('New Automation'))
     const body = within(canvasElement.ownerDocument.body)
     await expect(body.getByRole('combobox', { name: 'Execution Environment' })).toHaveTextContent('Build server')
     await userEvent.click(body.getByRole('button', { name: 'Cancel' }))
-    const barActions = canvasElement.querySelector('[data-sidebar-focus-actions]') as HTMLElement
-    await userEvent.click(within(barActions).getByLabelText('Search sessions…'))
-    await expect(canvasElement.querySelector('[data-project-focus-search="all"]')).toBeVisible()
-    await userEvent.type(canvas.getByPlaceholderText('Search sessions…'), 'active')
-    await expect(canvas.getByText('Local active session')).toBeVisible()
-    await expect(canvas.getByText('Remote active session')).toBeVisible()
-    await expect(canvas.queryByText('Unrelated fork session')).not.toBeInTheDocument()
   },
-}
-
-export const SearchAllEnvironments: Story = {
-  render: () => <CrossEnvironmentFocus />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const actions = canvasElement.querySelector('[data-sidebar-focus-actions]') as HTMLElement
-    await userEvent.click(within(actions).getByLabelText('Search sessions…'))
-    const input = canvas.getByPlaceholderText('Search sessions…')
-    const active = canvasElement.querySelector('[data-project-focus-active]')!
-    await expect(active.contains(input)).toBe(false)
-    const local = active.querySelector('[data-focus-environment="desktop"] [data-sidebar-section]')!
-    await expect(input.getBoundingClientRect().bottom).toBeLessThanOrEqual(local.getBoundingClientRect().top)
-    await userEvent.type(input, 'active')
-    await expect(canvas.getByText('Local active session')).toBeVisible()
-    await expect(canvas.getByText('Remote active session')).toBeVisible()
-    await expect(canvas.getAllByPlaceholderText('Search sessions…')).toHaveLength(1)
-  },
-}
-
-async function searchOneEnvironment(canvasElement: HTMLElement, environmentId: string) {
-  const group = canvasElement.querySelector(`[data-project-focus-active] [data-focus-environment="${environmentId}"]`) as HTMLElement
-  const heading = group.querySelector('[data-sidebar-section]') as HTMLElement
-  await userEvent.click(within(group).getByLabelText('Search sessions…'))
-  const input = within(group).getByPlaceholderText('Search sessions…')
-  await expect(input.getBoundingClientRect().top).toBeGreaterThanOrEqual(heading.getBoundingClientRect().bottom)
-  await userEvent.type(input, 'active')
-  await expect(within(group).getByText(environmentId === 'desktop' ? 'Local active session' : 'Remote active session')).toBeVisible()
-  await expect(within(canvasElement).getAllByPlaceholderText('Search sessions…')).toHaveLength(1)
-}
-
-export const SearchThisComputer: Story = {
-  render: () => <CrossEnvironmentFocus />,
-  play: async ({ canvasElement }) => searchOneEnvironment(canvasElement, 'desktop'),
-}
-export const SearchBuildServer: Story = {
-  render: () => <CrossEnvironmentFocus />,
-  play: async ({ canvasElement }) => searchOneEnvironment(canvasElement, 'server'),
 }
 
 export const CrossEnvironmentNarrow: Story = {

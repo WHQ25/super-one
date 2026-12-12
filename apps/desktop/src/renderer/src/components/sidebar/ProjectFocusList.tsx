@@ -1,4 +1,4 @@
-import { useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CalendarClock, Search, SquarePen } from 'lucide-react'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
@@ -12,7 +12,6 @@ import { EnvironmentKindIcon, EnvironmentUpgradingIcon } from './multi-host/Envi
 import { ProjectSidebarRow, type ProjectFocusActions } from './ProjectSidebarRow'
 import { SettledSessionList } from './SettledSection'
 import { openCreateAutomation } from '@/lib/automation-composer-actions'
-import { ProjectHistoryList, ProjectHistorySearch } from './ProjectHistoryList'
 import { SidebarCollapse } from './SidebarCollapse'
 import { SidebarSectionLabel } from './SidebarSectionLabel'
 import { projectFocusSessionListMaxHeights, syncProjectFocusHeightsToDom, type ProjectFocusListMax } from './session-list-scroll'
@@ -22,14 +21,13 @@ import { useGlobalSearchStore } from '@/stores/global-search'
 
 /** Compact section styling for focus, distinct from the full environment rows. */
 export function FocusEnvironmentGroup({
-  bucket, count = 0, initiallyExpanded = false, upgradingLabel, unmountCollapsed = false, revealKey = 0, fill = false, onSearch, onNewAutomation, onNewSession, children,
+  bucket, count = 0, initiallyExpanded = false, upgradingLabel, unmountCollapsed = false, fill = false, onSearch, onNewAutomation, onNewSession, children,
 }: {
   bucket: EnvironmentBucket
   count?: number
   initiallyExpanded?: boolean
   upgradingLabel?: string
   unmountCollapsed?: boolean
-  revealKey?: number
   /** The only online list: this group takes the pane so its sessions can fill it. */
   fill?: boolean
   onSearch?: () => void
@@ -40,12 +38,6 @@ export function FocusEnvironmentGroup({
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState(initiallyExpanded)
   const panelId = useId()
-  // Each new reveal expands the group in the same render.
-  const [revealedKey, setRevealedKey] = useState<number | null>(null)
-  if (revealedKey !== revealKey) {
-    setRevealedKey(revealKey)
-    if (revealKey > 0) setExpanded(true)
-  }
   return (
     <div data-focus-environment={bucket.environmentId} className={cn(fill && 'flex min-h-0 flex-1 flex-col')}>
       <SidebarSectionLabel
@@ -196,13 +188,11 @@ export function ProjectFocusList({
   const { t } = useTranslation()
   const [settledExpanded, setSettledExpanded] = useState(false)
   const settledPanelId = useId()
-  const [search, setSearch] = useState<{ environmentId: string | null; revealKey: number; query: string } | null>(null)
   const paneRef = useRef<HTMLDivElement>(null)
   const [paneHeight, setPaneHeight] = useState(0)
   const paneHeightRef = useRef(0)
   const listSizesRef = useRef<Array<{ key: string; environmentId: string; sessionCount: number; hasMore: boolean }>>([])
   useImperativeHandle(actionsRef, () => ({
-    openHistory: () => setSearch((prev) => ({ environmentId: null, revealKey: (prev?.revealKey ?? 0) + 1, query: prev?.query ?? '' })),
     openAutomation: () => { void openCreateAutomation({ projectPath: focusedPath }) },
   }), [focusedPath])
   const sections = props.environments.flatMap((bucket) => {
@@ -263,38 +253,13 @@ export function ProjectFocusList({
   const maxByPath = new Map(listSizes.map((list, index) => [list.key, listMaxes[index]!]))
   const listMax = (pathKey: string): ProjectFocusListMax => maxByPath.get(pathKey) ?? { kind: 'cap' }
   // One online list is the pane. Several lists share it, and the outer scroller
-  // only appears once a cap is back in play. Search keeps that scroller so history
-  // does not stretch to the pane.
-  const fillsPane = !search && listMaxes.every((max) => max.kind === 'fill')
-
-  const historyProjectIds = useMemo(() => Object.fromEntries(props.environments.flatMap((bucket) => bucket.checkouts.map((checkout) => [checkout.pathKey, checkout.projectId]))), [props.environments])
-  const history = (folderPaths: string[]) => (
-    <ProjectHistoryList
-      folderPath={folderPaths[0] ?? focusedPath}
-      folderPaths={folderPaths}
-      projectIds={historyProjectIds}
-      searchQuery={search?.query ?? ''}
-      onSearchQueryChange={(query) => setSearch((prev) => prev ? { ...prev, query } : prev)}
-      showSearch={search?.environmentId !== null}
-      openingSessionId={props.openingSession?.sessionId}
-      openingFolderPath={props.openingSession?.folderPath}
-      onClose={() => setSearch(null)}
-      onSwitchSession={(path, sessionId) => props.onSwitchSession(path, sessionId, { revealProject: false })}
-      onPinSession={props.onPinSession} onSettleSession={props.onSettleSession}
-      onRenameSession={props.onRenameSession} onDeleteSession={props.onDeleteSession}
-      presentation={(path, session) => {
-        const bucket = sections.find((section) => section.checkouts.some((checkout) => checkout.pathKey === path))?.bucket
-        const checkout = bucket?.checkouts.find((entry) => entry.pathKey === path)
-        return bucket && checkout ? presenterFor(bucket, checkout.name, path, checkout.repoIdentity)(session) : {}
-      }}
-    />
-  )
+  // only appears once a cap is back in play.
+  const fillsPane = listMaxes.every((max) => max.kind === 'fill')
 
   const activeSections = sections.map(({ bucket, checkouts }) => {
     const target = checkouts.find((checkout) => checkout.pathKey === focusedPath && !checkout.missing)
       ?? checkouts.find((checkout) => !checkout.missing)
-    const searching = search && (search.environmentId === null || search.environmentId === bucket.environmentId)
-    const body = searching ? history(checkouts.map((checkout) => checkout.pathKey)) : (
+    const body = (
       <ActiveFocusSessions
         bucket={bucket}
         checkouts={checkouts}
@@ -309,7 +274,6 @@ export function ProjectFocusList({
         bucket={bucket}
         initiallyExpanded
         fill={fillSection}
-        revealKey={search && (search.environmentId === null || search.environmentId === bucket.environmentId) ? search.revealKey : 0}
         upgradingLabel={props.upgradingLabels?.[bucket.connectionId]}
         onSearch={() => useGlobalSearchStore.getState().openSearch({
           scope: 'all',
@@ -326,16 +290,6 @@ export function ProjectFocusList({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col px-2 pb-0.5">
-      {search?.environmentId === null && (
-        <div data-project-focus-search="all" className="shrink-0">
-          <ProjectHistorySearch
-            query={search.query}
-            onQueryChange={(query) => setSearch((prev) => prev ? { ...prev, query } : prev)}
-            onClose={() => setSearch(null)}
-            label={t('sidebar.search.allEnvironments')}
-          />
-        </div>
-      )}
       <div ref={paneRef} data-project-focus-active className="flex min-h-0 flex-1 flex-col">
         {fillsPane ? (
           <div className="flex min-h-0 w-0 min-w-full flex-1 flex-col [&>*]:min-w-0">

@@ -827,9 +827,6 @@ export type Messages = {
     downloaded: string
     downloadFailed: string
     search: {
-      allEnvironments: string
-      noSessions: string
-      loadFailed: string
       placeholder: string
       noResults: string
     }
@@ -923,7 +920,6 @@ export type Messages = {
       name: string
     }
     contextMenu: {
-      sessionHistory: string
       editProject: string
       removeProject: string
       automations: string
@@ -7544,9 +7540,6 @@ export const en: Messages = {
     downloaded: 'Saved {{name}} to Downloads',
     downloadFailed: 'Could not download {{name}}: {{error}}',
     search: {
-      allEnvironments: 'All Environments',
-      noSessions: 'No matching sessions',
-      loadFailed: 'Could not load sessions on some environments.',
       placeholder: 'Search files...',
       noResults: 'No matching files',
     },
@@ -7634,7 +7627,6 @@ export const en: Messages = {
       name: 'Display Name',
     },
     contextMenu: {
-      sessionHistory: 'Session History',
       editProject: 'Edit Project',
       removeProject: 'Remove Project',
       automations: 'Automations',

@@ -112,13 +112,8 @@ const {
   buildCodexProviderCliOverridesFor,
   buildCodexBundledCapabilityIsolationCliOverrides,
   buildNodeReplDisableCliOverrides,
-  isCodexAppServerConnectionError,
   limitAppServerStderrDiagnostic,
-  THREAD_WRITER_WAIT_NOTICE_MS,
-  forceQuitThreadWriter,
-  onThreadWriterWait,
 } = await import('./app-server-connection')
-type ThreadWriterWait = import('./app-server-connection').ThreadWriterWait
 const { resolveChatService } = await import('../providers/resolver')
 const { localProxyApiKey } = await import('../providers/llm-proxy-manager')
 
@@ -163,47 +158,6 @@ describe('createAppServerConnection', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllEnvs()
-  })
-
-  it('pauses a native View RPC deadline until the inbound form is answered', async () => {
-    const child = createFakeChild()
-    spawnMock.mockReturnValueOnce(child)
-    const handlePromise = createAppServerConnection({ mode: 'apiKey' })
-    await nextTick()
-    writeLineToChild(child, { id: 1, result: {} })
-    const handle = await handlePromise
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-    const request = handle.connection.request('mcpServer/tool/call', { threadId: 'root', server: 'fixture', tool: 'next', arguments: {} })
-    const outcome = vi.fn()
-    void request.then(outcome)
-    await nextTick()
-    writeLineToChild(child, { id: 0, method: 'mcpServer/elicitation/request', params: { threadId: 'root', serverName: 'fixture', mode: 'form' } })
-    expect((await handle.connection.nextNotification()).requestIdRaw).toBe(0)
-    await vi.advanceTimersByTimeAsync(600_000)
-    expect(outcome).not.toHaveBeenCalled()
-    await handle.connection.respond(0, { action: 'accept', content: null, _meta: null })
-    writeLineToChild(child, { id: 2, result: { content: [] } })
-    await expect(request).resolves.toEqual({ content: [] })
-    await handle.close()
-  })
-
-  it('keeps the RPC deadline running while an ordinary approval is parked without a user consumer', async () => {
-    const child = createFakeChild()
-    spawnMock.mockReturnValueOnce(child)
-    const connecting = createAppServerConnection({ mode: 'apiKey' })
-    await nextTick()
-    writeLineToChild(child, { id: 1, result: {} })
-    const handle = await connecting
-    try {
-      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-      const outcome = vi.fn()
-      void handle.connection.request('thread/resume', { threadId: 'root' }).catch(outcome)
-      await nextTick()
-      writeLineToChild(child, { id: 9, method: 'item/commandExecution/requestApproval', params: { threadId: 'root', kind: 'command', command: 'build' } })
-      await handle.connection.nextNotification()
-      await vi.advanceTimersByTimeAsync(70_001)
-      expect(outcome).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('timed out') }))
-    } finally { await handle.close() }
   })
 
   it('logs retry and waiting diagnostics in production without exposing credentials or turn content', async () => {
@@ -289,31 +243,25 @@ describe('createAppServerConnection', () => {
     expect(child.kill).toHaveBeenCalled()
   })
 
-  it('cancels an aborted thread/sample with that request id', async () => {
+  it('adds stderr and the debug log path to an initialize failure', async () => {
     const child = createFakeChild()
     spawnMock.mockReturnValueOnce(child)
-    const stdinLines = collectStdinLines(child)
-    const handlePromise = createAppServerConnection({ mode: 'apiKey', apiKey: 'k' })
+    const connecting = createAppServerConnection({ mode: 'apiKey' })
     await nextTick()
-    writeLineToChild(child, { id: 1, result: {} })
-    const handle = await handlePromise
-    const controller = new AbortController()
-    const pending = handle.connection.request(
-      'thread/sample',
-      { threadId: 't', expectedTurnId: 'u' },
-      { signal: controller.signal, timeoutMs: 30_000 },
-    )
+    child.stderr.write('Error loading config.toml\n')
     await nextTick()
-    controller.abort()
-    await expect(pending).rejects.toThrow(/interrupted/)
-    await vi.waitFor(() => {
-      const lines = stdinLines.join('').split('\n').filter(Boolean).map(line => JSON.parse(line))
-      const sample = lines.find(line => line.method === 'thread/sample')
-      const cancel = lines.find(line => line.method === 'thread/sample/cancel')
-      expect(sample.id).toBe(2)
-      expect(cancel).toEqual({ method: 'thread/sample/cancel', params: { requestId: 2 } })
-    })
-    await handle.close()
+    writeLineToChild(child, { id: 1, error: { code: -32600, message: 'initialize failed' } })
+    await expect(connecting).rejects.toThrow('initialize failed\nError loading config.toml\nDebug log: /tmp/codex.log')
+    expect(child.kill).toHaveBeenCalled()
+  })
+
+  it('rethrows an initialize failure as is when Codex wrote no stderr', async () => {
+    const child = createFakeChild()
+    spawnMock.mockReturnValueOnce(child)
+    const connecting = createAppServerConnection({ mode: 'apiKey' })
+    await nextTick()
+    writeLineToChild(child, { id: 1, error: { code: -32600, message: 'initialize failed' } })
+    await expect(connecting).rejects.toMatchObject({ name: 'JsonRpcError', code: -32600, message: 'initialize failed' })
   })
 
   it('rejects immediately when the signal is already aborted', async () => {
@@ -494,37 +442,6 @@ describe('buildCodexProviderCliOverrides', () => {
     vi.mocked(resolveChatService).mockReturnValue(null)
   })
 
-  it('close is idempotent', async () => {
-    const child = createFakeChild()
-    spawnMock.mockReturnValueOnce(child)
-
-    const handlePromise = createAppServerConnection({ mode: 'apiKey' })
-    await nextTick()
-    writeLineToChild(child, { id: 1, result: {} })
-    const handle = await handlePromise
-
-    await handle.close()
-    await handle.close()
-    expect(child.kill).toHaveBeenCalledTimes(1)
-  })
-
-  it('captures stderr and exposes it via getStderr()', async () => {
-    const child = createFakeChild()
-    spawnMock.mockReturnValueOnce(child)
-
-    const handlePromise = createAppServerConnection({ mode: 'apiKey' })
-    await nextTick()
-
-    child.stderr.write('warning: something happened\n')
-    await nextTick()
-
-    writeLineToChild(child, { id: 1, result: {} })
-    const handle = await handlePromise
-
-    expect(handle.getStderr()).toContain('warning: something happened')
-    await handle.close()
-  })
-
   it('caps stderr included with startup diagnostics', () => {
     const diagnostic = limitAppServerStderrDiagnostic(`old log\n${'x'.repeat(10_000)}\nlatest failure`)
 
@@ -534,138 +451,6 @@ describe('buildCodexProviderCliOverrides', () => {
     expect(diagnostic).toContain('latest failure')
   })
 
-  it('onClosed fires when child exits', async () => {
-    const child = createFakeChild()
-    spawnMock.mockReturnValueOnce(child)
-
-    const handlePromise = createAppServerConnection({ mode: 'apiKey' })
-    await nextTick()
-    writeLineToChild(child, { id: 1, result: {} })
-    const handle = await handlePromise
-
-    const closedCb = vi.fn()
-    handle.onClosed(closedCb)
-
-    child.emit('exit', 0, null)
-    expect(closedCb).toHaveBeenCalledWith(expect.objectContaining({ code: 0 }))
-  })
-
-  it('captures stdin EPIPE and rejects later requests without an uncaught stream error', async () => {
-    const child = createFakeChild()
-    spawnMock.mockReturnValueOnce(child)
-
-    const handlePromise = createAppServerConnection({ mode: 'apiKey' })
-    await nextTick()
-    writeLineToChild(child, { id: 1, result: {} })
-    const handle = await handlePromise
-    const writeError = Object.assign(new Error('write EPIPE'), { code: 'EPIPE' })
-
-    child.stdin.emit('error', writeError)
-
-    await expect(handle.connection.request('thread/read')).rejects.toBe(writeError)
-    expect(isCodexAppServerConnectionError(writeError)).toBe(true)
-    await handle.close()
-  })
-
-  it('supports multiple sequential requests on one connection', async () => {
-    const child = createFakeChild()
-    spawnMock.mockReturnValueOnce(child)
-    const stdinLines = collectStdinLines(child)
-
-    const handlePromise = createAppServerConnection({ mode: 'apiKey' })
-    await nextTick()
-    writeLineToChild(child, { id: 1, result: {} })
-    const handle = await handlePromise
-
-    const requestA = handle.connection.request('thread/start')
-    await nextTick()
-    writeLineToChild(child, { id: 2, result: { thread: { id: 't1' } } })
-    expect(await requestA).toEqual({ thread: { id: 't1' } })
-
-    const requestB = handle.connection.request('turn/start', { thread_id: 't1' })
-    await nextTick()
-    writeLineToChild(child, { id: 3, result: { turn: { id: 'tu1' } } })
-    expect(await requestB).toEqual({ turn: { id: 'tu1' } })
-
-    const ids = stdinLines
-      .join('')
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => JSON.parse(line).id)
-      .filter((id): id is number => typeof id === 'number')
-    expect(ids).toEqual([1, 2, 3])
-
-    await handle.close()
-  })
-
-  it('dispatches a request response even while a notification consumer is waiting', async () => {
-    const child = createFakeChild()
-    spawnMock.mockReturnValueOnce(child)
-
-    const handlePromise = createAppServerConnection({ mode: 'apiKey' })
-    await nextTick()
-    writeLineToChild(child, { id: 1, result: {} })
-    const handle = await handlePromise
-
-    // Notification consumer is parked first, mirroring streamTurnEvents awaiting nextNotification().
-    const notificationPromise = handle.connection.nextNotification()
-
-    // Now fire a concurrent request (mirrors turn/steer from the UI mid-turn).
-    const steerPromise = handle.connection.request('turn/steer', { text: 'stop' })
-    await nextTick()
-
-    // The server answers the request before any notification arrives.
-    writeLineToChild(child, { id: 2, result: { ok: true } })
-    await expect(steerPromise).resolves.toEqual({ ok: true })
-
-    // Then a notification comes in — the parked consumer should receive it.
-    writeLineToChild(child, { method: 'turn/completed', params: { turn: { status: 'completed' } } })
-    await expect(notificationPromise).resolves.toMatchObject({
-      method: 'turn/completed',
-    })
-
-    await handle.close()
-  })
-
-  it('retries idempotent reads on JSON-RPC -32001 backpressure and resolves with the eventual success', async () => {
-    const child = createFakeChild()
-    spawnMock.mockReturnValueOnce(child)
-
-    const handlePromise = createAppServerConnection({ mode: 'apiKey' })
-    await nextTick()
-    writeLineToChild(child, { id: 1, result: {} })
-    const handle = await handlePromise
-
-    const listPromise = handle.connection.request('permissionProfile/list')
-    await nextTick()
-    writeLineToChild(child, { id: 2, error: { code: -32001, message: 'Server overloaded; retry later.' } })
-
-    await nextTick()
-    await new Promise((r) => setTimeout(r, 250))
-
-    writeLineToChild(child, { id: 3, result: { data: [{ id: ':workspace', description: null }] } })
-    await expect(listPromise).resolves.toEqual({ data: [{ id: ':workspace', description: null }] })
-
-    await handle.close()
-  })
-
-  it('does not retry non-idempotent methods on -32001 and surfaces the error immediately', async () => {
-    const child = createFakeChild()
-    spawnMock.mockReturnValueOnce(child)
-
-    const handlePromise = createAppServerConnection({ mode: 'apiKey' })
-    await nextTick()
-    writeLineToChild(child, { id: 1, result: {} })
-    const handle = await handlePromise
-
-    const turnPromise = handle.connection.request('turn/start', { threadId: 't1', input: [] })
-    await nextTick()
-    writeLineToChild(child, { id: 2, error: { code: -32001, message: 'Server overloaded; retry later.' } })
-
-    await expect(turnPromise).rejects.toThrow(/Server overloaded/)
-
-    await handle.close()
-  })
 })
 
 describe('resolvePermissionProfile', () => {
@@ -794,158 +579,5 @@ describe('getCodexProviderOverrideFor (session-scoped)', () => {
   it('returns null when the resolved service has no base_url', () => {
     vi.mocked(resolveChatService).mockReturnValue(resolvedService({ baseUrl: '' }))
     expect(getCodexProviderOverrideFor('missing')).toBeNull()
-  })
-})
-
-describe('app-server thread writer handoff', () => {
-  beforeEach(() => {
-    spawnMock.mockReset()
-    vi.mocked(resolveChatService).mockReturnValue(null)
-  })
-
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-
-  function createSlowExitChild(): FakeChild {
-    const child = createFakeChild()
-    child.kill = vi.fn(() => {
-      child.killed = true
-      return true
-    })
-    return child
-  }
-
-  async function connect(child: FakeChild) {
-    spawnMock.mockReturnValueOnce(child)
-    const connecting = createAppServerConnection({ mode: 'apiKey' })
-    await nextTick()
-    writeLineToChild(child, { id: 1, result: {} })
-    return connecting
-  }
-
-  function exitChild(child: FakeChild, code: number | null, signal: NodeJS.Signals | null): void {
-    child.stdout.end()
-    child.stderr.end()
-    child.emit('exit', code, signal)
-  }
-
-  it('holds a thread/resume until the closing app-server that opened the thread exits', async () => {
-    const oldChild = createSlowExitChild()
-    const oldHandle = await connect(oldChild)
-    const opened = oldHandle.connection.request('thread/resume', { threadId: 'thread-1' })
-    await nextTick()
-    writeLineToChild(oldChild, { id: 2, result: { thread: { id: 'thread-1' } } })
-    await opened
-    await oldHandle.close()
-
-    const newChild = createFakeChild()
-    const newHandle = await connect(newChild)
-    const written = collectStdinLines(newChild)
-    const resumed = newHandle.connection.request('thread/resume', { threadId: 'thread-1' })
-    await nextTick()
-    expect(written.join('')).not.toContain('thread/resume')
-
-    exitChild(oldChild, 0, null)
-    await nextTick()
-    expect(written.join('')).toContain('thread/resume')
-    writeLineToChild(newChild, { id: 2, result: { thread: { id: 'thread-1' } } })
-    await expect(resumed).resolves.toEqual({ thread: { id: 'thread-1' } })
-
-    // The handoff is spent once the old process has exited.
-    const again = newHandle.connection.request('thread/start', {})
-    await nextTick()
-    writeLineToChild(newChild, { id: 3, result: { thread: { id: 'thread-2' } } })
-    await again
-    await newHandle.close()
-  })
-
-  it('does not hold threads the closing app-server never opened', async () => {
-    const oldChild = createSlowExitChild()
-    const oldHandle = await connect(oldChild)
-    await oldHandle.close()
-
-    const newChild = createFakeChild()
-    const newHandle = await connect(newChild)
-    const written = collectStdinLines(newChild)
-    void newHandle.connection.request('thread/resume', { threadId: 'thread-1' }).catch(() => {})
-    await nextTick()
-    expect(written.join('')).toContain('thread/resume')
-    exitChild(oldChild, 0, null)
-    await newHandle.close()
-  })
-
-  it('announces a wait that outlasts a normal exit, and lets the user force the old app-server to quit', async () => {
-    const oldChild = createSlowExitChild()
-    const oldHandle = await connect(oldChild)
-    const opened = oldHandle.connection.request('thread/resume', { threadId: 'thread-3' })
-    await nextTick()
-    writeLineToChild(oldChild, { id: 2, result: { thread: { id: 'thread-3' } } })
-    await opened
-    await oldHandle.close()
-    oldChild.kill.mockImplementation((signal?: NodeJS.Signals) => {
-      if (signal === 'SIGKILL') exitChild(oldChild, null, 'SIGKILL')
-      return true
-    })
-
-    const waits: ThreadWriterWait[] = []
-    const unsubscribe = onThreadWriterWait(wait => waits.push(wait))
-    const newChild = createFakeChild()
-    const newHandle = await connect(newChild)
-    const written = collectStdinLines(newChild)
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const resumed = newHandle.connection.request('thread/resume', { threadId: 'thread-3' })
-    await vi.advanceTimersByTimeAsync(THREAD_WRITER_WAIT_NOTICE_MS - 1)
-    expect(waits).toEqual([])
-    await vi.advanceTimersByTimeAsync(1)
-    expect(waits).toEqual([{ threadId: 'thread-3', waiting: true }])
-
-    expect(forceQuitThreadWriter('thread-3')).toBe(true)
-    expect(oldChild.kill).toHaveBeenLastCalledWith('SIGKILL')
-    vi.useRealTimers()
-    await nextTick()
-    expect(waits).toEqual([{ threadId: 'thread-3', waiting: true }, { threadId: 'thread-3', waiting: false }])
-    expect(written.join('')).toContain('thread/resume')
-    expect(forceQuitThreadWriter('thread-3')).toBe(false)
-    writeLineToChild(newChild, { id: 2, result: { thread: { id: 'thread-3' } } })
-    await resumed
-    unsubscribe()
-    await newHandle.close()
-  })
-
-  it('does not announce a wait for an app-server that exits promptly', async () => {
-    const oldChild = createSlowExitChild()
-    const oldHandle = await connect(oldChild)
-    const opened = oldHandle.connection.request('thread/start', {})
-    await nextTick()
-    writeLineToChild(oldChild, { id: 2, result: { thread: { id: 'thread-4' } } })
-    await opened
-    await oldHandle.close()
-
-    const waits: ThreadWriterWait[] = []
-    const unsubscribe = onThreadWriterWait(wait => waits.push(wait))
-    const newChild = createFakeChild()
-    const newHandle = await connect(newChild)
-    const resumed = newHandle.connection.request('thread/resume', { threadId: 'thread-4' })
-    exitChild(oldChild, 0, null)
-    await nextTick()
-    writeLineToChild(newChild, { id: 2, result: { thread: { id: 'thread-4' } } })
-    await resumed
-    expect(waits).toEqual([])
-    unsubscribe()
-    await newHandle.close()
-  })
-
-  it('does not hold a thread whose resume Codex refused', async () => {
-    const oldChild = createSlowExitChild()
-    const oldHandle = await connect(oldChild)
-    const refused = oldHandle.connection.request('thread/resume', { threadId: 'thread-5' })
-    await nextTick()
-    writeLineToChild(oldChild, { id: 2, error: { code: -32600, message: 'thread thread-5 already has an active writer' } })
-    await expect(refused).rejects.toThrow('active writer')
-    await oldHandle.close()
-
-    expect(forceQuitThreadWriter('thread-5')).toBe(false)
-    exitChild(oldChild, 0, null)
   })
 })

@@ -32,9 +32,13 @@ enabled by `apps/desktop/src/main/codex/app-server-connection.ts`).
   `-32600` "thread … already has an active writer" and logs an `ERROR` line to
   stderr. The lock file names no PID. On SIGTERM Codex drains in-flight work
   before exiting (21 s observed); SIGKILL releases the lock at once.
-- **Observed:** Codex 0.173.0 `app-server`, two processes on one `CODEX_HOME`
-  after a first turn (the rollout must exist), with SIGTERM and SIGKILL.
-- **Depends on it:** desktop `app-server-connection.ts` records the threads each
+  `thread/fork` of a thread another process owns succeeds and locks only the
+  new thread. Requests are accepted with or without the `jsonrpc` field.
+- **Observed:** Codex 0.173.0 and 0.177.1 `app-server`, two processes on one
+  `CODEX_HOME` after a first turn (the rollout must exist; before it, resume
+  fails with "no rollout found"), with SIGTERM and SIGKILL.
+- **Depends on it:** the shared transport
+  (`packages/codex/src/app-server-transport.ts`) records the threads each
   app-server opened; when it is closed, a resume of one of them on another
   connection waits for that exit and announces a wait longer than a second
   (`runtime_handoff`). The user may force quit the old process
@@ -43,10 +47,11 @@ enabled by `apps/desktop/src/main/codex/app-server-connection.ts`).
   refusal does not recycle the shared connection, even with fresh stderr. The
   node runner instead awaits its own process exit, with SIGKILL after 2 s
   (`packages/codex/src/app-server-client.ts`).
-- **Guard:** desktop `app-server-connection.test.ts` (handoff, announcement,
-  force quit, refused resume), `codex-connection-reuse.test.ts` (shared resume,
-  refusal keeps the connection, Stop during a resume), `codex-backend.test.ts`
-  (`runtime_handoff` events and force quit).
+- **Guard:** `app-server-transport.test.ts` in the Codex package (handoff,
+  announcement, force quit, refused resume, fork ownership), desktop
+  `codex-connection-reuse.test.ts` (shared resume, refusal keeps the connection,
+  Stop during a resume), `codex-backend.test.ts` (`runtime_handoff` events and
+  force quit).
 
 ## Remote plugin catalog identity
 

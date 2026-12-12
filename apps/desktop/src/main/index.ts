@@ -4460,7 +4460,11 @@ function registerIpcHandlers(): void {
           // A row dragged out of a remote tree: fetch it from the node.
           const { getEnvironmentHost } = await import('./environment')
           const { exportRemotePath } = await import('./environment/remote-file-tree')
-          await exportRemotePath(getEnvironmentHost(), srcPath, destAbs)
+          // A half-fetched folder would refuse every retry as "already exists".
+          await exportRemotePath(getEnvironmentHost(), srcPath, destAbs).catch(async (err: unknown) => {
+            await rm(destAbs, { recursive: true, force: true })
+            throw err
+          })
         } else {
           await cp(srcPath, destAbs, { recursive: true })
         }

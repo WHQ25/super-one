@@ -167,7 +167,7 @@ const FILE_OPEN_DELAY_MS = 200
 const PREFETCH_DWELL_MS = 80
 export const autoExpandedDirs = new Set<string>()
 
-import { getDropAction, getTargetDir, isTreeOrFileDrag, planTreeDrop, readDroppedSources, toAbsolutePath, internalDragSource, TREE_ENTRIES_MIME, type TreeDragEntry } from './drag-drop-utils'
+import { getTargetDir, treeDragOverEffect, isTreeOrFileDrag, planTreeDrop, readDroppedSources, toAbsolutePath, internalDragSource, TREE_ENTRIES_MIME, type TreeDragEntry } from './drag-drop-utils'
 import { buildDragImagePng, preloadDragIcons, loadIconFromSvgElement } from './drag-image-builder'
 import { remoteDownloadUrl } from './remote-drag-out'
 import { useOpenWithMenu } from '@/components/mcp-apps/open-with-menu'
@@ -290,8 +290,10 @@ export const TreeRow = memo(function TreeRow({
   const handleDragStart = useCallback((e: React.DragEvent) => {
     const remote = parseRemoteProjectKey(currentFolder) !== null
     internalDragSource.active = true
+    internalDragSource.remoteFolder = remote ? currentFolder : null
     const cleanup = () => {
       internalDragSource.active = false
+      internalDragSource.remoteFolder = null
       internalDragSource.lastEndMs = Date.now()
       // A native drag swallows the mouseup; an in-page drag ends with dragend.
       document.removeEventListener(remote ? 'dragend' : 'mouseup', cleanup)
@@ -353,8 +355,8 @@ export const TreeRow = memo(function TreeRow({
   const handleDragOver = useCallback((e: React.DragEvent) => {
     if (!isAcceptedDrag(e)) return
     e.preventDefault()
-    e.dataTransfer.dropEffect = getDropAction(internalDragSource.active, e.altKey)
-  }, [isAcceptedDrag])
+    e.dataTransfer.dropEffect = treeDragOverEffect(currentFolder, e.altKey)
+  }, [isAcceptedDrag, currentFolder])
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     setDragOverPath(null)

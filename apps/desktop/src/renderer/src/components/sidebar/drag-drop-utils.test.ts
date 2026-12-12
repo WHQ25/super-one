@@ -11,6 +11,8 @@ import {
   planTreeDrop,
   readDroppedSources,
   TREE_ENTRIES_MIME,
+  internalDragSource,
+  treeDragOverEffect,
 } from './drag-drop-utils'
 
 describe('getDropAction', () => {
@@ -221,5 +223,17 @@ describe('planTreeDrop', () => {
     const sources = { paths: ['/tmp/a.ts'], remoteRows: false }
     expect(planTreeDrop(sources, '/Users/me/proj', '/Users/me/proj', false)).toEqual({ move: [], copy: ['/tmp/a.ts'] })
     expect(planTreeDrop(sources, '/Users/me/proj', '/Users/me/proj', true)).toEqual({ move: ['/tmp/a.ts'], copy: [] })
+  })
+})
+
+describe('treeDragOverEffect', () => {
+  it('promises a copy for a remote row over another tree, and a move over its own', () => {
+    Object.assign(internalDragSource, { active: true, remoteFolder: 'remote:c1:/work/app' })
+    try {
+      expect(treeDragOverEffect('/Users/me/proj', false)).toBe('copy')
+      expect(treeDragOverEffect('remote:c1:/work/app', false)).toBe('move')
+    } finally {
+      Object.assign(internalDragSource, { active: false, remoteFolder: null })
+    }
   })
 })

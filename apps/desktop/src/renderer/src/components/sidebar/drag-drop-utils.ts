@@ -80,11 +80,23 @@ export function planTreeDrop(sources: DroppedSources, folder: string, absTargetD
   return plan
 }
 
-export const internalDragSource = { active: false, lastEndMs: 0 }
+export const internalDragSource: {
+  active: boolean
+  lastEndMs: number
+  /** Tree root of the remote row being dragged, while one is. */
+  remoteFolder: string | null
+} = { active: false, lastEndMs: 0, remoteFolder: null }
 
 export function getDropAction(isInternal: boolean, altKey: boolean): DropAction {
   if (isInternal) return 'move'
   return altKey ? 'move' : 'copy'
+}
+
+/** What the cursor shows over a tree rooted at `folder`; the same rule as `planTreeDrop`. */
+export function treeDragOverEffect(folder: string | null, altKey: boolean): DropAction {
+  const from = internalDragSource.remoteFolder
+  if (from !== null && from !== folder) return 'copy'
+  return getDropAction(internalDragSource.active, altKey)
 }
 
 export function getTargetDir(path: string, isDirectory: boolean): string {

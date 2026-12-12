@@ -7,8 +7,9 @@
  * secret minted per app run.
  */
 import { randomBytes, timingSafeEqual } from 'node:crypto'
-import { createReadStream } from 'node:fs'
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { createReadStream, ReadStream } from 'node:fs'
+import { createServer, type Server, type ServerResponse } from 'node:http'
+import { pipeline } from 'node:stream/promises'
 import { ZipArchive } from 'archiver'
 import log from '../logger'
 import type { EnvironmentHost } from './environment-host'
@@ -36,7 +37,7 @@ function start(host: () => EnvironmentHost): Promise<string> {
       res.writeHead(404).end()
       return
     }
-    void serve(host(), key, req, res).catch((err) => {
+    void serve(host(), key, res).catch((err) => {
       log.warn('[remote-drag-download] failed:', (err as Error).message)
       if (res.headersSent) res.destroy()
       else res.writeHead(502).end()
@@ -52,43 +53,50 @@ function start(host: () => EnvironmentHost): Promise<string> {
   })
 }
 
-async function serve(host: EnvironmentHost, key: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
+async function serve(host: EnvironmentHost, key: string, res: ServerResponse): Promise<void> {
   const entry = await openRemotePath(host, key)
   if (!entry.isDirectory) {
     await entry.walk({
-      file: (_sub, localPath) => new Promise<void>((resolve, reject) => {
+      // pipeline rejects and closes the file when the client goes away mid-transfer.
+      file: (_sub, localPath) => {
         res.writeHead(200, { 'Content-Type': 'application/octet-stream' })
-        createReadStream(localPath).on('error', reject).pipe(res).on('finish', resolve)
-      }),
+        return pipeline(createReadStream(localPath), res)
+      },
     })
     return
   }
   const zip = new ZipArchive({ zlib: { level: 6 } })
   res.writeHead(200, { 'Content-Type': 'application/zip' })
   zip.pipe(res)
-  let aborted = false
-  req.on('close', () => {
-    if (res.writableFinished) return
-    aborted = true
-    zip.abort()
+  // An abandoned drop: stop zipping and fail the entry waiting on archiver.
+  const gone = new Promise<never>((_resolve, reject) => {
+    res.once('close', () => {
+      if (res.writableFinished) return
+      zip.abort()
+      reject(new Error('client closed the download'))
+    })
+  })
+  gone.catch(() => {})
+  // Strictly one entry at a time, directories included, so each `entry` event
+  // belongs to the append just made and the next file is fetched only after
+  // this one is in the archive: a cache eviction cannot pull a copy mid-read.
+  const add = (source: Buffer | ReadStream, name: string): Promise<void> => Promise.race([
+    new Promise<void>((resolve, reject) => {
+      zip.once('error', reject)
+      zip.once('entry', () => {
+        zip.off('error', reject)
+        resolve()
+      })
+      zip.append(source, { name })
+    }),
+    gone,
+  ]).catch((err: unknown) => {
+    if (source instanceof ReadStream) source.destroy()
+    throw err
   })
   await entry.walk({
-    directory: (sub) => {
-      if (sub) zip.append(Buffer.alloc(0), { name: `${entry.name}/${sub}/` })
-    },
-    // One entry at a time: the next file is fetched only after this one is in
-    // the archive, so a cache eviction cannot pull a copy before it is read.
-    file: (sub, localPath) => {
-      if (aborted) throw new Error('client closed the download')
-      return new Promise<void>((resolve, reject) => {
-        zip.once('error', reject)
-        zip.once('entry', () => {
-          zip.off('error', reject)
-          resolve()
-        })
-        zip.append(createReadStream(localPath), { name: `${entry.name}/${sub}` })
-      })
-    },
+    directory: (sub) => (sub ? add(Buffer.alloc(0), `${entry.name}/${sub}/`) : undefined),
+    file: (sub, localPath) => add(createReadStream(localPath), `${entry.name}/${sub}`),
   })
-  await zip.finalize()
+  await Promise.race([zip.finalize(), gone])
 }

@@ -1,10 +1,13 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
+import { get } from 'node:http'
 import { unzipSync } from 'fflate'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkspaceEntry } from '@superone/shared/environment'
 
 vi.mock('../db/database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
 vi.mock('electron', () => ({ app: { getPath: () => '' } }))
+const logger = vi.hoisted(() => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }))
+vi.mock('../logger', () => ({ default: logger }))
 import type { EnvironmentHost } from './environment-host'
 import { remoteDragDownloadBase } from './remote-drag-download'
 import { resetRemoteProjectFileCache } from './session-file-resolver'
@@ -12,15 +15,18 @@ import { resetRemoteProjectFileCache } from './session-file-resolver'
 const files: Record<string, Buffer> = {
   'docs/a.md': Buffer.from('A'),
   'docs/sub/b.txt': Buffer.from('B'),
+  // Incompressible and past the socket buffers, so a transfer is still running when the client leaves.
+  'big/blob.bin': randomBytes(8 * 1024 * 1024),
 }
 const tree: Record<string, WorkspaceEntry[]> = {
-  '.': [{ name: 'docs', path: 'docs', type: 'directory' }],
+  '.': [{ name: 'docs', path: 'docs', type: 'directory' }, { name: 'big', path: 'big', type: 'directory' }],
   docs: [
     { name: 'a.md', path: 'docs/a.md', type: 'file' },
     { name: 'sub', path: 'docs/sub', type: 'directory' },
     { name: '.git', path: 'docs/.git', type: 'directory' },
   ],
   'docs/sub': [{ name: 'b.txt', path: 'docs/sub/b.txt', type: 'file' }],
+  big: [{ name: 'blob.bin', path: 'big/blob.bin', type: 'file' }],
 }
 
 /** A current node: conditional reads answered from `files`. */
@@ -70,5 +76,17 @@ describe('remote drag download server', () => {
     const base = await remoteDragDownloadBase(() => host)
     const res = await fetch(`${base}?key=${encodeURIComponent('remote:conn-1:/elsewhere/a.md')}`)
     expect(res.status).toBe(502)
+  })
+
+  // Read the first bytes, then walk away mid-transfer: the server must notice and
+  // close its file instead of waiting forever on a stream nobody reads.
+  it.each([['a file', 'big/blob.bin'], ['a zipped folder', 'big']])('gives up %s the client abandons', async (_label, rel) => {
+    const base = await remoteDragDownloadBase(() => host)
+    logger.warn.mockClear()
+    await new Promise<void>((resolve) => {
+      const req = get(`${base}?key=${key(rel)}`, (res) => res.once('data', () => { req.destroy(); resolve() }))
+      req.on('error', () => {})
+    })
+    await vi.waitFor(() => expect(logger.warn).toHaveBeenCalledWith('[remote-drag-download] failed:', expect.any(String)))
   })
 })

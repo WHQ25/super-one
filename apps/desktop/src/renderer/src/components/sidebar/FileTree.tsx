@@ -15,7 +15,7 @@ import { FileTreeSearch } from './FileTreeSearch'
 import { ancestorFolders, basename, buildChangedFileTree, parentDir, siblingDirectories } from './file-tree-focus'
 import { projectFocusIcon, SidebarFocusBar, type FocusSwitchItem } from './SidebarFocusView'
 import { prepareRemoteDragOut } from './remote-drag-out'
-import { getDropAction, shouldCollapseAutoExpanded, computeDropOverlay, getDropTargetName, internalDragSource, isTreeOrFileDrag, planTreeDrop, readDroppedSources } from './drag-drop-utils'
+import { treeDragOverEffect, shouldCollapseAutoExpanded, computeDropOverlay, getDropTargetName, internalDragSource, isTreeOrFileDrag, planTreeDrop, readDroppedSources } from './drag-drop-utils'
 import { Kbd } from '@superone/ui/components/ui/kbd'
 import {
   Dialog,
@@ -372,10 +372,10 @@ export function FileTree() {
     autoScroll.update(e.clientY)
     if (isFileDrag(e)) {
       e.preventDefault()
-      e.dataTransfer.dropEffect = getDropAction(internalDragSource.active, e.altKey)
+      e.dataTransfer.dropEffect = treeDragOverEffect(fileRoot, e.altKey)
       setAltKeyHeld(e.altKey)
     }
-  }, [isFileDrag, autoScroll])
+  }, [isFileDrag, autoScroll, fileRoot])
 
   const handleContainerDrop = useCallback((e: DragEvent) => {
     resetDragState()

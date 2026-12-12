@@ -68,6 +68,10 @@ export type ChatComposerProps = {
   nativeDraft?: NativeComposerBinding
   provider: HarnessId
   contextAttachments?: ContextAttachment[]
+  /** Add to Chat quotes and comments, above the field; see `ComposerQuoteChips`. */
+  quoteChips?: ReactNode
+  /** The chips hold something to send, even with an empty field. */
+  hasQuotes?: boolean
   removingContexts?: string[]
   contextError?: string
   onRemoveContext?: (id: string) => void
@@ -235,7 +239,7 @@ export function ChatComposer(props: ChatComposerProps) {
     </View>
   </View>
   const attach = <IconButton icon={Paperclip} label="Add attachment" onPress={props.onAttachmentMenu} />
-  const empty = !props.draft.trim() && !props.attachments.length
+  const empty = !props.draft.trim() && !props.attachments.length && !props.hasQuotes
   const deliveryHeld = !!props.scheduledSend?.scheduled?.armed || !!props.scheduledSend?.loading || !!props.scheduledSend?.busy
   // Hide send/steer when there is nothing to deliver; Stop still belongs mid-turn.
   // Cancelling an empty continuation must keep its open setup panel mounted.
@@ -318,6 +322,7 @@ export function ChatComposer(props: ChatComposerProps) {
             {!tablet && mode ? <ComposerModeBorder mode={mode} radius={PHONE_COMPOSER_RADIUS} /> : null}
             <View style={tablet ? undefined : { borderWidth: 1, borderColor: mode ? 'transparent' : colors.border, borderRadius: PHONE_COMPOSER_RADIUS, overflow: 'hidden' }}>
               <ContextAttachments items={props.contextAttachments ?? []} removing={props.removingContexts} error={props.contextError} onRemove={props.onRemoveContext} />
+              {props.quoteChips}
               {props.previewMcpMention ? <McpMentionPreviewMenu press={mcpPreview} read={props.previewMcpMention} onDismiss={() => setMcpPreview(null)} /> : null}
               {props.attachments.length ? <View style={{ padding: 6 }}><AttachmentStrip attachments={props.attachments} onRemove={props.onRemoveAttachment} /></View> : null}
               <View testID="composer-input-row" style={{ flexDirection: 'row', alignItems: 'flex-end' }}>

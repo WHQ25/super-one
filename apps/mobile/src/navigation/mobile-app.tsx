@@ -32,6 +32,9 @@ import { useComposerSend } from './use-composer-send'
 import { useScheduledSend } from './use-scheduled-send'
 import { useMcpAppFullscreen } from './use-mcp-app-fullscreen'
 import { useTranscriptSync } from './use-transcript-sync'
+import { useComposerQuoteUi } from './use-composer-quote-ui'
+import { EMPTY_COMPOSER_QUOTES, hasComposerQuotes, quotesForSend, quotesFromMessage } from '../composer-quotes'
+import { messageContextSuffix } from '@superone/shared/message-context-text'
 import { useSessionIndicators } from './use-session-indicators'
 import { useSessionContinuationHint } from './use-session-continuation-hint'
 import { continuationComposer } from '../session-continuation'
@@ -399,6 +402,7 @@ export function MobileApp() {
   const [plan, setPlan] = useState<PlanApprovalRequest | null>(null)
   const mediaPorts = useMemo(() => createMediaPorts(), [])
   const webRef = useRef<WebView>(null)
+  const composerQuotes = useComposerQuoteUi(webRef)
   const termRef = useRef<WebView>(null)
   const clientRef = useRef<RelayClient | null>(null)
   // What render reads of `clientRef`; every write goes through `adoptClient` or `disconnectTransport`.
@@ -561,12 +565,13 @@ export function MobileApp() {
     const from = composerLocationRef.current.key
     const to = composerDraftKey(activePairingIdRef.current, nextProjectPath, nextSessionId, environmentId)
     if (from === to) return
-    if (composerLocationRef.current.sessionId) sessionDrafts.stash(from, { ...composerDraft.exportSnapshot(), attachments: attachmentsRef.current })
+    if (composerLocationRef.current.sessionId) sessionDrafts.stash(from, { ...composerDraft.exportSnapshot(), attachments: attachmentsRef.current, quotes: composerQuotes.ref.current })
     composerLocationRef.current = { key: to, sessionId: nextSessionId }
-    const restored = nextSessionId ? sessionDrafts.load(to) : { ...EMPTY_COMPOSER_DRAFT, attachments: [] }
+    const restored = nextSessionId ? sessionDrafts.load(to) : EMPTY_SESSION_COMPOSER
     composerDraft.replaceWith(restored)
     suggestions.applyProgrammatic(restored.text)
     setAttachments(restored.attachments)
+    composerQuotes.set(restored.quotes ?? EMPTY_COMPOSER_QUOTES)
   }
   const composerSwitchRef = useLatestRef(switchComposerDraft)
   const systemInfoRequestRef = useRef(0)
@@ -764,6 +769,7 @@ export function MobileApp() {
   )
   const nativeActionPorts: NativeActionPorts = {
     ...suggestedTasks.actions,
+    ...composerQuotes.ports,
     composerOpen: request => {
       const runtime = runtimeRef.current
       if (!runtime) return Promise.reject(new Error('No active session'))
@@ -858,6 +864,7 @@ export function MobileApp() {
       if (restored.length) {
         setAttachments((current) => [...restored.filter((a) => !current.some((c) => c.id === a.id)), ...current])
       }
+      composerQuotes.set(quotesFromMessage(message))
     },
     sessionInboxAction: async (inboxId, action) => { await runtimeRef.current?.sessionInboxAction(inboxId, action) },
     reconnectAgent: async () => { await runtimeRef.current?.reconnectAgent() },
@@ -875,6 +882,7 @@ export function MobileApp() {
       composerDraft.replaceWith(restoredDraft)
       suggestions.applyProgrammatic(restoredDraft.text)
       if (originals.length) setAttachments(originals)
+      composerQuotes.set(quotesFromMessage(message))
     }, setStatus, action === 'edit' ? 'edit failed' : 'steer failed'),
     // The document's form shows its answer as sending until this settles, and a refusal inline.
     answerQuestion: async (requestId, answers, annotations) => {
@@ -1054,6 +1062,7 @@ export function MobileApp() {
       inject(webRef, { type: 'setViewport', fontScale, locale })
       inject(webRef, { type: 'setConnection', ...connectionRef.current })
       inject(webRef, modSession)
+      inject(webRef, composerQuotes.commentsMessage)
       // The renderer can come up while a new session is still being created.
       // Theme still has to land; hydrate waits until the runtime exists.
       if (!runtimeRef.current) return
@@ -1109,6 +1118,7 @@ export function MobileApp() {
     composerDraft.replaceWith(EMPTY_COMPOSER_DRAFT)
     suggestions.applyProgrammatic('')
     setAttachments([])
+    composerQuotes.set(EMPTY_COMPOSER_QUOTES)
     setWorktreeSelection(LOCAL_WORKTREE_SELECTION)
     runtimeRef.current?.dispose()
     adoptRuntime(null)
@@ -2188,6 +2198,7 @@ export function MobileApp() {
     const composer = continuation?.composer ?? EMPTY_SESSION_COMPOSER
     composerDraft.replaceWith(composer)
     setAttachments(composer.attachments)
+    composerQuotes.set(composer.quotes ?? EMPTY_COMPOSER_QUOTES)
     suggestions.applyProgrammatic(composer.text)
     leaveActiveSession()
     setWorktreeSelection(continuation?.worktree ?? LOCAL_WORKTREE_SELECTION)
@@ -2426,7 +2437,8 @@ export function MobileApp() {
     pendingSendKind.current = 'send'
     const sentDraft = composerDraft.capture()
     const text = sentDraft.text.trim()
-    if (!text && attachments.length === 0) return
+    const sentQuotes = composerQuotes.ref.current
+    if (!text && attachments.length === 0 && !hasComposerQuotes(sentQuotes)) return
     validateTurnAttachments(attachments, text)
     if (sessionTransitionRef.current.isActive) {
       setStatus('The conversation is still loading. Please send again when it is ready.')
@@ -2498,7 +2510,9 @@ export function MobileApp() {
     const mcpAppToolsSuffix = workspaceClientRef.current && runtime.sessionId
       ? await mcpAppToolsContentForModel(workspaceClientRef.current, runtime.sessionId, routedEnvironmentId) : ''
     if (runtimeRef.current !== runtime) return
-    runtime.send(text + mcpContent + mcpAppToolsSuffix, {
+    const quoteFields = quotesForSend(sentQuotes)
+    runtime.send(text + mcpContent + mcpAppToolsSuffix + messageContextSuffix(quoteFields), {
+      ...quoteFields,
       userMessageContent: [...sentDraft.userMessageContent, ...(mcpContent ? [{ type: 'text' as const, text: mcpContent, isPaste: false }] : [])],
       images: attachments,
       ...(selectedProvider === 'codex' && remoteDrafts.settings?.codexCollaborationMode
@@ -2520,6 +2534,7 @@ export function MobileApp() {
     })
     if (composerDraft.clearSent(sentDraft.revision) && !composerDraft.editorRef.current) suggestions.update('')
     setAttachments((current) => current.filter((item) => !attachments.includes(item)))
+    composerQuotes.clearSent(sentQuotes)
     await remoteDrafts.consume()
   }, setStatus)
   const sendFromComposer = (kind: 'send' | 'steer') => {
@@ -3325,6 +3340,8 @@ export function MobileApp() {
           hasConversation={hasTranscript}
           composerMode={nextTurnMode}
           contextAttachments={contextAttachments}
+          quoteChips={composerQuotes.chips}
+          hasQuotes={hasComposerQuotes(composerQuotes.quotes)}
           removingContexts={contextAttachments.filter(item => removingContextViews.includes(item.appInstanceId)).map(item => item.id)}
           contextError={contextError}
           onRemoveContext={(id) => {
@@ -3666,6 +3683,7 @@ export function MobileApp() {
           onDismiss: () => void runUiAction(desktopUpgrade.dismiss, setStatus, 'Could not close the workspace') }}
       />
       {suggestedTasks.sheet ? <SuggestedTaskLaunchSheet {...suggestedTasks.sheet} /> : null}
+      {composerQuotes.sheet}
       {multiDeviceActions.deviceMenuAnchor ? (
         <WorkspaceDeviceMenu
           anchor={multiDeviceActions.deviceMenuAnchor}

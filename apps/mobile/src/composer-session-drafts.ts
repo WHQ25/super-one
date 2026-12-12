@@ -1,4 +1,5 @@
 import type { ImageAttachment } from '@superone/shared/agent-types'
+import { hasComposerQuotes, type ComposerQuotes } from './composer-quotes'
 import {
   EMPTY_COMPOSER_DRAFT,
   type ComposerDraftSnapshot,
@@ -7,6 +8,11 @@ import {
 /** Unsent composer contents keyed by the session they were typed in. */
 export type SessionComposerSnapshot = ComposerDraftSnapshot & {
   attachments: ImageAttachment[]
+  /**
+   * Add to Chat quotes and comments. They point into this session's transcript,
+   * so remote drafts and continuations, which leave it, carry none.
+   */
+  quotes?: ComposerQuotes
 }
 
 export const EMPTY_SESSION_COMPOSER: SessionComposerSnapshot = {
@@ -39,11 +45,12 @@ function cloneSnapshot(snapshot: SessionComposerSnapshot): SessionComposerSnapsh
       mention: { ...insertion.mention },
     })),
     attachments: snapshot.attachments.slice(),
+    ...(snapshot.quotes ? { quotes: { userSelections: snapshot.quotes.userSelections.slice(), replyComments: snapshot.quotes.replyComments.slice() } } : {}),
   }
 }
 
 function isEmpty(snapshot: SessionComposerSnapshot): boolean {
-  return !snapshot.text && snapshot.attachments.length === 0 && snapshot.document.length === 0
+  return !snapshot.text && snapshot.attachments.length === 0 && snapshot.document.length === 0 && !(snapshot.quotes && hasComposerQuotes(snapshot.quotes))
 }
 
 /** In-memory per-session composer drafts for the life of the app process. */

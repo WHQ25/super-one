@@ -102,6 +102,22 @@ questions and replies, then jumps on release; compact ticks expand/collapse hist
 Navigation mounts a bounded neighborhood around the target, and paging moves in
 both directions while retaining a visible anchor and the 40-message DOM ceiling.
 
+## Selection menu, quotes and comments
+
+A chat-view WebView sets `menuItems` (`src/ui/selection-menu.ts`): Copy, Add to
+Chat and Add Comment replace the system menu on both platforms, so Android's
+text-processing entries from other apps never appear. The menu only reports the
+tapped key, and Android has already collapsed the selection by then, so the
+document remembers the last selection on `selectionchange` and runs the item on it
+(`useSelectionActions` in `@superone/chat-view`). Quotes use the desktop's
+Markdown-of-selection and comment anchors (`@superone/ui/lib/...`).
+RN owns the quotes and comments (`useComposerQuoteUi`): chips above the field, a
+native note sheet instead of the desktop's in-transcript Post-it, and a
+`setComments` message the document paints as the desktop's strokes and pins. A
+send appends them with `messageContextSuffix` and the message's display fields,
+as the desktop does. Parked remote drafts and continuations carry none, and
+scheduled sends leave them in the composer.
+
 ## Progressive loading
 
 Opening a session starts with a viewport-sized `session.transcriptWindow`

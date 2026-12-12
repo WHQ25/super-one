@@ -81,6 +81,9 @@ export type CreateSessionOptions = {
 
 export type SendMessageOptions = {
   userMessageContent?: ContentBlock[]
+  /** Add to Chat quotes and comments, already appended to the text as the agent reads them. */
+  userSelections?: string[]
+  replyComments?: import('@superone/shared/agent-types').ChatMessageReplyComment[]
   collaborationMode?: string
   images?: ImageAttachment[]; model?: string; effort?: string
   /** OpenCode primary agent for this turn. */

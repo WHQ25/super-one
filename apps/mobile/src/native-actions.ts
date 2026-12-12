@@ -2,7 +2,7 @@ import { buildSessionLink } from '@superone/shared/session-link'
 import type { RefObject } from 'react'
 import { parseModUiPayload, type ModUiPayload } from './mod-ui'
 import type { WebView } from 'react-native-webview'
-import type { HostInbound, HostOutbound, QueuedMessageAction } from '@superone/chat-view'
+import type { HostInbound, HostOutbound, QueuedMessageAction, StartCommentPayload } from '@superone/chat-view'
 import { isPreviewableMermaid } from '@superone/chat-view/mermaid-preview'
 import type { ComposerOpenResult, McpAppDeviceRequest, QuestionAnnotations, SaveWidgetTemplateRequest } from '@superone/shared/agent-types'
 import { parseWidgetLayout } from '@superone/shared/generative-ui/types'
@@ -96,6 +96,12 @@ export interface NativeActionPorts {
    */
   previewMermaid(svg: string): Promise<void>
   copyText(text: string): Promise<void>
+  /** The selection menu's Add to Chat: a quote chip for the next turn. */
+  addSelectionToChat?(text: string): Promise<void>
+  /** The selection menu's Add Comment: open the note for a new comment on `quote`. */
+  startComment?(payload: StartCommentPayload): Promise<void>
+  /** A tap on a comment's highlight or pin: open its note. */
+  openComment?(id: string): Promise<void>
   /**
    * Play a Taptic impact. The WebView cannot reach the haptic engine, so a
    * gesture it recognises (a long press on a bubble) asks the shell to confirm it.
@@ -187,6 +193,14 @@ function payloadString(message: NativeRequest, key: string): string {
   const value = (message.payload as Record<string, unknown> | undefined)?.[key]
   if (typeof value !== 'string' || !value) throw new Error(`invalid ${message.action} payload`)
   return value
+}
+
+function startCommentPayload(message: NativeRequest): StartCommentPayload {
+  const quote = payloadString(message, 'quote')
+  const anchor = (message.payload as Record<string, unknown>).anchor as Record<string, unknown> | null | undefined
+  if (anchor == null) return { quote, anchor: null }
+  if (typeof anchor.anchorText !== 'string' || (anchor.messageId !== null && typeof anchor.messageId !== 'string')) throw new Error('invalid startComment payload')
+  return { quote, anchor: { messageId: anchor.messageId as string | null, anchorText: anchor.anchorText } }
 }
 
 /**
@@ -317,6 +331,15 @@ export async function resolveNativeRequest(
       await ports.previewMermaid(svg)
     } else if (message.action === 'copyText') {
       await ports.copyText(payloadString(message, 'text'))
+    } else if (message.action === 'addSelectionToChat') {
+      if (!ports.addSelectionToChat) throw new Error('Quotes unavailable')
+      await ports.addSelectionToChat(payloadString(message, 'text'))
+    } else if (message.action === 'startComment') {
+      if (!ports.startComment) throw new Error('Comments unavailable')
+      await ports.startComment(startCommentPayload(message))
+    } else if (message.action === 'openComment') {
+      if (!ports.openComment) throw new Error('Comments unavailable')
+      await ports.openComment(payloadString(message, 'id'))
     } else if (message.action === 'openSessionLink' || message.action === 'sessionLinkMetadata') {
       const payload = message.payload as { ref?: import('@superone/shared/environment/refs').SessionRef; refs?: import('@superone/shared/environment/refs').SessionRef[] }
       const refs = message.action === 'openSessionLink' ? [payload?.ref] : payload?.refs

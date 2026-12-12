@@ -1,6 +1,7 @@
 import { voiceChinese } from '../voice/voice-messages'
 import type { Locale } from '@superone/shared/agent-types'
 import { pasteChipChinese, pasteChipEnglish } from './paste-chip-messages'
+import { selectionCommentChinese, selectionCommentEnglish } from './selection-comment-messages'
 import { scheduledSendChinese, scheduledSendEnglish } from './scheduled-send-messages'
 import { sessionContinuationChinese, sessionContinuationEnglish } from './session-continuation-messages'
 import { qrScannerChinese, qrScannerEnglish } from './qr-scanner-messages'
@@ -16,6 +17,7 @@ const copy: Record<Locale, Copy> = {
   en: {
     ...mobileEnglish,
     ...pasteChipEnglish,
+    ...selectionCommentEnglish,
     ...scheduledSendEnglish,
     ...sessionContinuationEnglish,
     ...qrScannerEnglish,
@@ -26,6 +28,7 @@ const copy: Record<Locale, Copy> = {
   zh: {
     ...mobileChinese,
     ...pasteChipChinese,
+    ...selectionCommentChinese,
     ...voiceChinese,
     ...scheduledSendChinese,
     ...sessionContinuationChinese,

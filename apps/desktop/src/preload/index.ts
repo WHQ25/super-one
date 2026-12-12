@@ -1919,6 +1919,8 @@ const appAPI = {
     ipcRenderer.invoke(AgentIpcChannels.GET_VIDEO_FRAME_INFO, filePath, currentTime),
   showInFolder: (folderPath: string, relPath: string) =>
     ipcRenderer.invoke(AgentIpcChannels.FILE_SHOW_IN_FOLDER, folderPath, relPath),
+  remoteDragDownloadBase: () =>
+    ipcRenderer.invoke(AgentIpcChannels.REMOTE_DRAG_DOWNLOAD_BASE) as Promise<string>,
   showContextMenu: (items: NativeContextMenuItemSpec[]) =>
     ipcRenderer.invoke(AgentIpcChannels.SHOW_CONTEXT_MENU, items) as Promise<string | null>,
   openExternalLink: (url: string) =>

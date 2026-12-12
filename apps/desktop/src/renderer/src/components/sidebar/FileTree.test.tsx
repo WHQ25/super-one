@@ -8,6 +8,7 @@ import { useAppStore } from '@/stores/app'
 import { useFileTreeStore } from '@/stores/file-tree'
 import { useSourceControlStore } from '@/stores/source-control'
 import { FileTree } from './FileTree'
+import { remoteDownloadUrl, resetRemoteDragOut } from './remote-drag-out'
 
 // jsdom has no layout, so the real virtualizer measures a 0px viewport and renders no rows.
 vi.mock('@tanstack/react-virtual', () => ({
@@ -35,7 +36,7 @@ async function chooseCreate(name: 'New File' | 'New Folder') {
 
 function stubApp() {
   const w = globalThis.window as unknown as Record<string, unknown>
-  w.app = { listDir, trace: vi.fn() }
+  w.app = { listDir, remoteDragDownloadBase: async () => 'http://127.0.0.1:1/secret', trace: vi.fn() }
 }
 
 describe('FileTree manual refresh', () => {
@@ -335,8 +336,9 @@ describe('FileTree remote row drag', () => {
       { name: 'scripts', path: 'scripts', isDirectory: true, gitIndex: null, gitWorktree: null },
     ])
     for (const fn of [moveFilesIn, copyFilesIn, startDrag]) fn.mockClear()
+    resetRemoteDragOut()
     const w = globalThis.window as unknown as Record<string, unknown>
-    w.app = { listDir, moveFilesIn, copyFilesIn, startDrag, getPathForFile: () => '', trace: vi.fn() }
+    w.app = { listDir, moveFilesIn, copyFilesIn, startDrag, getPathForFile: () => '', remoteDragDownloadBase: async () => 'http://127.0.0.1:1/secret', trace: vi.fn() }
     w.environment = { listItems: vi.fn(async () => []), onStatusEvent: vi.fn(() => () => {}) }
     useFileTreeStore.getState().reset()
     useAppStore.setState({ currentFolder: root })
@@ -344,6 +346,8 @@ describe('FileTree remote row drag', () => {
 
   it('drags a row in-page and moves it on the node when dropped in the same tree', async () => {
     render(<FileTree />)
+    // The drag-out prefix is fetched when the remote tree mounts.
+    await waitFor(() => expect(remoteDownloadUrl({ folder: root, path: 'x', isDirectory: false })).not.toBeNull())
     const scripts = (await screen.findByText('scripts')).closest('button')!
     const apps = screen.getByText('apps').closest('button')!
     const data: Record<string, string> = {}
@@ -355,6 +359,7 @@ describe('FileTree remote row drag', () => {
     }
 
     fireEvent.dragStart(scripts, { dataTransfer })
+    expect(data.DownloadURL).toBe(`application/zip:scripts.zip:http://127.0.0.1:1/secret?key=${encodeURIComponent(`${root}/scripts`)}`)
     fireEvent.drop(apps, { dataTransfer })
 
     expect(startDrag).not.toHaveBeenCalled()

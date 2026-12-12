@@ -168,6 +168,7 @@ export const autoExpandedDirs = new Set<string>()
 
 import { getDropAction, getTargetDir, isTreeOrFileDrag, planTreeDrop, readDroppedSources, toAbsolutePath, internalDragSource, TREE_ENTRIES_MIME, type TreeDragEntry } from './drag-drop-utils'
 import { buildDragImagePng, preloadDragIcons, loadIconFromSvgElement } from './drag-image-builder'
+import { remoteDownloadUrl } from './remote-drag-out'
 import { useOpenWithMenu } from '@/components/mcp-apps/open-with-menu'
 import { absoluteFilePath } from '@/components/chat/file-chip-context-menu'
 import { lastTouchedPane } from '@/stores/chat-store/session-scope'
@@ -290,6 +291,8 @@ export const TreeRow = memo(function TreeRow({
       const entry: TreeDragEntry = { folder: currentFolder, path: item.path, isDirectory: item.isDirectory }
       e.dataTransfer.effectAllowed = 'copyMove'
       e.dataTransfer.setData(TREE_ENTRIES_MIME, JSON.stringify([entry]))
+      const downloadUrl = remoteDownloadUrl(entry)
+      if (downloadUrl) e.dataTransfer.setData('DownloadURL', downloadUrl)
       return
     }
     e.preventDefault()

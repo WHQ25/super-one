@@ -515,6 +515,8 @@ interface AppAPI extends WindowLayoutAPI {
     currentTime: number,
   ): Promise<{ frameNumber: number; totalFrames: number | null; fps: number | null } | null>
   showInFolder(folderPath: string, relPath: string): Promise<void>
+  /** Loopback URL prefix that serves remote tree rows to `DownloadURL` drag-out; append `?key=`. */
+  remoteDragDownloadBase(): Promise<string>
   showContextMenu(items: NativeContextMenuItemSpec[]): Promise<string | null>
   openExternalLink(url: string): Promise<void>
   /** Install links for the phone apps that pair with this desktop's variant. */

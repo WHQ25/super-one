@@ -3,12 +3,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { closeCodeCommentNote, getCodeCommentNote } from '@/components/annotations/code-comment-note'
-import {
-  FileSelectionContextMenuZone,
-  captureFileSelection,
-  getRowCodeText,
-  getColInRow,
-} from './FileSelectionContextMenuZone'
+import { captureFileSelection, getRowCodeText, getColInRow } from '@superone/ui/lib/selection/file-selection'
+import { FileSelectionContextMenuZone } from './FileSelectionContextMenuZone'
 
 const addUserSelection = vi.fn()
 vi.mock('@/stores/chat', () => ({

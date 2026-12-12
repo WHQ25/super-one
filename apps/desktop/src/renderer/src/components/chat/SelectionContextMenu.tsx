@@ -12,7 +12,7 @@ import { requestSideChat, useCanOpenSideChat } from '@/lib/side-chat-actions'
 import { tryCopyRich } from '@/lib/clipboard'
 import { selectionCopy } from '@/lib/selection/selection-copy'
 import { ReplyCommentLayer, type ReplyCommentAdapter, type ReplyCommentLayerHandle } from './transcript/ReplyCommentLayer'
-import { replyCommentAnchor } from './transcript/reply-comment-target'
+import { replyCommentAnchor } from '@superone/ui/lib/annotations/reply-comment-anchor'
 
 export interface SelectionMenuPos {
   x: number

@@ -1,5 +1,5 @@
 import { markSuperOneCopy, mentionCopyHtml, pasteCopyHtml } from '@/lib/clipboard'
-import { markdownOfRange } from './selection-markdown'
+import { markdownOfRange } from '@superone/ui/lib/selection/selection-markdown'
 
 /**
  * Copying a selection in read-only chat: a chip that stands for more than its
@@ -8,7 +8,7 @@ import { markdownOfRange } from './selection-markdown'
  * (`data-copy-image`) becomes its `<img>`, and a mention (`data-copy-mention`)
  * or paste chip (`data-copy-paste`) the element the composer's paste turns
  * back into that chip, in place. A selection in a rendered reply copies as
- * Markdown (selection-markdown.ts). The composer serializes its own chips
+ * Markdown (`@superone/ui/lib/selection/selection-markdown`). The composer serializes its own chips
  * (ProseMirror renderText).
  */
 function htmlNodes(html: string): Node[] {

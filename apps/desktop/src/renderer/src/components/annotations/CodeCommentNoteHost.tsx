@@ -6,8 +6,8 @@ import { useChatStore, type ChatStore, type ReplyComment, type SessionWriteTarge
 import { newReplyCommentId } from '@/stores/chat-store/helpers/reply-comments'
 import { useIsDark } from '@/hooks/use-is-dark'
 import { Z_CLASS } from '@/lib/z-layers'
-import { stickyForComment, stickyForDraft } from './sticky-palette'
-import { StickyNoteEditor } from './sticky-visuals'
+import { stickyForComment, stickyForDraft } from '@superone/ui/lib/annotations/sticky-palette'
+import { StickyNoteEditor } from '@superone/ui/components/annotations/sticky-visuals'
 import {
   closeCodeCommentNote,
   getCodeCommentNote,

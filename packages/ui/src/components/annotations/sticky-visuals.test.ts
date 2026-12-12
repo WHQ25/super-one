@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STICKY_PALETTE } from './sticky-palette'
+import { STICKY_PALETTE } from '../../lib/annotations/sticky-palette'
 import { markerBlendMode, markerStrokeStyle } from './sticky-visuals'
 
 describe('markerStrokeStyle', () => {

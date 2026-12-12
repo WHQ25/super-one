@@ -1,4 +1,4 @@
-import { firstLineTopRight, type ViewportCorner } from '@/components/annotations/annotation-dom'
+import { firstLineTopRight, type ViewportCorner } from '@superone/ui/lib/annotations/annotation-dom'
 
 export interface PinBox {
   left: number

@@ -6,8 +6,8 @@ import { openCodeCommentEdit } from '../../annotations/code-comment-note'
 import { CommentQuote } from './comment-quote'
 import { useSessionScope, type ReplyComment } from '@/stores/chat'
 import { useIsDark } from '@/hooks/use-is-dark'
-import { stickyForIndex } from '../../annotations/sticky-palette'
-import { StickyPinFace } from '../../annotations/sticky-visuals'
+import { stickyForIndex } from '@superone/ui/lib/annotations/sticky-palette'
+import { StickyPinFace } from '@superone/ui/components/annotations/sticky-visuals'
 
 interface ReplyCommentChipsProps {
   comments: ReplyComment[]

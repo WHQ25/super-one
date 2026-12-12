@@ -1,5 +1,8 @@
 /** DOM helpers for in-text sticky plan annotations (real <mark> highlights). */
 
+/** Marks sticky UI, so selection and blur handlers leave clicks on it alone. */
+export const STICKY_UI_ATTR = 'data-plan-sticky-ui'
+
 export const STICKY_ID_ATTR = 'data-plan-sticky-id'
 export const STICKY_DRAFT_ATTR = 'data-plan-sticky-draft'
 

@@ -524,7 +524,7 @@ describe('AppSidebar interactions', () => {
     ])
     const { AppSidebar } = await import('./AppSidebar')
     const view = render(<AppSidebar />)
-    await screen.findByText('Old Session')
+    await screen.findByText('project-a')
     expect(screen.queryByText('SuperBot')).not.toBeInTheDocument()
     expect(mockBots.list).not.toHaveBeenCalled()
     view.unmount()
@@ -533,7 +533,7 @@ describe('AppSidebar interactions', () => {
     render(<AppSidebar />)
     await waitFor(() => expect(mockBots.list).toHaveBeenCalled())
     expect(screen.queryByText('CI Watcher')).not.toBeInTheDocument()
-    expect(screen.getByText('Old Session')).toBeInTheDocument()
+    expect(screen.getByText('project-a')).toBeInTheDocument()
 
     const primaryTab = screen.getByRole('tab', { name: /Sessions/ })
     await waitFor(() => expect(primaryTab).toHaveAttribute('data-workspace-mode', 'sessions'))
@@ -542,7 +542,7 @@ describe('AppSidebar interactions', () => {
     fireEvent.click(primaryTab, { detail: 1 })
     expect(await screen.findByText('SuperBot')).toBeInTheDocument()
     expect(screen.getByText('CI Watcher')).toBeInTheDocument()
-    expect(screen.queryByText('Old Session')).not.toBeInTheDocument()
+    expect(screen.queryByText('project-a')).not.toBeInTheDocument()
     expect(screen.getByRole('tab', { name: /Bots/ })).toHaveAttribute('data-workspace-mode', 'bots')
     await waitFor(() => expect(mockBots.openHome).toHaveBeenCalledWith(MAIN_BOT_FIXTURE.id))
 
@@ -577,7 +577,7 @@ describe('AppSidebar interactions', () => {
     await waitFor(() => expect(appState.selectProject).toHaveBeenCalled())
 
     fireEvent.keyDown(window, { key: '1', ctrlKey: true })
-    expect(await screen.findByText('Old Session')).toBeInTheDocument()
+    expect(await screen.findByText('project-a')).toBeInTheDocument()
     expect(screen.queryByText('CI Watcher')).not.toBeInTheDocument()
     expect(screen.getByRole('tab', { name: /Sessions/ })).toHaveAttribute('data-workspace-mode', 'sessions')
   })
@@ -619,7 +619,7 @@ describe('AppSidebar interactions', () => {
     expect(mockEnvironment.listPinnedSessions).toHaveBeenCalledWith('env-remote')
   })
 
-  it('shows collapsed live session when awaitingAssistantReply is true', async () => {
+  it('folds the session on screen away with its collapsed project, even while it awaits a reply', async () => {
     const project = chatState.projectSessions['/project-a'] as {
       _activeSessionId: string
       _sessions: Record<string, unknown>
@@ -631,6 +631,9 @@ describe('AppSidebar interactions', () => {
     const { AppSidebar } = await import('./AppSidebar')
     render(<AppSidebar />)
 
+    await screen.findByText('project-a')
+    expect(screen.queryByText('Old Session')).toBeNull()
+    fireEvent.click(screen.getByText('project-a'))
     await screen.findByText('Old Session')
   })
 
@@ -1149,11 +1152,14 @@ describe('AppSidebar interactions', () => {
     const { AppSidebar } = await import('./AppSidebar')
     render(<AppSidebar />)
 
-    const foreground = await screen.findByText('Foreground idle session')
+    // A collapsed project does not keep the session on screen.
+    await screen.findByText('project-a')
+    expect(screen.queryByText('Foreground idle session')).toBeNull()
     expect(screen.queryByText('Newer session 0')).toBeNull()
 
     fireEvent.click(screen.getByText('project-a'))
     const firstNormal = await screen.findByText('Newer session 0')
+    const foreground = screen.getByText('Foreground idle session')
 
     // Idle means it is not competing for attention: it keeps its own (oldest)
     // spot in the list rather than jumping above the more recent sessions,

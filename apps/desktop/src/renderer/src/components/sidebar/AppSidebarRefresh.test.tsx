@@ -41,8 +41,8 @@ it('reloads after creation invalidates an in-flight list, coalescing repeated no
     return () => {}
   })
   render(<AppSidebar />)
+  fireEvent.click(await screen.findByText('project-a'))
   await screen.findByText('Old Session')
-  fireEvent.click(screen.getByText('project-a'))
   const baseline = mockEnvironment.listSessions.mock.calls.length
   const oldRows = [...sessionFixtures.byFolder['/project-a']]
   const stale = deferred<typeof oldRows>()
@@ -69,8 +69,8 @@ it('waits for the authoritative relationship before showing a live collaboration
     return () => {}
   })
   render(<AppSidebar />)
+  fireEvent.click(await screen.findByText('project-a'))
   await screen.findByText('Old Session')
-  fireEvent.click(screen.getByText('project-a'))
   const fresh = deferred<typeof sessionFixtures.byFolder[string]>()
   mockEnvironment.listSessions.mockImplementationOnce(() => fresh.promise)
   await act(async () => changed())

@@ -79,9 +79,10 @@ A live child the list has not paged in yet is inserted from `session_activity`,
 whose `parentSessionId` nests it under its parent.
 Live work is the exception, matching the desktop sidebar: groups that are
 running, unseen, or waiting on the user stay at the top of the open list. A
-collapsed project still renders those rows (plus the session on screen) in the
-sidebar flow, outside that scroller. The session on screen is appended, not
-moved to the top, so switching does not reshuffle the list. `session_activity` /
+collapsed project still renders those rows in the sidebar flow, outside that
+scroller; the session on screen folds away with its project. In an open project
+the session on screen is appended, not moved to the top, so switching does not
+reshuffle the list. `session_activity` /
 `session.activity` supply the live status and pending copy; the header
 menu shows a red attention dot only for pending/unseen work so a closed drawer
 still says the user is needed.

@@ -126,7 +126,8 @@ export function partitionSidebarSessionGroups(
  * is currently viewing must stay reachable in the sidebar, but reordering it to
  * the top would reshuffle the list under the cursor on every switch. So a pinned
  * group holds its natural position and is only appended when the display limit
- * (or a collapsed project row) would otherwise drop it.
+ * would otherwise drop it. A collapsed project keeps only work waiting on the
+ * user: the user put it away, so the session on screen goes with it.
  */
 export function visibleSidebarSessionGroups(
   sections: SidebarSessionSections,
@@ -141,6 +142,7 @@ export function visibleSidebarSessionGroups(
         return [...required, ...sections.normal.slice(0, normalSlots)]
       })()
     : [...sections.attention]
+  if (!isExpanded) return visible
   const shown = new Set(visible.map((group) => group.parent.sessionId))
   for (const group of [...sections.scheduled, ...sections.normal]) {
     if (shown.has(group.parent.sessionId) || !isPinned(group)) continue
@@ -170,7 +172,7 @@ export function shouldSynthesizeActiveSidebarSession(input: {
  * Mirrors project-list collapse: when the parent's child list is collapsed,
  * still surface children that must stay reachable (running, pending, unseen,
  * and the session currently in the foreground). A collapsed project is narrower:
- * only a child waiting on the user, or the one in the foreground, stays.
+ * only a child waiting on the user stays.
  * Expanded lists show every child.
  */
 export function visibleChildSessions(
@@ -501,8 +503,6 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
     // and the session on screen. A collapsed project keeps only a prompt.
     const isVisibleWhenCollapsed = (session: SessionHistoryEntry) =>
       isAttention(session) || isForegroundSession(session)
-    const isVisibleInCollapsedProject = (session: SessionHistoryEntry) =>
-      needsUserInput(session) || isForegroundSession(session)
 
     const sections = partitionSidebarSessionGroups(
       groupSidebarSessions(sessions),
@@ -515,8 +515,7 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
       attention: sections.attention.filter((group) =>
         needsUserInput(group.parent)
         || (!group.parent.parentSessionId && isUnseen(group.parent))
-        || group.children.some(needsUserInput)
-        || isPinnedGroup(group)),
+        || group.children.some(needsUserInput)),
     }
     const displayLimit = sections.attention.length + sections.scheduled.length + sections.normal.length
     const groupsToShow = visibleSidebarSessionGroups(open ? sections : collapsedSections, open, displayLimit, isPinnedGroup)
@@ -524,7 +523,7 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
       groupsToShow,
       showSessions: open || groupsToShow.length > 0,
       isVisibleWhenCollapsed,
-      isVisibleInCollapsedProject,
+      isVisibleInCollapsedProject: needsUserInput,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the two signatures are the change signals for the chat and realtime store state read above through getState
   }, [listedSessions, settledSessions, folder.path, open, liveSessionSig, realtimeSessionSig, scheduledBySession, foregroundSessionId])

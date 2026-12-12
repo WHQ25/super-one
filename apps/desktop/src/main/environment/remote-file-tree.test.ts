@@ -1,7 +1,7 @@
 import { OFFICE_PREVIEW_MAX_BYTES } from '@superone/shared/file-preview'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -257,6 +257,27 @@ describe('movePathsIntoRemote', () => {
 describe('copyLocalPathsIntoRemote', () => {
   it('returns null for local project roots', async () => {
     expect(await copyLocalPathsIntoRemote(mockHost(), '/local/app', '', ['/tmp/x'])).toBeNull()
+  })
+})
+
+describe('drops onto a taken remote name', () => {
+  it('refuses to overwrite and keeps the local source, like the local handlers', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'remote-taken-'))
+    const local = join(dir, 'a.ts')
+    writeFileSync(local, 'local')
+    const writeFile = vi.fn()
+    const listDir = vi.fn(async () => [{ name: 'a.ts', path: 'src/a.ts', type: 'file' }])
+    const host = mockHost({ workspace: () => ({ listDir, writeFile, mkdir: vi.fn() }) })
+    try {
+      const refused = { ok: false, error: 'Target already exists: a.ts' }
+      expect(await copyLocalPathsIntoRemote(host, 'remote:conn-1:/work/app', 'src', [local])).toEqual(refused)
+      expect(await movePathsIntoRemote(host, 'remote:conn-1:/work/app', 'src', [local])).toEqual(refused)
+      expect(listDir).toHaveBeenCalledWith({ project: { environmentId: 'env-1', projectId: 'proj-1' }, relativePath: 'src' })
+      expect(writeFile).not.toHaveBeenCalled()
+      expect(existsSync(local)).toBe(true)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 

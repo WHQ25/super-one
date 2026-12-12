@@ -306,6 +306,17 @@ describe('progressive file-edit projection', () => {
     expect(JSON.stringify(projected)).toContain('/tmp/google.png')
   })
 
+  it('keeps the card id on a Codex suggested-task shell and the brief behind its detail', () => {
+    const result = { content: [{ type: 'text', text: '{"taskId":"0b9f3c1e-2a4d-4e5f-8a6b-7c8d9e0f1a2b","status":"pending"}' }], structuredContent: null }
+    const item: CodexThreadItem = {
+      id: 's', type: 'mcp_tool_call', server: 'superone', tool: 'session_suggest_task', status: 'completed',
+      arguments: { title: 'Fix login', tldr: 'Clock leaks.', prompt: 'Restore the mock clock.' }, result,
+    }
+    const projected = projectCodexTool(item, '["m","item","s"]')
+    expect(projected).toMatchObject({ remoteDetail: '["m","item","s"]', arguments: { title: 'Fix login', tldr: 'Clock leaks.' }, result })
+    expect(JSON.stringify(projected)).not.toContain('Restore the mock clock')
+  })
+
   it('puts a Grok Bash description on the collapsed summary, not the ACP title', () => {
     const projected = projectTool({
       type: 'tool_use',

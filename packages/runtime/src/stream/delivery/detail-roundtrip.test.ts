@@ -50,6 +50,8 @@ describe('detail round trip', () => {
     const [projected] = host.messages([message], 's')
     const shell = projected!.content[0] as { input: string; remoteDetail: string }
     expect(JSON.parse(shell.input)).toEqual({ title: input.title, tldr: input.tldr })
+    // The launch button reads the card id from the shell, before any detail load.
+    expect(projected!.content[1]).toMatchObject({ type: 'tool_result', summary: '{"taskId":"0b9f3c1e-2a4d-4e5f-8a6b-7c8d9e0f1a2b"}' })
     expect(JSON.stringify(projected)).not.toContain('Restore the mock clock')
     const row = await expand(shell.remoteDetail, true)
     expect(row.state.error).toBe('')

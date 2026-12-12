@@ -154,7 +154,8 @@ Covered by runtime `rpc-async-question.test.ts` and CLI `codex-turn-runner.test.
   `packages/codex/src/app-server-client.ts` consume notifications until matching
   turn completion, cancellation, or a real connection error. There is no overall
   turn deadline. Five-second notification polls observe cancellation; individual
-  RPCs retain their existing deadlines and user-input budget handling.
+  RPCs keep the shared transport's per-method deadlines and user-input budget
+  handling.
 - **Guard:** `codex-live-turn-lifecycle.test.ts` in the node session workspace
   and `app-server-turn-lifecycle.test.ts` in the Codex package cover long work,
   compaction completion across five minutes, cancellation and connection errors.

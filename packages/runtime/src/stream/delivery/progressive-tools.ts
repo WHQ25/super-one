@@ -301,6 +301,8 @@ function sanitizeCodexMcpArguments(item: CodexMcpToolCallItem, raw: string): unk
 function compactCodexMcpResult(item: CodexMcpToolCallItem, rawInput: string, windowHeaders: boolean): CodexMcpToolCallItem['result'] | undefined {
   const result = item.result
   if (!result) return undefined
+  // The card's launch button reads its id from the result (see projectToolHeaders).
+  if (isSuggestTaskTool(`mcp__${item.server}__${item.tool}`)) return result
   const content = Array.isArray(result.content) ? result.content : []
   const texts = content.flatMap((entry) => {
     if (!entry || typeof entry !== 'object') return []

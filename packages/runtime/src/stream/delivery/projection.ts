@@ -6,6 +6,7 @@ import { codexToolDetail, nestedCodexItem, deferTool, isFileMutationChild, proje
 import type { AgentEvent, BashEditDiff, ChatMessage, ContentBlock } from '@superone/shared/agent-types'
 import { bashEditFileChanges, summarizeBashEditDiff } from '@superone/shared/bash-edit-diff'
 import { isSubagentToolName } from '@superone/shared/tool-ui'
+import { isSuggestTaskTool } from '@superone/shared/suggested-task'
 
 const reference = (messageId: string, kind: string, key: string | number) => JSON.stringify([messageId, kind, key])
 
@@ -69,7 +70,8 @@ export function projectToolHeaders(message: ChatMessage, windowHeaders: boolean)
       type: 'tool_result',
       toolUseId: block.toolUseId,
       // A screenshot path and a dedicated header both affect the collapsed row.
-      summary: header ?? (denied ? '[denied] ' : compactMediaToolResult(block.summary) ?? ''),
+      // A suggested-task result only names the card; its launch button needs that id without a detail load.
+      summary: header ?? (isSuggestTaskTool(call.toolName) ? block.summary : denied ? '[denied] ' : compactMediaToolResult(block.summary) ?? ''),
       ...(windowHeaders && block.isTimedOut ? { isTimedOut: true } : {}),
       isError: block.isError,
       ...(block.rewrittenByPlugin ? { rewrittenByPlugin: true } : {}),

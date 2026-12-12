@@ -317,7 +317,7 @@ const SUPERONE_TOOL_SUMMARY_FIELDS: Record<string, readonly string[]> = {
   composer_request: ['title'],
   config_read: ['domain'],
   read_manual: ['domain', 'topic'],
-  // The card, never the brief: the phone cannot launch it.
+  // The card, never the brief: the brief arrives with the row's detail.
   session_suggest_task: ['title', 'tldr'],
   // The layout row's verb and subject; the row reads file names out of `tab`.
   layout_act: ['action', 'path', 'line', 'side', 'tab', 'width', 'height', 'mode', 'position', 'sessionIds', 'closeAll', 'dividers'],

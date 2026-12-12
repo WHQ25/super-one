@@ -19,13 +19,14 @@ Every alpha release keeps its own notes on its GitHub Release.
 - Chat & Mentions: mention collaborators on another machine with `@agent` (including ACP harnesses), reference sessions from another machine with preserved host context, and list reachable mesh machines in a node session's `@env`.
 - Node ACP & Settings: keep node ACP agents resident on the shared driver, edit a node's session defaults in Preferences, open node Agents, Hooks, and Plugins settings tabs, and push live session list row updates to mobile.
 - Usage Meters & Statistics: add Cursor, OpenCode Go, and node Antigravity subscription meters across desktop and mobile, and record per-machine usage statistics on CLI nodes for Settings → Usage.
-- Sidebar & Mobile: rebalance sidebar lists smoothly with row folds, download or drag remote tree entries out to Finder (and move/mention them safely), show in-flight deleting states on desktop and mobile session rows, show a busy stopping state on mobile's Stop button until the turn ends, and show a runtime handoff wait banner in place of the composer while Codex waits on a previous App Server.
+- Sidebar & Mobile: rebalance sidebar lists smoothly with row folds, drag environment headers to reorder environments across desktop and mobile, download or drag remote tree entries out to Finder (and move/mention them safely), show in-flight deleting states on desktop and mobile session rows, show a busy stopping state on mobile's Stop button until the turn ends, show a runtime handoff wait banner in place of the composer while Codex waits on a previous App Server, add the selection menu (`Copy`, `Add to Chat`, `Add Comment`), quote chips, and floating Post-it comment notes to mobile chat and file previews, and share remaining project focus pane space across mobile checkout lists.
 
 ### Changed
 
 - Antigravity (ACP): pass `superone` and disk MCP servers through `session/new` (`BREAKING CHANGE`: Antigravity now requires `agy >= 1.5.26`; older CLIs are shown as incompatible).
 - Claude: upgrade `@anthropic-ai/claude-agent-sdk` from `0.3.335` to `0.3.341` (Claude Code `2.1.341`). When auto mode's safety check is unavailable, for example behind an API gateway, desktop Claude sessions now ask you to approve the action instead of failing the turn; turn this off with Preferences → Ask When Auto Mode Cannot Check. Upstream `acceptEdits` no longer auto-approves `mv`.
 - Codex: upgrade the desktop and managed App Server runtime to `0.177.1`. The Realtime voice is now your default Codex account's ChatGPT voice, shared with ChatGPT; a voice chosen earlier in SuperOne is not carried over.
+- Sidebar: remove the project Session History menu item and inline history list in favor of global search.
 
 ### Fixed
 
@@ -37,6 +38,31 @@ Every alpha release keeps its own notes on its GitHub Release.
 ### Performance
 
 - Mobile: open a project from cached lists and refresh in place.
+- Runtime & Remote: skip scanning every stored transcript on each `session.remove` unless an expired blob exists, and drop redundant remote `artifact.delete` pre-delete round trips.
+
+## [0.90.0-alpha.3] - 2026-12-12
+
+### Added
+
+- Mobile: add the desktop-style selection menu (`Copy`, `Add to Chat`, `Add Comment`), quote chips, and floating Post-it comment notes to chat transcripts and WebView-rendered text/code file previews; share remaining project focus pane space across checkout lists via `shareListRoom`.
+- Sidebar & Mesh: drag environment headers in environment mode to reorder environments (including this computer), synced across desktop, project focus, and mobile.
+
+### Changed
+
+- Sidebar: remove the redundant project Session History menu item and inline history list in favor of global search.
+
+### Fixed
+
+- Sidebar: hide the foreground session when its project is collapsed unless it is waiting on the user, on desktop and mobile.
+- Mobile: map filename-based syntax grammars in the WebView code preview and only show the `Added to Chat` HUD when a chat port exists.
+
+### Performance
+
+- Runtime & Remote: skip scanning every stored transcript on each `session.remove` unless an expired blob exists, and drop redundant remote `artifact.delete` pre-delete round trips.
+
+### Tests
+
+- Mobile: exercise selection quotes, floating Post-it comments, and composer chips in the file preview gallery.
 
 ## [0.90.0-alpha.2] - 2026-12-12
 

@@ -865,6 +865,8 @@ const environmentAPI = {
     ipcRenderer.invoke(AgentIpcChannels.ENVIRONMENT_FORGET, connectionId),
   rename: (connectionId: string, label: string) =>
     ipcRenderer.invoke(AgentIpcChannels.ENVIRONMENT_RENAME, connectionId, label),
+  reorder: (connectionIds: string[]) =>
+    ipcRenderer.invoke(AgentIpcChannels.ENVIRONMENT_REORDER, connectionIds) as Promise<void>,
   memory: (connectionId: string) =>
     ipcRenderer.invoke(AgentIpcChannels.ENVIRONMENT_MEMORY, connectionId) as Promise<{
       totalBytes: number | null

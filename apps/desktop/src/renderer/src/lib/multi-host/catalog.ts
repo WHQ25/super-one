@@ -336,7 +336,8 @@ export async function loadEnvironmentCatalog(input: LoadCatalogInput): Promise<E
   )
   if (!input.remoteEnabled) return [local]
 
-  const remote = await Promise.all(items.filter((item) => item.connectionId !== 'local' && item.kind !== 'local').map(async (item) => {
+  const isRemote = (item: EnvironmentListItem) => item.connectionId !== 'local' && item.kind !== 'local'
+  const remote = await Promise.all(items.filter(isRemote).map(async (item) => {
     const base = bucketBase(item)
     if (!acceptsProjectList(base.connection)) {
       const idle: EnvironmentBucket = { ...base, projectsStatus: 'idle', projectsError: null, checkouts: [] }
@@ -345,5 +346,7 @@ export async function loadEnvironmentCatalog(input: LoadCatalogInput): Promise<E
     }
     return loadProjects(base, () => input.listProjects(item.connectionId), null, timeoutMs, input.onBucket)
   }))
-  return [local, ...remote]
+  // The host lists environments in the order the user arranged, this computer included.
+  const localIndex = localItem ? items.slice(0, items.indexOf(localItem)).filter(isRemote).length : 0
+  return [...remote.slice(0, localIndex), local, ...remote.slice(localIndex)]
 }

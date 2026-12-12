@@ -66,7 +66,7 @@ describe('multi-device-state', () => {
     expect(isBucketUnreachable({ connection: 'offline', projectsStatus: 'error', projectsError: 'not connected' })).toBe(false)
   })
 
-  it('normalizes buckets with local first, deduplicates, and extracts capabilities', () => {
+  it('normalizes buckets in the host order, deduplicates, and extracts capabilities', () => {
     const items: EnvironmentListItem[] = [
       envItem({
         connectionId: 'conn-remote',
@@ -102,17 +102,17 @@ describe('multi-device-state', () => {
 
     const buckets = normalizeEnvironmentBuckets(items, 'env-local', 'This Mac')
     expect(buckets).toHaveLength(2)
-    expect(buckets[0]!.environmentId).toBe('env-local')
-    expect(buckets[0]!.isLocalHost).toBe(true)
-    expect(buckets[0]!.kind).toBe('local')
-    expect(buckets[0]!.activePath).toBeNull()
-    expect(buckets[1]!.environmentId).toBe('env-remote')
-    expect(buckets[1]!.isLocalHost).toBe(false)
-    expect(buckets[1]!.kind).toBe('cli-node')
-    expect(buckets[1]!.activePath).toBe('lan')
-    expect(buckets[1]!.platform).toBe('linux')
-    expect(buckets[1]!.capabilities?.['session.archive']).toBe(true)
-    expect(buckets[1]!.capabilities?.['git.clone']).toBe(true)
+    expect(buckets[1]!.environmentId).toBe('env-local')
+    expect(buckets[1]!.isLocalHost).toBe(true)
+    expect(buckets[1]!.kind).toBe('local')
+    expect(buckets[1]!.activePath).toBeNull()
+    expect(buckets[0]!.environmentId).toBe('env-remote')
+    expect(buckets[0]!.isLocalHost).toBe(false)
+    expect(buckets[0]!.kind).toBe('cli-node')
+    expect(buckets[0]!.activePath).toBe('lan')
+    expect(buckets[0]!.platform).toBe('linux')
+    expect(buckets[0]!.capabilities?.['session.archive']).toBe(true)
+    expect(buckets[0]!.capabilities?.['git.clone']).toBe(true)
   })
 
   it("lists a node's advertised harnesses and leaves the desktop's to its own list", () => {
@@ -200,7 +200,7 @@ describe('multi-device-state', () => {
     expect(multiHostChromeVisible([onlineRemote])).toBe(true)
 
     const { live, offline } = partitionEnvironmentBuckets([onlineRemote, offlineRemote, local, unreachableRemote])
-    expect(live.map((b) => b.environmentId)).toEqual(['env-local', 'env-1'])
+    expect(live.map((b) => b.environmentId)).toEqual(['env-1', 'env-local'])
     expect(offline.map((b) => b.environmentId)).toEqual(['env-3', 'env-2'])
   })
 
@@ -248,7 +248,7 @@ describe('multi-device-state', () => {
     expect(normalizedRepoOrigin(localBucket.projects[0]!.project)).toBe('github.com/org/super-one')
 
     const repoMatches = projectFocusMatches(buckets, 'remote:c1:/home/dev/super-one')
-    expect(repoMatches.map((m) => m.key)).toEqual(['/Users/me/super-one', 'remote:c1:/home/dev/super-one'])
+    expect(repoMatches.map((m) => m.key)).toEqual(['remote:c1:/home/dev/super-one', '/Users/me/super-one'])
 
     const nonGitMatches = projectFocusMatches(buckets, '/Users/me/notes')
     expect(nonGitMatches.map((m) => m.key)).toEqual(['/Users/me/notes'])

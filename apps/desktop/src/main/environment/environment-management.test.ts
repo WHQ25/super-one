@@ -224,6 +224,29 @@ describe('environment list', () => {
     host.dispose()
   })
 
+  it('lists environments in the stored order, across a restart and a later rename', async () => {
+    const rt = await bootNode()
+    const ud = temp('env-mgmt-ud-')
+    electron.setUserData(ud)
+    const host = new EnvironmentHost(ud)
+    const { connectionId } = await host.pairRemote({
+      baseUrl: rt.server.url,
+      pairingToken: rt.auth.createPairingToken().token,
+      label: 'linux-box',
+    })
+    expect((await host.listEnvironments()).map((item) => item.connectionId)).toEqual(['local', connectionId])
+
+    host.reorder([connectionId, 'local', 'forgotten'])
+    expect((await host.listEnvironments()).map((item) => item.connectionId)).toEqual([connectionId, 'local'])
+    // Writing the known list again must keep the order.
+    host.rename('local', 'studio')
+    host.dispose()
+
+    const restarted = new EnvironmentHost(ud)
+    expect((await restarted.listEnvironments({ includeDescriptors: false })).map((item) => item.connectionId)).toEqual([connectionId, 'local'])
+    restarted.dispose()
+  })
+
   it('renames the local environment and keeps the name across a restart', async () => {
     const ud = temp('env-mgmt-ud-')
     electron.setUserData(ud)

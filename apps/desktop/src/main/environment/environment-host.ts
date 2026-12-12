@@ -349,6 +349,8 @@ export class EnvironmentHost {
   private readonly repairOverSshInFlight = new Map<string, Promise<ExecutionEnvironmentDescriptor>>()
   /** Name this computer shows for itself. Absent means the descriptor's name. */
   private localDisplayName: string | null = null
+  /** Connection ids in the order the user arranged them. Unlisted ids follow. */
+  private environmentOrder: string[] = []
 
   /** Name this computer shows for itself, as the sidebar does. */
   async localLabel(): Promise<string> {
@@ -361,6 +363,7 @@ export class EnvironmentHost {
     mkdirSync(dataDir, { recursive: true })
     this.knownPath = join(dataDir, 'known-environments.json')
     this.localDisplayName = this.readLocalDisplayName()
+    this.environmentOrder = this.readEnvironmentOrder()
     this.credentials = new NodeCredentialStore(dataDir)
     // Production default: real desktop MCP tool surface (browser_snapshot, …).
     // Lazy require avoids pulling MCP/electron into pure unit tests that only
@@ -3435,7 +3438,16 @@ export class EnvironmentHost {
       })
     }
 
-    return items
+    return orderEnvironmentItems(items, this.environmentOrder)
+  }
+
+  /** Store the order the user arranged. Every client lists environments in it. */
+  reorder(connectionIds: readonly string[]): void {
+    const known = new Set(['local', ...this.connections.listKnown().map((item) => item.connectionId)])
+    const next = [...new Set(connectionIds)].filter((id) => known.has(id))
+    if (next.length === this.environmentOrder.length && next.every((id, index) => id === this.environmentOrder[index])) return
+    this.environmentOrder = next
+    this.writeKnown(this.loadKnown())
   }
 
   /**
@@ -4550,6 +4562,16 @@ export class EnvironmentHost {
     }
   }
 
+  private readEnvironmentOrder(): string[] {
+    if (!existsSync(this.knownPath)) return []
+    try {
+      const raw = JSON.parse(readFileSync(this.knownPath, 'utf8')) as { order?: unknown }
+      return Array.isArray(raw.order) ? raw.order.filter((id): id is string => typeof id === 'string' && id.length > 0) : []
+    } catch {
+      return []
+    }
+  }
+
   private loadKnown(): KnownEnvironmentRecord[] {
     if (!existsSync(this.knownPath)) return []
     try {
@@ -4573,13 +4595,24 @@ export class EnvironmentHost {
   }
 
   private writeKnown(all: KnownEnvironmentRecord[]): void {
-    const body: { version: 1; environments: KnownEnvironmentRecord[]; localLabel?: string } = {
+    const body: { version: 1; environments: KnownEnvironmentRecord[]; localLabel?: string; order?: string[] } = {
       version: 1,
       environments: all,
     }
     if (this.localDisplayName) body.localLabel = this.localDisplayName
+    if (this.environmentOrder.length) body.order = this.environmentOrder
     writeFileSync(this.knownPath, JSON.stringify(body, null, 2), 'utf8')
   }
+}
+
+/** Arranged ids first, in that order; the rest keep their listed order after them. */
+export function orderEnvironmentItems<T extends { connectionId: string }>(items: T[], order: readonly string[]): T[] {
+  if (order.length === 0) return items
+  const rank = new Map(order.map((id, index) => [id, index]))
+  return items
+    .map((item, index) => ({ item, index, rank: rank.get(item.connectionId) ?? order.length }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map((entry) => entry.item)
 }
 
 let notifyLegacyScheduleCancelled: ((sessionId: string) => void) | undefined

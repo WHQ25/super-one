@@ -57,6 +57,7 @@ import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import type { EnvironmentConnection, SidebarSort } from '@/lib/multi-host/types'
 import { multiHostChromeVisible } from '@/lib/multi-host/environment-kind'
 import { checkoutToRecentFolder } from '@/lib/multi-host/checkout-folder'
+import { arrangeEnvironment } from '@/lib/multi-host/arrange-environments'
 import { refreshEnvironmentCheckouts } from '@/lib/multi-host/refresh-environment'
 import { presenterFor } from '@/lib/multi-host/session-hover'
 import { MultiHostEnvironmentScroll } from '@/components/sidebar/multi-host/MultiHostEnvironmentScroll'
@@ -1209,6 +1210,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
                 openingSession={openingSession}
                 onToggleProject={toggleExpand}
                 onToggleEnvironment={(environmentId) => useMultiHostSidebarStore.getState().toggleEnvironmentExpanded(environmentId)}
+                onMoveEnvironment={(activeId, overId) => { void arrangeEnvironment(activeId, overId) }}
                 onSwitchSession={handleSwitchSession}
                 onPinSession={handlePinSession}
                 onSettleSession={handleSettleSession}

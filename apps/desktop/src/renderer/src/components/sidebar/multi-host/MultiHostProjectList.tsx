@@ -2,6 +2,9 @@ import { createContext, useContext, useId, useLayoutEffect, useMemo, useRef, use
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { toast } from 'sonner'
+import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import { CalendarClock, CircleCheck, CloudOff, Folder, FolderOpen, Pencil, Search, SquarePen, Trash2 } from 'lucide-react'
 import type { PinnedSessionEntry, RecentFolder, SessionHistoryEntry } from '@superone/shared/agent-types'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
@@ -38,6 +41,19 @@ import { chainSessionListWheel, heightSections, multiHostProjectListMaxHeights, 
 
 export const MultiHostListMountContext = createContext<(() => void) | null>(null)
 
+type EnvironmentDragHandle = ReturnType<typeof useSortable>['listeners']
+
+/**
+ * The scroll pins a copy of the top header over the real one, which it hides.
+ * The copy starts the drag its section owns, and the pin steps aside while one runs.
+ */
+export interface EnvironmentDragBridge {
+  /** Pointer listeners of each sortable section, read when a press lands. */
+  handles: Map<string, NonNullable<EnvironmentDragHandle>>
+  onDraggingChange: (environmentId: string | null) => void
+}
+export const EnvironmentDragBridgeContext = createContext<EnvironmentDragBridge | null>(null)
+
 const EMPTY_SESSIONS: SessionHistoryEntry[] = []
 const EMPTY_SETTLED_SESSIONS: PinnedSessionEntry[] = []
 
@@ -69,6 +85,8 @@ export interface MultiHostProjectListProps {
   openingSession: { folderPath: string; sessionId: string } | null
   onToggleProject: (folderPath: string) => void
   onToggleEnvironment: (environmentId: string) => void
+  /** Environment mode: dragging a header moves `activeId` to `overId`'s place. Absent leaves the order fixed. */
+  onMoveEnvironment?: (activeId: string, overId: string) => void
   onSwitchSession: (folderPath: string, sessionId: string, options?: { revealProject?: boolean }) => void
   onPinSession: (sessionId: string, pinned: boolean, folderPath: string) => void
   onSettleSession: (sessionId: string, settled: boolean, folderPath: string) => void
@@ -151,6 +169,9 @@ export function MultiHostProjectList(props: MultiHostProjectListProps) {
   } = props
   const collapsedIds = new Set(collapsedEnvironmentIds)
   const [frozenEnvironmentHeights] = useState(() => new FrozenEnvironmentHeights())
+  // A press that moves 5px drags the environment; anything shorter stays a click.
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+  const dragBridge = useContext(EnvironmentDragBridgeContext)
   const backgroundCloneTasks = useBackgroundCloneStore((s) => s.tasks).filter((task) => task.backgrounded)
   const inputPaths = useChatStore((state) => inputProjectPathKey(state.projectSessions))
   const inputPathSet = useMemo(() => new Set(inputPaths ? inputPaths.split('\n') : []), [inputPaths])
@@ -270,9 +291,25 @@ export function MultiHostProjectList(props: MultiHostProjectListProps) {
 
   if (groupBy === 'environment') {
     const sections = environmentSections(environments, sort).filter((section) => section.bucket.connection !== 'offline')
+    const onMoveEnvironment = props.onMoveEnvironment
+    const sortable = !!onMoveEnvironment && sections.length > 1
+    const handleDragEnd = ({ active, over }: DragEndEvent) => {
+      if (over && active.id !== over.id) onMoveEnvironment?.(String(active.id), String(over.id))
+    }
     return (
       <div className="flex w-0 min-w-full flex-col px-2 pb-1.5 [&>*]:min-w-0">
         {unlistedRows}
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragStart={({ active }) => dragBridge?.onDraggingChange(String(active.id))}
+          onDragEnd={(event) => {
+            dragBridge?.onDraggingChange(null)
+            handleDragEnd(event)
+          }}
+          onDragCancel={() => dragBridge?.onDraggingChange(null)}
+        >
+        <SortableContext items={sections.map((section) => section.bucket.environmentId)} strategy={verticalListSortingStrategy}>
         {sections.map(({ bucket, checkouts }) => {
           const collapsed = collapsedEnvironmentIds.includes(bucket.environmentId)
           const frozen = collapsed ? frozenEnvironmentHeights.get(bucket.environmentId) : undefined
@@ -294,9 +331,11 @@ export function MultiHostProjectList(props: MultiHostProjectListProps) {
             }
           }
           return (
-            <div key={bucket.environmentId} data-environment-id={bucket.environmentId}>
+            <SortableEnvironmentSection key={bucket.environmentId} environmentId={bucket.environmentId} disabled={!sortable}>
+              {(dragHandle) => (<>
               <EnvironmentHeader
                 bucket={bucket}
+                dragHandle={dragHandle}
                 expanded={!collapsed}
                 connectionBusy={props.connectionBusyId === bucket.connectionId}
                 onToggle={() => props.onToggleEnvironment(bucket.environmentId)}
@@ -345,9 +384,12 @@ export function MultiHostProjectList(props: MultiHostProjectListProps) {
                 {pierced.map((checkout) => checkoutRow(checkout, bucket, undefined, false, true))}
               </div>
               )}
-            </div>
+              </>)}
+            </SortableEnvironmentSection>
           )
         })}
+        </SortableContext>
+        </DndContext>
       </div>
     )
   }
@@ -543,6 +585,34 @@ function EnvironmentProjectScroll({ children, maxHeight }: { children: ReactNode
   )
 }
 
+/** One environment in environment mode. Its header row is the drag handle. */
+function SortableEnvironmentSection({ environmentId, disabled, children }: {
+  environmentId: string
+  disabled: boolean
+  children: (dragHandle: EnvironmentDragHandle) => ReactNode
+}) {
+  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: environmentId, disabled })
+  const bridge = useContext(EnvironmentDragBridgeContext)
+  useLayoutEffect(() => {
+    if (!bridge || disabled || !listeners) return
+    bridge.handles.set(environmentId, listeners)
+    return () => {
+      if (bridge.handles.get(environmentId) === listeners) bridge.handles.delete(environmentId)
+    }
+  }, [bridge, disabled, environmentId, listeners])
+  return (
+    <div
+      ref={setNodeRef}
+      data-environment-id={environmentId}
+      data-dragging={isDragging || undefined}
+      style={{ transform: CSS.Transform.toString(transform ? { ...transform, x: 0 } : null), transition }}
+      className={cn(isDragging && 'relative z-10 opacity-80')}
+    >
+      {children(disabled ? undefined : listeners)}
+    </div>
+  )
+}
+
 async function renameEnvironment(connectionId: string, name: string): Promise<void> {
   try {
     await window.environment.rename(connectionId, name)
@@ -554,9 +624,11 @@ async function renameEnvironment(connectionId: string, name: string): Promise<vo
 }
 
 export function EnvironmentHeader({
-  bucket, expanded, connectionBusy, onToggle, onRefresh, onToggleConnection, onAddProject, obscured = false, upgradingLabel, folderSessions, childSessions,
+  bucket, expanded, connectionBusy, onToggle, onRefresh, onToggleConnection, onAddProject, obscured = false, upgradingLabel, folderSessions, childSessions, dragHandle,
 }: {
   bucket: EnvironmentBucket
+  /** Pointer listeners that let the header row drag its environment to a new place. */
+  dragHandle?: EnvironmentDragHandle
   expanded: boolean
   connectionBusy: boolean
   onToggle: () => void
@@ -605,6 +677,7 @@ export function EnvironmentHeader({
       onEnterFocus={() => focusEnvironment(bucket.environmentId)}
       upgradingLabel={upgradingLabel}
       attentionCount={attentionCount}
+      dragHandle={dragHandle}
     />
   )
 }

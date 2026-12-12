@@ -159,9 +159,9 @@ export function normalizeEnvironmentBuckets(
   localEnvironmentId?: string | null,
   fallbackLocalLabel = 'This Device',
 ): MobileEnvironmentBucket[] {
+  // The desktop lists environments in the order the user arranged them.
   const seen = new Set<string>()
-  const localBuckets: MobileEnvironmentBucket[] = []
-  const remoteBuckets: MobileEnvironmentBucket[] = []
+  const buckets: MobileEnvironmentBucket[] = []
 
   for (const item of items) {
     if (!item.environmentId || seen.has(item.environmentId)) continue
@@ -188,12 +188,11 @@ export function normalizeEnvironmentBuckets(
       ...(capabilities ? { capabilities } : {}),
       ...(!isLocalHost && Array.isArray(harnessIds) ? { harnessOptions: harnessOptionsFromIds(harnessIds) } : {}),
     }
-    if (isLocalHost) localBuckets.push(bucket)
-    else remoteBuckets.push(bucket)
+    buckets.push(bucket)
   }
 
-  if (localBuckets.length === 0 && remoteBuckets.length === 0 && localEnvironmentId) {
-    localBuckets.push({
+  if (buckets.length === 0 && localEnvironmentId) {
+    buckets.push({
       connectionId: 'local',
       environmentId: localEnvironmentId,
       label: fallbackLocalLabel,
@@ -206,7 +205,7 @@ export function normalizeEnvironmentBuckets(
     })
   }
 
-  return [...localBuckets, ...remoteBuckets]
+  return buckets
 }
 
 export function multiHostChromeVisible(
@@ -218,13 +217,9 @@ export function multiHostChromeVisible(
 export function partitionEnvironmentBuckets(
   buckets: readonly MobileEnvironmentBucket[],
 ): { live: MobileEnvironmentBucket[]; offline: MobileEnvironmentBucket[] } {
-  const ordered = [
-    ...buckets.filter((bucket) => bucket.isLocalHost),
-    ...buckets.filter((bucket) => !bucket.isLocalHost),
-  ]
   const live: MobileEnvironmentBucket[] = []
   const offline: MobileEnvironmentBucket[] = []
-  for (const bucket of ordered) {
+  for (const bucket of buckets) {
     if (bucket.connection === 'offline' || isBucketUnreachable(bucket)) offline.push(bucket)
     else live.push(bucket)
   }
@@ -241,11 +236,7 @@ export function projectFocusMatches(
   buckets: readonly MobileEnvironmentBucket[],
   targetProject: Pick<MobileEnvironmentProject, 'key' | 'environmentId' | 'project'> | string,
 ): MobileEnvironmentProject[] {
-  const orderedBuckets = [
-    ...buckets.filter((bucket) => bucket.isLocalHost),
-    ...buckets.filter((bucket) => !bucket.isLocalHost),
-  ]
-  const allProjects = orderedBuckets.flatMap((bucket) => bucket.projects)
+  const allProjects = buckets.flatMap((bucket) => bucket.projects)
   const resolved = typeof targetProject === 'string'
     ? allProjects.find((item) => item.key === targetProject)
     : targetProject

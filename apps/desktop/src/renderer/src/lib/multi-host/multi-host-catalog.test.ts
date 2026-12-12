@@ -222,6 +222,21 @@ describe('loadEnvironmentCatalog', () => {
     expect(buckets[1]?.checkouts[0]?.pathKey).toBe('remote:cli-1:/srv/app')
   })
 
+  it('keeps this computer where the host listed it', async () => {
+    const buckets = await loadEnvironmentCatalog({
+      remoteEnabled: true,
+      localLabel: 'This Mac',
+      localFolders: [],
+      listItems: async () => [
+        item({ connectionId: 'cli-1', environmentId: 'node-1', label: 'build', kind: 'remote', installationProfile: 'systemd-user' }),
+        item({ connectionId: 'local', environmentId: 'desktop', label: 'This Mac', kind: 'local', installationProfile: 'local-electron' }),
+        item({ connectionId: 'cli-2', environmentId: 'node-2', label: 'gpu', kind: 'remote', installationProfile: 'systemd-user' }),
+      ],
+      listProjects: async () => [],
+    })
+    expect(buckets.map((bucket) => bucket.environmentId)).toEqual(['node-1', 'desktop', 'node-2'])
+  })
+
   it('carries the live link path of a connected remote for its icon', async () => {
     const buckets = await loadEnvironmentCatalog({
       remoteEnabled: true,

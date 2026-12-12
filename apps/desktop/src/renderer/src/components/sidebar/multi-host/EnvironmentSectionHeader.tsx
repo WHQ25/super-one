@@ -1,4 +1,5 @@
 import { Plus, Search, TriangleAlert } from 'lucide-react'
+import type { useSortable } from '@dnd-kit/sortable'
 import type { NodeLinkPath } from '@superone/shared/environment/node-route'
 import { useTranslation } from 'react-i18next'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
@@ -94,6 +95,7 @@ export function EnvironmentSectionHeader({
   details,
   upgradingLabel,
   attentionCount = 0,
+  dragHandle,
 }: {
   label: string
   kind: EnvironmentKind
@@ -124,6 +126,8 @@ export function EnvironmentSectionHeader({
   /** Set while this desktop is installing the node's CLI. The leading glyph becomes the loading bars. */
   upgradingLabel?: string
   attentionCount?: number
+  /** Pointer listeners from a sortable list; the row drags its environment. */
+  dragHandle?: ReturnType<typeof useSortable>['listeners']
 }) {
   const { t } = useTranslation()
   const offline = connection === 'offline'
@@ -173,6 +177,7 @@ export function EnvironmentSectionHeader({
         unreachable={unreachable}
       >
       <div
+        {...dragHandle}
         onDoubleClick={(event) => {
           if (!onEnterFocus) return
           event.stopPropagation()

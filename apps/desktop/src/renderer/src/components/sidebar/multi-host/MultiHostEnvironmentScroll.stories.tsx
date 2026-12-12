@@ -9,7 +9,9 @@ import { SidebarCollapse } from '@/components/sidebar/SidebarCollapse'
 import { SidebarFocusView } from '@/components/sidebar/SidebarFocusView'
 import { SidebarSectionLabel } from '@/components/sidebar/SidebarSectionLabel'
 import { applySidebarFocus, useSidebarFocusStore } from '@/stores/sidebar-focus'
+import { moveEnvironment } from '@/lib/multi-host/arrange-environments'
 import { MultiHostEnvironmentScroll } from './MultiHostEnvironmentScroll'
+import { dragBy, environmentOrder, environmentSection } from './environment-drag-story-utils'
 
 function makeCheckout(
   environmentId: string,
@@ -148,6 +150,8 @@ interface HarnessProps {
   settledCounts?: Record<string, number>
   sidebarHeight: number
   withPinned?: boolean
+  /** Headers drag to rearrange environments. */
+  arrangeable?: boolean
 }
 
 const samplePin: PinnedSessionEntry = {
@@ -160,7 +164,7 @@ const samplePin: PinnedSessionEntry = {
 }
 
 function InteractiveSpaceHarness({
-  environments,
+  environments: seedEnvironments,
   initialExpandedProjects,
   initialCollapsedEnvironments = [],
   folderSessions,
@@ -169,7 +173,10 @@ function InteractiveSpaceHarness({
   settledCounts,
   sidebarHeight,
   withPinned = false,
+  arrangeable = false,
 }: HarnessProps) {
+  const [arranged, setArranged] = useState<EnvironmentBucket[] | null>(null)
+  const environments = arranged ?? seedEnvironments
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(initialExpandedProjects))
   const [collapsedEnvs, setCollapsedEnvs] = useState<string[]>(initialCollapsedEnvironments)
   const [pinnedCollapsed, setPinnedCollapsed] = useState(true)
@@ -234,6 +241,9 @@ function InteractiveSpaceHarness({
     onAddProject: () => {},
     connectionBusyId: null,
     refreshingConnectionId: null,
+    ...(arrangeable ? {
+      onMoveEnvironment: (activeId: string, overId: string) => setArranged((current) => moveEnvironment(current ?? seedEnvironments, activeId, overId) ?? current),
+    } : {}),
   }
 
   return (
@@ -330,6 +340,32 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
+
+/**
+ * The top header is a pinned copy over the real one. Pressing the copy drags
+ * its environment; while it moves, the real header shows and travels with it.
+ */
+export const ArrangeTopEnvironment: Story = {
+  args: {
+    arrangeable: true,
+    initialCollapsedEnvironments: ['mac', 'vensena'],
+    sidebarHeight: 420,
+  },
+  play: async ({ canvasElement }) => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    await expect(environmentOrder(canvasElement)).toEqual(['mac', 'vensena'])
+    const pinned = canvasElement.querySelector<HTMLElement>('[data-slot="pinned-device-name"] button')!
+    await expect(pinned).toBeTruthy()
+    const mac = environmentSection(canvasElement, 'mac')
+    const vensena = environmentSection(canvasElement, 'vensena')
+    await dragBy(pinned, vensena.getBoundingClientRect().bottom - mac.getBoundingClientRect().top, async () => {
+      await expect(canvasElement.querySelector('[data-slot="pinned-device-name"]')).toBeNull()
+      const macHeader = mac.querySelector<HTMLElement>(':scope > [data-slot="environment-section-header"]')!
+      await expect(macHeader).not.toHaveClass('invisible')
+    })
+    await expect(environmentOrder(canvasElement)).toEqual(['vensena', 'mac'])
+  },
+}
 
 export const ScreenshotScenario: Story = {
   play: async ({ canvasElement }) => {

@@ -100,6 +100,7 @@ describe('remote mention catalog', () => {
     const host = Object.create(EnvironmentHost.prototype) as EnvironmentHost
     Object.assign(host, {
       localDisplayName: 'This Mac',
+      environmentOrder: [],
       registry: {
         getLocal: () => ({
           getDescriptor: async () => ({

@@ -1,12 +1,14 @@
-import type { ReactNode } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, fn, userEvent, within } from 'storybook/test'
 import type { SessionHistoryEntry } from '@superone/shared/agent-types'
 import { SIDEBAR_SECTION_COLLAPSE_KEY } from '../sidebar-section-collapse'
 import { MultiHostEnvironmentScroll } from './MultiHostEnvironmentScroll'
 import { projectRef } from '@superone/shared/environment'
+import { moveEnvironment } from '@/lib/multi-host/arrange-environments'
 import type { EnvironmentBucket, HostCheckout } from '@/lib/multi-host/types'
 import { MultiHostProjectList } from './MultiHostProjectList'
+import { dragBy, environmentOrder, environmentSection } from './environment-drag-story-utils'
 
 function checkout(partial: Partial<HostCheckout> & Pick<HostCheckout, 'environmentId' | 'projectId' | 'name'>): HostCheckout {
   return {
@@ -136,6 +138,45 @@ export const ByEnvironment: Story = {
     await expect(project).toHaveClass('invisible', 'opacity-0')
     const remoteViewport = canvasElement.querySelector<HTMLElement>('[data-environment-id="node-1"] [data-environment-project-list] [data-slot="scroll-area-viewport"]')!
     await expect(remoteViewport.clientHeight).toBe(36)
+  },
+}
+
+function ReorderableList(args: ComponentProps<typeof MultiHostProjectList>) {
+  const [environments, setEnvironments] = useState(args.environments)
+  return (
+    <Frame>
+      <MultiHostProjectList
+        {...args}
+        environments={environments}
+        onMoveEnvironment={(activeId, overId) => setEnvironments((current) => moveEnvironment(current, activeId, overId) ?? current)}
+      />
+    </Frame>
+  )
+}
+
+/** Dragging an environment header moves the whole environment; a click still folds it. */
+export const ReorderEnvironments: Story = {
+  args: {
+    groupBy: 'environment',
+    environments: [
+      bucket({ environmentId: 'desktop', connectionId: 'local', label: 'This Mac', kind: 'local', checkouts: [local] }),
+      bucket({ environmentId: 'node-1', connectionId: 'cli-1', label: 'build', checkouts: [remote] }),
+      bucket({ environmentId: 'node-2', connectionId: 'cli-2', label: 'gpu-box', checkouts: [] }),
+    ],
+    collapsedEnvironmentIds: ['desktop', 'node-1', 'node-2'],
+    onToggleEnvironment: fn(),
+  },
+  render: (args) => <ReorderableList {...args} />,
+  play: async ({ args, canvasElement }) => {
+    await expect(environmentOrder(canvasElement)).toEqual(['desktop', 'node-1', 'node-2'])
+    await userEvent.click(within(canvasElement).getByRole('button', { name: /build/ }))
+    await expect(args.onToggleEnvironment).toHaveBeenCalledWith('node-1')
+    const from = environmentSection(canvasElement, 'node-2')
+    const to = environmentSection(canvasElement, 'desktop')
+    await dragBy(from.querySelector('button')!, to.getBoundingClientRect().top - from.getBoundingClientRect().top)
+    await expect(environmentOrder(canvasElement)).toEqual(['node-2', 'desktop', 'node-1'])
+    // The drag ends without a click: no environment folded on the drop.
+    await expect(args.onToggleEnvironment).toHaveBeenCalledTimes(1)
   },
 }
 

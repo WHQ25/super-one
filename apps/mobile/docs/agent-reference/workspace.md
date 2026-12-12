@@ -193,7 +193,10 @@ short devices leave goes to the ones that overflow, split evenly. The room is
 the drawer's scroll viewport less the rows above the devices, each device
 heading and the offline group; when it cannot fit every device at the cap, they
 keep the cap and the drawer scrolls. A list that fits has its scroll off, so the
-drag stays with the drawer. Session lists inside keep their 256px. The measured
+drag stays with the drawer. Session lists inside keep their 256px. Environments
+come in the order the desktop lists them (`environment.list`), which the user
+arranges by dragging environment headings on the desktop; `environment_list_changed`
+tells the phone to read it again. The measured
 sizes live on the workspace cache, so a remounted drawer opens at them. With one
 host the projects stay in the drawer's own scroll. Turn off is phone-local: `applyMutedEnvironments`
 draws the host offline, the phone stops following its feed and reading its

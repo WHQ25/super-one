@@ -71,6 +71,7 @@ Open questions from the proposal, settled here.
 ### 2. Sidebar
 
 - Project mode merges by normalized `repoIdentity` into one header and a flat session list (decision 21). Environment mode nests environment → project → session.
+- Environment order is the user's: dragging an environment header in environment mode stores the connection ids on the desktop host (`known-environments.json` `order`, `EnvironmentHost.reorder`). `listEnvironments` sorts by it, this computer included, so the sidebar, project focus and the phone (`environment.list`, nudged by `environment_list_changed`) share one order. Unlisted environments follow in their paired order.
 - Session hover card from list data only. No RPC on hover.
 - Offline rows dimmed, with a disconnected icon. Power and refresh sit on the environment header.
 - Host filter removed. Group-by is a menu beside the Projects label and appears only when multi-host chrome is on (decision 21). With the flag off, a selected remote host still has its refresh and power buttons.

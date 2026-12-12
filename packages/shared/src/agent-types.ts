@@ -5472,6 +5472,8 @@ export const AgentIpcChannels = {
   ENVIRONMENT_FORGET: 'environment:forget',
   /** The name this computer shows for a paired device. */
   ENVIRONMENT_RENAME: 'environment:rename',
+  /** The order every client lists environments in. */
+  ENVIRONMENT_REORDER: 'environment:reorder',
   /** Installed memory and how much is free right now. */
   ENVIRONMENT_MEMORY: 'environment:memory',
   /** Explicit transient retry (does not unblock auth). */

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useInsertionEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
+import { useCallback, useContext, useEffect, useInsertionEffect, useLayoutEffect, useRef, useState, type ComponentProps, type PointerEvent as ReactPointerEvent } from 'react'
 import { ScrollArea } from '@superone/ui/components/ui/scroll-area'
 import { environmentSections } from '@/lib/multi-host/group-projects'
 import type { EnvironmentBucket } from '@/lib/multi-host/types'
@@ -17,7 +17,14 @@ import {
   type MultiHostSectionMeasure,
   type MultiHostToggleState,
 } from '@/components/sidebar/session-list-scroll'
-import { EnvironmentHeader, MultiHostListMountContext, MultiHostProjectList, OfflineEnvironmentGroup } from './MultiHostProjectList'
+import {
+  EnvironmentDragBridgeContext,
+  EnvironmentHeader,
+  MultiHostListMountContext,
+  MultiHostProjectList,
+  OfflineEnvironmentGroup,
+  type EnvironmentDragBridge,
+} from './MultiHostProjectList'
 
 const EMPTY_ID_SET = new Set<string>()
 const NO_LISTS: MultiHostListKeys = { environments: EMPTY_ID_SET, sessions: EMPTY_ID_SET }
@@ -46,6 +53,8 @@ export function MultiHostEnvironmentScroll(props: ListProps) {
   const obscuredKeyRef = useRef('')
   const [pinnedId, setPinnedId] = useState<string | null>(null)
   const [obscuredIds, setObscuredIds] = useState<string[]>([])
+  const [draggingId, setDraggingId] = useState<string | null>(null)
+  const [dragBridge] = useState<EnvironmentDragBridge>(() => ({ handles: new Map(), onDraggingChange: setDraggingId }))
   const [paneHeight, setPaneHeight] = useState(0)
   const [sectionSizes, setSectionSizes] = useState<ReadonlyMap<string, MultiHostSectionMeasure>>()
   const [, setRebalanceTick] = useState(0)
@@ -422,7 +431,9 @@ export function MultiHostEnvironmentScroll(props: ListProps) {
     }
   }, [layoutKey])
 
-  const pinned = props.environments.find((bucket) => bucket.environmentId === pinnedId) ?? null
+  // While a header is dragged, the real headers show and move with their sections.
+  const pinned = draggingId ? null : props.environments.find((bucket) => bucket.environmentId === pinnedId) ?? null
+  const shownObscuredIds = draggingId ? NO_IDS : obscuredIds
   const offlineSections = props.groupBy === 'environment' && !props.flat
     ? environmentSections(props.environments, props.sort).filter((section) => section.bucket.connection === 'offline')
     : []
@@ -434,20 +445,22 @@ export function MultiHostEnvironmentScroll(props: ListProps) {
       {/* The viewport's child is `display: table`, whose border-spacing leaves a sliver of scroll at both ends. */}
       <ScrollArea type="scroll" edgeFade viewportRef={viewportRef} className="sidebar-scroll min-h-0 min-w-0 flex-1 [&_[data-slot=scroll-area-viewport]>div]:block!">
         <MultiHostListMountContext.Provider value={handleListMount}>
+          <EnvironmentDragBridgeContext.Provider value={dragBridge}>
           <MultiHostProjectList
             {...props}
-            obscuredEnvironmentIds={obscuredIds}
+            obscuredEnvironmentIds={shownObscuredIds}
             paneHeight={paneHeight}
             sectionSizes={sectionSizes}
             environmentHeights={displayedHeights}
           />
+          </EnvironmentDragBridgeContext.Provider>
         </MultiHostListMountContext.Provider>
       </ScrollArea>
       {offlineSections.length > 0 && (
         <OfflineEnvironmentGroup
           sections={offlineSections}
           sort={props.sort}
-          obscuredEnvironmentIds={obscuredIds}
+          obscuredEnvironmentIds={shownObscuredIds}
           refreshingConnectionId={props.refreshingConnectionId}
           connectionBusyId={props.connectionBusyId}
           upgradingLabels={props.upgradingLabels}
@@ -459,7 +472,9 @@ export function MultiHostEnvironmentScroll(props: ListProps) {
       {pinned && (
         <div ref={pinRef} data-slot="pinned-device-name" className="pointer-events-none absolute inset-x-0 top-1 z-10 px-2">
           <div className="pointer-events-auto">
-            <PinnedHeader {...props} bucket={pinned} />
+            <EnvironmentDragBridgeContext.Provider value={dragBridge}>
+              <PinnedHeader {...props} bucket={pinned} />
+            </EnvironmentDragBridgeContext.Provider>
           </div>
         </div>
       )}
@@ -467,12 +482,20 @@ export function MultiHostEnvironmentScroll(props: ListProps) {
   )
 }
 
+const NO_IDS: string[] = []
+
 function PinnedHeader({ bucket, ...props }: ListProps & { bucket: EnvironmentBucket }) {
   const offline = bucket.connection === 'offline'
   const collapsed = props.collapsedEnvironmentIds.includes(bucket.environmentId)
+  const bridge = useContext(EnvironmentDragBridgeContext)
+  // The covered section owns the drag; its listeners are read when the press lands.
+  const dragHandle = bridge && props.onMoveEnvironment
+    ? { onPointerDown: (event: ReactPointerEvent) => bridge.handles.get(bucket.environmentId)?.onPointerDown?.(event) }
+    : undefined
   return (
     <EnvironmentHeader
       bucket={bucket}
+      dragHandle={dragHandle}
       expanded={!offline && !collapsed}
       connectionBusy={props.connectionBusyId === bucket.connectionId}
       onToggle={() => {

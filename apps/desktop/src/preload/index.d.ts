@@ -1470,6 +1470,8 @@ export interface EnvironmentAPI extends MediaComposerAPI {
   forget(connectionId: string): Promise<void>
   /** The name this computer shows for a paired device. */
   rename(connectionId: string, label: string): Promise<void>
+  /** Store the environment order. Desktop and phone list environments in it. */
+  reorder(connectionIds: string[]): Promise<void>
   /** Installed memory, free memory, and one CPU sample while the host can be asked. */
   memory(connectionId: string): Promise<{ totalBytes: number | null; freeBytes: number | null; cpuPercent: number | null }>
   retryNow(

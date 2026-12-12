@@ -71,6 +71,7 @@ describe('environment preload ↔ Main IPC contract', () => {
     expect(AgentIpcChannels.ENVIRONMENT_DISCONNECT).toBe('environment:disconnect')
     expect(AgentIpcChannels.ENVIRONMENT_FORGET).toBe('environment:forget')
     expect(AgentIpcChannels.ENVIRONMENT_RENAME).toBe('environment:rename')
+    expect(AgentIpcChannels.ENVIRONMENT_REORDER).toBe('environment:reorder')
     expect(AgentIpcChannels.ENVIRONMENT_MEMORY).toBe('environment:memory')
     expect(AgentIpcChannels.ENVIRONMENT_RETRY_NOW).toBe('environment:retryNow')
     expect(AgentIpcChannels.ENVIRONMENT_REPAIR_PAIRING).toBe('environment:repairPairing')
@@ -124,6 +125,7 @@ describe('environment preload ↔ Main IPC contract', () => {
       'ENVIRONMENT_DISCONNECT',
       'ENVIRONMENT_FORGET',
       'ENVIRONMENT_RENAME',
+      'ENVIRONMENT_REORDER',
       'ENVIRONMENT_MEMORY',
       'ENVIRONMENT_RETRY_NOW',
       'ENVIRONMENT_REPAIR_PAIRING',

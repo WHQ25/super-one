@@ -3147,6 +3147,13 @@ function registerIpcHandlers(): void {
     const { getEnvironmentHost } = await import('./environment')
     getEnvironmentHost().rename(connectionId, label)
   })
+  ipcMain.handle(AgentIpcChannels.ENVIRONMENT_REORDER, async (_e, connectionIds: unknown) => {
+    if (!Array.isArray(connectionIds) || connectionIds.some((id) => typeof id !== 'string')) throw new Error('connectionIds must be a string array')
+    const { getEnvironmentHost } = await import('./environment')
+    getEnvironmentHost().reorder(connectionIds as string[])
+    // Phones list machines once per connect; this tells them to read the order again.
+    sessionEvents.publish({ event: { type: 'environment_list_changed' }, source: 'environment' })
+  })
   ipcMain.handle(AgentIpcChannels.ENVIRONMENT_MEMORY, async (_e, connectionId: string) => {
     const { getEnvironmentHost } = await import('./environment')
     return getEnvironmentHost().memory(connectionId)

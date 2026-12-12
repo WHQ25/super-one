@@ -13,7 +13,7 @@ const source: SessionIndicatorSource = {
   session: {
     sessionGoal: { objective: 'Finish the mobile fixes', status: 'active' },
     sessionAgents: [{ id: 'project-agent', name: 'Project agent' }],
-    _worktreeRemoved: false, rateLimitInfo: null, messages: [],
+    _worktreeRemoved: false, runtimeHandoffWaiting: false, rateLimitInfo: null, messages: [],
   },
 }
 const noop = () => {}

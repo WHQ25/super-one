@@ -390,6 +390,33 @@ describe('thread writer handoff', () => {
     await fresh.close()
   })
 
+  it('gives up the wait when the resume is stopped, without sending it', async () => {
+    const oldChild = createSlowExitChild()
+    const old = await openThread(oldChild, 'thread-5')
+    await old.close()
+
+    const waits: ThreadWriterWait[] = []
+    const unsubscribe = onThreadWriterWait(wait => waits.push(wait))
+    const newChild = createFakeChild()
+    const fresh = await open(newChild)
+    const lines = written(newChild)
+    const stop = new AbortController()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const resumed = fresh.connection.request('thread/resume', { threadId: 'thread-5' }, { signal: stop.signal })
+    resumed.catch(() => {})
+    await vi.advanceTimersByTimeAsync(THREAD_WRITER_WAIT_NOTICE_MS)
+    stop.abort()
+    vi.useRealTimers()
+    await expect(resumed).rejects.toThrow('Codex request interrupted')
+    expect(waits).toEqual([{ threadId: 'thread-5', waiting: true }, { threadId: 'thread-5', waiting: false }])
+    expect(lines().map(line => line.method)).not.toContain('thread/resume')
+    // The old app-server still holds the thread for the next resume.
+    expect(forceQuitThreadWriter('thread-5')).toBe(true)
+    exitChild(oldChild, null, 'SIGKILL')
+    unsubscribe()
+    await fresh.close()
+  })
+
   it('does not announce a wait for an app-server that exits promptly', async () => {
     const oldChild = createSlowExitChild()
     const old = await openThread(oldChild, 'thread-4')

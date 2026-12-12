@@ -207,7 +207,8 @@ export function forceQuitThreadWriter(threadId: string): boolean {
   return true
 }
 
-async function waitForThreadWriter(threadId: string, handoff: ThreadWriterHandoff): Promise<void> {
+/** Waits for the old process to exit; the request's signal (Stop) gives up the wait. */
+async function waitForThreadWriter(threadId: string, handoff: ThreadWriterHandoff, signal?: AbortSignal): Promise<void> {
   const notify = (waiting: boolean) => {
     for (const listener of threadWriterWaitListeners) {
       try { listener({ threadId, waiting }) } catch { /* a listener must not stop the handoff */ }
@@ -216,8 +217,14 @@ async function waitForThreadWriter(threadId: string, handoff: ThreadWriterHandof
   let announced = false
   const timer = setTimeout(() => { announced = true; notify(true) }, THREAD_WRITER_WAIT_NOTICE_MS)
   timer.unref?.()
+  const interrupted = signal && new Promise<never>((_, reject) => {
+    const onAbort = () => reject(new Error('Codex request interrupted'))
+    if (signal.aborted) onAbort()
+    signal.addEventListener('abort', onAbort, { once: true })
+    void handoff.released.then(() => signal.removeEventListener('abort', onAbort))
+  })
   try {
-    await handoff.released
+    await (interrupted ? Promise.race([handoff.released, interrupted]) : handoff.released)
   } finally {
     clearTimeout(timer)
     if (announced) notify(false)
@@ -511,7 +518,7 @@ export async function openCodexAppServerTransport(opts: CodexTransportOptions): 
         const handoff = requestedThreadId ? threadWriterHandoffs.get(requestedThreadId) : undefined
         if (requestedThreadId && handoff) {
           observe({ type: 'writer-wait', method, threadId: requestedThreadId })
-          await waitForThreadWriter(requestedThreadId, handoff)
+          await waitForThreadWriter(requestedThreadId, handoff, options?.signal)
         }
         // A resume that times out here may still take the writer in Codex; an
         // explicit refusal did not.
@@ -520,7 +527,8 @@ export async function openCodexAppServerTransport(opts: CodexTransportOptions): 
           : null
         if (claimed) ownedThreadIds.add(claimed)
         try {
-          const result = await sendOnce(method, params, options)
+          // Once sent, the open takes its reply: Codex may already hold the writer.
+          const result = await sendOnce(method, params, options && { timeoutMs: options.timeoutMs })
           const openedThreadId = readString(asRecord(result.thread)?.id)
           if (openedThreadId) ownedThreadIds.add(openedThreadId)
           return result

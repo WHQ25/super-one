@@ -44,11 +44,16 @@ enabled by `apps/desktop/src/main/codex/app-server-connection.ts`).
   (`runtime_handoff`). The user may force quit the old process
   (`session.forceQuitPreviousRuntime`); nothing kills it on a timer. A writer
   that is not SuperOne's own surfaces as a readable resume error. A JSON-RPC
-  refusal does not recycle the shared connection, even with fresh stderr. The
-  node runner instead awaits its own process exit, with SIGKILL after 2 s
-  (`packages/codex/src/app-server-client.ts`).
+  refusal does not recycle the shared connection, even with fresh stderr.
+  Desktop and the node both go through it; Stop gives up the wait, leaving the
+  old process to drain. A thread open already sent still takes its reply. On
+  the node only a turn's resume shows the wait; a background open (prompt
+  catch-up, rewind, an MCP App thread) waits silently until the old process
+  exits.
 - **Guard:** `app-server-transport.test.ts` in the Codex package (handoff,
-  announcement, force quit, refused resume, fork ownership), desktop
+  announcement, force quit, Stop, refused resume, fork ownership), the node
+  runner's `codex-turn-runner.test.ts` (banner, force quit, Stop) and
+  `read-model.test.ts` (the wait in a late joiner's state), desktop
   `codex-connection-reuse.test.ts` (shared resume, refusal keeps the connection,
   Stop during a resume), `codex-backend.test.ts` (`runtime_handoff` events and
   force quit).

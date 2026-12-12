@@ -26,3 +26,9 @@ export function logSidebar(step: string, fields: DiagnosticFields = {}): void {
   console.info(`[sidebar] ${step}`, fields)
   recordDiagnostic('sidebar', { step, ...fields })
 }
+
+/** Row detail subscriptions: whether a request left, settled, or was dropped. Refs are ids only. */
+export function logDetail(step: string, fields: DiagnosticFields = {}): void {
+  console.info(`[detail] ${step}`, fields)
+  recordDiagnostic('detail', { step, ...fields })
+}

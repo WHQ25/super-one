@@ -36,6 +36,7 @@ import { cacheableWindow, TranscriptWindowSync, WINDOW_CACHE_BYTES } from '@supe
 import { utf8Length } from '@superone/shared/transcript-window/content-digest'
 import { enqueueTranscriptWrite, flushTranscriptWrites, holdTranscriptCover } from './transcript-write-queue'
 import { randomId } from './ids'
+import { logDetail } from './relay-debug'
 import { newMessageId } from '@superone/shared/message-id'
 import { isDuplicateSend } from '@superone/shared/send-failure'
 import { createSessionPayload } from './runtime-create-session'
@@ -561,13 +562,22 @@ export class ChatRuntime {
   async subscribeDetail(detailRef: string, subscriptionId: string): Promise<Record<string, unknown>> {
     const session = this.sessionRef()
     const projectPath = this.projectPath
-    const update = await this.client.subscribeDetail({ sessionId: session.sessionId, detailRef, subscriptionId }, value => {
-      this.hooks.onDetail?.({ type: 'remote_detail', ...value, ...session, projectPath })
-    }, { environmentId: session.environmentId })
-    return { ...update }
+    const startedAt = Date.now()
+    logDetail('subscribe', { ref: detailRef, subscriptionId })
+    try {
+      const update = await this.client.subscribeDetail({ sessionId: session.sessionId, detailRef, subscriptionId }, value => {
+        this.hooks.onDetail?.({ type: 'remote_detail', ...value, ...session, projectPath })
+      }, { environmentId: session.environmentId })
+      logDetail('snapshot', { ref: detailRef, subscriptionId, ms: Date.now() - startedAt, revision: update.revision, chars: update.text.length, paged: Boolean(update.body), hasResult: update.text.includes('"result":') })
+      return { ...update }
+    } catch (error) {
+      logDetail('failed', { ref: detailRef, subscriptionId, ms: Date.now() - startedAt, error: error instanceof Error ? error.message : String(error) })
+      throw error
+    }
   }
 
   async unsubscribeDetail(subscriptionId: string): Promise<void> {
+    logDetail('unsubscribe', { subscriptionId })
     const session = this.sessionRef()
     await this.client.unsubscribeDetail({ sessionId: session.sessionId, subscriptionId }, { environmentId: session.environmentId })
   }

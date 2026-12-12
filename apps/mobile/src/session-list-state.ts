@@ -113,26 +113,28 @@ export function groupSessionRows(rows: SessionListRow[]): SessionListGroup[] {
 
 /**
  * Flattens groups for a flat list. Collapsed groups still show the session the
- * user is currently in, plus live / unseen / pending children.
+ * user is currently in, plus live / unseen / pending children. A collapsed
+ * project drops the session on screen: the user put the project away.
  */
 export function flattenSessionGroups(
   rows: SessionListRow[],
   expandedIds: ReadonlySet<string>,
   activeSessionId?: string | null,
   /**
-   * `0` is a collapsed project: only live, unseen, pending, and the active
-   * session stay visible, matching desktop. Unbounded when omitted — the
+   * `0` is a collapsed project: only live, unseen, and pending sessions stay
+   * visible, matching desktop. Unbounded when omitted — the
    * expanded list scrolls every loaded row.
    */
   groupLimit?: number,
 ): SessionListItem[] {
   const items: SessionListItem[] = []
+  const shownSessionId = groupLimit === 0 ? null : activeSessionId
   for (const { parent, children } of visibleSessionGroups(groupSessionRows(rows), groupLimit, activeSessionId)) {
     const hasChildren = children.length > 0
     const collapsed = hasChildren && !expandedIds.has(parent.sessionId)
     items.push({ session: parent, child: false, hasChildren, collapsed })
     const visible = collapsed
-      ? children.filter((child) => child.sessionId === activeSessionId || sessionIsLive(child))
+      ? children.filter((child) => child.sessionId === shownSessionId || sessionIsLive(child))
       : children
     for (const child of visible) {
       items.push({ session: child, child: true, hasChildren: false, collapsed: false })
@@ -172,7 +174,8 @@ export function partitionSessionGroups(groups: SessionListGroup[]): {
 /**
  * Attention and scheduled groups, then normal ones up to `limit`, plus the
  * group holding the session the user is in. `limit === 0` is a collapsed
- * project, which keeps only attention — scheduled work is not live yet.
+ * project, which keeps only attention — scheduled work is not live yet, and
+ * the session on screen goes away with the project.
  */
 export function visibleSessionGroups(
   groups: SessionListGroup[],
@@ -180,10 +183,9 @@ export function visibleSessionGroups(
   activeSessionId?: string | null,
 ): SessionListGroup[] {
   const { attention, scheduled, normal } = partitionSessionGroups(groups)
+  if (limit === 0) return attention
   const required = [...attention, ...scheduled]
-  const visible = limit === 0
-    ? [...attention]
-    : limit == null
+  const visible = limit == null
       ? [...required, ...normal]
       : [...required, ...normal.slice(0, Math.max(0, limit - required.length))]
   return appendActiveGroup(visible, groups, activeSessionId)

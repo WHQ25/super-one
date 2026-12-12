@@ -257,10 +257,12 @@ describe('attention partition', () => {
       .toEqual(['pending', 'unread', 'running'])
   })
 
-  it('keeps the active session reachable while a project is collapsed', () => {
+  it('drops the active session while a project is collapsed', () => {
     const groups = groupSessionRows([row('idle'), { ...row('pending'), pendingCount: 1 }, row('current')])
     expect(visibleSessionGroups(groups, 0, 'current').map((group) => group.parent.sessionId))
-      .toEqual(['pending', 'current'])
+      .toEqual(['pending'])
+    const items = flattenSessionGroups([{ ...row('pending'), pendingCount: 1 }, row('current', 'pending')], new Set(), 'current', 0)
+    expect(items.map((item) => item.session.sessionId)).toEqual(['pending'])
   })
 })
 

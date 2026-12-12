@@ -209,7 +209,7 @@ describe('visibleSidebarSessionGroups', () => {
     ])
   })
 
-  it('keeps a pinned group visible while the project is collapsed', () => {
+  it('drops a pinned group while the project is collapsed', () => {
     const visible = visibleSidebarSessionGroups(
       sections,
       false,
@@ -220,7 +220,6 @@ describe('visibleSidebarSessionGroups', () => {
     expect(visible.map((group) => group.parent.sessionId)).toEqual([
       'attention-a',
       'attention-b',
-      'normal-b',
     ])
   })
 

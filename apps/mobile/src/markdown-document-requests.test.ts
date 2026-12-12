@@ -13,6 +13,8 @@ function ports(): MarkdownDocumentPorts {
     previewMermaid: vi.fn(async () => {}),
     copyText: vi.fn(async () => {}),
     resolveFavicon: vi.fn(async () => null),
+    addSelectionToChat: vi.fn(async () => {}),
+    startComment: vi.fn(async () => {}),
   }
 }
 
@@ -44,6 +46,16 @@ describe('resolveMarkdownDocumentRequest', () => {
     const host = ports()
     await resolveMarkdownDocumentRequest(request('previewMermaid', { svg: '<svg><g/></svg>' }), host, DIRECTORY)
     expect(host.previewMermaid).toHaveBeenCalledWith('<svg><g/></svg>')
+  })
+
+  it('passes the selection menu quotes through, but not a transcript comment', async () => {
+    const host = ports()
+    await resolveMarkdownDocumentRequest(request('addSelectionToChat', { text: '`a.ts:3`\n```ts\nx\n```' }), host, DIRECTORY)
+    expect(host.addSelectionToChat).toHaveBeenCalledWith('`a.ts:3`\n```ts\nx\n```')
+    await resolveMarkdownDocumentRequest(request('startComment', { quote: 'x', anchor: null }), host, DIRECTORY)
+    expect(host.startComment).toHaveBeenCalledWith({ quote: 'x', anchor: null })
+    const result = await resolveMarkdownDocumentRequest(request('openComment', { id: 'c1' }), host, DIRECTORY)
+    expect(result.error).toBe('openComment is not available in a file preview')
   })
 
   it('refuses session actions a file has no business asking for', async () => {

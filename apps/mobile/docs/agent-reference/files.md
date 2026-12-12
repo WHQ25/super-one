@@ -45,14 +45,17 @@ open the containing directory. The native file browser uses `previewFile` for fi
 directory rows navigate only. Remote path helpers must preserve POSIX roots, Windows drive
 roots, and UNC share roots. Coalesce concurrent reads of the same project/session/path
 until the first request settles. Unsupported actions must return an error response, never
-`{ ok: true }`. The text body's code listing is highlighted by `ui/code-highlight.ts`
-(lowlight `common` grammars, GitHub palettes per scheme); grammar is chosen from the file
-name only, and unknown or >128 KiB files render plain.
+`{ ok: true }`. Any other text file lists in the same WebView's `code-document` mode
+(`CodeDocumentView` in `ui/markdown-document.tsx`): Shiki with GitHub palettes, grammar
+from the file extension, unknown or >128 KiB files plain, the cited line marked and
+scrolled to. Both documents carry the transcript's selection menu (Copy / Add to Chat /
+Add Comment, `transcript.md`); a file passage is quoted with its path and line range as
+on the desktop, and its comment is listed and sent but has no transcript stroke.
 A Markdown file renders in `ui/markdown-document.tsx`: the chat WebView's own
 `CHAT_VIEW_HTML` booted in its `markdown-document` mode (`chat-view/src/view-mode.ts`),
 so mermaid, math, tables, highlighted code, host images and file chips match the
 transcript, and frontmatter shows as a YAML block as on the desktop editor. Only the
-reading actions pass from that document (`markdown-document-requests.ts`); relative
+reading actions and the selection quotes pass (`markdown-document-requests.ts`); relative
 media and links resolve against the file's folder, not the project root. The renderer
 mounts while a `.md` page is still `loading`, so its boot overlaps the host read, and the
 loading body covers it until the document posts `documentRendered`. A diagram, picture

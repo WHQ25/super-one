@@ -107,7 +107,7 @@ both directions while retaining a visible anchor and the 40-message DOM ceiling.
 A chat-view WebView sets `menuItems` (`src/ui/selection-menu.ts`): Copy, Add to
 Chat and Add Comment replace the system menu on both platforms, so Android's
 text-processing entries from other apps never appear. The menu only reports the
-tapped key, and Android has already collapsed the selection by then, so the
+tapped key, and Android may have collapsed the selection by then, so the
 document remembers the last selection on `selectionchange` and runs the item on it
 (`useSelectionActions` in `@superone/chat-view`). Quotes use the desktop's
 Markdown-of-selection and comment anchors (`@superone/ui/lib/...`).
@@ -115,7 +115,8 @@ RN owns the quotes and comments (`useComposerQuoteUi`): chips above the field, a
 native note sheet instead of the desktop's in-transcript Post-it, and a
 `setComments` message the document paints as the desktop's strokes and pins. A
 send appends them with `messageContextSuffix` and the message's display fields,
-as the desktop does. Parked remote drafts and continuations carry none, and
+as the desktop does. Over an open file preview the note sheet renders inside the
+preview's Modal, its own native window. Parked remote drafts and continuations carry none, and
 scheduled sends leave them in the composer.
 
 ## Progressive loading

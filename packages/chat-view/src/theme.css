@@ -86,6 +86,13 @@ a {
   --chat-prose-line: 1lh;
 }
 
+/* A text file on its own page: rows scroll sideways under a sticky gutter. */
+.code-document {
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: 8px 0 32px;
+}
+
 .chat-view-top-sentinel,
 .chat-view-bottom-sentinel {
   min-height: 1px;

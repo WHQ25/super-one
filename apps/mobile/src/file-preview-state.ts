@@ -156,6 +156,7 @@ export const FILE_PREVIEW_TEXT = {
   paramAspectRatio: 'Aspect ratio',
   paramReferenceImages: 'Reference images',
   mermaid: 'Mermaid',
+  addedToChat: 'Added to Chat',
 } as const
 
 /** Labels for the parameter keys a generation reports; anything else shows its raw key. */

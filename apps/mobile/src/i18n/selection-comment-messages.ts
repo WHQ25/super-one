@@ -9,6 +9,7 @@ export const selectionCommentEnglish = {
   '{{count}} comments': '{{count}} comments',
   'Remove Quote': 'Remove Quote',
   'Remove Comments': 'Remove Comments',
+  'Added to Chat': 'Added to Chat',
 }
 
 export const selectionCommentChinese: Record<keyof typeof selectionCommentEnglish, string> = {
@@ -21,4 +22,5 @@ export const selectionCommentChinese: Record<keyof typeof selectionCommentEnglis
   '{{count}} comments': '{{count}} 条评论',
   'Remove Quote': '移除引用',
   'Remove Comments': '移除评论',
+  'Added to Chat': '已添加到聊天',
 }

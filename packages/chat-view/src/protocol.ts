@@ -142,7 +142,9 @@ export type HostInbound =
    * `directory` is the file's folder on the host: relative links resolve
    * against it, as they do in the desktop's Markdown editor.
    */
-  | { type: 'showMarkdownDocument'; text: string; directory: string }
+  | { type: 'showMarkdownDocument'; text: string; directory: string; path: string }
+  /** The text file a `code-document` view lists, scrolled to `line` when given. */
+  | { type: 'showCodeDocument'; text: string; path: string; line?: number }
   /**
    * The session the document draws mods for, as the client id the desktop
    * stamps this phone with; `null` when the session's harness draws none.

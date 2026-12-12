@@ -9,13 +9,14 @@ import { CodeDocumentContent, type CodeDocument } from './CodeDocumentView'
 Element.prototype.scrollIntoView = () => {}
 
 const DOC: CodeDocument = { path: '/repo/src/a.ts', text: 'const a = 1\nconst b = 2\nconst c = 3\n', line: 2 }
-let root: Root | undefined
+const roots: Root[] = []
 
 function render(doc: CodeDocument): HTMLElement {
   const host = document.createElement('div')
   document.body.append(host)
-  root = createRoot(host)
-  act(() => root!.render(createElement(CodeDocumentContent, { document: doc, scheme: 'dark' })))
+  const root = createRoot(host)
+  roots.push(root)
+  act(() => root.render(createElement(CodeDocumentContent, { document: doc, scheme: 'dark' })))
   return host
 }
 
@@ -24,13 +25,21 @@ function code(host: HTMLElement, line: number): Node {
   return host.querySelector(`[data-line="${line}"]`)!.lastElementChild!
 }
 
-afterEach(() => { act(() => root?.unmount()); document.body.innerHTML = '' })
+afterEach(() => { act(() => roots.splice(0).forEach((root) => root.unmount())); document.body.innerHTML = '' })
 
 describe('code document', () => {
   it('lists one row per line, the final newline adding none, and marks the cited one', () => {
     const host = render(DOC)
     expect(host.querySelectorAll('[data-line]')).toHaveLength(3)
     expect(host.querySelector('[data-cited]')?.getAttribute('data-line')).toBe('2')
+  })
+
+  it('highlights file names fence tags do not cover, and leaves unknown ones plain', () => {
+    const colors = (path: string, text: string) => new Set([...render({ path, text }).querySelectorAll<HTMLElement>('[data-line] > span:last-child span[style]')].map((span) => span.style.color)).size
+    expect(colors('/repo/include/a.h', 'int main(void) { return 0; }')).toBeGreaterThan(1)
+    expect(colors('/repo/Gemfile', "gem 'rails', '~> 8.0'")).toBeGreaterThan(1)
+    expect(colors('C:\\repo\\Dockerfile', 'FROM node:22\nRUN npm ci')).toBeGreaterThan(1)
+    expect(colors('/repo/LICENSE', 'MIT License')).toBe(0)
   })
 
   it('quotes a selection with the file and its lines, not the gutter numbers', () => {

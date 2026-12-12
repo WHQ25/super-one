@@ -11,10 +11,8 @@ module.exports = {
   preset: 'jest-expo',
   testMatch: ['<rootDir>/src/**/*.test.tsx'],
   setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
-  // jest-expo's list plus the ESM-only highlighter (`lowlight` and its `devlop`
-  // assert helper); highlight.js itself ships CommonJS and needs no transform.
   transformIgnorePatterns: [
-    '/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|lowlight|devlop))',
+    '/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base))',
     '/node_modules/react-native-reanimated/plugin/',
   ],
   moduleNameMapper: {

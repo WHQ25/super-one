@@ -100,12 +100,15 @@ export function FilePreviewModal({ state, covered = [], ports, onDismiss, onStar
   }
 
   // Add to Chat lands in a composer the preview covers, so say it happened.
-  const pagePorts = useMemo(() => documentPorts && {
-    ...documentPorts,
-    addSelectionToChat: async (text: string) => {
-      await documentPorts.addSelectionToChat?.(text)
-      setFeedback({ message: FILE_PREVIEW_TEXT.addedToChat, tone: 'info' })
-    },
+  const pagePorts = useMemo(() => {
+    const add = documentPorts?.addSelectionToChat
+    return add ? {
+      ...documentPorts,
+      addSelectionToChat: async (text: string) => {
+        await add(text)
+        setFeedback({ message: FILE_PREVIEW_TEXT.addedToChat, tone: 'info' })
+      },
+    } : documentPorts
   }, [documentPorts])
 
   useEffect(() => {

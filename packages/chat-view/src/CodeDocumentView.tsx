@@ -18,10 +18,18 @@ export const CODE_HIGHLIGHT_MAX_CHARS = 128 * 1024
 
 type Token = { content: string; color?: string }
 
+/** File names and extensions fence tags don't cover, onto grammars the document already holds. */
+const FILE_GRAMMARS: Record<string, string> = {
+  jsonc: 'json', json5: 'json', pyi: 'python', h: 'c', cc: 'cpp', cxx: 'cpp', hpp: 'cpp', hh: 'cpp', hxx: 'cpp',
+  fish: 'shellscript', plist: 'xml', xib: 'xml', storyboard: 'xml', mdx: 'markdown',
+  cfg: 'ini', conf: 'ini', properties: 'ini', gemfile: 'ruby', rakefile: 'ruby', podfile: 'ruby',
+}
+
 function grammarName(path: string): string {
-  const name = path.slice(path.lastIndexOf('/') + 1)
+  const name = path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1).toLowerCase()
   const dot = name.lastIndexOf('.')
-  return dot > 0 ? name.slice(dot + 1) : name
+  const key = dot > 0 ? name.slice(dot + 1) : name
+  return FILE_GRAMMARS[key] ?? key
 }
 
 function tokenLines(doc: CodeDocument, scheme: DocumentTheme['scheme']): Token[][] {

@@ -66,6 +66,7 @@ export type MobileUpdateManifest = {
   /** Builds below this are refused service and must update to keep running. */
   minSupportedBuildCode: number
   releasedAt: string
+  runtimeVersion?: string
   /** Android only -- the APK to download and install. */
   artifact?: MobileUpdateArtifact
   /** iOS only -- where a tester goes to update, since we cannot install. */
@@ -224,6 +225,12 @@ export function parseMobileUpdateManifest(
     buildCode,
     minSupportedBuildCode,
     releasedAt,
+  }
+
+  if (o.runtimeVersion !== undefined) {
+    const runtimeVersion = nonEmptyString(o.runtimeVersion)
+    if (!runtimeVersion) return null
+    manifest.runtimeVersion = runtimeVersion
   }
 
   if (platform === 'android') {

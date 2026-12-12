@@ -48,10 +48,11 @@ describe('parseArgs', () => {
 
   it('defaults the floor to unset so a publish inherits it', () => {
     const args = parseArgs(
-      ['--platform', 'android', '--version', '1.0.0', '--build-code', '42', '--apk', 'a.apk'],
+      ['--platform', 'android', '--version', '1.0.0', '--build-code', '42', '--apk', 'a.apk', '--runtime-version', 'abc123'],
       REPO_ROOT,
     )
     expect(args.minSupportedBuildCode).toBeNull()
+    expect(args.runtimeVersion).toBe('abc123')
     expect(args.upload).toBe(false)
     expect(args.rollback).toBe(false)
   })
@@ -171,6 +172,7 @@ describe('buildManifest', () => {
       version: '1.0.0',
       plan,
       releasedAt: '2026-09-11T00:00:00.000Z',
+      runtimeVersion: '76413c04a1baeec9a0ce712f73fae9ecb46b3a42',
       artifact: {
         url: 'https://dl.super-one.dev/mobile/android/superone-v1.0.0-build43.apk',
         md5: '0123456789abcdef0123456789abcdef',

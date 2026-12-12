@@ -162,6 +162,16 @@ describe('parseMobileUpdateManifest', () => {
   it('rejects a manifest published under the wrong platform prefix', () => {
     expect(parseMobileUpdateManifest(iosManifest(), 'android')).toBeNull()
   })
+
+  it('preserves optional runtimeVersion and rejects blank values', () => {
+    const withRuntime = parseMobileUpdateManifest(
+      androidManifest({ runtimeVersion: '76413c04a1baeec9a0ce712f73fae9ecb46b3a42' }),
+      'android',
+    )
+    expect(withRuntime?.runtimeVersion).toBe('76413c04a1baeec9a0ce712f73fae9ecb46b3a42')
+    expect(parseMobileUpdateManifest(androidManifest({ runtimeVersion: '   ' }), 'android')).toBeNull()
+    expect(parseMobileUpdateManifest(androidManifest({ runtimeVersion: 123 }), 'android')).toBeNull()
+  })
 })
 
 describe('evaluateMobileUpdate', () => {

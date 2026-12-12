@@ -50,6 +50,13 @@ import { DOWNLOAD_BASE_URL, MAC_UPDATE_MANIFEST } from '../packages/shared/src/d
 import { compareCliVersions } from '../packages/shared/src/environment/cli-version.ts'
 import { MIN_PHONE_DESKTOP_VERSION } from '../packages/relay-client/src/phone-version.ts'
 import { awsEnv, R2_BUCKET as BUCKET, r2Endpoint, readR2Object, requireR2Credentials } from './lib/r2'
+import {
+  assertBuildCodeAdvances,
+  listRemoteMobileTags,
+  mobileTagPrefix,
+  readCheckoutBuildCode,
+} from './lib/mobile-tags'
+export { assertBuildCodeAdvances }
 
 // The APK sits at a key that encodes its own build code, so it can never be
 // replaced in place -- a year of browser/CDN caching is the correct answer.
@@ -65,6 +72,7 @@ export type PublishArgs = {
   buildCode: number
   apkPath: string | null
   testflightUrl: string | null
+  runtimeVersion: string | null
   minSupportedBuildCode: number | null
   outDir: string
   upload: boolean
@@ -79,6 +87,7 @@ export function parseArgs(argv: string[], repoRoot: string): PublishArgs {
   let buildCode: number | null = null
   let apkPath: string | null = null
   let testflightUrl: string | null = null
+  let runtimeVersion: string | null = null
   let minSupportedBuildCode: number | null = null
   let outDir = join(repoRoot, 'staging-mobile')
   let upload = false
@@ -110,6 +119,8 @@ export function parseArgs(argv: string[], repoRoot: string): PublishArgs {
       apkPath = resolve(argv[++i] ?? '')
     } else if (a === '--testflight-url') {
       testflightUrl = (argv[++i] ?? '').trim()
+    } else if (a === '--runtime-version') {
+      runtimeVersion = (argv[++i] ?? '').trim() || null
     } else if (a === '--min-supported-build-code') {
       minSupportedBuildCode = intArg(argv[++i], '--min-supported-build-code')
     } else if (a === '--out') {
@@ -148,6 +159,7 @@ export function parseArgs(argv: string[], repoRoot: string): PublishArgs {
     buildCode,
     apkPath,
     testflightUrl,
+    runtimeVersion,
     minSupportedBuildCode,
     outDir,
     upload,
@@ -260,6 +272,7 @@ export function buildManifest(input: {
   version: string
   plan: PublishPlan
   releasedAt: string
+  runtimeVersion?: string
   artifact?: { url: string; md5: string; sizeBytes: number }
   testflightUrl?: string
 }): MobileUpdateManifest {
@@ -271,6 +284,7 @@ export function buildManifest(input: {
     minSupportedBuildCode: input.plan.minSupportedBuildCode,
     releasedAt: input.releasedAt,
   }
+  if (input.runtimeVersion) manifest.runtimeVersion = input.runtimeVersion
   if (input.artifact) manifest.artifact = input.artifact
   if (input.testflightUrl) manifest.testflightUrl = input.testflightUrl
   return manifest
@@ -339,15 +353,55 @@ function summarize(plan: PublishPlan, platform: MobileUpdatePlatform, track: Mob
   return lines
 }
 
+function runCheckBuildCode(argv: string[], repoRoot: string): void {
+  let platform: MobileUpdatePlatform | null = null
+  let track: MobileUpdateTrack = 'stable'
+  let buildCode: number | null = null
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    if (a === '--platform') {
+      const v = argv[++i]
+      if (v !== 'android' && v !== 'ios') throw new Error(`--platform must be android|ios (got ${v})`)
+      platform = v
+    } else if (a === '--track') {
+      const v = argv[++i]
+      if (v !== 'stable' && v !== 'alpha') throw new Error(`--track must be stable|alpha (got ${v})`)
+      track = v
+    } else if (a === '--build-code') {
+      const n = Number(argv[++i])
+      if (!Number.isSafeInteger(n) || n <= 0) throw new Error(`--build-code requires a positive integer`)
+      buildCode = n
+    } else {
+      throw new Error(`unknown arg: ${a}`)
+    }
+  }
+  if (!platform) throw new Error('--platform is required')
+  const code = buildCode ?? readCheckoutBuildCode(repoRoot)
+  const published = fetchPublishedManifest(platform, track)
+  const tags = listRemoteMobileTags(repoRoot, mobileTagPrefix(platform, track))
+  const highest = assertBuildCodeAdvances({
+    buildCode: code,
+    publishedBuildCode: published?.buildCode ?? null,
+    tags,
+    platform,
+    track,
+  })
+  console.log(`ok: ${platform} (${track}) build code ${code} advances highest shipped ${highest}`)
+}
+
 async function main(): Promise<void> {
+  const repoRoot = resolve(import.meta.dirname, '..')
   if (process.argv[2] === '--check-stable-floor') {
     const stable = fetchStableDesktopVersion()
     assertStableDesktopServesPhone(stable)
     console.log(`ok: stable desktop ${stable} serves phones requiring ${MIN_PHONE_DESKTOP_VERSION}`)
     return
   }
+  if (process.argv[2] === '--check-build-code') {
+    runCheckBuildCode(process.argv.slice(3), repoRoot)
+    return
+  }
 
-  const repoRoot = resolve(import.meta.dirname, '..')
   const args = parseArgs(process.argv.slice(2), repoRoot)
 
 
@@ -387,6 +441,7 @@ async function main(): Promise<void> {
     version: args.version,
     plan,
     releasedAt: new Date().toISOString(),
+    runtimeVersion: args.runtimeVersion ?? undefined,
     artifact,
     testflightUrl: args.testflightUrl ?? undefined,
   })

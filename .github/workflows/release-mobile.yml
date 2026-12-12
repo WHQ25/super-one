@@ -220,6 +220,15 @@ jobs:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
         run: bun scripts/publish-mobile-update.ts --check-stable-floor
 
+      - name: Check build code advances
+        if: ${{ inputs.build_id == '' }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+        run: bun scripts/publish-mobile-update.ts --check-build-code --platform android --track "${TRACK}"
+
       - name: Resolve the APK
         id: build
         env:
@@ -335,6 +344,15 @@ jobs:
           set -euo pipefail
           ARGS=(--platform android --track "${TRACK}" --version "${APP_VERSION}" --build-code "${BUILD_CODE}"
                 --apk superone.apk --out staging-mobile)
+          RUNTIME_VERSION=""
+          if [ -z "${INPUT_BUILD_ID}" ]; then
+            RUNTIME_VERSION="$(cd apps/mobile && APP_VARIANT="$( [ "${TRACK}" = alpha ] && echo alpha || true )" bunx @expo/fingerprint fingerprint:generate --platform android | jq -r '.hash // empty')"
+          elif [ -f apps/mobile/build.json ]; then
+            RUNTIME_VERSION="$(jq -r '(if type=="array" then . else [.] end) | map(select(.platform == "ANDROID" and .status == "FINISHED")) | .[0].runtimeVersion // empty' apps/mobile/build.json)"
+          fi
+          if [ -n "${RUNTIME_VERSION}" ]; then
+            ARGS+=(--runtime-version "${RUNTIME_VERSION}")
+          fi
           if [ -n "${INPUT_MIN_SUPPORTED}" ]; then
             ARGS+=(--min-supported-build-code "${INPUT_MIN_SUPPORTED}")
           fi
@@ -550,6 +568,15 @@ jobs:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
         run: bun scripts/publish-mobile-update.ts --check-stable-floor
 
+      - name: Check build code advances
+        if: ${{ inputs.build_id == '' }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+        run: bun scripts/publish-mobile-update.ts --check-build-code --platform ios --track "${TRACK}"
+
       - name: Build on EAS
         id: build
         working-directory: apps/mobile
@@ -629,6 +656,15 @@ jobs:
           set -euo pipefail
           ARGS=(--platform ios --track "${TRACK}" --version "${APP_VERSION}" --build-code "${BUILD_CODE}"
                 --testflight-url "${TESTFLIGHT_URL}" --out staging-mobile)
+          RUNTIME_VERSION=""
+          if [ -z "${INPUT_BUILD_ID}" ]; then
+            RUNTIME_VERSION="$(cd apps/mobile && APP_VARIANT="$( [ "${TRACK}" = alpha ] && echo alpha || true )" bunx @expo/fingerprint fingerprint:generate --platform ios | jq -r '.hash // empty')"
+          elif [ -f apps/mobile/build.json ]; then
+            RUNTIME_VERSION="$(jq -r '(if type=="array" then . else [.] end) | map(select(.platform == "IOS" and .status == "FINISHED")) | .[0].runtimeVersion // empty' apps/mobile/build.json)"
+          fi
+          if [ -n "${RUNTIME_VERSION}" ]; then
+            ARGS+=(--runtime-version "${RUNTIME_VERSION}")
+          fi
           if [ -n "${INPUT_MIN_SUPPORTED}" ]; then
             ARGS+=(--min-supported-build-code "${INPUT_MIN_SUPPORTED}")
           fi

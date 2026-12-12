@@ -348,31 +348,16 @@ has been running as alpha, packaged under the stable identity:
 4. Then Step 7 (publish, notes from `[Unreleased]`) and Step 8 (set-latest with
    `-f variant=stable`; add `-f legacy_root=true` if this release must also
    collect pre-variant clients), then Step 8.5 with CLI + harness and relay if due.
-5. **Stable phone apps**, after set-latest (the workflow checks the phone's
-   `MIN_PHONE_DESKTOP_VERSION` against `stable/desktop-mac.yml`, so the new
-   stable desktop must be live first), from the same SHA:
-   ```bash
-   gh workflow run release-mobile.yml --ref main \
-     -f platform=both -f android_profile=internal -f ios_profile=production \
-     -f ref=<the alpha SHA> -f dry_run=false
-   ```
-   It reuses that commit's build code, so **check it in Step 1 of the cut**:
-   `BUILD_CODE` at the alpha SHA must be above the stable apps' published
-   `buildCode`s *and* every build code the stable apps ever shipped (a
-   rolled-back pointer reads lower than what phones run; `git tag -l
-   'mobile/android/v*' 'mobile/ios/v*'` lists them). If it is not, the cut
-   is from a stale alpha: release a new alpha first (its bump commit moves
-   the code past them), then cut that one. Reusing a shipped code fails on
-   iOS (App Store Connect rejects a seen `CFBundleVersion`) and on Android
-   strands the phones already on it (an equal `versionCode` is no update).
-   A matching code is expected only when a stable build already exists
-   from *this* SHA (its `mobile/<platform>/v*-build<N>` tag points at it, e.g.
-   one shipped early and was rolled back): build nothing, re-point each
-   platform at it with `build_id` (`mobile.md` → **Recovery**, rollback row).
-   When a stable app's current build already has the runtime (`mobile.md` →
-   **Decide** on its stable channel, `APP_VARIANT` unset), that platform takes a
-   stable OTA through Step 8.5's `mobile_ota` instead of a native build — the
-   usual case for a hotfix cut.
+5. **Stable phone apps**, decided in Step 1 with `bun scripts/decide-mobile-release.ts --track stable --ref <the alpha SHA>` (always check runtime eligibility **first**, before checking `BUILD_CODE`):
+   - **OTA platforms** (shipped stable binary already matches this fingerprint): ship through Step 8.5's `mobile_ota` (`android` / `ios` / `both`). No native build and no `BUILD_CODE` bump are needed even if `BUILD_CODE` equals the shipped stable build code.
+   - **Native platforms** (fingerprint moved since the shipped stable binary): run after set-latest (the workflow checks the phone's `MIN_PHONE_DESKTOP_VERSION` against `stable/desktop-mac.yml`, so the new stable desktop must be live first), from the same SHA:
+     ```bash
+     gh workflow run release-mobile.yml --ref main \
+       -f platform=<android|ios|both> -f android_profile=internal -f ios_profile=production \
+       -f ref=<the alpha SHA> -f dry_run=false
+     ```
+     (Prefer local Android APK per `mobile.md` → **Local Android APK** with `--profile internal` when local Android SDK is available.)
+     A native build reuses that commit's build code, which `decide-mobile-release.ts` and `release-mobile.yml`'s `--check-build-code` guard both verify: `BUILD_CODE` at the alpha SHA must be above the stable apps' published `buildCode`s *and* every build code the stable apps ever shipped (`git tag -l 'mobile/android/v*' 'mobile/ios/v*'`). If it is not, release a new alpha first (its bump commit moves the code past them), then cut that one. A matching code is expected only when a stable build already exists from *this* SHA (its `mobile/<platform>/v*-build<N>` tag points at it, e.g. one shipped early and was rolled back): build nothing, re-point each platform at it with `build_id` (`mobile.md` → **Recovery**, rollback row).
 
 The alpha line keeps moving independently; nothing about the stable cut changes
 `package.json`, so the next alpha release continues from where it was.

@@ -61,71 +61,32 @@ it was run; lack of a smoke record is not itself a publication blocker.
 
 ## Decide (per platform)
 
-Run for `android` and `ios`, each on channel `alpha` with tag prefix
-`mobile/<platform>-alpha/`:
+Run the unified decision script from the repo root (after `git fetch origin --tags --quiet`):
 
-1. **Baseline**: whichever is newer of the last OTA on the platform's channel and
-   the last native build tag under its prefix —
-   ```bash
-   cd apps/mobile
-   GROUP=$(bunx eas-cli@24.0.0 update:list --branch <channel> --limit 1 --json --non-interactive | jq -r '.currentPage[0].group')
-   bunx eas-cli@24.0.0 update:view "$GROUP" --json | jq -r '.[0].gitCommitHash'
-   git tag -l '<tag prefix>v*' --sort=-creatordate | head -1
-   ```
-   The fingerprint must be computed with `APP_VARIANT=alpha` — the variant
-   identity is part of it.
-   (`update:list` does not carry the commit; `update:view` does.) Compare the two
-   with `git merge-base --is-ancestor`; the descendant is the baseline.
-2. **What goes out**: commits since the baseline touching the mobile closure —
-   ```bash
-   git log --oneline --no-decorate <baseline>..HEAD -- \
-     ':/apps/mobile' ':/packages/chat-view' ':/packages/chat-core' ':/packages/relay-client' ':/packages/shared'
-   ```
-   The `:/` prefix anchors the paths at the repo root; item 1 and 3 run inside
-   `apps/mobile`, where bare paths silently match nothing and read as `nothing`.
-   Empty → `nothing` for this platform.
-3. **Runtime check** — the same guard `update-mobile.yml` runs:
-   ```bash
-   cd apps/mobile
-   HASH=$(bunx @expo/fingerprint fingerprint:generate --platform <platform> | jq -r .hash)
-   bunx eas-cli@24.0.0 build:list --platform <platform> --channel <channel> --status finished \
-     --fingerprint-hash "$HASH" --limit 1 --json --non-interactive \
-     | jq -r '.[0].appBuildVersion // "NOT SHIPPED"'
-   ```
-   A build number → **OTA** onto that build. `NOT SHIPPED` is not yet native.
-   `eas build --local` publishes an APK to R2 and tags
-   `mobile/<platform>-alpha/v<version>-build<N>`, but it does not create an EAS
-   build, so `build:list` cannot see that runtime. Before choosing native,
-   resolve the published `buildCode` from `latest.json` to its tag and compare
-   fingerprint inputs with the checkout:
-   ```bash
-   git diff --quiet <tag>..HEAD -- apps/mobile \
-     ':!apps/mobile/src' ':!apps/mobile/scripts' ':!apps/mobile/build-code.js' \
-     ':!apps/mobile/jest.setup.ts' \
-     ':!apps/mobile/*.md' ':!apps/mobile/**/*.md' \
-     ':!apps/mobile/**/*.test.ts' ':!apps/mobile/**/*.test.tsx'
-   ```
-   `apps/mobile/**/*.md` does not match markdown that sits directly in
-   `apps/mobile` (`README.preview.md` and the other package-root notes). Those
-   files are not fingerprint inputs; leaving them in the diff makes a local
-   APK look like it needs a native rebuild.
-   An empty diff means the published binary already runs this fingerprint
-   (`build-code.js` is ignored by `fingerprint.config.js`; JS under `src` is
-   what an OTA ships). `scripts/` is not a fingerprint source either:
-   generators write that JS, or an asset that remains in the diff. That
-   platform is **OTA** onto the published build code.
-   Do not bump `build-code.js`. A non-empty diff is **native**: an OTA would
-   publish to a runtime nobody runs.
+```bash
+bun scripts/decide-mobile-release.ts --track alpha
+# For a stable cut at an alpha commit:
+bun scripts/decide-mobile-release.ts --track stable --ref <the alpha SHA>
+```
 
-   `update-mobile.yml` repeats this. An EAS miss falls through to the newest
-   `mobile/<platform>[-alpha]/v*-build<N>` tag — runners get 403 from
-   `dl.super-one.dev`, so the guard cannot read `latest.json` — and the same
-   fingerprint-input diff. An empty diff is OTA onto that build; a non-empty
-   diff fails the run.
+Pass `--json` when you need structured output. The script runs the exact same rules
+as `update-mobile.yml` per platform (`android` and `ios`):
 
-Report one line per platform: `android: OTA (runtime = build 29, 6 commits since
-a7729d22)`, `ios: native → build 30 (fingerprint 8171a5f1 not shipped)`, or
-`android: nothing (no mobile commits since <baseline>)`.
+1. **Baseline**: whichever is newer of the last OTA on the platform's channel
+   (`alpha` on both for alpha; `internal` / `production` for stable) and the
+   last native build tag under `mobile/<platform>[-alpha]/`.
+2. **What goes out**: commits since the baseline touching the mobile closure
+   (`:/apps/mobile`, `:/packages/chat-view`, `:/packages/chat-core`,
+   `:/packages/relay-client`, `:/packages/shared`). Empty → `nothing`.
+3. **Runtime check** (checked *before* any build-code check — when a shipped
+   binary already runs this fingerprint, the platform takes **OTA** regardless
+   of `BUILD_CODE`):
+   - `eas build:list --platform <platform> --channel <channel> --status finished --fingerprint-hash "$HASH"` (with `APP_VARIANT=alpha` for alpha, unset for stable).
+   - If that misses (e.g. a local Android APK from `eas build --local`), check the published `latest.json`'s `runtimeVersion` against `$HASH`.
+   - For older manifests without `runtimeVersion`, check the fast-path `git diff --quiet <tag>..<ref> -- apps/mobile` (excluding `src`, `scripts`, `build-code.js`, `jest.config.js`, `jest.setup.ts`, `*.md`, `**/*.md`, `**/*.test.ts`, `**/*.test.tsx`). If that diff is non-empty (e.g. a pure-JS dependency change in `apps/mobile/package.json`), compute the real `@expo/fingerprint` at `<tag>` in a temporary detached worktree and compare hashes. Only a real hash mismatch is **native**.
+4. **Build code readiness** (only for `native` platforms): compares `BUILD_CODE` at `<ref>` against both the published `latest.json` and every `mobile/<platform>[-alpha]/v*-build*` tag. `release-mobile.yml` enforces the same `--check-build-code` guard before queueing EAS.
+
+Report the one line per platform printed by the script in the Step 1 confirmation.
 
 ## `/release mobile`
 

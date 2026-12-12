@@ -34,6 +34,14 @@ beforeEach(() => {
     }
     writeFileSync(dest, process.env.FAKE_MANIFEST)
   `, { mode: 0o755 })
+  writeFileSync(join(scratch, 'git'), `#!${process.execPath}
+    const args = process.argv.slice(2)
+    if (args[0] === 'ls-remote') {
+      process.stdout.write(process.env.FAKE_GIT_TAGS || '')
+      process.exit(0)
+    }
+    process.exit(1)
+  `, { mode: 0o755 })
 })
 
 afterEach(() => rmSync(scratch, { recursive: true, force: true }))
@@ -124,6 +132,37 @@ describe('stable mobile release preflight', () => {
     expect(res.status, res.stderr).toBe(0)
     expect(readFileSync(join(scratch, 'aws-calls'), 'utf8')).toContain('https://explicit.r2.cloudflarestorage.com')
   })
+
+  it('refuses a build code that does not advance published manifests or historical tags', () => {
+    const published = JSON.stringify({
+      schemaVersion: 1,
+      platform: 'ios',
+      version: '1.0.0',
+      buildCode: 49,
+      minSupportedBuildCode: 0,
+      releasedAt: '2026-10-14T00:00:00.000Z',
+      testflightUrl: 'https://testflight.apple.com/join/abcd1234',
+    })
+    const blocked = runScript(
+      ['scripts/publish-mobile-update.ts', '--check-build-code', '--platform', 'ios', '--track', 'stable', '--build-code', '50'],
+      {
+        FAKE_MANIFEST: published,
+        FAKE_GIT_TAGS: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\trefs/tags/mobile/ios/v1.0.0-build50\n',
+      },
+    )
+    expect(blocked.status).toBe(1)
+    expect(blocked.stderr).toContain('build code 50 does not advance the highest shipped ios (stable) build 50')
+
+    const allowed = runScript(
+      ['scripts/publish-mobile-update.ts', '--check-build-code', '--platform', 'ios', '--track', 'stable', '--build-code', '51'],
+      {
+        FAKE_MANIFEST: published,
+        FAKE_GIT_TAGS: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\trefs/tags/mobile/ios/v1.0.0-build50\n',
+      },
+    )
+    expect(allowed.status, allowed.stderr).toBe(0)
+    expect(allowed.stdout).toContain('ok: ios (stable) build code 51 advances highest shipped 50')
+  })
 })
 
 describe('other release pointer readers', () => {
@@ -181,6 +220,13 @@ describe('release-mobile workflow preflight placement', () => {
       const submitIndex = steps.findIndex((step: { name?: string }) => step.name === 'Submit to TestFlight')
       expect(submitIndex).toBeGreaterThan(index)
     }
+    const buildCodeIndex = steps.findIndex((step: { name?: string }) => step.name === 'Check build code advances')
+    expect(buildCodeIndex).toBeGreaterThanOrEqual(0)
+    expect(buildCodeIndex).toBeLessThan(buildIndex)
+    expect(steps[buildCodeIndex].if).toBe("${{ inputs.build_id == '' }}")
+    expect(steps[buildCodeIndex].run).toBe(
+      `bun scripts/publish-mobile-update.ts --check-build-code --platform ${platform} --track "\${TRACK}"`,
+    )
   })
 
   it('publishes a local Android APK without queueing EAS or iOS', () => {

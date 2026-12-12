@@ -322,9 +322,6 @@ vi.mock('@/components/sidebar/DraftsSection', () => ({
 vi.mock('@/components/sidebar/MiniAppHostGroup', () => ({
   MiniAppHostGroup: () => null,
 }))
-vi.mock('@/components/sidebar/ProjectHistoryList', () => ({
-  ProjectHistoryList: () => null,
-}))
 vi.mock('@/components/usage/UsageStatusIcon', () => ({
   UsageStatusIcon: () => null,
 }))

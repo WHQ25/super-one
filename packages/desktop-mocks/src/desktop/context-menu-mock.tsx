@@ -9,7 +9,6 @@ import {
   CircleCheck,
   FolderOpen,
   GitFork,
-  History,
   Link,
   MessageSquarePlus,
   Pencil,
@@ -143,7 +142,9 @@ export const FOLDER_ROW_CONTEXT_MENU: ContextMenuEntry[] = [
 ]
 
 export const PROJECT_ROW_CONTEXT_MENU: ContextMenuEntry[] = [
-  { kind: "item", icon: <History className={SIZE} />, label: "Session History", labelKey: "sidebar.contextMenu.sessionHistory" },
+  { kind: "item", icon: <CircleCheck className={SIZE} />, label: "Settle All Idle Sessions", labelKey: "sidebar.contextMenu.settleAllIdleSessions" },
+  { kind: "item", icon: <Pencil className={SIZE} />, label: "Edit Project", labelKey: "sidebar.contextMenu.editProject" },
+  { kind: "item", icon: <FolderOpen className={SIZE} />, label: "Open Folder", labelKey: "sidebar.contextMenu.openFolder" },
   { kind: "separator" },
   {
     kind: "item",

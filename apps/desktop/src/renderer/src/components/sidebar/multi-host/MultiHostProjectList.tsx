@@ -20,7 +20,6 @@ import { presenterFor } from '@/lib/multi-host/session-hover'
 import type { EnvironmentBucket, HostCheckout, SidebarGroupBy, SidebarSort } from '@/lib/multi-host/types'
 import { environmentUnreachable } from '@/lib/multi-host/unreachable-error'
 import { openCreateAutomation } from '@/lib/automation-composer-actions'
-import { ProjectHistoryList } from '@/components/sidebar/ProjectHistoryList'
 import { ProjectSidebarRow } from '@/components/sidebar/ProjectSidebarRow'
 import { countEnvironmentAttentionSessions, inputProjectPathKey } from '@/components/sidebar/session-state-utils'
 import { useChatStore } from '@/stores/chat'
@@ -29,7 +28,7 @@ import { hasFailedFirstSend } from '@/stores/chat-store/helpers/session-liveness
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { CloningProjectRow } from '@/components/sidebar/CloningProjectRow'
 import { useBackgroundCloneStore } from '@/stores/background-clones'
-import { SidebarCollapse, SidebarHeightMorph } from '@/components/sidebar/SidebarCollapse'
+import { SidebarCollapse } from '@/components/sidebar/SidebarCollapse'
 import { SidebarSectionLabel } from '@/components/sidebar/SidebarSectionLabel'
 import { foldProjectSettled, useSidebarSectionCollapsed } from '@/components/sidebar/sidebar-section-collapse'
 import { ProjectHoverCard } from '@/components/sidebar/multi-host/ProjectHoverCard'
@@ -455,13 +454,6 @@ export function MultiHostProjectList(props: MultiHostProjectListProps) {
             onSettleAllIdleSessions={props.onSettleAllIdleSessions}
             onEdit={props.onEditProject}
             onRemove={props.onRemoveProject}
-            onSwitchSession={props.onSwitchSession}
-            onPinSession={props.onPinSession}
-            onSettleSession={props.onSettleSession}
-            onRenameSession={props.onRenameSession}
-            onDeleteSession={props.onDeleteSession}
-            openingSessionId={props.openingSession?.folderPath === target.pathKey ? props.openingSession.sessionId : null}
-            initialSessions={props.folderSessions[target.pathKey]}
           >
             {group.checkouts.map((checkout) => {
               const bucket = environments.find((item) => item.environmentId === checkout.environmentId)
@@ -684,9 +676,7 @@ export function EnvironmentHeader({
 
 function RepoGroupHeader({
   name, open, locked = false, checkouts, environments,
-  onToggle, onNewSession, onSettleAllIdleSessions, onEdit, onRemove,
-  onSwitchSession, onPinSession, onSettleSession, onRenameSession, onDeleteSession,
-  openingSessionId, initialSessions, children,
+  onToggle, onNewSession, onSettleAllIdleSessions, onEdit, onRemove, children,
 }: {
   name: string
   open: boolean
@@ -699,17 +689,9 @@ function RepoGroupHeader({
   onSettleAllIdleSessions?: MultiHostProjectListProps['onSettleAllIdleSessions']
   onEdit: (folder: RecentFolder) => void
   onRemove: (folder: RecentFolder) => void
-  onSwitchSession: MultiHostProjectListProps['onSwitchSession']
-  onPinSession: MultiHostProjectListProps['onPinSession']
-  onSettleSession: MultiHostProjectListProps['onSettleSession']
-  onRenameSession: MultiHostProjectListProps['onRenameSession']
-  onDeleteSession: MultiHostProjectListProps['onDeleteSession']
-  openingSessionId: string | null
-  initialSessions: SessionHistoryEntry[] | undefined
   children: ReactNode
 }) {
   const { t } = useTranslation()
-  const [history, setHistory] = useState(false)
   const target = preferredCheckout(checkouts)
   const targetLabel = (checkout: HostCheckout) => {
     const bucket = environments.find((item) => item.environmentId === checkout.environmentId)
@@ -819,10 +801,7 @@ function RepoGroupHeader({
           ) : (
             <button
               type="button"
-              onClick={() => {
-                if (history) setHistory(false)
-                onToggle()
-              }}
+              onClick={onToggle}
               className="flex min-w-0 flex-1 items-center text-left"
             >
               <SidebarHoverChevron
@@ -883,25 +862,9 @@ function RepoGroupHeader({
       </AdaptiveContextMenu>
       </ProjectHoverCard>
       <div className="pl-1">
-        <SidebarHeightMorph morphKey={history}>
-        {!locked && history ? (
-          <ProjectHistoryList
-            folderPath={target.pathKey}
-            initialSessions={initialSessions}
-            openingSessionId={openingSessionId}
-            onClose={() => setHistory(false)}
-            onSwitchSession={onSwitchSession}
-            onPinSession={onPinSession}
-            onSettleSession={onSettleSession}
-            onRenameSession={onRenameSession}
-            onDeleteSession={onDeleteSession}
-          />
-        ) : (
-          <SidebarCollapse open={open && !locked} unmountClosed>
-            {children}
-          </SidebarCollapse>
-        )}
-        </SidebarHeightMorph>
+        <SidebarCollapse open={open && !locked} unmountClosed>
+          {children}
+        </SidebarCollapse>
       </div>
     </div>
   )

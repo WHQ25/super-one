@@ -26,7 +26,6 @@ import { openCreateAutomation, openEditAutomation } from '@/lib/automation-compo
 import { SessionRow, type SessionRowCallbacks } from './SessionRow'
 import type { SessionHoverModel } from '@/lib/multi-host/session-hover'
 import { ActiveSessionList } from './ActiveSessionList'
-import { ProjectHistoryList } from './ProjectHistoryList'
 import { SettledSection } from './SettledSection'
 import { SidebarCollapse, SidebarHeightMorph } from './SidebarCollapse'
 import { foldProjectSettled } from './sidebar-section-collapse'
@@ -185,7 +184,6 @@ export function visibleChildSessions(
 }
 
 export interface ProjectFocusActions {
-  openHistory: () => void
   openAutomation: () => void
 }
 
@@ -373,7 +371,6 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
     return sig
   }))
 
-  const [historyMode, setHistoryMode] = useState(false)
   /** Parent session ids whose collab child list is fully expanded. Default: collapsed. */
   const [expandedChildrenIds, setExpandedChildrenIds] = useState<Set<string>>(
     () => new Set(initialExpandedChildIds ?? []),
@@ -394,12 +391,6 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
     (folderPath: string, sessionId: string) => onSwitchSession(folderPath, sessionId, { revealProject: false }),
     [onSwitchSession],
   )
-
-  const openHistory = useCallback(() => {
-    if (offline || folder.missing) return
-    setHistoryMode(true)
-    if (!open) onToggleExpand(folder.path)
-  }, [offline, folder.missing, open, onToggleExpand, folder.path])
 
   const scheduledBySession = useScheduledSendsStore((s) => s.bySession)
 
@@ -611,11 +602,11 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
 
   useEffect(() => {
     if (!focusActionsRef) return
-    focusActionsRef.current = { openHistory, openAutomation }
+    focusActionsRef.current = { openAutomation }
     return () => {
       focusActionsRef.current = null
     }
-  }, [focusActionsRef, openHistory, openAutomation])
+  }, [focusActionsRef, openAutomation])
 
   const openAutomationDetail = useCallback((automation: Automation, mode: 'view' | 'edit' = 'view') => {
     void openEditAutomation({ automation, mode, onSaved: refreshAutomations })
@@ -637,14 +628,9 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
   const folderMenuItems: AdaptiveMenuEntry[] = [
     ...(!folder.missing
       ? ([
-          // History opens the session list. A disconnected environment has no list to open.
-          ...(!offline
-            ? [
-                { kind: 'item' as const, id: 'history', label: t('sidebar.contextMenu.sessionHistory'), icon: Search, onSelect: openHistory },
-                ...(onSettleAllIdleSessions
-                  ? [{ kind: 'item' as const, id: 'settle-all-idle', label: t('sidebar.contextMenu.settleAllIdleSessions'), icon: CircleCheck, onSelect: () => onSettleAllIdleSessions(folder.path) }]
-                  : []),
-              ]
+          // A disconnected environment has no sessions to settle.
+          ...(!offline && onSettleAllIdleSessions
+            ? [{ kind: 'item' as const, id: 'settle-all-idle', label: t('sidebar.contextMenu.settleAllIdleSessions'), icon: CircleCheck, onSelect: () => onSettleAllIdleSessions(folder.path) }]
             : []),
           // Gated on !missing: with the root gone there is nothing
           // meaningful to point workspace folders at.
@@ -676,7 +662,6 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
             onClick={(event) => {
               if (folder.missing || offline) return
               recordSidebarFocusClick(event, `project:${focusEnvironmentId ?? ''}:${folder.path}`)
-              if (historyMode) setHistoryMode(false)
               onToggleExpand(folder.path)
             }}
             onDoubleClick={(event) => {
@@ -757,7 +742,7 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
 
       {/* Everything under the project header sits one step in. A merged repository indents its own children. */}
       <div className={cn(!sessionsOnly && 'pl-1', fill && 'flex h-full min-h-0 flex-col')}>
-        <SidebarHeightMorph morphKey={`${open}:${historyMode}`} fill={fill} className={cn(fill && 'h-full')}>
+        <SidebarHeightMorph morphKey={open} fill={fill} className={cn(fill && 'h-full')}>
         {!sessionsOnly && open && projectAutomations.length > 0 && (
           <div className="overflow-hidden">
             <button
@@ -814,19 +799,7 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
           />
         )}
 
-          {historyMode ? (
-            <ProjectHistoryList
-              folderPath={folder.path}
-              initialSessions={allSessions}
-              openingSessionId={openingSessionId}
-              onClose={() => setHistoryMode(false)}
-              onSwitchSession={switchSessionInPlace}
-              onPinSession={onPinSession}
-              onSettleSession={onSettleSession}
-              onRenameSession={onRenameSession}
-              onDeleteSession={onDeleteSession}
-            />
-          ) : derived.showSessions ? (
+          {derived.showSessions ? (
             <div className={cn('flex min-w-0 flex-col py-0.5', fill && 'min-h-0 flex-1')}>
               {derived.groupsToShow.length === 0 ? (
                 sessionsLoading || sessionsOnly || projectSettled.length > 0 ? null : (
@@ -911,7 +884,7 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
               )}
             </div>
           ) : null}
-        {showSettled && open && !historyMode && projectSettled.length > 0 && (
+        {showSettled && open && projectSettled.length > 0 && (
           <div className={cn(fill && 'shrink-0')}>
           <SettledSection
             folderPath={folder.path}

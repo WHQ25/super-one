@@ -201,7 +201,11 @@ sizes live on the workspace cache, so a remounted drawer opens at them. With one
 host the projects stay in the drawer's own scroll. Turn off is phone-local: `applyMutedEnvironments`
 draws the host offline, the phone stops following its feed and reading its
 projects, and the set persists per pairing (`mutedEnvironmentsKey`). The host itself
-is untouched, and a session already open on it stays open. Focusing a project
+is untouched, and a session already open on it stays open. Project focus sizes each
+checkout's session list the same way (`focusListMaxHeights`): the pane less the
+rows above, host headings and folded or offline hosts is shared with
+`shareListRoom`, so a short list leaves its room to a long one and a single
+checkout takes the whole pane. Focusing a project
 gathers every host's settled sessions into one **Settled** group pinned below
 the active lists (`FocusSettledSection`, at most half the pane, scrolling on its
 own), folded until opened. Once more than one host has rows, each gets a

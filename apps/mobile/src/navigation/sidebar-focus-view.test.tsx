@@ -1,4 +1,5 @@
 import { beforeEach, expect, jest, test } from '@jest/globals'
+import { StyleSheet } from 'react-native'
 import { act, fireEvent, screen, within } from '@testing-library/react-native'
 import type { RelayClient } from '@superone/relay-client'
 import type { DraftListEntry } from '@superone/shared/environment/draft-rpc'
@@ -138,6 +139,37 @@ test('project focus aggregates matching repo checkouts across environments with 
   expect(screen.getByText('Local thread')).toBeTruthy()
   expect(screen.getByText('Remote thread')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Pinned, 2', expanded: false })).toBeTruthy()
+})
+
+const rows = (prefix: string, count: number) => Array.from({ length: count }, (_, index) => ({ sessionId: `${prefix}-${index}`, title: `${prefix} ${index}` }))
+const listHeight = (group: string) => StyleSheet.flatten(within(screen.getByTestId(group)).getByTestId('active-session-list').props.style).height
+
+test('project focus gives a long checkout the room a short one leaves', async () => {
+  cache.store('/work/app', { rows: rows('local', 2), total: 2, revision: 0 })
+  cache.store('remote:node-1:/srv/app', { rows: rows('remote', 30), total: 30, revision: 0 })
+
+  await renderWithTheme(makeView({
+    target: { kind: 'project', folderPath: '/work/app', environmentId: 'env-local', projectKey: '/work/app' },
+  }))
+  // Before the pane is laid out, every list keeps the shared cap.
+  expect(listHeight('focus-env-group-env-remote')).toBe(256)
+
+  await act(async () => {
+    fireEvent(screen.getByTestId('focus-scroll'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 800 } } })
+    fireEvent(screen.getByTestId('focus-project-groups'), 'layout', { nativeEvent: { layout: { x: 0, y: 8, width: 304, height: 400 } } })
+  })
+  // Two rows of 40 stay whole; the long list takes the pane under the two
+  // host headings (38) and the checkout gaps (4), less the 16pt bottom padding.
+  expect(listHeight('focus-env-group-env-local')).toBe(80)
+  expect(listHeight('focus-env-group-env-remote')).toBe(800 - 8 - 16 - 38 * 2 - 4 * 2 - 80)
+
+  // Folding the short host hands its list's room to the long one.
+  await act(async () => { fireEvent.press(screen.getByTestId('focus-env-heading-env-local')) })
+  await act(async () => {
+    // The group has no layout handler of its own; the event reaches the wrapper that measures it.
+    fireEvent(screen.getByTestId('focus-env-group-env-local'), 'layout', { nativeEvent: { layout: { x: 0, y: 8, width: 304, height: 44 } } })
+  })
+  expect(listHeight('focus-env-group-env-remote')).toBe(800 - 8 - 16 - 44 - 38 - 4)
 })
 
 test('project focus gathers every host\'s settled sessions under one Settled group', async () => {

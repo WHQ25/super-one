@@ -47,6 +47,8 @@ export function VirtualSessionList(props: {
   animate?: boolean
   /** Defaults to the project cap. A child list passes the shorter desktop cap. */
   maxHeight?: number
+  /** Full height of the rows, uncapped. Project focus sizes the lists from it. */
+  onContentHeight?: (height: number) => void
   testID?: string
 }) {
   const { tokens: { colors } } = useMobileTheme()
@@ -56,6 +58,8 @@ export function VirtualSessionList(props: {
   const total = offsets[props.count] ?? 0
   const contentHeight = total + (props.loadingMore ? LOADING_HEIGHT : 0)
   const height = Math.min(props.maxHeight ?? SESSION_LIST_MAX_HEIGHT, contentHeight)
+  const onContentHeight = props.onContentHeight
+  useEffect(() => { onContentHeight?.(contentHeight) }, [onContentHeight, contentHeight])
   // The expand stagger plays for the window mounted with the list. Rows that
   // mount later, because the window moved or a page arrived, stay still.
   const allowEnter = useRef(props.animate === true)

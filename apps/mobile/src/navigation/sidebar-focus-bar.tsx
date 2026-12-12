@@ -271,11 +271,20 @@ export function SidebarFocusBar({
   )
 }
 
-export function FocusEnvironmentGroup({ bucket, children }: { bucket: MobileEnvironmentBucket; children: ReactNode }) {
+export function FocusEnvironmentGroup({ bucket, onExpandedChange, children }: {
+  bucket: MobileEnvironmentBucket
+  /** Project focus re-sizes the other lists when a host folds. */
+  onExpandedChange?: (expanded: boolean) => void
+  children: ReactNode
+}) {
   const [expanded, setExpanded] = useState(true)
+  const toggle = () => {
+    setExpanded(!expanded)
+    onExpandedChange?.(!expanded)
+  }
   return (
     <View testID={`focus-env-group-${bucket.environmentId}`} style={{ paddingBottom: 6 }}>
-      <FocusEnvironmentHeading bucket={bucket} expanded={expanded} onToggle={() => setExpanded((value) => !value)} />
+      <FocusEnvironmentHeading bucket={bucket} expanded={expanded} onToggle={toggle} />
       {expanded ? <View style={{ paddingLeft: 4 }}>{children}</View> : null}
     </View>
   )

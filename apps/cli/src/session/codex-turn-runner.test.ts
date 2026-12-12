@@ -205,7 +205,7 @@ describe('createNodeCodexTurnRunner', () => {
     await pump()
     expect(onElicitation).toHaveBeenCalledWith(expect.objectContaining({ kind: 'permission', requestKind: 'mcp_elicitation',
       schemaForm: { supported: true, fields: [expect.objectContaining({ name: 'name', required: true })] } }), expect.any(AbortSignal))
-    expect(lines.map(l => JSON.parse(l)).find(l => l.id === 'form')).toEqual({ jsonrpc: '2.0', id: 'form', result: { action: 'accept', content: { name: 'dial' }, _meta: null } })
+    expect(lines.map(l => JSON.parse(l)).find(l => l.id === 'form')).toEqual({ id: 'form', result: { action: 'accept', content: { name: 'dial' }, _meta: null } })
     child.stdout.write(
       `${JSON.stringify({
         jsonrpc: '2.0',

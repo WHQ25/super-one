@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { PassThrough } from 'node:stream'
+import { PassThrough, Writable } from 'node:stream'
 import type { ChildProcess } from 'node:child_process'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -13,6 +13,7 @@ import {
   type CodexTransportOptions,
   type ThreadWriterWait,
 } from './app-server-transport'
+import { codexMcpAppsCatalog } from './mcp-apps-catalog'
 
 type FakeChild = EventEmitter & {
   stdin: PassThrough
@@ -103,6 +104,17 @@ describe('openCodexAppServerTransport', () => {
     await transport.close()
     await transport.close()
     expect(child.kill).toHaveBeenCalledTimes(1)
+  })
+
+  it('accepts a reply that arrives before the write callback', async () => {
+    const child = createFakeChild()
+    ;(child as unknown as { stdin: Writable }).stdin = new Writable({ write: (_chunk, _encoding, done) => { setTimeout(done, 20) } })
+    const transport = await open(child)
+    expect(transport.initializeResult).toEqual({ userAgent: 'codex/test' })
+    const read = transport.connection.request('thread/read', { threadId: 't' })
+    reply(child, { id: 2, result: { thread: { id: 't' } } })
+    await expect(read).resolves.toEqual({ thread: { id: 't' } })
+    await transport.close()
   })
 
   it('closes and reports stderr when initialize fails', async () => {
@@ -264,6 +276,26 @@ describe('openCodexAppServerTransport', () => {
     await nextTick()
     reply(child, { id: 4, error: { code: -32001, message: 'Server overloaded; retry later.' } })
     await expect(turn).rejects.toThrow(/Server overloaded/)
+    await transport.close()
+  })
+
+  it('invalidates the MCP Apps catalog keyed on its connection on server updates and reloads', async () => {
+    const child = createFakeChild()
+    const transport = await open(child)
+    const load = vi.fn(async () => [])
+    await codexMcpAppsCatalog(transport.connection, 'binding', load)
+    await codexMcpAppsCatalog(transport.connection, 'binding', load)
+    expect(load).toHaveBeenCalledTimes(1)
+    reply(child, { method: 'mcpServer/fixture/updated', params: {} })
+    await transport.connection.nextNotification()
+    await codexMcpAppsCatalog(transport.connection, 'binding', load)
+    expect(load).toHaveBeenCalledTimes(2)
+    const reload = transport.connection.request('config/mcpServer/reload', {})
+    await codexMcpAppsCatalog(transport.connection, 'binding', load)
+    expect(load).toHaveBeenCalledTimes(3)
+    await nextTick()
+    reply(child, { id: 2, result: {} })
+    await reload
     await transport.close()
   })
 

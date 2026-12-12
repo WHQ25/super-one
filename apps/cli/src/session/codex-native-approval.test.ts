@@ -191,7 +191,8 @@ describe('remote native approval round trip', () => {
       f.request('stopped', 'humanCommand', idle ? 'child' : 'root')
       await vi.waitFor(() => expect(f.pending()?.requiresHumanApproval).toBe(true))
       f.request('queued-stop', 'humanCommand', 'child')
-      await vi.waitFor(() => expect(f.output.some(message => message.method === 'thread/read' && message.params.threadId === 'child')).toBe(true))
+      // Wait for the queued request's own ancestry check, not the first request's.
+      await vi.waitFor(() => expect(f.output.filter(message => message.method === 'thread/read' && message.params.threadId === 'child')).toHaveLength(idle ? 2 : 1))
       f.runtime.interrupt(f.session.sessionId, client, lease.leaseId, lease.generation)
       await vi.waitFor(() => expect(f.pending()).toBeNull())
       await vi.waitFor(() => expect(f.reply('queued-stop')?.result).toEqual({ decision: 'cancel' }))

@@ -556,7 +556,7 @@ export function createNodeCodexTurnRunner(opts: NodeCodexRunnerOptions): TurnRun
             clientMessageId: input.clientMessageId,
             onAgentEvent: event => {
               if (event.type === 'content_delta' && event.delta.type === 'tool_use' && event.delta.app) {
-                prewarmCodexMcpAppView(event.delta.app, conn.client.request.bind(conn.client), conn.client.request)
+                prewarmCodexMcpAppView(event.delta.app, conn.client.request.bind(conn.client), conn.client.catalogKey)
               }
               input.onAgentEvent?.(event)
             },
@@ -652,7 +652,7 @@ export function createNodeCodexTurnRunner(opts: NodeCodexRunnerOptions): TurnRun
       threadConfig: prepared.threadConfig, permissionPreset: session.permissionPreset, signal: new AbortController().signal })
     if (live.threadId !== origin.providerSessionId) throw new McpAppsError('invalid', 'MCP App thread binding mismatch')
     live.lastActivityAt = Date.now()
-    const provider = createCodexMcpAppsProvider(binding, live.threadId, live.client.request.bind(live.client), live.client.request)
+    const provider = createCodexMcpAppsProvider(binding, live.threadId, live.client.request.bind(live.client), live.client.catalogKey)
     if (!host) return provider
     return withCodexMcpAppElicitation(provider, live.client, live.threadId, async (request, signal) => {
       const permission = codexElicitationRequest(`codex-elicitation-${randomUUID()}`, request.params)

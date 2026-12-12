@@ -14,14 +14,21 @@ Pin: `@openai/codex` `0.177.1` · Ledger version: `0.177.1` · Last updated: 202
 
 ## Integration shape
 
-Desktop spawns `codex app-server` and speaks JSON-RPC over stdio with
-`experimentalApi` enabled.
+Desktop and the remote node spawn `codex app-server` through one transport,
+`packages/codex/src/app-server-transport.ts`, and speak JSON-RPC over stdio
+with `experimentalApi` enabled. The transport owns the process, the handshake,
+request deadlines (15 s; 70 s for thread opens, `plugin/reconcile` and
+`mcpServer/tool/call`), the `-32001` retry for idempotent reads, the
+user-input budget and the thread writer handoff. Each side keeps its own
+policy: binary resolution, CLI overrides, environment, `initialize` params,
+diagnostics and redaction. Closing an app-server only sends SIGTERM; see the
+[writer contract](contracts.md#one-writer-per-thread-until-its-process-exits).
 
 | Runtime | Entry | Notes |
 |---|---|---|
-| Desktop sessions | `apps/desktop/src/main/session/backends/codex-backend.ts`, `apps/desktop/src/main/codex/app-server-connection.ts` | Thread and turn lifecycle, server requests |
-| Shared core | `packages/codex/src` | `agent-event-mapper.ts`, per-version protocol shims (`protocol-v154.ts`, …), `fork-thread.ts` |
-| Remote node | `apps/cli/src/session/codex-turn-runner.ts` | Uses `packages/codex` |
+| Desktop sessions | `apps/desktop/src/main/session/backends/codex-backend.ts`, `apps/desktop/src/main/codex/app-server-connection.ts` | Thread and turn lifecycle, server requests; desktop wiring on the transport |
+| Shared core | `packages/codex/src` | `app-server-transport.ts`, `agent-event-mapper.ts`, per-version protocol shims (`protocol-v154.ts`, …), `fork-thread.ts` |
+| Remote node | `apps/cli/src/session/codex-turn-runner.ts`, `packages/codex/src/app-server-client.ts` | Node wiring on the transport: server-request defaults, notification queue, redacted errors |
 
 Prompt suggestions share `packages/codex/src/prompt-prediction.ts` and
 `packages/codex/src/prompt-sample.ts` across desktop and remote node connections.

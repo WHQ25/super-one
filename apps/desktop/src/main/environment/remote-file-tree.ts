@@ -459,10 +459,7 @@ export async function createRemoteEntry(
   const ctx = await resolveRemoteProjectContext(host, folderPath)
   if (!ctx) return null
   try {
-    const siblings = await host.workspace().listDir({ project: projectRef(ctx), relativePath: parentRelPath || '.' })
-    if (siblings.some((e) => e.name === name)) {
-      return { ok: false, error: `Target already exists: ${name}` }
-    }
+    if (await remoteNameTaken(host, ctx, parentRelPath, name)) return targetExists(name)
     const relativePath = joinProjectRel(parentRelPath, name)
     if (kind === 'directory') {
       await host.workspace().mkdir({ project: projectRef(ctx), relativePath })
@@ -473,6 +470,17 @@ export async function createRemoteEntry(
   } catch (err) {
     return { ok: false, error: (err as Error).message }
   }
+}
+
+/** The node's writeFile overwrites silently, so a name is checked against its parent listing first. */
+async function remoteNameTaken(host: EnvironmentHost, ctx: RemoteProjectContext, parentRelPath: string, name: string): Promise<boolean> {
+  const siblings = await host.workspace().listDir({ project: projectRef(ctx), relativePath: parentRelPath || '.' })
+  return siblings.some((e) => e.name === name)
+}
+
+/** The refusal the local file handlers give for a taken name. */
+function targetExists(name: string): FileOpResult {
+  return { ok: false, error: `Target already exists: ${name}` }
 }
 
 function joinProjectRel(destDir: string, name: string): string {
@@ -577,8 +585,8 @@ export async function copyLocalPathsIntoRemote(
         }
       }
       const name = basename(abs)
-      const destRel = joinProjectRel(destDir, name)
-      await copyLocalPathIntoRemote(host, ctx, abs, destRel)
+      if (await remoteNameTaken(host, ctx, destDir, name)) return targetExists(name)
+      await copyLocalPathIntoRemote(host, ctx, abs, joinProjectRel(destDir, name))
     }
     return { ok: true }
   } catch (err) {
@@ -616,8 +624,8 @@ export async function movePathsIntoRemote(
         return { ok: false, error: `source not found: ${p}` }
       }
       const name = basename(p)
-      const destRel = joinProjectRel(destDir === '.' ? '' : destDir, name)
-      await copyLocalPathIntoRemote(host, ctx, p, destRel)
+      if (await remoteNameTaken(host, ctx, destDir, name)) return targetExists(name)
+      await copyLocalPathIntoRemote(host, ctx, p, joinProjectRel(destDir === '.' ? '' : destDir, name))
       rmSync(p, { recursive: true, force: true })
     }
     return { ok: true }

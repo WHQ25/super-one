@@ -19,7 +19,7 @@ Every alpha release keeps its own notes on its GitHub Release.
 - Chat & Mentions: mention collaborators on another machine with `@agent` (including ACP harnesses), reference sessions from another machine with preserved host context, and list reachable mesh machines in a node session's `@env`.
 - Node ACP & Settings: keep node ACP agents resident on the shared driver, edit a node's session defaults in Preferences, open node Agents, Hooks, and Plugins settings tabs, and push live session list row updates to mobile.
 - Usage Meters & Statistics: add Cursor, OpenCode Go, and node Antigravity subscription meters across desktop and mobile, and record per-machine usage statistics on CLI nodes for Settings → Usage.
-- Sidebar & Mobile: rebalance sidebar lists smoothly with row folds, show in-flight deleting states on desktop and mobile session rows, and show a busy stopping state on mobile's Stop button until the turn ends.
+- Sidebar & Mobile: rebalance sidebar lists smoothly with row folds, download or drag remote tree entries out to Finder (and move/mention them safely), show in-flight deleting states on desktop and mobile session rows, show a busy stopping state on mobile's Stop button until the turn ends, and show a runtime handoff wait banner in place of the composer while Codex waits on a previous App Server.
 
 ### Changed
 
@@ -29,14 +29,39 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Fixed
 
-- ACP & Antigravity: keep Antigravity turn chunks on a single assistant message, show images saved by an Antigravity subagent after `SendMessage`, send the Grok permission baseline on create and load, and align node Antigravity launch, resume, tool updates, and permission rules with desktop.
-- Chat, Bots & Media: keep draft attachment names unique, prevent leftover image edits from keeping Send enabled, keep full turn usage and model metadata on node messages, render remote SuperOne tool rows from collapsed headers, read workflow run files from the session's host, stop opening sessions in projects that failed to open, and render/resend room quotes, comments, and contexts as chips.
-- Desktop & CLI: show non-ASCII file names in review and file tree, serve `files.search` and `git.worktreeInfo` on nodes, isolate node Claude defaults, hide unsupported node settings controls, test node credentials with the node's own key, and name device runtimes apart from their platform.
-- Mobile & Remote Mesh: skip desktop-only features on unsupported hosts, normalize and scope pushed session list updates, page node session lists by listed rows, keep routed workspace feeds and cached projects intact across node reconnects and reachability pushes, preserve all routed events expanded from a single source envelope, and switch new-session harnesses with the picked device.
+- ACP & Antigravity: keep Antigravity turn chunks on a single assistant message, fix Antigravity OAuth URL capture and login waiting UI, show images saved by an Antigravity subagent after `SendMessage`, send the Grok permission baseline on create and load, and align node Antigravity launch, resume, tool updates, and permission rules with desktop.
+- Chat, Bots & Media: keep draft attachment names unique, prevent leftover image edits from keeping Send enabled, keep full turn usage and model metadata on node messages, render remote SuperOne tool rows from collapsed headers, drop advisor calls ended without running, keep the preview format on live node questions and drop empty Other preview slots, read workflow run files from the session's host, stop opening sessions in projects that failed to open, and render/resend room quotes, comments, and contexts as chips.
+- Desktop & CLI: show non-ASCII file names in review and file tree, harden remote tree drag-out/drops and avoid overwriting existing names, serve `files.search` and `git.worktreeInfo` on nodes, isolate node Claude defaults, hide unsupported node settings controls, test node credentials with the node's own key, wait for the previous Codex App Server before resuming and prevent handoff/reconnect stalls, and name device runtimes apart from their platform.
+- Mobile & Remote Mesh: skip desktop-only features on unsupported hosts, keep the suggested-task ID on phone tool shells, normalize and scope pushed session list updates, page node session lists by listed rows, keep routed workspace feeds and cached projects intact across node reconnects and reachability pushes, preserve all routed events expanded from a single source envelope, and switch new-session harnesses with the picked device.
 
 ### Performance
 
 - Mobile: open a project from cached lists and refresh in place.
+
+## [0.90.0-alpha.2] - 2026-12-12
+
+### Added
+
+- Sidebar: download remote file tree entries from the row menu and drag remote tree rows out to Finder on drop.
+- Codex & Session: show a runtime handoff wait banner (with Stop and Force Quit) in place of the composer on desktop, node, and mobile while resuming a thread waits on the previous App Server to exit.
+- Mobile: log row detail subscriptions to `mobile.log`.
+
+### Changed
+
+- Claude: upgrade `@anthropic-ai/claude-agent-sdk` from `0.3.335` to `0.3.341` (Claude Code `2.1.341`), and ask for approval when auto mode's safety check is unavailable instead of failing the turn (configurable via Preferences → Ask When Auto Mode Cannot Check).
+- Codex: upgrade App Server to `0.177.1` and use the default Codex account's ChatGPT voice for Realtime calls.
+
+### Fixed
+
+- ACP: fix Antigravity OAuth URL capture and login waiting UI.
+- Sidebar: mention same-node remote rows in place instead of fetching, fetch remote rows on drop where a real file is needed, move remote tree rows on the node instead of copying, refuse to overwrite an existing name on remote drop, and harden remote drag-out and drops against partial failures.
+- Codex: wait for the previous App Server before resuming a thread and keep App Server handoffs and reconnects from stalling.
+- Claude: drop advisor calls that the API ended without running.
+- Chat, Desktop & Mobile: keep the suggested-task ID on phone tool shells, keep the preview format on live node questions, drop the empty preview slot for an Other answer, and page a node's active sessions by their listed rows.
+
+### Tests
+
+- Cover runtime handoff state in mobile session indicator fixtures, node voice starts without a voice override, and ChatGPT account voice settings.
 
 ## [0.90.0-alpha.1] - 2026-12-11
 

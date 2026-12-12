@@ -1,15 +1,21 @@
 import { redactVoiceText } from '@superone/shared/realtime-voice'
 import { CODEX_CLIENT_EXTENSIONS } from '@superone/codex/client-extensions'
-import { CodexUserInputBudget } from '@superone/codex/user-input-budget'
-import { invalidateCodexMcpAppsCatalog } from '@superone/codex/mcp-apps-catalog'
+import {
+  CodexAppServerInitError,
+  forceQuitThreadWriter as forceQuitTransportThreadWriter,
+  openCodexAppServerTransport,
+  type AppServerConnection,
+  type AppServerExitInfo,
+  type CodexAppServerTransport,
+  type CodexTransportEvent,
+} from '@superone/codex/app-server-transport'
 import { ensureShellPath } from '../shell-path'
 import { codexAccountProviderId, isCodexAccountProvider } from '@superone/shared/codex-accounts'
 import { codexAccountStore } from './codex-account-store'
-import { execFileSync, spawn, type ChildProcess } from 'child_process'
+import { execFileSync, spawn } from 'child_process'
 import { existsSync } from 'fs'
 import { createRequire } from 'module'
 import { dirname, join } from 'path'
-import { createInterface } from 'readline'
 import { managedHarnessPrefix } from '@superone/runtime/harness'
 import log from '../logger'
 import { resolveHarnessHomeRoot } from '../harness/home'
@@ -40,62 +46,23 @@ import type {
   ReasoningEffortOption,
 } from '@superone/shared/agent-types'
 
-export const APP_SERVER_RESPONSE_TIMEOUT_MS = 15_000
+export {
+  JsonRpcError,
+  THREAD_WRITER_WAIT_NOTICE_MS,
+  isCodexAppServerConnectionError,
+  onThreadWriterWait,
+} from '@superone/codex/app-server-transport'
+export type {
+  AppServerConnection,
+  AppServerExitInfo,
+  AppServerNotification,
+  JsonRpcRequestId,
+  ThreadWriterWait,
+} from '@superone/codex/app-server-transport'
 
-export const APP_SERVER_THREAD_LIFECYCLE_TIMEOUT_MS = 70_000
-
-const APP_SERVER_SLOW_METHODS = new Set<string>(['thread/start', 'thread/resume', 'plugin/reconcile'])
-
-export function appServerTimeoutForMethod(method: string): number {
-  return APP_SERVER_SLOW_METHODS.has(method)
-    ? APP_SERVER_THREAD_LIFECYCLE_TIMEOUT_MS
-    : APP_SERVER_RESPONSE_TIMEOUT_MS
-}
-
-export const APP_SERVER_BACKPRESSURE_CODE = -32001
-export const APP_SERVER_BACKPRESSURE_MAX_ATTEMPTS = 3
-export const APP_SERVER_BACKPRESSURE_BASE_DELAY_MS = 100
 export const APP_SERVER_STDERR_DIAGNOSTIC_MAX_CHARS = 8_000
 
-export const APP_SERVER_IDEMPOTENT_METHODS = new Set<string>([
-  'account/read',
-  'model/list',
-  'permissionProfile/list',
-  'experimentalFeature/list',
-  'thread/list',
-  'thread/read',
-  'thread/loaded/list',
-  'thread/realtime/listVoices',
-  'skills/list',
-  'hooks/list',
-  'plugin/list',
-  'plugin/installed',
-  'plugin/reconcile',
-  'plugin/read',
-  'app/installed',
-  'mcpServerStatus/list',
-  'config/read',
-])
-
 export const APP_SERVER_OPT_OUT_NOTIFICATIONS: readonly string[] = []
-
-export class JsonRpcError extends Error {
-  readonly code: number
-  constructor(code: number, message: string) {
-    super(message)
-    this.name = 'JsonRpcError'
-    this.code = code
-  }
-}
-
-export function isCodexAppServerConnectionError(error: unknown): boolean {
-  const code = error && typeof error === 'object' && 'code' in error
-    ? String((error as { code?: unknown }).code ?? '')
-    : ''
-  if (['EPIPE', 'ECONNRESET', 'ERR_STREAM_WRITE_AFTER_END'].includes(code)) return true
-  const message = error instanceof Error ? error.message : String(error)
-  return /app-server (?:closed unexpectedly|connection closed|thread\/resume timed out)|broken pipe|write after end|\bEPIPE\b|\bECONNRESET\b/i.test(message)
-}
 
 const moduleRequire = createRequire(import.meta.url)
 let cachedCodexCliScriptPath: string | null = null
@@ -104,37 +71,6 @@ export interface CodexProjectAuth {
   accountId?: string
   mode: CodexAuthMode
   apiKey?: string
-}
-
-export type JsonRpcRequestId = string | number
-
-export interface AppServerNotification {
-  requestIdRaw?: JsonRpcRequestId
-  requestId?: string
-  method: string
-  params: Record<string, unknown>
-}
-
-export interface AppServerConnection {
-  request(
-    method: string,
-    params?: Record<string, unknown>,
-    options?: { signal?: AbortSignal, timeoutMs?: number },
-  ): Promise<Record<string, unknown>>
-  respond(requestId: JsonRpcRequestId, result?: Record<string, unknown>): Promise<void>
-  respondError(requestId: JsonRpcRequestId, code: number, message: string): Promise<void>
-  /** Pause RPC deadlines only once a native request has a user-facing consumer. */
-  beginUserInput?(requestId: JsonRpcRequestId, threadId: unknown): void
-  endUserInput?(requestId: JsonRpcRequestId): void
-  notify(method: string, params?: Record<string, unknown>): Promise<void>
-  nextNotification(): Promise<AppServerNotification>
-  pollNotification?(timeoutMs: number): Promise<AppServerNotification | null>
-}
-
-export interface AppServerExitInfo {
-  code: number | null
-  signal: NodeJS.Signals | null
-  stderr: string
 }
 
 export interface AppServerConnectionHandle {
@@ -194,99 +130,11 @@ export function compactRecord(input: Record<string, unknown>): Record<string, un
   return output
 }
 
-export function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${timeoutMs}ms`)), timeoutMs)
-    promise.then(
-      (value) => {
-        clearTimeout(timer)
-        resolve(value)
-      },
-      (error) => {
-        clearTimeout(timer)
-        reject(error)
-      },
-    )
-  })
-}
-
-export function extractJsonRpcError(raw: unknown): JsonRpcError {
-  const rec = asRecord(raw)
-  const code = typeof rec?.code === 'number' ? rec.code : 0
-  const message = readString(rec?.message) ?? 'Unknown app-server error'
-  return new JsonRpcError(code, message)
-}
-
-export function extractJsonRpcErrorMessage(raw: unknown): string {
-  return extractJsonRpcError(raw).message
-}
-
-function jitter(maxMs: number): number {
-  return Math.floor(Math.random() * maxMs)
-}
-
-function isBackpressureError(err: unknown): boolean {
-  return err instanceof JsonRpcError && err.code === APP_SERVER_BACKPRESSURE_CODE
-}
-
-const THREAD_OWNING_METHODS = new Set<string>(['thread/start', 'thread/resume', 'thread/fork'])
-
-/** A wait shorter than this is a normal exit (tens of ms) and is not announced. */
-export const THREAD_WRITER_WAIT_NOTICE_MS = 1_000
-
-interface ThreadWriterHandoff {
-  released: Promise<void>
-  /** SIGKILL the exiting app-server. Codex may lose what it had not yet written. */
-  forceQuit(): void
-}
-
-/**
- * Codex keeps a per-thread writer lock (`$CODEX_HOME/thread-writer-locks/`) until
- * its process exits, and rejects `thread/resume` elsewhere with "already has an
- * active writer". A terminating app-server registers every thread it opened
- * here; a connection resuming one of them waits for that exit. Codex drains
- * in-flight work on SIGTERM (21 s observed), so the user, not a timer, decides
- * whether to cut that short.
- */
-const threadWriterHandoffs = new Map<string, ThreadWriterHandoff>()
-
-export interface ThreadWriterWait {
-  threadId: string
-  waiting: boolean
-}
-
-const threadWriterWaitListeners = new Set<(wait: ThreadWriterWait) => void>()
-
-/** Announces a resume blocked on an exiting app-server, and its end. */
-export function onThreadWriterWait(listener: (wait: ThreadWriterWait) => void): () => void {
-  threadWriterWaitListeners.add(listener)
-  return () => { threadWriterWaitListeners.delete(listener) }
-}
-
 /** Force the exiting app-server that holds `threadId` to quit. False when none does. */
 export function forceQuitThreadWriter(threadId: string): boolean {
-  const handoff = threadWriterHandoffs.get(threadId)
-  if (!handoff) return false
-  log.warn('[codex] force-quitting the previous app-server for thread=%s', threadId)
-  handoff.forceQuit()
-  return true
-}
-
-async function waitForThreadWriter(threadId: string, handoff: ThreadWriterHandoff): Promise<void> {
-  const notify = (waiting: boolean) => {
-    for (const listener of threadWriterWaitListeners) {
-      try { listener({ threadId, waiting }) } catch (err) { log.warn('[codex] thread writer wait listener error:', err) }
-    }
-  }
-  let announced = false
-  const timer = setTimeout(() => { announced = true; notify(true) }, THREAD_WRITER_WAIT_NOTICE_MS)
-  timer.unref?.()
-  try {
-    await handoff.released
-  } finally {
-    clearTimeout(timer)
-    if (announced) notify(false)
-  }
+  const found = forceQuitTransportThreadWriter(threadId)
+  if (found) log.warn('[codex] force-quitting the previous app-server for thread=%s', threadId)
+  return found
 }
 
 export function normalizeApiKey(value?: string): string | undefined {
@@ -673,7 +521,6 @@ export async function createAppServerConnection(
     throw new Error(`Missing Codex runtime package (${expectedPackage ?? 'unknown'}). ${hint}`)
   }
 
-  const spawnArgs = [...overrideArgs, 'app-server', '--listen', 'stdio://']
   const spawnExe = preferredBinary?.binaryPath ?? systemCodexCli!
   // Copy so envOverride callers are not mutated; always re-merge loopback so a
   // raw override that skipped buildSafeEnv still bypasses system proxies for MCP.
@@ -684,454 +531,109 @@ export async function createAppServerConnection(
     if (v !== undefined) env[key] = v
   }
   mergeLoopbackNoProxy(env)
-  const child: ChildProcess = spawn(spawnExe, spawnArgs, {
-    env,
-    stdio: ['pipe', 'pipe', 'pipe'],
-    shell: process.platform === 'win32' && !!systemCodexCli,
-    windowsHide: true,
-    argv0: ProcessTitle.Codex,
-  })
-  trace('codex.connection', 'launch', {
-    connectionId,
-    pid: child.pid ?? null,
-    platform: process.platform,
-    arch: process.arch,
-    authMode: auth.mode,
-  }, connectionId)
-
-  const stdout = child.stdout
-  const stdin = child.stdin
-  if (!stdout || !stdin) {
-    child.kill()
-    throw new Error('Failed to start Codex app-server')
-  }
-
-  const rl = createInterface({ input: stdout })
-  const iterator = rl[Symbol.asyncIterator]()
-  const stderrChunks: string[] = []
-  const liveStderr = process.env.NODE_ENV === 'development' && !!process.env.RUST_LOG
-  child.stderr?.setEncoding('utf8')
-  child.stderr?.on('data', (chunk: string) => {
-    stderrChunks.push(redactVoiceText(chunk))
-    diagnostics.stderr(chunk)
-    if (liveStderr) {
-      const line = chunk.replace(/\s+$/, '')
-      if (line) log.info('[codex.stderr] %s', redactVoiceText(line))
-    }
-  })
-
-  const closedListeners = new Set<(info: AppServerExitInfo) => void>()
-  let exitInfo: AppServerExitInfo | null = null
-  const exited = new Promise<void>(resolve => child.once('exit', () => resolve()))
-  const ownedThreadIds = new Set<string>()
-
-  const terminate = (): void => {
-    if (exitInfo || child.killed) return
-    const handoff: ThreadWriterHandoff = {
-      released: exited.finally(() => {
-        for (const threadId of ownedThreadIds) {
-          if (threadWriterHandoffs.get(threadId) === handoff) threadWriterHandoffs.delete(threadId)
-        }
-      }),
-      forceQuit: () => { if (!exitInfo) child.kill('SIGKILL') },
-    }
-    for (const threadId of ownedThreadIds) threadWriterHandoffs.set(threadId, handoff)
-    child.kill()
-  }
-
-  const onAbort = () => terminate()
-  signal?.addEventListener('abort', onAbort)
-
-  child.on('exit', (code, sigName) => {
-    diagnostics.close()
-    exitInfo = { code, signal: sigName, stderr: stderrChunks.join('') }
-    log.info('[codex] app-server process exited conn=%s pid=%s code=%s signal=%s', connectionId, child.pid ?? 'unknown', code, sigName)
-    trace('codex.connection', 'exit', {
-      connectionId,
-      pid: child.pid ?? null,
-      code,
-      signal: sigName,
-    }, connectionId)
-    for (const cb of closedListeners) {
-      try { cb(exitInfo) } catch (err) { log.warn('[codex] onClosed listener error:', err) }
-    }
-  })
-
-  const readMessage = async (): Promise<Record<string, unknown>> => {
-    while (true) {
-      const next = await iterator.next()
-      if (next.done) {
-        throw new Error('Codex app-server closed unexpectedly')
-      }
-      const line = `${next.value}`.trim()
-      if (!line) continue
-
-      let parsed: unknown
-      try {
-        parsed = JSON.parse(line)
-      } catch {
-        continue
-      }
-
-      const rec = asRecord(parsed)
-      if (rec) return rec
-    }
-  }
-
-  interface ResponseWaiter {
-    resolve: (value: Record<string, unknown>) => void
-    reject: (err: Error) => void
-    cancelDeadline: () => void
-  }
-
-  const responseWaiters = new Map<string, ResponseWaiter>()
-  const inputBudget = new CodexUserInputBudget()
-  const notificationQueue: AppServerNotification[] = []
-  const notificationWaiters: Array<(n: AppServerNotification | null, err?: Error) => void> = []
-  let readerError: Error | null = null
-  let nextRequestId = 1
-
-  const rejectAllWaiters = (err: Error): void => {
-    for (const waiter of responseWaiters.values()) {
-      waiter.cancelDeadline()
-      waiter.reject(err)
-    }
-    responseWaiters.clear()
-    while (notificationWaiters.length > 0) {
-      const waiter = notificationWaiters.shift()
-      waiter?.(null, err)
-    }
-  }
-
-  const setConnectionError = (error: unknown): Error => {
-    diagnostics.close()
-    const nextError = error instanceof Error ? error : new Error(String(error))
-    if (!readerError) readerError = nextError
-    rejectAllWaiters(readerError)
-    return readerError
-  }
-
-  stdin.on('error', (error) => {
-    setConnectionError(error)
-  })
-
-  const sendMessage = async (payload: Record<string, unknown>): Promise<void> => {
-    if (readerError) throw readerError
-    if (stdin.destroyed || stdin.writableEnded) {
-      throw setConnectionError(new Error('Codex app-server connection closed'))
-    }
-    await new Promise<void>((resolve, reject) => {
-      stdin.write(`${JSON.stringify(payload)}\n`, (error) => {
-        if (error) reject(setConnectionError(error))
-        else resolve()
-      })
-    })
-  }
-
-  const dispatchNotification = (notif: AppServerNotification): void => {
-    if (notif.method.startsWith('mcpServer/') && notif.method.endsWith('/updated')) invalidateCodexMcpAppsCatalog(connection.request)
-    diagnostics.notification(notif.method, notif.params)
-    const waiter = notificationWaiters.shift()
-    if (waiter) waiter(notif)
-    else notificationQueue.push(notif)
-  }
-
-  child.on('error', (err) => {
-    const spawnError = err instanceof Error ? err : new Error(String(err))
-    stderrChunks.push(`spawn error: ${spawnError.message}`)
-    log.error('[codex] app-server spawn error:', spawnError.message)
-    setConnectionError(spawnError)
-  })
-
-  void (async () => {
-    try {
-      while (true) {
-        const msg = await readMessage()
-        const method = readString(msg.method)
-        const rawId = ('id' in msg && (typeof msg.id === 'string' || typeof msg.id === 'number'))
-          ? (msg.id as JsonRpcRequestId)
-          : undefined
-
-        if (process.env.NODE_ENV === 'development') {
-          const kind = method
-            ? (rawId !== undefined ? 'request' : 'notification')
-            : ('error' in msg && msg.error ? 'error' : 'response')
-          trace(
-            'codex.wire',
-            method ?? `${kind}:${rawId ?? 'unknown'}`,
-            { kind, ...msg },
-            rawId !== undefined ? String(rawId) : undefined,
-          )
-        }
-
-        if (method) {
-          if (rawId !== undefined && method === 'mcpServer/elicitation/request') inputBudget.begin(rawId, asRecord(msg.params)?.threadId)
-          if (method === 'serverRequest/resolved') {
-            const requestId = asRecord(msg.params)?.requestId
-            if (typeof requestId === 'string' || typeof requestId === 'number') inputBudget.end(requestId, asRecord(msg.params)?.threadId)
-          }
-          dispatchNotification({
-            requestIdRaw: rawId,
-            requestId: rawId !== undefined ? String(rawId) : undefined,
-            method,
-            params: asRecord(msg.params) ?? {},
-          })
-          continue
-        }
-
-        if (rawId === undefined) continue
-        const key = String(rawId)
-        const waiter = responseWaiters.get(key)
-        if (!waiter) continue
-        responseWaiters.delete(key)
-        waiter.cancelDeadline()
-        if ('error' in msg && msg.error) {
-          waiter.reject(extractJsonRpcError(msg.error))
-        } else {
-          waiter.resolve(asRecord(msg.result) ?? {})
-        }
-      }
-    } catch (err) {
-      setConnectionError(err)
-    }
-  })()
-
-  const cancelThreadSample = (requestId: number): void => {
-    void sendMessage({ method: 'thread/sample/cancel', params: { requestId } }).catch(() => {})
-  }
-
-  const waitForResponse = (
-    id: number,
-    label: string,
-    timeoutMs: number,
-    signal?: AbortSignal,
-  ): Promise<Record<string, unknown>> => {
-    if (readerError) return Promise.reject(readerError)
-    if (signal?.aborted) {
-      if (label === 'thread/sample') cancelThreadSample(id)
-      return Promise.reject(new Error('Codex request interrupted'))
-    }
-    const key = String(id)
-    return new Promise((resolve, reject) => {
-      const onAbort = () => {
-        const waiter = responseWaiters.get(key)
-        if (!waiter) return
-        responseWaiters.delete(key)
-        waiter.cancelDeadline()
-        signal?.removeEventListener('abort', onAbort)
-        if (label === 'thread/sample') cancelThreadSample(id)
-        waiter.reject(new Error('Codex request interrupted'))
-      }
-      const cancelDeadline = inputBudget.deadline(timeoutMs, () => {
-        const waiter = responseWaiters.get(key)
-        if (!waiter) return
-        responseWaiters.delete(key)
-        waiter.cancelDeadline()
-        signal?.removeEventListener('abort', onAbort)
-        if (label === 'thread/sample') cancelThreadSample(id)
-        waiter.reject(new Error(`Codex app-server ${label} timed out after ${timeoutMs}ms`))
-      })
-      responseWaiters.set(key, {
-        resolve: value => {
-          signal?.removeEventListener('abort', onAbort)
-          resolve(value)
-        },
-        reject: err => {
-          signal?.removeEventListener('abort', onAbort)
-          reject(err)
-        },
-        cancelDeadline,
-      })
-      if (signal) {
-        signal.addEventListener('abort', onAbort, { once: true })
-        if (signal.aborted) onAbort()
-      }
-    })
-  }
-
   const isDev = process.env.NODE_ENV === 'development'
-
-  const sendOnce = (
-    method: string,
-    params?: Record<string, unknown>,
-    options?: { signal?: AbortSignal, timeoutMs?: number },
-  ): Promise<Record<string, unknown>> => diagnostics.request(method, params, async () => {
-    if (options?.signal?.aborted) throw new Error('Codex request interrupted')
-    const requestId = nextRequestId
-    nextRequestId += 1
-    if (isDev) trace('codex.appserver.request', method, { requestId, params }, String(requestId))
-    await sendMessage(compactRecord({ id: requestId, method, params }))
-    try {
-      const result = await waitForResponse(
-        requestId,
-        method,
-        options?.timeoutMs ?? appServerTimeoutForMethod(method),
-        options?.signal,
-      )
-      if (isDev) trace('codex.appserver.response', method, { requestId, ok: true, result }, String(requestId))
-      return result
-    } catch (err) {
-      if (isDev) trace('codex.appserver.response', method, { requestId, ok: false, error: (err as Error).message }, String(requestId))
-      throw err
+  const liveStderr = isDev && !!process.env.RUST_LOG
+  const observe = (event: CodexTransportEvent): void => {
+    switch (event.type) {
+      case 'spawned':
+        trace('codex.connection', 'launch', {
+          connectionId, pid: event.pid, platform: process.platform, arch: process.arch, authMode: auth.mode,
+        }, connectionId)
+        return
+      case 'stderr': {
+        diagnostics.stderr(event.chunk)
+        const line = liveStderr ? event.chunk.replace(/\s+$/, '') : ''
+        if (line) log.info('[codex.stderr] %s', redactVoiceText(line))
+        return
+      }
+      case 'notification':
+        diagnostics.notification(event.method, event.params)
+        return
+      case 'spawn-error':
+        log.error('[codex] app-server spawn error:', event.error.message)
+        return
+      case 'connection-error':
+        diagnostics.close()
+        return
+      case 'writer-wait':
+        log.info('[codex] %s waits for the previous app-server to release thread=%s conn=%s', event.method, event.threadId, connectionId)
+        return
+      case 'exit':
+        diagnostics.close()
+        log.info('[codex] app-server process exited conn=%s pid=%s code=%s signal=%s', connectionId, event.pid ?? 'unknown', event.info.code, event.info.signal)
+        trace('codex.connection', 'exit', { connectionId, pid: event.pid, code: event.info.code, signal: event.info.signal }, connectionId)
+        return
+      case 'close':
+        diagnostics.close()
+        log.info('[codex] app-server close requested conn=%s pid=%s', connectionId, event.pid ?? 'unknown')
+        trace('codex.connection', 'close', { connectionId, pid: event.pid }, connectionId)
+        return
     }
-  })
-
-  const connection: AppServerConnection = {
-    request: async (method, params, options) => {
-      if (method === 'config/mcpServer/reload') invalidateCodexMcpAppsCatalog(connection.request)
-      if (THREAD_OWNING_METHODS.has(method)) {
-        const requestedThreadId = readString(params?.threadId)
-        const handoff = requestedThreadId ? threadWriterHandoffs.get(requestedThreadId) : undefined
-        if (requestedThreadId && handoff) {
-          log.info('[codex] %s waits for the previous app-server to release thread=%s conn=%s', method, requestedThreadId, connectionId)
-          await waitForThreadWriter(requestedThreadId, handoff)
-        }
-        // A resume that times out here may still take the writer in Codex; an
-        // explicit refusal did not.
-        const claimed = method === 'thread/resume' && requestedThreadId && !ownedThreadIds.has(requestedThreadId)
-          ? requestedThreadId
-          : null
-        if (claimed) ownedThreadIds.add(claimed)
-        try {
-          const result = await sendOnce(method, params, options)
-          const openedThreadId = readString(asRecord(result.thread)?.id)
-          if (openedThreadId) ownedThreadIds.add(openedThreadId)
-          return result
-        } catch (err) {
-          if (claimed && err instanceof JsonRpcError) ownedThreadIds.delete(claimed)
-          throw err
-        }
+    if (!isDev) return
+    switch (event.type) {
+      case 'inbound': {
+        const msg = event.message
+        const method = typeof msg.method === 'string' ? msg.method : null
+        const rawId = typeof msg.id === 'string' || typeof msg.id === 'number' ? msg.id : undefined
+        const kind = method
+          ? (rawId !== undefined ? 'request' : 'notification')
+          : ('error' in msg && msg.error ? 'error' : 'response')
+        trace('codex.wire', method ?? `${kind}:${rawId ?? 'unknown'}`, { kind, ...msg }, rawId !== undefined ? String(rawId) : undefined)
+        return
       }
-      if (!APP_SERVER_IDEMPOTENT_METHODS.has(method)) {
-        return sendOnce(method, params, options)
-      }
-      let lastError: unknown
-      for (let attempt = 0; attempt < APP_SERVER_BACKPRESSURE_MAX_ATTEMPTS; attempt += 1) {
-        try {
-          return await sendOnce(method, params, options)
-        } catch (err) {
-          lastError = err
-          if (!isBackpressureError(err) || attempt === APP_SERVER_BACKPRESSURE_MAX_ATTEMPTS - 1) throw err
-          const delay = APP_SERVER_BACKPRESSURE_BASE_DELAY_MS * 3 ** attempt + jitter(50)
-          if (isDev) trace('codex.appserver.retry', method, { attempt: attempt + 1, delay }, undefined)
-          await new Promise<void>((resolve) => setTimeout(resolve, delay))
-        }
-      }
-      throw lastError instanceof Error ? lastError : new Error(String(lastError))
-    },
-
-    beginUserInput: (requestId, threadId) => inputBudget.begin(requestId, threadId),
-    endUserInput: requestId => inputBudget.end(requestId),
-
-    respond: async (requestId, result) => {
-      if (isDev) trace('codex.appserver.respond', 'client_response', { requestId, result }, String(requestId))
-      try { await sendMessage(compactRecord({ id: requestId, result: result ?? {} })) }
-      finally { inputBudget.end(requestId) }
-    },
-
-    respondError: async (requestId, code, message) => {
-      if (isDev) {
-        trace('codex.appserver.respond', 'client_error', { requestId, code, message }, String(requestId))
-      }
-      try { await sendMessage({ id: requestId, error: { code, message } }) }
-      finally { inputBudget.end(requestId) }
-    },
-
-    notify: async (method, params) => {
-      if (isDev) trace('codex.appserver.notify', method, { params })
-      await sendMessage(compactRecord({ method, params }))
-    },
-
-    nextNotification: async () => {
-      const queued = notificationQueue.shift()
-      if (queued) return queued
-      if (readerError) throw readerError
-      return new Promise<AppServerNotification>((resolve, reject) => {
-        notificationWaiters.push((notif, err) => {
-          if (err) reject(err)
-          else if (notif) resolve(notif)
-          else reject(new Error('Codex app-server connection closed'))
-        })
-      })
-    },
-
-    pollNotification: async (timeoutMs) => {
-      const queued = notificationQueue.shift()
-      if (queued) return queued
-      if (readerError) throw readerError
-      return new Promise<AppServerNotification | null>((resolve, reject) => {
-        let settled = false
-        const timer = setTimeout(() => {
-          if (settled) return
-          settled = true
-          const idx = notificationWaiters.indexOf(waiter)
-          if (idx >= 0) notificationWaiters.splice(idx, 1)
-          resolve(null)
-        }, Math.max(0, timeoutMs))
-        const waiter: (n: AppServerNotification | null, err?: Error) => void = (notif, err) => {
-          if (settled) return
-          settled = true
-          clearTimeout(timer)
-          if (err) reject(err)
-          else resolve(notif)
-        }
-        notificationWaiters.push(waiter)
-      })
-    },
+      case 'request':
+        trace('codex.appserver.request', event.method, { requestId: event.requestId, params: event.params }, String(event.requestId))
+        return
+      case 'response':
+        trace('codex.appserver.response', event.method, event.ok
+          ? { requestId: event.requestId, ok: true, result: event.result }
+          : { requestId: event.requestId, ok: false, error: event.error }, String(event.requestId))
+        return
+      case 'respond':
+        if (event.error) trace('codex.appserver.respond', 'client_error', { requestId: event.requestId, ...event.error }, String(event.requestId))
+        else trace('codex.appserver.respond', 'client_response', { requestId: event.requestId, result: event.result }, String(event.requestId))
+        return
+      case 'notify':
+        trace('codex.appserver.notify', event.method, { params: event.params })
+        return
+      case 'retry':
+        trace('codex.appserver.retry', event.method, { attempt: event.attempt, delay: event.delay }, undefined)
+    }
   }
 
-  let closed = false
-  const close = async (): Promise<void> => {
-    if (closed) return
-    closed = true
-    diagnostics.close()
-    log.info('[codex] app-server close requested conn=%s pid=%s', connectionId, child.pid ?? 'unknown')
-    trace('codex.connection', 'close', { connectionId, pid: child.pid ?? null }, connectionId)
-    signal?.removeEventListener('abort', onAbort)
-    rl.close()
-    try {
-      stdin.end()
-    } catch {
-      // ignore
-    }
-    terminate()
-  }
-
+  let transport: CodexAppServerTransport
   try {
-    const initResult = await connection.request('initialize', {
-      clientInfo: {
-        name: 'super-one',
-        title: 'Super One',
-        version: '0.1.0',
+    transport = await openCodexAppServerTransport({
+      binaryPath: spawnExe,
+      args: overrideArgs,
+      env,
+      spawn: (command, args, options) => spawn(command, args, options),
+      shell: process.platform === 'win32' && !!systemCodexCli,
+      argv0: ProcessTitle.Codex,
+      signal,
+      initializeParams: {
+        clientInfo: {
+          name: 'super-one',
+          title: 'Super One',
+          version: '0.1.0',
+        },
+        capabilities: compactRecord({
+          experimentalApi: true,
+          requiredHumanApproval: true,
+          extensions: CODEX_CLIENT_EXTENSIONS,
+          optOutNotificationMethods: APP_SERVER_OPT_OUT_NOTIFICATIONS.length > 0
+            ? [...APP_SERVER_OPT_OUT_NOTIFICATIONS]
+            : undefined,
+        }),
       },
-      capabilities: compactRecord({
-        experimentalApi: true,
-        requiredHumanApproval: true,
-        extensions: CODEX_CLIENT_EXTENSIONS,
-        optOutNotificationMethods: APP_SERVER_OPT_OUT_NOTIFICATIONS.length > 0
-          ? [...APP_SERVER_OPT_OUT_NOTIFICATIONS]
-          : undefined,
-      }),
+      redactStderr: redactVoiceText,
+      observe,
+      wrapRequest: (method, params, run) => diagnostics.request(method, params, run),
     })
-    log.info(
-      '[codex] app-server initialized conn=%s userAgent=%s codexHome=%s platform=%s/%s',
-      connectionId,
-      readString(initResult.userAgent) ?? 'unknown',
-      readString(initResult.codexHome) ?? 'unknown',
-      readString(initResult.platformFamily) ?? 'unknown',
-      readString(initResult.platformOs) ?? 'unknown',
-    )
-    trace('codex.connection', 'initialized', {
-      connectionId,
-      pid: child.pid ?? null,
-      userAgent: readString(initResult.userAgent) ?? 'unknown',
-      platformFamily: readString(initResult.platformFamily) ?? 'unknown',
-      platformOs: readString(initResult.platformOs) ?? 'unknown',
-    }, connectionId)
-    await connection.notify('initialized')
   } catch (error) {
-    const stderr = stderrChunks.join('').trim()
-    log.error('[codex] app-server error:', error instanceof Error ? error.message : String(error))
+    if (!(error instanceof CodexAppServerInitError)) throw error
+    const stderr = error.stderr.trim()
+    log.error('[codex] app-server error:', error.message)
     if (stderr.includes('Missing optional dependency')) {
       log.error(
         '[codex] missing optional dependency detected platform=%s arch=%s expectedPackage=%s',
@@ -1140,27 +642,34 @@ export async function createAppServerConnection(
         expectedPackage ?? 'unknown',
       )
     }
-    if (stderr) log.error('[codex] app-server stderr:', stderr)
-    await close()
-    if (stderr) {
-      const message = error instanceof Error ? error.message : String(error)
-      const debugLogPath = String(log.transports.file.getFile().path)
-      throw new Error(`${message}\n${limitAppServerStderrDiagnostic(stderr)}\nDebug log: ${debugLogPath}`)
-    }
-    throw error
+    if (!stderr) throw error.cause
+    log.error('[codex] app-server stderr:', stderr)
+    const debugLogPath = String(log.transports.file.getFile().path)
+    throw new Error(`${error.message}\n${limitAppServerStderrDiagnostic(stderr)}\nDebug log: ${debugLogPath}`)
   }
+
+  const initResult = transport.initializeResult
+  log.info(
+    '[codex] app-server initialized conn=%s userAgent=%s codexHome=%s platform=%s/%s',
+    connectionId,
+    readString(initResult.userAgent) ?? 'unknown',
+    readString(initResult.codexHome) ?? 'unknown',
+    readString(initResult.platformFamily) ?? 'unknown',
+    readString(initResult.platformOs) ?? 'unknown',
+  )
+  trace('codex.connection', 'initialized', {
+    connectionId,
+    pid: transport.pid,
+    userAgent: readString(initResult.userAgent) ?? 'unknown',
+    platformFamily: readString(initResult.platformFamily) ?? 'unknown',
+    platformOs: readString(initResult.platformOs) ?? 'unknown',
+  }, connectionId)
 
   return {
     id: connectionId,
-    connection,
-    close,
-    getStderr: () => stderrChunks.join(''),
-    onClosed: (cb) => {
-      closedListeners.add(cb)
-      if (exitInfo) {
-        try { cb(exitInfo) } catch (err) { log.warn('[codex] onClosed replay error:', err) }
-      }
-      return () => { closedListeners.delete(cb) }
-    },
+    connection: transport.connection,
+    close: transport.close,
+    getStderr: transport.getStderr,
+    onClosed: transport.onClosed,
   }
 }

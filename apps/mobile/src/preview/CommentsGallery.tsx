@@ -3,7 +3,8 @@ import { View } from 'react-native'
 import type { ComposerQuotes } from '../composer-quotes'
 import { useMobileTheme } from '../theme/context'
 import { Button } from '../ui'
-import { CommentNoteSheet, type CommentNote } from '../ui/comment-note-sheet'
+import { stickyForComment, stickyForDraft } from '@superone/ui/lib/annotations/sticky-palette'
+import { CommentNoteEditor, type CommentNote } from '../ui/comment-note'
 import { ComposerQuoteChips } from '../ui/composer-quote-chips'
 import { Text } from '../ui/text'
 
@@ -18,7 +19,7 @@ export const PREVIEW_QUOTES: ComposerQuotes = {
   ],
 }
 
-/** Production quote chips and comment note, with every callback logged instead of sent. */
+/** Production quote chips and Post-it comment note, with every callback logged instead of sent. */
 export function CommentsGallery() {
   const { tokens: { colors } } = useMobileTheme()
   const [quotes, setQuotes] = useState(PREVIEW_QUOTES)
@@ -42,7 +43,8 @@ export function CommentsGallery() {
     <Button label="New comment on a long passage" onPress={() => setNote({ quote: LONG, text: '' })} />
     <Button label="Reset chips" onPress={() => setQuotes(PREVIEW_QUOTES)} />
     <Text selectable style={{ color: colors.mutedForeground, fontSize: 12 }}>{log}</Text>
-    {note ? <CommentNoteSheet key={note.id ?? 'new'} note={note} onDismiss={() => { record('dismiss()'); setNote(null) }}
+    {note ? <CommentNoteEditor key={note.id ?? 'new'} note={note}
+      swatch={note.id !== undefined ? stickyForComment(note.id, quotes.replyComments) : stickyForDraft(quotes.replyComments.length)} onDismiss={() => { record('dismiss()'); setNote(null) }}
       onSave={(text) => { record(`save(${JSON.stringify(text)})`); setNote(null) }}
       onDelete={() => { record(`delete(${note.id})`); setNote(null) }} /> : null}
   </View>

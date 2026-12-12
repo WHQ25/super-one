@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { ArrowLeft, Check, CircleAlert, FileDown, FolderDown, ImageDown, MoreHorizontal, Share2, X } from 'lucide-react-native'
 import { ActivityIndicator, Animated, Modal, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import type { HostInbound } from '@superone/chat-view'
 import { isMarkdownFileName } from '@superone/shared/file-preview'
 import {
   describeSaveOutcome,
@@ -51,6 +52,7 @@ export type FilePreviewModalProps = {
   generationPorts?: ImageGenerationPorts
   /** Host access for a document's images, links, diagrams and selection menu; without it they stay inert. */
   documentPorts?: MarkdownDocumentPorts
+  comments?: HostInbound
   /**
    * A sheet opened over the preview, such as a comment note. The preview is a
    * native Modal, its own window, so a sheet behind it would never show.
@@ -85,7 +87,7 @@ type PreviewFeedback = {
  * only gets the chrome out of the way, so a finger that lands while lining up
  * a pinch cannot close the thing it was reaching for.
  */
-export function FilePreviewModal({ state, covered = [], ports, onDismiss, onStartTransfer, onRetry, generationPorts, documentPorts, overlay }: FilePreviewModalProps) {
+export function FilePreviewModal({ state, covered = [], ports, onDismiss, onStartTransfer, onRetry, generationPorts, documentPorts, comments, overlay }: FilePreviewModalProps) {
   const { tokens: { colors } } = useMobileTheme()
   const [chromeVisible, setChromeVisible] = useState(true)
   const [feedback, setFeedback] = useState<PreviewFeedback | null>(null)
@@ -134,7 +136,7 @@ export function FilePreviewModal({ state, covered = [], ports, onDismiss, onStar
           {/* Tapping the picture clears the status bar along with the chrome. */}
           <WindowStatusBar hidden={state.kind === 'image' && !chromeVisible} />
           <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]} accessibilityViewIsModal onAccessibilityEscape={onDismiss}>
-            <DocumentLayers pages={[...covered, state]} ports={pagePorts} />
+            <DocumentLayers pages={[...covered, state]} ports={pagePorts} comments={comments} />
             {isDocumentPage(state) ? null : (
               <PreviewBody state={state} chromeVisible={chromeVisible} onToggleChrome={toggleChrome} onStartTransfer={onStartTransfer} onRetry={onRetry} generationPorts={generationPorts} />
             )}
@@ -169,7 +171,7 @@ function isDocumentPage(state: FilePreviewState): state is Extract<FilePreviewSt
  * file — so going back shows it as it was left instead of booting the renderer
  * again. A page's key is its stack position, so it survives being covered.
  */
-function DocumentLayers({ pages, ports }: { pages: readonly FilePreviewState[]; ports?: MarkdownDocumentPorts }) {
+function DocumentLayers({ pages, ports, comments }: { pages: readonly FilePreviewState[]; ports?: MarkdownDocumentPorts; comments?: HostInbound }) {
   const insets = useSafeAreaInsets()
   const offset = { paddingTop: insets.top + CHROME_ROW_HEIGHT, paddingLeft: insets.left, paddingRight: insets.right }
   return pages.map((page, index) => {
@@ -184,8 +186,8 @@ function DocumentLayers({ pages, ports }: { pages: readonly FilePreviewState[]; 
         importantForAccessibility={current ? 'auto' : 'no-hide-descendants'}
       >
         {page.kind === 'text' && !page.markdown
-          ? <CodeDocumentView text={page.text} path={page.path} line={page.line} ports={ports} placeholder={<LoadingBody />} />
-          : <MarkdownDocumentView text={page.kind === 'text' ? page.text : undefined} path={page.path} ports={ports} placeholder={<LoadingBody />} />}
+          ? <CodeDocumentView text={page.text} path={page.path} line={page.line} ports={ports} comments={comments} placeholder={<LoadingBody />} />
+          : <MarkdownDocumentView text={page.kind === 'text' ? page.text : undefined} path={page.path} ports={ports} comments={comments} placeholder={<LoadingBody />} />}
       </View>
     )
   })

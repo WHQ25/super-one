@@ -1,4 +1,5 @@
 import type { ReactNode, RefObject } from 'react'
+import type { HostInbound } from '@superone/chat-view'
 import type {
   PermissionRequest,
   PlanApprovalRequest,
@@ -28,6 +29,7 @@ export function MobileOverlays(props: {
   filePreview: ReturnType<typeof useFilePreview>
   mediaPorts: MediaPorts
   documentPorts: MarkdownDocumentPorts
+  documentComments?: HostInbound
   /** A sheet to show over the file preview while it is open. */
   previewOverlay?: ReactNode
   desktopUpgrade: DesktopUpgradeSheetProps
@@ -86,6 +88,7 @@ export function MobileOverlays(props: {
         onRetry={props.filePreview.retry}
         generationPorts={props.filePreview.generationPorts}
         documentPorts={props.documentPorts}
+        comments={props.documentComments}
         overlay={props.previewOverlay}
       />
       <DesktopUpgradeSheet {...props.desktopUpgrade} />

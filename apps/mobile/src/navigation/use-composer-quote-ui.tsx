@@ -22,8 +22,10 @@ export function useComposerQuoteUi(webRef: RefObject<WebView | null>) {
 
   const commentsMessage = useMemo<HostInbound>(() => ({
     type: 'setComments',
-    comments: replyComments.map(({ id, messageId, anchorText, surface }) => ({ id, messageId, anchorText, ...(surface ? { surface } : {}) })),
+    comments: replyComments.map(({ id, messageId, anchorText, surface, quote }) => ({ id, messageId, anchorText, quote, ...(surface ? { surface } : {}) })),
     draft: note && note.id === undefined ? note.anchor : null,
+    draftQuote: note && note.id === undefined ? note.quote : null,
+    editingId: note?.id ?? null,
   }), [replyComments, note])
   useEffect(() => { injectHostMessage(webRef, commentsMessage) }, [webRef, commentsMessage])
 

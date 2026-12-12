@@ -56,6 +56,14 @@ a {
   -webkit-tap-highlight-color: transparent;
 }
 
+::selection {
+  background-color: color-mix(in oklab, Highlight 60%, transparent);
+}
+
+.code-document ::selection {
+  background-color: color-mix(in oklch, var(--primary) 24%, transparent);
+}
+
 .chat-view-shell {
   position: relative;
   z-index: 1;

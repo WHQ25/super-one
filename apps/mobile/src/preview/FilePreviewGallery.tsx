@@ -65,7 +65,7 @@ export function FilePreviewGallery() {
   // No chat document behind the gallery: comment strokes have nowhere to paint.
   const noChat = useRef<WebView>(null)
   const quotes = useComposerQuoteUi(noChat)
-  const { addSelectionToChat, startComment } = quotes.ports
+  const { addSelectionToChat, startComment, openComment } = quotes.ports
   const documentPorts = useMemo<MarkdownDocumentPorts>(() => ({
     previewMermaid: async (svg) => { setNested(mermaidPreviewState(svg)) },
     previewImage: async (target) => { setNested(imagePreviewState(target)) },
@@ -77,7 +77,8 @@ export function FilePreviewGallery() {
     loadVideoPoster: async () => null,
     addSelectionToChat,
     startComment,
-  }), [addSelectionToChat, startComment])
+    openComment,
+  }), [addSelectionToChat, startComment, openComment])
   return (
     <View style={{ flex: 1, gap: 8, paddingHorizontal: 12, paddingVertical: 6 }}>
       <SelectionField compact label="State" value={label}
@@ -97,6 +98,7 @@ export function FilePreviewGallery() {
         onRetry={() => setPhase(null)}
         generationPorts={generationPorts}
         documentPorts={documentPorts}
+        comments={quotes.commentsMessage}
         overlay={quotes.sheet}
       />
       {open ? null : quotes.sheet}

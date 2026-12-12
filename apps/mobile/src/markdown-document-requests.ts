@@ -8,11 +8,11 @@ type NativeResult = Extract<HostInbound, { type: 'nativeActionResult' }>
 /** What a file preview's links, images, diagrams and selection menu may ask of the phone. */
 export type MarkdownDocumentPorts = Pick<NativeActionPorts,
   'openLink' | 'previewFile' | 'loadImage' | 'loadVideoPoster' | 'previewImage' | 'previewMermaid' | 'copyText' | 'resolveFavicon'
-  | 'addSelectionToChat' | 'startComment'>
+  | 'addSelectionToChat' | 'startComment' | 'openComment'>
 
 const DOCUMENT_ACTIONS: ReadonlySet<string> = new Set<keyof MarkdownDocumentPorts>([
   'openLink', 'previewFile', 'loadImage', 'loadVideoPoster', 'previewImage', 'previewMermaid', 'copyText', 'resolveFavicon',
-  'addSelectionToChat', 'startComment',
+  'addSelectionToChat', 'startComment', 'openComment',
 ])
 
 /**

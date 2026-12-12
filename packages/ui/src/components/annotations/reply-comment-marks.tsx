@@ -16,6 +16,7 @@ import { MarkerStroke, StickyPinButton, markerBlendMode, strokeSeed } from './st
 export interface ReplyCommentMark extends ReplyCommentAnchor {
   id: string
   surface?: 'code'
+  quote?: string
 }
 
 type Stroke = { key: string; bands: HighlightBand[]; swatch: StickySwatch }

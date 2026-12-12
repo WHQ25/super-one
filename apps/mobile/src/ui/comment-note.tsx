@@ -1,12 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type ComponentRef } from 'react'
 import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { X } from 'lucide-react-native'
 import type { StickySwatch } from '@superone/ui/lib/annotations/sticky-palette'
 import { useMobileLocale } from '../i18n/context'
-import { monospace } from '../prompts/styles'
 import { useMobileTheme } from '../theme/context'
-import { Text } from './text'
 
 /** The note being written: a new comment on `quote`, or the saved comment `id`. */
 export interface CommentNote {
@@ -38,6 +36,12 @@ export function CommentNoteEditor({ note, swatch, onSave, onDelete, onDismiss }:
   const { t } = useMobileLocale()
   const { width } = useWindowDimensions()
   const [text, setText] = useState(note.text)
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null)
+  const focusInput = () => { inputRef.current?.focus() }
+  useEffect(() => {
+    const timer = setTimeout(focusInput, 80)
+    return () => clearTimeout(timer)
+  }, [])
   const saved = note.id !== undefined
   const commit = () => {
     const trimmed = text.trim()
@@ -47,13 +51,12 @@ export function CommentNoteEditor({ note, swatch, onSave, onDelete, onDismiss }:
   }
   const paper = swatch.paper
   return (
-    <Modal transparent visible animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onDismiss}
+    <Modal transparent visible animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onDismiss} onShow={focusInput}
       supportedOrientations={['portrait', 'portrait-upside-down', 'landscape-left', 'landscape-right']}>
       <Pressable testID="comment-note-scrim" accessibilityRole="button" accessibilityLabel={t('Save')} onPress={commit}
         style={[StyleSheet.absoluteFill, styles.scrim]} />
       <KeyboardAvoidingView pointerEvents="box-none" behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.center}>
-        <View pointerEvents="box-none" accessibilityViewIsModal onAccessibilityEscape={onDismiss} style={{ width: Math.min(280, width - 64), gap: 10 }}>
-          <Text testID="comment-note-quote" numberOfLines={2} style={styles.quote}>{note.quote}</Text>
+        <View pointerEvents="box-none" accessibilityViewIsModal onAccessibilityEscape={onDismiss} style={{ width: Math.min(280, width - 64) }}>
           <View style={[styles.sheet, { backgroundColor: paper.base, transform: [{ rotate: ROTATE }] }]}>
             <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100">
               <Defs>
@@ -79,7 +82,7 @@ export function CommentNoteEditor({ note, swatch, onSave, onDelete, onDismiss }:
               onPress={saved ? onDelete : onDismiss} hitSlop={10} style={styles.dismiss}>
               <X size={15} strokeWidth={2.25} color={swatch.text} style={{ opacity: 0.4 }} />
             </Pressable>
-            <TextInput testID="comment-note-input" accessibilityLabel={t('Comment')} placeholder={t('Add a comment…')}
+            <TextInput ref={inputRef} testID="comment-note-input" accessibilityLabel={t('Comment')} placeholder={t('Add a comment…')}
               placeholderTextColor={swatch.textMuted} multiline autoFocus value={text} onChangeText={setText}
               selectionColor={swatch.text} style={[styles.input, { color: swatch.text }]} />
           </View>
@@ -92,7 +95,6 @@ export function CommentNoteEditor({ note, swatch, onSave, onDelete, onDismiss }:
 const styles = StyleSheet.create({
   scrim: { backgroundColor: 'rgba(0,0,0,0.5)' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  quote: { color: 'rgba(255,255,255,0.72)', fontFamily: monospace, fontSize: 11, lineHeight: 16 },
   sheet: {
     minHeight: 200,
     // The sheet leans off the wall toward the bottom: the cast shadow sits low and soft.

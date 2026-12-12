@@ -20,6 +20,7 @@ type DocumentPageProps = {
   text?: string
   path: string
   ports?: MarkdownDocumentPorts
+  comments?: HostInbound
   placeholder: ReactNode
 }
 
@@ -30,11 +31,12 @@ type DocumentPageProps = {
  * text has arrived: the renderer then boots while the host is still reading
  * the file. `placeholder` covers it until the document's first frame.
  */
-function DocumentWebView({ mode, testID, show, directory, ports, placeholder }: {
+function DocumentWebView({ mode, testID, show, comments, directory, ports, placeholder }: {
   mode: Exclude<ChatViewMode, 'chat'>
   testID: string
   /** The message that hands the document its file; absent until the text arrives. */
   show?: HostInbound
+  comments?: HostInbound
   /** Where the file's relative links and media resolve. */
   directory: string
   ports?: MarkdownDocumentPorts
@@ -54,6 +56,7 @@ function DocumentWebView({ mode, testID, show, directory, ports, placeholder }: 
   useEffect(() => { if (ready) injectHostMessage(web, mobileWebViewTheme(tokens)) }, [ready, tokens])
   useEffect(() => { if (ready) injectHostMessage(web, { type: 'setViewport', fontScale, locale }) }, [ready, fontScale, locale])
   useEffect(() => { if (ready && show) injectHostMessage(web, show) }, [ready, show])
+  useEffect(() => { if (ready && comments) injectHostMessage(web, comments) }, [ready, comments])
 
   return (
     <View style={styles.flex}>
@@ -89,23 +92,23 @@ function DocumentWebView({ mode, testID, show, directory, ports, placeholder }: 
  * A Markdown file rendered by the chat WebView's own pipeline in its
  * `markdown-document` mode: mermaid, math, highlighted code, tables and host images.
  */
-export function MarkdownDocumentView({ text, path, ports, placeholder }: DocumentPageProps) {
+export function MarkdownDocumentView({ text, path, ports, comments, placeholder }: DocumentPageProps) {
   const directory = parentRemotePath(path)
   const show = useMemo<HostInbound | undefined>(
     () => text === undefined ? undefined : { type: 'showMarkdownDocument', text, directory, path },
     [text, directory, path],
   )
-  return <DocumentWebView mode="markdown-document" testID="markdown-document" show={show} directory={directory} ports={ports} placeholder={placeholder} />
+  return <DocumentWebView mode="markdown-document" testID="markdown-document" show={show} comments={comments} directory={directory} ports={ports} placeholder={placeholder} />
 }
 
 /** A text file listed with line numbers (`code-document` mode), scrolled to `line`. */
-export function CodeDocumentView({ text, path, line, ports, placeholder }: DocumentPageProps & { line?: number }) {
+export function CodeDocumentView({ text, path, line, ports, comments, placeholder }: DocumentPageProps & { line?: number }) {
   const directory = parentRemotePath(path)
   const show = useMemo<HostInbound | undefined>(
     () => text === undefined ? undefined : { type: 'showCodeDocument', text, path, ...(line ? { line } : {}) },
     [text, path, line],
   )
-  return <DocumentWebView mode="code-document" testID="code-document" show={show} directory={directory} ports={ports} placeholder={placeholder} />
+  return <DocumentWebView mode="code-document" testID="code-document" show={show} comments={comments} directory={directory} ports={ports} placeholder={placeholder} />
 }
 
 const styles = StyleSheet.create({

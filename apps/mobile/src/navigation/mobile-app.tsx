@@ -3678,6 +3678,7 @@ export function MobileApp() {
         filePreview={filePreview}
         mediaPorts={mediaPorts}
         documentPorts={nativeActionPorts}
+        documentComments={composerQuotes.commentsMessage}
         previewOverlay={composerQuotes.sheet}
         desktopUpgrade={{ problem: desktopUpgrade.problem, busy: desktopUpgrade.busy, error: desktopUpgrade.error,
           onReconnect: () => void desktopUpgrade.reconnect(),

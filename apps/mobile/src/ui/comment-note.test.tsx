@@ -14,7 +14,7 @@ function mount(note: CommentNote) {
 test('writes in the pin color and saves trimmed text when the user taps outside', async () => {
   const { calls, render } = mount({ quote: 'passage', text: '' })
   await render()
-  expect(screen.getByTestId('comment-note-quote')).toHaveTextContent('passage')
+  expect(screen.queryByTestId('comment-note-quote')).toBeNull()
   expect(screen.getByTestId('comment-note-input')).toHaveStyle({ color: PINK.text })
   await act(async () => { fireEvent.changeText(screen.getByTestId('comment-note-input'), '  为什么？ ') })
   await act(async () => { fireEvent.press(screen.getByTestId('comment-note-scrim')) })

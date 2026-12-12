@@ -4,6 +4,7 @@ import { applyDocumentTheme, initialDocumentScheme, type DocumentTheme } from '.
 import { applyDocumentViewport } from './document-viewport'
 import type { HostInbound } from './protocol'
 import { useSelectionActions, type CapturedSelection } from './selection-actions'
+import { NO_TRANSCRIPT_COMMENTS, type TranscriptComments } from './TranscriptCommentLayer'
 import { useLatestRef } from './use-latest-ref'
 
 /**
@@ -16,9 +17,10 @@ import { useLatestRef } from './use-latest-ref'
 export function useDocumentHost<T>(
   read: (message: HostInbound) => T | undefined,
   capture: (selection: Selection, doc: T) => CapturedSelection | null,
-): { doc: T | null; scheme: DocumentTheme['scheme'] } {
+): { doc: T | null; scheme: DocumentTheme['scheme']; comments: TranscriptComments } {
   const [theme, setTheme] = useState<DocumentTheme>(() => ({ hue: 250, scheme: initialDocumentScheme(document.documentElement) }))
   const [doc, setDoc] = useState<T | null>(null)
+  const [comments, setComments] = useState<TranscriptComments>(NO_TRANSCRIPT_COMMENTS)
   const docRef = useLatestRef(doc)
   const readRef = useLatestRef(read)
   const runSelectionAction = useSelectionActions((selection) => docRef.current ? capture(selection, docRef.current) : null)
@@ -34,6 +36,13 @@ export function useDocumentHost<T>(
         applyDocumentViewport(message)
       } else if (message.type === 'selectionAction') {
         runSelectionAction(message.action)
+      } else if (message.type === 'setComments') {
+        setComments({
+          comments: message.comments,
+          draft: message.draft,
+          draftQuote: message.draftQuote ?? null,
+          editingId: message.editingId ?? null,
+        })
       } else {
         const next = readRef.current(message)
         if (next !== undefined) setDoc(next)
@@ -53,5 +62,5 @@ export function useDocumentHost<T>(
     return () => cancelAnimationFrame(frame)
   }, [doc])
 
-  return { doc, scheme: theme.scheme }
+  return { doc, scheme: theme.scheme, comments }
 }

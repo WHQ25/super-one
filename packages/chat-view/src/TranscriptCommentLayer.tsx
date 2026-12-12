@@ -13,6 +13,8 @@ export interface TranscriptComments {
   comments: ReplyCommentMark[]
   /** The passage whose note the shell has open for a new comment. */
   draft: ReplyCommentAnchor | null
+  draftQuote?: string | null
+  editingId?: string | null
 }
 
 export const NO_TRANSCRIPT_COMMENTS: TranscriptComments = { comments: [], draft: null }

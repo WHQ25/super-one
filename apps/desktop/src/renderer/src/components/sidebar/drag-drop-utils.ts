@@ -1,5 +1,85 @@
 export type DropAction = 'move' | 'copy'
 
+/**
+ * Rows of a remote tree have no local file, so they drag as this payload
+ * instead of a native file drag that would first download them.
+ */
+export const TREE_ENTRIES_MIME = 'application/x-superone-tree-entries'
+
+export interface TreeDragEntry {
+  /** The tree root the row belongs to (a `remote:` project key). */
+  folder: string
+  /** Path relative to `folder`. */
+  path: string
+  isDirectory: boolean
+}
+
+/** A drag a file tree or the composer accepts: OS files or tree rows. */
+export function isTreeOrFileDrag(dataTransfer: DataTransfer): boolean {
+  return dataTransfer.types.includes('Files') || dataTransfer.types.includes(TREE_ENTRIES_MIME)
+}
+
+/** Tree rows carried by the drag, or null when it is not a row drag. Readable on drop only. */
+export function readTreeEntries(dataTransfer: DataTransfer): TreeDragEntry[] | null {
+  if (!dataTransfer.types.includes(TREE_ENTRIES_MIME)) return null
+  const raw = dataTransfer.getData(TREE_ENTRIES_MIME)
+  if (!raw) return null
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return null
+    return parsed.filter((e): e is TreeDragEntry =>
+      typeof e?.folder === 'string' && typeof e?.path === 'string' && typeof e?.isDirectory === 'boolean')
+  } catch {
+    return null
+  }
+}
+
+export interface DroppedSources {
+  /** Absolute paths: local files, or `remote:` keys of tree rows. */
+  paths: string[]
+  /** The sources are remote tree rows. */
+  remoteRows: boolean
+}
+
+export function readDroppedSources(dataTransfer: DataTransfer, pathForFile: (file: File) => string): DroppedSources {
+  const entries = readTreeEntries(dataTransfer)
+  if (entries) {
+    return { paths: entries.map((e) => toAbsolutePath(e.folder, e.path)), remoteRows: true }
+  }
+  const paths: string[] = []
+  for (const file of dataTransfer.files) {
+    const p = pathForFile(file)
+    if (p) paths.push(p)
+  }
+  return { paths, remoteRows: false }
+}
+
+export interface TreeDropPlan {
+  move: string[]
+  copy: string[]
+}
+
+/**
+ * What a drop into `folder` at `absTargetDir` does with each source. Paths of
+ * this tree move (never into themselves). Others copy, or move with Alt when
+ * they are local files; remote rows only copy out, since a move would delete
+ * them on the node.
+ */
+export function planTreeDrop(sources: DroppedSources, folder: string, absTargetDir: string, altKey: boolean): TreeDropPlan {
+  const plan: TreeDropPlan = { move: [], copy: [] }
+  for (const p of sources.paths) {
+    if (isWithinFolder(p, folder)) {
+      if (p === absTargetDir || isChildPath(p, absTargetDir)) continue
+      plan.move.push(p)
+    } else if (!sources.remoteRows && getDropAction(false, altKey) === 'move') {
+      plan.move.push(p)
+    } else {
+      plan.copy.push(p)
+    }
+  }
+  return plan
+}
+
 export const internalDragSource = { active: false, lastEndMs: 0 }
 
 export function getDropAction(isInternal: boolean, altKey: boolean): DropAction {

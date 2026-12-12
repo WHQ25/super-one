@@ -8,6 +8,9 @@ import {
   shouldCollapseAutoExpanded,
   computeDropOverlay,
   getDropTargetName,
+  planTreeDrop,
+  readDroppedSources,
+  TREE_ENTRIES_MIME,
 } from './drag-drop-utils'
 
 describe('getDropAction', () => {
@@ -170,5 +173,53 @@ describe('getDropTargetName', () => {
 
   it('names a nested folder by its basename only', () => {
     expect(getDropTargetName('apps/desktop/src', 'super-one')).toBe('src')
+  })
+})
+
+function transfer(data: Record<string, string>, files: string[] = []): DataTransfer {
+  return {
+    types: [...Object.keys(data), ...(files.length ? ['Files'] : [])],
+    getData: (type: string) => data[type] ?? '',
+    files: files.map((name) => ({ name })) as unknown as FileList,
+  } as unknown as DataTransfer
+}
+
+describe('readDroppedSources', () => {
+  const remoteRoot = 'remote:c1:/work/app'
+
+  it('reads remote rows from the tree payload, not from files', () => {
+    const dt = transfer({ [TREE_ENTRIES_MIME]: JSON.stringify([{ folder: remoteRoot, path: 'src/a.ts', isDirectory: false }]) })
+    expect(readDroppedSources(dt, () => '/never')).toEqual({ paths: [`${remoteRoot}/src/a.ts`], remoteRows: true })
+  })
+
+  it('reads OS files by their local path', () => {
+    const dt = transfer({}, ['a.ts', 'b.ts'])
+    expect(readDroppedSources(dt, (f) => `/tmp/${f.name}`)).toEqual({ paths: ['/tmp/a.ts', '/tmp/b.ts'], remoteRows: false })
+  })
+})
+
+describe('planTreeDrop', () => {
+  const remoteRoot = 'remote:c1:/work/app'
+
+  it('moves rows of the same remote tree', () => {
+    const sources = { paths: [`${remoteRoot}/scripts`], remoteRows: true }
+    expect(planTreeDrop(sources, remoteRoot, `${remoteRoot}/apps`, false)).toEqual({ move: [`${remoteRoot}/scripts`], copy: [] })
+  })
+
+  it('skips a folder dropped into itself or its own subtree', () => {
+    const sources = { paths: [`${remoteRoot}/apps`], remoteRows: true }
+    expect(planTreeDrop(sources, remoteRoot, `${remoteRoot}/apps`, false)).toEqual({ move: [], copy: [] })
+    expect(planTreeDrop(sources, remoteRoot, `${remoteRoot}/apps/x`, false)).toEqual({ move: [], copy: [] })
+  })
+
+  it('only copies remote rows into another tree, even with Alt', () => {
+    const sources = { paths: [`${remoteRoot}/a.ts`], remoteRows: true }
+    expect(planTreeDrop(sources, '/Users/me/proj', '/Users/me/proj', true)).toEqual({ move: [], copy: [`${remoteRoot}/a.ts`] })
+  })
+
+  it('copies outside files, or moves them with Alt', () => {
+    const sources = { paths: ['/tmp/a.ts'], remoteRows: false }
+    expect(planTreeDrop(sources, '/Users/me/proj', '/Users/me/proj', false)).toEqual({ move: [], copy: ['/tmp/a.ts'] })
+    expect(planTreeDrop(sources, '/Users/me/proj', '/Users/me/proj', true)).toEqual({ move: ['/tmp/a.ts'], copy: [] })
   })
 })

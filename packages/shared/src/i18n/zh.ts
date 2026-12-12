@@ -840,6 +840,7 @@ export const zh: Messages = {
     showChangedFiles: '只显示改动',
     noChangedFiles: '此文件夹没有改动',
     createFailed: '无法创建 {{name}}：{{error}}',
+    dropFailed: '无法移动或复制：{{error}}',
     search: {
       allEnvironments: '全部环境',
       noSessions: '没有匹配的会话',

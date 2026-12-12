@@ -15,6 +15,7 @@ import { toLocalFileUrl } from '@/lib/path-utils'
 import { isHtmlFilePath } from '@/lib/file-link'
 import type { GitFileStatus } from '@superone/shared/agent-types'
 import { gitFileTone, type GitFileTone } from '@superone/shared/git-file-status'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 
 /**
  * Sidebar palette for each semantic role. The role itself is decided by
@@ -165,7 +166,7 @@ const FILE_OPEN_DELAY_MS = 200
 const PREFETCH_DWELL_MS = 80
 export const autoExpandedDirs = new Set<string>()
 
-import { getDropAction, getTargetDir, isChildPath, isWithinFolder, toAbsolutePath, internalDragSource } from './drag-drop-utils'
+import { getDropAction, getTargetDir, isTreeOrFileDrag, planTreeDrop, readDroppedSources, toAbsolutePath, internalDragSource, TREE_ENTRIES_MIME, type TreeDragEntry } from './drag-drop-utils'
 import { buildDragImagePng, preloadDragIcons, loadIconFromSvgElement } from './drag-image-builder'
 import { useOpenWithMenu } from '@/components/mcp-apps/open-with-menu'
 import { absoluteFilePath } from '@/components/chat/file-chip-context-menu'
@@ -192,8 +193,7 @@ export const TreeRow = memo(function TreeRow({
   const toggleDir = useFileTreeStore((s) => s.toggleDir)
   const setRenamingPath = useFileTreeStore((s) => s.setRenamingPath)
   const startDraft = useFileTreeStore((s) => s.startDraft)
-  const copyFilesIn = useFileTreeStore((s) => s.copyFilesIn)
-  const moveFilesIn = useFileTreeStore((s) => s.moveFilesIn)
+  const dropIntoTree = useFileTreeStore((s) => s.dropIntoTree)
   const setDragOverPath = useFileTreeStore((s) => s.setDragOverPath)
   const colorClass = getStatusClass(item.gitIndex, item.gitWorktree)
 
@@ -274,17 +274,26 @@ export const TreeRow = memo(function TreeRow({
   }, [item.isDirectory])
 
   const handleDragStart = useCallback((e: React.DragEvent) => {
-    e.preventDefault()
-    const absPath = toAbsolutePath(currentFolder, item.path)
+    const remote = parseRemoteProjectKey(currentFolder) !== null
     internalDragSource.active = true
     const cleanup = () => {
       internalDragSource.active = false
       internalDragSource.lastEndMs = Date.now()
-      document.removeEventListener('mouseup', cleanup)
+      // A native drag swallows the mouseup; an in-page drag ends with dragend.
+      document.removeEventListener(remote ? 'dragend' : 'mouseup', cleanup)
       document.removeEventListener('dragend', cleanup)
     }
-    document.addEventListener('mouseup', cleanup)
+    document.addEventListener(remote ? 'dragend' : 'mouseup', cleanup)
     document.addEventListener('dragend', cleanup)
+    if (remote) {
+      // The row has no local file: drag it in-page instead of downloading it first.
+      const entry: TreeDragEntry = { folder: currentFolder, path: item.path, isDirectory: item.isDirectory }
+      e.dataTransfer.effectAllowed = 'copyMove'
+      e.dataTransfer.setData(TREE_ENTRIES_MIME, JSON.stringify([entry]))
+      return
+    }
+    e.preventDefault()
+    const absPath = toAbsolutePath(currentFolder, item.path)
     const dragImage = buildDragImagePng(item.name, item.isDirectory, dragIconRef.current)
     if (dragImage) {
       window.app.startDrag([absPath], { png: dragImage.buffer, scaleFactor: dragImage.scaleFactor })
@@ -300,9 +309,7 @@ export const TreeRow = memo(function TreeRow({
     }
   }, [])
 
-  const isAcceptedDrag = useCallback((e: React.DragEvent) => {
-    return e.dataTransfer.types.includes('Files')
-  }, [])
+  const isAcceptedDrag = useCallback((e: React.DragEvent) => isTreeOrFileDrag(e.dataTransfer), [])
 
   // `dragenter` bubbles from every child element, and rows unmount mid-drag (virtualizer
   // scroll, auto-expand), so an enter/leave counter drifts and strands the highlight.
@@ -337,33 +344,16 @@ export const TreeRow = memo(function TreeRow({
     setDragOverPath(null)
     clearExpandTimer()
 
-    if (!e.dataTransfer.files.length) return
+    const sources = readDroppedSources(e.dataTransfer, window.app.getPathForFile)
+    if (!sources.paths.length) return
     e.preventDefault()
     e.stopPropagation()
 
-    const absTargetDir = toAbsolutePath(currentFolder, targetDir)
-    const internalPaths: string[] = []
-    const externalPaths: string[] = []
-    for (const file of e.dataTransfer.files) {
-      const p = window.app.getPathForFile(file)
-      if (!p) continue
-      if (isWithinFolder(p, currentFolder)) {
-        if (p === absTargetDir || isChildPath(p, absTargetDir)) continue
-        internalPaths.push(p)
-      } else {
-        externalPaths.push(p)
-      }
-    }
-
-    if (internalPaths.length > 0) {
-      moveFilesIn(currentFolder, targetDir, internalPaths)
-    }
-    if (externalPaths.length > 0) {
-      const action = getDropAction(false, e.altKey)
-      if (action === 'move') moveFilesIn(currentFolder, targetDir, externalPaths)
-      else copyFilesIn(currentFolder, targetDir, externalPaths)
-    }
-  }, [targetDir, currentFolder, copyFilesIn, moveFilesIn, clearExpandTimer, setDragOverPath])
+    const plan = planTreeDrop(sources, currentFolder, toAbsolutePath(currentFolder, targetDir), e.altKey)
+    void dropIntoTree(currentFolder, targetDir, plan).then((error) => {
+      if (error) toast.error(t('sidebar.dropFailed', { error }))
+    })
+  }, [targetDir, currentFolder, dropIntoTree, t, clearExpandTimer, setDragOverPath])
 
   const rowContent = (
     <button

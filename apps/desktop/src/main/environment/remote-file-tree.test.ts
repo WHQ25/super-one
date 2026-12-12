@@ -20,6 +20,7 @@ import {
   renameRemoteFile,
   deleteRemoteFile,
   copyLocalPathsIntoRemote,
+  exportRemotePath,
   movePathsIntoRemote,
   MAX_MEDIA_TRANSFER_BYTES,
   readRemoteProjectFile,
@@ -256,6 +257,18 @@ describe('movePathsIntoRemote', () => {
 describe('copyLocalPathsIntoRemote', () => {
   it('returns null for local project roots', async () => {
     expect(await copyLocalPathsIntoRemote(mockHost(), '/local/app', '', ['/tmp/x'])).toBeNull()
+  })
+})
+
+describe('drops between remote projects', () => {
+  it('refuses to copy or move a row of another remote project', async () => {
+    const move = vi.fn()
+    const host = mockHost({ workspace: () => ({ move }) })
+    const foreign = 'remote:conn-1:/work/other/a.ts'
+    const refused = { ok: false, error: 'moving files between remote projects is not supported' }
+    expect(await copyLocalPathsIntoRemote(host, 'remote:conn-1:/work/app', '', [foreign])).toEqual(refused)
+    expect(await movePathsIntoRemote(host, 'remote:conn-1:/work/app', '', [foreign])).toEqual(refused)
+    expect(move).not.toHaveBeenCalled()
   })
 })
 
@@ -797,5 +810,50 @@ describe('readRemoteProjectFile / saveRemoteProjectFile', () => {
       relativePath: 'a.ts',
       content: 'hello',
     })
+  })
+})
+
+describe('exportRemotePath', () => {
+  const dirs: string[] = []
+  beforeEach(() => resetRemoteProjectFileCache())
+  afterEach(() => {
+    for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
+    dirs.length = 0
+  })
+
+  function exportHost() {
+    const node = nodeWorkspace({ 'docs/a.md': Buffer.from('A'), 'docs/sub/b.txt': Buffer.from('B') })
+    const tree: Record<string, WorkspaceEntry[]> = {
+      '.': [{ name: 'docs', path: 'docs', type: 'directory' }],
+      docs: [
+        { name: 'a.md', path: 'docs/a.md', type: 'file' },
+        { name: 'sub', path: 'docs/sub', type: 'directory' },
+        { name: '.git', path: 'docs/.git', type: 'directory' },
+      ],
+      'docs/sub': [{ name: 'b.txt', path: 'docs/sub/b.txt', type: 'file' }],
+    }
+    const listDir = vi.fn(async (input: { relativePath: string }) => tree[input.relativePath] ?? [])
+    return { node, host: mockHost({ workspace: () => ({ readFile: node.readFile, listDir }) }) }
+  }
+
+  it('copies a remote directory to disk through the preview cache', async () => {
+    const { node, host } = exportHost()
+    const dest = mkdtempSync(join(tmpdir(), 'remote-export-'))
+    dirs.push(dest)
+
+    await exportRemotePath(host, 'remote:conn-1:/work/app/docs', join(dest, 'docs'))
+    expect(readFileSync(join(dest, 'docs/a.md'), 'utf8')).toBe('A')
+    expect(readFileSync(join(dest, 'docs/sub/b.txt'), 'utf8')).toBe('B')
+    expect(existsSync(join(dest, 'docs/.git'))).toBe(false)
+
+    const sent = node.sent()
+    await exportRemotePath(host, 'remote:conn-1:/work/app/docs/a.md', join(dest, 'again.md'))
+    expect(readFileSync(join(dest, 'again.md'), 'utf8')).toBe('A')
+    expect(node.sent()).toBe(sent)
+  })
+
+  it('rejects a path outside every registered project', async () => {
+    const { host } = exportHost()
+    await expect(exportRemotePath(host, 'remote:conn-1:/elsewhere/a.md', join(tmpdir(), 'never'))).rejects.toThrow('not in a remote project')
   })
 })

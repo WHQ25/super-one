@@ -196,6 +196,10 @@ function installRemoteNode(methods: string[]): void {
     ...(w.environment ?? {}),
     listItems: async () => [{ connectionId: 'node-1', capabilities: { methods, harnessIds: [], coldSessionResume: false, turnReattach: false, hostActionV1: false } }],
   }
+  // Row Download resolves after a beat so its progress toast can be seen.
+  const app = (window as unknown as { app: Record<string, unknown> }).app
+  app.downloadRemoteEntry = () => new Promise((resolve) => setTimeout(() => resolve({ ok: true }), 1500))
+  app.remoteDragDownloadBase = async () => 'http://127.0.0.1:0/storybook'
 }
 
 function StoryHost({
@@ -484,4 +488,16 @@ export const RemoteServesFiles: Story = {
 export const RemoteNoFiles: Story = {
   name: 'Remote · node does not share files',
   args: { items: TREE, remoteMethods: [] },
+}
+
+export const RemoteRowMenu: Story = {
+  name: 'Remote · row menu offers Download',
+  args: { items: TREE, remoteMethods: ['workspace.listDir'] },
+  play: async ({ canvasElement }) => {
+    const row = (await within(canvasElement).findByText('src')).closest('button')!
+    await userEvent.pointer({ keys: '[MouseRight]', target: row })
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(await body.findByText('Download')).toBeVisible()
+    await expect(body.queryByText('Open Folder')).toBeNull()
+  },
 }

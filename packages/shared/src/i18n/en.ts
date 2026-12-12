@@ -822,6 +822,10 @@ export type Messages = {
     createFailed: string
     /** A file tree drop that failed on the move or copy. */
     dropFailed: string
+    /** Saving a remote file tree entry into Downloads. */
+    downloading: string
+    downloaded: string
+    downloadFailed: string
     search: {
       allEnvironments: string
       noSessions: string
@@ -964,6 +968,8 @@ export type Messages = {
       copySessionId: string
       copyWorkingDirectory: string
       openFolder: string
+      /** Remote file tree: save the entry into Downloads (replaces Open Folder). */
+      download: string
       openInMiniWindow: string
       /** Header menu: floats the chat over the activity panel, or docks it back. */
       floatChat: string
@@ -7534,6 +7540,9 @@ export const en: Messages = {
     noChangedFiles: 'No changes in this folder',
     createFailed: 'Could not create {{name}}: {{error}}',
     dropFailed: 'Could not move or copy: {{error}}',
+    downloading: 'Downloading {{name}}…',
+    downloaded: 'Saved {{name}} to Downloads',
+    downloadFailed: 'Could not download {{name}}: {{error}}',
     search: {
       allEnvironments: 'All Environments',
       noSessions: 'No matching sessions',
@@ -7666,6 +7675,7 @@ export const en: Messages = {
       copySessionId: 'Copy Session ID',
       copyWorkingDirectory: 'Copy Working Directory',
       openFolder: 'Open Folder',
+      download: 'Download',
       openInMiniWindow: 'Open in Mini Window',
       floatChat: 'Float Chat',
       dockChat: 'Dock Chat',

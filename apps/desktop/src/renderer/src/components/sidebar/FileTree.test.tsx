@@ -328,6 +328,7 @@ describe('FileTree remote row drag', () => {
   const moveFilesIn = vi.fn(async () => ({ ok: true }))
   const copyFilesIn = vi.fn(async () => ({ ok: true }))
   const startDrag = vi.fn()
+  const downloadRemoteEntry = vi.fn(async () => ({ ok: true }))
 
   beforeEach(() => {
     listDir.mockReset()
@@ -335,10 +336,10 @@ describe('FileTree remote row drag', () => {
       { name: 'apps', path: 'apps', isDirectory: true, gitIndex: null, gitWorktree: null },
       { name: 'scripts', path: 'scripts', isDirectory: true, gitIndex: null, gitWorktree: null },
     ])
-    for (const fn of [moveFilesIn, copyFilesIn, startDrag]) fn.mockClear()
+    for (const fn of [moveFilesIn, copyFilesIn, startDrag, downloadRemoteEntry]) fn.mockClear()
     resetRemoteDragOut()
     const w = globalThis.window as unknown as Record<string, unknown>
-    w.app = { listDir, moveFilesIn, copyFilesIn, startDrag, getPathForFile: () => '', remoteDragDownloadBase: async () => 'http://127.0.0.1:1/secret', trace: vi.fn() }
+    w.app = { listDir, moveFilesIn, copyFilesIn, startDrag, downloadRemoteEntry, getPathForFile: () => '', remoteDragDownloadBase: async () => 'http://127.0.0.1:1/secret', trace: vi.fn() }
     w.environment = { listItems: vi.fn(async () => []), onStatusEvent: vi.fn(() => () => {}) }
     useFileTreeStore.getState().reset()
     useAppStore.setState({ currentFolder: root })
@@ -365,5 +366,13 @@ describe('FileTree remote row drag', () => {
     expect(startDrag).not.toHaveBeenCalled()
     await waitFor(() => expect(moveFilesIn).toHaveBeenCalledWith(root, 'apps', [`${root}/scripts`]))
     expect(copyFilesIn).not.toHaveBeenCalled()
+  })
+
+  it('offers Download instead of the folder reveal a remote entry cannot use', async () => {
+    render(<FileTree />)
+    fireEvent.contextMenu((await screen.findByText('scripts')).closest('button')!)
+    expect(screen.queryByText('Open Folder')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText('Download'))
+    expect(downloadRemoteEntry).toHaveBeenCalledWith(root, 'scripts')
   })
 })

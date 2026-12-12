@@ -282,6 +282,9 @@ export class SessionRuntime {
   private readonly cleanupConfirmTimeoutMs: number
   private readonly mcpAppResources?: McpAppResourceStore
   private readonly mcpAppGc?: ReturnType<typeof createMcpAppResourceGc>
+  /** Each session's MCP App blob hashes; any append to a session drops its entry, so a sweep re-reads only changed sessions. */
+  private readonly mcpAppHashes = new Map<string, Set<string>>()
+  private stopMcpAppHashInvalidation?: () => void
   private readonly hostActions: HostActionStore | null
   private readonly hostActionChannel: HostActionChannel | null
   private readonly readModel: SessionReadModel | null
@@ -447,7 +450,10 @@ export class SessionRuntime {
     this.readModel = opts?.readModel?.({ get: (sessionId) => this.live.get(sessionId) ?? null }) ?? null
     this.reconcileAfterRestart()
     if (this.mcpAppResources) {
-      this.mcpAppGc = createMcpAppResourceGc(this.mcpAppResources, () => mcpAppResourceHashes(this.store.loadAll().flatMap(session => this.mcpAppMessageCatalog(session.sessionId))))
+      this.stopMcpAppHashInvalidation = this.events.onAppend((envelope) => {
+        if (envelope.aggregateType === 'session') this.mcpAppHashes.delete(envelope.aggregateId)
+      })
+      this.mcpAppGc = createMcpAppResourceGc(this.mcpAppResources, () => this.mcpAppResourceReferences())
       this.mcpAppGc.schedule()
     }
     const runtimeReaperIntervalMs =
@@ -1423,6 +1429,21 @@ export class SessionRuntime {
   /** The session's messages as catalog blocks; a host without a read model keeps none. */
   private mcpAppMessageCatalog(sessionId: string) {
     return this.messages(sessionId).map((message, i) => chatMessageToSessionMessageBlock(message, i))
+  }
+
+  /** Blob hashes every stored session references; reading a transcript costs, so unchanged sessions reuse their last result. */
+  private mcpAppResourceReferences(): Set<string> {
+    const references = new Set<string>()
+    // `live` mirrors the store (hydrated at start); reading the store would parse every transcript.
+    for (const sessionId of this.live.keys()) {
+      let hashes = this.mcpAppHashes.get(sessionId)
+      if (!hashes) {
+        hashes = mcpAppResourceHashes(this.mcpAppMessageCatalog(sessionId))
+        this.mcpAppHashes.set(sessionId, hashes)
+      }
+      for (const hash of hashes) references.add(hash)
+    }
+    return references
   }
 
   /** The last assistant message carries the harness resume id, which forks resume from. */
@@ -3864,6 +3885,7 @@ export class SessionRuntime {
    */
   async dispose(timeoutMs = 5_000): Promise<void> {
     this.mcpAppGc?.dispose()
+    this.stopMcpAppHashInvalidation?.()
     this.disposing = true
     if (this.runtimeReaperTimer) {
       clearInterval(this.runtimeReaperTimer)

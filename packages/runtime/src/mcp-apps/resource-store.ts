@@ -39,19 +39,21 @@ export function createMcpAppResourceStore(directory: string): McpAppResourceStor
       }
       return { ...resource, html }
     },
-    collect(references: Iterable<string>, graceMs = 5 * 60_000): number {
-      const retained = new Set(references)
+    collect(references: () => Iterable<string>, graceMs = 5 * 60_000): number {
       let files: string[]
       try { files = readdirSync(directory) } catch { return 0 }
-      let removed = 0
+      const expired: string[] = []
       for (const file of files) {
         const match = /^([a-f0-9]{64})\.html$/.exec(file)
-        if (!match || retained.has(match[1]!)) continue
-        const blob = path(match[1]!)
-        try {
-          if (Date.now() - statSync(blob).mtimeMs < graceMs) continue
-          rmSync(blob); cache.delete(match[1]!); removed++
-        } catch { /* A concurrent write/removal is retried on a later sweep. */ }
+        try { if (match && Date.now() - statSync(path(match[1]!)).mtimeMs >= graceMs) expired.push(match[1]!) } catch { /* Removed concurrently. */ }
+      }
+      // The reference scan reads every transcript: skip it when nothing could be deleted.
+      if (!expired.length) return 0
+      const retained = new Set(references())
+      let removed = 0
+      for (const hash of expired) {
+        if (retained.has(hash)) continue
+        try { rmSync(path(hash)); cache.delete(hash); removed++ } catch { /* A concurrent write/removal is retried on a later sweep. */ }
       }
       return removed
     },

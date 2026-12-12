@@ -6,7 +6,8 @@ export interface McpAppResourceSnapshot extends McpAppResource { html: string }
 export interface McpAppResourceStore {
   put(snapshot: McpAppResourceSnapshot): McpAppResource
   hydrate(resource: McpAppResource): McpAppResourceSnapshot
-  collect(references: Iterable<string>, graceMs?: number): number
+  /** Deletes blobs past `graceMs` that `references` omits; `references` is read only when such a blob exists. */
+  collect(references: () => Iterable<string>, graceMs?: number): number
 }
 
 export function validateMcpAppResource(resource: McpAppResource): void {

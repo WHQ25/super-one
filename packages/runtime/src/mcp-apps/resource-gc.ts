@@ -4,7 +4,7 @@ import type { McpAppResourceStore } from '@superone/shared/mcp-app-resource'
 export function createMcpAppResourceGc(store: McpAppResourceStore, references: () => Iterable<string>, graceMs = 5 * 60_000) {
   let immediate: ReturnType<typeof setTimeout> | undefined
   let settled: ReturnType<typeof setTimeout> | undefined
-  const sweep = () => { try { store.collect(references(), graceMs) } catch { /* Never collect if references cannot be read. */ } }
+  const sweep = () => { try { store.collect(references, graceMs) } catch { /* Never collect if references cannot be read. */ } }
   return {
     schedule() {
       if (!immediate) { immediate = setTimeout(() => { immediate = undefined; sweep() }, 0); immediate.unref?.() }

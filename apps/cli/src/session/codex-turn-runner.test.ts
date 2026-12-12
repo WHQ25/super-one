@@ -2,6 +2,7 @@ import { PNG_ATTACHMENT, PDF_ATTACHMENT } from '@superone/shared/test-fixtures/a
 import { describe, expect, it, vi } from 'vitest'
 import {
   createNodeCodexTurnRunner,
+  createProductionTurnRunner,
   isCodexBinaryOverrideRunnable,
   resolveCodexBinaryPath,
 } from './codex-turn-runner'
@@ -1307,5 +1308,123 @@ url = "https://mcp.linear.app/mcp"
     ])
     await runner.disposeAll?.()
     rmSync(dir, { recursive: true, force: true })
+  })
+})
+
+describe('node Codex writer handoff', () => {
+  /** App-servers that drain after SIGTERM, as Codex does; only SIGKILL ends them at once. */
+  function drainingAppServers() {
+    const children: Array<{ child: FakeChild; methods: string[]; signals: Array<string | number | undefined> }> = []
+    const spawnFn: CodexSpawnFn = () => {
+      const child = createFakeChild()
+      const entry = { child, methods: [] as string[], signals: [] as Array<string | number | undefined> }
+      children.push(entry)
+      child.kill = (sig?: NodeJS.Signals | number) => {
+        entry.signals.push(sig)
+        if (sig === 'SIGKILL') {
+          child.killed = true
+          child.stdout.end()
+          queueMicrotask(() => child.emit('exit', null, 'SIGKILL'))
+        }
+        return true
+      }
+      child.stdin.on('data', (b: Buffer) => {
+        for (const line of b.toString().split('\n').filter(Boolean)) {
+          const request = JSON.parse(line)
+          if (request.id === undefined) continue
+          entry.methods.push(request.method)
+          const result = request.method.startsWith('thread/') ? { thread: { id: 'th-1' } }
+            : request.method === 'turn/start' ? { turn: { id: 'turn-1' } } : {}
+          child.stdout.write(`${JSON.stringify({ id: request.id, result })}\n`)
+          if (request.method === 'turn/start') child.stdout.write(`${JSON.stringify({ method: 'turn/completed', params: { turn: { id: 'turn-1', status: 'completed' } } })}\n`)
+        }
+      })
+      return asSpawnChild(child)
+    }
+    return { children, spawnFn }
+  }
+
+  async function runnerWithDrainingThread() {
+    const dir = mkdtempSync(join(tmpdir(), 'cbr-handoff-'))
+    const bin = join(dir, 'codex')
+    writeFileSync(bin, '#!/bin/sh\n')
+    const servers = drainingAppServers()
+    const runner = createNodeCodexTurnRunner({ binaryPath: bin, resolveProjectPath: () => dir, spawnFn: servers.spawnFn, mcpMergeMode: 'host-action-only' })
+    await runner({ session: session(), text: 'one', onDelta: () => {}, signal: new AbortController().signal })
+    // Closing the session's app-server leaves it draining with the thread's writer lock.
+    await runner.disposeSession!('s1')
+    expect(servers.children[0]!.signals).toEqual(['SIGTERM'])
+    const resumed = session({ providerResume: 'thread:th-1', transcript: [{ id: 'u1', role: 'user', text: 'one', createdAt: 1 }] })
+    const cleanup = async () => {
+      await runner.disposeAll!()
+      for (const { child } of servers.children) child.kill('SIGKILL')
+      rmSync(dir, { recursive: true, force: true })
+    }
+    return { runner, servers, resumed, cleanup }
+  }
+
+  const host = { messages: [], assertControl: () => {}, onEvent: () => {} } as unknown as Parameters<NonNullable<ReturnType<typeof createNodeCodexTurnRunner>['callOperation']>>[3]
+
+  it('shows the wait on the resuming turn and lets the user force quit the old app-server', async () => {
+    const { runner, servers, resumed, cleanup } = await runnerWithDrainingThread()
+    try {
+      const events: AgentEvent[] = []
+      const turn = runner({ session: resumed, text: 'two', onDelta: () => {}, onAgentEvent: event => events.push(event), signal: new AbortController().signal })
+      await vi.waitFor(() => expect(events).toContainEqual({ type: 'runtime_handoff', waiting: true }), { timeout: 3000 })
+      expect(servers.children[1]!.methods).not.toContain('thread/resume')
+
+      await expect(runner.callOperation!(resumed, 'session.forceQuitPreviousRuntime', {}, host)).resolves.toEqual({ ok: true })
+      expect(servers.children[0]!.signals).toEqual(['SIGTERM', 'SIGKILL'])
+      await expect(turn).resolves.toMatchObject({ providerResume: 'thread:th-1' })
+      expect(servers.children[1]!.methods).toContain('thread/resume')
+      expect(events.filter(event => event.type === 'runtime_handoff')).toEqual([
+        { type: 'runtime_handoff', waiting: true }, { type: 'runtime_handoff', waiting: false },
+      ])
+      await expect(runner.callOperation!(resumed, 'session.forceQuitPreviousRuntime', {}, host)).resolves.toEqual({ ok: false })
+    } finally {
+      await cleanup()
+    }
+  })
+
+  it('serves Force Quit to a controller and answers false when the session waits on nothing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cbr-force-quit-'))
+    const bin = join(dir, 'codex')
+    writeFileSync(bin, '#!/bin/sh\n')
+    const turnRunner = createProductionTurnRunner({ binaryPath: bin, resolveProjectPath: () => dir, spawnFn: drainingAppServers().spawnFn, allowSimulatedFallback: false })
+    let rt: Awaited<ReturnType<typeof startNodeRuntime>> | undefined
+    let client: Awaited<ReturnType<typeof connectAuthedRpc>> | undefined
+    try {
+      rt = await startNodeRuntime({ nodeHome: join(dir, 'node'), bindHost: '127.0.0.1', bindPort: 0, simulatedHarness: true, turnRunner })
+      client = await connectAuthedRpc(rt)
+      const descriptor = await client.rpc('environment.descriptor') as { capabilities: { methods: string[] } }
+      expect(descriptor.capabilities.methods).toContain('session.forceQuitPreviousRuntime')
+      const { projectId } = await client.rpc('project.open', { path: dir }) as { projectId: string }
+      const { sessionId } = await client.rpc('session.create', { projectId, harnessId: 'codex' }) as { sessionId: string }
+      const lease = await client.rpc('session.acquireControl', { sessionId, ttlMs: 30_000 }) as { leaseId: string; generation: string }
+      await expect(client.rpc('session.forceQuitPreviousRuntime', { sessionId, ...lease })).resolves.toEqual({ ok: false })
+    } finally {
+      client?.close()
+      await rt?.stop()
+      await turnRunner.disposeAll?.()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('ends the turn on Stop while the old app-server still drains', async () => {
+    const { runner, servers, resumed, cleanup } = await runnerWithDrainingThread()
+    try {
+      const events: AgentEvent[] = []
+      const stop = new AbortController()
+      const turn = runner({ session: resumed, text: 'two', onDelta: () => {}, onAgentEvent: event => events.push(event), signal: stop.signal })
+      turn.catch(() => {})
+      await vi.waitFor(() => expect(events).toContainEqual({ type: 'runtime_handoff', waiting: true }), { timeout: 3000 })
+      stop.abort()
+      await expect(turn).rejects.toThrow('Codex request interrupted')
+      expect(events.at(-1)).toEqual({ type: 'runtime_handoff', waiting: false })
+      expect(servers.children[0]!.signals).toEqual(['SIGTERM'])
+      expect(servers.children[1]!.methods).not.toContain('thread/resume')
+    } finally {
+      await cleanup()
+    }
   })
 })

@@ -51,7 +51,8 @@ import { buildHarnessEnvWithProxy, resolveHarnessService } from '../provider/res
 import { buildCodexAttachmentInput } from '@superone/runtime/session/attachment-turn'
 import { ensureMcpMerge, type McpMergeMode } from '@superone/runtime/fs'
 import { prependBotCliPath } from '@superone/runtime/fs/bot-tools'
-import type { McpServerInfo } from '@superone/shared/agent-types'
+import type { AgentEvent, McpServerInfo } from '@superone/shared/agent-types'
+import { forceQuitThreadWriter, onThreadWriterWait } from '@superone/codex/app-server-transport'
 import { openTurnAndStream, type SplitCodexAssistant } from './codex-live-turn'
 import { codexElicitationRequest } from '@superone/codex/elicitation'
 import { createCodexPromptPrediction, type CodexPromptPrediction } from '@superone/codex/prompt-prediction'
@@ -221,6 +222,29 @@ export function createNodeCodexTurnRunner(opts: NodeCodexRunnerOptions): TurnRun
   const simulatedCodex = createSimulatedCodexRunner()
   /** SuperOne sessionId → long-lived app-server handle (steer requires this). */
   const liveBySession = new Map<string, LiveCodexConnection>()
+  /** SuperOne sessionId → thread whose resume waits on the previous app-server's exit. */
+  const writerWaits = new Map<string, string>()
+
+  /**
+   * Shows a resume blocked on the previous app-server's exit to the session
+   * (`runtime_handoff`): the user may Force Quit that process or Stop the turn
+   * (docs/harness/codex/contracts.md, "One writer per thread until its process exits").
+   */
+  const openThreadShowingWait = async (sessionId: string, threadId: string | null, emit: ((event: AgentEvent) => void) | undefined, open: () => Promise<string>) => {
+    if (!threadId) return open()
+    const unsubscribe = onThreadWriterWait(wait => {
+      if (wait.threadId !== threadId) return
+      if (wait.waiting) writerWaits.set(sessionId, threadId)
+      else writerWaits.delete(sessionId)
+      emit?.({ type: 'runtime_handoff', waiting: wait.waiting })
+    })
+    try {
+      return await open()
+    } finally {
+      unsubscribe()
+      if (writerWaits.get(sessionId) === threadId) writerWaits.delete(sessionId)
+    }
+  }
 
   const disposeLive = async (sessionId: string) => {
     const live = liveBySession.get(sessionId)
@@ -524,14 +548,15 @@ export function createNodeCodexTurnRunner(opts: NodeCodexRunnerOptions): TurnRun
         // Always ensure the server-side thread on a fresh connection (or when
         // providerResume points at a different thread id).
         if (!conn.threadId || (priorThread && priorThread !== conn.threadId)) {
-          conn.threadId = await ensureCodexThread({
+          const resumeThreadId = priorThread ?? conn.threadId
+          conn.threadId = await openThreadShowingWait(sessionId, resumeThreadId, input.onAgentEvent, () => ensureCodexThread({
             client: conn.client,
             cwd,
-            threadId: priorThread ?? conn.threadId,
+            threadId: resumeThreadId,
             threadConfig,
             permissionPreset: input.session.permissionPreset,
             signal: input.signal,
-          })
+          }))
         }
         // Persist as soon as start/resume succeeds, before a turn can act.
         // Waiting for its result loses the identity on update, abort or error.
@@ -763,9 +788,13 @@ export function createNodeCodexTurnRunner(opts: NodeCodexRunnerOptions): TurnRun
     return { ok: true }
   }
 
-  runner.servedOperations = new Set(['session.previewRewind', 'session.rewind', 'session.catchUpPrompt'])
+  runner.servedOperations = new Set(['session.previewRewind', 'session.rewind', 'session.catchUpPrompt', 'session.forceQuitPreviousRuntime'])
   runner.callOperation = async (session, method, input, host) => {
     if (method === 'session.catchUpPrompt') return catchUpPrompt(session, host)
+    if (method === 'session.forceQuitPreviousRuntime') {
+      const threadId = writerWaits.get(session.sessionId)
+      return { ok: threadId ? forceQuitThreadWriter(threadId) : false }
+    }
     if (method !== 'session.previewRewind' && method !== 'session.rewind') {
       throw Object.assign(new Error(`Unsupported session operation: ${method}`), { code: 'unsupported' })
     }
@@ -925,7 +954,7 @@ export function createProductionTurnRunner(opts: NodeProductionRunnerOptions): T
   }
   runner.isModHostRequestPending = (sessionId, requestId) => claude.isModHostRequestPending?.(sessionId, requestId) ?? false
   runner.callOperation = (session, method, input, host) => {
-    if (method === 'session.catchUpPrompt') {
+    if (method === 'session.catchUpPrompt' || method === 'session.forceQuitPreviousRuntime') {
       if (session.harnessId !== 'codex' || !codex.callOperation) {
         return Promise.reject(Object.assign(new Error(`Unsupported session operation: ${method}`), { code: 'unsupported' }))
       }

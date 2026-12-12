@@ -142,6 +142,7 @@ async function record(scenario: Scenario, binaryPath: string, version: string): 
     }
   } finally {
     await client?.close()
+    await client?.exited
     const replacements: Array<[string, string]> = [[repo, '/workspace'], [home, '/codex-home'], [homedir(), '/home'], [tmpdir(), '/tmp'], [userInfo().username, 'user']]
     mkdirSync(outDir, { recursive: true })
     writeFileSync(join(outDir, `${scenario.name}.json`), `${JSON.stringify(sanitize({ scenario: scenario.name, codexVersion: version, model: MODEL, turns }, replacements), null, 1)}\n`)

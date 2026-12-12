@@ -202,7 +202,7 @@ describe('codex app-server client (Stage 4)', () => {
     const lines = collectLines(child.stdin)
     const spawnFn: CodexSpawnFn = vi.fn(() => asSpawnChild(child))
 
-    const openPromise = openCodexAppServer({ binaryPath: bin, spawnFn, killTimeoutMs: 100 })
+    const openPromise = openCodexAppServer({ binaryPath: bin, spawnFn })
     await pump()
 
     const initReq = JSON.parse(lines.find((l) => l.includes('"initialize"'))!)
@@ -302,7 +302,7 @@ describe('codex app-server client (Stage 4)', () => {
     const lines = collectLines(child.stdin)
     const spawnFn: CodexSpawnFn = vi.fn(() => asSpawnChild(child))
 
-    const openPromise = openCodexAppServer({ binaryPath: bin, spawnFn, killTimeoutMs: 100 })
+    const openPromise = openCodexAppServer({ binaryPath: bin, spawnFn })
     await pump()
     const initReq = JSON.parse(lines.find((l) => l.includes('"initialize"'))!)
     child.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id: initReq.id, result: {} })}\n`)
@@ -366,7 +366,7 @@ describe('codex app-server client (Stage 4)', () => {
     const lines = collectLines(child.stdin)
     const spawnFn: CodexSpawnFn = vi.fn(() => asSpawnChild(child))
 
-    const openPromise = openCodexAppServer({ binaryPath: bin, spawnFn, killTimeoutMs: 100 })
+    const openPromise = openCodexAppServer({ binaryPath: bin, spawnFn })
     await pump()
     const initReq = JSON.parse(lines.find((l) => l.includes('"initialize"'))!)
     child.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id: initReq.id, result: {} })}\n`)
@@ -434,7 +434,7 @@ describe('codex app-server client (Stage 4)', () => {
     const lines = collectLines(child.stdin)
     const spawnFn: CodexSpawnFn = vi.fn(() => asSpawnChild(child))
 
-    const openPromise = openCodexAppServer({ binaryPath: bin, spawnFn, killTimeoutMs: 50 })
+    const openPromise = openCodexAppServer({ binaryPath: bin, spawnFn })
     await pump()
     const initReq = JSON.parse(lines.find((l) => l.includes('"initialize"'))!)
     child.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id: initReq.id, result: {} })}\n`)
@@ -465,7 +465,7 @@ describe('codex app-server client (Stage 4)', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  it('escalates to SIGKILL when SIGTERM does not exit the child', async () => {
+  it('only sends SIGTERM on close and reports the exit when the child drains', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'codex-kill-'))
     const bin = join(dir, 'codex')
     writeFileSync(bin, '#!/bin/sh\n')
@@ -473,33 +473,30 @@ describe('codex app-server client (Stage 4)', () => {
 
     const signals: Array<string | number | undefined> = []
     const child = createFakeChild()
-    // Override kill: record signals; only exit on SIGKILL.
+    // The child keeps draining after SIGTERM, as Codex does; the user decides on SIGKILL.
     child.kill = (sig?: NodeJS.Signals | number) => {
       signals.push(sig)
-      if (sig === 'SIGKILL') {
-        child.killed = true
-        queueMicrotask(() => child.emit('exit', 0, 'SIGKILL'))
-        child.stdout.end()
-      }
-      // SIGTERM: pretend process ignores it (Node still sets .killed on real
-      // processes; we intentionally do NOT set child.killed here so our
-      // processExited tracking is what matters).
       return true
     }
     const lines = collectLines(child.stdin)
     const spawnFn: CodexSpawnFn = vi.fn(() => asSpawnChild(child))
 
-    const openPromise = openCodexAppServer({ binaryPath: bin, spawnFn, killTimeoutMs: 30 })
+    const openPromise = openCodexAppServer({ binaryPath: bin, spawnFn })
     await pump()
     const initReq = JSON.parse(lines.find((l) => l.includes('"initialize"'))!)
     child.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id: initReq.id, result: {} })}\n`)
     const client = await openPromise
 
     await client.close()
-    // Allow escalation timer to fire.
+    let exited = false
+    void client.exited.then(() => { exited = true })
     await new Promise((r) => setTimeout(r, 80))
-    expect(signals).toContain('SIGTERM')
-    expect(signals).toContain('SIGKILL')
+    expect(signals).toEqual(['SIGTERM'])
+    expect(exited).toBe(false)
+    child.stdout.end()
+    child.emit('exit', 0, null)
+    await pump()
+    expect(exited).toBe(true)
     rmSync(dir, { recursive: true, force: true })
   })
 
@@ -512,7 +509,7 @@ describe('codex app-server client (Stage 4)', () => {
     const lines = collectLines(child.stdin)
     const spawnFn: CodexSpawnFn = vi.fn(() => asSpawnChild(child))
 
-    const openPromise = openCodexAppServer({ binaryPath: bin, spawnFn, killTimeoutMs: 100 })
+    const openPromise = openCodexAppServer({ binaryPath: bin, spawnFn })
     await pump()
     const initReq = JSON.parse(lines.find((l) => l.includes('"initialize"'))!)
     child.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id: initReq.id, result: {} })}\n`)
@@ -572,7 +569,6 @@ describe('codex app-server client (Stage 4)', () => {
     const openPromise = openCodexAppServer({
       binaryPath: bin,
       spawnFn,
-      killTimeoutMs: 100,
       env: { NO_PROXY: 'example.com' },
     })
     await pump()

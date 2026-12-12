@@ -152,6 +152,19 @@ describe('SessionReadModel', () => {
     await node.runtime.dispose()
   })
 
+  it('shows a controller that attaches during a runtime handoff wait the banner, cleared by Stop', async () => {
+    const node = boot(dbPath(), input => {
+      input.onAgentEvent?.({ type: 'runtime_handoff', waiting: true })
+      return new Promise((_, reject) => input.signal.addEventListener('abort', () => reject(new Error('Codex request interrupted')), { once: true }))
+    })
+    const session = node.runtime.create({ projectId: 'p', harnessId: 'codex' })
+    await node.runtime.send({ sessionId: session.sessionId, text: 'hi', clientMessageId: 'hi', client, ...lease })
+    await until(() => node.runtime.load({ sessionId: session.sessionId }).state.runtimeHandoffWaiting === true)
+    await node.runtime.interrupt(session.sessionId, client, lease.leaseId, lease.generation)
+    expect(node.runtime.load({ sessionId: session.sessionId }).state.runtimeHandoffWaiting).toBe(false)
+    await node.runtime.dispose()
+  })
+
   it('retains an idle provider warning across restart without turning it into user input', async () => {
     const path = dbPath()
     let emitAmbient: ((event: AgentEvent) => void) | undefined

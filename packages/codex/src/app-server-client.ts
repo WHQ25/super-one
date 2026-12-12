@@ -35,7 +35,7 @@ import {
  * Errors returned to callers are redacted; raw stderr is never the public message.
  */
 
-import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { buildSafeEnv } from '@superone/runtime/spawn-env'
 import { redactHarnessDiagnosticText } from '@superone/shared/environment'
@@ -73,8 +73,6 @@ export interface CodexAppServerClientOptions {
   ) => Promise<Record<string, unknown> | undefined>
   /** Native command/file approval handler; only capable hosts opt into managed human checkpoints. */
   onNativeApproval?: CodexAppServerClientOptions['onServerRequest']
-  /** Kill escalation timeout after SIGTERM (ms). Default 2000. */
-  killTimeoutMs?: number
 }
 
 export interface CodexAppServerHandle {
@@ -90,7 +88,10 @@ export interface CodexAppServerHandle {
   getUserInputWaitMs?(): number
   /** Key of this connection's MCP Apps catalog cache, which the transport invalidates. */
   readonly catalogKey: object
+  /** Sends SIGTERM and resolves without waiting; Codex drains before it exits. */
   close(): Promise<void>
+  /** Settles when the app-server process has exited. */
+  readonly exited: Promise<unknown>
   /** Redacted stderr snippet for logs only — not for client-facing errors. */
   getStderrRedacted(): string
 }
@@ -194,17 +195,13 @@ export async function openCodexAppServer(
     notificationQueue.push(note)
   }
 
-  let child: ChildProcess | null = null
   let transport: CodexAppServerTransport
   try {
     transport = await openCodexAppServerTransport({
       binaryPath: opts.binaryPath,
       args: opts.cliArgs ?? [],
       env,
-      spawn: (command, args, options) => {
-        child = spawnFn(command, args, { env: options.env, stdio: options.stdio, windowsHide: options.windowsHide })
-        return child
-      },
+      spawn: (command, args, options) => spawnFn(command, args, { env: options.env, stdio: options.stdio, windowsHide: options.windowsHide }),
       initializeParams: {
         clientInfo: {
           name: 'superone-node',
@@ -243,19 +240,8 @@ export async function openCodexAppServer(
     }
   })()
 
-  /** Bounded until the node shows the writer handoff to the user (plan step 3). */
-  const killAfterGrace = () => new Promise<void>((resolve) => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const done = () => { clearTimeout(timer); resolve() }
-    void transport.exited.then(done)
-    timer = setTimeout(() => {
-      try { child?.kill('SIGKILL') } catch { /* already gone */ }
-      timer = setTimeout(done, 500)
-    }, opts.killTimeoutMs ?? 2_000)
-  })
-
   const onAbort = () => {
-    void transport.close().then(killAfterGrace)
+    void transport.close()
   }
   opts.signal?.addEventListener('abort', onAbort)
 
@@ -266,7 +252,6 @@ export async function openCodexAppServer(
     inboundAbort.abort()
     opts.signal?.removeEventListener('abort', onAbort)
     await transport.close()
-    await killAfterGrace()
     // Intentionally do not failAll with "closed" if already exited with an error.
     if (!readError) failAll(new Error('Codex app-server closed'))
   }
@@ -317,6 +302,7 @@ export async function openCodexAppServer(
     getUserInputWaitMs: () => transport.getUserInputWaitMs(),
     catalogKey: connection,
     close,
+    exited: transport.exited,
     getStderrRedacted: () => redactHarnessDiagnosticText(transport.getStderr().slice(-500)),
   }
 }
@@ -369,7 +355,7 @@ export async function ensureCodexThread(opts: {
       approvalsReviewer: profile.approvalsReviewer,
       sandbox: profile.sandboxMode,
       ...configPayload,
-    })
+    }, { signal: opts.signal })
     opts.onResolved?.(resumed)
     const thread = asRecord(resumed.thread)
     threadId = readString(thread?.id) ?? readString(resumed.id) ?? threadId
@@ -380,7 +366,7 @@ export async function ensureCodexThread(opts: {
       approvalsReviewer: profile.approvalsReviewer,
       sandbox: profile.sandboxMode,
       ...configPayload,
-    })
+    }, { signal: opts.signal })
     opts.onResolved?.(started)
     const thread = asRecord(started.thread)
     threadId = readString(thread?.id) ?? readString(started.id)

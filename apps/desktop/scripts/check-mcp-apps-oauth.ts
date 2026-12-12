@@ -102,6 +102,7 @@ async function checkCodex(): Promise<boolean> {
     return await exercise('codex', () => createCodexMcpAppsProvider(binding, threadId, client.request.bind(client)), threadId, false)
   } finally {
     await client.close()
+    await client.exited
     await server.close()
     rmSync(home, { recursive: true, force: true })
   }

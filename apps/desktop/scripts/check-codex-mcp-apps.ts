@@ -43,4 +43,4 @@ try {
   const lines = existsSync(wire) ? readFileSync(wire, 'utf8').trim().split('\n').map(line => JSON.parse(line).message) : []
   console.log(JSON.stringify({ kind: 'verdict', completed, sawAppItem, initialize: lines.find(line => line.method === 'initialize'), modelVisibleTools: [...tools.entries()].filter(([, tool]) => tool._meta?.ui?.visibility?.includes('model') ?? true).map(([name]) => name) }))
   if (!completed || !sawAppItem) process.exitCode = 1
-} finally { await client.close(); rmSync(home, { recursive: true, force: true }) }
+} finally { await client.close(); await client.exited; rmSync(home, { recursive: true, force: true }) }

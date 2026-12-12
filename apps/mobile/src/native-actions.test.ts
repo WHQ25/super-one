@@ -32,6 +32,21 @@ function ports(): NativeActionPorts {
 }
 
 describe('native chat actions', () => {
+  it('routes the selection menu to the composer and validates comment anchors', async () => {
+    const target = { ...ports(), addSelectionToChat: vi.fn(async () => {}), startComment: vi.fn(async () => {}), openComment: vi.fn(async () => {}) }
+    const request = (action: string, payload: unknown) => ({ type: 'requestNative' as const, requestId: action, action, payload })
+    await expect(resolveNativeRequest(request('addSelectionToChat', { text: 'quoted' }), target)).resolves.toMatchObject({ result: { ok: true } })
+    expect(target.addSelectionToChat).toHaveBeenCalledExactlyOnceWith('quoted')
+    const anchor = { messageId: 'a1', anchorText: 'passage' }
+    await resolveNativeRequest(request('startComment', { quote: 'passage', anchor, extra: 'dropped' }), target)
+    await resolveNativeRequest(request('startComment', { quote: 'file.ts:3\ncode', anchor: null }), target)
+    expect(target.startComment.mock.calls).toEqual([[{ quote: 'passage', anchor }], [{ quote: 'file.ts:3\ncode', anchor: null }]])
+    await expect(resolveNativeRequest(request('startComment', { quote: 'q', anchor: { messageId: 4, anchorText: 'x' } }), target)).resolves.toHaveProperty('error')
+    await expect(resolveNativeRequest(request('startComment', { quote: '' }), target)).resolves.toHaveProperty('error')
+    expect(target.startComment).toHaveBeenCalledTimes(2)
+    await resolveNativeRequest(request('openComment', { id: 'c1' }), target)
+    expect(target.openComment).toHaveBeenCalledExactlyOnceWith('c1')
+  })
   it('opens task configuration for the native session and returns errors to the card', async () => {
     const target = { ...ports(), launchSuggestedTask: vi.fn(async () => {}) }
     const request = { type: 'requestNative' as const, requestId: 'task', action: 'launchSuggestedTask', payload: { taskId: 'task-1', sessionId: 'forged', prompt: 'forged' } }

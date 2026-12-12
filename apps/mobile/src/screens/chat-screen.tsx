@@ -23,6 +23,7 @@ import { NewSessionLanding, type NewSessionLandingProps } from './new-session-la
 import { chatViewPrePaintScript, hostMessageIsReady } from './chat-webview-boot'
 import { createChatWebViewChannel } from './chat-webview-channel'
 import { injectHostMessage } from '../native-actions'
+import { useSelectionMenu } from '../ui/selection-menu'
 import { TodoPanel } from '../ui/todo-panel'
 import { PendingPromptBar } from '../ui/pending-prompt-bar'
 import { WorktreeRemovedBanner } from '../ui/worktree-removed-banner'
@@ -49,6 +50,10 @@ export function ChatScreen(props: {
   voiceEntry?: ReactNode
   voiceComposer?: ReactNode
   contextAttachments?: ContextAttachment[]
+  /** Add to Chat quotes and comments, above the field; see `ComposerQuoteChips`. */
+  quoteChips?: ReactNode
+  /** The chips hold something to send, even with an empty field. */
+  hasQuotes?: boolean
   removingContexts?: string[]
   contextError?: string
   onRemoveContext?: (id: string) => void
@@ -203,6 +208,7 @@ export function ChatScreen(props: {
   // remounts WKWebView and would flash the white default we are covering.
   const [prePaint] = useState(() => chatViewPrePaintScript(tokens.colors.background, tokens.scheme))
   const [channel] = useState(createChatWebViewChannel)
+  const selectionMenu = useSelectionMenu(webRef)
   const schedule = props.scheduledSend
   useEffect(() => {
     if (!rendererReady) return
@@ -226,6 +232,7 @@ export function ChatScreen(props: {
         injectedJavaScriptBeforeContentLoaded={prePaint}
         style={[styles.flex, { backgroundColor: tokens.colors.background }]}
         containerStyle={{ backgroundColor: tokens.colors.background }}
+        {...selectionMenu}
         onLoadStart={channel.reset}
         onMessage={(event) => {
           const raw = channel.receive(event.nativeEvent.data, (message) => injectHostMessage(webRef, message))

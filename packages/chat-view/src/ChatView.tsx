@@ -52,6 +52,8 @@ import type { ScheduledSendView } from './protocol'
 import { PortableCommandOutput, PortableQuestion } from './PortableDecisionCards'
 import { applyDocumentViewport } from './document-viewport'
 import { PortableMessage } from './PortableMessage'
+import { captureTranscriptSelection, useSelectionActions } from './selection-actions'
+import { NO_TRANSCRIPT_COMMENTS, TranscriptCommentLayer, type TranscriptComments } from './TranscriptCommentLayer'
 import { PortableRealtimeActivity } from './PortableRealtimeActivity'
 import { TranscriptEmptyState } from './TranscriptEmptyState'
 import { isRealtimeVoiceMessage } from '@superone/shared/realtime-transcript'
@@ -262,6 +264,9 @@ export function ChatView() {
   const [historyEdge, setHistoryEdge] = useState<'top' | 'bottom'>('top')
   const scrollToBottomRef = useRef(false)
   const scrollbarRef = useRef<ChatScrollbarHandle>(null)
+  const shellRef = useRef<HTMLElement>(null)
+  const [comments, setComments] = useState<TranscriptComments>(NO_TRANSCRIPT_COMMENTS)
+  const runSelectionAction = useSelectionActions((selection) => shellRef.current ? captureTranscriptSelection(selection, shellRef.current) : null)
   const navigationRequest = useRef(0)
   const [navigationLoading, setNavigationLoading] = useState(false)
   /** The window request to ask again after it failed. */
@@ -644,12 +649,18 @@ export function ChatView() {
       case 'modEvent':
         modsRef.current.handleEvent(message.event)
         return
+      case 'selectionAction':
+        runSelectionAction(message.action)
+        return
+      case 'setComments':
+        setComments({ comments: message.comments, draft: message.draft })
+        return
       case 'nativeActionProgress':
       case 'nativeActionResult':
       case 'mcpAppToolRequest':
         return
     }
-  }, [prepareNavigation, jumpToMessage, modsRef])
+  }, [prepareNavigation, jumpToMessage, modsRef, runSelectionAction])
 
   useEffect(() => {
     const removeBridge = installHostBridge(handleInbound)
@@ -821,6 +832,7 @@ export function ChatView() {
     <MobileModBackdrop scheme={state.scheme}>
     {(modThemeStyle) => (
     <main
+      ref={shellRef}
       className="chat-view-shell"
       style={modThemeStyle}
       data-mounted-turns={visible.length}
@@ -911,6 +923,7 @@ export function ChatView() {
       {state.session.isRecapping && <RecappingIndicator />}
       {!moreAfter && <PortableScheduledResumeCard state={scheduledSend} locale={state.locale} />}
       <MobilePlacedTranscriptRows visibleIds={visible.map((r) => r.source.id)} />
+      <TranscriptCommentLayer rootRef={shellRef} value={comments} scheme={state.scheme} />
       <BottomDock>
         <MobileModPanes />
         {state.session.slashCommandOutput && <PortableCommandOutput output={state.session.slashCommandOutput} />}

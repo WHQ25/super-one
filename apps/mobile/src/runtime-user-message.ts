@@ -1,7 +1,9 @@
 import type { ChatMessage, ContentBlock, ImageAttachment } from '@superone/shared/agent-types'
 
+type QuoteFields = Pick<ChatMessage, 'userSelections' | 'replyComments'>
+
 /** The optimistic turn matches the host's attachment-first message, whose echo is deduplicated by id. */
-export function localUserMessage(id: string, text: string, images?: ImageAttachment[], userMessageContent?: ContentBlock[]): ChatMessage {
+export function localUserMessage(id: string, text: string, images?: ImageAttachment[], userMessageContent?: ContentBlock[], quotes: QuoteFields = {}): ChatMessage {
   return {
     id, role: 'user', status: 'complete',
     content: [
@@ -14,5 +16,6 @@ export function localUserMessage(id: string, text: string, images?: ImageAttachm
     ],
     createdAt: new Date().toISOString(), providerId: 'local',
     ...(images?.length ? { attachments: images } : {}),
+    ...quotes,
   }
 }

@@ -789,13 +789,18 @@ export class ChatRuntime {
 
   send(content: string, extra: SendMessageOptions = {}): void {
     const clientMessageId = extra.clientMessageId ?? newMessageId('user')
-    const message = localUserMessage(clientMessageId, content, extra.images, extra.userMessageContent)
+    const quotes = {
+      ...(extra.userSelections?.length ? { userSelections: extra.userSelections } : {}),
+      ...(extra.replyComments?.length ? { replyComments: extra.replyComments } : {}),
+    }
+    const message = localUserMessage(clientMessageId, content, extra.images, extra.userMessageContent, quotes)
     const inputRequest = extra.inputRequest && this.session.pendingPermissions.find(request => request.requestId === extra.inputRequest!.requestId)
     if (inputRequest) this.inputRequestSends.capture(clientMessageId, inputRequest)
     const cmd: SendMessageCommand = {
       ...this.sessionRef(),
       text: content,
       userMessageContent: message.content,
+      ...quotes,
       ...(extra.model ? { model: extra.model } : {}),
       ...(extra.effort ? { effort: extra.effort } : {}),
       ...(extra.collaborationMode ? { collaborationMode: extra.collaborationMode } : {}),

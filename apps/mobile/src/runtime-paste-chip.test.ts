@@ -19,6 +19,16 @@ describe('composer identity in optimistic and host messages', () => {
     runtime.dispose()
   })
 
+  it('sends Add to Chat quotes and comments on the wire and the bubble', () => {
+    const client = runtimeTestClient()
+    const runtime = new ChatRuntime(client as never, () => {}); runtime.sessionId = 's'
+    const quotes = { userSelections: ['quoted'], replyComments: [{ quote: 'passage', text: 'why?' }] }
+    runtime.send('look', { clientMessageId: 'quotes', ...quotes })
+    expect(runtime.session.messages[0]).toMatchObject(quotes)
+    expect(client.dispatch).toHaveBeenCalledWith(expect.objectContaining(quotes))
+    runtime.dispose()
+  })
+
   it('marks a new plain long message on both the phone and wire', () => {
     const client = runtimeTestClient()
     const runtime = new ChatRuntime(client as never, () => {}); runtime.sessionId = 's'

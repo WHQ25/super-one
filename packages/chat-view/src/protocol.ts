@@ -155,6 +155,10 @@ export type HostInbound =
   /** A private composer result for the widget frame that opened it. */
   | { type: 'composerSettled'; viewId: string; localId: string; outcome?: import('@superone/shared/composer-api').SuperOneComposerOutcome; error?: string }
   | { type: 'mcpAppToolRequest'; request: import('@superone/shared/mcp-app-tools').McpAppToolSurfaceRequest }
+  /** An item of the shell's selection menu was tapped; see `useSelectionActions`. */
+  | { type: 'selectionAction'; action: import('./selection-actions').SelectionAction }
+  /** The comments the composer holds, painted over the transcript. */
+  | ({ type: 'setComments' } & import('./TranscriptCommentLayer').TranscriptComments)
 
 export type HostOutbound =
   | { type: 'scheduledSendAction'; action: 'accept' | 'dismiss' | 'cancel'; sessionId: string; sendAt: number }

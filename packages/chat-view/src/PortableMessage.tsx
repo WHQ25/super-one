@@ -235,7 +235,7 @@ export const PortableMessage = memo(function PortableMessage({
   return (
     <PortableTurnProvider scheme={scheme} pendingPermission={pendingPermission} projectPath={projectPath} sourceEnvironmentId={sourceEnvironmentId} mcpIcons={mcpIcons}>
       <PortableUserBubblePorts mentionArtwork={mentionArtwork}>
-      <article data-turn-id={segmentId} data-message-role={message.role} data-message-status={message.status}>
+      <article data-turn-id={segmentId} data-message-id={message.id} data-message-role={message.role} data-message-status={message.status}>
         <ChatMessagePresenter
           isUser={isUser}
           isCollaboration={isCollaboration}

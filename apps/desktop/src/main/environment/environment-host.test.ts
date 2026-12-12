@@ -94,8 +94,13 @@ describe('EnvironmentHost product path', () => {
     })
     const closed = vi.fn()
     const stop = watchSessionCloses(closed)
+    const client = (host.getGateway(descriptor.environmentId) as unknown as { client: { rpc: (method: string) => unknown } }).client
+    const rpc = vi.spyOn(client, 'rpc')
     try {
+      expect(host.getSyncZone(connectionId)).not.toBeNull()
       await host.removeSession(connectionId, created.sessionId)
+      // One lease call then the remove: the node deletes the zone itself, so no artifact.delete round trip.
+      expect(rpc.mock.calls.map(([method]) => method)).toEqual([expect.stringMatching(/^session\.(acquire|renew)Control$/), 'session.remove'])
       expect(closed).toHaveBeenCalledExactlyOnceWith({ environmentId: connectionId, sessionId: created.sessionId })
       expect(await host.getSession(connectionId, created.sessionId)).toBeNull()
     } finally { stop() }

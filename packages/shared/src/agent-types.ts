@@ -4947,6 +4947,7 @@ export const AgentIpcChannels = {
   FILE_SHOW_IN_FOLDER: 'app:file-show-in-folder',
   SHOW_CONTEXT_MENU: 'app:show-context-menu',
   START_DRAG: 'app:start-drag',
+  REMOTE_DRAG_DOWNLOAD_BASE: 'app:remote-drag-download-base',
   PATH_STAT: 'app:path-stat',
   MEDIA_SERVER_PORT: 'app:media-server-port',
   GRANT_PREVIEW_MEDIA: 'app:grant-preview-media',

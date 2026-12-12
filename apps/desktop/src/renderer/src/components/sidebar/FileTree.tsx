@@ -14,6 +14,7 @@ import { TreeRow, DraftEntryRow, autoExpandedDirs } from './TreeRow'
 import { FileTreeSearch } from './FileTreeSearch'
 import { ancestorFolders, basename, buildChangedFileTree, parentDir, siblingDirectories } from './file-tree-focus'
 import { projectFocusIcon, SidebarFocusBar, type FocusSwitchItem } from './SidebarFocusView'
+import { prepareRemoteDragOut } from './remote-drag-out'
 import { getDropAction, shouldCollapseAutoExpanded, computeDropOverlay, getDropTargetName, internalDragSource, isTreeOrFileDrag, planTreeDrop, readDroppedSources } from './drag-drop-utils'
 import { Kbd } from '@superone/ui/components/ui/kbd'
 import {
@@ -198,6 +199,9 @@ export function FileTree() {
   // so the tree only refreshes when a turn ends — offer a manual refresh there.
   const isRemote = !!fileRoot && parseRemoteProjectKey(fileRoot) !== null
   const servesFiles = useEnvironmentServes(fileRoot, 'workspace.listDir')
+  useEffect(() => {
+    if (isRemote) prepareRemoteDragOut()
+  }, [isRemote])
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const dropZoneRef = useRef<HTMLDivElement>(null)

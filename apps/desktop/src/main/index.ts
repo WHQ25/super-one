@@ -4582,6 +4582,12 @@ function registerIpcHandlers(): void {
     }
   })
 
+  ipcMain.handle(AgentIpcChannels.REMOTE_DRAG_DOWNLOAD_BASE, async () => {
+    const { getEnvironmentHost } = await import('./environment')
+    const { remoteDragDownloadBase } = await import('./environment/remote-drag-download')
+    return remoteDragDownloadBase(getEnvironmentHost)
+  })
+
   ipcMain.handle(AgentIpcChannels.FILE_SHOW_IN_FOLDER, async (_event, folderPath: string, relPath: string) => {
     // Remote project keys are not local paths — local shell reveal would open the wrong place.
     if (typeof folderPath === 'string' && folderPath.startsWith('remote:')) {

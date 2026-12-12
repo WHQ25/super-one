@@ -643,53 +643,67 @@ async function remoteProjectOfPath(
   return null
 }
 
-/**
- * Copy one node entry to `localAbs`, recursing into directories. Files come
- * through the preview cache, so a file already opened is not sent again.
- */
-async function exportRemoteEntry(
-  host: EnvironmentHost,
-  ctx: RemoteProjectContext,
-  source: RemoteProjectFileSource,
-  folderPath: string,
-  entry: { relativePath: string; isDirectory: boolean },
-  localAbs: string,
-): Promise<void> {
-  if (entry.isDirectory) {
-    mkdirSync(localAbs, { recursive: true })
-    const children = await host.workspace().listDir({ project: projectRef(ctx), relativePath: entry.relativePath })
-    for (const child of children) {
-      if (SKIP_NAMES.has(child.name)) continue
-      await exportRemoteEntry(host, ctx, source, folderPath, {
-        relativePath: joinProjectRel(entry.relativePath, child.name),
-        isDirectory: child.type === 'directory',
-      }, join(localAbs, child.name))
-    }
-    return
+export interface RemotePathHandle {
+  name: string
+  isDirectory: boolean
+  /**
+   * Visit the entry and everything under it, parents first; `sub` is relative
+   * to the entry ('' for the entry itself). Files arrive as a local copy from
+   * the preview cache, so a file already opened is not sent again.
+   */
+  walk(visit: {
+    directory?: (sub: string) => void
+    file: (sub: string, localPath: string) => Promise<void> | void
+  }): Promise<void>
+}
+
+/** The node file or directory at a `remote:` path key. */
+export async function openRemotePath(host: EnvironmentHost, key: string): Promise<RemotePathHandle> {
+  const owner = await remoteProjectOfPath(host, key)
+  const ctx = owner && await resolveRemoteProjectContext(host, owner.folderPath)
+  if (!owner || !ctx) throw new Error(`not in a remote project: ${key}`)
+  const { folderPath, relativePath } = owner
+  const project = projectRef(ctx)
+  const slash = relativePath.lastIndexOf('/')
+  const name = relativePath.slice(slash + 1)
+  const siblings = await host.workspace().listDir({ project, relativePath: slash > 0 ? relativePath.slice(0, slash) : '.' })
+  const self = siblings.find((e) => e.name === name)
+  if (!self) throw new Error(`path not found on remote: ${relativePath}`)
+  const isDirectory = self.type === 'directory'
+  return {
+    name,
+    isDirectory,
+    walk: async (visit) => {
+      const source = await remoteProjectFileSource(host, ctx)
+      const step = async (rel: string, sub: string, dir: boolean): Promise<void> => {
+        if (dir) {
+          visit.directory?.(sub)
+          for (const child of await host.workspace().listDir({ project, relativePath: rel })) {
+            if (SKIP_NAMES.has(child.name)) continue
+            await step(joinProjectRel(rel, child.name), sub ? `${sub}/${child.name}` : child.name, child.type === 'directory')
+          }
+          return
+        }
+        const local = await materializeRemoteProjectFile(ctx.connectionId, folderPath, rel, source)
+        if (!local) throw new Error(`path not found on remote: ${rel}`)
+        await visit.file(sub, local.path)
+      }
+      await step(relativePath, '', isDirectory)
+    },
   }
-  const local = await materializeRemoteProjectFile(ctx.connectionId, folderPath, entry.relativePath, source)
-  if (!local) throw new Error(`path not found on remote: ${entry.relativePath}`)
-  mkdirSync(dirname(localAbs), { recursive: true })
-  copyFileSync(local.path, localAbs)
 }
 
 /** Copy the node file or directory at a `remote:` path key to `localAbs`. */
 export async function exportRemotePath(host: EnvironmentHost, key: string, localAbs: string): Promise<void> {
-  const owner = await remoteProjectOfPath(host, key)
-  const ctx = owner && await resolveRemoteProjectContext(host, owner.folderPath)
-  if (!owner || !ctx) throw new Error(`not in a remote project: ${key}`)
-  const slash = owner.relativePath.lastIndexOf('/')
-  const siblings = await host.workspace().listDir({
-    project: projectRef(ctx),
-    relativePath: slash > 0 ? owner.relativePath.slice(0, slash) : '.',
+  const entry = await openRemotePath(host, key)
+  await entry.walk({
+    directory: (sub) => mkdirSync(join(localAbs, sub), { recursive: true }),
+    file: (sub, localPath) => {
+      const target = join(localAbs, sub)
+      mkdirSync(dirname(target), { recursive: true })
+      copyFileSync(localPath, target)
+    },
   })
-  const self = siblings.find((e) => e.name === owner.relativePath.slice(slash + 1))
-  if (!self) throw new Error(`path not found on remote: ${owner.relativePath}`)
-  const source = await remoteProjectFileSource(host, ctx)
-  await exportRemoteEntry(host, ctx, source, owner.folderPath, {
-    relativePath: owner.relativePath,
-    isDirectory: self.type === 'directory',
-  }, localAbs)
 }
 
 type MediaLanguage = 'image' | 'pdf' | 'video' | 'audio' | 'model' | 'office'

@@ -3,6 +3,7 @@ import { ActivityIndicator, ScrollView, View, type PanResponderGestureState, typ
 import { CloudOff, Folder, FolderOpen, FolderX, LogOut, MessageSquare, Pin, PinOff, Search, SquarePen, Undo2 } from 'lucide-react-native'
 import type { RelayClient } from '@superone/relay-client'
 import type { DraftListEntry } from '@superone/shared/environment/draft-rpc'
+import { EMPTY_FOCUS_LIST_LAYOUT, focusListMaxHeights, type FocusListLayout } from '../device-list-room'
 import { useMobileLocale } from '../i18n/context'
 import { isBucketUnreachable, type MobileEnvironmentBucket, type MobileEnvironmentProject } from '../multi-device-state'
 import type { Project } from '../project-types'
@@ -111,6 +112,23 @@ function useFocusContextCollapsed(key: string | null) {
   return { pinned: state.pinned, drafts: state.drafts, togglePinned, toggleDrafts }
 }
 
+/** The focus scroll's bottom padding. */
+const FOCUS_SCROLL_PADDING_BOTTOM = 16
+
+/** Measurements project focus sizes its checkout lists from. */
+function useFocusListLayout() {
+  const [layout, setLayout] = useState<FocusListLayout>(EMPTY_FOCUS_LIST_LAYOUT)
+  const measure = useCallback((field: 'paneHeight' | 'listTop', value: number) => {
+    const next = Math.round(value)
+    setLayout((current) => (current[field] === next ? current : { ...current, [field]: next }))
+  }, [])
+  const measureEntry = useCallback((field: 'staticHeights' | 'contentHeights', key: string, value: number) => {
+    const next = Math.round(value)
+    setLayout((current) => (current[field][key] === next ? current : { ...current, [field]: { ...current[field], [key]: next } }))
+  }, [])
+  return { layout, measure, measureEntry }
+}
+
 export function SidebarFocusView(props: SidebarFocusViewProps) {
   const { target, environments, projects, cache, onFocusChange } = props
   const { tokens: { colors } } = useMobileTheme()
@@ -141,6 +159,37 @@ export function SidebarFocusView(props: SidebarFocusViewProps) {
       ? fromMatch.project
       : projects.find((item) => item.path === target.folderPath) ?? { path: target.folderPath, name: projectBasename(target.folderPath) }
   }
+
+  const listRoom = useFocusListLayout()
+  const [foldedGroups, setFoldedGroups] = useState<ReadonlySet<string>>(() => new Set())
+  const setGroupFolded = (environmentId: string, folded: boolean) => setFoldedGroups((current) => {
+    if (current.has(environmentId) === folded) return current
+    const next = new Set(current)
+    if (folded) next.add(environmentId)
+    else next.delete(environmentId)
+    return next
+  })
+  // Lists exist only in online, unfolded hosts. Any other host keeps just its
+  // measured height, which does not move when the lists are re-sized.
+  const groupHasLists = (groupBucket: MobileEnvironmentBucket | undefined) =>
+    !isEnvironmentBucketOffline(groupBucket) && !(projectGroups.length > 1 && groupBucket && foldedGroups.has(groupBucket.environmentId))
+  const listGroups = projectGroups.filter((group) => groupHasLists(group.bucket))
+  const staticGroupIds = projectGroups.length > 1
+    ? projectGroups.flatMap((group) => (group.bucket && !groupHasLists(group.bucket) ? [group.bucket.environmentId] : []))
+    : []
+  // The fallback row without a matched checkout keeps its Settled group in
+  // flow, so its list stays at the cap rather than pushing that group away.
+  const listMaxes = projectGroups.length > 0
+    ? focusListMaxHeights(
+        {
+          ...listRoom.layout,
+          staticHeights: Object.fromEntries(staticGroupIds.map((id) => [id, listRoom.layout.staticHeights[id] ?? 0])),
+        },
+        listGroups.flatMap((group) => group.checkouts.map((checkout) => checkout.key)),
+        projectGroups.length > 1 ? listGroups.length : 0,
+        FOCUS_SCROLL_PADDING_BOTTOM,
+      )
+    : null
 
   const cachedProjectRows = target.kind === 'environment'
     ? []
@@ -296,7 +345,8 @@ export function SidebarFocusView(props: SidebarFocusViewProps) {
         actions={renderResidentActions()}
       />
 
-      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 8, paddingTop: 8, paddingBottom: 16 }}>
+      <ScrollView testID="focus-scroll" style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 8, paddingTop: 8, paddingBottom: FOCUS_SCROLL_PADDING_BOTTOM }}
+        onLayout={(event) => listRoom.measure('paneHeight', event.nativeEvent.layout.height)}>
         {target.kind !== 'session' && filteredPinned.length > 0 ? (
           <View testID="focus-pinned-section" style={{ paddingBottom: 6 }}>
             <WorkspaceSectionHeading section="pinned" title={t('Pinned')} count={filteredPinned.length} collapsed={contextCollapsed.pinned} onToggle={contextCollapsed.togglePinned} />
@@ -358,7 +408,7 @@ export function SidebarFocusView(props: SidebarFocusViewProps) {
           )
         ) : target.kind === 'project' ? (
           projectGroups.length > 0 ? (
-            <View testID="focus-project-groups">
+            <View testID="focus-project-groups" onLayout={(event) => listRoom.measure('listTop', event.nativeEvent.layout.y)}>
               {projectGroups.map(({ bucket: groupBucket, checkouts }) => {
                 const body = isEnvironmentBucketOffline(groupBucket) ? (
                   <FocusStatusNotice kind="offline" testID={`focus-project-offline-${groupBucket?.environmentId ?? 'unknown'}`} />
@@ -369,13 +419,19 @@ export function SidebarFocusView(props: SidebarFocusViewProps) {
                         environmentId={checkout.isLocalHost ? undefined : checkout.environmentId} cacheKey={checkout.key}
                         expanded hideHeader hideSettled onToggle={() => {}} seed={checkout.key === props.activeProjectKey ? props.seedSessions : undefined}
                         activeSessionId={props.activeSessionId} visible={props.visible} listRevision={props.listRevision}
+                        listMaxHeight={listMaxes?.get(checkout.key)}
+                        onListContentHeight={(height) => listRoom.measureEntry('contentHeights', checkout.key, height)}
                         onFocusSession={(session) => props.onFocusChange(focusSession(target, checkout.project.path, session.sessionId, checkout.environmentId, checkout.key))}
                         {...actionsForProject(checkout.project, checkout.isLocalHost ? null : checkout.environmentId)} />
                     ))}
                   </>
                 )
                 return projectGroups.length > 1 && groupBucket ? (
-                  <FocusEnvironmentGroup key={groupBucket.environmentId} bucket={groupBucket}>{body}</FocusEnvironmentGroup>
+                  <View key={groupBucket.environmentId} onLayout={groupHasLists(groupBucket)
+                    ? undefined
+                    : (event) => listRoom.measureEntry('staticHeights', groupBucket.environmentId, event.nativeEvent.layout.height)}>
+                    <FocusEnvironmentGroup bucket={groupBucket} onExpandedChange={(expanded) => setGroupFolded(groupBucket.environmentId, !expanded)}>{body}</FocusEnvironmentGroup>
+                  </View>
                 ) : (
                   <View key={groupBucket?.environmentId ?? checkouts[0]?.key ?? 'project'}>{body}</View>
                 )

@@ -44,6 +44,10 @@ export type WorkspaceProjectRowProps = SessionListActions & {
   onSearch?: () => void
   hideHeader?: boolean
   hideSettled?: boolean
+  /** Project focus: the room this checkout's list gets. Defaults to the shared cap. */
+  listMaxHeight?: number
+  /** Project focus: the full height the list would take, notices included. */
+  onListContentHeight?: (height: number) => void
 }
 
 export function WorkspaceProjectRow(props: WorkspaceProjectRowProps) {
@@ -137,6 +141,8 @@ export function WorkspaceProjectRow(props: WorkspaceProjectRowProps) {
           onSettleSession={props.onSettleSession}
           onDeleteSession={props.onDeleteSession}
           onFocusSession={props.onFocusSession}
+          maxHeight={props.listMaxHeight}
+          onContentHeight={props.onListContentHeight}
         />
       ) : (
         <SessionListBody
@@ -176,11 +182,16 @@ export function FocusableSessionList(props: SessionListActions & {
   collapsed?: boolean
   animate?: boolean
   onFocusSession: (session: SessionListRow) => void
+  maxHeight?: number
+  onContentHeight?: (height: number) => void
 }) {
   const { tokens: { colors } } = useMobileTheme()
   const { t } = useMobileLocale()
   const motion = useIconMotion() && props.animate !== false
-  const { sessions, collapsed } = props
+  const { sessions, collapsed, onContentHeight } = props
+  // Error and empty notices sit above the rows and do not scroll with them.
+  const [noticeHeight, setNoticeHeight] = useState(0)
+  const [rowsHeight, setRowsHeight] = useState(0)
 
   const applyIfConfirmed = (op: Promise<boolean>, apply: () => void) => {
     void op.then((confirmed) => { if (confirmed) apply() })
@@ -227,12 +238,15 @@ export function FocusableSessionList(props: SessionListActions & {
   )
 
   const slots = sessionListSlots(sessions.items)
+  const contentHeight = noticeHeight + (slots.length > 0 ? rowsHeight : 0)
+  useEffect(() => { onContentHeight?.(contentHeight) }, [onContentHeight, contentHeight])
   return (
     <Animated.View
       style={{ overflow: 'hidden' }}
       layout={motion ? sessionListLayout(!!collapsed) : undefined}
     >
-      {!collapsed && sessions.error ? (
+      {!collapsed ? <View onLayout={(event) => setNoticeHeight(Math.round(event.nativeEvent.layout.height))}>
+      {sessions.error ? (
         <View style={{ paddingHorizontal: 12, paddingVertical: 8, gap: 6 }}>
           <Text style={{ color: colors.error, fontSize: 13 }}>{sessions.error}</Text>
           {sessions.retry ? (
@@ -242,9 +256,10 @@ export function FocusableSessionList(props: SessionListActions & {
           ) : null}
         </View>
       ) : null}
-      {!collapsed && sessions.loaded && !sessions.busy && !sessions.error && !sessions.items.length
+      {sessions.loaded && !sessions.busy && !sessions.error && !sessions.items.length
         ? <Text style={{ color: colors.mutedForeground, fontSize: 13, padding: 12 }}>{t('No sessions yet')}</Text>
         : null}
+      </View> : null}
 
       {collapsed ? sessions.items.map((item, index) => (
         <Animated.View
@@ -257,6 +272,8 @@ export function FocusableSessionList(props: SessionListActions & {
       )) : slots.length > 0 ? (
         <VirtualSessionList
           testID="active-session-list"
+          maxHeight={props.maxHeight != null ? Math.max(0, props.maxHeight - noticeHeight) : undefined}
+          onContentHeight={setRowsHeight}
           count={slots.length}
           getKey={(index) => slots[index]?.key ?? index}
           hasMore={sessions.hasMore}

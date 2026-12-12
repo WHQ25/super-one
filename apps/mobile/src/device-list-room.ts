@@ -40,6 +40,53 @@ export function deviceListMaxHeights(
   if (!(layout.paneHeight > 0)) return new Map(openIds.map((id) => [id, SESSION_LIST_CAP_PX]))
   const room = layout.paneHeight - layout.listTop - layout.offlineHeight - bottomInset
     - deviceIds.length * DEVICE_CHROME_PX
-  const shares = shareListRoom(openIds.map((id) => layout.contentHeights[id] ?? SESSION_LIST_CAP_PX), room)
-  return new Map(openIds.map((id, index) => [id, shares[index]!]))
+  return shareMeasuredRoom(openIds, layout.contentHeights, room)
+}
+
+/** A host heading in project focus (32) and the 6pt under its group. */
+export const FOCUS_ENVIRONMENT_CHROME_PX = 38
+/** The 4pt under each checkout's list in project focus. */
+export const FOCUS_CHECKOUT_CHROME_PX = 4
+
+/** What project focus has measured around its checkout lists. None of it moves when a list's height changes. */
+export interface FocusListLayout {
+  /** The focus scroll viewport. Zero until it is laid out. */
+  paneHeight: number
+  /** Scroll content above the checkout lists: top padding, Pinned, Drafts. */
+  listTop: number
+  /** Groups without a list to size: an offline host's notice, a folded host's heading. */
+  staticHeights: Readonly<Record<string, number>>
+  /** Full height of each checkout's list, notices included, by checkout key. */
+  contentHeights: Readonly<Record<string, number>>
+}
+
+export const EMPTY_FOCUS_LIST_LAYOUT: FocusListLayout = {
+  paneHeight: 0,
+  listTop: 0,
+  staticHeights: {},
+  contentHeights: {},
+}
+
+/**
+ * Max height of each checkout list in project focus, sized like the drawer's
+ * devices: every list keeps what it needs up to the cap, and the room the short
+ * lists leave goes to the ones that overflow. One list takes the whole pane.
+ */
+export function focusListMaxHeights(
+  layout: FocusListLayout,
+  listKeys: readonly string[],
+  headingCount: number,
+  bottomInset = 0,
+): Map<string, number> {
+  if (!(layout.paneHeight > 0)) return new Map(listKeys.map((key) => [key, SESSION_LIST_CAP_PX]))
+  const staticPx = Object.values(layout.staticHeights).reduce((sum, height) => sum + height, 0)
+  const room = layout.paneHeight - layout.listTop - bottomInset - staticPx
+    - headingCount * FOCUS_ENVIRONMENT_CHROME_PX - listKeys.length * FOCUS_CHECKOUT_CHROME_PX
+  return shareMeasuredRoom(listKeys, layout.contentHeights, room)
+}
+
+/** A list not measured yet is counted at the cap. */
+function shareMeasuredRoom(ids: readonly string[], contentHeights: Readonly<Record<string, number>>, room: number): Map<string, number> {
+  const shares = shareListRoom(ids.map((id) => contentHeights[id] ?? SESSION_LIST_CAP_PX), room)
+  return new Map(ids.map((id, index) => [id, shares[index]!]))
 }

@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
+import type { WebView } from 'react-native-webview'
+import { useComposerQuoteUi } from '../navigation/use-composer-quote-ui'
 import { FilePreviewModal } from '../ui/file-preview'
 import { imagePreviewState, mermaidPreviewState, type FilePreviewState } from '../file-preview-state'
 import type { MarkdownDocumentPorts } from '../markdown-document-requests'
@@ -17,7 +19,9 @@ const SAVE_OUTCOMES: FakeSaveBehaviour[] = ['saved', 'cancelled', 'denied', 'thr
  * failure — can be seen without a photo library or a folder picker. The two
  * relay transfer rows are the ones worth reviewing here: reproducing them
  * against a live desktop means pairing through the relay on purpose and
- * tapping a large file — this gets there in one pick.
+ * tapping a large file — this gets there in one pick. A text page's selection
+ * menu runs the production quotes and comment sheet; the chips below the
+ * button show what reached the composer.
  */
 export function FilePreviewGallery() {
   const [label, setLabel] = useState(FILE_PREVIEW_FIXTURES[0].label)
@@ -58,6 +62,10 @@ export function FilePreviewGallery() {
   const generationPorts = useMemo(() => createFakeGenerationPorts({ delayMs: 600 }), [])
   // Diagrams and pictures in the Markdown fixture open and come back as they do
   // paired; links, copies and host media have nothing behind them here.
+  // No chat document behind the gallery: comment strokes have nowhere to paint.
+  const noChat = useRef<WebView>(null)
+  const quotes = useComposerQuoteUi(noChat)
+  const { addSelectionToChat, startComment } = quotes.ports
   const documentPorts = useMemo<MarkdownDocumentPorts>(() => ({
     previewMermaid: async (svg) => { setNested(mermaidPreviewState(svg)) },
     previewImage: async (target) => { setNested(imagePreviewState(target)) },
@@ -67,7 +75,9 @@ export function FilePreviewGallery() {
     resolveFavicon: async () => null,
     loadImage: async () => { throw new Error('No host in the preview gallery') },
     loadVideoPoster: async () => null,
-  }), [])
+    addSelectionToChat,
+    startComment,
+  }), [addSelectionToChat, startComment])
   return (
     <View style={{ flex: 1, gap: 8, paddingHorizontal: 12, paddingVertical: 6 }}>
       <SelectionField compact label="State" value={label}
@@ -77,6 +87,7 @@ export function FilePreviewGallery() {
         options={SAVE_OUTCOMES.map((value) => ({ value, label: value }))}
         onChange={(next) => setSaveOutcome(next as FakeSaveBehaviour)} />
       <Button label="Open preview" onPress={() => setOpen(true)} />
+      {quotes.chips}
       <FilePreviewModal
         state={open ? nested ?? state : null}
         covered={nested ? [state] : []}
@@ -86,7 +97,9 @@ export function FilePreviewGallery() {
         onRetry={() => setPhase(null)}
         generationPorts={generationPorts}
         documentPorts={documentPorts}
+        overlay={quotes.sheet}
       />
+      {open ? null : quotes.sheet}
     </View>
   )
 }

@@ -3,7 +3,8 @@ import type { WebView } from 'react-native-webview'
 import type { HostInbound, StartCommentPayload } from '@superone/chat-view'
 import { newCommentId, useComposerQuotes, type ComposerComment } from '../composer-quotes'
 import { injectHostMessage, type NativeActionPorts } from '../native-actions'
-import { CommentNoteSheet, type CommentNote } from '../ui/comment-note-sheet'
+import { stickyForComment, stickyForDraft } from '@superone/ui/lib/annotations/sticky-palette'
+import { CommentNoteEditor, type CommentNote } from '../ui/comment-note'
 import { ComposerQuoteChips } from '../ui/composer-quote-chips'
 
 /** An open note; a new one remembers where its passage paints. */
@@ -50,8 +51,10 @@ export function useComposerQuoteUi(webRef: RefObject<WebView | null>) {
     <ComposerQuoteChips quotes={quotes.quotes} onRemoveSelection={quotes.removeSelectionAt} onOpenComment={openComment}
       onRemoveComment={quotes.removeComment} onClearComments={quotes.clearComments} />
   )
+  // The note wears its pin's color: its place in the list, or the next free one.
+  const swatch = note?.id !== undefined ? stickyForComment(note.id, replyComments) : stickyForDraft(replyComments.length)
   const sheet = note ? (
-    <CommentNoteSheet key={note.id ?? 'new'} note={note} onDismiss={() => setNote(null)} onSave={(text) => save(note, text)}
+    <CommentNoteEditor key={note.id ?? 'new'} note={note} swatch={swatch} onDismiss={() => setNote(null)} onSave={(text) => save(note, text)}
       onDelete={() => { if (note.id !== undefined) quotes.removeComment(note.id); setNote(null) }} />
   ) : null
 

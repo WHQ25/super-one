@@ -112,12 +112,14 @@ document remembers the last selection on `selectionchange` and runs the item on 
 (`useSelectionActions` in `@superone/chat-view`). Quotes use the desktop's
 Markdown-of-selection and comment anchors (`@superone/ui/lib/...`).
 RN owns the quotes and comments (`useComposerQuoteUi`): chips above the field, a
-native note sheet instead of the desktop's in-transcript Post-it, and a
-`setComments` message the document paints as the desktop's strokes and pins. A
-send appends them with `messageContextSuffix` and the message's display fields,
-as the desktop does. Over an open file preview the note sheet renders inside the
-preview's Modal, its own native window. Parked remote drafts and continuations carry none, and
-scheduled sends leave them in the composer.
+native Post-it (`ui/comment-note.tsx`, the desktop note's paper and behaviour:
+a tap outside saves, X cancels or deletes, Back drops the edit) floating over
+the page instead of pinned in the transcript, and a `setComments` message the
+document paints as the desktop's strokes and pins. A send appends them with
+`messageContextSuffix` and the message's display fields, as the desktop does.
+Over an open file preview the note renders inside the preview's Modal, its own
+native window. Parked remote drafts and continuations carry none, and scheduled
+sends leave them in the composer.
 
 ## Progressive loading
 

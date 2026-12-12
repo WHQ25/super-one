@@ -918,8 +918,14 @@ export class ChatRuntime {
    * Paint the first bubble before the host has a session to send it to. The
    * `send()` that follows `create()` reuses the id, so nothing is drawn twice.
    */
-  stageTurn(clientMessageId: string, content: string, images?: ImageAttachment[], userMessageContent?: SendMessageOptions['userMessageContent']): void {
-    this.appendLocalTurn(localUserMessage(clientMessageId, content, images, userMessageContent))
+  stageTurn(
+    clientMessageId: string,
+    content: string,
+    images?: ImageAttachment[],
+    userMessageContent?: SendMessageOptions['userMessageContent'],
+    quotes?: Pick<ChatMessage, 'userSelections' | 'replyComments'>,
+  ): void {
+    this.appendLocalTurn(localUserMessage(clientMessageId, content, images, userMessageContent, quotes))
     this.dirty = true
     this.flush()
   }

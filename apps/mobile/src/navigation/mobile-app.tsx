@@ -2337,7 +2337,7 @@ export function MobileApp() {
    * host round trips, so the tap lands like a desktop send — bubble, title, and
    * a "Creating session…" line under it — instead of a blank wait.
    */
-  const createSession = async (turn?: { clientMessageId: string; text: string; images: ImageAttachment[]; title: string; userMessageContent: import('@superone/shared/agent-types').ContentBlock[] }, signal?: AbortSignal, forSchedule = false) => {
+  const createSession = async (turn?: { clientMessageId: string; text: string; images: ImageAttachment[]; title: string; userMessageContent: import('@superone/shared/agent-types').ContentBlock[]; quotes?: Pick<ChatMessage, 'userSelections' | 'replyComments'> }, signal?: AbortSignal, forSchedule = false) => {
     const client = clientRef.current
     const p = project
     if (!client || !p) return
@@ -2362,7 +2362,7 @@ export function MobileApp() {
       setSessionId(id)
       setActiveSessionTitle(turn?.title.slice(0, 72) || 'New session')
       setScreen('chat')
-      if (turn) runtime.stageTurn(turn.clientMessageId, turn.text, turn.images, turn.userMessageContent)
+      if (turn) runtime.stageTurn(turn.clientMessageId, turn.text, turn.images, turn.userMessageContent, turn.quotes)
       const draftControl = turn || forSchedule ? await remoteDrafts.prepareSend() : {}
       if (signal?.aborted || transitionSignal.aborted) return
       await runtime.create(p.path, {
@@ -2491,7 +2491,7 @@ export function MobileApp() {
       const cleared = composerDraft.clearSent(sentDraft.revision)
       if (cleared && !composerDraft.editorRef.current) suggestions.update('')
       setAttachments((current) => current.filter((item) => !attachments.includes(item)))
-      await createSession({ clientMessageId, text, images: attachments, title: sentDraft.title, userMessageContent: sentDraft.userMessageContent })
+      await createSession({ clientMessageId, text, images: attachments, title: sentDraft.title, userMessageContent: sentDraft.userMessageContent, quotes: quotesForSend(sentQuotes) })
       if (!runtimeRef.current) {
         if (cleared) {
           composerDraft.replaceWith(snapshot)

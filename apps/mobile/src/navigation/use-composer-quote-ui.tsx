@@ -50,8 +50,8 @@ export function useComposerQuoteUi(webRef: RefObject<WebView | null>) {
   }
 
   const chips = (
-    <ComposerQuoteChips quotes={quotes.quotes} onRemoveSelection={quotes.removeSelectionAt} onOpenComment={openComment}
-      onRemoveComment={quotes.removeComment} onClearComments={quotes.clearComments} />
+    <ComposerQuoteChips quotes={quotes.quotes} onRemoveSelection={quotes.removeSelectionAt} onClearSelections={quotes.clearSelections}
+      onOpenComment={openComment} onRemoveComment={quotes.removeComment} onClearComments={quotes.clearComments} />
   )
   // The note wears its pin's color: its place in the list, or the next free one.
   const swatch = note?.id !== undefined ? stickyForComment(note.id, replyComments) : stickyForDraft(replyComments.length)

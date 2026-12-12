@@ -11,7 +11,7 @@ import { Text } from '../ui/text'
 const LONG = 'The refresh handler retries the request after rotating the token, but the retry reuses the stale header. '.repeat(4)
 
 export const PREVIEW_QUOTES: ComposerQuotes = {
-  userSelections: ['`retry()` runs twice when the token expires mid-request', 'src/auth/session.ts:L42-44\nconst token = await refresh()\nreturn retry(request)\n'],
+  userSelections: ['`retry()` runs twice when the token expires mid-request', 'src/auth/session.ts:L42-L44\nconst token = await refresh()\nreturn retry(request)\n'],
   replyComments: [
     { id: 'c1', messageId: 'a1', anchorText: 'rotating the token', quote: 'rotating the token', text: 'Why rotate here instead of in the interceptor?' },
     { id: 'c2', messageId: 'a1', anchorText: 'stale header', quote: LONG, text: '这里的重试是不是应该先刷新 header？'.repeat(3) },
@@ -31,6 +31,7 @@ export function CommentsGallery() {
     <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 12, minHeight: 44 }}>
       <ComposerQuoteChips quotes={quotes}
         onRemoveSelection={(index) => { record(`removeSelection(${index})`); setQuotes((q) => ({ ...q, userSelections: q.userSelections.filter((_, i) => i !== index) })) }}
+        onClearSelections={() => { record('clearSelections()'); setQuotes((q) => ({ ...q, userSelections: [] })) }}
         onOpenComment={(id) => {
           const comment = quotes.replyComments.find((c) => c.id === id)
           record(`openComment(${id})`)

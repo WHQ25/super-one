@@ -901,3 +901,27 @@ describe('session.appendBotNotice', () => {
     expect(publish).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('session.send message display fields', () => {
+  it('preserves top-level userMessageContent, userSelections, and replyComments when options is also passed', async () => {
+    const send = vi.fn(async () => ({ ok: true }))
+    const sessions = { get: () => null, send } as unknown as SessionHostPort
+    const ctx = projectsOnlyHost({ sessions })
+    const userMessageContent = [{ type: 'text', text: 'check this' }]
+    const userSelections = ['WEBHOOK_ROUTING_SECRET']
+    const replyComments = [{ quote: 'foo', text: 'bar' }]
+    await dispatchRpc('session.send', {
+      sessionId: 's1',
+      text: 'check this\n\n<quote>\nWEBHOOK_ROUTING_SECRET\n</quote>',
+      userMessageContent,
+      userSelections,
+      replyComments,
+      options: { ultracode: false },
+    }, ctx)
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      userMessageContent,
+      userSelections,
+      replyComments,
+    }))
+  })
+})

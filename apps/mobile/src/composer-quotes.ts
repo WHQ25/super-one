@@ -60,6 +60,7 @@ export function useComposerQuotes() {
   const removeSelectionAt = useCallback((index: number) => {
     set((q) => ({ ...q, userSelections: q.userSelections.filter((_, i) => i !== index) }))
   }, [set])
+  const clearSelections = useCallback(() => { set((q) => ({ ...q, userSelections: [] })) }, [set])
   const addComment = useCallback((comment: ComposerComment) => {
     set((q) => ({ ...q, replyComments: [...q.replyComments, comment] }))
   }, [set])
@@ -77,7 +78,7 @@ export function useComposerQuotes() {
       replyComments: q.replyComments.filter((c) => !sent.replyComments.includes(c)),
     }))
   }, [set])
-  return { quotes, ref, set, addSelection, removeSelectionAt, addComment, updateComment, removeComment, clearComments, clearSent }
+  return { quotes, ref, set, addSelection, removeSelectionAt, clearSelections, addComment, updateComment, removeComment, clearComments, clearSent }
 }
 
 export type ComposerQuotesState = ReturnType<typeof useComposerQuotes>

@@ -3279,7 +3279,7 @@ async function handleSessionSend(payload: unknown, ctx: RpcContext): Promise<Rpc
       sessionId: String(p.sessionId ?? ''),
       text: String(p.text ?? ''),
       clientMessageId: typeof p.clientMessageId === 'string' ? p.clientMessageId : undefined,
-      ...parseMessageDisplay(options),
+      ...parseMessageDisplay({ ...p, ...options }),
       ...selections,
       echoUserMessage: options.echoUserMessage === true,
       mentionedSessions: parseMentionedSessions(options.mentionedSessions),

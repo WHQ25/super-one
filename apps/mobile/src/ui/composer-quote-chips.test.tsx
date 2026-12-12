@@ -15,20 +15,34 @@ beforeAll(() => {
 })
 
 function chips(overrides: Partial<Parameters<typeof ComposerQuoteChips>[0]> = {}) {
-  const props = { quotes: PREVIEW_QUOTES, onRemoveSelection: jest.fn(), onOpenComment: jest.fn(), onRemoveComment: jest.fn(), onClearComments: jest.fn(), ...overrides }
+  const props = { quotes: PREVIEW_QUOTES, onRemoveSelection: jest.fn(), onClearSelections: jest.fn(), onOpenComment: jest.fn(), onRemoveComment: jest.fn(), onClearComments: jest.fn(), ...overrides }
   return { props, ui: <ComposerQuoteChips {...props} /> }
 }
 
-test('quote chips remove one selection, clear the comments, and open a comment from the list', async () => {
+test('quote chips group multiple selections like desktop, remove one selection, clear all, and open a comment', async () => {
   const { props, ui } = chips()
   await renderWithTheme(ui)
-  await act(async () => { fireEvent.press(screen.getByLabelText('Remove Quote: src/auth/session.ts:L42-44')) })
+  await act(async () => { fireEvent.press(screen.getByLabelText('2 quotes')) })
+  await act(async () => { fireEvent.press(screen.getByLabelText('Remove Quote: session.ts L42-L44')) })
   expect(props.onRemoveSelection).toHaveBeenCalledWith(1)
+  await act(async () => { fireEvent.press(screen.getByLabelText('Close 2 quoted selections')) })
+  await act(async () => { fireEvent.press(screen.getByLabelText('Remove Quotes')) })
+  expect(props.onClearSelections).toHaveBeenCalledTimes(1)
   await act(async () => { fireEvent.press(screen.getByLabelText('Remove Comments')) })
   expect(props.onClearComments).toHaveBeenCalledTimes(1)
   await act(async () => { fireEvent.press(screen.getByLabelText('3 comments')) })
   await act(async () => { fireEvent.press(screen.getByTestId('composer-comment-2')) })
   expect(props.onOpenComment).toHaveBeenCalledWith('c3')
+})
+
+test('single file quote renders filename and line range like desktop', async () => {
+  const { props, ui } = chips({
+    quotes: { userSelections: ['src/auth/session.ts:L42-L44\nconst token = await refresh()'], replyComments: [] },
+  })
+  await renderWithTheme(ui)
+  expect(screen.getByLabelText('session.ts L42-L44')).toBeTruthy()
+  await act(async () => { fireEvent.press(screen.getByLabelText('Remove Quote: session.ts L42-L44')) })
+  expect(props.onClearSelections).toHaveBeenCalledTimes(1)
 })
 
 test('no quotes leave no strip', async () => {

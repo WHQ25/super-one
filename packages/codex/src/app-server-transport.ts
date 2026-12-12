@@ -10,7 +10,8 @@ import { invalidateCodexMcpAppsCatalog } from './mcp-apps-catalog'
 
 export const APP_SERVER_RESPONSE_TIMEOUT_MS = 15_000
 export const APP_SERVER_THREAD_LIFECYCLE_TIMEOUT_MS = 70_000
-const APP_SERVER_SLOW_METHODS = new Set<string>(['thread/start', 'thread/resume', 'thread/fork', 'plugin/reconcile'])
+// MCP tool calls run the server's tool; Codex applies its own per-tool timeout.
+const APP_SERVER_SLOW_METHODS = new Set<string>(['thread/start', 'thread/resume', 'thread/fork', 'plugin/reconcile', 'mcpServer/tool/call'])
 
 export function appServerTimeoutForMethod(method: string): number {
   return APP_SERVER_SLOW_METHODS.has(method) ? APP_SERVER_THREAD_LIFECYCLE_TIMEOUT_MS : APP_SERVER_RESPONSE_TIMEOUT_MS
@@ -300,7 +301,7 @@ export async function openCodexAppServerTransport(opts: CodexTransportOptions): 
       forceQuit: () => { if (!exitInfo) child.kill('SIGKILL') },
     }
     for (const threadId of ownedThreadIds) threadWriterHandoffs.set(threadId, handoff)
-    child.kill()
+    child.kill('SIGTERM')
   }
 
   const onAbort = () => terminate()
@@ -376,7 +377,7 @@ export async function openCodexAppServerTransport(opts: CodexTransportOptions): 
   }
 
   const dispatchNotification = (notif: AppServerNotification): void => {
-    if (notif.method.startsWith('mcpServer/') && notif.method.endsWith('/updated')) invalidateCodexMcpAppsCatalog(connection.request)
+    if (notif.method.startsWith('mcpServer/') && notif.method.endsWith('/updated')) invalidateCodexMcpAppsCatalog(connection)
     observe({ type: 'notification', method: notif.method, params: notif.params })
     const waiter = notificationWaiters.shift()
     if (waiter) waiter(notif)
@@ -486,9 +487,12 @@ export async function openCodexAppServerTransport(opts: CodexTransportOptions): 
       const requestId = nextRequestId
       nextRequestId += 1
       observe({ type: 'request', requestId, method, params })
+      // Wait before writing: the reply can be read before the write callback runs.
+      const response = waitForResponse(requestId, method, options?.timeoutMs ?? appServerTimeoutForMethod(method), options?.signal)
+      response.catch(() => { /* a failed send rejects every waiter; the send error is thrown below */ })
       await sendMessage(compactRecord({ id: requestId, method, params }))
       try {
-        const result = await waitForResponse(requestId, method, options?.timeoutMs ?? appServerTimeoutForMethod(method), options?.signal)
+        const result = await response
         observe({ type: 'response', requestId, method, ok: true, result })
         return result
       } catch (err) {
@@ -501,7 +505,7 @@ export async function openCodexAppServerTransport(opts: CodexTransportOptions): 
 
   const connection: AppServerConnection = {
     request: async (method, params, options) => {
-      if (method === 'config/mcpServer/reload') invalidateCodexMcpAppsCatalog(connection.request)
+      if (method === 'config/mcpServer/reload') invalidateCodexMcpAppsCatalog(connection)
       if (THREAD_OWNING_METHODS.has(method)) {
         const requestedThreadId = readString(params?.threadId)
         const handoff = requestedThreadId ? threadWriterHandoffs.get(requestedThreadId) : undefined

@@ -1463,11 +1463,11 @@ export class CodexBackend implements SessionBackend {
       assertBinding()
       return connection.request(...args)
     }
-    await ensureCodexMcpAppThread(request, parentThreadId!, origin.providerSessionId, connection.request)
+    await ensureCodexMcpAppThread(request, parentThreadId!, origin.providerSessionId, connection)
     assertBinding()
     const session = this.session!
     session.notificationDispatcher ??= createCodexSessionDispatcher(session, connection)
-    return withCodexMcpAppElicitation(createCodexMcpAppsProvider(binding, origin.providerSessionId, request, connection.request), connection,
+    return withCodexMcpAppElicitation(createCodexMcpAppsProvider(binding, origin.providerSessionId, request, connection), connection,
       origin.providerSessionId, async (incoming, signal) => {
         assertBinding()
         let requestId: string | undefined
@@ -2049,7 +2049,7 @@ export class CodexBackend implements SessionBackend {
           const configs = listCodexMcpConfigs(this.startOpts.cwd)
           item = attachCodexMcpAppTree(item, server => this.mcpAppsBinding(server, configs.find(config => config.name === server)), this.providerSessionId)
           const connection = this.session?.connectionHandle?.connection
-          if (connection) prewarmCodexMcpAppCatalog(item, connection.request.bind(connection), connection.request)
+          if (connection) prewarmCodexMcpAppCatalog(item, connection.request.bind(connection), connection)
         }
         let owner = this.itemOwner.get(item.id)
         if (!owner) {
@@ -2070,7 +2070,7 @@ export class CodexBackend implements SessionBackend {
           const configs = listCodexMcpConfigs(this.startOpts.cwd)
           item = attachCodexMcpAppTree(item, server => this.mcpAppsBinding(server, configs.find(config => config.name === server)), forkThreadId)
           const connection = this.session?.connectionHandle?.connection
-          if (connection) prewarmCodexMcpAppCatalog(item, connection.request.bind(connection), connection.request)
+          if (connection) prewarmCodexMcpAppCatalog(item, connection.request.bind(connection), connection)
         }
         const owner = this.itemOwner.get(item.id)
           ?? this.forkOwners.get(forkThreadId)

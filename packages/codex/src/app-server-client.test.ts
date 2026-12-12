@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { CODEX_CLIENT_EXTENSIONS } from './client-extensions'
+import { codexMcpAppsCatalog } from './mcp-apps-catalog'
 
 type FakeChild = {
   stdin: PassThrough
@@ -87,7 +88,7 @@ describe('codex app-server client (Stage 4)', () => {
       controller.abort()
       await expect(pending).rejects.toThrow(/interrupted/)
       const cancel = lines.map(line => JSON.parse(line)).find(line => line.method === 'thread/sample/cancel')
-      expect(cancel).toEqual({ jsonrpc: '2.0', method: 'thread/sample/cancel', params: { requestId: sample.id } })
+      expect(cancel).toEqual({ method: 'thread/sample/cancel', params: { requestId: sample.id } })
     } finally { await client.close(); rmSync(dir, { recursive: true, force: true }) }
   })
 
@@ -149,7 +150,7 @@ describe('codex app-server client (Stage 4)', () => {
       expect(lines.map(l => JSON.parse(l)).some(l => l.id === 0)).toBe(false)
       settle({ action: 'accept', content: { choice: 'yes' }, _meta: null })
       await pump()
-      expect(lines.map(l => JSON.parse(l)).find(l => l.id === 0)).toEqual({ jsonrpc: '2.0', id: 0, result: { action: 'accept', content: { choice: 'yes' }, _meta: null } })
+      expect(lines.map(l => JSON.parse(l)).find(l => l.id === 0)).toEqual({ id: 0, result: { action: 'accept', content: { choice: 'yes' }, _meta: null } })
     } finally { await client.close(); rmSync(dir, { recursive: true, force: true }) }
   })
 
@@ -458,6 +459,7 @@ describe('codex app-server client (Stage 4)', () => {
     )
     await pump()
     // Process dies before turn/completed — must not hot-loop for 5 minutes.
+    child.stdout.end()
     child.emit('exit', 1, null)
     await expect(turnPromise).rejects.toThrow(/exited unexpectedly|closed/)
     rmSync(dir, { recursive: true, force: true })
@@ -592,6 +594,28 @@ describe('codex app-server client (Stage 4)', () => {
   })
 })
 
+describe('MCP Apps catalog', () => {
+  it('drops the cached catalog under the handle key when an MCP server updates', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'codex-catalog-'))
+    const bin = join(dir, 'codex')
+    writeFileSync(bin, '#!/bin/sh\n')
+    const child = createFakeChild()
+    const lines = collectLines(child.stdin)
+    const opening = openCodexAppServer({ binaryPath: bin, spawnFn: () => asSpawnChild(child) })
+    await pump()
+    child.stdout.write(`${JSON.stringify({ id: JSON.parse(lines[0]).id, result: {} })}\n`)
+    const client = await opening
+    try {
+      const load = vi.fn(async () => [])
+      await codexMcpAppsCatalog(client.catalogKey, 'binding', load)
+      child.stdout.write(`${JSON.stringify({ method: 'mcpServer/fixture/updated', params: {} })}\n`)
+      await pump()
+      await codexMcpAppsCatalog(client.catalogKey, 'binding', load)
+      expect(load).toHaveBeenCalledTimes(2)
+    } finally { await client.close(); rmSync(dir, { recursive: true, force: true }) }
+  })
+})
+
 describe('provider-resolved remote forms', () => {
   it('aborts only the matching request and suppresses a late host response', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'codex-resolved-form-'))
@@ -643,7 +667,7 @@ describe('native approval wire contract', () => {
     try {
       child.stdout.write(`${JSON.stringify({ id: 'native', method: 'item/commandExecution/requestApproval', params: { threadId: 'root', kind: 'command' } })}\n`)
       await pump()
-      expect(lines.map(line => JSON.parse(line)).find(message => message.id === 'native')).toEqual({ jsonrpc: '2.0', id: 'native', result: { decision: 'decline' } })
+      expect(lines.map(line => JSON.parse(line)).find(message => message.id === 'native')).toEqual({ id: 'native', result: { decision: 'decline' } })
     } finally { await client.close(); rmSync(dir, { recursive: true, force: true }) }
   })
 
@@ -662,7 +686,7 @@ describe('native approval wire contract', () => {
       child.stdout.write(`${JSON.stringify({ id: 0, method: 'item/commandExecution/requestApproval', params: { threadId: 'root', kind: 'humanCommand' } })}\n`)
       await pump()
       expect(onNativeApproval).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 0, method: 'item/commandExecution/requestApproval' }), expect.any(AbortSignal))
-      expect(lines.map(line => JSON.parse(line)).find(message => message.id === 0)).toEqual({ jsonrpc: '2.0', id: 0, result: { decision: 'accept' } })
+      expect(lines.map(line => JSON.parse(line)).find(message => message.id === 0)).toEqual({ id: 0, result: { decision: 'accept' } })
     } finally { await client.close(); rmSync(dir, { recursive: true, force: true }) }
   })
 })

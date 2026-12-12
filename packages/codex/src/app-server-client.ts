@@ -3,8 +3,14 @@ import { claimCodexServerRequest, finishCodexServerRequest, resolveCodexServerRe
 import { isCodexReviewWorkerTurn, readCodexTurnProvenance } from './protocol-v162'
 import { MCP_APPS_EXTENSION } from '@superone/shared/mcp-apps'
 import { CODEX_CLIENT_EXTENSIONS } from './client-extensions'
-import { CodexUserInputBudget } from './user-input-budget'
-import { invalidateCodexMcpAppsCatalog } from './mcp-apps-catalog'
+import {
+  CodexAppServerInitError,
+  JsonRpcError,
+  openCodexAppServerTransport,
+  type AppServerConnection,
+  type AppServerNotification,
+  type CodexAppServerTransport,
+} from './app-server-transport'
 import type { AttachmentCodexInput } from '@superone/runtime/session/attachment-turn'
 import { superoneSystemPrompt } from '@superone/shared/superone-system-prompt'
 import {
@@ -12,10 +18,11 @@ import {
   elicitationCancelResult,
   isCodexUserVerificationElicitation,
   isKnownCodexServerRequest,
-  jsonRpcMethodNotFound,
+  JSON_RPC_METHOD_NOT_FOUND,
 } from './server-request'
 /**
- * Minimal Electron-free Codex App Server JSON-RPC client (Stage 4).
+ * Remote-node Codex App Server client on the shared transport
+ * (`app-server-transport.ts`).
  *
  * Lifecycle for one turn:
  * - spawn codex binary: `app-server --listen stdio://`
@@ -28,8 +35,7 @@ import {
  * Errors returned to callers are redacted; raw stderr is never the public message.
  */
 
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { createInterface } from 'node:readline'
+import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { buildSafeEnv } from '@superone/runtime/spawn-env'
 import { redactHarnessDiagnosticText } from '@superone/shared/environment'
@@ -82,20 +88,20 @@ export interface CodexAppServerHandle {
   nextNotification(timeoutMs?: number): Promise<{ method: string; params: Record<string, unknown> } | null>
   /** Cumulative user-input wait time for diagnostics. */
   getUserInputWaitMs?(): number
+  /** Key of this connection's MCP Apps catalog cache, which the transport invalidates. */
+  readonly catalogKey: object
   close(): Promise<void>
   /** Redacted stderr snippet for logs only — not for client-facing errors. */
   getStderrRedacted(): string
 }
 
-interface PendingRequest {
-  resolve: (value: Record<string, unknown>) => void
-  reject: (err: Error) => void
-  cancelDeadline: () => void
-}
-
-const DEFAULT_REQUEST_TIMEOUT_MS = 120_000
-const THREAD_TIMEOUT_MS = 60_000
 const MAX_STDERR_CHARS = 8_000
+
+/** Errors leave the node for remote controllers: redact them, keeping JSON-RPC codes. */
+function publicError(err: unknown, headline = 'Codex app-server request failed'): Error {
+  if (err instanceof JsonRpcError) return new JsonRpcError(err.code, redactHarnessDiagnosticText(err.message).slice(0, 300))
+  return safePublicError(err instanceof Error ? err.message : headline, err)
+}
 
 export async function openCodexAppServer(
   opts: CodexAppServerClientOptions,
@@ -108,65 +114,26 @@ export async function openCodexAppServer(
   }
 
   const spawnFn = opts.spawnFn ?? defaultSpawn
-  const args = [...(opts.cliArgs ?? []), 'app-server', '--listen', 'stdio://']
   // buildSafeEnv merges loopback into NO_PROXY so system HTTP proxies
   // (Clash/Mihomo, etc.) do not intercept SuperOne MCP at 127.0.0.1.
-  const env = buildSafeEnv(opts.env)
-  const child = spawnFn(opts.binaryPath, args, {
-    env,
-    stdio: ['pipe', 'pipe', 'pipe'],
-    windowsHide: true,
-  })
-
-  if (!child.stdout || !child.stdin) {
-    child.kill()
-    throw new Error('Failed to start Codex app-server (missing stdio pipes)')
-  }
-
-  let stderrBuf = ''
-  child.stderr.setEncoding('utf8')
-  child.stderr.on('data', (chunk: string) => {
-    stderrBuf = (stderrBuf + chunk).slice(-MAX_STDERR_CHARS)
-  })
-
-  const rl = createInterface({ input: child.stdout })
-  const pending = new Map<number, PendingRequest>()
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(buildSafeEnv(opts.env))) if (value !== undefined) env[key] = value
+  type Note = { method: string; params: Record<string, unknown> }
+  const notificationQueue: Note[] = []
   const notificationWaiters: Array<{
-    resolve: (n: { method: string; params: Record<string, unknown> } | null) => void
+    resolve: (n: Note | null) => void
     reject: (err: Error) => void
     timer: ReturnType<typeof setTimeout>
   }> = []
-  const notificationQueue: Array<{ method: string; params: Record<string, unknown> }> = []
-  let nextId = 1
   let closed = false
+  let readError: Error | null = null
   const serverRequests = {}
   const inboundAbort = new AbortController()
   const inbound = new Set<string | number>()
-  const inputBudget = new CodexUserInputBudget()
-  let readLoopError: Error | null = null
-  /** True only after the OS reports process exit — not merely that kill() was called. */
-  let processExited = false
-
-  const writeLine = (payload: Record<string, unknown>) => {
-    if (closed) throw new Error('Codex app-server connection closed')
-    try {
-      child.stdin.write(`${JSON.stringify(payload)}\n`)
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'EPIPE') {
-        throw new Error('Codex app-server write failed (broken pipe)')
-      }
-      throw err
-    }
-  }
 
   const failAll = (err: Error) => {
     cancelCodexServerRequests(serverRequests)
     inboundAbort.abort()
-    for (const [, p] of pending) {
-      p.cancelDeadline()
-      p.reject(err)
-    }
-    pending.clear()
     // Reject notification waiters with the connection error so turn loops do not hot-poll.
     while (notificationWaiters.length) {
       const w = notificationWaiters.shift()!
@@ -175,271 +142,143 @@ export async function openCodexAppServer(
     }
   }
 
-  const pushNotification = (n: { method: string; params: Record<string, unknown> }) => {
-    try {
-      if (opts.onNotification?.(n)) return
-    } catch { /* A host observer must not stop the ordered protocol reader. */ }
-    if (n.method.startsWith('mcpServer/') && n.method.endsWith('/updated')) invalidateCodexMcpAppsCatalog(request)
-    if (notificationWaiters.length) {
-      const w = notificationWaiters.shift()!
-      clearTimeout(w.timer)
-      w.resolve(n)
+  const handleServerRequest = (connection: AppServerConnection, id: string | number, method: string, params: Record<string, unknown>) => {
+    const answer = (result: Record<string, unknown>) => {
+      void connection.respond(id, result).catch(() => { /* connection closed */ })
+    }
+    const nativeApproval = CODEX_NATIVE_APPROVAL_METHODS.has(method)
+    const handler = nativeApproval ? opts.onNativeApproval
+      : method === 'mcpServer/elicitation/request' && !isCodexUserVerificationElicitation(params) ? opts.onServerRequest : undefined
+    if (handler) {
+      const tracked = claimCodexServerRequest(serverRequests, id, params)
+      if (!tracked || inbound.has(id)) return
+      const requestSignal = AbortSignal.any([inboundAbort.signal, tracked.controller.signal])
+      inbound.add(id)
+      connection.beginUserInput?.(id, params.threadId)
+      // Do not block the reader on user input: native tools can emit notifications
+      // and RPC replies while a form is pending.
+      void (async () => {
+        let result: Record<string, unknown> = nativeApproval ? { decision: 'cancel' } : elicitationCancelResult()
+        try {
+          result = await handler({ id, method, params }, requestSignal)
+            ?? (nativeApproval ? { decision: 'decline' } : { action: 'decline', content: null, _meta: null })
+        } catch { /* cancelled/failed host request */ }
+        try {
+          if (nativeApproval) result = codexNativeApprovalResult(params, result)
+          if (!closed && !requestSignal.aborted) await connection.respond(id, result)
+        } catch { /* connection closed */ }
+        finally { inbound.delete(id); connection.endUserInput?.(id); finishCodexServerRequest(serverRequests, id, tracked) }
+      })()
       return
     }
-    notificationQueue.push(n)
+    if (method === 'mcpServer/elicitation/request' && isCodexUserVerificationElicitation(params)) answer(elicitationCancelResult())
+    else if (method === 'mcpServer/elicitation/request') answer({ action: 'decline', content: null, _meta: null })
+    else if (nativeApproval) answer({ decision: 'decline' })
+    else if (isKnownCodexServerRequest(method)) answer(approvalDenyResult())
+    else void connection.respondError(id, JSON_RPC_METHOD_NOT_FOUND, 'Method not found').catch(() => { /* connection closed */ })
   }
 
-  const terminateChild = async (): Promise<void> => {
-    if (processExited) return
-    const killTimeoutMs = opts.killTimeoutMs ?? 2_000
-    await new Promise<void>((resolve) => {
-      if (processExited) {
-        resolve()
-        return
-      }
-      const onExit = () => {
-        clearTimeout(t)
-        resolve()
-      }
-      child.once('exit', onExit)
-      try {
-        child.kill('SIGTERM')
-      } catch {
-        child.removeListener('exit', onExit)
-        resolve()
-        return
-      }
-      const t = setTimeout(() => {
-        if (!processExited) {
-          try {
-            child.kill('SIGKILL')
-          } catch {
-            /* ignore */
-          }
-        }
-        // Give a short window for SIGKILL to deliver exit; then resolve anyway.
-        setTimeout(() => {
-          child.removeListener('exit', onExit)
-          resolve()
-        }, 500)
-      }, killTimeoutMs)
-    })
-  }
-
-  const onAbort = () => {
-    void terminateChild()
-  }
-  opts.signal?.addEventListener('abort', onAbort)
-
-  child.on('error', (err) => {
-    const publicErr = safePublicError('Codex app-server spawn failed', err)
-    readLoopError = publicErr
-    failAll(publicErr)
-  })
-  child.on('exit', (code) => {
-    processExited = true
-    if (!closed) {
-      const err = safePublicError(
-        'Codex app-server exited unexpectedly',
-        new Error(`exit code ${code}`),
-      )
-      readLoopError = err
-      failAll(err)
+  const deliver = (n: AppServerNotification) => {
+    if (n.method === 'turn/completed') resolveCodexTurnRequests(serverRequests, n.params)
+    if (n.method === 'serverRequest/resolved') resolveCodexServerRequest(serverRequests, n.params)
+    const note = { method: n.method, params: n.params }
+    try {
+      if (opts.onNotification?.(note)) return
+    } catch { /* A host observer must not stop the ordered protocol reader. */ }
+    const waiter = notificationWaiters.shift()
+    if (waiter) {
+      clearTimeout(waiter.timer)
+      waiter.resolve(note)
+      return
     }
-  })
+    notificationQueue.push(note)
+  }
 
+  let child: ChildProcess | null = null
+  let transport: CodexAppServerTransport
+  try {
+    transport = await openCodexAppServerTransport({
+      binaryPath: opts.binaryPath,
+      args: opts.cliArgs ?? [],
+      env,
+      spawn: (command, args, options) => {
+        child = spawnFn(command, args, { env: options.env, stdio: options.stdio, windowsHide: options.windowsHide })
+        return child
+      },
+      initializeParams: {
+        clientInfo: {
+          name: 'superone-node',
+          title: 'SuperOne Node',
+          version: opts.clientVersion ?? '0.0.0',
+        },
+        capabilities: {
+          experimentalApi: true,
+          ...(opts.onNativeApproval ? { requiredHumanApproval: true } : {}),
+          extensions: opts.onServerRequest ? CODEX_CLIENT_EXTENSIONS : MCP_APPS_EXTENSION,
+          // requestAttestation stays omitted (default false). Do not implement
+          // inbound attestation/generate this round; unknown inbound methods
+          // receive JSON-RPC -32601.
+        },
+      },
+      stderrLimit: MAX_STDERR_CHARS,
+    })
+  } catch (err) {
+    throw safePublicError(err instanceof CodexAppServerInitError ? err.message : 'Codex app-server launch failed', err)
+  }
+  const { connection } = transport
+
+  // The only reader of the transport: server requests are answered between
+  // turns too, so no turn loop may pull from the transport directly.
   void (async () => {
     try {
-      for await (const line of rl) {
-        const trimmed = `${line}`.trim()
-        if (!trimmed) continue
-        let parsed: unknown
-        try {
-          parsed = JSON.parse(trimmed)
-        } catch {
-          continue
-        }
-        if (!parsed || typeof parsed !== 'object') continue
-        const rec = parsed as Record<string, unknown>
-
-        // Inbound server → client request (has method + id).
-        if (typeof rec.method === 'string' && (typeof rec.id === 'string' || typeof rec.id === 'number')) {
-          const id = rec.id
-          const params = rec.params && typeof rec.params === 'object' && !Array.isArray(rec.params)
-            ? rec.params as Record<string, unknown>
-            : undefined
-          const nativeApproval = CODEX_NATIVE_APPROVAL_METHODS.has(rec.method)
-          const handler = nativeApproval ? opts.onNativeApproval
-            : rec.method === 'mcpServer/elicitation/request' && !isCodexUserVerificationElicitation(params) ? opts.onServerRequest : undefined
-          if (handler) {
-            const tracked = claimCodexServerRequest(serverRequests, id, params ?? {})
-            if (tracked && !inbound.has(id)) {
-              const requestSignal = AbortSignal.any([inboundAbort.signal, tracked.controller.signal])
-              inbound.add(id)
-              inputBudget.begin(id, params?.threadId)
-              // Do not await user input on readline: native tools can emit notifications
-              // and RPC replies while a form is pending.
-              void (async () => {
-                let result: Record<string, unknown> = nativeApproval ? { decision: 'cancel' } : elicitationCancelResult()
-                try {
-                  result = await handler({ id, method: rec.method as string, params: params ?? {} }, requestSignal)
-                    ?? (nativeApproval ? { decision: 'decline' } : { action: 'decline', content: null, _meta: null })
-                } catch { /* cancelled/failed host request */ }
-                try {
-                  if (nativeApproval) result = codexNativeApprovalResult(params ?? {}, result)
-                  if (!closed && !requestSignal.aborted) writeLine({ jsonrpc: '2.0', id, result })
-                } catch { /* connection closed */ }
-                finally { inbound.delete(id); inputBudget.end(id); finishCodexServerRequest(serverRequests, id, tracked) }
-              })()
-            }
-            continue
-          }
-          try {
-            if (rec.method === 'mcpServer/elicitation/request' && isCodexUserVerificationElicitation(params)) {
-              writeLine({ jsonrpc: '2.0', id, result: elicitationCancelResult() })
-            } else if (rec.method === 'mcpServer/elicitation/request') {
-              writeLine({ jsonrpc: '2.0', id, result: { action: 'decline', content: null, _meta: null } })
-            } else if (nativeApproval) {
-              writeLine({ jsonrpc: '2.0', id, result: { decision: 'decline' } })
-            } else if (isKnownCodexServerRequest(rec.method)) {
-              writeLine({ jsonrpc: '2.0', id, result: approvalDenyResult() })
-            } else {
-              writeLine(jsonRpcMethodNotFound(id))
-            }
-          } catch {
-            /* ignore write failures while shutting down */
-          }
-          continue
-        }
-
-        // JSON-RPC response
-        if (rec.id != null && (typeof rec.id === 'number' || typeof rec.id === 'string')) {
-          const id = typeof rec.id === 'number' ? rec.id : Number(rec.id)
-          const waiter = pending.get(id)
-          if (!waiter) continue
-          pending.delete(id)
-          waiter.cancelDeadline()
-          if (rec.error) {
-            const errObj = rec.error as { message?: string; code?: number }
-            waiter.reject(
-              safePublicError(errObj.message || `JSON-RPC error ${errObj.code ?? 'unknown'}`),
-            )
-          } else {
-            const result =
-              rec.result && typeof rec.result === 'object'
-                ? (rec.result as Record<string, unknown>)
-                : {}
-            waiter.resolve(result)
-          }
-          continue
-        }
-
-        // Notification (method, no id)
-        if (typeof rec.method === 'string') {
-          const params =
-            rec.params && typeof rec.params === 'object'
-              ? (rec.params as Record<string, unknown>)
-              : {}
-          if (rec.method === 'turn/completed') resolveCodexTurnRequests(serverRequests, params)
-          if (rec.method === 'serverRequest/resolved') {
-            resolveCodexServerRequest(serverRequests, params)
-            const id = params.requestId
-            if (typeof id === 'string' || typeof id === 'number') inputBudget.end(id, params.threadId)
-          }
-          pushNotification({ method: rec.method, params })
-        }
-      }
-      if (!closed && !readLoopError) {
-        readLoopError = new Error('Codex app-server connection closed')
-        failAll(readLoopError)
+      while (true) {
+        const n = await connection.nextNotification()
+        if (n.requestIdRaw !== undefined) handleServerRequest(connection, n.requestIdRaw, n.method, n.params)
+        else deliver(n)
       }
     } catch (err) {
-      readLoopError = err instanceof Error ? err : new Error(String(err))
-      failAll(safePublicError('Codex app-server read failed', readLoopError))
+      if (closed) return
+      readError = publicError(err, 'Codex app-server read failed')
+      failAll(readError)
     }
   })()
 
-  const request = (
-    method: string,
-    params?: Record<string, unknown>,
-    timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
-    signal?: AbortSignal,
-  ) =>
-    new Promise<Record<string, unknown>>((resolve, reject) => {
-      if (method === 'config/mcpServer/reload') invalidateCodexMcpAppsCatalog(request)
-      if (closed) {
-        reject(new Error('Codex app-server connection closed'))
-        return
-      }
-      if (readLoopError) {
-        reject(readLoopError)
-        return
-      }
-      if (opts.signal?.aborted || signal?.aborted) {
-        reject(new Error('Codex request interrupted'))
-        return
-      }
-      const id = nextId++
-      let settled = false
-      let sent = false
-      const finish = (error: Error | null, value?: Record<string, unknown>) => {
-        if (settled) return
-        settled = true
-        signal?.removeEventListener('abort', onRequestAbort)
-        if (error) reject(error)
-        else resolve(value ?? {})
-      }
-      const abandon = (error: Error) => {
-        const waiter = pending.get(id)
-        if (!waiter) return
-        pending.delete(id)
-        waiter.cancelDeadline()
-        if (sent && method === 'thread/sample') {
-          try {
-            writeLine({ jsonrpc: '2.0', method: 'thread/sample/cancel', params: { requestId: id } })
-          } catch { /* the sample is already being abandoned */ }
-        }
-        finish(error)
-      }
-      const onRequestAbort = () => {
-        abandon(new Error('Codex request interrupted'))
-      }
-      const cancelDeadline = inputBudget.deadline(timeoutMs, () => {
-        abandon(new Error(`Codex app-server ${method} timed out after ${timeoutMs}ms`))
-      })
-      const waiter: PendingRequest = {
-        resolve: value => finish(null, value),
-        reject: finish,
-        cancelDeadline,
-      }
-      pending.set(id, waiter)
-      if (signal) {
-        signal.addEventListener('abort', onRequestAbort, { once: true })
-        if (signal.aborted) {
-          abandon(new Error('Codex request interrupted'))
-          return
-        }
-      }
-      try {
-        writeLine({ jsonrpc: '2.0', id, method, params: params ?? {} })
-        sent = true
-      } catch (err) {
-        abandon(safePublicError('Codex app-server write failed', err))
-      }
-    })
+  /** Bounded until the node shows the writer handoff to the user (plan step 3). */
+  const killAfterGrace = () => new Promise<void>((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const done = () => { clearTimeout(timer); resolve() }
+    void transport.exited.then(done)
+    timer = setTimeout(() => {
+      try { child?.kill('SIGKILL') } catch { /* already gone */ }
+      timer = setTimeout(done, 500)
+    }, opts.killTimeoutMs ?? 2_000)
+  })
 
-  const notify = async (method: string, params?: Record<string, unknown>) => {
-    writeLine({ jsonrpc: '2.0', method, params: params ?? {} })
+  const onAbort = () => {
+    void transport.close().then(killAfterGrace)
+  }
+  opts.signal?.addEventListener('abort', onAbort)
+
+  const close = async () => {
+    if (closed) return
+    closed = true
+    cancelCodexServerRequests(serverRequests)
+    inboundAbort.abort()
+    opts.signal?.removeEventListener('abort', onAbort)
+    await transport.close()
+    await killAfterGrace()
+    // Intentionally do not failAll with "closed" if already exited with an error.
+    if (!readError) failAll(new Error('Codex app-server closed'))
   }
 
   const nextNotification = (timeoutMs = 30_000) =>
-    new Promise<{ method: string; params: Record<string, unknown> } | null>((resolve, reject) => {
+    new Promise<Note | null>((resolve, reject) => {
       if (notificationQueue.length) {
         resolve(notificationQueue.shift()!)
         return
       }
-      if (readLoopError) {
-        reject(readLoopError)
+      if (readError) {
+        reject(readError)
         return
       }
       if (closed) {
@@ -450,78 +289,35 @@ export async function openCodexAppServer(
         const idx = notificationWaiters.findIndex((w) => w.timer === timer)
         if (idx >= 0) notificationWaiters.splice(idx, 1)
         // Idle timeout — only "no notification yet", not connection death.
-        if (readLoopError) reject(readLoopError)
+        if (readError) reject(readError)
         else resolve(null)
       }, timeoutMs)
       notificationWaiters.push({ resolve, reject, timer })
     })
 
-  // Route all stdin stream errors into the connection failure path.
-  child.stdin.on('error', (err) => {
-    const publicErr = safePublicError('Codex app-server stdin error', err)
-    readLoopError = publicErr
-    failAll(publicErr)
-  })
-
-  const close = async () => {
-    if (closed) return
-    closed = true
-    cancelCodexServerRequests(serverRequests)
-    inboundAbort.abort()
-    opts.signal?.removeEventListener('abort', onAbort)
-    rl.close()
-    try {
-      child.stdin.end()
-    } catch {
-      /* ignore */
-    }
-    await terminateChild()
-    // Intentionally do not failAll with "closed" if already exited with an error.
-    if (!readLoopError) {
-      failAll(new Error('Codex app-server closed'))
-    }
-  }
-
-  try {
-    await request('initialize', {
-      clientInfo: {
-        name: 'superone-node',
-        title: 'SuperOne Node',
-        version: opts.clientVersion ?? '0.0.0',
-      },
-      capabilities: {
-        experimentalApi: true,
-        ...(opts.onNativeApproval ? { requiredHumanApproval: true } : {}),
-        extensions: opts.onServerRequest ? CODEX_CLIENT_EXTENSIONS : MCP_APPS_EXTENSION,
-        // requestAttestation stays omitted (default false). Do not implement
-        // inbound attestation/generate this round; unknown inbound methods
-        // receive JSON-RPC -32601.
-      },
-    })
-    await notify('initialized')
-  } catch (err) {
-    await close()
-    throw safePublicError(
-      err instanceof Error ? err.message : 'Codex initialize failed',
-      err,
-    )
-  }
-
   return {
-    request: (method, params, options) =>
-      request(
-        method,
-        params,
-        options?.timeoutMs ?? (method === 'thread/start' || method === 'thread/resume'
-          ? THREAD_TIMEOUT_MS
-          : DEFAULT_REQUEST_TIMEOUT_MS),
-        options?.signal,
-      ),
-    notify,
+    request: async (method, params, options) => {
+      if (closed) throw new Error('Codex app-server connection closed')
+      if (opts.signal?.aborted) throw new Error('Codex request interrupted')
+      try {
+        return await connection.request(method, params, options)
+      } catch (err) {
+        throw publicError(err)
+      }
+    },
+    notify: async (method, params) => {
+      if (closed) throw new Error('Codex app-server connection closed')
+      try {
+        await connection.notify(method, params)
+      } catch (err) {
+        throw publicError(err)
+      }
+    },
     nextNotification,
-    getUserInputWaitMs: () => inputBudget.getWaitMs(),
+    getUserInputWaitMs: () => transport.getUserInputWaitMs(),
+    catalogKey: connection,
     close,
-    getStderrRedacted: () => redactHarnessDiagnosticText(stderrBuf.slice(-500)),
+    getStderrRedacted: () => redactHarnessDiagnosticText(transport.getStderr().slice(-500)),
   }
 }
 

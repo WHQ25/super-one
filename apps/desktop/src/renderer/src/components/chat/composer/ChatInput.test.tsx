@@ -326,7 +326,7 @@ vi.mock('@tiptap/react', () => {
   }
 })
 
-const toastMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), info: vi.fn() }))
+const toastMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), info: vi.fn(), loading: vi.fn(), dismiss: vi.fn() }))
 vi.mock('sonner', () => ({ toast: toastMock }))
 
 vi.mock('@tiptap/starter-kit', () => ({
@@ -2197,6 +2197,20 @@ describe('ChatInput remote file drop', () => {
     await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.stringContaining('dump.sql')))
     expect(app().stageRemoteFile).not.toHaveBeenCalled()
     confirm.mockRestore()
+  })
+
+  it('fetches a remote tree row on drop into a local session and names the local copy', async () => {
+    sessionScope.value = { projectPath: '/Users/me', sessionId: 'local' }
+    const fetchRemoteEntries = vi.fn(async () => [{ path: '/cache/notes.txt', size: 1, isDirectory: false }])
+    Object.assign(window.app, { fetchRemoteEntries })
+    render(<ChatInput />)
+    const row = JSON.stringify([{ folder: 'remote:node:/repo', path: 'docs/notes.txt', isDirectory: false }])
+    fireEvent.drop(screen.getByTestId('editor'), { dataTransfer: {
+      files: [], types: ['application/x-superone-tree-entries'], getData: () => row,
+    } })
+    await waitFor(() => expect(chatActions.addMention).toHaveBeenCalled())
+    expect(fetchRemoteEntries).toHaveBeenCalledWith(['remote:node:/repo/docs/notes.txt'])
+    expect(chatActions.addMention.mock.calls[0]?.[0]).toMatchObject({ kind: 'file', value: '/cache/notes.txt' })
   })
 
   it('keeps the local path for a local session', async () => {

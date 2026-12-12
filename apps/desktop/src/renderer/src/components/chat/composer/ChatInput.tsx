@@ -63,7 +63,8 @@ import { goalComposerAction } from '@superone/shared/session-goal'
 import { resolveGoalCapability } from '@superone/shared/harness/harness-capabilities'
 import { acpAgentDisplayName, isAcpProtocolHarness, isGrokAcpAgent } from '@superone/shared/acp-brand'
 import { toMentionPath } from '../chat-input-utils'
-import { internalDragSource, isTreeOrFileDrag, readTreeEntries, toAbsolutePath } from '@/components/sidebar/drag-drop-utils'
+import { internalDragSource, isTreeOrFileDrag, isWithinFolder, readTreeEntries, toAbsolutePath } from '@/components/sidebar/drag-drop-utils'
+import { fetchDroppedRows } from '@/components/sidebar/remote-drag-out'
 import { AttachmentNode } from './attachment-node'
 import { ChipSelection } from './chip-selection'
 import { BrowserAnnotationChips } from '../../browser/BrowserAnnotationChips'
@@ -1928,7 +1929,18 @@ function SessionChatInput({
           insertMention(isDir ? 'directory' : 'file', mentionValue, displayName)
         }
         if (entries) {
-          for (const entry of entries) mentionPath(toAbsolutePath(entry.folder, entry.path), entry.isDirectory)
+          // Rows of this session's tree are mentioned in place; rows of another
+          // project or node are fetched now, as a real file this agent can read.
+          const elsewhere = entries.filter((entry) => !fileRoot || !isWithinFolder(toAbsolutePath(entry.folder, entry.path), fileRoot))
+          for (const entry of entries) {
+            if (!elsewhere.includes(entry)) mentionPath(toAbsolutePath(entry.folder, entry.path), entry.isDirectory)
+          }
+          const copies = elsewhere.length ? await fetchDroppedRows(elsewhere) : null
+          if (!copies) return
+          // From here they are local files, routed as any other dropped file:
+          // named in place for a local session, staged onto the node for a remote one.
+          if (sessionProject && parseRemoteProjectKey(sessionProject)) void attachRemoteFiles(copies)
+          else for (const copy of copies) mentionPath(copy.path, copy.isDirectory)
           return
         }
         const files = e.dataTransfer.files
@@ -1948,7 +1960,7 @@ function SessionChatInput({
         }
         processSelectedFiles(files)
       },
-      [processSelectedFiles, insertMention, fileRoot, sessionScope]
+      [processSelectedFiles, insertMention, fileRoot, sessionScope, sessionProject, attachRemoteFiles]
     )
 
     const shouldShowCodexRejectHint = isCodexPlanMode && codexPlanRejectHintActive && text.trim().length === 0

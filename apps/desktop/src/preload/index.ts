@@ -1921,6 +1921,8 @@ const appAPI = {
     ipcRenderer.invoke(AgentIpcChannels.FILE_SHOW_IN_FOLDER, folderPath, relPath),
   downloadRemoteEntry: (folderPath: string, relPath: string) =>
     ipcRenderer.invoke(AgentIpcChannels.FILE_DOWNLOAD_REMOTE, folderPath, relPath),
+  fetchRemoteEntries: (keys: string[]) =>
+    ipcRenderer.invoke(AgentIpcChannels.FILE_FETCH_REMOTE, keys),
   remoteDragDownloadBase: () =>
     ipcRenderer.invoke(AgentIpcChannels.REMOTE_DRAG_DOWNLOAD_BASE) as Promise<string>,
   showContextMenu: (items: NativeContextMenuItemSpec[]) =>

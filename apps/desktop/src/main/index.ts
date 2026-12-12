@@ -4449,13 +4449,21 @@ function registerIpcHandlers(): void {
       }
       const destDirAbs = validatePathInProject(folderPath, destDirRelPath)
       for (const srcPath of absolutePaths) {
-        const name = basename(srcPath)
+        const remote = parseRemoteProjectKey(srcPath)
+        const name = basename(remote ? remote.path : srcPath)
         const destAbs = join(destDirAbs, name)
         try {
           await access(destAbs)
           return { ok: false, error: `Target already exists: ${name}` }
         } catch { /* doesn't exist, good */ }
-        await cp(srcPath, destAbs, { recursive: true })
+        if (remote) {
+          // A row dragged out of a remote tree: fetch it from the node.
+          const { getEnvironmentHost } = await import('./environment')
+          const { exportRemotePath } = await import('./environment/remote-file-tree')
+          await exportRemotePath(getEnvironmentHost(), srcPath, destAbs)
+        } else {
+          await cp(srcPath, destAbs, { recursive: true })
+        }
       }
       return { ok: true }
     } catch (err) {
@@ -4648,22 +4656,9 @@ function registerIpcHandlers(): void {
 
   ipcMain.on(AgentIpcChannels.START_DRAG, (event, paths: string[], iconOpts?: { png: ArrayBuffer; scaleFactor?: number }) => {
     // Prefer a fully-sync path when every path exists locally and a PNG icon was
-    // supplied. Remote project keys (`remote:…`) are materialized asynchronously
-    // via workspace RPC before Electron startDrag (same pattern as async icons).
+    // supplied. Remote tree rows drag in-page and never reach this handler.
     const run = async (): Promise<void> => {
-      const input = Array.isArray(paths) ? paths.filter((p): p is string => typeof p === 'string') : []
-      let files = input.filter((p) => existsSync(p))
-      const needsRemote = input.some((p) => !existsSync(p) && p.startsWith('remote:'))
-      if (needsRemote) {
-        try {
-          const { getEnvironmentHost } = await import('./environment')
-          const { resolvePathsForNativeDrag } = await import('./environment/remote-file-tree')
-          files = await resolvePathsForNativeDrag(getEnvironmentHost(), input)
-        } catch (err) {
-          log.warn('[start-drag] remote materialize failed:', err)
-        }
-      }
-      files = files.filter((p) => existsSync(p))
+      const files = Array.isArray(paths) ? paths.filter((p): p is string => typeof p === 'string' && existsSync(p)) : []
       if (files.length === 0) {
         log.warn('[start-drag] skipped: no draggable files for %o', paths)
         return

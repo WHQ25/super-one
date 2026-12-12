@@ -63,7 +63,7 @@ import { goalComposerAction } from '@superone/shared/session-goal'
 import { resolveGoalCapability } from '@superone/shared/harness/harness-capabilities'
 import { acpAgentDisplayName, isAcpProtocolHarness, isGrokAcpAgent } from '@superone/shared/acp-brand'
 import { toMentionPath } from '../chat-input-utils'
-import { internalDragSource } from '@/components/sidebar/drag-drop-utils'
+import { internalDragSource, isTreeOrFileDrag, readTreeEntries, toAbsolutePath } from '@/components/sidebar/drag-drop-utils'
 import { AttachmentNode } from './attachment-node'
 import { ChipSelection } from './chip-selection'
 import { BrowserAnnotationChips } from '../../browser/BrowserAnnotationChips'
@@ -1895,7 +1895,7 @@ function SessionChatInput({
       e.preventDefault()
       e.stopPropagation()
       dragCounterRef.current++
-      if (e.dataTransfer.types.includes('Files')) {
+      if (isTreeOrFileDrag(e.dataTransfer)) {
         setIsDragging(true)
       }
     }, [])
@@ -1920,6 +1920,17 @@ function SessionChatInput({
         e.stopPropagation()
         dragCounterRef.current = 0
         setIsDragging(false)
+        // Remote tree rows: mention them by path; their bytes stay on the node.
+        const entries = readTreeEntries(e.dataTransfer)
+        const mentionPath = (absPath: string, isDir: boolean) => {
+          const mentionValue = toMentionPath(isDir ? absPath + '/' : absPath, fileRoot)
+          const displayName = mentionValue.split('/').filter(Boolean).pop() || mentionValue
+          insertMention(isDir ? 'directory' : 'file', mentionValue, displayName)
+        }
+        if (entries) {
+          for (const entry of entries) mentionPath(toAbsolutePath(entry.folder, entry.path), entry.isDirectory)
+          return
+        }
         const files = e.dataTransfer.files
         if (files.length === 0) {
           const imageUrl = extractDraggedImageUrl(e.dataTransfer)
@@ -1931,10 +1942,7 @@ function SessionChatInput({
             const absPath = window.app.getPathForFile(file)
             if (!absPath) continue
             const stat = await window.app.pathStat(absPath)
-            const isDir = stat?.isDirectory ?? false
-            const mentionValue = toMentionPath(isDir ? absPath + '/' : absPath, fileRoot)
-            const displayName = mentionValue.split('/').filter(Boolean).pop() || mentionValue
-            insertMention(isDir ? 'directory' : 'file', mentionValue, displayName)
+            mentionPath(absPath, stat?.isDirectory ?? false)
           }
           return
         }

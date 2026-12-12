@@ -820,6 +820,8 @@ export type Messages = {
     /** Empty state for that filter. */
     noChangedFiles: string
     createFailed: string
+    /** A file tree drop that failed on the move or copy. */
+    dropFailed: string
     search: {
       allEnvironments: string
       noSessions: string
@@ -7531,6 +7533,7 @@ export const en: Messages = {
     showChangedFiles: 'Only Changed Files',
     noChangedFiles: 'No changes in this folder',
     createFailed: 'Could not create {{name}}: {{error}}',
+    dropFailed: 'Could not move or copy: {{error}}',
     search: {
       allEnvironments: 'All Environments',
       noSessions: 'No matching sessions',

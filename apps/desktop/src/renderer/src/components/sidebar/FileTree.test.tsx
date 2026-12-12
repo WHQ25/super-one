@@ -321,3 +321,44 @@ describe('FileTree folder focus and changed files', () => {
     await waitFor(() => expect(screen.queryByText('guide.md')).not.toBeInTheDocument())
   })
 })
+
+describe('FileTree remote row drag', () => {
+  const root = 'remote:conn-1:/root/proj'
+  const moveFilesIn = vi.fn(async () => ({ ok: true }))
+  const copyFilesIn = vi.fn(async () => ({ ok: true }))
+  const startDrag = vi.fn()
+
+  beforeEach(() => {
+    listDir.mockReset()
+    listDir.mockImplementation(async () => [
+      { name: 'apps', path: 'apps', isDirectory: true, gitIndex: null, gitWorktree: null },
+      { name: 'scripts', path: 'scripts', isDirectory: true, gitIndex: null, gitWorktree: null },
+    ])
+    for (const fn of [moveFilesIn, copyFilesIn, startDrag]) fn.mockClear()
+    const w = globalThis.window as unknown as Record<string, unknown>
+    w.app = { listDir, moveFilesIn, copyFilesIn, startDrag, getPathForFile: () => '', trace: vi.fn() }
+    w.environment = { listItems: vi.fn(async () => []), onStatusEvent: vi.fn(() => () => {}) }
+    useFileTreeStore.getState().reset()
+    useAppStore.setState({ currentFolder: root })
+  })
+
+  it('drags a row in-page and moves it on the node when dropped in the same tree', async () => {
+    render(<FileTree />)
+    const scripts = (await screen.findByText('scripts')).closest('button')!
+    const apps = screen.getByText('apps').closest('button')!
+    const data: Record<string, string> = {}
+    const dataTransfer = {
+      types: [] as string[],
+      files: [] as unknown as FileList,
+      setData: (type: string, value: string) => { data[type] = value; dataTransfer.types.push(type) },
+      getData: (type: string) => data[type] ?? '',
+    }
+
+    fireEvent.dragStart(scripts, { dataTransfer })
+    fireEvent.drop(apps, { dataTransfer })
+
+    expect(startDrag).not.toHaveBeenCalled()
+    await waitFor(() => expect(moveFilesIn).toHaveBeenCalledWith(root, 'apps', [`${root}/scripts`]))
+    expect(copyFilesIn).not.toHaveBeenCalled()
+  })
+})

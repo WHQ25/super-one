@@ -56,6 +56,8 @@ interface FileTreeState {
   moveFile: (projectPath: string, srcPath: string, destDirPath: string) => Promise<FileOpResult>
   copyFilesIn: (projectPath: string, destDirPath: string, absolutePaths: string[]) => Promise<FileOpResult>
   moveFilesIn: (projectPath: string, destDirPath: string, absolutePaths: string[]) => Promise<FileOpResult>
+  /** Run a planned drop; resolves to the first failure's message, or null. */
+  dropIntoTree: (projectPath: string, destDirPath: string, plan: { move: string[]; copy: string[] }) => Promise<string | null>
   deleteFile: (projectPath: string, relPath: string) => Promise<FileOpResult>
   renameFile: (projectPath: string, oldPath: string, newName: string) => Promise<FileOpResult>
   revealPath: (projectPath: string, path: string) => Promise<void>
@@ -373,6 +375,16 @@ export const useFileTreeStore = create<FileTreeState>((set, get) => ({
     const result = await window.app.moveFilesIn(projectPath, destDirPath, absolutePaths)
     if (result.ok) await get().refreshTree(projectPath)
     return result
+  },
+
+  dropIntoTree: async (projectPath, destDirPath, plan) => {
+    const { moveFilesIn, copyFilesIn } = get()
+    const results = await Promise.all([
+      plan.move.length > 0 ? moveFilesIn(projectPath, destDirPath, plan.move) : null,
+      plan.copy.length > 0 ? copyFilesIn(projectPath, destDirPath, plan.copy) : null,
+    ])
+    for (const result of results) if (result && !result.ok) return result.error
+    return null
   },
 
   deleteFile: async (projectPath, relPath) => {

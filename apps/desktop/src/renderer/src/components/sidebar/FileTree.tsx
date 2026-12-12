@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useCallback, useRef, useState, useMemo, type DragEvent, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import { FilePlus, Folder, FolderPlus, GitCompare, Plus, RefreshCw, Search } from 'lucide-react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useAppStore, useEffectiveProjectRoot } from '@/stores/app'
@@ -13,7 +14,7 @@ import { TreeRow, DraftEntryRow, autoExpandedDirs } from './TreeRow'
 import { FileTreeSearch } from './FileTreeSearch'
 import { ancestorFolders, basename, buildChangedFileTree, parentDir, siblingDirectories } from './file-tree-focus'
 import { projectFocusIcon, SidebarFocusBar, type FocusSwitchItem } from './SidebarFocusView'
-import { getDropAction, shouldCollapseAutoExpanded, computeDropOverlay, getDropTargetName, isWithinFolder, internalDragSource } from './drag-drop-utils'
+import { getDropAction, shouldCollapseAutoExpanded, computeDropOverlay, getDropTargetName, internalDragSource, isTreeOrFileDrag, planTreeDrop, readDroppedSources } from './drag-drop-utils'
 import { Kbd } from '@superone/ui/components/ui/kbd'
 import {
   Dialog,
@@ -180,8 +181,7 @@ export function FileTree() {
   const enterFolder = useFileTreeStore((s) => s.enterFolder)
   const renamingPath = useFileTreeStore((s) => s.renamingPath)
   const toggleDir = useFileTreeStore((s) => s.toggleDir)
-  const copyFilesIn = useFileTreeStore((s) => s.copyFilesIn)
-  const moveFilesIn = useFileTreeStore((s) => s.moveFilesIn)
+  const dropIntoTree = useFileTreeStore((s) => s.dropIntoTree)
   const setDragOverPath = useFileTreeStore((s) => s.setDragOverPath)
   const dragOverPath = useFileTreeStore((s) => s.dragOverPath)
   const deleteFile = useFileTreeStore((s) => s.deleteFile)
@@ -347,9 +347,7 @@ export function FileTree() {
     [dragOverPath, folderName],
   )
 
-  const isFileDrag = useCallback((e: DragEvent) => {
-    return e.dataTransfer.types.includes('Files')
-  }, [])
+  const isFileDrag = useCallback((e: DragEvent) => isTreeOrFileDrag(e.dataTransfer), [])
 
   const handleContainerDragEnter = useCallback((e: DragEvent) => {
     if (!isFileDrag(e)) return
@@ -378,25 +376,15 @@ export function FileTree() {
   const handleContainerDrop = useCallback((e: DragEvent) => {
     resetDragState()
 
-    if (!fileRoot || !e.dataTransfer.files.length || e.defaultPrevented) return
+    if (!fileRoot || e.defaultPrevented) return
+    const sources = readDroppedSources(e.dataTransfer, window.app.getPathForFile)
+    if (!sources.paths.length) return
     e.preventDefault()
-    const internalPaths: string[] = []
-    const externalPaths: string[] = []
-    for (const file of e.dataTransfer.files) {
-      const p = window.app.getPathForFile(file)
-      if (!p) continue
-      if (isWithinFolder(p, fileRoot)) internalPaths.push(p)
-      else externalPaths.push(p)
-    }
-    if (internalPaths.length > 0) {
-      moveFilesIn(fileRoot, '', internalPaths)
-    }
-    if (externalPaths.length > 0) {
-      const action = getDropAction(false, e.altKey)
-      if (action === 'move') moveFilesIn(fileRoot, '', externalPaths)
-      else copyFilesIn(fileRoot, '', externalPaths)
-    }
-  }, [fileRoot, copyFilesIn, moveFilesIn, resetDragState])
+    const plan = planTreeDrop(sources, fileRoot, fileRoot, e.altKey)
+    void dropIntoTree(fileRoot, '', plan).then((error) => {
+      if (error) toast.error(t('sidebar.dropFailed', { error }))
+    })
+  }, [fileRoot, dropIntoTree, t, resetDragState])
 
   const handleDeleteRequest = useCallback((item: VisibleItem) => {
     setDeleteTarget({ path: item.path, name: item.name, isDirectory: item.isDirectory })

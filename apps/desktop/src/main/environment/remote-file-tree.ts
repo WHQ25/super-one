@@ -4,21 +4,21 @@
  * Sidebar Files uses `app.listDir` / move / rename / delete IPC. Local paths use
  * disk APIs; remote keys go through EnvironmentHost workspace + git RPC.
  *
- * Cross-host drag:
+ * Drag (rows of a remote tree drag in-page as `remote:` keys, never downloaded first):
  * - local (or Finder) → remote: copy/move via workspace.writeFile/mkdir
- * - remote → local (or Finder): materialize to temp then Electron startDrag
- * - within remote tree: workspace.move (paths may be remote: keys from TreeRow)
+ * - remote → local tree: `exportRemotePath` through the preview cache
+ * - within one remote project: workspace.move
+ * - between remote projects: unsupported
  */
 
-import { randomUUID } from 'node:crypto'
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   rmSync,
   statSync,
-  writeFileSync,
 } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
 import type {
@@ -29,7 +29,6 @@ import type {
   WorktreeEntry,
   WorktreeInfo,
 } from '@superone/shared/agent-types'
-import { tmpdir } from 'node:os'
 import type { FileEntryKind, FileOpResult, FileTreeEntry } from '@superone/shared/agent-types'
 import type { WorkspaceEntry } from '@superone/shared/environment'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
@@ -547,6 +546,8 @@ async function copyLocalPathIntoRemote(
   })
 }
 
+const BETWEEN_REMOTE_PROJECTS = 'moving files between remote projects is not supported'
+
 /**
  * Copy local filesystem paths into a remote project (FILE_COPY_IN).
  * Returns null when folderPath is not remote.
@@ -562,6 +563,9 @@ export async function copyLocalPathsIntoRemote(
   try {
     const destDir = destDirRelPath.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
     for (const abs of absolutePaths) {
+      if (parseRemoteProjectKey(abs) && relativePathUnderRemoteProject(folderPath, abs) == null) {
+        return { ok: false, error: BETWEEN_REMOTE_PROJECTS }
+      }
       if (!existsSync(abs)) {
         return { ok: false, error: `source not found: ${abs}` }
       }
@@ -607,6 +611,7 @@ export async function movePathsIntoRemote(
         })
         continue
       }
+      if (parseRemoteProjectKey(p)) return { ok: false, error: BETWEEN_REMOTE_PROJECTS }
       if (!existsSync(p)) {
         return { ok: false, error: `source not found: ${p}` }
       }
@@ -621,100 +626,72 @@ export async function movePathsIntoRemote(
   }
 }
 
-async function exportRemoteEntryToLocal(
+/** The registered project a `remote:` path key falls under, as its folder key and relative path. */
+async function remoteProjectOfPath(
   host: EnvironmentHost,
-  ctx: RemoteProjectContext,
-  relPath: string,
-  localAbs: string,
-): Promise<void> {
-  const ref = projectRef(ctx)
-  const parentRel = relPath.includes('/') ? relPath.slice(0, relPath.lastIndexOf('/')) : '.'
-  const entries = await host.workspace().listDir({
-    project: ref,
-    relativePath: parentRel === '' ? '.' : parentRel,
-  })
-  const name = basename(relPath.replace(/\\/g, '/'))
-  const self = entries.find((e) => e.name === name)
-  if (!self) {
-    // list parent may not include if path is wrong; try listDir on the path itself for dirs
-    try {
-      const childEntries = await host.workspace().listDir({ project: ref, relativePath: relPath })
-      mkdirSync(localAbs, { recursive: true })
-      for (const ent of childEntries) {
-        if (SKIP_NAMES.has(ent.name)) continue
-        await exportRemoteEntryToLocal(
-          host,
-          ctx,
-          ent.path === '.' ? ent.name : ent.path,
-          join(localAbs, ent.name),
-        )
-      }
-      return
-    } catch {
-      throw new Error(`path not found on remote: ${relPath}`)
+  key: string,
+): Promise<{ folderPath: string; relativePath: string } | null> {
+  const remote = parseRemoteProjectKey(key)
+  if (!remote) return null
+  const full = normalizeHostPath(remote.path)
+  for (const project of await host.listProjects(remote.connectionId)) {
+    const root = normalizeHostPath(project.path)
+    if (full.startsWith(`${root}/`)) {
+      return { folderPath: `remote:${remote.connectionId}:${project.path}`, relativePath: full.slice(root.length + 1) }
     }
   }
+  return null
+}
 
-  if (self.type === 'directory') {
+/**
+ * Copy one node entry to `localAbs`, recursing into directories. Files come
+ * through the preview cache, so a file already opened is not sent again.
+ */
+async function exportRemoteEntry(
+  host: EnvironmentHost,
+  ctx: RemoteProjectContext,
+  source: RemoteProjectFileSource,
+  folderPath: string,
+  entry: { relativePath: string; isDirectory: boolean },
+  localAbs: string,
+): Promise<void> {
+  if (entry.isDirectory) {
     mkdirSync(localAbs, { recursive: true })
-    const childEntries = await host.workspace().listDir({ project: ref, relativePath: relPath })
-    for (const ent of childEntries) {
-      if (SKIP_NAMES.has(ent.name)) continue
-      const childRel = ent.path === '.' ? ent.name : ent.path
-      await exportRemoteEntryToLocal(host, ctx, childRel, join(localAbs, ent.name))
+    const children = await host.workspace().listDir({ project: projectRef(ctx), relativePath: entry.relativePath })
+    for (const child of children) {
+      if (SKIP_NAMES.has(child.name)) continue
+      await exportRemoteEntry(host, ctx, source, folderPath, {
+        relativePath: joinProjectRel(entry.relativePath, child.name),
+        isDirectory: child.type === 'directory',
+      }, join(localAbs, child.name))
     }
     return
   }
-
-  const raw = await host.workspace().readFile({ project: ref, relativePath: relPath })
-  const buf =
-    typeof raw.content === 'string'
-      ? Buffer.from(raw.content, 'utf8')
-      : Buffer.from(raw.content)
-  if (buf.length > MAX_TRANSFER_BYTES) {
-    throw new Error(`file too large for drag export (${name})`)
-  }
+  const local = await materializeRemoteProjectFile(ctx.connectionId, folderPath, entry.relativePath, source)
+  if (!local) throw new Error(`path not found on remote: ${entry.relativePath}`)
   mkdirSync(dirname(localAbs), { recursive: true })
-  writeFileSync(localAbs, buf)
+  copyFileSync(local.path, localAbs)
 }
 
-/**
- * Materialize remote project paths onto the local disk for Electron startDrag /
- * drop into local trees. `dragPaths` are absolute-style keys from TreeRow
- * (`remote:<conn>:<hostAbsFile>` or folderPath-joined).
- *
- * Returns local temp paths (one per top-level selection).
- */
-export async function materializeRemotePathsForDrag(
-  host: EnvironmentHost,
-  folderPath: string,
-  dragPaths: string[],
-): Promise<string[]> {
-  const ctx = await resolveRemoteProjectContext(host, folderPath)
-  if (!ctx) return []
-
-  const sessionDir = join(tmpdir(), 'superone-remote-drag', randomUUID())
-  mkdirSync(sessionDir, { recursive: true })
-  const out: string[] = []
-
-  for (const dragPath of dragPaths) {
-    const rel = relativePathUnderRemoteProject(folderPath, dragPath)
-    if (!rel) continue
-    // Preserve relative path under sessionDir so same-basename files do not clobber.
-    const localAbs = join(sessionDir, rel)
-    mkdirSync(dirname(localAbs), { recursive: true })
-    await exportRemoteEntryToLocal(host, ctx, rel, localAbs)
-    if (existsSync(localAbs)) out.push(localAbs)
-  }
-  return out
+/** Copy the node file or directory at a `remote:` path key to `localAbs`. */
+export async function exportRemotePath(host: EnvironmentHost, key: string, localAbs: string): Promise<void> {
+  const owner = await remoteProjectOfPath(host, key)
+  const ctx = owner && await resolveRemoteProjectContext(host, owner.folderPath)
+  if (!owner || !ctx) throw new Error(`not in a remote project: ${key}`)
+  const slash = owner.relativePath.lastIndexOf('/')
+  const siblings = await host.workspace().listDir({
+    project: projectRef(ctx),
+    relativePath: slash > 0 ? owner.relativePath.slice(0, slash) : '.',
+  })
+  const self = siblings.find((e) => e.name === owner.relativePath.slice(slash + 1))
+  if (!self) throw new Error(`path not found on remote: ${owner.relativePath}`)
+  const source = await remoteProjectFileSource(host, ctx)
+  await exportRemoteEntry(host, ctx, source, owner.folderPath, {
+    relativePath: owner.relativePath,
+    isDirectory: self.type === 'directory',
+  }, localAbs)
 }
 
-/**
- * Resolve startDrag inputs: keep real local files; materialize remote: keys.
- * `paths` may mix local abs paths and remote project keys from different trees —
- * only paths under a single remote folderPath that we can resolve are exported
- * when `folderPath` is provided; otherwise each path is parsed independently.
- */
 type MediaLanguage = 'image' | 'pdf' | 'video' | 'audio' | 'model' | 'office'
 
 /** The preview language of a media file by extension, or null for anything else. */
@@ -1360,56 +1337,6 @@ export async function getRemoteGitDiffFile(
   } catch {
     return { path: filePath, diff: '' }
   }
-}
-
-export async function resolvePathsForNativeDrag(
-  host: EnvironmentHost,
-  paths: string[],
-): Promise<string[]> {
-  const local: string[] = []
-  const byFolder = new Map<string, string[]>()
-
-  for (const p of paths) {
-    if (typeof p !== 'string') continue
-    if (existsSync(p)) {
-      local.push(p)
-      continue
-    }
-    const remote = parseRemoteProjectKey(p)
-    if (!remote) continue
-    // Local lab / same-machine node: host path is already on this disk — drag
-    // the real path without a temp export (still a remote project key in the UI).
-    if (existsSync(remote.path)) {
-      local.push(remote.path)
-      continue
-    }
-    // True remote: materialize via workspace RPC. Infer project root from
-    // registered projects for this connection (TreeRow builds
-    // remote:<conn>:<projectRoot>/<rel>).
-    const candidates = await host.listProjects(remote.connectionId).catch(() => [])
-    let folderKey: string | null = null
-    let matched: string | null = null
-    for (const proj of candidates) {
-      const root = normalizeHostPath(proj.path)
-      const full = normalizeHostPath(remote.path)
-      if (full === root || full.startsWith(`${root}/`)) {
-        folderKey = `remote:${remote.connectionId}:${proj.path}`
-        matched = p
-        break
-      }
-    }
-    if (!folderKey || !matched) continue
-    const list = byFolder.get(folderKey) ?? []
-    list.push(matched)
-    byFolder.set(folderKey, list)
-  }
-
-  const materialized: string[] = []
-  for (const [folderKey, group] of byFolder) {
-    const files = await materializeRemotePathsForDrag(host, folderKey, group)
-    materialized.push(...files)
-  }
-  return [...local, ...materialized]
 }
 
 /**

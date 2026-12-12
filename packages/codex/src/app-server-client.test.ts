@@ -414,6 +414,22 @@ describe('codex app-server client (Stage 4)', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  it('stops a launch aborted during initialize', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'codex-abort-init-'))
+    const bin = join(dir, 'codex')
+    writeFileSync(bin, '#!/bin/sh\n')
+    chmodSync(bin, 0o755)
+    const child = createFakeChild()
+    const kill = vi.spyOn(child, 'kill')
+    const controller = new AbortController()
+    const opened = openCodexAppServer({ binaryPath: bin, spawnFn: vi.fn(() => asSpawnChild(child)), signal: controller.signal })
+    await pump()
+    controller.abort()
+    await expect(opened).rejects.toThrow()
+    expect(kill).toHaveBeenCalledWith('SIGTERM')
+    rmSync(dir, { recursive: true, force: true })
+  })
+
   it('fails closed when binary path is missing', async () => {
     await expect(
       openCodexAppServer({ binaryPath: '/no/such/codex-binary' }),

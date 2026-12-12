@@ -215,6 +215,14 @@ describe('openCodexAppServerTransport', () => {
     await transport.close()
   })
 
+  it('keeps reading stdout after close so a draining app-server can exit', async () => {
+    const child = createSlowExitChild()
+    const transport = await open(child)
+    await transport.close()
+    expect(child.stdout.readableFlowing).toBe(true)
+    exitChild(child, 0, null)
+  })
+
   it('cancels an aborted thread/sample with that request id', async () => {
     const child = createFakeChild()
     const lines = written(child)
@@ -446,6 +454,21 @@ describe('thread writer handoff', () => {
     await old.close()
     expect(forceQuitThreadWriter('thread-5')).toBe(false)
     exitChild(oldChild, 0, null)
+  })
+
+  it('forks a thread a closing app-server still holds without waiting for it', async () => {
+    const oldChild = createSlowExitChild()
+    const old = await openThread(oldChild, 'thread-6')
+    await old.close()
+
+    const newChild = createFakeChild()
+    const fresh = await open(newChild)
+    const lines = written(newChild)
+    void fresh.connection.request('thread/fork', { threadId: 'thread-6' }).catch(() => {})
+    await nextTick()
+    expect(lines()).toContainEqual(expect.objectContaining({ method: 'thread/fork' }))
+    exitChild(oldChild, 0, null)
+    await fresh.close()
   })
 
   it('treats a forked thread as owned by the app-server that forked it', async () => {

@@ -52,7 +52,7 @@ import { buildCodexAttachmentInput } from '@superone/runtime/session/attachment-
 import { ensureMcpMerge, type McpMergeMode } from '@superone/runtime/fs'
 import { prependBotCliPath } from '@superone/runtime/fs/bot-tools'
 import type { AgentEvent, McpServerInfo } from '@superone/shared/agent-types'
-import { forceQuitThreadWriter, onThreadWriterWait } from '@superone/codex/app-server-transport'
+import { forceQuitThreadWriter, isCodexAppServerConnectionError, onThreadWriterWait } from '@superone/codex/app-server-transport'
 import { openTurnAndStream, type SplitCodexAssistant } from './codex-live-turn'
 import { codexElicitationRequest } from '@superone/codex/elicitation'
 import { createCodexPromptPrediction, type CodexPromptPrediction } from '@superone/codex/prompt-prediction'
@@ -633,7 +633,7 @@ export function createNodeCodexTurnRunner(opts: NodeCodexRunnerOptions): TurnRun
         conn.promptPrediction.invalidate()
         conn.activeTurn = null
         const msg = err instanceof Error ? err.message : String(err)
-        if (/closed|exited|broken pipe|spawn failed/i.test(msg)) {
+        if (isCodexAppServerConnectionError(err) || /closed|exited|spawn failed/i.test(msg)) {
           await disposeLive(sessionId)
         }
         throw err

@@ -15,7 +15,7 @@ try {
   const start = await client.request('thread/start', { cwd: root, approvalPolicy: 'never', sandbox: 'read-only',
     config: { mcp_servers: { fixture: { command: 'node', args: [join(root, 'apps/desktop/src/test/fixtures/mcp-apps/fixture-server.ts'), '--stdio'], env: { MCP_APPS_FIXTURE_LOG: wire }, startup_timeout_sec: 20 } } } })
   const threadId = (start.thread as { id: string }).id
-  const provider = createCodexMcpAppsProvider({ node: 'wire', session: 'wire', server: 'fixture', configGeneration: 0, configFingerprint: 'fixture' }, threadId, client.request.bind(client))
+  const provider = createCodexMcpAppsProvider({ node: 'wire', session: 'wire', server: 'fixture', configGeneration: 0, configFingerprint: 'fixture' }, threadId, client.request.bind(client), client.catalogKey)
   const signal = AbortSignal.timeout(120_000)
   await provider.ready(signal)
   const tools = await provider.tools()

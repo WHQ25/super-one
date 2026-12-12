@@ -11,6 +11,7 @@
     "./components/chat/*": "./src/components/chat/*.tsx",
     "./components/mesh/*": "./src/components/mesh/*.tsx",
     "./components/harness/*": "./src/components/harness/*.tsx",
+    "./components/annotations/*": "./src/components/annotations/*.tsx",
     "./lib/*": "./src/lib/*.ts"
   },
   "dependencies": {

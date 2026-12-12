@@ -16,19 +16,19 @@ import {
   selectionTopRightViewport,
   type HighlightBand,
   type ViewportCorner,
-} from '../../annotations/annotation-dom'
+} from '@superone/ui/lib/annotations/annotation-dom'
 import {
   stickyForComment,
   stickyForDraft,
   type StickySwatch,
-} from '../../annotations/sticky-palette'
+} from '@superone/ui/lib/annotations/sticky-palette'
 import {
   MarkerStroke,
   StickyNoteEditor,
   StickyPinButton,
   markerBlendMode,
   strokeSeed,
-} from '../../annotations/sticky-visuals'
+} from '@superone/ui/components/annotations/sticky-visuals'
 import { useIsDark } from '@/hooks/use-is-dark'
 import { Z_CLASS } from '@/lib/z-layers'
 import { CopyableMarkdown } from '../markdown/CopyableMarkdown'

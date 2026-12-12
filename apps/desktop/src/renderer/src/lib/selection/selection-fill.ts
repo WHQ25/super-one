@@ -11,7 +11,7 @@
  * reaching its line box; a block lays a tint over itself, children included.
  * Composer chips are handled inside the editor by ChipSelection.
  */
-import { coversMarker } from './selection-markdown'
+import { coversMarker } from '@superone/ui/lib/selection/selection-markdown'
 
 const FILLED = 'selection-filled'
 const MARKER = 'selection-marker'

@@ -10,7 +10,7 @@ import {
 import { Decoration, EditorView, ViewPlugin, lineNumbers, type DecorationSet } from '@codemirror/view'
 import { diffChangesField, setFlashLineEffect } from './cm-diff-gutter'
 import { formatEditorSelectionQuote } from './editor-diff'
-import type { CapturedFileSelection } from './FileSelectionContextMenuZone'
+import type { CapturedFileSelection } from '@superone/ui/lib/selection/file-selection'
 
 export interface LineNumbersController {
   extension: Extension

@@ -1,17 +1,14 @@
 import type { CSSProperties, ReactNode, Ref } from 'react'
 import { X } from 'lucide-react'
-import { cn } from '@superone/ui/lib/utils'
-import type { StickySwatch } from './sticky-palette'
-import type { HighlightBand, ViewportCorner } from './annotation-dom'
+import { cn } from '../../lib/utils'
+import type { StickySwatch } from '../../lib/annotations/sticky-palette'
+import { STICKY_UI_ATTR, type HighlightBand, type ViewportCorner } from '../../lib/annotations/annotation-dom'
 
 /**
  * Physical-media look for sticky annotations: chisel-tip marker strokes and
  * 3M Post-it sheets. Pure presentation — no DOM measuring, no state — so
  * `PlanLineReview`, reply comments and Storybook render the exact same pixels.
  */
-
-/** Marks sticky UI, so selection and blur handlers leave clicks on it alone. */
-export const STICKY_UI_ATTR = 'data-plan-sticky-ui'
 
 /** Deterministic 0..1 from a seed, so a stroke keeps its wobble across re-renders. */
 function noise(seed: number, salt: number): number {

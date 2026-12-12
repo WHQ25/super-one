@@ -4945,6 +4945,7 @@ export const AgentIpcChannels = {
   FILE_RENAME: 'app:file-rename',
   FILE_CREATE: 'app:file-create',
   FILE_SHOW_IN_FOLDER: 'app:file-show-in-folder',
+  FILE_DOWNLOAD_REMOTE: 'app:file-download-remote',
   SHOW_CONTEXT_MENU: 'app:show-context-menu',
   START_DRAG: 'app:start-drag',
   REMOTE_DRAG_DOWNLOAD_BASE: 'app:remote-drag-download-base',

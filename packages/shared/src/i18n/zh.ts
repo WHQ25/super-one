@@ -841,6 +841,9 @@ export const zh: Messages = {
     noChangedFiles: '此文件夹没有改动',
     createFailed: '无法创建 {{name}}：{{error}}',
     dropFailed: '无法移动或复制：{{error}}',
+    downloading: '正在下载 {{name}}…',
+    downloaded: '已将 {{name}} 保存到「下载」',
+    downloadFailed: '无法下载 {{name}}：{{error}}',
     search: {
       allEnvironments: '全部环境',
       noSessions: '没有匹配的会话',
@@ -972,6 +975,7 @@ export const zh: Messages = {
       copySessionId: '复制会话 ID',
       copyWorkingDirectory: '复制工作目录',
       openFolder: '打开文件夹',
+      download: '下载到本地',
       openInMiniWindow: '在迷你窗口中打开',
       floatChat: '浮窗显示聊天',
       dockChat: '停靠聊天',

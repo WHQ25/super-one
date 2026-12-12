@@ -244,7 +244,8 @@ export async function authorizeWriteTarget(
   return { realDir, savedPath, name: basename(savedPath) }
 }
 
-function dedupeWritePath(target: string): string {
+/** `target`, or `name (n).ext` beside it when that is taken. */
+export function dedupeWritePath(target: string): string {
   if (!existsSync(target)) return target
   const dir = dirname(target)
   const ext = extname(target)

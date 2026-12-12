@@ -1,7 +1,8 @@
 import { useCallback, useRef, useEffect, useState, memo } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { toast } from 'sonner'
-import { ChevronRight, Pencil, FolderOpen, Trash2, Copy, AtSign, Globe, FilePlus, FolderPlus } from 'lucide-react'
+import { ChevronRight, Download, Pencil, FolderOpen, Trash2, Copy, AtSign, Globe, FilePlus, FolderPlus } from 'lucide-react'
 import { FileIcon, FolderIcon } from '@superone/ui/components/icons/file-icon'
 import { AdaptiveContextMenu } from '@/components/AdaptiveContextMenu'
 import type { AdaptiveMenuEntry } from '@/lib/native-context-menu'
@@ -174,6 +175,18 @@ import { absoluteFilePath } from '@/components/chat/file-chip-context-menu'
 import { lastTouchedPane } from '@/stores/chat-store/session-scope'
 
 preloadDragIcons()
+
+/** Save a remote entry into Downloads; a folder takes a while, so the toast tracks it. */
+function downloadRemoteEntry(folder: string, path: string, name: string, t: TFunction): void {
+  const done = window.app.downloadRemoteEntry(folder, path).then((result) => {
+    if (!result.ok) throw new Error(result.error)
+  })
+  toast.promise(done, {
+    loading: t('sidebar.downloading', { name }),
+    success: t('sidebar.downloaded', { name }),
+    error: (err: Error) => t('sidebar.downloadFailed', { name, error: err.message }),
+  })
+}
 
 export const TreeRow = memo(function TreeRow({
   item,
@@ -419,7 +432,10 @@ export const TreeRow = memo(function TreeRow({
       : []),
     { kind: 'item', id: 'copyPath', label: t('sidebar.contextMenu.copyPath'), icon: Copy, onSelect: () => navigator.clipboard.writeText(`${currentFolder}/${item.path}`) },
     { kind: 'item', id: 'copyRelativePath', label: t('sidebar.contextMenu.copyRelativePath'), icon: Copy, onSelect: () => navigator.clipboard.writeText(item.path) },
-    { kind: 'item', id: 'openFolder', label: t('sidebar.contextMenu.openFolder'), icon: FolderOpen, onSelect: () => window.app.showInFolder(currentFolder, item.path) },
+    // A remote entry has no local folder to reveal; offer its download instead.
+    parseRemoteProjectKey(currentFolder)
+      ? { kind: 'item', id: 'download', label: t('sidebar.contextMenu.download'), icon: Download, onSelect: () => downloadRemoteEntry(currentFolder, item.path, item.name, t) }
+      : { kind: 'item', id: 'openFolder', label: t('sidebar.contextMenu.openFolder'), icon: FolderOpen, onSelect: () => window.app.showInFolder(currentFolder, item.path) },
     { kind: 'separator' },
     // Rename, then Open With (files) or create inside this folder (folders).
     { kind: 'item', id: 'rename', label: t('sidebar.contextMenu.renameFile'), icon: Pencil, onSelect: () => setRenamingPath(item.path) },

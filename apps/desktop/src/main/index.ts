@@ -4582,6 +4582,22 @@ function registerIpcHandlers(): void {
     }
   })
 
+  ipcMain.handle(AgentIpcChannels.FILE_DOWNLOAD_REMOTE, async (_event, folderPath: string, relPath: string): Promise<FileOpResult> => {
+    if (!parseRemoteProjectKey(folderPath) || !relPath) return { ok: false, error: 'not a remote entry' }
+    const { dedupeWritePath } = await import('./file-bridge')
+    const target = dedupeWritePath(join(app.getPath('downloads'), basename(relPath)))
+    try {
+      const { getEnvironmentHost } = await import('./environment')
+      const { exportRemotePath } = await import('./environment/remote-file-tree')
+      await exportRemotePath(getEnvironmentHost(), `${folderPath.replace(/\/+$/, '')}/${relPath}`, target)
+      shell.showItemInFolder(target)
+      return { ok: true }
+    } catch (err) {
+      await rm(target, { recursive: true, force: true })
+      return { ok: false, error: (err as Error).message }
+    }
+  })
+
   ipcMain.handle(AgentIpcChannels.REMOTE_DRAG_DOWNLOAD_BASE, async () => {
     const { getEnvironmentHost } = await import('./environment')
     const { remoteDragDownloadBase } = await import('./environment/remote-drag-download')

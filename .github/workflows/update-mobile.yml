@@ -230,16 +230,32 @@ jobs:
               # apps/mobile. Those notes are not fingerprint inputs.
               if git -C "${ROOT}" diff --quiet FETCH_HEAD HEAD -- apps/mobile \
                 ':!apps/mobile/src' ':!apps/mobile/scripts' ':!apps/mobile/build-code.js' \
-                ':!apps/mobile/jest.setup.ts' \
+                ':!apps/mobile/jest.config.js' ':!apps/mobile/jest.setup.ts' \
                 ':!apps/mobile/*.md' ':!apps/mobile/**/*.md' \
                 ':!apps/mobile/**/*.test.ts' ':!apps/mobile/**/*.test.tsx'
               then
                 BUILD="${VERSION} (${CODE}), local tag ${TAG}"
               else
-                echo "::error::no finished ${PLATFORM} build on channel ${CHANNEL} runs runtime ${HASH} — fingerprint inputs changed since ${TAG}; this needs a native release (release-mobile.yml)"
-                echo "| ${PLATFORM} | ${CHANNEL} | \`${HASH}\` | **none** |" >> "$GITHUB_STEP_SUMMARY"
-                FAILED=1
-                continue
+                TAG_DIR="$(mktemp -d)"
+                git -C "${ROOT}" worktree add --detach --quiet "${TAG_DIR}" FETCH_HEAD
+                (
+                  cd "${TAG_DIR}"
+                  bun install --frozen-lockfile --ignore-scripts --silent
+                  cd apps/mobile
+                  TAG_HASH="$(bunx @expo/fingerprint fingerprint:generate --platform "${PLATFORM}" | jq -r '.hash')"
+                  echo "${TAG_HASH}" > "${TAG_DIR}.hash"
+                )
+                TAG_HASH="$(cat "${TAG_DIR}.hash" 2>/dev/null || true)"
+                git -C "${ROOT}" worktree remove --force "${TAG_DIR}" >/dev/null 2>&1 || rm -rf "${TAG_DIR}"
+                rm -f "${TAG_DIR}.hash"
+                if [ -n "${TAG_HASH}" ] && [ "${TAG_HASH}" = "${HASH}" ]; then
+                  BUILD="${VERSION} (${CODE}), local tag ${TAG}"
+                else
+                  echo "::error::no finished ${PLATFORM} build on channel ${CHANNEL} runs runtime ${HASH} — fingerprint changed since ${TAG} (${TAG_HASH:-unknown}); this needs a native release (release-mobile.yml)"
+                  echo "| ${PLATFORM} | ${CHANNEL} | \`${HASH}\` | **none** |" >> "$GITHUB_STEP_SUMMARY"
+                  FAILED=1
+                  continue
+                fi
               fi
             fi
             echo "${PLATFORM}: runtime ${HASH} is shipped as ${BUILD} on ${CHANNEL}"

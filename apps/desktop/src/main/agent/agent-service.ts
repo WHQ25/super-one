@@ -263,10 +263,13 @@ export class AgentService {
    */
   async runAutomationSession(projectPath: string, options: {
     content: string
+    userMessageContent?: import('@superone/shared/agent-types').ContentBlock[]
+    webhookTrigger?: import('@superone/shared/agent-types').WebhookTriggerMessageMeta
     agentConfig: import('@superone/shared/agent-types').AgentRunConfig
     automationId?: string
     automationName?: string
-  }): Promise<{ sessionId: string }> {
+    onSessionCreated?: (sessionId: string) => void
+  }): Promise<{ sessionId: string; completed?: boolean }> {
     const mgr = this.requireSessionManager()
     const cfg = options.agentConfig
     const listedAgent = cfg.type === 'acp' ? cfg.acpAgentId?.trim() || null : null
@@ -355,11 +358,21 @@ export class AgentService {
       acpAgentId: acpAgentId ?? null,
       unattended: true,
     })
+    options.onSessionCreated?.(sessionId)
 
     const clientMessageId = newMessageId('auto')
+    const displayExtras = {
+      ...(options.userMessageContent ? { userMessageContent: options.userMessageContent } : {}),
+      ...(options.webhookTrigger
+        ? { source: 'automation' as const, webhookTrigger: options.webhookTrigger }
+        : options.automationId && options.automationName
+          ? { source: 'automation' as const, automationTrigger: { automationId: options.automationId, automationName: options.automationName } }
+          : {}),
+    }
     if (cfg.type === 'codex') {
       await session.send({
         content: options.content,
+        ...displayExtras,
         clientMessageId,
         assistantMessageId: newMessageId('auto'),
         model,
@@ -372,13 +385,14 @@ export class AgentService {
     } else {
       await session.send({
         content: options.content,
+        ...displayExtras,
         model,
         effort,
         clientMessageId,
       })
     }
 
-    return { sessionId }
+    return { sessionId, completed: !session.isStreaming() }
   }
 
   /** @deprecated Prefer runAutomationSession with agentConfig — kept for callers mid-migration. */
@@ -389,7 +403,8 @@ export class AgentService {
     permissionPreset?: string
     automationId?: string
     automationName?: string
-  }): Promise<{ sessionId: string }> {
+    onSessionCreated?: (sessionId: string) => void
+  }): Promise<{ sessionId: string; completed?: boolean }> {
     return this.runAutomationSession(projectPath, {
       content: options.content,
       automationId: options.automationId,

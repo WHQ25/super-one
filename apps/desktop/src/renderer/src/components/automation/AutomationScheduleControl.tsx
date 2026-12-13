@@ -1,9 +1,11 @@
 import { lazy, Suspense, useState } from 'react'
-import { CalendarClock, ChevronDown } from 'lucide-react'
+import { CalendarClock, ChevronDown, Webhook as WebhookIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import type { AutomationSchedule } from '@superone/shared/agent-types'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { Popover, PopoverContent, PopoverTrigger } from '@superone/ui/components/ui/popover'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@superone/ui/components/ui/tabs'
 import { cn } from '@superone/ui/lib/utils'
 import { SELECTOR_TRIGGER_CLASS } from '@/components/chat/model-selector/GroupedModelEffortSelector'
 import {
@@ -13,6 +15,7 @@ import {
 } from '@/lib/automation-composer-actions'
 import { useAutomationComposerStore } from '@/stores/automation-composer'
 import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
+import { AutomationBoundWebhooksSection } from './AutomationBoundWebhooksSection'
 
 const SchedulePicker = lazy(() => import('@/components/SchedulePicker').then((m) => ({ default: m.SchedulePicker })))
 
@@ -31,6 +34,9 @@ function capitalizePreset(label: string): string {
 }
 
 export function formatAutomationScheduleDetail(schedule: AutomationSchedule, t: TFunction): string {
+  if (schedule.type === 'manual') {
+    return t('resources.schedule.manual', { defaultValue: 'Manual / Event' })
+  }
   if (schedule.preset === 'custom') {
     const list = schedule.crons?.filter(Boolean)
     if (list && list.length > 0) return list.join(' · ')
@@ -93,6 +99,9 @@ export function formatAutomationScheduleDetail(schedule: AutomationSchedule, t: 
 }
 
 export function formatAutomationScheduleSummary(schedule: AutomationSchedule, t: TFunction): string {
+  if (schedule.type === 'manual') {
+    return formatAutomationScheduleDetail(schedule, t)
+  }
   if (schedule.preset === 'custom') {
     const list = schedule.crons?.filter(Boolean)
     if (list && list.length > 1) return t('resources.schedule.cronsCount', { count: list.length })
@@ -166,14 +175,19 @@ export function AutomationStatusBanner() {
 export function AutomationScheduleControl() {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
+  const [tab, setTab] = useState<'schedule' | 'webhook'>('schedule')
   const draft = useAutomationComposerStore((state) => state.active)
 
   if (!draft) return null
 
   const summary = formatAutomationScheduleSummary(draft.schedule, t)
   const detail = formatAutomationScheduleDetail(draft.schedule, t)
+  const isRemote = Boolean(parseRemoteProjectKey(draft.editAutomation?.projectPath ?? draft.projectPath))
+
+  const isReadOnly = draft.busy || draft.mode === 'view'
 
   const handleOpenChange = (nextOpen: boolean) => {
+    if (isReadOnly) return
     setOpen(nextOpen)
     if (!nextOpen) {
       void flushActiveAutomationSchedule()
@@ -181,25 +195,56 @@ export function AutomationScheduleControl() {
   }
 
   return (
-    <Popover open={open} onOpenChange={handleOpenChange}>
+    <Popover open={open && !isReadOnly} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <button
           type="button"
           data-testid="automation-schedule-trigger"
-          disabled={draft.busy}
+          disabled={isReadOnly}
           aria-label={t('resources.schedule.label')}
           title={detail}
-          className={cn(SELECTOR_TRIGGER_CLASS, 'max-w-[220px] shrink-0 disabled:opacity-50')}
+          className={cn(SELECTOR_TRIGGER_CLASS, 'max-w-[220px] shrink-0 disabled:pointer-events-none disabled:opacity-50')}
         >
           <CalendarClock className="size-3.5 shrink-0" />
           <span className="min-w-0 truncate">{summary}</span>
           <ChevronDown className={cn('size-3 shrink-0 transition-transform duration-200', open && 'rotate-180')} />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" side="top" sideOffset={8} className="w-[336px] p-3.5">
-        <Suspense fallback={<div className="h-24" role="status" aria-busy="true" />}>
-          <SchedulePicker value={draft.schedule} onChange={updateActiveAutomationSchedule} />
-        </Suspense>
+      <PopoverContent align="end" side="top" sideOffset={8} className="w-[356px] p-4">
+        <Tabs value={tab} onValueChange={(v) => setTab(v as 'schedule' | 'webhook')} className="gap-4">
+          <TabsList className="grid h-9 w-full grid-cols-2">
+            <TabsTrigger value="schedule" className="gap-1.5 py-1.5 text-xs">
+              <CalendarClock className="size-3.5" />
+              {t('resources.schedule.label', { defaultValue: 'Schedule' })}
+            </TabsTrigger>
+            <TabsTrigger value="webhook" className="gap-1.5 py-1.5 text-xs">
+              <WebhookIcon className="size-3.5" />
+              {t('webhooks.title', { defaultValue: 'Webhooks' })}
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="schedule" className="mt-3">
+            <Suspense fallback={<div className="h-24" role="status" aria-busy="true" />}>
+              <SchedulePicker value={draft.schedule} onChange={updateActiveAutomationSchedule} />
+            </Suspense>
+          </TabsContent>
+          <TabsContent value="webhook" className="mt-3">
+            {!draft.editAutomation ? (
+              <p className="py-4 text-center text-xs text-muted-foreground">
+                {t('webhooks.saveAutomationFirst', {
+                  defaultValue: 'Save this automation first to bind webhook triggers.',
+                })}
+              </p>
+            ) : isRemote ? (
+              <p className="py-4 text-center text-xs text-muted-foreground">
+                {t('webhooks.localOnly', {
+                  defaultValue: 'Webhooks are only available for local projects.',
+                })}
+              </p>
+            ) : (
+              <AutomationBoundWebhooksSection automation={draft.editAutomation} embedded />
+            )}
+          </TabsContent>
+        </Tabs>
       </PopoverContent>
     </Popover>
   )

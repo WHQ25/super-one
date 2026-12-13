@@ -8,6 +8,7 @@ import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import { focusEnvironments, focusLocal, focusRemote } from '@/components/sidebar/project-focus.fixtures'
 import { AutomationTitleHeader } from './AutomationTitleHeader'
 import { AutomationHeaderActions } from './AutomationHeaderActions'
+import { AutomationsDockPanel } from './AutomationsDockPanel'
 import { AutomationPromptComposer } from './AutomationPromptComposer'
 import { AutomationScheduleControl, AutomationStatusBanner } from './AutomationScheduleControl'
 import { AutomationViewBody } from './AutomationViewBody'
@@ -105,9 +106,10 @@ describe('AutomationComposer UI pieces', () => {
     const trigger = screen.getByTestId('automation-schedule-trigger')
     expect(trigger).toHaveTextContent('Daily 09:00')
     fireEvent.click(trigger)
-    expect(await screen.findByText('Schedule')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Schedule' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Webhooks' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'monthly' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'monthly' }))
     fireEvent.click(screen.getByRole('button', { name: 'Add Time' }))
     fireEvent.click(screen.getByRole('button', { name: '15' }))
     const day15Input = screen.getByPlaceholderText('HH:MM')
@@ -228,12 +230,10 @@ describe('AutomationComposer UI pieces', () => {
         error: null,
       })
     })
-    const toggle = screen.getByRole('switch', { name: 'Enabled' })
-    fireEvent.click(toggle)
-    expect(toggleEnabledSpy).toHaveBeenCalledWith(false)
+    expect(screen.queryByRole('switch', { name: 'Enabled' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument()
 
     act(() => {
       useAutomationComposerStore.getState().setMode('edit')
@@ -266,12 +266,12 @@ describe('AutomationComposer UI pieces', () => {
     render(
       <>
         <AutomationTitleHeader />
+        <AutomationHeaderActions />
         <AutomationViewBody />
         <AutomationPromptComposer />
       </>,
     )
-    expect(screen.queryByRole('textbox', { name: 'Name' })).not.toBeInTheDocument()
-    expect(screen.getByText('Daily review')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Daily review')
     expect(screen.getByText(/END_MARKER/)).toBeInTheDocument()
     expect(screen.getByTestId('automation-next-run')).toHaveTextContent(/Next run:/i)
     expect(screen.getByTestId('automation-schedule-trigger')).toBeInTheDocument()
@@ -405,5 +405,29 @@ describe('AutomationComposer UI pieces', () => {
     } finally {
       useChatStore.setState({ harnessResources: prevResources })
     }
+  })
+
+  it('renders AutomationPane inside AutomationsDockPanel when active and returns on Back', () => {
+    useAutomationComposerStore.getState().setActive({
+      id: 10,
+      mode: 'view',
+      projectPath: focusLocal.pathKey,
+      editAutomation: sampleAutomation,
+      name: sampleAutomation.name,
+      prompt: sampleAutomation.prompt,
+      schedule: { ...DEFAULT_AUTOMATION_SCHEDULE },
+      enabled: true,
+      agent: { harnessId: 'claude', permissionMode: 'bypassPermissions', sandboxMode: 'off' },
+      busy: false,
+      running: false,
+      error: null,
+    })
+
+    render(<AutomationsDockPanel />)
+
+    expect(screen.getByTestId('automations-detail-pane')).toBeInTheDocument()
+    expect(screen.getByTestId('automation-pane')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(closeSpy).toHaveBeenCalledTimes(1)
   })
 })

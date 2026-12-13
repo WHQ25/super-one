@@ -16,6 +16,8 @@ import { McpAppPanel } from '@/components/mcp-apps/McpAppPanel'
 import { BotHomePanel } from '@/components/bots/BotHomePanel'
 import { BotProfilePanel } from '@/components/bots/BotProfilePanel'
 import { RoomHomePanel } from '@/components/rooms/RoomHomePanel'
+import { WebhooksDockPanel as WebhooksAppPanel } from '@/components/webhooks/WebhooksDockPanel'
+import { AutomationsDockPanel as AutomationsAppPanel } from '@/components/automation/AutomationsDockPanel'
 import { hydrateScopedSession, useChatStore } from '@/stores/chat'
 import { useBotForSession } from '@/components/bots/use-active-bot'
 import { switchToProjectSession } from '@/stores/chat-store/helpers/switch-to-session'
@@ -156,6 +158,14 @@ function RoomHomeDockPanel(props: IDockviewPanelProps<{ roomId: string }>) {
   )
 }
 
+function WebhooksDockPanel(props: IDockviewPanelProps<{ initialWebhookId?: string }>) {
+  return <WebhooksAppPanel initialWebhookId={props.params.initialWebhookId} />
+}
+
+function AutomationsDockPanel() {
+  return <AutomationsAppPanel />
+}
+
 export const activityPanelComponents: Record<string, React.FunctionComponent<IDockviewPanelProps>> = {
   'mod-pane': ModPaneDockPanel as React.FunctionComponent<IDockviewPanelProps>,
   'mcp-app': McpAppPanel as React.FunctionComponent<IDockviewPanelProps>,
@@ -173,5 +183,7 @@ export const activityPanelComponents: Record<string, React.FunctionComponent<IDo
   'bot-session': BotSessionDockPanel as React.FunctionComponent<IDockviewPanelProps>,
   'bot-settings': BotSettingsDockPanel as React.FunctionComponent<IDockviewPanelProps>,
   'room-home': RoomHomeDockPanel as React.FunctionComponent<IDockviewPanelProps>,
+  'webhooks': WebhooksDockPanel as React.FunctionComponent<IDockviewPanelProps>,
+  'automations': AutomationsDockPanel as React.FunctionComponent<IDockviewPanelProps>,
   'plugin-panel': PluginDockPanel as React.FunctionComponent<IDockviewPanelProps>,
 }

@@ -1517,6 +1517,8 @@ export class SessionRuntime {
     contexts?: MessageDisplayFields['contexts']
     /** A launch task from the controller's agent; see `controllerLaunchTask`. */
     collaboration?: MessageDisplayFields['collaboration']
+    automationTrigger?: MessageDisplayFields['automationTrigger']
+    webhookTrigger?: MessageDisplayFields['webhookTrigger']
     echoUserMessage?: boolean
     /** Who wrote the text. A host wake stays out of the human transcript. */
     source?: ChatMessageSource
@@ -1703,6 +1705,9 @@ export class SessionRuntime {
     source?: ChatMessageSource
     /** A launch task from an agent on this node, named after its session. */
     collaboration?: MessageDisplayFields['collaboration']
+    userMessageContent?: MessageDisplayFields['userMessageContent']
+    automationTrigger?: MessageDisplayFields['automationTrigger']
+    webhookTrigger?: MessageDisplayFields['webhookTrigger']
   }, delivery?: { onInputAccepted: () => void; beforeInput?: () => void }): Promise<NodeSessionRecord> {
     if (this.disposing) {
       throw Object.assign(new Error('runtime is shutting down'), { code: 'failed_precondition' })
@@ -1747,6 +1752,9 @@ export class SessionRuntime {
       source: input.source,
       claudeFastMode: input.claudeFastMode ?? session.claudeFastMode ?? undefined,
       ...(input.collaboration ? { collaboration: input.collaboration } : {}),
+      ...(input.userMessageContent ? { userMessageContent: input.userMessageContent } : {}),
+      ...(input.automationTrigger ? { automationTrigger: input.automationTrigger } : {}),
+      ...(input.webhookTrigger ? { webhookTrigger: input.webhookTrigger } : {}),
     }
 
     if (session.harnessId === 'codex') {
@@ -1834,6 +1842,8 @@ export class SessionRuntime {
       ...(opts.userSelections?.length ? { userSelections: opts.userSelections } : {}),
       ...(opts.replyComments?.length ? { replyComments: opts.replyComments } : {}),
       ...(opts.collaboration ? { collaboration: opts.collaboration } : {}),
+      ...(opts.automationTrigger ? { automationTrigger: opts.automationTrigger } : {}),
+      ...(opts.webhookTrigger ? { webhookTrigger: opts.webhookTrigger } : {}),
       ...(opts.images?.length ? { attachments: opts.images } : {}),
       createdAt: Date.now(),
       ...(opts.parkInComposer ? { queued: true, queuedInComposer: true } : {}),
@@ -1861,6 +1871,8 @@ export class SessionRuntime {
         ...(userBlock.userSelections ? { userSelections: userBlock.userSelections } : {}),
         ...(userBlock.replyComments ? { replyComments: userBlock.replyComments } : {}),
         ...(userBlock.collaboration ? { collaboration: userBlock.collaboration } : {}),
+        ...(userBlock.automationTrigger ? { automationTrigger: userBlock.automationTrigger } : {}),
+        ...(userBlock.webhookTrigger ? { webhookTrigger: userBlock.webhookTrigger } : {}),
         ...(userBlock.attachments ? { attachments: userBlock.attachments } : {}),
         ...(opts.echoUserMessage ? { echoUserMessage: true } : {}),
         ...(opts.source ? { source: opts.source } : {}),

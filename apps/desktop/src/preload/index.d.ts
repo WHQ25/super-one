@@ -938,10 +938,20 @@ interface AppAPI extends WindowLayoutAPI {
 
   // Automations
   listAutomations(projectPath: string): Promise<Automation[]>
+  listAllAutomations(): Promise<Automation[]>
   createAutomation(projectPath: string, data: CreateAutomationRequest): Promise<Automation>
   updateAutomation(id: string, data: UpdateAutomationRequest): Promise<Automation | undefined>
   deleteAutomation(id: string): Promise<boolean>
   runAutomationNow(id: string): Promise<void>
+  listWebhooks(): Promise<import('@superone/shared/agent-types').Webhook[]>
+  getWebhook(id: string): Promise<import('@superone/shared/agent-types').WebhookDetail | null>
+  createWebhook(data: import('@superone/shared/agent-types').CreateWebhookRequest): Promise<import('@superone/shared/agent-types').Webhook>
+  updateWebhook(id: string, data: import('@superone/shared/agent-types').UpdateWebhookRequest): Promise<import('@superone/shared/agent-types').Webhook | undefined>
+  deleteWebhook(id: string): Promise<boolean>
+  setWebhookSecret(webhookId: string, name: string, value?: string, generate?: boolean): Promise<{ ok: boolean; name: string; value: string }>
+  deleteWebhookSecret(webhookId: string, name: string): Promise<boolean>
+  testWebhook(input: import('@superone/shared/agent-types').WebhookTestRequest): Promise<import('@superone/shared/agent-types').WebhookTestResult>
+  onWebhooksChanged(callback: (event: { webhookId?: string }) => void): () => void
   onAutomationEvent(callback: (event: { automationId: string; status: AutomationRunStatus; sessionId?: string; error?: string; projectPath?: string }) => void): () => void
   /** List mutation (create/update/delete). projectPath scopes which sidebars should re-list. */
   onAutomationsChanged(callback: (event: { projectPath?: string }) => void): () => void

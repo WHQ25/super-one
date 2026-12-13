@@ -1,14 +1,24 @@
-import type { CSSProperties } from 'react'
-import { Loader2 } from 'lucide-react'
+import { useState, type CSSProperties } from 'react'
+import { Loader2, PenLine, Play, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@superone/ui/components/ui/button'
-import { Switch } from '@superone/ui/components/ui/switch'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@superone/ui/components/ui/dialog'
+import { IconButton } from '@superone/ui/components/ui/icon-button'
 import {
   cancelAutomationEdit,
   closeAutomationComposer,
+  deleteActiveAutomation,
+  enterAutomationEditMode,
   isAutomationTargetUnavailable,
+  runActiveAutomationNow,
   submitActiveAutomation,
-  toggleActiveAutomationEnabled,
 } from '@/lib/automation-composer-actions'
 import { useAutomationComposerStore } from '@/stores/automation-composer'
 import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
@@ -17,6 +27,7 @@ const NO_DRAG: CSSProperties = { WebkitAppRegion: 'no-drag' } as CSSProperties
 
 export function AutomationHeaderActions() {
   const { t } = useTranslation()
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const draft = useAutomationComposerStore((state) => state.active)
   const environments = useMultiHostSidebarStore((state) => state.environments)
 
@@ -30,17 +41,82 @@ export function AutomationHeaderActions() {
     return (
       <div
         data-testid="automation-header-actions"
-        className="flex shrink-0 items-center gap-1.5"
+        className="flex shrink-0 items-center gap-1"
         style={NO_DRAG}
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <Switch
-          checked={draft.enabled}
-          disabled={draft.busy || unavailable}
-          onCheckedChange={(checked) => void toggleActiveAutomationEnabled(checked)}
-          aria-label={t('resources.automation.enabled')}
-          className="scale-90"
-        />
+        <IconButton
+          size="xs"
+          variant="ghost"
+          aria-label={t('sidebar.contextMenu.runNow')}
+          tooltip={t('sidebar.contextMenu.runNow')}
+          disabled={draft.running || unavailable}
+          onClick={() => void runActiveAutomationNow()}
+        >
+          {draft.running ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
+        </IconButton>
+        <IconButton
+          size="xs"
+          variant="ghost"
+          aria-label={t('sidebar.contextMenu.edit')}
+          tooltip={t('sidebar.contextMenu.edit')}
+          disabled={draft.busy}
+          onClick={() => enterAutomationEditMode()}
+        >
+          <PenLine className="size-3.5" />
+        </IconButton>
+        <IconButton
+          size="xs"
+          variant="destructive"
+          aria-label={t('sidebar.contextMenu.delete')}
+          tooltip={t('sidebar.contextMenu.delete')}
+          disabled={draft.busy}
+          onClick={() => setConfirmDeleteOpen(true)}
+        >
+          <Trash2 className="size-3.5" />
+        </IconButton>
+        <Dialog
+          open={confirmDeleteOpen}
+          onOpenChange={(next) => {
+            if (!next && !draft.busy) setConfirmDeleteOpen(false)
+          }}
+        >
+          <DialogContent showCloseButton={!draft.busy}>
+            <DialogHeader>
+              <DialogTitle>
+                {t('resources.automation.deleteConfirmTitle', {
+                  name: draft.name || t('resources.automation.defaultName'),
+                })}
+              </DialogTitle>
+              <DialogDescription>
+                {t('resources.automation.deleteConfirmDescription')}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={draft.busy}
+                onClick={() => setConfirmDeleteOpen(false)}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={draft.busy}
+                onClick={() => {
+                  void deleteActiveAutomation().then((ok) => {
+                    if (ok) setConfirmDeleteOpen(false)
+                  })
+                }}
+              >
+                {draft.busy && <Loader2 className="size-4 animate-spin" />}
+                {t('common.delete')}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     )
   }

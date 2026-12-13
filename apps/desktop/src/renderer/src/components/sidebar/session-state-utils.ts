@@ -34,8 +34,7 @@ export function harnessGlyphStatus(input: {
 }): SessionIconProps['status'] {
   if (input.isRunning) return 'running'
   if (input.isBackground) return 'background'
-  if (input.isUnseen) return 'unseen'
-  if (input.isAutomation) return 'automation'
+  if (input.isUnseen) return input.isAutomation ? 'automation' : 'unseen'
   return 'default'
 }
 

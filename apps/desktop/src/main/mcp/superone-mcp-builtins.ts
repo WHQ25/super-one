@@ -133,6 +133,16 @@ import {
   type AutomationDeleteArgs,
   type AutomationListArgs,
 } from './automation-tools'
+import {
+  registerWebhookTools,
+  webhookApplyHandler,
+  webhookDeleteHandler,
+  webhookListHandler,
+  webhookTestHandler,
+  type WebhookApplyArgs,
+  type WebhookDeleteArgs,
+  type WebhookListArgs,
+} from './webhook-tools'
 import type { SessionManager } from '../session/types'
 import { sessionSuggestTaskHandler, type SessionSuggestTaskArgs } from './suggested-task-tools'
 import {
@@ -399,6 +409,14 @@ export async function executeBuiltInSuperoneTool(
       return automationApplyHandler(args as unknown as AutomationApplyArgs, deps)
     case 'automation_delete':
       return automationDeleteHandler(args as unknown as AutomationDeleteArgs, deps)
+    case 'webhook_list':
+      return webhookListHandler(args as unknown as WebhookListArgs)
+    case 'webhook_apply':
+      return webhookApplyHandler(args as unknown as WebhookApplyArgs, deps)
+    case 'webhook_delete':
+      return webhookDeleteHandler(args as unknown as WebhookDeleteArgs, deps)
+    case 'webhook_test':
+      return webhookTestHandler(args as unknown as import('@superone/shared/agent-types').WebhookTestRequest)
     case 'bot_list':
       return import('./bot-tools').then(({ botListHandler }) => botListHandler(args as { id?: string }, deps))
     case 'bot_apply':
@@ -893,7 +911,7 @@ export function registerSuperoneTools(server: McpServer, deps: BuiltInSuperoneTo
   )
 
   const scheduleSchema = z.object({
-    type: z.enum(['one-time', 'recurring']),
+    type: z.enum(['one-time', 'recurring', 'manual']),
     cron: z.string().optional().describe('Cron expression for recurring (required when type=recurring unless crons is set).'),
     crons: z.array(z.string()).optional().describe('Multiple cron expressions for recurring schedules with different times per day.'),
     runAt: z.string().optional().describe('ISO timestamp for one-time (required when type=one-time unless runAts is set).'),
@@ -1011,6 +1029,7 @@ export function registerSuperoneTools(server: McpServer, deps: BuiltInSuperoneTo
     })) ?? { content: [{ type: 'text' as const, text: 'Automation deletion cancelled.' }], isError: true },
   )
 
+  registerWebhookTools(server, deps)
   registerBotTools(server, deps)
   registerBotSessionTools(server, deps)
 

@@ -476,12 +476,14 @@ export function buildUserMessage(
     { type: 'text' as const, text: request.content },
   ]
 
-  const metadata = (request.source && request.source !== 'user') || request.collaboration || request.codexTimeline
+  const metadata = (request.source && request.source !== 'user') || request.collaboration || request.codexTimeline || request.automationTrigger || request.webhookTrigger
     ? {
         ...(request.source && request.source !== 'user' ? { source: request.source } : {}),
         ...(request.userAuthored ? { userAuthored: true } : {}),
         ...(request.collaboration ? { collaboration: request.collaboration } : {}),
         ...(request.codexTimeline ? { codexTimeline: request.codexTimeline } : {}),
+        ...(request.automationTrigger ? { automationTrigger: request.automationTrigger } : {}),
+        ...(request.webhookTrigger ? { webhookTrigger: request.webhookTrigger } : {}),
       }
     : undefined
 

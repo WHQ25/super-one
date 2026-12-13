@@ -1,7 +1,10 @@
 import type { ChatMessage as ChatMessageType, AgentStatus, ContentBlock, ModelOption } from '@superone/shared/agent-types'
 import { ModMessageScope } from '@superone/chat-view/mod-ui'
-import { useMemo, memo } from 'react'
+import { useMemo, memo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import { listProjectAutomations } from '@/lib/automation-client'
+import { openEditAutomation } from '@/lib/automation-composer-actions'
 import { Pencil } from 'lucide-react'
 import { ToolBlock } from '../tool-blocks/ToolBlock'
 import { ToolGroup } from '../tool-blocks/ToolGroup'
@@ -173,9 +176,23 @@ export const ChatMessage = memo(function ChatMessage({
   const isStreaming = !!pendingTurn || (message.status === 'streaming' && sessionStatus === 'streaming' && isLastAssistant)
   const collabLabelKey = isUser ? collaborationLabelKey(message) : null
   const isCollab = collabLabelKey != null
-  // Parent-handed launch task: right-aligned markdown bubble (see CollabTaskBubble).
-  // Mailbox traffic keeps the compact left-aligned label + plain-text bubble below.
-  const isInitialTask = isCollab && message.metadata?.collaboration?.kind === 'initial_task'
+  const webhookTrigger = isUser ? message.metadata?.webhookTrigger : undefined
+  const automationTrigger = isUser ? message.metadata?.automationTrigger : undefined
+  const automationMeta = webhookTrigger ?? automationTrigger
+  const isInitialTask = (isCollab && message.metadata?.collaboration?.kind === 'initial_task') || Boolean(automationMeta)
+  const openAutomation = useCallback(() => {
+    if (!automationMeta || !projectPath) return
+    void listProjectAutomations(projectPath).then((items) => {
+      const target = items.find((item) => item.id === automationMeta.automationId)
+      if (!target) {
+        toast.error(t('resources.automation.webhookNotFound'))
+        return
+      }
+      openEditAutomation({ automation: target, mode: 'view' })
+    }).catch(() => {
+      toast.error(t('resources.automation.webhookNotFound'))
+    })
+  }, [automationMeta, projectPath, t])
   const assistantCopyText = useMemo(
     () => (isStreaming || hideCopyActions ? undefined : getAssistantCopyText(sourceMessage)),
     [isStreaming, hideCopyActions, sourceMessage],
@@ -320,7 +337,16 @@ export const ChatMessage = memo(function ChatMessage({
         voiceLabel={delegation ? t('chat.realtimeVoice.delegation.label') : undefined}
         onVoiceLabelClick={delegation ? jumpToVoiceTurn : undefined}
         initialTask={isInitialTask
-          ? <CollabTaskBubble text={userText} from={message.metadata?.collaboration} actions={userActions} />
+          ? (
+            <CollabTaskBubble
+              text={userText}
+              from={message.metadata?.collaboration}
+              automationTrigger={automationTrigger}
+              webhookTrigger={webhookTrigger}
+              onOpenAutomation={automationMeta ? openAutomation : undefined}
+              actions={userActions}
+            />
+          )
           : undefined}
         body={body}
         mediaGallery={generatedMedia.length > 0

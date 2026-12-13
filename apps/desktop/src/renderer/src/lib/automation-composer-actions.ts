@@ -6,6 +6,7 @@ import { computeNextRunAt } from '@superone/runtime/automations/schedule'
 import type { AutomationAgentDraft } from '@/harness-ui/strategy'
 import { HARNESS_STRATEGIES, harnessForAutomationConfig, supportsAutomationHarness } from '@/harness-ui/strategies'
 import { createProjectAutomation, deleteProjectAutomation, runProjectAutomation, updateProjectAutomation } from '@/lib/automation-client'
+import { AUTOMATIONS_PANEL_ID, openAutomationsTab } from '@/lib/activity/activity-panel-api'
 import { projectFocusPaths } from '@/lib/multi-host/project-focus'
 import type { EnvironmentBucket } from '@/lib/multi-host/types'
 import {
@@ -27,6 +28,31 @@ let pendingScheduleSave: {
   onSaved?: () => void
 } | null = null
 
+function syncAutomationChatContext(automation: Automation | null): void {
+  const state = useChatStore.getState()
+  if (!automation) {
+    state.clearMiniAppContext?.(AUTOMATIONS_PANEL_ID)
+    return
+  }
+  if (typeof state.setMiniAppContext !== 'function') return
+  const content = [
+    `Automation ID: ${automation.id}`,
+    `Name: ${automation.name}`,
+    `Project: ${automation.projectPath}`,
+    `Enabled: ${automation.enabled ? 'true' : 'false'}`,
+    `Schedule: ${JSON.stringify(automation.schedule)}`,
+    `Agent: ${JSON.stringify(automation.agentConfig)}`,
+    `Prompt:\n${automation.prompt}`,
+  ].join('\n')
+  state.setMiniAppContext(AUTOMATIONS_PANEL_ID, {
+    appName: i18n.t('resources.automations', { defaultValue: 'Automations' }),
+    summary: automation.name,
+    content,
+    mode: 'inject',
+    color: '#3b82f6',
+  })
+}
+
 export function flushActiveAutomationSchedule(): Promise<boolean> {
   if (pendingScheduleTimer) {
     clearTimeout(pendingScheduleTimer)
@@ -35,7 +61,7 @@ export function flushActiveAutomationSchedule(): Promise<boolean> {
   const pending = pendingScheduleSave
   pendingScheduleSave = null
   if (!pending) return Promise.resolve(false)
-  if (!computeNextRunAt(pending.schedule)) return Promise.resolve(false)
+  if (pending.schedule.type !== 'manual' && !computeNextRunAt(pending.schedule)) return Promise.resolve(false)
   return updateProjectAutomation(pending.projectPath, pending.automationId, { schedule: pending.schedule }).then(
     () => {
       pending.onSaved?.()
@@ -83,6 +109,50 @@ export function updateActiveAutomationSchedule(schedule: AutomationSchedule): vo
   pendingScheduleTimer = setTimeout(() => {
     void flushActiveAutomationSchedule()
   }, 300)
+}
+
+export async function commitActiveAutomationName(): Promise<boolean> {
+  const store = useAutomationComposerStore.getState()
+  const active = store.active
+  if (!active || active.mode !== 'view' || !active.editAutomation) return false
+  const target = active.editAutomation
+  const trimmed = active.name.trim()
+  if (!trimmed) {
+    store.setName(target.name)
+    return false
+  }
+  if (trimmed === target.name) {
+    if (active.name !== trimmed) store.setName(trimmed)
+    return true
+  }
+  try {
+    await updateProjectAutomation(target.projectPath, target.id, { name: trimmed })
+    const updatedTarget = { ...target, name: trimmed }
+    const current = useAutomationComposerStore.getState().active
+    if (current && current.editAutomation?.id === target.id) {
+      useAutomationComposerStore.getState().setActive({
+        ...current,
+        name: trimmed,
+        editAutomation: updatedTarget,
+        error: null,
+      })
+    }
+    syncAutomationChatContext(updatedTarget)
+    active.onSaved?.()
+    return true
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    const current = useAutomationComposerStore.getState().active
+    if (current && current.editAutomation?.id === target.id) {
+      useAutomationComposerStore.getState().setActive({
+        ...current,
+        name: target.name,
+        error: message,
+      })
+    }
+    toast.error(message)
+    return false
+  }
 }
 
 export async function updateActiveAutomationAgent(patch: Partial<AutomationAgentDraft>): Promise<boolean> {
@@ -253,6 +323,7 @@ export function openCreateAutomation(options: {
     onSaved: options.onSaved,
   })
   hydrateDefaultModelAfterInit(draftId, harnessId, targetPath)
+  openAutomationsTab()
 }
 
 function hydrateDraftFromAutomation(
@@ -291,6 +362,8 @@ export function openEditAutomation(options: {
     hydrateDraftFromAutomation(automation, mode, options.onSaved),
   )
   void useChatStore.getState().initializeHarness(harnessId)
+  syncAutomationChatContext(automation)
+  openAutomationsTab()
 }
 
 export function enterAutomationEditMode(): void {
@@ -385,6 +458,7 @@ export async function runActiveAutomationNow(): Promise<boolean> {
 export function closeAutomationComposer(): void {
   const active = useAutomationComposerStore.getState().active
   if (!active || active.busy) return
+  syncAutomationChatContext(null)
   useAutomationComposerStore.getState().close()
 }
 
@@ -475,6 +549,7 @@ export async function deleteActiveAutomation(): Promise<boolean> {
   try {
     await deleteProjectAutomation(target.projectPath, target.id)
     active.onSaved?.()
+    syncAutomationChatContext(null)
     useAutomationComposerStore.getState().close()
     toast.success(i18n.t('resources.automation.deletedToast', { name: target.name }))
     return true

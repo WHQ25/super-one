@@ -1,6 +1,15 @@
 import { computeHmacToken, computeRoomId, verifyTimestamp } from './auth'
 import { isR2Configured, signPresignedDeleteUrl, signPresignedGetUrl, signPresignedPutUrl, type R2PresignEnv } from './r2-presign'
 import { sendPushes, type PushEnv } from './push'
+import {
+  MAX_WEBHOOK_BODY_BYTES,
+  MAX_WEBHOOK_SYNC_BATCH,
+  isValidHookId,
+  resolveRoutingSecret,
+  sealWebhookToken,
+  unsealWebhookToken,
+  verifyMeshWebhookProof,
+} from './webhook-token'
 
 export { RelaySession } from './relay-session'
 export { PairingSession } from './pairing-session'
@@ -11,6 +20,8 @@ interface Env extends Partial<R2PresignEnv>, PushEnv {
   FILE_STAGING?: R2Bucket
   /** Matches the bucket's lifecycle rule; staged objects are reused only while it is set. */
   FILE_STAGING_MAX_AGE_HOURS?: string
+  WEBHOOK_ROUTING_SECRET?: string
+  WEBHOOK_OFFLINE_GRACE_SECONDS?: string
 }
 
 export default {
@@ -25,6 +36,11 @@ export default {
     if (url.pathname === '/files/download-url') return handleFileDownloadUrl(request, env)
     if (url.pathname === '/files/delete-url') return handleFileDeleteUrl(request, env)
     if (url.pathname === '/push/send') return handlePushSend(request, env)
+    if (url.pathname === '/.well-known/mcp-webhook-receiver.json' && request.method === 'GET') {
+      return Response.json({ receivers: ['/hooks/'] })
+    }
+    if (url.pathname === '/hooks/tokens') return handleWebhookTokens(request, env)
+    if (url.pathname.startsWith('/hooks/')) return handleWebhookIngress(request, url, env)
 
     return new Response('Not found', { status: 404 })
   },
@@ -76,6 +92,10 @@ interface RoomRequestBody {
   contentType?: string
   contentLength?: number
   messages?: unknown
+  roomId?: string
+  publicKey?: string
+  hookId?: string
+  hookIds?: unknown
 }
 
 async function readJsonBody(request: Request): Promise<RoomRequestBody | null> {
@@ -214,4 +234,120 @@ async function handlePairing(request: Request, url: URL, env: Env): Promise<Resp
   const id = env.PAIRING_SESSION.idFromName(channel)
   const stub = env.PAIRING_SESSION.get(id)
   return stub.fetch(request)
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = ''
+  const chunkSize = 0x8000
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize))
+  }
+  return btoa(binary)
+}
+
+function parseHookIdsFromBody(body: RoomRequestBody): string[] | null {
+  const raw = Array.isArray(body.hookIds)
+    ? body.hookIds
+    : typeof body.hookId === 'string'
+      ? [body.hookId]
+      : null
+  if (!raw || raw.length === 0 || raw.length > MAX_WEBHOOK_SYNC_BATCH) return null
+  const out: string[] = []
+  for (const item of raw) {
+    if (!isValidHookId(item)) return null
+    if (!out.includes(item)) out.push(item)
+  }
+  return out
+}
+
+async function authenticateWebhookTokenOwner(
+  body: RoomRequestBody,
+  hookIds: readonly string[],
+): Promise<{ ok: true; roomId: string } | { ok: false; status: number; message: string }> {
+  if (typeof body.publicKey === 'string' && typeof body.roomId === 'string') {
+    if (!body.ts || !body.sig) return { ok: false, status: 400, message: 'Missing ts/sig' }
+    if (!verifyTimestamp(body.ts)) return { ok: false, status: 401, message: 'Token expired' }
+    const valid = await verifyMeshWebhookProof({
+      roomId: body.roomId,
+      action: 'tokens',
+      hookIds,
+      ts: body.ts,
+      publicKeyHex: body.publicKey,
+      signatureHex: body.sig,
+    })
+    if (!valid) return { ok: false, status: 403, message: 'Invalid signature' }
+    return { ok: true, roomId: body.roomId.toLowerCase() }
+  }
+  const auth = await authenticateRoomRequest(body, ['desktop'])
+  if (!auth.ok) return auth
+  return { ok: true, roomId: auth.roomId }
+}
+
+async function handleWebhookTokens(request: Request, env: Env): Promise<Response> {
+  if (!resolveRoutingSecret(env.WEBHOOK_ROUTING_SECRET)) {
+    return new Response('Webhook routing secret not configured', { status: 503 })
+  }
+  const body = await readJsonBody(request)
+  if (!body) return new Response('Bad request', { status: 400 })
+  const hookIds = parseHookIdsFromBody(body)
+  if (!hookIds) return new Response('Invalid hookId or hookIds', { status: 400 })
+  const auth = await authenticateWebhookTokenOwner(body, hookIds)
+  if (!auth.ok) return new Response(auth.message, { status: auth.status })
+
+  const tokens: Record<string, string> = {}
+  for (const hookId of hookIds) {
+    tokens[hookId] = await sealWebhookToken(env.WEBHOOK_ROUTING_SECRET, auth.roomId, hookId)
+  }
+  return Response.json({ ok: true, roomId: auth.roomId, tokens })
+}
+
+async function handleWebhookIngress(request: Request, url: URL, env: Env): Promise<Response> {
+  if (!resolveRoutingSecret(env.WEBHOOK_ROUTING_SECRET)) {
+    return new Response('Webhook routing secret not configured', { status: 503 })
+  }
+  if (request.method !== 'POST' && request.method !== 'GET' && request.method !== 'PUT') {
+    return new Response('Method not allowed', { status: 405 })
+  }
+
+  const rest = url.pathname.slice('/hooks/'.length)
+  const slashIdx = rest.indexOf('/')
+  const sealedToken = slashIdx === -1 ? rest : rest.slice(0, slashIdx)
+  const subPath = slashIdx === -1 ? '/' : rest.slice(slashIdx)
+  const unsealed = await unsealWebhookToken(env.WEBHOOK_ROUTING_SECRET, sealedToken)
+  if (!unsealed) return new Response('Not found', { status: 404 })
+
+  const contentLength = Number(request.headers.get('content-length') ?? '0')
+  if (Number.isFinite(contentLength) && contentLength > MAX_WEBHOOK_BODY_BYTES) {
+    return new Response('Payload too large', { status: 413 })
+  }
+
+  const bodyBytes = request.method === 'GET' ? new Uint8Array(0) : new Uint8Array(await request.arrayBuffer())
+  if (bodyBytes.byteLength > MAX_WEBHOOK_BODY_BYTES) {
+    return new Response('Payload too large', { status: 413 })
+  }
+
+  const headers: Record<string, string> = {}
+  request.headers.forEach((value, key) => {
+    headers[key.toLowerCase()] = value
+  })
+  const query: Record<string, string> = {}
+  url.searchParams.forEach((value, key) => {
+    query[key] = value
+  })
+
+  const sessionStub = env.RELAY_SESSION.get(env.RELAY_SESSION.idFromName(unsealed.roomId))
+  return sessionStub.fetch(new Request('https://internal/webhook', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      deliveryId: crypto.randomUUID(),
+      hookId: unsealed.hookId,
+      method: request.method,
+      path: subPath,
+      query,
+      headers,
+      rawBodyBase64: bytesToBase64(bodyBytes),
+      receivedAt: new Date().toISOString(),
+    }),
+  }))
 }

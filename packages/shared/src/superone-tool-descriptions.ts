@@ -314,10 +314,24 @@ export const AUTOMATION_LIST_DESCRIPTION =
   "The main bot passes botId for another bot's routines, and passes the same botId when it updates or deletes one."
 
 export const AUTOMATION_APPLY_DESCRIPTION =
-  'Create or update a project automation. create needs name, prompt, schedule; update needs id plus any field (pause via enabled=false). ' +
+  'Create or update a project automation. create needs name, prompt, schedule (one-time, recurring, or manual for event/webhook-triggered automations); update needs id plus any field (pause via enabled=false). ' +
   'Call automation_list first for ids; remove with automation_delete. Subject to the session permission layer (may prompt for user confirmation; auto-allowed for a bot\'s own routines). ' +
   'For schedule and agentConfig shapes see read_manual({ domain: "product", topic: "automation" }). ' +
   'In a bot\'s session it manages that bot\'s routines: runTarget picks a background run or a Home Thread turn.'
+
+export const WEBHOOK_LIST_DESCRIPTION =
+  'List global webhooks on this host (reusable across projects and automations). Pass id for full details including Relay URL, secret status, bound target automations, script, and recent deliveries.'
+
+export const WEBHOOK_APPLY_DESCRIPTION =
+  'Create or update a global webhook endpoint. Webhooks execute an async JavaScript handler in an isolated worker thread and can either return an HTTP response directly or trigger one or more automations across any project via ctx.trigger(...) or declarative targets. ' +
+  'Always opens a confirmation card for user approval. Test scripts first with webhook_test.'
+
+export const WEBHOOK_DELETE_DESCRIPTION =
+  'Permanently delete webhooks by id (from webhook_list), revoking their URLs and encrypted secrets. Always opens a confirmation card.'
+
+export const WEBHOOK_TEST_DESCRIPTION =
+  'Dry-run a webhook JavaScript handler in an isolated worker thread against a mock HTTP request (method, headers, query, body) without actually launching any automation sessions. ' +
+  'Pass script directly or webhookId to test a saved webhook. Returns HTTP reply, simulated ctx.trigger calls, console logs, and timing.'
 
 export const AUTOMATION_DELETE_DESCRIPTION =
   'Permanently delete project automations by id (from automation_list). ' +

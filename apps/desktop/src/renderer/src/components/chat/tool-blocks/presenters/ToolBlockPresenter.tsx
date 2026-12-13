@@ -12,6 +12,8 @@ import {
   AskUserQuestionBlockPresenter,
   isAskUserQuestionDismissed,
 } from '@superone/chat-view/presenters/AskUserQuestionResult'
+import { openAutomationsTab } from '@/lib/activity/activity-panel-api'
+import { openEditAutomation } from '@/lib/automation-composer-actions'
 import { AutomationToolBlockPresenter as AutomationToolBlock, isAutomationToolName } from '@superone/chat-view/presenters/AutomationToolBlock'
 import { BotToolBlockPresenter as BotToolBlock, isBotToolName } from '@superone/chat-view/presenters/BotToolBlock'
 import { BrowserToolBlock } from '../BrowserToolBlock'
@@ -637,6 +639,21 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
           isError={isError}
           isDenied={isDenied}
           allowExpand={allowExpand}
+          onOpenAutomation={(automation) => {
+            const id = typeof automation.id === 'string' ? automation.id : undefined
+            if (id && window.app?.listAllAutomations) {
+              void window.app.listAllAutomations().then((all) => {
+                const match = all.find((item) => item.id === id)
+                if (match) {
+                  openEditAutomation({ automation: match })
+                } else {
+                  openAutomationsTab()
+                }
+              }).catch(() => openAutomationsTab())
+              return
+            }
+            openAutomationsTab()
+          }}
         />
       )
     }

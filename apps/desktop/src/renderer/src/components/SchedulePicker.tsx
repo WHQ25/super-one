@@ -34,14 +34,35 @@ function formatNextRun(d: Date): string {
   return format(d, 'MMM d HH:mm')
 }
 
+function normalizeTimeDraft(raw: string): string {
+  const parts = (raw || '09:00').split(':')
+  const h = Math.min(23, Math.max(0, parseInt(parts[0] ?? '', 10) || 0))
+  const m = Math.min(59, Math.max(0, parseInt(parts[1] ?? '', 10) || 0))
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+}
+
+/** A finished clock value. Partial text such as "14:3" is still being typed. */
+function finishedClock(raw: string): { hours: number; minutes: number } | null {
+  const match = /^(\d{2}):(\d{2})$/.exec(raw)
+  if (!match) return null
+  const hours = Number(match[1])
+  const minutes = Number(match[2])
+  if (hours > 23 || minutes > 59) return null
+  return { hours, minutes }
+}
+
 function TimePicker({
   value,
   onChange,
+  onFocus,
+  onBlur,
   onDelete,
   className,
 }: {
   value: string
   onChange: (v: string) => void
+  onFocus?: () => void
+  onBlur?: () => void
   onDelete?: () => void
   className?: string
 }) {
@@ -53,11 +74,10 @@ function TimePicker({
     }
   }
 
-  const handleBlur = () => {
-    const parts = (value || '09:00').split(':')
-    const h = Math.min(23, Math.max(0, parseInt(parts[0], 10) || 0))
-    const m = Math.min(59, Math.max(0, parseInt(parts[1], 10) || 0))
-    onChange(`${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`)
+  const handleBlur = (event: React.FocusEvent<HTMLInputElement>) => {
+    const next = normalizeTimeDraft(event.currentTarget.value)
+    if (next !== value) onChange(next)
+    onBlur?.()
   }
 
   return (
@@ -68,10 +88,12 @@ function TimePicker({
       <input
         type="text"
         inputMode="numeric"
-        value={value || '09:00'}
+        value={value}
         onChange={handleChange}
+        onFocus={onFocus}
         onBlur={handleBlur}
         placeholder="HH:MM"
+        aria-label="HH:MM"
         className="min-w-0 flex-1 bg-transparent text-center text-xs tabular-nums outline-none"
       />
       {onDelete && (
@@ -101,11 +123,16 @@ function OneTimeRow({
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
+  const [timeFocused, setTimeFocused] = useState(false)
   const parsed = new Date(iso)
   const validDate = Number.isNaN(parsed.getTime()) ? undefined : parsed
   const timeStr = validDate
     ? `${String(validDate.getHours()).padStart(2, '0')}:${String(validDate.getMinutes()).padStart(2, '0')}`
     : '09:00'
+  // The field is bound to an ISO instant, which cannot represent "14:3".
+  // Keep that text locally until it is a finished HH:MM or the field blurs.
+  const [timeDraft, setTimeDraft] = useState(timeStr)
+  if (!timeFocused && timeDraft !== timeStr) setTimeDraft(timeStr)
 
   const handleDate = (date: Date | undefined) => {
     if (!date) return
@@ -117,12 +144,16 @@ function OneTimeRow({
   }
 
   const handleTime = (nextTime: string) => {
-    const base = validDate ? new Date(validDate) : new Date()
-    const [hh, mm] = nextTime.split(':').map(Number)
-    if (!Number.isNaN(hh) && !Number.isNaN(mm)) {
-      base.setHours(hh, mm, 0, 0)
-      onChange(base.toISOString())
+    const finished = finishedClock(nextTime)
+    if (!finished) {
+      setTimeDraft(nextTime)
+      return
     }
+    setTimeDraft(nextTime)
+    const base = validDate ? new Date(validDate) : new Date()
+    base.setHours(finished.hours, finished.minutes, 0, 0)
+    const nextIso = base.toISOString()
+    if (nextIso !== iso) onChange(nextIso)
   }
 
   return (
@@ -144,8 +175,10 @@ function OneTimeRow({
         </PopoverContent>
       </Popover>
       <TimePicker
-        value={timeStr}
+        value={timeDraft}
         onChange={handleTime}
+        onFocus={() => setTimeFocused(true)}
+        onBlur={() => setTimeFocused(false)}
         onDelete={canDelete ? onDelete : undefined}
         className="w-28 shrink-0"
       />
@@ -162,7 +195,9 @@ export function SchedulePicker({
 }) {
   const { t } = useTranslation()
   const [advanced, setAdvanced] = useState(value.preset === 'custom')
-  const preset: SchedulePreset = (value.preset as SchedulePreset) ?? (value.type === 'one-time' ? 'once' : 'daily')
+  const preset: SchedulePreset | null = value.type === 'manual'
+    ? null
+    : (value.preset as SchedulePreset) ?? (value.type === 'one-time' ? 'once' : 'daily')
 
   const nextRuns = useMemo(() => computeNextRuns(value, 3), [value])
 
@@ -210,7 +245,9 @@ export function SchedulePicker({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-muted-foreground">{t('resources.schedule.label')}</span>
+        <span className="text-xs font-medium text-muted-foreground">
+          {advanced ? t('resources.schedule.cronExpression') : t('resources.schedule.timePicker')}
+        </span>
         <button
           type="button"
           className="text-[11px] text-muted-foreground underline"
@@ -391,17 +428,6 @@ export function SchedulePicker({
 
       {advanced && (
         <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-muted-foreground">{t('resources.schedule.cronExpression')}</span>
-            <button
-              type="button"
-              onClick={() => onChange(buildCustomSchedule(value, [...customCrons, '0 9 * * *']))}
-              className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] text-primary transition-colors hover:bg-primary/10"
-            >
-              <Plus className="size-3" />
-              <span>{t('resources.schedule.addCron')}</span>
-            </button>
-          </div>
           <div className="flex flex-col gap-1.5">
             {customCrons.map((expr, index) => (
               <div key={index} className="flex items-center gap-1">
@@ -428,6 +454,14 @@ export function SchedulePicker({
               </div>
             ))}
           </div>
+          <button
+            type="button"
+            onClick={() => onChange(buildCustomSchedule(value, [...customCrons, '0 9 * * *']))}
+            className="inline-flex w-fit items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] text-primary transition-colors hover:bg-primary/10"
+          >
+            <Plus className="size-3" />
+            <span>{t('resources.schedule.addCron')}</span>
+          </button>
         </div>
       )}
 

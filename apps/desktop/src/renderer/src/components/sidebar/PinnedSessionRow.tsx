@@ -17,6 +17,7 @@ import { useSessionDragOut } from './useSessionDragOut'
 import { SessionTitleAnimated } from './AnimatedSessionTitle'
 import { useSessionMenuItems, type SessionMenuCallbacks } from './useSessionMenuItems'
 import { useRemoteSendPending } from './SessionRow'
+import { harnessGlyphStatus } from './session-state-utils'
 import { SessionHoverCard, SessionHoverCardTrigger, sidebarHoverCardRowClass } from './multi-host/SessionHoverCard'
 import type { SessionHoverModel } from '@/lib/multi-host/session-hover'
 
@@ -112,15 +113,12 @@ export const PinnedSessionRow = memo(function PinnedSessionRow({
     deleting && 'opacity-50',
   )
   const HarnessIcon = resolveSessionIcon(session.provider, session.acpAgentId)
-  const harnessStatus: SessionIconProps['status'] = isRunning
-    ? 'running'
-    : status === 'background'
-      ? 'background'
-      : isUnseen && session.botControl !== 'bot'
-        ? 'unseen'
-        : session.isAutomation
-          ? 'automation'
-          : 'default'
+  const harnessStatus = harnessGlyphStatus({
+    isRunning,
+    isBackground: status === 'background',
+    isUnseen: isUnseen && session.botControl !== 'bot',
+    isAutomation: session.isAutomation,
+  })
 
   const { rowRef, dragHandlers, dragPreview } = useSessionDragOut({
     folderPath: session.folderPath,

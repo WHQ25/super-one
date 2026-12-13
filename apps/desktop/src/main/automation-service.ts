@@ -6,6 +6,7 @@ import {
   updateAutomationRunStatus,
   updateAutomation as dbUpdateAutomation,
   computeNextRunAt,
+  clearStaleRunningAutomations,
   refreshAllNextRunAt,
   recordAutomationFailure,
   resetAutomationFailures,
@@ -15,6 +16,7 @@ import type { BotRoutineRunner } from './bots/bot-routines'
 import type { BrowserWindow } from 'electron'
 import type { Automation, AgentEvent, AutomationRunStatus } from '@superone/shared/agent-types'
 import { AgentIpcChannels } from '@superone/shared/agent-types'
+import { buildWebhookTriggerPrompt, type WebhookTriggerInput } from '@superone/runtime/webhooks'
 
 const POLL_INTERVAL_MS = 30_000
 /** A bot routine is switched off after this many failed runs in a row. */
@@ -64,6 +66,7 @@ export function runAutomationNow(automationId: string): Promise<AutomationRunRes
 export class AutomationService {
   private pollInterval: ReturnType<typeof setInterval> | null = null
   private runningAutomations = new Set<string>()
+  private pendingWebhookTriggers = new Map<string, WebhookTriggerInput>()
   private mainWindow: BrowserWindow | null = null
   private agentService: AgentService | null = null
   private botRoutines: BotRoutineRunner | null = null
@@ -94,6 +97,10 @@ export class AutomationService {
   start(): void {
     log.info('[AutomationService] starting scheduler')
     try {
+      const cleared = clearStaleRunningAutomations()
+      if (cleared > 0) {
+        log.warn(`[AutomationService] cleared ${cleared} stale running automation(s)`)
+      }
       refreshAllNextRunAt()
     } catch (e) {
       log.error('[AutomationService] failed to refresh nextRunAt on startup:', e)
@@ -109,6 +116,41 @@ export class AutomationService {
       this.pollInterval = null
     }
     this.runningAutomations.clear()
+    this.pendingWebhookTriggers.clear()
+  }
+
+  async triggerFromWebhook(
+    input: WebhookTriggerInput,
+  ): Promise<{ status: 'started' | 'queued' | 'skipped' | 'error'; reason?: string }> {
+    const automation = getAutomation(input.automationId)
+    if (!automation) return { status: 'error', reason: 'not_found' }
+    if (!automation.enabled) return { status: 'skipped', reason: 'disabled' }
+    if (this.runningAutomations.has(automation.id)) {
+      if (input.concurrency === 'queue-latest') {
+        this.pendingWebhookTriggers.set(automation.id, input)
+        return { status: 'queued' }
+      }
+      return { status: 'skipped', reason: 'already_running' }
+    }
+    const promptOverride = buildWebhookTriggerPrompt(automation.prompt, input)
+    const webhookTrigger: import('@superone/shared/agent-types').WebhookTriggerMessageMeta = {
+      automationId: automation.id,
+      automationName: automation.name,
+      webhookId: input.webhookId,
+      webhookName: input.webhookName,
+      deliveryId: input.deliveryId,
+      receivedAt: input.receivedAt,
+      ...(input.summary ? { summary: input.summary } : {}),
+      ...(input.payload !== undefined ? { payload: input.payload } : {}),
+    }
+    this.executeAutomation(automation, {
+      promptOverride,
+      userMessageContent: [{ type: 'text', text: automation.prompt }],
+      webhookTrigger,
+    }).catch((err) => {
+      log.error(`[AutomationService] webhook execution failed for ${automation.id}:`, err)
+    })
+    return { status: 'started' }
   }
 
   /** Run now and settle with how the run ended. */
@@ -139,19 +181,29 @@ export class AutomationService {
         awake ??= (await this.awake?.isFullyAwake()) ?? true
         if (!awake) continue
       }
+      log.info(`[AutomationService] triggering due automation: ${automation.id} (${automation.name}) nextRunAt=${automation.nextRunAt ?? 'none'}`)
       this.executeAutomation(automation).catch((err) => {
         log.error(`[AutomationService] execution failed for ${automation.id}:`, err)
       })
     }
   }
 
-  private async executeAutomation(automation: Automation): Promise<AutomationRunResult> {
+  private async executeAutomation(
+    automation: Automation,
+    runInput?: {
+      promptOverride?: string
+      userMessageContent?: import('@superone/shared/agent-types').ContentBlock[]
+      webhookTrigger?: import('@superone/shared/agent-types').WebhookTriggerMessageMeta
+    },
+  ): Promise<AutomationRunResult> {
     if (!this.agentService) {
       log.error('[AutomationService] agentService not set')
       return { status: 'error' }
     }
 
-    if (automation.botId) return this.executeBotRoutine(automation)
+    if (automation.botId) return this.executeBotRoutine(runInput?.promptOverride ? { ...automation, prompt: runInput.promptOverride } : automation)
+
+    const effectivePrompt = runInput?.promptOverride ?? automation.prompt
 
     return this.withLifecycle(automation, async () => {
       // Unified SessionManager path for all harnesses (claude / codex / acp / opencode).
@@ -159,7 +211,9 @@ export class AutomationService {
       // other harnesses wait for message_complete / error on the session.
       if (automation.agentConfig.type === 'codex') {
         const result = await this.agentService!.runAutomationSession(automation.projectPath, {
-          content: automation.prompt,
+          content: effectivePrompt,
+          userMessageContent: runInput?.userMessageContent,
+          webhookTrigger: runInput?.webhookTrigger,
           agentConfig: automation.agentConfig,
           automationId: automation.id,
           automationName: automation.name,
@@ -169,8 +223,10 @@ export class AutomationService {
 
       let sdkSessionId: string | undefined
       let unsub: (() => void) | undefined
+      let resolveCompletion!: () => void
       try {
         const completionPromise = new Promise<void>((resolve, reject) => {
+          resolveCompletion = resolve
           unsub = this.agentService!.addEventSubscriber((event: AgentEvent) => {
             if (!sdkSessionId && event.type === 'session_init' && event.session?.sessionId && event.projectPath === automation.projectPath) {
               sdkSessionId = event.session.sessionId
@@ -183,12 +239,18 @@ export class AutomationService {
         })
 
         const result = await this.agentService!.runAutomationSession(automation.projectPath, {
-          content: automation.prompt,
+          content: effectivePrompt,
+          userMessageContent: runInput?.userMessageContent,
+          webhookTrigger: runInput?.webhookTrigger,
           agentConfig: automation.agentConfig,
           automationId: automation.id,
           automationName: automation.name,
+          onSessionCreated: (sid) => {
+            sdkSessionId = sid
+          },
         })
         if (result.sessionId) sdkSessionId = result.sessionId
+        if (result.completed) resolveCompletion()
 
         await completionPromise
         return sdkSessionId
@@ -242,6 +304,11 @@ export class AutomationService {
       return { status: 'error', sessionId }
     } finally {
       this.runningAutomations.delete(automation.id)
+      const queued = this.pendingWebhookTriggers.get(automation.id)
+      if (queued) {
+        this.pendingWebhookTriggers.delete(automation.id)
+        void this.triggerFromWebhook(queued)
+      }
     }
   }
 
@@ -283,6 +350,11 @@ export class AutomationService {
       return this.botRoutineFailed(automation, startedAt, err instanceof Error ? err.message : String(err))
     } finally {
       this.runningAutomations.delete(automation.id)
+      const queued = this.pendingWebhookTriggers.get(automation.id)
+      if (queued) {
+        this.pendingWebhookTriggers.delete(automation.id)
+        void this.triggerFromWebhook(queued)
+      }
     }
   }
 

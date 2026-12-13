@@ -32,6 +32,7 @@ export function scheduleOneTimeDates(schedule: AutomationSchedule): Date[] {
 
 export function computeNextRuns(schedule: AutomationSchedule, count = 3, after?: Date): Date[] {
   if (count <= 0) return []
+  if (schedule.type === 'manual') return []
   if (schedule.type === 'one-time') {
     const threshold = (after ?? new Date()).getTime()
     return scheduleOneTimeDates(schedule)
@@ -78,6 +79,7 @@ export function minimumIntervalMinutes(schedule: AutomationSchedule, samples = 6
 }
 
 export function computeNextRunAt(schedule: AutomationSchedule, after?: Date): string | undefined {
+  if (schedule.type === 'manual') return undefined
   if (schedule.type === 'one-time') {
     if (Array.isArray(schedule.runAts) && schedule.runAts.length > 0) {
       const dates = scheduleOneTimeDates(schedule)

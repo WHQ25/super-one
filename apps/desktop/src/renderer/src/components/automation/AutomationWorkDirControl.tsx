@@ -76,7 +76,10 @@ export function AutomationWorkDirControl() {
     setEnvironmentError(null)
   }
 
+  const isReadOnly = Boolean(draft?.busy || draft?.mode === 'view')
+
   const handleOpenChange = useCallback((open: boolean) => {
+    if (isReadOnly) return
     setPopoverOpen(open)
     if (open) {
       setEnvironmentError(null)
@@ -255,11 +258,12 @@ export function AutomationWorkDirControl() {
   const chipTitle = `${environmentName} · ${pendingState ? workDirTitle(pendingState, t) : locationLabel}`
 
   return (
-    <Popover open={popoverOpen} onOpenChange={handleOpenChange}>
+    <Popover open={popoverOpen && !isReadOnly} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="flex min-w-0 max-w-full shrink items-center gap-1 overflow-hidden rounded-lg px-2 py-1 transition-colors hover:bg-muted hover:text-foreground"
+          disabled={isReadOnly}
+          className="flex min-w-0 max-w-full shrink items-center gap-1 overflow-hidden rounded-lg px-2 py-1 transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
           title={chipTitle}
         >
           <LocationChip

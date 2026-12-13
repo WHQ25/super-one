@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { ChevronDown, ClipboardList } from 'lucide-react'
+import { CalendarClock, ChevronDown, ClipboardList, Webhook } from 'lucide-react'
+import type { AutomationTriggerMessageMeta, WebhookTriggerMessageMeta } from '@superone/shared/agent-types'
 import type { BotAvatar } from '@superone/shared/bot'
 import { cn } from '@superone/ui/lib/utils'
 import { sessionLinkOn } from '@superone/shared/session-link'
@@ -24,6 +25,32 @@ function BotChip({ bot }: { bot: { id: string; name: string; emoji?: string; ava
   )
 }
 
+function AutomationChip({ automation }: { automation: { id: string; name: string; onClick?: () => void } }) {
+  const content = (
+    <>
+      <CalendarClock className="size-3 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 truncate">{automation.name}</span>
+    </>
+  )
+  if (!automation.onClick) {
+    return (
+      <span data-automation-chip={automation.id} className="inline-flex min-w-0 items-center gap-1 rounded-md bg-muted px-1.5 py-px text-foreground">
+        {content}
+      </span>
+    )
+  }
+  return (
+    <button
+      type="button"
+      data-automation-chip={automation.id}
+      onClick={automation.onClick}
+      className="inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-md bg-muted px-1.5 py-px text-foreground transition-colors hover:bg-muted/80"
+    >
+      {content}
+    </button>
+  )
+}
+
 export interface CollabTaskBubblePresenterProps {
   /** The rendered markdown body; each host brings its own renderer. */
   children: ReactNode
@@ -35,12 +62,29 @@ export interface CollabTaskBubblePresenterProps {
   fromEnvironmentId?: string
   /** A bot started this work session: its chip (avatar and name) stands where the session chip would. */
   fromBot?: { id: string; name: string; emoji?: string; avatar?: BotAvatar }
+  fromAutomation?: { id: string; name: string; kind?: 'schedule' | 'webhook'; onClick?: () => void }
+  chips?: ReactNode
   /** Action row under the bubble — the desktop's hover timestamp and copy, as on user bubbles. */
   actions?: ReactNode
   /** Gesture handlers spread onto the bubble itself (phone long-press menu). */
   bubbleProps?: HTMLAttributes<HTMLDivElement>
   /** Floating menu anchored to the bubble's wrapper; rendered when open. */
   menu?: ReactNode
+}
+
+export function automationSourceFromMeta(
+  webhookTrigger?: WebhookTriggerMessageMeta,
+  automationTrigger?: AutomationTriggerMessageMeta,
+  onClick?: () => void,
+): CollabTaskBubblePresenterProps['fromAutomation'] {
+  const trigger = webhookTrigger ?? automationTrigger
+  if (!trigger) return undefined
+  return {
+    id: trigger.automationId,
+    name: trigger.automationName,
+    kind: webhookTrigger ? 'webhook' : 'schedule',
+    onClick,
+  }
 }
 
 /**
@@ -55,6 +99,8 @@ export function CollabTaskBubblePresenter({
   fromSessionId,
   fromEnvironmentId,
   fromBot,
+  fromAutomation,
+  chips,
   actions,
   bubbleProps,
   menu,
@@ -95,12 +141,24 @@ export function CollabTaskBubblePresenter({
     <div className="mb-0.5 flex w-0 min-w-full justify-end">
       <div className="group/copy relative flex min-w-0 max-w-[90%] flex-col items-end hover:z-30 focus-within:z-30">
         <div className="mb-1 flex max-w-full items-center gap-1.5 px-0.5 text-xs text-muted-foreground">
-          <ClipboardList className="size-3 shrink-0 opacity-80" />
+          {fromAutomation?.kind === 'webhook'
+            ? <Webhook className="size-3 shrink-0 opacity-80" />
+            : <ClipboardList className="size-3 shrink-0 opacity-80" />}
           {/* A flex row, not inline truncation: the chip shrinks and ellipsizes its own
               title instead of being clipped whole. `whitespace-pre` keeps the spaces
               around it that flex would otherwise collapse. */}
           <span className="flex min-w-0 items-center overflow-hidden whitespace-pre">
-            {fromBot
+            {fromAutomation
+              ? (
+                <Trans
+                  i18nKey="chat.collaboration.taskFrom"
+                  values={{ title: fromAutomation.name }}
+                  components={{
+                    title: <AutomationChip automation={fromAutomation} />,
+                  }}
+                />
+              )
+              : fromBot
               ? (
                 <Trans
                   i18nKey="chat.collaboration.taskFrom"
@@ -139,6 +197,7 @@ export function CollabTaskBubblePresenter({
             )}
           >
             <div ref={bodyRef} className="px-3 py-2">
+              {chips ? <div className="mb-1.5 flex flex-wrap gap-1">{chips}</div> : null}
               {children}
             </div>
           </div>

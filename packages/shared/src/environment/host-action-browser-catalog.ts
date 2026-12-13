@@ -96,6 +96,8 @@ const SUPERONE_READ_NAMES = new Set<string>([
   'miniapp_list',
   'mcp_app_tools_list',
   'automation_list',
+  'webhook_list',
+  'webhook_test',
   'device_list',
   'device_snapshot',
   'device_query',

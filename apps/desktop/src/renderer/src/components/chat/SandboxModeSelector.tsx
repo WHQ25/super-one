@@ -64,6 +64,7 @@ interface SandboxModePopoverProps {
   onOpenSettings?: () => void
   /** Restrict offered modes (Cursor: off/on only). */
   availableModes?: SandboxMode[]
+  disabled?: boolean
 }
 
 export function SandboxModePopover({
@@ -75,6 +76,7 @@ export function SandboxModePopover({
   showNotReadyHint = false,
   onOpenSettings,
   availableModes,
+  disabled = false,
 }: SandboxModePopoverProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -107,10 +109,12 @@ export function SandboxModePopover({
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open && !disabled} onOpenChange={(next) => { if (!disabled) setOpen(next) }}>
       <PopoverTrigger asChild>
         <button
-          className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors ${current.color} ${current.hoverBg}`}
+          type="button"
+          disabled={disabled}
+          className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors disabled:pointer-events-none disabled:opacity-50 ${current.color} ${current.hoverBg}`}
           title={triggerTitle}
         >
           {current.icon}

@@ -1,17 +1,10 @@
 import { format } from 'date-fns'
-import { CalendarClock, Loader2, PenLine, Play } from 'lucide-react'
+import { CalendarClock } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ChatMessage as ChatMessageModel } from '@superone/shared/agent-types'
 import { computeNextRunAt } from '@superone/runtime/automations/schedule'
-import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { ChatMessage } from '@/components/chat/transcript/ChatMessage'
-import {
-  enterAutomationEditMode,
-  isAutomationTargetUnavailable,
-  runActiveAutomationNow,
-} from '@/lib/automation-composer-actions'
 import { useAutomationComposerStore } from '@/stores/automation-composer'
-import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import { AutomationStatusBanner } from './AutomationScheduleControl'
 
 function formatNextRunTime(iso: string | undefined): string | null {
@@ -24,7 +17,6 @@ function formatNextRunTime(iso: string | undefined): string | null {
 export function AutomationViewBody() {
   const { t } = useTranslation()
   const draft = useAutomationComposerStore((state) => state.active)
-  const environments = useMultiHostSidebarStore((state) => state.environments)
 
   // The compiler memoizes this on the fields it reads.
   const promptMessage: ChatMessageModel | null = draft?.editAutomation
@@ -40,7 +32,6 @@ export function AutomationViewBody() {
 
   if (!draft || !draft.editAutomation || !promptMessage) return null
 
-  const unavailable = isAutomationTargetUnavailable(draft.projectPath, environments)
   const nextRunIso = computeNextRunAt(draft.schedule) ?? draft.editAutomation.nextRunAt
   const nextRunFormatted = formatNextRunTime(nextRunIso)
   const nextRunLabel = !draft.enabled
@@ -62,36 +53,12 @@ export function AutomationViewBody() {
               hideUserActions
             />
           </div>
-          <div className="mt-1 flex items-center justify-end gap-2 pr-1">
-            {nextRunLabel && (
-              <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                <CalendarClock className="size-3 shrink-0" />
-                <span className="truncate" data-testid="automation-next-run">{nextRunLabel}</span>
-              </div>
-            )}
-            <div className="flex shrink-0 items-center gap-0.5">
-              <IconButton
-                size="xs"
-                variant="nested"
-                aria-label={t('sidebar.contextMenu.runNow')}
-                tooltip={t('sidebar.contextMenu.runNow')}
-                disabled={draft.running || unavailable}
-                onClick={() => void runActiveAutomationNow()}
-              >
-                {draft.running ? <Loader2 className="size-3 animate-spin" /> : <Play className="size-3" />}
-              </IconButton>
-              <IconButton
-                size="xs"
-                variant="nested"
-                aria-label={t('sidebar.contextMenu.edit')}
-                tooltip={t('sidebar.contextMenu.edit')}
-                disabled={draft.busy}
-                onClick={() => enterAutomationEditMode()}
-              >
-                <PenLine className="size-3" />
-              </IconButton>
+          {nextRunLabel && (
+            <div className="mt-1 flex items-center justify-end gap-1.5 pr-1 text-xs text-muted-foreground">
+              <CalendarClock className="size-3 shrink-0" />
+              <span className="truncate" data-testid="automation-next-run">{nextRunLabel}</span>
             </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

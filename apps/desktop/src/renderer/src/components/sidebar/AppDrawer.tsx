@@ -1,10 +1,10 @@
 import { useState, useCallback, useMemo, useEffect, type DragEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Blocks, ChevronDown, ChevronRight, Maximize, PackagePlus, Plus, Store } from 'lucide-react'
+import { Blocks, CalendarClock, ChevronDown, ChevronRight, Maximize, PackagePlus, Plus, Store, Webhook } from 'lucide-react'
 import { ScrollArea } from '@superone/ui/components/ui/scroll-area'
 import { useAppStore } from '@/stores/app'
 import { useMiniAppStore } from '@/stores/miniapp'
-import { maximizeActivityPanel } from '@/lib/activity/activity-panel-api'
+import { maximizeActivityPanel, openAutomationsTab, openWebhooksTab } from '@/lib/activity/activity-panel-api'
 import { useChatStore } from '@/stores/chat'
 import { useShallow } from 'zustand/react/shallow'
 import { cn } from '@superone/ui/lib/utils'
@@ -111,7 +111,7 @@ export function AppDrawer() {
   useEffect(() => {
     void loadGlobalMcpAppEntrypoints(currentFolder ?? '', { discover: false })
   }, [currentFolder])
-  const totalApps = allApps.length + visibleMcpApps.length
+  const totalApps = allApps.length + visibleMcpApps.length + 2
   const stackedApps = allApps.slice(0, MAX_STACKED_ICONS)
 
   const [appOrder, setAppOrder] = useState<string[]>([])
@@ -305,6 +305,71 @@ export function AppDrawer() {
                   className="sidebar-scroll max-h-96 min-h-0 [&_[data-slot=scroll-area-viewport]]:max-h-[inherit] [&_[data-slot=scroll-area-viewport]]:overscroll-contain [&_[data-slot=scroll-area-viewport]>div]:block!"
                 >
                   <div className="px-1 py-1">
+                    <div className="space-y-0.5 pb-1">
+                      <div
+                        className="group/sapp flex cursor-pointer items-center gap-2.5 overflow-hidden rounded-md px-2 py-1.5 text-left transition-colors hover:bg-sidebar-hover"
+                        onClick={() => {
+                          setExpanded(false)
+                          openWebhooksTab()
+                        }}
+                      >
+                        <div className="flex size-6 shrink-0 items-center justify-center rounded-[6px] bg-primary/10 text-primary">
+                          <Webhook className="size-3.5" />
+                        </div>
+                        <div className="flex w-0 flex-1 flex-col overflow-hidden">
+                          <span className="truncate text-[13px]">{t('webhooks.title', { defaultValue: 'Webhooks' })}</span>
+                          <span className="truncate text-[11px] text-sidebar-foreground/50">
+                            {t('webhooks.appSubtitle', { defaultValue: 'HTTP endpoints & script router' })}
+                          </span>
+                        </div>
+                        <IconButton
+                          size="sm"
+                          variant="nested"
+                          className="ml-1 opacity-0 transition-all group-hover/sapp:opacity-100"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setExpanded(false)
+                            openWebhooksTab()
+                            maximizeActivityPanel()
+                          }}
+                          tooltip="Open maximized"
+                        >
+                          <Maximize />
+                        </IconButton>
+                      </div>
+                      <div
+                        className="group/sapp flex cursor-pointer items-center gap-2.5 overflow-hidden rounded-md px-2 py-1.5 text-left transition-colors hover:bg-sidebar-hover"
+                        onClick={() => {
+                          setExpanded(false)
+                          openAutomationsTab()
+                        }}
+                      >
+                        <div className="flex size-6 shrink-0 items-center justify-center rounded-[6px] bg-primary/10 text-primary">
+                          <CalendarClock className="size-3.5" />
+                        </div>
+                        <div className="flex w-0 flex-1 flex-col overflow-hidden">
+                          <span className="truncate text-[13px]">{t('resources.automations', { defaultValue: 'Automations' })}</span>
+                          <span className="truncate text-[11px] text-sidebar-foreground/50">
+                            {t('automations.appSubtitle', { defaultValue: 'Scheduled & event tasks' })}
+                          </span>
+                        </div>
+                        <IconButton
+                          size="sm"
+                          variant="nested"
+                          className="ml-1 opacity-0 transition-all group-hover/sapp:opacity-100"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setExpanded(false)
+                            openAutomationsTab()
+                            maximizeActivityPanel()
+                          }}
+                          tooltip="Open maximized"
+                        >
+                          <Maximize />
+                        </IconButton>
+                      </div>
+                    </div>
+                    {orderedApps.length > 0 ? <div className="mx-2 my-1 h-px bg-sidebar-border/60" /> : null}
                     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
                       <SortableContext items={orderedApps.map((a) => a.id)} strategy={verticalListSortingStrategy}>
                         {orderedApps.map((app, i) => (

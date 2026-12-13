@@ -17,6 +17,7 @@ export function HarnessPermissionPopover({
   value,
   onChange,
   labelClassName,
+  disabled = false,
 }: {
   harnessId: HarnessId
   /** Unset shows the harness's own default, which is what the launch would start in. */
@@ -24,6 +25,7 @@ export function HarnessPermissionPopover({
   onChange: (mode: PermissionMode) => void
   /** Extra classes on the trigger's label and chevron, e.g. to hide them when space runs out. */
   labelClassName?: string
+  disabled?: boolean
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -39,11 +41,12 @@ export function HarnessPermissionPopover({
   const label = t(view.labelKey)
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open && !disabled} onOpenChange={(next) => { if (!disabled) setOpen(next) }}>
       <PopoverTrigger asChild>
         <button
           type="button"
-          className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors ${view.toneClass}`}
+          disabled={disabled}
+          className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors disabled:pointer-events-none disabled:opacity-50 ${view.toneClass}`}
           title={label}
         >
           {view.icon}

@@ -709,7 +709,40 @@ export interface PermissionDenialInfo {
 }
 
 /** How a user-role transcript bubble entered the session (omitted = human composer). */
-export type ChatMessageSource = 'user' | 'collaboration' | 'task-notification' | 'doubao-voice' | 'gemini-voice'
+export type ChatMessageSource = 'user' | 'collaboration' | 'task-notification' | 'doubao-voice' | 'gemini-voice' | 'automation'
+
+export type {
+  WebhookMethod,
+  WebhookTargetConcurrency,
+  WebhookTarget,
+  Webhook,
+  CreateWebhookRequest,
+  UpdateWebhookRequest,
+  WebhookDeliveryTargetResult,
+  WebhookDeliveryStatus,
+  WebhookDeliveryRecord,
+  WebhookDetail,
+  WebhookTestRequest,
+  WebhookTestResult,
+  WebhookConfirmOperation,
+  WebhookConfirmTargetView,
+  WebhookConfirmItem,
+  WebhookConfirmPayload,
+} from './webhook-types'
+
+export interface AutomationTriggerMessageMeta {
+  automationId: string
+  automationName: string
+}
+
+export interface WebhookTriggerMessageMeta extends AutomationTriggerMessageMeta {
+  webhookId?: string
+  webhookName?: string
+  deliveryId: string
+  receivedAt: string
+  summary?: string
+  payload?: unknown
+}
 
 export interface CollaborationMessageMeta {
   /** initial_task = parent-approved launch task; mailbox = session_send content shown in UI. */
@@ -943,6 +976,8 @@ export interface MessageMetadata {
   /** A host wake carrying text the user wrote; any other host wake is hidden (see `isModelOnlyHostWake`). */
   userAuthored?: boolean
   collaboration?: CollaborationMessageMeta
+  automationTrigger?: AutomationTriggerMessageMeta
+  webhookTrigger?: WebhookTriggerMessageMeta
   /**
    * Grok `last_turn_summary` — one-line dashboard fragment for this assistant turn.
    * Rendered above the turn footer (not as a standalone system marker).
@@ -1500,6 +1535,7 @@ export interface PermissionRequest {
     | 'computer_use_grant'
     | 'session_cleanup_confirm'
     | 'automation_confirm'
+    | 'webhook_confirm'
     | 'bot_confirm'
     | 'webmcp_trust_confirm'
     | 'device_control_confirm'
@@ -1540,6 +1576,7 @@ export interface PermissionRequest {
   sessionCleanupConfirm?: SessionCleanupConfirmPayload
   /** Present only when requestKind === 'automation_confirm'. */
   automationConfirm?: AutomationConfirmPayload
+  webhookConfirm?: import('./webhook-types').WebhookConfirmPayload
   /** Present only when requestKind === 'bot_confirm'. */
   botConfirm?: import('./bot').BotConfirmPayload
   /** Present only when requestKind === 'input_request'; the form itself is `schemaForm`. */
@@ -2846,6 +2883,8 @@ export interface SendMessageRequest {
   /** A host wake carrying text the user wrote; the transcript shows it (see `isModelOnlyHostWake`). */
   userAuthored?: boolean
   collaboration?: CollaborationMessageMeta
+  automationTrigger?: AutomationTriggerMessageMeta
+  webhookTrigger?: WebhookTriggerMessageMeta
   /** Cursor local: expire wedged run before this send (LocalSendOptions.force). */
   force?: boolean
   /** Cursor-specific send extras. */
@@ -3109,7 +3148,7 @@ export type AgentRunConfig = ClaudeRunConfig | CodexRunConfig | AcpRunConfig | O
 
 // ─── Automation ───
 
-export type AutomationScheduleType = 'one-time' | 'recurring'
+export type AutomationScheduleType = 'one-time' | 'recurring' | 'manual'
 /** `skipped`: a bot's Home Thread routine that was due while the thread was busy, waiting or in error. */
 export type AutomationRunStatus = 'idle' | 'running' | 'completed' | 'error' | 'skipped'
 
@@ -5350,10 +5389,20 @@ export const AgentIpcChannels = {
 
   // Automations
   AUTOMATIONS_LIST: 'automations:list',
+  AUTOMATIONS_LIST_ALL: 'automations:list-all',
   AUTOMATIONS_CREATE: 'automations:create',
   AUTOMATIONS_UPDATE: 'automations:update',
   AUTOMATIONS_DELETE: 'automations:delete',
   AUTOMATIONS_RUN_NOW: 'automations:run-now',
+  WEBHOOKS_LIST: 'webhooks:list',
+  WEBHOOKS_GET: 'webhooks:get',
+  WEBHOOKS_CREATE: 'webhooks:create',
+  WEBHOOKS_UPDATE: 'webhooks:update',
+  WEBHOOKS_DELETE: 'webhooks:delete',
+  WEBHOOKS_SET_SECRET: 'webhooks:set-secret',
+  WEBHOOKS_DELETE_SECRET: 'webhooks:delete-secret',
+  WEBHOOKS_TEST: 'webhooks:test',
+  WEBHOOKS_CHANGED: 'webhooks:changed',
   /** Run lifecycle (running/completed/error) for a single automation. */
   AUTOMATIONS_EVENT: 'automations:event',
   /** List mutation (create/update/delete) — renderer should re-list. Optional projectPath scopes refresh. */

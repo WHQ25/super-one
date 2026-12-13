@@ -137,6 +137,7 @@ export interface AutomationStore {
     sessionId?: string,
     nextRunAt?: string | null,
   ): void
+  clearStaleRunning?(): number
   refreshAllNextRunAt(): void
 }
 
@@ -267,6 +268,13 @@ export function createAutomationStore(
            WHERE id = ?`,
         ).run(now, status, sessionId ?? null, nextRunAt ?? null, now, id)
       }
+    },
+
+    clearStaleRunning() {
+      const now = new Date().toISOString()
+      return db
+        .prepare("UPDATE automations SET last_run_status = 'error', updated_at = ? WHERE last_run_status = 'running'")
+        .run(now).changes
     },
 
     refreshAllNextRunAt() {

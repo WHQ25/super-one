@@ -74,6 +74,7 @@
     "./presenters/CodexPlanBlock": "./src/presenters/CodexPlanBlock.tsx",
     "./presenters/CodexCommandBlock": "./src/presenters/CodexCommandBlock.tsx",
     "./presenters/CollabTaskBubble": "./src/presenters/CollabTaskBubble.tsx",
+    "./presenters/WebhookPayloadChip": "./src/presenters/WebhookPayloadChip.tsx",
     "./presenters/CollapsibleOutput": "./src/presenters/CollapsibleOutput.tsx",
     "./presenters/ComputerUseToolBlock": "./src/presenters/ComputerUseToolBlock.tsx",
     "./presenters/AntigravityBuiltinToolBlocks": "./src/presenters/AntigravityBuiltinToolBlocks.tsx",

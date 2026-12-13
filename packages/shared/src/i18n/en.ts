@@ -493,6 +493,7 @@ export type Messages = {
     next: string
     terminal: string
     edit: string
+    add: string
   }
   bots: {
     row: {
@@ -4141,6 +4142,15 @@ export type Messages = {
       expandTask: string
       collapseTask: string
     }
+    webhook: {
+      payloadChip: string
+      popoverTitle: string
+      deliveryId: string
+      receivedAt: string
+      summary: string
+      payload: string
+      emptyPayload: string
+    }
     schedules: {
       title: string
       recurring: string
@@ -6028,6 +6038,7 @@ export type Messages = {
     }
     schedule: {
       label: string
+      timePicker: string
       simple: string
       advanced: string
       preset: {
@@ -6036,7 +6047,9 @@ export type Messages = {
         daily: string
         weekly: string
         monthly: string
+        manual: string
       }
+      manual: string
       dayOfMonth: string
       addTime: string
       addCron: string
@@ -6074,6 +6087,41 @@ export type Messages = {
       enabled: string
       enabledOn: string
       enabledOff: string
+      searchPlaceholder: string
+      emptyList: string
+      noMatches: string
+      filterByStatus: string
+      webhookTrigger: string
+      webhooksCount: string
+      status: string
+      deleteConfirmTitle: string
+      deleteConfirmDescription: string
+      webhookSectionTitle: string
+      webhookUrl: string
+      copyWebhookUrl: string
+      relayConnected: string
+      relayOffline: string
+      webhookScript: string
+      webhookScriptLines: string
+      webhookEditScript: string
+      webhookSaveScript: string
+      webhookMethods: string
+      webhookCooldownSeconds: string
+      webhookConcurrency: string
+      webhookConcurrencySkip: string
+      webhookConcurrencyQueueLatest: string
+      webhookSecrets: string
+      webhookSecretNamePlaceholder: string
+      webhookSecretValuePlaceholder: string
+      webhookAddSecret: string
+      webhookGenerateSecret: string
+      webhookSaveSecret: string
+      webhookDeleteSecret: string
+      webhookSecretNotConfigured: string
+      webhookSecretInvalidName: string
+      webhookSecretSaveFailed: string
+      webhookNotFound: string
+      webhookSaveFirstForSecrets: string
       agentSettingsShow: string
       agentSettingsHide: string
       select: string
@@ -7216,6 +7264,7 @@ export const en: Messages = {
     next: 'Next',
     terminal: 'Terminal',
     edit: 'Edit',
+    add: 'Add',
   },
   bots: {
     row: {
@@ -10907,6 +10956,15 @@ export const en: Messages = {
       expandTask: 'Expand',
       collapseTask: 'Collapse',
     },
+    webhook: {
+      payloadChip: 'Webhook payload',
+      popoverTitle: 'Webhook payload',
+      deliveryId: 'Delivery ID',
+      receivedAt: 'Received at',
+      summary: 'Summary',
+      payload: 'Payload',
+      emptyPayload: 'No payload body',
+    },
     schedules: {
       title: 'Scheduled Wakeups',
       recurring: 'Recurring',
@@ -12792,6 +12850,7 @@ export const en: Messages = {
     },
     schedule: {
       label: 'Schedule',
+      timePicker: 'Time Picker',
       simple: 'Simple',
       advanced: 'Advanced',
       preset: {
@@ -12800,7 +12859,9 @@ export const en: Messages = {
         daily: 'daily',
         weekly: 'weekly',
         monthly: 'monthly',
+        manual: 'manual',
       },
+      manual: 'Manual / Event',
       dayOfMonth: 'Day {{days}}',
       addTime: 'Add Time',
       addCron: 'Add Cron',
@@ -12838,6 +12899,41 @@ export const en: Messages = {
       enabled: 'Enabled',
       enabledOn: 'Scheduler will run this automation',
       enabledOff: 'Paused — will not run on schedule',
+      searchPlaceholder: 'Filter automations…',
+      emptyList: 'No automations yet.',
+      noMatches: 'No matching automations.',
+      filterByStatus: 'Filter by status',
+      webhookTrigger: 'Webhook',
+      webhooksCount: '{{count}} webhooks',
+      status: 'Status',
+      deleteConfirmTitle: 'Delete “{{name}}”?',
+      deleteConfirmDescription: 'This automation will be permanently removed and will no longer run on schedule.',
+      webhookSectionTitle: 'Webhook',
+      webhookUrl: 'Webhook URL',
+      copyWebhookUrl: 'Copy webhook URL',
+      relayConnected: 'Relay connected',
+      relayOffline: 'Relay offline',
+      webhookScript: 'Verification & filter script',
+      webhookScriptLines: '{{count}} lines',
+      webhookEditScript: 'Edit script',
+      webhookSaveScript: 'Save script',
+      webhookMethods: 'Methods',
+      webhookCooldownSeconds: 'Cooldown (s)',
+      webhookConcurrency: 'Concurrency',
+      webhookConcurrencySkip: 'Skip',
+      webhookConcurrencyQueueLatest: 'Queue latest',
+      webhookSecrets: 'Secrets',
+      webhookSecretNamePlaceholder: 'SECRET_NAME',
+      webhookSecretValuePlaceholder: 'Secret value',
+      webhookAddSecret: 'Add secret',
+      webhookGenerateSecret: 'Generate',
+      webhookSaveSecret: 'Save',
+      webhookDeleteSecret: 'Delete secret',
+      webhookSecretNotConfigured: 'Not configured',
+      webhookSecretInvalidName: 'Use UPPER_SNAKE_CASE (e.g. GITHUB_SECRET)',
+      webhookSecretSaveFailed: 'Failed to save secret',
+      webhookNotFound: 'Automation not found',
+      webhookSaveFirstForSecrets: 'Create the automation first to generate or save encrypted secrets, or declare secret names below.',
       agentSettingsShow: 'Show agent settings',
       agentSettingsHide: 'Hide agent settings',
       select: 'Select',

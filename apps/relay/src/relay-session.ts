@@ -7,10 +7,24 @@ import {
   meshHelloSource,
   verifyMeshOwnerProof,
 } from './mesh-owner'
+import {
+  PendingWebhookRegistry,
+  checkWebhookOfflineGrace,
+  handleDesktopWebhookSync,
+  patchSocketAttachment,
+  pruneExpiredWebhookGrace,
+  readActiveWebhookHooks,
+  startWebhookOfflineGrace,
+  type RelayWebhookRequestPayload,
+  type RelayWebhookResponseFrame,
+} from './webhook-forward'
+import { parseOfflineGraceMs } from './webhook-token'
 
 interface Env {
   RELAY_SESSION: DurableObjectNamespace
   PAIRING_SESSION: DurableObjectNamespace
+  WEBHOOK_ROUTING_SECRET?: string
+  WEBHOOK_OFFLINE_GRACE_SECONDS?: string
 }
 
 type RelayFrame =
@@ -28,6 +42,8 @@ type RelayFrame =
   | { type: 'terminal'; data: string; targets?: string[] }
   /** Secure-channel handshake between one phone and the desktop. */
   | { type: 'channel'; mobileDeviceId?: string; [key: string]: unknown }
+  | { type: 'webhook_sync'; hookIds?: unknown }
+  | RelayWebhookResponseFrame
 
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000
 /**
@@ -52,6 +68,7 @@ export class RelaySession implements DurableObject {
   private readonly meshVerified = new Set<WebSocket>()
   private readonly pendingMesh = new Map<WebSocket, { room: string; nonce: string }>()
   private readonly meshHellos = new Map<string, number[]>()
+  private readonly pendingWebhooks = new PendingWebhookRegistry()
 
   constructor(
     private readonly state: DurableObjectState,
@@ -153,6 +170,10 @@ export class RelaySession implements DurableObject {
       return Response.json({ desktop: desktop !== null && this.isHeartbeatFresh(desktop) })
     }
 
+    if (url.pathname === '/webhook' && request.method === 'POST') {
+      return this.handleWebhookForward(request)
+    }
+
     const role = url.searchParams.get('role')
     if (role !== 'desktop' && role !== 'mobile') {
       return new Response('Invalid role', { status: 400 })
@@ -184,6 +205,9 @@ export class RelaySession implements DurableObject {
     const pair = new WebSocketPair()
     const [client, server] = Object.values(pair)
     this.state.acceptWebSocket(server, [tag])
+    if (role === 'desktop' && roomParam) {
+      patchSocketAttachment(server, { room: roomParam })
+    }
 
     if (role === 'mobile') {
       const desktop = this.getDesktop()
@@ -278,8 +302,7 @@ export class RelaySession implements DurableObject {
     }
     const previous = this.getDesktop()
     this.meshVerified.add(ws)
-    const socket = ws as WebSocket & { serializeAttachment?: (value: unknown) => void }
-    socket.serializeAttachment?.({ verified: true })
+    patchSocketAttachment(ws, { verified: true, room: pending.room })
     if (previous && previous !== ws) previous.close(1000, 'replaced')
     ws.send(JSON.stringify({ type: 'mesh_owner' }))
     for (const mobile of this.getAllMobiles()) mobile.send(JSON.stringify({ type: 'peer_connected' }))
@@ -303,7 +326,7 @@ export class RelaySession implements DurableObject {
 
     const role = this.getRole(ws)
     if (role === 'desktop') {
-      this.handleDesktopMessage(frame)
+      await this.handleDesktopMessage(ws, frame)
     } else if (role === 'mobile') {
       this.handleMobileMessage(ws, frame)
     }
@@ -316,6 +339,14 @@ export class RelaySession implements DurableObject {
     if (role === 'desktop') {
       // A replaced socket closing late must not announce the live desktop as gone.
       if (this.getDesktop() !== null) return
+      this.pendingWebhooks.failAll(503, 'node_offline')
+      const hooks = await readActiveWebhookHooks(ws, this.state.storage)
+      const expiresAt = await startWebhookOfflineGrace({
+        hookIds: hooks,
+        storage: this.state.storage,
+        graceSecondsRaw: this.env.WEBHOOK_OFFLINE_GRACE_SECONDS,
+      })
+      if (expiresAt !== null) this.state.storage.setAlarm(expiresAt)
       for (const mobile of this.getAllMobiles()) {
         mobile.send(JSON.stringify({ type: 'peer_disconnected' }))
       }
@@ -332,6 +363,7 @@ export class RelaySession implements DurableObject {
   }
 
   async alarm(): Promise<void> {
+    await pruneExpiredWebhookGrace(this.state.storage)
     // Auto-response pings never wake the DO, so a pair that is alive but has
     // exchanged no business frames looks idle here; its heartbeat says otherwise.
     const desktop = this.getDesktop()
@@ -339,11 +371,20 @@ export class RelaySession implements DurableObject {
       this.touchIdleTimer()
       return
     }
-    desktop?.close(1000, 'idle_timeout')
+    if (desktop) {
+      const hooks = await readActiveWebhookHooks(desktop, this.state.storage)
+      const expiresAt = await startWebhookOfflineGrace({
+        hookIds: hooks,
+        storage: this.state.storage,
+        graceSecondsRaw: this.env.WEBHOOK_OFFLINE_GRACE_SECONDS,
+      })
+      if (expiresAt !== null) this.state.storage.setAlarm(expiresAt)
+      desktop.close(1000, 'idle_timeout')
+    }
     for (const mobile of this.getAllMobiles()) mobile.close(1000, 'idle_timeout')
   }
 
-  private handleDesktopMessage(frame: RelayFrame): void {
+  private async handleDesktopMessage(ws: WebSocket, frame: RelayFrame): Promise<void> {
     switch (frame.type) {
       case 'event': {
         for (const ws of this.recipients(frame.targets)) {
@@ -390,7 +431,56 @@ export class RelaySession implements DurableObject {
         for (const ws of this.recipients(frame.targets)) ws.send(payload)
         break
       }
+      case 'webhook_sync': {
+        await handleDesktopWebhookSync({
+          ws,
+          hookIds: frame.hookIds,
+          storage: this.state.storage,
+          routingSecret: this.env.WEBHOOK_ROUTING_SECRET,
+        })
+        break
+      }
+      case 'webhook_response': {
+        if (typeof frame.deliveryId === 'string') {
+          this.pendingWebhooks.complete(frame)
+        }
+        break
+      }
     }
+  }
+
+  private async handleWebhookForward(request: Request): Promise<Response> {
+    const payload = (await request.json().catch(() => null)) as RelayWebhookRequestPayload | null
+    if (!payload || typeof payload.deliveryId !== 'string' || typeof payload.hookId !== 'string') {
+      return Response.json({ error: 'invalid_webhook_payload' }, { status: 400 })
+    }
+    const desktop = this.getDesktop()
+    if (desktop && this.isHeartbeatFresh(desktop)) {
+      const activeHooks = await readActiveWebhookHooks(desktop, this.state.storage)
+      if (!activeHooks.includes(payload.hookId)) {
+        return Response.json({ error: 'webhook_not_found' }, { status: 404 })
+      }
+      this.touchIdleTimer()
+      return this.pendingWebhooks.forward(desktop, payload)
+    }
+    if (desktop && !this.isHeartbeatFresh(desktop)) {
+      const activeHooks = await readActiveWebhookHooks(desktop, this.state.storage)
+      const graceMs = parseOfflineGraceMs(this.env.WEBHOOK_OFFLINE_GRACE_SECONDS)
+      const lastPong = this.state.getWebSocketAutoResponseTimestamp(desktop)
+      const offlineSince = lastPong ? lastPong.getTime() + HEARTBEAT_STALE_MS : Date.now()
+      if (activeHooks.includes(payload.hookId) && graceMs > 0 && Date.now() - offlineSince < graceMs) {
+        return Response.json({ error: 'node_offline' }, { status: 503 })
+      }
+      return Response.json({ error: 'webhook_not_found' }, { status: 404 })
+    }
+    const graceOutcome = await checkWebhookOfflineGrace({
+      hookId: payload.hookId,
+      storage: this.state.storage,
+    })
+    if (graceOutcome === 'grace_503') {
+      return Response.json({ error: 'node_offline' }, { status: 503 })
+    }
+    return Response.json({ error: 'webhook_not_found' }, { status: 404 })
   }
 
   private handleMobileMessage(senderWs: WebSocket, frame: RelayFrame): void {

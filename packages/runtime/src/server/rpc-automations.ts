@@ -162,8 +162,14 @@ function parseDaySchedules(raw: unknown, minDay: number, maxDay: number): Automa
 function parseSchedule(raw: unknown): AutomationSchedule | null {
   if (!raw || typeof raw !== 'object') return null
   const s = raw as Record<string, unknown>
-  if (s.type !== 'one-time' && s.type !== 'recurring') return null
+  if (s.type !== 'one-time' && s.type !== 'recurring' && s.type !== 'manual') return null
   const summary = typeof s.summary === 'string' ? s.summary.trim() : ''
+  if (s.type === 'manual') {
+    return {
+      type: 'manual',
+      ...(summary ? { summary } : {}),
+    }
+  }
   const crons = Array.isArray(s.crons)
     ? s.crons.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim())
     : undefined
@@ -253,7 +259,7 @@ export function handleAutomationCreate(payload: unknown, ctx: AutomationRpcConte
   }
   const schedule = parseSchedule(p.schedule)
   if (!schedule) {
-    return { error: { code: 'invalid_argument', message: 'schedule.type must be one-time or recurring' } }
+    return { error: { code: 'invalid_argument', message: 'schedule.type must be one-time, recurring, or manual' } }
   }
   const bot = parseBotRoutine(p.bot, true)
   if (bot && 'error' in bot) return { error: { code: 'invalid_argument', message: bot.error } }
@@ -298,7 +304,7 @@ export function handleAutomationUpdate(payload: unknown, ctx: AutomationRpcConte
   if (p.schedule !== undefined) {
     const schedule = parseSchedule(p.schedule)
     if (!schedule) {
-      return { error: { code: 'invalid_argument', message: 'schedule.type must be one-time or recurring' } }
+      return { error: { code: 'invalid_argument', message: 'schedule.type must be one-time, recurring, or manual' } }
     }
     patch.schedule = schedule
   }

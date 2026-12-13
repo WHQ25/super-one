@@ -53,8 +53,8 @@ export function parseAutomationSchedule(
 ): AutomationSchedule | { error: string } {
   if (!isRecord(raw)) return { error: 'schedule must be an object.' }
   const type = raw.type
-  if (type !== 'one-time' && type !== 'recurring') {
-    return { error: 'schedule.type must be "one-time" or "recurring".' }
+  if (type !== 'one-time' && type !== 'recurring' && type !== 'manual') {
+    return { error: 'schedule.type must be "one-time", "recurring", or "manual".' }
   }
   const schedule: AutomationSchedule = { type }
   if (typeof raw.cron === 'string') schedule.cron = raw.cron.trim()

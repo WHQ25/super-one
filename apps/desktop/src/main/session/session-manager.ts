@@ -30,6 +30,7 @@ import {
   SESSION_RUNTIME_REAPER_INTERVAL_MS,
 } from '@superone/runtime/session'
 import { seenReceiptForResume } from '../db/db-sessions'
+import { lastCompletedMessageId } from '@superone/shared/session-activity'
 import type {
   LiveSessionSnapshot,
   ProjectResources,
@@ -210,6 +211,11 @@ export class SessionManagerImpl implements SessionManagerContract {
         projectPath,
         isActive: this.activeByProject.get(projectPath) === sid,
         isStreaming: session.isStreaming(),
+        unattended: session.unattended,
+        unread: !session.isStreaming()
+          && session.seenCompletedMessageId === null
+          && !!lastCompletedMessageId(session.snapshot.messages)
+          && !this.persistence.isBotControlledSession?.(sid),
         permissionMode: session.getCurrentPermissionMode(),
         sandboxInfo: session.getCurrentSandboxInfo(),
         uiSettings: session.getUiSettings(),
@@ -383,7 +389,7 @@ export class SessionManagerImpl implements SessionManagerContract {
 
     this.registerSession(session, opts.projectPath)
     // A side chat opens next to the chat the user is reading, not instead of it.
-    if (!opts.ephemeral) this.activeByProject.set(opts.projectPath, sessionId)
+    if (!opts.ephemeral && !opts.unattended) this.activeByProject.set(opts.projectPath, sessionId)
     try {
       this.persistence.onSessionCreated?.({
         id: sessionId,

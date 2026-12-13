@@ -57,6 +57,7 @@ export default defineConfig(({ mode }) => {
           'llm-proxy-entry': resolve('src/main/providers/llm-proxy-entry.ts'),
           'miniapp-host-entry': resolve('src/main/miniapp/miniapp-host-entry.ts'),
           'search-worker': resolve('src/main/search/search-worker.ts'),
+          'webhook-worker': resolve('src/main/webhooks/webhook-worker.ts'),
         },
         output: {
           format: 'es',

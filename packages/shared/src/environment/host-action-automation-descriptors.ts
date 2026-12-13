@@ -2,7 +2,7 @@ import type { HostActionSuperoneToolDescriptor } from './host-action-superone-de
 import {
   AUTOMATION_LIST_DESCRIPTION,
   AUTOMATION_APPLY_DESCRIPTION,
-  AUTOMATION_DELETE_DESCRIPTION
+  AUTOMATION_DELETE_DESCRIPTION,
 } from '../superone-tool-descriptions'
 
 export const HOST_ACTION_AUTOMATION_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [
@@ -84,13 +84,14 @@ export const HOST_ACTION_AUTOMATION_DESCRIPTORS: HostActionSuperoneToolDescripto
         },
         "schedule": {
           "type": "object",
-          "description": "When to run. one-time needs runAt or runAts (ISO); recurring needs cron or crons. Always include summary. Preset fields and examples: read_manual({ domain: \"product\", topic: \"automation\" }).",
+          "description": "When to run. one-time needs runAt or runAts (ISO); recurring needs cron or crons; manual has no timer (run manually or via webhook). Always include summary. Preset fields and examples: read_manual({ domain: \"product\", topic: \"automation\" }).",
           "properties": {
             "type": {
               "type": "string",
               "enum": [
                 "one-time",
-                "recurring"
+                "recurring",
+                "manual"
               ]
             },
             "cron": {

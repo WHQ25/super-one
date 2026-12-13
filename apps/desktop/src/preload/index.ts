@@ -2796,6 +2796,9 @@ const appAPI = {
   listAutomations: (projectPath: string) =>
     ipcRenderer.invoke(AgentIpcChannels.AUTOMATIONS_LIST, projectPath) as Promise<import('@superone/shared/agent-types').Automation[]>,
 
+  listAllAutomations: () =>
+    ipcRenderer.invoke(AgentIpcChannels.AUTOMATIONS_LIST_ALL) as Promise<import('@superone/shared/agent-types').Automation[]>,
+
   createAutomation: (projectPath: string, data: import('@superone/shared/agent-types').CreateAutomationRequest) =>
     ipcRenderer.invoke(AgentIpcChannels.AUTOMATIONS_CREATE, projectPath, data) as Promise<import('@superone/shared/agent-types').Automation>,
 
@@ -2807,6 +2810,36 @@ const appAPI = {
 
   runAutomationNow: (id: string) =>
     ipcRenderer.invoke(AgentIpcChannels.AUTOMATIONS_RUN_NOW, id) as Promise<void>,
+
+  listWebhooks: () =>
+    ipcRenderer.invoke(AgentIpcChannels.WEBHOOKS_LIST) as Promise<import('@superone/shared/agent-types').Webhook[]>,
+
+  getWebhook: (id: string) =>
+    ipcRenderer.invoke(AgentIpcChannels.WEBHOOKS_GET, id) as Promise<import('@superone/shared/agent-types').WebhookDetail | null>,
+
+  createWebhook: (data: import('@superone/shared/agent-types').CreateWebhookRequest) =>
+    ipcRenderer.invoke(AgentIpcChannels.WEBHOOKS_CREATE, data) as Promise<import('@superone/shared/agent-types').Webhook>,
+
+  updateWebhook: (id: string, data: import('@superone/shared/agent-types').UpdateWebhookRequest) =>
+    ipcRenderer.invoke(AgentIpcChannels.WEBHOOKS_UPDATE, id, data) as Promise<import('@superone/shared/agent-types').Webhook | undefined>,
+
+  deleteWebhook: (id: string) =>
+    ipcRenderer.invoke(AgentIpcChannels.WEBHOOKS_DELETE, id) as Promise<boolean>,
+
+  setWebhookSecret: (webhookId: string, name: string, value?: string, generate?: boolean) =>
+    ipcRenderer.invoke(AgentIpcChannels.WEBHOOKS_SET_SECRET, webhookId, name, value, generate) as Promise<{ ok: boolean; name: string; value: string }>,
+
+  deleteWebhookSecret: (webhookId: string, name: string) =>
+    ipcRenderer.invoke(AgentIpcChannels.WEBHOOKS_DELETE_SECRET, webhookId, name) as Promise<boolean>,
+
+  testWebhook: (input: import('@superone/shared/agent-types').WebhookTestRequest) =>
+    ipcRenderer.invoke(AgentIpcChannels.WEBHOOKS_TEST, input) as Promise<import('@superone/shared/agent-types').WebhookTestResult>,
+
+  onWebhooksChanged: (callback: (event: { webhookId?: string }) => void) => {
+    const handler = (_e: Electron.IpcRendererEvent, event: { webhookId?: string }) => callback(event)
+    ipcRenderer.on(AgentIpcChannels.WEBHOOKS_CHANGED, handler)
+    return () => ipcRenderer.removeListener(AgentIpcChannels.WEBHOOKS_CHANGED, handler)
+  },
 
   onAutomationEvent: (callback: (event: { automationId: string; status: string; sessionId?: string; error?: string; projectPath?: string }) => void) => {
     const handler = (_e: Electron.IpcRendererEvent, event: { automationId: string; status: string; sessionId?: string; error?: string; projectPath?: string }) => callback(event)

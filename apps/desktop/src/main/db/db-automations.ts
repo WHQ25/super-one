@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto'
 import { getDb } from './database'
+import { pruneAutomationFromWebhookTargets } from './db-webhooks'
 import { getProjectId } from '../recent-folders'
 import { computeNextRunAt } from '@superone/runtime/automations'
 import type {
@@ -62,6 +63,15 @@ export function listAutomationsForProject(projectPath: string): Automation[] {
     .all(projectId) as DbAutomation[]
 
   return rows.map((r) => toAutomation(r, projectPath))
+}
+
+export function listAllAutomations(): Automation[] {
+  const db = getDb()
+  const rows = db
+    .prepare('SELECT a.*, p.path as project_path FROM automations a JOIN projects p ON a.project_id = p.id ORDER BY a.created_at DESC')
+    .all() as (DbAutomation & { project_path: string })[]
+
+  return rows.map((r) => toAutomation(r, r.project_path))
 }
 
 export function getAutomation(id: string): (Automation & { projectId: string }) | undefined {
@@ -143,7 +153,14 @@ export function updateAutomation(id: string, data: UpdateAutomationRequest): Aut
 }
 
 export function deleteAutomation(id: string): boolean {
-  return getDb().prepare('DELETE FROM automations WHERE id = ?').run(id).changes > 0
+  const deleted = getDb().prepare('DELETE FROM automations WHERE id = ?').run(id).changes > 0
+  if (deleted) {
+    try {
+      pruneAutomationFromWebhookTargets(id)
+    } catch {
+    }
+  }
+  return deleted
 }
 
 export function listDueAutomations(now: string): Automation[] {
@@ -202,6 +219,13 @@ export function recordAutomationFailure(id: string): number {
 
 export function resetAutomationFailures(id: string): void {
   getDb().prepare('UPDATE automations SET failure_count = 0 WHERE id = ? AND COALESCE(failure_count, 0) <> 0').run(id)
+}
+
+export function clearStaleRunningAutomations(): number {
+  const now = new Date().toISOString()
+  return getDb()
+    .prepare("UPDATE automations SET last_run_status = 'error', updated_at = ? WHERE last_run_status = 'running'")
+    .run(now).changes
 }
 
 export function refreshAllNextRunAt(): void {

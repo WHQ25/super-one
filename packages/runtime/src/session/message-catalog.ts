@@ -456,11 +456,19 @@ export function buildSessionMessageCatalog(
     const createdAt = typeof block.createdAt === 'number' ? block.createdAt : Date.now()
     // The runtime appends an assistant block only once its turn finishes, so its
     // createdAt is the completion time.
+    const baseMetadata = block.metadata?.sendFailure
+      ? { sendFailure: block.metadata.sendFailure, ...collaborationTaskMetadata(block.collaboration) }
+      : collaborationTaskMetadata(block.collaboration) ?? extra.metadata
+    const automationMetadata = block.webhookTrigger
+      ? { source: 'automation', webhookTrigger: block.webhookTrigger }
+      : block.automationTrigger
+        ? { source: 'automation', automationTrigger: block.automationTrigger }
+        : undefined
     const metadata: Record<string, unknown> | undefined = role === 'assistant'
       ? { ...extra.metadata, completedAt: new Date(createdAt).toISOString() }
-      : block.metadata?.sendFailure
-        ? { sendFailure: block.metadata.sendFailure, ...collaborationTaskMetadata(block.collaboration) }
-        : collaborationTaskMetadata(block.collaboration) ?? extra.metadata
+      : baseMetadata || automationMetadata
+        ? { ...baseMetadata, ...automationMetadata }
+        : undefined
     out.push({
       id: block.id,
       role,

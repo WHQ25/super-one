@@ -207,8 +207,8 @@ export function closeRoomLayoutPanels(roomId: string): void {
 
 function openScopedDockTab(
   id: string,
-  component: 'bot-home' | 'bot-settings' | 'room-home',
-  tabComponent: 'bot-home-tab' | 'bot-settings-tab' | 'room-home-tab',
+  component: 'bot-home' | 'bot-settings' | 'room-home' | 'webhooks' | 'automations',
+  tabComponent: 'bot-home-tab' | 'bot-settings-tab' | 'room-home-tab' | 'webhooks-tab' | 'automations-tab',
   params: Record<string, unknown>,
   title: string,
   opts?: { reveal?: boolean; activate?: boolean },
@@ -220,6 +220,7 @@ function openScopedDockTab(
     const existing = dockApi.panels.find((p) => p.id === id)
     if (existing) {
       if (existing.title !== title) existing.api.setTitle(title)
+      if (Object.keys(params).length > 0) existing.api.updateParameters(params)
       if (opts?.activate !== false) activateInMaximizedGroup(existing)
       return
     }
@@ -275,6 +276,46 @@ export function closeRoomHomeTab(roomId: string): void {
   const id = roomHomePanelId(roomId)
   removeMosaicOpen(id)
   dockApi?.panels.find((p) => p.id === id)?.api.close()
+}
+
+export const WEBHOOKS_PANEL_ID = 'system-app:webhooks'
+export const AUTOMATIONS_PANEL_ID = 'system-app:automations'
+
+function ensureChatFloatingForSystemApp(): void {
+  if (useActivityPanelStore.getState().chatFloating) return
+  void import('@/lib/layout-actions').then(({ setChatFloating }) => {
+    if (!useActivityPanelStore.getState().chatFloating) {
+      setChatFloating(true)
+    }
+  })
+}
+
+export function openWebhooksTab(
+  initialWebhookId?: string,
+  opts?: { reveal?: boolean; activate?: boolean },
+): void {
+  if (opts?.reveal !== false) ensureChatFloatingForSystemApp()
+  openScopedDockTab(
+    WEBHOOKS_PANEL_ID,
+    'webhooks',
+    'webhooks-tab',
+    initialWebhookId ? { initialWebhookId } : {},
+    'Webhooks',
+    opts,
+  )
+}
+
+export function openAutomationsTab(
+  opts?: { reveal?: boolean; activate?: boolean },
+): void {
+  openScopedDockTab(
+    AUTOMATIONS_PANEL_ID,
+    'automations',
+    'automations-tab',
+    {},
+    'Automations',
+    opts,
+  )
 }
 
 export function openBotSessionTab(

@@ -60,6 +60,8 @@ export interface LiveSessionSnapshot {
   projectPath: string
   isActive: boolean
   isStreaming: boolean
+  unattended?: boolean
+  unread?: boolean
   permissionMode: PermissionMode
   sandboxInfo: SandboxInfo
   /** Accumulated UI settings for multi-window live sync. */

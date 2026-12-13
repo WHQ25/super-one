@@ -1,6 +1,8 @@
 import type { HTMLAttributes, ReactNode } from 'react'
 import type { BotAvatar } from '@superone/shared/bot'
-import { CollabTaskBubblePresenter } from './presenters/CollabTaskBubble'
+import type { AutomationTriggerMessageMeta, WebhookTriggerMessageMeta } from '@superone/shared/agent-types'
+import { automationSourceFromMeta, CollabTaskBubblePresenter } from './presenters/CollabTaskBubble'
+import { WebhookPayloadChip } from './presenters/WebhookPayloadChip'
 import { PortableMarkdown } from './PortableMarkdown'
 
 /**
@@ -14,6 +16,8 @@ export function PortableCollabTaskBubble({
   fromSessionId,
   fromEnvironmentId,
   fromBot,
+  automationTrigger,
+  webhookTrigger,
   scheme,
   bubbleProps,
   menu,
@@ -25,6 +29,8 @@ export function PortableCollabTaskBubble({
   /** Machine the launching session lives on, when not the message's own host. */
   fromEnvironmentId?: string
   fromBot?: { id: string; name: string; emoji?: string; avatar?: BotAvatar }
+  automationTrigger?: AutomationTriggerMessageMeta
+  webhookTrigger?: WebhookTriggerMessageMeta
   scheme: 'light' | 'dark'
   bubbleProps?: HTMLAttributes<HTMLDivElement>
   menu?: ReactNode
@@ -35,6 +41,8 @@ export function PortableCollabTaskBubble({
       fromSessionId={fromSessionId}
       fromEnvironmentId={fromEnvironmentId}
       fromBot={fromBot}
+      fromAutomation={automationSourceFromMeta(webhookTrigger, automationTrigger)}
+      chips={webhookTrigger ? <WebhookPayloadChip trigger={webhookTrigger} /> : undefined}
       bubbleProps={bubbleProps}
       menu={menu}
     >

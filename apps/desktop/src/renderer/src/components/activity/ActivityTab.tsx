@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useSyncExternalStore } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useTranslation } from 'react-i18next'
 import type { IDockviewPanelHeaderProps } from 'dockview-core'
-import { AudioLines, Blocks, Bot, Bug, FileDiff, Globe, Hexagon, Maximize, MessageCirclePlus, MessageSquare, MessagesSquare, RotateCw, Route, Settings, Shrink, Smartphone, SquareTerminal, Terminal as TerminalIcon, Volume2, VolumeOff, X } from 'lucide-react'
+import { AudioLines, Blocks, Bot, Bug, CalendarClock, FileDiff, Globe, Hexagon, Maximize, MessageCirclePlus, MessageSquare, MessagesSquare, RotateCw, Route, Settings, Shrink, Smartphone, SquareTerminal, Terminal as TerminalIcon, Volume2, VolumeOff, Webhook, X } from 'lucide-react'
 import { isPowerShellTitle } from '@superone/shared/terminal-title'
 import { cn } from '@superone/ui/lib/utils'
 import { tabChipClass, TabTitle, TabActionButton } from './ActivityTabChrome'
@@ -560,6 +560,34 @@ export function PluginDockTab(props: IDockviewPanelHeaderProps) {
   )
 }
 
+export function WebhooksTab(props: IDockviewPanelHeaderProps) {
+  const { t } = useTranslation()
+  const active = useIsActive(props.api)
+  return (
+    <div className={tabChipClass(active)}>
+      <HoverCloseSlot onClose={() => props.api.close()}>
+        <Webhook className="size-3.5 shrink-0" />
+      </HoverCloseSlot>
+      <TabTitle>{t('webhooks.title', { defaultValue: 'Webhooks' })}</TabTitle>
+      <MaximizeTabAction api={props.api} active={active} />
+    </div>
+  )
+}
+
+export function AutomationsTab(props: IDockviewPanelHeaderProps) {
+  const { t } = useTranslation()
+  const active = useIsActive(props.api)
+  return (
+    <div className={tabChipClass(active)}>
+      <HoverCloseSlot onClose={() => props.api.close()}>
+        <CalendarClock className="size-3.5 shrink-0" />
+      </HoverCloseSlot>
+      <TabTitle>{t('resources.automations', { defaultValue: 'Automations' })}</TabTitle>
+      <MaximizeTabAction api={props.api} active={active} />
+    </div>
+  )
+}
+
 export const activityTabComponents: Record<string, React.FunctionComponent<IDockviewPanelHeaderProps>> = {
   'mcp-app-tab': McpAppTab as React.FunctionComponent<IDockviewPanelHeaderProps>,
   'file-preview-tab': FilePreviewTab as React.FunctionComponent<IDockviewPanelHeaderProps>,
@@ -577,5 +605,7 @@ export const activityTabComponents: Record<string, React.FunctionComponent<IDock
   'bot-session-tab': BotSessionTab as React.FunctionComponent<IDockviewPanelHeaderProps>,
   'bot-settings-tab': BotSettingsTab as React.FunctionComponent<IDockviewPanelHeaderProps>,
   'room-home-tab': RoomHomeTab as React.FunctionComponent<IDockviewPanelHeaderProps>,
+  'webhooks-tab': WebhooksTab,
+  'automations-tab': AutomationsTab,
   'plugin-panel-tab': PluginDockTab,
 }

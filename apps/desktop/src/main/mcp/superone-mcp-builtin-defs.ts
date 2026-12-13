@@ -6,6 +6,7 @@ import { READ_MANUAL_INPUT_SCHEMA } from './manual-tool-defs'
 import { ENVIRONMENT_GET_INFO_INPUT_SCHEMA } from '@superone/shared/environment/host-action-archive-descriptors'
 import { SESSION_LIST_AGENTS_INPUT_SCHEMA, SESSION_SUGGEST_TASK_INPUT_SCHEMA } from '@superone/shared/environment/host-action-collaboration-descriptors'
 import { HOST_ACTION_BOT_DESCRIPTORS, HOST_ACTION_BOT_NOTIFY_DESCRIPTORS } from '@superone/shared/environment/host-action-bot-descriptors'
+import { HOST_ACTION_WEBHOOK_DESCRIPTORS } from '@superone/shared/environment/host-action-webhook-descriptors'
 export { MEDIA_GUIDE_TOPICS, MINIAPP_GUIDE_TOPICS, MANUAL_DOMAINS, PRODUCT_GUIDE_TOPICS, READ_MANUAL_INPUT_SCHEMA, type ManualDomain } from './manual-tool-defs'
 
 // Browser tool name lists live in @superone/shared so registration and
@@ -39,6 +40,13 @@ export const AUTOMATION_TOOL_NAMES = [
   'automation_delete',
 ] as const
 
+export const WEBHOOK_TOOL_NAMES = [
+  'webhook_list',
+  'webhook_apply',
+  'webhook_delete',
+  'webhook_test',
+] as const
+
 export const BOT_TOOL_NAMES = [
   'bot_list',
   'bot_apply',
@@ -49,7 +57,7 @@ export const BOT_TOOL_NAMES = [
 export const BOT_SESSION_TOOL_NAMES = ['notify_user', 'room_send', 'room_read', 'work_session_answer', 'message_react', 'bot_tools_reload', 'bot_request_secret'] as const
 
 /** Bots live on this desktop only; a remote node's Host Action catalog does not offer their tools. */
-export const DESKTOP_ONLY_SUPERONE_TOOL_NAMES: readonly string[] = [...BOT_TOOL_NAMES, ...BOT_SESSION_TOOL_NAMES]
+export const DESKTOP_ONLY_SUPERONE_TOOL_NAMES: readonly string[] = [...WEBHOOK_TOOL_NAMES, ...BOT_TOOL_NAMES, ...BOT_SESSION_TOOL_NAMES]
 
 export const SESSION_COLLABORATION_TOOL_NAMES = [
   'session_collab_list_agents',
@@ -131,10 +139,10 @@ export * from '@superone/shared/superone-tool-descriptions'
 export const AUTOMATION_SCHEDULE_INPUT_SCHEMA = {
   type: 'object',
   description:
-    'When to run. one-time needs runAt or runAts (ISO); recurring needs cron or crons. Always include summary. '
+    'When to run. one-time needs runAt or runAts (ISO); recurring needs cron or crons; manual has no timer (run manually or via webhook). Always include summary. '
     + 'Preset fields and examples: read_manual({ domain: "product", topic: "automation" }).',
   properties: {
-    type: { type: 'string', enum: ['one-time', 'recurring'] },
+    type: { type: 'string', enum: ['one-time', 'recurring', 'manual'] },
     cron: { type: 'string', description: 'Cron expression for recurring (required when type=recurring unless crons is set).' },
     crons: {
       type: 'array',
@@ -889,6 +897,7 @@ export const BUILT_IN_SUPERONE_TOOL_DEFS: SuperoneMcpToolDescriptor[] = [
       additionalProperties: false,
     },
   },
+  ...HOST_ACTION_WEBHOOK_DESCRIPTORS,
   ...HOST_ACTION_BOT_DESCRIPTORS,
   ...HOST_ACTION_BOT_NOTIFY_DESCRIPTORS,
   {

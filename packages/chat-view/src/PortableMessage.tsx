@@ -160,7 +160,9 @@ export const PortableMessage = memo(function PortableMessage({
   const isCollaboration = collabLabelKey != null
   // Parent-handed launch task: right-aligned markdown bubble, same as the desktop.
   // Mailbox traffic keeps the left-aligned label + plain-text bubble.
-  const isInitialTask = isCollaboration && message.metadata?.collaboration?.kind === 'initial_task'
+  const webhookTrigger = isUser ? message.metadata?.webhookTrigger : undefined
+  const automationTrigger = isUser ? message.metadata?.automationTrigger : undefined
+  const isInitialTask = (isCollaboration && message.metadata?.collaboration?.kind === 'initial_task') || Boolean(webhookTrigger || automationTrigger)
   const initialTaskText = useMemo(
     () => (isInitialTask
       ? message.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
@@ -250,6 +252,8 @@ export const PortableMessage = memo(function PortableMessage({
                 fromSessionId={message.metadata?.collaboration?.fromSessionId}
                 fromEnvironmentId={message.metadata?.collaboration?.fromEnvironmentId}
                 fromBot={message.metadata?.collaboration?.fromBot}
+                automationTrigger={automationTrigger}
+                webhookTrigger={webhookTrigger}
                 scheme={scheme}
                 bubbleProps={userMenu.bubbleProps}
                 menu={userMenu.menu}

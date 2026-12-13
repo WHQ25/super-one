@@ -35,6 +35,7 @@ import { ensureSessionTurnDiffsSchema } from '../review/turn-diff-repo'
 import { ensureBotsSchema } from './db-bots'
 import { ensureBotRoomsSchema } from './db-bot-rooms'
 import { ensureBotSecretsSchema } from '../bots/bot-secrets'
+import { ensureWebhookStorageSchema } from './db-webhooks'
 import { ensureSearchIndexSchema } from './db-search-index'
 import { encryptSecretIfAvailable } from '../crypto/secret-store'
 import { randomUUID } from 'crypto'
@@ -48,7 +49,7 @@ import log from '../logger'
  * every launch); it decides when a pre-migration snapshot is taken and lets a
  * build recognise a database written by a newer build.
  */
-export const SCHEMA_VERSION = 32
+export const SCHEMA_VERSION = 33
 
 /**
  * The oldest schema revision that can still read this database.
@@ -764,6 +765,7 @@ function applyMigrations(db: Database.Database): void {
   ensureBotsSchema(db)
   ensureBotRoomsSchema(db)
   ensureBotSecretsSchema(db)
+  ensureWebhookStorageSchema(db)
   ensureSearchIndexSchema(db)
   ensureSettledSessions(db)
   settleRecentSessionsOnce(db)

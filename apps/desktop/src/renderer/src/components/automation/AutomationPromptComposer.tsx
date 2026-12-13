@@ -443,19 +443,24 @@ export function AutomationPromptComposer() {
                 <Paperclip />
               </IconButton>
               {LaunchModelControl && (
-                <LaunchModelControl
-                  profile={undefined}
-                  catalog="local"
-                  acpAgentId={agent.acpAgentId}
-                  apiProviderId={agent.apiProviderId}
-                  model={agent.model}
-                  effort={agent.effort}
-                  onChange={(patch) => void updateActiveAutomationAgent({
-                    ...(patch.model !== undefined ? { model: patch.model } : {}),
-                    ...(patch.effort !== undefined ? { effort: patch.effort } : {}),
-                    ...(patch.apiProviderId !== undefined ? { apiProviderId: patch.apiProviderId } : {}),
-                  })}
-                />
+                <div
+                  className={draft.busy || isView ? 'pointer-events-none opacity-50' : undefined}
+                  aria-disabled={draft.busy || isView}
+                >
+                  <LaunchModelControl
+                    profile={undefined}
+                    catalog="local"
+                    acpAgentId={agent.acpAgentId}
+                    apiProviderId={agent.apiProviderId}
+                    model={agent.model}
+                    effort={agent.effort}
+                    onChange={(patch) => void updateActiveAutomationAgent({
+                      ...(patch.model !== undefined ? { model: patch.model } : {}),
+                      ...(patch.effort !== undefined ? { effort: patch.effort } : {}),
+                      ...(patch.apiProviderId !== undefined ? { apiProviderId: patch.apiProviderId } : {}),
+                    })}
+                  />
+                </div>
               )}
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
@@ -473,6 +478,7 @@ export function AutomationPromptComposer() {
               <HarnessPermissionPopover
                 harnessId={resolved.harnessId}
                 value={agent.permissionMode}
+                disabled={draft.busy || isView}
                 onChange={(permissionMode: PermissionMode) => void updateActiveAutomationAgent({ permissionMode })}
               />
             </>
@@ -483,6 +489,7 @@ export function AutomationPromptComposer() {
           {resolved && harnessSupportsSandbox(resolved.harnessId) && (
             <SandboxModePopover
               value={coerceSandboxModeForHarness(resolved.harnessId, agent.sandboxMode ?? 'off')}
+              disabled={draft.busy || isView}
               onValueChange={(sandboxMode: SandboxMode) => void updateActiveAutomationAgent({ sandboxMode })}
               supportLevel={harnessSandboxSupportLevel(resolved.harnessId, sandboxCapability?.supportLevel ?? 'always')}
               availableModes={harnessSandboxModes(resolved.harnessId)}

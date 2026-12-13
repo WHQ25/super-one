@@ -81,6 +81,8 @@ export interface RemoteControlCallbacks {
   onPairingConfirmed?: (info: { mobileDeviceId: string; deviceName: string; keyId: string }) => void
   onPairingAlreadyPaired?: (info: { deviceName: string }) => void
   onRelayStatusChanged?: (connected: boolean) => void
+  onWebhookRequest?: (frame: Record<string, unknown>) => Promise<Record<string, unknown> | null>
+  onWebhookSynced?: (tokens: Record<string, string>) => void
   onLanStatusChanged?: (active: boolean) => void
   onLanUploadProgress?: (info: { savedPath: string; receivedBytes: number; done: boolean; error?: string }) => void
   pairedPhones?: PairedPhoneLookup
@@ -241,6 +243,21 @@ export class RemoteControlService {
   /** True when this desktop can reach the relay's push endpoint: pairing keys and a relay URL exist. */
   canPushToPhones(): boolean {
     return Boolean(this.keys && this.relayUrl)
+  }
+
+  getWebhookRelayContext(): { relayUrl: string; channelKeyHex: string; connected: boolean } | null {
+    if (!this.keys || !this.relayUrl) return null
+    return {
+      relayUrl: this.relayUrl,
+      channelKeyHex: this.keys.channelKeyHex,
+      connected: this.relayWs?.readyState === WebSocket.OPEN,
+    }
+  }
+
+  sendWebhookSync(hookIds: readonly string[]): boolean {
+    if (!this.relayWs || this.relayWs.readyState !== WebSocket.OPEN) return false
+    this.relayWs.send(JSON.stringify({ type: 'webhook_sync', hookIds: [...hookIds] }))
+    return true
   }
 
   /** Pushes to paired phones through the relay (`relay-push.ts`); one ticket per message. */
@@ -733,6 +750,47 @@ export class RemoteControlService {
       case 'channel':
         this.handleRelayChannel(frame as ChannelEnvelope & { mobileDeviceId?: unknown }, transport)
         break
+      case 'webhook_synced': {
+        const rawTokens = frame.tokens
+        if (rawTokens && typeof rawTokens === 'object' && !Array.isArray(rawTokens)) {
+          const tokens: Record<string, string> = {}
+          for (const [k, v] of Object.entries(rawTokens as Record<string, unknown>)) {
+            if (typeof v === 'string' && v) tokens[k] = v
+          }
+          this.callbacks.onWebhookSynced?.(tokens)
+        }
+        break
+      }
+      case 'webhook_request': {
+        if (!this.callbacks.onWebhookRequest) {
+          const deliveryId = typeof frame.deliveryId === 'string' ? frame.deliveryId : ''
+          if (deliveryId) {
+            transport.send({
+              type: 'webhook_response',
+              deliveryId,
+              status: 503,
+              body: JSON.stringify({ error: 'webhook_handler_unavailable' }),
+            })
+          }
+          break
+        }
+        try {
+          const response = await this.callbacks.onWebhookRequest(frame)
+          if (response) transport.send(response)
+        } catch (err) {
+          log.error('[RemoteControl] webhook_request handler failed:', err)
+          const deliveryId = typeof frame.deliveryId === 'string' ? frame.deliveryId : ''
+          if (deliveryId) {
+            transport.send({
+              type: 'webhook_response',
+              deliveryId,
+              status: 500,
+              body: JSON.stringify({ error: 'webhook_handler_error' }),
+            })
+          }
+        }
+        break
+      }
       case 'peer_connected':
         log.info('[CONN-DESK] peer_connected mobileDeviceId=%s, awaiting its channel', frame.mobileDeviceId ?? '(unknown)')
         break

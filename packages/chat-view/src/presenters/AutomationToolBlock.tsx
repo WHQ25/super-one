@@ -20,7 +20,11 @@ function AutomationIcon({ className }: { className?: string }) {
   return <CalendarClock className={cn('size-3 shrink-0 text-muted-foreground', className)} />
 }
 
-export type AutomationToolName = 'automation_list' | 'automation_apply' | 'automation_delete'
+export type AutomationToolName =
+  | 'automation_list'
+  | 'automation_apply'
+  | 'automation_delete'
+  | 'webhook_test'
 
 export interface AutomationToolBlockPresenterProps {
   toolName: AutomationToolName
@@ -30,6 +34,7 @@ export interface AutomationToolBlockPresenterProps {
   isError?: boolean
   isDenied?: boolean
   allowExpand?: boolean
+  onOpenAutomation?: (automation: Record<string, unknown>) => void
 }
 
 function tryParseJson(text: string | null | undefined): unknown {
@@ -130,6 +135,7 @@ export function AutomationToolBlockPresenter({
   isError = false,
   isDenied = false,
   allowExpand = true,
+  onOpenAutomation,
 }: AutomationToolBlockPresenterProps) {
   const { t } = useTranslation()
   const a = 'chat.toolBlock.automation'
@@ -281,12 +287,67 @@ export function AutomationToolBlockPresenter({
       label = on ? t(`${a}.automationEnabled`) : t(`${a}.automationDisabled`)
     }
 
-    const expandable =
-      canShowExpand
-      && tone === 'default'
+    const isSuccess =
+      tone === 'default'
+      && !isStreaming
+      && !isError
+      && !isDenied
+      && resultStatus !== 'rejected'
+      && resultStatus !== 'cancelled'
       && !!auto
-      && (typeof auto.prompt === 'string' || typeof auto.scheduleSummary === 'string')
 
+    const chipNode = isSuccess && name ? (
+      onOpenAutomation ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            onOpenAutomation(auto)
+          }}
+          className="inline-flex min-w-0 max-w-60 cursor-pointer items-center gap-1 rounded-full border border-border/60 bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:bg-muted/80"
+        >
+          <CalendarClock className="size-3 shrink-0 text-primary" />
+          <span className="truncate">{name}</span>
+        </button>
+      ) : (
+        <span className="inline-flex min-w-0 max-w-60 items-center gap-1 rounded-full border border-border/60 bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-foreground">
+          <CalendarClock className="size-3 shrink-0 text-primary" />
+          <span className="truncate">{name}</span>
+        </span>
+      )
+    ) : summary
+
+    return (
+      <ExpandableToolRow
+        icon={<AutomationIcon />}
+        label={label}
+        summary={chipNode}
+        streaming={isStreaming}
+        tone={tone}
+        expandable={false}
+      />
+    )
+  }
+
+  if (toolName === 'webhook_test') {
+    const httpReply = asRecord(rec?.httpReply)
+    const triggeredTargets = asArray(rec?.triggeredTargets)
+    const logs = asArray(rec?.logs).filter((line): line is string => typeof line === 'string')
+    const statusCode = typeof httpReply?.status === 'number' ? httpReply.status : undefined
+    const durationMs = typeof rec?.durationMs === 'number' ? rec.durationMs : undefined
+    const errorMsg = typeof rec?.error === 'string' ? rec.error : typeof rec?.message === 'string' ? rec.message : undefined
+
+    const label = isStreaming ? 'Testing webhook script…' : 'Webhook Script Test'
+    let summary: string | undefined
+    if (isError || resultStatus === 'error') {
+      summary = errorMsg ?? 'Script error'
+    } else if (statusCode !== undefined) {
+      summary = triggeredTargets.length > 0
+        ? `HTTP ${statusCode} · ${triggeredTargets.length} trigger(s)`
+        : `HTTP ${statusCode}`
+    }
+
+    const expandable = canShowExpand && Boolean(httpReply || errorMsg || logs.length > 0 || triggeredTargets.length > 0)
     return (
       <ExpandableToolRow
         icon={<AutomationIcon />}
@@ -296,24 +357,17 @@ export function AutomationToolBlockPresenter({
         tone={tone}
         expandable={expandable}
       >
-        {auto ? (
-          <div className="space-y-1">
-            {typeof auto.name === 'string' ? <FieldRow label={fieldLabels.name} value={auto.name} /> : null}
-            {typeof auto.scheduleSummary === 'string' ? (
-              <FieldRow label={fieldLabels.schedule} value={auto.scheduleSummary} />
-            ) : null}
-            {asRecord(auto.agentConfig)?.type ? (
-              <FieldRow label={fieldLabels.agent} value={String(asRecord(auto.agentConfig)!.type)} />
-            ) : null}
-            {typeof auto.botId === 'string' ? <FieldRow label={fieldLabels.runTarget} value={runTargetValue(auto.runTarget)} /> : null}
-            {typeof auto.prompt === 'string' ? (
-              <FieldRow
-                label={fieldLabels.prompt}
-                value={auto.prompt.length > 200 ? `${auto.prompt.slice(0, 200)}…` : auto.prompt}
-              />
-            ) : null}
-          </div>
-        ) : null}
+        <div className="space-y-1.5 text-xs">
+          {statusCode !== undefined ? <FieldRow label="HTTP" value={String(statusCode)} /> : null}
+          {triggeredTargets.length > 0 ? <FieldRow label="Triggers" value={String(triggeredTargets.length)} /> : null}
+          {durationMs !== undefined ? <FieldRow label="Duration" value={`${durationMs}ms`} /> : null}
+          {errorMsg ? <FieldRow label="Error" value={errorMsg} /> : null}
+          {logs.length > 0 ? (
+            <pre className="max-h-32 overflow-auto rounded bg-muted/50 p-1.5 font-mono text-[11px] text-foreground">
+              {logs.join('\n')}
+            </pre>
+          ) : null}
+        </div>
       </ExpandableToolRow>
     )
   }
@@ -411,5 +465,10 @@ function formatLooseSchedule(schedule: unknown): string {
 }
 
 export function isAutomationToolName(name: string): name is AutomationToolName {
-  return name === 'automation_list' || name === 'automation_apply' || name === 'automation_delete'
+  return (
+    name === 'automation_list'
+    || name === 'automation_apply'
+    || name === 'automation_delete'
+    || name === 'webhook_test'
+  )
 }

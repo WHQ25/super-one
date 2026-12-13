@@ -19,10 +19,6 @@ import { clearUnseenCompleted } from '@/stores/chat-store/helpers/unseen-complet
 import { useHasMcpAppConsent } from '@/components/mcp-apps/consent-store'
 import { McpAppConsentComposer } from '@/components/mcp-apps/McpAppConsent'
 import { HeaderSessionMenu } from './HeaderSessionMenu'
-import { AutomationTitleHeader } from '@/components/automation/AutomationTitleHeader'
-import { AutomationHeaderActions } from '@/components/automation/AutomationHeaderActions'
-import { AutomationPane } from '@/components/automation/AutomationPane'
-import { useAutomationComposerStore } from '@/stores/automation-composer'
 import { setChatFloating } from '@/lib/layout-actions'
 
 const OFFSET = 8
@@ -105,7 +101,6 @@ export const ChatPanel = memo(function ChatPanel({ anchorBoundaryRef }: { anchor
   const projectPath = useChatStore((s) => s.activeProject)
   const openRoomId = useAppStore((s) => s.openRoomId)
   const experimentalBotsEnabled = useAppStore((s) => Boolean(s.experimentalBotsEnabled))
-  const isAutomationActive = useAutomationComposerStore((s) => Boolean(s.active))
   const isRoomActive = Boolean(openRoomId && experimentalBotsEnabled)
   const rooms = useRooms(isRoomActive)
   const activeRoom = isRoomActive ? rooms.find((room) => room.id === openRoomId) ?? null : null
@@ -508,9 +503,7 @@ export const ChatPanel = memo(function ChatPanel({ anchorBoundaryRef }: { anchor
               <ChevronDown className="size-3.5" />
             </button>
             <div className="group/htitle flex min-w-0 flex-1 items-center gap-1 pr-3">
-              {isAutomationActive ? (
-                <AutomationTitleHeader />
-              ) : isRoomActive ? (
+              {isRoomActive ? (
                 <span className="min-w-0 truncate text-xs text-muted-foreground">
                   {activeRoom?.name ?? t('common.loading')}
                 </span>
@@ -530,20 +523,16 @@ export const ChatPanel = memo(function ChatPanel({ anchorBoundaryRef }: { anchor
                 </>
               )}
             </div>
-            {isAutomationActive ? (
-              <AutomationHeaderActions />
-            ) : (
-              <button
-                type="button"
-                onMouseDown={(e) => e.stopPropagation()}
-                onClick={() => setChatFloating(false)}
-                title={t('sidebar.contextMenu.dockChat')}
-                aria-label={t('sidebar.contextMenu.dockChat')}
-                className="shrink-0 rounded-md p-1.5 text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground"
-              >
-                <DockIcon className="size-3.5" />
-              </button>
-            )}
+            <button
+              type="button"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={() => setChatFloating(false)}
+              title={t('sidebar.contextMenu.dockChat')}
+              aria-label={t('sidebar.contextMenu.dockChat')}
+              className="shrink-0 rounded-md p-1.5 text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <DockIcon className="size-3.5" />
+            </button>
           </div>
         ) : appConsent ? (
           // Laid out at the final width so the bubble's growth clips the card instead of reflowing it.
@@ -573,9 +562,7 @@ export const ChatPanel = memo(function ChatPanel({ anchorBoundaryRef }: { anchor
           transition={{ duration: 0.12 }}
         >
           <div data-mod-edge-fade="" className="pointer-events-none absolute inset-x-0 top-0 z-10 h-6 bg-linear-to-b from-card to-transparent" />
-          {isAutomationActive ? (
-            <AutomationPane />
-          ) : isRoomActive && openRoomId ? (
+          {isRoomActive && openRoomId ? (
             <RoomPane roomId={openRoomId} markRead={isOpen} />
           ) : (
             <SessionScopeProvider value={scope}>

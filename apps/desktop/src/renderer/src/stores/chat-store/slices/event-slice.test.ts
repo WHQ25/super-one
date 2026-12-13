@@ -1020,4 +1020,33 @@ describe('background bash output lifecycle', () => {
     expect(mockWindowApp.watchBashOutput).not.toHaveBeenCalled()
     expect(mockWindowApp.unwatchBashOutput).toHaveBeenCalledWith('call-157')
   })
+
+  it('does not promote an unattended unread live snapshot to _activeSessionId and preserves unseen state', async () => {
+    mockGetLiveSnapshots.mockResolvedValueOnce([{
+      sid: 'auto-1',
+      projectPath: '/p',
+      isActive: false,
+      isStreaming: false,
+      unattended: true,
+      unread: true,
+      permissionMode: 'bypassPermissions',
+      sandboxInfo: { enabled: false, autoAllowBash: false },
+      uiSettings: {},
+      snapshot: {
+        messages: [makeMessage('m1', 'assistant')],
+        harnessId: 'claude',
+        status: 'idle',
+        totalCostUsd: 0,
+        contextTokens: 0,
+      },
+      replayEvents: [],
+      pendingInteractions: [],
+    }])
+
+    await useChatStore.getState().syncLiveSnapshots()
+
+    const project = useChatStore.getState().projectSessions['/p']
+    expect(project._activeSessionId).toBeNull()
+    expect(project.unseenCompletedSessions.has('auto-1')).toBe(true)
+  })
 })

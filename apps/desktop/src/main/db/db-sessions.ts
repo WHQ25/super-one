@@ -320,7 +320,7 @@ export function createAutomationSession(
 
   db.prepare(`
     INSERT INTO sessions (id, project_id, title, created_at, last_user_message_at, is_automation, automation_id, provider, is_pinned, is_worktree, git_branch, worktree_path)
-    VALUES (?, ?, ?, ?, ?, 1, ?, ?, 1, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, 1, ?, ?, 0, ?, ?, ?)
   `).run(
     sessionId,
     projectId,

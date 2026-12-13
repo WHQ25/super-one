@@ -508,6 +508,7 @@ export interface Session {
   readonly cwd: string
   /** Side chat: process-local only, never persisted. See `SessionCreateOptions.ephemeral`. */
   readonly ephemeral: boolean
+  readonly unattended: boolean
   readonly snapshot: SessionSnapshot
   setForeground(visible: boolean): void
   /** Host-recorded read receipt for the latest completion; null until something is read. */

@@ -29,6 +29,9 @@ export function formatScheduleSummary(schedule: AutomationSchedule): string {
       ? `${agentSummary.slice(0, SCHEDULE_SUMMARY_MAX)}…`
       : agentSummary
   }
+  if (schedule.type === 'manual') {
+    return 'Manual / Event triggered'
+  }
   if (schedule.type === 'one-time') {
     if (schedule.runAts?.length) {
       const formatted = schedule.runAts.map((r) => (r.length >= 16 ? r.slice(0, 16).replace('T', ' ') : r))

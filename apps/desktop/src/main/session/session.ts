@@ -85,6 +85,7 @@ import { resolveConfigConfirm, rejectConfigConfirm } from '../mcp/config-tools'
 import { resolveVideoConfirm, rejectVideoConfirm } from '../mcp/media-tools'
 import { resolveSessionCleanupConfirm, rejectSessionCleanupConfirm } from '../mcp/session-archive-tools'
 import { resolveAutomationConfirm, rejectAutomationConfirm } from '../mcp/automation-tools'
+import { resolveWebhookConfirm, rejectWebhookConfirm } from '../mcp/webhook-confirm'
 import { resolveBotConfirm, rejectBotConfirm } from '../mcp/bot-confirm'
 import { resolveBotSecretConfirm, rejectBotSecretConfirm } from '../mcp/bot-secret-confirm'
 import { resolveDeviceControlConfirm, rejectDeviceControlConfirm } from '../device-agent/control-confirm'
@@ -341,7 +342,7 @@ export class Session implements SessionContract {
   private _apiProviderId: string | null = null
   private _acpAgentId: string | null = null
   private systemPromptAppend: string | undefined
-  private readonly unattended: boolean
+  readonly unattended: boolean
 
   private homedir: string
   private getProjectResources?: (cwd: string) => ProjectResources
@@ -1455,6 +1456,7 @@ export class Session implements SessionContract {
       if (rejectSessionCleanupConfirm(requestId, reason ?? 'User cancelled')) return true
       if (rejectAutomationConfirm(requestId, reason ?? 'User cancelled')) return true
       if (rejectBotConfirm(requestId, reason ?? 'User cancelled')) return true
+      if (rejectWebhookConfirm(requestId, reason ?? 'User cancelled')) return true
       if (rejectBotSecretConfirm(requestId, reason ?? 'User cancelled')) return true
       if (rejectDeviceControlConfirm(requestId, reason ?? 'User cancelled')) return true
       if (rejectTerminalCommandConfirm(requestId, reason ?? 'User cancelled')) return true
@@ -1489,6 +1491,8 @@ export class Session implements SessionContract {
     } else if (resolveAutomationConfirm(requestId, allow ? 'accept' : 'decline', formAnswers)) {
       return true
     } else if (resolveBotConfirm(requestId, allow ? 'accept' : 'decline', formAnswers)) {
+      return true
+    } else if (resolveWebhookConfirm(requestId, allow ? 'accept' : 'decline', formAnswers)) {
       return true
     } else if (resolveBotSecretConfirm(requestId, allow ? 'accept' : 'decline', formAnswers)) {
       return true

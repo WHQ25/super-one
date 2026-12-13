@@ -865,11 +865,15 @@ export const createEventSlice: StateCreator<ChatStore, [], [], EventSlice> = (se
         // Replay predates this snapshot; it must not undo its model selection.
         if (live && HARNESS_STRATEGIES[provider].selection.read(mergedSession).model) protectedCodexSessions.add(entry.sid)
         const nextSessions = { ...prevProject._sessions, [entry.sid]: mergedSession }
-        const nextActiveSid = activeByProject.get(entry.projectPath) ?? prevProject._activeSessionId ?? entry.sid
+        const nextActiveSid = activeByProject.get(entry.projectPath) ?? prevProject._activeSessionId ?? (entry.unattended ? null : entry.sid)
+        const nextUnseen = entry.unread && entry.sid !== nextActiveSid && !prevProject.unseenCompletedSessions.has(entry.sid)
+          ? new Set([...prevProject.unseenCompletedSessions, entry.sid])
+          : prevProject.unseenCompletedSessions
         nextProjects[entry.projectPath] = {
           ...prevProject,
           _sessions: nextSessions,
           _activeSessionId: nextActiveSid,
+          unseenCompletedSessions: nextUnseen,
           sandboxInfo: entry.sandboxInfo,
         }
       }

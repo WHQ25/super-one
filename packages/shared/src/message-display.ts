@@ -1,4 +1,4 @@
-import type { ChatMessageContext, ChatMessageReplyComment, CollaborationMessageMeta, ContentBlock } from './agent-types'
+import type { AutomationTriggerMessageMeta, ChatMessageContext, ChatMessageReplyComment, CollaborationMessageMeta, ContentBlock, WebhookTriggerMessageMeta } from './agent-types'
 import { safeImageUri } from './image-uri'
 
 /** User-facing override, independent of the actual model input. */
@@ -14,6 +14,8 @@ export interface MessageDisplayFields {
    * machine's environment ID so its link resolves there, not on this host.
    */
   collaboration?: { kind: 'initial_task'; fromSessionId?: string; fromSessionTitle?: string; fromEnvironmentId?: string }
+  automationTrigger?: AutomationTriggerMessageMeta
+  webhookTrigger?: WebhookTriggerMessageMeta
 }
 
 /** Validate the remote boundary without allowing callers to author arbitrary tool blocks. */
@@ -63,6 +65,32 @@ export function parseMessageDisplay(value: unknown): MessageDisplayFields {
       ...(typeof collaboration.fromSessionId === 'string' && collaboration.fromSessionId ? { fromSessionId: collaboration.fromSessionId } : {}),
       ...(typeof collaboration.fromSessionTitle === 'string' && collaboration.fromSessionTitle ? { fromSessionTitle: collaboration.fromSessionTitle } : {}),
       ...(typeof collaboration.fromEnvironmentId === 'string' && collaboration.fromEnvironmentId ? { fromEnvironmentId: collaboration.fromEnvironmentId } : {}),
+    }
+  }
+  if (input.automationTrigger !== undefined) {
+    const at = input.automationTrigger as Record<string, unknown> | null
+    if (!at || typeof at.automationId !== 'string' || typeof at.automationName !== 'string') {
+      throw new Error('Invalid automation trigger metadata')
+    }
+    result.automationTrigger = {
+      automationId: at.automationId,
+      automationName: at.automationName,
+    }
+  }
+  if (input.webhookTrigger !== undefined) {
+    const wt = input.webhookTrigger as Record<string, unknown> | null
+    if (!wt || typeof wt.automationId !== 'string' || typeof wt.automationName !== 'string' || typeof wt.deliveryId !== 'string' || typeof wt.receivedAt !== 'string') {
+      throw new Error('Invalid webhook trigger metadata')
+    }
+    result.webhookTrigger = {
+      automationId: wt.automationId,
+      automationName: wt.automationName,
+      ...(typeof wt.webhookId === 'string' && wt.webhookId ? { webhookId: wt.webhookId } : {}),
+      ...(typeof wt.webhookName === 'string' && wt.webhookName ? { webhookName: wt.webhookName } : {}),
+      deliveryId: wt.deliveryId,
+      receivedAt: wt.receivedAt,
+      ...(typeof wt.summary === 'string' && wt.summary ? { summary: wt.summary } : {}),
+      ...(wt.payload !== undefined ? { payload: wt.payload } : {}),
     }
   }
   if (new TextEncoder().encode(JSON.stringify(result)).byteLength > 1024 * 1024) throw new Error('Message display exceeds the size limit')

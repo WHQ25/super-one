@@ -329,12 +329,15 @@ import { CodexMarketplaceService } from './codex/codex-marketplace-service'
 import { setCodexSkillsWatcherWindow } from './codex/codex-skills-watcher'
 import { setCodexServiceFactory } from './session/backends/codex-backend'
 import { AutomationService, bindAutomationService, notifyAutomationsListChanged } from './automation-service'
+import { DesktopWebhookService, bindWebhookService, type RelayWebhookRequestFrame } from './webhooks/webhook-service'
+import { registerWebhookIpc } from './webhooks/webhook-ipc'
+import { getWebhookSecrets, recordWebhookDelivery } from './db/db-webhooks'
 import { ScheduledSendService } from './session/scheduled-send-service'
 import { continueAfterRestart, recordRestartResumes, settleAfterRestart } from './session/restart-resume'
 import { RESTART_RESUME_FILE, type RestartResumeRecord } from '@superone/runtime/session/restart-resume'
 import { publishScheduledSendNotice } from './session/scheduled-send-notice'
 import { createPowerManagementService, resolveLegacyRemotePowerMode } from './power-management-service'
-import { listAutomationsForProject, createAutomation as dbCreateAutomation, updateAutomation as dbUpdateAutomation, deleteAutomation as dbDeleteAutomation, getAutomation as dbGetAutomation } from './db/db-automations'
+import { listAutomationsForProject, listAllAutomations, createAutomation as dbCreateAutomation, updateAutomation as dbUpdateAutomation, deleteAutomation as dbDeleteAutomation, getAutomation as dbGetAutomation } from './db/db-automations'
 import { trace, closeTraceDb } from './agent/event-trace'
 import { forwardSessionWorktreeTrace, logWorktreeWrite, setSessionWorktreeLogEmitter } from '@superone/shared/session-worktree-log'
 import { forwardUiStallTrace } from '@superone/shared/ui-stall-trace'
@@ -1109,6 +1112,14 @@ const remoteCallbacks: RemoteControlCallbacks = {
   },
   onRelayStatusChanged: (connected) => {
     safeSend(AgentIpcChannels.REMOTE_RELAY_STATUS, connected)
+    if (connected) {
+      void webhookService.syncRelayRoutes()
+    }
+  },
+  onWebhookRequest: (frame) =>
+    webhookService.handleRelayWebhookFrame(frame as unknown as RelayWebhookRequestFrame) as unknown as Promise<Record<string, unknown>>,
+  onWebhookSynced: (tokens) => {
+    webhookService.cacheSyncedTokens(tokens)
   },
   onLanStatusChanged: (active) => {
     safeSend(AgentIpcChannels.REMOTE_LAN_STATUS, active)
@@ -1121,6 +1132,15 @@ const remoteCallbacks: RemoteControlCallbacks = {
 }
 declare const __CF_RELAY_URL__: string
 const remoteControlService = new RemoteControlService(__CF_RELAY_URL__, remoteCallbacks)
+const webhookService = new DesktopWebhookService({
+  triggerAutomation: (input) => automationService.triggerFromWebhook(input),
+  getRelayContext: () => remoteControlService.getWebhookRelayContext(),
+  sendWebhookSync: (hookIds) => remoteControlService.sendWebhookSync(hookIds),
+  resolveSecrets: (webhookId, secretNames) => getWebhookSecrets(webhookId, secretNames),
+  recordDelivery: (entry) => recordWebhookDelivery(entry),
+  getMainWindow: () => mainWindow,
+})
+bindWebhookService(webhookService)
 let mainWindow: BrowserWindow | null = null
 function revealMainWindow(): void {
   if (!mainWindow || mainWindow.isDestroyed()) {
@@ -6653,6 +6673,10 @@ function registerIpcHandlers(): void {
     return listAutomationsForProject(projectPath)
   })
 
+  ipcMain.handle(AgentIpcChannels.AUTOMATIONS_LIST_ALL, () => {
+    return listAllAutomations()
+  })
+
   ipcMain.handle(AgentIpcChannels.AUTOMATIONS_CREATE, (_e, projectPath: string, data: CreateAutomationRequest) => {
     const created = dbCreateAutomation(projectPath, data)
     notifyAutomationsListChanged(projectPath)
@@ -6675,6 +6699,8 @@ function registerIpcHandlers(): void {
   ipcMain.handle(AgentIpcChannels.AUTOMATIONS_RUN_NOW, async (_e, id: string) => {
     return automationService.runNow(id)
   })
+
+  registerWebhookIpc()
 }
 
 app.whenReady().then(async () => {
@@ -7068,6 +7094,7 @@ function performQuit(): void {
   terminalManager.killAll()
   remoteTerminalController.dispose()
   automationService.stop()
+  webhookService.dispose()
   scheduledSendService.stop()
   stopAllMiniAppHosts()
   stopWatching()

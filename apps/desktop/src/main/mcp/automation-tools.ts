@@ -123,7 +123,10 @@ export function consumeAutomationConfirmOverride(
   const [matched] = active.splice(idx, 1)
   if (active.length === 0) pendingConfirmOverrides.delete(sessionId)
   else pendingConfirmOverrides.set(sessionId, active)
-  return { agentConfig: matched.agentConfig, enabled: matched.enabled }
+  return {
+    agentConfig: matched.agentConfig,
+    enabled: matched.enabled,
+  }
 }
 
 /** Shared HITL registry for apply + delete (one pending prompt at a time per requestId). */
@@ -236,7 +239,23 @@ function requireProject(deps: AutomationToolDeps):
 }
 
 const listRow = automationListRow
-const detailPayload = automationDetailPayload
+async function detailPayload(a: Automation) {
+  let boundWebhooks: Array<{ id: string; name: string; enabled: boolean; keys: string[] }> = []
+  try {
+    const { listWebhooksForAutomation } = await import('../db/db-webhooks')
+    boundWebhooks = listWebhooksForAutomation(a.id).map((wh) => ({
+      id: wh.id,
+      name: wh.name,
+      enabled: wh.enabled,
+      keys: wh.targets.filter((t) => t.automationId === a.id).map((t) => t.key),
+    }))
+  } catch {
+  }
+  return {
+    ...automationDetailPayload(a),
+    ...(boundWebhooks.length > 0 ? { webhooks: boundWebhooks } : {}),
+  }
+}
 
 function sameProject(automation: Automation, projectPath: string): boolean {
   return automation.projectPath === projectPath
@@ -332,7 +351,7 @@ export async function automationListHandler(args: AutomationListArgs, deps: Auto
         true,
       )
     }
-    return toolResult({ status: 'ok', automation: { ...detailPayload(found), ...where } })
+    return toolResult({ status: 'ok', automation: { ...(await detailPayload(found)), ...where } })
   }
 
   let items = named ? named.automations : listAutomationsForProject(project.projectPath)
@@ -522,13 +541,14 @@ export async function prepareAutomationApply(
     const data: CreateAutomationRequest = { name, prompt, agentConfig, schedule, ...(owner ? { botId: owner.botId, runTarget: owner.runTarget } : {}) }
     const routineProjectPath = owner?.homePath ?? project.projectPath
     const wantEnabled = args.enabled !== false
+    const payload = buildCreateConfirmPayload(data, wantEnabled, owner)
     return {
       kind: 'create',
       data,
       routineProjectPath,
       wantEnabled,
       owner,
-      payload: buildCreateConfirmPayload(data, wantEnabled, owner),
+      payload,
       confirmInput: { action: 'create', name, enabled: wantEnabled },
     }
   }
@@ -656,7 +676,7 @@ export async function automationApplyHandler(args: AutomationApplyArgs, deps: Au
         const bot = getBotRow(owner.botId)
         if (!bot) return toolResult({ status: 'error', message: `Bot not found: ${owner.botId}.` }, true)
         const created = await createNodeBotRoutine(bot.id, { ...data, runTarget: owner.runTarget }, { superoneHome: getBotService()!.superoneHome(), enabled: finalEnabled })
-        return toolResult({ status: 'ok', action: 'create', automation: { ...detailPayload(fromNode(created)), environmentId: botNodeId(bot) } })
+        return toolResult({ status: 'ok', action: 'create', automation: { ...(await detailPayload(fromNode(created))), environmentId: botNodeId(bot) } })
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
         log.warn('[automation_apply] node routine create failed: %s', message)
@@ -682,14 +702,14 @@ export async function automationApplyHandler(args: AutomationApplyArgs, deps: Au
         return toolResult({
           status: 'ok',
           action: 'create',
-          automation: detailPayload(disabled),
+          automation: await detailPayload(disabled),
         })
       }
       notifyAutomationsListChanged(routineProjectPath)
       return toolResult({
         status: 'ok',
         action: 'create',
-        automation: detailPayload(created),
+        automation: await detailPayload(created),
       })
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
@@ -714,7 +734,7 @@ export async function automationApplyHandler(args: AutomationApplyArgs, deps: Au
       const { updateNodeBotRoutine } = await import('../bots/bot-node-routines')
       const { botId: _botId, ...change } = patch
       const updated = await updateNodeBotRoutine(prepared.existingOwner.botId, id, change)
-      return toolResult({ status: 'ok', action: 'update', automation: { ...detailPayload(fromNode(updated)), ...prepared.node } })
+      return toolResult({ status: 'ok', action: 'update', automation: { ...(await detailPayload(fromNode(updated))), ...prepared.node } })
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       log.warn('[automation_apply] node routine update failed: %s', message)
@@ -731,7 +751,7 @@ export async function automationApplyHandler(args: AutomationApplyArgs, deps: Au
     return toolResult({
       status: 'ok',
       action: 'update',
-      automation: detailPayload(updated),
+      automation: await detailPayload(updated),
     })
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)

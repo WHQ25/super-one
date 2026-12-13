@@ -10,6 +10,7 @@ const db = vi.hoisted(() => ({
   resetAutomationFailures: vi.fn(),
   getAutomation: vi.fn(),
   computeNextRunAt: vi.fn(() => '2099-01-01T00:00:00.000Z'),
+  clearStaleRunningAutomations: vi.fn(() => 0),
   refreshAllNextRunAt: vi.fn(),
 }))
 vi.mock('./db/db-automations', () => db)
@@ -99,5 +100,39 @@ describe('bot routines in the scheduler', () => {
     expect(db.recordAutomationFailure).not.toHaveBeenCalled()
     const next = db.updateAutomationRunStatus.mock.calls.at(-1)![3] as string
     expect(new Date(next).getTime() - Date.now()).toBeLessThan(5 * 60_000)
+  })
+
+  it('disables a one-time automation once all scheduled times complete', async () => {
+    const oneTime: Automation = {
+      id: 'once-1',
+      name: 'Once',
+      prompt: 'Run once',
+      agentConfig: { type: 'acp', acpAgentId: 'grok-build' },
+      schedule: { type: 'one-time', runAt: '2026-12-13T20:00:00.000Z' },
+      projectPath: '/proj',
+      enabled: true,
+      createdAt: '',
+      updatedAt: '',
+    }
+    db.getAutomation.mockReturnValue(oneTime)
+    db.computeNextRunAt.mockReturnValue(undefined as never)
+    const service = new AutomationService()
+    const listeners = new Set<(event: unknown) => void>()
+    service.setAgentService({
+      addEventSubscriber: (cb: (event: unknown) => void) => {
+        listeners.add(cb)
+        return () => listeners.delete(cb)
+      },
+      runAutomationSession: vi.fn(async (_path: string, opts: { onSessionCreated?: (sid: string) => void }) => {
+        opts.onSessionCreated?.('sid-once-1')
+        for (const cb of listeners) cb({ type: 'message_complete', sessionId: 'sid-once-1', projectPath: '/proj' })
+        return { sessionId: 'sid-once-1', completed: true }
+      }),
+    } as never)
+
+    const result = await service.runNow('once-1')
+    expect(result).toEqual({ status: 'completed', sessionId: 'sid-once-1' })
+    expect(db.updateAutomationRunStatus).toHaveBeenCalledWith('once-1', 'completed', 'sid-once-1', null)
+    expect(db.updateAutomation).toHaveBeenCalledWith('once-1', { enabled: false })
   })
 })

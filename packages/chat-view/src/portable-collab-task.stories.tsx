@@ -132,3 +132,52 @@ export const Untitled: Story = {
   name: 'Untitled parent · generic "Agent task" label',
   args: { message: taskMessage(SHORT_TASK, undefined) },
 }
+
+export const ScheduledAutomation: Story = {
+  name: 'Scheduled automation · Automation chip',
+  args: {
+    message: {
+      id: 'scheduled-task',
+      role: 'user',
+      createdAt: '2026-12-14T03:00:00Z',
+      status: 'complete',
+      providerId: 'claude',
+      content: [{ type: 'text', text: 'Summarize open PRs and CI failures from the last 24 hours.' }],
+      metadata: {
+        source: 'automation',
+        automationTrigger: {
+          automationId: 'auto-daily-summary',
+          automationName: 'Daily Standup Summary',
+        },
+      },
+    } as ChatMessage,
+  },
+}
+
+export const WebhookTriggered: Story = {
+  name: 'Webhook trigger · Automation chip & payload chip',
+  args: {
+    message: {
+      id: 'webhook-task',
+      role: 'user',
+      createdAt: '2026-12-13T09:18:11Z',
+      status: 'complete',
+      providerId: 'claude',
+      content: [{ type: 'text', text: 'Review the opened pull request and summarize risky changes.' }],
+      metadata: {
+        source: 'automation',
+        webhookTrigger: {
+          automationId: 'auto-pr-review',
+          automationName: 'GitHub PR Review',
+          deliveryId: 'deliv_01JFX9K2',
+          receivedAt: '2026-12-13T09:18:10.123Z',
+          summary: 'PR #42: Fix webhook UX',
+          payload: {
+            action: 'opened',
+            pull_request: { number: 42, title: 'Fix webhook UX', author: 'octocat' },
+          },
+        },
+      },
+    } as ChatMessage,
+  },
+}

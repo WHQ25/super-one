@@ -238,6 +238,7 @@ export interface RelayNodeHostOptions {
     bufferedAmount: () => number,
   ) => void
   onPhoneDisconnected?: (deviceId?: string) => void
+  onWebhookRequest?: (frame: Record<string, unknown>) => Promise<Record<string, unknown> | null>
   onStatus?: (connected: boolean) => void
   log?: { info: (message: string) => void; warn: (message: string) => void }
   minDelayMs?: number
@@ -368,6 +369,41 @@ export class RelayNodeHost {
           )
         }
         return
+      case 'webhook_request': {
+        if (!this.opts.onWebhookRequest) {
+          const deliveryId = typeof (frame as { deliveryId?: unknown }).deliveryId === 'string'
+            ? (frame as { deliveryId: string }).deliveryId
+            : ''
+          if (deliveryId) {
+            this.sendPayload({
+              type: 'webhook_response',
+              deliveryId,
+              status: 503,
+              body: JSON.stringify({ error: 'webhook_handler_unavailable' }),
+            })
+          }
+          return
+        }
+        void this.opts.onWebhookRequest(frame as Record<string, unknown>).then(
+          (response) => {
+            if (response) this.sendPayload(response)
+          },
+          () => {
+            const deliveryId = typeof (frame as { deliveryId?: unknown }).deliveryId === 'string'
+              ? (frame as { deliveryId: string }).deliveryId
+              : ''
+            if (deliveryId) {
+              this.sendPayload({
+                type: 'webhook_response',
+                deliveryId,
+                status: 500,
+                body: JSON.stringify({ error: 'webhook_handler_error' }),
+              })
+            }
+          },
+        )
+        return
+      }
       case 'peer_connected':
       case 'peer_disconnected':
         if (slotId) {

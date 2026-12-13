@@ -1,3 +1,4 @@
+import { CalendarClock } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 import { DefaultMiniAppIcon } from '@superone/ui/components/icons/default-mini-app-icon'
 import { useMiniAppStore } from '@/stores/miniapp'
@@ -12,6 +13,9 @@ export function MiniAppIcon({ appId, className }: MiniAppIconProps) {
   const isDev = app?.manifest.isDev
   const logo = app?.manifest.logo
   const rev = useMiniAppStore((s) => isDev ? s._iconRev : 0)
+  if (appId === 'system-app:automations') {
+    return <CalendarClock className={cn('text-primary', className)} />
+  }
   const classes = cn('block rounded-[22%] object-contain', className)
   if (!logo) return <DefaultMiniAppIcon className={classes} />
   const src = `superone-app://${appId}/${logo}${isDev ? `?v=${rev}` : ''}`

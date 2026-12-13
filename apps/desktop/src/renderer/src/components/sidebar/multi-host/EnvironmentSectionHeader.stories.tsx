@@ -194,9 +194,7 @@ export const CollapsedWithAttention: Story = {
   },
   render: (args) => <Frame><EnvironmentSectionHeader {...args} /></Frame>,
   play: async ({ canvasElement }) => {
-    const badge = canvasElement.querySelector('[data-slot="environment-attention-count"]')
-    await expect(badge).toBeInTheDocument()
-    await expect(badge?.querySelector('.lucide-bell')).toBeInTheDocument()
-    await expect(badge).toHaveTextContent('3')
+    const dot = canvasElement.querySelector('[data-slot="sidebar-attention-dot"]')
+    await expect(dot).toBeInTheDocument()
   },
 }

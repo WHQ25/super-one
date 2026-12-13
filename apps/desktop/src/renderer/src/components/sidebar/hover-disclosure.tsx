@@ -22,6 +22,7 @@ export function SidebarHoverChevron({
   expanded,
   locked = false,
   forceChevron = false,
+  attention = false,
   className,
   glyph,
 }: {
@@ -29,6 +30,7 @@ export function SidebarHoverChevron({
   locked?: boolean
   /** Paint the chevron instead of the glyph, including while the pointer is away. */
   forceChevron?: boolean
+  attention?: boolean
   /** Box size. Match the glyph, otherwise the swap still shifts the label. */
   className?: string
   glyph: ReactElement<{ className?: string }>
@@ -41,7 +43,7 @@ export function SidebarHoverChevron({
     ),
   })
   return (
-    <span className={cn('grid shrink-0', className ?? 'size-4')}>
+    <span className={cn('relative grid shrink-0', className ?? 'size-4')}>
       <ChevronRight
         className={cn(
           'col-start-1 row-start-1 size-full text-sidebar-foreground/70 transition-transform duration-200',
@@ -51,6 +53,13 @@ export function SidebarHoverChevron({
         )}
       />
       {icon}
+      {attention && (
+        <span
+          data-slot="sidebar-attention-dot"
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-0.5 -right-0.5 size-2 rounded-full bg-red-500 ring-2 ring-sidebar"
+        />
+      )}
     </span>
   )
 }

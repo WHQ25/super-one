@@ -7,7 +7,6 @@ import { cn } from '@superone/ui/lib/utils'
 import type { EnvironmentConnection, EnvironmentKind, LoadStatus } from '@/lib/multi-host/types'
 import { environmentUnreachable } from '@/lib/multi-host/unreachable-error'
 import { HostConnectionToggle } from '@/components/sidebar/HostConnectionToggle'
-import { SidebarAttentionBadge } from '@/components/sidebar/SidebarAttentionBadge'
 import { SidebarHoverChevron, sidebarRowActionsClass } from '@/components/sidebar/hover-disclosure'
 import { recordSidebarFocusClick, shouldAllowSidebarFocusDoubleClick } from '@/components/sidebar/sidebar-double-click'
 import { EnvironmentKindIcon, EnvironmentUpgradingIcon } from './EnvironmentKindIcon'
@@ -143,12 +142,12 @@ export function EnvironmentSectionHeader({
       <SidebarHoverChevron
         expanded={open}
         locked={quiet || upgrading}
+        attention={!open && attentionCount > 0}
         glyph={upgradingLabel
           ? <EnvironmentUpgradingIcon label={upgradingLabel} />
           : <EnvironmentKindIcon kind={kind} connection={connection} path={path} unreachable={unreachable} />}
       />
       <span className="truncate">{label}</span>
-      {!open && <SidebarAttentionBadge count={attentionCount} />}
       {connection === 'needs-upgrade' && !upgrading && !unreachable && (
         <TriangleAlert className="size-3 shrink-0 text-warning" aria-label={t('sidebar.hover.needsUpgrade')} />
       )}

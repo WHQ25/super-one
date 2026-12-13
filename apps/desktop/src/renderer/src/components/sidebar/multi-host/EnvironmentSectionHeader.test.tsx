@@ -299,10 +299,8 @@ describe('environment focus entry', () => {
         attentionCount={2}
       />,
     )
-    const badge = document.querySelector('[data-slot="environment-attention-count"]')
-    expect(badge).toBeInTheDocument()
-    expect(badge?.querySelector('.lucide-bell')).toBeInTheDocument()
-    expect(badge?.textContent).toBe('2')
+    const dot = document.querySelector('[data-slot="sidebar-attention-dot"]')
+    expect(dot).toBeInTheDocument()
 
     rerender(
       <EnvironmentSectionHeader
@@ -316,6 +314,6 @@ describe('environment focus entry', () => {
         attentionCount={2}
       />,
     )
-    expect(document.querySelector('[data-slot="environment-attention-count"]')).toBeNull()
+    expect(document.querySelector('[data-slot="sidebar-attention-dot"]')).toBeNull()
   })
 })

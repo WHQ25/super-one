@@ -183,7 +183,7 @@ describe('project child lists', () => {
         } as never,
       },
     })
-    render(
+    const { rerender } = render(
       <ProjectSidebarRow
         {...callbacks}
         folder={folder}
@@ -203,5 +203,23 @@ describe('project child lists', () => {
     expect(screen.queryByText('Unseen child')).toBeNull()
     expect(screen.queryByText('Idle parent')).toBeNull()
     expect(screen.queryByText('Unseen child of idle')).toBeNull()
+    expect(document.querySelector('[data-slot="sidebar-attention-dot"]')).toBeInTheDocument()
+
+    rerender(
+      <ProjectSidebarRow
+        {...callbacks}
+        folder={folder}
+        isExpanded
+        sessions={[
+          session('unseen-parent', 'Unseen parent', { childCount: 1 }),
+          session('idle-parent', 'Idle parent', { childCount: 1 }),
+        ]}
+        childSessions={{
+          'unseen-parent': [session('unseen-child', 'Unseen child', { parentSessionId: 'unseen-parent' })],
+          'idle-parent': [session('unseen-child-of-idle', 'Unseen child of idle', { parentSessionId: 'idle-parent' })],
+        }}
+      />,
+    )
+    expect(document.querySelector('[data-slot="sidebar-attention-dot"]')).toBeNull()
   })
 })

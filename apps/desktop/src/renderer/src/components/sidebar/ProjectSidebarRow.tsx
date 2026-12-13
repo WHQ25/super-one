@@ -1,8 +1,7 @@
-import { listProjectAutomations, deleteProjectAutomation, runProjectAutomation, onProjectAutomationsChanged } from '@/lib/automation-client'
 import { memo, useMemo, useState, useEffect, useCallback, useRef, type RefObject } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useTranslation } from 'react-i18next'
-import { CalendarClock, ChevronRight, CircleCheck, Folder, FolderOpen, FolderX, Loader2, Pencil, Play, Search, SquarePen, Trash2 } from 'lucide-react'
+import { CalendarClock, ChevronRight, CircleCheck, Folder, FolderOpen, FolderX, Loader2, Pencil, Search, SquarePen, Trash2 } from 'lucide-react'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { AdaptiveContextMenu } from '@/components/AdaptiveContextMenu'
 import type { AdaptiveMenuEntry } from '@/lib/native-context-menu'
@@ -19,15 +18,16 @@ import { isListedSession } from '@/lib/session-list-ops'
 import { projectHostPath, projectHoverFolders } from '@/lib/multi-host/project-hover'
 import { ProjectHoverCard } from './multi-host/ProjectHoverCard'
 import { SessionHoverCardTrigger, sidebarHoverCardRowClass } from './multi-host/SessionHoverCard'
-import type { Automation, PinnedSessionEntry, RecentFolder, ScheduledSend, SessionHistoryEntry } from '@superone/shared/agent-types'
+import type { PinnedSessionEntry, RecentFolder, ScheduledSend, SessionHistoryEntry } from '@superone/shared/agent-types'
 import { getSessionTitle, isEphemeralSession, isLiveSession, sessionNeedsUserInput, withLiveSessionBrand } from './session-state-utils'
 import { DEFAULT_SESSION_TITLE, selectSessionTitle } from '@/lib/session-title'
-import { openCreateAutomation, openEditAutomation } from '@/lib/automation-composer-actions'
+import { openCreateAutomation } from '@/lib/automation-composer-actions'
 import { SessionRow, type SessionRowCallbacks } from './SessionRow'
 import type { SessionHoverModel } from '@/lib/multi-host/session-hover'
 import { ActiveSessionList } from './ActiveSessionList'
 import { SettledSection } from './SettledSection'
 import { SidebarCollapse, SidebarHeightMorph } from './SidebarCollapse'
+import { countEnvironmentAttentionSessions } from './session-state-utils'
 import { foldProjectSettled } from './sidebar-section-collapse'
 import { recordSidebarFocusClick, shouldAllowSidebarFocusDoubleClick } from './sidebar-double-click'
 import { focusProject } from '@/stores/sidebar-focus'
@@ -399,6 +399,15 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
     [allSessions, childSessions],
   )
 
+  const projectAttentionCount = useChatStore((s) =>
+    open ? 0 : countEnvironmentAttentionSessions(
+      s.projectSessions,
+      [{ pathKey: folder.path }],
+      { [folder.path]: listedSessions },
+      childSessions ? { [folder.path]: childSessions } : undefined,
+    ),
+  )
+
   const derived = useMemo(() => {
     const connectionId = parseRemoteProjectKey(folder.path)?.connectionId
     const projectSession = useChatStore.getState().projectSessions[folder.path]
@@ -482,7 +491,7 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
       const realtimeSessionId = useCodexRealtimeViewStore
         .getState()
         .sessions[session.sessionId]?.realtimeSessionId
-      return isLiveSession(entry, isUnseen(session), typeof realtimeSessionId === 'string')
+      return isLiveSession(entry, !session.isAutomation && isUnseen(session), typeof realtimeSessionId === 'string')
     }
     const needsUserInput = (session: SessionHistoryEntry) =>
       sessionNeedsUserInput(projectSession?._sessions?.[session.sessionId])
@@ -542,58 +551,9 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
     if (entry) useMiniAppStore.getState().openAppInPanel(entry, folder.path).catch(() => {})
   }, [folder.path])
 
-  const [projectAutomations, setProjectAutomations] = useState<Automation[]>([])
-  const [automationsExpanded, setAutomationsExpanded] = useState(false)
-
-  const refreshAutomations = useCallback(() => {
-    if (folder.missing) return
-    listProjectAutomations(folder.path).then((next) => {
-      setProjectAutomations((prev) => {
-        if (prev.length !== next.length) return next
-        for (let i = 0; i < prev.length; i++) {
-          const a = prev[i]
-          const b = next[i]
-          if (a.id !== b.id || a.updatedAt !== b.updatedAt || a.lastRunStatus !== b.lastRunStatus || a.enabled !== b.enabled) {
-            return next
-          }
-        }
-        return prev
-      })
-    }).catch(() => {})
-  }, [folder.path, folder.missing])
-
-  useEffect(() => {
-    if (open) refreshAutomations()
-  }, [open, refreshAutomations])
-
-  useEffect(() => onProjectAutomationsChanged((path) => {
-    if (path === folder.path) refreshAutomations()
-  }), [folder.path, refreshAutomations])
-
-  // MCP / IPC list mutations + run lifecycle (status dots) while this project is expanded.
-  useEffect(() => {
-    if (!open || folder.missing) return
-    const unsubChanged = window.app.onAutomationsChanged((event) => {
-      if (event.projectPath && event.projectPath !== folder.path) return
-      refreshAutomations()
-    })
-    const unsubRun = window.app.onAutomationEvent((event) => {
-      // Prefer projectPath when present; otherwise only re-list if we already track this id.
-      if (event.projectPath && event.projectPath !== folder.path) return
-      if (!event.projectPath) {
-        // Legacy events without projectPath: still refresh (cheap).
-      }
-      refreshAutomations()
-    })
-    return () => {
-      unsubChanged()
-      unsubRun()
-    }
-  }, [open, folder.missing, folder.path, refreshAutomations])
-
   const openAutomation = useCallback(() => {
-    void openCreateAutomation({ projectPath: folder.path, onSaved: refreshAutomations })
-  }, [folder.path, refreshAutomations])
+    void openCreateAutomation({ projectPath: folder.path })
+  }, [folder.path])
 
   const openCreateDialog = useCallback((e: React.MouseEvent) => {
     e.stopPropagation()
@@ -607,10 +567,6 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
       focusActionsRef.current = null
     }
   }, [focusActionsRef, openAutomation])
-
-  const openAutomationDetail = useCallback((automation: Automation, mode: 'view' | 'edit' = 'view') => {
-    void openEditAutomation({ automation, mode, onSaved: refreshAutomations })
-  }, [refreshAutomations])
 
   const hostPath = projectHostPath(folder.path)
   const remoteProject = parseRemoteProjectKey(folder.path)
@@ -678,6 +634,7 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
             <SidebarHoverChevron
               expanded={open}
               locked={folder.missing || sessionsLoading || offline}
+              attention={!open && projectAttentionCount > 0}
               glyph={folder.missing
                 ? <FolderX className="size-4 shrink-0 text-destructive" />
                 : sessionsLoading
@@ -743,54 +700,6 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
       {/* Everything under the project header sits one step in. A merged repository indents its own children. */}
       <div className={cn(!sessionsOnly && 'pl-1', fill && 'flex h-full min-h-0 flex-col')}>
         <SidebarHeightMorph morphKey={open} fill={fill} className={cn(fill && 'h-full')}>
-        {!sessionsOnly && open && projectAutomations.length > 0 && (
-          <div className="overflow-hidden">
-            <button
-              onClick={() => setAutomationsExpanded((v) => !v)}
-              className="group/auto flex h-7 w-full items-center gap-1.5 rounded-md px-2.5 text-[11px] font-medium text-sidebar-foreground/50 transition-colors hover:bg-sidebar-hover hover:text-sidebar-foreground/70"
-            >
-              <ChevronRight className={cn(
-                'hidden size-3.5 shrink-0 transition-transform duration-200 group-hover/auto:block',
-                automationsExpanded && 'rotate-90',
-              )} />
-              <CalendarClock className="size-3.5 shrink-0 group-hover/auto:hidden" />
-              <span>{t('sidebar.contextMenu.automations')}</span>
-              <span className="ml-auto text-[10px] text-sidebar-foreground/30">{projectAutomations.length}</span>
-            </button>
-            <SidebarCollapse open={automationsExpanded} unmountClosed>
-              <div className="flex flex-col py-0.5 pl-2">
-                {projectAutomations.map((automation) => {
-                  const automationMenuItems: AdaptiveMenuEntry[] = [
-                    { kind: 'item', id: 'run', label: t('sidebar.contextMenu.runNow'), icon: Play, onSelect: () => { runProjectAutomation(folder.path, automation.id).catch(() => {}) } },
-                    { kind: 'item', id: 'edit', label: t('sidebar.contextMenu.edit'), icon: Pencil, onSelect: () => openAutomationDetail(automation, 'edit') },
-                    { kind: 'separator' },
-                    { kind: 'item', id: 'delete', label: t('sidebar.contextMenu.delete'), icon: Trash2, destructive: true, onSelect: () => { deleteProjectAutomation(folder.path, automation.id).then(refreshAutomations).catch(() => {}) } },
-                  ]
-                  return (
-                  <AdaptiveContextMenu key={automation.id} items={automationMenuItems}>
-                      <button
-                        onClick={() => openAutomationDetail(automation, 'view')}
-                        className="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-sidebar-hover"
-                      >
-                        <span className="flex items-center gap-1.5 truncate">
-                          <CalendarClock className="size-3 shrink-0 text-sidebar-foreground/50" />
-                          <span className="truncate">{automation.name}</span>
-                        </span>
-                        <span className={cn(
-                          'size-1.5 shrink-0 rounded-full',
-                          automation.lastRunStatus === 'error' ? 'bg-red-500' :
-                          automation.lastRunStatus === 'running' ? 'bg-yellow-500' :
-                          automation.enabled ? 'bg-green-500' : 'bg-muted-foreground/30',
-                        )} />
-                      </button>
-                  </AdaptiveContextMenu>
-                  )
-                })}
-              </div>
-            </SidebarCollapse>
-          </div>
-        )}
-
         {!sessionsOnly && open && (
           <MiniAppHostGroup
             hosts={projectHosts}

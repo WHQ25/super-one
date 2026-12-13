@@ -225,10 +225,8 @@ describe('environment sections', () => {
     })
 
     const desktopHeader = document.querySelector('[data-environment-id="desktop"] > [data-slot="environment-section-header"]')
-    const badge = desktopHeader?.querySelector('[data-slot="environment-attention-count"]')
-    expect(badge).toBeInTheDocument()
-    expect(badge?.querySelector('.lucide-bell')).toBeInTheDocument()
-    expect(badge?.textContent).toBe('2')
+    const dot = desktopHeader?.querySelector('[data-slot="sidebar-attention-dot"]')
+    expect(dot).toBeInTheDocument()
   })
 
   it('gives a long device the leftover pane and grows its sessions', () => {

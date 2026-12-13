@@ -11,20 +11,20 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@remotion/cli": "^4.0.547",
-    "@remotion/tailwind-v4": "^4.0.547",
+    "@remotion/cli": "^4.0.549",
+    "@remotion/tailwind-v4": "^4.0.549",
     "@superone/desktop-mocks": "workspace:*",
     "@superone/ui": "workspace:*",
     "@superone/video-compositions": "workspace:*",
-    "react": "^19.2.4",
-    "react-dom": "^19.2.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "remotion": "^4.0.0",
     "tailwindcss": "^4.0.0"
   },
   "devDependencies": {
     "@superone/tsconfig": "workspace:*",
-    "@types/react": "^19.2.0",
-    "@types/react-dom": "^19.2.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "typescript": "^7.0.2"
   }
 }

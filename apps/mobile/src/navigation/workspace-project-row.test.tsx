@@ -364,7 +364,7 @@ test('does not ask for settled sessions while the project is collapsed', async (
   expect(request.mock.calls.filter((call) => call[0] === 'sessionList.settled')).toHaveLength(0)
 })
 
-test('triggers project focus on long-press and session focus via long-press or parent drill-in', async () => {
+test('triggers project focus on long-press and session focus only for a parent with children', async () => {
   const onFocusProject = jest.fn()
   const onFocusSession = jest.fn()
   await renderWithTheme(row({
@@ -372,6 +372,7 @@ test('triggers project focus on long-press and session focus via long-press or p
     seed: [
       { sessionId: 'p1', title: 'Parent task' },
       { sessionId: 'c1', title: 'Child task', parentSessionId: 'p1' },
+      { sessionId: 's2', title: 'Solo task' },
     ],
     onFocusProject,
     onFocusSession,
@@ -379,6 +380,9 @@ test('triggers project focus on long-press and session focus via long-press or p
 
   await act(async () => { fireEvent(screen.getByRole('button', { name: 'repo' }), 'longPress') })
   expect(onFocusProject).toHaveBeenCalledWith({ path: '/repo', name: 'repo' })
+
+  await act(async () => { fireEvent(screen.getByText('Solo task'), 'longPress') })
+  expect(onFocusSession).not.toHaveBeenCalled()
 
   await act(async () => { fireEvent(screen.getByText('Parent task'), 'longPress') })
   expect(onFocusSession).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'p1' }))

@@ -220,10 +220,10 @@ export function FocusableSessionList(props: SessionListActions & {
         <Pressable
           disabled={revealed}
           onPress={() => props.onOpenSession(item.session)}
-          onLongPress={() => {
+          onLongPress={item.hasChildren ? () => {
             triggerFocusHaptic()
             props.onFocusSession(item.session)
-          }}
+          } : undefined}
         >
           <SessionRowContent
             item={item}

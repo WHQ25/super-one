@@ -35,6 +35,16 @@ async function typeQuery(value: string) {
 beforeEach(() => { jest.useFakeTimers() })
 afterEach(() => { jest.useRealTimers() })
 
+test('translates the source picker into Chinese', async () => {
+  const { Page } = setup()
+  await renderWithTheme(<Page />, 'dark', 'zh')
+
+  expect(screen.getByText('来源')).toBeTruthy()
+  expect(screen.getByLabelText('本地文件夹')).toBeTruthy()
+  expect(screen.getByLabelText('GitHub 仓库')).toBeTruthy()
+  expect(screen.getByLabelText('Git URL')).toBeTruthy()
+})
+
 test('initial repository loading stays visible until the host returns an empty list', async () => {
   const { Page, pending } = setup()
   await renderWithTheme(<Page />)

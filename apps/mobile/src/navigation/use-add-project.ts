@@ -41,6 +41,7 @@ import {
   type AddProjectRow,
   type AddProjectSectionModel,
 } from '../add-project-state'
+import { useMobileLocale } from '../i18n/context'
 import { useDepsChanged } from '../use-deps-changed'
 import { useLatestRef } from '../use-latest-ref'
 
@@ -89,6 +90,7 @@ export function useAddProject(input: {
   rpc: (method: string, payload?: Record<string, unknown>) => Promise<unknown>
   onAdded: (path: string) => void
 }): AddProjectFlow {
+  const { t } = useMobileLocale()
   const [step, setStep] = useState<AddProjectStep>({ kind: 'source' })
   const [query, setQuery] = useState('')
   const [entries, setEntries] = useState<Array<{ name: string; path: string }>>([])
@@ -301,7 +303,7 @@ export function useAddProject(input: {
 
   const addProject = useCallback(async (path: string, createIfMissing: boolean) => {
     if (!path) {
-      setError(ADD_PROJECT_TEXT.pathRequired)
+      setError(t(ADD_PROJECT_TEXT.pathRequired))
       return
     }
     setBusy(true)
@@ -314,12 +316,12 @@ export function useAddProject(input: {
       onAdded(result.path)
     } catch (cause) {
       setError(formatAddProjectError(cause, (_key, options) => options?.path
-        ? `"${options.path}" already exists. Pick another folder, or add that project instead of cloning.`
-        : ADD_PROJECT_TEXT.pathRequired))
+        ? t(ADD_PROJECT_TEXT.destinationExists).replace('{{path}}', options.path)
+        : t(ADD_PROJECT_TEXT.pathRequired)))
     } finally {
       setBusy(false)
     }
-  }, [request, onAdded])
+  }, [request, onAdded, t])
 
   const cloneProject = useCallback(async () => {
     if (step.kind !== 'destination' || !resolved.path) return
@@ -402,18 +404,27 @@ export function useAddProject(input: {
     }
   }, [step, resolved, repoResolved, query, addProject, cloneProject, continueWithRepo])
 
+  const privateLabel = t(ADD_PROJECT_TEXT.githubPrivate)
   const sections = useMemo((): AddProjectSectionModel[] => {
     if (step.kind === 'source') {
-      return [{ key: 'sources', label: ADD_PROJECT_TEXT.sources, rows: sourceRows() }]
+      return [{
+        key: 'sources',
+        label: t(ADD_PROJECT_TEXT.sources),
+        rows: sourceRows().map((row) => ({
+          ...row,
+          label: t(row.label),
+          subtitle: row.subtitle ? t(row.subtitle) : undefined,
+        })),
+      }]
     }
     if (isGithubStep) {
       if (githubUrlQuery) return []
       const result: AddProjectSectionModel[] = []
-      const rows = githubRows(repos, { ownerPrefix: ownerSearch, query })
+      const rows = githubRows(repos, { ownerPrefix: ownerSearch, query, privateLabel })
       if (rows.length) {
         result.push({
           key: ownerSearch ? 'github' : 'github-mine',
-          label: isMyReposMode ? ADD_PROJECT_TEXT.githubYourRepos : ADD_PROJECT_TEXT.githubRepos,
+          label: t(isMyReposMode ? ADD_PROJECT_TEXT.githubYourRepos : ADD_PROJECT_TEXT.githubRepos),
           rows,
           icon: isMyReposMode ? 'user' : undefined,
         })
@@ -421,8 +432,8 @@ export function useAddProject(input: {
       if (nameQuery) {
         result.push({
           key: 'github-search',
-          label: githubSearching ? ADD_PROJECT_TEXT.githubSearching : ADD_PROJECT_TEXT.githubSearchResults,
-          rows: githubSearchRows(searchHits, repos, nameQuery),
+          label: t(githubSearching ? ADD_PROJECT_TEXT.githubSearching : ADD_PROJECT_TEXT.githubSearchResults),
+          rows: githubSearchRows(searchHits, repos, nameQuery, privateLabel),
           searching: githubSearching,
           icon: 'search',
         })
@@ -432,18 +443,18 @@ export function useAddProject(input: {
     if (isPathStep) {
       const result: AddProjectSectionModel[] = [{
         key: 'directories',
-        label: ADD_PROJECT_TEXT.directories,
+        label: t(ADD_PROJECT_TEXT.directories),
         rows: directoryRows(entries, getBrowseLeafPathSegment(query)),
       }]
       if (willCreatePath) {
         result.push({
           key: 'create',
-          label: ADD_PROJECT_TEXT.createSection,
+          label: t(ADD_PROJECT_TEXT.createSection),
           rows: [{
             key: CREATE_ROW_KEY,
             icon: 'create',
             label: willCreatePath,
-            hint: ADD_PROJECT_TEXT.createDirectory,
+            hint: t(ADD_PROJECT_TEXT.createDirectory),
             wrapLabel: true,
           }],
         })
@@ -452,7 +463,7 @@ export function useAddProject(input: {
     }
     return []
   }, [step, query, isGithubStep, githubUrlQuery, repos, ownerSearch, isMyReposMode,
-    nameQuery, githubSearching, searchHits, isPathStep, entries, willCreatePath])
+    nameQuery, githubSearching, searchHits, isPathStep, entries, willCreatePath, privateLabel, t])
 
   const rowCount = sections.reduce((total, section) => total + section.rows.length, 0)
   const loading = (isPathStep && browseLoading && rowCount === 0) || (isGithubStep && githubLoading)
@@ -461,15 +472,15 @@ export function useAddProject(input: {
     if (rowCount || loading || githubSearching) return null
     if (step.kind === 'repo') {
       if (repoResolved) return null
-      if (step.source === 'url') return ADD_PROJECT_TEXT.repoInvalidUrl
-      if (githubUnavailable) return ADD_PROJECT_TEXT.githubNeedCli
-      return ownerSearch || isMyReposMode
+      if (step.source === 'url') return t(ADD_PROJECT_TEXT.repoInvalidUrl)
+      if (githubUnavailable) return t(ADD_PROJECT_TEXT.githubNeedCli)
+      return t(ownerSearch || isMyReposMode
         ? ADD_PROJECT_TEXT.githubNoRepos
-        : ADD_PROJECT_TEXT.repoInvalidGithub
+        : ADD_PROJECT_TEXT.repoInvalidGithub)
     }
-    if (isPathStep) return browseError || ADD_PROJECT_TEXT.noDirectories
+    if (isPathStep) return browseError || t(ADD_PROJECT_TEXT.noDirectories)
     return null
-  }, [rowCount, loading, githubSearching, step, repoResolved, githubUnavailable, ownerSearch, isMyReposMode, isPathStep, browseError])
+  }, [rowCount, loading, githubSearching, step, repoResolved, githubUnavailable, ownerSearch, isMyReposMode, isPathStep, browseError, t])
 
   const clonePreview = step.kind === 'destination'
     ? {
@@ -480,17 +491,19 @@ export function useAddProject(input: {
     : null
 
   const confirmLabel = step.kind === 'browse'
-    ? (willCreatePath ? 'Create' : 'Add')
+    ? t(willCreatePath ? 'Create' : 'Add')
     : step.kind === 'destination'
-      ? 'Clone'
+      ? t('Clone')
       : step.kind === 'repo' && repoResolved
-        ? 'Continue'
+        ? t('Continue')
         : null
+
+  const placeholder = addProjectPlaceholder(step)
 
   return {
     step,
-    title: addProjectStepTitle(step),
-    placeholder: addProjectPlaceholder(step),
+    title: t(addProjectStepTitle(step)),
+    placeholder: placeholder ? t(placeholder) : null,
     query,
     setQuery: (value) => { setQuery(value); setError('') },
     sections,

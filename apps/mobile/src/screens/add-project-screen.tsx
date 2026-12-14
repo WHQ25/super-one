@@ -5,6 +5,7 @@ import { Text } from '../ui/text'
 import { githubOwnerAvatarUrl, parseGitHubRepoInput } from '@superone/shared/git-remote'
 import { ADD_PROJECT_TEXT } from '../add-project-state'
 import type { AddProjectFlow } from '../navigation/use-add-project'
+import { useMobileLocale } from '../i18n/context'
 import { useMobileTheme } from '../theme/context'
 import { BrowsePage } from '../ui/browse-page'
 import { RepoOwnerAvatar } from '../ui/repo-owner-avatar'
@@ -39,6 +40,7 @@ function CloneOption(props: { label: string; checked: boolean; onToggle: (value:
  */
 export function AddProjectScreen(props: { flow: AddProjectFlow }) {
   const { tokens: { colors } } = useMobileTheme()
+  const { t } = useMobileLocale()
   const flow = props.flow
   const isPathStep = flow.step.kind === 'browse' || flow.step.kind === 'destination'
   const preview = flow.clonePreview
@@ -55,16 +57,16 @@ export function AddProjectScreen(props: { flow: AddProjectFlow }) {
       sections={flow.sections}
       onActivate={flow.activate}
       loading={flow.loading}
-      loadingLabel={ADD_PROJECT_TEXT.loading}
+      loadingLabel={t(ADD_PROJECT_TEXT.loading)}
       emptyMessage={flow.emptyMessage}
       busy={flow.busy}
-      busyLabel={flow.step.kind === 'destination' ? ADD_PROJECT_TEXT.cloning : ADD_PROJECT_TEXT.loading}
+      busyLabel={t(flow.step.kind === 'destination' ? ADD_PROJECT_TEXT.cloning : ADD_PROJECT_TEXT.loading)}
       error={flow.error}
       header={preview ? (
         <View style={{ gap: 6, paddingHorizontal: 12, paddingVertical: 10,
           borderBottomWidth: 1, borderBottomColor: colors.border }}>
           <Text style={{ fontSize: 12, fontWeight: '500', color: colors.mutedForeground }}>
-            {ADD_PROJECT_TEXT.repository}
+            {t(ADD_PROJECT_TEXT.repository)}
           </Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             {repoRef
@@ -85,12 +87,12 @@ export function AddProjectScreen(props: { flow: AddProjectFlow }) {
           </View>
           {preview.path ? (
             <Text numberOfLines={1} style={{ fontSize: 11, fontFamily: 'Menlo', color: colors.mutedForeground }}>
-              {ADD_PROJECT_TEXT.clonesInto.replace('{{path}}', preview.path)}
+              {t(ADD_PROJECT_TEXT.clonesInto).replace('{{path}}', preview.path)}
             </Text>
           ) : null}
-          <CloneOption label={ADD_PROJECT_TEXT.shallowClone}
+          <CloneOption label={t(ADD_PROJECT_TEXT.shallowClone)}
             checked={flow.shallowClone} onToggle={flow.setShallowClone} />
-          <CloneOption label={ADD_PROJECT_TEXT.saveAsDefaultClonePath}
+          <CloneOption label={t(ADD_PROJECT_TEXT.saveAsDefaultClonePath)}
             checked={flow.saveAsDefault} onToggle={flow.setSaveAsDefault} />
         </View>
       ) : null}

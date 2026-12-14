@@ -8,9 +8,8 @@ import { githubOwnerAvatarUrl } from '@superone/shared/git-remote'
 import { fuzzyMatch } from '@superone/shared/fuzzy-match'
 
 /**
- * Copy taken verbatim from the desktop `sidebar.addProject` strings so the two
- * surfaces read identically. The shell has no i18n runtime yet; when it gains
- * one this table is what gets replaced.
+ * English source strings for the Add Project page, matching desktop
+ * `sidebar.addProject`. `t()` looks these up in `i18n/add-project-messages.ts`.
  */
 export const ADD_PROJECT_TEXT = {
   sources: 'Sources',
@@ -38,6 +37,8 @@ export const ADD_PROJECT_TEXT = {
   directories: 'Directories',
   noDirectories: 'No directories here.',
   loading: 'Loading…',
+  destinationExists:
+    '"{{path}}" already exists with a different repository. Choose another directory to clone into.',
 } as const
 
 const SOURCE_COPY: Record<AddProjectSource, { label: string; hint: string }> = {
@@ -140,13 +141,13 @@ export function directoryRows(
     }))
 }
 
-function repoRow(repo: GithubRepoHit, matchIndices: number[]): AddProjectRow {
+function repoRow(repo: GithubRepoHit, matchIndices: number[], privateLabel: string): AddProjectRow {
   return {
     key: repo.fullName,
     icon: 'github',
     label: repo.fullName,
     matchIndices,
-    subtitle: repo.description ?? (repo.private ? ADD_PROJECT_TEXT.githubPrivate : ''),
+    subtitle: repo.description ?? (repo.private ? privateLabel : ''),
     stars: repo.stars,
     avatarUrl: githubOwnerAvatarUrl(repo.owner, 80),
     avatarOwner: repo.owner,
@@ -163,11 +164,16 @@ function repoRow(repo: GithubRepoHit, matchIndices: number[]): AddProjectRow {
  */
 export function githubRows(
   repos: readonly GithubRepoHit[],
-  input: { ownerPrefix?: { owner: string; repoPrefix: string } | null; query?: string },
+  input: {
+    ownerPrefix?: { owner: string; repoPrefix: string } | null
+    query?: string
+    privateLabel?: string
+  },
 ): AddProjectRow[] {
   const owner = input.ownerPrefix
   const filter = (owner ? owner.repoPrefix : input.query ?? '').trim().toLowerCase()
   const limit = owner ? 50 : 200
+  const privateLabel = input.privateLabel ?? ADD_PROJECT_TEXT.githubPrivate
   return repos
     .map((repo) => {
       const haystack = owner || filter.includes('/') ? repo.fullName : repo.name
@@ -182,7 +188,7 @@ export function githubRows(
     .filter(({ match }) => match.match)
     .sort((a, b) => b.match.score - a.match.score)
     .slice(0, limit)
-    .map(({ repo, labelMatch }) => repoRow(repo, labelMatch.indices))
+    .map(({ repo, labelMatch }) => repoRow(repo, labelMatch.indices, privateLabel))
 }
 
 /** Search-API hits, minus the repositories already listed as the user's own. */
@@ -190,10 +196,11 @@ export function githubSearchRows(
   hits: readonly GithubRepoHit[],
   mine: readonly GithubRepoHit[],
   query: string,
+  privateLabel = ADD_PROJECT_TEXT.githubPrivate,
 ): AddProjectRow[] {
   const owned = new Set(mine.map((repo) => repo.fullName.toLowerCase()))
   const filter = query.trim().toLowerCase()
   return hits
     .filter((repo) => !owned.has(repo.fullName.toLowerCase()))
-    .map((repo) => repoRow(repo, fuzzyMatch(filter, repo.fullName).indices))
+    .map((repo) => repoRow(repo, fuzzyMatch(filter, repo.fullName).indices, privateLabel))
 }

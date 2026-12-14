@@ -1,6 +1,11 @@
 import { expect, jest, test } from '@jest/globals'
 import { act, renderHook, waitFor } from '@testing-library/react-native'
+import type { ReactNode } from 'react'
+import { MobileThemeProvider } from '../theme/context'
 import { useAddProject } from './use-add-project'
+
+const wrapper = ({ children }: { children: ReactNode }) =>
+  <MobileThemeProvider locale="en">{children}</MobileThemeProvider>
 
 /**
  * An unpaired app supplies a `request` that throws where the desktop would
@@ -13,7 +18,7 @@ test('a synchronous request failure does not escape the mount effect', async () 
   })
 
   const { result } = await renderHook(() =>
-    useAddProject({ rpc: request, onAdded: () => {} }))
+    useAddProject({ rpc: request, onAdded: () => {} }), { wrapper })
 
   await waitFor(() => expect(request).toHaveBeenCalled())
   expect(result.current.step).toEqual({ kind: 'source' })
@@ -28,7 +33,7 @@ test('picking a source starts the next step at its own beginning', async () => {
   const request = jest.fn((method: string): Promise<unknown> => Promise.resolve(
     method === 'git.searchGithub' ? { repos: [] } : { entries: [], path: '/Users/x' },
   ))
-  const { result } = await renderHook(() => useAddProject({ rpc: request, onAdded: () => {} }))
+  const { result } = await renderHook(() => useAddProject({ rpc: request, onAdded: () => {} }), { wrapper })
 
   await act(async () => { result.current.activate({ key: 'local', icon: 'local', label: 'Local Folder' }) })
   expect(result.current.step).toEqual({ kind: 'browse' })

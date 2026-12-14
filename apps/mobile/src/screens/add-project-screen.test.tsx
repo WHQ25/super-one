@@ -129,6 +129,18 @@ test('changing the clone destination owner returns to a skeleton while the new a
   expect(screen.queryByText('E')).toBeNull()
 })
 
+test('translates the clone preview into Chinese', async () => {
+  await renderWithTheme(<AddProjectScreen flow={flow({
+    step: DESTINATION,
+    clonePreview: { repoLabel: 'anthropics/claude-code', remoteUrl: 'https://github.com/anthropics/claude-code.git', path: '~/Developer/claude-code' },
+  })} />, 'dark', 'zh')
+
+  expect(screen.getByText('仓库')).toBeTruthy()
+  expect(screen.getByText('将克隆到 ~/Developer/claude-code')).toBeTruthy()
+  expect(screen.getByText('浅克隆（--depth=1）')).toBeTruthy()
+  expect(screen.getByText('设为默认克隆路径')).toBeTruthy()
+})
+
 test('a clone in flight says so rather than only disabling the header', async () => {
   await renderWithTheme(<AddProjectScreen flow={flow({
     step: DESTINATION, busy: true,

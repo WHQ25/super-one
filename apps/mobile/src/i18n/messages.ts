@@ -8,6 +8,7 @@ import { qrScannerChinese, qrScannerEnglish } from './qr-scanner-messages'
 import { sidebarFocusChinese, sidebarFocusEnglish } from './sidebar-focus-messages'
 import { workspaceDeviceChinese, workspaceDeviceEnglish } from './workspace-device-messages'
 import { globalSearchChinese, globalSearchEnglish } from './global-search-messages'
+import { addProjectChinese, addProjectEnglish } from './add-project-messages'
 import { mobileEnglish } from './messages-en'
 import { mobileChinese } from './messages-zh'
 
@@ -24,6 +25,7 @@ const copy: Record<Locale, Copy> = {
     ...sidebarFocusEnglish,
     ...workspaceDeviceEnglish,
     ...globalSearchEnglish,
+    ...addProjectEnglish,
   },
   zh: {
     ...mobileChinese,
@@ -36,6 +38,7 @@ const copy: Record<Locale, Copy> = {
     ...sidebarFocusChinese,
     ...workspaceDeviceChinese,
     ...globalSearchChinese,
+    ...addProjectChinese,
   },
 }
 

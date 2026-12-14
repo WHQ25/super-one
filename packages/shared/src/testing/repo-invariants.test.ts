@@ -9,7 +9,24 @@ import { describe, expect, it } from 'vitest'
  */
 
 const REPO = fileURLToPath(new URL('../../../../', import.meta.url))
-const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'out', '.git', '.expo', '.next', '__snapshots__', 'fixtures'])
+// Generated trees are not source. Storybook's gitignored static bundle is one
+// of them; its hashed `*.stories-*.js` files are not story source.
+const SKIP_DIRS = new Set([
+  'node_modules',
+  'dist',
+  'dist-terminal',
+  'build',
+  'out',
+  'coverage',
+  '.git',
+  '.expo',
+  '.next',
+  'storybook-static',
+  'playwright-report',
+  'test-results',
+  '__snapshots__',
+  'fixtures',
+])
 const SOURCE = /\.[cm]?[jt]sx?$/
 const TEST_OR_STORY = /\.(test|spec|stories|test-fixtures|story-fixtures)\.[cm]?[jt]sx?$/
 

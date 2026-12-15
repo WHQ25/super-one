@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { RoomChatInput } from '../chat/composer/RoomChatInput'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { RoomView } from './RoomView'
@@ -420,4 +422,27 @@ export const JumpToHighlightedMessage: Story = {
       expect(el).toHaveAttribute('data-message-highlighted')
     })
   },
+}
+
+function DraftSwitchExample() {
+  const [room, setRoom] = useState('Release')
+  return (
+    <div className="flex flex-col gap-4 p-4">
+      <button type="button" onClick={() => setRoom(room === 'Release' ? 'Docs' : 'Release')}>
+        Switch to {room === 'Release' ? 'Docs' : 'Release'}
+      </button>
+      <strong>{room}</strong>
+      <RoomChatInput
+        members={ROOM_MEMBERS}
+        draftKey={`story:room-draft:${room}`}
+        onSend={async () => {}}
+        onStop={() => {}}
+      />
+    </div>
+  )
+}
+
+export const RoomDrafts: Story = {
+  args: { roomId: 'room-release', api: botApiFixture([], { rooms: [roomFixture()] }) },
+  render: () => <DraftSwitchExample />,
 }

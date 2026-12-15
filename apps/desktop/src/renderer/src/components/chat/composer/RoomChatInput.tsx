@@ -34,7 +34,12 @@ import { requestReplyCommentEdit } from '../transcript/reply-comment-target'
 import { ReplyCommentChips } from './ReplyCommentChips'
 import { WebLinkDecoration } from './web-link-decoration'
 
+import { plainTextToTiptapDoc } from '@/lib/composer/plain-text-to-tiptap-doc'
+import { restorableDraftDoc } from './chat-input/restorable-draft-doc'
+import { clearRoomDraft, getRoomDraft, setRoomDraft } from '@/stores/room-drafts'
+
 export interface RoomComposerProps {
+  draftKey?: string
   members: RoomMember[]
   bots?: BotSummary[]
   replying?: boolean
@@ -50,7 +55,12 @@ export interface RoomComposerProps {
   onClearReplyComments?: () => void
 }
 
-export function RoomChatInput({
+export function RoomChatInput(props: RoomComposerProps) {
+  return <RoomComposer key={props.draftKey} {...props} />
+}
+
+function RoomComposer({
+  draftKey,
   members,
   bots,
   replying = false,
@@ -172,6 +182,7 @@ export function RoomChatInput({
   const send = useCallback(async () => {
     const ed = editorRef.current
     if (!ed || ed.isDestroyed || sendingRef.current) return
+    const sentDraft = draftKey ? getRoomDraft(draftKey) : null
     const { segments, mentions: editorMentions } = serializeComposerDocument(ed.getJSON(), ed.getText(), [])
     const trimmed = segmentsText(segments).trim()
     const currentQuotes = quotesRef.current
@@ -195,6 +206,10 @@ export function RoomChatInput({
         payload,
         mentions.length > 0 ? { mentions } : undefined,
       )
+      // A newer edit may have arrived while the send was pending.
+      if (draftKey && getRoomDraft(draftKey) !== sentDraft) return
+      if (draftKey) clearRoomDraft(draftKey)
+      if (ed.isDestroyed || !ed.view.dom.isConnected) return
       onClearQuotesRef.current?.()
       onClearReplyCommentsRef.current?.()
       ed.commands.clearContent(true)
@@ -209,7 +224,7 @@ export function RoomChatInput({
     } finally {
       setSending(false)
     }
-  }, [t, setMentionInfo])
+  }, [t, setMentionInfo, draftKey])
 
   const handleKeyDownRef = useRef<(event: KeyboardEvent) => boolean>(() => false)
   const handleKeyDown = (e: KeyboardEvent) => {
@@ -313,7 +328,8 @@ export function RoomChatInput({
       },
     },
     onUpdate: ({ editor: ed }) => {
-      setDraft(ed.getText())
+      const text = ed.getText()
+      setDraft(text)
       let hasPaste = false
       let hasMentions = false
       ed.state.doc.descendants((node) => {
@@ -321,6 +337,10 @@ export function RoomChatInput({
         else if (node.type.name === 'mention') hasMentions = true
       })
       setHasPasteChips(hasPaste || hasMentions)
+      if (draftKey) {
+        if (text.trim() || hasPaste || hasMentions) setRoomDraft(draftKey, { text, docJson: ed.getJSON() })
+        else clearRoomDraft(draftKey)
+      }
 
       const { from } = ed.state.selection
       const $pos = ed.state.doc.resolve(from)
@@ -381,6 +401,20 @@ export function RoomChatInput({
   })
 
   useLayoutEffect(() => { editorRef.current = editor }, [editor])
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || !draftKey) return
+    const saved = getRoomDraft(draftKey)
+    if (!saved) return
+    const doc = saved.docJson ? restorableDraftDoc(saved.docJson) : plainTextToTiptapDoc(saved.text)
+    editor.commands.setContent(doc, { emitUpdate: false })
+    setDraft(editor.getText())
+    let hasSpecialNode = false
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === 'mention' || node.type.name === 'pasteChip') hasSpecialNode = true
+    })
+    setHasPasteChips(hasSpecialNode)
+  }, [editor, draftKey])
 
   useEffect(() => {
     if (editor && !editor.isDestroyed && patchExtensionStorage(editor, 'sessionMentionDecoration', { context: sessionProjectOptions })) {

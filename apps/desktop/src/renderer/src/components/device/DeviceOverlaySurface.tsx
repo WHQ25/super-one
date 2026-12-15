@@ -1,17 +1,11 @@
 import { AnimatePresence, motion } from 'motion/react'
+import { useDevicePipStore } from '@/stores/device-pip'
 import { useDevicePreview } from './use-device-preview'
 
-/** The expanded box: a fixed inset, so the backdrop panes beside it can be fixed too. */
+/** Keep controls clear of the native window caption even on short screens. */
 export const DEVICE_EXPANDED_BOX: React.CSSProperties = {
-  left: '5vw', top: '5vh', width: '90vw', height: '90vh',
+  left: '5vw', top: 'max(5vh, 2.5rem)', width: '90vw', bottom: '5vh',
 }
-
-const BACKDROP_PANES: Array<{ key: string; style: React.CSSProperties }> = [
-  { key: 'top', style: { left: 0, top: 0, width: '100vw', height: '5vh' } },
-  { key: 'bottom', style: { left: 0, bottom: 0, width: '100vw', height: '5vh' } },
-  { key: 'left', style: { left: 0, top: '5vh', width: '5vw', height: '90vh' } },
-  { key: 'right', style: { right: 0, top: '5vh', width: '5vw', height: '90vh' } },
-]
 
 const FADE = {
   initial: { opacity: 0 },
@@ -35,26 +29,27 @@ const FADE = {
 export function DeviceOverlaySurface() {
   const { expanded } = useDevicePreview()
 
+  const shrink = useDevicePipStore((state) => state.shrinkPreview)
+
   return (
     <AnimatePresence>
-      {expanded && [
-        ...BACKDROP_PANES.map((pane) => (
-          <motion.div
-            key={`device-overlay-backdrop:${pane.key}`}
-            aria-hidden="true"
-            {...FADE}
-            className="pointer-events-auto fixed bg-background/80 backdrop-blur-sm"
-            style={pane.style}
-          />
-        )),
+      {expanded && (
         <motion.div
-          key="device-overlay-surface"
+          key="device-overlay-backdrop"
+          data-device-preview-backdrop=""
           aria-hidden="true"
           {...FADE}
-          className="fixed overflow-hidden border border-border bg-background shadow-2xl"
-          style={DEVICE_EXPANDED_BOX}
-        />,
-      ]}
+          className="pointer-events-auto fixed inset-0 bg-background/80 backdrop-blur-sm [-webkit-app-region:no-drag]"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) shrink()
+          }}
+        >
+          <div
+            className="absolute overflow-hidden border border-border bg-background shadow-2xl"
+            style={DEVICE_EXPANDED_BOX}
+          />
+        </motion.div>
+      )}
     </AnimatePresence>
   )
 }

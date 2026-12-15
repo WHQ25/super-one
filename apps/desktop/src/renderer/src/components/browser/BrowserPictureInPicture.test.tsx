@@ -164,7 +164,8 @@ describe('browser picture in picture', () => {
     expect(within(overlay).getByTestId('pip-browser-view')).toHaveAttribute('data-mode', 'overlay')
     expect(within(overlay).getByTestId('pip-browser-view')).toHaveAttribute('data-interactive', 'true')
     expect(within(overlay).getByTestId('pip-browser-view')).toHaveAttribute('data-show-chrome', 'false')
-    expect(overlay.querySelector('[data-browser-preview-actions]')).toHaveClass('absolute')
+    expect(within(overlay).getByTestId('pip-browser-view').parentElement).toHaveClass('min-h-0', 'flex-1')
+    expect(overlay.querySelector('[data-browser-preview-actions]')).toHaveClass('order-first', 'shrink-0')
 
     fireEvent.click(screen.getByRole('button', { name: 'Shrink browser preview' }))
     const pip = await screen.findByLabelText('Browser picture in picture')

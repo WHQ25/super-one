@@ -12,7 +12,6 @@ import { usePipPlacement } from '@/hooks/use-pip-placement'
 import { DeviceView } from './DeviceView'
 import { DEVICE_EXPANDED_BOX } from './DeviceOverlaySurface'
 import { useDevicePreview } from './use-device-preview'
-import { useOwnsViewfinder } from '@/stores/agent-viewfinder'
 import {
   DEVICE_PIP_DIMENSIONS,
   clampDevicePipLayout,
@@ -122,11 +121,8 @@ function useIosSimulatorChrome(device: DevicePipDevice | null): IosSimulatorChro
  */
 export function DevicePictureInPicture() {
   const { t } = useTranslation()
-  const { instanceId, sessionId, shouldShow: wanted, expanded, showPip: wantsPip } = useDevicePreview()
+  const { instanceId, shouldShow, expanded, showPip } = useDevicePreview()
   const device = useDevicePipStore((state) => state.device)
-  const owns = useOwnsViewfinder('device', sessionId, device?.id ?? null)
-  const shouldShow = wanted && owns
-  const showPip = wantsPip && owns
   const chrome = useIosSimulatorChrome(device)
   const aspect = devicePipAspect(device, chrome)
 
@@ -193,6 +189,20 @@ export function DevicePictureInPicture() {
   const shrinkPreview = useCallback(() => {
     useDevicePipStore.getState().shrinkPreview()
   }, [])
+
+  useEffect(() => {
+    if (!expanded) return
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return
+      // Leave Escape to a modal above the preview.
+      if (document.querySelector('[aria-modal="true"]:not([data-device-preview-overlay])')) return
+      event.preventDefault()
+      event.stopPropagation()
+      shrinkPreview()
+    }
+    window.addEventListener('keydown', onEscape, true)
+    return () => window.removeEventListener('keydown', onEscape, true)
+  }, [expanded, shrinkPreview])
 
   const onPreviewPointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     if (!bounds || !layout || event.button !== 0) return
@@ -299,7 +309,8 @@ export function DevicePictureInPicture() {
           // shadow. What is left here is a frame around a hole: the measured slot, the
           // gesture surface, and the buttons.
           className={cn(
-            'fixed',
+            'pointer-events-none fixed',
+            expanded && 'flex flex-col',
             !expanded && 'group/device-pip',
             // Never while the box is in the hand: it has to follow the pointer exactly.
             !expanded && turning && !interacting
@@ -308,9 +319,34 @@ export function DevicePictureInPicture() {
           style={expanded ? DEVICE_EXPANDED_BOX : boxStyle}
         >
           {expanded && (
-            <h2 id="expanded-device-preview-title" className="sr-only">
-              {t('chat.devicePreview.expandedLabel')}
-            </h2>
+            <div
+              data-device-preview-actions=""
+              className="pointer-events-auto flex shrink-0 items-center justify-end gap-0.5 px-2 py-1.5 [-webkit-app-region:no-drag]"
+            >
+              <h2 id="expanded-device-preview-title" className="sr-only">
+                {t('chat.devicePreview.expandedLabel')}
+              </h2>
+              <IconButton
+                aria-label={t('chat.devicePreview.shrink')}
+                tooltip={t('chat.devicePreview.shrink')}
+                tooltipSide="bottom"
+                size="sm"
+                variant="ghost"
+                onClick={shrinkPreview}
+              >
+                <Minimize2 />
+              </IconButton>
+              <IconButton
+                aria-label={t('chat.devicePreview.hide')}
+                tooltip={t('chat.devicePreview.hide')}
+                tooltipSide="bottom"
+                size="sm"
+                variant="ghost"
+                onClick={hidePreview}
+              >
+                <EyeOff />
+              </IconButton>
+            </div>
           )}
           {/* The hole the device is drawn over. Shrunk, look but do not touch: the
               whole surface belongs to the gesture below, and the device becomes
@@ -318,6 +354,7 @@ export function DevicePictureInPicture() {
               refusing pointer events to a `pip` slot. */}
           <DeviceView
             instanceId={instanceId}
+            className={expanded ? 'min-h-0 flex-1' : undefined}
             mode={expanded ? 'overlay' : 'pip'}
             // While the box is being dragged or resized its rect changes every frame,
             // and the device has to travel with it rather than lag and catch up.
@@ -379,36 +416,6 @@ export function DevicePictureInPicture() {
               onPointerDown={(event) => startResize(edge, event)}
             />
           ))}
-          {/* Expanding is how the device becomes operable, so the toolbar comes with it.
-              These two stay in the corner: with the header gone that space is free, and
-              the header is what they used to collide with. */}
-          {expanded && (
-            <div
-              data-device-preview-actions=""
-              className="pointer-events-auto absolute right-2 top-2 z-10 flex items-center gap-0.5 rounded-md bg-background/70 p-0.5 shadow-sm backdrop-blur-sm"
-            >
-              <IconButton
-                aria-label={t('chat.devicePreview.shrink')}
-                tooltip={t('chat.devicePreview.shrink')}
-                tooltipSide="bottom"
-                size="sm"
-                variant="ghost"
-                onClick={shrinkPreview}
-              >
-                <Minimize2 />
-              </IconButton>
-              <IconButton
-                aria-label={t('chat.devicePreview.hide')}
-                tooltip={t('chat.devicePreview.hide')}
-                tooltipSide="bottom"
-                size="sm"
-                variant="ghost"
-                onClick={hidePreview}
-              >
-                <EyeOff />
-              </IconButton>
-            </div>
-          )}
         </motion.div>
       )}
     </AnimatePresence>

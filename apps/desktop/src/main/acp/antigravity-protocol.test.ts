@@ -865,6 +865,84 @@ describe('antigravity-protocol', () => {
     ])
   })
 
+  it('maps Antigravity search_web under kind=search with descriptive title to WebSearch instead of Grep', () => {
+    const query = '"openai" "codex" "skydive" OR "app-server" skydive'
+    const searchWebUpdate = normalizeAntigravitySessionUpdate({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'web_1',
+      title: 'Searching the web',
+      kind: 'search',
+      status: 'in_progress',
+      rawInput: {
+        query,
+        domain: 'openai.com',
+      },
+    } as unknown as SessionUpdate)
+
+    expect(mapSessionUpdate(searchWebUpdate, { messageId: 'msg_web' })).toEqual([
+      {
+        type: 'content_delta',
+        messageId: 'msg_web',
+        delta: {
+          type: 'tool_use',
+          toolUseId: 'web_1',
+          toolName: 'WebSearch',
+          toolFilePath: undefined,
+          toolSummary: query,
+          input: JSON.stringify({ query }),
+          status: 'streaming',
+        },
+      },
+    ])
+
+    const completedWebUpdate = normalizeAntigravitySessionUpdate({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'web_1',
+      status: 'completed',
+      rawOutput: { content: 'done' },
+    } as unknown as SessionUpdate)
+    const mappedDone = mapSessionUpdate(completedWebUpdate, { messageId: 'msg_web' })
+    expect(mappedDone[0]).toMatchObject({
+      type: 'content_delta',
+      delta: {
+        type: 'tool_use',
+        toolUseId: 'web_1',
+        toolName: 'WebSearch',
+        status: 'complete',
+      },
+    })
+
+    const grepUpdate = normalizeAntigravitySessionUpdate({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'grep_1',
+      title: 'Searching workspace',
+      kind: 'search',
+      status: 'in_progress',
+      rawInput: {
+        SearchPath: '/workspace',
+        Query: 'skydive',
+      },
+    } as unknown as SessionUpdate)
+    expect(mapSessionUpdate(grepUpdate, { messageId: 'msg_grep' })).toEqual([
+      {
+        type: 'content_delta',
+        messageId: 'msg_grep',
+        delta: {
+          type: 'tool_use',
+          toolUseId: 'grep_1',
+          toolName: 'Grep',
+          toolFilePath: '/workspace',
+          toolSummary: 'skydive in workspace',
+          input: JSON.stringify({
+            pattern: 'skydive',
+            path: '/workspace',
+          }),
+          status: 'streaming',
+        },
+      },
+    ])
+  })
+
   it('replaces preview toolSummary with real MCP result in completed session update', () => {
     const previewSummary = 'Read session metadata'
     const realResultJson = JSON.stringify({

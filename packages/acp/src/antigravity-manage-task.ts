@@ -136,6 +136,28 @@ export function inferAntigravityWireTool(
     return { mappedUiName: 'WebFetch', inferredTitle: 'WebFetch' }
   }
 
+  const webSearchTitleMatch =
+    /^(?:Web\s+search|Search(?:ing)?(?:\s+the)?\s+web)(?:\.{3}|\s*$|\s*:\s*(.*)|\s+for\s+(.*))$/i.exec(trimmedTitle)
+  if (webSearchTitleMatch) {
+    const titleQuery = (webSearchTitleMatch[1] ?? webSearchTitleMatch[2] ?? '').trim()
+    if (mutateInput && titleQuery && !inObj.query && !inObj.Query) inObj.query = titleQuery
+    return { mappedUiName: 'WebSearch', inferredTitle: 'WebSearch' }
+  }
+  const hasWebQuery = Boolean(pickStringArg(inObj, ['query', 'Query', 'q']))
+  const hasWebDomain = Boolean(pickStringArg(inObj, ['domain', 'Domain']))
+  const hasGrepOrGlobField =
+    Boolean(pickStringArg(inObj, ['pattern', 'Pattern', 'regex', 'glob', 'glob_pattern', 'globPattern', 'Includes'])) ||
+    inObj.MatchPerLine !== undefined ||
+    inObj.IsRegex !== undefined ||
+    inObj.CaseInsensitive !== undefined ||
+    inObj.FixedStrings !== undefined
+  const hasLocalSearchPath =
+    hasExplicitFile ||
+    Boolean(pickStringArg(inObj, ['DirectoryPath', 'SearchDirectory', 'SearchPath', 'Directory', 'target_directory']))
+  if (!hasLocalSearchPath && !hasGrepOrGlobField && (hasWebDomain || (hasWebQuery && (kind === 'search' || kind === 'fetch')))) {
+    return { mappedUiName: 'WebSearch', inferredTitle: 'WebSearch' }
+  }
+
   const commandId = pickStringArg(inObj, ['CommandId', 'commandId', 'command_id'])
   const hasSendInput = inObj.Input !== undefined || inObj.input !== undefined || inObj.Terminate !== undefined || inObj.terminate !== undefined
   if (trimmedTitle === 'Waiting for command completion' || (commandId && !hasSendInput)) {

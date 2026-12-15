@@ -341,6 +341,7 @@ export function normalizeAntigravityRawInput(
   setStringIfMissing(inObj, 'new_string', newStr)
   if (mappedUiName !== 'WebSearch') setStringIfMissing(inObj, 'pattern', pickNonEmptyString(inObj, ['pattern', 'Pattern', 'Query', 'query']))
   setStringIfMissing(inObj, 'query', pickNonEmptyString(inObj, ['query', 'Query', 'q', 'search']))
+  if (mappedUiName === 'WebSearch') setStringIfMissing(inObj, 'domain', pickNonEmptyString(inObj, ['domain', 'Domain']))
   setStringIfMissing(inObj, 'url', pickNonEmptyString(inObj, ['url', 'Url', 'Uri', 'uri']))
 
   const useInferredTitle = isOrchestratorDispatchToolName(inferredTitle) || isOrchestratorReportToolName(inferredTitle)

@@ -139,34 +139,34 @@ export function useSelectorProviders(harness: HarnessId) {
     const defaultLabel = builtIn ? t(builtIn.labelKey) : ''
     const list: SelectorProviderOption[] =
       harness === 'codex' && codexAccounts.length > 0
-        ? codexAccounts.filter((account) => account.signedIn || codexAccountProviderId(account.id) === resolvedProviderId).map((account) => ({
-            id: codexAccountProviderId(account.id), brand: 'openai', name: defaultLabel,
-            keyName: [account.email || account.id, account.signedIn ? account.planType : t('settings.harnesses.codexAccount.signedOut')].filter(Boolean).join(' · '),
+        ? codexAccounts.filter((account) => (account.signedIn && !account.unavailable) || codexAccountProviderId(account.id) === resolvedProviderId).map((account) => ({
+            id: codexAccountProviderId(account.id),
+            brand: 'openai',
+            name: account.email || account.id,
           }))
         : supportsAntigravityAccounts
-        ? antigravityAccounts.map((account) => ({
+        ? antigravityAccounts.filter((account) => account.signedIn || antigravityAccountProviderId(account.id) === resolvedProviderId).map((account) => ({
             id: antigravityAccountProviderId(account.id),
-            brand: 'acp-antigravity',
-            name: account.label || (account.isCliDefault ? t('antigravityAuth.cliAccountLabel') : account.email || account.id.slice(0, 8)),
-            keyName: [
-              account.label && account.email ? account.email : (!account.label && !account.isCliDefault ? undefined : account.email),
-              t(`antigravityAuth.methods.${account.authMethod === 'oauth-personal' ? 'oauthPersonal' : account.authMethod === 'oauth-business' ? 'oauthBusiness' : account.authMethod === 'gemini-api-key' ? 'geminiApiKey' : 'agentPlatform'}`),
-              !account.signedIn ? t('antigravityAuth.signedOut') : undefined,
-            ].filter(Boolean).join(' · '),
+            brand: 'antigravity',
+            name: account.label || account.email || (account.isCliDefault ? t('antigravityAuth.cliAccountLabel') : account.id.slice(0, 8)),
           }))
         : harness === 'claude' && claudeAccounts.length > 0
         ? claudeAccounts.filter((account) => account.loggedIn || claudeAccountProviderId(account.credentialDir) === resolvedProviderId).map((account) => ({
             id: claudeAccountProviderId(account.credentialDir),
             brand: 'claude',
-            name: defaultLabel,
-            keyName: claudeAccountKeyName(account, claudeAccounts),
+            name: claudeAccountKeyName(account, claudeAccounts) ?? defaultLabel,
           }))
         : harnessAutoSelectsFirstCredential(harness) || !builtIn
         ? []
         : [{ id: null, brand: builtIn.brand, name: defaultLabel }]
+    const platformCounts = new Map<string, number>()
+    for (const c of filtered) {
+      platformCounts.set(c.platformId, (platformCounts.get(c.platformId) ?? 0) + 1)
+    }
     for (const c of filtered) {
       const { brand, name, icon } = providerDisplayForCredential(platforms, c)
-      list.push({ id: c.id, brand, name, icon, keyName: c.name })
+      const keyName = (platformCounts.get(c.platformId) ?? 0) > 1 ? c.name : undefined
+      list.push({ id: c.id, brand, name, icon, ...(keyName ? { keyName } : {}) })
     }
     return list
   }, [filtered, platforms, harness, t, claudeAccounts, codexAccounts, antigravityAccounts, supportsAntigravityAccounts, resolvedProviderId])

@@ -22,6 +22,7 @@ const hoisted = vi.hoisted(() => {
   }
   return {
     codexThreadId: null as string | null,
+    resolvedProviderId: undefined as string | null | undefined,
     sessionState,
     chatState: {
       activeProject: '/tmp/project',
@@ -36,7 +37,9 @@ vi.mock('@/stores/chat', () => ({
   useActiveSession: (selector: (s: typeof hoisted.sessionState) => unknown) => selector(hoisted.sessionState),
 }))
 
-vi.mock('../chat/model-selector/useSelectorProviders', () => ({ useResolvedProviderId: () => hoisted.sessionState.apiProviderId }))
+vi.mock('../chat/model-selector/useSelectorProviders', () => ({
+  useResolvedProviderId: () => (hoisted.resolvedProviderId !== undefined ? hoisted.resolvedProviderId : hoisted.sessionState.apiProviderId),
+}))
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -154,6 +157,7 @@ describe('UsageStatusIcon rate-limit tip', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
+    hoisted.resolvedProviderId = undefined
   })
 
   it('does not flash a weekly warning before a safe forecast arrives', async () => {
@@ -1040,5 +1044,41 @@ describe('UsageStatusIcon rate-limit tip', () => {
       await Promise.resolve()
     })
     expect(acpGetRateLimits).toHaveBeenCalledWith('/tmp/project', 'antigravity', true, workProviderId)
+  })
+
+  it('skips acpGetRateLimits and renders untracked gauge when Antigravity uses a custom provider', async () => {
+    const acpGetRateLimits = vi.fn(async () => ({
+      title: 'Antigravity',
+      account: 'personal@google.test',
+      windows: [{ id: 'gemini-5h', label: 'Gemini · 5 Hours', usedPercent: 20, resetsAt: null }],
+      extraUsage: null,
+      fetchedAt: Date.now(),
+    }))
+    vi.stubGlobal('app', { ...window.app, acpGetRateLimits })
+
+    hoisted.sessionState.sessionProvider = 'acp-antigravity'
+    hoisted.sessionState.preferredProvider = 'acp-antigravity'
+    hoisted.sessionState.acpAgentId = 'antigravity'
+    hoisted.sessionState.apiProviderId = 'custom-gemini-1'
+
+    const { rerender } = render(<UsageStatusIcon />)
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(acpGetRateLimits).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Antigravity' })).toBeInTheDocument()
+    expect(screen.queryByText('80%')).toBeNull()
+
+    hoisted.sessionState.apiProviderId = null
+    hoisted.resolvedProviderId = 'custom-gemini-bound'
+    rerender(<UsageStatusIcon />)
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(acpGetRateLimits).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Antigravity' })).toBeInTheDocument()
+    expect(screen.queryByText('80%')).toBeNull()
   })
 })

@@ -1,4 +1,5 @@
 import { useResolvedProviderId } from '../chat/model-selector/useSelectorProviders'
+import { isAntigravityAccountProvider } from '@superone/shared/antigravity-auth'
 import { isCodexAccountProvider } from '@superone/shared/codex-accounts'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -360,7 +361,8 @@ export function UsageStatusIcon() {
   const rateLimitInfo = useActiveSession((s) => s.rateLimitInfo)
   const claudeApiProvider = useChatStore((s) => s.harnessResources.claude?.account?.apiProvider)
   const activeProvider = sessionProvider ?? preferredProvider
-  const resolvedProviderId = useResolvedProviderId(activeProvider ?? 'claude')
+  const acpHarnessId = resolveAcpHarnessId(activeProvider, acpAgentId)
+  const resolvedProviderId = useResolvedProviderId(acpHarnessId ?? activeProvider ?? 'claude')
   const apiProviderId = activeProvider === 'claude' ? resolvedProviderId : sessionApiProviderId
 
   const tip = useRateLimitTip(sessionId, rateLimitInfo)
@@ -402,22 +404,22 @@ export function UsageStatusIcon() {
     return <ProviderRateLimitIcon key={apiProviderId} apiProviderId={apiProviderId} status={status} tip={tip} highlight={highlight} />
   }
 
-  const acpHarnessId = resolveAcpHarnessId(activeProvider, acpAgentId)
   if (!remoteProject && acpHarnessId) {
-    const acpApiProviderId = isAntigravityAcpAgent(acpAgentIdForHarness(acpHarnessId))
-      ? (sessionApiProviderId ?? null)
-      : null
-    return (
-      <AcpRateLimitIcon
-        key={`${acpHarnessId}:${acpApiProviderId ?? 'default'}`}
-        projectPath={activeProject}
-        harnessId={acpHarnessId}
-        apiProviderId={acpApiProviderId}
-        status={status}
-        tip={tip}
-        highlight={highlight}
-      />
-    )
+    const isAntigravity = isAntigravityAcpAgent(acpAgentIdForHarness(acpHarnessId))
+    const acpApiProviderId = isAntigravity ? (resolvedProviderId ?? null) : null
+    if (!isAntigravity || !acpApiProviderId || isAntigravityAccountProvider(acpApiProviderId)) {
+      return (
+        <AcpRateLimitIcon
+          key={`${acpHarnessId}:${acpApiProviderId ?? 'default'}`}
+          projectPath={activeProject}
+          harnessId={acpHarnessId}
+          apiProviderId={acpApiProviderId}
+          status={status}
+          tip={tip}
+          highlight={highlight}
+        />
+      )
+    }
   }
 
   const untrackedKey = acpHarnessId ?? `${activeProvider ?? 'none'}:${acpAgentId ?? 'none'}`

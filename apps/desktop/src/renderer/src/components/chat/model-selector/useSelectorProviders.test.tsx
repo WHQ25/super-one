@@ -103,8 +103,8 @@ describe('model-selector provider options for a custom platform', () => {
     expect(option).toMatchObject({
       name: CUSTOM_PLATFORM.name,
       icon: fixtures.FAVICON,
-      keyName: CREDENTIAL.name,
     })
+    expect(option?.keyName).toBeUndefined()
   })
 })
 
@@ -115,7 +115,7 @@ describe('Claude account provider choices', () => {
     vi.stubGlobal('app', { claudeListAccounts: vi.fn(async () => accounts) })
     const { result, rerender } = renderHook(() => useSelectorProviders('claude'))
     await waitFor(() => expect(result.current.selectedProviderId).toBe('claude-account:/accounts/b'))
-    expect(result.current.providers[0]).toMatchObject({ id: 'claude-account:/accounts/b', keyName: 'b@example.test' })
+    expect(result.current.providers[0]).toMatchObject({ id: 'claude-account:/accounts/b', name: 'b@example.test' })
     accounts = [account('/accounts/c')]
     await act(async () => { window.dispatchEvent(new Event('claude-accounts-changed')) })
     await waitFor(() => expect(result.current.selectedProviderId).toBe('claude-account:/accounts/c'))
@@ -133,13 +133,13 @@ describe('Claude account provider choices', () => {
 
     const claude = renderHook(() => useSelectorProviders('claude'))
     await waitFor(() => expect(claude.result.current.selectedProviderId).toBe('claude-account:/remote/a'))
-    expect(claude.result.current.providers[0]).toMatchObject({ keyName: 'remote@example.test' })
+    expect(claude.result.current.providers[0]).toMatchObject({ name: 'remote@example.test' })
     expect(localAccounts).not.toHaveBeenCalled()
     expect(remoteClaude).toHaveBeenCalledWith('desk', false)
     claude.unmount()
 
     const codex = renderHook(() => useSelectorProviders('codex'))
-    await waitFor(() => expect(codex.result.current.providers[0]).toMatchObject({ id: 'codex-account:work', keyName: expect.stringContaining('gpt@remote.test') }))
+    await waitFor(() => expect(codex.result.current.providers[0]).toMatchObject({ id: 'codex-account:work', name: 'gpt@remote.test' }))
     expect(codexListAccounts).toHaveBeenCalledWith('remote:desk:/work')
   })
 })
@@ -159,9 +159,17 @@ describe('harnesses without third-party AI provider support', () => {
     const { result, rerender } = renderHook(() => useSelectorProviders('acp-antigravity'))
     expect(result.current.providers).toEqual([])
     await waitFor(() => expect(result.current.providers).toHaveLength(2))
-    expect(result.current.providers.map((p) => p.id)).toEqual([
-      'antigravity-account:cli',
-      'antigravity-account:11111111-1111-4111-8111-111111111111',
+    expect(result.current.providers).toEqual([
+      {
+        id: 'antigravity-account:cli',
+        brand: 'antigravity',
+        name: 'Local CLI Account',
+      },
+      {
+        id: 'antigravity-account:11111111-1111-4111-8111-111111111111',
+        brand: 'antigravity',
+        name: 'user@example.com',
+      },
     ])
     expect(result.current.selectedProviderId).toBe('antigravity-account:11111111-1111-4111-8111-111111111111')
 

@@ -22,7 +22,8 @@ import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { ScrollArea } from '@superone/ui/components/ui/scroll-area'
 import { Switch } from '@superone/ui/components/ui/switch'
 import { cn } from '@superone/ui/lib/utils'
-import { ProviderOptionLabel } from '@/components/settings/providers/DefaultProviderRow'
+import { isClaudeAccountProvider } from '@superone/shared/agent-types'
+import { ProviderOptionLabel, SubscriptionAccountOptionLabel } from '@/components/settings/providers/DefaultProviderRow'
 
 export interface SelectorModelOption {
   id: string
@@ -595,12 +596,21 @@ export function GroupedModelEffortSelector({
     [modelGroups, normalizedModelSearch],
   )
 
+  const renderProviderContent = (provider: SelectorProviderOption) => {
+    const isAccount = isCodexAccountProvider(provider.id)
+      || isClaudeAccountProvider(provider.id)
+      || isAntigravityAccountProvider(provider.id)
+    if (isAccount) {
+      return <SubscriptionAccountOptionLabel brandKey={provider.brand ?? ''} name={provider.name} />
+    }
+    return <ProviderOptionLabel brandKey={provider.brand} name={provider.name} icon={provider.icon} keyName={provider.keyName} />
+  }
+
   const renderProviderList = () => (
     <>
       <SelectorScrollArea>
         {providers.map((provider) => {
           const selected = provider.id === selectedProviderId
-          const account = isCodexAccountProvider(provider.id) || isAntigravityAccountProvider(provider.id)
           return (
             <DropdownMenuItem
               key={provider.id ?? '__default__'}
@@ -611,9 +621,8 @@ export function GroupedModelEffortSelector({
               }}
               className={cn('items-center justify-between gap-2 px-2 py-1.5', ITEM_FOCUS, selected && 'bg-muted')}
             >
-              <span className={cn('flex min-w-0 flex-1', account ? 'flex-col gap-1' : 'items-center justify-between gap-1.5')}>
-                <ProviderOptionLabel brandKey={provider.brand} name={provider.name} icon={provider.icon} />
-                {provider.keyName && <span className="truncate text-xs text-muted-foreground">{provider.keyName}</span>}
+              <span className="min-w-0 flex-1 overflow-hidden">
+                {renderProviderContent(provider)}
               </span>
               {selected && <Check className="size-4 shrink-0 text-primary" />}
             </DropdownMenuItem>
@@ -974,14 +983,9 @@ export function GroupedModelEffortSelector({
                   className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted focus:bg-muted focus:outline-none"
                 >
                   {selectedProvider ? (
-                    <>
-                      <span className="flex shrink-0 items-center">
-                        <ProviderOptionLabel brandKey={selectedProvider.brand} name={selectedProvider.name} icon={selectedProvider.icon} />
-                      </span>
-                      {selectedProvider.keyName && (
-                        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{selectedProvider.keyName}</span>
-                      )}
-                    </>
+                    <span className="min-w-0 flex-1 overflow-hidden">
+                      {renderProviderContent(selectedProvider)}
+                    </span>
                   ) : (
                     <span className="min-w-0 flex-1 truncate text-sm font-medium">{t('chatModelSelector.defaultProvider')}</span>
                   )}

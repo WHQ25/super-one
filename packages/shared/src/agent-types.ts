@@ -714,7 +714,10 @@ export type ChatMessageSource = 'user' | 'collaboration' | 'task-notification' |
 export type {
   WebhookMethod,
   WebhookTargetConcurrency,
+  WebhookVerifierPreset,
+  WebhookVerifierConfig,
   WebhookTarget,
+  WebhookSource,
   Webhook,
   CreateWebhookRequest,
   UpdateWebhookRequest,
@@ -4423,9 +4426,9 @@ export interface BashOutputEvent {
 
 export type ProviderCategory = 'model_provider' | 'cloud_platform' | 'aggregator' | 'proxy_service' | 'custom'
 
-export type ModelBucket = 'default' | 'opus' | 'sonnet' | 'haiku' | 'subagent'
+export type ModelBucket = 'default' | 'fable' | 'opus' | 'sonnet' | 'haiku' | 'subagent'
 
-export const MODEL_BUCKETS: ModelBucket[] = ['default', 'opus', 'sonnet', 'haiku', 'subagent']
+export const MODEL_BUCKETS: ModelBucket[] = ['default', 'fable', 'opus', 'sonnet', 'haiku', 'subagent']
 
 export interface ProviderModelSlot {
   id: string
@@ -4445,6 +4448,11 @@ export interface RemoteActiveProvider {
 
 export const BUCKET_ENV_KEYS: Record<ModelBucket, { id: string; name?: string; desc?: string }> = {
   default: { id: 'ANTHROPIC_MODEL' },
+  fable: {
+    id: 'ANTHROPIC_DEFAULT_FABLE_MODEL',
+    name: 'ANTHROPIC_DEFAULT_FABLE_MODEL_NAME',
+    desc: 'ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION',
+  },
   opus: {
     id: 'ANTHROPIC_DEFAULT_OPUS_MODEL',
     name: 'ANTHROPIC_DEFAULT_OPUS_MODEL_NAME',
@@ -4520,6 +4528,7 @@ export function hasProviderModelMappingEnv(env: Record<string, string | undefine
 /** Which mapping slot a Claude catalog id falls into (`opus[1m]` and `opus` share one). */
 export function claudeIdToBucket(id: string): ModelBucket {
   const lower = id.toLowerCase()
+  if (lower.includes('fable')) return 'fable'
   if (lower.includes('opus')) return 'opus'
   if (lower.includes('sonnet')) return 'sonnet'
   if (lower.includes('haiku')) return 'haiku'

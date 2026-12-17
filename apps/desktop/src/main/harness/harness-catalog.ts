@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto'
 import { app } from 'electron'
 import { query, type SDKResultMessage } from '@anthropic-ai/claude-agent-sdk'
 import { CLAUDE_CLI_DEFAULT_MODEL_ID, CLAUDE_METADATA_PROBE_PROMPT, mapClaudeModelCatalog, providerSettingsEnv } from '@superone/claude'
 import { readTerminalSlashCommandsFromInitMessage, sdkSlashCommands } from '@superone/shared/slash-commands'
 import type { ClaudeResources, CodexResources, HarnessId, ModelOption } from '@superone/shared/agent-types'
 import log from '../logger'
+import { readAppSettings } from '../app-settings-service'
 import { discoverUserSkills, discoverUserCommands, discoverUserAgents, discoverCodexUserPrompts } from '../agent/discover-resources'
 import { claudeAccountStore } from '../claude/claude-account-store'
 import { claudeAccountConfig } from '../claude/claude-account-service'
@@ -12,7 +14,7 @@ import { getCodexProviderOverrideFor } from '../codex/app-server-connection'
 import type { CodexExperimentService } from '../codex/codex-experiment-service'
 import { getCachedHarnessResources, setCachedHarnessResources, updateCachedHarnessResources } from '../db/database'
 import { getBinding } from '../providers/credential-store'
-import { resolveChatService } from '../providers/resolver'
+import { buildClaudeEnv, resolveChatService } from '../providers/resolver'
 import { cachedHarnessModels } from '../session/agent-profiles'
 import { ensureShellPath } from '../shell-path'
 import { buildSafeEnv } from '@superone/runtime/spawn-env'
@@ -37,6 +39,13 @@ export interface HarnessCatalog {
 /** Harnesses whose models come from their cache row; ACP lists agents, not models. */
 const CACHED_MODEL_HARNESSES = new Set<string>(['opencode', 'cursor', 'dsh'] satisfies Exclude<HarnessId, 'acp-grok' | 'acp-antigravity'>[])
 
+function claudeProbeEnvSignature(env: Record<string, string> | undefined): string {
+  if (!env) return ''
+  const entries = Object.entries(env).sort(([a], [b]) => a.localeCompare(b))
+  if (entries.length === 0) return ''
+  return createHash('sha256').update(JSON.stringify(entries)).digest('hex').slice(0, 12)
+}
+
 export function createHarnessCatalog(codex: CodexExperimentService): HarnessCatalog {
   /** Codex catalog cache key: the runtime binary plus the provider/auth it serves. */
   const codexCacheKey = (projectPath: string): string | undefined => {
@@ -51,9 +60,19 @@ export function createHarnessCatalog(codex: CodexExperimentService): HarnessCata
       const userCommands = discoverUserCommands()
       const agents = discoverUserAgents()
       const claudeBinary = tryResolveHarnessRuntime('claude')
-      const providerId = apiProviderId ?? (getBinding('chat:claude')?.credentialId ? null : claudeAccountStore().defaultProviderId())
-      const accountEnv = claudeAccountConfig(providerId)?.extraEnv
-      const cacheKey = claudeBinary ? `${harnessRuntimeCacheKey(claudeBinary)}:${providerId ?? 'default'}` : undefined
+      const accountProviderId = apiProviderId ?? (getBinding('chat:claude')?.credentialId ? null : claudeAccountStore().defaultProviderId())
+      const accountEnv = claudeAccountConfig(accountProviderId)?.extraEnv
+      const resolved = accountEnv ? null : resolveChatService('claude', apiProviderId, {
+        experimentalClaudeOpenAiChatEnabled: readAppSettings().experimentalClaudeOpenAiChatEnabled,
+      })
+      const probeEnv = accountEnv ?? (resolved ? buildClaudeEnv(resolved) : undefined)
+      const hasProbeEnv = Boolean(probeEnv && Object.keys(probeEnv).length > 0)
+      const settingsEnv = hasProbeEnv ? providerSettingsEnv(probeEnv) : undefined
+      const providerId = accountEnv ? accountProviderId : (resolved?.credentialId ?? accountProviderId)
+      const envSig = claudeProbeEnvSignature(probeEnv)
+      const cacheKey = claudeBinary
+        ? `${harnessRuntimeCacheKey(claudeBinary)}:${providerId ?? 'default'}${envSig ? `:${envSig}` : ''}`
+        : undefined
       // A row probed before the CLI `default` model was dropped from the catalog is re-probed.
       const cacheHit = getFreshHarnessResources('claude', {
         force,
@@ -89,7 +108,7 @@ export function createHarnessCatalog(codex: CodexExperimentService): HarnessCata
       const q = query({
         prompt: CLAUDE_METADATA_PROBE_PROMPT,
         options: { cwd: probeCwd, pathToClaudeCodeExecutable: claudeBinary, maxTurns: 0, permissionMode: 'default', persistSession: false,
-          ...(accountEnv ? { env: buildSafeEnv(accountEnv), settings: { env: providerSettingsEnv(accountEnv) } } : {}),
+          ...(hasProbeEnv ? { env: buildSafeEnv(probeEnv), ...(settingsEnv ? { settings: { env: settingsEnv } } : {}) } : {}),
         },
       })
       try {

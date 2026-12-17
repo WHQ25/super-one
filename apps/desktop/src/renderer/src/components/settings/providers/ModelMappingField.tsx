@@ -25,6 +25,7 @@ function useBucketLabels(): Record<ModelBucket, string> {
   const { t } = useTranslation()
   return {
     default: t('resources.providerDialog.bucketDefault'),
+    fable: 'Fable',
     opus: 'Opus',
     sonnet: 'Sonnet',
     haiku: 'Haiku',

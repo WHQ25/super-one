@@ -85,6 +85,16 @@ describe('resolveMappedClaudeModelId', () => {
     expect(resolveMappedClaudeModelId('claude-fable-5-1[1m]', env)).toBe('kimi-for-coding')
   })
 
+  it('maps fable to the fable alias when the fable slot is configured', () => {
+    const env = expandProviderModelEnv({
+      default: { id: 'kimi-for-coding' },
+      fable: { id: 'custom-fable', name: 'Custom Fable' },
+    })
+    expect(env.ANTHROPIC_DEFAULT_FABLE_MODEL).toBe('custom-fable')
+    expect(env.ANTHROPIC_DEFAULT_FABLE_MODEL_NAME).toBe('Custom Fable')
+    expect(resolveMappedClaudeModelId('claude-fable-5-2[1m]', env)).toBe('fable')
+  })
+
   it('falls back to the opus alias when only slot overrides are mapped', () => {
     const env = expandProviderModelEnv(TOKEN_PLAN_MAPPING)
     expect(resolveMappedClaudeModelId('default', env)).toBe('opus')

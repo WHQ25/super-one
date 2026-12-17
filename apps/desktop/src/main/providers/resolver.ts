@@ -134,15 +134,17 @@ export function listServiceModels(consumer: ConsumerId, credentialId: string): E
 }
 
 export function resolveChatService(
-  harness: 'claude' | 'codex' | 'dsh',
+  harness: 'claude' | 'codex' | 'antigravity' | 'dsh',
   credentialId?: string | null,
   options?: { experimentalClaudeOpenAiChatEnabled?: boolean },
 ): ResolvedService | null {
   const consumer: ConsumerId = harness === 'codex'
     ? 'chat:codex'
-    : harness === 'dsh'
-      ? 'chat:dsh'
-      : 'chat:claude'
+    : harness === 'antigravity'
+      ? 'chat:antigravity'
+      : harness === 'dsh'
+        ? 'chat:dsh'
+        : 'chat:claude'
   return resolveService(consumer, {
     credentialId,
     experimentalClaudeOpenAiChatEnabled: options?.experimentalClaudeOpenAiChatEnabled,
@@ -212,6 +214,19 @@ export function buildClaudeEnv(resolved: ResolvedService | null): Record<string,
   }
   if (resolved.baseUrl) env.ANTHROPIC_BASE_URL = resolved.baseUrl
   return env
+}
+
+export function buildAntigravityGeminiProviderConfig(resolved: ResolvedService | null) {
+  if (!resolved) return undefined
+  return {
+    credentialId: resolved.credentialId,
+    apiKey: resolved.apiKey,
+    ...(resolved.baseUrl ? { baseUrl: resolved.baseUrl } : {}),
+    ...(resolved.models.length > 0
+      ? { models: resolved.models.map((m) => ({ id: m.id, ...(m.name ? { name: m.name } : {}) })) }
+      : {}),
+    ...(resolved.extraEnv ? { extraEnv: resolved.extraEnv } : {}),
+  }
 }
 
 function parseForcedEffort(extraEnv: Record<string, string> | undefined): EffortLevel | 'auto' | null {

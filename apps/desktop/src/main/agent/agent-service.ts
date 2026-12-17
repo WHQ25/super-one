@@ -470,6 +470,10 @@ export class AgentService {
   providerBindingChanged(consumer: ConsumerId): void {
     // Read at call time by the fast loop; no session or harness holds it.
     if (consumer === 'decision') return
+    if (consumer === 'chat:antigravity') {
+      this.markAllNeedsRebuild()
+      return
+    }
     const harness = consumer === 'chat:codex' ? 'codex' : consumer === 'chat:dsh' ? 'dsh' : 'claude'
     this.markAllNeedsRebuild()
     if (harness === 'codex') this.codexProviderChanged?.(false)

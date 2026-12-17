@@ -260,6 +260,23 @@ describe('selectEndpoint', () => {
     expect(selected?.protocol).toBe('openai-chat')
   })
 
+  it('routes chat:antigravity only to google-generative endpoints with chat-capable models', () => {
+    const gemini = findPlatform(BUILTIN_PLATFORMS, 'gemini')!.plans[0]
+    expect(selectEndpoint(gemini, 'chat:antigravity')?.protocol).toBe('google-generative')
+    expect(
+      selectEndpoint(gemini, 'chat:antigravity', undefined, {
+        overrides: { generative: { models: [{ id: 'gemini-2.5-flash-image', tasks: ['image'] }] } },
+      }),
+    ).toBeUndefined()
+    expect(
+      selectEndpoint(gemini, 'chat:antigravity', undefined, {
+        overrides: { generative: { models: [{ id: 'gemini-2.5-pro', tasks: ['chat'] }] } },
+      })?.endpoint.id,
+    ).toBe('generative')
+    const anthropic = findPlatform(BUILTIN_PLATFORMS, 'anthropic')!.plans[0]
+    expect(selectEndpoint(anthropic, 'chat:antigravity')).toBeUndefined()
+  })
+
   it('derives media capability from the credential enabled models', () => {
     const plan = findPlatform(BUILTIN_PLATFORMS, 'gemini')!.plans[0]
     // No credential context → protocol capability only (generateContent serves image).

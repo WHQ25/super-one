@@ -25,6 +25,7 @@ export interface ProviderResolveOptions {
 const HARNESS_CONSUMERS: Partial<Record<HarnessId, ConsumerId>> = {
   claude: 'chat:claude',
   codex: 'chat:codex',
+  'acp-antigravity': 'chat:antigravity',
   dsh: 'chat:dsh',
 }
 

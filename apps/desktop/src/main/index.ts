@@ -232,7 +232,7 @@ import {
   getSessionCollaborationSystemPrompt,
   setSessionCollaborationCallbacks,
 } from './session/session-collaboration'
-import { buildClaudeEnv, buildRemoteActiveService, resolveChatService } from './providers/resolver'
+import { buildAntigravityGeminiProviderConfig, buildClaudeEnv, buildRemoteActiveService, resolveChatService } from './providers/resolver'
 import type { ProxyUpstream } from './providers/llm-proxy-manager'
 import { shutdownAll as shutdownAllProxies } from './providers/llm-proxy-manager'
 import { getBinding } from './providers/credential-store'
@@ -512,14 +512,21 @@ function resolveBaseProviderConfig(provider: SessionProvider, apiProviderId: str
       ? provider.config as Record<string, unknown>
       : {}
     const configured = typeof base.agentId === 'string' ? base.agentId : ''
-    const accountId =
-      provider.harnessId === 'acp-antigravity'
-        ? (antigravityAccountId(apiProviderId) ?? undefined)
-        : undefined
+    let accountId: string | undefined
+    let geminiApiProvider: ReturnType<typeof buildAntigravityGeminiProviderConfig>
+    if (provider.harnessId === 'acp-antigravity') {
+      accountId = antigravityAccountId(apiProviderId) ?? undefined
+      if (!accountId) {
+        geminiApiProvider = buildAntigravityGeminiProviderConfig(
+          resolveChatService('antigravity', apiProviderId),
+        )
+      }
+    }
     return {
       ...base,
       agentId: configured || acpAgentIdForHarness(provider.harnessId),
       ...(accountId ? { accountId } : {}),
+      ...(geminiApiProvider ? { geminiApiProvider } : {}),
     }
   }
   if (provider.harnessId === 'claude') {
@@ -713,7 +720,9 @@ const sessionManager = new SessionManagerImpl({
     }), harnessId)
   },
   getActiveDefaultApiProviderId: (harnessId) => {
-    if (harnessId === 'acp-antigravity') return antigravityAccountStore().defaultProviderId()
+    if (harnessId === 'acp-antigravity') {
+      return getBinding('chat:antigravity')?.credentialId ?? antigravityAccountStore().defaultProviderId()
+    }
     if (isAcpProtocolHarness(harnessId) || harnessId === 'opencode' || harnessId === 'cursor') return null
     if (harnessId === 'dsh') return getBinding('chat:dsh')?.credentialId ?? null
     return getBinding(harnessId === 'codex' ? 'chat:codex' : 'chat:claude')?.credentialId

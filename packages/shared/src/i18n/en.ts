@@ -5542,6 +5542,7 @@ export type Messages = {
       default: string
       defaultLabelClaude: string
       defaultLabelCodex: string
+      defaultLabelAntigravity: string
       defaultLabelDeepseek: string
       defaultDescClaude: string
       defaultDescCodex: string
@@ -6093,11 +6094,13 @@ export type Messages = {
       filterByStatus: string
       webhookTrigger: string
       webhooksCount: string
+      triggersCount: string
       status: string
       deleteConfirmTitle: string
       deleteConfirmDescription: string
       webhookSectionTitle: string
       webhookUrl: string
+      webhookUrlHint: string
       copyWebhookUrl: string
       relayConnected: string
       relayOffline: string
@@ -6736,6 +6739,74 @@ export type Messages = {
       removeFilter: string
       switchFilterGroup: string
       exitFilter: string
+    }
+  }
+  webhooks: {
+    title: string
+    defaultName: string
+    searchPlaceholder: string
+    automationsColumn: string
+    emptyList: string
+    noMatches: string
+    sourceMissing: string
+    scriptOnly: string
+    automationCount: string
+    automationsCount: string
+    automationsTitle: string
+    automationsLabel: string
+    noTargetsShort: string
+    removeAutomation: string
+    addAutomation: string
+    addTargetShort: string
+    searchAutomations: string
+    noAvailableAutomations: string
+    openFolder: string
+    handlerEmpty: string
+    nameLabel: string
+    namePlaceholder: string
+    toggleEnabled: string
+    deleteConfirmTitle: string
+    deleteConfirmDescription: string
+    descriptionLabel: string
+    descriptionPlaceholder: string
+    rotateUrl: string
+    rotateUrlTooltip: string
+    timeoutMs: string
+    tabHandler: string
+    tabTests: string
+    tabLogs: string
+    fileHint: string
+    noSecrets: string
+    removeSecretName: string
+    clearSecret: string
+    addSecret: string
+    dryRunTitle: string
+    runTest: string
+    logsTitle: string
+    noLogs: string
+    verificationTitle: string
+    verifierPresetLabel: string
+    verifierSecret: string
+    selectSecret: string
+    verifierHeader: string
+    verifierHeaderHint: string
+    verifierPrefix: string
+    verifierEncoding: string
+    verifierTolerance: string
+    verifierEmpty: string
+    verifierFileHint: string
+    verifierPreset: {
+      none: string
+      github: string
+      stripe: string
+      slack: string
+      shopify: string
+      linear: string
+      'standard-webhook': string
+      bearer: string
+      'header-token': string
+      'hmac-sha256': string
+      custom: string
     }
   }
 }
@@ -12354,6 +12425,7 @@ export const en: Messages = {
       default: 'Default',
       defaultLabelClaude: 'Claude Code (Official)',
       defaultLabelCodex: 'Codex (Official)',
+      defaultLabelAntigravity: 'Antigravity (Official)',
       defaultLabelDeepseek: 'DeepSeek (Official)',
       defaultDescClaude: 'Uses system environment / Claude CLI auth',
       defaultDescCodex: 'Uses Codex session auth (ChatGPT login or API key)',
@@ -12861,7 +12933,7 @@ export const en: Messages = {
         monthly: 'monthly',
         manual: 'manual',
       },
-      manual: 'Manual / Event',
+      manual: 'Manual',
       dayOfMonth: 'Day {{days}}',
       addTime: 'Add Time',
       addCron: 'Add Cron',
@@ -12904,12 +12976,14 @@ export const en: Messages = {
       noMatches: 'No matching automations.',
       filterByStatus: 'Filter by status',
       webhookTrigger: 'Webhook',
-      webhooksCount: '{{count}} webhooks',
+      webhooksCount: '{{count}} Webhooks',
+      triggersCount: '{{count}} Triggers',
       status: 'Status',
       deleteConfirmTitle: 'Delete “{{name}}”?',
       deleteConfirmDescription: 'This automation will be permanently removed and will no longer run on schedule.',
       webhookSectionTitle: 'Webhook',
       webhookUrl: 'Webhook URL',
+      webhookUrlHint: 'Save to generate the link',
       copyWebhookUrl: 'Copy webhook URL',
       relayConnected: 'Relay connected',
       relayOffline: 'Relay offline',
@@ -13563,6 +13637,74 @@ export const en: Messages = {
       removeFilter: 'Remove',
       switchFilterGroup: 'Switch Group',
       exitFilter: 'Back',
+    },
+  },
+  webhooks: {
+    title: 'Webhooks',
+    defaultName: 'New Webhook',
+    searchPlaceholder: 'Filter webhooks…',
+    automationsColumn: 'Automations',
+    emptyList: 'No webhooks yet. Create one to expose a programmable HTTP endpoint.',
+    noMatches: 'No matching webhooks.',
+    sourceMissing: 'Source missing',
+    scriptOnly: 'Script only',
+    automationCount: '{{count}} automation(s)',
+    automationsCount: '{{count}} Automations',
+    automationsTitle: 'Automations',
+    automationsLabel: 'Automations',
+    noTargetsShort: 'None',
+    removeAutomation: 'Remove automation',
+    addAutomation: 'Add automation',
+    addTargetShort: 'Add',
+    searchAutomations: 'Search automations…',
+    noAvailableAutomations: 'No available automations.',
+    openFolder: 'Open folder',
+    handlerEmpty: 'Handler is empty.',
+    nameLabel: 'Name',
+    namePlaceholder: 'Webhook name',
+    toggleEnabled: 'Enable webhook',
+    deleteConfirmTitle: 'Unlink "{{name}}"?',
+    deleteConfirmDescription: 'This revokes the endpoint URL and deletes its secrets. Project files stay where they are.',
+    descriptionLabel: 'Description',
+    descriptionPlaceholder: 'Optional description…',
+    rotateUrl: 'Rotate URL',
+    rotateUrlTooltip: 'Rotate URL (revokes previous URL)',
+    timeoutMs: 'Timeout (ms)',
+    tabHandler: 'Handler',
+    tabTests: 'Tests',
+    tabLogs: 'Logs',
+    fileHint: 'Edit this file to change the handler. The next request uses the saved file. The worker evaluates it as JavaScript, so relative imports are not available yet.',
+    noSecrets: 'None',
+    removeSecretName: 'Remove secret',
+    clearSecret: 'Clear value',
+    addSecret: 'Add secret',
+    dryRunTitle: 'Dry-Run Test (simulated triggers)',
+    runTest: 'Run Test',
+    logsTitle: 'Recent Logs',
+    noLogs: 'No execution logs recorded yet.',
+    verificationTitle: 'Request Verification',
+    verifierPresetLabel: 'Verification preset',
+    verifierSecret: 'Secret',
+    selectSecret: 'Select secret',
+    verifierHeader: 'Header',
+    verifierHeaderHint: 'Header: {{header}}',
+    verifierPrefix: 'Prefix',
+    verifierEncoding: 'Encoding',
+    verifierTolerance: 'Tolerance (s)',
+    verifierEmpty: 'Save to generate verifier.mjs.',
+    verifierFileHint: 'Verifier runs before the handler with access to ctx.secrets and ctx.crypto. Return { ok: true } to allow or { ok: false } to reject.',
+    verifierPreset: {
+      none: 'No Verification',
+      github: 'GitHub (HMAC-SHA256)',
+      stripe: 'Stripe (stripe-signature)',
+      slack: 'Slack (x-slack-signature)',
+      shopify: 'Shopify (HMAC-SHA256)',
+      linear: 'Linear (linear-signature)',
+      'standard-webhook': 'Standard Webhook',
+      bearer: 'Bearer Token',
+      'header-token': 'Header Token',
+      'hmac-sha256': 'Custom HMAC-SHA256',
+      custom: 'Custom Script (verifier.mjs)',
     },
   },
 }

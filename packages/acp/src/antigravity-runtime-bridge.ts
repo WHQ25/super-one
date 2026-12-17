@@ -88,6 +88,7 @@ export async function prepareAntigravityProcessLaunch(
     args: resolved.args,
     env: launch.env,
     accountId: rawLaunch.accountId,
+    geminiApiProvider: rawLaunch.geminiApiProvider,
     permissionMode,
     onAuthPrompt: notifyInteractiveAuthPrompt,
   })
@@ -141,7 +142,27 @@ export async function authenticateAntigravityRuntime(
   connection: ClientConnection,
   accountId?: string | null,
   customHome?: string,
+  authMethodOverride?: 'gemini-api-key',
 ): Promise<void> {
+  if (authMethodOverride === 'gemini-api-key') {
+    let abortPrompt: (() => void) | null = null
+    const promptAbort = new Promise<never>((_, reject) => {
+      abortPrompt = () => reject(new Error(ANTIGRAVITY_AUTH_REQUIRED))
+      interactiveAuthPromptListeners.add(abortPrompt)
+    })
+    try {
+      await Promise.race([
+        connection.agent.request(methods.agent.authenticate, {
+          methodId: 'gemini-api-key',
+        }),
+        promptAbort,
+      ])
+    } finally {
+      if (abortPrompt) interactiveAuthPromptListeners.delete(abortPrompt)
+    }
+    return
+  }
+
   const store = antigravityAccountStore(customHome)
   const account = store.get(accountId)
   if (

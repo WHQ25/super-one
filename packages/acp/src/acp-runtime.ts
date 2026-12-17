@@ -51,6 +51,7 @@ import { loadAcpSession, type AcpSessionUpdateMessage } from './session-resume'
 import { buildAcpSessionMcpServers, omitUntrustedProjectMcpServers, type AcpMcpSources } from './acp-mcp'
 import { acpHostContextText, isLeadingSlashPrompt } from './acp-host-context'
 import { antigravitySystemPromptAppend } from '@superone/shared/superone-system-prompt'
+import type { AntigravityGeminiApiProviderConfig } from './antigravity-profile'
 import type { ExternalCliHarnessId } from '@superone/shared/environment/external-cli-install'
 import { resolveAcpLaunch, type ResolvedAcpLaunch } from './agent-catalog'
 import { handleReadTextFile, handleWriteTextFile } from './acp-fs'
@@ -202,6 +203,7 @@ const MAX_CONSECUTIVE_PUMP_ERRORS = 5
 export interface AcpRuntimeLaunchConfig {
   agentId?: string
   accountId?: string
+  geminiApiProvider?: AntigravityGeminiApiProviderConfig
   command?: string
   args?: string[]
   env?: Record<string, string>
@@ -910,7 +912,12 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
         : null
     const methodId = pickNonInteractiveAcpAuthMethod(authMethods, defaultAuthId)
     if (launch.agentId === 'antigravity') {
-      await authenticateAntigravityRuntime(connection, opts.launch.accountId)
+      await authenticateAntigravityRuntime(
+        connection,
+        opts.launch.accountId,
+        undefined,
+        opts.launch.geminiApiProvider ? 'gemini-api-key' : undefined,
+      )
       log.info('[acp-runtime] authenticated agent=antigravity')
     } else if (methodId) {
       try {

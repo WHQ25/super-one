@@ -3,7 +3,7 @@ import {
   extractAntigravityAuthUrlFromStdoutLine,
   extractAntigravityAuthUrlsFromStderrChunk,
 } from './antigravity-oauth-url'
-import { prepareAntigravitySpawnContext } from './antigravity-profile'
+import { prepareAntigravitySpawnContext, type AntigravityGeminiApiProviderConfig } from './antigravity-profile'
 import type { SpawnAcpProcessOptions } from './process'
 
 export type AntigravityPermissionLaunchProfile = 'standard' | 'auto' | 'bypass'
@@ -58,16 +58,24 @@ export function prepareAntigravityLaunch(opts: {
   args: readonly string[]
   env?: Record<string, string>
   accountId?: string | null
+  geminiApiProvider?: AntigravityGeminiApiProviderConfig
   permissionMode?: PermissionMode | null
   /** Called when the agent prints an interactive login URL. */
   onAuthPrompt?: () => void
 }): AntigravityProcessLaunch {
   const spawnCtx = prepareAntigravitySpawnContext({
     accountId: opts.accountId,
+    geminiApiProvider: opts.geminiApiProvider,
     extraEnv: opts.env,
   })
+  const baseArgs = [...opts.args]
+  if (spawnCtx.rootArgs.length > 0) {
+    const acpIdx = baseArgs.indexOf('acp')
+    if (acpIdx >= 0) baseArgs.splice(acpIdx, 0, ...spawnCtx.rootArgs)
+    else baseArgs.unshift(...spawnCtx.rootArgs)
+  }
   return {
-    args: applyAntigravityPermissionLaunchArgs([...opts.args, ...spawnCtx.extraArgs], opts.permissionMode),
+    args: applyAntigravityPermissionLaunchArgs([...baseArgs, ...spawnCtx.extraArgs], opts.permissionMode),
     env: spawnCtx.extraEnv,
     geminiDir: spawnCtx.geminiDir,
     spawnOptions: {

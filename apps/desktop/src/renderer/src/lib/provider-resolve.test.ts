@@ -71,7 +71,7 @@ describe('consumerForHarness', () => {
     expect(consumerForHarness('claude')).toBe('chat:claude')
     expect(consumerForHarness('codex')).toBe('chat:codex')
     expect(consumerForHarness('dsh')).toBe('chat:dsh')
-    expect(consumerForHarness('acp-antigravity')).toBeNull()
+    expect(consumerForHarness('acp-antigravity')).toBe('chat:antigravity')
     expect(consumerForHarness('acp-grok')).toBeNull()
     expect(consumerForHarness('opencode')).toBeNull()
     expect(consumerForHarness('cursor')).toBeNull()

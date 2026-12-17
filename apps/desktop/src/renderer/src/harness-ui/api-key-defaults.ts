@@ -13,7 +13,7 @@ const API_KEY_DEFAULTS: Record<HarnessId, ApiKeyDefault | undefined> = {
   claude: { brand: 'claude', labelKey: 'resources.providers.defaultLabelClaude' },
   codex: { brand: 'openai', labelKey: 'resources.providers.defaultLabelCodex' },
   'acp-grok': undefined,
-  'acp-antigravity': undefined,
+  'acp-antigravity': { brand: 'antigravity', labelKey: 'resources.providers.defaultLabelAntigravity' },
   opencode: undefined,
   cursor: undefined,
   dsh: { brand: 'deepseek', labelKey: 'resources.providers.defaultLabelDeepseek' },

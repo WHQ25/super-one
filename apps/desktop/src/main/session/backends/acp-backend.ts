@@ -92,6 +92,7 @@ import {
 } from '../task-notification-queue'
 import { QueuedUserMessageQueue } from '../queued-user-message-queue'
 import { AntigravityGoalTracker } from '@superone/acp/antigravity-goal-tracker'
+import type { AntigravityGeminiApiProviderConfig } from '@superone/acp/antigravity-profile'
 import { antigravityAccountStore } from '@superone/acp/antigravity-account-store'
 import type { BackendCommand, BackendStartOptions, SendDelivery, SessionBackend, TaskNotificationInjectResult } from '../types'
 import {
@@ -115,6 +116,7 @@ import { acceptedElicitationContent } from '@superone/shared/schema-form'
 export interface AcpBackendConfig {
   agentId?: string
   accountId?: string
+  geminiApiProvider?: AntigravityGeminiApiProviderConfig
   command?: string
   args?: string[]
   env?: Record<string, string>
@@ -354,7 +356,7 @@ export class AcpBackend implements SessionBackend {
   private resumeForceAttempted = new Set<string>()
 
   private agentKey(cfg: AcpBackendConfig = this.config): string {
-    return `${cfg.agentId ?? ''}\0${cfg.command ?? ''}\0${cfg.accountId ?? ''}`
+    return `${cfg.agentId ?? ''}\0${cfg.command ?? ''}\0${cfg.accountId ?? ''}\0${JSON.stringify(cfg.geminiApiProvider ?? null)}`
   }
 
   private isLaunchChanged(next: AcpBackendConfig): boolean {
@@ -806,6 +808,7 @@ export class AcpBackend implements SessionBackend {
     const launch = {
       agentId: this.config.agentId,
       accountId: this.config.accountId,
+      geminiApiProvider: this.config.geminiApiProvider,
       command: this.config.command,
       args: this.config.args,
       env: botToolsBinPath(this.startOpts?.sessionId)
@@ -850,7 +853,9 @@ export class AcpBackend implements SessionBackend {
         launch.agentId,
       )
       const accountIdAtSpawn = isAntigravityAcpAgent(launch.agentId)
-        ? antigravityAccountStore().get(launch.accountId).id
+        ? (launch.geminiApiProvider
+          ? `provider:${launch.geminiApiProvider.credentialId ?? 'custom'}`
+          : antigravityAccountStore().get(launch.accountId).id)
         : null
       this.pendingPermissionMode = null
       this.lastSpawnResumeId = resumeAtSpawn ?? null

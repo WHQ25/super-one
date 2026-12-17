@@ -45,6 +45,7 @@ export {
 
 const STRIPPED_ENV_KEYS = new Set([
   'GEMINI_API_KEY',
+  'GOOGLE_GEMINI_BASE_URL',
   'GOOGLE_API_KEY',
   'GOOGLE_APPLICATION_CREDENTIALS',
   'GOOGLE_CLOUD_PROJECT',
@@ -77,8 +78,17 @@ const LINUX_SYSTEM_CA_BUNDLE_PATHS = [
 const STALE_TEMP_DIR_MAX_AGE_MS = 6 * 60 * 60 * 1000
 let prunedTempDirsThisProcess = false
 
+export interface AntigravityGeminiApiProviderConfig {
+  credentialId?: string
+  apiKey: string
+  baseUrl?: string
+  models?: Array<{ id: string; name?: string }>
+  extraEnv?: Record<string, string>
+}
+
 export interface AntigravitySpawnContext {
   account: ResolvedAntigravityAccount
+  rootArgs: string[]
   extraArgs: string[]
   geminiDir: string | null
   baseEnv: Record<string, string>
@@ -202,8 +212,33 @@ function writeProfileSettingsFile(profileDir: string, account: ResolvedAntigravi
   })
 }
 
+export function buildAntigravityGeminiSettingsArg(
+  provider: AntigravityGeminiApiProviderConfig,
+): string {
+  const customModels: Record<string, { modelName: string }> = {}
+  for (const model of provider.models ?? []) {
+    const id = model.id?.trim()
+    if (!id) continue
+    const label = model.name?.trim()
+    const key = label && !(label in customModels) ? label : id
+    customModels[key] = { modelName: id }
+  }
+  return JSON.stringify({
+    modelProvider: 'gemini',
+    ...(Object.keys(customModels).length > 0 ? { customModelsConfig: { customModels } } : {}),
+  })
+}
+
+export function normalizeAntigravityGeminiBaseUrl(baseUrl: string | undefined): string | undefined {
+  const trimmed = baseUrl?.trim().replace(/\/+$/, '')
+  if (!trimmed) return undefined
+  const stripped = trimmed.replace(/\/v1beta$/i, '')
+  return stripped || trimmed
+}
+
 export function prepareAntigravitySpawnContext(opts: {
   accountId?: string | null
+  geminiApiProvider?: AntigravityGeminiApiProviderConfig
   customHome?: string
   extraEnv?: Record<string, string>
 } = {}): AntigravitySpawnContext {
@@ -214,7 +249,8 @@ export function prepareAntigravitySpawnContext(opts: {
   const helperPath = ensureBrowserHelperScript(rootDir)
   const runTempDir = createIsolatedProcessTempDir(opts.customHome)
 
-  const preserveAdc = account.authMethod === 'agent-platform' && !account.apiKey
+  const usingCustomGemini = Boolean(opts.geminiApiProvider)
+  const preserveAdc = !usingCustomGemini && account.authMethod === 'agent-platform' && !account.apiKey
   const baseEnv: Record<string, string> = {}
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined) continue
@@ -233,6 +269,7 @@ export function prepareAntigravitySpawnContext(opts: {
       : `'${val.replaceAll("'", `'\\''`)}'`
 
   const extraEnv: Record<string, string> = {
+    ...(opts.geminiApiProvider?.extraEnv ?? {}),
     ...(opts.extraEnv ?? {}),
     BROWSER: `${quoteArg(process.execPath)} ${quoteArg(helperPath)}`,
     ELECTRON_RUN_AS_NODE: '1',
@@ -247,38 +284,51 @@ export function prepareAntigravitySpawnContext(opts: {
     if (caBundle) extraEnv.SSL_CERT_FILE = caBundle
   }
 
+  const rootArgs: string[] = []
   const extraArgs: string[] = []
   let geminiDir: string | null = null
 
-  if (account.profileDir) {
-    mkdirSync(account.profileDir, { recursive: true, mode: 0o700 })
-    if (process.platform !== 'win32') chmodSync(account.profileDir, 0o700)
-    writeProfileSettingsFile(account.profileDir, account)
-    linkUserGeminiConfigIntoProfile(account.profileDir)
-    geminiDir = account.profileDir
-    extraArgs.push('--gemini-dir', account.profileDir, '--app-data-dir', 'antigravity-acp')
-    extraEnv.GEMINI_HOME = account.profileDir
-    extraEnv.AGY_ACP_FORCE_FILE_STORAGE = '1'
-    if (account.authMethod === 'oauth-personal') {
-      extraEnv.SSH_CONNECTION = baseEnv.SSH_CONNECTION || '127.0.0.1 0 127.0.0.1 0'
+  if (opts.geminiApiProvider) {
+    if (opts.geminiApiProvider.apiKey) {
+      extraEnv.GEMINI_API_KEY = opts.geminiApiProvider.apiKey
     }
-  }
+    const baseUrl = normalizeAntigravityGeminiBaseUrl(opts.geminiApiProvider.baseUrl)
+    if (baseUrl) {
+      extraEnv.GOOGLE_GEMINI_BASE_URL = baseUrl
+    }
+    rootArgs.push('--settings', buildAntigravityGeminiSettingsArg(opts.geminiApiProvider))
+  } else {
+    if (account.profileDir) {
+      mkdirSync(account.profileDir, { recursive: true, mode: 0o700 })
+      if (process.platform !== 'win32') chmodSync(account.profileDir, 0o700)
+      writeProfileSettingsFile(account.profileDir, account)
+      linkUserGeminiConfigIntoProfile(account.profileDir)
+      geminiDir = account.profileDir
+      extraArgs.push('--gemini-dir', account.profileDir, '--app-data-dir', 'antigravity-acp')
+      extraEnv.GEMINI_HOME = account.profileDir
+      extraEnv.AGY_ACP_FORCE_FILE_STORAGE = '1'
+      if (account.authMethod === 'oauth-personal') {
+        extraEnv.SSH_CONNECTION = baseEnv.SSH_CONNECTION || '127.0.0.1 0 127.0.0.1 0'
+      }
+    }
 
-  if (account.authMethod === 'gemini-api-key' && account.apiKey) {
-    extraEnv.GEMINI_API_KEY = account.apiKey
-  } else if (account.authMethod === 'agent-platform') {
-    extraEnv.GOOGLE_GENAI_USE_VERTEXAI = 'true'
-    if (account.apiKey) extraEnv.GOOGLE_API_KEY = account.apiKey
-    if (account.gcpProject) extraEnv.GOOGLE_CLOUD_PROJECT = account.gcpProject
-    if (account.gcpLocation) extraEnv.GOOGLE_CLOUD_LOCATION = account.gcpLocation
-  } else if (account.authMethod === 'oauth-business') {
-    if (account.gcpProject) extraEnv.GOOGLE_CLOUD_PROJECT = account.gcpProject
-    if (account.gcpLocation) extraEnv.GOOGLE_CLOUD_LOCATION = account.gcpLocation
+    if (account.authMethod === 'gemini-api-key' && account.apiKey) {
+      extraEnv.GEMINI_API_KEY = account.apiKey
+    } else if (account.authMethod === 'agent-platform') {
+      extraEnv.GOOGLE_GENAI_USE_VERTEXAI = 'true'
+      if (account.apiKey) extraEnv.GOOGLE_API_KEY = account.apiKey
+      if (account.gcpProject) extraEnv.GOOGLE_CLOUD_PROJECT = account.gcpProject
+      if (account.gcpLocation) extraEnv.GOOGLE_CLOUD_LOCATION = account.gcpLocation
+    } else if (account.authMethod === 'oauth-business') {
+      if (account.gcpProject) extraEnv.GOOGLE_CLOUD_PROJECT = account.gcpProject
+      if (account.gcpLocation) extraEnv.GOOGLE_CLOUD_LOCATION = account.gcpLocation
+    }
   }
 
   let cleaned = false
   return {
     account,
+    rootArgs,
     extraArgs,
     geminiDir,
     baseEnv,

@@ -50,7 +50,7 @@ import { getCachedHarnessResources } from '../db/database'
 import { getHarnessInstallation, getHarnessManager, probeDesktopHarness } from '../harness/service'
 import { listCredentials } from '../providers/credential-store'
 import { getPlatforms } from '../providers/registry'
-import { resolveServiceFromCredential } from '../providers/resolver'
+import { resolveChatService, resolveServiceFromCredential } from '../providers/resolver'
 import { listSessionProviders } from './session-provider-repo'
 import { readDefaultSessionPrefs } from './session-preferences'
 import { subscriptionAccountProviders } from '@superone/runtime/harness/remote-selector-catalog'
@@ -321,7 +321,7 @@ function listApiProvidersForHarness(harnessId: 'claude' | 'codex'): ApiProviderR
  * signed-out rows stay listed and labelled instead of hidden.
  */
 function listAntigravityApiProviders(): ApiProviderRow[] {
-  return antigravityAccountStore().list().map((account) => {
+  const accounts = antigravityAccountStore().list().map((account) => {
     const keyName = [
       account.label || (account.isCliDefault ? 'Local CLI account' : undefined),
       account.email,
@@ -329,6 +329,11 @@ function listAntigravityApiProviders(): ApiProviderRow[] {
     ].filter(Boolean).join(' · ')
     return { id: antigravityAccountProviderId(account.id), name: 'Antigravity', brand: 'acp-antigravity', ...(keyName ? { keyName } : {}) }
   })
+  const custom = listCredentials().flatMap((credential) => {
+    const resolved = resolveServiceFromCredential('chat:antigravity', credential)
+    return resolved ? [apiProviderOption(credential, resolved.modelMapping)] : []
+  })
+  return [...accounts, ...custom]
 }
 
 /**
@@ -344,7 +349,9 @@ function launchDefaultConfig(
   const { permissionMode, sandboxMode } = readDefaultSessionPrefs(harnessId, acpAgentId)
   const apiProviderId = harnessId === 'claude' || harnessId === 'codex'
     ? defaultChatProviderId(harnessId, { experimentalClaudeOpenAiChatEnabled: readAppSettings().experimentalClaudeOpenAiChatEnabled })
-    : isAntigravityAcpAgent(acpAgentId) ? antigravityAccountStore().defaultProviderId() : null
+    : isAntigravityAcpAgent(acpAgentId)
+      ? (resolveChatService('antigravity')?.credentialId ?? antigravityAccountStore().defaultProviderId())
+      : null
   return {
     ...resources,
     // A profile's own mode wins over the user's per-harness default.

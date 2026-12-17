@@ -10,9 +10,9 @@ import { getPlatforms } from '../../providers/registry'
 import type { ConfigResourceServices } from '../config-resource-services'
 import { type ResourceDef } from './types'
 
-const CONSUMERS: ConsumerId[] = ['chat:claude', 'chat:codex', 'chat:dsh', 'media:image', 'media:video', 'tts', 'asr', 'decision']
+const CONSUMERS: ConsumerId[] = ['chat:claude', 'chat:codex', 'chat:antigravity', 'chat:dsh', 'media:image', 'media:video', 'tts', 'asr', 'decision']
 const CONSUMER_LABELS: Partial<Record<ConsumerId, string>> = {
-  'chat:claude': 'Claude Default Provider', 'chat:codex': 'Codex Default Provider', 'chat:dsh': 'DeepSeek Default Provider',
+  'chat:claude': 'Claude Default Provider', 'chat:codex': 'Codex Default Provider', 'chat:antigravity': 'Antigravity Default Provider', 'chat:dsh': 'DeepSeek Default Provider',
   'media:image': 'Default Image Provider', 'media:video': 'Default Video Provider',
   tts: 'Default Speech Provider', asr: 'Default Transcription Provider',
   decision: 'Default Decision Model Provider',

@@ -67,7 +67,7 @@ export interface SelectedEndpoint {
 export function selectProtocol(
   endpoint: ServiceEndpoint,
   task: CapabilityTask,
-  harness?: 'claude' | 'codex' | 'opencode' | 'dsh',
+  harness?: 'claude' | 'codex' | 'antigravity' | 'opencode' | 'dsh',
   options?: HarnessProtocolOptions,
 ): WireProtocol | undefined {
   const serving = endpoint.protocols.filter((p) => protocolServes(p, task))
@@ -98,6 +98,15 @@ export interface SelectEndpointOptions extends HarnessProtocolOptions {
  * chat:claude/chat:codex additionally require a harness-compatible protocol.
  * `options.modelId` wins when it matches an enabled model, then an explicit endpointId, then declaration order.
  */
+function endpointHasChatModels(
+  endpoint: ServiceEndpoint,
+  credential?: Pick<Credential, 'overrides' | 'endpoints'>,
+): boolean {
+  const configured = credential?.overrides?.[endpoint.id]?.models ?? endpoint.models
+  if (configured === undefined) return true
+  return configured.some((m) => !m.tasks || m.tasks.includes('chat'))
+}
+
 export function selectEndpoint(
   plan: Plan,
   consumer: ConsumerId,
@@ -111,17 +120,22 @@ export function selectEndpoint(
     ? 'claude'
     : consumer === 'chat:codex'
       ? 'codex'
-      : consumer === 'chat:opencode'
-        ? 'opencode'
-        : consumer === 'chat:dsh'
-          ? 'dsh'
-          : undefined
+      : consumer === 'chat:antigravity'
+        ? 'antigravity'
+        : consumer === 'chat:opencode'
+          ? 'opencode'
+          : consumer === 'chat:dsh'
+            ? 'dsh'
+            : undefined
   // An archived endpoint keeps its protocols so it still reports a family, so it would otherwise
   // still look resolvable. Switching a protocol off has to actually stop routing to it.
   endpoints = endpoints.filter((e) => !e.disabled)
   const pick = (e: ServiceEndpoint): WireProtocol | undefined => {
     const protocol = selectProtocol(e, task, harness, options)
     if (!protocol) return undefined
+    if (harness === 'antigravity') {
+      return endpointHasChatModels(e, credential) ? protocol : undefined
+    }
     if (harness || !credential) return protocol
     // Media: require an explicit enable list.
     return enabledEndpointModels(e, task, credential).length > 0 ? protocol : undefined
@@ -145,7 +159,11 @@ export function selectEndpoint(
   }
   if (harness) {
     for (const proto of harnessChatProtocols(harness, options)) {
-      const endpoint = endpoints.find((e) => e.protocols.includes(proto) && protocolServes(proto, task))
+      const endpoint = endpoints.find((e) => {
+        if (!e.protocols.includes(proto) || !protocolServes(proto, task)) return false
+        if (harness === 'antigravity') return endpointHasChatModels(e, credential)
+        return true
+      })
       if (endpoint) return { endpoint, protocol: proto }
     }
     return undefined

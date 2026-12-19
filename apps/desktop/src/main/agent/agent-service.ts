@@ -2292,11 +2292,21 @@ export class AgentService {
     })
 
     // Once-per-launch model catalog refresh for installed ACP agents.
-    windowIpc.handle(AgentIpcChannels.ACP_REFRESH_MODELS, async (_event, agentId?: string) => {
-      const { refreshAcpDetectedAgents, refreshAcpModelsOnce } = await import('../acp/acp-model-cache')
-      await refreshAcpDetectedAgents()
-      return refreshAcpModelsOnce(agentId ? { agentIds: [agentId] } : undefined)
-    })
+    windowIpc.handle(
+      AgentIpcChannels.ACP_REFRESH_MODELS,
+      async (_event, agentId?: string, opts?: { force?: boolean; apiProviderId?: string | null }) => {
+        const { readAcpResourcesCache, refreshAcpDetectedAgents, refreshAcpModelsOnce } = await import('../acp/acp-model-cache')
+        const cached = readAcpResourcesCache()
+        if (opts?.apiProviderId === undefined || cached.agents.length === 0) {
+          await refreshAcpDetectedAgents()
+        }
+        return refreshAcpModelsOnce({
+          ...(agentId ? { agentIds: [agentId] } : {}),
+          ...(opts?.force ? { force: true } : {}),
+          ...(opts?.apiProviderId !== undefined ? { apiProviderId: opts.apiProviderId } : {}),
+        })
+      },
+    )
 
     // Observation, not configuration: Grok applies its sandbox at process start
     // from env / its own config, and SuperOne never sets it. Read so the status

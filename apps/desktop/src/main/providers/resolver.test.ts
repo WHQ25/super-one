@@ -11,7 +11,7 @@ vi.mock('./registry', () => ({
 
 import { getBinding, getCredentialDecrypted } from './credential-store'
 import { getPlatforms } from './registry'
-import { buildClaudeEnv, buildRemoteActiveService, resolveService } from './resolver'
+import { buildAntigravityGeminiProviderConfig, buildClaudeEnv, buildRemoteActiveService, resolveService } from './resolver'
 
 const platform: Platform = {
   id: 'zhipu-cn',
@@ -355,4 +355,60 @@ it('does not fall back to a globally bound API key for an explicitly selected Cl
   vi.mocked(getPlatforms).mockReturnValue([platform])
   expect(resolveService('chat:claude', { credentialId: 'claude-account:/accounts/b' })).toBeNull()
   expect(resolveService('chat:claude', { credentialId: 'claude-account:cli' })).toBeNull()
+})
+
+it('excludes specialized image/media models from Antigravity Gemini provider models', () => {
+  const googleCred: Credential = {
+    id: 'gemini-cred',
+    platformId: 'google',
+    planId: 'api',
+    label: 'Gemini',
+    apiKey: 'gk-test',
+    overrides: {
+      generative: {
+        models: [
+          { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro' },
+          { id: 'gemini-2.5-flash-image', name: 'Gemini 2.5 Flash Image' },
+          { id: 'imagen-3.0-generate-002', name: 'Imagen 3' },
+          { id: 'nano-banana-pro', name: 'Nano Banana Pro' },
+          { id: 'gemini-2.5-flash-tts', name: 'Gemini TTS' },
+          { id: 'veo-3', name: 'Veo 3' },
+        ],
+      },
+    },
+    createdAt: 0,
+    updatedAt: 0,
+  }
+  const googlePlatform: Platform = {
+    id: 'google',
+    name: 'Google',
+    brand: 'google',
+    plans: [
+      {
+        id: 'api',
+        name: 'API',
+        auth: 'api-key',
+        baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+        endpoints: [
+          { id: 'generative', baseUrl: '', protocols: ['google-generative'] },
+        ],
+      },
+    ],
+  }
+  vi.mocked(getCredentialDecrypted).mockReturnValue(googleCred)
+  vi.mocked(getPlatforms).mockReturnValue([googlePlatform])
+  const config = buildAntigravityGeminiProviderConfig({
+    platformId: 'google',
+    brand: 'google',
+    planId: 'api',
+    endpointId: 'generative',
+    credentialId: 'gemini-cred',
+    task: 'chat',
+    protocol: 'google-generative',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    apiKey: 'gk-test',
+    auth: 'api-key',
+    models: [],
+  })
+  expect(config?.models).toEqual([{ id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro' }])
 })

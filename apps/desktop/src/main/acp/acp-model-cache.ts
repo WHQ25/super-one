@@ -8,6 +8,7 @@ import type {
   ModelOption,
   SlashCommandInfo,
 } from '@superone/shared/agent-types'
+import { buildCatalogFromGeminiProvider, resolveAntigravityProbeLaunch } from './acp-provider-models'
 import { isAcpEffortConfigId, isAcpEffortConfigOption } from '@superone/shared/effort-labels'
 import { overlayAcpModelList } from '@superone/shared/harness/acp-mode-catalog'
 import { withoutProjectScopedWorkflows } from '@superone/shared/workflow-commands'
@@ -39,6 +40,12 @@ export {
 }
 
 const probedThisLaunch = new Set<string>()
+const probedProvidersThisLaunch = new Set<string>()
+const providerCatalogCache = new Map<string, AcpAgentConfigCatalog>()
+
+function providerCatalogKey(agentId: string, apiProviderId: string | null): string {
+  return `${agentId}::${apiProviderId ?? ''}`
+}
 const ACP_CATALOG_FRESH_MS = 24 * 60 * 60 * 1000
 
 export function catalogFromModelConfig(cfg: AcpModelConfig): AcpAgentModelCatalog {
@@ -219,6 +226,7 @@ export function upsertAcpAgentSlashCommands(
 function mergeAgentCatalog(
   next: AcpAgentConfigCatalog,
   prev: AcpAgentConfigCatalog | undefined,
+  opts?: { replaceModels?: boolean },
 ): AcpAgentConfigCatalog {
   if (!prev) return next
   const prevModelOptions = prev.configOptions.filter((o) => o.category === 'model' || o.id === 'model')
@@ -239,11 +247,14 @@ function mergeAgentCatalog(
       || next.configOptions.some(
         (o) => o.category === 'mode' || o.id === 'mode' || isAcpEffortConfigOption(o),
       ))
+  const replaceModels = Boolean(opts?.replaceModels && !degradedModelCatalog && (nextHasModelOption || next.extraModels?.length))
   return {
     configOptions: mergedConfigOptions,
-    extraModels: next.extraModels?.length
-      ? (prev.extraModels?.length ? overlayAcpModelList(next.extraModels, prev.extraModels) : next.extraModels)
-      : prev.extraModels,
+    extraModels: replaceModels
+      ? next.extraModels
+      : next.extraModels?.length
+        ? (prev.extraModels?.length ? overlayAcpModelList(next.extraModels, prev.extraModels) : next.extraModels)
+        : prev.extraModels,
     selectedModelId: next.selectedModelId ?? prev.selectedModelId ?? null,
     modelConfigId: next.modelConfigId ?? prev.modelConfigId ?? null,
     extraModes: next.extraModes?.length ? next.extraModes : prev.extraModes,
@@ -283,11 +294,24 @@ function isCatalogFresh(agentId: string, cat: AcpAgentConfigCatalog | undefined)
   return Number.isFinite(age) && age >= 0 && age < ACP_CATALOG_FRESH_MS
 }
 
-async function probeAgentConfig(agentId: string): Promise<AcpAgentConfigCatalog | null> {
+async function probeAgentConfig(
+  agentId: string,
+  opts?: { apiProviderId?: string | null },
+): Promise<AcpAgentConfigCatalog | null> {
   const def = getBuiltinAgent(agentId)
   if (!def) return null
   const cwd = homedir()
   log.info('[acp-model-cache] probe start agent=%s', agentId)
+  const probeLaunch = resolveAntigravityProbeLaunch(agentId, opts?.apiProviderId)
+  const prev = readAcpResourcesCache().configByAgentId?.[agentId]
+
+  if (probeLaunch.geminiApiProvider) {
+    const catalog = buildCatalogFromGeminiProvider(prev, probeLaunch.geminiApiProvider.models ?? [])
+    if (agentId === 'antigravity' && (!catalog.slashCommands || catalog.slashCommands.length === 0)) {
+      catalog.slashCommands = discoverAntigravitySlashCommands()
+    }
+    return catalog
+  }
 
   const runtime = await createDesktopAcpRuntime({
     launch: {
@@ -295,6 +319,7 @@ async function probeAgentConfig(agentId: string): Promise<AcpAgentConfigCatalog 
       command: def.command,
       args: def.args,
       defaultCwd: cwd,
+      ...probeLaunch,
     },
     permission: {
       request: async () => ({ outcome: { outcome: 'cancelled' as const } }),
@@ -304,7 +329,6 @@ async function probeAgentConfig(agentId: string): Promise<AcpAgentConfigCatalog 
     const options = runtime.getConfigOptions()
     const modelCfg = runtime.getModelConfig()
     const modeCfg = runtime.getModeConfig()
-    const prev = readAcpResourcesCache().configByAgentId?.[agentId]
     const hasConfig =
       (options?.length ?? 0) > 0
       || (modelCfg?.models.length ?? 0) > 0
@@ -314,7 +338,11 @@ async function probeAgentConfig(agentId: string): Promise<AcpAgentConfigCatalog 
       return null
     }
 
-    const catalog = mergeAgentCatalog(catalogFromConfigOptions(options, modelCfg, modeCfg), prev)
+    const catalog = mergeAgentCatalog(
+      catalogFromConfigOptions(options, modelCfg, modeCfg),
+      prev,
+      { replaceModels: opts?.apiProviderId !== undefined },
+    )
     if (agentId === 'antigravity' && (!catalog.slashCommands || catalog.slashCommands.length === 0)) {
       catalog.slashCommands = discoverAntigravitySlashCommands()
     }
@@ -350,23 +378,47 @@ export function resolveAcpProbeTargets(
 export async function refreshAcpModelsOnce(opts?: {
   agentIds?: string[]
   force?: boolean
+  apiProviderId?: string | null
 }): Promise<AcpResources> {
   const current = readAcpResourcesCache()
   const configByAgentId = { ...(current.configByAgentId ?? {}) }
   const targets = resolveAcpProbeTargets(current, opts)
 
   await Promise.all(targets.map(async (agent) => {
-    if (!opts?.force && probedThisLaunch.has(agent.id)) return
-    if (!opts?.force && isCatalogFresh(agent.id, configByAgentId[agent.id])) {
-      probedThisLaunch.add(agent.id)
-      log.info('[acp-model-cache] skip fresh cache agent=%s', agent.id)
-      return
+    const hasProviderScope = opts?.apiProviderId !== undefined
+    const providerKey = hasProviderScope ? providerCatalogKey(agent.id, opts.apiProviderId ?? null) : null
+    const isGeminiApiProvider = Boolean(resolveAntigravityProbeLaunch(agent.id, opts?.apiProviderId).geminiApiProvider)
+    if (hasProviderScope && providerKey && !isGeminiApiProvider) {
+      const cachedProviderCatalog = providerCatalogCache.get(providerKey)
+      if (!opts?.force && cachedProviderCatalog && (probedProvidersThisLaunch.has(providerKey) || isCatalogFresh(agent.id, cachedProviderCatalog))) {
+        configByAgentId[agent.id] = cachedProviderCatalog
+        log.info('[acp-model-cache] hit provider cache agent=%s', agent.id)
+        return
+      }
+    } else if (!hasProviderScope) {
+      if (!opts?.force && probedThisLaunch.has(agent.id)) return
+      if (!opts?.force && isCatalogFresh(agent.id, configByAgentId[agent.id])) {
+        probedThisLaunch.add(agent.id)
+        log.info('[acp-model-cache] skip fresh cache agent=%s', agent.id)
+        return
+      }
     }
     probedThisLaunch.add(agent.id)
     try {
-      const catalog = await probeAgentConfig(agent.id)
+      const catalog = await probeAgentConfig(agent.id, { apiProviderId: opts?.apiProviderId })
       if (catalog) {
-        configByAgentId[agent.id] = mergeAgentCatalog(catalog, configByAgentId[agent.id])
+        const merged = isGeminiApiProvider
+          ? catalog
+          : mergeAgentCatalog(
+              catalog,
+              configByAgentId[agent.id],
+              { replaceModels: hasProviderScope },
+            )
+        configByAgentId[agent.id] = merged
+        if (providerKey && !isGeminiApiProvider) {
+          providerCatalogCache.set(providerKey, merged)
+          probedProvidersThisLaunch.add(providerKey)
+        }
       }
     } catch (err) {
       log.warn(
@@ -413,4 +465,6 @@ export function getCachedSessionCatalog(agentId: string): AcpSessionCatalog | nu
 
 export function resetAcpModelProbeStateForTests(): void {
   probedThisLaunch.clear()
+  probedProvidersThisLaunch.clear()
+  providerCatalogCache.clear()
 }

@@ -492,5 +492,24 @@ describe('acp-model-cache', () => {
     vi.mocked(createDesktopAcpRuntime).mockClear()
     await refreshAcpModelsOnce({ agentIds: ['antigravity'] })
     expect(createDesktopAcpRuntime).not.toHaveBeenCalled()
+
+    await refreshAcpModelsOnce({
+      agentIds: ['antigravity'],
+      force: true,
+      apiProviderId: 'antigravity-account:cli',
+    })
+    expect(createDesktopAcpRuntime).toHaveBeenCalledWith(expect.objectContaining({
+      launch: expect.objectContaining({
+        agentId: 'antigravity',
+        accountId: 'cli',
+      }),
+    }))
+
+    vi.mocked(createDesktopAcpRuntime).mockClear()
+    await refreshAcpModelsOnce({
+      agentIds: ['antigravity'],
+      apiProviderId: 'antigravity-account:cli',
+    })
+    expect(createDesktopAcpRuntime).not.toHaveBeenCalled()
   })
 })

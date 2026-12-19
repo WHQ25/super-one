@@ -34,6 +34,7 @@ import type { ChatStore, PerSessionState, SessionWriteTarget } from '../types'
 import { connectionIdForProjectKey } from '@/lib/session-list-ops'
 import { codexItemToBlocks, isLegacyCodexMessage, withCodexContent } from '@superone/shared/codex-content'
 import { patchSessionSettings, respondPermission, respondPlan, respondQuestion } from '@/lib/session-client'
+import { applyAcpResources, refreshAcpModels } from '../harness/acp-handler'
 
 /** In-flight remote answer/dismiss keys: projectPath\0sessionId\0requestId */
 const remoteQuestionInFlight = new Set<string>()
@@ -415,7 +416,11 @@ export async function setSessionApiProviderIdImpl(
     if (isCodex) assertCodexAccountSwitchAllowed(sess.apiProviderId, apiProviderId, sess.messages.length > 0)
     if (isAntigravity) assertAntigravityAccountSwitchAllowed(sess.apiProviderId, apiProviderId, sess.messages.length > 0)
     await patchSessionSettings(activeProject, sessionId, sess, { apiProviderId })
-    set((s) => commitPerSession(s, target, () => ({ apiProviderId, slashCommandOutput: null })))
+    set((s) => commitPerSession(s, target, () => ({
+      apiProviderId,
+      slashCommandOutput: null,
+      ...(isAntigravity ? { acpModelsStatus: 'loading' as const } : {}),
+    })))
   } catch (err) {
     toast.error(err instanceof Error ? err.message : String(err))
     return
@@ -424,7 +429,31 @@ export async function setSessionApiProviderIdImpl(
   if (isCodex) {
     void get().refreshCodexModels(false)
   } else if (isAntigravity) {
-    void window.app.refreshAcpModels?.('antigravity').catch(() => {})
+    void refreshAcpModels('antigravity', { apiProviderId }).then((fresh) => {
+      const current = resolveWriteScope(get(), target).session
+      if (current?.apiProviderId !== apiProviderId) return
+      set((s) => {
+        const applied = fresh
+          ? applyAcpResources(s, fresh, {
+              overwriteModels: true,
+              agentIds: ['antigravity'],
+              apiProviderId,
+            })
+          : {}
+        return {
+          ...applied,
+          ...commitPerSession({ ...s, ...applied }, target, (prev) => ({
+            acpModelsStatus: prev.acpModels.length > 0 ? 'ready' : 'idle',
+          })),
+        }
+      })
+    }).catch(() => {
+      const current = resolveWriteScope(get(), target).session
+      if (current?.apiProviderId !== apiProviderId) return
+      set((s) => commitPerSession(s, target, (prev) => ({
+        acpModelsStatus: prev.acpModels.length > 0 ? 'ready' : 'idle',
+      })))
+    })
   } else if (isDsh) {
     void window.app.connectDeepseek(true, apiProviderId).then((resources) => {
       set((s) => ({ harnessResources: { ...s.harnessResources, dsh: resources } }))

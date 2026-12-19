@@ -463,7 +463,7 @@ interface AppAPI extends WindowLayoutAPI {
   listAcpAgents(): Promise<import('@superone/shared/agent-types').AcpResources>
   grokAuth(request: import('@superone/shared/grok-auth').GrokAuthRequest): Promise<import('@superone/shared/grok-auth').GrokAuthState>
   antigravityAuth(request: import('@superone/shared/antigravity-auth').AntigravityAuthRequest): Promise<import('@superone/shared/antigravity-auth').AntigravityAccountsSnapshot>
-  refreshAcpModels(agentId?: string): Promise<import('@superone/shared/agent-types').AcpResources>
+  refreshAcpModels(agentId?: string, opts?: { force?: boolean; apiProviderId?: string | null }): Promise<import('@superone/shared/agent-types').AcpResources>
 
   // File operations
   moveFile(folderPath: string, srcRelPath: string, destDirRelPath: string): Promise<FileOpResult>

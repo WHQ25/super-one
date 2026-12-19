@@ -27,9 +27,16 @@ export function sessionUsesAcpHarness(session: ProviderResolvableSession): boole
   return isAcpProtocolHarness(resolveProvider(session))
 }
 
+export interface ApplyAcpResourcesOptions {
+  overwriteModels?: boolean
+  agentIds?: string[]
+  apiProviderId?: string | null
+}
+
 export function applyAcpResources(
   s: ChatStore,
   r: AcpResources,
+  opts?: ApplyAcpResourcesOptions,
 ): Partial<ChatStore> {
   let projectSessions = s.projectSessions
   for (const [projectPath, ps] of Object.entries(s.projectSessions ?? {})) {
@@ -38,9 +45,11 @@ export function applyAcpResources(
     for (const [sessionId, session] of Object.entries(ps._sessions ?? {})) {
       const isAcp = isAcpProtocolHarness(session.sessionProvider || session.preferredProvider)
       if (!isAcp || !session.acpAgentId) continue
+      if (opts?.agentIds?.length && !opts.agentIds.includes(session.acpAgentId)) continue
+      if (opts?.apiProviderId !== undefined && (session.apiProviderId ?? null) !== opts.apiProviderId) continue
       const catalog = getCachedAcpCatalog(r, session.acpAgentId)
       if (!catalog) continue
-      const needsModels = session.acpModels.length === 0 && catalog.models.length > 0
+      const needsModels = (session.acpModels.length === 0 || Boolean(opts?.overwriteModels)) && catalog.models.length > 0
       const needsModes = session.acpModes.length === 0 && catalog.modes.length > 0
       const needsSlash = session.acpSlashCommands.length === 0 && catalog.slashCommands.length > 0
       if (!needsModels && !needsModes && !needsSlash) continue
@@ -286,10 +295,13 @@ export async function connectAcpResources(opts?: { force?: boolean }): Promise<A
 }
 
 /** Once-per-launch config probe for installed agents (or a single agentId). */
-export async function refreshAcpModels(agentId?: string): Promise<AcpResources | null> {
+export async function refreshAcpModels(
+  agentId?: string,
+  opts?: { force?: boolean; apiProviderId?: string | null },
+): Promise<AcpResources | null> {
   try {
     if (typeof window.app.refreshAcpModels !== 'function') return null
-    return await window.app.refreshAcpModels(agentId)
+    return await window.app.refreshAcpModels(agentId, opts)
   } catch (err) {
     console.warn('[acp] refreshAcpModels failed:', err)
     return null

@@ -210,4 +210,48 @@ describe('ACP context window inside the model menu', () => {
     expect(screen.getByText('Context window')).toBeInTheDocument()
     expect(checked('500K')).toBe(true)
   })
+
+  it('triggers a forced catalog refresh when clicking the refresh models button', async () => {
+    const user = userEvent.setup()
+    seed([GROK, GROK_FAST])
+    const initializeHarness = vi.fn().mockResolvedValue(undefined)
+    useChatStore.setState({ initializeHarness })
+
+    render(<AcpModelSelector />)
+    await user.click(trigger())
+    await user.click(screen.getByRole('button', { name: /Flagship/ }))
+
+    const refreshBtn = screen.getByRole('button', { name: /refresh/i })
+    await user.click(refreshBtn)
+    await waitFor(() => expect(initializeHarness).toHaveBeenCalledWith('acp-grok', { force: true }))
+  })
+
+  it('keeps the selector mounted while acpModelsStatus is loading if models already exist', async () => {
+    const user = userEvent.setup()
+    seed([GROK, GROK_FAST])
+    const state = useChatStore.getState()
+    const project = state.projectSessions[PROJECT]!
+    const sessionId = project._activeSessionId!
+    useChatStore.setState({
+      projectSessions: {
+        ...state.projectSessions,
+        [PROJECT]: {
+          ...project,
+          _sessions: {
+            ...project._sessions,
+            [sessionId]: {
+              ...project._sessions[sessionId]!,
+              acpModelsStatus: 'loading',
+            },
+          },
+        },
+      },
+    })
+
+    render(<AcpModelSelector />)
+    expect(trigger()).toBeInTheDocument()
+    await user.click(trigger())
+    await user.click(screen.getByRole('button', { name: /Flagship/ }))
+    expect(screen.getByRole('button', { name: /refresh/i })).toBeDisabled()
+  })
 })

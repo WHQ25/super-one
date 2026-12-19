@@ -474,4 +474,75 @@ describe('sessionPatchFromAcpCatalog', () => {
     expect(afterMode['acp-antigravity']?.configByAgentId?.antigravity?.selectedModelId).toBe('gemini-4-hydrogen')
     expect(afterMode['acp-antigravity']?.configByAgentId?.antigravity?.selectedModeId).toBe('xhigh')
   })
+
+  it('overwrites existing session models only for matching agentId and apiProviderId when overwriteModels is true', () => {
+    const r: AcpResources = {
+      agents: [{ id: 'antigravity', name: 'Antigravity', installed: true, commandPreview: 'agy' }],
+      selectedAgentId: 'antigravity',
+      modelsByAgentId: {},
+      configByAgentId: {
+        antigravity: {
+          configOptions: [
+            {
+              id: 'model',
+              name: 'Model',
+              category: 'model',
+              type: 'select',
+              currentValue: 'new-model',
+              options: [{ value: 'new-model', name: 'New Model' }],
+            },
+          ],
+          selectedModelId: 'new-model',
+          modelConfigId: 'model',
+          selectedModeId: null,
+          modeConfigId: null,
+          updatedAt: new Date().toISOString(),
+        },
+      },
+    }
+    const store = {
+      harnessResources: { 'acp-grok': null, 'acp-antigravity': null },
+      projectSessions: {
+        '/proj': {
+          _activeSessionId: 's1',
+          _sessions: {
+            s1: {
+              preferredProvider: 'acp-antigravity',
+              sessionProvider: 'acp-antigravity',
+              acpAgentId: 'antigravity',
+              apiProviderId: 'antigravity-account:11111111-1111-4111-8111-111111111111',
+              acpModels: [{ id: 'old-model', name: 'Old Model' }],
+              acpModes: [],
+              acpModeConfigId: null,
+              acpSlashCommands: [],
+              selectedModel: 'old-model',
+              selectedAcpModeId: null,
+            },
+            s2: {
+              preferredProvider: 'acp-antigravity',
+              sessionProvider: 'acp-antigravity',
+              acpAgentId: 'antigravity',
+              apiProviderId: 'antigravity-account:22222222-2222-4222-8222-222222222222',
+              acpModels: [{ id: 'other-model', name: 'Other Model' }],
+              acpModes: [],
+              acpModeConfigId: null,
+              acpSlashCommands: [],
+              selectedModel: 'other-model',
+              selectedAcpModeId: null,
+            },
+          },
+        },
+      },
+    } as unknown as ChatStore
+
+    const patch = applyAcpResources(store, r, {
+      overwriteModels: true,
+      agentIds: ['antigravity'],
+      apiProviderId: 'antigravity-account:11111111-1111-4111-8111-111111111111',
+    })
+    const sessions = patch.projectSessions!['/proj']!._sessions
+    expect(sessions.s1?.acpModels.map((m) => m.id)).toEqual(['new-model'])
+    expect(sessions.s1?.selectedModel).toBe('new-model')
+    expect(sessions.s2?.acpModels.map((m) => m.id)).toEqual(['other-model'])
+  })
 })

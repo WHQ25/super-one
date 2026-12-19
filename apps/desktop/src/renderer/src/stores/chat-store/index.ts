@@ -13,7 +13,7 @@ import {
 import { clearUnseenCompleted } from './helpers/unseen-completed'
 import { DEFAULT_PROVIDER } from '@superone/chat-core'
 import type { HarnessId } from '@superone/shared/agent-types'
-import { isAcpProtocolHarness } from '@superone/shared/acp-brand'
+import { acpAgentIdForHarness, isAcpProtocolHarness } from '@superone/shared/acp-brand'
 import { logWorktreeWrite, registerWorktreeSessionReader } from '@superone/shared/session-worktree-log'
 import { isUnsentSession } from './helpers/session-liveness'
 
@@ -414,9 +414,36 @@ export const useChatStore = create<ChatStore>((set, get, store) => ({
       get().setHarnessResources(harness, resources)
       // ACP: re-pull once after main's per-launch model probe (cache-first, then refresh).
       if (isAcpProtocolHarness(harness)) {
-        void refreshAcpModels().then((fresh) => {
-          if (fresh) get().setHarnessResources(harness, fresh)
-        })
+        const agentId = acpAgentIdForHarness(harness)
+        const state = get()
+        const activeSession = state.activeProject
+          ? state.projectSessions[state.activeProject]?._sessions?.[
+              state.projectSessions[state.activeProject]?._activeSessionId ?? ''
+            ]
+          : undefined
+        const apiProviderId = harness === 'acp-antigravity' ? (activeSession?.apiProviderId ?? null) : undefined
+        const applyFresh = (fresh: Awaited<ReturnType<typeof refreshAcpModels>>) => {
+          if (!fresh) return
+          set((s) => applyAcpResources(
+            s,
+            fresh,
+            opts?.force
+              ? {
+                  overwriteModels: true,
+                  agentIds: [agentId],
+                  ...(apiProviderId !== undefined ? { apiProviderId } : {}),
+                }
+              : undefined,
+          ))
+        }
+        if (opts?.force) {
+          applyFresh(await refreshAcpModels(agentId, {
+            force: true,
+            ...(apiProviderId !== undefined ? { apiProviderId } : {}),
+          }))
+        } else {
+          void refreshAcpModels().then(applyFresh)
+        }
       }
     } catch (err) {
       set((s) => {

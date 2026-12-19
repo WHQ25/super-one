@@ -1744,8 +1744,8 @@ const appAPI = {
     ipcRenderer.invoke('acp:antigravity-auth', request) as Promise<import('@superone/shared/antigravity-auth').AntigravityAccountsSnapshot>,
   listAcpAgents: () =>
     ipcRenderer.invoke(AgentIpcChannels.ACP_LIST_AGENTS) as Promise<import('@superone/shared/agent-types').AcpResources>,
-  refreshAcpModels: (agentId?: string) =>
-    ipcRenderer.invoke(AgentIpcChannels.ACP_REFRESH_MODELS, agentId) as Promise<import('@superone/shared/agent-types').AcpResources>,
+  refreshAcpModels: (agentId?: string, opts?: { force?: boolean; apiProviderId?: string | null }) =>
+    ipcRenderer.invoke(AgentIpcChannels.ACP_REFRESH_MODELS, agentId, opts) as Promise<import('@superone/shared/agent-types').AcpResources>,
 
   bots: {
     list: () => ipcRenderer.invoke(BOT_CHANNELS.list),

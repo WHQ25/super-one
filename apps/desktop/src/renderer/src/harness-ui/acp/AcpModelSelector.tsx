@@ -10,6 +10,7 @@ import { acpSelectorModels, projectAntigravityModels } from './model-options'
 import { GroupedModelEffortSelector, type SelectorEffortOption } from '@/components/chat/model-selector/GroupedModelEffortSelector'
 import { acpContextWindowParam } from './AcpContextWindowSelect'
 import { useSelectorProviders } from '@/components/chat/model-selector/useSelectorProviders'
+import { useHarnessCatalogRefresh } from '../catalog-refresh'
 
 const EMPTY_ACP_AGENTS: AcpAgentDescriptor[] = []
 
@@ -59,6 +60,7 @@ export function AcpModelSelector({ onCloseAutoFocus }: { onCloseAutoFocus?: (e: 
   const currentLabel = modelLabel ?? agentLabel ?? t('chat.suggestions.acpLabel')
 
   const isAntigravity = isAntigravityAcpAgent(acpAgentId)
+  const refresh = useHarnessCatalogRefresh(isAntigravity ? 'acp-antigravity' : 'acp-grok', true)
   const antigravityProviders = useSelectorProviders(isAntigravity ? 'acp-antigravity' : 'acp-grok')
   const antigravityView = useMemo(
     () => (isAntigravity ? projectAntigravityModels(acpModels, selectedModel) : null),
@@ -91,7 +93,7 @@ export function AcpModelSelector({ onCloseAutoFocus }: { onCloseAutoFocus?: (e: 
       ) || null
       : null
 
-  if (acpModelsStatus === 'loading' || (acpModelsStatus === 'idle' && agent?.installed && !selectedModel)) {
+  if (acpModels.length === 0 && (acpModelsStatus === 'loading' || (acpModelsStatus === 'idle' && agent?.installed && !selectedModel))) {
     return (
       <div className="flex items-center gap-1">
         <span className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-muted-foreground">
@@ -158,6 +160,8 @@ export function AcpModelSelector({ onCloseAutoFocus }: { onCloseAutoFocus?: (e: 
         if (!Number.isFinite(next) || next <= 0) return
         void setSelectedAcpContextWindow(next)
       } : undefined}
+      onRefreshModels={refresh.onRefreshModels}
+      modelsLoading={refresh.modelsLoading || acpModelsStatus === 'loading'}
       onCloseAutoFocus={onCloseAutoFocus}
     />
   )

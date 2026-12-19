@@ -21,6 +21,7 @@ import {
 } from '@superone/shared/platform-registry'
 import { getBinding, getCredentialDecrypted } from './credential-store'
 import { getPlatforms } from './registry'
+import { idImpliesSpecializedMedia } from '@superone/shared/platform-registry/relay-identify'
 
 export interface ResolveOverride {
   credentialId?: string | null
@@ -218,12 +219,14 @@ export function buildClaudeEnv(resolved: ResolvedService | null): Record<string,
 
 export function buildAntigravityGeminiProviderConfig(resolved: ResolvedService | null) {
   if (!resolved) return undefined
+  const models = listServiceModels('chat:antigravity', resolved.credentialId)
+    .filter((m) => !idImpliesSpecializedMedia(m.id))
   return {
     credentialId: resolved.credentialId,
     apiKey: resolved.apiKey,
     ...(resolved.baseUrl ? { baseUrl: resolved.baseUrl } : {}),
-    ...(resolved.models.length > 0
-      ? { models: resolved.models.map((m) => ({ id: m.id, ...(m.name ? { name: m.name } : {}) })) }
+    ...(models.length > 0
+      ? { models: models.map((m) => ({ id: m.id, ...(m.name ? { name: m.name } : {}) })) }
       : {}),
     ...(resolved.extraEnv ? { extraEnv: resolved.extraEnv } : {}),
   }

@@ -115,21 +115,38 @@ jobs:
       # workflow deploys gets them without a by-hand `wrangler secret put`.
       # The key is scoped to the staging bucket only: it must not be the
       # release R2 key, which can rewrite update artifacts.
-      - name: Sync file presign secrets
+      - name: Sync relay secrets
         working-directory: apps/relay
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.RELAY_R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.RELAY_R2_SECRET_ACCESS_KEY }}
+          WEBHOOK_ROUTING_SECRET_ALPHA: ${{ secrets.WEBHOOK_ROUTING_SECRET_ALPHA }}
+          WEBHOOK_ROUTING_SECRET_STABLE: ${{ secrets.WEBHOOK_ROUTING_SECRET_STABLE }}
         run: |
           if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ]; then
             echo "::error::Set repo secrets RELAY_R2_ACCESS_KEY_ID and RELAY_R2_SECRET_ACCESS_KEY (an R2 API token with Object Read & Write on super-one-file-staging only) and R2_ACCOUNT_ID."
             exit 1
           fi
+          case "$INPUT_CHANNEL" in
+            alpha)
+              WEBHOOK_ROUTING_SECRET="$WEBHOOK_ROUTING_SECRET_ALPHA"
+              WEBHOOK_SECRET_NAME=WEBHOOK_ROUTING_SECRET_ALPHA
+              ;;
+            stable)
+              WEBHOOK_ROUTING_SECRET="$WEBHOOK_ROUTING_SECRET_STABLE"
+              WEBHOOK_SECRET_NAME=WEBHOOK_ROUTING_SECRET_STABLE
+              ;;
+          esac
+          if [ -z "$WEBHOOK_ROUTING_SECRET" ]; then
+            echo "::error::Set repo secret ${WEBHOOK_SECRET_NAME} (e.g. output of 'openssl rand -base64 32')."
+            exit 1
+          fi
+          export WEBHOOK_ROUTING_SECRET
           SECRETS_FILE="$RUNNER_TEMP/relay-secrets.json"
           jq -n --arg bucket super-one-file-staging \
-            '{R2_ACCOUNT_ID: env.R2_ACCOUNT_ID, R2_BUCKET_NAME: $bucket, R2_ACCESS_KEY_ID: env.R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY: env.R2_SECRET_ACCESS_KEY}' \
+            '{R2_ACCOUNT_ID: env.R2_ACCOUNT_ID, R2_BUCKET_NAME: $bucket, R2_ACCESS_KEY_ID: env.R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY: env.R2_SECRET_ACCESS_KEY, WEBHOOK_ROUTING_SECRET: env.WEBHOOK_ROUTING_SECRET}' \
             > "$SECRETS_FILE"
           bunx wrangler secret bulk "$SECRETS_FILE" --name "${WORKER_NAME}"
           rm -f "$SECRETS_FILE"

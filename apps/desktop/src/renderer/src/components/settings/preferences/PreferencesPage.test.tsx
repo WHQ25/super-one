@@ -411,3 +411,55 @@ describe('Codex default provider', () => {
     expect(useSettingsStore.getState().bindings).toEqual([{ consumer: 'chat:codex', credentialId: apiKey.id }])
   })
 })
+
+describe('Antigravity default provider', () => {
+  const geminiKey: Credential = {
+    id: 'gemini-custom',
+    platformId: 'google',
+    planId: 'api',
+    name: 'Gemini API',
+    secret: '',
+    notes: '',
+    sortOrder: 0,
+  }
+
+  afterEach(() => {
+    Reflect.deleteProperty(window.app, 'antigravityAuth')
+  })
+
+  it('clears the custom provider binding when selecting a local Antigravity account', async () => {
+    let accounts = [
+      { id: 'cli', authMethod: 'oauth-personal' as const, signedIn: true, isDefault: true, isCliDefault: true, email: 'cli@example.test', hasApiKey: false },
+      { id: '11111111-1111-4111-8111-111111111111', authMethod: 'oauth-personal' as const, signedIn: true, isDefault: false, isCliDefault: false, email: 'work@example.test', hasApiKey: false },
+    ]
+    const antigravityAuth = vi.fn(async (req: { action: string; accountId?: string }) => {
+      if (req.action === 'setDefault' && req.accountId) {
+        accounts = accounts.map((account) => ({ ...account, isDefault: account.id === req.accountId }))
+      }
+      return { runtimeAvailable: true, cliBinaryPath: '/usr/local/bin/agy', defaultAccountId: accounts.find((a) => a.isDefault)?.id ?? 'cli', accounts }
+    })
+    Object.assign(window.app, { antigravityAuth })
+    const clearBinding = vi.fn(async () => { useSettingsStore.setState({ bindings: [] }) })
+    const originalClearBinding = useSettingsStore.getState().clearBinding
+    useSettingsStore.setState({
+      platforms: BUILTIN_PLATFORMS.filter((platform) => platform.id === 'google'),
+      credentials: [geminiKey],
+      bindings: [{ consumer: 'chat:antigravity', credentialId: geminiKey.id }],
+      clearBinding,
+    })
+
+    const user = userEvent.setup()
+    try {
+      render(<PreferencesPage provider="acp-antigravity" acpAgentId="antigravity" />)
+      await waitFor(() => expect(antigravityAuth).toHaveBeenCalledWith({ action: 'list' }))
+      await user.click(rowButton('Default Provider'))
+      await user.click(await screen.findByRole('menuitem', { name: 'cli@example.test' }))
+
+      await waitFor(() => expect(clearBinding).toHaveBeenCalledWith('chat:antigravity'))
+      expect(antigravityAuth).not.toHaveBeenCalledWith({ action: 'setDefault', accountId: 'cli' })
+      expect(rowButton('Default Provider')).toHaveTextContent('cli@example.test')
+    } finally {
+      useSettingsStore.setState({ clearBinding: originalClearBinding })
+    }
+  })
+})

@@ -515,9 +515,17 @@ function AntigravityDefaultProviderRow() {
   const handleAccountSelect = async (accountId: string) => {
     setSavingAccount(true)
     try {
-      const snapshot = await window.app.antigravityAuth({ action: 'setDefault', accountId })
-      if (Array.isArray(snapshot?.accounts)) setAccounts(snapshot.accounts)
-      window.dispatchEvent(new Event('antigravity-accounts-changed'))
+      if (defaultAccount?.id !== accountId) {
+        const snapshot = await window.app.antigravityAuth({ action: 'setDefault', accountId })
+        if (Array.isArray(snapshot?.accounts)) setAccounts(snapshot.accounts)
+        window.dispatchEvent(new Event('antigravity-accounts-changed'))
+      }
+      const { bindings, clearBinding } = useSettingsStore.getState()
+      if (bindings.some((binding) => binding.consumer === 'chat:antigravity')) {
+        await clearBinding('chat:antigravity')
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error))
     } finally {
       setSavingAccount(false)
     }

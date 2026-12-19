@@ -6145,6 +6145,11 @@ export type Messages = {
       copyWebhookUrl: string
       relayConnected: string
       relayOffline: string
+      webhookRemoteUnconfigured: string
+      webhookRelayUnconfigured: string
+      webhookRelayUnsupported: string
+      webhookMintFailed: string
+      webhookLocalIdHint: string
       webhookScript: string
       webhookScriptLines: string
       webhookEditScript: string
@@ -6812,10 +6817,17 @@ export type Messages = {
     descriptionPlaceholder: string
     rotateUrl: string
     rotateUrlTooltip: string
+    rotateUrlConfirmTitle: string
+    rotateUrlConfirmDescription: string
     timeoutMs: string
+    tabScripts: string
     tabHandler: string
     tabTests: string
     tabLogs: string
+    handlerTitle: string
+    saveScript: string
+    saveFileFailed: string
+    unpublishedChanges: string
     fileHint: string
     noSecrets: string
     removeSecretName: string
@@ -6823,8 +6835,26 @@ export type Messages = {
     addSecret: string
     dryRunTitle: string
     runTest: string
+    headersJsonLabel: string
+    bodyLabel: string
+    headersMustBeObject: string
+    invalidHeadersJson: string
+    httpErrorStatus: string
+    responseBody: string
+    simulatedTriggers: string
+    consoleLogs: string
     logsTitle: string
     noLogs: string
+    logRequest: string
+    logResponse: string
+    logHeaders: string
+    logResponseHeaders: string
+    logQuery: string
+    logBody: string
+    logEmptyBody: string
+    logReason: string
+    logTriggeredTargets: string
+    loadingMoreLogs: string
     verificationTitle: string
     verifierPresetLabel: string
     verifierSecret: string
@@ -13069,6 +13099,11 @@ export const en: Messages = {
       copyWebhookUrl: 'Copy webhook URL',
       relayConnected: 'Relay connected',
       relayOffline: 'Relay offline',
+      webhookRemoteUnconfigured: 'Remote control off',
+      webhookRelayUnconfigured: 'Relay missing routing secret',
+      webhookRelayUnsupported: 'Relay unsupported',
+      webhookMintFailed: 'URL unavailable',
+      webhookLocalIdHint: 'Local hook ID only — external requests cannot reach this URL',
       webhookScript: 'Verification & filter script',
       webhookScriptLines: '{{count}} lines',
       webhookEditScript: 'Edit script',
@@ -13751,19 +13786,44 @@ export const en: Messages = {
     descriptionPlaceholder: 'Optional description…',
     rotateUrl: 'Rotate URL',
     rotateUrlTooltip: 'Rotate URL (revokes previous URL)',
+    rotateUrlConfirmTitle: 'Rotate URL for "{{name}}"?',
+    rotateUrlConfirmDescription: 'This immediately revokes the current URL and generates a new one. Any external service calling this webhook must be reconfigured to use the new URL.',
     timeoutMs: 'Timeout (ms)',
+    tabScripts: 'Scripts',
     tabHandler: 'Handler',
     tabTests: 'Tests',
     tabLogs: 'Logs',
-    fileHint: 'Edit this file to change the handler. The next request uses the saved file. The worker evaluates it as JavaScript, so relative imports are not available yet.',
+    handlerTitle: 'Request Handler',
+    saveScript: 'Save script',
+    saveFileFailed: 'Failed to save file.',
+    unpublishedChanges: 'Unsaved changes',
+    fileHint: 'File edits remain drafts until you click Save in this panel to deploy them. The worker evaluates it as JavaScript, so relative imports are not available yet.',
     noSecrets: 'None',
     removeSecretName: 'Remove secret',
     clearSecret: 'Clear value',
     addSecret: 'Add secret',
     dryRunTitle: 'Dry-Run Test (simulated triggers)',
     runTest: 'Run Test',
+    headersJsonLabel: 'Headers (JSON)',
+    bodyLabel: 'Body',
+    headersMustBeObject: 'Headers must be a JSON object',
+    invalidHeadersJson: 'Invalid headers JSON',
+    httpErrorStatus: 'Error (HTTP {{status}})',
+    responseBody: 'Response Body',
+    simulatedTriggers: 'Simulated Triggers ({{count}})',
+    consoleLogs: 'Console Logs',
     logsTitle: 'Recent Logs',
     noLogs: 'No execution logs recorded yet.',
+    logRequest: 'Request',
+    logResponse: 'Handler Output',
+    logHeaders: 'Headers',
+    logResponseHeaders: 'Headers',
+    logQuery: 'Query',
+    logBody: 'Body',
+    logEmptyBody: '(empty)',
+    logReason: 'Reason',
+    logTriggeredTargets: 'Triggered Targets',
+    loadingMoreLogs: 'Loading more logs…',
     verificationTitle: 'Request Verification',
     verifierPresetLabel: 'Verification preset',
     verifierSecret: 'Secret',

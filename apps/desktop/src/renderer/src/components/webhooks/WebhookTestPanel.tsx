@@ -1,18 +1,22 @@
 import { useState } from 'react'
 import { Loader2, Play, Terminal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { WebhookMethod, WebhookTarget, WebhookTestResult } from '@superone/shared/agent-types'
+import type { WebhookMethod, WebhookTarget, WebhookTestResult, WebhookVerifierConfig } from '@superone/shared/agent-types'
 import { Button } from '@superone/ui/components/ui/button'
 import { WEBHOOK_METHODS } from './webhook-templates'
 
 export function WebhookTestPanel({
   webhookId,
   script,
+  verifier,
+  verifierScript,
   targets,
   timeoutMs,
 }: {
-  webhookId: string
+  webhookId?: string
   script: string
+  verifier?: WebhookVerifierConfig
+  verifierScript?: string
   targets: WebhookTarget[]
   timeoutMs: number
 }) {
@@ -28,19 +32,19 @@ export function WebhookTestPanel({
   const handleRun = async () => {
     const tester = window.app?.testWebhook
     if (!tester) return
-    let headers: Record<string, string> = {}
+    const headers: Record<string, string> = {}
     if (headersJson.trim()) {
       try {
         const parsed = JSON.parse(headersJson) as unknown
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-          setParseError('Headers must be a JSON object')
+          setParseError(t('webhooks.headersMustBeObject', { defaultValue: 'Headers must be a JSON object' }))
           return
         }
         for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
           headers[k] = String(v)
         }
       } catch (err) {
-        setParseError(err instanceof Error ? err.message : 'Invalid headers JSON')
+        setParseError(err instanceof Error ? err.message : t('webhooks.invalidHeadersJson', { defaultValue: 'Invalid headers JSON' }))
         return
       }
     }
@@ -50,6 +54,8 @@ export function WebhookTestPanel({
       const res = await tester({
         webhookId,
         script,
+        verifier,
+        verifierScript,
         method,
         path,
         headers,
@@ -73,7 +79,7 @@ export function WebhookTestPanel({
   }
 
   return (
-    <div className="space-y-2.5">
+    <div className="w-full min-w-0 space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <Terminal className="size-3.5 shrink-0" />
@@ -106,7 +112,7 @@ export function WebhookTestPanel({
 
       <div className="grid grid-cols-1 gap-2 @md:grid-cols-2">
         <div className="space-y-1">
-          <label className="text-[11px] text-muted-foreground">Headers (JSON)</label>
+          <label className="text-[11px] text-muted-foreground">{t('webhooks.headersJsonLabel', { defaultValue: 'Headers (JSON)' })}</label>
           <textarea
             value={headersJson}
             onChange={(e) => setHeadersJson(e.target.value)}
@@ -116,7 +122,7 @@ export function WebhookTestPanel({
           />
         </div>
         <div className="space-y-1">
-          <label className="text-[11px] text-muted-foreground">Body</label>
+          <label className="text-[11px] text-muted-foreground">{t('webhooks.bodyLabel', { defaultValue: 'Body' })}</label>
           <textarea
             value={body}
             onChange={(e) => setBody(e.target.value)}
@@ -133,7 +139,9 @@ export function WebhookTestPanel({
         <div className="space-y-2 rounded-md border border-border/60 bg-muted/20 p-2.5 text-xs">
           <div className="flex items-center justify-between gap-2">
             <span className={result.ok ? 'font-medium text-emerald-600 dark:text-emerald-400' : 'font-medium text-destructive'}>
-              {result.ok ? `HTTP ${result.httpReply.status}` : `Error (HTTP ${result.httpReply.status})`}
+              {result.ok
+                ? `HTTP ${result.httpReply.status}`
+                : t('webhooks.httpErrorStatus', { status: result.httpReply.status, defaultValue: `Error (HTTP ${result.httpReply.status})` })}
             </span>
             <span className="font-mono text-[11px] text-muted-foreground">{result.durationMs}ms</span>
           </div>
@@ -144,7 +152,7 @@ export function WebhookTestPanel({
           ) : null}
           {result.httpReply.body ? (
             <div className="space-y-1">
-              <div className="text-[11px] text-muted-foreground">Response Body</div>
+              <div className="text-[11px] text-muted-foreground">{t('webhooks.responseBody', { defaultValue: 'Response Body' })}</div>
               <pre className="max-h-36 overflow-auto whitespace-pre-wrap break-all rounded bg-muted/60 p-2 font-mono text-[11px] text-foreground">
                 {result.httpReply.body}
               </pre>
@@ -153,7 +161,7 @@ export function WebhookTestPanel({
           {result.triggeredTargets.length > 0 ? (
             <div className="space-y-1">
               <div className="text-[11px] text-muted-foreground">
-                Simulated Triggers ({result.triggeredTargets.length})
+                {t('webhooks.simulatedTriggers', { count: result.triggeredTargets.length, defaultValue: `Simulated Triggers (${result.triggeredTargets.length})` })}
               </div>
               <div className="space-y-1">
                 {result.triggeredTargets.map((item, idx) => (
@@ -167,7 +175,7 @@ export function WebhookTestPanel({
           ) : null}
           {result.logs.length > 0 ? (
             <div className="space-y-1">
-              <div className="text-[11px] text-muted-foreground">Console Logs</div>
+              <div className="text-[11px] text-muted-foreground">{t('webhooks.consoleLogs', { defaultValue: 'Console Logs' })}</div>
               <pre className="max-h-28 overflow-auto whitespace-pre-wrap rounded bg-muted/60 p-2 font-mono text-[11px] text-foreground">
                 {result.logs.join('\n')}
               </pre>

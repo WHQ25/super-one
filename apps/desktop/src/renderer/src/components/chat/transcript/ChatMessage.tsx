@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { listProjectAutomations } from '@/lib/automation-client'
 import { openEditAutomation } from '@/lib/automation-composer-actions'
+import { openWebhooksTab } from '@/lib/activity/activity-panel-api'
 import { Pencil } from 'lucide-react'
 import { ToolBlock } from '../tool-blocks/ToolBlock'
 import { ToolGroup } from '../tool-blocks/ToolGroup'
@@ -193,6 +194,13 @@ export const ChatMessage = memo(function ChatMessage({
       toast.error(t('resources.automation.webhookNotFound'))
     })
   }, [automationMeta, projectPath, t])
+  const openWebhook = useCallback(() => {
+    if (!webhookTrigger?.webhookId) return
+    openWebhooksTab(webhookTrigger.webhookId)
+  }, [webhookTrigger])
+  const openSource = webhookTrigger
+    ? (webhookTrigger.webhookId ? openWebhook : undefined)
+    : (automationTrigger ? openAutomation : undefined)
   const assistantCopyText = useMemo(
     () => (isStreaming || hideCopyActions ? undefined : getAssistantCopyText(sourceMessage)),
     [isStreaming, hideCopyActions, sourceMessage],
@@ -343,7 +351,7 @@ export const ChatMessage = memo(function ChatMessage({
               from={message.metadata?.collaboration}
               automationTrigger={automationTrigger}
               webhookTrigger={webhookTrigger}
-              onOpenAutomation={automationMeta ? openAutomation : undefined}
+              onOpenAutomation={openSource}
               actions={userActions}
             />
           )

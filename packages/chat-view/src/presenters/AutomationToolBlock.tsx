@@ -24,7 +24,6 @@ export type AutomationToolName =
   | 'automation_list'
   | 'automation_apply'
   | 'automation_delete'
-  | 'webhook_test'
 
 export interface AutomationToolBlockPresenterProps {
   toolName: AutomationToolName
@@ -329,49 +328,6 @@ export function AutomationToolBlockPresenter({
     )
   }
 
-  if (toolName === 'webhook_test') {
-    const httpReply = asRecord(rec?.httpReply)
-    const triggeredTargets = asArray(rec?.triggeredTargets)
-    const logs = asArray(rec?.logs).filter((line): line is string => typeof line === 'string')
-    const statusCode = typeof httpReply?.status === 'number' ? httpReply.status : undefined
-    const durationMs = typeof rec?.durationMs === 'number' ? rec.durationMs : undefined
-    const errorMsg = typeof rec?.error === 'string' ? rec.error : typeof rec?.message === 'string' ? rec.message : undefined
-
-    const label = isStreaming ? 'Testing webhook script…' : 'Webhook Script Test'
-    let summary: string | undefined
-    if (isError || resultStatus === 'error') {
-      summary = errorMsg ?? 'Script error'
-    } else if (statusCode !== undefined) {
-      summary = triggeredTargets.length > 0
-        ? `HTTP ${statusCode} · ${triggeredTargets.length} trigger(s)`
-        : `HTTP ${statusCode}`
-    }
-
-    const expandable = canShowExpand && Boolean(httpReply || errorMsg || logs.length > 0 || triggeredTargets.length > 0)
-    return (
-      <ExpandableToolRow
-        icon={<AutomationIcon />}
-        label={label}
-        summary={summary}
-        streaming={isStreaming}
-        tone={tone}
-        expandable={expandable}
-      >
-        <div className="space-y-1.5 text-xs">
-          {statusCode !== undefined ? <FieldRow label="HTTP" value={String(statusCode)} /> : null}
-          {triggeredTargets.length > 0 ? <FieldRow label="Triggers" value={String(triggeredTargets.length)} /> : null}
-          {durationMs !== undefined ? <FieldRow label="Duration" value={`${durationMs}ms`} /> : null}
-          {errorMsg ? <FieldRow label="Error" value={errorMsg} /> : null}
-          {logs.length > 0 ? (
-            <pre className="max-h-32 overflow-auto rounded bg-muted/50 p-1.5 font-mono text-[11px] text-foreground">
-              {logs.join('\n')}
-            </pre>
-          ) : null}
-        </div>
-      </ExpandableToolRow>
-    )
-  }
-
   // ---------- automation_delete ----------
   const deleted = asArray(rec?.deleted).map((d) => asRecord(d) ?? {})
   const failed = asArray(rec?.failed).map((d) => asRecord(d) ?? {})
@@ -469,6 +425,5 @@ export function isAutomationToolName(name: string): name is AutomationToolName {
     name === 'automation_list'
     || name === 'automation_apply'
     || name === 'automation_delete'
-    || name === 'webhook_test'
   )
 }

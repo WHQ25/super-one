@@ -57,6 +57,10 @@ import {
   AutomationToolBlockPresenter,
   isAutomationToolName,
 } from './presenters/AutomationToolBlock'
+import {
+  WebhookToolBlockPresenter,
+  isWebhookToolName,
+} from './presenters/WebhookToolBlock'
 import { BotToolBlockPresenter, isBotToolName } from './presenters/BotToolBlock'
 import { ConfigApplyBlockPresenter } from './presenters/ConfigApplyBlock'
 import { MediaProvidersBlockPresenter } from './presenters/MediaProvidersBlock'
@@ -392,6 +396,19 @@ function renderDedicatedTool(props: TurnToolPresenterProps, brandIconSrc?: strin
     const isDenied = Boolean(props.result?.startsWith('[denied] '))
     return (
       <AutomationToolBlockPresenter
+        toolName={collabToolName}
+        params={parseRecord(props.input)}
+        result={isDenied ? props.result?.slice('[denied] '.length) : props.result}
+        isStreaming={props.status === 'streaming'}
+        isError={props.isError}
+        isDenied={isDenied}
+      />
+    )
+  }
+  if (collabToolName && isWebhookToolName(collabToolName)) {
+    const isDenied = Boolean(props.result?.startsWith('[denied] '))
+    return (
+      <WebhookToolBlockPresenter
         toolName={collabToolName}
         params={parseRecord(props.input)}
         result={isDenied ? props.result?.slice('[denied] '.length) : props.result}

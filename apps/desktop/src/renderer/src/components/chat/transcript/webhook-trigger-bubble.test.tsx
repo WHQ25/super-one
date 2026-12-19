@@ -9,6 +9,8 @@ import { WebhookPayloadChip } from '@superone/chat-view/presenters/WebhookPayloa
 const TRIGGER: WebhookTriggerMessageMeta = {
   automationId: 'auto-1',
   automationName: 'GitHub PR Review',
+  webhookId: 'wh-1',
+  webhookName: 'GitHub Router',
   deliveryId: 'deliv_12345',
   receivedAt: '2026-12-13T09:18:10Z',
   summary: 'PR #42: Fix webhook UX',
@@ -20,22 +22,25 @@ describe('Webhook trigger bubble presenters', () => {
     cleanup()
   })
 
-  it('renders AutomationChip and invokes onClick, and opens WebhookPayloadChip popover', () => {
-    const onOpenAutomation = vi.fn()
+  it('renders ClipboardList icon, WebhookChip, and opens WebhookPayloadChip popover', () => {
+    const onOpenWebhook = vi.fn()
 
     render(
       <CollabTaskBubblePresenter
-        fromAutomation={automationSourceFromMeta(TRIGGER, undefined, onOpenAutomation)}
+        fromAutomation={automationSourceFromMeta(TRIGGER, undefined, onOpenWebhook)}
         chips={<WebhookPayloadChip trigger={TRIGGER} />}
       >
         <div>Review PR</div>
       </CollabTaskBubblePresenter>,
     )
 
-    expect(document.querySelector('.lucide-webhook')).toBeInTheDocument()
-    const automationChip = screen.getByRole('button', { name: 'GitHub PR Review' })
-    fireEvent.click(automationChip)
-    expect(onOpenAutomation).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('.lucide-clipboard-list')).toBeInTheDocument()
+    const webhookChip = screen.getByRole('button', { name: 'GitHub Router' })
+    expect(webhookChip.querySelector('.lucide-webhook')).toBeInTheDocument()
+    expect(webhookChip.querySelector('.lucide-calendar-clock')).toBeNull()
+    expect(screen.getByText(/Task triggered by/)).toBeInTheDocument()
+    fireEvent.click(webhookChip)
+    expect(onOpenWebhook).toHaveBeenCalledTimes(1)
 
     const payloadChip = screen.getByRole('button', { name: 'PR #42: Fix webhook UX' })
     fireEvent.click(payloadChip)

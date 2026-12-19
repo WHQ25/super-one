@@ -4135,6 +4135,7 @@ export type Messages = {
     collaboration: {
       initialTask: string
       taskFrom: string
+      taskTriggeredBy: string
       fromAgent: string
       toAgent: string
       taskNotification: string
@@ -4545,6 +4546,46 @@ export type Messages = {
           prompt: string
           agent: string
           runTarget: string
+        }
+      }
+      webhook: {
+        listingWebhooks: string
+        webhooksListed: string
+        listWebhooks: string
+        readingWebhook: string
+        webhookDetail: string
+        readWebhook: string
+        empty: string
+        webhookCount: string
+        confirmingCreate: string
+        confirmingUpdate: string
+        confirmingEnable: string
+        confirmingDisable: string
+        webhookCreated: string
+        webhookUpdated: string
+        webhookEnabled: string
+        webhookDisabled: string
+        createWebhook: string
+        updateWebhook: string
+        enableWebhook: string
+        disableWebhook: string
+        confirmingDelete: string
+        webhooksDeleted: string
+        webhooksDeletedPartial: string
+        nothingDeleted: string
+        deleteWebhooks: string
+        partialDeleteSummary: string
+        deletedSection: string
+        failedSection: string
+        enabled: string
+        disabled: string
+        fields: {
+          name: string
+          methods: string
+          path: string
+          targets: string
+          status: string
+          url: string
         }
       }
       dismissed: string
@@ -11020,6 +11061,7 @@ export const en: Messages = {
     collaboration: {
       initialTask: 'Agent task',
       taskFrom: 'Task from <title>{{title}}</title>',
+      taskTriggeredBy: 'Task triggered by <title>{{title}}</title>',
       fromAgent: 'From agent',
       toAgent: 'To agent',
       taskNotification: 'System wake',
@@ -11429,6 +11471,46 @@ export const en: Messages = {
           prompt: 'Prompt',
           agent: 'Agent',
           runTarget: 'Runs In',
+        },
+      },
+      webhook: {
+        listingWebhooks: 'Listing webhooks…',
+        webhooksListed: 'Webhooks Listed',
+        listWebhooks: 'List Webhooks',
+        readingWebhook: 'Reading webhook…',
+        webhookDetail: 'Webhook Read',
+        readWebhook: 'Read Webhook',
+        empty: 'No webhooks',
+        webhookCount: '{{count}} webhooks',
+        confirmingCreate: 'Confirming create…',
+        confirmingUpdate: 'Confirming update…',
+        confirmingEnable: 'Confirming enable…',
+        confirmingDisable: 'Confirming disable…',
+        webhookCreated: 'Webhook Created',
+        webhookUpdated: 'Webhook Updated',
+        webhookEnabled: 'Webhook Enabled',
+        webhookDisabled: 'Webhook Disabled',
+        createWebhook: 'Create Webhook',
+        updateWebhook: 'Update Webhook',
+        enableWebhook: 'Enable Webhook',
+        disableWebhook: 'Disable Webhook',
+        confirmingDelete: 'Confirming delete…',
+        webhooksDeleted: 'Webhooks Deleted',
+        webhooksDeletedPartial: 'Partially Deleted',
+        nothingDeleted: 'Nothing Deleted',
+        deleteWebhooks: 'Delete Webhooks',
+        partialDeleteSummary: '{{deleted}} deleted · {{failed}} failed',
+        deletedSection: 'Deleted',
+        failedSection: 'Failed',
+        enabled: 'on',
+        disabled: 'off',
+        fields: {
+          name: 'Name',
+          methods: 'Methods',
+          path: 'Path',
+          targets: 'Targets',
+          status: 'Status',
+          url: 'URL',
         },
       },
       dismissed: 'Dismissed',

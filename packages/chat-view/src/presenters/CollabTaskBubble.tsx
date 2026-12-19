@@ -25,16 +25,28 @@ function BotChip({ bot }: { bot: { id: string; name: string; emoji?: string; ava
   )
 }
 
-function AutomationChip({ automation }: { automation: { id: string; name: string; onClick?: () => void } }) {
+function SourceChip({
+  id,
+  name,
+  kind,
+  onClick,
+}: {
+  id: string
+  name: string
+  kind: 'schedule' | 'webhook'
+  onClick?: () => void
+}) {
+  const Icon = kind === 'webhook' ? Webhook : CalendarClock
+  const dataAttr = kind === 'webhook' ? { 'data-webhook-chip': id } : { 'data-automation-chip': id }
   const content = (
     <>
-      <CalendarClock className="size-3 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 truncate">{automation.name}</span>
+      <Icon className="size-3 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 truncate">{name}</span>
     </>
   )
-  if (!automation.onClick) {
+  if (!onClick) {
     return (
-      <span data-automation-chip={automation.id} className="inline-flex min-w-0 items-center gap-1 rounded-md bg-muted px-1.5 py-px text-foreground">
+      <span {...dataAttr} className="inline-flex min-w-0 items-center gap-1 rounded-md bg-muted px-1.5 py-px text-foreground">
         {content}
       </span>
     )
@@ -42,8 +54,8 @@ function AutomationChip({ automation }: { automation: { id: string; name: string
   return (
     <button
       type="button"
-      data-automation-chip={automation.id}
-      onClick={automation.onClick}
+      {...dataAttr}
+      onClick={onClick}
       className="inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-md bg-muted px-1.5 py-px text-foreground transition-colors hover:bg-muted/80"
     >
       {content}
@@ -77,12 +89,19 @@ export function automationSourceFromMeta(
   automationTrigger?: AutomationTriggerMessageMeta,
   onClick?: () => void,
 ): CollabTaskBubblePresenterProps['fromAutomation'] {
-  const trigger = webhookTrigger ?? automationTrigger
-  if (!trigger) return undefined
+  if (webhookTrigger) {
+    return {
+      id: webhookTrigger.webhookId ?? webhookTrigger.automationId,
+      name: webhookTrigger.webhookName ?? webhookTrigger.automationName,
+      kind: 'webhook',
+      onClick,
+    }
+  }
+  if (!automationTrigger) return undefined
   return {
-    id: trigger.automationId,
-    name: trigger.automationName,
-    kind: webhookTrigger ? 'webhook' : 'schedule',
+    id: automationTrigger.automationId,
+    name: automationTrigger.automationName,
+    kind: 'schedule',
     onClick,
   }
 }
@@ -141,9 +160,7 @@ export function CollabTaskBubblePresenter({
     <div className="mb-0.5 flex w-0 min-w-full justify-end">
       <div className="group/copy relative flex min-w-0 max-w-[90%] flex-col items-end hover:z-30 focus-within:z-30">
         <div className="mb-1 flex max-w-full items-center gap-1.5 px-0.5 text-xs text-muted-foreground">
-          {fromAutomation?.kind === 'webhook'
-            ? <Webhook className="size-3 shrink-0 opacity-80" />
-            : <ClipboardList className="size-3 shrink-0 opacity-80" />}
+          <ClipboardList className="size-3 shrink-0 opacity-80" />
           {/* A flex row, not inline truncation: the chip shrinks and ellipsizes its own
               title instead of being clipped whole. `whitespace-pre` keeps the spaces
               around it that flex would otherwise collapse. */}
@@ -151,10 +168,17 @@ export function CollabTaskBubblePresenter({
             {fromAutomation
               ? (
                 <Trans
-                  i18nKey="chat.collaboration.taskFrom"
+                  i18nKey={fromAutomation.kind === 'webhook' ? 'chat.collaboration.taskTriggeredBy' : 'chat.collaboration.taskFrom'}
                   values={{ title: fromAutomation.name }}
                   components={{
-                    title: <AutomationChip automation={fromAutomation} />,
+                    title: (
+                      <SourceChip
+                        id={fromAutomation.id}
+                        name={fromAutomation.name}
+                        kind={fromAutomation.kind ?? 'schedule'}
+                        onClick={fromAutomation.onClick}
+                      />
+                    ),
                   }}
                 />
               )

@@ -12,9 +12,10 @@ import {
   AskUserQuestionBlockPresenter,
   isAskUserQuestionDismissed,
 } from '@superone/chat-view/presenters/AskUserQuestionResult'
-import { openAutomationsTab } from '@/lib/activity/activity-panel-api'
+import { openAutomationsTab, openWebhooksTab } from '@/lib/activity/activity-panel-api'
 import { openEditAutomation } from '@/lib/automation-composer-actions'
 import { AutomationToolBlockPresenter as AutomationToolBlock, isAutomationToolName } from '@superone/chat-view/presenters/AutomationToolBlock'
+import { WebhookToolBlockPresenter as WebhookToolBlock, isWebhookToolName } from '@superone/chat-view/presenters/WebhookToolBlock'
 import { BotToolBlockPresenter as BotToolBlock, isBotToolName } from '@superone/chat-view/presenters/BotToolBlock'
 import { BrowserToolBlock } from '../BrowserToolBlock'
 import { ComputerUseToolBlock } from '../ComputerUseToolBlock'
@@ -653,6 +654,23 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
               return
             }
             openAutomationsTab()
+          }}
+        />
+      )
+    }
+    if (isWebhookToolName(mcpInfo.mcpToolName)) {
+      return (
+        <WebhookToolBlock
+          toolName={mcpInfo.mcpToolName}
+          params={params}
+          result={cleanResult}
+          isStreaming={isStreaming}
+          isError={isError}
+          isDenied={isDenied}
+          allowExpand={allowExpand}
+          onOpenWebhook={(webhook) => {
+            const id = typeof webhook.id === 'string' ? webhook.id : undefined
+            openWebhooksTab(id)
           }}
         />
       )

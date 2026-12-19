@@ -155,7 +155,7 @@ export const ScheduledAutomation: Story = {
 }
 
 export const WebhookTriggered: Story = {
-  name: 'Webhook trigger · Automation chip & payload chip',
+  name: 'Webhook trigger · Webhook chip & payload chip',
   args: {
     message: {
       id: 'webhook-task',
@@ -169,6 +169,8 @@ export const WebhookTriggered: Story = {
         webhookTrigger: {
           automationId: 'auto-pr-review',
           automationName: 'GitHub PR Review',
+          webhookId: 'wh-github',
+          webhookName: 'GitHub Router',
           deliveryId: 'deliv_01JFX9K2',
           receivedAt: '2026-12-13T09:18:10.123Z',
           summary: 'PR #42: Fix webhook UX',

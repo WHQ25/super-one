@@ -14,6 +14,7 @@ import { clearUnseenCompleted } from './helpers/unseen-completed'
 import { DEFAULT_PROVIDER } from '@superone/chat-core'
 import type { HarnessId } from '@superone/shared/agent-types'
 import { acpAgentIdForHarness, isAcpProtocolHarness } from '@superone/shared/acp-brand'
+import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { logWorktreeWrite, registerWorktreeSessionReader } from '@superone/shared/session-worktree-log'
 import { isUnsentSession } from './helpers/session-liveness'
 
@@ -421,7 +422,7 @@ export const useChatStore = create<ChatStore>((set, get, store) => ({
               state.projectSessions[state.activeProject]?._activeSessionId ?? ''
             ]
           : undefined
-        const apiProviderId = harness === 'acp-antigravity' ? (activeSession?.apiProviderId ?? null) : undefined
+        const apiProviderId = HARNESS_CAPABILITIES[harness].supportsAntigravityAccounts ? (activeSession?.apiProviderId ?? null) : undefined
         const applyFresh = (fresh: Awaited<ReturnType<typeof refreshAcpModels>>) => {
           if (!fresh) return
           set((s) => applyAcpResources(

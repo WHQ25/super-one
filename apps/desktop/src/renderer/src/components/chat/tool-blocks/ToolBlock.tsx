@@ -15,6 +15,8 @@ import {
 } from '@/lib/diff-utils'
 import { getHighlightCache } from '@/lib/highlight-cache'
 import { DesktopSessionLinkScope } from '@/lib/session-links'
+import { openAutomationsTab, openWebhooksTab } from '@/lib/activity/activity-panel-api'
+import { openEditAutomation } from '@/lib/automation-composer-actions'
 import { useStallLevel } from '@/lib/stall-utils'
 import { resolveMiniAppToolIdentity } from '@/lib/miniapp-tool-identity'
 import { useAppStore } from '@/stores/app'
@@ -320,6 +322,25 @@ const ToolBlockBody = memo(function ToolBlockBody(props: ToolBlockProps) {
     stallLevel,
     onWidgetInputComplete: ({ title, inputLength }) => {
       window.app.trace?.('widget.ui', 'input_complete_early', { title, inputLen: inputLength })
+    },
+    onOpenAutomation: (automation) => {
+      const id = typeof automation.id === 'string' ? automation.id : undefined
+      if (id && window.app?.listAllAutomations) {
+        void window.app.listAllAutomations().then((all) => {
+          const match = all.find((item) => item.id === id)
+          if (match) {
+            openEditAutomation({ automation: match })
+          } else {
+            openAutomationsTab()
+          }
+        }).catch(() => openAutomationsTab())
+        return
+      }
+      openAutomationsTab()
+    },
+    onOpenWebhook: (webhook) => {
+      const id = typeof webhook.id === 'string' ? webhook.id : undefined
+      openWebhooksTab(id)
     },
     onWidgetRequestInput,
     widgetComposerPorts,

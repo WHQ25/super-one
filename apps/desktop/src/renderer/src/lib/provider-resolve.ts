@@ -124,8 +124,13 @@ export function resolveEffectiveProviderId(
   options?: ProviderResolveOptions,
 ): string | null {
   if (!consumer) return null
-  // Preserve an explicit session choice while provider metadata is still loading.
-  if (sessionCredentialId) return sessionCredentialId
+  if (sessionCredentialId) {
+    const isAccount = isCodexAccountProvider(sessionCredentialId)
+      || isClaudeAccountProvider(sessionCredentialId)
+      || isAntigravityAccountProvider(sessionCredentialId)
+    if (isAccount) return sessionCredentialId
+    if (!credentials.some((c) => c.id === sessionCredentialId)) return sessionCredentialId
+  }
   return resolveEffective(
     platforms,
     credentials,

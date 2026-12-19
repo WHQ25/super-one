@@ -17,7 +17,10 @@ function renderField(models: EndpointModel[], value: ProviderModelEnv, onChange 
   return { ...view, onChange }
 }
 
-const idInputs = () => screen.queryAllByPlaceholderText('Model ID')
+const idInputFor = (bucket: string) => {
+  const row = screen.getByText(bucket).closest('div')!
+  return row.querySelector<HTMLInputElement>('input[placeholder="Model ID"]')!
+}
 const checkedMode = () => screen.getAllByRole('tab').find((r) => r.getAttribute('aria-selected') === 'true')?.textContent
 
 afterEach(cleanup)
@@ -26,19 +29,19 @@ describe('ModelMappingField', () => {
   it('opens on the list when every mapped id is on it', () => {
     renderField(MODELS, { opus: { id: 'mimo-v2.6-pro[1m]', name: 'MiMo V2.6 Pro' } })
     expect(checkedMode()).toBe('Select')
-    expect(idInputs()).toHaveLength(0)
+    expect(screen.queryAllByPlaceholderText('Model ID')).toHaveLength(0)
   })
 
   it('opens in manual mode when a mapped id is not on the list', () => {
     renderField(MODELS, { opus: { id: 'mimo-v2.7-pro' } })
     expect(checkedMode()).toBe('Manual')
-    expect(idInputs()[1]).toHaveProperty('value', 'mimo-v2.7-pro')
+    expect(idInputFor('Opus')).toHaveProperty('value', 'mimo-v2.7-pro')
   })
 
   it('is manual only when there is no list to pick from', () => {
     renderField([], {})
     expect(screen.queryByRole('tablist')).toBeNull()
-    expect(idInputs().length).toBeGreaterThan(0)
+    expect(screen.queryAllByPlaceholderText('Model ID').length).toBeGreaterThan(0)
   })
 
   it('settles on the list once the catalog arrives after the first render', () => {
@@ -50,9 +53,8 @@ describe('ModelMappingField', () => {
 
   it('writes a typed id after switching to manual', () => {
     const { onChange } = renderField(MODELS, {})
-    // Radix tabs activate on mousedown, not click.
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Manual' }))
-    fireEvent.change(idInputs()[1], { target: { value: 'mimo-v2.7-pro' } })
+    fireEvent.change(idInputFor('Opus'), { target: { value: 'mimo-v2.7-pro' } })
     expect(onChange).toHaveBeenCalledWith({ opus: { id: 'mimo-v2.7-pro' } })
   })
 })

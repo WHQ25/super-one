@@ -51,7 +51,7 @@ export function WebhookConfirmPrompt({
           <Icon className={cn('size-3.5 shrink-0', iconClass)} />
           <span className="font-medium text-foreground">{title}</span>
           {item?.hookId ? (
-            <span className="ml-auto truncate font-mono text-[11px] text-muted-foreground">{item.hookId}</span>
+            <span className="ml-auto truncate font-mono text-xs text-muted-foreground">{item.hookId}</span>
           ) : null}
         </div>
 
@@ -65,7 +65,7 @@ export function WebhookConfirmPrompt({
                     <span className="truncate font-medium text-foreground">{entry.name}</span>
                   </span>
                   {entry.hookId ? (
-                    <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{entry.hookId}</span>
+                    <span className="shrink-0 font-mono text-xs text-muted-foreground">{entry.hookId}</span>
                   ) : null}
                 </div>
               ))}
@@ -75,27 +75,27 @@ export function WebhookConfirmPrompt({
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium text-foreground">{item.name}</span>
                 {item.methods?.length ? (
-                  <span className="font-mono text-[11px] text-muted-foreground">{item.methods.join(', ')}</span>
+                  <span className="font-mono text-xs text-muted-foreground">{item.methods.join(', ')}</span>
                 ) : null}
               </div>
               {item.description ? (
-                <p className="text-[11px] text-muted-foreground">{item.description}</p>
+                <p className="text-xs text-muted-foreground">{item.description}</p>
               ) : null}
               {item.sourcePath ? (
-                <div className="truncate font-mono text-[11px] text-muted-foreground" title={item.sourcePath}>
+                <div className="truncate font-mono text-xs text-muted-foreground" title={item.sourcePath}>
                   {item.sourcePath}
                 </div>
               ) : null}
               {item.targets && item.targets.length > 0 ? (
                 <div className="space-y-1 border-t border-border/40 pt-1.5">
-                  <div className="text-[11px] text-muted-foreground">
+                  <div className="text-xs text-muted-foreground">
                     {t('webhooks.targetsLabel', { defaultValue: 'Target Automations' })}
                   </div>
                   <div className="flex flex-wrap gap-1">
                     {item.targets.map((target) => (
                       <span
                         key={target.key}
-                        className="inline-flex items-center gap-1 rounded bg-background/80 px-1.5 py-0.5 text-[11px] text-foreground"
+                        className="inline-flex items-center gap-1 rounded bg-background/80 px-1.5 py-0.5 text-xs text-foreground"
                       >
                         <code className="font-mono text-primary">{target.key}</code>
                         <span>→</span>
@@ -107,30 +107,30 @@ export function WebhookConfirmPrompt({
               ) : null}
               {item.script ? (
                 <div className="space-y-1 border-t border-border/40 pt-1.5">
-                  <div className="text-[11px] text-muted-foreground">
+                  <div className="text-xs text-muted-foreground">
                     {t('webhooks.scriptLabel', { defaultValue: 'Handler Script (isolated worker thread)' })}
                   </div>
-                  <pre className="max-h-48 overflow-auto rounded border border-border/50 bg-background/80 p-2 font-mono text-[11px] leading-relaxed text-foreground">
+                  <pre className="max-h-48 overflow-auto rounded border border-border/50 bg-background/80 p-2 font-mono text-xs leading-relaxed text-foreground">
                     {item.script}
                   </pre>
                 </div>
               ) : null}
               {item.secretNames && item.secretNames.length > 0 ? (
                 <div className="space-y-1 border-t border-border/40 pt-1.5">
-                  <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
                     <KeyRound className="size-3 shrink-0" />
                     <span>{t('webhooks.confirm.secretsHint', { defaultValue: 'Secrets (optional, encrypted locally)' })}</span>
                   </div>
                   {item.secretNames.map((name) => (
                     <div key={name} className="flex items-center gap-2">
-                      <span className="w-32 shrink-0 truncate font-mono text-[11px] text-muted-foreground">{name}</span>
+                      <span className="w-32 shrink-0 truncate font-mono text-xs text-muted-foreground">{name}</span>
                       <input
                         type="password"
                         autoComplete="off"
                         placeholder={t('webhooks.confirm.secretPlaceholder', { defaultValue: 'Leave blank if auto-generated or set later' })}
                         value={secrets[name] ?? ''}
                         onChange={(e) => setSecrets((prev) => ({ ...prev, [name]: e.target.value }))}
-                        className="h-6 min-w-0 flex-1 rounded border border-border bg-background px-2 font-mono text-[11px] text-foreground placeholder:text-muted-foreground/60 focus:border-ring focus:outline-none"
+                        className="h-6 min-w-0 flex-1 rounded border border-border bg-background px-2 font-mono text-xs text-foreground placeholder:text-muted-foreground/60 focus:border-ring focus:outline-none"
                       />
                     </div>
                   ))}

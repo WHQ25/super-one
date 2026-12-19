@@ -3,6 +3,7 @@ import { AcpPermissionModeList, acpPermissionModeOption } from './AcpPermissionM
 import { AcpPermissionSelector } from './AcpPermissionSelector'
 import { AcpModelSelector } from './AcpModelSelector'
 import { AcpDefaultModelRows } from '@/components/settings/preferences/AcpPreferencesPage'
+import { AntigravityDefaultProviderRow } from './AntigravityDefaultProviderRow'
 import AntigravityColor from '@lobehub/icons/es/Antigravity/components/Color'
 import Grok from '@lobehub/icons/es/Grok/components/Mono'
 import { acpAgentIdForHarness, isAntigravityAcpAgent, isGrokAcpAgent } from '@superone/shared/acp-brand'
@@ -26,9 +27,15 @@ function createAcpControls(harnessId: AcpHarnessId): HarnessControls {
     launchAgentField: 'acpAgentId',
     ModelControl: AcpModelSelector,
     LaunchModelControl: (props) => <AcpLaunchModel {...props} harnessId={harnessId} />,
-    PreferencesExtra: ({ acpAgentId }) => (
-      <AcpDefaultModelRows acpAgentId={acpAgentId ?? canonicalAgentId} harnessId={harnessId} />
-    ),
+    PreferencesExtra: ({ acpAgentId }) => {
+      const resolvedAgentId = acpAgentId ?? canonicalAgentId
+      return (
+        <>
+          <AcpDefaultModelRows acpAgentId={resolvedAgentId} harnessId={harnessId} />
+          {isAntigravityAcpAgent(resolvedAgentId) ? <AntigravityDefaultProviderRow /> : null}
+        </>
+      )
+    },
     PickerIcon: ({ size, acpAgentId }) => {
       const agentId = acpAgentId ?? canonicalAgentId
       if (!agentId || isGrokAcpAgent(agentId)) {

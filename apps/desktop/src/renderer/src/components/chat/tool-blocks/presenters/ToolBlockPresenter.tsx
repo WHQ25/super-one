@@ -12,8 +12,6 @@ import {
   AskUserQuestionBlockPresenter,
   isAskUserQuestionDismissed,
 } from '@superone/chat-view/presenters/AskUserQuestionResult'
-import { openAutomationsTab, openWebhooksTab } from '@/lib/activity/activity-panel-api'
-import { openEditAutomation } from '@/lib/automation-composer-actions'
 import { AutomationToolBlockPresenter as AutomationToolBlock, isAutomationToolName } from '@superone/chat-view/presenters/AutomationToolBlock'
 import { WebhookToolBlockPresenter as WebhookToolBlock, isWebhookToolName } from '@superone/chat-view/presenters/WebhookToolBlock'
 import { BotToolBlockPresenter as BotToolBlock, isBotToolName } from '@superone/chat-view/presenters/BotToolBlock'
@@ -229,6 +227,8 @@ export interface ToolFamilyRenderResult {
 export interface ToolBlockPresenterPorts extends GenericToolRowPorts {
   onWidgetInputComplete?: (data: { title?: string; inputLength: number }) => void
   onWidgetRequestInput?: (spec: unknown) => Promise<void>
+  onOpenAutomation?: (automation: Record<string, unknown>) => void
+  onOpenWebhook?: (webhook: Record<string, unknown>) => void
   widgetComposerPorts?: ComposerViewPorts
   renderBash: (props: BashToolPresenterProps) => ReactNode
   renderExitPlanMode: (result?: string) => ReactNode
@@ -640,21 +640,7 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
           isError={isError}
           isDenied={isDenied}
           allowExpand={allowExpand}
-          onOpenAutomation={(automation) => {
-            const id = typeof automation.id === 'string' ? automation.id : undefined
-            if (id && window.app?.listAllAutomations) {
-              void window.app.listAllAutomations().then((all) => {
-                const match = all.find((item) => item.id === id)
-                if (match) {
-                  openEditAutomation({ automation: match })
-                } else {
-                  openAutomationsTab()
-                }
-              }).catch(() => openAutomationsTab())
-              return
-            }
-            openAutomationsTab()
-          }}
+          onOpenAutomation={ports.onOpenAutomation}
         />
       )
     }
@@ -668,10 +654,7 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
           isError={isError}
           isDenied={isDenied}
           allowExpand={allowExpand}
-          onOpenWebhook={(webhook) => {
-            const id = typeof webhook.id === 'string' ? webhook.id : undefined
-            openWebhooksTab(id)
-          }}
+          onOpenWebhook={ports.onOpenWebhook}
         />
       )
     }

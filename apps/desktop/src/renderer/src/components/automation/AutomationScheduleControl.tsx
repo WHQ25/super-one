@@ -17,7 +17,7 @@ import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import { AutomationBoundWebhooksSection } from './AutomationBoundWebhooksSection'
 import { useBoundAutomationWebhooks } from './use-bound-automation-webhooks'
 
-const SchedulePicker = lazy(() => import('@/components/SchedulePicker').then((m) => ({ default: m.SchedulePicker })))
+const SchedulePicker = lazy(() => import('./SchedulePicker').then((m) => ({ default: m.SchedulePicker })))
 
 const DAY_KEY_BY_VALUE: Record<number, 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'> = {
   1: 'mon',

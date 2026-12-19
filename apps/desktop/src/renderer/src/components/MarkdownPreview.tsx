@@ -1,7 +1,8 @@
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useState } from 'react'
 import { Streamdown } from 'streamdown'
 import { parseMarkdownBlocksFast } from '@superone/chat-view/presenters/markdown-blocks'
-import { codePlugin, streamdownPlugins, streamdownControls, streamdownComponents, streamdownLinkSafety } from '@/components/chat/chat-shared'
+import { codePlugin, codePluginLight, streamdownPlugins, streamdownControls, streamdownComponents, streamdownLinkSafety } from '@/components/chat/chat-shared'
+import { useIsDark } from '@/hooks/use-is-dark'
 import { cn } from '@superone/ui/lib/utils'
 
 interface TokenLine {
@@ -9,38 +10,33 @@ interface TokenLine {
 }
 
 export function FileContentView({ code, language }: { code: string; language: string }) {
-  const [lines, setLines] = useState<TokenLine[] | null>(null)
-  const [fg, setFg] = useState<string | undefined>(undefined)
-  const prevKey = useRef('')
-
-  // An unsupported language shows the plain code; drop tokens from an earlier language.
-  const supported = codePlugin.supportsLanguage((language.trim().toLowerCase() || 'md') as never)
-  const [wasSupported, setWasSupported] = useState(supported)
-  if (wasSupported !== supported) {
-    setWasSupported(supported)
-    if (!supported) setLines(null)
-  }
+  const isDark = useIsDark()
+  const plugin = isDark ? codePlugin : codePluginLight
+  const lang = language.trim().toLowerCase() || 'md'
+  const [highlight, setHighlight] = useState<{
+    code: string
+    lang: string
+    plugin: typeof plugin
+    lines: TokenLine[]
+    fg?: string
+  } | null>(null)
+  const current = highlight?.code === code && highlight.lang === lang && highlight.plugin === plugin ? highlight : null
+  const lines = current?.lines
 
   useEffect(() => {
-    const themes = codePlugin.getThemes()
-    const lang = language.trim().toLowerCase() || 'md'
-    const key = `${lang}:${themes.join(',')}:${code.length}`
-    if (key === prevKey.current) return
-    prevKey.current = key
-
-    if (!codePlugin.supportsLanguage(lang as never)) return
-
-    const apply = (res: { fg?: string; tokens: Array<Array<{ content: string; color?: string; htmlStyle?: Record<string, string> }>> }) => {
-      setFg(res.fg)
-      setLines(res.tokens.map((line) => ({ tokens: line.map((t) => ({ content: t.content, color: t.color, htmlStyle: t.htmlStyle })) })))
+    if (!plugin.supportsLanguage(lang as never)) return
+    let cancelled = false
+    const apply = (res: { fg?: string; tokens: Array<TokenLine['tokens']> }) => {
+      if (cancelled) return
+      setHighlight({ code, lang, plugin, fg: res.fg, lines: res.tokens.map((tokens) => ({ tokens })) })
     }
-
-    const result = codePlugin.highlight({ code, language: lang as never, themes }, (res) => apply(res))
+    const result = plugin.highlight({ code, language: lang as never, themes: plugin.getThemes() }, apply)
     if (result) apply(result)
-  }, [code, language])
+    return () => { cancelled = true }
+  }, [code, lang, plugin])
 
   return (
-    <pre className="whitespace-pre-wrap break-words overflow-x-hidden px-1 text-xs leading-relaxed" style={{ color: fg }}>
+    <pre className="whitespace-pre-wrap break-words overflow-x-hidden px-1 text-xs leading-relaxed" style={{ color: current?.fg }}>
       <code>
         {lines
           ? lines.map((line, i) => (

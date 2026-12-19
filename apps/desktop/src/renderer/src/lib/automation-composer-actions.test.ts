@@ -35,8 +35,6 @@ import {
   closeAutomationComposer,
   deleteActiveAutomation,
   deriveDefaultAutomationName,
-  enterAutomationEditMode,
-  flushActiveAutomationSchedule,
   openCreateAutomation,
   openEditAutomation,
   registerAutomationPromptReader,
@@ -170,28 +168,32 @@ describe('automation-composer-actions', () => {
       timeOfDay: '10:00',
     }
     updateActiveAutomationSchedule(updatedSchedule)
+    expect(useAutomationComposerStore.getState().active?.mode).toBe('edit')
+    expect(useAutomationComposerStore.getState().active?.schedule).toEqual(updatedSchedule)
+    expect(callAutomation).not.toHaveBeenCalledWith('local', 'automation.update', expect.objectContaining({ schedule: updatedSchedule }))
+
+    updateActiveAutomationSchedule({ type: 'manual' })
+    expect(useAutomationComposerStore.getState().active?.mode).toBe('edit')
+    expect(useAutomationComposerStore.getState().active?.schedule).toEqual({ type: 'manual' })
+
+    cancelAutomationEdit()
     expect(useAutomationComposerStore.getState().active?.mode).toBe('view')
-    expect(await flushActiveAutomationSchedule()).toBe(true)
-    expect(callAutomation).toHaveBeenCalledWith('local', 'automation.update', expect.objectContaining({
-      automationId: 'auto-9',
-      schedule: updatedSchedule,
-    }))
 
     expect(await updateActiveAutomationAgent({ effort: 'medium' })).toBe(true)
-    expect(useAutomationComposerStore.getState().active?.mode).toBe('view')
-    expect(callAutomation).toHaveBeenCalledWith('local', 'automation.update', expect.objectContaining({
-      automationId: 'auto-9',
-      agentConfig: expect.objectContaining({ effort: 'medium' }),
-    }))
+    expect(useAutomationComposerStore.getState().active?.mode).toBe('edit')
+    expect(useAutomationComposerStore.getState().active?.agent.effort).toBe('medium')
 
-    enterAutomationEditMode()
+    cancelAutomationEdit()
+    expect(useAutomationComposerStore.getState().active?.mode).toBe('view')
+
+    expect(await updateActiveAutomationAgent({ effort: 'medium' })).toBe(true)
     expect(useAutomationComposerStore.getState().active?.mode).toBe('edit')
     useAutomationComposerStore.getState().setName('Unsaved rename')
     cancelAutomationEdit()
     expect(useAutomationComposerStore.getState().active?.mode).toBe('view')
     expect(useAutomationComposerStore.getState().active?.name).toBe('Codex audit')
 
-    enterAutomationEditMode()
+    expect(await updateActiveAutomationAgent({ effort: 'medium' })).toBe(true)
     const saved = await submitAutomationComposer('Audit dependencies thoroughly')
     expect(saved).toBe(true)
     expect(callAutomation).toHaveBeenCalledWith('local', 'automation.update', expect.objectContaining({

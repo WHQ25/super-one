@@ -20,13 +20,6 @@ import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 
 let nextDraftId = 1
 let promptReader: { draftId: number; read: () => string } | null = null
-let pendingScheduleTimer: ReturnType<typeof setTimeout> | null = null
-let pendingScheduleSave: {
-  automationId: string
-  projectPath: string
-  schedule: AutomationSchedule
-  onSaved?: () => void
-} | null = null
 
 function syncAutomationChatContext(automation: Automation | null): void {
   const state = useChatStore.getState()
@@ -53,62 +46,20 @@ function syncAutomationChatContext(automation: Automation | null): void {
   })
 }
 
-export function flushActiveAutomationSchedule(): Promise<boolean> {
-  if (pendingScheduleTimer) {
-    clearTimeout(pendingScheduleTimer)
-    pendingScheduleTimer = null
-  }
-  const pending = pendingScheduleSave
-  pendingScheduleSave = null
-  if (!pending) return Promise.resolve(false)
-  if (pending.schedule.type !== 'manual' && !computeNextRunAt(pending.schedule)) return Promise.resolve(false)
-  return updateProjectAutomation(pending.projectPath, pending.automationId, { schedule: pending.schedule }).then(
-    () => {
-      pending.onSaved?.()
-      return true
-    },
-    (err: unknown) => {
-      const message = err instanceof Error ? err.message : String(err)
-      const current = useAutomationComposerStore.getState().active
-      if (current && current.editAutomation?.id === pending.automationId) {
-        useAutomationComposerStore.getState().setError(message)
-      }
-      toast.error(message)
-      return false
-    },
-  )
-}
-
 export function updateActiveAutomationSchedule(schedule: AutomationSchedule): void {
   const store = useAutomationComposerStore.getState()
   const active = store.active
   if (!active) return
-  if (active.mode !== 'view' || !active.editAutomation) {
-    store.setSchedule(schedule)
+  if (active.mode === 'view' && active.editAutomation) {
+    store.setActive({
+      ...active,
+      mode: 'edit',
+      schedule,
+      error: null,
+    })
     return
   }
-  const target = active.editAutomation
-  const nextRunAt = computeNextRunAt(schedule)
-  store.setActive({
-    ...active,
-    schedule,
-    editAutomation: {
-      ...target,
-      schedule,
-      nextRunAt: nextRunAt ?? target.nextRunAt,
-    },
-    error: null,
-  })
-  pendingScheduleSave = {
-    automationId: target.id,
-    projectPath: target.projectPath,
-    schedule,
-    onSaved: active.onSaved,
-  }
-  if (pendingScheduleTimer) clearTimeout(pendingScheduleTimer)
-  pendingScheduleTimer = setTimeout(() => {
-    void flushActiveAutomationSchedule()
-  }, 300)
+  store.setSchedule(schedule)
 }
 
 export async function commitActiveAutomationName(): Promise<boolean> {
@@ -159,40 +110,17 @@ export async function updateActiveAutomationAgent(patch: Partial<AutomationAgent
   const store = useAutomationComposerStore.getState()
   const active = store.active
   if (!active) return false
-  if (active.mode !== 'view' || !active.editAutomation) {
-    store.patchAgent(patch)
+  if (active.mode === 'view' && active.editAutomation) {
+    store.setActive({
+      ...active,
+      mode: 'edit',
+      agent: { ...active.agent, ...patch },
+      error: null,
+    })
     return true
   }
-  const target = active.editAutomation
-  const nextAgent: AutomationAgentDraft = { ...active.agent, ...patch }
-  const adapter = HARNESS_STRATEGIES[nextAgent.harnessId]?.automationConfig
-  if (!adapter) return false
-  const agentConfig = adapter.toRunConfig(nextAgent)
-  const prevAgent = active.agent
-  store.setActive({
-    ...active,
-    agent: nextAgent,
-    editAutomation: { ...target, agentConfig },
-    error: null,
-  })
-  try {
-    await updateProjectAutomation(target.projectPath, target.id, { agentConfig })
-    active.onSaved?.()
-    return true
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
-    const current = useAutomationComposerStore.getState().active
-    if (current && current.editAutomation?.id === target.id) {
-      useAutomationComposerStore.getState().setActive({
-        ...current,
-        agent: prevAgent,
-        editAutomation: target,
-        error: message,
-      })
-    }
-    toast.error(message)
-    return false
-  }
+  store.patchAgent(patch)
+  return true
 }
 
 export function registerAutomationPromptReader(draftId: number, read: () => string): () => void {
@@ -396,7 +324,9 @@ export async function toggleActiveAutomationEnabled(nextEnabled: boolean): Promi
   const updatedAutomation: Automation = {
     ...target,
     enabled: nextEnabled,
-    nextRunAt: nextEnabled ? (computeNextRunAt(target.schedule) ?? target.nextRunAt) : undefined,
+    nextRunAt: nextEnabled
+      ? (target.schedule.type === 'manual' ? undefined : (computeNextRunAt(target.schedule) ?? target.nextRunAt))
+      : undefined,
   }
   store.setActive({
     ...active,

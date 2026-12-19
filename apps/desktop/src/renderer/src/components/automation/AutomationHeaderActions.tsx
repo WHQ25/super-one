@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react'
-import { Loader2, PenLine, Play, Trash2 } from 'lucide-react'
+import { Loader2, Play, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@superone/ui/components/ui/button'
 import {
@@ -11,14 +11,15 @@ import {
   DialogTitle,
 } from '@superone/ui/components/ui/dialog'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
+import { Switch } from '@superone/ui/components/ui/switch'
 import {
   cancelAutomationEdit,
   closeAutomationComposer,
   deleteActiveAutomation,
-  enterAutomationEditMode,
   isAutomationTargetUnavailable,
   runActiveAutomationNow,
   submitActiveAutomation,
+  toggleActiveAutomationEnabled,
 } from '@/lib/automation-composer-actions'
 import { useAutomationComposerStore } from '@/stores/automation-composer'
 import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
@@ -57,16 +58,6 @@ export function AutomationHeaderActions() {
         </IconButton>
         <IconButton
           size="xs"
-          variant="ghost"
-          aria-label={t('sidebar.contextMenu.edit')}
-          tooltip={t('sidebar.contextMenu.edit')}
-          disabled={draft.busy}
-          onClick={() => enterAutomationEditMode()}
-        >
-          <PenLine className="size-3.5" />
-        </IconButton>
-        <IconButton
-          size="xs"
           variant="destructive"
           aria-label={t('sidebar.contextMenu.delete')}
           tooltip={t('sidebar.contextMenu.delete')}
@@ -75,6 +66,16 @@ export function AutomationHeaderActions() {
         >
           <Trash2 className="size-3.5" />
         </IconButton>
+        {draft.editAutomation ? (
+          <div className="flex items-center pl-1 @3xl:hidden">
+            <Switch
+              checked={draft.enabled}
+              disabled={draft.busy || unavailable}
+              onCheckedChange={(checked) => void toggleActiveAutomationEnabled(checked)}
+              aria-label={draft.name || t('resources.automation.defaultName')}
+            />
+          </div>
+        ) : null}
         <Dialog
           open={confirmDeleteOpen}
           onOpenChange={(next) => {

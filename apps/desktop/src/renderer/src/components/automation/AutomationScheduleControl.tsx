@@ -9,13 +9,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@superone/ui/component
 import { cn } from '@superone/ui/lib/utils'
 import { SELECTOR_TRIGGER_CLASS } from '@/components/chat/model-selector/GroupedModelEffortSelector'
 import {
-  flushActiveAutomationSchedule,
   isAutomationTargetUnavailable,
   updateActiveAutomationSchedule,
 } from '@/lib/automation-composer-actions'
 import { useAutomationComposerStore } from '@/stores/automation-composer'
 import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import { AutomationBoundWebhooksSection } from './AutomationBoundWebhooksSection'
+import { useBoundAutomationWebhooks } from './use-bound-automation-webhooks'
 
 const SchedulePicker = lazy(() => import('@/components/SchedulePicker').then((m) => ({ default: m.SchedulePicker })))
 
@@ -33,9 +33,31 @@ function capitalizePreset(label: string): string {
   return label ? label[0]!.toUpperCase() + label.slice(1) : label
 }
 
+export function formatAutomationScheduleType(schedule: AutomationSchedule, t: TFunction): string {
+  if (schedule.type === 'manual') {
+    return t('resources.schedule.manual', { defaultValue: 'Manual' })
+  }
+  if (schedule.type === 'one-time') {
+    return capitalizePreset(t('resources.schedule.preset.once'))
+  }
+  if (schedule.preset === 'custom') {
+    return t('resources.schedule.advanced')
+  }
+  if (schedule.preset === 'hourly') {
+    return capitalizePreset(t('resources.schedule.preset.hourly'))
+  }
+  if (schedule.preset === 'weekly') {
+    return capitalizePreset(t('resources.schedule.preset.weekly'))
+  }
+  if (schedule.preset === 'monthly') {
+    return capitalizePreset(t('resources.schedule.preset.monthly'))
+  }
+  return capitalizePreset(t('resources.schedule.preset.daily'))
+}
+
 export function formatAutomationScheduleDetail(schedule: AutomationSchedule, t: TFunction): string {
   if (schedule.type === 'manual') {
-    return t('resources.schedule.manual', { defaultValue: 'Manual / Event' })
+    return t('resources.schedule.manual', { defaultValue: 'Manual' })
   }
   if (schedule.preset === 'custom') {
     const list = schedule.crons?.filter(Boolean)
@@ -58,6 +80,13 @@ export function formatAutomationScheduleDetail(schedule: AutomationSchedule, t: 
     return capitalizePreset(t('resources.schedule.preset.once'))
   }
   if (schedule.preset === 'hourly') {
+    if (schedule.timesOfDay && schedule.timesOfDay.length > 0) {
+      const formatted = schedule.timesOfDay.map((entry) => {
+        const [mm = '00', ss = '00'] = entry.split(':')
+        return ss === '00' ? `:${mm}` : `${mm}:${ss}`
+      })
+      return `${capitalizePreset(t('resources.schedule.preset.hourly'))} ${formatted.join(', ')}`
+    }
     const mins = schedule.minutesOfHour?.length
       ? schedule.minutesOfHour
       : [schedule.minuteOfHour ?? 0]
@@ -113,9 +142,10 @@ export function formatAutomationScheduleSummary(schedule: AutomationSchedule, t:
     return formatAutomationScheduleDetail(schedule, t)
   }
   if (schedule.preset === 'hourly') {
-    const mins = schedule.minutesOfHour?.length ? schedule.minutesOfHour : [schedule.minuteOfHour ?? 0]
-    if (mins.length > 1) {
-      return `${capitalizePreset(t('resources.schedule.preset.hourly'))} ${t('resources.schedule.timesCount', { count: mins.length })}`
+    const count = schedule.timesOfDay?.length
+      ?? (schedule.minutesOfHour?.length ? schedule.minutesOfHour.length : 1)
+    if (count > 1) {
+      return `${capitalizePreset(t('resources.schedule.preset.hourly'))} ${t('resources.schedule.timesCount', { count })}`
     }
     return formatAutomationScheduleDetail(schedule, t)
   }
@@ -177,21 +207,26 @@ export function AutomationScheduleControl() {
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<'schedule' | 'webhook'>('schedule')
   const draft = useAutomationComposerStore((state) => state.active)
+  const editAutomationId = draft?.editAutomation?.id
+  const targetPath = draft?.editAutomation?.projectPath ?? draft?.projectPath
+  const isRemote = Boolean(parseRemoteProjectKey(targetPath ?? ''))
+  const boundWebhooks = useBoundAutomationWebhooks(editAutomationId, targetPath)
 
   if (!draft) return null
 
-  const summary = formatAutomationScheduleSummary(draft.schedule, t)
-  const detail = formatAutomationScheduleDetail(draft.schedule, t)
-  const isRemote = Boolean(parseRemoteProjectKey(draft.editAutomation?.projectPath ?? draft.projectPath))
+  const isWebhookTrigger = draft.schedule.type === 'manual' && boundWebhooks.length > 0
+  const summary = isWebhookTrigger
+    ? t('resources.automation.webhookTrigger', { defaultValue: 'Webhook' })
+    : formatAutomationScheduleSummary(draft.schedule, t)
+  const detail = isWebhookTrigger
+    ? boundWebhooks.map((wh) => wh.name).join(', ')
+    : formatAutomationScheduleDetail(draft.schedule, t)
 
-  const isReadOnly = draft.busy || draft.mode === 'view'
+  const isReadOnly = draft.busy
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (isReadOnly) return
     setOpen(nextOpen)
-    if (!nextOpen) {
-      void flushActiveAutomationSchedule()
-    }
   }
 
   return (
@@ -205,43 +240,54 @@ export function AutomationScheduleControl() {
           title={detail}
           className={cn(SELECTOR_TRIGGER_CLASS, 'max-w-[220px] shrink-0 disabled:pointer-events-none disabled:opacity-50')}
         >
-          <CalendarClock className="size-3.5 shrink-0" />
+          {isWebhookTrigger ? <WebhookIcon className="size-3.5 shrink-0" /> : <CalendarClock className="size-3.5 shrink-0" />}
           <span className="min-w-0 truncate">{summary}</span>
           <ChevronDown className={cn('size-3 shrink-0 transition-transform duration-200', open && 'rotate-180')} />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" side="top" sideOffset={8} className="w-[356px] p-4">
-        <Tabs value={tab} onValueChange={(v) => setTab(v as 'schedule' | 'webhook')} className="gap-4">
-          <TabsList className="grid h-9 w-full grid-cols-2">
-            <TabsTrigger value="schedule" className="gap-1.5 py-1.5 text-xs">
-              <CalendarClock className="size-3.5" />
-              {t('resources.schedule.label', { defaultValue: 'Schedule' })}
-            </TabsTrigger>
-            <TabsTrigger value="webhook" className="gap-1.5 py-1.5 text-xs">
-              <WebhookIcon className="size-3.5" />
-              {t('webhooks.title', { defaultValue: 'Webhooks' })}
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="schedule" className="mt-3">
+      <PopoverContent
+        align="end"
+        side="top"
+        sideOffset={8}
+        className="w-[356px] overflow-y-auto p-0"
+        style={{ maxHeight: 'var(--radix-popper-available-height)' }}
+      >
+        <Tabs value={tab} onValueChange={(v) => setTab(v as 'schedule' | 'webhook')} className="gap-0">
+          <div className="px-3 pt-3">
+            <TabsList className="grid h-9 w-full grid-cols-2">
+              <TabsTrigger value="schedule" className="gap-1.5 py-1.5 text-xs">
+                <CalendarClock className="size-3.5" />
+                {t('resources.schedule.label', { defaultValue: 'Schedule' })}
+              </TabsTrigger>
+              <TabsTrigger value="webhook" className="gap-1.5 py-1.5 text-xs">
+                <WebhookIcon className="size-3.5" />
+                {t('webhooks.title', { defaultValue: 'Webhooks' })}
+              </TabsTrigger>
+            </TabsList>
+          </div>
+          <TabsContent value="schedule" className="mt-0 p-3">
             <Suspense fallback={<div className="h-24" role="status" aria-busy="true" />}>
               <SchedulePicker value={draft.schedule} onChange={updateActiveAutomationSchedule} />
             </Suspense>
           </TabsContent>
-          <TabsContent value="webhook" className="mt-3">
+          <TabsContent value="webhook" className="mt-0">
             {!draft.editAutomation ? (
-              <p className="py-4 text-center text-xs text-muted-foreground">
+              <p className="px-3 py-4 text-center text-xs text-muted-foreground">
                 {t('webhooks.saveAutomationFirst', {
                   defaultValue: 'Save this automation first to bind webhook triggers.',
                 })}
               </p>
             ) : isRemote ? (
-              <p className="py-4 text-center text-xs text-muted-foreground">
+              <p className="px-3 py-4 text-center text-xs text-muted-foreground">
                 {t('webhooks.localOnly', {
                   defaultValue: 'Webhooks are only available for local projects.',
                 })}
               </p>
             ) : (
-              <AutomationBoundWebhooksSection automation={draft.editAutomation} embedded />
+              <AutomationBoundWebhooksSection
+                boundWebhooks={boundWebhooks}
+                onOpenWebhooks={() => setOpen(false)}
+              />
             )}
           </TabsContent>
         </Tabs>

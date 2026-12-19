@@ -76,7 +76,7 @@ export function AutomationWorkDirControl() {
     setEnvironmentError(null)
   }
 
-  const isReadOnly = Boolean(draft?.busy || draft?.mode === 'view')
+  const isReadOnly = Boolean(draft?.busy)
 
   const handleOpenChange = useCallback((open: boolean) => {
     if (isReadOnly) return
@@ -88,7 +88,7 @@ export function AutomationWorkDirControl() {
       setMode(isGitRepo !== false && selection.kind !== 'local' ? 'worktree' : 'checkout')
       void loadPopoverData()
     }
-  }, [isGitRepo, selection.kind, loadPopoverData])
+  }, [isReadOnly, isGitRepo, selection.kind, loadPopoverData])
 
   const selectMode = useCallback((next: string) => {
     setSearch('')

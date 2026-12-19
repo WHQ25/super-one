@@ -1,9 +1,10 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useReducer, useState } from 'react'
 import { format } from 'date-fns'
-import { ArrowLeft, CalendarClock, Check, ChevronDown, Folder, ListFilter, Plus, Search, Webhook as WebhookIcon, X } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, CalendarClock, Check, ChevronDown, ChevronRight, Folder, ListFilter, Plus, Search, Webhook as WebhookIcon, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { Automation, Webhook } from '@superone/shared/agent-types'
 import { computeNextRunAt } from '@superone/runtime/automations/schedule'
+import { parseRemoteProjectKey, remoteProjectKey } from '@superone/shared/remote-resource-key'
 import { Button } from '@superone/ui/components/ui/button'
 import {
   DropdownMenu,
@@ -12,21 +13,56 @@ import {
   DropdownMenuTrigger,
 } from '@superone/ui/components/ui/dropdown-menu'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
+import { Popover, PopoverContent, PopoverTrigger } from '@superone/ui/components/ui/popover'
 import { ScrollArea } from '@superone/ui/components/ui/scroll-area'
 import { Switch } from '@superone/ui/components/ui/switch'
+import { useScrollEdgeFade } from '@superone/ui/lib/use-scroll-edge-fade'
 import { cn } from '@superone/ui/lib/utils'
 import { closeAutomationComposer, openCreateAutomation, openEditAutomation } from '@/lib/automation-composer-actions'
 import { openWebhooksTab } from '@/lib/activity/activity-panel-api'
+import { onProjectAutomationsChanged, updateProjectAutomation } from '@/lib/automation-client'
 import { useAppStore } from '@/stores/app'
 import { useAutomationComposerStore } from '@/stores/automation-composer'
+import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import { AutomationHeaderActions } from './AutomationHeaderActions'
 import { AutomationPane } from './AutomationPane'
-import { formatAutomationScheduleSummary } from './AutomationScheduleControl'
+import { formatAutomationScheduleDetail, formatAutomationScheduleType } from './AutomationScheduleControl'
 import { AutomationTitleHeader } from './AutomationTitleHeader'
 
 function basename(path: string): string {
-  const parts = path.split(/[\\/]/).filter(Boolean)
-  return parts[parts.length - 1] ?? path
+  const hostPath = parseRemoteProjectKey(path)?.path ?? path
+  const parts = hostPath.split(/[\\/]/).filter(Boolean)
+  return parts[parts.length - 1] ?? hostPath
+}
+
+async function listAutomationsForConnection(connectionId: string): Promise<Automation[]> {
+  if (connectionId === 'local') {
+    const list = await window.app?.listAllAutomations?.().catch(() => [])
+    return Array.isArray(list) ? list : []
+  }
+
+  const envApi = window.environment
+  if (!envApi?.callAutomation) return []
+
+  const listedProjects = envApi.listProjects
+    ? await envApi.listProjects(connectionId).catch(() => [])
+    : []
+  const fallbackCheckouts = useMultiHostSidebarStore.getState().environments
+    .find((bucket) => bucket.connectionId === connectionId)?.checkouts ?? []
+
+  const projects = listedProjects.length > 0
+    ? listedProjects.map((p) => ({ projectId: p.projectId, path: p.path }))
+    : fallbackCheckouts.map((c) => ({ projectId: c.projectId, path: parseRemoteProjectKey(c.pathKey)?.path ?? c.pathKey }))
+
+  const results = await Promise.all(
+    projects.map(async (project) => {
+      const res = await envApi.callAutomation(connectionId, 'automation.list', { projectId: project.projectId }).catch(() => null)
+      if (!res?.automations) return []
+      const projectPath = remoteProjectKey(connectionId, project.path)
+      return res.automations.map((automation) => ({ ...automation, projectPath }))
+    }),
+  )
+  return results.flat()
 }
 
 function formatNextRunTime(iso: string | undefined): string | null {
@@ -36,42 +72,158 @@ function formatNextRunTime(iso: string | undefined): string | null {
   return format(date, 'yyyy-MM-dd HH:mm')
 }
 
+function AutomationWebhookChip({
+  boundWebhooks,
+  schedule,
+}: {
+  boundWebhooks: Webhook[]
+  schedule?: { typeLabel: string; detailLabel: string; nextRunLabel: string | null }
+}) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const listFade = useScrollEdgeFade<HTMLDivElement>()
+
+  if (!schedule && boundWebhooks.length === 0) return null
+
+  if (!schedule && boundWebhooks.length === 1) {
+    const wh = boundWebhooks[0]!
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation()
+          openWebhooksTab(wh.id)
+        }}
+        className="inline-flex max-w-36 shrink-0 cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground @xl:text-sm"
+      >
+        <WebhookIcon className="size-3 shrink-0 @xl:size-3.5" />
+        <span className="truncate">{wh.name}</span>
+      </button>
+    )
+  }
+
+  const isSingleTimer = Boolean(schedule) && boundWebhooks.length === 0
+  const triggerLabel = isSingleTimer
+    ? schedule!.typeLabel
+    : schedule
+      ? t('resources.automation.triggersCount', { count: boundWebhooks.length + 1 })
+      : t('resources.automation.webhooksCount', { count: boundWebhooks.length })
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          onClick={(e) => e.stopPropagation()}
+          className="inline-flex max-w-44 shrink-0 cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground data-[state=open]:bg-muted/60 data-[state=open]:text-foreground @xl:text-sm"
+        >
+          {isSingleTimer ? <CalendarClock className="size-3 shrink-0 @xl:size-3.5" /> : null}
+          <span className="truncate">{triggerLabel}</span>
+          <ChevronRight className={cn('size-3 shrink-0 transition-transform duration-200 @xl:size-3.5', open && 'rotate-90')} />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        side="bottom"
+        sideOffset={4}
+        className="w-56 p-1"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {schedule ? (
+          <>
+            <div className="px-2 pt-1 pb-1 text-[11px] font-medium text-muted-foreground">
+              {t('resources.schedule.label')}
+            </div>
+            <div className="flex items-center gap-2 rounded-sm px-2 py-1.5 text-xs text-foreground">
+              <CalendarClock className="size-3 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate">{schedule.detailLabel}</span>
+            </div>
+            {boundWebhooks.length > 0 ? <div className="my-1 h-px bg-border/50" /> : null}
+          </>
+        ) : null}
+        {boundWebhooks.length > 0 ? (
+          <>
+            <div className="px-2 pt-1 pb-1 text-[11px] font-medium text-muted-foreground">
+              {t('webhooks.title', { defaultValue: 'Webhooks' })}
+            </div>
+            <div ref={listFade} className="scroll-edge-fade-y flex max-h-55 flex-col overflow-y-auto overscroll-contain">
+              {boundWebhooks.map((wh) => (
+                <button
+                  key={wh.id}
+                  type="button"
+                  onClick={() => {
+                    setOpen(false)
+                    openWebhooksTab(wh.id)
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  <WebhookIcon className="size-3 shrink-0" />
+                  <span className="min-w-0 flex-1 truncate">{wh.name}</span>
+                  <ArrowUpRight className="size-3 shrink-0" />
+                </button>
+              ))}
+            </div>
+          </>
+        ) : null}
+        {schedule?.nextRunLabel ? (
+          <div className="mt-1 border-t border-border/50 px-2 pt-1.5 pb-1 text-[11px] text-muted-foreground">
+            {schedule.nextRunLabel}
+          </div>
+        ) : null}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
 export function AutomationsDockPanel() {
   const { t } = useTranslation()
   const currentFolder = useAppStore((s) => s.currentFolder)
+  const activeConnectionId = currentFolder ? parseRemoteProjectKey(currentFolder)?.connectionId ?? 'local' : 'local'
   const draft = useAutomationComposerStore((s) => s.active)
   const [automations, setAutomations] = useState<Automation[]>([])
   const [webhooks, setWebhooks] = useState<Webhook[]>([])
   const [query, setQuery] = useState('')
-  const [projectFilter, setProjectFilter] = useState<string>('all')
+  const [previousFolder, setPreviousFolder] = useState(currentFolder)
+  const [projectFilter, setProjectFilter] = useState<string>(currentFolder ?? 'all')
   const [statusFilter, setStatusFilter] = useState<'all' | 'enabled' | 'disabled'>('all')
 
-  const loadAll = useCallback(async () => {
-    const [autoList, whList] = await Promise.all([
-      window.app?.listAllAutomations?.().catch(() => []) ?? Promise.resolve([]),
-      window.app?.listWebhooks?.().catch(() => []) ?? Promise.resolve([]),
-    ])
-    setAutomations(Array.isArray(autoList) ? autoList : [])
-    setWebhooks(Array.isArray(whList) ? whList : [])
-  }, [])
+  if (currentFolder !== previousFolder) {
+    setPreviousFolder(currentFolder)
+    setProjectFilter(currentFolder ?? 'all')
+  }
+
+  const [revision, loadAll] = useReducer((n: number) => n + 1, 0)
+  useEffect(() => {
+    let cancelled = false
+    void Promise.all([
+      listAutomationsForConnection(activeConnectionId),
+      activeConnectionId === 'local'
+        ? (window.app?.listWebhooks?.().catch(() => []) ?? Promise.resolve([]))
+        : Promise.resolve([]),
+    ]).then(([autoList, whList]) => {
+      if (cancelled) return
+      setAutomations(autoList)
+      setWebhooks(Array.isArray(whList) ? whList : [])
+    })
+    return () => { cancelled = true }
+  }, [activeConnectionId, revision])
 
   useEffect(() => {
-    void loadAll()
-  }, [loadAll])
-
-  useEffect(() => {
-    const unsubAuto = window.app?.onAutomationsChanged?.(() => void loadAll())
-    const unsubWh = window.app?.onWebhooksChanged?.(() => void loadAll())
+    const unsubAuto = window.app?.onAutomationsChanged?.(loadAll)
+    const unsubWh = window.app?.onWebhooksChanged?.(loadAll)
+    const unsubProjectAuto = onProjectAutomationsChanged(loadAll)
     return () => {
       unsubAuto?.()
       unsubWh?.()
+      unsubProjectAuto()
     }
   }, [loadAll])
 
   const projects = useMemo(() => {
-    const unique = [...new Set(automations.map((a) => a.projectPath))]
-    return unique.sort()
-  }, [automations])
+    const unique = new Set(automations.map((a) => a.projectPath))
+    if (currentFolder) unique.add(currentFolder)
+    return [...unique].sort()
+  }, [automations, currentFolder])
 
   const webhooksByAutomationId = useMemo(() => {
     const map = new Map<string, Webhook[]>()
@@ -97,17 +249,21 @@ export function AutomationsDockPanel() {
   }, [automations, projectFilter, statusFilter, query])
 
   const handleToggle = async (automation: Automation, enabled: boolean) => {
-    await window.app?.updateAutomation?.(automation.id, { enabled })
+    if (parseRemoteProjectKey(automation.projectPath)) {
+      await updateProjectAutomation(automation.projectPath, automation.id, { enabled })
+    } else {
+      await window.app?.updateAutomation?.(automation.id, { enabled })
+    }
     if (draft?.editAutomation?.id === automation.id) {
       useAutomationComposerStore.getState().setEnabled(enabled)
     }
-    void loadAll()
+    loadAll()
   }
 
   const handleCreate = () => {
     openCreateAutomation({
-      projectPath: currentFolder ?? projects[0] ?? '',
-      onSaved: () => void loadAll(),
+      projectPath: (projectFilter !== 'all' ? projectFilter : currentFolder) ?? projects[0] ?? '',
+      onSaved: loadAll,
     })
   }
 
@@ -201,7 +357,7 @@ export function AutomationsDockPanel() {
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
-            <div className="flex w-44 min-w-0 items-center gap-1.5 rounded-full border border-border/60 bg-muted/20 px-3 py-1 @xl:w-64 @xl:gap-2 @xl:px-3.5 @xl:py-1.5">
+            <div className="flex w-44 min-w-0 items-center gap-1.5 rounded-full border border-border/60 bg-muted/20 px-3 py-1 @lg:w-64 @md:gap-2 @md:px-3.5 @md:py-1.5">
               <Search className="size-3.5 shrink-0 text-muted-foreground @xl:size-4" />
               <input
                 type="text"
@@ -219,17 +375,17 @@ export function AutomationsDockPanel() {
         </div>
 
       {filtered.length > 0 ? (
-        <div className="hidden shrink-0 flex-col @xl:flex">
+        <div className="hidden shrink-0 flex-col @md:flex">
           <div className="flex items-center gap-6 px-6 py-2 text-[11px] font-medium text-muted-foreground">
             <span className="min-w-0 flex-1">{t('resources.automation.name')}</span>
-            <span className="w-72 shrink-0">{t('resources.schedule.label')}</span>
+            <span className="w-44 shrink-0">{t('resources.schedule.label')}</span>
             <span className="w-12 shrink-0">{t('resources.automation.status')}</span>
           </div>
           <div className="mx-3 h-px bg-border/50" />
         </div>
       ) : null}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1 @xl:px-2.5 @xl:py-1.5">
+      <div className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1.5 @md:px-2.5">
         {filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
             <CalendarClock className="size-8 text-muted-foreground/40" />
@@ -244,74 +400,60 @@ export function AutomationsDockPanel() {
             {filtered.map((automation, index) => {
               const boundWebhooks = webhooksByAutomationId.get(automation.id) ?? []
               const isSelected = draft?.editAutomation?.id === automation.id
-              const scheduleLabel =
-                automation.schedule.type === 'manual' && boundWebhooks.length > 0
-                  ? t('resources.automation.webhookTrigger')
-                  : formatAutomationScheduleSummary(automation.schedule, t)
-              const nextRunIso = automation.enabled
+              const isManual = automation.schedule.type === 'manual'
+              const showManualOnly = isManual && boundWebhooks.length === 0
+              const nextRunIso = automation.enabled && !isManual
                 ? (computeNextRunAt(automation.schedule) ?? automation.nextRunAt)
                 : undefined
               const nextRunFormatted = formatNextRunTime(nextRunIso)
               const nextRunLabel = nextRunFormatted
                 ? t('resources.automation.nextRun', { time: nextRunFormatted })
                 : null
+              const scheduleChip = !isManual
+                ? {
+                    typeLabel: formatAutomationScheduleType(automation.schedule, t),
+                    detailLabel: formatAutomationScheduleDetail(automation.schedule, t),
+                    nextRunLabel,
+                  }
+                : undefined
               return (
                 <Fragment key={automation.id}>
                   {index > 0 ? <div className="mx-3.5 my-1.5 h-px bg-border/40" /> : null}
                   <div
                     role="button"
                     tabIndex={0}
-                    onClick={() => openEditAutomation({ automation, onSaved: () => void loadAll() })}
+                    onClick={() => openEditAutomation({ automation, onSaved: loadAll })}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault()
-                        openEditAutomation({ automation, onSaved: () => void loadAll() })
+                        openEditAutomation({ automation, onSaved: loadAll })
                       }
                     }}
                     className={cn(
-                      'flex w-full cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 py-2 text-left transition-colors @xl:gap-6 @xl:rounded-lg @xl:px-3.5 @xl:py-3',
+                      'flex w-full cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 py-3 text-left transition-colors @md:gap-6 @md:rounded-lg @md:px-3.5',
                       isSelected
                         ? 'bg-muted/60 text-foreground'
                         : 'hover:bg-muted/35 text-foreground',
                     )}
                   >
-                    <div className="flex min-w-0 flex-1 flex-col gap-1 @xl:flex-row @xl:items-center @xl:gap-6">
-                      <div className="flex min-w-0 items-center gap-1.5 @xl:flex-1 @xl:gap-2">
-                        <span className="inline-flex max-w-[40%] shrink-0 items-center gap-1 text-muted-foreground @xl:gap-1.5">
-                          <Folder className="size-3 shrink-0 @xl:size-3.5" />
-                          <span className="truncate text-xs @xl:text-sm">{basename(automation.projectPath)}</span>
+                    <div className="flex min-w-0 flex-1 flex-col gap-1 @md:flex-row @md:items-center @md:gap-6">
+                      <div className="flex min-w-0 items-center gap-1.5 @md:flex-1 @md:gap-2">
+                        <span className="inline-flex min-w-0 shrink items-center gap-1 text-muted-foreground @md:gap-1.5">
+                          <Folder className="size-3.5 shrink-0" />
+                          <span className="truncate text-sm">{basename(automation.projectPath)}</span>
                         </span>
-                        <span className="shrink-0 text-xs text-muted-foreground/50 @xl:text-sm">/</span>
-                        <span className="min-w-0 flex-1 truncate text-xs font-medium @xl:text-sm">{automation.name}</span>
+                        <span className="shrink-0 text-sm text-muted-foreground/50">/</span>
+                        <span className="min-w-20 flex-1 truncate text-sm font-medium">{automation.name}</span>
                       </div>
-                      <div className="flex shrink-0 items-center gap-2 text-[11px] text-muted-foreground @xl:w-72 @xl:gap-2.5 @xl:text-xs">
-                        <span className="min-w-0 truncate">{scheduleLabel}</span>
-                        {nextRunLabel ? (
-                          <span className="hidden shrink-0 items-center gap-1 text-muted-foreground/80 @xl:inline-flex">
-                            <span>·</span>
-                            <span>{nextRunLabel}</span>
-                          </span>
+                      <div className="hidden shrink-0 items-center gap-2 text-[11px] text-muted-foreground @md:flex @md:w-44 @md:gap-2.5 @md:text-xs">
+                        {showManualOnly ? (
+                          <span className="min-w-0 truncate">{t('resources.schedule.manual')}</span>
                         ) : null}
-                        {boundWebhooks.length > 0 ? (
-                          <span
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              openWebhooksTab(boundWebhooks[0]!.id)
-                            }}
-                            className="inline-flex max-w-36 shrink-0 items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary hover:bg-primary/20 @xl:text-[11px]"
-                          >
-                            <WebhookIcon className="size-2.5 shrink-0 @xl:size-3" />
-                            <span className="truncate">
-                              {boundWebhooks.length === 1
-                                ? boundWebhooks[0]!.name
-                                : t('resources.automation.webhooksCount', { count: boundWebhooks.length })}
-                            </span>
-                          </span>
-                        ) : null}
+                        <AutomationWebhookChip boundWebhooks={boundWebhooks} schedule={scheduleChip} />
                       </div>
                     </div>
                     <div
-                      className="shrink-0 @xl:flex @xl:w-12 @xl:justify-start"
+                      className="flex shrink-0 items-center @md:w-12 @md:justify-start"
                       onClick={(e) => e.stopPropagation()}
                       onKeyDown={(e) => e.stopPropagation()}
                     >

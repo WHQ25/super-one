@@ -15,6 +15,7 @@ import {
 import { toMentionPath } from '@/components/chat/chat-input-utils'
 import { plainTextToTiptapDoc, plainTextToTiptapParagraphContent } from '@/lib/composer/plain-text-to-tiptap-doc'
 import { cachedEnvironmentMentionLabels, loadEnvironmentMentionCandidates } from '@/lib/environment-mention-catalog'
+import { hasOpenRadixOverlay } from '@/lib/radix-overlay'
 import { useAppStore } from '@/stores/app'
 import { useAutomationComposerStore } from '@/stores/automation-composer'
 import type { MentionKind } from '@/stores/chat'
@@ -194,7 +195,9 @@ export function AutomationPromptComposer() {
     if (editor.getText({ blockSeparator: '\n' }) !== nextText) {
       editor.commands.setContent(nextText ? plainTextToTiptapDoc(nextText) : '', { emitUpdate: false })
     }
-    editor.commands.focus('end')
+    if (!hasOpenRadixOverlay()) {
+      editor.commands.focus('end')
+    }
   })
   useEffect(() => { seedEditor() }, [editor, draftId, isView])
 
@@ -252,6 +255,16 @@ export function AutomationPromptComposer() {
     if (!ed || ed.isDestroyed) return
     const stat = await window.app.pathStat(rawPath).catch(() => null)
     const isDir = stat?.isDirectory ?? false
+    const currentDraft = useAutomationComposerStore.getState().active
+    if (currentDraft?.mode === 'view') {
+      useAutomationComposerStore.getState().setMode('edit')
+      ed.setEditable(true, false)
+      const nextText = currentDraft.prompt
+      if (ed.getText({ blockSeparator: '\n' }) !== nextText) {
+        ed.commands.setContent(nextText ? plainTextToTiptapDoc(nextText) : '', { emitUpdate: false })
+      }
+      ed.commands.focus('end')
+    }
     const absForMention = isDir && !rawPath.endsWith('/') ? `${rawPath}/` : rawPath
     const fileRoot = projectPath ? displayHostPath(projectPath) : null
     let mentionValue = toMentionPath(absForMention, fileRoot)
@@ -437,15 +450,15 @@ export function AutomationPromptComposer() {
               <IconButton
                 aria-label={t('mediaComposer.attach')}
                 tooltip={t('mediaComposer.attach')}
-                disabled={draft.busy || isView}
+                disabled={draft.busy}
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Paperclip />
               </IconButton>
               {LaunchModelControl && (
                 <div
-                  className={draft.busy || isView ? 'pointer-events-none opacity-50' : undefined}
-                  aria-disabled={draft.busy || isView}
+                  className={draft.busy ? 'pointer-events-none opacity-50' : undefined}
+                  aria-disabled={draft.busy}
                 >
                   <LaunchModelControl
                     profile={undefined}
@@ -478,7 +491,7 @@ export function AutomationPromptComposer() {
               <HarnessPermissionPopover
                 harnessId={resolved.harnessId}
                 value={agent.permissionMode}
-                disabled={draft.busy || isView}
+                disabled={draft.busy}
                 onChange={(permissionMode: PermissionMode) => void updateActiveAutomationAgent({ permissionMode })}
               />
             </>
@@ -489,7 +502,7 @@ export function AutomationPromptComposer() {
           {resolved && harnessSupportsSandbox(resolved.harnessId) && (
             <SandboxModePopover
               value={coerceSandboxModeForHarness(resolved.harnessId, agent.sandboxMode ?? 'off')}
-              disabled={draft.busy || isView}
+              disabled={draft.busy}
               onValueChange={(sandboxMode: SandboxMode) => void updateActiveAutomationAgent({ sandboxMode })}
               supportLevel={harnessSandboxSupportLevel(resolved.harnessId, sandboxCapability?.supportLevel ?? 'always')}
               availableModes={harnessSandboxModes(resolved.harnessId)}

@@ -1,8 +1,9 @@
 /** @vitest-environment jsdom */
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Automation } from '@superone/shared/agent-types'
 import { DEFAULT_AUTOMATION_SCHEDULE, useAutomationComposerStore } from '@/stores/automation-composer'
+import { useAppStore } from '@/stores/app'
 import { useChatStore } from '@/stores/chat'
 import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import { focusEnvironments, focusLocal, focusRemote } from '@/components/sidebar/project-focus.fixtures'
@@ -170,6 +171,12 @@ describe('AutomationComposer UI pieces', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add Cron' }))
     expect(useAutomationComposerStore.getState().active?.schedule.crons).toHaveLength(2)
     expect(trigger).toHaveTextContent('2 Crons')
+
+    const deleteButtons = screen.getAllByRole('button', { name: 'Delete' })
+    fireEvent.click(deleteButtons[0]!)
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(useAutomationComposerStore.getState().active?.schedule).toEqual({ type: 'manual' })
+    expect(trigger).toHaveTextContent('Manual')
   })
 
   it('renders header actions for create/edit, supports enable/delete/cancel/submit, and blocks offline host', () => {
@@ -218,8 +225,8 @@ describe('AutomationComposer UI pieces', () => {
       useAutomationComposerStore.getState().setActive({
         id: 2,
         mode: 'view',
-        projectPath: focusLocal.pathKey,
-        editAutomation: sampleAutomation,
+        projectPath: focusRemote.pathKey,
+        editAutomation: { ...sampleAutomation, projectPath: focusRemote.pathKey },
         name: sampleAutomation.name,
         prompt: sampleAutomation.prompt,
         schedule: { ...DEFAULT_AUTOMATION_SCHEDULE },
@@ -230,7 +237,8 @@ describe('AutomationComposer UI pieces', () => {
         error: null,
       })
     })
-    expect(screen.queryByRole('switch', { name: 'Enabled' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('switch', { name: sampleAutomation.name }))
+    expect(toggleEnabledSpy).toHaveBeenCalledWith(false)
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument()
@@ -274,7 +282,8 @@ describe('AutomationComposer UI pieces', () => {
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Daily review')
     expect(screen.getByText(/END_MARKER/)).toBeInTheDocument()
     expect(screen.getByTestId('automation-next-run')).toHaveTextContent(/Next run:/i)
-    expect(screen.getByTestId('automation-schedule-trigger')).toBeInTheDocument()
+    expect(screen.getByTestId('automation-schedule-trigger')).toBeEnabled()
+    expect(screen.getByRole('button', { name: /attach/i })).toBeEnabled()
     expect(useAutomationComposerStore.getState().active?.prompt).toBe(longPrompt)
 
     fireEvent.click(screen.getByRole('button', { name: 'Run Now' }))
@@ -429,5 +438,295 @@ describe('AutomationComposer UI pieces', () => {
     expect(screen.getByTestId('automation-pane')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     expect(closeSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('displays Manual in trigger, next run, and list row when schedule is manual without webhooks', async () => {
+    const manualAutomation: Automation = {
+      ...sampleAutomation,
+      id: 'auto-manual',
+      name: 'Manual check',
+      schedule: { type: 'manual' },
+      nextRunAt: undefined,
+    }
+    Object.assign(window.app, {
+      listAllAutomations: vi.fn(async () => [manualAutomation]),
+      listWebhooks: vi.fn(async () => []),
+    })
+    useAutomationComposerStore.getState().setActive({
+      id: 11,
+      mode: 'view',
+      projectPath: focusLocal.pathKey,
+      editAutomation: manualAutomation,
+      name: manualAutomation.name,
+      prompt: manualAutomation.prompt,
+      schedule: { type: 'manual' },
+      enabled: true,
+      agent: { harnessId: 'claude', permissionMode: 'bypassPermissions', sandboxMode: 'off' },
+      busy: false,
+      running: false,
+      error: null,
+    })
+
+    render(<AutomationsDockPanel />)
+
+    expect(await screen.findByText('Manual check')).toBeInTheDocument()
+    expect(screen.queryByTestId('automation-next-run')).not.toBeInTheDocument()
+    expect(screen.getByTestId('automation-schedule-trigger')).toHaveTextContent('Manual')
+    expect(screen.getAllByText('Manual').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('lists only bound webhooks as read-only and opens webhook when clicked', async () => {
+    const updateWebhook = vi.fn(async () => ({}))
+    const listWebhooks = vi.fn(async () => [
+      {
+        id: 'wh-1',
+        hookId: 'whk_1',
+        name: 'GitHub Router',
+        enabled: true,
+        methods: ['POST'],
+        script: '',
+        secretNames: [],
+        targets: [{ key: 'daily', automationId: sampleAutomation.id, concurrency: 'skip' as const }],
+        timeoutMs: 10000,
+        cooldownSeconds: 0,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        id: 'wh-2',
+        hookId: 'whk_2',
+        name: 'Slack Alerts',
+        enabled: false,
+        methods: ['POST'],
+        script: '',
+        secretNames: [],
+        targets: [],
+        timeoutMs: 10000,
+        cooldownSeconds: 0,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ])
+    Object.assign(window.app, { listWebhooks, updateWebhook })
+    useAutomationComposerStore.getState().setActive({
+      id: 12,
+      mode: 'view',
+      projectPath: focusLocal.pathKey,
+      editAutomation: sampleAutomation,
+      name: sampleAutomation.name,
+      prompt: sampleAutomation.prompt,
+      schedule: { type: 'manual' },
+      enabled: true,
+      agent: { harnessId: 'claude', permissionMode: 'bypassPermissions', sandboxMode: 'off' },
+      busy: false,
+      running: false,
+      error: null,
+    })
+
+    render(
+      <>
+        <AutomationViewBody />
+        <AutomationPromptComposer />
+      </>,
+    )
+    await waitFor(() => {
+      expect(screen.getByTestId('automation-schedule-trigger')).toHaveTextContent('Webhook')
+      expect(screen.queryByTestId('automation-next-run')).not.toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByTestId('automation-schedule-trigger'))
+    const webhooksTab = screen.getByRole('tab', { name: 'Webhooks' })
+    fireEvent.mouseDown(webhooksTab)
+    fireEvent.click(webhooksTab)
+
+    expect(await screen.findByText('GitHub Router')).toBeInTheDocument()
+    expect(screen.queryByText('Slack Alerts')).not.toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('Search webhooks…')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'New Webhook' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /GitHub Router/ }))
+    expect(updateWebhook).not.toHaveBeenCalled()
+    await waitFor(() => {
+      expect(screen.queryByText('GitHub Router')).not.toBeInTheDocument()
+    })
+  })
+
+  it('renders single webhook chip without prefix and expands multiple webhooks in AutomationsDockPanel', async () => {
+    const singleAuto: Automation = {
+      ...sampleAutomation,
+      id: 'auto-single-wh',
+      name: 'Single WH Auto',
+      schedule: { type: 'manual' },
+    }
+    const multiAuto: Automation = {
+      ...sampleAutomation,
+      id: 'auto-multi-wh',
+      name: 'Multi WH Auto',
+      schedule: { type: 'manual' },
+    }
+    Object.assign(window.app, {
+      listAllAutomations: vi.fn(async () => [singleAuto, multiAuto]),
+      listWebhooks: vi.fn(async () => [
+        {
+          id: 'wh-a',
+          hookId: 'whk_a',
+          name: 'test webhook',
+          enabled: true,
+          methods: ['POST'],
+          script: '',
+          secretNames: [],
+          targets: [
+            { key: 'a', automationId: singleAuto.id, concurrency: 'skip' as const },
+            { key: 'a2', automationId: multiAuto.id, concurrency: 'skip' as const },
+          ],
+          timeoutMs: 10000,
+          cooldownSeconds: 0,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          id: 'wh-b',
+          hookId: 'whk_b',
+          name: 'deploy webhook',
+          enabled: true,
+          methods: ['POST'],
+          script: '',
+          secretNames: [],
+          targets: [{ key: 'b', automationId: multiAuto.id, concurrency: 'skip' as const }],
+          timeoutMs: 10000,
+          cooldownSeconds: 0,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      ]),
+    })
+    useAutomationComposerStore.getState().close()
+
+    render(<AutomationsDockPanel />)
+
+    expect(await screen.findByText('Single WH Auto')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'test webhook' })).toBeInTheDocument()
+    expect(screen.queryByText('Webhook')).not.toBeInTheDocument()
+    expect(screen.queryByText('Manual')).not.toBeInTheDocument()
+
+    const multiTrigger = screen.getByRole('button', { name: '2 Webhooks' })
+    expect(multiTrigger).toBeInTheDocument()
+    fireEvent.click(multiTrigger)
+
+    expect(await screen.findByRole('button', { name: 'deploy webhook' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'test webhook' })).toHaveLength(2)
+  })
+
+  it('renders triggers dropdown with schedule group, webhooks, and next run when both schedule and webhook exist', async () => {
+    const scheduledAndWebhookAuto: Automation = {
+      ...sampleAutomation,
+      id: 'auto-mixed',
+      name: 'Mixed Trigger Auto',
+      enabled: true,
+      schedule: { type: 'recurring', cron: '0 9 * * *', preset: 'daily', timeOfDay: '09:00', summary: 'Daily at 9:00 AM' },
+    }
+    Object.assign(window.app, {
+      listAllAutomations: vi.fn(async () => [scheduledAndWebhookAuto]),
+      listWebhooks: vi.fn(async () => [
+        {
+          id: 'wh-mixed',
+          hookId: 'whk_mixed',
+          name: 'test webhook 2',
+          enabled: true,
+          methods: ['POST'],
+          script: '',
+          secretNames: [],
+          targets: [{ key: 'm', automationId: scheduledAndWebhookAuto.id, concurrency: 'skip' as const }],
+          timeoutMs: 10000,
+          cooldownSeconds: 0,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      ]),
+    })
+    useAutomationComposerStore.getState().close()
+
+    render(<AutomationsDockPanel />)
+
+    expect(await screen.findByText('Mixed Trigger Auto')).toBeInTheDocument()
+    const triggerButton = screen.getByRole('button', { name: '2 Triggers' })
+    expect(triggerButton).toBeInTheDocument()
+    expect(screen.queryByText(/Next run:/)).not.toBeInTheDocument()
+
+    fireEvent.click(triggerButton)
+
+    expect(await screen.findByRole('button', { name: 'test webhook 2' })).toBeInTheDocument()
+    expect(screen.getAllByText('Schedule').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getAllByText(/09:00/).length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText('Webhooks')).toBeInTheDocument()
+    expect(screen.getByText(/Next run:/)).toBeInTheDocument()
+  })
+
+  it('renders schedule type chip for timer-only automation and shows detail and next run in menu', async () => {
+    const timerOnlyAuto: Automation = {
+      ...sampleAutomation,
+      id: 'auto-timer-only',
+      name: 'Timer Only Auto',
+      enabled: true,
+      schedule: { type: 'recurring', cron: '0 9 * * *', preset: 'daily', timeOfDay: '09:00', summary: 'Daily at 9:00 AM' },
+    }
+    Object.assign(window.app, {
+      listAllAutomations: vi.fn(async () => [timerOnlyAuto]),
+      listWebhooks: vi.fn(async () => []),
+    })
+    useAutomationComposerStore.getState().close()
+
+    render(<AutomationsDockPanel />)
+
+    expect(await screen.findByText('Timer Only Auto')).toBeInTheDocument()
+    const timerButton = screen.getByRole('button', { name: 'Daily' })
+    expect(timerButton).toBeInTheDocument()
+    expect(screen.queryByText(/Next run:/)).not.toBeInTheDocument()
+
+    fireEvent.click(timerButton)
+
+    expect(await screen.findByText(/Daily 09:00/)).toBeInTheDocument()
+    expect(screen.getByText(/Next run:/)).toBeInTheDocument()
+    expect(screen.queryByText('Webhooks')).not.toBeInTheDocument()
+  })
+
+  it('defaults project filter to active session folder and loads remote environment automations without environment picker', async () => {
+    const prevFolder = useAppStore.getState().currentFolder
+    const listProjects = vi.fn(async () => [
+      { projectId: 'proj-a', path: '/srv/app-a' },
+      { projectId: 'proj-b', path: '/srv/app-b' },
+    ])
+    const callAutomation = vi.fn(async (_conn: string, method: string, params: { projectId: string }) => {
+      if (method !== 'automation.list') return {}
+      if (params.projectId === 'proj-a') {
+        return {
+          automations: [{ ...sampleAutomation, id: 'auto-a', name: 'Remote Alpha', projectPath: '/srv/app-a' }],
+        }
+      }
+      return {
+        automations: [{ ...sampleAutomation, id: 'auto-b', name: 'Remote Beta', projectPath: '/srv/app-b' }],
+      }
+    })
+    const win = window as unknown as { environment?: Record<string, unknown> }
+    const prevEnv = win.environment
+    win.environment = { ...(prevEnv ?? {}), listProjects, callAutomation }
+    useAppStore.setState({ currentFolder: 'remote:node-1:/srv/app-a' })
+    useAutomationComposerStore.getState().close()
+
+    try {
+      render(<AutomationsDockPanel />)
+      expect(await screen.findByText('Remote Alpha')).toBeInTheDocument()
+      expect(screen.queryByText('Remote Beta')).not.toBeInTheDocument()
+      expect(listProjects).toHaveBeenCalledWith('node-1')
+
+      const projectTrigger = screen.getAllByText('app-a')[0]!.closest('button')!
+      fireEvent.pointerDown(projectTrigger, { button: 0, ctrlKey: false })
+      fireEvent.click(projectTrigger)
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'app-b' }))
+      expect(await screen.findByText('Remote Beta')).toBeInTheDocument()
+      expect(screen.queryByText('Remote Alpha')).not.toBeInTheDocument()
+    } finally {
+      useAppStore.setState({ currentFolder: prevFolder })
+      win.environment = prevEnv
+    }
   })
 })

@@ -1,9 +1,11 @@
 import { format } from 'date-fns'
-import { CalendarClock } from 'lucide-react'
+import { CalendarClock, PenLine } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ChatMessage as ChatMessageModel } from '@superone/shared/agent-types'
 import { computeNextRunAt } from '@superone/runtime/automations/schedule'
+import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { ChatMessage } from '@/components/chat/transcript/ChatMessage'
+import { enterAutomationEditMode } from '@/lib/automation-composer-actions'
 import { useAutomationComposerStore } from '@/stores/automation-composer'
 import { AutomationStatusBanner } from './AutomationScheduleControl'
 
@@ -32,13 +34,18 @@ export function AutomationViewBody() {
 
   if (!draft || !draft.editAutomation || !promptMessage) return null
 
-  const nextRunIso = computeNextRunAt(draft.schedule) ?? draft.editAutomation.nextRunAt
+  const isManual = draft.schedule.type === 'manual'
+  const nextRunIso = isManual
+    ? undefined
+    : (computeNextRunAt(draft.schedule) ?? draft.editAutomation.nextRunAt)
   const nextRunFormatted = formatNextRunTime(nextRunIso)
-  const nextRunLabel = !draft.enabled
-    ? t('resources.automation.enabledOff')
-    : nextRunFormatted
-      ? t('resources.automation.nextRun', { time: nextRunFormatted })
-      : null
+  const nextRunLabel = isManual
+    ? null
+    : !draft.enabled
+      ? t('resources.automation.enabledOff')
+      : nextRunFormatted
+        ? t('resources.automation.nextRun', { time: nextRunFormatted })
+        : null
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -53,12 +60,24 @@ export function AutomationViewBody() {
               hideUserActions
             />
           </div>
-          {nextRunLabel && (
-            <div className="mt-1 flex items-center justify-end gap-1.5 pr-1 text-xs text-muted-foreground">
-              <CalendarClock className="size-3 shrink-0" />
-              <span className="truncate" data-testid="automation-next-run">{nextRunLabel}</span>
-            </div>
-          )}
+          <div className="mt-1 flex items-center justify-end gap-1.5 pr-1 text-[11px] text-muted-foreground">
+            {nextRunLabel && (
+              <div className="flex min-w-0 items-center gap-1">
+                <CalendarClock className="size-3 shrink-0" />
+                <span className="truncate" data-testid="automation-next-run">{nextRunLabel}</span>
+              </div>
+            )}
+            <IconButton
+              size="xs"
+              variant="nested"
+              aria-label={t('sidebar.contextMenu.edit')}
+              tooltip={t('sidebar.contextMenu.edit')}
+              disabled={draft.busy}
+              onClick={() => enterAutomationEditMode()}
+            >
+              <PenLine className="size-3" />
+            </IconButton>
+          </div>
         </div>
       </div>
     </div>

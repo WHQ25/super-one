@@ -1,9 +1,9 @@
 import type { HostActionSuperoneToolDescriptor } from './host-action-superone-descriptors'
+import { WEBHOOK_VERIFIER_PRESETS } from '../webhook-verifier-presets'
 import {
   WEBHOOK_LIST_DESCRIPTION,
   WEBHOOK_APPLY_DESCRIPTION,
   WEBHOOK_DELETE_DESCRIPTION,
-  WEBHOOK_TEST_DESCRIPTION,
 } from '../superone-tool-descriptions'
 
 export const HOST_ACTION_WEBHOOK_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [
@@ -15,7 +15,7 @@ export const HOST_ACTION_WEBHOOK_DESCRIPTORS: HostActionSuperoneToolDescriptor[]
       properties: {
         id: {
           type: 'string',
-          description: 'When set, return full detail including Relay URL, secret status, targets, script, and recent deliveries.',
+          description: 'When set, return the Relay URL, verifier config, link and file paths, secret status, targets, and recent deliveries.',
         },
         enabled: {
           type: 'boolean',
@@ -38,68 +38,83 @@ export const HOST_ACTION_WEBHOOK_DESCRIPTORS: HostActionSuperoneToolDescriptor[]
         action: {
           type: 'string',
           enum: ['create', 'update'],
-          description: 'Create a new global webhook or update an existing one.',
+          description: 'create links a project directory. update changes host config or the link of an existing webhook.',
         },
         id: {
           type: 'string',
           description: 'Required for update. Webhook id from webhook_list.',
         },
+        path: {
+          type: 'string',
+          description: 'Project-relative directory containing handler.mjs, handler.js, or handler.ts. Required for create. On update, deploys the files at this path, including edits in the same directory.',
+        },
         name: {
           type: 'string',
-          description: 'Display name. Required for create.',
+          description: 'Display name stored on the host. Create defaults to the directory name.',
         },
         description: {
           type: 'string',
-          description: 'Optional human-readable description.',
-        },
-        enabled: {
-          type: 'boolean',
-          description: 'Whether this webhook accepts incoming requests (create defaults to true).',
+          description: 'Note stored on the host. An empty string clears it on update.',
         },
         methods: {
           type: 'array',
           items: { type: 'string', enum: ['POST', 'GET', 'PUT', 'PATCH', 'DELETE'] },
-          description: 'Allowed HTTP methods (defaults to ["POST"]).',
+          description: 'HTTP methods this endpoint accepts. Create defaults to POST.',
         },
-        script: {
-          type: 'string',
-          description: 'JavaScript/ESM handler exporting default async function handle(req, ctx) or defining function handle(req, ctx). Required for create.',
+        verifier: {
+          type: 'object',
+          properties: {
+            preset: { type: 'string', enum: [...WEBHOOK_VERIFIER_PRESETS] },
+            secretName: { type: 'string' },
+            headerName: { type: 'string' },
+            prefix: { type: 'string' },
+            encoding: { type: 'string', enum: ['hex', 'base64'] },
+            toleranceSeconds: { type: 'integer' },
+          },
+          required: ['preset'],
+          additionalProperties: false,
+          description: 'Request verification config stored on the host. Built-in presets scaffold verifier.mjs automatically. Secrets and ctx.crypto are only available in verifier mode.',
         },
         secretNames: {
           type: 'array',
           items: { type: 'string' },
-          description: 'UPPER_SNAKE_CASE secret names available in ctx.secrets and ctx.crypto.',
-        },
-        generateSecrets: {
-          type: 'array',
-          items: { type: 'string' },
-          description: 'UPPER_SNAKE_CASE secret names to auto-generate as strong whsec_ values if not yet stored.',
+          description: 'UPPER_SNAKE_CASE names whose values can be set with secrets or generateSecrets. Stored on the host.',
         },
         targets: {
           type: 'array',
           items: {
             type: 'object',
             properties: {
-              key: { type: 'string', description: 'Route key used by ctx.trigger(key, ...) or declarative triggers.' },
-              automationId: { type: 'string', description: 'Target automation id from automation_list.' },
+              key: { type: 'string' },
+              automationId: { type: 'string' },
               concurrency: { type: 'string', enum: ['skip', 'queue-latest'] },
             },
             required: ['key', 'automationId'],
             additionalProperties: false,
           },
-          description: 'Optional bound automations (cross-project supported) exposed via ctx.targets and addressable by key.',
+          description: 'Automations this handler may trigger. concurrency is skip or queue-latest.',
         },
         timeoutMs: {
           type: 'integer',
-          minimum: 100,
-          maximum: 30000,
-          description: 'Script execution timeout in milliseconds (default 10000).',
+          description: 'Handler timeout in milliseconds, from 100 to 30000. Create defaults to 10000.',
         },
         cooldownSeconds: {
           type: 'integer',
-          minimum: 0,
-          maximum: 86400,
-          description: 'Minimum seconds between webhook triggers (0 disables cooldown).',
+          description: 'Minimum seconds between accepted requests, from 0 to 86400.',
+        },
+        enabled: {
+          type: 'boolean',
+          description: 'Whether this webhook accepts incoming requests. Create defaults to true.',
+        },
+        secrets: {
+          type: 'object',
+          additionalProperties: { type: 'string' },
+          description: 'Secret values for names in secretNames. Stored encrypted. Not written into the directory.',
+        },
+        generateSecrets: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Declared secret names to fill with a generated whsec_ value when no value is stored yet.',
         },
         rotateHookId: {
           type: 'boolean',
@@ -121,51 +136,10 @@ export const HOST_ACTION_WEBHOOK_DESCRIPTORS: HostActionSuperoneToolDescriptor[]
           items: { type: 'string' },
           minItems: 1,
           maxItems: 20,
-          description: 'Webhook ids from webhook_list to permanently delete.',
+          description: 'Webhook ids from webhook_list to unlink. Does not delete the project directory.',
         },
       },
       required: ['ids'],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: 'webhook_test',
-    description: WEBHOOK_TEST_DESCRIPTION,
-    inputSchema: {
-      type: 'object',
-      properties: {
-        webhookId: {
-          type: 'string',
-          description: 'Optional existing webhook id from webhook_list to test its saved script, targets, and secrets.',
-        },
-        script: {
-          type: 'string',
-          description: 'Draft JavaScript handler to evaluate (required unless webhookId is provided).',
-        },
-        method: {
-          type: 'string',
-          enum: ['POST', 'GET', 'PUT', 'PATCH', 'DELETE'],
-        },
-        path: { type: 'string' },
-        query: { type: 'object', additionalProperties: { type: 'string' } },
-        headers: { type: 'object', additionalProperties: { type: 'string' } },
-        body: { type: 'string' },
-        testSecrets: { type: 'object', additionalProperties: { type: 'string' } },
-        targets: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: {
-              key: { type: 'string' },
-              automationId: { type: 'string' },
-              concurrency: { type: 'string', enum: ['skip', 'queue-latest'] },
-            },
-            required: ['key', 'automationId'],
-            additionalProperties: false,
-          },
-        },
-        timeoutMs: { type: 'integer', minimum: 100, maximum: 30000 },
-      },
       additionalProperties: false,
     },
   },

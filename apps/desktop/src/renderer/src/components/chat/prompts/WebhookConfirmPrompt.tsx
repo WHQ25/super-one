@@ -81,6 +81,11 @@ export function WebhookConfirmPrompt({
               {item.description ? (
                 <p className="text-[11px] text-muted-foreground">{item.description}</p>
               ) : null}
+              {item.sourcePath ? (
+                <div className="truncate font-mono text-[11px] text-muted-foreground" title={item.sourcePath}>
+                  {item.sourcePath}
+                </div>
+              ) : null}
               {item.targets && item.targets.length > 0 ? (
                 <div className="space-y-1 border-t border-border/40 pt-1.5">
                   <div className="text-[11px] text-muted-foreground">

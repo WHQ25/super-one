@@ -1,28 +1,32 @@
+import { basename, isAbsolute, relative, resolve } from 'node:path'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import type {
-  Webhook,
-  WebhookConfirmItem,
-  WebhookConfirmPayload,
-  WebhookConfirmTargetView,
-  WebhookMethod,
-  WebhookTarget,
-  WebhookTestRequest,
+import {
+  WEBHOOK_VERIFIER_PRESETS,
+  type Webhook,
+  type WebhookConfirmItem,
+  type WebhookConfirmPayload,
+  type WebhookConfirmTargetView,
+  type WebhookMethod,
+  type WebhookTarget,
+  type WebhookVerifierConfig,
+  type WebhookVerifierPreset,
 } from '@superone/shared/agent-types'
 import {
   WEBHOOK_APPLY_DESCRIPTION,
   WEBHOOK_DELETE_DESCRIPTION,
   WEBHOOK_LIST_DESCRIPTION,
-  WEBHOOK_TEST_DESCRIPTION,
 } from '@superone/shared/superone-tool-descriptions'
 import {
   DEFAULT_WEBHOOK_TIMEOUT_MS,
-  MAX_WEBHOOK_SCRIPT_CHARS,
   MAX_WEBHOOK_TIMEOUT_MS,
   generateWebhookHookId,
   generateWebhookSecret,
   isValidWebhookSecretName,
+  isWebhookProjectDirectory,
+  readWebhookDirectory,
 } from '@superone/runtime/webhooks'
+import { getProjectId } from '../recent-folders'
 import { getAutomation } from '../db/db-automations'
 import {
   createWebhook,
@@ -50,24 +54,24 @@ export interface WebhookListArgs {
 export interface WebhookApplyArgs {
   action: 'create' | 'update'
   id?: string
+  path?: string
   name?: string
   description?: string
-  enabled?: boolean
   methods?: WebhookMethod[]
-  script?: string
+  verifier?: WebhookVerifierConfig
   secretNames?: string[]
-  generateSecrets?: string[]
   targets?: WebhookTarget[]
   timeoutMs?: number
   cooldownSeconds?: number
+  enabled?: boolean
+  secrets?: Record<string, string>
+  generateSecrets?: string[]
   rotateHookId?: boolean
 }
 
 export interface WebhookDeleteArgs {
   ids: string[]
 }
-
-const VALID_METHODS = new Set<WebhookMethod>(['POST', 'GET', 'PUT', 'PATCH', 'DELETE'])
 
 function toolResult(value: unknown, isError = false) {
   return {
@@ -92,55 +96,6 @@ function parseSecretNameList(raw: unknown, field: string): string[] | { error: s
   return unique
 }
 
-function parseMethods(raw: unknown): WebhookMethod[] | { error: string } {
-  if (raw === undefined) return ['POST']
-  if (!Array.isArray(raw) || raw.length === 0) {
-    return { error: 'methods must be a non-empty array of POST, GET, PUT, PATCH, or DELETE.' }
-  }
-  const out: WebhookMethod[] = []
-  for (const item of raw) {
-    const upper = typeof item === 'string' ? item.trim().toUpperCase() : ''
-    if (!VALID_METHODS.has(upper as WebhookMethod)) {
-      return { error: `Unsupported HTTP method: ${String(item)}` }
-    }
-    if (!out.includes(upper as WebhookMethod)) out.push(upper as WebhookMethod)
-  }
-  return out
-}
-
-function parseTargets(raw: unknown): WebhookTarget[] | { error: string } {
-  if (raw === undefined) return []
-  if (!Array.isArray(raw) || raw.length > 50) {
-    return { error: 'targets must be an array of at most 50 entries.' }
-  }
-  const out: WebhookTarget[] = []
-  const seen = new Set<string>()
-  for (const item of raw) {
-    if (!item || typeof item !== 'object') {
-      return { error: 'Each target must be an object with key and automationId.' }
-    }
-    const rec = item as Record<string, unknown>
-    const key = typeof rec.key === 'string' ? rec.key.trim() : ''
-    const automationId = typeof rec.automationId === 'string' ? rec.automationId.trim() : ''
-    if (!key || !automationId) {
-      return { error: 'Each target requires non-empty key and automationId.' }
-    }
-    if (seen.has(key)) {
-      return { error: `Duplicate target key: ${key}` }
-    }
-    seen.add(key)
-    if (rec.concurrency !== undefined && rec.concurrency !== 'skip' && rec.concurrency !== 'queue-latest') {
-      return { error: `Invalid target concurrency for ${key}: must be "skip" or "queue-latest".` }
-    }
-    out.push({
-      key,
-      automationId,
-      ...(rec.concurrency === 'skip' || rec.concurrency === 'queue-latest' ? { concurrency: rec.concurrency } : {}),
-    })
-  }
-  return out
-}
-
 function toTargetViews(targets: readonly WebhookTarget[]): WebhookConfirmTargetView[] {
   return targets.map((t) => {
     const automation = getAutomation(t.automationId)
@@ -155,15 +110,27 @@ function toTargetViews(targets: readonly WebhookTarget[]): WebhookConfirmTargetV
 
 async function webhookDetailResponse(webhook: Webhook) {
   const service = getWebhookService()
-  const webhookUrl = service
-    ? (service.getWebhookUrl(webhook.hookId) ?? (await service.ensureWebhookUrl(webhook.hookId).catch(() => null)))
-    : null
+  const resolved = service
+    ? await service.resolveWebhookUrl(webhook.hookId).catch(() => ({
+        webhookUrl: null,
+        webhookUrlStatus: 'mint_failed' as const,
+        webhookUrlError: undefined,
+      }))
+    : { webhookUrl: null, webhookUrlStatus: 'remote_unconfigured' as const, webhookUrlError: undefined }
   let configuredNames: string[] = []
   let recentDeliveries: unknown[] = []
   try {
     configuredNames = listWebhookSecretNames(webhook.id)
-    recentDeliveries = listWebhookDeliveries(webhook.id, 10)
+    recentDeliveries = listWebhookDeliveries(webhook.id, 10).map((entry) => ({
+      deliveryId: entry.deliveryId,
+      method: entry.method,
+      status: entry.status,
+      httpStatus: entry.httpStatus,
+      durationMs: entry.durationMs,
+      receivedAt: entry.receivedAt,
+    }))
   } catch {
+    // Detail still returns when the secret store or delivery log is unavailable.
   }
   const configured = new Set(configuredNames)
   const secretStatus: Record<string, 'configured' | 'missing'> = {}
@@ -180,14 +147,17 @@ async function webhookDetailResponse(webhook: Webhook) {
     ...(webhook.description ? { description: webhook.description } : {}),
     enabled: webhook.enabled,
     methods: webhook.methods,
-    script: webhook.script,
+    verifier: webhook.verifier ?? { preset: 'none' },
+    ...(webhook.source ? { source: webhook.source } : {}),
     secretNames: webhook.secretNames,
     secretStatus,
     targets: toTargetViews(webhook.targets),
     timeoutMs: webhook.timeoutMs,
     cooldownSeconds: webhook.cooldownSeconds,
-    webhookUrl,
+    webhookUrl: resolved.webhookUrl,
     relayConnected: service?.isRelayConnected() ?? false,
+    webhookUrlStatus: resolved.webhookUrlStatus,
+    ...(resolved.webhookUrlError ? { webhookUrlError: resolved.webhookUrlError } : {}),
     recentDeliveries,
     createdAt: webhook.createdAt,
     updatedAt: webhook.updatedAt,
@@ -202,7 +172,7 @@ async function requestWebhookConfirm(
   riskLevel: 'medium' | 'high',
 ): Promise<WebhookConfirmOutcome | { error: string }> {
   const session = deps.sessionHost?.getSession(deps.sessionId) as SessionTitleSetter | null | undefined
-  if (!session?.emitHostEvent) return { action: 'accept' }
+  if (!session?.emitHostEvent) return { error: 'Webhook confirmation is unavailable.' }
   try {
     return await webhookConfirms.open(
       session,
@@ -231,35 +201,39 @@ async function requestWebhookConfirm(
 
 function applySecrets(
   webhookId: string,
-  opts: { generateSecrets?: readonly string[]; confirmSecrets?: Record<string, string> },
+  opts: {
+    generateSecrets?: readonly string[]
+    secrets?: Record<string, string>
+    confirmSecrets?: Record<string, string>
+    declared?: readonly string[]
+  },
 ): void {
+  const allowed = opts.declared ? new Set(opts.declared) : null
+  const accept = (name: string) => !allowed || allowed.has(name)
   const existing = new Set(listWebhookSecretNames(webhookId))
   const newlyAdded: string[] = []
+  const write = (name: string, value: string) => {
+    if (!accept(name) || !isValidWebhookSecretName(name) || !value.trim()) return
+    const existedBefore = existing.has(name)
+    setWebhookSecret(webhookId, name, value)
+    if (!existedBefore) {
+      existing.add(name)
+      newlyAdded.push(name)
+    }
+  }
   try {
-    if (opts.generateSecrets) {
-      for (const name of opts.generateSecrets) {
-        if (existing.has(name)) continue
-        setWebhookSecret(webhookId, name, generateWebhookSecret())
-        existing.add(name)
-        newlyAdded.push(name)
-      }
+    for (const name of opts.generateSecrets ?? []) {
+      if (existing.has(name) || !accept(name)) continue
+      write(name, generateWebhookSecret())
     }
-    if (opts.confirmSecrets) {
-      for (const [name, value] of Object.entries(opts.confirmSecrets)) {
-        if (!isValidWebhookSecretName(name) || !value.trim()) continue
-        const existedBefore = existing.has(name)
-        setWebhookSecret(webhookId, name, value)
-        if (!existedBefore) {
-          existing.add(name)
-          newlyAdded.push(name)
-        }
-      }
-    }
+    for (const [name, value] of Object.entries(opts.secrets ?? {})) write(name, value)
+    for (const [name, value] of Object.entries(opts.confirmSecrets ?? {})) write(name, value)
   } catch (err) {
     for (const name of newlyAdded) {
       try {
         deleteWebhookSecret(webhookId, name)
       } catch {
+        // Keep rolling back the other new secrets, then rethrow the original error.
       }
     }
     throw err
@@ -297,82 +271,299 @@ export async function webhookListHandler(args: WebhookListArgs) {
       ...(w.description ? { description: w.description } : {}),
       enabled: w.enabled,
       methods: w.methods,
+      verifier: w.verifier ?? { preset: 'none' },
       targetCount: w.targets.length,
       targets: toTargetViews(w.targets),
+      ...(w.source ? { source: { status: w.source.status, path: w.source.path, directory: w.source.directory } } : {}),
       webhookUrl: service?.getWebhookUrl(w.hookId) ?? null,
       updatedAt: w.updatedAt,
     })),
   })
 }
 
+function currentProjectPath(deps: WebhookToolDeps): string | null {
+  return deps.sessionHost?.getSession(deps.sessionId)?.projectPath ?? null
+}
+
+function lookupProjectId(projectPath: string): string | null {
+  try {
+    return getProjectId(projectPath)
+  } catch {
+    return null
+  }
+}
+
+function resolveApplyPath(projectPath: string, input: string): { directory: string; relativePath: string } | { error: string } {
+  const trimmed = input.trim()
+  if (!trimmed) return { error: 'path is required.' }
+  const directory = isAbsolute(trimmed) ? resolve(trimmed) : resolve(projectPath, trimmed)
+  const rel = relative(projectPath, directory)
+  if (!rel || rel.startsWith('..') || isAbsolute(rel) || !isWebhookProjectDirectory(projectPath, directory)) {
+    return { error: 'Webhook handler directory must exist inside the current project.' }
+  }
+  return { directory, relativePath: rel.split('\\').join('/') }
+}
+
+function linkedWebhook(directory: string): Webhook | undefined {
+  const resolved = resolve(directory)
+  return listWebhooks().find((webhook) => webhook.source?.directory && resolve(webhook.source.directory) === resolved)
+}
+
+function secretValues(raw: unknown): Record<string, string> | { error: string } {
+  if (raw === undefined) return {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { error: 'secrets must be an object of name to value.' }
+  const out: Record<string, string> = {}
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!isValidWebhookSecretName(key)) return { error: `Invalid secret name: ${key}` }
+    if (typeof value !== 'string' || !value.trim()) return { error: `Secret ${key} must be a non-empty string.` }
+    out[key] = value
+  }
+  return out
+}
+
+function unknownSecretNames(names: readonly string[], declared: readonly string[]): string | null {
+  const allowed = new Set(declared)
+  const unknown = names.filter((name) => !allowed.has(name))
+  return unknown.length > 0 ? `Declare ${unknown.join(', ')} in secretNames before setting a value.` : null
+}
+
+function isFieldError(value: unknown): value is { error: string } {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value) && typeof (value as { error?: unknown }).error === 'string')
+}
+
+function parseOptionalText(raw: unknown, field: string, allowEmpty = false): string | undefined | { error: string } {
+  if (raw === undefined) return undefined
+  if (typeof raw !== 'string') return { error: `${field} must be a string.` }
+  const trimmed = raw.trim()
+  if (!trimmed && !allowEmpty) return { error: `${field} must be a non-empty string.` }
+  return trimmed
+}
+
+function parseMethods(raw: unknown): WebhookMethod[] | undefined | { error: string } {
+  if (raw === undefined) return undefined
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return { error: 'methods must be a non-empty array of POST, GET, PUT, PATCH, or DELETE.' }
+  }
+  const allowed = new Set<WebhookMethod>(['POST', 'GET', 'PUT', 'PATCH', 'DELETE'])
+  const out: WebhookMethod[] = []
+  for (const item of raw) {
+    const upper = typeof item === 'string' ? item.trim().toUpperCase() : ''
+    if (!allowed.has(upper as WebhookMethod)) return { error: `Unsupported HTTP method: ${String(item)}` }
+    if (!out.includes(upper as WebhookMethod)) out.push(upper as WebhookMethod)
+  }
+  return out
+}
+
+function parseTargets(raw: unknown): WebhookTarget[] | undefined | { error: string } {
+  if (raw === undefined) return undefined
+  if (!Array.isArray(raw)) return { error: 'targets must be an array.' }
+  const out: WebhookTarget[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') return { error: 'Each target must be an object with key and automationId.' }
+    const rec = item as Record<string, unknown>
+    const key = typeof rec.key === 'string' ? rec.key.trim() : ''
+    const automationId = typeof rec.automationId === 'string' ? rec.automationId.trim() : ''
+    if (!key || !automationId) return { error: 'Each target requires non-empty key and automationId.' }
+    if (seen.has(key)) return { error: `Duplicate target key: ${key}` }
+    seen.add(key)
+    if (rec.concurrency !== undefined && rec.concurrency !== 'skip' && rec.concurrency !== 'queue-latest') {
+      return { error: `Invalid target concurrency for ${key}.` }
+    }
+    out.push({
+      key,
+      automationId,
+      ...(rec.concurrency === 'skip' || rec.concurrency === 'queue-latest' ? { concurrency: rec.concurrency } : {}),
+    })
+  }
+  return out
+}
+
+function parseBoundedInt(raw: unknown, field: string, min: number, max: number): number | undefined | { error: string } {
+  if (raw === undefined) return undefined
+  if (typeof raw !== 'number' || !Number.isInteger(raw)) return { error: `${field} must be an integer.` }
+  if (raw < min || raw > max) return { error: `${field} must be between ${min} and ${max}.` }
+  return raw
+}
+
+const VALID_VERIFIER_PRESETS = new Set<WebhookVerifierPreset>(WEBHOOK_VERIFIER_PRESETS)
+
+function parseVerifierArg(raw: unknown): WebhookVerifierConfig | undefined | { error: string } {
+  if (raw === undefined) return undefined
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { error: 'verifier must be an object with a preset.' }
+  }
+  const obj = raw as Record<string, unknown>
+  if (typeof obj.preset !== 'string' || !VALID_VERIFIER_PRESETS.has(obj.preset as WebhookVerifierPreset)) {
+    return { error: `verifier.preset must be one of: ${WEBHOOK_VERIFIER_PRESETS.join(', ')}.` }
+  }
+  const secretName = parseOptionalText(obj.secretName, 'verifier.secretName')
+  if (isFieldError(secretName)) return secretName
+  if (secretName && !isValidWebhookSecretName(secretName)) {
+    return { error: 'verifier.secretName must use UPPER_SNAKE_CASE.' }
+  }
+  const headerName = parseOptionalText(obj.headerName, 'verifier.headerName')
+  if (isFieldError(headerName)) return headerName
+  const prefix = typeof obj.prefix === 'string' ? obj.prefix : undefined
+  if (obj.encoding !== undefined && obj.encoding !== 'hex' && obj.encoding !== 'base64') {
+    return { error: 'verifier.encoding must be "hex" or "base64".' }
+  }
+  const toleranceSeconds = parseBoundedInt(obj.toleranceSeconds, 'verifier.toleranceSeconds', 10, 3600)
+  if (isFieldError(toleranceSeconds)) return toleranceSeconds
+  return {
+    preset: obj.preset as WebhookVerifierPreset,
+    ...(secretName ? { secretName } : {}),
+    ...(headerName ? { headerName } : {}),
+    ...(prefix ? { prefix } : {}),
+    ...(obj.encoding === 'hex' || obj.encoding === 'base64' ? { encoding: obj.encoding } : {}),
+    ...(toleranceSeconds !== undefined ? { toleranceSeconds } : {}),
+  }
+}
+
+interface ParsedApplyConfig {
+  name?: string
+  description?: string
+  methods?: WebhookMethod[]
+  verifier?: WebhookVerifierConfig
+  secretNames?: string[]
+  targets?: WebhookTarget[]
+  timeoutMs?: number
+  cooldownSeconds?: number
+}
+
+function parseApplyConfig(args: WebhookApplyArgs): ParsedApplyConfig | { error: string } {
+  const name = parseOptionalText(args.name, 'name')
+  if (isFieldError(name)) return name
+  const description = parseOptionalText(args.description, 'description', true)
+  if (isFieldError(description)) return description
+  const methods = parseMethods(args.methods)
+  if (isFieldError(methods)) return methods
+  const verifier = parseVerifierArg(args.verifier)
+  if (isFieldError(verifier)) return verifier
+  const secretNames = args.secretNames === undefined ? undefined : parseSecretNameList(args.secretNames, 'secretNames')
+  if (isFieldError(secretNames)) return secretNames
+  const targets = parseTargets(args.targets)
+  if (isFieldError(targets)) return targets
+  const timeoutMs = parseBoundedInt(args.timeoutMs, 'timeoutMs', 100, MAX_WEBHOOK_TIMEOUT_MS)
+  if (isFieldError(timeoutMs)) return timeoutMs
+  const cooldownSeconds = parseBoundedInt(args.cooldownSeconds, 'cooldownSeconds', 0, 86_400)
+  if (isFieldError(cooldownSeconds)) return cooldownSeconds
+  return {
+    ...(name !== undefined ? { name } : {}),
+    ...(description !== undefined ? { description } : {}),
+    ...(methods !== undefined ? { methods } : {}),
+    ...(verifier !== undefined ? { verifier } : {}),
+    ...(secretNames !== undefined ? { secretNames } : {}),
+    ...(targets !== undefined ? { targets } : {}),
+    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+    ...(cooldownSeconds !== undefined ? { cooldownSeconds } : {}),
+  }
+}
+
+function confirmItem(webhook: { name: string; description?: string; enabled: boolean; methods: Webhook['methods']; secretNames: string[]; targets: WebhookTarget[]; timeoutMs: number; cooldownSeconds: number; source?: Webhook['source'] }, extra: Partial<WebhookConfirmItem> = {}): WebhookConfirmItem {
+  return {
+    name: webhook.name,
+    ...(webhook.description ? { description: webhook.description } : {}),
+    enabled: webhook.enabled,
+    methods: webhook.methods,
+    ...(webhook.source?.path ? { sourcePath: webhook.source.path } : {}),
+    ...(webhook.secretNames.length > 0 ? { secretNames: webhook.secretNames } : {}),
+    ...(webhook.targets.length > 0 ? { targets: toTargetViews(webhook.targets) } : {}),
+    timeoutMs: webhook.timeoutMs,
+    cooldownSeconds: webhook.cooldownSeconds,
+    ...extra,
+  }
+}
+
 export async function webhookApplyHandler(args: WebhookApplyArgs, deps: WebhookToolDeps) {
   if (args.action !== 'create' && args.action !== 'update') {
     return toolResult({ status: 'error', message: 'action must be "create" or "update".' }, true)
   }
+  const projectPath = currentProjectPath(deps)
+  if (!projectPath) {
+    return toolResult({ status: 'error', message: 'No project path for the current session. Open a project first.' }, true)
+  }
   const generateSecrets = parseSecretNameList(args.generateSecrets, 'generateSecrets')
-  if ('error' in generateSecrets) return toolResult({ status: 'error', message: generateSecrets.error }, true)
+  if (isFieldError(generateSecrets)) return toolResult({ status: 'error', message: generateSecrets.error }, true)
+  const secrets = secretValues(args.secrets)
+  if (isFieldError(secrets)) return toolResult({ status: 'error', message: secrets.error }, true)
+  const config = parseApplyConfig(args)
+  if (isFieldError(config)) return toolResult({ status: 'error', message: config.error }, true)
 
   if (args.action === 'create') {
-    const name = typeof args.name === 'string' ? args.name.trim() : ''
-    const script = typeof args.script === 'string' ? args.script.trim() : ''
-    if (!name) return toolResult({ status: 'error', message: 'name is required for create.' }, true)
-    if (!script) return toolResult({ status: 'error', message: 'script is required for create.' }, true)
-    if (script.length > MAX_WEBHOOK_SCRIPT_CHARS) {
-      return toolResult({ status: 'error', message: `script must be <= ${MAX_WEBHOOK_SCRIPT_CHARS} characters.` }, true)
+    if (typeof args.path !== 'string' || !args.path.trim()) {
+      return toolResult({ status: 'error', message: 'path is required for create. Write a handler file first.' }, true)
     }
-    const methods = parseMethods(args.methods)
-    if ('error' in methods) return toolResult({ status: 'error', message: methods.error }, true)
-    const secretNames = parseSecretNameList(args.secretNames, 'secretNames')
-    if ('error' in secretNames) return toolResult({ status: 'error', message: secretNames.error }, true)
-    const targets = parseTargets(args.targets)
-    if ('error' in targets) return toolResult({ status: 'error', message: targets.error }, true)
-    const mergedSecretNames = [...new Set([...secretNames, ...generateSecrets])]
+    const resolved = resolveApplyPath(projectPath, args.path)
+    if ('error' in resolved) return toolResult({ status: 'error', message: resolved.error }, true)
+    const read = readWebhookDirectory(resolved.directory)
+    if (!read.ok) return toolResult({ status: 'error', message: read.error }, true)
+    const existingLink = linkedWebhook(resolved.directory)
+    if (existingLink) {
+      return toolResult({
+        status: 'error',
+        message: `This directory is already linked as ${existingLink.id}. Call webhook_apply with action "update" and that id.`,
+        id: existingLink.id,
+      }, true)
+    }
+    const declared = config.secretNames ?? []
+    const undeclared = unknownSecretNames([...Object.keys(secrets), ...generateSecrets], declared)
+    if (undeclared) return toolResult({ status: 'error', message: undeclared }, true)
     const hookId = generateWebhookHookId()
-    const timeoutMs = typeof args.timeoutMs === 'number'
-      ? Math.max(100, Math.min(Math.round(args.timeoutMs), MAX_WEBHOOK_TIMEOUT_MS))
-      : DEFAULT_WEBHOOK_TIMEOUT_MS
-    const cooldownSeconds = typeof args.cooldownSeconds === 'number'
-      ? Math.max(0, Math.min(Math.round(args.cooldownSeconds), 86_400))
-      : 0
-
-    const item: WebhookConfirmItem = {
-      hookId,
-      name,
-      ...(args.description?.trim() ? { description: args.description.trim() } : {}),
-      enabled: args.enabled !== false,
-      methods,
-      script,
-      ...(mergedSecretNames.length > 0 ? { secretNames: mergedSecretNames } : {}),
-      ...(targets.length > 0 ? { targets: toTargetViews(targets) } : {}),
-      timeoutMs,
-      cooldownSeconds,
-    }
+    const projectId = lookupProjectId(projectPath)
+    const name = config.name ?? basename(resolved.directory)
+    const preview = confirmItem(
+      {
+        name,
+        ...(config.description ? { description: config.description } : {}),
+        enabled: args.enabled !== false,
+        methods: config.methods ?? ['POST'],
+        secretNames: declared,
+        targets: config.targets ?? [],
+        timeoutMs: config.timeoutMs ?? DEFAULT_WEBHOOK_TIMEOUT_MS,
+        cooldownSeconds: config.cooldownSeconds ?? 0,
+        source: {
+          path: resolved.relativePath,
+          directory: resolved.directory,
+          handlerFile: read.handlerFile,
+          status: 'ok',
+          ...(projectId ? { projectId } : {}),
+        },
+      },
+      { hookId },
+    )
     const outcome = await requestWebhookConfirm(
       deps,
-      { operation: 'create', items: [item] },
+      { operation: 'create', items: [preview] },
       'mcp__superone__webhook_apply',
-      { action: 'create', name },
+      { action: 'create', path: resolved.relativePath },
       'high',
     )
     if ('error' in outcome) return toolResult({ status: 'error', message: outcome.error }, true)
     if (outcome.action !== 'accept') {
       return toolResult({ status: 'cancelled', message: 'User did not approve webhook creation.' }, true)
     }
-
-    const created = createWebhook({
-      hookId,
-      name,
-      description: args.description,
-      enabled: args.enabled,
-      methods,
-      script,
-      secretNames: mergedSecretNames,
-      targets,
-      timeoutMs,
-      cooldownSeconds,
-    })
+    let created: Webhook
     try {
-      applySecrets(created.id, { generateSecrets, confirmSecrets: outcome.webhookSecrets })
+      created = createWebhook({
+        hookId,
+        directory: resolved.directory,
+        ...(projectId ? { projectId, relativePath: resolved.relativePath } : {}),
+        enabled: args.enabled,
+        name,
+        ...(config.description !== undefined ? { description: config.description } : {}),
+        ...(config.methods ? { methods: config.methods } : {}),
+        ...(config.verifier ? { verifier: config.verifier } : {}),
+        ...(config.secretNames ? { secretNames: config.secretNames } : {}),
+        ...(config.targets ? { targets: config.targets } : {}),
+        ...(config.timeoutMs !== undefined ? { timeoutMs: config.timeoutMs } : {}),
+        ...(config.cooldownSeconds !== undefined ? { cooldownSeconds: config.cooldownSeconds } : {}),
+      })
+    } catch (err) {
+      return toolResult({ status: 'error', message: err instanceof Error ? err.message : String(err) }, true)
+    }
+    try {
+      applySecrets(created.id, { generateSecrets, secrets, confirmSecrets: outcome.webhookSecrets, declared })
     } catch (err) {
       deleteWebhook(created.id)
       return toolResult({ status: 'error', message: err instanceof Error ? err.message : String(err) }, true)
@@ -383,87 +574,145 @@ export async function webhookApplyHandler(args: WebhookApplyArgs, deps: WebhookT
   }
 
   const id = typeof args.id === 'string' ? args.id.trim() : ''
-  if (!id) return toolResult({ status: 'error', message: 'id is required for update.' }, true)
+  if (!id) return toolResult({ status: 'error', message: 'id is required for update. Call webhook_list first.' }, true)
   const existing = getWebhook(id)
   if (!existing) return toolResult({ status: 'error', message: `Webhook not found: ${id}` }, true)
-
-  const methods = args.methods !== undefined ? parseMethods(args.methods) : undefined
-  if (methods && 'error' in methods) return toolResult({ status: 'error', message: methods.error }, true)
-  const secretNames = args.secretNames !== undefined ? parseSecretNameList(args.secretNames, 'secretNames') : undefined
-  if (secretNames && 'error' in secretNames) return toolResult({ status: 'error', message: secretNames.error }, true)
-  const targets = args.targets !== undefined ? parseTargets(args.targets) : undefined
-  if (targets && 'error' in targets) return toolResult({ status: 'error', message: targets.error }, true)
-  if (args.script !== undefined) {
-    const trimmed = args.script.trim()
-    if (!trimmed) return toolResult({ status: 'error', message: 'script must be non-empty.' }, true)
-    if (trimmed.length > MAX_WEBHOOK_SCRIPT_CHARS) {
-      return toolResult({ status: 'error', message: `script must be <= ${MAX_WEBHOOK_SCRIPT_CHARS} characters.` }, true)
-    }
+  const configTouched = config.name !== undefined
+    || config.description !== undefined
+    || config.methods !== undefined
+    || config.verifier !== undefined
+    || config.secretNames !== undefined
+    || config.targets !== undefined
+    || config.timeoutMs !== undefined
+    || config.cooldownSeconds !== undefined
+  const hasChange = configTouched || args.enabled !== undefined || args.rotateHookId === true || args.path !== undefined || generateSecrets.length > 0 || Object.keys(secrets).length > 0
+  if (!hasChange) {
+    return toolResult({ status: 'error', message: 'update needs at least one of: path, name, description, methods, verifier, secretNames, targets, timeoutMs, cooldownSeconds, enabled, secrets, generateSecrets, rotateHookId.' }, true)
   }
 
-  const nextSecretNames = secretNames
-    ? [...new Set([...secretNames, ...generateSecrets])]
-    : generateSecrets.length > 0
-      ? [...new Set([...existing.secretNames, ...generateSecrets])]
-      : undefined
+  let nextDirectory = existing.source?.directory
+  let nextRelative = existing.source?.path
+  let nextProjectId = existing.source?.projectId
+  if (args.path !== undefined) {
+    const resolved = resolveApplyPath(projectPath, args.path)
+    if ('error' in resolved) return toolResult({ status: 'error', message: resolved.error }, true)
+    const read = readWebhookDirectory(resolved.directory)
+    if (!read.ok) return toolResult({ status: 'error', message: read.error }, true)
+    const other = linkedWebhook(resolved.directory)
+    if (other && other.id !== existing.id) {
+      return toolResult({ status: 'error', message: `This directory is already linked as ${other.id}.`, id: other.id }, true)
+    }
+    nextDirectory = resolved.directory
+    nextRelative = resolved.relativePath
+    nextProjectId = lookupProjectId(projectPath) ?? undefined
+  }
+  const declared = config.secretNames ?? existing.secretNames
+  const undeclared = unknownSecretNames([...Object.keys(secrets), ...generateSecrets], declared)
+  if (undeclared) return toolResult({ status: 'error', message: undeclared }, true)
+
+  const nextName = config.name ?? existing.name
+  const nextDescription = config.description !== undefined ? config.description : (existing.description ?? '')
+  const nextMethods = config.methods ?? existing.methods
+  const nextVerifier = config.verifier ?? existing.verifier ?? { preset: 'none' }
+  const prevVerifier = existing.verifier ?? { preset: 'none' }
+  const nextSecretNames = config.secretNames ?? existing.secretNames
+  const nextTargets = config.targets ?? existing.targets
+  const nextTimeout = config.timeoutMs ?? existing.timeoutMs
+  const nextCooldown = config.cooldownSeconds ?? existing.cooldownSeconds
   const changes: Array<{ field: string; from?: string; to?: string }> = []
-  if (args.name !== undefined && args.name.trim() !== existing.name) {
-    changes.push({ field: 'name', from: existing.name, to: args.name.trim() })
+  if (nextName !== existing.name) changes.push({ field: 'name', from: existing.name, to: nextName })
+  if (nextDescription !== (existing.description ?? '')) {
+    changes.push({ field: 'description', from: existing.description, to: nextDescription })
+  }
+  if (JSON.stringify(nextMethods) !== JSON.stringify(existing.methods)) {
+    changes.push({ field: 'methods', from: existing.methods.join(', '), to: nextMethods.join(', ') })
+  }
+  if (JSON.stringify(nextVerifier) !== JSON.stringify(prevVerifier)) {
+    changes.push({ field: 'verifier', from: prevVerifier.preset, to: nextVerifier.preset })
+  }
+  if (JSON.stringify(nextSecretNames) !== JSON.stringify(existing.secretNames)) {
+    changes.push({ field: 'secretNames', from: existing.secretNames.join(', '), to: nextSecretNames.join(', ') })
+  }
+  if (JSON.stringify(nextTargets) !== JSON.stringify(existing.targets)) {
+    changes.push({ field: 'targets', from: JSON.stringify(existing.targets), to: JSON.stringify(nextTargets) })
+  }
+  if (nextTimeout !== existing.timeoutMs) changes.push({ field: 'timeoutMs', from: String(existing.timeoutMs), to: String(nextTimeout) })
+  if (nextCooldown !== existing.cooldownSeconds) {
+    changes.push({ field: 'cooldownSeconds', from: String(existing.cooldownSeconds), to: String(nextCooldown) })
   }
   if (args.enabled !== undefined && args.enabled !== existing.enabled) {
     changes.push({ field: 'enabled', from: String(existing.enabled), to: String(args.enabled) })
   }
-  if (args.script !== undefined && args.script !== existing.script) {
-    changes.push({ field: 'script', from: `${existing.script.length} chars`, to: `${args.script.length} chars` })
+  if (args.path !== undefined && nextRelative && nextRelative !== existing.source?.path) {
+    changes.push({ field: 'path', from: existing.source?.path, to: nextRelative })
   }
-  if (targets !== undefined) {
-    changes.push({ field: 'targets', from: `${existing.targets.length} targets`, to: `${targets.length} targets` })
+  if (args.rotateHookId) changes.push({ field: 'hookId', from: existing.hookId, to: '(rotated)' })
+  if (Object.keys(secrets).length > 0 || generateSecrets.length > 0) {
+    changes.push({ field: 'secrets', to: [...Object.keys(secrets), ...generateSecrets].join(', ') })
   }
-  if (args.rotateHookId) {
-    changes.push({ field: 'hookId', from: existing.hookId, to: '(rotated)' })
-  }
-
   const service = getWebhookService()
-  const item: WebhookConfirmItem = {
+  const item = confirmItem({
+    name: nextName,
+    ...(nextDescription ? { description: nextDescription } : {}),
+    enabled: args.enabled ?? existing.enabled,
+    methods: nextMethods,
+    secretNames: nextSecretNames,
+    targets: nextTargets,
+    timeoutMs: nextTimeout,
+    cooldownSeconds: nextCooldown,
+    source: {
+      ...(existing.source?.projectId || nextProjectId ? { projectId: nextProjectId ?? existing.source?.projectId } : {}),
+      path: nextRelative ?? existing.source?.path ?? '',
+      directory: nextDirectory ?? existing.source?.directory ?? '',
+      handlerFile: existing.source?.handlerFile ?? '',
+      status: existing.source?.status ?? 'ok',
+    },
+  }, {
     id: existing.id,
     hookId: existing.hookId,
-    name: args.name?.trim() || existing.name,
-    description: args.description !== undefined ? args.description : existing.description,
-    enabled: args.enabled ?? existing.enabled,
-    methods: methods ?? existing.methods,
-    script: args.script ?? existing.script,
-    secretNames: nextSecretNames ?? existing.secretNames,
-    targets: toTargetViews(targets ?? existing.targets),
     webhookUrl: service?.getWebhookUrl(existing.hookId) ?? undefined,
-    timeoutMs: args.timeoutMs ?? existing.timeoutMs,
-    cooldownSeconds: args.cooldownSeconds ?? existing.cooldownSeconds,
-  }
+  })
   const outcome = await requestWebhookConfirm(
     deps,
     { operation: 'update', items: [item], ...(changes.length > 0 ? { changes } : {}) },
     'mcp__superone__webhook_apply',
-    { action: 'update', id: existing.id, name: item.name },
-    args.script !== undefined ? 'high' : 'medium',
+    { action: 'update', id: existing.id },
+    args.rotateHookId || Object.keys(secrets).length > 0 || generateSecrets.length > 0 ? 'high' : 'medium',
   )
   if ('error' in outcome) return toolResult({ status: 'error', message: outcome.error }, true)
   if (outcome.action !== 'accept') {
     return toolResult({ status: 'cancelled', message: 'User did not approve webhook update.' }, true)
   }
 
-  const updated = updateWebhook(id, {
-    ...(args.name !== undefined ? { name: args.name } : {}),
-    ...(args.description !== undefined ? { description: args.description } : {}),
-    ...(args.enabled !== undefined ? { enabled: args.enabled } : {}),
-    ...(methods ? { methods } : {}),
-    ...(args.script !== undefined ? { script: args.script } : {}),
-    ...(nextSecretNames ? { secretNames: nextSecretNames } : {}),
-    ...(targets ? { targets } : {}),
-    ...(args.timeoutMs !== undefined ? { timeoutMs: args.timeoutMs } : {}),
-    ...(args.cooldownSeconds !== undefined ? { cooldownSeconds: args.cooldownSeconds } : {}),
-    ...(args.rotateHookId ? { rotateHookId: true } : {}),
-  })
-  if (!updated) return toolResult({ status: 'error', message: `Webhook not found: ${id}` }, true)
-  applySecrets(updated.id, { generateSecrets, confirmSecrets: outcome.webhookSecrets })
+  let updated: Webhook | undefined
+  try {
+    updated = updateWebhook(id, {
+      ...(config.name !== undefined ? { name: config.name } : {}),
+      ...(config.description !== undefined ? { description: config.description } : {}),
+      ...(config.methods ? { methods: config.methods } : {}),
+      ...(config.verifier ? { verifier: config.verifier } : {}),
+      ...(config.secretNames ? { secretNames: config.secretNames } : {}),
+      ...(config.targets ? { targets: config.targets } : {}),
+      ...(config.timeoutMs !== undefined ? { timeoutMs: config.timeoutMs } : {}),
+      ...(config.cooldownSeconds !== undefined ? { cooldownSeconds: config.cooldownSeconds } : {}),
+      ...(args.enabled !== undefined ? { enabled: args.enabled } : {}),
+      ...(args.rotateHookId ? { rotateHookId: true } : {}),
+      ...(args.path !== undefined && nextDirectory ? {
+        directory: nextDirectory,
+        projectId: nextProjectId ?? null,
+        relativePath: nextProjectId ? nextRelative ?? null : null,
+      } : {}),
+    })
+    if (!updated) return toolResult({ status: 'error', message: `Webhook not found: ${id}` }, true)
+    applySecrets(updated.id, {
+      generateSecrets,
+      secrets,
+      confirmSecrets: outcome.webhookSecrets,
+      declared: updated.secretNames,
+    })
+  } catch (err) {
+    return toolResult({ status: 'error', message: err instanceof Error ? err.message : String(err) }, true)
+  }
   notifyWebhooksChanged(updated.id)
   await syncWebhookRoutes()
   return toolResult({ status: 'ok', action: 'update', webhook: await webhookDetailResponse(updated) })
@@ -520,28 +769,7 @@ export async function webhookDeleteHandler(args: WebhookDeleteArgs, deps: Webhoo
   })
 }
 
-export async function webhookTestHandler(args: WebhookTestRequest) {
-  const service = getWebhookService()
-  if (!service) {
-    return toolResult({ status: 'error', message: 'Webhook service is not initialized.' }, true)
-  }
-  const result = await service.testWebhook(args)
-  return toolResult(
-    {
-      status: result.ok ? 'ok' : 'error',
-      ...result,
-    },
-    !result.ok,
-  )
-}
-
 export function registerWebhookTools(server: McpServer, deps: BuiltInSuperoneToolDeps): void {
-  const targetSchema = z.object({
-    key: z.string(),
-    automationId: z.string(),
-    concurrency: z.enum(['skip', 'queue-latest']).optional(),
-  })
-
   server.registerTool(
     'webhook_list',
     {
@@ -562,16 +790,29 @@ export function registerWebhookTools(server: McpServer, deps: BuiltInSuperoneToo
       inputSchema: {
         action: z.enum(['create', 'update']),
         id: z.string().optional(),
+        path: z.string().optional(),
         name: z.string().optional(),
         description: z.string().optional(),
-        enabled: z.boolean().optional(),
         methods: z.array(z.enum(['POST', 'GET', 'PUT', 'PATCH', 'DELETE'])).optional(),
-        script: z.string().optional(),
+        verifier: z.object({
+          preset: z.enum(WEBHOOK_VERIFIER_PRESETS as [WebhookVerifierPreset, ...WebhookVerifierPreset[]]),
+          secretName: z.string().optional(),
+          headerName: z.string().optional(),
+          prefix: z.string().optional(),
+          encoding: z.enum(['hex', 'base64']).optional(),
+          toleranceSeconds: z.number().int().optional(),
+        }).optional(),
         secretNames: z.array(z.string()).optional(),
+        targets: z.array(z.object({
+          key: z.string(),
+          automationId: z.string(),
+          concurrency: z.enum(['skip', 'queue-latest']).optional(),
+        })).optional(),
+        timeoutMs: z.number().int().optional(),
+        cooldownSeconds: z.number().int().optional(),
+        enabled: z.boolean().optional(),
+        secrets: z.record(z.string(), z.string()).optional(),
         generateSecrets: z.array(z.string()).optional(),
-        targets: z.array(targetSchema).optional(),
-        timeoutMs: z.number().int().min(100).max(MAX_WEBHOOK_TIMEOUT_MS).optional(),
-        cooldownSeconds: z.number().int().min(0).max(86400).optional(),
         rotateHookId: z.boolean().optional(),
       },
     },
@@ -587,25 +828,5 @@ export function registerWebhookTools(server: McpServer, deps: BuiltInSuperoneToo
       },
     },
     (args) => webhookDeleteHandler(args as WebhookDeleteArgs, deps),
-  )
-
-  server.registerTool(
-    'webhook_test',
-    {
-      description: WEBHOOK_TEST_DESCRIPTION,
-      inputSchema: {
-        webhookId: z.string().optional(),
-        script: z.string().optional(),
-        method: z.enum(['POST', 'GET', 'PUT', 'PATCH', 'DELETE']).optional(),
-        path: z.string().optional(),
-        query: z.record(z.string(), z.string()).optional(),
-        headers: z.record(z.string(), z.string()).optional(),
-        body: z.string().optional(),
-        testSecrets: z.record(z.string(), z.string()).optional(),
-        targets: z.array(targetSchema).optional(),
-        timeoutMs: z.number().int().min(100).max(MAX_WEBHOOK_TIMEOUT_MS).optional(),
-      },
-    },
-    (args) => webhookTestHandler(args as WebhookTestRequest),
   )
 }

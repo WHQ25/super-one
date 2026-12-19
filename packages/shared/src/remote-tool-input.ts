@@ -370,6 +370,9 @@ function sanitizeWorkflowInput(toolName: string, input: string): string {
     'automation_list',
     'automation_apply',
     'automation_delete',
+    'webhook_list',
+    'webhook_apply',
+    'webhook_delete',
     'config_apply',
     'environment_get_info',
     'project_list',
@@ -394,6 +397,12 @@ function sanitizeWorkflowInput(toolName: string, input: string): string {
   } else if (bare === 'automation_apply') {
     copyDefined(source, safe, ['action', 'name', 'enabled'])
   } else if (bare === 'automation_delete' && Array.isArray(source.ids)) {
+    safe.ids = source.ids.map(() => '')
+  } else if (bare === 'webhook_list') {
+    copyDefined(source, safe, ['id'])
+  } else if (bare === 'webhook_apply') {
+    copyDefined(source, safe, ['action', 'name', 'path', 'enabled'])
+  } else if (bare === 'webhook_delete' && Array.isArray(source.ids)) {
     safe.ids = source.ids.map(() => '')
   } else if (bare === 'config_apply') {
     const resource = source.resource && typeof source.resource === 'object' && !Array.isArray(source.resource)

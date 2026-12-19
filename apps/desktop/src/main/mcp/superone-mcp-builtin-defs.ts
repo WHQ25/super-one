@@ -44,7 +44,6 @@ export const WEBHOOK_TOOL_NAMES = [
   'webhook_list',
   'webhook_apply',
   'webhook_delete',
-  'webhook_test',
 ] as const
 
 export const BOT_TOOL_NAMES = [

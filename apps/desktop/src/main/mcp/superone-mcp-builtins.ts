@@ -138,7 +138,6 @@ import {
   webhookApplyHandler,
   webhookDeleteHandler,
   webhookListHandler,
-  webhookTestHandler,
   type WebhookApplyArgs,
   type WebhookDeleteArgs,
   type WebhookListArgs,
@@ -415,8 +414,6 @@ export async function executeBuiltInSuperoneTool(
       return webhookApplyHandler(args as unknown as WebhookApplyArgs, deps)
     case 'webhook_delete':
       return webhookDeleteHandler(args as unknown as WebhookDeleteArgs, deps)
-    case 'webhook_test':
-      return webhookTestHandler(args as unknown as import('@superone/shared/agent-types').WebhookTestRequest)
     case 'bot_list':
       return import('./bot-tools').then(({ botListHandler }) => botListHandler(args as { id?: string }, deps))
     case 'bot_apply':

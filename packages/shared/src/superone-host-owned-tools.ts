@@ -182,7 +182,6 @@ export const BUILT_IN_SUPERONE_TOOL_NAMES = [
   'webhook_list',
   'webhook_apply',
   'webhook_delete',
-  'webhook_test',
   'bot_list',
   'bot_apply',
   'bot_delete',

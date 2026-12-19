@@ -15,6 +15,46 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Added
 
+- Webhooks & Automations: add webhook triggers with relay routing, file-based handler and verifier deployment, request verification, script/secret/target editors, delivery history inspection, chat tool blocks linking back to trigger sources, Automation and Webhook apps in the sidebar drawer, bound-webhook views, hourly schedules, manual triggers, and mobile webhook confirmation prompts.
+- Antigravity & ACP: support custom providers using the native Gemini API, add manual model refresh and provider model sync, and configure the default Antigravity provider in ACP preferences.
+- Sidebar: replace attention count badges with an icon corner dot.
+
+### Fixed
+
+- Antigravity & Claude: reject incompatible credentials on `acp-antigravity`, clear provider bindings when selecting an Antigravity account, isolate custom provider usage and unify selector labels, pass custom provider env in `connectClaude`, map the `fable` model bucket, and map Antigravity `search_web` calls to `WebSearch`.
+- Desktop: refresh file highlighting on theme and content changes.
+- Mobile: translate the Add Project page, preserve quote display fields and align composer quote chips, improve comment note focus and code selection highlights, and skip session focus on childless long-press.
+
+## [0.91.0-alpha] - 2026-12-19
+
+### Added
+
+- Webhooks & Automations: add webhook triggers with relay routing, project-relative handler and verifier file deployment (`webhook_apply` with `path`, `ctx.trigger` routing, and isolated verifier secrets), request verification, dock panels for editing scripts/secrets/targets, running tests, and inspecting delivery history, chat tool blocks with trigger-source links, Automation and Webhook apps in the sidebar drawer, bound-webhook views and connection-routed editing, hourly schedules and manual triggers, and mobile webhook confirmation prompt support.
+- Antigravity & ACP: support custom providers using the native Gemini API, add manual model refresh and provider model sync, and move Antigravity default provider selection into ACP preferences.
+- Sidebar: replace attention count badges with an icon corner dot.
+
+### Changed
+
+- Desktop: move `SchedulePicker`, `DayScheduleSection`, and `schedule-builder` into `components/automation/`, and route `ToolBlockPresenter` automation/webhook navigation callbacks through `ports`.
+
+### Fixed
+
+- Antigravity & Claude: reject incompatible provider credentials (such as `anthropic-messages`) on `acp-antigravity`, clear provider bindings when selecting an Antigravity account, isolate custom provider usage and unify selector labels, pass custom provider env in `connectClaude`, map the `fable` bucket, and map Antigravity `search_web` calls to `WebSearch`.
+- Desktop: refresh file highlighting on theme and content changes, use scalable `text-xs` typography in `WebhookConfirmPrompt`, and clear lint errors in automation, relay, and chat-view code.
+- Mobile: translate the Add Project page, preserve quote display fields and align composer quote chips, improve comment note focus and code selection highlights, skip session focus on childless long-press, and fix the `githubSearchRows` `privateLabel` type.
+
+### Tests
+
+- Update `ModelMappingField`, `bot-desktop-reach-args`, `components-root-file-count`, and `repo-invariants` tests; add mobile webhook confirmation tests.
+
+### CI
+
+- Sync `WEBHOOK_ROUTING_SECRET` on every relay deploy (`WEBHOOK_ROUTING_SECRET_ALPHA` / `WEBHOOK_ROUTING_SECRET_STABLE`) and add the mobile release decider and build-code preflight.
+
+## [0.90.0] - 2026-12-12
+
+### Added
+
 - AI Image Editor & Media: add an inline AI image editor with edit marks, prompt image references, and inline edit diffs in the chat input and bubble (passing edits by persisted file paths with Attach Guide off by default); offer resolution tiers up to 8K for Nano Banana models; surface Antigravity's image subagent as Nano Banana; add `Copy source` and image copy/drag to the SVG menu.
 - Chat & Mentions: mention collaborators on another machine with `@agent` (including ACP harnesses), reference sessions from another machine with preserved host context, and list reachable mesh machines in a node session's `@env`.
 - Node ACP & Settings: keep node ACP agents resident on the shared driver, edit a node's session defaults in Preferences, open node Agents, Hooks, and Plugins settings tabs, and push live session list row updates to mobile.
@@ -39,105 +79,6 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 - Mobile: open a project from cached lists and refresh in place.
 - Runtime & Remote: skip scanning every stored transcript on each `session.remove` unless an expired blob exists, and drop redundant remote `artifact.delete` pre-delete round trips.
-
-## [0.90.0-alpha.3] - 2026-12-12
-
-### Added
-
-- Mobile: add the desktop-style selection menu (`Copy`, `Add to Chat`, `Add Comment`), quote chips, and floating Post-it comment notes to chat transcripts and WebView-rendered text/code file previews; share remaining project focus pane space across checkout lists via `shareListRoom`.
-- Sidebar & Mesh: drag environment headers in environment mode to reorder environments (including this computer), synced across desktop, project focus, and mobile.
-
-### Changed
-
-- Sidebar: remove the redundant project Session History menu item and inline history list in favor of global search.
-
-### Fixed
-
-- Sidebar: hide the foreground session when its project is collapsed unless it is waiting on the user, on desktop and mobile.
-- Mobile: map filename-based syntax grammars in the WebView code preview and only show the `Added to Chat` HUD when a chat port exists.
-
-### Performance
-
-- Runtime & Remote: skip scanning every stored transcript on each `session.remove` unless an expired blob exists, and drop redundant remote `artifact.delete` pre-delete round trips.
-
-### Tests
-
-- Mobile: exercise selection quotes, floating Post-it comments, and composer chips in the file preview gallery.
-
-## [0.90.0-alpha.2] - 2026-12-12
-
-### Added
-
-- Sidebar: download remote file tree entries from the row menu and drag remote tree rows out to Finder on drop.
-- Codex & Session: show a runtime handoff wait banner (with Stop and Force Quit) in place of the composer on desktop, node, and mobile while resuming a thread waits on the previous App Server to exit.
-- Mobile: log row detail subscriptions to `mobile.log`.
-
-### Changed
-
-- Claude: upgrade `@anthropic-ai/claude-agent-sdk` from `0.3.335` to `0.3.341` (Claude Code `2.1.341`), and ask for approval when auto mode's safety check is unavailable instead of failing the turn (configurable via Preferences → Ask When Auto Mode Cannot Check).
-- Codex: upgrade App Server to `0.177.1` and use the default Codex account's ChatGPT voice for Realtime calls.
-
-### Fixed
-
-- ACP: fix Antigravity OAuth URL capture and login waiting UI.
-- Sidebar: mention same-node remote rows in place instead of fetching, fetch remote rows on drop where a real file is needed, move remote tree rows on the node instead of copying, refuse to overwrite an existing name on remote drop, and harden remote drag-out and drops against partial failures.
-- Codex: wait for the previous App Server before resuming a thread and keep App Server handoffs and reconnects from stalling.
-- Claude: drop advisor calls that the API ended without running.
-- Chat, Desktop & Mobile: keep the suggested-task ID on phone tool shells, keep the preview format on live node questions, drop the empty preview slot for an Other answer, and page a node's active sessions by their listed rows.
-
-### Tests
-
-- Cover runtime handoff state in mobile session indicator fixtures, node voice starts without a voice override, and ChatGPT account voice settings.
-
-## [0.90.0-alpha.1] - 2026-12-11
-
-### Added
-
-- Usage & Statistics: record daily token and activity statistics on CLI nodes (`environment.usageStats`) and switch Settings → Usage by target machine.
-- Mobile: show a busy stopping ring on the Stop button until the host answers `session.interrupt` or the turn ends.
-
-### Changed
-
-- AI Image Editor: default Attach Guide to off and pass the original, mask, optional guide, and references to the agent by persisted file paths instead of inline image attachments.
-
-### Fixed
-
-- Chat & Mentions: carry the source host on cross-machine session chips (including when drafts move between machines), keep ACP base harnesses (`acp-grok`, `acp-antigravity`) in collaborator `@` lists, keep full turn usage (including cache reads) and model metadata on node messages, and display images saved by an Antigravity subagent after `SendMessage`.
-- Desktop: pass `-c core.quotepath=false` in git status/review runners so non-ASCII file names display properly in the review panel and file tree.
-- Mobile & Remote Mesh: keep routed workspace feeds alive across node feed losses and reachability changes without wiping cached projects, start routed workspace `topic.catchUp` at the topic cut with live list snapshots, page node session lists by listed rows only, and preserve all routed events expanded from a single source envelope.
-
-### Tests
-
-- Cover cross-machine mention prefetch, routed interrupt expansion, routed workspace joins, and typed mesh routed-frame fixtures.
-
-## [0.90.0-alpha] - 2026-12-11
-
-### Added
-
-- AI Image Editor & Media: add an inline AI image editor with edit marks, image references in prompts, and inline edit changes in the chat input and bubble; offer resolution tiers and 8K for Nano Banana models; show Antigravity's image subagent as Nano Banana with auto-display notes and matching badge styling; add `Copy source` and real-picture copy/drag to the SVG image menu.
-- Chat & Mentions: mention a collaborator on another machine with `@agent` and list reachable mesh machines in a node session's `@env`.
-- Node ACP & Settings: run node ACP agents persistently on the shared driver with desktop-parity Antigravity sessions, edit a node's session defaults in Preferences (and seed remote drafts from them), and open node Agents, Hooks, and Plugins settings tabs.
-- Usage Meters: add Cursor, OpenCode Go, and node Antigravity subscription meters, and serve `harness.usage` on nodes for mobile.
-- Sidebar & Mobile: rebalance sidebar lists below a toggled row with its fold, show a breathing trash icon on desktop and a deleting state on mobile while session deletion is in flight, and push changed session rows with list notices for incremental mobile list patching.
-
-### Changed
-
-- Antigravity (ACP): pass `superone` and disk MCP servers through `session/new` again instead of writing to the global `mcp_config.json` (`BREAKING CHANGE`: Antigravity now requires `agy >= 1.5.26`; older CLIs are shown as incompatible).
-
-### Fixed
-
-- ACP & Antigravity: keep Antigravity turn chunks on a single assistant message, send the Grok permission baseline on create and load, tell node users to sign in with `agy`, and align node Antigravity launch, resume, `SUPERONE_HOME`, tool updates, and question/auto-allow rules with desktop.
-- Chat, Bots & Media: keep draft attachment names unique, insert attachment names between words in agent text, prevent leftover image edits from keeping Send enabled, paint remote SuperOne tool rows from collapsed headers, read workflow run files from the session's host, stop opening sessions in projects that failed to open, render room quotes/comments/contexts as chips (including on prompt-less messages), and resend them with failed messages.
-- CLI & Node Settings: serve `files.search` and `git.worktreeInfo` on nodes, keep node Claude defaults off other harnesses, hide unsupported node settings controls, test node credentials with the node's own key, and name device runtimes apart from their platform.
-- Mobile: skip desktop-only features on hosts that lack them, normalize desktop list pages like pushed rows, overlay session activity only onto its own project's rows, send row moves to phones only, and switch new-session harnesses with the picked device.
-
-### Performance
-
-- Mobile: open a project from cached lists and refresh in place.
-
-### Tests
-
-- Cover collapsed-header parity, SVG `drawImage` rendering, sidebar delete states, and staged image edit stories; isolate ACP runtime tests from the real SuperOne home and ambient SSH env.
 
 ## [0.89.0] - 2026-12-08
 

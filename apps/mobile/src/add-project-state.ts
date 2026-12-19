@@ -196,7 +196,7 @@ export function githubSearchRows(
   hits: readonly GithubRepoHit[],
   mine: readonly GithubRepoHit[],
   query: string,
-  privateLabel = ADD_PROJECT_TEXT.githubPrivate,
+  privateLabel: string = ADD_PROJECT_TEXT.githubPrivate,
 ): AddProjectRow[] {
   const owned = new Set(mine.map((repo) => repo.fullName.toLowerCase()))
   const filter = query.trim().toLowerCase()

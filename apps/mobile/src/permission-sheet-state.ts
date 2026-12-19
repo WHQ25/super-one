@@ -194,6 +194,26 @@ function permissionSheetDetails(request: PermissionRequest): PermissionSheetPres
         })),
       }
     }
+    case 'webhook_confirm': {
+      const payload = request.webhookConfirm
+      const operation = payload?.operation ?? 'update'
+      const count = payload?.items.length ?? 0
+      return {
+        title: `${operation === 'delete' ? 'Delete' : operation === 'create' ? 'Create' : 'Update'} ${count} webhook${count === 1 ? '' : 's'}?`,
+        description: operation === 'delete'
+          ? 'The selected webhooks will stop receiving requests.'
+          : 'Review the webhook configuration before saving.',
+        approveLabel: operation === 'delete' ? 'Delete' : 'Save webhook',
+        denyLabel: 'Cancel',
+        destructive: operation === 'delete',
+        items: (payload?.items ?? []).map((item) => ({
+          title: item.name,
+          subtitle: [item.methods?.join(', '), item.sourcePath || item.description]
+            .filter(Boolean)
+            .join(' · '),
+        })),
+      }
+    }
     case 'bot_confirm': {
       const payload = request.botConfirm
       const operation = payload?.operation ?? 'update'

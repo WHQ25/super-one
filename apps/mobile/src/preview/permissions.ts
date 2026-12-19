@@ -91,6 +91,12 @@ export const permissionExamples = {
       { name: 'Daily review', scheduleSummary: 'Every weekday at 09:00', enabled: true, agent: { type: 'codex', model: 'Preview model', permissionMode: 'default' }, promptPreview: 'Review open changes and summarize actionable findings.' },
     ] },
   },
+  webhook_confirm: {
+    toolName: 'mcp__superone__webhook_apply', input: {},
+    webhookConfirm: { operation: 'create', items: [
+      { name: 'GitHub PR events', methods: ['POST'], sourcePath: 'webhooks/github-pr', enabled: true },
+    ] },
+  },
   bot_confirm: {
     toolName: 'mcp__superone__bot_apply', input: {},
     botConfirm: {

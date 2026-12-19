@@ -17,6 +17,7 @@ const kindSet = {
   computer_use_grant: true,
   session_cleanup_confirm: true,
   automation_confirm: true,
+  webhook_confirm: true,
   bot_confirm: true,
   webmcp_trust_confirm: true,
   device_control_confirm: true,

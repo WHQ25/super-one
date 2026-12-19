@@ -178,8 +178,11 @@ function CodeDocumentCommentLayer({
   const [pins, setPins] = useState<CodePin[]>([])
   const [epoch, setEpoch] = useState(0)
   const strokesRef = useRef<CodeStroke[]>(strokes)
-  strokesRef.current = strokes
   const isDark = scheme === 'dark'
+
+  useEffect(() => {
+    strokesRef.current = root ? strokes : []
+  }, [root, strokes])
 
   useEffect(() => {
     if (!root || typeof ResizeObserver === 'undefined') return
@@ -189,11 +192,7 @@ function CodeDocumentCommentLayer({
   }, [root])
 
   useLayoutEffect(() => {
-    if (!root) {
-      setStrokes([])
-      setPins([])
-      return
-    }
+    if (!root) return
     const origin = root.getBoundingClientRect()
     const nextStrokes: CodeStroke[] = []
     const nextPins: CodePin[] = []
@@ -218,6 +217,7 @@ function CodeDocumentCommentLayer({
         })
       }
     }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- DOM range rects can only be measured in a layout effect after render
     setStrokes(nextStrokes)
     setPins(nextPins)
   }, [comments, docPath, epoch, root])
@@ -239,18 +239,21 @@ function CodeDocumentCommentLayer({
     return () => root.removeEventListener('click', onClick)
   }, [comments.comments.length, root])
 
-  if (strokes.length === 0 && pins.length === 0) return null
+  const visibleStrokes = root ? strokes : []
+  const visiblePins = root ? pins : []
+
+  if (visibleStrokes.length === 0 && visiblePins.length === 0) return null
 
   return (
     <div className="pointer-events-none absolute inset-0 z-0" data-testid="code-document-comment-layer">
-      {strokes.map(({ key, bands, swatch }) => (
+      {visibleStrokes.map(({ key, bands, swatch }) => (
         <div key={key} className="pointer-events-none absolute inset-0" style={{ mixBlendMode: markerBlendMode(isDark) }}>
           {bands.map((band, i) => (
             <MarkerStroke key={`${key}:${band.top}:${band.left}:${band.width}`} band={band} swatch={swatch} isDark={isDark} seed={strokeSeed(key, i)} blend={false} className="absolute" />
           ))}
         </div>
       ))}
-      {pins.map((pin) => (
+      {visiblePins.map((pin) => (
         <StickyPinButton
           key={pin.id}
           swatch={pin.swatch}

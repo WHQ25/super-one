@@ -212,6 +212,7 @@ export async function handleDesktopWebhookSync(input: {
         count: total,
       }))
     } catch {
+      return
     }
     return
   }
@@ -228,6 +229,7 @@ export async function handleDesktopWebhookSync(input: {
   try {
     input.ws.send(JSON.stringify({ type: 'webhook_synced', hookIds, tokens }))
   } catch {
+    return
   }
 }
 

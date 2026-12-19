@@ -157,7 +157,8 @@ export function deleteAutomation(id: string): boolean {
   if (deleted) {
     try {
       pruneAutomationFromWebhookTargets(id)
-    } catch {
+    } catch (err) {
+      console.warn('[db-automations] pruneAutomationFromWebhookTargets failed:', err)
     }
   }
   return deleted

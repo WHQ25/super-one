@@ -250,6 +250,7 @@ async function detailPayload(a: Automation) {
       keys: wh.targets.filter((t) => t.automationId === a.id).map((t) => t.key),
     }))
   } catch {
+    boundWebhooks = []
   }
   return {
     ...automationDetailPayload(a),

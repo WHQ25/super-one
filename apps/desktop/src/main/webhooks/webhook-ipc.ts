@@ -11,7 +11,9 @@ import {
   deleteWebhook,
   deleteWebhookSecret,
   getWebhook,
+  listWebhookDeliveriesPage,
   listWebhooks,
+  scaffoldHostWebhook,
   setWebhookSecret,
   updateWebhook,
 } from '../db/db-webhooks'
@@ -29,7 +31,9 @@ export function registerWebhookIpc(): void {
   })
 
   ipcMain.handle(AgentIpcChannels.WEBHOOKS_CREATE, async (_e, data: CreateWebhookRequest) => {
-    const created = createWebhook(data)
+    const created = data.scaffoldName?.trim()
+      ? scaffoldHostWebhook(data.scaffoldName, data.enabled !== false)
+      : createWebhook(data)
     notifyWebhooksChanged(created.id)
     void syncWebhookRoutes()
     return created
@@ -66,10 +70,10 @@ export function registerWebhookIpc(): void {
       if (!nextValue.trim()) {
         throw new Error('Secret value must be non-empty')
       }
-      setWebhookSecret(webhookId, cleanName, nextValue)
       if (!webhook.secretNames.includes(cleanName)) {
         updateWebhook(webhookId, { secretNames: [...webhook.secretNames, cleanName] })
       }
+      setWebhookSecret(webhookId, cleanName, nextValue)
       notifyWebhooksChanged(webhookId)
       return { ok: true, name: cleanName, value: nextValue }
     },
@@ -80,14 +84,16 @@ export function registerWebhookIpc(): void {
     if (!webhook) return false
     const cleanName = typeof name === 'string' ? name.trim() : ''
     const deleted = deleteWebhookSecret(webhookId, cleanName)
-    if (webhook.secretNames.includes(cleanName)) {
-      updateWebhook(webhookId, {
-        secretNames: webhook.secretNames.filter((item) => item !== cleanName),
-      })
-    }
     notifyWebhooksChanged(webhookId)
-    return deleted || webhook.secretNames.includes(cleanName)
+    return deleted
   })
+
+  ipcMain.handle(
+    AgentIpcChannels.WEBHOOKS_LIST_DELIVERIES,
+    (_e, webhookId: string, opts?: { limit?: number; cursor?: string }) => {
+      return listWebhookDeliveriesPage(webhookId, opts)
+    },
+  )
 
   ipcMain.handle(AgentIpcChannels.WEBHOOKS_TEST, async (_e, input: WebhookTestRequest) => {
     const service = getWebhookService()

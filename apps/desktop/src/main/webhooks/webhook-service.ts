@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { BrowserWindow } from 'electron'
@@ -9,12 +10,14 @@ import {
   type WebhookTarget,
   type WebhookTestRequest,
   type WebhookTestResult,
+  type WebhookUrlStatus,
 } from '@superone/shared/agent-types'
 import {
   WebhookDispatcher,
   WebhookScriptRunner,
   buildRelayWebhookUrl,
   mintRelayWebhookTokens,
+  executeWebhookVerifier,
   type WebhookIncomingRequest,
   type WebhookResolvedTarget,
   type WebhookTriggerInput,
@@ -53,7 +56,7 @@ export interface RelayWebhookResponseFrame {
 export interface DesktopWebhookServiceDeps {
   triggerAutomation: (
     input: WebhookTriggerInput,
-  ) => Promise<{ status: 'started' | 'queued' | 'skipped' | 'error'; reason?: string }>
+  ) => Promise<{ status: 'started' | 'queued' | 'skipped' | 'error'; reason?: string; sessionId?: string }>
   getRelayContext: () => { relayUrl: string; channelKeyHex: string; connected: boolean } | null
   sendWebhookSync?: (hookIds: readonly string[]) => boolean
   resolveSecrets?: (webhookId: string, secretNames: readonly string[]) => Record<string, string>
@@ -179,26 +182,64 @@ export class DesktopWebhookService {
     return { ok: true, count: hookIds.length }
   }
 
-  async ensureWebhookUrl(hookId: string): Promise<string | null> {
+  async resolveWebhookUrl(hookId: string): Promise<{
+    webhookUrl: string | null
+    webhookUrlStatus: WebhookUrlStatus
+    webhookUrlError?: string
+  }> {
     const ctx = this.deps.getRelayContext()
-    if (!ctx?.relayUrl) return null
+    if (!ctx?.relayUrl) {
+      return { webhookUrl: null, webhookUrlStatus: 'remote_unconfigured' }
+    }
     if (ctx.relayUrl !== this.cachedRelayUrl) {
       this.tokenByHookId.clear()
       this.cachedRelayUrl = ctx.relayUrl
     }
-    let token = this.tokenByHookId.get(hookId)
-    if (!token) {
+    const cachedToken = this.tokenByHookId.get(hookId)
+    if (cachedToken) {
+      return { webhookUrl: buildRelayWebhookUrl(ctx.relayUrl, cachedToken), webhookUrlStatus: 'ready' }
+    }
+    try {
       const minted = await mintRelayWebhookTokens({
         relayUrl: ctx.relayUrl,
         auth: { kind: 'channelKey', channelKeyHex: ctx.channelKeyHex },
         hookIds: [hookId],
       })
       if (minted.ok && minted.tokens[hookId]) {
-        token = minted.tokens[hookId]
+        const token = minted.tokens[hookId]
         this.tokenByHookId.set(hookId, token)
+        return { webhookUrl: buildRelayWebhookUrl(ctx.relayUrl, token), webhookUrlStatus: 'ready' }
+      }
+      if (!minted.ok) {
+        if (minted.status === 503) {
+          return { webhookUrl: null, webhookUrlStatus: 'relay_unconfigured', webhookUrlError: minted.message }
+        }
+        if (minted.status === 404) {
+          return { webhookUrl: null, webhookUrlStatus: 'relay_unsupported', webhookUrlError: minted.message }
+        }
+        if (minted.status === 0 && !ctx.connected) {
+          return { webhookUrl: null, webhookUrlStatus: 'relay_offline', webhookUrlError: minted.message }
+        }
+        return { webhookUrl: null, webhookUrlStatus: 'mint_failed', webhookUrlError: minted.message }
+      }
+      return {
+        webhookUrl: null,
+        webhookUrlStatus: ctx.connected ? 'mint_failed' : 'relay_offline',
+        webhookUrlError: 'Relay did not return a webhook token',
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      return {
+        webhookUrl: null,
+        webhookUrlStatus: ctx.connected ? 'mint_failed' : 'relay_offline',
+        webhookUrlError: message,
       }
     }
-    return token ? buildRelayWebhookUrl(ctx.relayUrl, token) : null
+  }
+
+  async ensureWebhookUrl(hookId: string): Promise<string | null> {
+    const resolved = await this.resolveWebhookUrl(hookId)
+    return resolved.webhookUrl
   }
 
   getWebhookUrl(hookId: string): string | null {
@@ -216,21 +257,23 @@ export class DesktopWebhookService {
   async getWebhookDetail(id: string): Promise<WebhookDetail | null> {
     const webhook = getWebhook(id)
     if (!webhook) return null
-    const webhookUrl = this.getWebhookUrl(webhook.hookId) ?? (await this.ensureWebhookUrl(webhook.hookId).catch(() => null))
+    const resolved = await this.resolveWebhookUrl(webhook.hookId)
     let configuredNames: string[] = []
     let secrets: Record<string, string> = {}
-    let recentDeliveries: WebhookDeliveryRecord[] = []
     try {
       configuredNames = listWebhookSecretNames(webhook.id)
       const mergedNames = [...new Set([...webhook.secretNames, ...configuredNames])]
       secrets = getWebhookSecrets(webhook.id, mergedNames)
-      recentDeliveries = listWebhookDeliveries(webhook.id, 30)
     } catch {
+      log.warn('[WebhookService] unable to load webhook secrets')
     }
+    const recentDeliveries = listWebhookDeliveries(webhook.id, 30)
     return {
       webhook,
-      webhookUrl,
+      webhookUrl: resolved.webhookUrl,
       relayConnected: this.isRelayConnected(),
+      webhookUrlStatus: resolved.webhookUrlStatus,
+      ...(resolved.webhookUrlError ? { webhookUrlError: resolved.webhookUrlError } : {}),
       secretNames: [...new Set([...webhook.secretNames, ...configuredNames])],
       secrets,
       recentDeliveries,
@@ -263,15 +306,13 @@ export class DesktopWebhookService {
         durationMs: 0,
       }
     }
+    const verifier = input.verifier ?? existing?.verifier ?? { preset: 'none' }
+    const sameConfig = isDeepStrictEqual(verifier, existing?.verifier)
+    const verifierScript = input.verifierScript ?? (sameConfig ? existing?.verifierScript : undefined)
     let storedSecrets: Record<string, string> = {}
-    if (existing) {
-      const isSavedScript = !input.script || input.script.trim() === existing.script.trim()
-      if (isSavedScript) {
-        try {
-          storedSecrets = getWebhookSecrets(existing.id, existing.secretNames)
-        } catch {
-        }
-      }
+    if (existing && verifier.preset !== 'none' && sameConfig
+      && script === existing.script.trim() && verifierScript === existing.verifierScript) {
+      storedSecrets = getWebhookSecrets(existing.id, existing.secretNames)
     }
     const secrets = { ...storedSecrets, ...(input.testSecrets ?? {}) }
     const targets = resolveWebhookTargets(input.targets ?? existing?.targets ?? [])
@@ -289,17 +330,40 @@ export class DesktopWebhookService {
       rawBody: input.body ?? '',
       receivedAt: new Date().toISOString(),
     }
-    const res = await this.runner.execute(script, request, secrets, {
+    let verifiedData: unknown
+    const verifierLogs: string[] = []
+    if (verifier.preset !== 'none') {
+      const result = await executeWebhookVerifier(this.runner, verifier, verifierScript, request, secrets, {
+        dryRun: true,
+        timeoutMs: input.timeoutMs ?? existing?.timeoutMs,
+      })
+      verifierLogs.push(...result.logs)
+      if (!result.ok || result.status === 'rejected') {
+        return {
+          ok: false,
+          error: result.ok ? result.reason ?? 'verification_failed' : result.error,
+          httpReply: result.reply,
+          triggeredTargets: [],
+          logs: verifierLogs,
+          durationMs: result.durationMs,
+        }
+      }
+      verifiedData = result.verifiedData
+    }
+
+    const res = await this.runner.execute(script, request, {}, {
+      mode: 'handler',
       dryRun: true,
       targets,
       timeoutMs: input.timeoutMs ?? existing?.timeoutMs,
+      verified: verifiedData,
     })
     return {
       ok: res.ok,
       ...(!res.ok ? { error: res.error } : {}),
       httpReply: res.reply,
       triggeredTargets: res.simulatedTriggers,
-      logs: res.logs,
+      logs: [...verifierLogs, ...res.logs],
       durationMs: res.durationMs,
     }
   }

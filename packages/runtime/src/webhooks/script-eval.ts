@@ -18,7 +18,6 @@ import {
   MAX_WEBHOOK_RESPONSE_BODY_CHARS,
   MAX_WEBHOOK_SCRIPT_CHARS,
   MAX_WEBHOOK_SUMMARY_CHARS,
-  type WebhookHttpReply,
   type WebhookIncomingRequest,
   type WebhookResolvedTarget,
   type WebhookScriptExecutionResult,
@@ -77,10 +76,17 @@ function formatLogArg(value: unknown): string {
   }
 }
 
-function wrapUserScriptAsEsm(script: string): string {
+function wrapUserScriptAsEsm(script: string, mode: 'handler' | 'verifier'): string {
   const hasDefaultExport = /\bexport\s+default\b/.test(script)
-  const hasNamedHandleExport = /\bexport\s+(?:async\s+)?function\s+handle\b|\bexport\s+(?:const|let|var)\s+handle\b/.test(script)
   if (hasDefaultExport) return script
+  if (mode === 'verifier') {
+    const hasNamedVerifyExport = /\bexport\s+(?:async\s+)?function\s+verify\b|\bexport\s+(?:const|let|var)\s+verify\b/.test(script)
+    if (hasNamedVerifyExport) return `${script}\nexport default verify;\n`
+    const hasNamedHandleExport = /\bexport\s+(?:async\s+)?function\s+handle\b|\bexport\s+(?:const|let|var)\s+handle\b/.test(script)
+    if (hasNamedHandleExport) return `${script}\nexport default handle;\n`
+    return `${script}\nexport default (typeof verify === 'function' ? verify : typeof handle === 'function' ? handle : undefined);\n`
+  }
+  const hasNamedHandleExport = /\bexport\s+(?:async\s+)?function\s+handle\b|\bexport\s+(?:const|let|var)\s+handle\b/.test(script)
   if (hasNamedHandleExport) return `${script}\nexport default handle;\n`
   return `${script}\nexport default (typeof handle === 'function' ? handle : undefined);\n`
 }
@@ -271,14 +277,21 @@ export async function executeWebhookScriptDirect(
     return res
   }
 
-  const ctx = Object.freeze({
-    secrets: Object.freeze({ ...secrets }),
-    hasSecret: (name: string) => Boolean(typeof name === 'string' && secrets[name]),
-    crypto: buildCryptoContext(request, secrets, options.nowMs),
-    targets: Object.freeze(targets.map((t) => Object.freeze({ ...t }))),
-    trigger: invokeTrigger,
-    dryRun: Boolean(options.dryRun),
-  })
+  const mode = options.mode === 'verifier' ? 'verifier' : 'handler'
+  const ctx = mode === 'verifier'
+    ? Object.freeze({
+        nowMs: options.nowMs ?? startedAt,
+        secrets: Object.freeze({ ...secrets }),
+        hasSecret: (name: string) => Boolean(typeof name === 'string' && secrets[name]),
+        crypto: buildCryptoContext(request, secrets, options.nowMs),
+        dryRun: Boolean(options.dryRun),
+      })
+    : Object.freeze({
+        targets: Object.freeze(targets.map((t) => Object.freeze({ ...t }))),
+        trigger: invokeTrigger,
+        dryRun: Boolean(options.dryRun),
+        ...(options.verified !== undefined ? { verified: options.verified } : {}),
+      })
 
   const origConsole = {
     log: console.log,
@@ -298,14 +311,22 @@ export async function executeWebhookScriptDirect(
   console.error = (...args: unknown[]) => pushLog('error', args)
 
   try {
-    const wrapped = wrapUserScriptAsEsm(script)
+    const wrapped = wrapUserScriptAsEsm(script, mode)
     const moduleUrl = `data:text/javascript;base64,${Buffer.from(wrapped, 'utf8').toString('base64')}`
-    const mod = (await import(moduleUrl)) as { default?: unknown; handle?: unknown }
-    const handler = typeof mod.default === 'function' ? mod.default : typeof mod.handle === 'function' ? mod.handle : null
+    const mod = (await import(moduleUrl)) as { default?: unknown; handle?: unknown; verify?: unknown }
+    const handler = typeof mod.default === 'function'
+      ? mod.default
+      : mode === 'verifier' && typeof mod.verify === 'function'
+        ? mod.verify
+        : typeof mod.handle === 'function'
+          ? mod.handle
+          : null
     if (!handler) {
       return {
         ok: false,
-        error: 'Webhook script must define function handle(req, ctx) or export default function(req, ctx).',
+        error: mode === 'verifier'
+          ? 'Verifier script must define function verify(req, ctx) or export default function(req, ctx).'
+          : 'Webhook script must define function handle(req, ctx) or export default function(req, ctx).',
         reply: { status: 500, body: JSON.stringify({ ok: false, error: 'missing_handler' }) },
         triggeredTargets,
         simulatedTriggers,
@@ -315,6 +336,38 @@ export async function executeWebhookScriptDirect(
     }
 
     const rawReturn = await (handler as (req: unknown, ctx: unknown) => unknown | Promise<unknown>)(reqObj, ctx)
+
+    if (mode === 'verifier') {
+      const result = isPlainRecord(rawReturn) && !isWebResponse(rawReturn) && Object.hasOwn(rawReturn, 'ok')
+        ? rawReturn
+        : undefined
+      if (rawReturn !== true && result?.ok !== true) {
+        const reason = result?.ok === false && typeof result.reason === 'string'
+          ? result.reason.slice(0, 300)
+          : 'verification_failed'
+        const status = result?.ok === false && result.status === 403 ? 403 : 401
+        return {
+          ok: true,
+          reply: { status, body: JSON.stringify({ ok: false, error: reason }) },
+          status: 'rejected',
+          reason,
+          triggeredTargets,
+          simulatedTriggers,
+          logs,
+          durationMs: Date.now() - startedAt,
+        }
+      }
+      return {
+        ok: true,
+        reply: { status: 200 },
+        status: 'ok',
+        verifiedData: result?.data,
+        triggeredTargets,
+        simulatedTriggers,
+        logs,
+        durationMs: Date.now() - startedAt,
+      }
+    }
 
     if (isWebResponse(rawReturn)) {
       const headers: Record<string, string> = {}
@@ -340,110 +393,6 @@ export async function executeWebhookScriptDirect(
         simulatedTriggers,
         logs,
         durationMs: Date.now() - startedAt,
-      }
-    }
-
-    if (isPlainRecord(rawReturn) && typeof rawReturn.action === 'string') {
-      const action = rawReturn.action
-      const summary = typeof rawReturn.summary === 'string' ? rawReturn.summary.slice(0, MAX_WEBHOOK_SUMMARY_CHARS) : undefined
-      const reason = typeof rawReturn.reason === 'string' ? rawReturn.reason.slice(0, 300) : undefined
-      const dedupKey = typeof rawReturn.dedupKey === 'string' && rawReturn.dedupKey.trim() ? rawReturn.dedupKey.trim() : undefined
-
-      if (action === 'reject') {
-        const httpStatus = clampStatus(rawReturn.status, 401)
-        return {
-          ok: true,
-          reply: { status: httpStatus, body: JSON.stringify({ ok: false, error: reason ?? 'rejected' }) },
-          status: 'rejected',
-          reason,
-          summary,
-          triggeredTargets,
-          simulatedTriggers,
-          logs,
-          durationMs: Date.now() - startedAt,
-        }
-      }
-
-      if (action === 'ignore') {
-        const httpStatus = clampStatus(rawReturn.status, 204)
-        return {
-          ok: true,
-          reply: httpStatus === 204 ? { status: 204 } : { status: httpStatus, body: JSON.stringify({ ok: true, ignored: true }) },
-          status: 'ignored',
-          reason,
-          summary,
-          triggeredTargets,
-          simulatedTriggers,
-          logs,
-          durationMs: Date.now() - startedAt,
-        }
-      }
-
-      if (action === 'respond') {
-        const resp = isPlainRecord(rawReturn.response) ? rawReturn.response : rawReturn
-        const httpStatus = clampStatus(resp.status, 200)
-        const headers = normalizeHeaders(resp.headers)
-        const { body, isJson } = serializeReplyBody(resp.body)
-        const finalHeaders = isJson && !headers?.['content-type']
-          ? { ...(headers ?? {}), 'content-type': 'application/json; charset=utf-8' }
-          : headers
-        return {
-          ok: true,
-          reply: {
-            status: httpStatus,
-            ...(finalHeaders ? { headers: finalHeaders } : {}),
-            ...(body !== undefined ? { body } : {}),
-          },
-          status: triggeredTargets.length > 0 ? 'triggered' : 'ok',
-          reason,
-          summary,
-          triggeredTargets,
-          simulatedTriggers,
-          logs,
-          durationMs: Date.now() - startedAt,
-        }
-      }
-
-      if (action === 'trigger') {
-        const explicitTargets = Array.isArray(rawReturn.targets)
-          ? rawReturn.targets.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
-          : null
-        const targetKeys = explicitTargets ?? targets.filter((t) => t.enabled).map((t) => t.key)
-        for (const targetKey of targetKeys) {
-          await invokeTrigger(targetKey, {
-            summary,
-            payload: rawReturn.payload,
-            dedupKey,
-          })
-        }
-        const resp = isPlainRecord(rawReturn.response) ? rawReturn.response : undefined
-        const httpStatus = clampStatus(resp?.status ?? rawReturn.status, 202)
-        const headers = normalizeHeaders(resp?.headers)
-        const serialized = resp && 'body' in resp
-          ? serializeReplyBody(resp.body)
-          : { body: JSON.stringify({ ok: true, triggered: triggeredTargets.length }), isJson: true }
-        return {
-          ok: true,
-          reply: {
-            status: httpStatus,
-            ...(headers ? { headers } : {}),
-            ...(serialized.body !== undefined ? { body: serialized.body } : {}),
-          },
-          status: triggeredTargets.some((t) => t.status === 'started' || t.status === 'queued' || t.status === 'simulated')
-            ? 'triggered'
-            : triggeredTargets.length > 0 && triggeredTargets.every((t) => t.status === 'skipped')
-              ? 'throttled'
-              : triggeredTargets.length > 0 && triggeredTargets.every((t) => t.status === 'error')
-                ? 'error'
-                : 'ok',
-          reason,
-          summary,
-          dedupKey,
-          triggeredTargets,
-          simulatedTriggers,
-          logs,
-          durationMs: Date.now() - startedAt,
-        }
       }
     }
 

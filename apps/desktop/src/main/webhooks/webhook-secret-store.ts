@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { app, safeStorage } from 'electron'
 import { isValidWebhookSecretName } from '@superone/runtime/webhooks'
@@ -69,7 +69,7 @@ export class WebhookSecretStore {
   getAll(webhookId: string, names?: readonly string[]): Record<string, string> {
     const bucket = this.readFile().webhooks[webhookId]
     if (!bucket) return {}
-    const filter = names && names.length > 0 ? new Set(names) : null
+    const filter = names ? new Set(names) : null
     const out: Record<string, string> = {}
     for (const [name, entry] of Object.entries(bucket)) {
       if (filter && !filter.has(name)) continue
@@ -78,6 +78,8 @@ export class WebhookSecretStore {
         const plain = this.codec.decrypt(entry.valueEnc)
         if (plain) out[name] = plain
       } catch {
+        // An unreadable entry must not hide the remaining secrets.
+        continue
       }
     }
     return out
@@ -112,8 +114,10 @@ export class WebhookSecretStore {
         return { version: 2, webhooks: parsed.webhooks }
       }
     } catch {
+      // Never expose the JSON parse error, which can include file contents.
+      throw new Error('Could not read webhook secret store.')
     }
-    return { version: 2, webhooks: {} }
+    throw new Error('Invalid webhook secret store format.')
   }
 
   private writeFile(data: SecretStoreFile): void {
@@ -121,16 +125,8 @@ export class WebhookSecretStore {
     const dir = dirname(path)
     mkdirSync(dir, { recursive: true, mode: 0o700 })
     const tmpPath = `${path}.${process.pid}.${Date.now()}.tmp`
-    writeFileSync(tmpPath, JSON.stringify(data), { encoding: 'utf8', mode: 0o600 })
-    try {
-      chmodSync(tmpPath, 0o600)
-    } catch {
-    }
+    writeFileSync(tmpPath, JSON.stringify(data), { encoding: 'utf8', mode: 0o600, flag: 'wx' })
     renameSync(tmpPath, path)
-    try {
-      chmodSync(path, 0o600)
-    } catch {
-    }
   }
 }
 

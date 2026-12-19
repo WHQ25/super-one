@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it, expect, afterEach } from 'vitest'
@@ -33,6 +33,8 @@ describe('WebhookSecretStore', () => {
     expect(store.listNames('auto-1')).toEqual(['GITHUB_SECRET'])
     expect(store.getAll('auto-1')).toEqual({ GITHUB_SECRET: 'top-secret-value-123' })
 
+    expect(store.getAll('auto-1', [])).toEqual({})
+
     const raw = readFileSync(filePath, 'utf8')
     expect(raw).not.toContain('top-secret-value-123')
     expect(raw).toContain('enc:v1:')
@@ -43,6 +45,14 @@ describe('WebhookSecretStore', () => {
 
     expect(store.delete('auto-1', 'GITHUB_SECRET')).toBe(true)
     expect(store.listNames('auto-1')).toEqual([])
+  })
+
+  it('does not overwrite an unreadable store or expose its contents', () => {
+    const filePath = makeTempPath()
+    const store = new WebhookSecretStore(() => filePath, mockEncryptedCodec)
+    writeFileSync(filePath, 'broken-store')
+    expect(() => store.set('auto-1', 'TOKEN', 'new')).toThrow(/^Could not read webhook secret store\.$/)
+    expect(readFileSync(filePath, 'utf8')).toBe('broken-store')
   })
 
   it('refuses to store plaintext when OS secure storage is unavailable', () => {

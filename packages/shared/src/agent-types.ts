@@ -723,8 +723,12 @@ export type {
   UpdateWebhookRequest,
   WebhookDeliveryTargetResult,
   WebhookDeliveryStatus,
+  WebhookDeliveryRequest,
+  WebhookDeliveryResponse,
   WebhookDeliveryRecord,
+  WebhookDeliveriesPage,
   WebhookDetail,
+  WebhookUrlStatus,
   WebhookTestRequest,
   WebhookTestResult,
   WebhookConfirmOperation,
@@ -732,6 +736,11 @@ export type {
   WebhookConfirmItem,
   WebhookConfirmPayload,
 } from './webhook-types'
+export {
+  WEBHOOK_VERIFIER_PRESETS,
+  WEBHOOK_VERIFIER_PRESET_SECRET_DEFAULTS,
+  getVerifierPresetScript,
+} from './webhook-verifier-presets'
 
 export interface AutomationTriggerMessageMeta {
   automationId: string
@@ -5410,6 +5419,7 @@ export const AgentIpcChannels = {
   WEBHOOKS_DELETE: 'webhooks:delete',
   WEBHOOKS_SET_SECRET: 'webhooks:set-secret',
   WEBHOOKS_DELETE_SECRET: 'webhooks:delete-secret',
+  WEBHOOKS_LIST_DELIVERIES: 'webhooks:list-deliveries',
   WEBHOOKS_TEST: 'webhooks:test',
   WEBHOOKS_CHANGED: 'webhooks:changed',
   /** Run lifecycle (running/completed/error) for a single automation. */

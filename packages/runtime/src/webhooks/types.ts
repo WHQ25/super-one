@@ -42,6 +42,7 @@ export interface WebhookTriggerCallResult {
   targetKey?: string
   status: 'started' | 'queued' | 'skipped' | 'error' | 'simulated'
   reason?: string
+  sessionId?: string
 }
 
 export interface WebhookTriggerInput {
@@ -59,10 +60,12 @@ export interface WebhookTriggerInput {
 }
 
 export interface WebhookScriptOptions {
+  mode?: 'handler' | 'verifier'
   timeoutMs?: number
   nowMs?: number
   dryRun?: boolean
   targets?: readonly WebhookResolvedTarget[]
+  verified?: unknown
 }
 
 export interface WebhookSimulatedTrigger {
@@ -85,6 +88,7 @@ export type WebhookScriptExecutionResult =
       simulatedTriggers: WebhookSimulatedTrigger[]
       logs: string[]
       durationMs: number
+      verifiedData?: unknown
     }
   | {
       ok: false
@@ -94,6 +98,7 @@ export type WebhookScriptExecutionResult =
       simulatedTriggers: WebhookSimulatedTrigger[]
       logs: string[]
       durationMs: number
+      verifiedData?: unknown
     }
 
 export const DEFAULT_WEBHOOK_TIMEOUT_MS = 10_000

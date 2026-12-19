@@ -2832,6 +2832,9 @@ const appAPI = {
   deleteWebhookSecret: (webhookId: string, name: string) =>
     ipcRenderer.invoke(AgentIpcChannels.WEBHOOKS_DELETE_SECRET, webhookId, name) as Promise<boolean>,
 
+  listWebhookDeliveries: (webhookId: string, opts?: { limit?: number; cursor?: string }) =>
+    ipcRenderer.invoke(AgentIpcChannels.WEBHOOKS_LIST_DELIVERIES, webhookId, opts) as Promise<import('@superone/shared/agent-types').WebhookDeliveriesPage>,
+
   testWebhook: (input: import('@superone/shared/agent-types').WebhookTestRequest) =>
     ipcRenderer.invoke(AgentIpcChannels.WEBHOOKS_TEST, input) as Promise<import('@superone/shared/agent-types').WebhookTestResult>,
 

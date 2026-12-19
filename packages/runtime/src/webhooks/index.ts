@@ -1,5 +1,7 @@
 export * from './types'
+export * from './source'
 export * from './crypto-helpers'
+export * from './verifier'
 export * from './script-eval'
 export * from './script-runner'
 export * from './dispatcher'

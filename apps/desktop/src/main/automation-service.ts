@@ -121,7 +121,7 @@ export class AutomationService {
 
   async triggerFromWebhook(
     input: WebhookTriggerInput,
-  ): Promise<{ status: 'started' | 'queued' | 'skipped' | 'error'; reason?: string }> {
+  ): Promise<{ status: 'started' | 'queued' | 'skipped' | 'error'; reason?: string; sessionId?: string }> {
     const automation = getAutomation(input.automationId)
     if (!automation) return { status: 'error', reason: 'not_found' }
     if (!automation.enabled) return { status: 'skipped', reason: 'disabled' }
@@ -143,14 +143,32 @@ export class AutomationService {
       ...(input.summary ? { summary: input.summary } : {}),
       ...(input.payload !== undefined ? { payload: input.payload } : {}),
     }
+    let resolveSessionId!: (sid: string | undefined) => void
+    const sessionIdPromise = new Promise<string | undefined>((resolve) => {
+      resolveSessionId = resolve
+    })
+    let settledSessionId = false
+    const reportSessionId = (sid: string | undefined) => {
+      if (settledSessionId) return
+      settledSessionId = true
+      clearTimeout(timeout)
+      resolveSessionId(sid)
+    }
+    const timeout = setTimeout(() => reportSessionId(undefined), 5_000)
+    timeout.unref?.()
     this.executeAutomation(automation, {
       promptOverride,
       userMessageContent: [{ type: 'text', text: automation.prompt }],
       webhookTrigger,
+      onSessionCreated: reportSessionId,
+    }).then((result) => {
+      reportSessionId(result.sessionId)
     }).catch((err) => {
+      reportSessionId(undefined)
       log.error(`[AutomationService] webhook execution failed for ${automation.id}:`, err)
     })
-    return { status: 'started' }
+    const sessionId = await sessionIdPromise
+    return { status: 'started', ...(sessionId ? { sessionId } : {}) }
   }
 
   /** Run now and settle with how the run ended. */
@@ -194,6 +212,7 @@ export class AutomationService {
       promptOverride?: string
       userMessageContent?: import('@superone/shared/agent-types').ContentBlock[]
       webhookTrigger?: import('@superone/shared/agent-types').WebhookTriggerMessageMeta
+      onSessionCreated?: (sessionId: string) => void
     },
   ): Promise<AutomationRunResult> {
     if (!this.agentService) {
@@ -217,6 +236,7 @@ export class AutomationService {
           agentConfig: automation.agentConfig,
           automationId: automation.id,
           automationName: automation.name,
+          onSessionCreated: runInput?.onSessionCreated,
         })
         return result.sessionId
       }
@@ -247,6 +267,7 @@ export class AutomationService {
           automationName: automation.name,
           onSessionCreated: (sid) => {
             sdkSessionId = sid
+            runInput?.onSessionCreated?.(sid)
           },
         })
         if (result.sessionId) sdkSessionId = result.sessionId

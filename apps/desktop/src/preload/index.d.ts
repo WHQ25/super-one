@@ -950,6 +950,7 @@ interface AppAPI extends WindowLayoutAPI {
   deleteWebhook(id: string): Promise<boolean>
   setWebhookSecret(webhookId: string, name: string, value?: string, generate?: boolean): Promise<{ ok: boolean; name: string; value: string }>
   deleteWebhookSecret(webhookId: string, name: string): Promise<boolean>
+  listWebhookDeliveries(webhookId: string, opts?: { limit?: number; cursor?: string }): Promise<import('@superone/shared/agent-types').WebhookDeliveriesPage>
   testWebhook(input: import('@superone/shared/agent-types').WebhookTestRequest): Promise<import('@superone/shared/agent-types').WebhookTestResult>
   onWebhooksChanged(callback: (event: { webhookId?: string }) => void): () => void
   onAutomationEvent(callback: (event: { automationId: string; status: AutomationRunStatus; sessionId?: string; error?: string; projectPath?: string }) => void): () => void

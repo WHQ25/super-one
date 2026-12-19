@@ -1,7 +1,13 @@
-import { CalendarClock } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 import { DefaultMiniAppIcon } from '@superone/ui/components/icons/default-mini-app-icon'
 import { useMiniAppStore } from '@/stores/miniapp'
+import automationsAppIcon from '@/assets/automations-app-icon.png'
+import webhooksAppIcon from '@/assets/webhooks-app-icon.png'
+
+const BUILT_IN_APP_ICONS: Record<string, string> = {
+  'system-app:automations': automationsAppIcon,
+  'system-app:webhooks': webhooksAppIcon,
+}
 
 interface MiniAppIconProps {
   appId: string
@@ -13,8 +19,16 @@ export function MiniAppIcon({ appId, className }: MiniAppIconProps) {
   const isDev = app?.manifest.isDev
   const logo = app?.manifest.logo
   const rev = useMiniAppStore((s) => isDev ? s._iconRev : 0)
-  if (appId === 'system-app:automations') {
-    return <CalendarClock className={cn('text-primary', className)} />
+  const builtInSrc = BUILT_IN_APP_ICONS[appId]
+  if (builtInSrc) {
+    return (
+      <img
+        src={builtInSrc}
+        alt=""
+        draggable={false}
+        className={cn('block rounded-[22%] object-cover', className)}
+      />
+    )
   }
   const classes = cn('block rounded-[22%] object-contain', className)
   if (!logo) return <DefaultMiniAppIcon className={classes} />
@@ -24,7 +38,6 @@ export function MiniAppIcon({ appId, className }: MiniAppIconProps) {
       src={src}
       alt=""
       draggable={false}
-      // block: avoid replaced-element baseline gap that drops the chip below text.
       className={classes}
     />
   )

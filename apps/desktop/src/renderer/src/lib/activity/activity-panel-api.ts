@@ -281,20 +281,10 @@ export function closeRoomHomeTab(roomId: string): void {
 export const WEBHOOKS_PANEL_ID = 'system-app:webhooks'
 export const AUTOMATIONS_PANEL_ID = 'system-app:automations'
 
-function ensureChatFloatingForSystemApp(): void {
-  if (useActivityPanelStore.getState().chatFloating) return
-  void import('@/lib/layout-actions').then(({ setChatFloating }) => {
-    if (!useActivityPanelStore.getState().chatFloating) {
-      setChatFloating(true)
-    }
-  })
-}
-
 export function openWebhooksTab(
   initialWebhookId?: string,
   opts?: { reveal?: boolean; activate?: boolean },
 ): void {
-  if (opts?.reveal !== false) ensureChatFloatingForSystemApp()
   openScopedDockTab(
     WEBHOOKS_PANEL_ID,
     'webhooks',

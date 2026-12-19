@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useSyncExternalStore } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useTranslation } from 'react-i18next'
 import type { IDockviewPanelHeaderProps } from 'dockview-core'
-import { AudioLines, Blocks, Bot, Bug, CalendarClock, FileDiff, Globe, Hexagon, Maximize, MessageCirclePlus, MessageSquare, MessagesSquare, RotateCw, Route, Settings, Shrink, Smartphone, SquareTerminal, Terminal as TerminalIcon, Volume2, VolumeOff, Webhook, X } from 'lucide-react'
+import { AudioLines, Blocks, Bot, Bug, FileDiff, Globe, Hexagon, Maximize, MessageCirclePlus, MessageSquare, MessagesSquare, RotateCw, Route, Settings, Shrink, Smartphone, SquareTerminal, Terminal as TerminalIcon, Volume2, VolumeOff, X } from 'lucide-react'
 import { isPowerShellTitle } from '@superone/shared/terminal-title'
 import { cn } from '@superone/ui/lib/utils'
 import { tabChipClass, TabTitle, TabActionButton } from './ActivityTabChrome'
@@ -22,7 +22,7 @@ import { browserSetMuted } from '@/components/browser/browser-host-api'
 import { useDeviceTabActions } from '@/components/device/device-tab-actions'
 import { deviceFamilyIcon } from '@/components/device/device-icons'
 import { ResolvedIcon } from '@/components/chat/composer/resolved-icon'
-import { closeActivityTerminalTab, closeBrowserTab, closeDeviceTab, closeReviewTab, closeSwarmBoardTab, closeToolUiPreviewTab, closeTrajectoryTab, toggleMaximizedActivityGroup } from '@/lib/activity/activity-panel-api'
+import { AUTOMATIONS_PANEL_ID, WEBHOOKS_PANEL_ID, closeActivityTerminalTab, closeBrowserTab, closeDeviceTab, closeReviewTab, closeSwarmBoardTab, closeToolUiPreviewTab, closeTrajectoryTab, toggleMaximizedActivityGroup } from '@/lib/activity/activity-panel-api'
 import { useTerminalAgentControl } from '@/hooks/useTerminalAgentControl'
 import { requestCloseSideChat } from '@/lib/side-chat-actions'
 import { useBotForSession } from '@/components/bots/use-active-bot'
@@ -566,7 +566,7 @@ export function WebhooksTab(props: IDockviewPanelHeaderProps) {
   return (
     <div className={tabChipClass(active)}>
       <HoverCloseSlot onClose={() => props.api.close()}>
-        <Webhook className="size-3.5 shrink-0" />
+        <MiniAppIcon appId={WEBHOOKS_PANEL_ID} className="size-3.5 shrink-0" />
       </HoverCloseSlot>
       <TabTitle>{t('webhooks.title', { defaultValue: 'Webhooks' })}</TabTitle>
       <MaximizeTabAction api={props.api} active={active} />
@@ -580,7 +580,7 @@ export function AutomationsTab(props: IDockviewPanelHeaderProps) {
   return (
     <div className={tabChipClass(active)}>
       <HoverCloseSlot onClose={() => props.api.close()}>
-        <CalendarClock className="size-3.5 shrink-0" />
+        <MiniAppIcon appId={AUTOMATIONS_PANEL_ID} className="size-3.5 shrink-0" />
       </HoverCloseSlot>
       <TabTitle>{t('resources.automations', { defaultValue: 'Automations' })}</TabTitle>
       <MaximizeTabAction api={props.api} active={active} />

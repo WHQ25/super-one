@@ -15,12 +15,14 @@ export function DayScheduleSection({
   entries,
   defaultTime,
   onChange,
+  onClear,
   renderTimePicker,
 }: {
   options: readonly DayOption[]
   entries: DayScheduleEntry[]
   defaultTime: string
   onChange: (entries: DayScheduleEntry[]) => void
+  onClear?: () => void
   renderTimePicker: (
     value: string,
     onTimeChange: (next: string) => void,
@@ -81,7 +83,11 @@ export function DayScheduleSection({
   }
 
   const handleRemoveTime = (index: number) => {
-    if (!activeEntry || totalSlots <= 1) return
+    if (!activeEntry) return
+    if (totalSlots <= 1) {
+      onClear?.()
+      return
+    }
     if (activeEntry.times.length <= 1) {
       const remaining = entries.filter((entry) => entry.day !== activeEntry.day)
       commit(remaining)
@@ -146,7 +152,7 @@ export function DayScheduleSection({
                 {renderTimePicker(
                   time,
                   (next) => handleUpdateTime(index, next),
-                  totalSlots > 1 ? () => handleRemoveTime(index) : undefined,
+                  totalSlots > 1 || onClear ? () => handleRemoveTime(index) : undefined,
                 )}
               </div>
             ))}

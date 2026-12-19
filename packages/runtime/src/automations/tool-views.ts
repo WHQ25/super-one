@@ -30,7 +30,7 @@ export function formatScheduleSummary(schedule: AutomationSchedule): string {
       : agentSummary
   }
   if (schedule.type === 'manual') {
-    return 'Manual / Event triggered'
+    return 'Manual'
   }
   if (schedule.type === 'one-time') {
     if (schedule.runAts?.length) {

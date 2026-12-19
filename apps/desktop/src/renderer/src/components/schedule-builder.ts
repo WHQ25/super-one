@@ -22,15 +22,23 @@ export function nextDefaultTime(existing: string[]): string {
   return '09:00'
 }
 
-export function nextDefaultMinute(existing: number[]): number {
-  const set = new Set(existing)
-  for (const candidate of [0, 30, 15, 45, 10, 20, 40, 50]) {
-    if (!set.has(candidate)) return candidate
+export function normalizeMinuteSecondString(raw: string): string {
+  const parts = (raw || '00:00').split(':')
+  const m = Math.min(59, Math.max(0, parseInt(parts[0], 10) || 0))
+  const s = Math.min(59, Math.max(0, parseInt(parts[1], 10) || 0))
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+}
+
+export function nextDefaultHourlyTime(existing: string[]): string {
+  const normalized = new Set(existing.map(normalizeMinuteSecondString))
+  for (const candidate of ['00:00', '30:00', '15:00', '45:00', '10:00', '20:00', '40:00', '50:00']) {
+    if (!normalized.has(candidate)) return candidate
   }
   for (let m = 0; m < 60; m++) {
-    if (!set.has(m)) return m
+    const candidate = `${String(m).padStart(2, '0')}:00`
+    if (!normalized.has(candidate)) return candidate
   }
-  return 0
+  return '00:00'
 }
 
 export function defaultTomorrowIso(): string {
@@ -73,31 +81,41 @@ export function buildOneTimeSchedule(base: AutomationSchedule, runAts: string[])
   }
 }
 
-export function normalizeHourlyMinutes(schedule: AutomationSchedule): number[] {
+export function normalizeHourlyTimes(schedule: AutomationSchedule): string[] {
+  if (schedule.preset === 'hourly' && schedule.timesOfDay && schedule.timesOfDay.length > 0) {
+    return schedule.timesOfDay.map(normalizeMinuteSecondString)
+  }
   if (schedule.minutesOfHour && schedule.minutesOfHour.length > 0) {
-    return schedule.minutesOfHour.map((m) => Math.max(0, Math.min(59, Math.trunc(m))))
+    return schedule.minutesOfHour.map((m) => `${String(Math.max(0, Math.min(59, Math.trunc(m)))).padStart(2, '0')}:00`)
   }
   if (typeof schedule.minuteOfHour === 'number') {
-    return [Math.max(0, Math.min(59, Math.trunc(schedule.minuteOfHour)))]
+    return [`${String(Math.max(0, Math.min(59, Math.trunc(schedule.minuteOfHour)))).padStart(2, '0')}:00`]
   }
-  return [0]
+  return ['00:00']
 }
 
-export function buildHourlySchedule(base: AutomationSchedule, minutes: number[]): AutomationSchedule {
-  const clamped = minutes.map((m) => Math.max(0, Math.min(59, Math.trunc(m))))
-  const uniqueSorted = [...new Set(clamped)].sort((a, b) => a - b)
-  const effective = uniqueSorted.length > 0 ? uniqueSorted : [0]
+export function buildHourlySchedule(base: AutomationSchedule, times: string[]): AutomationSchedule {
+  const normalized = times.map(normalizeMinuteSecondString)
+  const uniqueSorted = [...new Set(normalized)].sort()
+  const effective = uniqueSorted.length > 0 ? uniqueSorted : ['00:00']
+  const parsed = effective.map((entry) => {
+    const [m, s] = entry.split(':').map(Number)
+    return { m: m ?? 0, s: s ?? 0 }
+  })
+  const hasSeconds = parsed.some((p) => p.s > 0)
+  const uniqueMinutes = [...new Set(parsed.map((p) => p.m))].sort((a, b) => a - b)
+  const crons = hasSeconds ? parsed.map((p) => `${p.s} ${p.m} * * * *`) : undefined
   return {
     ...base,
     type: 'recurring',
     preset: 'hourly',
-    cron: `${effective.join(',')} * * * *`,
-    crons: undefined,
+    cron: hasSeconds ? crons![0] : `${uniqueMinutes.join(',')} * * * *`,
+    crons: crons && crons.length > 1 ? crons : undefined,
     runAt: undefined,
     runAts: undefined,
-    minuteOfHour: effective[0],
-    minutesOfHour: effective.length > 1 ? effective : undefined,
-    timesOfDay: undefined,
+    minuteOfHour: uniqueMinutes[0],
+    minutesOfHour: uniqueMinutes.length > 1 ? uniqueMinutes : undefined,
+    timesOfDay: normalized.length ? normalized : effective,
     dayOfWeek: undefined,
     weeklySchedules: undefined,
     dayOfMonth: undefined,
@@ -106,7 +124,7 @@ export function buildHourlySchedule(base: AutomationSchedule, minutes: number[])
 }
 
 export function normalizeDailyTimes(schedule: AutomationSchedule): string[] {
-  if (schedule.timesOfDay && schedule.timesOfDay.length > 0) {
+  if (schedule.preset !== 'hourly' && schedule.timesOfDay && schedule.timesOfDay.length > 0) {
     return schedule.timesOfDay
   }
   return [schedule.timeOfDay ?? '09:00']
@@ -245,6 +263,10 @@ export function buildMonthlySchedule(
     minuteOfHour: undefined,
     minutesOfHour: undefined,
   }
+}
+
+export function buildManualSchedule(): AutomationSchedule {
+  return { type: 'manual' }
 }
 
 export function normalizeCustomCrons(schedule: AutomationSchedule): string[] {

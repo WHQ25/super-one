@@ -12,15 +12,16 @@ import {
   buildCustomSchedule,
   buildDailySchedule,
   buildHourlySchedule,
+  buildManualSchedule,
   buildMonthlySchedule,
   buildOneTimeSchedule,
   buildWeeklySchedule,
-  nextDefaultMinute,
+  nextDefaultHourlyTime,
   nextDefaultTime,
   normalizeCustomCrons,
   normalizeDailyTimes,
   normalizeDaySchedules,
-  normalizeHourlyMinutes,
+  normalizeHourlyTimes,
   normalizeOneTimeRuns,
 } from './schedule-builder'
 
@@ -34,21 +35,21 @@ function formatNextRun(d: Date): string {
   return format(d, 'MMM d HH:mm')
 }
 
-function normalizeTimeDraft(raw: string): string {
-  const parts = (raw || '09:00').split(':')
-  const h = Math.min(23, Math.max(0, parseInt(parts[0] ?? '', 10) || 0))
-  const m = Math.min(59, Math.max(0, parseInt(parts[1] ?? '', 10) || 0))
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+function normalizeTimeDraft(raw: string, maxFirst = 23, fallback = '09:00'): string {
+  const parts = (raw || fallback).split(':')
+  const first = Math.min(maxFirst, Math.max(0, parseInt(parts[0] ?? '', 10) || 0))
+  const second = Math.min(59, Math.max(0, parseInt(parts[1] ?? '', 10) || 0))
+  return `${String(first).padStart(2, '0')}:${String(second).padStart(2, '0')}`
 }
 
 /** A finished clock value. Partial text such as "14:3" is still being typed. */
-function finishedClock(raw: string): { hours: number; minutes: number } | null {
+function finishedClock(raw: string, maxFirst = 23): { first: number; second: number } | null {
   const match = /^(\d{2}):(\d{2})$/.exec(raw)
   if (!match) return null
-  const hours = Number(match[1])
-  const minutes = Number(match[2])
-  if (hours > 23 || minutes > 59) return null
-  return { hours, minutes }
+  const first = Number(match[1])
+  const second = Number(match[2])
+  if (first > maxFirst || second > 59) return null
+  return { first, second }
 }
 
 function TimePicker({
@@ -57,6 +58,7 @@ function TimePicker({
   onFocus,
   onBlur,
   onDelete,
+  mode = 'hh:mm',
   className,
 }: {
   value: string
@@ -64,9 +66,14 @@ function TimePicker({
   onFocus?: () => void
   onBlur?: () => void
   onDelete?: () => void
+  mode?: 'hh:mm' | 'mm:ss'
   className?: string
 }) {
   const { t } = useTranslation()
+  const maxFirst = mode === 'mm:ss' ? 59 : 23
+  const fallback = mode === 'mm:ss' ? '00:00' : '09:00'
+  const label = mode === 'mm:ss' ? 'MM:SS' : 'HH:MM'
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value.replace(/[^\d:]/g, '')
     if (raw.length <= 5) {
@@ -75,7 +82,7 @@ function TimePicker({
   }
 
   const handleBlur = (event: React.FocusEvent<HTMLInputElement>) => {
-    const next = normalizeTimeDraft(event.currentTarget.value)
+    const next = normalizeTimeDraft(event.currentTarget.value, maxFirst, fallback)
     if (next !== value) onChange(next)
     onBlur?.()
   }
@@ -92,8 +99,8 @@ function TimePicker({
         onChange={handleChange}
         onFocus={onFocus}
         onBlur={handleBlur}
-        placeholder="HH:MM"
-        aria-label="HH:MM"
+        placeholder={label}
+        aria-label={label}
         className="min-w-0 flex-1 bg-transparent text-center text-xs tabular-nums outline-none"
       />
       {onDelete && (
@@ -151,7 +158,7 @@ function OneTimeRow({
     }
     setTimeDraft(nextTime)
     const base = validDate ? new Date(validDate) : new Date()
-    base.setHours(finished.hours, finished.minutes, 0, 0)
+    base.setHours(finished.first, finished.second, 0, 0)
     const nextIso = base.toISOString()
     if (nextIso !== iso) onChange(nextIso)
   }
@@ -195,6 +202,7 @@ export function SchedulePicker({
 }) {
   const { t } = useTranslation()
   const [advanced, setAdvanced] = useState(value.preset === 'custom')
+  const [hourlyDrafts, setHourlyDrafts] = useState<Record<number, string>>({})
   const preset: SchedulePreset | null = value.type === 'manual'
     ? null
     : (value.preset as SchedulePreset) ?? (value.type === 'one-time' ? 'once' : 'daily')
@@ -222,7 +230,7 @@ export function SchedulePicker({
     if (p === 'once') {
       onChange(buildOneTimeSchedule(value, normalizeOneTimeRuns(value)))
     } else if (p === 'hourly') {
-      onChange(buildHourlySchedule(value, normalizeHourlyMinutes(value)))
+      onChange(buildHourlySchedule(value, normalizeHourlyTimes(value)))
     } else if (p === 'daily') {
       onChange(buildDailySchedule(value, normalizeDailyTimes(value)))
     } else if (p === 'weekly') {
@@ -236,7 +244,7 @@ export function SchedulePicker({
   }
 
   const oneTimeRuns = normalizeOneTimeRuns(value)
-  const hourlyMinutes = normalizeHourlyMinutes(value)
+  const hourlyTimes = normalizeHourlyTimes(value)
   const dailyTimes = normalizeDailyTimes(value)
   const weeklyEntries = normalizeDaySchedules(value.weeklySchedules, value.dayOfWeek, value.timeOfDay, DAY_VALUES)
   const monthlyEntries = normalizeDaySchedules(value.monthlySchedules, value.dayOfMonth, value.timeOfDay, MONTH_VALUES)
@@ -292,13 +300,16 @@ export function SchedulePicker({
                   <OneTimeRow
                     key={index}
                     iso={iso}
-                    canDelete={oneTimeRuns.length > 1}
+                    canDelete
                     onChange={(nextIso) => {
                       const next = oneTimeRuns.map((item, i) => (i === index ? nextIso : item))
                       onChange(buildOneTimeSchedule(value, next))
                     }}
                     onDelete={() => {
-                      if (oneTimeRuns.length <= 1) return
+                      if (oneTimeRuns.length <= 1) {
+                        onChange(buildManualSchedule())
+                        return
+                      }
                       onChange(buildOneTimeSchedule(value, oneTimeRuns.filter((_, i) => i !== index)))
                     }}
                   />
@@ -325,43 +336,45 @@ export function SchedulePicker({
                 <span className="text-xs text-muted-foreground">{t('resources.schedule.atMinute')}</span>
                 <button
                   type="button"
-                  onClick={() => onChange(buildHourlySchedule(value, [...hourlyMinutes, nextDefaultMinute(hourlyMinutes)]))}
+                  onClick={() => {
+                    setHourlyDrafts({})
+                    onChange(buildHourlySchedule(value, [...hourlyTimes, nextDefaultHourlyTime(hourlyTimes)]))
+                  }}
                   className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] text-primary transition-colors hover:bg-primary/10"
                 >
                   <Plus className="size-3" />
                   <span>{t('resources.schedule.addTime')}</span>
                 </button>
               </div>
-              <div className="grid grid-cols-3 gap-1.5">
-                {hourlyMinutes.map((min, index) => (
-                  <div
+              <div className="grid grid-cols-2 gap-1.5">
+                {hourlyTimes.map((time, index) => (
+                  <TimePicker
                     key={index}
-                    className="flex min-w-0 items-center gap-1 rounded-md border border-input bg-transparent px-2 py-1 focus-within:ring-1 focus-within:ring-ring"
-                  >
-                    <input
-                      type="number"
-                      min={0}
-                      max={59}
-                      className="min-w-0 flex-1 bg-transparent text-center text-xs tabular-nums outline-none"
-                      value={min}
-                      onChange={(e) => {
-                        const parsed = Math.max(0, Math.min(59, parseInt(e.target.value, 10) || 0))
-                        const next = hourlyMinutes.map((item, i) => (i === index ? parsed : item))
-                        onChange(buildHourlySchedule(value, next))
-                      }}
-                    />
-                    <span className="shrink-0 text-xs text-muted-foreground">{t('resources.schedule.pastHour')}</span>
-                    {hourlyMinutes.length > 1 && (
-                      <button
-                        type="button"
-                        aria-label={t('common.delete')}
-                        onClick={() => onChange(buildHourlySchedule(value, hourlyMinutes.filter((_, i) => i !== index)))}
-                        className="shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                      >
-                        <X className="size-3" />
-                      </button>
-                    )}
-                  </div>
+                    mode="mm:ss"
+                    value={hourlyDrafts[index] ?? time}
+                    onChange={(next) => {
+                      setHourlyDrafts((prev) => ({ ...prev, [index]: next }))
+                      if (finishedClock(next, 59)) {
+                        const updated = hourlyTimes.map((item, i) => (i === index ? next : item))
+                        onChange(buildHourlySchedule(value, updated))
+                      }
+                    }}
+                    onBlur={() => {
+                      setHourlyDrafts((prev) => {
+                        const rest = { ...prev }
+                        delete rest[index]
+                        return rest
+                      })
+                    }}
+                    onDelete={() => {
+                      setHourlyDrafts({})
+                      if (hourlyTimes.length <= 1) {
+                        onChange(buildManualSchedule())
+                        return
+                      }
+                      onChange(buildHourlySchedule(value, hourlyTimes.filter((_, i) => i !== index)))
+                    }}
+                  />
                 ))}
               </div>
             </div>
@@ -389,11 +402,13 @@ export function SchedulePicker({
                       const updated = dailyTimes.map((item, i) => (i === index ? next : item))
                       onChange(buildDailySchedule(value, updated))
                     }}
-                    onDelete={
-                      dailyTimes.length > 1
-                        ? () => onChange(buildDailySchedule(value, dailyTimes.filter((_, i) => i !== index)))
-                        : undefined
-                    }
+                    onDelete={() => {
+                      if (dailyTimes.length <= 1) {
+                        onChange(buildManualSchedule())
+                        return
+                      }
+                      onChange(buildDailySchedule(value, dailyTimes.filter((_, i) => i !== index)))
+                    }}
                   />
                 ))}
               </div>
@@ -406,6 +421,7 @@ export function SchedulePicker({
               entries={weeklyEntries}
               defaultTime={value.timeOfDay ?? '09:00'}
               onChange={(next) => onChange(buildWeeklySchedule(value, next, DAY_VALUES))}
+              onClear={() => onChange(buildManualSchedule())}
               renderTimePicker={(timeVal, onTimeChange, onDelete) => (
                 <TimePicker value={timeVal} onChange={onTimeChange} onDelete={onDelete} />
               )}
@@ -418,6 +434,7 @@ export function SchedulePicker({
               entries={monthlyEntries}
               defaultTime={value.timeOfDay ?? '09:00'}
               onChange={(next) => onChange(buildMonthlySchedule(value, next))}
+              onClear={() => onChange(buildManualSchedule())}
               renderTimePicker={(timeVal, onTimeChange, onDelete) => (
                 <TimePicker value={timeVal} onChange={onTimeChange} onDelete={onDelete} />
               )}
@@ -441,16 +458,21 @@ export function SchedulePicker({
                   }}
                   placeholder="0 9 * * 1-5"
                 />
-                {customCrons.length > 1 && (
-                  <button
-                    type="button"
-                    aria-label={t('common.delete')}
-                    onClick={() => onChange(buildCustomSchedule(value, customCrons.filter((_, i) => i !== index)))}
-                    className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  >
-                    <X className="size-3" />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  aria-label={t('common.delete')}
+                  onClick={() => {
+                    if (customCrons.length <= 1) {
+                      onChange(buildManualSchedule())
+                      setAdvanced(false)
+                      return
+                    }
+                    onChange(buildCustomSchedule(value, customCrons.filter((_, i) => i !== index)))
+                  }}
+                  className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  <X className="size-3" />
+                </button>
               </div>
             ))}
           </div>

@@ -36,6 +36,10 @@ export class UsageThrottle<T> {
   constructor(private readonly minIntervalMs: number, private readonly defaultBackoffMs = minIntervalMs) {}
 
   read(key: string, fingerprint: string | null, force: boolean, fetchUsage: () => Promise<UsageFetchOutcome<T>>, preferCached = false): Promise<UsageReading<T>> {
+    // Detach before coalescing. An earlier read may still finish against its own state.
+    if (this.states.get(key)?.fingerprint !== fingerprint && this.requests.isInFlight(key)) {
+      this.requests.invalidate(key)
+    }
     return this.requests.get(key, async () => {
       let state = this.states.get(key)
       if (!state || state.fingerprint !== fingerprint) {

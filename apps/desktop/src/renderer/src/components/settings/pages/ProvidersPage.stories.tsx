@@ -9,6 +9,7 @@ import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import { useSettingsStore } from '@/stores/settings'
 import { useChatStore } from '@/stores/chat'
 import { ProvidersPage } from './ProvidersPage'
+import { resetSubscriptionCache } from '@/subscriptions/registry'
 
 /**
  * The Providers settings page: provider list | detail. Platforms, keys, the model catalog and the
@@ -104,11 +105,23 @@ function mockStoryIpc(): void {
   })
   mockIpc('app', 'claudeListAccounts', async () => CLAUDE_ACCOUNTS)
   mockIpc('app', 'claudeGetRateLimits', async () => CLAUDE_LIMITS)
+  mockIpc('app', 'codexListAccounts', async () => [])
+  mockIpc('app', 'antigravityAuth', async () => ({
+    runtimeAvailable: true,
+    defaultAccountId: 'cli',
+    accounts: [
+      { id: 'cli', authMethod: 'oauth-personal', signedIn: true, isDefault: true, isCliDefault: true, email: 'dev@gmail.com', hasApiKey: false },
+    ],
+    activeLogin: null,
+  }))
+  mockIpc('app', 'grokAuth', async () => ({ status: 'signed_in', email: 'dev@x.ai' }))
+  mockIpc('app', 'getCursorAuthStatus', async () => ({ configured: true, apiKeyName: 'superone-desktop', userEmail: null }))
   mockIpc('app', 'openExternalLink', async () => undefined)
 }
 
 function seed(nextPlatforms: Platform[], nextCredentials: Credential[]) {
   return (Story: () => ReactElement) => {
+    resetSubscriptionCache()
     platforms = nextPlatforms
     credentials = nextCredentials
     useSettingsStore.setState({ providerScope: 'local', platforms: nextPlatforms, credentials: nextCredentials, bindings: [] })
@@ -171,6 +184,21 @@ export const CustomPlatform: Story = { decorators: [populated], play: open('Team
 
 /** Official Claude: one row per signed-in account with its usage meters, plus an add row. */
 export const OfficialClaude: Story = { decorators: [populated], play: open('Claude') }
+
+/** A failed refresh keeps the last successful quota visible. */
+export const OfficialClaudeRefreshFailed: Story = {
+  decorators: [populated],
+  beforeEach: () => {
+    mockIpc('app', 'claudeGetRateLimits', async () => ({ ...CLAUDE_LIMITS, error: 'Rate limited' }))
+  },
+  play: open('Claude'),
+}
+
+export const OfficialAntigravity: Story = { decorators: [populated], play: open('Antigravity') }
+
+export const OfficialGrok: Story = { decorators: [populated], play: open('Grok') }
+
+export const OfficialCursor: Story = { decorators: [populated], play: open('Cursor') }
 
 /** The add-custom form from the list header's "+" button. */
 export const AddCustom: Story = {

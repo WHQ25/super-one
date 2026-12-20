@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LogIn, LogOut, Plus, RefreshCw, Settings2, Star, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -6,22 +6,27 @@ import { Alert, AlertDescription, AlertTitle } from '@superone/ui/components/ui/
 import { Button } from '@superone/ui/components/ui/button'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { Skeleton } from '@superone/ui/components/ui/skeleton'
-import type {
-  AntigravityAccountsSnapshot,
-  AntigravityAccountSummary,
-  AntigravityAuthMethod,
-  AntigravityAuthRequest,
+import {
+  type AntigravityAccountsSnapshot,
+  type AntigravityAccountSummary,
+  type AntigravityAuthMethod,
+  type AntigravityAuthRequest,
 } from '@superone/shared/antigravity-auth'
 import { requestOpenExternalLink } from '@/lib/external-link'
 import { AntigravityAccountForm, type AntigravityAccountFormValues } from './AntigravityAccountForm'
 import { AntigravityLoginPanel } from './AntigravityLoginPanel'
-import { ProviderAccountCard, ProviderAccountHeader } from '../providers/ProviderAccountHeader'
+import { ProviderLabel } from '../../ProviderLabel'
+import { ProviderAccountCard, ProviderAccountHeader } from './ProviderAccountHeader'
+import { antigravity, isQuotaBearingAntigravityAccount } from '@/subscriptions/registry'
+import { AccountRateLimitMeters } from '../../usage/AccountRateLimitMeters'
+import { AccountUsageRefreshButton } from '../../usage/AccountUsageRefreshButton'
+import { useProviderAccountMeters } from '../../usage/use-provider-account-meters'
 
 export type AntigravityAuthApi = (
   request: AntigravityAuthRequest,
 ) => Promise<AntigravityAccountsSnapshot>
 
-const defaultApi: AntigravityAuthApi = (request) => window.app.antigravityAuth(request)
+const defaultApi: AntigravityAuthApi = antigravity.actions.auth
 
 const METHOD_LABEL_KEYS: Record<AntigravityAuthMethod, string> = {
   'oauth-personal': 'antigravityAuth.methods.oauthPersonal',
@@ -42,9 +47,11 @@ export function AntigravityAuthSettings({
   onAuthChanged?: () => void
 }) {
   const { t } = useTranslation()
-  const [snapshot, setSnapshot] = useState<AntigravityAccountsSnapshot | null>(null)
-  // The mount refresh below starts busy.
-  const [busy, setBusy] = useState(true)
+  const useCache = api === defaultApi
+  const shared = antigravity.useAccounts('local', '', useCache)
+  const [custom, setCustom] = useState<AntigravityAccountsSnapshot | null>(null)
+  const snapshot = useCache ? shared.data ?? null : custom
+  const [busy, setBusy] = useState(!useCache)
   const [error, setError] = useState('')
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -56,9 +63,11 @@ export function AntigravityAuthSettings({
   useLayoutEffect(() => {
     changed.current = onAuthChanged
   })
-
+  const ids = useMemo(() => useCache && shared.live
+    ? (snapshot?.accounts ?? []).filter(isQuotaBearingAntigravityAccount).map(a => a.id) : [], [useCache, shared.live, snapshot])
+  const { meters, load: refreshUsage } = useProviderAccountMeters(antigravity.usage.limits, 'local', '', ids, { automatic: true })
   const notifyChanged = useCallback(() => {
-    window.dispatchEvent(new Event('antigravity-accounts-changed'))
+    antigravity.notify()
     changed.current?.()
   }, [])
 
@@ -68,10 +77,11 @@ export function AntigravityAuthSettings({
       const prev = snapshotRef.current
       const loginFinished = Boolean(prev?.activeLogin && !next.activeLogin && !next.error)
       snapshotRef.current = next
-      setSnapshot(next)
+      if (useCache) antigravity.publish('local', next)
+      else setCustom(next)
       if (forceNotify || loginFinished) notifyChanged()
     },
-    [notifyChanged],
+    [notifyChanged, useCache],
   )
 
   const send = useCallback(
@@ -110,7 +120,12 @@ export function AntigravityAuthSettings({
 
   useEffect(() => {
     mounted.current = true
-    void send({ action: 'refresh' })
+    if (!useCache) {
+      const attempt = revision.current
+      void Promise.resolve().then(() => {
+        if (attempt === revision.current) return send({ action: 'refresh' })
+      })
+    }
     // Bumped on unmount so in-flight replies, which compare against it, are dropped.
     const latestRevision = revision
     return () => {
@@ -121,8 +136,9 @@ export function AntigravityAuthSettings({
         void api({ action: 'cancelLogin', loginId: activeId }).catch(() => {})
       }
     }
-  }, [api, send])
+  }, [api, send, useCache])
 
+  useLayoutEffect(() => { snapshotRef.current = snapshot }, [snapshot])
   const activeLogin = snapshot?.activeLogin ?? null
   const loginActive = activeLogin !== null
   useEffect(() => {
@@ -209,7 +225,7 @@ export function AntigravityAuthSettings({
     return account.email || account.id.slice(0, 8)
   }
 
-  const accountPlanLabel = (account: AntigravityAccountSummary): string => {
+  const accountDetail = (account: AntigravityAccountSummary): string => {
     const methodLabel = t(METHOD_LABEL_KEYS[account.authMethod])
     if (account.label && account.email) return `${account.email} · ${methodLabel}`
     if (account.isCliDefault && !account.label && account.email) {
@@ -218,17 +234,20 @@ export function AntigravityAuthSettings({
     return methodLabel
   }
 
-  const blocked = busy || Boolean(activeLogin)
+  const blocked = busy || Boolean(activeLogin) || (useCache && (!shared.live || shared.loading))
   const accounts = snapshot?.accounts ?? []
-  const displayError = error || snapshot?.error
+  const displayError = error || snapshot?.error || shared.error
 
   return (
     <section className="flex w-full flex-col gap-3" aria-label={t('antigravityAuth.title')}>
       <header className="flex items-start justify-between gap-3">
-        <p className="text-xs text-muted-foreground">{t('antigravityAuth.multiDescription')}</p>
+        <div className="flex min-w-0 flex-col gap-1">
+          <ProviderLabel brandKey="antigravity" combine size={24} />
+          <p className="text-xs text-muted-foreground">{t('antigravityAuth.multiDescription')}</p>
+        </div>
         <IconButton
           tooltip={t('antigravityAuth.refresh')}
-          disabled={blocked}
+          disabled={busy || Boolean(activeLogin) || shared.loading}
           onClick={() => void request({ action: 'refresh' })}
         >
           <RefreshCw className={busy ? 'animate-spin' : undefined} />
@@ -266,11 +285,16 @@ export function AntigravityAuthSettings({
               <ProviderAccountCard key={account.id}>
                 <ProviderAccountHeader
                   email={accountTitle(account)}
+                  detail={accountDetail(account)}
                   isDefault={account.isDefault}
                   defaultLabel={t('antigravityAuth.defaultAccount')}
-                  plan={accountPlanLabel(account)}
+                  plan={meters[account.id]?.limits?.planType}
                   state={stateLabel}
                 />
+
+                {meters[account.id] && !isSigningIn && !isEditing && (
+                  <AccountRateLimitMeters {...meters[account.id]} />
+                )}
 
                 {isSigningIn && activeLogin && (
                   <AntigravityLoginPanel
@@ -389,6 +413,13 @@ export function AntigravityAuthSettings({
                         <Trash2 data-icon="inline-start" />
                         {t('antigravityAuth.removeAccount')}
                       </Button>
+                    )}
+                    {meters[account.id] && (
+                      <AccountUsageRefreshButton
+                        loading={meters[account.id].loading}
+                        disabled={blocked}
+                        onClick={() => void refreshUsage(account.id, true)}
+                      />
                     )}
                   </div>
                 )}

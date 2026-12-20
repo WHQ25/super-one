@@ -118,11 +118,13 @@ vi.mock('@superone/ui/components/ui/button', () => ({
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() } }))
 
+import { resetSubscriptionCache } from '@/subscriptions/registry'
 import { UsageStatusIcon } from './UsageStatusIcon'
 import { subscriptionAlertLedger } from './use-subscription-alert'
 
 describe('UsageStatusIcon rate-limit tip', () => {
   beforeEach(() => {
+    resetSubscriptionCache()
     subscriptionAlertLedger.clear()
     vi.useFakeTimers()
     hoisted.sessionState.rateLimitInfo = null

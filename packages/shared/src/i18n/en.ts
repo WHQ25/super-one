@@ -5548,6 +5548,8 @@ export type Messages = {
       subtitleUnified: string
       activateFor: string
       enabled: string
+      subscriptions: string
+      apiPlatforms: string
       disabled: string
       selectHint: string
       defaultImageProviderLabel: string
@@ -5560,6 +5562,8 @@ export type Messages = {
       others: string
       keyCount_one: string
       keyCount_other: string
+      accountCount_one: string
+      accountCount_other: string
       accountPlan: string
       accountEmail: string
       accountOrg: string
@@ -5570,7 +5574,7 @@ export type Messages = {
       claudeSignInAccount: string
       claudePendingAccount: string
       claudeIdentityUnavailable: string
-      claudeUsageUnavailable: string
+      accountUsageUnavailable: string
       claudeSigningIn: string
       claudeAddAccount: string
       claudeSignOutAccount: string
@@ -12504,6 +12508,8 @@ export const en: Messages = {
       subtitleUnified: 'Manage API providers and their capabilities (chat, image, …)',
       activateFor: 'Activate for',
       enabled: 'Enabled',
+      subscriptions: 'Subscription',
+      apiPlatforms: 'API Platform',
       disabled: 'Disabled',
       selectHint: 'Select a provider to view and edit its configuration',
       defaultImageProviderLabel: 'Default Image Provider',
@@ -12516,6 +12522,8 @@ export const en: Messages = {
       others: 'Others',
       keyCount_one: '{{count}} key',
       keyCount_other: '{{count}} keys',
+      accountCount_one: '{{count}} account',
+      accountCount_other: '{{count}} accounts',
       accountPlan: 'Plan',
       accountEmail: 'Email',
       accountOrg: 'Organization',
@@ -12526,7 +12534,7 @@ export const en: Messages = {
       claudeSignInAccount: 'Sign In with Claude',
       claudePendingAccount: 'Account identity pending',
       claudeIdentityUnavailable: 'Unable to verify account identity. Refresh to retry.',
-      claudeUsageUnavailable: 'Usage unavailable. Refresh to retry.',
+      accountUsageUnavailable: 'Usage unavailable. Refresh to retry.',
       claudeSigningIn: 'Complete sign-in in your browser…',
       claudeAddAccount: 'Add account',
       claudeSignOutAccount: 'Sign out',

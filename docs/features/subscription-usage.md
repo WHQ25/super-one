@@ -24,6 +24,39 @@ credential, and Cursor's login is read on macOS only. A node lists newer
 subscription kinds in `environment.usage` only to a caller that names them in
 `harnesses`, so an older desktop never receives a row it cannot show.
 
+## Adding a subscription
+
+1. Register the platform and add a typed adapter to the desktop
+   [subscription registry](../../apps/desktop/src/renderer/src/subscriptions/registry.ts).
+   Define the host scope, remote permissions, account discovery, signed-in
+   count and supported actions. Give every quota-bearing login a stable id and
+   an identity that changes when the credential or organization changes.
+   Supply a default id when a session can omit the account id.
+2. Provide an allowlisted [summary](../../apps/desktop/src/renderer/src/subscriptions/summaries.ts)
+   for cold starts. Only display fields can survive a restart. Keep tokens,
+   keys, login URLs, challenges and usage out of storage. The
+   [account store](../../apps/desktop/src/renderer/src/subscriptions/accounts.ts)
+   expires these summaries after 24 hours, coalesces discovery for 30 seconds
+   and requires host confirmation for account management. Bind the login UI
+   in [OfficialProviderPanel](../../apps/desktop/src/renderer/src/components/settings/providers/OfficialProviderPanel.tsx).
+3. For account quotas, define a [reading](../../apps/desktop/src/renderer/src/subscriptions/readings.ts)
+   per independent metric and use the same resource in settings and the usage
+   hub. Reads share a request by host and account. Login changes detach old
+   requests. Keep thread estimates and agent costs (such as Cursor) scoped to
+   the session. Use the registry's account snapshots for model selection.
+4. For node support, add the harness to
+   [SUBSCRIPTION_HARNESSES](../../packages/shared/src/environment/subscription-usage.ts)
+   and implement its [runtime reader](../../packages/runtime/src/usage/index.ts).
+   Keep the legacy set fixed. The [RPC handler](../../packages/runtime/src/server/rpc-subscription-usage.ts)
+   discovers only requested logins and reports account-list failures per
+   provider. Preserve the upstream timestamp in `fetchedAt` when available.
+   Older nodes can omit it. Wire session-specific readings into `harness.usage`
+   if the provider supports them.
+5. Test account replacement while a read is pending, switching hosts with the
+   same account id, a failed metric alongside a successful one, and sharing a
+   manual refresh across settings and the sidebar. Cover legacy and current
+   node requests when adding a remote source.
+
 ## Sampling and estimates
 
 The host tracks each account, quota window and reset independently. Claude
@@ -40,11 +73,10 @@ profile. Opaque keys, never credentials, cross the UI/remote boundary.
   does not expose response headers. Sidebar and Provider settings use the same
   host cache on local desktops and remote nodes. Refresh failures preserve the
   last successful data and timestamp; Codex shows a failure hint alongside it.
-- Opening the Claude or ChatGPT account page prefers the host's cached usage,
-  even after the automatic interval expires. A profile with no cached reading
-  fetches once, subject to the existing failure throttle and 429 backoff. Each
-  account card has its own manual usage refresh; refreshing account status does
-  not force usage reads for every account.
+- The Claude and ChatGPT account pages reuse fresh renderer readings for five
+  minutes. Missing, failed or expired readings go through the host throttle.
+  Each card can force a refresh for its own account. Refreshing the account
+  list leaves other fresh readings intact.
 - With a known duration and future reset, positive consumption is divided by
   elapsed time since cycle start (reset minus duration). Remaining quota divided
   by that rate gives the projected time to exhaustion. No recent-rate estimator

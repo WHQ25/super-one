@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { EnvironmentLiveStatus, ExecutionEnvironmentDescriptor } from '@superone/shared/environment'
+import { LEGACY_SUBSCRIPTION_HARNESSES, type EnvironmentLiveStatus, type ExecutionEnvironmentDescriptor } from '@superone/shared/environment'
 import { dispatchRpc } from './rpc-dispatch'
 import type { RpcContext } from './rpc-context'
 import type { NodeIdentity } from './identity'
@@ -68,9 +68,19 @@ describe('node context for scheduling', () => {
     const accounts = [{ credentialDir: '/a', label: 'me@example.com' }]
     const result = await dispatchRpc('environment.usage', { force: true }, host({ subscriptionUsage: { claudeAccounts: async () => accounts } }))
     expect(result.result).toEqual({ accounts: [{ harness: 'codex', account: null, planType: 'Pro 100', windows: [] }] })
-    expect(readSubscriptionUsage).toHaveBeenLastCalledWith({ claudeAccounts: accounts, antigravity: undefined, force: true, log: undefined })
+    expect(readSubscriptionUsage).toHaveBeenLastCalledWith({ harnesses: new Set(LEGACY_SUBSCRIPTION_HARNESSES), claudeAccounts: accounts, antigravity: undefined, force: true, log: undefined })
     await dispatchRpc('environment.usage', {}, host())
-    expect(readSubscriptionUsage).toHaveBeenLastCalledWith({ claudeAccounts: undefined, antigravity: undefined, force: false, log: undefined })
+    expect(readSubscriptionUsage).toHaveBeenLastCalledWith({ harnesses: new Set(LEGACY_SUBSCRIPTION_HARNESSES), claudeAccounts: undefined, antigravity: undefined, force: false, log: undefined })
+  })
+
+  it('keeps other subscriptions when a managed list fails and skips unrequested logins', async () => {
+    const claudeAccounts = vi.fn(async () => { throw new Error('private host details') })
+    const ctx = host({ subscriptionUsage: { claudeAccounts } })
+    await dispatchRpc('environment.usage', { harnesses: ['codex'] }, ctx)
+    expect(claudeAccounts).not.toHaveBeenCalled()
+    const reply = await dispatchRpc('environment.usage', { harnesses: ['claude', 'codex'] }, ctx)
+    expect(readSubscriptionUsage).toHaveBeenLastCalledWith(expect.objectContaining({ harnesses: new Set(['codex']) }))
+    expect(reply.result).toMatchObject({ accounts: [{ harness: 'codex' }, { harness: 'claude', error: 'Account list unavailable.' }] })
   })
 
   it('lists newer subscription kinds only to a caller that names them', async () => {

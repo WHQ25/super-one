@@ -12,7 +12,8 @@ export async function getAcpRateLimits(
   apiProviderId?: string | null,
 ): Promise<ProviderRateLimits | null> {
   if (isGrokAcpAgent(agentId)) {
-    return (await readGrokRateLimits({ force, log: usageLog })).value
+    const { value, error } = await readGrokRateLimits({ force, log: usageLog })
+    return value && error ? { ...value, error } : value
   }
   if (isAntigravityAcpAgent(agentId)) {
     return readAntigravityRateLimits(force, apiProviderId, {

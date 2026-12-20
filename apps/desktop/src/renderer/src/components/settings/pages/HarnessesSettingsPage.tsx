@@ -1,12 +1,6 @@
 import { CONFIG_TAB_META, configTabsFor } from '../harnesses-settings/harness-config-tabs'
 import { SettingsEmptyState } from '../SettingsEmptyState'
 import { SettingsProjectSelector } from '../SettingsTargetMenu'
-/**
- * Settings → Harnesses — Provider-style Enabled/Disabled list + detail.
- * Claude/Codex/Cursor detail uses tabs (preferences / skills / MCP / …) and reuses
- * the existing settings page components under the active tab.
- */
-
 import {
   useEffect,
   useMemo,
@@ -49,8 +43,6 @@ import { PluginsPage } from '../plugins/PluginsPage'
 import { DshPluginsPage } from '../plugins/DshPluginsPage'
 import { PreferencesPage } from '../preferences/PreferencesPage'
 import { CursorAuthSettings, type CursorSettingsSection } from '../harnesses-settings/CursorAuthSettings'
-import { GrokAuthSettings } from '../harnesses-settings/GrokAuthSettings'
-import { AntigravityAuthSettings } from '../harnesses-settings/AntigravityAuthSettings'
 import { HarnessPreferencesPage } from '../preferences/SessionDefaultsSection'
 import type { CliInstallUiState } from '../harnesses-settings/ExternalCliInstallBlock'
 import {
@@ -68,33 +60,24 @@ import {
 
 const EMPTY_ACP: AcpAgentDescriptor[] = []
 
-/** Tabs whose pages read files under a project path, so a remote target needs a node project first. */
 const RESOURCE_SECTIONS: ReadonlySet<HarnessConfigSection> = new Set(['agents', 'skills', 'mcp', 'hooks', 'plugins'])
 
 export function listKeyForSettingsProvider(provider: string): string {
   return resolveLegacyHarnessId(provider) ?? provider
 }
 
-/** True when the nested harness tab is one of Cursor's config pages. */
 function isCursorSettingsSection(section: HarnessConfigSection): section is CursorSettingsSection {
   return (
-    section === 'account'
-    || section === 'preferences'
+    section === 'preferences'
     || section === 'models'
     || section === 'cloud'
   )
 }
 
-/** Suggestion-key used for harnessOrder / ChatSuggestions ranking. */
 function orderKeyForItem(item: ListItem): string {
   return suggestionHarnessKey(item.provider)
 }
 
-/**
- * LobeHub brand Text wordmark for detail header (no icon).
- * All brands share the same `size` (SVG height). LobeHub Text icons use a
- * 24-tall viewBox; ClaudeCodeTextInline is normalized to the same canvas.
- */
 function HarnessBrandTitle({
   provider,
   acpAgentId,
@@ -156,7 +139,6 @@ export function HarnessesSettingsPage() {
     cliInstalls,
     cliUpdates,
     checkingCliUpdates,
-    authRefreshSeq,
     harnessOrder,
     setHarnessOrder,
     savingOrder,
@@ -191,16 +173,12 @@ export function HarnessesSettingsPage() {
     void initializeHarness('acp-antigravity')
   }, [initializeHarness])
 
-  // Deep links (MCP popup / sandbox → preferences) land with a config section;
-  // keep the list selection aligned with settingsProvider.
   const [alignedFor, setAlignedFor] = useState<{ section: typeof harnessConfigSection; provider: typeof settingsProvider } | null>(null)
   if (!alignedFor || alignedFor.section !== harnessConfigSection || alignedFor.provider !== settingsProvider) {
     setAlignedFor({ section: harnessConfigSection, provider: settingsProvider })
     if (harnessConfigSection) setSelectedKey(listKeyForSettingsProvider(settingsProvider))
   }
 
-  // Chat "Re-enable" (and similar) open this page with a specific row focused.
-  // Applied after the alignment above so a focused row wins, then consumed.
   const [appliedFocusKey, setAppliedFocusKey] = useState<string | null>(null)
   if (appliedFocusKey !== harnessListFocusKey) {
     setAppliedFocusKey(harnessListFocusKey)
@@ -213,11 +191,9 @@ export function HarnessesSettingsPage() {
   const items = useMemo((): ListItem[] => {
     const agents = [...grokAgents, ...antiAgents].filter((a) => a.id !== 'opencode')
     const all = buildHarnessListItems(agents, t)
-    // A remote target lists only harnesses with settings that node stores.
     return remote ? all.filter((i) => configTabsFor(i.configProvider, true) !== null) : all
   }, [antiAgents, grokAgents, t, remote])
 
-  // Enablement and order are this machine's catalog; a remote target shows its harnesses as one list.
   const enabledItems = useMemo(
     () => remote ? items : sortHarnessItemsByOrder(items.filter(isItemEnabled), harnessOrder, orderKeyForItem),
     [items, isItemEnabled, harnessOrder, remote],
@@ -246,8 +222,6 @@ export function HarnessesSettingsPage() {
       if (!refreshedAcp && enabled) {
         void useChatStore.getState().initializeHarness(item.provider, { force: true })
       }
-      // Keep explicit order: newly enabled keys append; disabled keys stay so
-      // re-enable restores rank. Only when the user has set a manual order.
       if (harnessOrder.length > 0) {
         const key = orderKeyForItem(item)
         if (enabled && !harnessOrder.includes(key)) {
@@ -259,8 +233,6 @@ export function HarnessesSettingsPage() {
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
-      // Catalog enable/disable already surfaces the message via install progress
-      // + catalog diagnostic in the detail pane — only toast here to avoid triplicates.
       toast.error(msg)
       await refreshCatalog()
     } finally {
@@ -273,8 +245,6 @@ export function HarnessesSettingsPage() {
     if (item.configProvider) {
       setSettingsProvider(item.configProvider)
       const tabs = configTabsFor(item.configProvider, remote) ?? []
-      // Keep current tab when switching harnesses if it exists on both;
-      // otherwise fall back to the first tab.
       const next =
         harnessConfigSection && tabs.includes(harnessConfigSection)
           ? harnessConfigSection
@@ -319,7 +289,6 @@ export function HarnessesSettingsPage() {
       />
 
       {selected ? (
-        // Stable gutter: User↔Project height changes must not toggle the scrollbar and jank width.
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
           <div className="px-7 pt-5 pb-8">
             <div className="mx-auto max-w-3xl">
@@ -344,7 +313,6 @@ export function HarnessesSettingsPage() {
                     : undefined
                 }
                 checkingCliUpdates={checkingCliUpdates}
-                authRefreshSeq={authRefreshSeq}
                 configSection={harnessConfigSection}
                 remote={remote}
                 onEnabledChange={(v) => void setEnabled(selected, v)}
@@ -356,7 +324,6 @@ export function HarnessesSettingsPage() {
                   if (selected.configProvider) setSettingsProvider(selected.configProvider)
                   setHarnessConfigSection(section)
                 }}
-                onRefresh={() => void refreshCatalog()}
               />
             </div>
           </div>
@@ -379,14 +346,12 @@ function HarnessDetail({
   cliInstall,
   cliUpdate,
   checkingCliUpdates,
-  authRefreshSeq,
   configSection,
   remote,
   onEnabledChange,
   onInstallCli,
   onCheckCliUpdates,
   onConfigSectionChange,
-  onRefresh,
 }: {
   item: ListItem
   catalog?: CatalogRow
@@ -396,33 +361,27 @@ function HarnessDetail({
   cliInstall?: CliInstallUiState
   cliUpdate?: ExternalCliUpdateInfo
   checkingCliUpdates?: boolean
-  authRefreshSeq: number
   configSection: HarnessConfigSection | null
   remote: boolean
   onEnabledChange: (enabled: boolean) => void
   onInstallCli: (harnessId: ExternalCliHarnessId) => Promise<void>
   onCheckCliUpdates: (harnessId: ExternalCliHarnessId) => Promise<void>
   onConfigSectionChange: (section: HarnessConfigSection) => void
-  onRefresh?: () => void
 }) {
   const { t } = useTranslation()
   const acpAgentId = item.acpAgentId
   const configTabs = configTabsFor(item.configProvider, remote)
-  // Without a node project, the resource tabs would read this machine's files.
   const needsRemoteProject = useAppStore((s) => remote && s.settingsTarget.projectPath === null)
   const activeTab =
     configTabs && configSection && configTabs.includes(configSection)
       ? configSection
       : (configTabs?.[0] ?? 'preferences')
 
-  // SDK harnesses (claude/codex/opencode): runtime path is internal. ACP harnesses
-  // (Grok, experimental agents): show launch command for verify/debug.
   const showCommand = !!catalog?.command && isAcpProtocolHarness(item.provider)
 
   return (
     <div className="flex flex-col gap-5">
       {remote ? (
-        // Install, enable and CLI status describe this machine, not the remote target.
         <HarnessBrandTitle provider={item.provider} acpAgentId={acpAgentId} label={item.label} size={22} />
       ) : (
         <HarnessDetailHeaderAndStatus
@@ -472,13 +431,10 @@ function HarnessDetail({
             })}
           </TabsList>
           {item.provider === 'cursor' ? (
-            // Cursor keeps its own settings component; its session defaults are
-            // composed above it rather than duplicated inside it.
             <div className="space-y-5">
               {activeTab === 'preferences' && <HarnessPreferencesPage harnessId="cursor" />}
               <CursorAuthSettings
-                section={isCursorSettingsSection(activeTab) ? activeTab : 'account'}
-                onAuthChanged={onRefresh}
+                section={isCursorSettingsSection(activeTab) ? activeTab : 'preferences'}
               />
             </div>
           ) : (
@@ -487,19 +443,12 @@ function HarnessDetail({
                 {section === 'preferences' && (
                   <PreferencesPage provider={item.configProvider} acpAgentId={acpAgentId} />
                 )}
-                {section === 'account' && item.configProvider && isAcpProtocolHarness(item.configProvider) && (
-                  isAntigravityAcpAgent(acpAgentId)
-                    ? <AntigravityAuthSettings key={authRefreshSeq} onAuthChanged={onRefresh} />
-                    : <GrokAuthSettings key={authRefreshSeq} onAuthChanged={onRefresh} />
-                )}
                 {RESOURCE_SECTIONS.has(section) && needsRemoteProject ? <RemoteProjectPrompt /> : (
                   <>
                     {section === 'agents' && <AgentsPage />}
                     {section === 'skills' && <SkillsPage />}
                     {section === 'mcp' && <McpPage />}
                     {section === 'hooks' && <HooksPage />}
-                    {/* dsh's plugin surface is its own: third-party cordis plugins, not
-                        the Claude/Codex marketplace this page otherwise shows. */}
                     {section === 'plugins'
                       && (item.provider === 'dsh' ? <DshPluginsPage /> : <PluginsPage />)}
                   </>

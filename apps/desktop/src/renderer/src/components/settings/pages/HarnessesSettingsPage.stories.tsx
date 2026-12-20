@@ -148,7 +148,7 @@ export const ExternalCliMissingGrok: Story = withScenario(
   'External CLI missing — Grok (click ▶ to install)',
   {
     select: 'acp-grok',
-    section: 'account',
+    section: 'preferences',
     focusKey: 'acp-grok',
     catalog: baseCatalog({
       'acp-grok': {
@@ -165,7 +165,7 @@ export const ExternalCliMissingAntigravity: Story = withScenario(
   'External CLI missing — Antigravity (click ▶ to install)',
   {
     select: 'acp-antigravity',
-    section: 'account',
+    section: 'preferences',
     focusKey: 'acp-antigravity',
     catalog: baseCatalog({
       'acp-antigravity': {
@@ -198,7 +198,7 @@ export const ExternalCliInstallingStreaming: Story = withScenario(
   'External CLI installing (streaming output)',
   {
     select: 'acp-antigravity',
-    section: 'account',
+    section: 'preferences',
     focusKey: 'acp-antigravity',
     catalog: baseCatalog({
       'acp-antigravity': {
@@ -224,7 +224,7 @@ export const ExternalCliInstallErrorRetry: Story = withScenario(
   'External CLI install error & retry',
   {
     select: 'acp-grok',
-    section: 'account',
+    section: 'preferences',
     focusKey: 'acp-grok',
     failCliInstallCode: 6,
     catalog: baseCatalog({
@@ -252,7 +252,7 @@ export const ExternalCliNarrow: Story = withScenario(
   'External CLI missing — narrow window',
   {
     select: 'acp-antigravity',
-    section: 'account',
+    section: 'preferences',
     focusKey: 'acp-antigravity',
     width: 720,
     catalog: baseCatalog({
@@ -270,7 +270,7 @@ export const ExternalCliOutdatedUpgrade: Story = withScenario(
   'External CLI outdated — upgrade required',
   {
     select: 'acp-antigravity',
-    section: 'account',
+    section: 'preferences',
     focusKey: 'acp-antigravity',
     cliLatestVersions: { 'acp-antigravity': '1.5.20' },
     catalog: baseCatalog({
@@ -293,7 +293,7 @@ export const ExternalCliUpdateAvailable: Story = withScenario(
   'External CLI — newer version available',
   {
     select: 'acp-antigravity',
-    section: 'account',
+    section: 'preferences',
     focusKey: 'acp-antigravity',
     cliLatestVersions: { 'acp-antigravity': '1.5.20', 'acp-grok': '1.0.95' },
     catalog: baseCatalog({
@@ -387,19 +387,6 @@ export const CodexPreferences: Story = withScenario(
     }),
   },
 )
-
-export const GrokAccount: Story = withScenario('Grok Account', {
-  select: 'acp-grok',
-  section: 'account',
-  catalog: baseCatalog({
-    'acp-grok': {
-      enabled: true,
-      state: 'ready',
-      runtimeSource: 'external',
-      command: '/Users/demo/.grok/bin/grok agent stdio',
-    },
-  }),
-})
 
 export const CatalogLoading: Story = withScenario('Catalog loading', {
   catalog: baseCatalog(),

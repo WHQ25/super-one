@@ -90,7 +90,7 @@ export function baseCatalog(
 }
 
 export type Scenario = {
-  section?: 'account' | 'preferences'
+  section?: 'preferences'
   catalog: CatalogRow[]
   simulateInstall?: boolean
   failInstall?: boolean | string

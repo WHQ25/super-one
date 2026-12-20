@@ -55,6 +55,15 @@ describe('readSubscriptionUsage', () => {
     ])
   })
 
+  it('skips unrequested sources and preserves the upstream timestamp', async () => {
+    const sample = { ...mocks.reading('Max').value, fetchedAt: 42 }
+    mocks.claude.mockResolvedValueOnce({ value: sample })
+    const rows = await readSubscriptionUsage({ harnesses: new Set(['claude']) })
+    expect(rows).toMatchObject([{ harness: 'claude', fetchedAt: 42 }])
+    expect(mocks.codex).not.toHaveBeenCalled()
+    expect(mocks.grok).not.toHaveBeenCalled()
+  })
+
   it('names the Grok login from the email on its usage reading', async () => {
     mocks.grok.mockResolvedValue({
       value: { planType: 'SuperGrok', account: 'dev@x.ai', windows: [{ label: 'Weekly limit', usedPercent: 1, resetsAt: null }], extraUsage: null },

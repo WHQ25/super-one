@@ -19,14 +19,14 @@ export function claudeSubscriptionFromReport(
   return accounts.find((row) => !row.apiProviderId) ?? accounts[0] ?? null
 }
 
-export function claudeLimitsFromSubscription(row: SubscriptionUsage): ClaudeRateLimits {
+export function claudeLimitsFromSubscription(row: SubscriptionUsage, connectionId = ''): ClaudeRateLimits {
   return {
-    quotaKey: `node:${row.apiProviderId ?? row.account ?? 'default'}`,
+    quotaKey: `node:${connectionId}:${row.apiProviderId ?? row.account ?? 'default'}`,
     planType: row.planType,
     windows: row.windows,
     extraUsage: null,
     error: row.error,
-    fetchedAt: Date.now(),
+    fetchedAt: row.fetchedAt ?? null,
   }
 }
 

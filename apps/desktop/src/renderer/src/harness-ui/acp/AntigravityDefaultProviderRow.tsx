@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { antigravity } from '@/subscriptions/registry'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import type { AntigravityAccountSummary } from '@superone/shared/antigravity-auth'
@@ -7,28 +8,9 @@ import { useSettingsStore } from '@/stores/settings'
 
 export function AntigravityDefaultProviderRow() {
   const { t } = useTranslation()
-  const [accounts, setAccounts] = useState<AntigravityAccountSummary[]>([])
+  const { data, live } = antigravity.useAccounts('local', '', true, 'summary')
+  const accounts = live ? data?.accounts ?? [] : []
   const [savingAccount, setSavingAccount] = useState(false)
-
-  useEffect(() => {
-    if (typeof window.app?.antigravityAuth !== 'function') return
-    let cancelled = false
-    const refresh = () => {
-      void window.app.antigravityAuth({ action: 'list' })
-        .then((snapshot) => {
-          if (!cancelled && Array.isArray(snapshot?.accounts)) {
-            setAccounts(snapshot.accounts)
-          }
-        })
-        .catch(() => {})
-    }
-    refresh()
-    window.addEventListener('antigravity-accounts-changed', refresh)
-    return () => {
-      cancelled = true
-      window.removeEventListener('antigravity-accounts-changed', refresh)
-    }
-  }, [])
 
   const defaultAccount = accounts.find((a) => a.isDefault)
   const accountLabel = (account: AntigravityAccountSummary) =>
@@ -38,9 +20,9 @@ export function AntigravityDefaultProviderRow() {
     setSavingAccount(true)
     try {
       if (defaultAccount?.id !== accountId) {
-        const snapshot = await window.app.antigravityAuth({ action: 'setDefault', accountId })
-        if (Array.isArray(snapshot?.accounts)) setAccounts(snapshot.accounts)
-        window.dispatchEvent(new Event('antigravity-accounts-changed'))
+        const snapshot = await antigravity.actions.auth({ action: 'setDefault', accountId })
+        antigravity.publish('local', snapshot)
+        antigravity.notify()
       }
       const { bindings, clearBinding } = useSettingsStore.getState()
       if (bindings.some((binding) => binding.consumer === 'chat:antigravity')) {

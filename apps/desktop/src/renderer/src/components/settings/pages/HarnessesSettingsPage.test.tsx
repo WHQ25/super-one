@@ -11,9 +11,6 @@ import {
 import { HarnessesSettingsPage, listKeyForSettingsProvider } from './HarnessesSettingsPage'
 import { CATALOG_HARNESS_META } from '../harnesses-settings/HarnessesSettingsParts'
 
-vi.mock('../harnesses-settings/GrokAuthSettings', () => ({ GrokAuthSettings: () => <div>grok-account</div> }))
-vi.mock('../harnesses-settings/AntigravityAuthSettings', () => ({ AntigravityAuthSettings: () => <div>antigravity-account</div> }))
-
 const hoisted = vi.hoisted(() => ({
   enableHarness: vi.fn(),
   refreshHarnessCatalog: vi.fn(),
@@ -95,8 +92,8 @@ vi.mock('../preferences/PreferencesPage', () => ({
   ),
 }))
 vi.mock('../harnesses-settings/CursorAuthSettings', () => ({ CursorAuthSettings: () => null }))
+vi.mock('../preferences/SessionDefaultsSection', () => ({ HarnessPreferencesPage: () => null }))
 vi.mock('../SettingsTargetMenu', () => ({ SettingsProjectSelector: () => <div>project-picker</div> }))
-vi.mock('../providers/CodexAuthSettings', () => ({ CodexAuthSettings: () => <div>Codex account settings</div> }))
 
 describe('listKeyForSettingsProvider', () => {
   it('maps acp to the Grok catalog row', () => {
@@ -245,22 +242,16 @@ describe('first-party harness settings entries', () => {
     'keeps %s selected instead of snapping back to Claude Code',
     async (harnessId) => {
       const user = userEvent.setup()
-      const view = render(<HarnessesSettingsPage />)
+      render(<HarnessesSettingsPage />)
 
       await user.click(await screen.findByRole('button', { name: HARNESS_LABELS[harnessId] }))
 
       await waitFor(() => {
         expect(screen.queryByRole('tab', { name: /Subagents/i })).not.toBeInTheDocument()
       })
+      expect(screen.queryByRole('tab', { name: /Account|账号/i })).not.toBeInTheDocument()
       expect(screen.getByRole('tab', { name: /Preferences/i })).toBeInTheDocument()
-      expect(screen.getAllByRole('tab')).toHaveLength(harnessId === 'opencode' ? 1 : 2)
-      if (harnessId === 'acp-grok' || harnessId === 'acp-antigravity') {
-        expect(
-          screen.getByText(harnessId === 'acp-antigravity' ? 'antigravity-account' : 'grok-account'),
-        ).toBeInTheDocument()
-        await user.click(screen.getByRole('tab', { name: /Preferences/i }))
-        view.rerender(<HarnessesSettingsPage />)
-      }
+      expect(screen.getAllByRole('tab')).toHaveLength(1)
       expect(screen.getByText(`preferences-for-${harnessId}`)).toBeInTheDocument()
     },
   )

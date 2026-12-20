@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Plus, LogIn, LogOut, Star, RefreshCw, Loader2, Trash2, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { ClaudeAccount, ClaudeRateLimits } from '@superone/shared/agent-types'
+import { claudeAccountProviderId, type ClaudeAccount } from '@superone/shared/agent-types'
 import { Button } from '@superone/ui/components/ui/button'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { Alert, AlertDescription } from '@superone/ui/components/ui/alert'
@@ -9,13 +9,15 @@ import { Skeleton } from '@superone/ui/components/ui/skeleton'
 import { SettingsEmptyState } from '../SettingsEmptyState'
 import { ProviderLabel } from '../../ProviderLabel'
 import { ProviderAccountCard, ProviderAccountHeader } from './ProviderAccountHeader'
-import { ExtraUsageBar, ResetGrantsRow, WindowBar } from '../../usage/provider-usage'
-import { claudeAccountsChanged } from '@/hooks/useClaudeAccounts'
+import { AccountRateLimitMeters, type AccountRateLimitMeter } from '../../usage/AccountRateLimitMeters'
+import { remoteUsage } from '@/subscriptions/readings'
+import { claudeLimitsFromSubscription } from '@/harness-ui/claude/remote-subscription-usage'
+import { claude, claudeKey as key } from '@/subscriptions/registry'
 import { AccountUsageRefreshButton } from '../../usage/AccountUsageRefreshButton'
 import { useProviderAccountMeters } from '../../usage/use-provider-account-meters'
 import { useSettingsStore } from '@/stores/settings'
 
-type Meter = { loading?: boolean; limits?: ClaudeRateLimits | null; error?: boolean }
+type Meter = AccountRateLimitMeter
 export interface ClaudeAccountsPanelProps {
   accounts: ClaudeAccount[]; meters?: Record<string, Meter>; loading?: boolean; busy?: boolean; signingIn?: boolean; error?: string | null
   /** False when these rows belong to another desktop: show them, do not sign this machine in or out. */
@@ -24,13 +26,12 @@ export interface ClaudeAccountsPanelProps {
   onRemove: (dir: string) => void
   onSetDefault: (dir: string | null) => void; onCancel: () => void
 }
-const key = (dir: string | null) => dir ?? '__cli__'
 export function ClaudeAccountsPanel({ accounts, meters = {}, loading, busy, signingIn, error, manage = true, onRefresh, onRefreshUsage, onSignIn, onSignOut, onRemove, onSetDefault, onCancel }: ClaudeAccountsPanelProps) {
   const { t } = useTranslation()
   return <section aria-label={t('resources.providers.claudeAccountsTitle')} className="flex min-w-0 flex-col gap-3">
     <header className="flex items-start justify-between gap-3">
       <ProviderLabel brandKey="claude" combine size={24} />
-      <IconButton tooltip={t('settings.harnesses.codexAccount.refresh')} disabled={loading || busy} onClick={onRefresh}><RefreshCw className={loading ? 'animate-spin' : undefined} /></IconButton>
+      <IconButton tooltip={t('settings.harnesses.codexAccount.refresh')} disabled={loading || signingIn || (busy && !error)} onClick={onRefresh}><RefreshCw className={loading ? 'animate-spin' : undefined} /></IconButton>
     </header>
     {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
     {loading && !accounts.length && <Skeleton className="h-16 w-full rounded-lg" />}
@@ -42,13 +43,7 @@ export function ClaudeAccountsPanel({ accounts, meters = {}, loading, busy, sign
           plan={account.loggedIn ? account.subscriptionType || meter?.limits?.planType : null}
           isDefault={account.isDefault} defaultLabel={t('settings.harnesses.codexAccount.defaultAccount')}
           state={!account.loggedIn ? t('settings.harnesses.codexAccount.signedOut') : account.identityStatus === 'unavailable' ? t('resources.providers.claudeIdentityUnavailable') : null} />
-        {account.loggedIn && <div className="flex flex-col gap-2">
-          {meter?.loading && !meter.limits && <Skeleton className="h-10 w-full" />}
-          {meter?.error && <span className="text-xs text-muted-foreground">{t('resources.providers.claudeUsageUnavailable')}</span>}
-          {meter?.limits?.windows.map((window) => <WindowBar key={window.id ?? window.label} {...window} />)}
-          {meter?.limits?.extraUsage && <ExtraUsageBar extra={meter.limits.extraUsage} />}
-          <ResetGrantsRow grants={meter?.limits?.resetGrants} />
-        </div>}
+        {account.loggedIn && <AccountRateLimitMeters {...meter} />}
         {manage && <div className="flex flex-wrap items-center gap-2">
           {account.credentialDir && (account.loggedIn
             ? <Button variant="ghost" size="sm" className="h-7" disabled={busy} onClick={() => onSignOut(account.credentialDir!)}><LogOut data-icon="inline-start" />{t('settings.harnesses.codexAccount.signOut')}</Button>
@@ -68,59 +63,69 @@ export function ClaudeAccountsPanel({ accounts, meters = {}, loading, busy, sign
 
 export function ClaudeAuthSettings() {
   const providerScope = useSettingsStore((s) => s.providerScope)
+  return <ClaudeAccountManager key={providerScope} providerScope={providerScope} />
+}
+
+function ClaudeAccountManager({ providerScope }: { providerScope: string }) {
   const remote = providerScope !== 'local'
-  const [accounts, setAccounts] = useState<ClaudeAccount[]>([])
-  const { meters, sync: syncMeters, load: loadMeter } = useProviderAccountMeters<Meter>()
-  const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [signingIn, setSigningIn] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const generation = useRef(0), mounted = useRef(true)
-  const refreshUsage = useCallback((dir: string | null, force = false) => loadMeter(key(dir), async () => {
-    const limits = await window.app.claudeGetRateLimits(force, dir, !force)
-    return { ...(limits ? { limits } : {}), error: !limits }
-  }), [loadMeter])
-  // Callers bump the generation and show loading first.
-  const fetchAccounts = useCallback(async (request: number, force: boolean) => {
-    try {
-      const result = remote
-        ? await window.environment.listRemoteClaudeAccounts(providerScope, force)
-        : await window.app.claudeListAccounts(force)
-      if (!mounted.current || request !== generation.current) return
-      setAccounts(result); setError(null)
-      const signedIn = result.filter((a) => a.loggedIn)
-      syncMeters(signedIn.map((a) => ({ key: key(a.credentialDir), identity: a.identityKey ?? JSON.stringify([a.email, a.orgId, a.identityStatus]) })))
-      if (!remote) for (const account of signedIn) void refreshUsage(account.credentialDir)
-    } catch (error) { if (mounted.current && request === generation.current) setError(String(error instanceof Error ? error.message : error)) }
-    finally { if (mounted.current && request === generation.current) setLoading(false) }
-  }, [remote, providerScope, syncMeters, refreshUsage])
-  const refresh = useCallback(async (force = false) => {
-    const request = ++generation.current
-    setLoading(true)
-    await fetchAccounts(request, force)
-  }, [fetchAccounts])
-  // A new scope starts from an empty list in the same render it reloads.
-  const [accountsFor, setAccountsFor] = useState(providerScope)
-  if (accountsFor !== providerScope) {
-    setAccountsFor(providerScope)
-    setAccounts([])
-    setLoading(true)
-  }
+  const { data, live, loading, error, refresh } = claude.useAccounts(providerScope)
+  const ids = useMemo(() => !remote && live ? (data ?? []).filter(a => a.loggedIn).map(a => key(a.credentialDir)) : [], [data, remote, live])
+  const { meters: localMeters, load } = useProviderAccountMeters(claude.usage.limits, providerScope, '', ids, { automatic: true })
+  const report = remoteUsage.useScope(providerScope)['']
   useEffect(() => {
-    const latestGeneration = generation
-    mounted.current = true
-    void fetchAccounts(++latestGeneration.current, false)
-    return () => { mounted.current = false; ++latestGeneration.current }
-  }, [fetchAccounts])
-  const action = async (run: () => Promise<unknown>, signIn = false) => {
-    if (busy) return
-    setBusy(true); setSigningIn(signIn); setError(null)
-    try { await run(); claudeAccountsChanged(); if (mounted.current) await refresh(true) }
-    catch (error) { if (mounted.current) setError(error instanceof Error ? error.message : String(error)) }
-    finally { if (mounted.current) { setBusy(false); setSigningIn(false) } }
+    if (remote && live && data?.some(row => row.loggedIn)) void remoteUsage.load(providerScope, '', '')
+  }, [remote, live, data, providerScope])
+  const remoteMeters: Record<string, Meter> = {}
+  if (remote && live && report) {
+    const rows = report.value?.accounts.filter(row => row.harness === claude.kind)
+    for (const account of data ?? []) {
+      if (!account.loggedIn) continue
+      const id = claudeAccountProviderId(account.credentialDir)
+      const row = rows?.find(item => item.apiProviderId === id)
+        ?? (account.credentialDir === null ? rows?.find(item => !item.apiProviderId) : undefined)
+      remoteMeters[key(account.credentialDir)] = {
+        limits: row && claudeLimitsFromSubscription(row, providerScope),
+        loading: !!report.loading, error: !!report.error || (!report.loading && !row),
+      }
+    }
   }
-  return <ClaudeAccountsPanel accounts={accounts} meters={meters} loading={loading} busy={busy} signingIn={signingIn} error={error} manage={!remote}
-    onRefreshUsage={(dir) => { void refreshUsage(dir, true) }}
-    onRefresh={() => void refresh(true)} onSignIn={(dir) => { void action(() => window.app.claudeSignInAccount(undefined, dir), true) }}
-    onSignOut={(dir) => { void action(() => window.app.claudeSignOutAccount(dir)) }} onRemove={(dir) => { void action(() => window.app.claudeRemoveAccount(dir)) }}
-    onSetDefault={(dir) => { void action(() => window.app.claudeSetDefaultAccount(dir)) }}
-    onCancel={() => { void window.app.claudeCancelSignIn().catch((error) => setError(String(error))) }} />
+  const [busy, setBusy] = useState(false)
+  const [signingIn, setSigningIn] = useState(false)
+  const [failure, setError] = useState<string | null>(null)
+  const action = async (run: () => Promise<unknown>, signIn = false) => {
+    if (busy || !live || remote) return
+    setBusy(true)
+    setSigningIn(signIn)
+    setError(null)
+    try {
+      await run()
+      await refresh()
+      claude.notify(providerScope)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      setBusy(false)
+      setSigningIn(false)
+    }
+  }
+  const refreshAll = async () => {
+    setError(null)
+    // Detach unfinished automatic reads, leaving fresh samples and explicit refreshes intact.
+    for (const id of ids) {
+      const entry = claude.usage.limits.get(providerScope)[id]
+      if (entry?.pending && !entry.forced && !entry.value) claude.invalidate(providerScope, id)
+    }
+    const rows = await refresh()
+    if (!remote) for (const row of rows ?? []) if (row.loggedIn) void load(key(row.credentialDir))
+  }
+  return <ClaudeAccountsPanel
+    accounts={data ?? []} meters={remote ? remoteMeters : localMeters} loading={loading} busy={busy || !live || loading}
+    signingIn={signingIn} error={failure ?? error ?? null} manage={!remote}
+    onRefreshUsage={dir => { void load(key(dir), true) }}
+    onRefresh={() => void refreshAll()}
+    onSignIn={dir => { void action(() => claude.actions.signIn(dir), true) }}
+    onSignOut={dir => { void action(() => claude.actions.signOut(dir)) }}
+    onRemove={dir => { void action(() => claude.actions.remove(dir)) }}
+    onSetDefault={dir => { void action(() => claude.actions.setDefault(dir)) }}
+    onCancel={() => { void claude.actions.cancel().catch(error => setError(String(error))) }} />
 }

@@ -110,8 +110,6 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const AccountMissingKey: Story = { args: { section: 'account' } }
-export const AccountConfigured: Story = { args: { section: 'account', configured: true } }
 export const Preferences: Story = { args: { section: 'preferences', configured: true } }
 export const PreferencesCompatOn: Story = { args: { section: 'preferences', configured: true, mcpAppsCompatEnabled: true } }
 export const Models: Story = { args: { section: 'models', configured: true, models: true } }

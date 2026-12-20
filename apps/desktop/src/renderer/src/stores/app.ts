@@ -99,13 +99,11 @@ export type HarnessConfigSection =
   | 'hooks'
   | 'plugins'
   | 'preferences'
-  | 'account'
   | 'cloud'
   | 'models'
 
 const PROVIDER_SETTINGS_TABS: SettingsTab[] = ['agents', 'skills', 'mcp', 'hooks', 'plugins', 'preferences']
-/** Cursor-only nested sections — not legacy sidebar deep-links. */
-const CURSOR_HARNESS_SECTIONS: HarnessConfigSection[] = ['account', 'cloud', 'models']
+const CURSOR_HARNESS_SECTIONS: HarnessConfigSection[] = ['cloud', 'models']
 const FIRST_SETTINGS_SECTION: SettingsTab = 'app-settings'
 const FIRST_PROVIDER_TAB: SettingsTab = 'agents'
 
@@ -306,8 +304,9 @@ interface AppState extends HarnessThemeState {
    * `acp:…`) on open, then clears. Used by "Re-enable" deep links from chat.
    */
   harnessListFocusKey: string | null
-  /** Open Settings → Harnesses with a specific row selected. */
   openHarnessSettings: (listKey: string) => void
+  providersFocusId: string | null
+  setProvidersFocusId: (id: string | null) => void
   experimentalClaudeOpenAiChatEnabled: boolean
   setExperimentalClaudeOpenAiChatEnabled: (enabled: boolean) => Promise<void>
   /** Remote execution environments (Other Devices + sidebar host switcher). */
@@ -1352,6 +1351,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     set(patch)
     get().navigateTo('settings')
   },
+  providersFocusId: null,
+  setProvidersFocusId: (id) => set({ providersFocusId: id }),
   experimentalAgentsEnabled: false,
   defaultLaunchPreapprovalEnabled: false,
   experimentalBotsEnabled: false,

@@ -3,6 +3,8 @@ import { fireEvent, render, screen, waitFor, act, within } from '@testing-librar
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { claudeAccountProviderId, type ClaudeAccount } from '@superone/shared/agent-types'
 import { ClaudeAuthSettings } from './ClaudeAccountsPanel'
+import { resetSubscriptionCache } from '@/subscriptions/registry'
+import { useSettingsStore } from '@/stores/settings'
 import { useClaudeAccounts } from '@/hooks/useClaudeAccounts'
 const a: ClaudeAccount = { credentialDir: '/accounts/a', loggedIn: true, email: 'a@example.test', identityKey: 'a|org', orgId: 'org', orgName: 'Personal', subscriptionType: 'max', projectsDirectory: null, isDefault: true }
 const b: ClaudeAccount = { ...a, credentialDir: '/accounts/b', email: 'b@example.test', identityKey: 'b|org', isDefault: false }
@@ -11,6 +13,8 @@ function AccountObserver() {
   return <output data-testid="selected">{claudeAccountProviderId(accounts.find((row) => row.isDefault)?.credentialDir ?? null)}</output>
 }
 beforeEach(() => {
+  resetSubscriptionCache()
+  useSettingsStore.setState({ providerScope: 'local' })
   let accounts = [a, b]
   Object.assign(window.app, {
     claudeListAccounts: vi.fn(async () => accounts),
@@ -22,6 +26,24 @@ beforeEach(() => {
   })
 })
 describe('Claude account cards and selection updates', () => {
+  it('matches remote meters by account id without borrowing another login or reading local quotas', async () => {
+    const getUsage = vi.fn(async () => ({ accounts: [
+      { harness: 'claude', apiProviderId: claudeAccountProviderId(b.credentialDir), account: b.email, planType: 'max', windows: [{ label: '5h', usedPercent: 30, resetsAt: null }] },
+    ] }))
+    vi.stubGlobal('environment', { listRemoteClaudeAccounts: vi.fn(async () => [a, b]), getUsage })
+    useSettingsStore.setState({ providerScope: 'node-1' })
+    try {
+      render(<ClaudeAuthSettings />)
+      await screen.findByText(/70%/)
+      expect(within(screen.getByText(b.email!).closest('li')!).getByText(/70%/)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /sign out/i })).toBeNull()
+      expect(getUsage).toHaveBeenCalledWith('node-1', false)
+      expect(window.app.claudeGetRateLimits).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('shows independent meters and refreshes the selected account after setting a default', async () => {
     render(<><ClaudeAuthSettings /><AccountObserver /></>)
     expect(await screen.findByText('a@example.test')).toBeInTheDocument()
@@ -65,8 +87,8 @@ describe('Claude account cards and selection updates', () => {
   it('opens with cached readings and refreshes just one chosen account', async () => {
     render(<ClaudeAuthSettings />)
     await screen.findByText(/80%/)
-    expect(window.app.claudeGetRateLimits).toHaveBeenCalledWith(false, a.credentialDir, true)
-    expect(window.app.claudeGetRateLimits).toHaveBeenCalledWith(false, b.credentialDir, true)
+    expect(window.app.claudeGetRateLimits).toHaveBeenCalledWith(false, a.credentialDir, false)
+    expect(window.app.claudeGetRateLimits).toHaveBeenCalledWith(false, b.credentialDir, false)
     vi.mocked(window.app.claudeGetRateLimits).mockClear()
     vi.mocked(window.app.claudeListAccounts).mockClear()
     const row = screen.getByText(b.email!).closest('li')!

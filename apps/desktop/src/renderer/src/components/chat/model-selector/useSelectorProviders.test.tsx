@@ -65,6 +65,7 @@ vi.mock('@/stores/app', () => {
     selectedHostConnectionId: 'local',
     navigateTo: vi.fn(),
     setSettingsTab: vi.fn(),
+    setProvidersFocusId: vi.fn(),
   }
   const useAppStore = (selector: (s: typeof state) => unknown) => selector(state)
   useAppStore.getState = () => state
@@ -85,6 +86,7 @@ vi.mock('@/stores/chat', () => {
 })
 
 import { useResolvedProviderId, useSelectorProviders } from './useSelectorProviders'
+import { useAppStore } from '@/stores/app'
 import { useSettingsStore } from '@/stores/settings'
 
 afterEach(() => {
@@ -180,6 +182,12 @@ describe('harnesses without third-party AI provider support', () => {
     fixtures.session.apiProviderId = 'antigravity-account:cli'
     rerender()
     expect(result.current.selectedProviderId).toBe('antigravity-account:cli')
+
+    result.current.onManageProviders()
+    const appState = useAppStore.getState()
+    expect(appState.setProvidersFocusId).toHaveBeenCalledWith('antigravity-official')
+    expect(appState.setSettingsTab).toHaveBeenCalledWith('providers')
+    expect(appState.navigateTo).toHaveBeenCalledWith('settings', { settingsHost: 'local' })
   })
 
   it.each(['acp-grok', 'cursor', 'opencode'] as const)(

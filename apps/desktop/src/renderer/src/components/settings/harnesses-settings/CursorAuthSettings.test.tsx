@@ -57,20 +57,11 @@ describe('CursorAuthSettings tabs', () => {
     updateCursorBaseConfig.mockResolvedValue({ ok: true, config: {} })
   })
 
-  it('shows API key controls on the account tab', () => {
-    render(<CursorAuthSettings section="account" />)
-    expect(screen.getByText('Cursor User API Key')).toBeInTheDocument()
-    expect(screen.getByText('Log in with browser')).toBeInTheDocument()
-    expect(screen.queryByText('Models')).toBeNull()
-    expect(screen.queryByText('Cursor Cloud Agents')).toBeNull()
-  })
-
   it('shows tool preset on the preferences tab', () => {
     render(<CursorAuthSettings section="preferences" />)
     expect(screen.getByText('Local tool restrictions')).toBeInTheDocument()
     expect(screen.getByText('Force recover stuck local run')).toBeInTheDocument()
     expect(screen.queryByText('Models')).toBeNull()
-    expect(screen.queryByText('Cursor User API Key')).toBeNull()
     expect(screen.queryByText('Cursor Cloud Agents')).toBeNull()
   })
 

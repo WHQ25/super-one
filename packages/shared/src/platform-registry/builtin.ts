@@ -429,6 +429,51 @@ export const BUILTIN_PLATFORMS: Platform[] = [
       },
     ],
   },
+  {
+    id: 'antigravity-official',
+    brand: 'antigravity',
+    name: 'Antigravity',
+    description: 'Google Antigravity subscription and multi-account authentication',
+    plans: [
+      {
+        id: 'subscription',
+        name: 'Subscription',
+        auth: 'oauth',
+        baseUrl: '',
+        endpoints: [],
+      },
+    ],
+  },
+  {
+    id: 'grok-official',
+    brand: 'grok',
+    name: 'Grok',
+    description: 'xAI Grok subscription via the official Grok login',
+    plans: [
+      {
+        id: 'subscription',
+        name: 'Subscription',
+        auth: 'oauth',
+        baseUrl: '',
+        endpoints: [],
+      },
+    ],
+  },
+  {
+    id: 'cursor-official',
+    brand: 'cursor',
+    name: 'Cursor',
+    description: 'Cursor subscription and User API Key authentication',
+    plans: [
+      {
+        id: 'subscription',
+        name: 'Subscription',
+        auth: 'oauth',
+        baseUrl: '',
+        endpoints: [],
+      },
+    ],
+  },
 
   // Coding-plan model providers (Anthropic-protocol compatible)
   {

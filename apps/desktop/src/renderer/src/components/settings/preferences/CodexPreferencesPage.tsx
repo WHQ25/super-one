@@ -27,7 +27,8 @@ import { codexSettingsDisplayedEffort } from '@/stores/chat-store/helpers/codex-
 import { DEFAULT_CODEX_PERMISSION_PRESET, type AppSettings, type CodexPermissionPreset, type CodexReasoningEffort, type ModelOption } from '@superone/shared/agent-types'
 import { afterLocalSave, useAgentPreferenceSource } from './agent-preference-source'
 import { NodeSettingsLoadError, useRemoteModels } from './node-preferences'
-import { codexAccountProviderId, type CodexAccount } from '@superone/shared/codex-accounts'
+import { codex } from '@/subscriptions/registry'
+import { codexAccountProviderId } from '@superone/shared/codex-accounts'
 
 export function CodexPreferencesPage() {
   const { t } = useTranslation()
@@ -40,9 +41,9 @@ export function CodexPreferencesPage() {
   // provider and session defaults. Voice, Fast mode and imports stay on this desktop.
   const remote = providerScope !== 'local'
   const source = useAgentPreferenceSource()
-  const [accountList, setAccountList] = useState<{ path: string; accounts: CodexAccount[] }>()
+  const accountList = codex.useAccounts(providerScope, accountPath ?? '', accountPath !== null)
   const [savingAccount, setSavingAccount] = useState(false)
-  const accounts = accountList?.path === accountPath ? accountList.accounts : []
+  const accounts = accountList.live ? accountList.data ?? [] : []
   const defaultAccount = accounts.find((account) => account.isDefault && account.signedIn)
   const boundProviderId = bindings.find((binding) => binding.consumer === 'chat:codex')?.credentialId
   const defaultProviderId = boundProviderId ?? (defaultAccount ? codexAccountProviderId(defaultAccount.id) : null)
@@ -62,24 +63,6 @@ export function CodexPreferencesPage() {
   const [effortOpen, setEffortOpen] = useState(false)
   const [permissionOpen, setPermissionOpen] = useState(false)
   const modelRequest = useRef(0)
-
-  useEffect(() => {
-    if (accountPath === null) return
-    let request = 0
-    const refresh = async () => {
-      const current = ++request
-      try {
-        const result = await window.app.codexListAccounts(accountPath)
-        if (current === request) setAccountList({ path: accountPath, accounts: result ?? [] })
-      } catch { /* Keep the last known accounts when a refresh fails. */ }
-    }
-    void refresh()
-    window.addEventListener('codex-accounts-changed', refresh)
-    return () => {
-      request++
-      window.removeEventListener('codex-accounts-changed', refresh)
-    }
-  }, [accountPath])
 
   function showCodexDefaults(codex: AppSettings['agentPreference']['codex']) {
     setDefaultModel(codex.defaultModel)
@@ -149,11 +132,9 @@ export function CodexPreferencesPage() {
     setSavingAccount(true)
     try {
       if (defaultAccount?.id !== id) {
-        await window.app.codexSetDefaultAccount(accountPath, id)
-        setAccountList((list) => list?.path === accountPath
-          ? { ...list, accounts: list.accounts.map((account) => ({ ...account, isDefault: account.id === id })) }
-          : list)
-        window.dispatchEvent(new Event('codex-accounts-changed'))
+        await codex.actions.setDefault(accountPath, id)
+        await accountList.refresh()
+        codex.notify(providerScope)
       }
       const { providerScope: activeScope, clearBinding } = useSettingsStore.getState()
       if (boundProviderId && activeScope === providerScope) await clearBinding('chat:codex')

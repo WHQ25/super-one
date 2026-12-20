@@ -195,9 +195,11 @@ describe('builtin registry', () => {
   })
 
   it('official oauth platforms carry an oauth plan and no api key url', () => {
-    const claude = findPlatform(BUILTIN_PLATFORMS, 'claude-official')
-    expect(claude?.plans[0].auth).toBe('oauth')
-    expect(claude?.plans[0].apiKeyUrl).toBeUndefined()
+    for (const id of ['claude-official', 'openai-official', 'antigravity-official', 'grok-official', 'cursor-official']) {
+      const platform = findPlatform(BUILTIN_PLATFORMS, id)
+      expect(platform?.plans[0].auth, id).toBe('oauth')
+      expect(platform?.plans[0].apiKeyUrl, id).toBeUndefined()
+    }
   })
 })
 

@@ -1,5 +1,5 @@
 import { useResolvedProviderId } from '../chat/model-selector/useSelectorProviders'
-import { isAntigravityAccountProvider } from '@superone/shared/antigravity-auth'
+import { ANTIGRAVITY_ACCOUNT_PREFIX, isAntigravityAccountProvider } from '@superone/shared/antigravity-auth'
 import { isCodexAccountProvider } from '@superone/shared/codex-accounts'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -7,7 +7,8 @@ import { getLatestCodexThreadId, useActiveSession, useChatStore } from '@/stores
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { claudeLimitsFromSubscription, claudeSubscriptionFromReport, unavailableNodeLimits } from '@/harness-ui/claude/remote-subscription-usage'
 import { claudeAccountCredentialDir, isClaudeAccountProvider } from '@superone/shared/agent-types'
-import type { ClaudeRateLimits } from '@superone/shared/agent-types'
+import { claude, claudeKey } from '@/subscriptions/registry'
+import { antigravityLimits, claudeLimits, grokLimits, remoteUsage } from '@/subscriptions/readings'
 import { acpAgentIdForHarness, isAcpProtocolHarness, isAntigravityAcpAgent, resolveLegacyHarnessId } from '@superone/shared/acp-brand'
 import { ProviderLabel } from '../ProviderLabel'
 import { ExtraUsageBar, formatWindowLabel, GroupedWindowBars, ResetGrantsRow, WindowBar as WindowRow } from './provider-usage'
@@ -38,7 +39,7 @@ const ACP_BILLING_RETRY_MS = [2_000, 6_000] as const
 
 function CodexRateLimitIcon({ projectPath, apiProviderId, threadId, status, tip: liveTip }: { projectPath: string; apiProviderId: string | null; threadId: string | null; status: string; tip: RateLimitTipInfo | null }) {
   const { t } = useTranslation()
-  const { limits, usage, loaded, refreshing, fetchLimits, refresh } = useCodexUsage(projectPath, apiProviderId, threadId)
+  const { limits, usage, loaded, refreshing, fetchLimits, refresh, identity, present, error } = useCodexUsage(projectPath, apiProviderId, threadId)
   const [accountEmail, setAccountEmail] = useState<string | null>(null)
   const windows: UsageWindow[] = [limits?.primary, limits?.secondary].flatMap((w) => w ? [{ ...w, label: formatWindowLabel(w.windowDurationMins, t) }] : [])
   const tip = useSubscriptionAlert(limits?.quotaKey ?? `codex:${projectPath}:${apiProviderId ?? 'default'}`, windows, liveTip, loaded)
@@ -52,9 +53,9 @@ function CodexRateLimitIcon({ projectPath, apiProviderId, threadId, status, tip:
   // Only for the ChatGPT sign-in. With an apiProviderId the turns bill a third-party key, and
   // naming the OAuth account would point at a subscription this session never touches.
   // Another account drops the last email during render, before it paints.
-  const [emailFor, setEmailFor] = useState({ projectPath, apiProviderId })
-  if (emailFor.projectPath !== projectPath || emailFor.apiProviderId !== apiProviderId) {
-    setEmailFor({ projectPath, apiProviderId })
+  const [emailFor, setEmailFor] = useState({ projectPath, apiProviderId, identity })
+  if (emailFor.projectPath !== projectPath || emailFor.apiProviderId !== apiProviderId || emailFor.identity !== identity) {
+    setEmailFor({ projectPath, apiProviderId, identity })
     setAccountEmail(null)
   }
   useEffect(() => {
@@ -64,9 +65,9 @@ function CodexRateLimitIcon({ projectPath, apiProviderId, threadId, status, tip:
       .then((account) => { if (!cancelled) setAccountEmail(account?.signedIn ? (account.email ?? null) : null) })
       .catch(() => {})
     return () => { cancelled = true }
-  }, [projectPath, apiProviderId])
+  }, [projectPath, apiProviderId, identity])
 
-  useRefetchOnTurnEnd(status, fetchLimits)
+  useRefetchOnTurnEnd(status, fetchLimits, present)
 
   const badgeWindow = limits?.primary ?? limits?.secondary
   const badgeRemaining = badgeWindow ? remainingPercent(badgeWindow.usedPercent) : null
@@ -102,7 +103,7 @@ function CodexRateLimitIcon({ projectPath, apiProviderId, threadId, status, tip:
           <ResetCreditsRow count={limits.resetCredits} credits={limits.resetCreditList} projectPath={projectPath} apiProviderId={apiProviderId} onConsumed={refresh} />
         )}
         {usage && <AccountUsageSection usage={usage} />}
-        {(limits?.error || usage?.error) && <p className="text-muted-foreground" role="status">{t('settings.harnesses.codexAccount.usageUnavailable')}</p>}
+        {(error || limits?.error || usage?.error) && <p className="text-muted-foreground" role="status">{t('settings.harnesses.codexAccount.usageUnavailable')}</p>}
       </RateLimitGauge>
     </RateLimitTipHost>
   )
@@ -110,74 +111,35 @@ function CodexRateLimitIcon({ projectPath, apiProviderId, threadId, status, tip:
 
 function ClaudeRateLimitIcon({ credentialDir, remoteConnectionId, apiProviderId, status, tip: liveTip }: { credentialDir: string | null; remoteConnectionId: string | null; apiProviderId: string | null; status: string; tip: RateLimitTipInfo | null }) {
   const { t } = useTranslation()
-  const [limits, setLimits] = useState<ClaudeRateLimits | null>(null)
-  const [refreshing, setRefreshing] = useState(false)
-  const [loaded, setLoaded] = useState(false)
-  const tip = useSubscriptionAlert(limits?.quotaKey ?? `claude:${credentialDir ?? 'default'}`, limits?.windows ?? [], liveTip, loaded)
+  const scope = remoteConnectionId ?? 'local'
+  const id = claudeKey(credentialDir)
+  const local = claudeLimits.useScope(scope)[id]
+  const remote = remoteUsage.useScope(scope)['']
+  const { data: accounts } = claude.useSnapshot(scope)
+  const row = remoteConnectionId && remote?.value ? claudeSubscriptionFromReport(remote.value, apiProviderId) : null
+  const reading = remoteConnectionId ? remote : local
+  const loaded = !!reading && (!reading.loading || !!reading.value)
+  const refreshing = !!reading?.loading && !!reading.forced
+  const limits = remoteConnectionId
+    ? row ? claudeLimitsFromSubscription(row, remoteConnectionId) : loaded ? unavailableNodeLimits(remoteConnectionId) : null
+    : local?.value ?? null
+  const accountEmail = remoteConnectionId ? row?.account ?? null : accounts?.find(a => a.credentialDir === credentialDir)?.email ?? null
+  const tip = useSubscriptionAlert(limits?.quotaKey ?? `claude:${scope}:${id}`, limits?.windows ?? [], liveTip, loaded)
   const highlight: GaugeHighlight = tip ? (tip.severity >= 2 ? 'error' : 'warning') : null
-  // Only this session's own account; the subscription hub loads the other accounts on open.
-  const [accountEmail, setAccountEmail] = useState<string | null>(null)
-
-  const requestVersion = useRef(0)
-  useEffect(() => () => { requestVersion.current++ }, [])
-  const requestLimits = useCallback(async (force: boolean) => {
-    const version = ++requestVersion.current
-    if (force) setRefreshing(true)
-    try {
-      if (remoteConnectionId) {
-        const report = await window.environment.getUsage(remoteConnectionId, force)
-        if (version !== requestVersion.current) return
-        const row = claudeSubscriptionFromReport(report, apiProviderId)
-        setAccountEmail(row?.account ?? null)
-        setLimits(row ? claudeLimitsFromSubscription(row) : unavailableNodeLimits(remoteConnectionId))
-      } else {
-        const next = await window.app.claudeGetRateLimits(force, credentialDir)
-        if (version === requestVersion.current) setLimits(next)
-      }
-    } catch {
-      // A remote read that fails stays on the node. Falling back would show this desktop's quota.
-      if (remoteConnectionId && version === requestVersion.current) {
-        setAccountEmail(null)
-        setLimits(unavailableNodeLimits(remoteConnectionId))
-      }
-    }
-    finally {
-      if (version === requestVersion.current) { setLoaded(true); setRefreshing(false) }
-    }
-  }, [apiProviderId, credentialDir, remoteConnectionId])
+  const requestLimits = useCallback((force: boolean) => {
+    const options = { force, revalidate: true }
+    return remoteConnectionId ? remoteUsage.load(scope, '', '', options) : claudeLimits.load(scope, id, '', options)
+  }, [id, scope, remoteConnectionId])
   const fetchLimits = useCallback(() => { void requestLimits(false) }, [requestLimits])
   const refresh = useCallback(() => { void requestLimits(true) }, [requestLimits])
 
-  // Another account or node drops the last meter during render, before it paints.
-  const [limitsFor, setLimitsFor] = useState({ credentialDir, remoteConnectionId })
-  if (limitsFor.credentialDir !== credentialDir || limitsFor.remoteConnectionId !== remoteConnectionId) {
-    setLimitsFor({ credentialDir, remoteConnectionId })
-    setLimits(null)
-    setLoaded(false)
-    if (remoteConnectionId) setAccountEmail(null)
-  }
-  useEffect(() => {
-    if (remoteConnectionId) return
-    let cancelled = false
-    window.app.claudeListAccounts()
-      .then((accounts) => {
-        if (cancelled) return
-        const match = accounts.find((a) => a.credentialDir === credentialDir)
-        // Always named, even with one account: the default domain's identity changes whenever the
-        // user runs `claude /login` in their own terminal, and the meter is the only place that
-        // says whose quota is being spent.
-        setAccountEmail(match?.email ?? null)
-      })
-      .catch(() => {})
-    return () => { cancelled = true }
-  }, [credentialDir, remoteConnectionId])
-
   const refreshIfStale = useCallback(() => {
     const fetchedAt = limits?.fetchedAt
-    if (fetchedAt == null || Date.now() - fetchedAt > FORCE_REFRESH_ON_OPEN_STALE_MS) refresh()
-  }, [limits?.fetchedAt, refresh])
+    if (remoteConnectionId && fetchedAt == null) fetchLimits()
+    else if (fetchedAt == null || Date.now() - fetchedAt > FORCE_REFRESH_ON_OPEN_STALE_MS) refresh()
+  }, [limits?.fetchedAt, refresh, remoteConnectionId, fetchLimits])
 
-  useRefetchOnTurnEnd(status, fetchLimits)
+  useRefetchOnTurnEnd(status, fetchLimits, !!reading)
 
   const badgeWindow = limits?.windows.find((w) => w.label === '5h') ?? limits?.windows[0]
   const badgeRemaining = badgeWindow ? remainingPercent(badgeWindow.usedPercent) : null
@@ -206,7 +168,7 @@ function ClaudeRateLimitIcon({ credentialDir, remoteConnectionId, apiProviderId,
         ))}
         {limits?.extraUsage && <ExtraUsageBar extra={limits.extraUsage} />}
         <ResetGrantsRow grants={limits?.resetGrants} />
-        {limits?.error && <p className="text-muted-foreground" role="status">{t('settings.harnesses.codexAccount.usageUnavailable')}</p>}
+        {(reading?.error || limits?.error) && <p className="text-muted-foreground" role="status">{t('settings.harnesses.codexAccount.usageUnavailable')}</p>}
       </RateLimitGauge>
     </RateLimitTipHost>
   )
@@ -261,15 +223,21 @@ function AcpRateLimitIcon({ projectPath, harnessId, apiProviderId, status, tip, 
   useLayoutEffect(() => { projectPathRef.current = projectPath })
   const agentId = acpAgentIdForHarness(harnessId)
   const antigravity = isAntigravityAcpAgent(agentId)
-  const load = useCallback(
-    (force: boolean) => (
-      antigravity && apiProviderId
-        ? window.app.acpGetRateLimits(projectPathRef.current, agentId, force, apiProviderId)
-        : window.app.acpGetRateLimits(projectPathRef.current, agentId, force)
-    ),
-    [agentId, antigravity, apiProviderId],
-  )
-  const { limits, refreshing, fetchLimits, refresh, refreshIfStale } = useVersionedProviderLimits(load, status)
+  const source = antigravity ? antigravityLimits : grokLimits
+  const id = apiProviderId?.slice(ANTIGRAVITY_ACCOUNT_PREFIX.length) ?? ''
+  const entry = source.useScope('local')[id]
+  const limits = entry?.value
+  const refreshing = !!entry?.loading && !!entry.forced
+  const request = useCallback((force: boolean) => {
+    void source.load('local', id, projectPathRef.current, { force, revalidate: true })
+  }, [source, id])
+  const fetchLimits = useCallback(() => request(false), [request])
+  const refresh = useCallback(() => request(true), [request])
+  const refreshIfStale = useCallback(() => {
+    const fetchedAt = limits?.fetchedAt
+    if (fetchedAt == null || Date.now() - fetchedAt > FORCE_REFRESH_ON_OPEN_STALE_MS) refresh()
+  }, [limits?.fetchedAt, refresh])
+  useRefetchOnTurnEnd(status, fetchLimits, !!entry)
 
   useEffect(() => {
     if (limits) return
@@ -315,6 +283,7 @@ function AcpRateLimitIcon({ projectPath, harnessId, apiProviderId, status, tip, 
         {limits && (
           <>
             <GroupedWindowBars windows={limits.windows} />
+            {entry?.error && <p className="text-muted-foreground" role="status">{t('settings.harnesses.codexAccount.usageUnavailable')}</p>}
             {limits.extraUsage && <ExtraUsageBar extra={limits.extraUsage} />}
             {limits.creditBalanceDollars != null && (
               <CreditBalanceRow dollars={limits.creditBalanceDollars} />

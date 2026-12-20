@@ -211,6 +211,26 @@ describe('antigravity-cli-usage', () => {
     expect(defaultCallEnv.HOME).not.toContain('cli-home')
   })
 
+  it('detaches an old CLI read when the login changes', async () => {
+    let finish!: (value: string | null) => void
+    const runCli = vi.fn<() => Promise<string | null>>()
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      .mockResolvedValue(SAMPLE_CLI_OUTPUT)
+    const deps = {
+      customHome: makeHome(), ensurePath: async () => {},
+      resolveLaunch: () => ({ command: '/bin/agy' }), runCli,
+    }
+    const first = readAntigravityRateLimits(false, null, deps)
+    await vi.waitFor(() => expect(runCli).toHaveBeenCalledTimes(1))
+    clearAntigravityUsageCache()
+    const second = readAntigravityRateLimits(false, null, deps)
+    finish(null)
+    await first
+    expect((await second)?.windows).toHaveLength(4)
+    expect((await readAntigravityRateLimits(false, null, deps))?.windows).toHaveLength(4)
+    expect(runCli).toHaveBeenCalledTimes(2)
+  })
+
   it('coalesces concurrent reads, caches results, and refreshes when forced', async () => {
     const customHome = makeHome()
     let nowMs = 1_000_000

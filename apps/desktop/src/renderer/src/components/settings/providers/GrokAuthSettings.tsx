@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, ChevronDown, ExternalLink, Loader2, RefreshCw } from 'lucide-react'
+import { ChevronDown, ExternalLink, Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '@superone/ui/components/ui/button'
 import { Input } from '@superone/ui/components/ui/input'
 import { Label } from '@superone/ui/components/ui/label'
@@ -9,10 +9,20 @@ import type { GrokAuthRequest, GrokAuthState } from '@superone/shared/grok-auth'
 import { cn } from '@superone/ui/lib/utils'
 import { requestOpenExternalLink } from '@/lib/external-link'
 import { SettingsCard, SettingsRow, settingsRowClassName } from '@/components/settings/SettingsSection'
+import { IconButton } from '@superone/ui/components/ui/icon-button'
+import { ProviderLabel } from '../../ProviderLabel'
+import { grok } from '@/subscriptions/registry'
+import { ProviderAccountCard, ProviderAccountHeader } from './ProviderAccountHeader'
+import { AccountRateLimitMeters } from '../../usage/AccountRateLimitMeters'
+import { AccountUsageRefreshButton } from '../../usage/AccountUsageRefreshButton'
+import { useProviderAccountMeters } from '../../usage/use-provider-account-meters'
 
 export type GrokAuthApi = (request: GrokAuthRequest) => Promise<GrokAuthState>
-const defaultApi: GrokAuthApi = (request) => window.app.grokAuth(request)
+const defaultApi: GrokAuthApi = grok.actions.auth
 const pending = (state: GrokAuthState | null) => !!state && ['starting', 'waiting', 'verifying'].includes(state.status)
+const GROK_METER = ''
+const GROK_IDS = [GROK_METER]
+const NONE: string[] = []
 
 /** Settings-only login. No conversation, permission prompt, or chat tools involved. */
 export function GrokAuthSettings({ api = defaultApi, onAuthChanged }: {
@@ -21,9 +31,11 @@ export function GrokAuthSettings({ api = defaultApi, onAuthChanged }: {
 }) {
   const { t } = useTranslation()
   const codeId = useId()
-  const [state, setState] = useState<GrokAuthState | null>(null)
-  // The mount refresh below starts busy.
-  const [busy, setBusy] = useState(true)
+  const useCache = api === defaultApi
+  const shared = grok.useAccounts('local', '', useCache)
+  const [custom, setCustom] = useState<GrokAuthState | null>(null)
+  const state = useCache ? shared.data ?? null : custom
+  const [busy, setBusy] = useState(!useCache)
   const [error, setError] = useState('')
   const [code, setCode] = useState('')
   const [showCode, setShowCode] = useState(false)
@@ -34,12 +46,20 @@ export function GrokAuthSettings({ api = defaultApi, onAuthChanged }: {
   useLayoutEffect(() => {
     changed.current = onAuthChanged
   })
+  const ids = useCache && shared.live && state?.status === 'signed_in' ? GROK_IDS : NONE
+  const { meters, load } = useProviderAccountMeters(grok.usage.limits, 'local', '', ids, { automatic: true })
+  useLayoutEffect(() => { stateRef.current = state }, [state])
   const apply = useCallback((next: GrokAuthState) => {
     if (!mounted.current) return
+    const prevStatus = stateRef.current?.status
     if (next.status === 'signed_in' && pending(stateRef.current)) changed.current?.()
+    if (useCache) grok.publish('local', next)
+    else setCustom(next)
+    if (prevStatus !== next.status && (prevStatus === 'signed_in' || next.status === 'signed_in')) {
+      grok.notify()
+    }
     stateRef.current = next
-    setState(next)
-  }, [])
+  }, [useCache])
 
   const send = useCallback(async (action: GrokAuthRequest) => {
     const current = ++revision.current
@@ -65,8 +85,12 @@ export function GrokAuthSettings({ api = defaultApi, onAuthChanged }: {
 
   useEffect(() => {
     mounted.current = true
-    void send({ action: 'refresh' })
-    // Bumped on unmount so in-flight replies, which compare against it, are dropped.
+    if (!useCache) {
+      const attempt = revision.current
+      void Promise.resolve().then(() => {
+        if (attempt === revision.current) return send({ action: 'refresh' })
+      })
+    }
     const latestRevision = revision
     return () => {
       mounted.current = false
@@ -74,7 +98,7 @@ export function GrokAuthSettings({ api = defaultApi, onAuthChanged }: {
       const current = stateRef.current
       if (pending(current) && current?.loginId) void api({ action: 'cancel', loginId: current.loginId }).catch(() => {})
     }
-  }, [api, send])
+  }, [api, send, useCache])
 
   const active = pending(state)
   useEffect(() => {
@@ -105,35 +129,46 @@ export function GrokAuthSettings({ api = defaultApi, onAuthChanged }: {
     : connected ? t('grokAuth.signedIn')
     : state.status === 'unavailable' ? t('grokAuth.unavailable') : t('grokAuth.signedOut')
 
-  const hint = connected
-    ? (state.email || (state.method?.includes('api_key') ? t('grokAuth.apiKey') : undefined))
-    : state?.status === 'signed_out' ? t('grokAuth.signedOutHint')
+  const accountTitle = state?.email || t(state?.method?.includes('api_key') ? 'grokAuth.apiKey' : 'grokAuth.signedIn')
+  const hint = state?.status === 'signed_out' ? t('grokAuth.signedOutHint')
     : state?.status === 'unavailable' ? t('grokAuth.installHint')
     : undefined
+  const meter = meters[GROK_METER]
 
   return (
     <section className="flex w-full flex-col gap-3" aria-label={t('grokAuth.title')}>
+      <header className="flex items-start justify-between gap-3">
+        <ProviderLabel brandKey="grok" combine size={24} />
+        <IconButton tooltip={t('grokAuth.refresh')} disabled={busy || active || shared.loading} onClick={() => void request({ action: 'refresh' })}>
+          <RefreshCw className={busy ? 'animate-spin' : undefined} />
+        </IconButton>
+      </header>
+      {connected ? (
+        <ul className="flex flex-col gap-2">
+          <ProviderAccountCard>
+            <ProviderAccountHeader email={accountTitle} plan={meter?.limits?.planType} />
+            {meter && <AccountRateLimitMeters {...meter} />}
+            {meter && <div className="flex flex-wrap items-center gap-2">
+              <AccountUsageRefreshButton loading={meter.loading} disabled={busy} onClick={() => void load(GROK_METER, true)} />
+            </div>}
+          </ProviderAccountCard>
+        </ul>
+      ) : (
       <SettingsCard>
         <SettingsRow
           label={(
             <span role="status" className="flex items-center gap-2">
               {active && <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />}
-              {connected && <Check className="size-3.5 shrink-0 text-success" />}
               <span>{statusText}</span>
             </span>
           )}
-          description={hint ? <span className={cn(connected && 'block truncate')}>{hint}</span> : undefined}
+          description={hint}
         >
-          {!active && <>
-            <Button variant="ghost" size="sm" className="h-7" disabled={busy} onClick={() => void request({ action: 'refresh' })}>
-              {busy ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}{t('grokAuth.refresh')}
+          {!active && state?.status !== 'unavailable' && (
+            <Button size="sm" className="h-7" disabled={busy || !state || (useCache && (!shared.live || shared.loading))} onClick={() => { setCode(''); setShowCode(false); void request({ action: 'start' }) }}>
+              {state?.status === 'error' ? t('grokAuth.retry') : t('grokAuth.signIn')}
             </Button>
-            {!connected && state?.status !== 'unavailable' && (
-              <Button size="sm" className="h-7" disabled={busy || !state} onClick={() => { setCode(''); setShowCode(false); void request({ action: 'start' }) }}>
-                {state?.status === 'error' ? t('grokAuth.retry') : t('grokAuth.signIn')}
-              </Button>
-            )}
-          </>}
+          )}
         </SettingsRow>
         {active && (
           <div className={cn(settingsRowClassName, 'flex flex-col gap-3')}>
@@ -156,7 +191,8 @@ export function GrokAuthSettings({ api = defaultApi, onAuthChanged }: {
           </div>
         )}
       </SettingsCard>
-      {(error || state?.status === 'error') && <Alert variant="destructive"><AlertTitle>{t('grokAuth.failed')}</AlertTitle><AlertDescription className="break-words">{error || state?.error}</AlertDescription></Alert>}
+      )}
+      {(error || shared.error || state?.status === 'error') && <Alert variant="destructive"><AlertTitle>{t('grokAuth.failed')}</AlertTitle><AlertDescription className="break-words">{error || shared.error || state?.error}</AlertDescription></Alert>}
     </section>
   )
 }

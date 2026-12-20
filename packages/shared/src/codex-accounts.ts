@@ -7,6 +7,8 @@ export const CODEX_CLI_ACCOUNT_ID = 'cli'
 export interface CodexAccount extends CodexAccountStatus {
   id: string
   isDefault: boolean
+  /** Host revision for a replaced credential, never a token. */
+  authGeneration?: number
   loginState?: 'pending' | 'failed'
   unavailable?: boolean
 }

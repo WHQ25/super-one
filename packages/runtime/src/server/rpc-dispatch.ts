@@ -19,13 +19,11 @@ import {
   PROTOCOL_GENERATION,
   harnessAdvertisementKey,
   isNodeHarnessId,
-  LEGACY_SUBSCRIPTION_HARNESSES,
   nodeProjectsDir,
   OPERATION_SCOPES,
   deriveOffered,
   defaultHostProbes,
   type EnvironmentAggregateType,
-  type EnvironmentUsageReport,
   type ExecutionEnvironmentDescriptor,
   type NodeAgentSettings,
   type NodeAgentSettingsPatch,
@@ -42,7 +40,7 @@ import type { ConsumerBinding, ConsumerId, Platform } from '@superone/shared/pla
 import { loadNodeAgentSettings, patchNodeAgentSettings, resolveAgentTurnDefaults } from '../settings/index'
 import { probeSandboxRpc } from '../sandbox/index'
 import { getMachineInfo, readLiveStatus, sampleCpuPercent } from '../machine/index'
-import { readSubscriptionUsage } from '../usage/index'
+import { handleUsage } from './rpc-subscription-usage'
 import { type NodeSessionRecord } from '../session/index'
 import { runSessionCleanup } from '../session/session-cleanup'
 import { authorizeMeshCall } from '@superone/shared/environment/capability-registry'
@@ -1187,21 +1185,6 @@ async function handleStatus(payload: unknown, ctx: HostRpcContext): Promise<RpcR
   if (!sample) return { result: live }
   const cpuPercent = await sampleCpuPercent()
   return { result: cpuPercent == null ? live : { ...live, cpuPercent } }
-}
-
-async function handleUsage(payload: unknown, ctx: RpcContext): Promise<RpcResult> {
-  const denied = requireScopes(ctx.client, OPERATION_SCOPES.readEnvironment)
-  if (denied) return denied
-  const request = (payload ?? {}) as { force?: unknown; harnesses?: unknown }
-  const shown = new Set<string>(Array.isArray(request.harnesses) ? request.harnesses : LEGACY_SUBSCRIPTION_HARNESSES)
-  const accounts = await readSubscriptionUsage({
-    claudeAccounts: await ctx.subscriptionUsage?.claudeAccounts?.(),
-    codexAccounts: await ctx.subscriptionUsage?.codexAccounts?.(),
-    antigravity: shown.has('antigravity') ? ctx.subscriptionUsage?.antigravity : undefined,
-    force: request.force === true,
-    log: ctx.subscriptionUsage?.log,
-  })
-  return { result: { accounts: accounts.filter((row) => shown.has(row.harness)) } satisfies EnvironmentUsageReport }
 }
 
 async function handleSystemInfo(ctx: RpcContext): Promise<RpcResult> {

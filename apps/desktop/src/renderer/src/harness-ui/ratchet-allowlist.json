@@ -87,10 +87,6 @@
     "count": 8,
     "reason": "settings/resource IPC per harness, including the Grok and Antigravity ACP rows"
   },
-  "components/settings/pages/ProvidersPage.tsx": {
-    "count": 1,
-    "reason": "settings/resource IPC per harness (separate track)"
-  },
   "components/settings/pages/UsagePage.tsx": {
     "count": 4,
     "reason": "usage sources per harness account"
@@ -104,10 +100,6 @@
     "reason": "settings/resource IPC per harness (separate track)"
   },
   "components/settings/preferences/SessionDefaultsSection.tsx": {
-    "count": 1,
-    "reason": "settings/resource IPC per harness (separate track)"
-  },
-  "components/settings/providers/OfficialProviderPanel.tsx": {
     "count": 1,
     "reason": "settings/resource IPC per harness (separate track)"
   },

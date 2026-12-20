@@ -17,4 +17,4 @@ export type GrokAuthRequest =
   | { action: 'cancel'; loginId: string }
 
 export const GROK_AUTH_CHANNEL = 'acp:grok-auth'
-export const GROK_AUTH_REQUIRED = 'Grok authentication required. Open Settings → Harnesses → Grok → Account to sign in, or sign in with Grok Build and retry.'
+export const GROK_AUTH_REQUIRED = 'Grok authentication required. Open Settings → AI Providers → Grok to sign in, or sign in with Grok Build and retry.'

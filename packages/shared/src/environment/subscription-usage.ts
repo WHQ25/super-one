@@ -33,6 +33,8 @@ export interface SubscriptionUsage {
    * harness's default login, which a launch reaches by omitting the field.
    */
   apiProviderId?: string | null
+  /** Timestamp of the upstream reading, absent on older nodes. */
+  fetchedAt?: number
   planType: string | null
   windows: ClaudeRateLimitWindow[]
   /**

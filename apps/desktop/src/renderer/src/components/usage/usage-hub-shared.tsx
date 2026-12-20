@@ -90,12 +90,7 @@ export function antigravityHubKey(apiProviderId: string | null | undefined): str
   return apiProviderId ? `acp:antigravity:${apiProviderId}` : 'acp:antigravity'
 }
 
-export function isQuotaBearingAntigravityAccount(account: AntigravityAccountSummary): boolean {
-  return (
-    (account.authMethod === 'oauth-personal' || account.authMethod === 'oauth-business') &&
-    (account.signedIn || account.isCliDefault)
-  )
-}
+export { isQuotaBearingAntigravityAccount } from '@/subscriptions/registry'
 
 export function antigravityAccountTitle(account: AntigravityAccountSummary, t: TFunction): string {
   return account.label || (account.isCliDefault ? t('antigravityAuth.cliAccountLabel') : account.email || account.id.slice(0, 8))

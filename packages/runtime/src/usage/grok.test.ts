@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import { grokAuthAccount, parseGrokBilling } from './grok'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
+import { grokAuthAccount, grokAuthPath, parseGrokBilling, readGrokRateLimits } from './grok'
 
 /** Verbatim `_x.ai/billing` response from `grok agent stdio` 1.0.0. */
 const REAL_RESPONSE = {
@@ -21,6 +24,29 @@ const REAL_RESPONSE = {
 }
 
 const PERIOD_END_EPOCH_S = Math.floor(Date.parse('2026-08-08T21:26:16.084846+00:00') / 1000)
+
+it('keeps 429 backoff across token rotation but isolates a new login under the same issuer', async () => {
+  const env = { GROK_HOME: mkdtempSync(join(tmpdir(), 'grok-usage-')) }
+  const save = (entry: object) => writeFileSync(grokAuthPath(env), JSON.stringify({ 'issuer::client': entry }))
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json({ access_token: 'rotated', expires_in: 3600 }))
+    .mockResolvedValueOnce(new Response(null, { status: 429 }))
+    .mockResolvedValueOnce(Response.json(REAL_RESPONSE))
+    .mockResolvedValueOnce(Response.json({}))
+  vi.stubGlobal('fetch', request)
+  try {
+    save({ key: 'expired', refresh_token: 'refresh', expires_at: '2020-01-01T00:00:00Z' })
+    expect((await readGrokRateLimits({ env })).error).toMatch(/Rate limited/)
+    expect((await readGrokRateLimits({ env, force: true })).error).toMatch(/Rate limited/)
+    expect(request).toHaveBeenCalledTimes(2)
+    save({ key: 'another-login', email: 'other@example.test' })
+    expect((await readGrokRateLimits({ env })).value?.account).toBe('other@example.test')
+    expect(request).toHaveBeenCalledTimes(4)
+  } finally {
+    vi.unstubAllGlobals()
+    rmSync(env.GROK_HOME, { recursive: true, force: true })
+  }
+})
 
 describe('parseGrokBilling', () => {
   it('maps a live weekly-pool response onto the shared gauge shape', () => {

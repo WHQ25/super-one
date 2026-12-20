@@ -7,7 +7,7 @@
  */
 
 import type { ClaudeRateLimits } from '@superone/shared/agent-types'
-import type { SubscriptionHarness, SubscriptionUsage } from '@superone/shared/environment'
+import { SUBSCRIPTION_HARNESSES, type SubscriptionHarness, type SubscriptionUsage } from '@superone/shared/environment'
 import { ANTIGRAVITY_CLI_LOGIN_CACHE_KEY, readAntigravityCliUsage, type AntigravityUsageLaunch } from './antigravity'
 import { readClaudeRateLimits } from './claude'
 import { readCodexRateLimits } from './codex'
@@ -48,6 +48,7 @@ export interface CodexUsageAccount {
 }
 
 export interface SubscriptionUsageOptions {
+  harnesses?: ReadonlySet<string>
   /** A host without SuperOne-managed accounts omits this and gets the default login only. */
   claudeAccounts?: readonly ClaudeUsageAccount[]
   codexAccounts?: readonly CodexUsageAccount[]
@@ -74,6 +75,7 @@ function row(harness: SubscriptionHarness, source: UsageSource, reading: UsageRe
     harness,
     account,
     apiProviderId: source.apiProviderId ?? null,
+    ...(reading.value?.fetchedAt != null ? { fetchedAt: reading.value.fetchedAt } : {}),
     planType: reading.value?.planType ?? null,
     windows: reading.value?.windows.map(({ label, usedPercent, resetsAt }) => ({ label, usedPercent, resetsAt })) ?? [],
     ...(source.isDefault ? { isDefault: true } : {}),
@@ -94,16 +96,18 @@ export async function readSubscriptionUsage(opts: SubscriptionUsageOptions): Pro
   const log = opts.log ?? silentLog
   const claude = opts.claudeAccounts ?? [{ credentialDir: null, label: null }]
   const codex = opts.codexAccounts?.length ? opts.codexAccounts : [{ label: null }]
-  const rows = await Promise.all([
-    ...claude.map((account) => settle('claude', account, () => readClaudeRateLimits(account.credentialDir, { force, log }))),
-    ...codex.map((account) => settle('codex', account, () => readCodexRateLimits({ home: account.home, force }))),
-    settle('grok', defaultLogin, () => readGrokRateLimits({ force, log })),
-    settle('opencode', defaultLogin, () => readLocalOpenCodeGoUsage(force)),
-    settle('cursor', defaultLogin, () => readLocalCursorUsage(force)),
-    ...(opts.antigravity ? [settle('antigravity', defaultLogin, async () => ({
+  const sources: Record<SubscriptionHarness, () => Promise<SubscriptionUsage[]>[]> = {
+    claude: () => claude.map((account) => settle('claude', account, () => readClaudeRateLimits(account.credentialDir, { force, log }))),
+    codex: () => codex.map((account) => settle('codex', account, () => readCodexRateLimits({ home: account.home, force }))),
+    grok: () => [settle('grok', defaultLogin, () => readGrokRateLimits({ force, log }))],
+    opencode: () => [settle('opencode', defaultLogin, () => readLocalOpenCodeGoUsage(force))],
+    cursor: () => [settle('cursor', defaultLogin, () => readLocalCursorUsage(force))],
+    antigravity: () => opts.antigravity ? [settle('antigravity', defaultLogin, async () => ({
       value: await readAntigravityCliUsage({ cacheKey: ANTIGRAVITY_CLI_LOGIN_CACHE_KEY, force, launch: opts.antigravity! }),
-    }))] : []),
-  ])
+    }))] : [],
+  }
+  const rows = await Promise.all(SUBSCRIPTION_HARNESSES.flatMap(kind =>
+    !opts.harnesses || opts.harnesses.has(kind) ? sources[kind]() : []))
   return rows.flat()
 }
 

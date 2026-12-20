@@ -101,4 +101,4 @@ export type AntigravityAuthRequest =
 export const ANTIGRAVITY_AUTH_CHANNEL = 'acp:antigravity-auth'
 /** A node has no sign-in UI: it reuses the login of `agy` run on that machine (default `cli` account). */
 export const ANTIGRAVITY_AUTH_REQUIRED =
-  'Antigravity authentication required. Open Settings → Harnesses → Antigravity to sign in or configure an account. For a remote node, sign in by running `agy` on that node.'
+  'Antigravity authentication required. Open Settings → AI Providers → Antigravity to sign in or configure an account. For a remote node, sign in by running `agy` on that node.'

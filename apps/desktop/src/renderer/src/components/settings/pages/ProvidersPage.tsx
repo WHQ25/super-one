@@ -1,34 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ChevronDown, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Input } from '@superone/ui/components/ui/input'
 import { Badge } from '@superone/ui/components/ui/badge'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
-import { cn } from '@superone/ui/lib/utils'
-import {
-  defaultOverridesForPlan,
-  isCustomPlatform,
-  type Credential,
-  type EndpointOverride,
-  type Plan,
-  type Platform,
-} from '@superone/shared/platform-registry'
+import { isCustomPlatform, type Platform } from '@superone/shared/platform-registry'
 import { useSettingsStore } from '@/stores/settings'
-import { useChatStore } from '@/stores/chat'
-import { useIsDark } from '@/hooks/use-is-dark'
-import { siteRootOf } from '../providers/site-url'
+import { useAppStore } from '@/stores/app'
 import { platformsByBrand } from '@/lib/provider-resolve'
 import { OfficialProviderPanel } from '../providers/OfficialProviderPanel'
+import { PlatformDetail } from '../providers/PlatformDetail'
+import { subscriptionsByPlatform } from '@/subscriptions/registry'
+import { useSubscriptionStatus } from '../providers/useSubscriptionStatus'
 import { ProviderLabel } from '../../ProviderLabel'
 import { SettingsNavGroup, SettingsNavItem } from '../SettingsNav'
-import { SettingsSegmentedControl } from '../SettingsSegmentedControl'
-import { EndpointConfigSection } from '../providers/EndpointConfigSection'
-import { OverridesEditor } from '../providers/CredentialConfig'
-import { CredentialTabs } from '../providers/CredentialTabs'
 import { CustomPlatformForm } from '../providers/CustomPlatformForm'
-import { PlatformModelsPanel } from '../providers/PlatformModelsPanel'
-import { ProviderDetailHeader, ProviderDetailTitle } from '../providers/ProviderDetailParts'
-import { plansByKeyCount } from '../providers/plan-order'
 
 const BRAND_POPULARITY = [
   'anthropic',
@@ -51,7 +36,7 @@ const BRAND_POPULARITY = [
   'xiaomimimo',
   'nvidia',
   'kwaikat',
-  'longcat'
+  'longcat',
 ]
 
 function brandRank(brand: string): number {
@@ -65,310 +50,8 @@ function platformVariantLabel(platform: Platform, all: Platform[]): string | nul
 }
 
 function isOfficial(platform: Platform): boolean {
-  return platform.plans.some((p) => p.auth === 'oauth')
+  return subscriptionsByPlatform.has(platform.id)
 }
-
-function officialHarness(platform: Platform): 'claude' | 'codex' {
-  return platform.brand === 'openai' ? 'codex' : 'claude'
-}
-
-// --- plan section (keys + advanced, shared draft state) ----------------------
-
-function PlanSection({
-  platform,
-  plan,
-  selectedKeyId,
-  onSelectKey,
-  extraDirty,
-  onSaveExtras,
-}: {
-  platform: Platform
-  plan: Plan
-  selectedKeyId: string
-  onSelectKey: (id: string) => void
-  extraDirty?: boolean
-  onSaveExtras?: () => Promise<void>
-}) {
-  const credentials = useSettingsStore((s) => s.credentials)
-  const planCreds = useMemo(
-    () => credentials.filter((c) => c.platformId === platform.id && c.planId === plan.id),
-    [credentials, platform.id, plan.id],
-  )
-  const takenNames = useMemo(
-    () => credentials.filter((c) => c.platformId === platform.id).map((c) => c.name),
-    [credentials, platform.id],
-  )
-  const planDefaults = useMemo(() => defaultOverridesForPlan(plan), [plan])
-  const [adding, setAdding] = useState(planCreds.length === 0)
-  const [pendingOverrides, setPendingOverrides] = useState<Record<string, EndpointOverride>>(planDefaults)
-  const activeKeyId = planCreds.some((c) => c.id === selectedKeyId) ? selectedKeyId : (planCreds[0]?.id ?? '')
-
-  const closeAdd = useCallback(() => {
-    setAdding(false)
-    setPendingOverrides(planDefaults)
-  }, [planDefaults])
-
-  return (
-    <>
-      <CredentialTabs
-        platformId={platform.id}
-        platform={platform}
-        plan={plan}
-        planCreds={planCreds}
-        takenNames={takenNames}
-        selectedKeyId={activeKeyId}
-        onSelectKey={onSelectKey}
-        adding={adding}
-        onStartAdd={() => setAdding(true)}
-        onDoneAdd={closeAdd}
-        pendingOverrides={pendingOverrides}
-        extraDirty={extraDirty}
-        onSaveExtras={onSaveExtras}
-      />
-      <div className="rounded-lg border border-border p-3">
-        <PlatformModelsPanel
-          platform={platform}
-          plan={plan}
-          selectedKeyId={activeKeyId}
-        />
-      </div>
-      <AdvancedConfigSection
-        platform={platform}
-        plan={plan}
-        planCreds={planCreds}
-        selectedKeyId={activeKeyId}
-        pending={adding || planCreds.length === 0}
-        pendingOverrides={pendingOverrides}
-        onPendingOverridesChange={setPendingOverrides}
-      />
-    </>
-  )
-}
-
-// --- advanced config (model mapping + env) -----------------------------------
-
-function AdvancedConfigSection({
-  platform,
-  plan,
-  planCreds,
-  selectedKeyId,
-  pending,
-  pendingOverrides,
-  onPendingOverridesChange,
-}: {
-  platform: Platform
-  plan: Plan
-  planCreds: Credential[]
-  selectedKeyId: string
-  pending: boolean
-  pendingOverrides: Record<string, EndpointOverride>
-  onPendingOverridesChange: (v: Record<string, EndpointOverride>) => void
-}) {
-  const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
-  const selected = planCreds.find((c) => c.id === selectedKeyId) ?? planCreds[0]
-
-  return (
-    <div className="flex flex-col gap-3 rounded-lg border border-border p-3">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="flex items-center justify-between gap-3 text-left"
-      >
-        <span className="text-sm font-semibold">{t('resources.providers.advanced')}</span>
-        <ChevronDown className={cn('size-4 text-muted-foreground transition-transform', open && 'rotate-180')} />
-      </button>
-      {open &&
-        (pending ? (
-          // A key being created has no credential to write through yet, so its overrides stay in the
-          // parent's draft and every endpoint is shown at once.
-          <div className="flex flex-col gap-4 rounded-md border border-border bg-muted/30 p-3">
-            <OverridesEditor
-              platform={platform}
-              plan={plan}
-              siteRoot={plan.baseUrl}
-              value={pendingOverrides}
-              onChange={onPendingOverridesChange}
-            />
-          </div>
-        ) : (
-          <EndpointConfigSection
-            key={`${selected?.id ?? 'no-key'}:${(selected?.endpoints ?? []).map((e) => e.baseUrl).join('|')}`}
-            platform={platform}
-            plan={plan}
-            credential={selected}
-          />
-        ))}
-    </div>
-  )
-}
-
-// --- platform detail ---------------------------------------------------------
-
-function PlatformDetail({ platform }: { platform: Platform }) {
-  const { t } = useTranslation()
-  const credentials = useSettingsStore((s) => s.credentials)
-  const deleteCustomPlatform = useSettingsStore((s) => s.deleteCustomPlatform)
-  const updateCustomPlatform = useSettingsStore((s) => s.updateCustomPlatform)
-  const isDark = useIsDark()
-  const isCustom = isCustomPlatform(platform)
-  // Most-used plan first, so a user whose keys all live on one endpoint lands there instead of on
-  // whichever plan the registry happens to list first.
-  const orderedPlans = useMemo(() => plansByKeyCount(platform, credentials), [platform, credentials])
-  const [planId, setPlanId] = useState(() => orderedPlans[0]?.id ?? '')
-  const selectedPlan = orderedPlans.find((p) => p.id === planId) ?? orderedPlans[0]
-  const [selectedKeyId, setSelectedKeyId] = useState('')
-  const [editingName, setEditingName] = useState(false)
-  const [iconBusy, setIconBusy] = useState(false)
-  const [name, setName] = useState(platform.name)
-  const [storedName, setStoredName] = useState(platform.name)
-  if (platform.name !== storedName) {
-    setStoredName(platform.name)
-    setName(platform.name)
-  }
-  const nameDirty = name.trim() !== '' && name.trim() !== platform.name
-  const iconSourceUrl = useMemo(() => {
-    if (!selectedPlan) return ''
-    const cred =
-      credentials.find((c) => c.id === selectedKeyId) ??
-      credentials.find((c) => c.platformId === platform.id && c.planId === selectedPlan.id)
-    return siteRootOf(cred?.baseUrl || selectedPlan.baseUrl)
-  }, [credentials, selectedKeyId, platform.id, selectedPlan])
-
-  const commitName = useCallback(async () => {
-    const next = name.trim()
-    if (!next) {
-      setName(platform.name)
-      setEditingName(false)
-      return
-    }
-    if (next !== platform.name) {
-      await updateCustomPlatform({ ...platform, name: next })
-    }
-    setEditingName(false)
-  }, [name, platform, updateCustomPlatform])
-
-  const startEditName = useCallback(() => {
-    setName(platform.name)
-    setEditingName(true)
-  }, [platform.name])
-
-  const cancelEditName = useCallback(() => {
-    setName(platform.name)
-    setEditingName(false)
-  }, [platform.name])
-
-  const refreshIcon = useCallback(async () => {
-    if (!iconSourceUrl || iconBusy) return
-    setIconBusy(true)
-    try {
-      const identity = await window.app.resolveSiteIdentity(iconSourceUrl, isDark, true)
-      if (identity.icon && identity.icon !== platform.icon) {
-        await updateCustomPlatform({ ...platform, icon: identity.icon })
-      }
-    } finally {
-      setIconBusy(false)
-    }
-  }, [iconSourceUrl, iconBusy, isDark, platform, updateCustomPlatform])
-
-  const iconButton = (
-    <button
-      type="button"
-      className="shrink-0 cursor-pointer rounded-sm outline-none hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
-      onClick={() => void refreshIcon()}
-      disabled={iconBusy || !iconSourceUrl}
-      title={t('resources.providers.refreshIcon')}
-      aria-label={t('resources.providers.refreshIcon')}
-    >
-      {iconBusy ? (
-        <Loader2 className="size-8 animate-spin text-muted-foreground" />
-      ) : (
-        <ProviderLabel brandKey={platform.brand} fallback={platform.name} icon={platform.icon} iconOnly size={32} />
-      )}
-    </button>
-  )
-
-  const planSwitcher = orderedPlans.length > 1 && selectedPlan && (
-    <SettingsSegmentedControl
-      label={t('resources.providers.accountPlan')}
-      value={selectedPlan.id}
-      options={orderedPlans.map((plan) => ({ value: plan.id, label: plan.name }))}
-      onChange={(id) => {
-        setPlanId(id)
-        setSelectedKeyId('')
-      }}
-    />
-  )
-
-  return (
-    <div className="flex flex-col gap-4">
-      <ProviderDetailHeader
-        leading={
-          isCustom ? (
-            <>
-              {iconButton}
-              {editingName ? (
-                <Input
-                  className="h-8 min-w-0 flex-1"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') cancelEditName()
-                  }}
-                  placeholder={t('resources.providers.platformName')}
-                  aria-label={t('resources.providers.platformName')}
-                  autoFocus
-                />
-              ) : (
-                <ProviderDetailTitle>{platform.name}</ProviderDetailTitle>
-              )}
-              {!editingName && (
-                <IconButton size="sm" tooltip={t('common.edit')} onClick={startEditName}>
-                  <Pencil />
-                </IconButton>
-              )}
-            </>
-          ) : (
-            <>
-              <ProviderLabel brandKey={platform.brand} fallback={platform.name} icon={platform.icon} iconOnly size={32} />
-              {/* The name already tells brand variants apart, so the list's variant badge is not repeated. */}
-              <ProviderDetailTitle>{platform.name}</ProviderDetailTitle>
-            </>
-          )
-        }
-        actions={
-          (planSwitcher || isCustom) && (
-            <>
-              {planSwitcher}
-              {isCustom && (
-                <IconButton size="md" variant="destructive" tooltip={t('common.delete')} onClick={() => void deleteCustomPlatform(platform.id)}>
-                  <Trash2 />
-                </IconButton>
-              )}
-            </>
-          )
-        }
-        description={selectedPlan?.description ?? platform.description}
-      />
-
-      {selectedPlan && (
-        <PlanSection
-          key={selectedPlan.id}
-          platform={platform}
-          plan={selectedPlan}
-          selectedKeyId={selectedKeyId}
-          onSelectKey={setSelectedKeyId}
-          extraDirty={isCustom && nameDirty}
-          onSaveExtras={isCustom ? commitName : undefined}
-        />
-      )}
-    </div>
-  )
-}
-
-// --- custom platform dialog --------------------------------------------------
-
-// --- page --------------------------------------------------------------------
 
 export function ProvidersPage() {
   const { t } = useTranslation()
@@ -376,10 +59,21 @@ export function ProvidersPage() {
   const credentials = useSettingsStore((s) => s.credentials)
   const fetchProviderData = useSettingsStore((s) => s.fetchProviderData)
   const providerScope = useSettingsStore((s) => s.providerScope)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const providersFocusId = useAppStore((s) => s.providersFocusId)
+  const [selectedId, setSelectedId] = useState<string | null>(() => useAppStore.getState().providersFocusId)
   const [adding, setAdding] = useState(false)
 
-
+  const [appliedFocusId, setAppliedFocusId] = useState<string | null>(providersFocusId)
+  if (appliedFocusId !== providersFocusId) {
+    setAppliedFocusId(providersFocusId)
+    if (providersFocusId) {
+      setSelectedId(providersFocusId)
+      setAdding(false)
+    }
+  }
+  useEffect(() => {
+    if (providersFocusId) useAppStore.setState({ providersFocusId: null })
+  }, [providersFocusId])
 
   useEffect(() => { void fetchProviderData() }, [fetchProviderData, providerScope])
 
@@ -388,9 +82,13 @@ export function ProvidersPage() {
     setAdding(false)
   }, [])
 
-  const claudeAccount = useChatStore((s) => s.harnessResources.claude?.account)
-  const officials = platforms.filter(isOfficial)
-  const rest = platforms.filter((p) => !isOfficial(p))
+  const subscriptionCounts = useSubscriptionStatus()
+  const visiblePlatforms = useMemo(
+    () => platforms.filter(p => subscriptionsByPlatform.get(p.id)?.supported(providerScope) ?? true),
+    [platforms, providerScope],
+  )
+  const officials = visiblePlatforms.filter(isOfficial)
+  const rest = visiblePlatforms.filter((p) => !isOfficial(p))
   const brandGroups = useMemo(
     () => [...platformsByBrand(rest)].sort((a, b) => brandRank(a.brand) - brandRank(b.brand)),
     [rest],
@@ -400,41 +98,39 @@ export function ProvidersPage() {
     [credentials],
   )
 
-  // A provider is "enabled" once it is usable: a non-official with at least one key, a signed-in
-  // Claude account, or Codex (a built-in harness with no cheap local sign-in signal, so always on).
   const isEnabled = useCallback(
     (p: Platform): boolean => {
-      if (isOfficial(p)) {
-        if (officialHarness(p) === 'codex') return true
-        return !!(claudeAccount?.email || claudeAccount?.subscriptionType)
-      }
+      if (isOfficial(p)) return (subscriptionCounts[p.id] ?? 0) > 0
       return credCount(p.id) > 0
     },
-    [claudeAccount, credCount],
+    [subscriptionCounts, credCount],
   )
-  // Officials first, then non-officials by brand popularity — order preserved within each bucket.
-  const ordered = useMemo(
-    () => [...officials, ...brandGroups.flatMap((g) => g.platforms)],
-    [officials, brandGroups],
+  const orderedApiPlatforms = useMemo(
+    () => brandGroups.flatMap((g) => g.platforms),
+    [brandGroups],
   )
-  const enabledPlatforms = ordered.filter(isEnabled)
-  const disabledPlatforms = ordered.filter((p) => !isEnabled(p))
+  const enabledSubscriptions = officials.filter(isEnabled)
+  const enabledApiPlatforms = orderedApiPlatforms.filter(isEnabled)
+  const disabledPlatforms = [...officials, ...orderedApiPlatforms].filter((p) => !isEnabled(p))
 
-  const selected = platforms.find((p) => p.id === selectedId) ?? null
+  const selected = visiblePlatforms.find((p) => p.id === selectedId) ?? null
 
   const renderRow = (p: Platform, dimmed: boolean) => {
-    const count = isOfficial(p) ? 0 : credCount(p.id)
-    const variantLabel = platformVariantLabel(p, platforms)
+    const official = isOfficial(p)
+    const count = official ? (subscriptionCounts[p.id] ?? 0) : credCount(p.id)
+    const variantLabel = platformVariantLabel(p, visiblePlatforms)
+    const trailing = count > 0
+      ? t(official ? 'resources.providers.accountCount' : 'resources.providers.keyCount', { count })
+      : undefined
     return (
       <SettingsNavItem
         key={p.id}
         size="lg"
         selected={selectedId === p.id}
         dimmed={dimmed}
-        // Brand wordmarks carry no text, so the name is the item's tooltip and accessible hint.
         title={p.name}
         onClick={() => selectPlatform(p.id)}
-        trailing={count > 0 ? t('resources.providers.keyCount', { count }) : undefined}
+        trailing={trailing}
       >
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="flex min-w-0 items-center overflow-hidden">
@@ -464,9 +160,15 @@ export function ProvidersPage() {
           </IconButton>
         </div>
 
-        {enabledPlatforms.length > 0 && (
-          <SettingsNavGroup label={t('resources.providers.enabled')}>
-            {enabledPlatforms.map((p) => renderRow(p, false))}
+        {enabledSubscriptions.length > 0 && (
+          <SettingsNavGroup label={t('resources.providers.subscriptions')}>
+            {enabledSubscriptions.map((p) => renderRow(p, false))}
+          </SettingsNavGroup>
+        )}
+
+        {enabledApiPlatforms.length > 0 && (
+          <SettingsNavGroup label={t('resources.providers.apiPlatforms')}>
+            {enabledApiPlatforms.map((p) => renderRow(p, false))}
           </SettingsNavGroup>
         )}
 
@@ -484,7 +186,7 @@ export function ProvidersPage() {
               {adding ? (
                 <CustomPlatformForm onDone={(id) => { setAdding(false); if (id) setSelectedId(id) }} />
               ) : selected && isOfficial(selected) ? (
-                <OfficialProviderPanel harness={officialHarness(selected)} />
+                <OfficialProviderPanel platformId={selected.id} />
               ) : selected ? (
                 <PlatformDetail key={selected.id} platform={selected} />
               ) : null}

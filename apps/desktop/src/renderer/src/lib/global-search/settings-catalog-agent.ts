@@ -6,7 +6,7 @@ export const CAPABILITY_SETTINGS_ENTRIES: readonly SettingsCatalogEntry[] = [
     tab: 'providers',
     titleKey: 'settings.layout.tabs.providers',
     iconKey: 'providers',
-    keywords: ['provider', 'api', 'key', 'model', 'openai', 'anthropic', 'claude', 'codex', 'gemini', 'proxy', 'base url', '模型', '供应商', '密钥', '代理'],
+    keywords: ['provider', 'api', 'key', 'model', 'openai', 'anthropic', 'claude', 'codex', 'gemini', 'antigravity', 'grok', 'cursor', 'subscription', 'account', 'proxy', 'base url', '模型', '供应商', '密钥', '代理', '订阅', '账号'],
     level: 1,
   },
   {

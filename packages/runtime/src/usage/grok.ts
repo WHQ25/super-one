@@ -16,6 +16,7 @@
  * the reading. Billing itself does not name the account.
  */
 
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -207,7 +208,7 @@ async function refresh(path: string, entryKey: string, entry: GrokAuthEntry, log
   if (!body?.access_token) return null
   // Re-read so a write by the Grok CLI since our read is not undone; refuse to rebuild a file we cannot parse.
   const current = readAuth(path)
-  if (!current) return body.access_token
+  if (!current || current[entryKey]?.key !== entry.key) return null
   // Spread the stored entry so `email` and the other identity fields survive a token rotation.
   const next: GrokAuthEntry = { ...current[entryKey], key: body.access_token }
   if (body.refresh_token) next.refresh_token = body.refresh_token
@@ -240,7 +241,8 @@ export async function readGrokRateLimits(opts: { force?: boolean; log?: UsageLog
   const signedIn = auth && signedInEntry(auth)
   if (!signedIn) return { value: null }
   const [entryKey, entry] = signedIn
-  return throttle.read(path, entryKey, opts.force === true, async () => {
+  const fingerprint = (token: string) => createHash('sha256').update(JSON.stringify([entryKey, token])).digest('hex')
+  return throttle.read(path, fingerprint(trimmed(entry.key)!), opts.force === true, async () => {
     let token = trimmed(entry.key)!
     if (needsRefresh(entry, token)) token = await refresh(path, entryKey, entry, log) ?? token
     let resp = await fetchWithTimeout(BILLING_URL, { headers: headers(token) }, 10000)
@@ -250,7 +252,7 @@ export async function readGrokRateLimits(opts: { force?: boolean; log?: UsageLog
       token = refreshed
       resp = await fetchWithTimeout(BILLING_URL, { headers: headers(token) }, 10000)
     }
-    if (resp.status === 429) return { rateLimitedForMs: retryAfterMs(resp) ?? 0 }
+    if (resp.status === 429) return { fingerprint: fingerprint(token), rateLimitedForMs: retryAfterMs(resp) ?? 0 }
     // Team and business logins have no personal credits pool.
     if (resp.status === 412) return { error: 'Grok reports no personal credits pool for this login.' }
     if (!resp.ok) return { error: `Grok billing request failed (HTTP ${resp.status}).` }
@@ -260,6 +262,6 @@ export async function readGrokRateLimits(opts: { force?: boolean; log?: UsageLog
     const limits = parseGrokBilling({ ...asRecord(parseJson(await resp.text())), subscription_tier: settings?.subscription_tier_display ?? settings?.subscription_tier })
     if (!limits) return { error: 'Grok billing response changed.' }
     const account = grokAuthAccount(entry)
-    return { value: account ? { ...limits, account } : limits }
+    return { fingerprint: fingerprint(token), value: account ? { ...limits, account } : limits }
   })
 }

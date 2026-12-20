@@ -44,7 +44,6 @@ export function useHarnessesCatalogState(getOrderKey: (item: ListItem) => string
   const [checkingCliUpdates, setCheckingCliUpdates] = useState(
     () => typeof window.app.checkHarnessCliUpdates === 'function',
   )
-  const [authRefreshSeq, setAuthRefreshSeq] = useState(0)
   const [enabledExperimentalAgents, setEnabledExperimentalAgents] = useState<string[]>([])
   const [harnessOrder, setHarnessOrder] = useState<string[]>([])
   const [savingOrder, setSavingOrder] = useState(false)
@@ -179,7 +178,6 @@ export function useHarnessesCatalogState(getOrderKey: (item: ListItem) => string
         acpAgentId: item.acpAgentId,
         wasIncompatible: isUpgrade,
         onRefreshCatalog: refreshCatalog,
-        onSucceeded: () => setAuthRefreshSeq((n) => n + 1),
       })
       if (ok) {
         void checkCliUpdates({ harnessIds: [harnessId], force: true })
@@ -228,7 +226,6 @@ export function useHarnessesCatalogState(getOrderKey: (item: ListItem) => string
     cliInstalls,
     cliUpdates,
     checkingCliUpdates,
-    authRefreshSeq,
     harnessOrder,
     setHarnessOrder,
     savingOrder,

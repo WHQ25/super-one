@@ -1,12 +1,12 @@
 import { claudeAccountKeyName, useHostClaudeAccounts } from '@/hooks/useClaudeAccounts'
-import { codexAccountProviderId, type CodexAccount } from '@superone/shared/codex-accounts'
+import { codex, antigravity } from '@/subscriptions/registry'
+import { codexAccountProviderId } from '@superone/shared/codex-accounts'
 import {
   antigravityAccountProviderId,
   isAntigravityAccountProvider,
-  type AntigravityAccountSummary,
 } from '@superone/shared/antigravity-auth'
 import { useChatStore } from '@/stores/chat'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { claudeAccountProviderId, type HarnessId } from '@superone/shared/agent-types'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
@@ -63,8 +63,7 @@ export function useSelectorProviders(harness: HarnessId) {
   const { setSessionApiProviderId } = useScopedSessionActions()
   const navigateTo = useAppStore((s) => s.navigateTo)
   const setSettingsTab = useAppStore((s) => s.setSettingsTab)
-  const setSettingsProvider = useAppStore((s) => s.setSettingsProvider)
-  const setHarnessConfigSection = useAppStore((s) => s.setHarnessConfigSection)
+  const setProvidersFocusId = useAppStore((s) => s.setProvidersFocusId)
   const selectedHostConnectionId = useAppStore((s) => s.selectedHostConnectionId)
   const experimentalClaudeOpenAiChatEnabled = useAppStore((s) => s.experimentalClaudeOpenAiChatEnabled)
   const projectPath = useChatProjectPath()
@@ -83,51 +82,11 @@ export function useSelectorProviders(harness: HarnessId) {
   }, [consumer, fetchProviderData, providerScope])
 
   const claudeAccounts = useHostClaudeAccounts(accountHost, harness === 'claude')
-  const [codexAccounts, setCodexAccounts] = useState<CodexAccount[]>([])
-  // Another harness, project or provider scope drops the last account list during render.
-  const codexAccountsKey = [harness, projectPath, providerScope]
-  const [codexAccountsFor, setCodexAccountsFor] = useState(codexAccountsKey)
-  if (codexAccountsKey.some((input, i) => input !== codexAccountsFor[i])) {
-    setCodexAccountsFor(codexAccountsKey)
-    setCodexAccounts([])
-  }
-  useEffect(() => {
-    if (harness !== 'codex' || !projectPath) return
-    let cancelled = false
-    const refresh = () => { void window.app.codexListAccounts(projectPath)
-      .then((accounts) => { if (!cancelled) setCodexAccounts(accounts) })
-      .catch(() => {}) }
-    refresh()
-    window.addEventListener('codex-accounts-changed', refresh)
-    return () => { cancelled = true; window.removeEventListener('codex-accounts-changed', refresh) }
-  }, [harness, projectPath, providerScope])
-
+  const codexState = codex.useAccounts(accountHost ?? 'local', projectPath ?? '', harness === 'codex' && !!projectPath)
   const supportsAntigravityAccounts = Boolean(HARNESS_CAPABILITIES[harness].supportsAntigravityAccounts)
-  const [antigravityAccounts, setAntigravityAccounts] = useState<AntigravityAccountSummary[]>([])
-  const [antigravityAccountsFor, setAntigravityAccountsFor] = useState(supportsAntigravityAccounts)
-  if (antigravityAccountsFor !== supportsAntigravityAccounts) {
-    setAntigravityAccountsFor(supportsAntigravityAccounts)
-    setAntigravityAccounts([])
-  }
-  useEffect(() => {
-    if (!supportsAntigravityAccounts || typeof window.app?.antigravityAuth !== 'function') return
-    let cancelled = false
-    const refresh = () => {
-      void window.app.antigravityAuth({ action: 'list' })
-        .then((snapshot) => {
-          if (!cancelled && Array.isArray(snapshot?.accounts)) {
-            setAntigravityAccounts(snapshot.accounts)
-          }
-        })
-        .catch(() => {})
-    }
-    refresh()
-    window.addEventListener('antigravity-accounts-changed', refresh)
-    return () => {
-      cancelled = true
-      window.removeEventListener('antigravity-accounts-changed', refresh)
-    }
-  }, [supportsAntigravityAccounts])
+  const antiState = antigravity.useAccounts(accountHost ?? 'local', '', supportsAntigravityAccounts, 'summary')
+  const codexAccounts = useMemo(() => codexState.live ? codexState.data ?? [] : [], [codexState.live, codexState.data])
+  const antigravityAccounts = useMemo(() => antiState.live ? antiState.data?.accounts ?? [] : [], [antiState.live, antiState.data])
 
   const filtered = useMemo<Credential[]>(
     () => credentialsForConsumer(platforms, credentials, consumer, { experimentalClaudeOpenAiChatEnabled }),
@@ -188,14 +147,12 @@ export function useSelectorProviders(harness: HarnessId) {
     onSelectProvider: (id: string | null) => { void setSessionApiProviderId(id) },
     onManageProviders: () => {
       if (supportsAntigravityAccounts) {
-        setSettingsProvider('acp-antigravity')
-        setHarnessConfigSection('account')
-        setSettingsTab('harnesses')
-        navigateTo('settings')
+        setProvidersFocusId(antigravity.platformId)
+        setSettingsTab('providers')
+        navigateTo('settings', { settingsHost: 'local' })
         return
       }
       setSettingsTab('providers')
-      // Keys for this chat live on the machine it runs on.
       navigateTo('settings', { settingsHost: accountHost ?? 'local' })
     },
   }

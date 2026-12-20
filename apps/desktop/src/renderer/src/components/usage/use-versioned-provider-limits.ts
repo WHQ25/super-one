@@ -3,11 +3,15 @@ import type { ProviderRateLimits } from '@superone/shared/agent-types'
 import { USAGE_POLL_MS } from '@superone/shared/subscription-usage'
 import { FORCE_REFRESH_ON_OPEN_STALE_MS } from './rate-limit-tip'
 
-export function useRefetchOnTurnEnd(status: string, fetchLimits: () => void) {
+export function useRefetchOnTurnEnd(status: string, fetchLimits: () => void, present = true) {
   const prevStatusRef = useRef(status)
+  // A credential change can invalidate an active gauge while its account id stays the same.
+  const previous = useRef<{ fetch: () => void; present: boolean } | null>(null)
   useEffect(() => {
-    fetchLimits()
-  }, [fetchLimits])
+    const last = previous.current
+    previous.current = { fetch: fetchLimits, present }
+    if (last?.fetch !== fetchLimits || (last.present && !present)) fetchLimits()
+  }, [fetchLimits, present])
   useEffect(() => {
     const prev = prevStatusRef.current
     prevStatusRef.current = status

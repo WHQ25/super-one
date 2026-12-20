@@ -144,7 +144,7 @@ export function RateLimitGauge({
     : undefined
 
   const activeFetchedAt = selectedNodeSubscription
-    ? null
+    ? (selectedNodeSubscription.fetchedAt ?? null)
     : selectedClaudeAccount
       ? (selectedClaudeMeter?.limits?.fetchedAt ?? null)
       : selectedCodexAccount
@@ -257,7 +257,7 @@ export function RateLimitGauge({
           ))}
           {limits!.extraUsage && <ExtraUsageBar extra={limits!.extraUsage} />}
           <ResetGrantsRow grants={limits!.resetGrants} />
-          {limits!.error && <p className="text-muted-foreground" role="status">{t('settings.harnesses.codexAccount.usageUnavailable')}</p>}
+          {(selectedClaudeMeter?.error || limits!.error) && <p className="text-muted-foreground" role="status">{t('settings.harnesses.codexAccount.usageUnavailable')}</p>}
         </>
       )
     }
@@ -285,17 +285,19 @@ export function RateLimitGauge({
             />
           )}
           {usage && <AccountUsageSection usage={usage} />}
-          {(limits?.error || usage?.error) && <p className="text-muted-foreground" role="status">{t('settings.harnesses.codexAccount.usageUnavailable')}</p>}
+          {(selectedCodexMeter?.error || limits?.error || usage?.error) && <p className="text-muted-foreground" role="status">{t('settings.harnesses.codexAccount.usageUnavailable')}</p>}
         </>
       )
     }
     if (selectedAntigravityAccount || selectedAcpAgent) {
-      const limits = selectedAntigravityAccount ? selectedAntigravityMeter?.limits : selectedAcpMeter?.limits
+      const meter = selectedAntigravityAccount ? selectedAntigravityMeter : selectedAcpMeter
+      const limits = meter?.limits
       const hasData = Boolean(limits && (limits.windows.length > 0 || limits.extraUsage || limits.creditBalanceDollars != null))
       if (!hasData) return <EmptyUsageState />
       return (
         <>
           <GroupedWindowBars windows={limits!.windows} />
+          {meter?.error && <p className="text-muted-foreground" role="status">{t('settings.harnesses.codexAccount.usageUnavailable')}</p>}
           {limits!.extraUsage && <ExtraUsageBar extra={limits!.extraUsage} />}
           {limits!.creditBalanceDollars != null && (
             <CreditBalanceRow dollars={limits!.creditBalanceDollars} />

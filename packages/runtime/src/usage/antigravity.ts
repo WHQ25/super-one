@@ -376,6 +376,7 @@ const inFlightReadings = new Map<string, Promise<ProviderRateLimits | null>>()
 
 export function clearAntigravityUsageCache(): void {
   cachedReadings.clear()
+  inFlightReadings.clear()
 }
 
 export async function readAntigravityCliUsage(request: AntigravityCliUsageRequest): Promise<ProviderRateLimits | null> {
@@ -395,7 +396,6 @@ export async function readAntigravityCliUsage(request: AntigravityCliUsageReques
   const task = (async (): Promise<ProviderRateLimits | null> => {
     const launch = await request.launch()
     if (!launch) {
-      cachedReadings.set(cacheKey, { at: now(), value: null })
       return null
     }
     try {
@@ -420,7 +420,6 @@ export async function readAntigravityCliUsage(request: AntigravityCliUsageReques
             fetchedAt: now(),
           }
         : null
-      cachedReadings.set(cacheKey, { at: now(), value })
       return value
     } finally {
       launch.cleanup?.()
@@ -429,7 +428,9 @@ export async function readAntigravityCliUsage(request: AntigravityCliUsageReques
 
   inFlightReadings.set(cacheKey, task)
   try {
-    return await task
+    const value = await task
+    if (inFlightReadings.get(cacheKey) === task) cachedReadings.set(cacheKey, { at: now(), value })
+    return value
   } finally {
     if (inFlightReadings.get(cacheKey) === task) {
       inFlightReadings.delete(cacheKey)

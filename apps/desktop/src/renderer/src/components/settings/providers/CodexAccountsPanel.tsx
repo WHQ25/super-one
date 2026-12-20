@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@superone/ui/components/ui/button'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { ProviderAccountCard, ProviderAccountHeader } from './ProviderAccountHeader'
+import { SettingsCard } from '../SettingsSection'
 import { Alert, AlertDescription } from '@superone/ui/components/ui/alert'
 import { Skeleton } from '@superone/ui/components/ui/skeleton'
 import type { CodexAccount, CodexManagedLoginStart } from '@superone/shared/codex-accounts'
@@ -21,6 +22,7 @@ export interface CodexAccountsPanelProps {
   error?: string | null
   pending?: CodexManagedLoginStart | null
   onRefresh: () => void
+  verified?: boolean
   onRefreshUsage: (id: string) => void
   onSignIn: (id?: string) => void
   onSignOut: (id: string) => void
@@ -31,11 +33,11 @@ export interface CodexAccountsPanelProps {
   onCopyCode: () => void
 }
 
-export function CodexAccountsPanel({ accounts, meters = {}, loading, busy, disabled, error, pending, onRefresh, onRefreshUsage, onSignIn, onSignOut, onRemove, onSetDefault, onCancel, onOpenLogin, onCopyCode }: CodexAccountsPanelProps) {
+export function CodexAccountsPanel({ accounts, meters = {}, loading, busy, disabled, error, pending, verified = true, onRefresh, onRefreshUsage, onSignIn, onSignOut, onRemove, onSetDefault, onCancel, onOpenLogin, onCopyCode }: CodexAccountsPanelProps) {
   const { t } = useTranslation()
-  const blocked = !!(busy || disabled || pending)
-  const rows = [...accounts, ...(pending && !accounts.some((a) => a.id === pending.accountId)
-    ? [{ id: pending.accountId, signedIn: false, isDefault: false, authMode: null, requiresOpenaiAuth: true, email: null, planType: null, unavailable: false } satisfies CodexAccount] : [])]
+  const blocked = !!(busy || disabled || pending || !verified)
+  const pendingId = pending?.accountId
+  const pendingNew = pendingId != null && !accounts.some((account) => account.id === pendingId)
   const loginPanel = pending ? <div className="flex flex-col gap-3" role="status">
         <p className="flex items-center gap-2 text-sm"><Loader2 className="size-4 animate-spin" />{t('settings.harnesses.codexAccount.signingIn')}</p>
         {pending.userCode && <div className="flex flex-wrap items-center gap-2">
@@ -61,8 +63,8 @@ export function CodexAccountsPanel({ accounts, meters = {}, loading, busy, disab
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       {loading && accounts.length === 0 ? <Skeleton className="h-16 w-full rounded-lg" /> : null}
       {!loading && !pending && accounts.length === 0 && <SettingsEmptyState title={t('settings.harnesses.codexAccount.empty')} />}
-      {rows.length > 0 && <ul className="flex flex-col gap-2">
-        {rows.map((account) => (
+      {accounts.length > 0 && <ul className="flex flex-col gap-2">
+        {accounts.map((account) => (
           <ProviderAccountCard key={account.id}>
             <ProviderAccountHeader
               email={account.email || t('settings.harnesses.codexAccount.pendingAccount')}
@@ -89,6 +91,7 @@ export function CodexAccountsPanel({ accounts, meters = {}, loading, busy, disab
           </ProviderAccountCard>
         ))}
       </ul>}
+      {pendingNew && <SettingsCard className="flex min-w-0 flex-col gap-3 px-3 py-2.5">{loginPanel}</SettingsCard>}
       {!pending && <Button variant="ghost" className="h-7 self-start" size="sm" disabled={blocked || loading} onClick={() => onSignIn()}>
         {busy ? <Loader2 data-icon="inline-start" className="animate-spin" /> : <Plus data-icon="inline-start" />}
         {t('settings.harnesses.codexAccount.addAccount')}

@@ -42,7 +42,9 @@ export class CodexAccountStore {
 
   list(): CodexAccount[] {
     const data = this.read()
-    return data.accounts.map(({ id, status }) => ({ ...status, id, isDefault: id === data.defaultId }))
+    return data.accounts.map(({ id, status, authGeneration }) => ({
+      ...status, id, isDefault: id === data.defaultId, ...(authGeneration ? { authGeneration } : {}),
+    }))
   }
 
   defaultProviderId(): string | null {

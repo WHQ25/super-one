@@ -31,6 +31,17 @@ describe('UsageThrottle', () => {
     expect(await throttle.read('k', 'bob', false, async () => ({ error: 'offline' }))).toEqual({ value: null, error: 'offline' })
   })
 
+  it('never joins an in-flight read of the previous credential in the same home', async () => {
+    const throttle = new UsageThrottle<number>(60_000)
+    let finish!: (value: { value: number }) => void
+    const first = throttle.read('cli', 'A', false, () => new Promise(resolve => { finish = resolve }))
+    const second = throttle.read('cli', 'B', false, async () => ({ value: 2 }))
+    finish({ value: 1 })
+    await first
+    expect(await second).toEqual({ value: 2 })
+    expect(await throttle.read('cli', 'B', false, async () => ({ value: 3 }))).toEqual({ value: 2 })
+  })
+
   it('uses an older cached reading on page open, fetches a missing reading once and still permits manual refresh', async () => {
     const throttle = new UsageThrottle<number>(60_000)
     const fetch = vi.fn(async () => ({ value: fetch.mock.calls.length }))

@@ -8,7 +8,7 @@ export function ProviderAccountCard({ children }: { children: ReactNode }) {
 }
 
 export function ProviderAccountHeader({ email, detail, plan, isDefault, defaultLabel, state }: {
-  email: string; detail?: string | null; plan?: string | null; isDefault?: boolean; defaultLabel: string; state?: string | null
+  email: string; detail?: string | null; plan?: string | null; isDefault?: boolean; defaultLabel?: string; state?: string | null
 }) {
   return <div className="flex items-start justify-between gap-3">
     <div className="flex min-w-0 flex-col gap-0.5">

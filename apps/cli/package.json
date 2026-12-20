@@ -44,14 +44,14 @@
     "better-sqlite3": "^13.2.0",
     "jpeg-js": "^0.4.4",
     "node-pty": "^1.0.0",
-    "ws": "^8.23.1",
+    "ws": "^8.23.3",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
     "@types/ws": "^8.18.2",
     "esbuild": "^0.28.2",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2",
     "vitest": "^4.1.12"
   }

@@ -15,18 +15,20 @@
  * never drift into either a double render or a blank turn.
  */
 import type { AudioGenerationItem, ImageGenerationItem, VideoGenerationItem } from '../agent-types'
+import { parseNativeViewSpec, type NativeViewSpec } from './native-view'
 
 export const NATIVE_TEMPLATE_PREFIX = '@native/'
 
-export const NATIVE_WIDGET_TYPES = ['add-to-gallery', 'files-previewer', 'media-gallery', 'image-gallery', 'video-gallery'] as const
+export const NATIVE_WIDGET_TYPES = ['add-to-gallery', 'files-previewer', 'media-gallery', 'image-gallery', 'video-gallery', 'view'] as const
 export type NativeWidgetType = (typeof NATIVE_WIDGET_TYPES)[number]
 
-export const NATIVE_PRIMARY_TEMPLATE_IDS = ['@native/action/add-to-gallery', '@native/ui/files-previewer', '@native/ui/media-gallery'] as const
+export const NATIVE_PRIMARY_TEMPLATE_IDS = ['@native/action/add-to-gallery', '@native/ui/files-previewer', '@native/ui/media-gallery', '@native/ui/view'] as const
 
 const TEMPLATE_ID_TO_NATIVE_TYPE: Record<string, NativeWidgetType> = {
   '@native/action/add-to-gallery': 'add-to-gallery',
   '@native/ui/files-previewer': 'files-previewer',
   '@native/ui/media-gallery': 'media-gallery',
+  '@native/ui/view': 'view',
   '@native/image-gallery': 'image-gallery',
   '@native/video-gallery': 'video-gallery',
   '@native/files-previewer': 'files-previewer',
@@ -76,6 +78,7 @@ export interface NativeWidgetPayload {
   /** Present for `files-previewer`. */
   files?: PreviewerFile[]
   media?: Array<ImageGenerationItem | VideoGenerationItem | AudioGenerationItem>
+  view?: NativeViewSpec
 }
 
 /**
@@ -176,6 +179,11 @@ export function parseNativeWidgetResult(resultText: string | undefined): NativeW
     if (record.images !== undefined || record.videos !== undefined) return null
     const media = renderableMediaItems(record.media)
     return media.length > 0 ? { kind: 'native', nativeType, title, media } : null
+  }
+  if (nativeType === 'view') {
+    if (record.images !== undefined || record.videos !== undefined) return null
+    const view = parseNativeViewSpec(record.view)
+    return view ? { kind: 'native', nativeType, title, view } : null
   }
   const videos = renderableItems<VideoGenerationItem>(record.videos)
   return videos.length > 0 ? { kind: 'native', nativeType, title, videos } : null

@@ -13,6 +13,14 @@ Flat, clean, white surfaces. Minimal 0.5px borders. Generous whitespace. No grad
 - Spacing: use rem for vertical rhythm (1rem, 1.5rem, 2rem), px for component-internal gaps (8px, 12px, 16px)
 - Box-shadows: none, except `box-shadow: 0 0 0 Npx` focus rings on inputs
 
+### Built-in `.so-*` utility classes
+Optional pre-styled classes bound to the host theme tokens (prefer them over writing repetitive inline styles):
+- Layout: `.so-stack` (vertical flex, 12px gap), `.so-row` (horizontal wrap flex, 12px gap), `.so-grid` (responsive auto-fit grid, 160px min), `.so-divider`, `.so-muted`
+- Surfaces: `.so-card` (raised 0.5px border card), `.so-card-featured` (2px info accent border), `.so-surface` (secondary flat surface)
+- Metrics: `.so-kpi` containing `.so-kpi-label` and `.so-kpi-value`
+- Badges: `.so-badge` with optional `.so-badge-info`, `.so-badge-success`, `.so-badge-warning`, `.so-badge-danger`
+- Tabs & tables: `.so-tabs` + `.so-tab` (`aria-selected="true"` or `.is-active`), `.so-table`
+
 ### Metric cards
 For summary numbers (revenue, count, percentage) — surface card with muted 13px label above, 24px/500 number below. `background: var(--color-background-secondary)`, no border, `border-radius: var(--border-radius-md)`, padding 1rem. Use in grids of 2-4 with `gap: 12px`. Distinct from raised cards (which have white bg + border).
 

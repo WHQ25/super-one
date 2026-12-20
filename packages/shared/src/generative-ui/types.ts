@@ -1,3 +1,5 @@
+import { sanitizeAllowedOrigins } from './cdn-allowlist'
+
 export interface WidgetReusableHint {
   id: string
   description?: string
@@ -30,6 +32,7 @@ export interface WidgetData {
   templateId?: string
   templateVersion?: number
   reusable?: WidgetReusableHint
+  allowedOrigins?: string[]
 }
 
 export function parseWidgetData(params: Record<string, unknown>): WidgetData | null {
@@ -37,6 +40,7 @@ export function parseWidgetData(params: Record<string, unknown>): WidgetData | n
   if (typeof code !== 'string' || !code) return null
   const reusable = params.reusable as WidgetReusableHint | undefined
   const layout = parseWidgetLayout(params.layout)
+  const allowedOrigins = sanitizeAllowedOrigins(params.allowedOrigins as readonly string[] | undefined)
   return {
     title: String(params.title ?? 'widget'),
     widget_code: code,
@@ -47,6 +51,7 @@ export function parseWidgetData(params: Record<string, unknown>): WidgetData | n
     ...(typeof params.templateId === 'string' ? { templateId: params.templateId } : {}),
     ...(typeof params.templateVersion === 'number' ? { templateVersion: params.templateVersion } : {}),
     ...(reusable && typeof reusable.id === 'string' ? { reusable } : {}),
+    ...(allowedOrigins.length > 0 ? { allowedOrigins } : {}),
   }
 }
 

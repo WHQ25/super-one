@@ -7,6 +7,9 @@ import { useTranslation } from 'react-i18next'
 import { ResultRewrittenBadge } from '@superone/chat-view/presenters/ResultRewrittenBadge'
 import { resolveWidgetCall } from '@superone/shared/generative-ui/widget-data'
 import { parseNativeWidgetResult } from '@superone/shared/generative-ui/native-widgets'
+import { parsePartialNativeViewInput } from '@superone/shared/generative-ui/native-view'
+import { NativeViewBlock } from '@superone/chat-view/NativeViewBlock'
+import { useChatStore } from '@/stores/chat'
 import { isAskUserQuestionToolName, isSuperoneMcpServerName } from '@superone/shared/tool-ui'
 import {
   AskUserQuestionBlockPresenter,
@@ -758,6 +761,32 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
     }
     if (nativeWidget?.nativeType === 'media-gallery' && nativeWidget.media) {
       return <GeneratedMediaGalleryBlock items={nativeWidget.media} title={nativeWidget.title || undefined} hideHeader />
+    }
+    if (nativeWidget?.nativeType === 'view' && nativeWidget.view) {
+      return (
+        <NativeViewBlock
+          title={nativeWidget.title || 'view'}
+          view={nativeWidget.view}
+          toolUseId={toolUseId}
+          onSendPrompt={(text) => useChatStore.getState().setDraftText(text)}
+          onOpenLink={(url) => window.open(url, '_blank')}
+        />
+      )
+    }
+    if (isStreaming && allowExpand) {
+      const partialView = parsePartialNativeViewInput(input)
+      if (partialView) {
+        return (
+          <NativeViewBlock
+            title={partialView.title}
+            view={partialView.view}
+            toolUseId={toolUseId}
+            streaming
+            onSendPrompt={(text) => useChatStore.getState().setDraftText(text)}
+            onOpenLink={(url) => window.open(url, '_blank')}
+          />
+        )
+      }
     }
     const widgetData = resolveWidgetCall(input, result, !isStreaming)
     // Interrupted while its input streamed, a call drew no widget and keeps the default row.

@@ -7,6 +7,8 @@ import { PortableToolRow } from '@superone/chat-view/PortableToolRow'
 import { installHostBridge } from '@superone/chat-view/bridge'
 import { TurnMessageIdContext } from '@superone/chat-view/portable-turn-context'
 import { buildWidgetSrcdoc, widgetThemeVars } from '@superone/shared/generative-ui/widget-srcdoc'
+import { WidgetFramePool, widgetEvictionPriority } from '@superone/chat-view/widget-frame-pool'
+import { TranscriptStateProvider } from '@superone/ui/lib/chat/transcript-state'
 
 /**
  * `widget_show` reaches the phone whole — `shouldKeepRemoteToolInput` keeps the
@@ -246,5 +248,114 @@ describe('code widget on the phone', () => {
       />,
     )
     expect(container.querySelector('iframe')).toBeNull()
+  })
+
+  it('persists and restores widget state across remounts on the phone', () => {
+    const store = new Map<string, unknown>()
+    const first = render(
+      <TranscriptStateProvider values={store} scope="mobile">
+        <PortableToolRow
+          toolName="mcp__superone__widget_show"
+          toolUseId="mobile-state-1"
+          input={widgetResult()}
+          status="complete"
+          result={widgetResult()}
+        />
+      </TranscriptStateProvider>,
+    )
+    const frame = first.container.querySelector('iframe')!.contentWindow!
+    act(() => {
+      window.dispatchEvent(new MessageEvent('message', {
+        source: frame,
+        data: { type: 'widget-state-set', state: { selected: 'plan-b' } },
+      }))
+    })
+    first.unmount()
+
+    const second = render(
+      <TranscriptStateProvider values={store} scope="mobile">
+        <PortableToolRow
+          toolName="mcp__superone__widget_show"
+          toolUseId="mobile-state-1"
+          input={widgetResult()}
+          status="complete"
+          result={widgetResult()}
+        />
+      </TranscriptStateProvider>,
+    )
+    expect(second.container.querySelector('iframe')!.getAttribute('srcdoc')).toContain('{"selected":"plan-b"}')
+  })
+
+  it('evicts offscreen mobile frames by priority and LRU order without evicting visible frames', () => {
+    const pool = new WidgetFramePool(2)
+    const states: Record<string, boolean> = { a: true, b: true, c: true }
+    pool.register('a', { priority: 2, visible: false, onChange: (v) => { states.a = v } })
+    pool.register('b', { priority: 0, visible: false, onChange: (v) => { states.b = v } })
+    pool.register('c', { priority: 1, visible: true, onChange: (v) => { states.c = v } })
+    expect(states.b).toBe(false)
+    expect(states.a).toBe(true)
+    expect(states.c).toBe(true)
+
+    pool.update('b', { visible: true })
+    expect(states.b).toBe(true)
+    expect(states.a).toBe(false)
+
+    expect(widgetEvictionPriority({ isSVG: true, widgetCode: '<svg/>', hasPersistedState: false })).toBe(0)
+    expect(widgetEvictionPriority({ isSVG: false, widgetCode: '<script>1</script>', hasPersistedState: true })).toBe(1)
+    expect(widgetEvictionPriority({ isSVG: false, widgetCode: '<script>1</script>', hasPersistedState: false })).toBe(2)
+  })
+
+  it('renders @native/ui/view natively on the phone without an iframe', () => {
+    const viewPayload = JSON.stringify({
+      kind: 'native',
+      nativeType: 'view',
+      title: 'mobile_kpi_view',
+      view: {
+        version: 1,
+        state: { count: 4 },
+        children: [
+          { type: 'metric', label: 'Builds', value: '{{ count }}' },
+          { type: 'slider', label: 'Count', bind: 'count', min: 1, max: 10 },
+        ],
+      },
+    })
+    const { container } = render(
+      <PortableToolRow
+        toolName="mcp__superone__widget_show"
+        toolUseId="mobile-view-1"
+        input="{}"
+        status="complete"
+        result={viewPayload}
+      />,
+    )
+    expect(container.querySelector('iframe')).toBeNull()
+    expect(container.querySelector('[data-native-widget="view"]')).not.toBeNull()
+    expect(container.textContent).toContain('Builds')
+    expect(container.textContent).toContain('4')
+  })
+
+  it('lets phone users allow a blocked CSP origin from the shield popover and remembers it', () => {
+    const store = new Map<string, unknown>()
+    const { container } = render(
+      <TranscriptStateProvider values={store} scope="mobile">
+        <PortableToolRow
+          toolName="mcp__superone__widget_show"
+          toolUseId="mobile-csp-1"
+          input={widgetResult()}
+          status="complete"
+          result={widgetResult()}
+        />
+      </TranscriptStateProvider>,
+    )
+    const frame = container.querySelector('iframe')!.contentWindow!
+    act(() => {
+      window.dispatchEvent(new MessageEvent('message', {
+        source: frame,
+        data: { type: 'widget-csp-violation', directive: 'img-src', blockedUri: 'https://images.example.org/a.png' },
+      }))
+    })
+    fireEvent.click(container.querySelector<HTMLElement>('[data-widget-csp-trigger]')!)
+    fireEvent.click(container.querySelector<HTMLButtonElement>('[data-widget-csp-allow="https://images.example.org"]')!)
+    expect(container.querySelector('iframe')!.getAttribute('srcdoc')).toContain('img-src data: blob: https://images.example.org')
   })
 })

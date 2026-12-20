@@ -30,6 +30,7 @@ export function buildWidgetPayload(roots: TemplateRoots, input: WidgetShowArgs):
       layout: args.layout ?? found.layout,
       templateId: found.id,
       templateVersion: found.version,
+      ...(found.allowedOrigins?.length ? { allowedOrigins: found.allowedOrigins } : {}),
     }),
   }
 }

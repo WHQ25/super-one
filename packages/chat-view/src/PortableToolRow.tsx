@@ -7,6 +7,7 @@ import { PortableFilesPreviewer } from './PortableFilesPreviewer'
 import { PortableGeneratedMediaGallery } from './PortableMediaGalleries'
 import { PortableNativeGallery } from './PortableNativeGallery'
 import { PortableWidgetBlock } from './PortableWidgetBlock'
+import { NativeViewBlock } from './native-view/NativeViewBlock'
 import { isGalleryPayload, parsePortableNativeWidgetResult } from './portable-native-widget'
 import { resolveWidgetCall } from '@superone/shared/generative-ui/widget-data'
 import { PortableTurnContext } from './portable-turn-context'
@@ -349,8 +350,19 @@ export function PortableToolRow({ allowExpand = true, inSubagent = false, ...pro
         </div>
       )
     }
+    if (nativeWidget.nativeType === 'view' && nativeWidget.view) {
+      return (
+        <NativeViewBlock
+          title={nativeWidget.title || 'view'}
+          view={nativeWidget.view}
+          toolUseId={props.toolUseId}
+          onSendPrompt={(text) => requestNative('setDraft', { text })}
+          onOpenLink={(url) => requestNative('openLink', { url })}
+        />
+      )
+    }
   }
-  if (codeWidget && !props.isError && !isDenied) return <PortableWidgetBlock data={codeWidget} />
+  if (codeWidget && !props.isError && !isDenied) return <PortableWidgetBlock data={codeWidget} toolUseId={props.toolUseId} />
   // The phone never receives the streamed input (`tool_input_delta` stays on the desktop),
   // so it holds this row until the call settles instead of drawing a partial widget.
   if (isWidgetTool && props.status === 'streaming') return <WidgetToolRow streaming />

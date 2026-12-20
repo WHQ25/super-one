@@ -36,6 +36,7 @@ Native templates fall into two categories:
 |---|---|
 | `@native/ui/media-gallery` | **Prefer for images, videos, and audio** — render an inline media showcase / carousel at the call site with lightbox/players and an optional per-item `note` caption |
 | `@native/ui/files-previewer` | **General file previewer** — render an inline carousel for code, PDFs, Markdown, notebooks, Office files, 3D models, or mixed code+docs+screenshots, each with a note |
+| `@native/ui/view` | **Declarative native interactive UI** — render KPIs, comparison cards, interactive sliders/toggles/selects/tabs with live `{{ expr }}` formulas, sortable/searchable tables, and bar/line/pie charts natively on desktop and phone with zero iframe overhead |
 
 Call `widget_list_templates` for each one's exact `data` shape — that list is generated from the
 running build, so it is authoritative and this page is not.
@@ -104,6 +105,45 @@ the file. Anything the activity panel can preview works: images, PDF, video, aud
 notebooks, source and text. The host checks every path before answering — a file that does not
 exist stays in the carousel as a "not found" row so the user sees what you meant. Up to 50 files
 per call. For a single image, plain `![](<path>)` in your reply is lighter.
+
+### Shape of a Native UI (`@native/ui/view`)
+
+```js
+widget_show({
+  title: 'compound_interest_calculator',
+  template: '@native/ui/view',
+  data: {
+    state: { principal: 10000, rate: 7, years: 20 },
+    children: [
+      {
+        type: 'grid',
+        children: [
+          { type: 'metric', label: 'Principal', value: '{{ formatCurrency(principal) }}' },
+          { type: 'metric', label: 'Future value', value: '{{ formatCurrency(principal * pow(1 + rate / 100, years)) }}', tone: 'success' },
+        ],
+      },
+      { type: 'slider', label: 'Years', bind: 'years', min: 1, max: 40, step: 1, unit: ' yrs' },
+      { type: 'slider', label: 'Annual return', bind: 'rate', min: 1, max: 15, step: 0.5, unit: '%' },
+      {
+        type: 'chart',
+        chartType: 'bar',
+        unit: '$',
+        data: [
+          { label: '5y', value: '{{ round(principal * pow(1 + rate / 100, 5)) }}' },
+          { label: '10y', value: '{{ round(principal * pow(1 + rate / 100, 10)) }}' },
+          { label: '20y', value: '{{ round(principal * pow(1 + rate / 100, years)) }}', tone: 'success' },
+        ],
+      },
+    ],
+  },
+})
+```
+
+Supported node types:
+- Layout: `stack`, `row`, `grid`, `card` (`title?`, `subtitle?`, `badge?`, `featured?`)
+- Display: `text` (`variant`: `title|heading|body|muted|mono`), `metric` (`label`, `value`, `delta?`, `tone?`), `badge` (`label`, `tone?`), `divider`, `table` (`columns`, `rows`, `sortable?`, `searchable?`), `chart` (`chartType`: `bar|line|pie`, `data`, `height?`, `unit?`)
+- Controls: `slider`, `toggle`, `select`, `tabs`, `button` (`action`: `sendPrompt` | `openLink` | `setState`)
+- Live expressions inside `{{ ... }}` support arithmetic, comparisons, ternaries, and safe helpers (`round`, `floor`, `ceil`, `abs`, `min`, `max`, `pow`, `clamp`, `if`, `formatNumber`, `formatCurrency`, `formatPercent`).
 
 ### What you will see
 

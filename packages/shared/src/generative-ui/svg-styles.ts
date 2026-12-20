@@ -189,4 +189,127 @@ input[type="text"]:focus, input[type="number"]:focus, textarea:focus, select:foc
 .dark input[type="text"]:focus, .dark input[type="number"]:focus, .dark textarea:focus, .dark select:focus {
   box-shadow: 0 0 0 2px rgba(255,255,255,0.1);
 }
+
+.so-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.so-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.so-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}
+.so-card {
+  background: var(--color-background-primary);
+  border: 0.5px solid var(--color-border-tertiary);
+  border-radius: var(--border-radius-lg);
+  padding: 1rem 1.25rem;
+}
+.so-card-featured {
+  border: 2px solid var(--color-border-info);
+}
+.so-surface {
+  background: var(--color-background-secondary);
+  border-radius: var(--border-radius-md);
+  padding: 1rem;
+}
+.so-kpi {
+  background: var(--color-background-secondary);
+  border-radius: var(--border-radius-md);
+  padding: 1rem;
+}
+.so-kpi-label {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  margin: 0 0 4px;
+}
+.so-kpi-value {
+  font-size: 24px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+.so-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--border-radius-md);
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--color-background-secondary);
+  color: var(--color-text-secondary);
+}
+.so-badge-info {
+  background: var(--color-background-info);
+  color: var(--color-text-info);
+}
+.so-badge-success {
+  background: var(--color-background-success);
+  color: var(--color-text-success);
+}
+.so-badge-warning {
+  background: var(--color-background-warning);
+  color: var(--color-text-warning);
+}
+.so-badge-danger {
+  background: var(--color-background-danger);
+  color: var(--color-text-danger);
+}
+.so-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--border-radius-md);
+  background: var(--color-background-secondary);
+}
+.so-tab {
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  border-radius: calc(var(--border-radius-md) - 2px);
+  padding: 5px 12px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.so-tab[aria-selected="true"], .so-tab.is-active {
+  background: var(--color-background-primary);
+  color: var(--color-text-primary);
+}
+.so-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.so-table th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  padding: 8px 10px;
+  border-bottom: 0.5px solid var(--color-border-secondary);
+}
+.so-table td {
+  padding: 8px 10px;
+  color: var(--color-text-primary);
+  border-bottom: 0.5px solid var(--color-border-tertiary);
+}
+.so-table tr:last-child td {
+  border-bottom: 0;
+}
+.so-divider {
+  border: 0;
+  border-top: 0.5px solid var(--color-border-tertiary);
+  margin: 12px 0;
+}
+.so-muted {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
 `

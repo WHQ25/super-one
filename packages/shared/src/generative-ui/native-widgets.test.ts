@@ -24,6 +24,7 @@ describe('native widget template ids', () => {
     expect(nativeTypeFromTemplateId('@native/action/add-to-gallery')).toBe('add-to-gallery')
     expect(nativeTypeFromTemplateId('@native/ui/files-previewer')).toBe('files-previewer')
     expect(nativeTypeFromTemplateId('@native/ui/media-gallery')).toBe('media-gallery')
+    expect(nativeTypeFromTemplateId('@native/ui/view')).toBe('view')
     expect(nativeTypeFromTemplateId('@native/image-gallery')).toBe('image-gallery')
     expect(nativeTypeFromTemplateId('@native/video-gallery')).toBe('video-gallery')
     expect(nativeTypeFromTemplateId('@native/files-previewer')).toBe('files-previewer')

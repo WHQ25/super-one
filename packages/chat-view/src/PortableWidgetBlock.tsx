@@ -2,12 +2,21 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import { useTranslation } from 'react-i18next'
 import { Bookmark, Check, Loader2 } from 'lucide-react'
 import type { WidgetData } from '@superone/shared/generative-ui/types'
-import { buildWidgetSrcdoc, widgetThemeVars, WIDGET_FRAME_WIDTH } from '@superone/shared/generative-ui/widget-srcdoc'
+import { buildWidgetSrcdoc, WIDGET_FRAME_WIDTH } from '@superone/shared/generative-ui/widget-srcdoc'
 import { requestNative, requestNativeAsync, openNativeComposer, releaseNativeComposer } from './bridge'
 import { ComposerViewBridge } from '@superone/shared/composer-view-bridge'
 import { PortableTurnContext, TurnMessageIdContext } from './portable-turn-context'
 import { WidgetLayoutFrame } from './WidgetLayoutFrame'
+import { WidgetCspControl } from './WidgetCspControl'
+import {
+  useHostWidgetTheme,
+  useWidgetAllowedOrigins,
+  useWidgetCspViolations,
+  useWidgetPersistedState,
+} from './widget-host'
+import { useWidgetFrameLease, widgetEvictionPriority } from './widget-frame-pool'
 import { EmbeddedToolBody, EmbeddedToolView } from '@superone/ui/components/chat/embedded-tool-view'
+import { useTranscriptState } from '@superone/ui/lib/chat/transcript-state'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { ToolIcon } from './presenters/ToolIcon'
 
@@ -38,27 +47,6 @@ type SaveState =
   | { kind: 'saving' }
   | { kind: 'saved' }
   | { kind: 'failed'; message: string }
-
-/**
- * The transcript's own resolved colours, in the widget's token vocabulary.
- *
- * Read from the block's own node, not from `document.documentElement`: the scheme
- * class and the brand hue are applied by whoever mounts the transcript, and reading
- * the root assumes that is always the same element. Resolving against the node the
- * widget actually sits in returns whatever cascade reaches it — which is the only
- * definition of "the colours around this widget" that cannot go stale.
- */
-function useHostWidgetTheme(
-  node: HTMLElement | null,
-  scheme: 'light' | 'dark',
-): Record<string, string> {
-  return useMemo(() => {
-    if (!node) return {}
-    const styles = getComputedStyle(node)
-    return widgetThemeVars((token) => styles.getPropertyValue(token))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `scheme` is not read in the body: it is the signal that the computed values moved
-  }, [node, scheme])
-}
 
 function SaveForm({ data, onDone }: { data: WidgetData; onDone: (state: SaveState) => void }) {
   const { t } = useTranslation()
@@ -145,7 +133,7 @@ function SaveForm({ data, onDone }: { data: WidgetData; onDone: (state: SaveStat
   )
 }
 
-export function PortableWidgetBlock({ data }: { data: WidgetData }) {
+export function PortableWidgetBlock({ data, toolUseId }: { data: WidgetData; toolUseId?: string }) {
   const { t } = useTranslation()
   const { scheme } = useContext(PortableTurnContext)
   const messageId = useContext(TurnMessageIdContext)
@@ -159,17 +147,32 @@ export function PortableWidgetBlock({ data }: { data: WidgetData }) {
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const [height, setHeight] = useState(Math.max(MIN_HEIGHT, data.height))
   const [save, setSave] = useState<SaveState>({ kind: 'idle' })
-  const [collapsed, setCollapsed] = useState(false)
-  // The chat document stamps `color-scheme` from the host theme, so the widget has to
-  // declare the same one or the engine stops compositing the frame transparently and
-  // paints its own light canvas behind the widget's transparent body.
-  const [srcdoc] = useState(() =>
-    buildWidgetSrcdoc(data.widget_code, data.isSVG, { touchScroll: true, colorScheme: scheme }),
+  const stateKey = toolUseId || data.title
+  const [collapsed, setCollapsed] = useTranscriptState(`widget-collapsed-${stateKey}`, false)
+  const { initialState, savedState, persistState } = useWidgetPersistedState(`widget-state-${stateKey}`)
+  const { userAllowedOrigins, effectiveAllowedOrigins, allowOrigins, revokeOrigin } = useWidgetAllowedOrigins(stateKey, data.allowedOrigins)
+  const { violations, recordViolation, removeOrigins, resetViolations } = useWidgetCspViolations()
+  const savedStateRef = useRef<unknown>(savedState)
+  useEffect(() => { savedStateRef.current = savedState }, [savedState])
+  const [initialScheme] = useState(() => scheme)
+  const srcdoc = useMemo(
+    () => buildWidgetSrcdoc(data.widget_code, data.isSVG, {
+      touchScroll: true,
+      colorScheme: initialScheme,
+      initialState,
+      allowedOrigins: effectiveAllowedOrigins,
+    }),
+    [data.widget_code, data.isSVG, effectiveAllowedOrigins, initialScheme, initialState],
   )
-  // State, not a ref: the theme cannot be resolved until the node is in the document,
-  // and a ref would not re-render to deliver it.
   const [root, setRoot] = useState<HTMLElement | null>(null)
   const vars = useHostWidgetTheme(root, scheme)
+  const leaseId = `${messageId ?? 'turn'}:${stateKey}`
+  const evictionPriority = widgetEvictionPriority({
+    isSVG: data.isSVG,
+    widgetCode: data.widget_code,
+    hasPersistedState: savedState !== undefined,
+  })
+  const { active: frameActive, resume: resumeFrame } = useWidgetFrameLease(leaseId, root, evictionPriority)
 
   const postTheme = useCallback(() => {
     iframeRef.current?.contentWindow?.postMessage(
@@ -190,7 +193,7 @@ export function PortableWidgetBlock({ data }: { data: WidgetData }) {
       // The chat document's own host bridge listens on this same window, so a widget
       // frame must be identified by source rather than by message shape.
       if (event.source !== iframeRef.current?.contentWindow) return
-      const message = event.data as { type?: string; height?: number; text?: string; url?: string; deltaY?: number; requestId?: string; spec?: unknown }
+      const message = event.data as { type?: string; height?: number; text?: string; url?: string; deltaY?: number; requestId?: string; spec?: unknown; state?: unknown; directive?: unknown; blockedUri?: unknown }
       const source = iframeRef.current?.contentWindow
       if (typeof message?.type === 'string' && composer.handle(message.type.replace(/^widget-/, ''), message as Record<string, unknown>, result => {
         source?.postMessage({ ...result, type: 'widget-composer-result' }, '*')
@@ -199,6 +202,9 @@ export function PortableWidgetBlock({ data }: { data: WidgetData }) {
         case 'widget-ready':
           composer.reset()
           postTheme()
+          if (savedStateRef.current !== undefined) {
+            source?.postMessage({ type: 'widget-state-restore', state: savedStateRef.current }, '*')
+          }
           break
         case 'widget-resize':
           if (typeof message.height === 'number' && message.height > 0) {
@@ -221,6 +227,12 @@ export function PortableWidgetBlock({ data }: { data: WidgetData }) {
           })()
           break
         }
+        case 'widget-state-set':
+          persistState(message.state)
+          break
+        case 'widget-csp-violation':
+          recordViolation(message.directive, message.blockedUri)
+          break
         case 'widget-openLink':
           if (typeof message.url === 'string') requestNative('openLink', { url: message.url })
           break
@@ -237,7 +249,17 @@ export function PortableWidgetBlock({ data }: { data: WidgetData }) {
     }
     globalThis.addEventListener('message', handler)
     return () => globalThis.removeEventListener('message', handler)
-  }, [postTheme, messageId, composer])
+  }, [postTheme, messageId, composer, persistState, recordViolation])
+
+  const handleAllowOrigins = useCallback((origins: string[]) => {
+    allowOrigins(origins)
+    removeOrigins(origins)
+  }, [allowOrigins, removeOrigins])
+
+  const handleRevokeOrigin = useCallback((origin: string) => {
+    revokeOrigin(origin)
+    resetViolations()
+  }, [revokeOrigin, resetViolations])
 
   const displayTitle = data.title.replace(/_/g, ' ')
   const saveLabel = data.templateId ? t('widget.save.updateTitle') : t('widget.save.title')
@@ -254,33 +276,56 @@ export function PortableWidgetBlock({ data }: { data: WidgetData }) {
         onToggleCollapsed={() => setCollapsed((value) => !value)}
         expandLabel={t('tooltips.expandView')}
         collapseLabel={t('tooltips.collapseView')}
-        actions={save.kind === 'saving' ? (
-          <Loader2 className="size-3 shrink-0 animate-spin" aria-label={saveLabel} />
-        ) : save.kind === 'saved' ? (
-          <Check className="size-3 shrink-0 text-success" aria-label={t('widget.save.confirm')} />
-        ) : (
-          <IconButton
-            size="xs"
-            variant="ghost"
-            tooltip={saveLabel}
-            aria-expanded={save.kind === 'editing'}
-            onClick={() => setSave(save.kind === 'editing' ? { kind: 'idle' } : { kind: 'editing' })}
-          >
-            <Bookmark className={`size-3 ${data.templateId ? 'fill-current' : ''}`} />
-          </IconButton>
+        actions={(
+          <div className="flex items-center gap-1">
+            <WidgetCspControl
+              violations={violations}
+              allowedOrigins={userAllowedOrigins}
+              onAllowOrigins={handleAllowOrigins}
+              onRevokeOrigin={handleRevokeOrigin}
+            />
+            {save.kind === 'saving' ? (
+              <Loader2 className="size-3 shrink-0 animate-spin" aria-label={saveLabel} />
+            ) : save.kind === 'saved' ? (
+              <Check className="size-3 shrink-0 text-success" aria-label={t('widget.save.confirm')} />
+            ) : (
+              <IconButton
+                size="xs"
+                variant="ghost"
+                tooltip={saveLabel}
+                aria-expanded={save.kind === 'editing'}
+                onClick={() => setSave(save.kind === 'editing' ? { kind: 'idle' } : { kind: 'editing' })}
+              >
+                <Bookmark className={`size-3 ${data.templateId ? 'fill-current' : ''}`} />
+              </IconButton>
+            )}
+          </div>
         )}
       >
         <EmbeddedToolBody collapsed={collapsed}>
           <WidgetLayoutFrame layout={data.layout}>
-            <iframe
-              ref={iframeRef}
-              title={displayTitle}
-              srcDoc={srcdoc}
-              onLoad={postTheme}
-              sandbox="allow-scripts"
-              className="rounded-md border-0"
-              style={{ width: WIDGET_FRAME_WIDTH, height }}
-            />
+            {frameActive ? (
+              <iframe
+                key={effectiveAllowedOrigins.join(',')}
+                ref={iframeRef}
+                title={displayTitle}
+                srcDoc={srcdoc}
+                onLoad={postTheme}
+                sandbox="allow-scripts"
+                className="rounded-md border-0"
+                style={{ width: WIDGET_FRAME_WIDTH, height }}
+              />
+            ) : (
+              <button
+                type="button"
+                data-widget-suspended
+                onClick={resumeFrame}
+                className="flex w-full items-center justify-center rounded-md border border-border/40 bg-muted/30 text-xs text-muted-foreground"
+                style={{ height }}
+              >
+                {displayTitle} · Tap to restore
+              </button>
+            )}
           </WidgetLayoutFrame>
           {save.kind === 'editing' ? <SaveForm data={data} onDone={setSave} /> : null}
           {save.kind === 'failed' ? (

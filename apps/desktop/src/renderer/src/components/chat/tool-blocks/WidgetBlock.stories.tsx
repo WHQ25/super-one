@@ -235,3 +235,59 @@ export const Collapse: Story = {
     for (const title of canvasElement.querySelectorAll<HTMLElement>('[data-story-collapsed] [data-embedded-tool-title]')) title.click()
   },
 }
+
+const UTILITY_PRIMITIVES_WIDGET = `<div class="so-stack">
+  <div class="so-row" style="justify-content:space-between">
+    <div class="so-tabs" role="tablist">
+      <button class="so-tab" data-tab="overview" aria-selected="true">Overview</button>
+      <button class="so-tab" data-tab="latency" aria-selected="false">Latency</button>
+    </div>
+    <span class="so-badge so-badge-success">Live theme tokens</span>
+  </div>
+  <div class="so-grid">
+    <div class="so-kpi"><p class="so-kpi-label">Active sessions</p><p class="so-kpi-value" id="v1">128</p></div>
+    <div class="so-kpi"><p class="so-kpi-label">P95 render</p><p class="so-kpi-value" id="v2">18 ms</p></div>
+    <div class="so-kpi"><p class="so-kpi-label">Saved state</p><p class="so-kpi-value" id="v3">overview</p></div>
+  </div>
+  <div class="so-card">
+    <table class="so-table">
+      <thead><tr><th>Surface</th><th>Theme vars</th><th>State bridge</th></tr></thead>
+      <tbody>
+        <tr><td>Desktop</td><td><span class="so-badge so-badge-info">Synced</span></td><td>superone.state</td></tr>
+        <tr><td>Phone</td><td><span class="so-badge so-badge-info">Synced</span></td><td>superone.state</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+<script>
+  var tabs = document.querySelectorAll('.so-tab');
+  var out = document.getElementById('v3');
+  function apply(tab) {
+    tabs.forEach(function (b) { b.setAttribute('aria-selected', b.dataset.tab === tab ? 'true' : 'false'); });
+    out.textContent = tab;
+  }
+  var saved = window.superone && window.superone.state && window.superone.state.get();
+  if (saved && saved.tab) apply(saved.tab);
+  tabs.forEach(function (b) {
+    b.addEventListener('click', function () {
+      apply(b.dataset.tab);
+      if (window.superone && window.superone.state) window.superone.state.patch({ tab: b.dataset.tab });
+    });
+  });
+</script>`
+
+export const UtilityPrimitivesAndState: Story = {
+  name: 'Utility primitives (.so-*) & persisted state',
+  render: () => (
+    <StoryShell width={780}>
+      <Note>Built-in .so-* utility classes inherit host theme tokens automatically; switching tabs persists via window.superone.state.</Note>
+      {block({
+        title: 'utility_primitives_and_state',
+        widget_code: UTILITY_PRIMITIVES_WIDGET,
+        width: 680,
+        height: 280,
+        isSVG: false,
+      })}
+    </StoryShell>
+  ),
+}

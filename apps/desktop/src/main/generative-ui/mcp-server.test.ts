@@ -202,5 +202,29 @@ describe('widget_show rendering a native SuperOne surface', () => {
     expect(text).toContain('## Native UI')
     expect(text).toContain('@native/ui/media-gallery')
     expect(text).toContain('@native/ui/files-previewer')
+    expect(text).toContain('@native/ui/view')
+  })
+
+  it('validates and returns @native/ui/view payloads without touching the filesystem', async () => {
+    const ok = await executeWidgetShowTool(
+      {
+        title: 'kpi_panel',
+        template: '@native/ui/view',
+        data: {
+          state: { score: 98 },
+          children: [{ type: 'metric', label: 'Score', value: '{{ score }}%' }],
+        },
+      },
+      { skipWidgetGate: true },
+    )
+    expect(ok.isError).toBeUndefined()
+    const parsed = parseNativeWidgetResult(ok.content[0].text)
+    expect(parsed).toMatchObject({ kind: 'native', nativeType: 'view', title: 'kpi_panel' })
+
+    const bad = await executeWidgetShowTool(
+      { title: 'empty_panel', template: '@native/ui/view', data: { children: [] } },
+      { skipWidgetGate: true },
+    )
+    expect(bad.isError).toBe(true)
   })
 })

@@ -65,6 +65,13 @@ A global function injected into every widget. Sends a message to chat as if the 
 ### openLink(url)
 Opens a URL in the system browser. Use for external references.
 
+### superone.state
+Persists lightweight JSON UI state (sliders, active tabs, filters, up to 64 KiB) across scroll recycling and reloads on desktop and phone:
+- `window.superone.state.get()` — returns the last saved value synchronously (`undefined` on first mount).
+- `window.superone.state.set(value)` — replaces saved state.
+- `window.superone.state.patch(partial)` — shallow-merges a plain object into saved state.
+- `window.superone.state.subscribe(fn)` — listens for host restore updates and returns an unsubscribe function.
+
 ### superone.composer.open(spec, options?)
 
 Opens a once-only form in the local session owning this completed widget:

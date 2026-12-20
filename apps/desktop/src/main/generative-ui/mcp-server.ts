@@ -104,6 +104,20 @@ async function executeNativeWidget(
     }
   }
 
+  if (nativeType === 'view') {
+    const { validateNativeViewSpec } = await import('@superone/shared/generative-ui/native-view')
+    const validated = validateNativeViewSpec(data)
+    if (!validated.spec) {
+      return { content: [{ type: 'text' as const, text: validated.error ?? '[Error] widget_show failed.' }], isError: true as const }
+    }
+    return {
+      content: [{
+        type: 'text' as const,
+        text: JSON.stringify({ kind: 'native', nativeType: 'view', title, view: validated.spec }),
+      }],
+    }
+  }
+
   if (nativeType === 'files-previewer') {
     const { buildFilesPreviewerPayload } = await import('./files-previewer-payload')
     const remoteContext = opts?.resolvePreviewerContext ? await opts.resolvePreviewerContext() : undefined

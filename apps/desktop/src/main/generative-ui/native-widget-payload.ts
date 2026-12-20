@@ -57,6 +57,14 @@ export const NATIVE_TEMPLATE_CATALOG: NativeTemplateCatalogEntry[] = [
       'General file previewer for code, PDFs, Markdown, notebooks, Office files, 3D models, or mixed code+docs+screenshots — renders a fixed-height inline carousel with a note under each file. '
       + 'data: { files: [{ path, note? }] } — path relative to your working directory or absolute, note is plain text.',
   },
+  {
+    id: '@native/ui/view',
+    category: 'ui',
+    type: 'view',
+    description:
+      'Declarative native UI component tree rendered natively on desktop and mobile without an iframe — ideal for KPI dashboards, option comparisons, interactive sliders/toggles/selects/tabs with live {{ expr }} formulas, sortable/searchable tables, and lightweight bar/line/pie charts. '
+      + 'data: { state?: Record<string, string | number | boolean>, children: NativeViewNode[] }.',
+  },
 ]
 
 export function formatNativeTemplateList(): string {
@@ -366,7 +374,7 @@ function buildMediaGalleryItems(
 }
 
 export function buildNativeWidgetPayload(
-  nativeType: Exclude<NativeWidgetType, 'files-previewer'>,
+  nativeType: Exclude<NativeWidgetType, 'files-previewer' | 'view'>,
   title: string,
   data: Record<string, unknown> | undefined,
   deps: NativeWidgetBuildDeps,

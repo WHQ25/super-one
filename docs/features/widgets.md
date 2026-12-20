@@ -86,6 +86,39 @@ chevron. The title or the chevron folds the widget into a tool row and back;
 `EmbeddedToolBody` keeps the frame mounted while folded, so the widget keeps its
 state.
 
+### Sandbox CSP, streaming shell, state bridge, and mobile frame pool
+
+- **Strict CSP**: `buildWidgetSrcdoc` and `buildWidgetStreamShellSrcdoc` stamp a
+  `Content-Security-Policy` `<meta>` (`default-src 'none'`, `connect-src 'none'`,
+  `img-src data: blob:`, scripts/styles limited to `CDN_ALLOWED_HOSTS` plus
+  `'unsafe-inline'`). Saved templates may opt into extra origins via
+  `allowedOrigins` in `template.json`. Runtime `securitypolicyviolation` events
+  and statically stripped external resources report back via
+  `widget-csp-violation` and surface a shield control in the widget header;
+  hovering or clicking the shield opens a popover where the user can allow (or
+  later revoke) specific blocked origins for that widget instance, reloading the
+  frame with the updated CSP and persisted state.
+- **Persistent streaming sandbox**: on desktop, a widget that starts streaming
+  mounts a single sandboxed streaming-shell iframe (`buildWidgetStreamShellSrcdoc`)
+  that receives sanitized `widget-stream-patch` diffs and activates once via
+  `widget-stream-finalize` (falling back to full `srcdoc` only for full-document
+  HTML or `document.write`), eliminating Shadow DOM injection and frame reload
+  flicker.
+- **Persisted widget state**: `window.superone.state` (`get`/`set`/`patch`/
+  `subscribe`) stores JSON state up to 64 KiB in `TranscriptStateProvider`
+  keyed by `toolUseId`, surviving virtual-list unmounts without reloading active
+  frames.
+- **Mobile offscreen LRU pool**: `PortableWidgetBlock` registers with
+  `mobileWidgetFramePool` (default cap 4 active frames) and suspends offscreen
+  frames by eviction priority (static → persisted state → stateful script) while
+  locking container height and restoring automatically on scroll-back or tap.
+- **Declarative native views (`@native/ui/view`)**: renders composable layouts,
+  KPI metrics, badges, sortable/searchable tables, lightweight SVG charts, and
+  interactive sliders/toggles/selects/tabs/buttons natively in `@superone/chat-view`
+  without an iframe, using a safe expression evaluator (`{{ expr }}`) and
+  `TranscriptStateProvider`-backed state that survives streaming updates without
+  control snap-back.
+
 A subagent's card stays a summary on desktop and phone: a widget call in it is a
 `WidgetToolRow` ("Widget Generated" and the title), Claude and Codex alike. The
 desktop's subagent full view draws the widget; the phone has no full view.

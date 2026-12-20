@@ -2,6 +2,7 @@ import { projectSuperoneHome } from '../superone-home'
 import { randomUUID } from 'crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
+import { sanitizeAllowedOrigins } from '@superone/shared/generative-ui/cdn-allowlist'
 import { parseWidgetLayout, type WidgetLayout } from '@superone/shared/generative-ui/types'
 import { stripInjectedWidgetData } from '@superone/shared/generative-ui/widget-data'
 
@@ -22,6 +23,7 @@ export interface WidgetTemplate {
   description?: string
   inputSchema?: Record<string, unknown>
   layout?: WidgetLayout
+  allowedOrigins?: string[]
   version: number
   code: string
   createdAt: string
@@ -73,6 +75,7 @@ function loadFrom(root: string, scope: TemplateScope, id: string): WidgetTemplat
     const meta = JSON.parse(readFileSync(join(dir, 'template.json'), 'utf-8')) as Partial<WidgetTemplate>
     // Templates saved before the store stripped the data prelude still carry it.
     const code = stripInjectedWidgetData(readFileSync(join(dir, 'widget.html'), 'utf-8'))
+    const allowedOrigins = sanitizeAllowedOrigins(meta.allowedOrigins)
     return {
       id,
       scope,
@@ -80,6 +83,7 @@ function loadFrom(root: string, scope: TemplateScope, id: string): WidgetTemplat
       description: typeof meta.description === 'string' ? meta.description : undefined,
       inputSchema: meta.inputSchema,
       layout: parseWidgetLayout(meta.layout),
+      ...(allowedOrigins.length > 0 ? { allowedOrigins } : {}),
       version: typeof meta.version === 'number' ? meta.version : 1,
       code,
       createdAt: typeof meta.createdAt === 'string' ? meta.createdAt : '',

@@ -1,5 +1,5 @@
 import { jsonObjectRecord } from '../json-object-string'
-import { CDN_ALLOWED_HOSTS, checkCdnViolations } from './cdn-allowlist'
+import { CDN_ALLOWED_HOSTS, checkCdnViolations, sanitizeAllowedOrigins } from './cdn-allowlist'
 import { parsePartialWidgetInput, parseWidgetLayout, parseWidgetResult, type WidgetData, type WidgetLayout, type WidgetReusableHint } from './types'
 
 /** `widget_show` arguments, read the same way by the host that runs a call and a surface that redraws it. */
@@ -67,15 +67,15 @@ export function stripInjectedWidgetData(code: string): string {
 }
 
 export interface WidgetDataSource extends Omit<WidgetShowArgs, 'widget_code' | 'template'> {
-  /** The widget's own code: the call's `widget_code`, or a saved template's source. */
   source: string
   templateId?: string
   templateVersion?: number
+  allowedOrigins?: string[]
 }
 
-/** The payload a call renders. The one place it is assembled, so every reader draws the same widget. */
 export function buildWidgetData(input: WidgetDataSource): WidgetData {
-  const { title, source, data, reusable, layout, width, height, templateId, templateVersion } = input
+  const { title, source, data, reusable, layout, width, height, templateId, templateVersion, allowedOrigins } = input
+  const cleanOrigins = sanitizeAllowedOrigins(allowedOrigins)
   return {
     title,
     widget_code: injectWidgetData(source, data),
@@ -85,6 +85,7 @@ export function buildWidgetData(input: WidgetDataSource): WidgetData {
     ...(layout ? { layout } : {}),
     ...(templateId ? { templateId, templateVersion } : {}),
     ...(reusable ? { reusable } : {}),
+    ...(cleanOrigins.length > 0 ? { allowedOrigins: cleanOrigins } : {}),
   }
 }
 

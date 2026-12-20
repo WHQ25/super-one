@@ -131,6 +131,9 @@ export function summarizeBotToolSegment(
     const nativeWidget = parseNativeWidgetResult(result)
     if (nativeWidget) {
       const title = nativeWidget.title?.trim()
+      if (nativeWidget.nativeType === 'view') {
+        return title ? `[Widget: ${title}]` : '[View]'
+      }
       if (nativeWidget.nativeType === 'files-previewer') {
         const fileLines = (nativeWidget.files ?? []).map((file) => {
           const note = file.note?.trim()

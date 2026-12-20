@@ -9,7 +9,6 @@ import { resolveWidgetCall } from '@superone/shared/generative-ui/widget-data'
 import { parseNativeWidgetResult } from '@superone/shared/generative-ui/native-widgets'
 import { parsePartialNativeViewInput } from '@superone/shared/generative-ui/native-view'
 import { NativeViewBlock } from '@superone/chat-view/NativeViewBlock'
-import { useChatStore } from '@/stores/chat'
 import { isAskUserQuestionToolName, isSuperoneMcpServerName } from '@superone/shared/tool-ui'
 import {
   AskUserQuestionBlockPresenter,
@@ -230,6 +229,8 @@ export interface ToolFamilyRenderResult {
 export interface ToolBlockPresenterPorts extends GenericToolRowPorts {
   onWidgetInputComplete?: (data: { title?: string; inputLength: number }) => void
   onWidgetRequestInput?: (spec: unknown) => Promise<void>
+  onWidgetSendPrompt?: (text: string) => void
+  onWidgetOpenLink?: (url: string) => void
   onOpenAutomation?: (automation: Record<string, unknown>) => void
   onOpenWebhook?: (webhook: Record<string, unknown>) => void
   widgetComposerPorts?: ComposerViewPorts
@@ -768,8 +769,8 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
           title={nativeWidget.title || 'view'}
           view={nativeWidget.view}
           toolUseId={toolUseId}
-          onSendPrompt={(text) => useChatStore.getState().setDraftText(text)}
-          onOpenLink={(url) => window.open(url, '_blank')}
+          onSendPrompt={ports.onWidgetSendPrompt}
+          onOpenLink={ports.onWidgetOpenLink}
         />
       )
     }
@@ -782,8 +783,8 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
             view={partialView.view}
             toolUseId={toolUseId}
             streaming
-            onSendPrompt={(text) => useChatStore.getState().setDraftText(text)}
-            onOpenLink={(url) => window.open(url, '_blank')}
+            onSendPrompt={ports.onWidgetSendPrompt}
+            onOpenLink={ports.onWidgetOpenLink}
           />
         )
       }

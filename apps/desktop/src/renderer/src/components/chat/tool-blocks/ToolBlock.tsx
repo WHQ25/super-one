@@ -324,6 +324,12 @@ const ToolBlockBody = memo(function ToolBlockBody(props: ToolBlockProps) {
     onWidgetInputComplete: ({ title, inputLength }) => {
       window.app.trace?.('widget.ui', 'input_complete_early', { title, inputLen: inputLength })
     },
+    onWidgetSendPrompt: (text) => {
+      useChatStore.getState().setDraftText(text)
+    },
+    onWidgetOpenLink: (url) => {
+      window.open(url, '_blank')
+    },
     onOpenAutomation: (automation) => {
       const id = typeof automation.id === 'string' ? automation.id : undefined
       if (id && window.app?.listAllAutomations) {

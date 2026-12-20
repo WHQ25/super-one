@@ -1,5 +1,6 @@
 import type { StateCreator } from 'zustand'
 import type { CodexCollaborationMode, CodexPermissionPreset, CodexReasoningEffort, ModelOption } from '@superone/shared/agent-types'
+import { codexBorderReminder } from '@superone/shared/composer-mode'
 import { resolveCodexReasoningEffort } from '../helpers/codex-helpers'
 import { pushSettings } from '@/lib/session-client'
 import { codexModelCacheKey } from '../helpers/codex-model-cache'
@@ -49,6 +50,7 @@ export const createCodexSlice: StateCreator<ChatStore, [], [], CodexSlice> = (se
       selectedCodexServiceTier: selectedServiceTier,
       codexModelUserChosen: true,
       codexReasoningEffortUserChosen: false,
+      composerBorderArmed: null,
     })))
     if (sessionId) {
       pushSettings(activeProject, sessionId, activeSession, {
@@ -67,6 +69,7 @@ export const createCodexSlice: StateCreator<ChatStore, [], [], CodexSlice> = (se
     set((s) => commitPerSession(s, target, () => ({
       selectedCodexReasoningEffort: selectedEffort,
       codexReasoningEffortUserChosen: true,
+      composerBorderArmed: codexBorderReminder(selectedEffort),
     })))
     if (sessionId) {
       pushSettings(activeProject, sessionId, sess, {

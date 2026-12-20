@@ -12,6 +12,10 @@ const { chatActions, activeSessionState, editorState, useChatStore, mentionPopup
     draftRemoteDeviceId: null as string | null,
     draftJson: null as object | null,
     status: 'idle' as 'idle' | 'streaming',
+    ultracode: false,
+    composerBorderTurn: null as 'ultracode' | 'codex-ultra' | 'codex-persistent' | null,
+    composerBorderArmed: null as 'ultracode' | 'codex-ultra' | 'codex-persistent' | null,
+    selectedCodexReasoningEffort: undefined as 'persistent' | 'ultra' | 'high' | undefined,
     attachments: [] as Array<{ id?: string; mimeType: string; base64: string; name: string }>,
     browserAnnotations: [] as Array<{ id: string }>,
     imageEdits: [] as Array<{ id: string; imageName: string; intro: string; changes: Array<{ id: string; kind: 'move' | 'mask'; label: string; name: string; text: string }>; ignored: string[]; uploadPaths?: string[] }>,
@@ -491,6 +495,11 @@ beforeEach(() => {
   activeSessionState.draftRemoteDeviceId = null
   activeSessionState.draftJson = null
   activeSessionState.status = 'idle'
+  activeSessionState.awaitingAssistantReply = false
+  activeSessionState.ultracode = false
+  activeSessionState.composerBorderTurn = null
+  activeSessionState.composerBorderArmed = null
+  activeSessionState.selectedCodexReasoningEffort = undefined
   activeSessionState.attachments = []
   activeSessionState.imageEdits = []
   activeSessionState.mentions = []
@@ -581,6 +590,44 @@ async function clickSend(): Promise<void> {
 }
 
 describe('ChatInput', () => {
+  it.each([
+    { provider: 'codex' as const, effort: 'persistent' as const, mode: 'codex-persistent' as const },
+    { provider: 'codex' as const, effort: 'ultra' as const, mode: 'codex-ultra' as const },
+    { provider: 'claude' as const, effort: undefined, mode: 'ultracode' as const },
+  ])('draws the $mode border while armed or running its first turn and clears it once idle', ({ provider, effort, mode }) => {
+    activeSessionState.preferredProvider = provider
+    activeSessionState.selectedCodexReasoningEffort = effort
+    activeSessionState.ultracode = mode === 'ultracode'
+    const { container, rerender } = render(<ChatInput />)
+    const border = () => container.querySelector(`[data-mode="${mode}"]`)
+    expect(border()).not.toBeInTheDocument()
+
+    activeSessionState.composerBorderArmed = mode
+    rerender(<ChatInput />)
+    expect(border()).toBeInTheDocument()
+
+    activeSessionState.awaitingAssistantReply = true
+    activeSessionState.composerBorderTurn = mode
+    activeSessionState.composerBorderArmed = null
+    rerender(<ChatInput />)
+    expect(border()).toBeInTheDocument()
+
+    activeSessionState.status = 'streaming'
+    activeSessionState.awaitingAssistantReply = false
+    if (provider === 'codex') activeSessionState.selectedCodexReasoningEffort = 'high'
+    else activeSessionState.ultracode = false
+    rerender(<ChatInput />)
+    expect(border()).toBeInTheDocument()
+
+    activeSessionState.status = 'idle'
+    activeSessionState.awaitingAssistantReply = false
+    activeSessionState.composerBorderTurn = null
+    activeSessionState.selectedCodexReasoningEffort = effort
+    activeSessionState.ultracode = mode === 'ultracode'
+    rerender(<ChatInput />)
+    expect(border()).not.toBeInTheDocument()
+  })
+
   it('does not access a destroyed editor while Activity restores effects', () => {
     editorState.destroyed = true
     expect(() => render(<ChatInput />)).not.toThrow()

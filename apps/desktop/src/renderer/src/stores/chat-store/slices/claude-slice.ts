@@ -348,7 +348,7 @@ export const createClaudeSlice: StateCreator<ChatStore, [], [], ClaudeSlice> = (
   setUltracode: (enabled, target) => {
     const { projectPath: activeProject, sessionId, session } = resolveWriteScope(get(), target)
     if (!activeProject) return
-    set((s) => commitPerSession(s, target, () => ({ ultracode: enabled })))
+    set((s) => commitPerSession(s, target, () => ({ ultracode: enabled, composerBorderArmed: enabled ? 'ultracode' : null })))
     pushSettings(activeProject, sessionId, session, { ultracode: enabled })
   },
 

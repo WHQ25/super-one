@@ -267,6 +267,8 @@ function SessionChatInput({
     })
     const commandPopup = useActiveSession((s) => s.slashCommandOutput)
     const ultracode = useActiveSession((s) => s.ultracode)
+    const reminderTurn = useActiveSession((s) => (s.status === 'streaming' || s.awaitingAssistantReply ? s.composerBorderTurn : null))
+    const reminderArmed = useActiveSession((s) => s.composerBorderArmed)
     const codexReasoningEffort = useActiveSession((s) => currentCodexReasoningEffort(s.codexModels.find((m) => m.id === s.selectedCodexModel), s.selectedCodexReasoningEffort))
     // Every per-session write is routed to this pane's session, not the project's
     // active one — otherwise a non-active pane's write (e.g. the editor's draft
@@ -402,10 +404,14 @@ function SessionChatInput({
     const supportsAdditionalDirs = harnessCapabilities.supportsAdditionalDirs
     const supportsCompact = harnessCapabilities.supportsCompact
     const promptKeywords = HARNESS_CAPABILITIES[activeProviderForResources].promptKeywords
-    // The border says what the next turn will do differently.
     const borderMode = useMemo(
-      () => composerMode({ text, promptKeywords, ultracode, codexReasoningEffort: activeProviderForResources === 'codex' ? codexReasoningEffort : null }),
-      [text, promptKeywords, ultracode, activeProviderForResources, codexReasoningEffort],
+      () => composerMode({
+        text, promptKeywords, ultracode,
+        codexReasoningEffort: activeProviderForResources === 'codex' ? codexReasoningEffort : null,
+        reminderTurn,
+        reminderArmed,
+      }),
+      [text, promptKeywords, ultracode, activeProviderForResources, codexReasoningEffort, reminderTurn, reminderArmed],
     )
     const canOpenSideChat = useCanOpenSideChat()
     const isCodexPlanMode = activeProviderForResources === 'codex' && selectedCodexCollaborationMode === 'plan'

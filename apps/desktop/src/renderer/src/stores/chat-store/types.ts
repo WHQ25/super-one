@@ -37,6 +37,7 @@ import type {
   TodoItem,
 } from '@superone/shared/agent-types'
 import type { SessionEnvironmentSelection } from '@superone/shared/session-location'
+import type { ComposerBorderReminder } from '@superone/shared/composer-mode'
 import type { SchemaFormValue } from '@superone/shared/schema-form'
 import type { SessionControlHolder } from '@superone/shared/environment'
 import type { StoredCapabilityId } from '@superone/shared/capability-prompt-tags'
@@ -300,6 +301,8 @@ export interface PerSessionState extends ChatCoreSession {
   showTodos: boolean
   _todosUserDismissed: boolean
   _nextTodoId: number
+  composerBorderTurn: ComposerBorderReminder | null
+  composerBorderArmed: ComposerBorderReminder | null
   isSleeping: boolean
   isCompacting: boolean
   /** Manual Grok `/recap` in flight — show generating indicator until result/unavailable. */

@@ -1,3 +1,4 @@
+import type { ComposerBorderReminder } from '@superone/shared/composer-mode'
 import type { HarnessRuntimeCapabilities } from '@superone/shared/harness/session-catalog'
 import type {
   AgentStatus,
@@ -148,6 +149,8 @@ export interface ChatCoreSession {
   contextWindow: number | null
   codexUsageSnapshot: CodexUsageInfo | null
   codexTurnLastUsage: CodexUsageInfo | null
+  composerBorderTurn: ComposerBorderReminder | null
+  composerBorderArmed: ComposerBorderReminder | null
   isSleeping: boolean
   isCompacting: boolean
   /**

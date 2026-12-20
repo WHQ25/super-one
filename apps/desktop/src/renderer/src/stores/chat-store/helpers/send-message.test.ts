@@ -1723,4 +1723,91 @@ describe('sendMessageImpl: miniapp authorize', () => {
 
     expect(sentText()).toContain('- "Antigravity" → agentId "acp-antigravity"')
   })
+
+  it.each([
+    { effort: 'ultra' as const, mode: 'codex-ultra' as const },
+    { effort: 'persistent' as const, mode: 'codex-persistent' as const },
+  ])('lights $mode only for the first turn after selection, stays off on turn 2, and restores arming on failure', async ({ effort, mode }) => {
+    seedProject('/proj', 'sid-1', {
+      preferredProvider: 'codex',
+      sessionProvider: 'codex',
+      selectedCodexModel: 'gpt-6.3-astra',
+    })
+    useChatStore.setState((state) => ({
+      projectSessions: {
+        ...state.projectSessions,
+        '/proj': {
+          ...state.projectSessions['/proj'],
+          codexModels: [{
+            id: 'gpt-6.3-astra',
+            name: 'GPT-6.3 Astra',
+            description: '',
+            defaultReasoningEffort: 'high',
+            supportedReasoningEfforts: [
+              { value: 'high', description: '' },
+              { value: 'ultra', description: '' },
+              { value: 'persistent', description: '' },
+            ],
+          }],
+        },
+      },
+    }))
+
+    useChatStore.getState().setSelectedCodexReasoningEffort(effort)
+    expect(getActiveSession('/proj')).toMatchObject({ selectedCodexReasoningEffort: effort, composerBorderArmed: mode })
+
+    await useChatStore.getState().sendMessage('turn 1')
+    expect(getActiveSession('/proj')).toMatchObject({ awaitingAssistantReply: true, composerBorderTurn: mode, composerBorderArmed: null })
+
+    useChatStore.setState((state) => ({
+      projectSessions: {
+        ...state.projectSessions,
+        '/proj': {
+          ...state.projectSessions['/proj'],
+          _sessions: {
+            'sid-1': { ...state.projectSessions['/proj']._sessions['sid-1'], status: 'idle', awaitingAssistantReply: false, composerBorderTurn: null },
+          },
+        },
+      },
+    }))
+    await useChatStore.getState().sendMessage('turn 2')
+    expect(getActiveSession('/proj')).toMatchObject({ awaitingAssistantReply: true, composerBorderTurn: null, composerBorderArmed: null })
+
+    useChatStore.getState().setSelectedCodexReasoningEffort(effort)
+    mockEnvSendSessionMessage.mockRejectedValueOnce(new Error('offline'))
+    await useChatStore.getState().sendMessage('fail turn').catch(() => {})
+    expect(getActiveSession('/proj')).toMatchObject({ awaitingAssistantReply: false, composerBorderTurn: null, composerBorderArmed: mode })
+  })
+
+  it('lights Claude Ultracode border only for the first turn after toggling on, stays off on turn 2, and restores arming on failure', async () => {
+    seedProject('/proj', 'sid-1', {
+      preferredProvider: 'claude',
+      sessionProvider: 'claude',
+    })
+
+    useChatStore.getState().setUltracode(true)
+    expect(getActiveSession('/proj')).toMatchObject({ ultracode: true, composerBorderArmed: 'ultracode' })
+
+    await useChatStore.getState().sendMessage('turn 1')
+    expect(getActiveSession('/proj')).toMatchObject({ awaitingAssistantReply: true, composerBorderTurn: 'ultracode', composerBorderArmed: null })
+
+    useChatStore.setState((state) => ({
+      projectSessions: {
+        ...state.projectSessions,
+        '/proj': {
+          ...state.projectSessions['/proj'],
+          _sessions: {
+            'sid-1': { ...state.projectSessions['/proj']._sessions['sid-1'], status: 'idle', awaitingAssistantReply: false, composerBorderTurn: null },
+          },
+        },
+      },
+    }))
+    await useChatStore.getState().sendMessage('turn 2')
+    expect(getActiveSession('/proj')).toMatchObject({ awaitingAssistantReply: true, composerBorderTurn: null, composerBorderArmed: null })
+
+    useChatStore.getState().setUltracode(true)
+    mockEnvSendSessionMessage.mockRejectedValueOnce(new Error('offline'))
+    await useChatStore.getState().sendMessage('fail turn').catch(() => {})
+    expect(getActiveSession('/proj')).toMatchObject({ awaitingAssistantReply: false, composerBorderTurn: null, composerBorderArmed: 'ultracode' })
+  })
 })

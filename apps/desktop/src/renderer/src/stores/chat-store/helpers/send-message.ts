@@ -5,6 +5,7 @@ import { codexAccountId, isCodexAccountProvider } from '@superone/shared/codex-a
 import { isCompactSlashSend } from '@superone/shared/compact-boundary'
 import { isRecapSlashSend } from '@superone/shared/recap-row'
 import type { ChatMessage, ContentBlock, ImageAttachment } from '@superone/shared/agent-types'
+import { codexBorderReminder, type ComposerBorderReminder } from '@superone/shared/composer-mode'
 import { pendingSlashCommandFrom } from '@superone/chat-core'
 import { deliverUserSend } from './send-replay'
 import { newMessageId } from '@superone/shared/message-id'
@@ -12,7 +13,7 @@ import { browserAnnotationContext, buildBrowserAnnotationText } from './browser-
 import { imageEditContexts, imageEditToSend } from './image-edit'
 import { miniAppContextText, quotedSelectionsText, replyCommentsText } from '@superone/shared/message-context-text'
 import { createDefaultPerSessionState, createSessionId } from '../defaults'
-import { createLocalTextUserMessage, formatCodexLoginStart, parseCodexCommand, type CodexCommand } from './codex-helpers'
+import { createLocalTextUserMessage, formatCodexLoginStart, parseCodexCommand, resolveSessionCodexSelection, type CodexCommand } from './codex-helpers'
 import { resetLock, type ChatStoreSet } from './lifecycle'
 import { _getEffectiveSessionId } from './persistence'
 import { applyCachedCodexPermissionPreset } from './prefs-cache'
@@ -525,6 +526,22 @@ export async function sendMessageImpl(
   const isCompactSlash = isCompactSlashSend(effectiveProvider, finalContent)
   const isRecapSlash = !isQueuedSend && isRecapSlashSend(effectiveProvider, finalContent)
   const awaitsReply = !isQueuedSend && !isCompactSlash && !isRecapSlash
+  const promotedBorderTurn: ComposerBorderReminder | null = (() => {
+    if (!awaitsReply || !session.composerBorderArmed) return null
+    if (session.composerBorderArmed === 'ultracode') {
+      return effectiveProvider === 'claude' && session.ultracode ? 'ultracode' : null
+    }
+    if (effectiveProvider !== 'codex' || !isRunSend) return null
+    const resolvedCodexEffort = resolveSessionCodexSelection(
+      projectPath,
+      getProject(get(), projectPath).codexModels,
+      session.selectedCodexModel,
+      session.selectedCodexReasoningEffort,
+    ).reasoningEffort
+    return session.composerBorderArmed === codexBorderReminder(resolvedCodexEffort)
+      ? session.composerBorderArmed
+      : null
+  })()
   const sendingSid = resolveWriteSid()
   const firstSendDraft = stageBeforeWorktree && sendingSid
     ? claimFirstSendDraft(projectPath, sendingSid, session.draftId)
@@ -552,6 +569,7 @@ export async function sendMessageImpl(
       ...(isRecapSlash ? { isRecapping: true } : {}),
       ...(awaitsReply ? { awaitingAssistantReply: true } : {}),
       ...(startsStreaming ? { status: 'streaming' as const } : {}),
+      ...(promotedBorderTurn ? { composerBorderTurn: promotedBorderTurn, composerBorderArmed: null } : {}),
     })),
     isOpen: true,
   }))
@@ -560,6 +578,12 @@ export async function sendMessageImpl(
   const retryState = () => ({
     ...(awaitsReply ? { awaitingAssistantReply: true } : {}),
     ...(startsStreaming ? { status: 'streaming' as const } : {}),
+    ...(promotedBorderTurn ? { composerBorderTurn: promotedBorderTurn, composerBorderArmed: null } : {}),
+  })
+  const failureState = () => ({
+    _pendingSlashCommand: '',
+    ...(startsStreaming ? { status: 'idle' as const } : {}),
+    ...(promotedBorderTurn ? { composerBorderTurn: null, composerBorderArmed: promotedBorderTurn } : {}),
   })
   const prepareSession = async () => {
     if (stageBeforeWorktree) {
@@ -734,6 +758,7 @@ export async function sendMessageImpl(
       },
       titleText: rawContent || finalContent,
       retryState,
+      failureState,
     })
   }
 
@@ -742,7 +767,7 @@ export async function sendMessageImpl(
       messageId: userMessageId,
       patchSession,
       retryState,
-      failureState: () => ({ _pendingSlashCommand: '', ...(startsStreaming ? { status: 'idle' as const } : {}) }),
+      failureState,
       deliver: prepareSession,
       onDelivered: sendPreparedTurn,
     })

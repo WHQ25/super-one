@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
-  CODEX_ULTRA_COLORS, COMPOSER_MODE_SPARKLE_COLORS, PROMPT_KEYWORD_SHIMMER, ULTRACODE_COLORS, ULTRACODE_SHIMMER_COLOR, ULTRATHINK_COLORS,
+  CODEX_PERSISTENT_COLORS, CODEX_ULTRA_COLORS, COMPOSER_MODE_SPARKLE_COLORS, PROMPT_KEYWORD_SHIMMER, ULTRACODE_COLORS, ULTRACODE_SHIMMER_COLOR, ULTRATHINK_COLORS,
   ULTRATHINK_SHIMMER_COLORS, type Rgb,
 } from '@superone/shared/composer-mode'
 
@@ -43,6 +43,14 @@ describe('ComposerModeBorder palette', () => {
     expect(css).toContain(`.dark .composer-mode-border[data-mode='codex-ultra'] { --cmb-sparkle: ${rgb(COMPOSER_MODE_SPARKLE_COLORS['codex-ultra']!.dark)}; }`)
     expect(css).toContain(`--cmb-sparkle: ${rgb(COMPOSER_MODE_SPARKLE_COLORS.ultracode!.light)};`)
     expect(css).toContain(`.dark .composer-mode-border[data-mode='ultracode'] { --cmb-sparkle: ${rgb(COMPOSER_MODE_SPARKLE_COLORS.ultracode!.dark)}; }`)
+  })
+
+  it('matches the Persistent ring and stars across desktop and mobile', () => {
+    const selector = ".composer-mode-border[data-mode='codex-persistent']"
+    const ring = css.slice(css.indexOf(`${selector} {`)).split('}', 1)[0]
+    for (const color of CODEX_PERSISTENT_COLORS) expect(ring).toContain(`rgb(${rgb(color)})`)
+    expect(declared(selector, 'cmb-sparkle')).toBe(rgb(COMPOSER_MODE_SPARKLE_COLORS['codex-persistent']!.light))
+    expect(declared(`.dark ${selector}`, 'cmb-sparkle')).toBe(rgb(COMPOSER_MODE_SPARKLE_COLORS['codex-persistent']!.dark))
   })
 
   it('shimmers the prompt keywords in the shared colours and timing', () => {

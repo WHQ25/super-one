@@ -1,27 +1,29 @@
 import type { CodexReasoningEffort } from './agent-types'
 import { hasPromptKeyword, type PromptKeyword } from './prompt-keywords'
 
-/**
- * What the next turn will do differently, as the composer border shows it:
- * Claude's prompt keywords (or its Ultracode toggle), or Codex's Ultra effort,
- * which is the same multi-agent mode chosen from the effort selector.
- */
-export type ComposerMode = PromptKeyword | 'codex-ultra'
+export type ComposerMode = PromptKeyword | 'codex-ultra' | 'codex-persistent'
+export type ComposerBorderReminder = Exclude<ComposerMode, 'ultrathink'>
 
-/**
- * The mode whose border the composer shows. Ultracode (the session toggle or
- * the draft keyword) outranks ultrathink, being the bigger change to the turn.
- * `codexReasoningEffort` is the effort a Codex session's selector shows; Codex
- * Ultra never comes from the draft.
- */
-export function composerMode({ text, promptKeywords, ultracode, codexReasoningEffort }: {
+export function codexBorderReminder(effort?: CodexReasoningEffort | null): 'codex-ultra' | 'codex-persistent' | null {
+  if (effort === 'persistent') return 'codex-persistent'
+  if (effort === 'ultra') return 'codex-ultra'
+  return null
+}
+
+export function composerMode({ text, promptKeywords, ultracode, codexReasoningEffort, reminderTurn, reminderArmed }: {
   text: string
   promptKeywords: readonly PromptKeyword[]
   ultracode: boolean
   codexReasoningEffort?: CodexReasoningEffort | null
+  reminderTurn?: ComposerBorderReminder | null
+  reminderArmed?: ComposerBorderReminder | null
 }): ComposerMode | null {
-  if (codexReasoningEffort === 'ultra') return 'codex-ultra'
-  if (promptKeywords.includes('ultracode') && (ultracode || hasPromptKeyword(text, 'ultracode'))) return 'ultracode'
+  if (reminderTurn) return reminderTurn
+  if (reminderArmed) {
+    if (reminderArmed === 'ultracode' && promptKeywords.includes('ultracode') && ultracode) return 'ultracode'
+    if (reminderArmed === codexBorderReminder(codexReasoningEffort)) return reminderArmed
+  }
+  if (promptKeywords.includes('ultracode') && hasPromptKeyword(text, 'ultracode')) return 'ultracode'
   if (promptKeywords.includes('ultrathink') && hasPromptKeyword(text, 'ultrathink')) return 'ultrathink'
   return null
 }
@@ -87,6 +89,8 @@ export function promptKeywordLetterLit(step: number, index: number): boolean {
  */
 export const CODEX_ULTRA_COLORS: readonly Rgb[] = [[66, 82, 195], [143, 121, 235], [188, 153, 255], [81, 55, 170]]
 
+export const CODEX_PERSISTENT_COLORS: readonly Rgb[] = [[109, 40, 217], [147, 51, 234], [217, 70, 239], [162, 28, 175]]
+
 /**
  * The ring's colour stops, clockwise and closed on the first so the turning
  * gradient has no seam. Ultracode and Codex Ultra go round twice, so a turn
@@ -94,14 +98,17 @@ export const CODEX_ULTRA_COLORS: readonly Rgb[] = [[66, 82, 195], [143, 121, 235
  */
 export function composerModeRing(mode: ComposerMode, dark: boolean): Rgb[] {
   if (mode === 'ultrathink') return [...ULTRATHINK_COLORS, ULTRATHINK_COLORS[0]!]
-  const colors = mode === 'ultracode' ? ULTRACODE_COLORS[dark ? 'dark' : 'light'] : CODEX_ULTRA_COLORS
+  const colors = mode === 'ultracode'
+    ? ULTRACODE_COLORS[dark ? 'dark' : 'light']
+    : mode === 'codex-persistent' ? CODEX_PERSISTENT_COLORS : CODEX_ULTRA_COLORS
   return [...colors, ...colors, colors[0]!]
 }
 
-/** The multi-agent modes sparkle, in these colours; ultrathink only reasons longer, so it has none. */
+/** Sparkle palettes for composer borders with a particle layer. */
 export const COMPOSER_MODE_SPARKLE_COLORS: Partial<Record<ComposerMode, Record<'light' | 'dark', Rgb>>> = {
   ultracode: { light: [214, 51, 240], dark: [246, 238, 255] },
   'codex-ultra': { light: [81, 55, 170], dark: [255, 255, 255] },
+  'codex-persistent': { light: [162, 28, 175], dark: [245, 208, 254] },
 }
 
 /** One full turn of the ring. */

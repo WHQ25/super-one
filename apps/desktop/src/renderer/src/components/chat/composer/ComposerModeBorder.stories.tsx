@@ -4,14 +4,25 @@ import type { ComposerMode } from '@superone/shared/composer-mode'
 import { ComposerModeBorder } from './ComposerModeBorder'
 import { GroupedModelEffortSelector } from '../model-selector/GroupedModelEffortSelector'
 
-/** The composer box as ChatInput draws it with a mode border: its own stacking context, border hidden, the ring in its place. */
-function Composer({ mode, draft, width = 640 }: { mode: ComposerMode; draft: string; width?: number }) {
-  const [effort, setEffort] = useState('ultra')
-  const isCodex = mode === 'codex-ultra'
-  const showBorder = !isCodex || effort === 'ultra'
+function Composer({ mode, draft, width = 640, running = false, armed = false }: {
+  mode: ComposerMode; draft: string; width?: number; running?: boolean; armed?: boolean
+}) {
+  const persistent = mode === 'codex-persistent'
+  const [effort, setEffort] = useState(persistent ? 'persistent' : 'ultra')
+  const [isArmed, setIsArmed] = useState(armed)
+  const isCodex = persistent || mode === 'codex-ultra'
+  const activeMode: ComposerMode | null = mode === 'ultrathink'
+    ? mode
+    : running
+      ? mode
+      : isCodex
+        ? (isArmed && (effort === 'ultra' || effort === 'persistent')
+            ? (effort === 'persistent' ? 'codex-persistent' : 'codex-ultra')
+            : null)
+        : (isArmed || draft.includes('ultracode') ? 'ultracode' : null)
   return (
-    <div className={`relative z-10 rounded-xl border ${showBorder ? 'border-transparent' : 'border-border'} px-3 py-2`} style={{ width, maxWidth: '100%' }}>
-      {showBorder && <ComposerModeBorder mode={mode} />}
+    <div className={`relative z-10 rounded-xl border ${activeMode ? 'border-transparent' : 'border-border'} px-3 py-2`} style={{ width, maxWidth: '100%' }}>
+      {activeMode && <ComposerModeBorder mode={activeMode} />}
       <div className="min-h-9 whitespace-pre-wrap text-sm leading-6 text-foreground">
         {draft || <span className="text-muted-foreground">Ask anything…</span>}
       </div>
@@ -27,9 +38,13 @@ function Composer({ mode, draft, width = 640 }: { mode: ComposerMode; draft: str
               { value: 'xhigh', label: 'Extra High' },
               { value: 'ultra', label: 'Ultra' },
             ]}
+            persistentEffort={persistent ? { value: 'persistent', label: 'Persistent' } : undefined}
             selectedEffort={effort}
-            effortLabelClassName={effort === 'ultra' ? 'codex-ultra-text' : undefined}
-            onSelectEffort={setEffort}
+            effortLabelClassName={effort === 'ultra' ? 'codex-ultra-text' : effort === 'persistent' ? 'codex-persistent-text' : undefined}
+            onSelectEffort={(next) => {
+              setEffort(next)
+              setIsArmed(next === 'ultra' || next === 'persistent')
+            }}
           />
         ) : <span className="rounded-md px-1.5 py-1">Opus 5.5 · Extra High</span>}
       </div>
@@ -46,16 +61,17 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** The session's Ultracode toggle is on: the next turn runs as a dynamic workflow. */
-export const Ultracode: Story = { args: { mode: 'ultracode', draft: '' } }
+export const Ultracode: Story = { args: { mode: 'ultracode', draft: '', armed: true } }
 
-/** The draft asks for deeper reasoning on this turn: the rainbow turns, without sparkles. */
 export const Ultrathink: Story = { args: { mode: 'ultrathink', draft: 'Find the race in the session store, ultrathink' } }
 
-/** A Codex session with Ultra effort selected: the same mode in Codex's Ultra colours. No keyword is involved. */
-export const CodexUltra: Story = { args: { mode: 'codex-ultra', draft: '' } }
+export const CodexUltra: Story = { args: { mode: 'codex-ultra', draft: '', armed: true } }
 
-export const CodexUltraNarrow: Story = { args: { mode: 'codex-ultra', draft: '', width: 320 } }
+export const CodexUltraNarrow: Story = { args: { mode: 'codex-ultra', draft: '', width: 320, armed: true } }
+
+export const CodexPersistentRunning: Story = { args: { mode: 'codex-persistent', draft: '', running: true } }
+
+export const CodexPersistentIdle: Story = { args: { mode: 'codex-persistent', draft: '' } }
 
 /** A taller draft: the ring and its sparkles follow the box. */
 export const LongDraft: Story = {

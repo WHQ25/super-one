@@ -179,8 +179,7 @@
 
 /*
  * ComposerModeBorder: the composer's border while the next turn runs as
- * Ultracode, ultrathink or Codex Ultra, its colours turning, with a soft halo;
- * the multi-agent modes also have twinkling sparkles.
+ * a special mode. Its colours turn with a soft halo and optional twinkling sparkles.
  * Each ring is a static mask over a square conic layer that only rotates, and
  * sparkles only scale, turn and fade, so it all runs on the compositor; the
  * square's side is the box diagonal, so it covers every corner at any angle.
@@ -212,6 +211,14 @@
 }
 
 .dark .composer-mode-border[data-mode='codex-ultra'] { --cmb-sparkle: 255 255 255; }
+
+.composer-mode-border[data-mode='codex-persistent'] {
+  --cmb-colors: rgb(109 40 217), rgb(147 51 234), rgb(217 70 239), rgb(162 28 175),
+    rgb(109 40 217), rgb(147 51 234), rgb(217 70 239), rgb(162 28 175), rgb(109 40 217);
+  --cmb-sparkle: 162 28 175;
+}
+
+.dark .composer-mode-border[data-mode='codex-persistent'] { --cmb-sparkle: 245 208 254; }
 
 .codex-ultra-text {
   color: rgb(124 58 237);

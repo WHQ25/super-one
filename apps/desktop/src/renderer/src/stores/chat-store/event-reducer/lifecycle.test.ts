@@ -173,6 +173,46 @@ describe('reduceLifecycle: content_retracted', () => {
   })
 })
 
+describe('composerBorderTurn lifecycle', () => {
+  it.each(['ultracode', 'codex-ultra', 'codex-persistent'] as const)('keeps %s while streaming and clears when idle', (mode) => {
+    const session = createDefaultPerSessionState()
+    session.status = 'streaming'
+    session.composerBorderTurn = mode
+
+    expect(reduceLifecycle(session, { type: 'status_change', status: 'streaming' }).composerBorderTurn).toBeUndefined()
+    expect(reduceLifecycle(session, { type: 'status_change', status: 'idle' })).toMatchObject({
+      status: 'idle',
+      composerBorderTurn: null,
+    })
+  })
+
+  it('preserves a newly armed border reminder for the next turn when the running turn ends', () => {
+    const session = createDefaultPerSessionState()
+    session.status = 'streaming'
+    session.composerBorderTurn = 'codex-ultra'
+    session.composerBorderArmed = 'codex-persistent'
+
+    const ended = reduceLifecycle(session, { type: 'status_change', status: 'idle' })
+    expect(ended).toMatchObject({ status: 'idle', composerBorderTurn: null })
+    expect(ended.composerBorderArmed).toBeUndefined()
+  })
+
+  it('clears an optimistic composerBorderTurn when a non-streaming error or interrupt lands', () => {
+    const session = createDefaultPerSessionState()
+    session.composerBorderTurn = 'codex-persistent'
+    session.messages = [msg('a1', 'assistant')]
+
+    expect(reduceLifecycle(session, { type: 'message_error', messageId: 'a1', error: 'boom' })).toMatchObject({
+      awaitingAssistantReply: false,
+      composerBorderTurn: null,
+    })
+    expect(reduceLifecycle(session, { type: 'message_interrupted', messageId: 'a1' })).toMatchObject({
+      awaitingAssistantReply: false,
+      composerBorderTurn: null,
+    })
+  })
+})
+
 describe('agent_sleep reducer', () => {
   it('tracks agent_sleep and clears it on idle or compact_boundary', () => {
     const base = createDefaultPerSessionState()

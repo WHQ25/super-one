@@ -5,9 +5,8 @@ const SPARKLES = COMPOSER_MODE_SPARKLES.map(({ x, y, size, period, delay }) => (
 }))
 
 /**
- * The composer border while the next turn runs in a special mode: its colours
- * (Ultracode's purples, ultrathink's rainbow, Codex Ultra's indigo) turning, with
- * a soft halo, and for the multi-agent modes sparkles twinkling around it. Sits
+ * The composer border for a special mode, with a turning gradient, a soft halo,
+ * and optional sparkles. Sits
  * as a direct child of the composer box, which must be its own stacking
  * context: it all stays under the draft at `z-index: -1`.
  */

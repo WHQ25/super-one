@@ -17,7 +17,7 @@ import { invokeModUi } from '../mod-ui'
 import { mobileModClientId } from '@superone/shared/mod-ui'
 import { isAcpProtocolHarness } from '@superone/shared/acp-brand'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
-import { composerMode } from '@superone/shared/composer-mode'
+import { codexBorderReminder, composerMode, type ComposerBorderReminder } from '@superone/shared/composer-mode'
 import type { CodexReasoningEffort } from '@superone/shared/agent-types'
 import type { McpAppContextAttachment } from '@superone/shared/mcp-app-model-context'
 import { PersistedWorkspace } from '../persisted-workspace'
@@ -297,13 +297,6 @@ export function MobileApp() {
   const [continuesFrom, setContinuesFrom] = useState<string | null>(null)
   const composerDraft = useComposerDraft()
   const { draft, draftRef, lastDraftChangeAtRef } = composerDraft
-  // What the next turn runs as, for the composer border (desktop `ChatInput` rule).
-  const nextTurnMode = useMemo(() => composerMode({
-    text: draft,
-    promptKeywords: HARNESS_CAPABILITIES[selectedProvider].promptKeywords,
-    ultracode: harnessSelection.ultracode,
-    codexReasoningEffort: selectedProvider === 'codex' ? selectedEffort as CodexReasoningEffort : null,
-  }), [draft, selectedProvider, harnessSelection.ultracode, selectedEffort])
   const sessionDrafts = useRef(new SessionComposerDrafts()).current
   const [terminalUi, setTerminalUi] = useState<TerminalUi>({ writable: false, title: 'Terminal', tabs: [], activeId: '' })
   const [streaming, setStreaming] = useState(false)
@@ -360,6 +353,16 @@ export function MobileApp() {
     sandboxInfo, sessionGoal, sessionAgents, sessionWorktree, runtimeHandoffWaiting, usage, rateLimit, cacheExpiry,
     sync: syncSessionIndicators, reset: resetSessionIndicators,
   } = useSessionIndicators()
+  const [reminderArmed, setReminderArmed] = useState<ComposerBorderReminder | null>(null)
+  const [reminderTurn, setReminderTurn] = useState<ComposerBorderReminder | null>(null)
+  const activeComposerMode = useMemo(() => composerMode({
+    text: draft,
+    promptKeywords: HARNESS_CAPABILITIES[selectedProvider].promptKeywords,
+    ultracode: harnessSelection.ultracode,
+    codexReasoningEffort: selectedProvider === 'codex' ? selectedEffort as CodexReasoningEffort : null,
+    reminderTurn: streaming ? reminderTurn : null,
+    reminderArmed,
+  }), [draft, selectedProvider, harnessSelection.ultracode, selectedEffort, streaming, reminderTurn, reminderArmed])
   /**
    * A sandbox picked before the session exists. There is no runtime to push it
    * to yet, so it is held here, drives the chip, and rides `create_session` —
@@ -708,6 +711,7 @@ export function MobileApp() {
       // indicators. Sent on every patch because each is a plain scalar.
       sessionStatus: runtime.session.status,
       streamingTokens: runtime.session.streamingTokens,
+      isSleeping: runtime.session.isSleeping,
       isCompacting: runtime.session.isCompacting,
       compactingStartedAt: runtime.session.compactingStartedAt,
       isRecapping: runtime.session.isRecapping,
@@ -734,6 +738,7 @@ export function MobileApp() {
     if (includeMcpIcons) mcpIconsRevisionRef.current = iconsRevision
     setHasTranscript(runtime.session.messages.length > 0)
     setStreaming(runtime.streaming)
+    if (!runtime.streaming) setReminderTurn(null)
     setStopping(runtime.interrupting)
     // `streaming` also covers an awaited reply; the row only spins until the host starts the turn.
     setSendingSessionId(runtime.pendingTurn && runtime.session.status !== 'streaming' ? runtime.sessionId || null : null)
@@ -1706,11 +1711,18 @@ export function MobileApp() {
   // identity after switching away and back.
   const selectSessionModel = (model: string) => {
     harnessSelection.selectModel(model)
+    setReminderArmed(null)
   }
 
   const selectSessionEffort = (effort: string) => {
     if (selectedProvider === 'codex' && effort === 'persistent' && sessionGoal?.status === 'active') return
     setSelectedEffort(effort)
+    setReminderArmed(selectedProvider === 'codex' ? codexBorderReminder(effort as CodexReasoningEffort) : null)
+  }
+
+  const selectSessionOptionParam = (id: string, value: string) => {
+    harnessSelection.setOptionParam(id, value)
+    if (id === 'ultracode') setReminderArmed(value === 'true' ? 'ultracode' : null)
   }
 
   const selectSessionMode = (mode: string) => {
@@ -1854,6 +1866,8 @@ export function MobileApp() {
     transcriptSync.reset()
     systemInfoRequestRef.current++
     resetSessionIndicators()
+    setReminderArmed(null)
+    setReminderTurn(null)
     setPerm(null)
     nativeInputs.resetView()
     setPlan(null)
@@ -2309,6 +2323,7 @@ export function MobileApp() {
     const apply = (info: import('@superone/shared/agent-types').RemoteSystemInfo) => {
       if (request !== systemInfoRequestRef.current || clientRef.current !== client) return
       harnessSelection.resetForProvider(option.provider, option.acpAgentId, { userChosen: true })
+      setReminderArmed(null)
       applySystemInfo(option.provider, info)
       setHarness(option.provider)
     }
@@ -2512,6 +2527,14 @@ export function MobileApp() {
       ? await mcpAppToolsContentForModel(workspaceClientRef.current, runtime.sessionId, routedEnvironmentId) : ''
     if (runtimeRef.current !== runtime) return
     const quoteFields = quotesForSend(sentQuotes)
+    if (!queued && reminderArmed) {
+      const matches = (reminderArmed === 'ultracode' && selectedProvider === 'claude' && harnessSelection.ultracode)
+        || (selectedProvider === 'codex' && reminderArmed === codexBorderReminder(selectedEffort as CodexReasoningEffort))
+      if (matches) {
+        setReminderTurn(reminderArmed)
+        setReminderArmed(null)
+      }
+    }
     runtime.send(text + mcpContent + mcpAppToolsSuffix + messageContextSuffix(quoteFields), {
       ...quoteFields,
       userMessageContent: [...sentDraft.userMessageContent, ...(mcpContent ? [{ type: 'text' as const, text: mcpContent, isPaste: false }] : [])],
@@ -3339,7 +3362,7 @@ export function MobileApp() {
           onForceQuitPreviousRuntime={() => runUiActionResult(() => runtimeRef.current?.forceQuitPreviousRuntime(), setStatus, 'failed to force quit')}
           scheduledSend={scheduledSend.controls}
           hasConversation={hasTranscript}
-          composerMode={nextTurnMode}
+          composerMode={activeComposerMode}
           contextAttachments={contextAttachments}
           quoteChips={composerQuotes.chips}
           hasQuotes={hasComposerQuotes(composerQuotes.quotes)}
@@ -3392,7 +3415,7 @@ export function MobileApp() {
             modes: harnessSelection.modes, mode: harnessSelection.selectedModeId,
             modeLabel: harnessSelection.modeLabel, modesLocked: harnessSelection.modesLocked,
             onMode: selectSessionMode,
-            optionParams: harnessSelection.optionParams, onOptionParam: harnessSelection.setOptionParam,
+            optionParams: harnessSelection.optionParams, onOptionParam: selectSessionOptionParam,
             providers: harnessSelection.providers, providerId: harnessSelection.selectedProviderId,
             onProvider: selectSessionProvider,
             onModel: selectSessionModel, onEffort: selectSessionEffort }}

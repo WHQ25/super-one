@@ -185,6 +185,7 @@ export function reduceLifecycle(
         pendingQuestion: session.pendingQuestion?.lifetime === 'session' ? session.pendingQuestion : null,
         pendingPlanApproval: session.pendingPlanApproval?.lifetime === 'session' ? session.pendingPlanApproval : null,
         awaitingAssistantReply: false,
+        ...(session.status !== 'streaming' && session.composerBorderTurn ? { composerBorderTurn: null } : {}),
         // A sent `/recap` ends with its turn when the stdout never comes.
         isRecapping: false,
         lastEventAt: 0,
@@ -195,6 +196,7 @@ export function reduceLifecycle(
     case 'message_error':
       return {
         awaitingAssistantReply: false,
+        ...(session.status !== 'streaming' && session.composerBorderTurn ? { composerBorderTurn: null } : {}),
         isRecapping: false,
         lastEventAt: 0,
         streamingTokens: { input: 0, output: 0 },
@@ -220,6 +222,7 @@ export function reduceLifecycle(
       const ended = event.status !== 'streaming'
       return {
         status: event.status,
+        ...(ended && session.composerBorderTurn !== null ? { composerBorderTurn: null } : {}),
         ...(event.status === 'idle' && session.apiRetry?.phase !== 'exhausted' && session.apiRetry?.phase !== 'failed'
           ? { apiRetry: null }
           : {}),

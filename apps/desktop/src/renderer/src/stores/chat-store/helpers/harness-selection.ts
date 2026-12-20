@@ -1,5 +1,6 @@
 import { acpAgentIdForHarness, isAcpProtocolHarness, isAntigravityAcpAgent, isGrokAcpAgent, isOpenCodeAcpAgent } from '@superone/shared/acp-brand'
 import type { ModelOption, SlashCommandInfo } from '@superone/shared/agent-types'
+import type { ComposerBorderReminder } from '@superone/shared/composer-mode'
 import { HARNESS_STRATEGIES } from '@/harness-ui/strategies'
 import { resetHostSession } from '@/lib/session-client'
 import { getCachedAcpCatalog, resolveDefaultAcpModeId, sessionPatchFromAcpCatalog, sessionUsesAcpHarness } from '../harness/acp-handler'
@@ -23,6 +24,8 @@ function emptyDraftRuntimeReset() {
     rateLimitInfo: null,
     codexUsageSnapshot: null,
     codexTurnLastUsage: null,
+    composerBorderTurn: null as ComposerBorderReminder | null,
+    composerBorderArmed: null as ComposerBorderReminder | null,
     _providerSessionId: null as string | null,
     status: 'idle' as const,
     awaitingAssistantReply: false,

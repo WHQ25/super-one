@@ -150,7 +150,12 @@ describe('createHarnessCatalog.connectClaude', () => {
 
     expect(resources.models.map((m) => m.id)).toContain('claude-fable-5-2')
     expect(state.queryCalls).toHaveLength(1)
-    const options = state.queryCalls[0]!.options as { env: Record<string, string>; settings: { env: Record<string, string> } }
+    const options = state.queryCalls[0]!.options as {
+      env: Record<string, string>
+      settings: { env: Record<string, string> }
+      settingsDelivery?: string
+    }
+    expect(options.settingsDelivery).toBe('initialize')
     expect(options.env.ANTHROPIC_BASE_URL).toBe('https://relay.example.com')
     expect(options.env.ANTHROPIC_API_KEY).toBe('sk-custom')
     expect(options.env.ANTHROPIC_DEFAULT_FABLE_MODEL).toBe('claude-fable-5-2')

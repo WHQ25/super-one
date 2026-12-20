@@ -96,6 +96,24 @@ re-check an entry when an upgrade touches its area.
   runtime to the pin at startup, the node does not.
 - **Guard:** `apps/desktop/scripts/check-claude-mcp-apps.ts` (live).
 
+### `settings` and `sandbox` ride the initialize request
+
+- **Behavior:** Since 0.3.345 `Options.settingsDelivery: 'initialize'` sends
+  inline `settings` and `sandbox` over stdin instead of a `--settings` argv
+  flag. Leaving it unset is deprecated and emits a per-process warning when
+  `pathToClaudeCodeExecutable` or `spawnClaudeCodeProcess` is set. Needs Claude
+  Code 2.1.327 or newer; older CLIs exit at startup with an unknown-option
+  error.
+- **Observed:** 0.3.353, `sdk.d.ts` and `sdk.mjs`.
+- **Depends on it:** desktop `claude-query.ts#buildClaudeOptions`, desktop
+  `harness-catalog.ts#connectClaude` (when passing `settings`), shared
+  `claude-live-session.ts` and `run-sdk-turn.ts` all pass
+  `settingsDelivery: 'initialize'`. Like `mcpServersDelivery`, a remote node
+  whose managed install predates 2.1.327 or an old `SUPERONE_CLAUDE_BINARY`
+  must upgrade before starting a session.
+- **Guard:** `apps/desktop/src/main/claude/claude-query.test.ts`,
+  `apps/desktop/src/main/harness/harness-catalog.test.ts`.
+
 ## Sessions, resume and fork
 
 ### Native identity must survive an interrupted first turn

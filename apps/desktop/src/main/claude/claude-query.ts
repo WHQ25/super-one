@@ -175,6 +175,7 @@ export function buildClaudeOptions(opts: SessionQueryOptions): Options {
     // needs no extra field for it; `ultracode` has its own key there.
     // `bashEditDiffEnabled` is constant: the CLI only defaults it on in auto /
     // bypassPermissions mode, and the chat renders Bash edits as file rows.
+    settingsDelivery: 'initialize',
     settings: {
       ...(opts.settingsEnv ? { env: opts.settingsEnv } : {}),
       bashEditDiffEnabled: true,

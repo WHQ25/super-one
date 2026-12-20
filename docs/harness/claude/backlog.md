@@ -54,6 +54,10 @@ reason). Ledger rows: [api-surface.md](api-surface.md).
 | 44 | Private Mod UI `ui_audio`, `ui_view`, `BesidePrompt`, `CommandRow` | Native 2.1.335 | Mods that play audio, open an agent's transcript, draw beside the composer and label slash commands | Undeclared protocol | adopt ([0.3.335](upgrades/0.3.335.md)); the phone declines `ui_view` |
 | 46 | Mod sites `ContextMenu`, `AgentRow`, `Underlay`, and `later` answers | Native 2.1.335 | Mods that add to the transcript's context menu or label background agents; redraws pushed with the stale notice | New sites and UI; `Underlay` is terminal-only | open |
 | 45 | `modelSettings.autoCompactWindow` for 1M models | 0.3.334 | Keep auto-compact near 1M where the new ~400K default compacts earlier than users expect | Per-model setting and a preference; the new default saves tokens | open |
+| 47 | `TaskUpdate.openBlockers` | 0.3.353 | Show unfinished blocking task IDs when assigning or starting a task with agent teams on | Optional `tool_use_result` field; no current consumer | open |
+| 48 | `RewindFilesResult.skippedForFailedBackup` | 0.3.347 | Explain files left unchanged during rewind because backup failed | Shared rewind result field and UI notice | open |
+| 49 | `SDKAPIRetryMessage.usage_limit` | 0.3.348 | Show limit type and reset timestamp during unattended retry waits | Shared retry event field | open |
+| 50 | `getContextUsage()` category `id` | 0.3.352 | Match `/context` breakdown rows by stable id instead of display name | Optional field in `ContextUsageInfo` | open |
 
 ## Integration gaps
 

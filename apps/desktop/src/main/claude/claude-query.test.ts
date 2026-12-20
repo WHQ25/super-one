@@ -181,6 +181,10 @@ describe('buildClaudeOptions settingsEnv', () => {
   it('always enables the Bash working-tree diff: the CLI only defaults it on in auto mode', () => {
     expect(buildClaudeOptions({ ...base, permissionMode: 'acceptEdits' }).settings).toMatchObject({ bashEditDiffEnabled: true })
   })
+
+  it('delivers inline settings over initialize instead of argv', () => {
+    expect(buildClaudeOptions(base).settingsDelivery).toBe('initialize')
+  })
 })
 
 describe('buildClaudeOptions model', () => {

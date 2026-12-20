@@ -332,6 +332,7 @@ function buildLiveOptions(
     env,
     // Constant: the CLI only defaults the Bash working-tree diff on in auto /
     // bypassPermissions mode, and the chat renders those edits as file rows.
+    settingsDelivery: 'initialize',
     settings: {
       ...(settingsEnv ? { env: settingsEnv } : {}),
       bashEditDiffEnabled: true,

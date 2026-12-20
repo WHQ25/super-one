@@ -108,7 +108,7 @@ export function createHarnessCatalog(codex: CodexExperimentService): HarnessCata
       const q = query({
         prompt: CLAUDE_METADATA_PROBE_PROMPT,
         options: { cwd: probeCwd, pathToClaudeCodeExecutable: claudeBinary, maxTurns: 0, permissionMode: 'default', persistSession: false,
-          ...(hasProbeEnv ? { env: buildSafeEnv(probeEnv), ...(settingsEnv ? { settings: { env: settingsEnv } } : {}) } : {}),
+          ...(hasProbeEnv ? { env: buildSafeEnv(probeEnv), ...(settingsEnv ? { settings: { env: settingsEnv }, settingsDelivery: 'initialize' as const } : {}) } : {}),
         },
       })
       try {

@@ -1,6 +1,6 @@
 # Claude Agent SDK API surface
 
-Ledger version: `0.3.341` · Check: `bun scripts/harness-api-inventory.ts claude`
+Ledger version: `0.3.353` · Check: `bun scripts/harness-api-inventory.ts claude`
 
 Every upstream interface of `@anthropic-ai/claude-agent-sdk` and how SuperOne uses it. Runtimes: **desktop** (local sessions), **node** (remote node CLI through `packages/claude`), **probe** (catalog queries with `maxTurns: 0`). Status vocabulary and row format: [docs/harness/README.md](../README.md#ledger-api-surfacemd). Undeclared messages and methods SuperOne relies on are in [contracts.md](contracts.md#typed-messages-may-not-be-emitted-untyped-ones-may-be).
 
@@ -17,6 +17,7 @@ Subpath exports in the package manifest.
 | `./extract` | n/a | `extractFromBunfs` is for bun `--compile` executables; desktop is Electron and the node CLI is an esbuild/npm Node bundle. electron-builder.yml and afterPack.cjs only exclude or prune the `claude-agent-sdk-<platform>` packages and never mention extract. | — |
 | `./sdk-tools` | unused | Types-only tool input/output schemas; we type tool inputs ourselves, and nothing (including build config) imports it. | — |
 | `./sdk-tools.js` | unused | Alias of `./sdk-tools` (types only); not imported anywhere. | — |
+| `./testing` | unused | Alpha conformance suite (`runSessionStoreConformance`) for external `SessionStore` adapters; SuperOne uses no `sessionStore`. | — |
 
 ## Exports
 
@@ -121,6 +122,7 @@ Fields of `Options` passed to `query()` / `startup()`. "(warmup key)" marks fiel
 | `sessionStoreFlush` | n/a | Only applies with `sessionStore`. | — |
 | `settingSources` | used | `['user','project','local']` on desktop and node sessions; probes use the SDK default. | `apps/desktop/src/main/claude/claude-query.ts`, `packages/claude/src/claude-live-session.ts`, `packages/claude/src/run-sdk-turn.ts` |
 | `settings` | used | Desktop and node pass `{env: providerSettingsEnv, bashEditDiffEnabled: true}`, so provider keys beat the settings-file env and Bash edits get file diffs. The session Fast Mode choice rides as `settings.fastMode` for API and subscription logins, with account availability enforced by the SDK; the model selector requires the SDK `supportsFastMode` flag. The Fast flag is included in the warmup key. | `apps/desktop/src/main/claude/claude-query.ts`, `packages/claude/src/claude-live-session.ts`, `packages/claude/src/run-sdk-turn.ts` |
+| `settingsDelivery` | used | Explicitly set to `'initialize'` on desktop, metadata probes passing inline `settings`, and node so inline `settings` (including `env` and `fastMode`) and `sandbox` travel over stdin instead of `--settings` argv. Needs Claude Code 2.1.327+. | `apps/desktop/src/main/claude/claude-query.ts`, `apps/desktop/src/main/harness/harness-catalog.ts`, `packages/claude/src/claude-live-session.ts`, `packages/claude/src/run-sdk-turn.ts` |
 | `skills` | used | Enabled-skill allowlist, sent only when the user disabled some skills (desktop reads app prefs; node uses `resolveEnabledSkills`). | `apps/desktop/src/main/claude/claude-query.ts`, `packages/claude/src/claude-live-session.ts`, `apps/cli/src/session/claude-turn-runner.ts` |
 | `spawnClaudeCodeProcess` | partial | Desktop only (sessions plus the `fetchModels` probe): `makeClaudeSpawn` sets the argv0 process title and `windowsHide`, and pipes stderr to the log. | `apps/desktop/src/main/claude/claude-query.ts`, `apps/desktop/src/main/claude/claude-spawn.ts`, `apps/desktop/src/main/claude/claude-models.ts` |
 | `stderr` | unused | Unused; desktop captures stderr inside its custom spawn, and node captures none. | — |

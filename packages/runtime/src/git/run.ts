@@ -33,13 +33,8 @@ const NO_OPTIONAL_LOCKS = '--no-optional-locks'
 export const GIT_UTF8_PATHS_ARGS = ['-c', 'core.quotepath=false'] as const
 
 export interface GitRunOptions {
-  /**
-   * Kill git after this many ms and reject. Off by default: mutating commands
-   * (`checkout`, `worktree add`, `stash`) must never be half-killed. Set it on
-   * read-only calls that feed polling UI, where an un-timed-out git means the
-   * caller's promise never settles and the UI stays blank forever.
-   */
   timeoutMs?: number
+  signal?: AbortSignal
 }
 
 export function gitRun(
@@ -57,6 +52,7 @@ export function gitRun(
         env: env ? buildSafeEnv(env) : undefined,
         maxBuffer: GIT_MAX_BUFFER,
         ...(opts?.timeoutMs ? { timeout: opts.timeoutMs } : {}),
+        ...(opts?.signal ? { signal: opts.signal } : {}),
       },
       (err, stdout, stderr) => {
         if (err) {

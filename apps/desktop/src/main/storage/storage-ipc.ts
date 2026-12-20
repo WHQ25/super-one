@@ -6,6 +6,7 @@ import {
   type StorageActionResult,
   type StorageArchivedProject,
   type StorageInventory,
+  type StorageSyncIssues,
   type StorageWorktree,
   type StorageWorktreeRemoval,
 } from '@superone/shared/desktop-storage'
@@ -13,17 +14,34 @@ import { worktreeGit } from '@superone/runtime/git'
 import { getDb } from '../db/database'
 import { listHiddenProjects, purgeHiddenProjects } from '../recent-folders'
 import { listSessionDeliveries } from '../db/db-session-deliveries'
-import { previewSyncZoneReclaim, sweepSyncZone, syncZoneUploadIssues } from '../environment/session-zone-reclaim'
+import { ACTIVE_GRACE_MS, sweepSyncZone } from '../environment/session-zone-reclaim'
 import { canonicalClaimPath } from '../environment/sync-zone-paths'
+import { OWNER_FILE } from '../environment/zone-owner'
 import { gitRun } from '../git/git-run'
 import { resolveHarnessHomeRoot } from '../harness/home'
 import { busyHarnessInstallIds } from '../harness/service'
 import log from '../logger'
+import { ADHOC_SESSION_ID, syncZoneRoot } from '../media/media-output-paths'
 import { compactDesktopNodeEventLog, readDesktopNodeEventStats } from '../node-host/node-host-controller'
 import { readAppSettings } from '../app-settings-service'
 import { applyStorageAction } from './storage-actions'
-import { measureStorageInventory, type StorageRoots } from './storage-inventory'
+import { isStorageScanCancelled, StorageScanCancelledError } from './storage-fs'
+import { type StorageRoots } from './storage-inventory'
+import { createCachedScanSlot, type CachedScanRunOptions } from './storage-scan-cache'
+import {
+  inspectSyncZoneDirInWorker,
+  measureDirectoryBytesInWorker,
+  measureStorageInventoryInWorker,
+  scanSyncZoneInWorker,
+} from './storage-scan-client'
 import { listBotCheckouts, listManagedWorktrees, removeUnusedWorktrees, type WorktreeStorageContext } from './storage-worktrees'
+
+const STORAGE_CACHE_TTL_MS = 30_000
+
+const inventorySlot = createCachedScanSlot<StorageInventory>(STORAGE_CACHE_TTL_MS)
+const worktreesSlot = createCachedScanSlot<StorageWorktree[]>(STORAGE_CACHE_TTL_MS)
+
+export type StorageScanScope = 'inventory' | 'worktrees' | 'all'
 
 function storageRoots(): StorageRoots {
   return {
@@ -69,21 +87,110 @@ export function abandonGivenUpDeliveriesUnder(sessionId: string, dirPath: string
   }
 }
 
-export async function getDesktopStorageInventory(): Promise<StorageInventory> {
+async function computeSyncZoneSummary(
+  syncRoot: string,
+  signal: AbortSignal,
+): Promise<{ reclaimable: Set<string>; syncIssues: StorageSyncIssues }> {
+  if (signal.aborted) throw new StorageScanCancelledError()
+  const [{ sessionExists }, { listGivenUpDeliveries }, { getEnvironmentHost }] = await Promise.all([
+    import('../db/db-sessions'),
+    import('../db/db-session-deliveries'),
+    import('../environment/environment-host'),
+  ])
+  if (signal.aborted) throw new StorageScanCancelledError()
+  let givenUpRows: ReturnType<typeof listGivenUpDeliveries> = []
   try {
-    const [reclaimable, syncIssues] = await Promise.all([
-      previewSyncZoneReclaim(),
-      syncZoneUploadIssues(),
-    ])
-    return measureStorageInventory({
-      roots: storageRoots(),
-      nodeEventStats: readDesktopNodeEventStats(),
-      busyHarnessIds: busyHarnessInstallIds(),
-      reclaimableSyncSessions: new Set(reclaimable.removed),
-      syncIssues,
-    })
+    givenUpRows = listGivenUpDeliveries()
+  } catch {
+    givenUpRows = []
+  }
+  const scan = await scanSyncZoneInWorker(
+    {
+      syncRoot,
+      adhocSessionId: ADHOC_SESSION_ID,
+      ownerFile: OWNER_FILE,
+      givenUpPaths: givenUpRows.map((row) => row.localPath),
+    },
+    signal,
+  )
+  const failedHandoffs = { files: 0, bytes: 0, lastError: null as string | null }
+  const needsRedelivery = { files: 0, bytes: 0 }
+  for (const row of givenUpRows) {
+    const st = scan.givenUpStats[row.localPath]
+    if (!st?.isFile) continue
+    if (row.phase === 'committing') {
+      needsRedelivery.files += 1
+      needsRedelivery.bytes += st.size
+    } else {
+      failedHandoffs.files += 1
+      failedHandoffs.bytes += st.size
+      failedHandoffs.lastError = row.lastError ?? failedHandoffs.lastError
+    }
+  }
+  const now = Date.now()
+  const reclaimable = new Set<string>()
+  const hasPendingTransfer = (sessionId: string): boolean => {
+    try {
+      return listSessionDeliveries(sessionId).some((row) => row.outcome === null && row.gaveUpAt === null)
+    } catch {
+      return true
+    }
+  }
+  for (const candidate of scan.sessions) {
+    if (signal.aborted) throw new StorageScanCancelledError()
+    if (now - candidate.newestMtimeMs < ACTIVE_GRACE_MS) continue
+    if (hasPendingTransfer(candidate.sessionId)) continue
+    if (candidate.owner === 'local') {
+      let exists = true
+      try {
+        exists = sessionExists(candidate.sessionId)
+      } catch {
+        exists = true
+      }
+      if (!exists) reclaimable.add(candidate.sessionId)
+      continue
+    }
+    let remoteExists: boolean | 'unknown' = 'unknown'
+    try {
+      remoteExists = (await getEnvironmentHost().getSession(candidate.owner, candidate.sessionId)) ? true : false
+    } catch {
+      remoteExists = 'unknown'
+    }
+    if (signal.aborted) throw new StorageScanCancelledError()
+    if (remoteExists !== false) continue
+    const fresh = await inspectSyncZoneDirInWorker(join(syncRoot, candidate.sessionId), OWNER_FILE, signal)
+    if (now - fresh.newestMtimeMs < ACTIVE_GRACE_MS) continue
+    if (fresh.owner !== candidate.owner) continue
+    if (hasPendingTransfer(candidate.sessionId)) continue
+    reclaimable.add(candidate.sessionId)
+  }
+  return {
+    reclaimable,
+    syncIssues: { failedHandoffs, needsRedelivery },
+  }
+}
+
+export async function getDesktopStorageInventory(options: CachedScanRunOptions = {}): Promise<StorageInventory> {
+  try {
+    return await inventorySlot.run(async (signal) => {
+      const roots = storageRoots()
+      const { reclaimable, syncIssues } = await computeSyncZoneSummary(syncZoneRoot(), signal)
+      if (signal.aborted) throw new StorageScanCancelledError()
+      return await measureStorageInventoryInWorker(
+        {
+          roots,
+          nodeEventStats: readDesktopNodeEventStats(),
+          busyHarnessIds: busyHarnessInstallIds(),
+          reclaimableSyncSessions: reclaimable,
+          syncIssues,
+        },
+        signal,
+      )
+    }, options)
   } catch (err) {
-    log.error('[storage] inventory failed: %s', err instanceof Error ? err.stack ?? err.message : String(err))
+    if (!isStorageScanCancelled(err)) {
+      log.error('[storage] inventory failed: %s', err instanceof Error ? err.stack ?? err.message : String(err))
+    }
     throw err
   }
 }
@@ -126,6 +233,8 @@ export async function runDesktopStorageAction(action: unknown, harnessId: unknow
   } catch (err) {
     log.error('[storage] action %s failed: %s', String(action), err instanceof Error ? err.stack ?? err.message : String(err))
     throw err
+  } finally {
+    invalidateDesktopStorageCache('inventory')
   }
 }
 
@@ -145,24 +254,52 @@ function worktreeStorageContext(): WorktreeStorageContext {
   }
 }
 
-export async function getDesktopStorageWorktrees(): Promise<StorageWorktree[]> {
+export async function getDesktopStorageWorktrees(options: CachedScanRunOptions = {}): Promise<StorageWorktree[]> {
   try {
-    const ctx = worktreeStorageContext()
-    const { listBotRows } = await import('../db/db-bots')
-    const { botProjectsDir } = await import('@superone/runtime/fs/bot-home')
-    const bots = listBotRows().flatMap((bot) => (bot.homePath ? [{ id: bot.id, name: bot.name, root: botProjectsDir(bot.homePath) }] : []))
-    return [...await listManagedWorktrees(ctx), ...await listBotCheckouts(ctx.git, bots)]
+    return await worktreesSlot.run(async (signal) => {
+      const ctx = worktreeStorageContext()
+      const { listBotRows } = await import('../db/db-bots')
+      const { botProjectsDir } = await import('@superone/runtime/fs/bot-home')
+      if (signal.aborted) throw new StorageScanCancelledError()
+      const bots = listBotRows().flatMap((bot) => (bot.homePath ? [{ id: bot.id, name: bot.name, root: botProjectsDir(bot.homePath) }] : []))
+      const listOptions = { signal, measureDir: measureDirectoryBytesInWorker }
+      return [...await listManagedWorktrees(ctx, listOptions), ...await listBotCheckouts(ctx.git, bots, listOptions)]
+    }, options)
   } catch (err) {
-    log.error('[storage] worktree listing failed: %s', err instanceof Error ? err.stack ?? err.message : String(err))
+    if (!isStorageScanCancelled(err)) {
+      log.error('[storage] worktree listing failed: %s', err instanceof Error ? err.stack ?? err.message : String(err))
+    }
     throw err
   }
 }
 
 export async function removeDesktopStorageWorktrees(paths: unknown): Promise<StorageWorktreeRemoval> {
   const targets = Array.isArray(paths) ? paths.filter((path): path is string => typeof path === 'string') : []
-  const result = await removeUnusedWorktrees(worktreeStorageContext(), targets)
-  for (const failure of result.failed) log.warn('[storage] worktree %s was not removed: %s', failure.path, failure.error)
-  return result
+  try {
+    const result = await removeUnusedWorktrees(worktreeStorageContext(), targets)
+    for (const failure of result.failed) log.warn('[storage] worktree %s was not removed: %s', failure.path, failure.error)
+    return result
+  } finally {
+    invalidateDesktopStorageCache('worktrees')
+  }
+}
+
+export function cancelDesktopStorageScan(scope?: unknown, senderId?: number): void {
+  if (scope === 'inventory') {
+    inventorySlot.cancel(senderId)
+    return
+  }
+  if (scope === 'worktrees') {
+    worktreesSlot.cancel(senderId)
+    return
+  }
+  inventorySlot.cancel(senderId)
+  worktreesSlot.cancel(senderId)
+}
+
+export function invalidateDesktopStorageCache(scope: StorageScanScope = 'all'): void {
+  if (scope === 'inventory' || scope === 'all') inventorySlot.invalidate()
+  if (scope === 'worktrees' || scope === 'all') worktreesSlot.invalidate()
 }
 
 export async function getDesktopStorageArchivedProjects(): Promise<StorageArchivedProject[]> {
@@ -173,5 +310,9 @@ export async function purgeDesktopStorageArchivedProjects(projectIds?: unknown):
   const ids = Array.isArray(projectIds)
     ? projectIds.filter((id): id is string => typeof id === 'string')
     : undefined
-  return { purgedCount: purgeHiddenProjects(ids) }
+  try {
+    return { purgedCount: purgeHiddenProjects(ids) }
+  } finally {
+    invalidateDesktopStorageCache('inventory')
+  }
 }

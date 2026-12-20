@@ -49,7 +49,10 @@ export function WorktreeStorageSection() {
       (worktrees) => { if (live) setState({ status: 'ready', worktrees }) },
       () => { if (live) setState({ status: 'error' }) },
     )
-    return () => { live = false }
+    return () => {
+      live = false
+      void window.app.cancelStorageScan?.('worktrees')
+    }
   }, [])
 
   async function remove(targets: StorageWorktree[]) {

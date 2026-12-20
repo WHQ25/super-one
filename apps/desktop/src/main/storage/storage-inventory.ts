@@ -22,8 +22,11 @@ import {
   exists,
   fileBytes,
   isDirectory,
+  measureDirectoryWithMarked,
   mtimeMs,
   namedChildren,
+  StorageScanCancelledError,
+  type CancelCheck,
 } from './storage-fs'
 
 export { directoryBytes }
@@ -40,6 +43,7 @@ export interface StorageMeasureOptions {
   busyHarnessIds?: ReadonlySet<string>
   reclaimableSyncSessions?: ReadonlySet<string>
   syncIssues?: StorageSyncIssues
+  isCancelled?: CancelCheck
 }
 
 export interface SyncProducerTarget {
@@ -80,12 +84,13 @@ const BROWSER_SITE = new Set([
 const ZONE_SESSION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
 export function measureStorageInventory(options: StorageMeasureOptions): StorageInventory {
-  const { roots } = options
+  const { roots, isCancelled } = options
+  if (isCancelled?.()) throw new StorageScanCancelledError()
   const userData = roots.userData
   const categories: StorageCategory[] = []
 
   const chatPath = join(userData, 'superone.db')
-  const cursorBytes = directoryBytes(join(userData, 'cursor-sdk'))
+  const cursorBytes = directoryBytes(join(userData, 'cursor-sdk'), isCancelled)
   categories.push({
     id: 'chat-database',
     bytes: fileBytes(chatPath) + fileBytes(`${chatPath}-wal`) + fileBytes(`${chatPath}-shm`) + cursorBytes,
@@ -120,7 +125,7 @@ export function measureStorageInventory(options: StorageMeasureOptions): Storage
   }
 
   const browserRoot = join(userData, 'Partitions', 'browser')
-  const browser = browserBytes(browserRoot)
+  const browser = browserBytes(browserRoot, isCancelled)
   categories.push(browserCategory('browser-http-cache', browser.http, browserRoot, 'clear-browser-http-cache'))
   categories.push(browserCategory('browser-code-cache', browser.code, browserRoot, 'clear-browser-code-cache'))
   categories.push(browserCategory('browser-site-data', browser.site, browserRoot, 'clear-browser-site-data'))
@@ -137,10 +142,10 @@ export function measureStorageInventory(options: StorageMeasureOptions): Storage
 
   const syncRoot = join(userData, 'sync')
   const sync = syncProducerDirs(syncRoot)
-  categories.push(syncCategory('sync-attachments', sync.attachments, syncRoot, 'clear-sync-attachments', options.reclaimableSyncSessions))
-  categories.push(syncCategory('sync-media', sync.media, syncRoot, 'clear-sync-media', options.reclaimableSyncSessions))
+  categories.push(syncCategory('sync-attachments', sync.attachments, syncRoot, 'clear-sync-attachments', options.reclaimableSyncSessions, isCancelled))
+  categories.push(syncCategory('sync-media', sync.media, syncRoot, 'clear-sync-media', options.reclaimableSyncSessions, isCancelled))
 
-  const appCache = appCacheUsage(userData)
+  const appCache = appCacheUsage(userData, isCancelled)
   const appCachePath = appCacheDirs(userData).find((path) => exists(path))
   categories.push({
     id: 'app-cache',
@@ -150,7 +155,7 @@ export function measureStorageInventory(options: StorageMeasureOptions): Storage
     actions: ['clear-app-cache', ...(appCachePath ? ['reveal' as const] : [])],
   })
 
-  const harnessUsage = harnessRuntimeUsage(roots.harnessHome, options.busyHarnessIds)
+  const harnessUsage = harnessRuntimeUsage(roots.harnessHome, options.busyHarnessIds, isCancelled)
   const harnessRuntimes = harnessUsage.map((row) => ({
     id: row.id,
     path: row.path,
@@ -158,10 +163,11 @@ export function measureStorageInventory(options: StorageMeasureOptions): Storage
     unusedBytes: row.unusedBytes,
   }))
   harnessRuntimes.sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0))
-  const rootDownloadBytes = rootDownloadPaths(roots.harnessHome).reduce((sum, path) => sum + entryBytes(path), 0)
+  const rootDownloadBytes = rootDownloadPaths(roots.harnessHome).reduce((sum, path) => sum + entryBytes(path, isCancelled), 0)
   const harnessBytes = harnessRuntimes.reduce((sum, row) => sum + row.bytes, 0) + rootDownloadBytes
-  const unusedBytes = unusedHarnessPaths(roots.harnessHome, undefined, options.busyHarnessIds)
-    .reduce((sum, path) => sum + entryBytes(path), 0)
+  const anyInstalling = (options.busyHarnessIds?.size ?? 0) > 0
+    || harnessUsage.some((row) => !isRetiredHarness(row.id) && hasActiveExtract(row.path))
+  const unusedBytes = harnessUsage.reduce((sum, row) => sum + row.unusedBytes, 0) + (anyInstalling ? 0 : rootDownloadBytes)
   if (harnessBytes > 0) {
     categories.push({
       id: 'harness-runtimes',
@@ -175,7 +181,7 @@ export function measureStorageInventory(options: StorageMeasureOptions): Storage
   const logs = logRoots(roots).filter((path) => exists(path))
   categories.push({
     id: 'logs',
-    bytes: logs.reduce((sum, path) => sum + directoryBytes(path), 0),
+    bytes: logs.reduce((sum, path) => sum + directoryBytes(path, isCancelled), 0),
     ...(logs[0] ? { path: logs[0] } : {}),
     actions: ['clear-logs', ...(logs[0] ? ['reveal' as const] : [])],
   })
@@ -209,10 +215,10 @@ export function appCacheDirs(userData: string): string[] {
   return APP_CACHE_NAMES.map((name) => join(userData, name))
 }
 
-export function appCacheUsage(userData: string): { total: number; clearable: number } {
-  const http = directoryBytes(join(userData, 'Cache'))
-  const code = directoryBytes(join(userData, 'Code Cache'))
-  const gpu = directoryBytes(join(userData, 'GPUCache'))
+export function appCacheUsage(userData: string, isCancelled?: CancelCheck): { total: number; clearable: number } {
+  const http = directoryBytes(join(userData, 'Cache'), isCancelled)
+  const code = directoryBytes(join(userData, 'Code Cache'), isCancelled)
+  const gpu = directoryBytes(join(userData, 'GPUCache'), isCancelled)
   return { total: http + code + gpu, clearable: http + code }
 }
 
@@ -242,14 +248,19 @@ export function syncProducerDirs(syncRoot: string): SyncProducerDirs {
   return found
 }
 
-export function harnessRuntimeUsage(root: string, busyHarnessIds?: ReadonlySet<string>): HarnessRuntimeUsage[] {
+export function harnessRuntimeUsage(
+  root: string,
+  busyHarnessIds?: ReadonlySet<string>,
+  isCancelled?: CancelCheck,
+): HarnessRuntimeUsage[] {
   const rows: HarnessRuntimeUsage[] = []
   for (const name of namedChildren(root)) {
+    if (isCancelled?.()) throw new StorageScanCancelledError()
     if (!isStorageHarnessId(name)) continue
     const path = join(root, name)
     if (!isDirectory(path)) continue
     if (isRetiredHarness(name)) {
-      const bytes = directoryBytes(path)
+      const bytes = directoryBytes(path, isCancelled)
       const paths = bytes > 0 ? [path] : []
       rows.push({
         id: name,
@@ -262,11 +273,12 @@ export function harnessRuntimeUsage(root: string, busyHarnessIds?: ReadonlySet<s
     }
     const installing = Boolean(busyHarnessIds?.has(name)) || hasActiveExtract(path)
     const unusedPaths = installing ? [] : [...pathsBeyondKeep(path, 1), ...emptyExtractDirectories(path)]
+    const measured = measureDirectoryWithMarked(path, new Set(unusedPaths), isCancelled)
     rows.push({
       id: name,
       path,
-      bytes: directoryBytes(path),
-      unusedBytes: unusedPaths.reduce((sum, item) => sum + entryBytes(item), 0),
+      bytes: measured.total,
+      unusedBytes: measured.marked,
       unusedPaths,
     })
   }
@@ -397,11 +409,12 @@ function syncCategory(
   syncRoot: string,
   action: StorageCategory['actions'][number],
   reclaimableSessions?: ReadonlySet<string>,
+  isCancelled?: CancelCheck,
 ): StorageCategory {
   let bytes = 0
   let unusedBytes = 0
   for (const entry of dirs) {
-    const size = directoryBytes(entry.path)
+    const size = directoryBytes(entry.path, isCancelled)
     bytes += size
     if (reclaimableSessions?.has(entry.sessionId)) unusedBytes += size
   }
@@ -434,12 +447,13 @@ export function browserStorageBytes(userData: string): { http: number; code: num
   return totals
 }
 
-function browserBytes(root: string): { http: number; code: number; site: number } {
+function browserBytes(root: string, isCancelled?: CancelCheck): { http: number; code: number; site: number } {
   if (!isDirectory(root)) return { http: 0, code: 0, site: 0 }
   const totals = { http: 0, code: 0, site: 0 }
   for (const name of namedChildren(root)) {
+    if (isCancelled?.()) throw new StorageScanCancelledError()
     const path = join(root, name)
-    const bytes = entryBytes(path)
+    const bytes = entryBytes(path, isCancelled)
     if (BROWSER_HTTP.has(name)) totals.http += bytes
     else if (BROWSER_CODE.has(name)) totals.code += bytes
     else if (BROWSER_SITE.has(name)) totals.site += bytes

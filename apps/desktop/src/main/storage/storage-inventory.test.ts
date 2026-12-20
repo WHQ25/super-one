@@ -266,4 +266,34 @@ describe('unusedHarnessPaths', () => {
     expect(media?.unusedBytes).toBe(10)
     expect(inventory.syncIssues).toEqual(syncIssues)
   })
+
+  it('aborts inventory measurement immediately when isCancelled becomes true', () => {
+    const paths = roots()
+    write(join(paths.userData, 'Cache', 'a'), 10)
+    expect(() => measureStorageInventory({ roots: paths, isCancelled: () => true })).toThrow('Storage scan cancelled')
+  })
+
+  it('sums harness unusedBytes including root downloads without losing busy protection', () => {
+    const paths = roots()
+    const versions = join(paths.harnessHome, 'claude', 'versions')
+    write(join(versions, '1.0', 'bin'), 10)
+    write(join(versions, '1.2', 'bin'), 30)
+    write(join(versions, '1.2', 'part.download'), 5)
+    write(join(paths.harnessHome, '.download', 'root.part'), 7)
+    utimesSync(join(versions, '1.0'), 1, 1)
+    utimesSync(join(versions, '1.2'), 2, 2)
+    const pointer = JSON.stringify({ runtimeVersion: '1.2' })
+    writeFileSync(join(paths.harnessHome, 'claude', 'current'), pointer)
+    const expectedTotal = 10 + 30 + 5 + 7 + Buffer.byteLength(pointer)
+
+    const idle = measureStorageInventory({ roots: paths })
+    const idleHarness = idle.categories.find((item) => item.id === 'harness-runtimes')
+    expect(idleHarness?.bytes).toBe(expectedTotal)
+    expect(idleHarness?.unusedBytes).toBe(22)
+
+    const busy = measureStorageInventory({ roots: paths, busyHarnessIds: new Set(['claude']) })
+    const busyHarness = busy.categories.find((item) => item.id === 'harness-runtimes')
+    expect(busyHarness?.bytes).toBe(expectedTotal)
+    expect(busyHarness?.unusedBytes).toBe(0)
+  })
 })

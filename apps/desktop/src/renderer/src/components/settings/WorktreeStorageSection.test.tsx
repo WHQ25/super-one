@@ -124,4 +124,16 @@ describe('worktree storage section', () => {
     await userEvent.click(within(rowFor('app/idle')).getByRole('button', { name: 'Reveal' }))
     expect(revealFile).toHaveBeenCalledWith(idle.path)
   })
+
+  it('cancels the worktree scan when unmounting', () => {
+    stub()
+    const cancelStorageScan = vi.fn().mockResolvedValue(undefined)
+    window.app.getStorageWorktrees = () => new Promise(() => {})
+    window.app.cancelStorageScan = cancelStorageScan
+
+    const { unmount } = render(<WorktreeStorageSection />)
+    unmount()
+
+    expect(cancelStorageScan).toHaveBeenCalledWith('worktrees')
+  })
 })

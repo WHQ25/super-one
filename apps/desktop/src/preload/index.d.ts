@@ -641,6 +641,7 @@ interface AppAPI extends WindowLayoutAPI {
   applyStorageAction(action: import('@superone/shared/desktop-storage').StorageApplyAction, harnessId?: string): Promise<import('@superone/shared/desktop-storage').StorageActionResult>
   getStorageWorktrees(): Promise<import('@superone/shared/desktop-storage').StorageWorktree[]>
   removeStorageWorktrees(paths: string[]): Promise<import('@superone/shared/desktop-storage').StorageWorktreeRemoval>
+  cancelStorageScan?(scope?: 'inventory' | 'worktrees' | 'all'): Promise<void>
   getStorageArchivedProjects(): Promise<import('@superone/shared/desktop-storage').StorageArchivedProject[]>
   purgeStorageArchivedProjects(projectIds?: string[]): Promise<{ purgedCount: number }>
   listLspServers(): Promise<import('@superone/shared/desktop-lsp').LspServerInfo[]>

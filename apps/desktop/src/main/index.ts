@@ -5473,17 +5473,22 @@ function registerIpcHandlers(): void {
     return (await import('./voice/doubao/doubao-speech-settings')).setDoubaoVoiceSettings(body)
   })
   ipcMain.handle(AgentIpcChannels.SYNC_ZONE_USAGE_GET, async () => (await import('./environment/session-zone-reclaim')).syncZoneUsage())
-  ipcMain.handle(AgentIpcChannels.SYNC_ZONE_RECLAIM, async () => (await import('./environment/session-zone-reclaim')).sweepSyncZone())
-  // A delivery automatic retry gave up on has no worker coming for it, so a
-  // person who fixed whatever was wrong needs a way to say "try again now".
+  ipcMain.handle(AgentIpcChannels.SYNC_ZONE_RECLAIM, async () => {
+    const result = await (await import('./environment/session-zone-reclaim')).sweepSyncZone()
+    ;(await import('./storage/storage-ipc')).invalidateDesktopStorageCache('inventory')
+    return result
+  })
   ipcMain.handle(AgentIpcChannels.SYNC_ZONE_RETRY_HANDOFFS, async () => {
     const transfers = (await import('./environment/environment-host')).getEnvironmentHost().artifactTransfers
-    return transfers?.retryGivenUp() ?? { retried: 0 }
+    const result = transfers?.retryGivenUp() ?? { retried: 0 }
+    ;(await import('./storage/storage-ipc')).invalidateDesktopStorageCache('inventory')
+    return result
   })
-  ipcMain.handle(AgentIpcChannels.STORAGE_INVENTORY_GET, async () => (await import('./storage/storage-ipc')).getDesktopStorageInventory())
+  ipcMain.handle(AgentIpcChannels.STORAGE_INVENTORY_GET, async (event) => (await import('./storage/storage-ipc')).getDesktopStorageInventory({ senderId: event.sender.id }))
   ipcMain.handle(AgentIpcChannels.STORAGE_ACTION, async (_e, action: unknown, harnessId: unknown) => (await import('./storage/storage-ipc')).runDesktopStorageAction(action, harnessId))
-  ipcMain.handle(AgentIpcChannels.STORAGE_WORKTREES_GET, async () => (await import('./storage/storage-ipc')).getDesktopStorageWorktrees())
+  ipcMain.handle(AgentIpcChannels.STORAGE_WORKTREES_GET, async (event) => (await import('./storage/storage-ipc')).getDesktopStorageWorktrees({ senderId: event.sender.id }))
   ipcMain.handle(AgentIpcChannels.STORAGE_WORKTREES_REMOVE, async (_e, paths: unknown) => (await import('./storage/storage-ipc')).removeDesktopStorageWorktrees(paths))
+  ipcMain.handle(AgentIpcChannels.STORAGE_SCAN_CANCEL, async (event, scope?: unknown) => (await import('./storage/storage-ipc')).cancelDesktopStorageScan(scope, event.sender.id))
   ipcMain.handle(AgentIpcChannels.STORAGE_ARCHIVED_PROJECTS_GET, async () => (await import('./storage/storage-ipc')).getDesktopStorageArchivedProjects())
   ipcMain.handle(AgentIpcChannels.STORAGE_ARCHIVED_PROJECTS_PURGE, async (_e, projectIds?: unknown) => (await import('./storage/storage-ipc')).purgeDesktopStorageArchivedProjects(projectIds))
   ipcMain.handle(AgentIpcChannels.LSP_LIST_SERVERS, async () => {

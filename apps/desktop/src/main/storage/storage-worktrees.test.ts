@@ -120,4 +120,22 @@ describe('worktree storage', () => {
     expect(result.failed.map((failure) => failure.path)).toEqual([kept])
     expect(existsSync(join(root, 'repo'))).toBe(true)
   })
+
+  it('aborts listing immediately when the signal is aborted and forwards custom measureDir', async () => {
+    const wt = addWorktree('abortable', '--detach')
+    const controller = new AbortController()
+    controller.abort()
+
+    await expect(listManagedWorktrees(ctx, { signal: controller.signal })).rejects.toThrow('Storage scan cancelled')
+
+    const measured: string[] = []
+    const rows = await listManagedWorktrees(ctx, {
+      measureDir: async (dir) => {
+        measured.push(dir)
+        return 1234
+      },
+    })
+    expect(measured).toEqual([wt])
+    expect(rows[0]?.bytes).toBe(1234)
+  })
 })

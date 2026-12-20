@@ -5166,6 +5166,7 @@ export const AgentIpcChannels = {
   STORAGE_ACTION: 'app:storage-action',
   STORAGE_WORKTREES_GET: 'app:storage-worktrees',
   STORAGE_WORKTREES_REMOVE: 'app:storage-worktrees-remove',
+  STORAGE_SCAN_CANCEL: 'app:storage-scan-cancel',
   STORAGE_ARCHIVED_PROJECTS_GET: 'app:storage-archived-projects',
   STORAGE_ARCHIVED_PROJECTS_PURGE: 'app:storage-archived-projects-purge',
   LSP_LIST_SERVERS: 'app:lsp-list-servers',

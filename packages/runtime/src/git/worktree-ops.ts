@@ -33,16 +33,13 @@ import {
 export const GIT_READ_OPTS: GitRunOptions = { timeoutMs: 20_000 }
 
 export interface WorktreeGit {
-  /** Read-only git, killed after {@link GIT_READ_OPTS}. */
-  read(cwd: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string>
-  /** Mutating git; never timed out. */
+  read(cwd: string, args: string[], env?: NodeJS.ProcessEnv, opts?: Pick<GitRunOptions, 'signal'>): Promise<string>
   write(cwd: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string>
 }
 
-/** Read/write runners over a host's git process runner (e.g. on its login-shell PATH). */
 export function worktreeGit(run: typeof gitRun = gitRun): WorktreeGit {
   return {
-    read: (cwd, args, env) => run(cwd, args, env, GIT_READ_OPTS),
+    read: (cwd, args, env, opts) => run(cwd, args, env, opts?.signal ? { ...GIT_READ_OPTS, signal: opts.signal } : GIT_READ_OPTS),
     write: (cwd, args, env) => run(cwd, args, env),
   }
 }

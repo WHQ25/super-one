@@ -2137,6 +2137,8 @@ const appAPI = {
     ipcRenderer.invoke(AgentIpcChannels.STORAGE_WORKTREES_GET),
   removeStorageWorktrees: (paths: string[]) =>
     ipcRenderer.invoke(AgentIpcChannels.STORAGE_WORKTREES_REMOVE, paths),
+  cancelStorageScan: (scope?: 'inventory' | 'worktrees' | 'all') =>
+    ipcRenderer.invoke(AgentIpcChannels.STORAGE_SCAN_CANCEL, scope),
   getStorageArchivedProjects: () =>
     ipcRenderer.invoke(AgentIpcChannels.STORAGE_ARCHIVED_PROJECTS_GET),
   purgeStorageArchivedProjects: (projectIds?: string[]) =>

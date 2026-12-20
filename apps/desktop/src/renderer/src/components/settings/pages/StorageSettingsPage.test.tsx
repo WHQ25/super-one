@@ -445,4 +445,16 @@ describe('storage settings', () => {
     await waitFor(() => expect(retrySyncZoneHandoffs).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(getStorageInventory).toHaveBeenCalledTimes(2))
   })
+
+  it('cancels the in-flight inventory scan when unmounting', () => {
+    stub()
+    const cancelStorageScan = vi.fn().mockResolvedValue(undefined)
+    window.app.getStorageInventory = () => new Promise(() => {})
+    window.app.cancelStorageScan = cancelStorageScan
+
+    const { unmount } = render(<StorageSettingsPage />)
+    unmount()
+
+    expect(cancelStorageScan).toHaveBeenCalledWith('inventory')
+  })
 })

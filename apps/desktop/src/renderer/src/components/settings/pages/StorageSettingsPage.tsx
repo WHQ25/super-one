@@ -72,7 +72,10 @@ export function StorageSettingsPage() {
       (inventory) => { if (live) setState({ status: 'ready', inventory }) },
       () => { if (live) setState({ status: 'error' }) },
     )
-    return () => { live = false }
+    return () => {
+      live = false
+      void window.app.cancelStorageScan?.('inventory')
+    }
   }, [])
 
   async function run(action: StorageApplyAction, harnessId?: string) {

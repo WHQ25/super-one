@@ -7,6 +7,7 @@ import { ScrollArea } from '@superone/ui/components/ui/scroll-area'
 import { Switch } from '@superone/ui/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@superone/ui/components/ui/tabs'
 import { cn } from '@superone/ui/lib/utils'
+import { deleteWebhookForConnection, updateWebhookForConnection } from '@/lib/webhook-client'
 import { WebhookConfirmDialog } from './WebhookConfirmDialog'
 import { WebhookDeliveriesSection } from './WebhookDeliveriesSection'
 import { WebhookHandlerSection } from './WebhookHandlerSection'
@@ -15,18 +16,21 @@ import { WebhookVerifierSection } from './WebhookVerifierSection'
 import { WEBHOOK_METHODS } from './webhook-templates'
 
 export function WebhookDetailEditor({
+  connectionId = 'local',
   detail,
   automations,
   onUpdated,
   onDeleted,
   onClose,
 }: {
+  connectionId?: string
   detail: WebhookDetail
   automations: Automation[]
   onUpdated: () => void
   onDeleted: () => void
   onClose: () => void
 }) {
+  const isLocal = connectionId === 'local'
   const { t } = useTranslation()
   const wh = detail.webhook
   const [seenWebhookId, setSeenWebhookId] = useState(wh.id)
@@ -84,10 +88,9 @@ export function WebhookDetailEditor({
     || JSON.stringify(targets) !== JSON.stringify(wh.targets)
 
   const persist = async (partial: UpdateWebhookRequest) => {
-    if (!window.app?.updateWebhook) return
     setSaveError(null)
     try {
-      await window.app.updateWebhook(wh.id, partial)
+      await updateWebhookForConnection(connectionId, wh.id, partial)
       onUpdated()
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
@@ -97,11 +100,11 @@ export function WebhookDetailEditor({
   }
 
   const handleSave = async () => {
-    if (!name.trim() || !window.app?.updateWebhook) return
+    if (!name.trim()) return
     setSaving(true)
     setSaveError(null)
     try {
-      await window.app.updateWebhook(wh.id, {
+      await updateWebhookForConnection(connectionId, wh.id, {
         name: name.trim(),
         description: description.trim(),
         methods: methods.length > 0 ? methods : ['POST'],
@@ -152,11 +155,10 @@ export function WebhookDetailEditor({
   }
 
   const handleDelete = async () => {
-    if (!window.app?.deleteWebhook) return
     setDeleting(true)
     setSaveError(null)
     try {
-      await window.app.deleteWebhook(wh.id)
+      await deleteWebhookForConnection(connectionId, wh.id)
       setConfirmDeleteOpen(false)
       onDeleted()
     } catch (err) {
@@ -223,7 +225,7 @@ export function WebhookDetailEditor({
           className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-foreground focus:outline-none"
         />
         <div className="flex shrink-0 items-center gap-2">
-          {wh.source?.directory ? (
+          {isLocal && wh.source?.directory ? (
             <IconButton
               size="xs"
               variant="ghost"
@@ -448,6 +450,7 @@ export function WebhookDetailEditor({
 
           <TabsContent value="scripts" className="w-full min-w-0 space-y-3">
             <WebhookVerifierSection
+              connectionId={connectionId}
               webhookId={wh.id}
               verifier={verifier}
               verifierScript={draftVerifierScript}
@@ -455,16 +458,24 @@ export function WebhookDetailEditor({
               dirty={verifierScriptDirty}
               source={wh.source}
               secretNames={draftSecretNames}
-              secrets={detail.secrets}
+              secrets={detail.secrets ?? {}}
+              secretStatus={detail.secretStatus}
               onPresetChange={handlePresetChange}
               onVerifierScriptChange={setDraftVerifierScript}
               onSecretsChanged={onUpdated}
               onSecretNamesChange={async (names) => {
+                const prev = draftSecretNames
                 setDraftSecretNames(names)
-                await persist({ secretNames: names })
+                try {
+                  await persist({ secretNames: names })
+                } catch (err) {
+                  setDraftSecretNames(prev)
+                  throw err
+                }
               }}
             />
             <WebhookHandlerSection
+              hostConnectionId={connectionId}
               script={draftScript}
               deployedScript={wh.script}
               dirty={scriptDirty}
@@ -478,6 +489,7 @@ export function WebhookDetailEditor({
 
           <TabsContent value="tests" className="w-full min-w-0">
             <WebhookTestPanel
+              connectionId={connectionId}
               webhookId={wh.id}
               script={draftScript}
               verifier={verifier}
@@ -489,6 +501,7 @@ export function WebhookDetailEditor({
 
           <TabsContent value="logs" className="w-full min-w-0">
             <WebhookDeliveriesSection
+              connectionId={connectionId}
               webhookId={wh.id}
               deliveries={detail.recentDeliveries}
               scrollContainerRef={scrollRef}

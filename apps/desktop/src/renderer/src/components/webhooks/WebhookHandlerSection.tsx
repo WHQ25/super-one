@@ -5,6 +5,7 @@ import { WebhookSourceFileCard } from './WebhookSourceFileCard'
 import { WebhookTargetsSection } from './WebhookTargetsSection'
 
 export function WebhookHandlerSection({
+  hostConnectionId = 'local',
   script,
   deployedScript,
   dirty,
@@ -14,6 +15,7 @@ export function WebhookHandlerSection({
   onScriptChange,
   onTargetsChange,
 }: {
+  hostConnectionId?: string
   script: string
   deployedScript?: string
   dirty?: boolean
@@ -34,6 +36,7 @@ export function WebhookHandlerSection({
 
       <div className="border-t border-border/50 pt-3">
         <WebhookTargetsSection
+          hostConnectionId={hostConnectionId}
           targets={targets}
           automations={automations}
           onChange={onTargetsChange}
@@ -44,6 +47,7 @@ export function WebhookHandlerSection({
         <WebhookSourceFileCard
           testId="webhook-handler-row"
           filePath={source?.handlerFile}
+          isLocal={hostConnectionId === 'local'}
           fallbackName="handler.mjs"
           script={script}
           deployedScript={deployedScript}

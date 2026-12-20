@@ -248,6 +248,17 @@ export async function packNpm(options: {
     logLevel: 'warning',
   })
 
+  await build({
+    entryPoints: [join(CLI_ROOT, 'src/webhook-worker.ts')],
+    outfile: join(outDir, 'lib/webhook-worker.mjs'),
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: cliNodeEsbuildTarget(),
+    external: externalList,
+    logLevel: 'warning',
+  })
+
   const launcher = npmLauncherSource()
   const binPath = join(outDir, 'bin', 'superone.mjs')
   writeFileSync(binPath, launcher)

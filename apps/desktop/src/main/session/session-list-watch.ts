@@ -74,6 +74,19 @@ export function notifySessionsDeleted(sessionIds: string[]): void {
   for (const watcher of sessionDeleteWatchers) watcher(sessionIds)
 }
 
+export type SessionSettleWatcher = (sessionId: string) => void
+
+const sessionSettleWatchers = new Set<SessionSettleWatcher>()
+
+export function watchSessionSettles(watcher: SessionSettleWatcher): () => void {
+  sessionSettleWatchers.add(watcher)
+  return () => { sessionSettleWatchers.delete(watcher) }
+}
+
+export function notifySessionSettled(sessionId: string): void {
+  for (const watcher of sessionSettleWatchers) watcher(sessionId)
+}
+
 /** Runtime close, including remote sessions, independently of durable row deletion. */
 const sessionCloseWatchers = new Set<(ref: SessionRef) => void>()
 

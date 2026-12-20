@@ -13,7 +13,7 @@ import {
   type SessionTitleSearchOptions,
 } from '@superone/shared/session-title-search'
 import log from '../logger'
-import { notifyBotList, notifySessionList, notifySessionsDeleted } from '../session/session-list-watch'
+import { notifyBotList, notifySessionList, notifySessionsDeleted, notifySessionSettled } from '../session/session-list-watch'
 import { incrementBotUnread, isBotControlledSession, notBotOwnedSql, resetBotUnread } from './db-bots'
 import { syncSessionSearchIndex } from './db-search-index'
 import { LOCAL_PARENT_GRANT_SQL, REMOTE_CHILD_ENDPOINT_SQL, loadBotSourcesMap, remoteControllerInfo, resolveRowBotControl, resolveRowBotSource } from './db-remote-controlled-sessions'
@@ -719,6 +719,7 @@ export function settleSession(sessionId: string, settled: boolean): void {
   db.prepare('UPDATE sessions SET is_settled = ? WHERE id = ?').run(settled ? 1 : 0, sessionId)
   notifySessionList(projectPathOfSession(sessionId), sessionId)
   if (!settled) return
+  notifySessionSettled(sessionId)
   let messageIds: string[] = []
   try {
     messageIds = messageIdsForSession(sessionId)

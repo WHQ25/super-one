@@ -87,12 +87,13 @@ export const HOST_ACTION_WEBHOOK_DESCRIPTORS: HostActionSuperoneToolDescriptor[]
             properties: {
               key: { type: 'string' },
               automationId: { type: 'string' },
+              environmentId: { type: 'string' },
               concurrency: { type: 'string', enum: ['skip', 'queue-latest'] },
             },
             required: ['key', 'automationId'],
             additionalProperties: false,
           },
-          description: 'Automations this handler may trigger. concurrency is skip or queue-latest.',
+          description: 'Automations this handler may trigger. Optional environmentId routes to another mesh member. concurrency is skip or queue-latest.',
         },
         timeoutMs: {
           type: 'integer',

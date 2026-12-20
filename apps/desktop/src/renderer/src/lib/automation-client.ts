@@ -1,5 +1,5 @@
 import type { Automation, CreateAutomationRequest, UpdateAutomationRequest } from '@superone/shared/agent-types'
-import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
+import { parseRemoteProjectKey, remoteProjectKey } from '@superone/shared/remote-resource-key'
 import { useAutomationComposerStore } from '@/stores/automation-composer'
 import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 
@@ -22,6 +22,44 @@ async function targetFor(projectPath: string) {
 }
 
 function changed(projectPath: string) { window.dispatchEvent(new CustomEvent(changedEvent, { detail: projectPath })) }
+
+export async function listAutomationsForConnection(connectionId: string): Promise<Automation[]> {
+  if (connectionId === 'local') {
+    const list = await window.app?.listAllAutomations?.().catch(() => [])
+    return Array.isArray(list) ? list : []
+  }
+
+  const envApi = window.environment
+  if (!envApi?.callAutomation) return []
+
+  const listedRaw = envApi.listProjects
+    ? await envApi.listProjects(connectionId).catch(() => [])
+    : []
+  const listedProjects = Array.isArray(listedRaw) ? listedRaw : []
+  const fallbackCheckouts = useMultiHostSidebarStore.getState().environments
+    .find((bucket) => bucket.connectionId === connectionId)?.checkouts ?? []
+
+  const rawProjects = listedProjects.length > 0
+    ? listedProjects.map((p) => ({ projectId: p.projectId, path: p.path }))
+    : fallbackCheckouts.map((c) => ({ projectId: c.projectId, path: parseRemoteProjectKey(c.pathKey)?.path ?? c.pathKey }))
+
+  const seenProjectIds = new Set<string>()
+  const projects = rawProjects.filter((p) => {
+    if (!p.projectId || seenProjectIds.has(p.projectId)) return false
+    seenProjectIds.add(p.projectId)
+    return true
+  })
+
+  const results = await Promise.all(
+    projects.map(async (project) => {
+      const res = await envApi.callAutomation(connectionId, 'automation.list', { projectId: project.projectId }).catch(() => null)
+      if (!res?.automations) return []
+      const projectPath = remoteProjectKey(connectionId, project.path)
+      return res.automations.map((automation) => ({ ...automation, projectPath }))
+    }),
+  )
+  return results.flat()
+}
 
 export async function listProjectAutomations(projectPath: string): Promise<Automation[]> {
   const { connectionId, projectId } = await targetFor(projectPath)

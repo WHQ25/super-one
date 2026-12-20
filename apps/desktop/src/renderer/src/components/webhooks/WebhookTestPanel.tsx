@@ -3,9 +3,11 @@ import { Loader2, Play, Terminal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { WebhookMethod, WebhookTarget, WebhookTestResult, WebhookVerifierConfig } from '@superone/shared/agent-types'
 import { Button } from '@superone/ui/components/ui/button'
+import { testWebhookForConnection } from '@/lib/webhook-client'
 import { WEBHOOK_METHODS } from './webhook-templates'
 
 export function WebhookTestPanel({
+  connectionId = 'local',
   webhookId,
   script,
   verifier,
@@ -13,6 +15,7 @@ export function WebhookTestPanel({
   targets,
   timeoutMs,
 }: {
+  connectionId?: string
   webhookId?: string
   script: string
   verifier?: WebhookVerifierConfig
@@ -30,8 +33,6 @@ export function WebhookTestPanel({
   const [parseError, setParseError] = useState<string | null>(null)
 
   const handleRun = async () => {
-    const tester = window.app?.testWebhook
-    if (!tester) return
     const headers: Record<string, string> = {}
     if (headersJson.trim()) {
       try {
@@ -51,7 +52,7 @@ export function WebhookTestPanel({
     setParseError(null)
     setRunning(true)
     try {
-      const res = await tester({
+      const res = await testWebhookForConnection(connectionId, {
         webhookId,
         script,
         verifier,
@@ -166,7 +167,7 @@ export function WebhookTestPanel({
               <div className="space-y-1">
                 {result.triggeredTargets.map((item, idx) => (
                   <div key={idx} className="rounded bg-primary/5 px-2 py-1 font-mono text-[11px] text-foreground">
-                    <span className="text-primary">{item.targetKey ?? item.automationId}</span>
+                    <span className="text-primary">{item.targetKey ?? item.sessionKey ?? item.sessionId ?? item.automationId}{item.environmentId ? ` @${item.environmentId}` : ''}</span>
                     {item.summary ? <span className="ml-2 text-muted-foreground">— {item.summary}</span> : null}
                   </div>
                 ))}

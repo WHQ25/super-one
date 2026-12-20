@@ -91,8 +91,8 @@ export function automationSourceFromMeta(
 ): CollabTaskBubblePresenterProps['fromAutomation'] {
   if (webhookTrigger) {
     return {
-      id: webhookTrigger.webhookId ?? webhookTrigger.automationId,
-      name: webhookTrigger.webhookName ?? webhookTrigger.automationName,
+      id: webhookTrigger.webhookId?.trim() || webhookTrigger.automationId?.trim() || '',
+      name: webhookTrigger.webhookName?.trim() || webhookTrigger.automationName?.trim() || 'Webhook',
       kind: 'webhook',
       onClick,
     }

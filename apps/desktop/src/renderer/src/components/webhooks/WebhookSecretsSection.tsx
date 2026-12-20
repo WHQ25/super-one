@@ -5,18 +5,24 @@ import { Button } from '@superone/ui/components/ui/button'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { Popover, PopoverContent, PopoverTrigger } from '@superone/ui/components/ui/popover'
 
+import { deleteWebhookSecretForConnection, setWebhookSecretForConnection } from '@/lib/webhook-client'
+
 const SECRET_NAME_RE = /^[A-Z][A-Z0-9_]{0,63}$/
 
 export function WebhookSecretsSection({
+  connectionId = 'local',
   webhookId,
   secretNames,
   secrets,
+  secretStatus,
   onChanged,
   onSecretNamesChange,
 }: {
+  connectionId?: string
   webhookId: string
   secretNames: string[]
   secrets: Record<string, string>
+  secretStatus?: Record<string, 'configured' | 'missing'>
   onChanged?: () => void
   onSecretNamesChange?: (names: string[]) => Promise<void> | void
 }) {
@@ -26,6 +32,7 @@ export function WebhookSecretsSection({
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [draftValue, setDraftValue] = useState('')
+  const [ephemeralSecrets, setEphemeralSecrets] = useState<Record<string, string>>({})
   const [adding, setAdding] = useState(false)
   const [draftName, setDraftName] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -45,12 +52,21 @@ export function WebhookSecretsSection({
       setError(t('resources.automation.webhookSecretInvalidName'))
       return
     }
-    const setter = window.app?.setWebhookSecret
-    if (!setter) return
     setError(null)
     setBusyKey(cleanName)
     try {
-      await setter(webhookId, cleanName, value, generate)
+      const res = await setWebhookSecretForConnection(connectionId, webhookId, cleanName, value, generate)
+      setDraftValue('')
+      if (generate && res.value) {
+        setEphemeralSecrets((prev) => ({ ...prev, [cleanName]: res.value! }))
+      } else {
+        setEphemeralSecrets((prev) => {
+          if (!(cleanName in prev)) return prev
+          const next = { ...prev }
+          delete next[cleanName]
+          return next
+        })
+      }
       setRevealed((prev) => ({ ...prev, [cleanName]: true }))
       onChanged?.()
     } catch (err) {
@@ -90,8 +106,14 @@ export function WebhookSecretsSection({
     setError(null)
     setBusyKey(name)
     try {
-      await window.app?.deleteWebhookSecret?.(webhookId, name)
       await onSecretNamesChange(secretNames.filter((item) => item !== name))
+      await deleteWebhookSecretForConnection(connectionId, webhookId, name).catch(() => false)
+      setEphemeralSecrets((prev) => {
+        if (!(name in prev)) return prev
+        const next = { ...prev }
+        delete next[name]
+        return next
+      })
       setActiveSecret((prev) => (prev === name ? null : prev))
       onChanged?.()
     } catch (err) {
@@ -102,12 +124,16 @@ export function WebhookSecretsSection({
   }
 
   const handleDeleteSecret = async (name: string) => {
-    const deleter = window.app?.deleteWebhookSecret
-    if (!deleter) return
     setError(null)
     setBusyKey(name)
     try {
-      await deleter(webhookId, name)
+      await deleteWebhookSecretForConnection(connectionId, webhookId, name)
+      setEphemeralSecrets((prev) => {
+        if (!(name in prev)) return prev
+        const next = { ...prev }
+        delete next[name]
+        return next
+      })
       setActiveSecret((prev) => (prev === name ? null : prev))
       onChanged?.()
     } catch (err) {
@@ -129,7 +155,8 @@ export function WebhookSecretsSection({
           {t('webhooks.noSecrets', { defaultValue: 'None' })}
         </span>
       ) : secretNames.map((name) => {
-        const value = secrets[name]
+        const value = secrets[name] ?? ephemeralSecrets[name]
+        const isConfigured = Boolean(value) || secretStatus?.[name] === 'configured'
         const isRevealed = Boolean(revealed[name])
         const isBusy = busyKey === name
         return (
@@ -138,14 +165,20 @@ export function WebhookSecretsSection({
             open={activeSecret === name}
             onOpenChange={(next) => {
               setActiveSecret(next ? name : null)
+              setDraftValue('')
               if (next) {
-                setDraftValue('')
                 setError(null)
+              } else {
+                setEphemeralSecrets((prev) => {
+                  if (!(name in prev)) return prev
+                  const copy = { ...prev }
+                  delete copy[name]
+                  return copy
+                })
               }
             }}
           >
             <div
-              key={name}
               className="inline-flex max-w-full items-center gap-0.5 rounded-md border border-border/60 bg-background/60 transition-colors hover:border-ring/60 hover:bg-background"
             >
               <PopoverTrigger asChild>
@@ -154,7 +187,7 @@ export function WebhookSecretsSection({
                   className="inline-flex cursor-pointer items-center gap-1 py-0.5 pl-2 pr-1.5 font-mono text-[11px] font-medium text-foreground"
                 >
                   <span>{name}</span>
-                  {!value ? (
+                  {!isConfigured ? (
                     <span className="size-1.5 rounded-full bg-amber-500" title={t('resources.automation.webhookSecretNotConfigured')} />
                   ) : null}
                 </button>
@@ -176,7 +209,7 @@ export function WebhookSecretsSection({
               <div className="flex items-center justify-between gap-2">
                 <span className="truncate font-mono text-xs font-medium text-foreground">{name}</span>
                 <div className="flex items-center gap-1">
-                  {value ? (
+                  {isConfigured ? (
                     <Button
                       size="xs"
                       variant="ghost"
@@ -226,8 +259,10 @@ export function WebhookSecretsSection({
                 </div>
               ) : (
                 <div className="space-y-2">
-                  <span className="text-[11px] text-amber-600 dark:text-amber-400">
-                    {t('resources.automation.webhookSecretNotConfigured')}
+                  <span className={isConfigured ? 'text-[11px] text-muted-foreground' : 'text-[11px] text-amber-600 dark:text-amber-400'}>
+                    {isConfigured
+                      ? t('webhooks.secretConfiguredRemote', { defaultValue: 'Configured on host' })
+                      : t('resources.automation.webhookSecretNotConfigured')}
                   </span>
                   <input
                     type="password"
@@ -303,6 +338,11 @@ export function WebhookSecretsSection({
             {error ? <div className="text-[11px] text-destructive">{error}</div> : null}
           </PopoverContent>
         </Popover>
+      ) : null}
+      {error && activeSecret === null && !adding ? (
+        <div role="alert" className="w-full text-[11px] text-destructive">
+          {error}
+        </div>
       ) : null}
     </div>
   )

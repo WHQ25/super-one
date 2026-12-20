@@ -3,6 +3,8 @@ import { nodeChannelCrypto } from '@superone/relay-client/node-crypto'
 import { installNodeRemoteContent } from './session/remote-content'
 import { nodeDefaultApiProviderId } from './session/default-api-provider'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { watchHarnessCatalogStamp } from './session/harness-catalog-watch'
 import { compactEnvironmentEvents, EVENT_LOG_RETAIN_WINDOW_MS, readNodeEventStats, scheduleEventLogCompact } from '@superone/runtime/session/event-log-compact'
 import { createNodeSessionListNotices } from './session/session-list-notices'
@@ -32,6 +34,7 @@ import { WorkspaceWatchService } from '@superone/runtime/workspace/watch-service
 import { WorkspaceTailWatchService } from '@superone/runtime/workspace/tail-watch-service'
 import { IdempotencyService } from './auth/idempotency'
 import { ProviderStore } from './provider/provider-store'
+import { createNodeSecretCrypto, isEncryptedSecret } from './provider/secret-crypto'
 import {
   startHostActionMcpServer,
   type HostActionMcpServerHandle,
@@ -53,6 +56,15 @@ import {
   createAutomationStore,
   type AutomationStore,
 } from '@superone/runtime/automations'
+import {
+  createRemoteWebhookDispatch,
+  createRuntimeWebhookSessionSender,
+  createWebhookStore,
+  isRuntimeWebhookSessionActive,
+  NodeWebhookService,
+  WebhookSecretStore,
+  type WebhookStore,
+} from '@superone/runtime/webhooks'
 import { createDraftStore, DraftControl } from '@superone/runtime/drafts'
 import { ArtifactZoneService } from '@superone/runtime/workspace'
 import { withSessionZone } from './session/session-zone-runner'
@@ -84,6 +96,9 @@ export interface NodeRuntime {
   drafts: DraftControl
   automations: AutomationStore
   automationService: AutomationService
+  webhooks: WebhookStore
+  webhookSecrets: WebhookSecretStore
+  webhookService: NodeWebhookService
   sessionProviders: SessionProviderStore
   /** Loopback Host Action MCP (browser_snapshot → desktop). Null when disabled. */
   hostActionMcp: HostActionMcpServerHandle | null
@@ -147,6 +162,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
   let sessionsRef: SessionRuntime | null = null
   let collaborationRef: CollaborationService | null = null
   let botToolsReloaderRef: NodeBotToolsReloader | null = null
+  let webhookServiceRef: NodeWebhookService | null = null
 
   const automations = createAutomationStore(db, (projectId) => projects.get(projectId)?.path ?? null)
 
@@ -404,6 +420,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     sessionListNotices.onSessionEvent(envelope)
     sessions.scheduledSends.observe(envelope)
     botToolsReloader.observeEvent(envelope)
+    webhookServiceRef?.observeSessionEvent(envelope)
   })
   const sessionProviders = createSessionProviderStore(db)
   const collaboration = new CollaborationService({
@@ -430,15 +447,54 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
 
   const drafts = new DraftControl(createDraftStore(db))
   const artifacts = new ArtifactZoneService(paths.syncRoot)
+  let webhooksRef: ReturnType<typeof createWebhookStore> | null = null
   const automationService = new AutomationService({
     store: automations,
     sessions,
     resolveProjectPath: (projectId) => projects.get(projectId)?.path ?? null,
-    // Faster poll in simulated harness tests so due rows fire without long waits.
+    onWebhookSessionCreated: (input, sessionId) => {
+      if (input.sessionKey) {
+        webhooksRef?.bindSession(input.webhookId, input.sessionKey, sessionId)
+      }
+    },
     pollIntervalMs: simulatedHarness ? 200 : undefined,
     turnTimeoutMs: simulatedHarness ? 15_000 : undefined,
   })
   automationService.start()
+
+  const webhookSecretCrypto = createNodeSecretCrypto(paths.providerSecretsKey)
+  const webhookSecrets = new WebhookSecretStore(() => paths.webhookSecretsJson, {
+    isAvailable: () => true,
+    encrypt: (plain) => webhookSecretCrypto.encrypt(plain),
+    decrypt: (stored) => webhookSecretCrypto.decrypt(stored),
+    isEncrypted: isEncryptedSecret,
+  })
+  const webhooks = createWebhookStore(db, {
+    resolveProjectPath: (projectId) => projects.get(projectId)?.path ?? null,
+    webhooksDir: paths.webhooksDir,
+    isSessionActive: (sessionId) => isRuntimeWebhookSessionActive(sessions, sessionId),
+    onDeleteSecret: (webhookId, name) => webhookSecrets.delete(webhookId, name),
+    onDeleteAllSecrets: (webhookId) => webhookSecrets.deleteAllForWebhook(webhookId),
+  })
+  webhooksRef = webhooks
+  const workerScriptPath = join(dirname(fileURLToPath(import.meta.url)), 'webhook-worker.mjs')
+  const webhookService = new NodeWebhookService({
+    store: webhooks,
+    secrets: webhookSecrets,
+    automations,
+    triggerAutomation: (input) => automationService.triggerFromWebhook(input),
+    sessionSender: createRuntimeWebhookSessionSender(sessions, {
+      onError: (sessionId, err) => console.warn(`[node-webhook] deferred session delivery failed for ${sessionId}:`, err),
+    }),
+    isSessionActive: (sessionId) => isRuntimeWebhookSessionActive(sessions, sessionId),
+    selfEnvironmentId: () => identity.environmentId,
+    remoteDispatch: createRemoteWebhookDispatch(async (environmentId) => {
+      const link = await memberLinks.link(environmentId)
+      return link?.client ?? null
+    }),
+    workerScriptPath,
+  })
+  webhookServiceRef = webhookService
 
   const server = await startNodeServer({
     identity,
@@ -461,6 +517,9 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     artifacts,
     automations,
     automationService,
+    webhooks,
+    webhookSecrets,
+    webhookService,
     sessionProviders,
     bindHost: config.bindHost,
     bindPort: config.bindPort,
@@ -534,6 +593,9 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     drafts,
     automations,
     automationService,
+    webhooks,
+    webhookSecrets,
+    webhookService,
     sessionProviders,
     hostActionMcp,
     botToolsReloader,
@@ -554,6 +616,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
       collaboration.dispose()
       const disposePromise = sessions.dispose()
       await server.close()
+      webhookService.dispose()
       await disposePromise
       await hostActionMcp.stop().catch(() => {})
       workspaceWatch.closeAll()

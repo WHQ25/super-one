@@ -5,6 +5,8 @@ import { dirname as configDirname } from 'node:path'
 import { SUGGESTED_TASK_RPC_METHODS, dispatchSuggestedTaskRpc } from './suggested-task-handlers'
 import {
   dispatchRpc as dispatchNodeRpc,
+  dispatchWebhookRpc,
+  WEBHOOK_RPC_METHODS,
   type HostCapabilityFlags,
   type RpcContext as NodeRpcContext,
   type RpcResult,
@@ -14,6 +16,7 @@ import { meshStatus } from '@superone/runtime/mesh'
 import { meshTargetMembers } from '@superone/runtime/mesh/peer-links'
 import { buildEnvironmentMentionCandidates, type EnvironmentMentionSource } from '@superone/shared/environment-mention'
 import type { AutomationService, AutomationStore } from '@superone/runtime/automations'
+import type { NodeWebhookService, WebhookSecretStore, WebhookStore } from '@superone/runtime/webhooks'
 import type { DraftControl } from '@superone/runtime/drafts'
 import type { SessionProviderStore } from '@superone/runtime/session'
 import type { NodeTerminalManager } from '../terminal/manager'
@@ -88,6 +91,9 @@ export interface RpcContext
   artifacts: ArtifactZoneService
   /** Process-lifecycle scheduler + runNow executor. */
   automationService: AutomationService
+  webhooks: WebhookStore
+  webhookSecrets: WebhookSecretStore
+  webhookService: NodeWebhookService
   /** Session-layer provider profiles (claude-base, custom multi-profile, …). */
   sessionProviders: SessionProviderStore
   botToolsReloader?: NodeBotToolsReloader
@@ -115,6 +121,7 @@ export const CLI_EXTENSION_METHODS: ReadonlySet<string> = new Set([
   ...SESSION_ARCHIVE_RPC_METHODS,
   ...RESOURCE_RPC_METHODS,
   ...AUTOMATION_RPC_METHODS,
+  ...WEBHOOK_RPC_METHODS,
   ...SESSION_PROVIDER_RPC_METHODS,
   ...HARNESS_RESOURCES_RPC_METHODS,
   ...HARNESS_CATALOG_RPC_METHODS,
@@ -211,7 +218,29 @@ export async function dispatchCliRpc(method: string, payload: unknown, ctx: RpcC
     automations: ctx.automations,
     automationService: ctx.automationService,
   })
-  if (automation) return await automation
+  if (automation) {
+    const result = await automation
+    if (method === 'automation.delete' && 'result' in result) {
+      const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>
+      const automationId = String(p.automationId ?? p.id ?? '').trim()
+      if (automationId) {
+        try {
+          ctx.webhooks.pruneAutomationFromTargets(automationId)
+        } catch {
+          return result
+        }
+      }
+    }
+    return result
+  }
+
+  const webhook = dispatchWebhookRpc(method, payload, {
+    client: ctx.client,
+    webhooks: ctx.webhooks,
+    webhookSecrets: ctx.webhookSecrets,
+    webhookService: ctx.webhookService,
+  })
+  if (webhook) return await webhook
 
   const sessionProviders = dispatchSessionProviderRpc(method, payload, {
     client: ctx.client,

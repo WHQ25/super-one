@@ -4,6 +4,7 @@ import { expect, userEvent, within } from 'storybook/test'
 import { mockIpc } from '../../../../../.storybook/mock-ipc'
 import { withWidth } from '../story-helpers'
 import type { Automation, Webhook, WebhookDetail, WebhookSource } from '@superone/shared/agent-types'
+import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import { WebhooksDockPanel } from './WebhooksDockPanel'
 
 function hostSource(id: string, status: WebhookSource['status'] = 'ok'): WebhookSource {
@@ -341,5 +342,123 @@ export const Narrow: Story = {
     const canvas = within(canvasElement)
     await expect(await canvas.findByRole('button', { name: i18n.t('common.back') })).toBeVisible()
     await expect(canvas.getByRole('button', { name: 'handler.mjs' })).toBeVisible()
+  },
+}
+
+export const CrossDeviceTargets: Story = {
+  decorators: [(Story) => <div className="h-[680px] w-[1040px] border border-border"><Story /></div>],
+  beforeEach: () => {
+    seedWebhooks()
+    const prevEnvs = useMultiHostSidebarStore.getState().environments
+    useMultiHostSidebarStore.setState({
+      environments: [
+        {
+          environmentId: 'env-local',
+          connectionId: 'local',
+          label: 'My Mac',
+          kind: 'local',
+          connection: 'connected',
+          projectsStatus: 'ready',
+          projectsError: null,
+          checkouts: [],
+        },
+        {
+          environmentId: 'env-gpu',
+          connectionId: 'conn-gpu',
+          label: 'GPU Server',
+          kind: 'cli-node',
+          connection: 'connected',
+          projectsStatus: 'ready',
+          projectsError: null,
+          checkouts: [],
+        },
+        {
+          environmentId: 'env-ci',
+          connectionId: 'conn-ci',
+          label: 'CI Runner',
+          kind: 'cli-node',
+          connection: 'connected',
+          projectsStatus: 'ready',
+          projectsError: null,
+          checkouts: [],
+        },
+      ],
+    })
+    const remoteProjects: Record<string, Array<{ projectId: string; path: string; name: string }>> = {
+      'conn-gpu': [{ projectId: 'proj-gpu', path: '/srv/ml-eval', name: 'ml-eval' }],
+      'conn-ci': [{ projectId: 'proj-ci', path: '/srv/super-one-ci', name: 'super-one-ci' }],
+    }
+    const remoteAutomations: Record<string, Automation[]> = {
+      'proj-gpu': [
+        {
+          id: 'auto-gpu-bench',
+          name: 'GPU Benchmark Suite',
+          prompt: 'Run CUDA benchmark suite and report regressions.',
+          agentConfig: { type: 'claude', permissionMode: 'bypassPermissions' },
+          schedule: { type: 'manual', summary: 'Manual / Event triggered' },
+          projectPath: '/srv/ml-eval',
+          enabled: true,
+          createdAt: '2026-12-13T00:00:00.000Z',
+          updatedAt: '2026-12-13T00:00:00.000Z',
+        },
+        {
+          id: 'auto-gpu-eval',
+          name: 'Model Eval Nightly',
+          prompt: 'Evaluate latest checkpoint.',
+          agentConfig: { type: 'codex', permissionMode: 'auto' },
+          schedule: { type: 'manual', summary: 'Manual / Event triggered' },
+          projectPath: '/srv/ml-eval',
+          enabled: false,
+          createdAt: '2026-12-13T00:00:00.000Z',
+          updatedAt: '2026-12-13T00:00:00.000Z',
+        },
+      ],
+      'proj-ci': [
+        {
+          id: 'auto-ci-release',
+          name: 'Release Smoke Check',
+          prompt: 'Verify staging release artifacts.',
+          agentConfig: { type: 'claude', permissionMode: 'bypassPermissions' },
+          schedule: { type: 'manual', summary: 'Manual / Event triggered' },
+          projectPath: '/srv/super-one-ci',
+          enabled: true,
+          createdAt: '2026-12-13T00:00:00.000Z',
+          updatedAt: '2026-12-13T00:00:00.000Z',
+        },
+      ],
+    }
+    mockIpc('environment', 'listProjects', async (connId) => remoteProjects[String(connId)] ?? [])
+    mockIpc('environment', 'callAutomation', async (_connId, method, input) => {
+      if (method === 'automation.list') {
+        const projectId = (input as { projectId?: string })?.projectId ?? ''
+        return { automations: remoteAutomations[projectId] ?? [] }
+      }
+      throw new Error('Unexpected automation call')
+    })
+    mockIpc('app', 'getWebhook', async (id) => {
+      if (id !== 'wh-github') return null
+      return {
+        ...SAMPLE_DETAIL,
+        webhook: {
+          ...SAMPLE_WEBHOOKS[0]!,
+          targets: [
+            { key: 'pr-review', automationId: 'auto-pr', concurrency: 'skip' },
+            { key: 'gpu-bench', automationId: 'auto-gpu-bench', environmentId: 'env-gpu', concurrency: 'skip' },
+          ],
+        },
+      }
+    })
+    return () => {
+      useMultiHostSidebarStore.setState({ environments: prevEnvs })
+    }
+  },
+  args: { initialWebhookId: 'wh-github' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByText('GPU Server')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Add automation' }))
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(await body.findByRole('button', { name: /Release Smoke Check/ })).toBeVisible()
+    await expect(body.getByRole('button', { name: /Model Eval Nightly/ })).toBeVisible()
   },
 }

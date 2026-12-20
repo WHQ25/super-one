@@ -1,7 +1,13 @@
-import type { ProjectsPort, RpcExtensionDispatch } from '@superone/runtime/server'
+import {
+  dispatchWebhookDispatchRpc,
+  WEBHOOK_DISPATCH_RPC_METHODS,
+  type ProjectsPort,
+  type RpcExtensionDispatch,
+} from '@superone/runtime/server'
 import { AUTOMATION_RPC_METHODS, dispatchAutomationRpc, type AutomationRpcContext } from '@superone/runtime/server/rpc-automations'
 import { dispatchSessionProviderRpc, SESSION_PROVIDER_RPC_METHODS } from '@superone/runtime/server/rpc-session-providers'
 import type { SessionProviderStore } from '@superone/runtime/session'
+import { getWebhookService } from '../webhooks/webhook-service'
 import { redactedSessionProviderStore } from './desktop-session-providers'
 
 /** This desktop's configuration stores, as its window keeps them. */
@@ -22,7 +28,16 @@ export function createDesktopConfigMethods(config: DesktopConfig, projects: Proj
   return {
     dispatch: async (method, payload, ctx) =>
       dispatchSessionProviderRpc(method, payload, { client: ctx.client, sessionProviders })
-      ?? await dispatchAutomationRpc(method, payload, { client: ctx.client, projects, ...config.automations }),
-    methods: new Set([...SESSION_PROVIDER_RPC_METHODS, ...AUTOMATION_RPC_METHODS]),
+      ?? await dispatchAutomationRpc(method, payload, { client: ctx.client, projects, ...config.automations })
+      ?? await dispatchWebhookDispatchRpc(method, payload, {
+        client: ctx.client,
+        sendToSession: (input) => {
+          const service = getWebhookService()
+          if (!service) return Promise.resolve({ status: 'error' as const, reason: 'webhook_service_unavailable' })
+          return service.sendToSessionLocal(input)
+        },
+        isSessionActive: (sessionId) => getWebhookService()?.isSessionActiveLocal(sessionId) ?? false,
+      }),
+    methods: new Set([...SESSION_PROVIDER_RPC_METHODS, ...AUTOMATION_RPC_METHODS, ...WEBHOOK_DISPATCH_RPC_METHODS]),
   }
 }

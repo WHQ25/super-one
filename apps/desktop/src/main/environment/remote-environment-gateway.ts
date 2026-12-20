@@ -1339,6 +1339,10 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
     return this.client.rpc(method, input)
   }
 
+  callWebhook<M extends import('@superone/shared/environment/webhook-rpc').WebhookCallMethod>(method: M, input: import('@superone/shared/environment/webhook-rpc').WebhookCallMethods[M]['input']): Promise<import('@superone/shared/environment/webhook-rpc').WebhookCallMethods[M]['result']> {
+    return this.client.rpc(method, input)
+  }
+
   async automationCreate(input: {
     projectId: string
     name: string

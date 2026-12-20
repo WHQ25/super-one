@@ -2817,6 +2817,13 @@ export class EnvironmentHost {
     return gateway.callAutomation(method, input)
   }
 
+  async callWebhook<M extends import('@superone/shared/environment/webhook-rpc').WebhookCallMethod>(connectionId: string, method: M, input: import('@superone/shared/environment/webhook-rpc').WebhookCallMethods[M]['input']): Promise<import('@superone/shared/environment/webhook-rpc').WebhookCallMethods[M]['result']> {
+    const { WEBHOOK_CALL_METHODS } = await import('@superone/shared/environment/webhook-rpc')
+    if (!WEBHOOK_CALL_METHODS.has(method)) throw Object.assign(new Error('invalid webhook operation'), { code: 'invalid_argument' })
+    const { gateway } = this.resolveSession(connectionId)
+    return gateway.callWebhook(method, input)
+  }
+
   async callSessionList<M extends SessionListOperationMethod>(connectionId: string, method: M, input: SessionListOperationMethods[M]['input']): Promise<SessionListOperationMethods[M]['result']> {
     if (!SESSION_LIST_OPERATION_METHODS.has(method)) throw Object.assign(new Error('invalid session list operation'), { code: 'invalid_argument' })
     const { gateway, environmentId } = this.resolveSession(connectionId)

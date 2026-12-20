@@ -29,6 +29,10 @@ const SESSION_UNAVAILABLE = new Set([
   'session.cleanup', 'sessionList.deleteOlderThan',
   'draft.list', 'draft.upsert', 'draft.open', 'draft.close', 'draft.delete',
   'collaboration.listProfiles',
+  'automation.triggerFromWebhook',
+  'webhook.list', 'webhook.get', 'webhook.create', 'webhook.update', 'webhook.delete',
+  'webhook.setSecret', 'webhook.deleteSecret', 'webhook.listDeliveries',
+  'webhook.test', 'webhook.listBindings', 'webhook.unbindSession',
 ])
 
 const SESSION_READ = new Set([
@@ -123,6 +127,8 @@ function isSessionScopedMethod(method: string): boolean {
     || method.startsWith('artifact.')
     || method === 'invocation.raiseInteraction'
     || method === 'topic.unsubscribe'
+    || method === 'webhook.sendToSession'
+    || method === 'webhook.isSessionActive'
   )
 }
 
@@ -148,6 +154,8 @@ function legacyOf(method: string): AuthScope | null {
   if (method.startsWith('provider.') || method.startsWith('sessionProviders.')) return 'node:admin'
   if (method === 'automation.list') return 'session:read'
   if (method.startsWith('automation.')) return 'session:operate'
+  if (method === 'webhook.list' || method === 'webhook.get' || method === 'webhook.listDeliveries' || method === 'webhook.listBindings' || method === 'webhook.isSessionActive') return 'session:read'
+  if (method.startsWith('webhook.')) return 'session:operate'
   if (method === 'settings.get' || method === 'sandbox.probe') return 'environment:read'
   if (method === 'settings.patch' || method.startsWith('harness.')) {
     if (method === 'harness.systemInfo' || method === 'harness.usage' || method === 'harness.options' || method === 'harness.projectResources') return 'session:read'
@@ -230,6 +238,7 @@ function capabilityOfName(method: string): CapabilityId | null {
     || method.startsWith('git.')
     || method.startsWith('terminal.')
     || method.startsWith('automation.')
+    || method.startsWith('webhook.')
     || method.startsWith('mcpApps.')
     || method.startsWith('widget.')
     || method.startsWith('miniapp.')

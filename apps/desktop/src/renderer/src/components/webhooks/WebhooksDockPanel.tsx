@@ -14,13 +14,29 @@ import { Popover, PopoverContent, PopoverTrigger } from '@superone/ui/components
 import { Switch } from '@superone/ui/components/ui/switch'
 import { useScrollEdgeFade } from '@superone/ui/lib/use-scroll-edge-fade'
 import { cn } from '@superone/ui/lib/utils'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { openEditAutomation } from '@/lib/automation-composer-actions'
+import { listAutomationsForConnection, onProjectAutomationsChanged } from '@/lib/automation-client'
+import {
+  createWebhookForConnection,
+  fetchWebhooksForConnection,
+  getWebhookForConnection,
+  onConnectionWebhooksChanged,
+  updateWebhookForConnection,
+} from '@/lib/webhook-client'
+import { useAppStore } from '@/stores/app'
+import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import { WebhookDetailEditor } from './WebhookDetailEditor'
 
-function resolveBoundAutomations(webhook: Webhook, automationsById: Map<string, Automation>): Automation[] {
+function resolveBoundAutomations(
+  webhook: Webhook,
+  automationsById: Map<string, Automation>,
+  hostEnvironmentId?: string,
+): Automation[] {
   const result: Automation[] = []
   const seen = new Set<string>()
   for (const target of webhook.targets) {
+    if (target.environmentId && target.environmentId !== hostEnvironmentId) continue
     if (seen.has(target.automationId)) continue
     seen.add(target.automationId)
     const automation = automationsById.get(target.automationId)
@@ -58,7 +74,7 @@ function WebhookAutomationsChip({
     )
   }
 
-  if (boundAutomations.length === 1) {
+  if (boundAutomations.length === 1 && targetCount === 1) {
     const automation = boundAutomations[0]!
     return (
       <button
@@ -85,8 +101,8 @@ function WebhookAutomationsChip({
         >
           <span className="truncate">
             {t('webhooks.automationsCount', {
-              count: boundAutomations.length,
-              defaultValue: `${boundAutomations.length} Automations`,
+              count: Math.max(targetCount, boundAutomations.length),
+              defaultValue: `${Math.max(targetCount, boundAutomations.length)} Automations`,
             })}
           </span>
           <ChevronRight className={cn('size-3 shrink-0 transition-transform duration-200 @xl:size-3.5', open && 'rotate-90')} />
@@ -126,8 +142,20 @@ function WebhookAutomationsChip({
 
 export function WebhooksDockPanel({ initialWebhookId }: { initialWebhookId?: string }) {
   const { t } = useTranslation()
+  const currentFolder = useAppStore((s) => s.currentFolder)
+  const activeConnectionId = currentFolder ? parseRemoteProjectKey(currentFolder)?.connectionId ?? 'local' : 'local'
+  const environments = useMultiHostSidebarStore((s) => s.environments)
+  const activeEnvironment = useMemo(
+    () => environments.find((e) => e.connectionId === activeConnectionId),
+    [environments, activeConnectionId],
+  )
+  const hostEnvironmentId = activeEnvironment?.environmentId
+  const remoteDisconnected = activeConnectionId !== 'local' && Boolean(activeEnvironment) && activeEnvironment?.connection !== 'connected'
+  const [previousConnectionId, setPreviousConnectionId] = useState(activeConnectionId)
   const [webhooks, setWebhooks] = useState<Webhook[]>([])
   const [automations, setAutomations] = useState<Automation[]>([])
+  const [listError, setListError] = useState<string | null>(null)
+  const [listUnsupported, setListUnsupported] = useState(false)
   const [previousInitial, setPreviousInitial] = useState(initialWebhookId)
   const [selection, setSelection] = useState<string | null>(initialWebhookId ?? null)
   const [detail, setDetail] = useState<WebhookDetail | null>(null)
@@ -136,8 +164,24 @@ export function WebhooksDockPanel({ initialWebhookId }: { initialWebhookId?: str
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
   const listRequest = useRef(0)
+  const activeConnectionIdRef = useRef(activeConnectionId)
   const [detailRevision, refreshDetail] = useReducer((n: number) => n + 1, 0)
   const selectedId = selection
+
+  useEffect(() => {
+    activeConnectionIdRef.current = activeConnectionId
+  }, [activeConnectionId])
+
+  if (activeConnectionId !== previousConnectionId) {
+    setPreviousConnectionId(activeConnectionId)
+    setWebhooks([])
+    setAutomations([])
+    setListError(null)
+    setListUnsupported(false)
+    setSelection(null)
+    setDetail(null)
+    setCreateError(null)
+  }
 
   if (initialWebhookId !== previousInitial) {
     setPreviousInitial(initialWebhookId)
@@ -145,20 +189,23 @@ export function WebhooksDockPanel({ initialWebhookId }: { initialWebhookId?: str
   }
 
   const loadList = useCallback(async () => {
+    const targetConnId = activeConnectionId
     const request = ++listRequest.current
-    const [whList, autoList] = await Promise.all([
-      window.app?.listWebhooks?.().catch(() => []) ?? Promise.resolve([]),
-      window.app?.listAllAutomations?.().catch(() => []) ?? Promise.resolve([]),
+    const [whRes, autoList] = await Promise.all([
+      fetchWebhooksForConnection(targetConnId),
+      listAutomationsForConnection(targetConnId),
     ])
-    if (request !== listRequest.current) return
-    setWebhooks(Array.isArray(whList) ? whList : [])
+    if (request !== listRequest.current || activeConnectionIdRef.current !== targetConnId) return
+    setWebhooks(whRes.webhooks)
+    setListUnsupported(Boolean(whRes.unsupported))
+    setListError(whRes.error ?? null)
     setAutomations(Array.isArray(autoList) ? autoList : [])
     setSelection((prev) => {
       if (!prev) return prev
-      if (Array.isArray(whList) && whList.some((w) => w.id === prev)) return prev
+      if (whRes.webhooks.some((w) => w.id === prev)) return prev
       return null
     })
-  }, [])
+  }, [activeConnectionId])
 
   useEffect(() => {
     void loadList()
@@ -166,7 +213,7 @@ export function WebhooksDockPanel({ initialWebhookId }: { initialWebhookId?: str
 
   useEffect(() => {
     let cancelled = false
-    const request = selectedId ? window.app?.getWebhook?.(selectedId) : null
+    const request = selectedId ? getWebhookForConnection(activeConnectionId, selectedId) : null
     void Promise.resolve(request).catch(() => null).then((result) => {
       if (cancelled) return
       setDetail(result ?? null)
@@ -175,21 +222,37 @@ export function WebhooksDockPanel({ initialWebhookId }: { initialWebhookId?: str
       }
     })
     return () => { cancelled = true }
-  }, [selectedId, detailRevision])
+  }, [activeConnectionId, selectedId, detailRevision])
 
   useEffect(() => {
-    const unsubWebhooks = window.app?.onWebhooksChanged?.(() => {
+    const unsubWebhooks = activeConnectionId === 'local'
+      ? window.app?.onWebhooksChanged?.(() => {
+          void loadList()
+          if (selectedId) refreshDetail()
+        })
+      : undefined
+    const unsubRemoteWebhooks = onConnectionWebhooksChanged(({ connectionId: connId, deletedId }) => {
+      if (connId !== activeConnectionId) return
       void loadList()
-      if (selectedId) refreshDetail()
+      if (selectedId && selectedId !== deletedId) refreshDetail()
     })
-    const unsubAutomations = window.app?.onAutomationsChanged?.(() => {
+    const unsubAutomations = activeConnectionId === 'local'
+      ? window.app?.onAutomationsChanged?.(() => {
+          void loadList()
+        })
+      : undefined
+    const unsubProjectAutomations = onProjectAutomationsChanged((projectPath) => {
+      const changedConnId = parseRemoteProjectKey(projectPath)?.connectionId ?? 'local'
+      if (changedConnId !== activeConnectionId) return
       void loadList()
     })
     return () => {
       unsubWebhooks?.()
+      unsubRemoteWebhooks()
       unsubAutomations?.()
+      unsubProjectAutomations()
     }
-  }, [loadList, selectedId])
+  }, [activeConnectionId, loadList, selectedId])
 
   const automationsById = useMemo(
     () => new Map(automations.map((a) => [a.id, a])),
@@ -206,33 +269,50 @@ export function WebhooksDockPanel({ initialWebhookId }: { initialWebhookId?: str
         w.name.toLowerCase().includes(q)
         || (w.description ?? '').toLowerCase().includes(q)
         || w.methods.some((m) => m.toLowerCase().includes(q))
-        || resolveBoundAutomations(w, automationsById).some((a) => a.name.toLowerCase().includes(q))
+        || resolveBoundAutomations(w, automationsById, hostEnvironmentId).some((a) => a.name.toLowerCase().includes(q))
       )
     })
-  }, [webhooks, automationsById, statusFilter, query])
+  }, [webhooks, automationsById, hostEnvironmentId, statusFilter, query])
 
   const handleToggle = async (webhook: Webhook, enabled: boolean) => {
-    await window.app?.updateWebhook?.(webhook.id, { enabled })
-    void loadList()
-    if (selectedId === webhook.id) {
-      refreshDetail()
+    const targetConnId = activeConnectionId
+    try {
+      await updateWebhookForConnection(targetConnId, webhook.id, { enabled })
+      if (activeConnectionIdRef.current !== targetConnId) return
+      if (targetConnId === 'local') {
+        void loadList()
+        if (selectedId === webhook.id) {
+          refreshDetail()
+        }
+      }
+    } catch (err) {
+      if (activeConnectionIdRef.current !== targetConnId) return
+      setCreateError(err instanceof Error ? err.message : String(err))
     }
   }
 
   const handleCreate = async () => {
-    if (creating || !window.app?.createWebhook) return
+    if (creating || listUnsupported || remoteDisconnected) return
+    const targetConnId = activeConnectionId
     setCreating(true)
     setCreateError(null)
     try {
-      const created = await window.app.createWebhook({
+      const created = await createWebhookForConnection(targetConnId, {
         scaffoldName: t('webhooks.defaultName', { defaultValue: 'New Webhook' }),
       })
-      await loadList()
+      if (activeConnectionIdRef.current !== targetConnId) return
+      if (targetConnId === 'local') {
+        await loadList()
+        if (activeConnectionIdRef.current !== targetConnId) return
+      }
       setSelection(created.id)
     } catch (err) {
+      if (activeConnectionIdRef.current !== targetConnId) return
       setCreateError(err instanceof Error ? err.message : String(err))
     } finally {
-      setCreating(false)
+      if (activeConnectionIdRef.current === targetConnId) {
+        setCreating(false)
+      }
     }
   }
 
@@ -304,7 +384,7 @@ export function WebhooksDockPanel({ initialWebhookId }: { initialWebhookId?: str
             <Button
               size="xs"
               variant="outline"
-              disabled={creating}
+              disabled={creating || listUnsupported || remoteDisconnected}
               className="shrink-0 rounded-full pl-2 pr-3 has-[>svg]:pl-2 has-[>svg]:pr-3 @xl:h-8 @xl:pl-3 @xl:pr-4 @xl:has-[>svg]:pl-3 @xl:has-[>svg]:pr-4 @xl:text-sm"
               onClick={() => void handleCreate()}
             >
@@ -336,16 +416,22 @@ export function WebhooksDockPanel({ initialWebhookId }: { initialWebhookId?: str
             <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
               <WebhookIcon className="size-8 text-muted-foreground/40" />
               <div className="text-xs text-muted-foreground">
-                {webhooks.length === 0
-                  ? t('webhooks.emptyList', { defaultValue: 'No webhooks yet. Create one to expose a programmable HTTP endpoint.' })
-                  : t('webhooks.noMatches', { defaultValue: 'No matching webhooks.' })}
+                {remoteDisconnected
+                  ? t('webhooks.hostOffline', { defaultValue: 'Host is offline.' })
+                  : listUnsupported
+                    ? t('webhooks.hostUnsupported', { defaultValue: 'Webhooks are not supported on this host.' })
+                    : listError
+                      ? listError
+                      : webhooks.length === 0
+                        ? t('webhooks.emptyList', { defaultValue: 'No webhooks yet. Create one to expose a programmable HTTP endpoint.' })
+                        : t('webhooks.noMatches', { defaultValue: 'No matching webhooks.' })}
               </div>
             </div>
           ) : (
             <div className="flex flex-col">
               {filtered.map((wh, index) => {
                 const isSelected = selectedId === wh.id
-                const boundAutomations = resolveBoundAutomations(wh, automationsById)
+                const boundAutomations = resolveBoundAutomations(wh, automationsById, hostEnvironmentId)
                 return (
                   <Fragment key={wh.id}>
                     {index > 0 ? <div className="mx-3.5 my-1.5 h-px bg-border/40" /> : null}
@@ -413,17 +499,24 @@ export function WebhooksDockPanel({ initialWebhookId }: { initialWebhookId?: str
 
       {editor ? (
         <WebhookDetailEditor
-          key={selectedId}
+          key={`${activeConnectionId}:${selectedId}`}
+          connectionId={activeConnectionId}
           detail={editor}
           automations={automations}
           onUpdated={() => {
-            void loadList()
-            refreshDetail()
+            if (activeConnectionIdRef.current !== activeConnectionId) return
+            if (activeConnectionId === 'local') {
+              void loadList()
+              refreshDetail()
+            }
           }}
           onDeleted={() => {
+            if (activeConnectionIdRef.current !== activeConnectionId) return
             setDetail(null)
             setSelection(null)
-            void loadList()
+            if (activeConnectionId === 'local') {
+              void loadList()
+            }
           }}
           onClose={() => setSelection(null)}
         />

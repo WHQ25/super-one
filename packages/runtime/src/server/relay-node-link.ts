@@ -239,6 +239,7 @@ export interface RelayNodeHostOptions {
   ) => void
   onPhoneDisconnected?: (deviceId?: string) => void
   onWebhookRequest?: (frame: Record<string, unknown>) => Promise<Record<string, unknown> | null>
+  onWebhookSynced?: (tokens: Record<string, string>) => void
   onStatus?: (connected: boolean) => void
   log?: { info: (message: string) => void; warn: (message: string) => void }
   minDelayMs?: number
@@ -253,6 +254,7 @@ export class RelayNodeHost {
   private ws: WebSocket | null = null
   private readonly slots = new Map<string, RelaySlotSocket>()
   private stopped = false
+  private meshAuthenticated = false
   private timer: ReturnType<typeof setTimeout> | null = null
   private delay: number
 
@@ -261,7 +263,15 @@ export class RelayNodeHost {
   }
 
   get connected(): boolean {
-    return this.ws?.readyState === WebSocket.OPEN
+    return this.ws?.readyState === WebSocket.OPEN && (!this.opts.meshOwner || this.meshAuthenticated)
+  }
+
+  sendWebhookSync(hookIds: readonly string[]): boolean {
+    if (this.opts.meshOwner && !this.meshAuthenticated) return false
+    return this.sendPayload({
+      type: 'webhook_sync',
+      hookIds: [...new Set(hookIds.filter(Boolean))],
+    })
   }
 
   start(): void {
@@ -289,6 +299,7 @@ export class RelayNodeHost {
     }
     const ws = new WebSocket(relaySocketUrl(this.opts.relayUrl, params))
     this.ws = ws
+    this.meshAuthenticated = !this.opts.meshOwner
     const heartbeat = createRelayHeartbeat({
       send: (text) => ws.send(text),
       onTimeout: () => {
@@ -300,7 +311,7 @@ export class RelayNodeHost {
       this.delay = this.opts.minDelayMs ?? 1_000
       heartbeat.start()
       this.opts.log?.info('[node-relay] connected')
-      this.opts.onStatus?.(true)
+      if (!this.opts.meshOwner) this.opts.onStatus?.(true)
     })
     ws.on('message', (raw) => {
       if (heartbeat.onMessage(raw.toString())) return
@@ -312,6 +323,7 @@ export class RelayNodeHost {
       heartbeat.stop()
       if (this.ws !== ws) return
       this.ws = null
+      this.meshAuthenticated = false
       for (const slot of this.slots.values()) slot.remoteClose(1006, 'relay_closed')
       this.slots.clear()
       this.opts.onPhoneDisconnected?.()
@@ -339,6 +351,12 @@ export class RelayNodeHost {
         if (!nonce || !this.opts.meshOwner || !this.ws || this.ws.readyState !== WebSocket.OPEN) return
         const sig = this.opts.meshOwner.signChallenge(this.opts.roomId, nonce)
         this.ws.send(JSON.stringify({ type: 'mesh_proof', publicKey: this.opts.meshOwner.publicKeyHex, sig }))
+        return
+      }
+      case 'mesh_owner': {
+        if (!this.opts.meshOwner || this.meshAuthenticated) return
+        this.meshAuthenticated = true
+        this.opts.onStatus?.(true)
         return
       }
       case 'channel': {
@@ -369,6 +387,17 @@ export class RelayNodeHost {
           )
         }
         return
+      case 'webhook_synced': {
+        const rawTokens = (frame as { tokens?: unknown }).tokens
+        if (rawTokens && typeof rawTokens === 'object' && !Array.isArray(rawTokens)) {
+          const tokens: Record<string, string> = {}
+          for (const [k, v] of Object.entries(rawTokens as Record<string, unknown>)) {
+            if (typeof v === 'string' && v) tokens[k] = v
+          }
+          this.opts.onWebhookSynced?.(tokens)
+        }
+        return
+      }
       case 'webhook_request': {
         if (!this.opts.onWebhookRequest) {
           const deliveryId = typeof (frame as { deliveryId?: unknown }).deliveryId === 'string'

@@ -12,6 +12,7 @@ import type {
   UpdateAutomationRequest,
 } from '@superone/shared/agent-types'
 import type { AutomationService, AutomationStore } from '../automations/index'
+import type { WebhookTriggerInput } from '../webhooks/types'
 import type { AuthenticatedClient } from './auth-service'
 import type { ProjectsPort, RpcResult } from './rpc-context'
 import { asRecord, mapThrown, requireScopes } from './rpc-helpers'
@@ -20,7 +21,7 @@ export interface AutomationRpcContext {
   client: AuthenticatedClient
   projects: Pick<ProjectsPort, 'get'> & { touch?(projectId: string): void }
   automations: Pick<AutomationStore, 'listForProject' | 'get' | 'create' | 'update' | 'delete'>
-  automationService: Pick<AutomationService, 'runNow'>
+  automationService: Pick<AutomationService, 'runNow'> & Partial<Pick<AutomationService, 'triggerFromWebhook'>>
 }
 
 function toNodeAutomation(row: {
@@ -383,12 +384,54 @@ export async function handleAutomationRunNow(
   }
 }
 
+export async function handleAutomationTriggerFromWebhook(
+  payload: unknown,
+  ctx: AutomationRpcContext,
+): Promise<RpcResult> {
+  const denied = requireScopes(ctx.client, OPERATION_SCOPES.operateSession)
+  if (denied) return denied
+  if (!ctx.automationService.triggerFromWebhook) {
+    return { error: { code: 'failed_precondition', message: 'triggerFromWebhook is not supported on this host' } }
+  }
+  const p = asRecord(payload)
+  const automationId = String(p.automationId ?? '').trim()
+  const webhookId = String(p.webhookId ?? '').trim()
+  const webhookName = String(p.webhookName ?? '').trim()
+  const deliveryId = String(p.deliveryId ?? '').trim()
+  const hookId = String(p.hookId ?? '').trim()
+  const receivedAt = typeof p.receivedAt === 'string' && p.receivedAt ? p.receivedAt : new Date().toISOString()
+  if (!automationId || !webhookId || !deliveryId) {
+    return { error: { code: 'invalid_argument', message: 'automationId, webhookId, and deliveryId are required' } }
+  }
+  try {
+    const input: WebhookTriggerInput = {
+      automationId,
+      webhookId,
+      webhookName: webhookName || 'Webhook',
+      deliveryId,
+      hookId,
+      receivedAt,
+      ...(typeof p.targetKey === 'string' && p.targetKey ? { targetKey: p.targetKey } : {}),
+      ...(typeof p.sessionKey === 'string' && p.sessionKey ? { sessionKey: p.sessionKey } : {}),
+      ...(p.concurrency === 'skip' || p.concurrency === 'queue-latest' ? { concurrency: p.concurrency } : {}),
+      ...(typeof p.summary === 'string' && p.summary ? { summary: p.summary } : {}),
+      ...(p.payload !== undefined ? { payload: p.payload } : {}),
+      ...(typeof p.dedupKey === 'string' && p.dedupKey ? { dedupKey: p.dedupKey } : {}),
+    }
+    const result = await ctx.automationService.triggerFromWebhook(input)
+    return { result }
+  } catch (err) {
+    return mapThrown(err)
+  }
+}
+
 const AUTOMATION_HANDLERS: Readonly<Record<string, (payload: unknown, ctx: AutomationRpcContext, method: string) => RpcResult | Promise<RpcResult>>> = {
   'automation.list': (payload, ctx) => handleAutomationList(payload, ctx),
   'automation.create': (payload, ctx) => handleAutomationCreate(payload, ctx),
   'automation.update': (payload, ctx) => handleAutomationUpdate(payload, ctx),
   'automation.delete': (payload, ctx) => handleAutomationDelete(payload, ctx),
   'automation.runNow': (payload, ctx) => handleAutomationRunNow(payload, ctx),
+  'automation.triggerFromWebhook': (payload, ctx) => handleAutomationTriggerFromWebhook(payload, ctx),
 }
 
 /** Every method this table serves. */

@@ -6811,6 +6811,7 @@ export type Messages = {
     nameLabel: string
     namePlaceholder: string
     toggleEnabled: string
+    secretConfiguredRemote: string
     deleteConfirmTitle: string
     deleteConfirmDescription: string
     descriptionLabel: string
@@ -13780,6 +13781,7 @@ export const en: Messages = {
     nameLabel: 'Name',
     namePlaceholder: 'Webhook name',
     toggleEnabled: 'Enable webhook',
+    secretConfiguredRemote: 'Configured on host',
     deleteConfirmTitle: 'Unlink "{{name}}"?',
     deleteConfirmDescription: 'This revokes the endpoint URL and deletes its secrets. Project files stay where they are.',
     descriptionLabel: 'Description',

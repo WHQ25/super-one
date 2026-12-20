@@ -15,6 +15,7 @@ function fileName(path: string): string {
 
 export function WebhookSourceFileCard({
   filePath,
+  isLocal = true,
   fallbackName,
   script,
   deployedScript,
@@ -28,6 +29,7 @@ export function WebhookSourceFileCard({
   secretNames,
 }: {
   filePath?: string
+  isLocal?: boolean
   fallbackName: string
   script: string
   deployedScript?: string
@@ -64,9 +66,15 @@ export function WebhookSourceFileCard({
         onClick={() => setOpen((value) => !value)}
       >
         <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
-          <span className="min-w-0 max-w-full overflow-hidden" onClick={(event) => event.stopPropagation()}>
-            <FileChip name={name} title={name} filePath={filePath} className="text-xs leading-4" />
-          </span>
+          {isLocal ? (
+            <span className="min-w-0 max-w-full overflow-hidden" onClick={(event) => event.stopPropagation()}>
+              <FileChip name={name} title={name} filePath={filePath} className="text-xs leading-4" />
+            </span>
+          ) : (
+            <span className="truncate font-mono text-xs leading-4 text-foreground" title={filePath ?? name}>
+              {name}
+            </span>
+          )}
           {lineDelta ? (
             <span
               data-testid={testId ? `${testId}-diff` : undefined}

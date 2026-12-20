@@ -6878,6 +6878,7 @@ export const zh: Messages = {
     nameLabel: '名称',
     namePlaceholder: 'Webhook 名称',
     toggleEnabled: '启用 Webhook',
+    secretConfiguredRemote: '已在主机上配置',
     deleteConfirmTitle: '取消关联“{{name}}”？',
     deleteConfirmDescription: '这会吊销端点 URL 并删除其密钥，项目文件将保留在原处。',
     descriptionLabel: '描述',

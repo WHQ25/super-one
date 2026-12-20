@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getWebhook, getWebhookSecrets } from '../db/db-webhooks'
+import {
+  deleteWebhookSessionBindingsForSession,
+  deleteWebhookSessionBindingsForSessions,
+  getWebhook,
+  getWebhookSecrets,
+} from '../db/db-webhooks'
+import { notifySessionsDeleted, notifySessionSettled } from '../session/session-list-watch'
 import { DesktopWebhookService } from './webhook-service'
 
 vi.mock('../logger', () => ({
@@ -15,24 +21,36 @@ vi.mock('../db/db-automations', () => ({
 }))
 
 vi.mock('../db/db-webhooks', () => ({
+  bindWebhookSession: vi.fn(),
+  deleteWebhookSessionBindingsForSession: vi.fn(() => 0),
+  deleteWebhookSessionBindingsForSessions: vi.fn(() => 0),
   findWebhookByHookId: vi.fn(),
   getWebhook: vi.fn(),
   getWebhookSecrets: vi.fn(),
-  insertWebhookDelivery: vi.fn(),
+  getWebhookSessionBinding: vi.fn(),
+  isWebhookSessionActive: vi.fn(() => true),
+  listEnabledWebhookHookIds: vi.fn(() => []),
   listWebhookDeliveries: vi.fn(() => []),
+  listWebhookSecretNames: vi.fn(() => []),
+  listWebhookSessionBindings: vi.fn(() => []),
   listWebhooks: vi.fn(() => []),
+  unbindWebhookSession: vi.fn(() => false),
 }))
 
 const originalFetch = globalThis.fetch
+const services: DesktopWebhookService[] = []
 
 function makeService(ctx: { relayUrl: string; channelKeyHex: string; connected: boolean } | null) {
-  return new DesktopWebhookService({
+  const service = new DesktopWebhookService({
     getRelayContext: () => ctx,
     triggerAutomation: vi.fn(async () => ({ status: 'started' as const })),
   })
+  services.push(service)
+  return service
 }
 
 afterEach(() => {
+  while (services.length > 0) services.pop()?.dispose()
   globalThis.fetch = originalFetch
   vi.restoreAllMocks()
 })
@@ -113,5 +131,26 @@ describe('WebhookService dry runs', () => {
     expect((await service.testWebhook({ ...draft, testSecrets: { TOKEN: 'test' } })).ok).toBe(true)
     expect(getWebhookSecrets).toHaveBeenCalledTimes(1)
     service.dispose()
+  })
+})
+
+describe('WebhookService session binding lifecycle', () => {
+  it('deletes session bindings when sessions are deleted or settled and unsubscribes on dispose', () => {
+    vi.mocked(deleteWebhookSessionBindingsForSession).mockClear()
+    vi.mocked(deleteWebhookSessionBindingsForSessions).mockClear()
+    const service = makeService(null)
+
+    notifySessionsDeleted(['s_deleted'])
+    notifySessionSettled('s_settled')
+    expect(deleteWebhookSessionBindingsForSessions).toHaveBeenCalledTimes(1)
+    expect(deleteWebhookSessionBindingsForSessions).toHaveBeenCalledWith(['s_deleted'])
+    expect(deleteWebhookSessionBindingsForSession).toHaveBeenCalledTimes(1)
+    expect(deleteWebhookSessionBindingsForSession).toHaveBeenCalledWith('s_settled')
+
+    service.dispose()
+    notifySessionsDeleted(['s_after'])
+    notifySessionSettled('s_after')
+    expect(deleteWebhookSessionBindingsForSessions).toHaveBeenCalledTimes(1)
+    expect(deleteWebhookSessionBindingsForSession).toHaveBeenCalledTimes(1)
   })
 })

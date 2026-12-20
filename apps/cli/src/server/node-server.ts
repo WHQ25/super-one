@@ -34,6 +34,12 @@ import type { WorkspaceTailWatchService } from '@superone/runtime/workspace/tail
 import type { IdempotencyService } from '../auth/idempotency'
 import type { ProviderStore } from '../provider/provider-store'
 import type { AutomationService, AutomationStore } from '@superone/runtime/automations'
+import type {
+  NodeWebhookService,
+  RelayWebhookRequestFrame,
+  WebhookSecretStore,
+  WebhookStore,
+} from '@superone/runtime/webhooks'
 import type { DraftControl } from '@superone/runtime/drafts'
 import type { ArtifactZoneService } from '@superone/runtime/workspace'
 import type { SessionProviderStore } from '@superone/runtime/session'
@@ -65,6 +71,9 @@ export interface NodeServerOptions {
   artifacts: ArtifactZoneService
   automations: AutomationStore
   automationService: AutomationService
+  webhooks: WebhookStore
+  webhookSecrets: WebhookSecretStore
+  webhookService: NodeWebhookService
   sessionProviders: SessionProviderStore
   bindHost: string
   /** This node's own links to other members of its mesh; stopped with the server. */
@@ -163,6 +172,9 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
       artifacts: opts.artifacts,
       automations: opts.automations,
       automationService: opts.automationService,
+      webhooks: opts.webhooks,
+      webhookSecrets: opts.webhookSecrets,
+      webhookService: opts.webhookService,
       sessionProviders: opts.sessionProviders,
       hooks,
       startedAt,
@@ -171,11 +183,33 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
       ...(opts.botToolsReloader ? { botToolsReloader: opts.botToolsReloader } : {}),
     }),
   })
-  const meshRelayRoom = keepMeshRelayRoom({
+  let meshRelayRoom: ReturnType<typeof keepMeshRelayRoom> | null = null
+  opts.webhookService.bindRelay({
+    getRelayContext: () => {
+      const ctx = meshRelayRoom?.getRelayContext()
+      if (!ctx) return null
+      return {
+        ...ctx,
+        auth: {
+          kind: 'meshIdentity',
+          publicKeyPem: opts.identity.publicKeyPem,
+          privateKeyPem: opts.identity.privateKeyPem,
+        },
+      }
+    },
+    sendWebhookSync: (hookIds) => meshRelayRoom?.sendWebhookSync(hookIds) ?? false,
+  })
+  meshRelayRoom = keepMeshRelayRoom({
     nodeHome: opts.identity.nodeHome,
     identity: opts.identity,
     enabled: () => hooks.experimentalMeshEnabled?.() === true,
     onSocket: (socket) => server.acceptChannelSocket(socket),
+    onWebhookRequest: (frame) =>
+      opts.webhookService.handleRelayWebhookFrame(frame as unknown as RelayWebhookRequestFrame) as unknown as Promise<Record<string, unknown>>,
+    onWebhookSynced: (tokens) => opts.webhookService.cacheSyncedTokens(tokens),
+    onStatus: (connected) => {
+      if (connected) void opts.webhookService.syncRelayRoutes().catch(() => {})
+    },
   })
   // Where other members reach this node: its listener's private addresses, and its mesh room on its relay.
   const listenPort = Number(new URL(server.url).port)

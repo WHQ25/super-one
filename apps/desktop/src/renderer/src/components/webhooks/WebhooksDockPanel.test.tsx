@@ -3,6 +3,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Automation, Webhook, WebhookDetail, WebhookSource } from '@superone/shared/agent-types'
+import { remoteProjectKey } from '@superone/shared/remote-resource-key'
+import { useAppStore } from '@/stores/app'
+import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import { WebhooksDockPanel } from './WebhooksDockPanel'
 
 function sourceFor(id: string, status: WebhookSource['status'] = 'ok'): WebhookSource {
@@ -470,5 +473,113 @@ describe('WebhooksDockPanel', () => {
     expect(await screen.findByRole('button', { name: /error.*500.*22ms/i })).toBeInTheDocument()
     expect(listWebhookDeliveries).toHaveBeenCalledWith('wh-1', { limit: 30 })
     expect(listWebhookDeliveries).toHaveBeenCalledWith('wh-1', { limit: 30, cursor: '2026-12-19T02:00:00.000Z|dlv_page_1' })
+  })
+
+  it('routes list, detail, and secret status to the active remote environment without local open-folder', async () => {
+    const prevFolder = useAppStore.getState().currentFolder
+    const prevEnv = (window as unknown as { environment?: unknown }).environment
+    const callWebhook = vi.fn(async (_conn: string, method: string) => {
+      if (method === 'webhook.list') return { webhooks: [mockWebhook], relayConnected: true }
+      if (method === 'webhook.get') {
+        return {
+          ...mockDetail,
+          secrets: {},
+          secretStatus: { GITHUB_SECRET: 'configured' as const },
+        }
+      }
+      if (method === 'webhook.listDeliveries') return { items: [], nextCursor: null, hasMore: false }
+      return {}
+    })
+    const callAutomation = vi.fn(async () => ({ automations: [mockAutomation] }))
+    const listProjects = vi.fn(async () => [{ projectId: 'proj-1', path: '/srv/repo', name: 'repo' }])
+    ;(window as unknown as { environment: Record<string, unknown> }).environment = {
+      callWebhook,
+      callAutomation,
+      listProjects,
+    }
+    useAppStore.setState({ currentFolder: remoteProjectKey('conn-1', '/srv/repo') })
+    try {
+      const view = render(<WebhooksDockPanel initialWebhookId="wh-1" />)
+      await screen.findByTestId('webhooks-detail-pane')
+      expect(callWebhook).toHaveBeenCalledWith('conn-1', 'webhook.list', {})
+      expect(callWebhook).toHaveBeenCalledWith('conn-1', 'webhook.get', { webhookId: 'wh-1' })
+      expect(callAutomation).toHaveBeenCalledWith('conn-1', 'automation.list', { projectId: 'proj-1' })
+      expect(screen.queryByRole('button', { name: 'Open folder' })).not.toBeInTheDocument()
+      expect(listWebhooks).not.toHaveBeenCalled()
+      view.unmount()
+    } finally {
+      useAppStore.setState({ currentFolder: prevFolder })
+      ;(window as unknown as { environment?: unknown }).environment = prevEnv
+    }
+  })
+
+  it('adds a cross-device automation target with its environmentId and shows the device badge', async () => {
+    const prevEnvs = useMultiHostSidebarStore.getState().environments
+    const prevEnv = (window as unknown as { environment?: unknown }).environment
+    const remoteAuto: Automation = {
+      ...mockAutomation,
+      id: 'auto-gpu',
+      name: 'GPU Triage',
+      projectPath: 'remote:conn-gpu:/srv/gpu-repo',
+    }
+    const callAutomation = vi.fn(async () => ({ automations: [remoteAuto] }))
+    const listProjects = vi.fn(async () => [{ projectId: 'proj-gpu', path: '/srv/gpu-repo', name: 'gpu-repo' }])
+    ;(window as unknown as { environment: Record<string, unknown> }).environment = {
+      callAutomation,
+      listProjects,
+    }
+    useMultiHostSidebarStore.setState({
+      environments: [
+        {
+          environmentId: 'env-local',
+          connectionId: 'local',
+          label: 'My Mac',
+          kind: 'local',
+          connection: 'connected',
+          projectsStatus: 'ready',
+          projectsError: null,
+          checkouts: [],
+        },
+        {
+          environmentId: 'env-gpu',
+          connectionId: 'conn-gpu',
+          label: 'GPU Server',
+          kind: 'cli-node',
+          connection: 'connected',
+          projectsStatus: 'ready',
+          projectsError: null,
+          checkouts: [],
+        },
+      ],
+    })
+    try {
+      const view = render(<WebhooksDockPanel initialWebhookId="wh-1" />)
+      await screen.findByTestId('webhooks-detail-pane')
+
+      fireEvent.click(screen.getByRole('button', { name: 'Add automation' }))
+      const remoteOption = await screen.findByRole('button', { name: /GPU Triage/ })
+      expect(remoteOption).toHaveTextContent('GPU Server')
+      fireEvent.click(remoteOption)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => {
+        expect(updateWebhook).toHaveBeenCalledWith(
+          'wh-1',
+          expect.objectContaining({
+            targets: expect.arrayContaining([
+              expect.objectContaining({
+                automationId: 'auto-gpu',
+                environmentId: 'env-gpu',
+                concurrency: 'skip',
+              }),
+            ]),
+          }),
+        )
+      })
+      view.unmount()
+    } finally {
+      useMultiHostSidebarStore.setState({ environments: prevEnvs })
+      ;(window as unknown as { environment?: unknown }).environment = prevEnv
+    }
   })
 })

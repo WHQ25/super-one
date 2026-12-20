@@ -52,6 +52,8 @@ export function nodePaths(nodeHome: string) {
     meshRoster: join(nodeHome, 'secrets', 'mesh-roster.json'),
     /** AES key for provider API secrets at rest (not the ed25519 instance key). */
     providerSecretsKey: join(nodeHome, 'secrets', 'provider-secrets.key'),
+    webhookSecretsJson: join(nodeHome, 'webhook-secrets.json'),
+    webhooksDir: join(nodeHome, 'webhooks'),
     logsDir: join(nodeHome, 'logs'),
     runtimeJson: join(nodeHome, 'runtime.json'),
     /**

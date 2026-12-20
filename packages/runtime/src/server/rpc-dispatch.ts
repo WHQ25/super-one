@@ -345,7 +345,7 @@ export async function dispatchRpc(method: string, payload: unknown, ctx: HostRpc
           return inner.result
         },
         {
-          durable: true,
+          durable: method !== 'webhook.setSecret',
           isReceiptLive: receiptLiveness(method, ctx),
         },
       )

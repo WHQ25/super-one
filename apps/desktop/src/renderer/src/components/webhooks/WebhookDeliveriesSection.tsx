@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ChevronRight, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { WebhookDeliveryRecord } from '@superone/shared/agent-types'
 import { cn } from '@superone/ui/lib/utils'
-import { openSessionLink } from '@/lib/session-links'
+import { desktopSessionLinkPorts, openSessionLink } from '@/lib/session-links'
+import { listWebhookDeliveriesForConnection } from '@/lib/webhook-client'
+import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import { measureSessionListRow, observeSessionListRect } from '../sidebar/session-list-scroll'
 
 const DELIVERY_PAGE_SIZE = 30
@@ -112,10 +114,14 @@ function DeliveryRow({
   entry,
   open,
   onToggle,
+  onOpenSession,
+  envLabelById,
 }: {
   entry: WebhookDeliveryRecord
   open: boolean
   onToggle: () => void
+  onOpenSession: (sessionId: string, targetEnvironmentId?: string) => void
+  envLabelById: Map<string, string>
 }) {
   const { t } = useTranslation()
   const hasRequestHeaders = Boolean(entry.request?.headers && Object.keys(entry.request.headers).length > 0)
@@ -234,11 +240,15 @@ function DeliveryRow({
               <div className="flex flex-wrap gap-1">
                 {entry.triggeredTargets.map((target, idx) => (
                   <span key={idx} className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground">
-                    <span>{target.targetKey ?? target.automationId}: {target.status}{target.reason ? ` (${target.reason})` : ''}</span>
+                    <span>
+                      {target.targetKey ?? target.sessionKey ?? target.sessionId ?? target.automationId}
+                      {target.environmentId ? ` @${envLabelById.get(target.environmentId) ?? target.environmentId}` : ''}: {target.status}
+                      {target.reason ? ` (${target.reason})` : ''}
+                    </span>
                     {target.sessionId ? (
                       <button
                         type="button"
-                        onClick={() => void openSessionLink({ environmentId: 'localhost', sessionId: target.sessionId! })}
+                        onClick={() => onOpenSession(target.sessionId!, target.environmentId)}
                         className="cursor-pointer rounded bg-background/70 px-1 text-primary hover:underline"
                       >
                         {target.sessionId}
@@ -263,15 +273,41 @@ function DeliveryRow({
 }
 
 export function WebhookDeliveriesSection({
+  connectionId = 'local',
   webhookId,
   deliveries,
   scrollContainerRef,
 }: {
+  connectionId?: string
   webhookId?: string
   deliveries: WebhookDeliveryRecord[]
   scrollContainerRef?: RefObject<HTMLDivElement | null>
 }) {
   const { t } = useTranslation()
+  const environments = useMultiHostSidebarStore((s) => s.environments)
+  const hostEnvironmentId = useMemo(
+    () => environments.find((env) => env.connectionId === connectionId)?.environmentId,
+    [environments, connectionId],
+  )
+  const envLabelById = useMemo(
+    () => new Map(environments.map((env) => [env.environmentId, env.label])),
+    [environments],
+  )
+  const handleOpenSession = useCallback(
+    (sessionId: string, targetEnvironmentId?: string) => {
+      void (async () => {
+        const resolvedEnvId =
+          targetEnvironmentId
+          || hostEnvironmentId
+          || (connectionId === 'local' ? await window.environment?.getLocalId?.() : undefined)
+        if (!resolvedEnvId) {
+          throw new Error('Unknown session environment. Add or pair this host in Settings → Environments.')
+        }
+        await openSessionLink({ environmentId: resolvedEnvId, sessionId })
+      })().catch(desktopSessionLinkPorts.onError)
+    },
+    [connectionId, hostEnvironmentId],
+  )
   const [items, setItems] = useState<WebhookDeliveryRecord[]>(deliveries)
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [hasMore, setHasMore] = useState(false)
@@ -280,11 +316,16 @@ export function WebhookDeliveriesSection({
   const [scrollMargin, setScrollMargin] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
   const loadingMoreRef = useRef(false)
-  const seenWebhookIdRef = useRef(webhookId)
+  const paginationGenRef = useRef(0)
+  const scopeKey = `${connectionId}:${webhookId ?? ''}`
+  const seenScopeRef = useRef(scopeKey)
 
   useEffect(() => {
-    if (seenWebhookIdRef.current !== webhookId) {
-      seenWebhookIdRef.current = webhookId
+    if (seenScopeRef.current !== scopeKey) {
+      seenScopeRef.current = scopeKey
+      paginationGenRef.current += 1
+      loadingMoreRef.current = false
+      setLoadingMore(false)
       setItems(deliveries)
       setNextCursor(null)
       setHasMore(false)
@@ -292,15 +333,16 @@ export function WebhookDeliveriesSection({
       return
     }
     setItems((prev) => mergeDeliveries(deliveries, prev))
-  }, [webhookId, deliveries])
+  }, [scopeKey, deliveries])
 
   useEffect(() => {
-    const fetchPage = window.app?.listWebhookDeliveries
-    if (!webhookId || !fetchPage) return
+    if (!webhookId) return
     let cancelled = false
-    void fetchPage(webhookId, { limit: DELIVERY_PAGE_SIZE })
+    const gen = ++paginationGenRef.current
+    loadingMoreRef.current = false
+    void listWebhookDeliveriesForConnection(connectionId, webhookId, { limit: DELIVERY_PAGE_SIZE })
       .then((page) => {
-        if (cancelled) return
+        if (cancelled || paginationGenRef.current !== gen) return
         setItems((prev) => mergeDeliveries(page.items, prev))
         setNextCursor(page.nextCursor)
         setHasMore(page.hasMore)
@@ -308,26 +350,30 @@ export function WebhookDeliveriesSection({
       .catch(() => {})
     return () => {
       cancelled = true
+      paginationGenRef.current += 1
+      loadingMoreRef.current = false
     }
-  }, [webhookId])
+  }, [connectionId, webhookId])
 
   const loadMore = useCallback(() => {
-    const fetchPage = window.app?.listWebhookDeliveries
-    if (!webhookId || !fetchPage || !hasMore || !nextCursor || loadingMoreRef.current) return
+    if (!webhookId || !hasMore || !nextCursor || loadingMoreRef.current) return
+    const gen = paginationGenRef.current
     loadingMoreRef.current = true
     setLoadingMore(true)
-    void fetchPage(webhookId, { limit: DELIVERY_PAGE_SIZE, cursor: nextCursor })
+    void listWebhookDeliveriesForConnection(connectionId, webhookId, { limit: DELIVERY_PAGE_SIZE, cursor: nextCursor })
       .then((page) => {
+        if (paginationGenRef.current !== gen) return
         setItems((prev) => mergeDeliveries(page.items, prev))
         setNextCursor(page.nextCursor)
         setHasMore(page.hasMore)
       })
       .catch(() => {})
       .finally(() => {
+        if (paginationGenRef.current !== gen) return
         loadingMoreRef.current = false
         setLoadingMore(false)
       })
-  }, [webhookId, hasMore, nextCursor])
+  }, [connectionId, webhookId, hasMore, nextCursor])
 
   useLayoutEffect(() => {
     const scroller = scrollContainerRef?.current
@@ -403,6 +449,8 @@ export function WebhookDeliveriesSection({
                     entry={entry}
                     open={open}
                     onToggle={() => setExpandedId(open ? null : entry.deliveryId)}
+                    onOpenSession={handleOpenSession}
+                    envLabelById={envLabelById}
                   />
                 </div>
               )

@@ -7,6 +7,7 @@ const db = vi.hoisted(() => ({
 const service = vi.hoisted(() => ({
   notifyAutomationsListChanged: vi.fn(),
   runAutomationNow: vi.fn(async () => ({ status: 'completed' as const, sessionId: 's-1' })),
+  triggerAutomationFromWebhook: vi.fn(async () => ({ status: 'started' as const, sessionId: 's-wh' })),
 }))
 
 vi.mock('../db/db-automations', () => ({

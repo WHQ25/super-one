@@ -59,3 +59,11 @@ export { createConnectionRpc, type ConnectionRpc, type ConnectionRpcOptions } fr
 export { createFramedWire, type ConnectionWire, type FrameTransport } from './connection-wire'
 export { dialWebSocket, type NodeSocket, type NodeSocketDialer } from './node-socket'
 export { RelayNodeHost, createMeshRelayOwner, createRelayNodeDialer, nodeRelayRoomId } from './relay-node-link'
+export {
+  dispatchWebhookRpc,
+  dispatchWebhookDispatchRpc,
+  WEBHOOK_RPC_METHODS,
+  WEBHOOK_DISPATCH_RPC_METHODS,
+  type WebhookRpcContext,
+  type WebhookDispatchTargetContext,
+} from './rpc-webhooks'

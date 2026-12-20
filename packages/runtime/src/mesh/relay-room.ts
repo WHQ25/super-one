@@ -22,9 +22,16 @@ export function keepMeshRelayRoom(opts: {
   identity: { publicKeyPem: string; privateKeyPem: string }
   enabled: () => boolean
   onSocket: (socket: NodeSocket) => void
+  onWebhookRequest?: (frame: Record<string, unknown>) => Promise<Record<string, unknown> | null>
+  onWebhookSynced?: (tokens: Record<string, string>) => void
+  onStatus?: (connected: boolean) => void
   log?: { info: (message: string) => void; warn: (message: string) => void }
   intervalMs?: number
-}): { stop(): void } {
+}): {
+  stop(): void
+  sendWebhookSync(hookIds: readonly string[]): boolean
+  getRelayContext(): { relayUrl: string; connected: boolean } | null
+} {
   let host: RelayNodeHost | null = null
   let relayUrl = ''
   const check = () => {
@@ -40,7 +47,16 @@ export function keepMeshRelayRoom(opts: {
     relayUrl = next
     if (!next) return
     const owner = createMeshRelayOwner(opts.identity)
-    host = new RelayNodeHost({ relayUrl: next, roomId: owner.roomId, meshOwner: owner.meshOwner, onSocket: opts.onSocket, log: opts.log })
+    host = new RelayNodeHost({
+      relayUrl: next,
+      roomId: owner.roomId,
+      meshOwner: owner.meshOwner,
+      onSocket: opts.onSocket,
+      onWebhookRequest: opts.onWebhookRequest,
+      onWebhookSynced: opts.onWebhookSynced,
+      onStatus: opts.onStatus,
+      log: opts.log,
+    })
     host.start()
   }
   check()
@@ -52,6 +68,13 @@ export function keepMeshRelayRoom(opts: {
       host?.stop()
       host = null
       relayUrl = ''
+    },
+    sendWebhookSync(hookIds) {
+      return host?.sendWebhookSync(hookIds) ?? false
+    },
+    getRelayContext() {
+      if (!relayUrl) return null
+      return { relayUrl, connected: Boolean(host?.connected) }
     },
   }
 }

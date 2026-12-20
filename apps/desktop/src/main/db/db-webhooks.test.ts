@@ -8,8 +8,16 @@ const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
 vi.mock('./database', () => ({ getDb: getDbMock }))
 
 import {
+  bindWebhookSession,
   createWebhook,
+  deleteWebhook,
+  deleteWebhookSessionBindingsForSession,
+  deleteWebhookSessionBindingsForSessions,
   getWebhook,
+  getWebhookSessionBinding,
+  isWebhookSessionActive,
+  listWebhookSessionBindings,
+  unbindWebhookSession,
   updateWebhook,
   listWebhooks,
   ensureWebhookStorageSchema,
@@ -28,11 +36,11 @@ describe('db-webhooks delivery persistence', () => {
 
   afterEach(() => db.close())
 
-  it('creates only the endpoint and delivery tables and can initialize twice', () => {
+  it('creates the endpoint, delivery, and session binding tables and can initialize twice', () => {
     ensureWebhookStorageSchema(db)
     ensureWebhookStorageSchema(db)
     expect(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").pluck().all())
-      .toEqual(['webhook_deliveries', 'webhooks'])
+      .toEqual(['webhook_deliveries', 'webhook_session_bindings', 'webhooks'])
     expect(listWebhooks()).toEqual([])
   })
 
@@ -168,5 +176,66 @@ describe('db-webhooks delivery persistence', () => {
     expect(page2.items.map((item) => item.deliveryId)).toEqual(['d_2', 'd_1'])
     expect(page2.hasMore).toBe(false)
     expect(page2.nextCursor).toBeNull()
+  })
+
+  describe('session bindings', () => {
+    let directory: string
+
+    beforeEach(() => {
+      ensureWebhookStorageSchema(db)
+      db.exec('CREATE TABLE sessions (id TEXT PRIMARY KEY NOT NULL, is_settled INTEGER NOT NULL DEFAULT 0)')
+      directory = mkdtempSync(join(tmpdir(), 'webhook-bindings-'))
+      writeFileSync(join(directory, 'handler.mjs'), 'export default () => 1')
+    })
+
+    afterEach(() => rmSync(directory, { recursive: true, force: true }))
+
+    it('enforces unique active binding keys per webhook and replaces settled or deleted sessions', () => {
+      db.prepare('INSERT INTO sessions (id, is_settled) VALUES (?, ?)').run('s_1', 0)
+      db.prepare('INSERT INTO sessions (id, is_settled) VALUES (?, ?)').run('s_2', 0)
+
+      expect(isWebhookSessionActive('s_1')).toBe(true)
+      expect(bindWebhookSession('wh_1', 'org/repo#42', 's_1')).toMatchObject({ ok: true, binding: { key: 'org/repo#42', sessionId: 's_1' } })
+      expect(bindWebhookSession('wh_1', 'org/repo#42', 's_1')).toMatchObject({ ok: true, binding: { key: 'org/repo#42', sessionId: 's_1' } })
+      expect(bindWebhookSession('wh_1', 'org/repo#42', 's_2')).toEqual({ ok: false, reason: 'already_bound', existingSessionId: 's_1' })
+      expect(bindWebhookSession('wh_2', 'org/repo#42', 's_2')).toMatchObject({ ok: true, binding: { key: 'org/repo#42', sessionId: 's_2' } })
+
+      db.prepare('UPDATE sessions SET is_settled = 1 WHERE id = ?').run('s_1')
+      expect(isWebhookSessionActive('s_1')).toBe(false)
+      expect(bindWebhookSession('wh_1', 'org/repo#42', 's_2')).toMatchObject({ ok: true, binding: { key: 'org/repo#42', sessionId: 's_2' } })
+      expect(getWebhookSessionBinding('wh_1', 'org/repo#42')?.sessionId).toBe('s_2')
+    })
+
+    it('matches binding prefixes literally without wildcard expansion', () => {
+      db.prepare('INSERT INTO sessions (id, is_settled) VALUES (?, ?), (?, ?), (?, ?)').run('s_1', 0, 's_2', 0, 's_3', 0)
+      bindWebhookSession('wh_1', 'org/repo#42:triage', 's_1')
+      bindWebhookSession('wh_1', 'org/repo#42:security', 's_2')
+      bindWebhookSession('wh_1', 'org/repo#420:triage', 's_3')
+      bindWebhookSession('wh_1', '100%_literal:a', 's_1')
+      bindWebhookSession('wh_1', '100X_literal:b', 's_2')
+
+      expect(listWebhookSessionBindings('wh_1', 'org/repo#42:').map((b) => b.key).sort())
+        .toEqual(['org/repo#42:security', 'org/repo#42:triage'])
+      expect(listWebhookSessionBindings('wh_1', '100%_').map((b) => b.key))
+        .toEqual(['100%_literal:a'])
+    })
+
+    it('cleans up bindings on unbind, session cleanup, and webhook deletion', () => {
+      const wh = createWebhook({ name: 'Issue Hook', directory })
+      db.prepare('INSERT INTO sessions (id, is_settled) VALUES (?, ?), (?, ?), (?, ?)').run('s_1', 0, 's_2', 0, 's_3', 0)
+      bindWebhookSession(wh.id, 'k1', 's_1')
+      bindWebhookSession(wh.id, 'k2', 's_2')
+      bindWebhookSession(wh.id, 'k3', 's_3')
+
+      expect(unbindWebhookSession(wh.id, 'k1')).toBe(true)
+      expect(unbindWebhookSession(wh.id, 'k1')).toBe(false)
+      expect(deleteWebhookSessionBindingsForSession('s_2')).toBe(1)
+      expect(deleteWebhookSessionBindingsForSessions(['s_3'])).toBe(1)
+      expect(listWebhookSessionBindings(wh.id)).toEqual([])
+
+      bindWebhookSession(wh.id, 'k4', 's_1')
+      expect(deleteWebhook(wh.id)).toBe(true)
+      expect(listWebhookSessionBindings(wh.id)).toEqual([])
+    })
   })
 })

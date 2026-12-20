@@ -63,6 +63,13 @@ export function runAutomationNow(automationId: string): Promise<AutomationRunRes
   return boundService.runNow(automationId)
 }
 
+export function triggerAutomationFromWebhook(
+  input: WebhookTriggerInput,
+): Promise<{ status: 'started' | 'queued' | 'skipped' | 'error'; reason?: string; sessionId?: string }> {
+  if (!boundService) return Promise.resolve({ status: 'error', reason: 'automation_service_unavailable' })
+  return boundService.triggerFromWebhook(input)
+}
+
 export class AutomationService {
   private pollInterval: ReturnType<typeof setInterval> | null = null
   private runningAutomations = new Set<string>()
@@ -138,6 +145,7 @@ export class AutomationService {
       automationName: automation.name,
       webhookId: input.webhookId,
       webhookName: input.webhookName,
+      ...(input.sessionKey ? { sessionKey: input.sessionKey } : {}),
       deliveryId: input.deliveryId,
       receivedAt: input.receivedAt,
       ...(input.summary ? { summary: input.summary } : {}),

@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowUpRight, CalendarClock, Check, ChevronDown, ChevronRigh
 import { useTranslation } from 'react-i18next'
 import type { Automation, Webhook } from '@superone/shared/agent-types'
 import { computeNextRunAt } from '@superone/runtime/automations/schedule'
-import { parseRemoteProjectKey, remoteProjectKey } from '@superone/shared/remote-resource-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { Button } from '@superone/ui/components/ui/button'
 import {
   DropdownMenu,
@@ -20,10 +20,10 @@ import { useScrollEdgeFade } from '@superone/ui/lib/use-scroll-edge-fade'
 import { cn } from '@superone/ui/lib/utils'
 import { closeAutomationComposer, openCreateAutomation, openEditAutomation } from '@/lib/automation-composer-actions'
 import { openWebhooksTab } from '@/lib/activity/activity-panel-api'
-import { onProjectAutomationsChanged, updateProjectAutomation } from '@/lib/automation-client'
+import { listAutomationsForConnection, onProjectAutomationsChanged, updateProjectAutomation } from '@/lib/automation-client'
+import { listWebhooksForConnection, onConnectionWebhooksChanged } from '@/lib/webhook-client'
 import { useAppStore } from '@/stores/app'
 import { useAutomationComposerStore } from '@/stores/automation-composer'
-import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import { AutomationHeaderActions } from './AutomationHeaderActions'
 import { AutomationPane } from './AutomationPane'
 import { formatAutomationScheduleDetail, formatAutomationScheduleType } from './AutomationScheduleControl'
@@ -33,36 +33,6 @@ function basename(path: string): string {
   const hostPath = parseRemoteProjectKey(path)?.path ?? path
   const parts = hostPath.split(/[\\/]/).filter(Boolean)
   return parts[parts.length - 1] ?? hostPath
-}
-
-async function listAutomationsForConnection(connectionId: string): Promise<Automation[]> {
-  if (connectionId === 'local') {
-    const list = await window.app?.listAllAutomations?.().catch(() => [])
-    return Array.isArray(list) ? list : []
-  }
-
-  const envApi = window.environment
-  if (!envApi?.callAutomation) return []
-
-  const listedProjects = envApi.listProjects
-    ? await envApi.listProjects(connectionId).catch(() => [])
-    : []
-  const fallbackCheckouts = useMultiHostSidebarStore.getState().environments
-    .find((bucket) => bucket.connectionId === connectionId)?.checkouts ?? []
-
-  const projects = listedProjects.length > 0
-    ? listedProjects.map((p) => ({ projectId: p.projectId, path: p.path }))
-    : fallbackCheckouts.map((c) => ({ projectId: c.projectId, path: parseRemoteProjectKey(c.pathKey)?.path ?? c.pathKey }))
-
-  const results = await Promise.all(
-    projects.map(async (project) => {
-      const res = await envApi.callAutomation(connectionId, 'automation.list', { projectId: project.projectId }).catch(() => null)
-      if (!res?.automations) return []
-      const projectPath = remoteProjectKey(connectionId, project.path)
-      return res.automations.map((automation) => ({ ...automation, projectPath }))
-    }),
-  )
-  return results.flat()
 }
 
 function formatNextRunTime(iso: string | undefined): string | null {
@@ -197,9 +167,7 @@ export function AutomationsDockPanel() {
     let cancelled = false
     void Promise.all([
       listAutomationsForConnection(activeConnectionId),
-      activeConnectionId === 'local'
-        ? (window.app?.listWebhooks?.().catch(() => []) ?? Promise.resolve([]))
-        : Promise.resolve([]),
+      listWebhooksForConnection(activeConnectionId),
     ]).then(([autoList, whList]) => {
       if (cancelled) return
       setAutomations(autoList)
@@ -209,15 +177,22 @@ export function AutomationsDockPanel() {
   }, [activeConnectionId, revision])
 
   useEffect(() => {
-    const unsubAuto = window.app?.onAutomationsChanged?.(loadAll)
-    const unsubWh = window.app?.onWebhooksChanged?.(loadAll)
-    const unsubProjectAuto = onProjectAutomationsChanged(loadAll)
+    const unsubAuto = activeConnectionId === 'local' ? window.app?.onAutomationsChanged?.(loadAll) : undefined
+    const unsubWh = activeConnectionId === 'local' ? window.app?.onWebhooksChanged?.(loadAll) : undefined
+    const unsubRemoteWh = onConnectionWebhooksChanged(({ connectionId: connId }) => {
+      if (connId === activeConnectionId) loadAll()
+    })
+    const unsubProjectAuto = onProjectAutomationsChanged((projectPath) => {
+      const changedConnId = parseRemoteProjectKey(projectPath)?.connectionId ?? 'local'
+      if (changedConnId === activeConnectionId) loadAll()
+    })
     return () => {
       unsubAuto?.()
       unsubWh?.()
+      unsubRemoteWh()
       unsubProjectAuto()
     }
-  }, [loadAll])
+  }, [activeConnectionId, loadAll])
 
   const projects = useMemo(() => {
     const unique = new Set(automations.map((a) => a.projectPath))

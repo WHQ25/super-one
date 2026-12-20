@@ -107,6 +107,9 @@ function baseCtx(over: Partial<RpcContext> & { settingsConfigPath: string }): Rp
     artifacts: {} as RpcContext['artifacts'],
     automations: {} as RpcContext['automations'],
     automationService: {} as RpcContext['automationService'],
+    webhooks: {} as RpcContext['webhooks'],
+    webhookSecrets: {} as RpcContext['webhookSecrets'],
+    webhookService: {} as RpcContext['webhookService'],
     sessionProviders: {
       list: () => [],
       listByHarness: () => [],

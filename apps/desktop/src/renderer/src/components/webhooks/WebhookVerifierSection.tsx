@@ -13,6 +13,7 @@ import { WebhookSecretsSection } from './WebhookSecretsSection'
 import { WebhookSourceFileCard } from './WebhookSourceFileCard'
 
 export function WebhookVerifierSection({
+  connectionId = 'local',
   webhookId,
   verifier,
   verifierScript,
@@ -21,11 +22,13 @@ export function WebhookVerifierSection({
   source,
   secretNames,
   secrets,
+  secretStatus,
   onPresetChange,
   onVerifierScriptChange,
   onSecretsChanged,
   onSecretNamesChange,
 }: {
+  connectionId?: string
   webhookId: string
   verifier: WebhookVerifierConfig
   verifierScript: string
@@ -34,6 +37,7 @@ export function WebhookVerifierSection({
   source?: WebhookSource
   secretNames: string[]
   secrets: Record<string, string>
+  secretStatus?: Record<string, 'configured' | 'missing'>
   onPresetChange: (preset: WebhookVerifierPreset, nextSecretNames: string[], nextScript: string) => Promise<void> | void
   onVerifierScriptChange: (next: string) => void
   onSecretsChanged: () => void
@@ -85,9 +89,11 @@ export function WebhookVerifierSection({
         <>
           <div className="border-t border-border/50 pt-3">
             <WebhookSecretsSection
+              connectionId={connectionId}
               webhookId={webhookId}
               secretNames={secretNames}
               secrets={secrets}
+              secretStatus={secretStatus}
               onChanged={onSecretsChanged}
               onSecretNamesChange={onSecretNamesChange}
             />
@@ -97,6 +103,7 @@ export function WebhookVerifierSection({
             <WebhookSourceFileCard
               testId="webhook-verifier-row"
               filePath={source?.verifierFile}
+              isLocal={connectionId === 'local'}
               fallbackName="verifier.mjs"
               script={verifierScript}
               deployedScript={deployedVerifierScript}

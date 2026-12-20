@@ -36,7 +36,7 @@ webhooks/<name>/verifier.mjs   # optional, generated automatically when a verifi
 
 `handler.mjs` is preferred (`handler.js` and `handler.ts` are also accepted; a `.ts` file must already be JavaScript the worker can evaluate). Same rule for `verifier.mjs`. The worker evaluates file text as an ESM module string, so relative imports do not resolve. Keep scripts self-contained and test them with the project test runner.
 
-`name`, optional `description`, `methods`, `verifier`, `secretNames`, `targets` (`key`, `automationId`, optional `concurrency` of `skip` or `queue-latest`), `timeoutMs`, and `cooldownSeconds` are stored on the host via `webhook_apply`. `hookId`, the Relay token, secret values, `enabled`, and delivery logs stay on the host too. One webhook points at one directory. File edits are drafts. Deploy both scripts by calling `webhook_apply` with `action: "update"`, `id`, and the project-relative `path` again, or use Save in the Webhooks panel. Updating metadata alone keeps the deployed handler. A missing directory or deleted project fails closed. Secret values must use names declared in `secretNames`.
+`name`, optional `description`, `methods`, `verifier`, `secretNames`, `targets` (`key`, `automationId`, optional `environmentId` for cross-device targets, optional `concurrency` of `skip` or `queue-latest`), `timeoutMs`, and `cooldownSeconds` are stored on the host via `webhook_apply`. `hookId`, the Relay token, secret values, `enabled`, and delivery logs stay on the host too. One webhook points at one directory. File edits are drafts. Deploy both scripts by calling `webhook_apply` with `action: "update"`, `id`, and the project-relative `path` again, or use Save in the Webhooks panel. Updating metadata alone keeps the deployed handler. A missing directory or deleted project fails closed. Secret values must use names declared in `secretNames`.
 
 ## Verification (`verifier.mjs` & presets)
 
@@ -64,20 +64,27 @@ Pass `verifier: { preset, secretName?, headerName?, prefix?, encoding?, toleranc
 Define `export default async function handle(req, ctx)` (or `async function handle(req, ctx)`). Runs only after verification passes:
 
 - `req`: `{ deliveryId, hookId, method, path, query, headers (lowercased), rawBody, json, receivedAt }`
-- `ctx.targets`: bound target automations `[{ key, automationId, name, projectPath, enabled, concurrency }]`
+- `ctx.targets`: bound target automations `[{ key, automationId, environmentId?, name, projectPath, enabled, concurrency }]`
 - `ctx.verified`: optional data returned by `verifier.mjs`
 - `ctx.dryRun`: `boolean`
-- `await ctx.trigger(targetKeyOrAutomationId, { summary?, payload?, dedupKey? })`: triggers a target automation across any project (may be called 0, 1, or many times for routing/fan-out)
+- `await ctx.trigger(targetKeyOrAutomationId, { summary?, payload?, dedupKey?, sessionKey?, environmentId? })`: triggers a target automation locally or on another permitted mesh device (`environmentId` from the target config or call overrides). Requires the target device to grant this host the `agent` capability (`session:operate`).
   - `payload` is injected into the session prompt as `<webhook_payload>` (truncated at 16 KB) and consumes tokens on every run. Include only information useful to the triggered task and omit anything unused (delivery logs include bounded request and response bodies). Omit `payload` if the task needs no event data.
   - `summary` is a short UI label for the chat chip and delivery log; it is not sent to the model.
+  - `sessionKey` (optional, unique per webhook): binds the newly created session (and its `environmentId`, if remote) to that key so later events automatically route back to the same session on the same device. If an active (non-settled, non-deleted) session is already bound to `sessionKey`, `ctx.trigger` skips creating a duplicate and returns `{ status: 'skipped', reason: 'session_already_bound', sessionId }`.
+- `await ctx.sendToSession(sessionKeyOrSessionId, { prompt?, summary?, payload?, dedupKey?, concurrency?, environmentId? })`: sends a follow-up message directly to an existing session locally or on another permitted mesh device. Resolves `sessionKey` via this webhook's bindings first (inheriting the bound `environmentId`), or treats the value as a literal `sessionId`.
+  - Unloaded sessions are resumed passively. While streaming, `concurrency` defaults to `'queue'` (queued as `'next'`), and also accepts `'skip'` or `'queue-latest'`.
+  - `payload` is wrapped in `<webhook_payload>` just like `ctx.trigger`.
+- `await ctx.bindSession(key, sessionId, { environmentId? })`: binds a unique `key` (scoped to this webhook) to an active session. Idempotent for the same `(sessionId, environmentId)`; returns `{ ok: false, reason: 'already_bound', existingSessionId }` if another active session holds `key`.
+- `await ctx.unbindSession(key)`: removes a binding manually (e.g. when an issue closes). Bindings are also removed automatically when their session is settled or deleted.
+- `await ctx.findBindings(prefix?)`: lists this webhook's bindings, optionally filtered by exact string prefix (e.g. `'owner/repo#42:'` to fan out across multiple sessions created for the same issue with distinct keys).
 
 ### Return values
 
-Return value is strictly the HTTP response sent back to the external caller (triggering automations happens only via `await ctx.trigger(...)`):
+Return value is strictly the HTTP response sent back to the external caller (triggering automations or messaging sessions happens only via `await ctx.trigger(...)` or `await ctx.sendToSession(...)`):
 
 - `{ status: 200, headers?: {...}, body?: ... }`
 - Fetch `Response`
-- Any JSON value or string (defaults to `200`, or `202` if `ctx.trigger` started/queued a target)
+- Any JSON value or string (defaults to `200`, or `202` if `ctx.trigger` or `ctx.sendToSession` started/queued a target)
 - `undefined` / `null` (defaults to `200 { ok: true }`, or `202 { ok: true, triggered: N }` if triggered)
 
 ## Debugging webhooks
@@ -90,3 +97,4 @@ Return value is strictly the HTTP response sent back to the external caller (tri
      ```bash
      sqlite3 -readonly "$DB_PATH" "SELECT received_at, status, http_status, duration_ms, triggered_targets_json FROM webhook_deliveries WHERE webhook_id = '<id>' ORDER BY received_at DESC LIMIT 20;"
      ```
+3. Session bindings live in `webhook_session_bindings` (`webhook_id`, `binding_key`, `session_id`, `environment_id`, `created_at`, `updated_at`).

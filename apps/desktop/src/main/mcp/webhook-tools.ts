@@ -98,10 +98,11 @@ function parseSecretNameList(raw: unknown, field: string): string[] | { error: s
 
 function toTargetViews(targets: readonly WebhookTarget[]): WebhookConfirmTargetView[] {
   return targets.map((t) => {
-    const automation = getAutomation(t.automationId)
+    const automation = t.environmentId ? undefined : getAutomation(t.automationId)
     return {
       key: t.key,
       automationId: t.automationId,
+      ...(t.environmentId ? { environmentId: t.environmentId } : {}),
       ...(automation ? { automationName: automation.name, projectPath: automation.projectPath } : {}),
       ...(t.concurrency ? { concurrency: t.concurrency } : {}),
     }
@@ -370,9 +371,14 @@ function parseTargets(raw: unknown): WebhookTarget[] | undefined | { error: stri
     if (rec.concurrency !== undefined && rec.concurrency !== 'skip' && rec.concurrency !== 'queue-latest') {
       return { error: `Invalid target concurrency for ${key}.` }
     }
+    if (rec.environmentId !== undefined && typeof rec.environmentId !== 'string') {
+      return { error: `Invalid target environmentId for ${key}.` }
+    }
+    const environmentId = typeof rec.environmentId === 'string' && rec.environmentId.trim() ? rec.environmentId.trim() : undefined
     out.push({
       key,
       automationId,
+      ...(environmentId ? { environmentId } : {}),
       ...(rec.concurrency === 'skip' || rec.concurrency === 'queue-latest' ? { concurrency: rec.concurrency } : {}),
     })
   }
@@ -806,6 +812,7 @@ export function registerWebhookTools(server: McpServer, deps: BuiltInSuperoneToo
         targets: z.array(z.object({
           key: z.string(),
           automationId: z.string(),
+          environmentId: z.string().optional(),
           concurrency: z.enum(['skip', 'queue-latest']).optional(),
         })).optional(),
         timeoutMs: z.number().int().optional(),

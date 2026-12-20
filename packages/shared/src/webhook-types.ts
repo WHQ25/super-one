@@ -2,6 +2,16 @@ export type WebhookMethod = 'POST' | 'GET' | 'PUT' | 'PATCH' | 'DELETE'
 
 export type WebhookTargetConcurrency = 'skip' | 'queue-latest'
 
+export type WebhookSessionConcurrency = 'queue' | 'skip' | 'queue-latest'
+
+export interface WebhookSessionBinding {
+  key: string
+  sessionId: string
+  environmentId?: string
+  createdAt: string
+  updatedAt: string
+}
+
 export type WebhookVerifierPreset =
   | 'none'
   | 'github'
@@ -27,6 +37,7 @@ export interface WebhookVerifierConfig {
 export interface WebhookTarget {
   key: string
   automationId: string
+  environmentId?: string
   concurrency?: WebhookTargetConcurrency
 }
 
@@ -111,8 +122,11 @@ export interface UpdateWebhookRequest {
 }
 
 export interface WebhookDeliveryTargetResult {
+  kind?: 'automation' | 'session'
   automationId: string
   targetKey?: string
+  environmentId?: string
+  sessionKey?: string
   status: 'started' | 'queued' | 'skipped' | 'error' | 'simulated'
   reason?: string
   sessionId?: string
@@ -179,7 +193,9 @@ export interface WebhookDetail {
   webhookUrlStatus?: WebhookUrlStatus
   webhookUrlError?: string
   secretNames: string[]
-  secrets: Record<string, string>
+  secrets?: Record<string, string>
+  secretStatus?: Record<string, 'configured' | 'missing'>
+  bindings?: WebhookSessionBinding[]
   recentDeliveries: WebhookDeliveryRecord[]
 }
 
@@ -207,8 +223,12 @@ export interface WebhookTestResult {
     body?: string
   }
   triggeredTargets: Array<{
+    kind?: 'automation' | 'session'
     automationId: string
     targetKey?: string
+    environmentId?: string
+    sessionKey?: string
+    sessionId?: string
     summary?: string
     payload?: unknown
     dedupKey?: string
@@ -222,6 +242,7 @@ export type WebhookConfirmOperation = 'create' | 'update' | 'delete'
 export interface WebhookConfirmTargetView {
   key: string
   automationId: string
+  environmentId?: string
   automationName?: string
   projectPath?: string
   concurrency?: WebhookTargetConcurrency

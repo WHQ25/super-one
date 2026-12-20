@@ -329,9 +329,11 @@ import { CodexMarketplaceService } from './codex/codex-marketplace-service'
 import { setCodexSkillsWatcherWindow } from './codex/codex-skills-watcher'
 import { setCodexServiceFactory } from './session/backends/codex-backend'
 import { AutomationService, bindAutomationService, notifyAutomationsListChanged } from './automation-service'
+import { createRemoteWebhookDispatch } from '@superone/runtime/webhooks'
 import { DesktopWebhookService, bindWebhookService, type RelayWebhookRequestFrame } from './webhooks/webhook-service'
+import { createWebhookSessionSender } from './webhooks/webhook-session-sender'
 import { registerWebhookIpc } from './webhooks/webhook-ipc'
-import { getWebhookSecrets, recordWebhookDelivery } from './db/db-webhooks'
+import { getWebhookSecrets, isWebhookSessionActive, recordWebhookDelivery } from './db/db-webhooks'
 import { ScheduledSendService } from './session/scheduled-send-service'
 import { continueAfterRestart, recordRestartResumes, settleAfterRestart } from './session/restart-resume'
 import { RESTART_RESUME_FILE, type RestartResumeRecord } from '@superone/runtime/session/restart-resume'
@@ -1141,8 +1143,44 @@ const remoteCallbacks: RemoteControlCallbacks = {
 }
 declare const __CF_RELAY_URL__: string
 const remoteControlService = new RemoteControlService(__CF_RELAY_URL__, remoteCallbacks)
+const webhookSessionSender = createWebhookSessionSender({
+  getSession: (sessionId) => sessionManager.getSession(sessionId),
+  resumeSession: (sessionId, opts) => sessionManager.resumeSession(sessionId, opts),
+  isSessionActive: isWebhookSessionActive,
+  subscribeEvents: (cb) => agentService.addEventSubscriber(cb),
+  onError: (sessionId, err) => log.warn('[WebhookService] deferred session delivery failed for %s:', sessionId, err),
+})
 const webhookService = new DesktopWebhookService({
   triggerAutomation: (input) => automationService.triggerFromWebhook(input),
+  sendToSession: (input) => webhookSessionSender.send(input),
+  isSessionActive: isWebhookSessionActive,
+  selfEnvironmentId: () => localEnvironmentId,
+  remoteDispatch: createRemoteWebhookDispatch(async (environmentId) => {
+    const { getEnvironmentHost } = await import('./environment')
+    const host = getEnvironmentHost()
+    const meshLink = await Promise.resolve(host?.meshMemberLink(environmentId)).catch(() => null)
+    if (meshLink && 'rpc' in meshLink && typeof meshLink.rpc === 'function') {
+      return {
+        rpc: <T = unknown>(method: string, payload?: unknown, target?: string) =>
+          meshLink.rpc(method, payload, target) as Promise<T>,
+      }
+    }
+    try {
+      const dialed = host?.memberLinks.current()?.link(environmentId)
+      if (dialed?.client && typeof dialed.client.rpc === 'function') {
+        return {
+          rpc: <T = unknown>(method: string, payload?: unknown, target?: string) =>
+            dialed.client.rpc<T>(method, payload, target),
+        }
+      }
+    } catch {
+      void 0
+    }
+    if (!host) return null
+    return {
+      rpc: <T = unknown>(method: string, payload?: unknown) => host.rpcToEnvironment<T>(environmentId, method, payload),
+    }
+  }),
   getRelayContext: () => remoteControlService.getWebhookRelayContext(),
   sendWebhookSync: (hookIds) => remoteControlService.sendWebhookSync(hookIds),
   resolveSecrets: (webhookId, secretNames) => getWebhookSecrets(webhookId, secretNames),
@@ -3002,6 +3040,10 @@ function registerIpcHandlers(): void {
   sessionIpc.handle(AgentIpcChannels.ENVIRONMENT_CALL_AUTOMATION, async (_e, connectionId: string, method: import('@superone/shared/environment/automation-rpc').AutomationCallMethod, input: import('@superone/shared/environment/automation-rpc').AutomationCallMethods[import('@superone/shared/environment/automation-rpc').AutomationCallMethod]['input']) => {
     const { getEnvironmentHost } = await import('./environment')
     return getEnvironmentHost().callAutomation(connectionId, method, input)
+  })
+  sessionIpc.handle(AgentIpcChannels.ENVIRONMENT_CALL_WEBHOOK, async (_e, connectionId: string, method: import('@superone/shared/environment/webhook-rpc').WebhookCallMethod, input: import('@superone/shared/environment/webhook-rpc').WebhookCallMethods[import('@superone/shared/environment/webhook-rpc').WebhookCallMethod]['input']) => {
+    const { getEnvironmentHost } = await import('./environment')
+    return getEnvironmentHost().callWebhook(connectionId, method, input)
   })
   sessionIpc.handle(
     AgentIpcChannels.ENVIRONMENT_CALL_SESSION,
@@ -7103,6 +7145,7 @@ function performQuit(): void {
   terminalManager.killAll()
   remoteTerminalController.dispose()
   automationService.stop()
+  webhookSessionSender.dispose()
   webhookService.dispose()
   scheduledSendService.stop()
   stopAllMiniAppHosts()

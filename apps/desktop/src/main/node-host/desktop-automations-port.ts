@@ -6,7 +6,8 @@ import {
   listAutomationsForProject,
   updateAutomation,
 } from '../db/db-automations'
-import { notifyAutomationsListChanged, runAutomationNow } from '../automation-service'
+import { notifyAutomationsListChanged, runAutomationNow, triggerAutomationFromWebhook } from '../automation-service'
+import { runHostReaction } from '../session/control-context'
 import type { DesktopConfig } from './desktop-config-methods'
 
 /**
@@ -38,6 +39,9 @@ export function createDesktopAutomationsPort(): DesktopConfig['automations'] {
         return ok
       },
     },
-    automationService: { runNow: runAutomationNow },
+    automationService: {
+      runNow: (automationId) => runHostReaction(() => runAutomationNow(automationId)),
+      triggerFromWebhook: (input) => runHostReaction(() => triggerAutomationFromWebhook(input)),
+    },
   }
 }

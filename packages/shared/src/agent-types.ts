@@ -714,6 +714,8 @@ export type ChatMessageSource = 'user' | 'collaboration' | 'task-notification' |
 export type {
   WebhookMethod,
   WebhookTargetConcurrency,
+  WebhookSessionConcurrency,
+  WebhookSessionBinding,
   WebhookVerifierPreset,
   WebhookVerifierConfig,
   WebhookTarget,
@@ -747,9 +749,12 @@ export interface AutomationTriggerMessageMeta {
   automationName: string
 }
 
-export interface WebhookTriggerMessageMeta extends AutomationTriggerMessageMeta {
+export interface WebhookTriggerMessageMeta {
+  automationId?: string
+  automationName?: string
   webhookId?: string
   webhookName?: string
+  sessionKey?: string
   deliveryId: string
   receivedAt: string
   summary?: string
@@ -5514,6 +5519,7 @@ export const AgentIpcChannels = {
   ENVIRONMENT_CALL_COMPOSER: 'environment:callComposer',
   ENVIRONMENT_CALL_SESSION_LIST: 'environment:callSessionList',
   ENVIRONMENT_CALL_AUTOMATION: 'environment:callAutomation',
+  ENVIRONMENT_CALL_WEBHOOK: 'environment:callWebhook',
   /** Take control of a remote session back after its host released it (Reconnect). */
   ENVIRONMENT_RECLAIM_SESSION_CONTROL: 'environment:reclaimSessionControl',
   /** One op on a session's mod surface (`@superone/shared/mod-ui`), local or remote. */

@@ -28,6 +28,7 @@ export interface AutomationServiceDeps {
   sessions: SessionRuntime
   /** Resolve absolute project path for session cwd / validation. */
   resolveProjectPath: (projectId: string) => string | null
+  onWebhookSessionCreated?: (input: WebhookTriggerInput, sessionId: string) => void
   pollIntervalMs?: number
   turnTimeoutMs?: number
   /** Optional logger (defaults to console). */
@@ -135,7 +136,7 @@ export class AutomationService {
 
   async triggerFromWebhook(
     input: WebhookTriggerInput,
-  ): Promise<{ status: 'started' | 'queued' | 'skipped' | 'error'; reason?: string }> {
+  ): Promise<{ status: 'started' | 'queued' | 'skipped' | 'error'; reason?: string; sessionId?: string }> {
     if (this.stopped) return { status: 'error', reason: 'stopped' }
     const automation = this.deps.store.get(input.automationId)
     if (!automation) return { status: 'error', reason: 'not_found' }
@@ -148,6 +149,20 @@ export class AutomationService {
       return { status: 'skipped', reason: 'already_running' }
     }
     const promptOverride = buildWebhookTriggerPrompt(automation.prompt, input)
+    type TriggerOutcome = { status: 'started' | 'skipped' | 'error'; sessionId?: string; reason?: string }
+    let resolveOutcome!: (outcome: TriggerOutcome) => void
+    const outcomePromise = new Promise<TriggerOutcome>((resolve) => {
+      resolveOutcome = resolve
+    })
+    let settledOutcome = false
+    const reportOutcome = (outcome: TriggerOutcome) => {
+      if (settledOutcome) return
+      settledOutcome = true
+      clearTimeout(timeout)
+      resolveOutcome(outcome)
+    }
+    const timeout = setTimeout(() => reportOutcome({ status: 'started' }), 5_000)
+    timeout.unref?.()
     this.executeAutomation(automation, promptOverride, {
       userMessageContent: [{ type: 'text', text: automation.prompt }],
       webhookTrigger: {
@@ -155,15 +170,29 @@ export class AutomationService {
         automationName: automation.name,
         webhookId: input.webhookId,
         webhookName: input.webhookName,
+        ...(input.sessionKey ? { sessionKey: input.sessionKey } : {}),
         deliveryId: input.deliveryId,
         receivedAt: input.receivedAt,
         ...(input.summary ? { summary: input.summary } : {}),
         ...(input.payload !== undefined ? { payload: input.payload } : {}),
       },
+    }, (sid) => {
+      this.deps.onWebhookSessionCreated?.(input, sid)
+      reportOutcome({ status: 'started', sessionId: sid })
+    }).then((result) => {
+      if (result.status === 'skipped') {
+        reportOutcome({ status: 'skipped', reason: 'already_running' })
+      } else if (result.status === 'error') {
+        reportOutcome({ status: 'error', reason: 'execution_failed' })
+      } else {
+        reportOutcome({ status: 'started', ...(result.sessionId ? { sessionId: result.sessionId } : {}) })
+      }
     }).catch((err) => {
+      const reason = err instanceof Error ? err.message : String(err)
+      reportOutcome({ status: 'error', reason })
       if (!this.stopped) this.log.error(`webhook execution failed for ${automation.id}:`, err)
     })
-    return { status: 'started' }
+    return outcomePromise
   }
 
   /** Immediate run (RPC automation.runNow). Reuses execute path. */
@@ -211,6 +240,7 @@ export class AutomationService {
       userMessageContent: import('@superone/shared/agent-types').ContentBlock[]
       webhookTrigger: import('@superone/shared/agent-types').WebhookTriggerMessageMeta
     },
+    onSessionCreated?: (sessionId: string) => void,
   ): Promise<{ sessionId?: string; status: string }> {
     if (this.stopped) {
       return { status: 'error' }
@@ -239,6 +269,8 @@ export class AutomationService {
         const ran = await this.executeBotRoutine(
           promptOverride ? { ...automation, prompt: promptOverride } : automation,
           projectPath,
+          onSessionCreated,
+          webhookExtras,
         )
         sessionId = ran.sessionId
         if (this.stopped) return { sessionId, status: 'error' }
@@ -273,6 +305,7 @@ export class AutomationService {
         automationId: automation.id,
       })
       sessionId = session.sessionId
+      onSessionCreated?.(sessionId)
 
       await this.deps.sessions.sendWithoutLease({
         sessionId: session.sessionId,
@@ -340,14 +373,29 @@ export class AutomationService {
    * the desktop through the Home Thread's controller, so `notify_user` works
    * while it is connected.
    */
-  private async executeBotRoutine(automation: AutomationRecord, projectPath: string): Promise<{ sessionId?: string; status: 'completed' | 'error' | 'skipped' }> {
+  private async executeBotRoutine(
+    automation: AutomationRecord,
+    projectPath: string,
+    onSessionCreated?: (sessionId: string) => void,
+    webhookExtras?: {
+      userMessageContent: import('@superone/shared/agent-types').ContentBlock[]
+      webhookTrigger: import('@superone/shared/agent-types').WebhookTriggerMessageMeta
+    },
+  ): Promise<{ sessionId?: string; status: 'completed' | 'error' | 'skipped' }> {
     const botId = automation.botId!
     const home = this.homeThread(botId, automation.projectId)
     const requestId = `automation-${automation.id}-${Date.now()}`
     if (automation.runTarget === 'home') {
       if (!home) throw Object.assign(new Error('The bot has no Home Thread on this node yet.'), { code: 'failed_precondition' })
       if (home.status === 'streaming' || home.pendingInteraction) return { sessionId: home.sessionId, status: 'skipped' }
-      await this.deps.sessions.sendWithoutLease({ sessionId: home.sessionId, text: botRoutineTurnText(automation.name, automation.prompt), source: 'task-notification', requestId })
+      onSessionCreated?.(home.sessionId)
+      await this.deps.sessions.sendWithoutLease({
+        sessionId: home.sessionId,
+        text: botRoutineTurnText(automation.name, automation.prompt),
+        source: 'task-notification',
+        requestId,
+        ...(webhookExtras ? { webhookTrigger: webhookExtras.webhookTrigger } : {}),
+      })
       await this.awaitTurnCompletion(home.sessionId, NO_DEADLINE_MS)
       const after = this.deps.sessions.get(home.sessionId)
       return { sessionId: home.sessionId, status: after?.status === 'error' ? 'error' : 'completed' }
@@ -375,9 +423,19 @@ export class AutomationService {
       botOwner: { botId, role: 'run' },
       systemPromptAppend: automation.botPrompt ?? home?.botOwner?.promptAppend ?? null,
     })
+    onSessionCreated?.(run.sessionId)
     let status: 'completed' | 'error' = 'completed'
     try {
-      await this.deps.sessions.sendWithoutLease({ sessionId: run.sessionId, text: automation.prompt, model: turnOpts.model, effort: turnOpts.effort, permissionMode: turnOpts.permissionMode, sandboxMode: turnOpts.sandboxMode, requestId })
+      await this.deps.sessions.sendWithoutLease({
+        sessionId: run.sessionId,
+        text: automation.prompt,
+        model: turnOpts.model,
+        effort: turnOpts.effort,
+        permissionMode: turnOpts.permissionMode,
+        sandboxMode: turnOpts.sandboxMode,
+        requestId,
+        ...(webhookExtras ? { userMessageContent: webhookExtras.userMessageContent, webhookTrigger: webhookExtras.webhookTrigger } : {}),
+      })
       await this.awaitTurnCompletion(run.sessionId, NO_DEADLINE_MS)
       if (this.deps.sessions.get(run.sessionId)?.status === 'error') status = 'error'
     } catch (err) {

@@ -1,6 +1,8 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type {
   WebhookDeliveryStatus,
   WebhookDeliveryTargetResult,
+  WebhookSessionConcurrency,
 } from '@superone/shared/agent-types'
 import {
   computeHash,
@@ -18,18 +20,27 @@ import {
   MAX_WEBHOOK_RESPONSE_BODY_CHARS,
   MAX_WEBHOOK_SCRIPT_CHARS,
   MAX_WEBHOOK_SUMMARY_CHARS,
+  type WebhookBindSessionResult,
   type WebhookIncomingRequest,
   type WebhookResolvedTarget,
   type WebhookScriptExecutionResult,
   type WebhookScriptOptions,
+  type WebhookSessionActionInput,
+  type WebhookSessionActionResult,
+  type WebhookSessionBindingInfo,
   type WebhookSimulatedTrigger,
   type WebhookTriggerCallInput,
   type WebhookTriggerCallResult,
+  type WebhookUnbindSessionResult,
 } from './types'
 
 export type WebhookTriggerHandler = (
   input: WebhookTriggerCallInput,
 ) => Promise<WebhookTriggerCallResult>
+
+export type WebhookSessionActionHandler = (
+  input: WebhookSessionActionInput,
+) => Promise<WebhookSessionActionResult>
 
 function normalizeHeaders(raw: unknown): Record<string, string> | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
@@ -172,12 +183,69 @@ function buildCryptoContext(
   })
 }
 
+const MAX_WEBHOOK_PROMPT_CHARS = 32_768
+const consoleCaptureStore = new AsyncLocalStorage<(level: string, args: unknown[]) => void>()
+let consoleHookCount = 0
+let savedConsole: {
+  log: typeof console.log
+  info: typeof console.info
+  warn: typeof console.warn
+  error: typeof console.error
+} | null = null
+
+function acquireConsoleCapture(): () => void {
+  if (consoleHookCount === 0) {
+    savedConsole = {
+      log: console.log,
+      info: console.info,
+      warn: console.warn,
+      error: console.error,
+    }
+    const orig = savedConsole
+    console.log = (...args: unknown[]) => {
+      const sink = consoleCaptureStore.getStore()
+      if (sink) sink('log', args)
+      else orig.log(...args)
+    }
+    console.info = (...args: unknown[]) => {
+      const sink = consoleCaptureStore.getStore()
+      if (sink) sink('info', args)
+      else orig.info(...args)
+    }
+    console.warn = (...args: unknown[]) => {
+      const sink = consoleCaptureStore.getStore()
+      if (sink) sink('warn', args)
+      else orig.warn(...args)
+    }
+    console.error = (...args: unknown[]) => {
+      const sink = consoleCaptureStore.getStore()
+      if (sink) sink('error', args)
+      else orig.error(...args)
+    }
+  }
+  consoleHookCount += 1
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    consoleHookCount -= 1
+    if (consoleHookCount === 0 && savedConsole) {
+      console.log = savedConsole.log
+      console.info = savedConsole.info
+      console.warn = savedConsole.warn
+      console.error = savedConsole.error
+      savedConsole = null
+    }
+  }
+}
+
 export async function executeWebhookScriptDirect(
   script: string,
   request: WebhookIncomingRequest,
   secrets: Record<string, string> = {},
   options: WebhookScriptOptions = {},
   onTrigger?: WebhookTriggerHandler,
+  onSessionAction?: WebhookSessionActionHandler,
 ): Promise<WebhookScriptExecutionResult> {
   const startedAt = Date.now()
   const logs: string[] = []
@@ -235,7 +303,7 @@ export async function executeWebhookScriptDirect(
 
   const invokeTrigger = async (
     target: string,
-    opts?: { summary?: string; payload?: unknown; dedupKey?: string },
+    opts?: { summary?: string; payload?: unknown; dedupKey?: string; sessionKey?: string; environmentId?: string },
   ): Promise<WebhookTriggerCallResult> => {
     const cleanTarget = typeof target === 'string' ? target.trim() : ''
     if (!cleanTarget) {
@@ -248,11 +316,17 @@ export async function executeWebhookScriptDirect(
     const targetKey = matched?.key
     const summary = typeof opts?.summary === 'string' ? opts.summary.slice(0, MAX_WEBHOOK_SUMMARY_CHARS) : undefined
     const dedupKey = typeof opts?.dedupKey === 'string' && opts.dedupKey.trim() ? opts.dedupKey.trim() : undefined
+    const sessionKey = typeof opts?.sessionKey === 'string' && opts.sessionKey.trim() ? opts.sessionKey.trim() : undefined
+    const environmentId = typeof opts?.environmentId === 'string' && opts.environmentId.trim()
+      ? opts.environmentId.trim()
+      : matched?.environmentId
 
     if (options.dryRun || !onTrigger) {
       const sim: WebhookSimulatedTrigger = {
         automationId: resolvedAutomationId,
         ...(targetKey ? { targetKey } : {}),
+        ...(environmentId ? { environmentId } : {}),
+        ...(sessionKey ? { sessionKey } : {}),
         ...(summary ? { summary } : {}),
         ...(opts?.payload !== undefined ? { payload: opts.payload } : {}),
         ...(dedupKey ? { dedupKey } : {}),
@@ -261,6 +335,8 @@ export async function executeWebhookScriptDirect(
       const res: WebhookTriggerCallResult = {
         automationId: resolvedAutomationId,
         ...(targetKey ? { targetKey } : {}),
+        ...(environmentId ? { environmentId } : {}),
+        ...(sessionKey ? { sessionKey } : {}),
         status: 'simulated',
       }
       triggeredTargets.push(res)
@@ -269,12 +345,114 @@ export async function executeWebhookScriptDirect(
 
     const res = await onTrigger({
       target: cleanTarget,
+      ...(environmentId ? { environmentId } : {}),
       ...(summary ? { summary } : {}),
       ...(opts?.payload !== undefined ? { payload: opts.payload } : {}),
       ...(dedupKey ? { dedupKey } : {}),
+      ...(sessionKey ? { sessionKey } : {}),
     })
     triggeredTargets.push(res)
     return res
+  }
+
+  const invokeSendToSession = async (
+    target: string,
+    opts?: { prompt?: string; summary?: string; payload?: unknown; dedupKey?: string; concurrency?: WebhookSessionConcurrency; environmentId?: string },
+  ): Promise<WebhookTriggerCallResult> => {
+    const cleanTarget = typeof target === 'string' ? target.trim() : ''
+    if (!cleanTarget) {
+      const err: WebhookTriggerCallResult = { kind: 'session', automationId: '', status: 'error', reason: 'missing_target' }
+      triggeredTargets.push(err)
+      return err
+    }
+    const prompt = typeof opts?.prompt === 'string' ? opts.prompt.slice(0, MAX_WEBHOOK_PROMPT_CHARS) : undefined
+    const summary = typeof opts?.summary === 'string' ? opts.summary.slice(0, MAX_WEBHOOK_SUMMARY_CHARS) : undefined
+    const dedupKey = typeof opts?.dedupKey === 'string' && opts.dedupKey.trim() ? opts.dedupKey.trim() : undefined
+    const environmentId = typeof opts?.environmentId === 'string' && opts.environmentId.trim() ? opts.environmentId.trim() : undefined
+    const concurrency: WebhookSessionConcurrency | undefined =
+      opts?.concurrency === 'skip' || opts?.concurrency === 'queue-latest' || opts?.concurrency === 'queue'
+        ? opts.concurrency
+        : undefined
+
+    if (options.dryRun || !onSessionAction) {
+      const sim: WebhookSimulatedTrigger = {
+        kind: 'session',
+        automationId: '',
+        sessionKey: cleanTarget,
+        ...(environmentId ? { environmentId } : {}),
+        ...(summary ? { summary } : {}),
+        ...(opts?.payload !== undefined ? { payload: opts.payload } : {}),
+        ...(dedupKey ? { dedupKey } : {}),
+      }
+      simulatedTriggers.push(sim)
+      const res: WebhookTriggerCallResult = {
+        kind: 'session',
+        automationId: '',
+        sessionKey: cleanTarget,
+        ...(environmentId ? { environmentId } : {}),
+        status: 'simulated',
+      }
+      triggeredTargets.push(res)
+      return res
+    }
+
+    const res = (await onSessionAction({
+      action: 'send',
+      target: cleanTarget,
+      ...(environmentId ? { environmentId } : {}),
+      ...(prompt !== undefined ? { prompt } : {}),
+      ...(summary ? { summary } : {}),
+      ...(opts?.payload !== undefined ? { payload: opts.payload } : {}),
+      ...(dedupKey ? { dedupKey } : {}),
+      ...(concurrency ? { concurrency } : {}),
+    })) as WebhookTriggerCallResult
+    triggeredTargets.push(res)
+    return res
+  }
+
+  const invokeBindSession = async (
+    key: string,
+    sessionId: string,
+    opts?: { environmentId?: string },
+  ): Promise<WebhookBindSessionResult> => {
+    const cleanKey = typeof key === 'string' ? key.trim() : ''
+    const cleanSessionId = typeof sessionId === 'string' ? sessionId.trim() : ''
+    const environmentId = typeof opts?.environmentId === 'string' && opts.environmentId.trim() ? opts.environmentId.trim() : undefined
+    if (!cleanKey || !cleanSessionId) {
+      return { ok: false, reason: 'invalid_binding' }
+    }
+    if (options.dryRun || !onSessionAction) {
+      return {
+        ok: true,
+        binding: { key: cleanKey, sessionId: cleanSessionId, ...(environmentId ? { environmentId } : {}) },
+        simulated: true,
+      }
+    }
+    return (await onSessionAction({
+      action: 'bind',
+      key: cleanKey,
+      sessionId: cleanSessionId,
+      ...(environmentId ? { environmentId } : {}),
+    })) as WebhookBindSessionResult
+  }
+
+  const invokeUnbindSession = async (key: string): Promise<WebhookUnbindSessionResult> => {
+    const cleanKey = typeof key === 'string' ? key.trim() : ''
+    if (!cleanKey) {
+      return { ok: false, removed: false }
+    }
+    if (options.dryRun || !onSessionAction) {
+      return { ok: true, removed: false, simulated: true }
+    }
+    return (await onSessionAction({ action: 'unbind', key: cleanKey })) as WebhookUnbindSessionResult
+  }
+
+  const invokeFindBindings = async (prefix?: string): Promise<WebhookSessionBindingInfo[]> => {
+    const cleanPrefix = typeof prefix === 'string' ? prefix : undefined
+    if (options.dryRun || !onSessionAction) {
+      return []
+    }
+    return (await onSessionAction({ action: 'list', ...(cleanPrefix !== undefined ? { prefix: cleanPrefix } : {}) })) as WebhookSessionBindingInfo[]
   }
 
   const mode = options.mode === 'verifier' ? 'verifier' : 'handler'
@@ -289,53 +467,49 @@ export async function executeWebhookScriptDirect(
     : Object.freeze({
         targets: Object.freeze(targets.map((t) => Object.freeze({ ...t }))),
         trigger: invokeTrigger,
+        sendToSession: invokeSendToSession,
+        bindSession: invokeBindSession,
+        unbindSession: invokeUnbindSession,
+        findBindings: invokeFindBindings,
         dryRun: Boolean(options.dryRun),
         ...(options.verified !== undefined ? { verified: options.verified } : {}),
       })
 
-  const origConsole = {
-    log: console.log,
-    info: console.info,
-    warn: console.warn,
-    error: console.error,
-  }
   const pushLog = (level: string, args: unknown[]) => {
     if (logs.length >= MAX_WEBHOOK_LOGS) return
     const text = args.map(formatLogArg).join(' ')
     const line = level === 'log' ? text : `[${level}] ${text}`
     logs.push(line.length > MAX_WEBHOOK_LOG_LINE_CHARS ? `${line.slice(0, MAX_WEBHOOK_LOG_LINE_CHARS)}…` : line)
   }
-  console.log = (...args: unknown[]) => pushLog('log', args)
-  console.info = (...args: unknown[]) => pushLog('info', args)
-  console.warn = (...args: unknown[]) => pushLog('warn', args)
-  console.error = (...args: unknown[]) => pushLog('error', args)
+  const releaseConsole = acquireConsoleCapture()
 
-  try {
-    const wrapped = wrapUserScriptAsEsm(script, mode)
-    const moduleUrl = `data:text/javascript;base64,${Buffer.from(wrapped, 'utf8').toString('base64')}`
-    const mod = (await import(moduleUrl)) as { default?: unknown; handle?: unknown; verify?: unknown }
-    const handler = typeof mod.default === 'function'
-      ? mod.default
-      : mode === 'verifier' && typeof mod.verify === 'function'
-        ? mod.verify
-        : typeof mod.handle === 'function'
-          ? mod.handle
-          : null
-    if (!handler) {
-      return {
-        ok: false,
-        error: mode === 'verifier'
-          ? 'Verifier script must define function verify(req, ctx) or export default function(req, ctx).'
-          : 'Webhook script must define function handle(req, ctx) or export default function(req, ctx).',
-        reply: { status: 500, body: JSON.stringify({ ok: false, error: 'missing_handler' }) },
-        triggeredTargets,
-        simulatedTriggers,
-        logs,
-        durationMs: Date.now() - startedAt,
+  return consoleCaptureStore.run(pushLog, async () => {
+    try {
+      const wrapped = wrapUserScriptAsEsm(script, mode)
+      const moduleUrl = `data:text/javascript;base64,${Buffer.from(wrapped, 'utf8').toString('base64')}`
+      const mod = (await import(moduleUrl)) as { default?: unknown; handle?: unknown; verify?: unknown }
+      const handler = typeof mod.default === 'function'
+        ? mod.default
+        : mode === 'verifier' && typeof mod.verify === 'function'
+          ? mod.verify
+          : typeof mod.handle === 'function'
+            ? mod.handle
+            : null
+      if (!handler) {
+        return {
+          ok: false,
+          error: mode === 'verifier'
+            ? 'Verifier script must define function verify(req, ctx) or export default function(req, ctx).'
+            : 'Webhook script must define function handle(req, ctx) or export default function(req, ctx).',
+          reply: { status: 500, body: JSON.stringify({ ok: false, error: 'missing_handler' }) },
+          triggeredTargets,
+          simulatedTriggers,
+          logs,
+          durationMs: Date.now() - startedAt,
+        }
       }
-    }
 
-    const rawReturn = await (handler as (req: unknown, ctx: unknown) => unknown | Promise<unknown>)(reqObj, ctx)
+      const rawReturn = await (handler as (req: unknown, ctx: unknown) => unknown | Promise<unknown>)(reqObj, ctx)
 
     if (mode === 'verifier') {
       const result = isPlainRecord(rawReturn) && !isWebResponse(rawReturn) && Object.hasOwn(rawReturn, 'ok')
@@ -451,21 +625,19 @@ export async function executeWebhookScriptDirect(
       logs,
       durationMs: Date.now() - startedAt,
     }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
-    return {
-      ok: false,
-      error: message,
-      reply: { status: 500, body: JSON.stringify({ ok: false, error: 'webhook_script_error' }) },
-      triggeredTargets,
-      simulatedTriggers,
-      logs,
-      durationMs: Date.now() - startedAt,
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      return {
+        ok: false,
+        error: message,
+        reply: { status: 500, body: JSON.stringify({ ok: false, error: 'webhook_script_error' }) },
+        triggeredTargets,
+        simulatedTriggers,
+        logs,
+        durationMs: Date.now() - startedAt,
+      }
+    } finally {
+      releaseConsole()
     }
-  } finally {
-    console.log = origConsole.log
-    console.info = origConsole.info
-    console.warn = origConsole.warn
-    console.error = origConsole.error
-  }
+  })
 }

@@ -176,6 +176,61 @@ export const WideTwoColumnSplit: Story = {
   },
 }
 
+const LONG_PATH_FILES: ReviewWorkspaceData['files'] = [
+  {
+    path: 'apps/desktop/src/renderer/src/components/chat/model-selector/useSelectorProviders.test.tsx',
+    status: 'modified',
+    additions: 8,
+    deletions: 0,
+    patch: SAMPLE_PATCH_TS,
+    source: 'workspace-git',
+  },
+  {
+    path: 'apps/desktop/src/renderer/src/components/chat/tool-blocks/WidgetBlock.tsx',
+    status: 'modified',
+    additions: 89,
+    deletions: 51,
+    patch: SAMPLE_PATCH_TS,
+    source: 'workspace-git',
+  },
+  {
+    path: 'src/auth/token.ts',
+    status: 'modified',
+    additions: 4,
+    deletions: 7,
+    patch: SAMPLE_PATCH_TS,
+    source: 'workspace-git',
+  },
+]
+
+export const LongFilePaths: Story = {
+  args: {
+    width: 880,
+    initialScope: 'workspace',
+    initialWorkspaceData: {
+      root: PROJECT,
+      isRepo: true,
+      totalAdditions: 101,
+      totalDeletions: 58,
+      files: LONG_PATH_FILES,
+    },
+  },
+}
+
+export const LongFilePathsNarrow: Story = {
+  args: {
+    width: 520,
+    initialScope: 'workspace',
+    initialWorkspaceData: {
+      root: PROJECT,
+      isRepo: true,
+      totalAdditions: 101,
+      totalDeletions: 58,
+      files: LONG_PATH_FILES,
+    },
+  },
+}
+
 export const NarrowSingleColumnUnified: Story = {
   args: {
     width: 520,

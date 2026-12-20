@@ -85,6 +85,29 @@ describe('ReviewDiffCanvas', () => {
     vi.unstubAllGlobals()
   })
 
+  it('gives a long path the full filename and leaves the directory to shrink', () => {
+    const path = 'apps/desktop/src/renderer/src/components/chat/model-selector/useSelectorProviders.test.tsx'
+    const { container } = render(
+      <ReviewDiffCanvas
+        file={{ ...SAMPLE_FILE, path }}
+        scope="workspace"
+        workspaceRoot="/repo"
+        diffStyle="unified"
+        lspAllowed={false}
+      />,
+    )
+
+    const chip = container.querySelector('[role="button"]')
+    expect(chip?.getAttribute('title')).toBe(path)
+    expect(chip?.textContent).not.toContain('…')
+    expect(container.querySelector('[data-file-chip-dir]')?.textContent).toBe(
+      'apps/desktop/src/renderer/src/components/chat/model-selector',
+    )
+    expect(container.querySelector('[data-file-chip-base]')?.textContent).toBe(
+      '/useSelectorProviders.test.tsx',
+    )
+  })
+
   it('mounts and unmounts cleanly in StrictMode', () => {
     const { unmount, container } = render(
       <StrictMode>

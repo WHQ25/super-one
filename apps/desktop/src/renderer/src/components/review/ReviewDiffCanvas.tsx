@@ -65,19 +65,6 @@ function isRichTextPreviewPath(path: string): boolean {
   )
 }
 
-function middleTruncatePath(path: string, maxChars: number): string {
-  if (path.length <= maxChars || maxChars < 12) return path
-  const lastSlash = path.lastIndexOf('/')
-  const base = lastSlash >= 0 ? path.slice(lastSlash) : ''
-  if (base.length > 0 && base.length + 6 < maxChars) {
-    const headBudget = maxChars - base.length - 1
-    return `${path.slice(0, headBudget)}…${base}`
-  }
-  const head = Math.max(4, Math.floor((maxChars - 1) * 0.42))
-  const tail = Math.max(4, maxChars - 1 - head)
-  return `${path.slice(0, head)}…${path.slice(path.length - tail)}`
-}
-
 interface ReviewDiffCanvasProps {
   file: ReviewFileDiff
   scope: ReviewScope
@@ -85,7 +72,6 @@ interface ReviewDiffCanvasProps {
   diffStyle: 'split' | 'unified'
   wordWrap?: boolean
   richPreview?: boolean
-  maxPathChars?: number
   collapsed?: boolean
   lazyViewport?: boolean
   scrollRootRef?: RefObject<HTMLElement | null>
@@ -113,7 +99,6 @@ export function ReviewDiffCanvas({
   diffStyle,
   wordWrap = false,
   richPreview = false,
-  maxPathChars = 48,
   collapsed = false,
   lazyViewport = false,
   scrollRootRef,
@@ -327,11 +312,6 @@ export function ReviewDiffCanvas({
     Boolean(workspaceRoot) &&
     (isMultimediaPreviewPath(file.path) || (richPreview && isRichTextPreviewPath(file.path)))
 
-  const displayName = useMemo(
-    () => middleTruncatePath(file.path, maxPathChars),
-    [file.path, maxPathChars],
-  )
-
   const headerContent = (
     <div
       onClick={onToggleCollapse}
@@ -339,11 +319,13 @@ export function ReviewDiffCanvas({
       className="group/header flex h-9 w-full cursor-pointer items-center justify-between gap-2 px-3 select-none"
     >
       <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden pr-2">
+        {/* contents: the chip is the flex item, so a long path shrinks into the free
+            width and a short path stays beside the chevron. */}
         <span
-          className="min-w-0 max-w-full overflow-hidden text-xs leading-4 [&_svg]:size-3.5"
+          className="contents text-xs leading-4 [&_svg]:size-3.5"
           onClick={(e) => e.stopPropagation()}
         >
-          <FileChip name={displayName} title={file.path} filePath={fullPath} className="text-xs leading-4" />
+          <FileChip fit name={file.path} title={file.path} filePath={fullPath} className="text-xs leading-4" />
         </span>
         <span className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground opacity-0 transition-opacity duration-[120ms] group-hover/header:opacity-100">
           <ChevronRight className={cn('size-3.5 transition-transform duration-[120ms] ease-out', !collapsed && 'rotate-90')} />

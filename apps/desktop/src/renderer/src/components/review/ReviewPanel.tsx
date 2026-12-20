@@ -503,7 +503,6 @@ export function ReviewPanel({
                         diffStyle={effectiveDiffStyle}
                         wordWrap={wordWrap}
                         richPreview={richPreview}
-                        maxPathChars={Math.max(24, Math.floor((diffPaneWidth - 180) / 7.5))}
                         collapsed={collapsedFiles.has(file.path)}
                         lazyViewport
                         scrollRootRef={diffPaneRef}

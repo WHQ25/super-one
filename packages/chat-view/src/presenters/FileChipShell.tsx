@@ -9,6 +9,11 @@ interface FileChipShellProps extends Omit<ComponentPropsWithRef<'span'>, 'title'
   lineRange?: string
   /** Applied to the label so a caller can widen or clamp it. */
   className?: string
+  /**
+   * Use the parent's free width. The directory ellipsizes first and the filename
+   * stays visible, so a wide row shows more of the path instead of a fixed budget.
+   */
+  fit?: boolean
 }
 
 /**
@@ -20,17 +25,34 @@ interface FileChipShellProps extends Omit<ComponentPropsWithRef<'span'>, 'title'
  * Remaining props land on the outer span, and `ref` forwards to it, so the desktop can
  * hand the chip to a Radix `asChild` trigger for its context menu.
  */
-export function FileChipShell({ icon, name, title, lineRange, className, ...rest }: FileChipShellProps) {
+function FileChipLabel({ name, className, fit }: { name: string; className?: string; fit?: boolean }) {
+  if (!fit) return <span className={cn('truncate', className)}>{name}</span>
+  const slash = name.lastIndexOf('/')
+  if (slash < 0) return <span className={cn('min-w-0 truncate', className)}>{name}</span>
+  const dir = name.slice(0, slash)
+  const base = name.slice(slash)
+  return (
+    <span className={cn('flex min-w-0 overflow-hidden', className)}>
+      {dir ? <span data-file-chip-dir className="min-w-[1em] truncate">{dir}</span> : null}
+      <span data-file-chip-base className="min-w-0 shrink-[0.01] truncate">{base}</span>
+    </span>
+  )
+}
+
+export function FileChipShell({ icon, name, title, lineRange, className, fit, ...rest }: FileChipShellProps) {
   return (
     <span
       role="button"
       title={title}
       {...rest}
-      className="inline-flex min-w-0 cursor-pointer items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-foreground hover:bg-muted/80 transition-colors"
+      className={cn(
+        'inline-flex min-w-0 cursor-pointer items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-foreground hover:bg-muted/80 transition-colors',
+        fit && 'max-w-full shrink overflow-hidden',
+      )}
     >
       {icon}
-      <span className={cn('truncate', className)}>{name}</span>
-      {lineRange && <span className="text-muted-foreground text-xs">{lineRange}</span>}
+      <FileChipLabel name={name} className={className} fit={fit} />
+      {lineRange && <span className="shrink-0 text-muted-foreground text-xs">{lineRange}</span>}
     </span>
   )
 }

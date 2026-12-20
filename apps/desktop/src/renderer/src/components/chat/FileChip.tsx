@@ -4,13 +4,15 @@ import { DraggableFileIcon } from './DraggableFileIcon'
 import { useFileChipActions } from './file-chip-context-menu'
 import { formatLineRange, hasTextSelection, parseFileLinkTarget } from '@/lib/file-link'
 
-export function FileChip({ name, title, filePath, lineNumber, endLine, className }: {
+export function FileChip({ name, title, filePath, lineNumber, endLine, className, fit }: {
   name: string
   title: string
   filePath?: string
   lineNumber?: number
   endLine?: number
   className?: string
+  /** Let the chip use its parent's free width, keeping the filename visible. */
+  fit?: boolean
 }) {
   const parsed = filePath ? parseFileLinkTarget(filePath) : null
   const targetPath = parsed?.filePath
@@ -25,6 +27,7 @@ export function FileChip({ name, title, filePath, lineNumber, endLine, className
       title={title}
       lineRange={targetLineNumber != null ? formatLineRange(targetLineNumber, targetEndLine) : undefined}
       className={className}
+      fit={fit}
       onClick={handleClick}
     />
   )

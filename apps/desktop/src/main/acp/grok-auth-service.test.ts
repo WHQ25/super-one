@@ -77,7 +77,7 @@ describe('Grok settings authentication', () => {
   })
   it('refuses the expired-token browser fallback during chat', async () => {
     const f = fixture()
-    await expect(authenticateGrokCached(f.request, 'cached_token')).rejects.toThrow(/Settings → Harnesses/)
+    await expect(authenticateGrokCached(f.request, 'cached_token')).rejects.toThrow(/Settings → AI Providers → Grok/)
     expect(f.request).toHaveBeenCalledWith('x.ai/auth/cancel', {})
   })
   it('allows slow silent token refresh without requesting browser login', async () => {
@@ -99,7 +99,7 @@ describe('Grok settings authentication', () => {
   it('bounds hung chat authentication', async () => {
     vi.useFakeTimers()
     const result = authenticateGrokCached(() => new Promise(() => {}), 'cached_token')
-    const assertion = expect(result).rejects.toThrow(/Settings → Harnesses/)
+    const assertion = expect(result).rejects.toThrow(/Settings → AI Providers → Grok/)
     await vi.advanceTimersByTimeAsync(15_000)
     await assertion
   })

@@ -301,7 +301,7 @@ describe('createAcpRuntime (in-process agent)', () => {
       launch: { agentId: 'grok-build', command: 'unused', defaultCwd: '/tmp/proj' },
       permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
       streamFactory: async () => ({ stream: ndJsonStream(outgoing.writable, incoming.readable), dispose: () => {} }),
-    })).rejects.toThrow(/Settings → Harnesses → Grok → Account/)
+    })).rejects.toThrow(/Settings → AI Providers → Grok/)
     expect(authenticate).not.toHaveBeenCalled()
     expect(createSession).not.toHaveBeenCalled()
   })

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import type { CodexReasoningEffort, HarnessId, ModelOption, RemoteEffortOption } from '@superone/shared/agent-types'
-import { codexBorderReminder, composerMode } from '@superone/shared/composer-mode'
+import { composerBorderReminder, composerMode } from '@superone/shared/composer-mode'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { ChatComposer, type ChatComposerProps } from '../screens/chat-composer'
 import { ultracodeOptionParam } from '../model-picker-state'
@@ -56,9 +56,11 @@ function ModeComposer({ title, harness, draft: initialDraft = '', ultracode: ini
     promptKeywords: HARNESS_CAPABILITIES[provider].promptKeywords,
     ultracode,
     codexReasoningEffort: harness === 'codex' ? effort as CodexReasoningEffort : null,
-    reminderArmed: harness === 'claude'
-      ? (ultracode ? 'ultracode' : null)
-      : codexBorderReminder(effort as CodexReasoningEffort),
+    reminderArmed: composerBorderReminder({
+      promptKeywords: HARNESS_CAPABILITIES[provider].promptKeywords,
+      ultracode,
+      codexReasoningEffort: HARNESS_CAPABILITIES[provider].supportsPersistentEffort ? effort as CodexReasoningEffort : null,
+    }),
   })
   const { models, efforts } = MODELS[harness]
   return <View style={{ gap: 6 }}>

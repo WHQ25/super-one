@@ -10,6 +10,15 @@ export function codexBorderReminder(effort?: CodexReasoningEffort | null): 'code
   return null
 }
 
+export function composerBorderReminder({ promptKeywords, ultracode, codexReasoningEffort }: {
+  promptKeywords: readonly PromptKeyword[]
+  ultracode: boolean
+  codexReasoningEffort?: CodexReasoningEffort | null
+}): ComposerBorderReminder | null {
+  if (promptKeywords.includes('ultracode') && ultracode) return 'ultracode'
+  return codexBorderReminder(codexReasoningEffort)
+}
+
 export function composerMode({ text, promptKeywords, ultracode, codexReasoningEffort, reminderTurn, reminderArmed }: {
   text: string
   promptKeywords: readonly PromptKeyword[]

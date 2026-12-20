@@ -17,7 +17,7 @@ import { invokeModUi } from '../mod-ui'
 import { mobileModClientId } from '@superone/shared/mod-ui'
 import { isAcpProtocolHarness } from '@superone/shared/acp-brand'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
-import { codexBorderReminder, composerMode, type ComposerBorderReminder } from '@superone/shared/composer-mode'
+import { codexBorderReminder, composerBorderReminder, composerMode, type ComposerBorderReminder } from '@superone/shared/composer-mode'
 import type { CodexReasoningEffort } from '@superone/shared/agent-types'
 import type { McpAppContextAttachment } from '@superone/shared/mcp-app-model-context'
 import { PersistedWorkspace } from '../persisted-workspace'
@@ -1715,9 +1715,9 @@ export function MobileApp() {
   }
 
   const selectSessionEffort = (effort: string) => {
-    if (selectedProvider === 'codex' && effort === 'persistent' && sessionGoal?.status === 'active') return
+    if (HARNESS_CAPABILITIES[selectedProvider].supportsPersistentEffort && effort === 'persistent' && sessionGoal?.status === 'active') return
     setSelectedEffort(effort)
-    setReminderArmed(selectedProvider === 'codex' ? codexBorderReminder(effort as CodexReasoningEffort) : null)
+    setReminderArmed(HARNESS_CAPABILITIES[selectedProvider].supportsPersistentEffort ? codexBorderReminder(effort as CodexReasoningEffort) : null)
   }
 
   const selectSessionOptionParam = (id: string, value: string) => {
@@ -2528,8 +2528,12 @@ export function MobileApp() {
     if (runtimeRef.current !== runtime) return
     const quoteFields = quotesForSend(sentQuotes)
     if (!queued && reminderArmed) {
-      const matches = (reminderArmed === 'ultracode' && selectedProvider === 'claude' && harnessSelection.ultracode)
-        || (selectedProvider === 'codex' && reminderArmed === codexBorderReminder(selectedEffort as CodexReasoningEffort))
+      const caps = HARNESS_CAPABILITIES[selectedProvider]
+      const matches = reminderArmed === composerBorderReminder({
+        promptKeywords: caps.promptKeywords,
+        ultracode: harnessSelection.ultracode,
+        codexReasoningEffort: caps.supportsPersistentEffort ? selectedEffort as CodexReasoningEffort : null,
+      })
       if (matches) {
         setReminderTurn(reminderArmed)
         setReminderArmed(null)
@@ -3407,7 +3411,7 @@ export function MobileApp() {
           selection={{ model: selectedModel, models, providerName: harnessSelection.activeProviderName,
             activeProvider: harnessSelection.activeProvider, onRefresh: refreshModels,
             effort: selectedEffort,
-            efforts: selectedProvider === 'codex' && sessionGoal?.status === 'active'
+            efforts: HARNESS_CAPABILITIES[selectedProvider].supportsPersistentEffort && sessionGoal?.status === 'active'
               ? efforts.filter((option) => option.value !== 'persistent') : efforts,
             acpAgentId: selectedAcpAgentId,
             agents: sessionAgents ?? harnessSelection.agents, agent: harnessSelection.selectedAgentId,

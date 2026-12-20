@@ -173,6 +173,7 @@ export interface HarnessCapabilities {
    * Words the harness acts on when they appear in the prompt text, for that turn
    * only. The composer highlights them; on any other harness they are plain text.
    */
+  supportsPersistentEffort?: boolean
   promptKeywords: readonly PromptKeyword[]
   /** User-facing display name for this harness. */
   displayName: string
@@ -274,6 +275,7 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
     supportsCuratedPluginDirectory: true,
     supportsMcpToolPermissionRules: false,
     supportsUiPlugins: false,
+    supportsPersistentEffort: true,
     promptKeywords: [],
     displayName: 'Codex',
   },

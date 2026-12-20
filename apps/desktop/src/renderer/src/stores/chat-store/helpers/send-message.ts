@@ -5,7 +5,8 @@ import { codexAccountId, isCodexAccountProvider } from '@superone/shared/codex-a
 import { isCompactSlashSend } from '@superone/shared/compact-boundary'
 import { isRecapSlashSend } from '@superone/shared/recap-row'
 import type { ChatMessage, ContentBlock, ImageAttachment } from '@superone/shared/agent-types'
-import { codexBorderReminder, type ComposerBorderReminder } from '@superone/shared/composer-mode'
+import { composerBorderReminder, type ComposerBorderReminder } from '@superone/shared/composer-mode'
+import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { pendingSlashCommandFrom } from '@superone/chat-core'
 import { deliverUserSend } from './send-replay'
 import { newMessageId } from '@superone/shared/message-id'
@@ -526,19 +527,22 @@ export async function sendMessageImpl(
   const isCompactSlash = isCompactSlashSend(effectiveProvider, finalContent)
   const isRecapSlash = !isQueuedSend && isRecapSlashSend(effectiveProvider, finalContent)
   const awaitsReply = !isQueuedSend && !isCompactSlash && !isRecapSlash
+  const caps = HARNESS_CAPABILITIES[effectiveProvider]
   const promotedBorderTurn: ComposerBorderReminder | null = (() => {
     if (!awaitsReply || !session.composerBorderArmed) return null
-    if (session.composerBorderArmed === 'ultracode') {
-      return effectiveProvider === 'claude' && session.ultracode ? 'ultracode' : null
-    }
-    if (effectiveProvider !== 'codex' || !isRunSend) return null
-    const resolvedCodexEffort = resolveSessionCodexSelection(
-      projectPath,
-      getProject(get(), projectPath).codexModels,
-      session.selectedCodexModel,
-      session.selectedCodexReasoningEffort,
-    ).reasoningEffort
-    return session.composerBorderArmed === codexBorderReminder(resolvedCodexEffort)
+    const codexReasoningEffort = caps.supportsPersistentEffort && isRunSend
+      ? resolveSessionCodexSelection(
+          projectPath,
+          getProject(get(), projectPath).codexModels,
+          session.selectedCodexModel,
+          session.selectedCodexReasoningEffort,
+        ).reasoningEffort
+      : null
+    return session.composerBorderArmed === composerBorderReminder({
+      promptKeywords: caps.promptKeywords,
+      ultracode: session.ultracode,
+      codexReasoningEffort,
+    })
       ? session.composerBorderArmed
       : null
   })()

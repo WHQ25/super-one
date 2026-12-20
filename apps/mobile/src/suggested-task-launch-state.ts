@@ -10,6 +10,7 @@ import type {
 import { claudeFastModeOption, supportsClaudeFastMode } from '@superone/shared/claude-fast-mode'
 import { codexModelSwitchSpeedPatch, codexSelectedServiceTier } from '@superone/shared/codex-fast-mode'
 import { formatEffortLabel } from '@superone/shared/effort-labels'
+import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { effortOptionsForModel, selectedProviderModelEnv } from './model-selection-state'
 import { optionParamsForModel, type SelectorCatalogParam } from './model-picker-state'
 
@@ -62,7 +63,7 @@ export function suggestedTaskEfforts(
   if (profile.harnessId === 'claude' && selectedProviderModelEnv(info, apiProviderId)) return []
   const specific = effortOptionsForModel(profile.harnessId, info, modelId ?? '', apiProviderId ?? null)
   const options = specific.length || NO_UNION_FALLBACK.has(profile.harnessId) ? specific : (info.efforts ?? [])
-  return profile.harnessId === 'codex' ? options.filter((option) => option.value !== 'persistent') : options
+  return HARNESS_CAPABILITIES[profile.harnessId].supportsPersistentEffort ? options.filter((option) => option.value !== 'persistent') : options
 }
 
 function keptEffort(options: RemoteEffortOption[], current: string | undefined): string | undefined {

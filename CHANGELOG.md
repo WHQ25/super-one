@@ -16,7 +16,8 @@ Every alpha release keeps its own notes on its GitHub Release.
 ### Added
 
 - Webhooks & Automations: add webhook triggers with relay routing, file-based handler and verifier deployment, request verification, script/secret/target editors, delivery history inspection, chat tool blocks linking back to trigger sources, Automation and Webhook apps in the sidebar drawer, bound-webhook views, session bindings, standalone CLI node hosting over mesh relay rooms, cross-device mesh dispatch, hourly schedules, manual triggers, and mobile webhook confirmation prompts.
-- Antigravity & ACP: support custom providers using the native Gemini API, add manual model refresh and provider model sync, and configure the default Antigravity provider in ACP preferences.
+- Widgets: enforce strict zero-network sandbox CSP by default with per-widget allow/revoke controls and template `allowedOrigins`, render streaming previews in a persistent sandboxed iframe with theme sync, `window.superone.state` persistence, and a mobile LRU iframe pool, and introduce `@native/ui/view` for declarative native layouts, KPIs, tables, charts, and interactive controls with persisted state.
+- Providers, Antigravity & ACP: unify subscription account discovery and quota caching across settings, the sidebar, and model selection (keeping persisted summaries read-only until confirmed, detaching stale requests on credential changes, and isolating remote discovery failures); support custom providers using the native Gemini API, add manual model refresh and provider model sync, and configure the default Antigravity provider in ACP preferences.
 - Codex: add Persistent reasoning effort across desktop, CLI, and mobile, and show sleep status (`SleepingIndicator`) with reconnect replay and suppressed stall warnings while sleeping.
 - Sidebar: replace attention count badges with an icon corner dot.
 
@@ -30,8 +31,29 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 - Antigravity & Claude: reject incompatible credentials on `acp-antigravity`, clear provider bindings when selecting an Antigravity account, isolate custom provider usage and unify selector labels, pass custom provider env in `connectClaude`, map the `fable` model bucket, and map Antigravity `search_web` calls to `WebSearch`.
 - Webhooks: share runtime storage, secret handling, relay token management, and dry-run execution across desktop and CLI nodes, keep generated remote secrets out of durable receipts, gate relay sync on `mesh_owner` auth, enforce directory containment and narrowed mesh grants, and deliver desktop session messages through `onAccepted` admission.
-- Desktop: refresh file highlighting on theme and content changes.
+- Desktop: refresh file highlighting on theme and content changes, size the review header file path chip to available width with directory-first truncation, and scroll only the todo list when centering the active row.
 - Mobile: translate the Add Project page, preserve quote display fields and align composer quote chips, improve comment note focus and code selection highlights, and skip session focus on childless long-press.
+
+### Performance
+
+- Settings: offload Storage inventory, sync-zone, and worktree sizing scans to worker lanes with cancellation, deduplicate harness traversal, and add short-lived TTL caching with single-flight deduplication.
+
+## [0.91.0-alpha.2] - 2026-12-21
+
+### Added
+
+- Widgets: enforce strict zero-network sandbox CSP by default with per-widget user allow/revoke controls and template-level `allowedOrigins`, add a persistent sandboxed streaming-shell iframe with theme token and `.so-*` utility sync, `window.superone.state` persistence, and a priority LRU iframe pool on mobile.
+- Widgets: introduce `@native/ui/view` for declarative native layouts, KPIs, sortable/searchable tables, SVG charts, and interactive controls backed by an eval-free expression evaluator and transcript-persisted state.
+- Providers: unify subscription account discovery and quota caching across settings, the sidebar, and model selection, keeping persisted summaries read-only until login is confirmed, detaching stale requests on credential changes, and scoping/isolating remote discovery failures.
+
+### Fixed
+
+- Review: size the header file path chip to the row's free width and ellipsize the directory first so the filename stays visible.
+- Chat: scroll only the todo list when centering the in-progress row instead of scrolling the parent session pane.
+
+### Performance
+
+- Settings: offload Storage inventory, sync-zone, and worktree sizing scans to dedicated worker lanes with `SharedArrayBuffer` cancellation, wire `AbortSignal` through worktree git reads, deduplicate harness traversal, and add short-lived TTL caching with single-flight deduplication and unmount cancellation.
 
 ## [0.91.0-alpha.1] - 2026-12-20
 

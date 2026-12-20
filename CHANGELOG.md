@@ -15,15 +15,41 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Added
 
-- Webhooks & Automations: add webhook triggers with relay routing, file-based handler and verifier deployment, request verification, script/secret/target editors, delivery history inspection, chat tool blocks linking back to trigger sources, Automation and Webhook apps in the sidebar drawer, bound-webhook views, hourly schedules, manual triggers, and mobile webhook confirmation prompts.
+- Webhooks & Automations: add webhook triggers with relay routing, file-based handler and verifier deployment, request verification, script/secret/target editors, delivery history inspection, chat tool blocks linking back to trigger sources, Automation and Webhook apps in the sidebar drawer, bound-webhook views, session bindings, standalone CLI node hosting over mesh relay rooms, cross-device mesh dispatch, hourly schedules, manual triggers, and mobile webhook confirmation prompts.
 - Antigravity & ACP: support custom providers using the native Gemini API, add manual model refresh and provider model sync, and configure the default Antigravity provider in ACP preferences.
+- Codex: add Persistent reasoning effort across desktop, CLI, and mobile, and show sleep status (`SleepingIndicator`) with reconnect replay and suppressed stall warnings while sleeping.
 - Sidebar: replace attention count badges with an icon corner dot.
+
+### Changed
+
+- Claude: upgrade `@anthropic-ai/claude-agent-sdk` and the managed pin from `0.3.341` to `0.3.353` (Claude Code `2.1.353`), passing `settingsDelivery: 'initialize'` across sessions, probes, and node runners.
+- Codex: upgrade `@openai/codex` and the managed App Server runtime from `0.177.1` to `0.179.0`.
+- Composer: show Claude Ultracode, Codex Ultra, and Codex Persistent outer borders as one-turn armed/running reminders on desktop and mobile while keeping the selected setting active after the first turn.
 
 ### Fixed
 
 - Antigravity & Claude: reject incompatible credentials on `acp-antigravity`, clear provider bindings when selecting an Antigravity account, isolate custom provider usage and unify selector labels, pass custom provider env in `connectClaude`, map the `fable` model bucket, and map Antigravity `search_web` calls to `WebSearch`.
+- Webhooks: share runtime storage, secret handling, relay token management, and dry-run execution across desktop and CLI nodes, keep generated remote secrets out of durable receipts, gate relay sync on `mesh_owner` auth, enforce directory containment and narrowed mesh grants, and deliver desktop session messages through `onAccepted` admission.
 - Desktop: refresh file highlighting on theme and content changes.
 - Mobile: translate the Add Project page, preserve quote display fields and align composer quote chips, improve comment note focus and code selection highlights, and skip session focus on childless long-press.
+
+## [0.91.0-alpha.1] - 2026-12-20
+
+### Added
+
+- Webhooks: add session bindings (`ctx.sendToSession`, `bindSession`, `unbindSession`, `findBindings`), standalone webhook hosting on CLI nodes over mesh relay rooms, and cross-device targeting for automations and sessions across permitted mesh members.
+- Codex: add Persistent reasoning effort across desktop, CLI, and mobile with an extracted `EffortSlider` and hover feedback, and track sleep status (`agent_sleep` / `SleepingIndicator`) with reconnect replay and suppressed stall warnings while sleeping.
+- Composer: add a violet-fuchsia border palette for Codex Persistent effort aligned with its effort track.
+
+### Changed
+
+- Claude: upgrade `@anthropic-ai/claude-agent-sdk`, native binaries, and the managed pin from `0.3.341` to `0.3.353` (Claude Code `2.1.353`), and pass `settingsDelivery: 'initialize'` across desktop sessions, metadata probes, and node runners.
+- Codex: upgrade `@openai/codex` and the managed App Server pin from `0.177.1` to `0.179.0`.
+- Composer: make Claude Ultracode, Codex Ultra, and Codex Persistent outer borders one-turn armed/running reminders on desktop and mobile while keeping the selected setting active after the first turn.
+
+### Fixed
+
+- Webhooks: share the webhook store, secret store, relay token manager, and dry-run runner in `@superone/runtime/webhooks`, keep generated remote secrets out of durable idempotency receipts, gate relay webhook sync on `mesh_owner` authentication, enforce directory containment and narrowed mesh agent grants, and deliver desktop session messages via host-reaction `onAccepted` admission.
 
 ## [0.91.0-alpha] - 2026-12-19
 

@@ -309,8 +309,9 @@ const ToolBlockBody = memo(function ToolBlockBody(props: ToolBlockProps) {
       : undefined
   ))
   const miniApps = useMiniAppStore((state) => state.apps)
+  const isSleeping = useActiveSession((state) => state.isSleeping)
   const isStreaming = props.status === 'streaming'
-  const stallLevel = useStallLevel(isStreaming)
+  const stallLevel = useStallLevel(isStreaming && !isSleeping)
   const mcpInfo = useMemo(() => parseMcpToolName(props.toolName), [props.toolName])
   const mcpIconSrc = useMcpServerIcon(mcpInfo?.serverName)
 

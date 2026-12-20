@@ -38,6 +38,7 @@ export interface SwitcherRow {
   title: string
   status: AgentStatus
   lastEventAt: number
+  stallSuspended?: boolean
   isCurrent: boolean
   isPrevious: boolean
   isUnseen: boolean
@@ -165,6 +166,7 @@ function toSwitcherRow(row: ActiveRow, t: PendingReasonT): SwitcherRow {
     title: row.title,
     status: row.liveSession.status,
     lastEventAt: row.liveSession.lastEventAt,
+    stallSuspended: !!(row.liveSession.runningSlashCommand || row.liveSession.isSleeping),
     isCurrent: row.isCurrent,
     isPrevious: row.isPrevious,
     isUnseen: row.isUnseen,
@@ -351,7 +353,7 @@ function SessionList({ rows, selectedIndex }: { rows: SwitcherRow[]; selectedInd
 
 function SessionRow({ row, idx, isSelected }: { row: SwitcherRow; idx: number; isSelected: boolean }) {
   const isRunning = row.status === 'streaming'
-  const stallLevel = useStallLevel(isRunning, row.lastEventAt)
+  const stallLevel = useStallLevel(isRunning && !row.stallSuspended, row.lastEventAt)
   const titleClassName = cn(
     'min-w-0 flex-1 truncate text-xs',
     isRunning && 'transition-colors duration-500',

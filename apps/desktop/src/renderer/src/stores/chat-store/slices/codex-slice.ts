@@ -59,7 +59,7 @@ export const createCodexSlice: StateCreator<ChatStore, [], [], CodexSlice> = (se
 
   setSelectedCodexReasoningEffort: (effort, target) => {
     const { projectPath: activeProject, sessionId, session: sess } = resolveWriteScope(get(), target)
-    if (!activeProject) return
+    if (!activeProject || (effort === 'persistent' && sess.sessionGoal?.status === 'active')) return
     const proj = getProject(get(), activeProject)
     const selectedModel = proj.codexModels.find((entry) => entry.id === sess.selectedCodexModel)
     const selectedEffort = resolveCodexReasoningEffort(selectedModel, effort)

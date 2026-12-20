@@ -1,3 +1,4 @@
+import { trackCodexTurnSleep } from '@superone/codex/turn-sleep'
 import { readCodexCollaborationModeName } from '@superone/codex/prompt-sample'
 import { codexNativeApprovalRequest } from '@superone/codex/native-approval'
 import { codexItemDuration, withCodexReasoningTiming } from '@superone/codex/item-timing'
@@ -151,6 +152,7 @@ export interface CodexRunStreamCallbacks {
   emitForkItem?: (forkThreadId: string, phase: 'started' | 'updated' | 'completed', item: CodexThreadItem) => void
   onUsageDelta?: (usage: CodexUsageInfo) => void
   onUsageAccounted?: (threadId: string, usage: CodexUsageInfo) => void
+  onSleeping?: (sleeping: boolean) => void
   onCompactionStarted?: (trigger: 'manual' | 'auto') => void
   onCompactionCompleted?: (info: {
     trigger: 'manual' | 'auto'
@@ -1624,6 +1626,28 @@ export async function streamTurnEvents(
     reviewTurnId?: string | null
   },
 ): Promise<{ threadId: string | null; turnId?: string; usage: CodexUsageInfo | null; turnUsage: UsageInfo; items: CodexThreadItem[] }> {
+  const sleep = trackCodexTurnSleep((sleeping) => callbacks?.onSleeping?.(sleeping))
+  try {
+    return await runTurnEventStream(connection, session, activeTurnId, controller, sleep, callbacks, runtime)
+  } finally {
+    sleep.clear()
+  }
+}
+
+async function runTurnEventStream(
+  connection: AppServerConnection,
+  session: CodexSession,
+  activeTurnId: string | null,
+  controller: AbortController,
+  sleep: ReturnType<typeof trackCodexTurnSleep>,
+  callbacks?: CodexRunStreamCallbacks,
+  runtime?: {
+    notificationInbox?: NotificationInbox | null
+    connectionId?: string | null
+    compactionTrigger?: 'manual' | 'auto'
+    reviewTurnId?: string | null
+  },
+): Promise<{ threadId: string | null; turnId?: string; usage: CodexUsageInfo | null; turnUsage: UsageInfo; items: CodexThreadItem[] }> {
   const streamStartedAt = Date.now()
   let observedTurnId = activeTurnId
   let threadStartedEmitted = false
@@ -2115,6 +2139,7 @@ export async function streamTurnEvents(
 
     switch (method) {
       case 'turn/started': {
+        sleep.clear()
         const startedTurn = asRecord(params.turn)
         const startedTurnId = readString(startedTurn?.id) ?? readNotificationTurnId(params)
         if (startedTurnId) {
@@ -2141,6 +2166,10 @@ export async function streamTurnEvents(
       case 'item/completed': {
         const rawItem = asRecord(params.item)
         if (!rawItem) break
+        if (rawItem.type === 'sleep') {
+          if (!observedTurnId || readNotificationTurnId(params) === observedTurnId) sleep.update(rawItem, method === 'item/started')
+          break
+        }
         const activity = session.threadId ? readCodexSubagentActivity(rawItem, session.threadId, readNotificationTurnId(params) ?? observedTurnId) : null
         if (activity) {
           callbacks?.onSubagentActivity?.(activity)
@@ -2415,6 +2444,7 @@ export async function streamTurnEvents(
       }
 
       case 'turn/completed': {
+        sleep.clear()
         const completedTurn = asRecord(params.turn)
         const provenance = session.threadId ? readCodexTurnProvenance(completedTurn, session.threadId) : null
         if (provenance) callbacks?.onTurnMetadata?.(provenance)

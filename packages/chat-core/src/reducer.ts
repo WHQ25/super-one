@@ -198,6 +198,9 @@ function reduceEvent(
         mcpInitProgress: event.init === undefined ? session.mcpInitProgress : event.init,
       }
 
+    case 'agent_sleep':
+      return { isSleeping: event.sleeping }
+
     case 'message_usage':
     case 'status_indicator':
     case 'rate_limit':

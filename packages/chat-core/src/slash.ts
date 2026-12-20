@@ -194,6 +194,7 @@ export function reduceSlash(
       // that already delivered it must not add a second divider.
       if (!msgs.some((m) => m.id === row.id)) msgs.splice(index, 0, row)
       return {
+        isSleeping: false,
         isCompacting: false,
         compactingStartedAt: null,
         compactError: null,

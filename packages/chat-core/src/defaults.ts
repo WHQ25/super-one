@@ -44,6 +44,7 @@ export function createDefaultChatCoreSession(): ChatCoreSession {
     contextWindow: null,
     codexUsageSnapshot: null,
     codexTurnLastUsage: null,
+    isSleeping: false,
     isCompacting: false,
     compactingStartedAt: null,
     isRecapping: false,

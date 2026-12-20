@@ -11,7 +11,7 @@
  */
 
 import { isCodexAccountProvider } from '@superone/shared/codex-accounts'
-import type { CodexReasoningEffort, ModelOption, ReasoningEffortOption } from '@superone/shared/agent-types'
+import { readCodexReasoningEffort, type ModelOption, type ReasoningEffortOption } from '@superone/shared/agent-types'
 import type { HarnessCatalogReader } from '@superone/runtime/harness'
 import { openCodexAppServer, type CodexAppServerHandle } from '@superone/codex'
 import { resolveCodexBinaryPath } from './codex-turn-runner'
@@ -21,9 +21,6 @@ const CATALOG_TTL_MS = 24 * 60 * 60 * 1000
 const PAGE_LIMIT = 100
 const MAX_PAGES = 20
 
-const REASONING_EFFORTS = new Set<CodexReasoningEffort>([
-  'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra',
-])
 
 interface CacheEntry {
   fetchedAt: number
@@ -62,11 +59,6 @@ function readString(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value : null
 }
 
-function toReasoningEffort(value: unknown): CodexReasoningEffort | null {
-  return typeof value === 'string' && REASONING_EFFORTS.has(value as CodexReasoningEffort)
-    ? value as CodexReasoningEffort
-    : null
-}
 
 /** One `model/list` row, in the shape the desktop picker already consumes. */
 export function mapCodexModelListItem(raw: unknown): ModelOption | null {
@@ -84,7 +76,7 @@ export function mapCodexModelListItem(raw: unknown): ModelOption | null {
   const supportedReasoningEfforts = effortSource.flatMap((entry): ReasoningEffortOption[] => {
     if (!entry || typeof entry !== 'object') return []
     const record = entry as Record<string, unknown>
-    const effort = toReasoningEffort(record.reasoningEffort ?? record.effort)
+    const effort = readCodexReasoningEffort(record.reasoningEffort ?? record.effort)
     if (!effort) return []
     const description = record.description
     return [{ value: effort, description: typeof description === 'string' ? description : effort }]
@@ -125,7 +117,7 @@ export function mapCodexModelListItem(raw: unknown): ModelOption | null {
     description: typeof rec.description === 'string' ? rec.description : '',
     isDefault: rec.isDefault === true,
     supportedReasoningEfforts,
-    defaultReasoningEffort: toReasoningEffort(rec.defaultReasoningEffort) ?? undefined,
+    defaultReasoningEffort: readCodexReasoningEffort(rec.defaultReasoningEffort) ?? undefined,
     multiAgentVersion,
     retirementAt,
     serviceTiers,

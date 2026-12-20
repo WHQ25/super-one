@@ -4666,3 +4666,22 @@ describe('urgent collaboration mail on a running turn', () => {
     expect(wake.onInputAccepted).toHaveBeenCalledOnce()
   })
 })
+
+describe('Session sleep replay', () => {
+  it('replays agent_sleep to late subscribers and clears it when the turn becomes idle', () => {
+    const { session, backend } = makeSession()
+    backend.emit({ type: 'status_change', status: 'streaming' })
+    backend.emit({ type: 'agent_sleep', sleeping: true })
+
+    const replayedDuringSleep: AgentEvent[] = []
+    const unsub1 = session.on((event, replay) => { if (replay) replayedDuringSleep.push(event) })
+    unsub1()
+    expect(replayedDuringSleep).toContainEqual(expect.objectContaining({ type: 'agent_sleep', sleeping: true }))
+
+    backend.emit({ type: 'status_change', status: 'idle' })
+    const replayedAfterIdle: AgentEvent[] = []
+    const unsub2 = session.on((event, replay) => { if (replay) replayedAfterIdle.push(event) })
+    unsub2()
+    expect(replayedAfterIdle.some((event) => event.type === 'agent_sleep')).toBe(false)
+  })
+})

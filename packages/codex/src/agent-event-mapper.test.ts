@@ -6,6 +6,24 @@ import {
 } from './agent-event-mapper'
 
 describe('Codex AgentEvent mapper', () => {
+  it('keeps a sleeping turn active and clears the indicator on wake or interruption', () => {
+    const events: AgentEvent[] = []
+    const mapper = createCodexAgentEventMapper({ messageId: 'reply', turnId: 'current', emit: (event) => events.push(event) })
+    const item = { id: 'sleep', type: 'sleep', durationMs: 60_000 }
+    mapper.start('thread')
+    mapper.apply({ method: 'item/started', params: { threadId: 'thread', turnId: 'older', item } })
+    mapper.apply({ method: 'item/started', params: { threadId: 'thread', turnId: 'current', item } })
+    mapper.apply({ method: 'item/completed', params: { threadId: 'thread', turnId: 'current', item: { ...item, id: 'older-sleep' } } })
+    expect(events.filter((event) => event.type === 'agent_sleep')).toEqual([{ type: 'agent_sleep', sleeping: true }])
+    expect(events).not.toContainEqual({ type: 'status_change', status: 'idle' })
+
+    mapper.apply({ method: 'item/completed', params: { threadId: 'thread', turnId: 'current', item } })
+    mapper.apply({ method: 'item/started', params: { threadId: 'thread', turnId: 'current', item: { ...item, id: 'next-sleep' } } })
+    mapper.apply({ method: 'turn/completed', params: { threadId: 'thread', turn: { id: 'current', status: 'interrupted' } } })
+    expect(events.filter((event) => event.type === 'agent_sleep').map((event) => event.sleeping)).toEqual([true, false, true, false])
+    expect(events.at(-1)).toEqual({ type: 'status_change', status: 'idle' })
+  })
+
   it('counts retried errors and attaches structured failure detail when the turn gives up', () => {
     const events: AgentEvent[] = []
     const mapper = createCodexAgentEventMapper({

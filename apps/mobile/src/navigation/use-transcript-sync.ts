@@ -118,7 +118,7 @@ export function useTranscriptSync(web: RefObject<WebView | null>, voice?: Mobile
       pendingAsyncQuestions: session.pendingAsyncQuestions ?? null,
       emptyState, conversationView, realtimeActivities: projected?.activities ?? [],
       ...(showingVoice ? { hasMoreHistory: false, historyNavigation: false, transcriptWindow: false, hasNewerHistory: false, queuedMessages: [], pendingTurn: null,
-        isCompacting: false, compactError: null, isRecapping: false, apiRetry: null } : {}),
+        isSleeping: false, isCompacting: false, compactError: null, isRecapping: false, apiRetry: null } : {}),
     }, hydrate || changed || viewChanged)
   }
   const setView = (next: ConversationView, jump?: string) => {

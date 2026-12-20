@@ -607,4 +607,25 @@ describe('SessionSwitcherPopup commit routing', () => {
     expect(switchSessionMock).toHaveBeenCalledWith('s2', 'switchToSession')
     expect(selectProjectMock).not.toHaveBeenCalled()
   })
+
+  it('does not show stall warning colors for a sleeping streaming session', () => {
+    const staleAt = Date.now() - 150_000
+    const row: SwitcherRow = {
+      projectPath: '/p',
+      sessionId: 'sleep-1',
+      title: 'Sleeping task',
+      status: 'streaming',
+      lastEventAt: staleAt,
+      stallSuspended: true,
+      isCurrent: true,
+      isPrevious: false,
+      isUnseen: false,
+      isRemote: false,
+      isAutomation: false,
+      isWorktree: false,
+      pendingReason: null,
+    }
+    const { container } = render(<SessionSwitcherView isOpen rows={[row]} selectedIndex={0} />)
+    expect(container.querySelector('.text-red-500, .text-amber-500')).toBeNull()
+  })
 })

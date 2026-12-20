@@ -216,22 +216,18 @@ export function reduceLifecycle(
         }),
       }
 
-    case 'status_change':
-      // Leave queuedMessages in place. Grok/OpenCode emit idle at the end of
-      // the live turn *before* queued_message_consumed; splicing the queue in
-      // here (especially before the last assistant) jumps the next user prompt
-      // above the reply it is waiting on. Consume is the source of truth.
+    case 'status_change': {
+      const ended = event.status !== 'streaming'
       return {
         status: event.status,
         ...(event.status === 'idle' && session.apiRetry?.phase !== 'exhausted' && session.apiRetry?.phase !== 'failed'
           ? { apiRetry: null }
           : {}),
-        // Terminal state of an undeclared wire message can go missing; clearing on
-        // any turn end guarantees the running indicator cannot get stranded.
-        ...(event.status !== 'streaming' ? { runningSlashCommand: null } : {}),
-        // A live-only wait whose end this client missed must not keep the composer away.
+        ...(ended ? { runningSlashCommand: null, isSleeping: false } : {}),
         ...(event.status === 'idle' ? { runtimeHandoffWaiting: false } : {}),
       }
+
+    }
 
     case 'session_init':
       ports.trace?.('chat.store', 'session_init', { sessionId: event.session?.sessionId, outputStyle: event.session?.outputStyle, availableOutputStyles: event.session?.availableOutputStyles })

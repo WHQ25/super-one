@@ -151,6 +151,15 @@ describe('mobile model selection state', () => {
     expect(model).toBe('cursor-1')
     expect(resolveSelectedEffort(efforts, 'unsupported')).toBe('medium')
   })
+
+  it('skips persistent when falling back to a default effort while still honoring an explicit pick', () => {
+    const options = [
+      { value: 'persistent', label: 'Persistent' },
+      { value: 'high', label: 'High' },
+    ]
+    expect(resolveSelectedEffort(options, undefined)).toBe('high')
+    expect(resolveSelectedEffort(options, 'persistent')).toBe('persistent')
+  })
 })
 
 describe('selectedProviderModelEnv', () => {

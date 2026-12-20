@@ -300,6 +300,7 @@ export interface PerSessionState extends ChatCoreSession {
   showTodos: boolean
   _todosUserDismissed: boolean
   _nextTodoId: number
+  isSleeping: boolean
   isCompacting: boolean
   /** Manual Grok `/recap` in flight — show generating indicator until result/unavailable. */
   isRecapping: boolean

@@ -60,4 +60,19 @@ describe('suggested task launch view', () => {
     expect(next.claudeFastMode).toBe(false)
     expect(next.apiProviderId).toBe('gateway')
   })
+
+  it('omits Codex persistent effort from suggested task launch options', () => {
+    const profile = {
+      ...codex,
+      models: [{
+        id: 'gpt-astra',
+        name: 'Astra',
+        supportedReasoningEfforts: [
+          { value: 'high' as const, description: '' },
+          { value: 'persistent' as const, description: '' },
+        ],
+      }],
+    }
+    expect(suggestedTaskEfforts(profile, 'gpt-astra', null).map((effort) => effort.value)).toEqual(['high'])
+  })
 })

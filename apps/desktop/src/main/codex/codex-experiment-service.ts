@@ -1,3 +1,4 @@
+import { readCodexReasoningEffort } from '@superone/shared/agent-types'
 import { desktopNetFetch } from '../desktop-net-fetch'
 import { CodexAccountManager } from '@superone/codex/account-manager'
 import { codexAccountId, isCodexAccountProvider } from '@superone/shared/codex-accounts'
@@ -44,7 +45,6 @@ import type {
   CodexMcpOauthLoginOptions,
   CodexRateLimits,
   CodexRateLimitResetOutcome,
-  CodexReasoningEffort,
   CodexSetAuthRequest,
   CodexServerDiagnostics,
   CodexVoiceSettings,
@@ -73,17 +73,6 @@ function readBoolean(value: unknown): boolean | null {
   return typeof value === 'boolean' ? value : null
 }
 
-function toReasoningEffort(value: unknown): CodexReasoningEffort | null {
-  return value === 'minimal'
-    || value === 'low'
-    || value === 'medium'
-    || value === 'high'
-    || value === 'xhigh'
-    || value === 'max'
-    || value === 'ultra'
-    ? value
-    : null
-}
 
 function parseAppServerModel(raw: unknown): CodexAppServerModel | null {
   if (!raw || typeof raw !== 'object') return null
@@ -131,7 +120,7 @@ function parseAppServerModel(raw: unknown): CodexAppServerModel | null {
       ? reasoningEfforts
           .map((entry) => {
             if (!entry || typeof entry !== 'object') return null
-            const effort = toReasoningEffort(
+            const effort = readCodexReasoningEffort(
               (entry as Record<string, unknown>).reasoningEffort
               ?? (entry as Record<string, unknown>).effort,
             )
@@ -144,7 +133,7 @@ function parseAppServerModel(raw: unknown): CodexAppServerModel | null {
           })
           .filter((entry): entry is ReasoningEffortOption => Boolean(entry))
       : [],
-    defaultReasoningEffort: toReasoningEffort(rec.defaultReasoningEffort) ?? undefined,
+    defaultReasoningEffort: readCodexReasoningEffort(rec.defaultReasoningEffort) ?? undefined,
     multiAgentVersion: rec.multiAgentVersion === 'disabled'
       || rec.multiAgentVersion === 'v1'
       || rec.multiAgentVersion === 'v2'

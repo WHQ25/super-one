@@ -885,3 +885,15 @@ these checks.
 - `sessionInputSaved` replaces the realtime `sessionEndInputSaved` item and adds
   `reason: 'chunk' | 'sessionEnd'`. The `transcriptSegment` projection still
   filters it out.
+
+## Persistent effort and live sleep items
+
+Observed in 0.179.0. `model/list` advertises `persistent` per model and provider.
+The App Server wire value is `turn/start.effort: "persistent"`. An explicit effort
+updates the thread for subsequent turns. The client sends an ordinary supported
+effort when the user switches back.
+
+An active turn can emit an interruptible `sleep` item. Match its start and
+completion by item and turn ID, and clear the indicator when the turn ends.
+Keep steering and interruption on the owning turn, including while sleeping.
+App Server can replay an unfinished item when a client rejoins a live turn.

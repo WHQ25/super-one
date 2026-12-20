@@ -420,7 +420,12 @@ export interface ModelUsageInfo {
   provider?: string
 }
 
-export type CodexReasoningEffort = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra'
+export const CODEX_REASONING_EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'] as const
+export type CodexReasoningEffort = (typeof CODEX_REASONING_EFFORTS)[number]
+
+export function readCodexReasoningEffort(value: unknown): CodexReasoningEffort | undefined {
+  return CODEX_REASONING_EFFORTS.find((effort) => effort === value)
+}
 export type CodexCollaborationMode = 'default' | 'plan'
 
 export interface ReasoningEffortOption {
@@ -2351,6 +2356,7 @@ export type AgentEventBase =
   | { type: 'message_complete'; messageId: string; metadata?: MessageMetadata }
   | { type: 'message_interrupted'; messageId: string; reason?: string; metadata?: MessageMetadata }
   | { type: 'message_error'; messageId: string; error: string; errorInfo?: AgentErrorInfo; metadata?: MessageMetadata }
+  | { type: 'agent_sleep'; sleeping: boolean }
   | { type: 'status_change'; status: AgentStatus; botControlled?: boolean }
   | { type: 'permission_request'; request: PermissionRequest }
   | { type: 'permission_mode_change'; mode: PermissionMode }

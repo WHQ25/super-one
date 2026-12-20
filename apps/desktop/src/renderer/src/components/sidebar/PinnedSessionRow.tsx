@@ -1,4 +1,4 @@
-import { memo, useCallback } from 'react'
+import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, MessageSquare, Pin, Unplug } from 'lucide-react'
 import type { SessionIconProps } from '@superone/ui/components/harness/ClaudeSessionIcon'
@@ -8,15 +8,14 @@ import { SlotList, SlotScopeProvider } from '@superone/ui-slots/react'
 import { PluginSlotErrorBoundary } from '@/lib/ui-slots'
 import { resolveSessionIcon } from '@superone/ui/components/harness/resolve-session-icon'
 import { cn } from '@superone/ui/lib/utils'
-import { useChatStore } from '@/stores/chat'
-import { useStallLevel, getStallColor } from '@/lib/stall-utils'
+import { getStallColor } from '@/lib/stall-utils'
 import { useSessionDeletePhase, useSessionSettlePending } from '@/lib/session-action-pending'
 import { AdaptiveContextMenu } from '@/components/AdaptiveContextMenu'
 import { isSessionDeleteBusy, SessionDeleteFrame, SessionDeletingGlyph } from './SessionDeleteFrame'
 import { useSessionDragOut } from './useSessionDragOut'
 import { SessionTitleAnimated } from './AnimatedSessionTitle'
 import { useSessionMenuItems, type SessionMenuCallbacks } from './useSessionMenuItems'
-import { useRemoteSendPending } from './SessionRow'
+import { useRemoteSendPending, useSessionStallLevel } from './SessionRow'
 import { harnessGlyphStatus } from './session-state-utils'
 import { SessionHoverCard, SessionHoverCardTrigger, sidebarHoverCardRowClass } from './multi-host/SessionHoverCard'
 import type { SessionHoverModel } from '@/lib/multi-host/session-hover'
@@ -93,19 +92,11 @@ export const PinnedSessionRow = memo(function PinnedSessionRow({
 }: PinnedSessionRowProps) {
   const { t } = useTranslation()
   const isRunning = status === 'streaming'
-  const readLastEventAt = useCallback(
-    () => useChatStore.getState().projectSessions[session.folderPath]?._sessions?.[session.sessionId]?.lastEventAt ?? 0,
-    [session.folderPath, session.sessionId],
-  )
-  // Not stalled, just a long local slash command emitting nothing — see SessionRow.
-  const inSlashCommand = useChatStore(
-    (s) => !!s.projectSessions[session.folderPath]?._sessions?.[session.sessionId]?.runningSlashCommand,
-  )
   const settling = useSessionSettlePending(session.folderPath, session.sessionId)
   const deletePhase = useSessionDeletePhase(session.folderPath, session.sessionId)
   const deleting = isSessionDeleteBusy(deletePhase)
   const sendPending = useRemoteSendPending(session.folderPath, session.sessionId)
-  const stallLevel = useStallLevel(isRunning && !inSlashCommand, readLastEventAt)
+  const stallLevel = useSessionStallLevel(session.folderPath, session.sessionId, isRunning)
   const titleClassName = cn(
     'min-w-0 flex-1 text-sm',
     isRunning && 'transition-colors duration-500',

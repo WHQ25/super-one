@@ -83,7 +83,7 @@ export async function openTurnAndStream(opts: {
   serviceTier?: string | null
   /** Codex permission preset. Unset uses the desktop default (`auto-review`). */
   permissionPreset?: string | null
-  reasoningEffort?: 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra'
+  reasoningEffort?: import('@superone/shared/agent-types').CodexReasoningEffort
   collaborationMode?: Record<string, unknown> | string | null
   mcpAppBinding?: (server: string) => McpAppsBinding
   messageId?: string

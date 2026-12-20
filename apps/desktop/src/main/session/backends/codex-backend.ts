@@ -234,6 +234,7 @@ export class CodexBackend implements SessionBackend {
   private startOpts: BackendStartOptions | null = null
   private currentMessageId: string | null = null
   private activeRun: Promise<void> | null = null
+  private activePersistentTurn = false
   private swapRunAssistantId: ((nextId: string) => void) | null = null
   private readonly pendingTaskNotifications = new TaskNotificationQueue()
   /** Overridden by Session.bindTaskNotificationSend → Session.send / _sendChain. */
@@ -720,7 +721,6 @@ export class CodexBackend implements SessionBackend {
       }
     }
     if (this.goalController.active) throw new Error('Codex goal is active')
-    const resumePausedGoal = this.goalController.goal?.status === 'paused'
     const startOpts = this.startOpts
     if (!startOpts) throw new Error('CodexBackend missing startOpts')
 
@@ -733,6 +733,10 @@ export class CodexBackend implements SessionBackend {
       reasoningEffort: resolvedReasoningEffort,
       model: resolvedModel,
     } = resolveCodexBackendSelection(startOpts, request)
+    if (resolvedReasoningEffort === 'persistent' && this.goalController.goal?.status === 'active') {
+      throw new Error('Pause the active Codex goal before using Persistent mode')
+    }
+    const resumePausedGoal = resolvedReasoningEffort !== 'persistent' && this.goalController.goal?.status === 'paused'
     const resolvedServiceTier = request.codex?.serviceTier !== undefined
       ? request.codex.serviceTier
       : this.session
@@ -790,6 +794,7 @@ export class CodexBackend implements SessionBackend {
       },
     })
     this.emitUserCheckpoint(assistantMessageId, request.clientMessageId)
+    this.activePersistentTurn = mode === 'run' && resolvedReasoningEffort === 'persistent'
     this.emit({ type: 'status_change', status: 'streaming' })
     const baseCallbacks = this.buildCallbacks()
     let compactLifecycleSettled = false
@@ -924,6 +929,7 @@ export class CodexBackend implements SessionBackend {
 
     this.activeRun = task.catch(() => undefined).finally(() => {
       this.activeRun = null
+      this.activePersistentTurn = false
       this.flushPendingTaskNotifications()
     })
     await task
@@ -1403,6 +1409,9 @@ export class CodexBackend implements SessionBackend {
 
   async setCodexGoal(threadId: string | null, objective: string, status?: CodexGoalStatus): Promise<CodexGoal | null> {
     this.assertStarted()
+    if ((status === undefined || status === 'active') && this.activePersistentTurn) {
+      throw new Error('Stop the active Persistent turn before starting a Codex goal')
+    }
     const goal = await this.goalController.set(threadId, objective, status)
     if (status === 'paused') this.interruptSession()
     return goal
@@ -2105,6 +2114,7 @@ export class CodexBackend implements SessionBackend {
           log.warn('[usage-stats] failed to record late Codex child usage: %s', err instanceof Error ? err.message : String(err))
         }
       },
+      onSleeping: (sleeping) => this.emit({ type: 'agent_sleep', sleeping }),
       onCompactionStarted: () => {
         this.emit({ type: 'status_indicator', indicator: 'compacting' })
       },

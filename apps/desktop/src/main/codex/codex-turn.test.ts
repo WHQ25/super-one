@@ -2661,6 +2661,52 @@ describe('runCodexTurn turn/start payload', () => {
     return { handle, request }
   }
 
+  it('sends Persistent effort and projects live sleep without ending the desktop turn', async () => {
+    const { handle, request } = makeConnectionDriver('thread-persistent', 'turn-persistent')
+    const session = { ...makeSession({ model: 'gpt-6.3-astra' }) }
+    session.modelReasoningEffort = 'persistent'
+    session.connectionHandle = handle as never
+    session.connectionAuth = { mode: 'auto' }
+    const item = { type: 'sleep', id: 'sleep', durationMs: 60_000 }
+    handle.connection.nextNotification
+      .mockResolvedValueOnce({ method: 'item/started', params: { threadId: 'thread-persistent', turnId: 'turn-persistent', item } })
+      .mockResolvedValueOnce({ method: 'item/completed', params: { threadId: 'thread-persistent', turnId: 'turn-persistent', item } })
+    const onSleeping = vi.fn()
+
+    const result = await runCodexTurn(session, { mode: 'auto' }, '/project', {
+      prompt: 'Test prompt',
+      model: 'gpt-6.3-astra',
+      reasoningEffort: 'persistent',
+      permissionPreset: 'default',
+    }, { onSleeping })
+
+    expect(request).toHaveBeenCalledWith('turn/start', expect.objectContaining({ effort: 'persistent' }))
+    expect(onSleeping.mock.calls).toEqual([[true], [false]])
+    expect(result.items).toEqual([])
+  })
+
+  it('clears sleep state when a turn fails mid-sleep and ignores empty sleep item ids', async () => {
+    const { handle } = makeConnectionDriver('thread-sleep-err', 'turn-sleep-err')
+    const session = { ...makeSession({ model: 'gpt-6.3-astra' }) }
+    session.modelReasoningEffort = 'persistent'
+    session.connectionHandle = handle as never
+    session.connectionAuth = { mode: 'auto' }
+    handle.connection.nextNotification
+      .mockResolvedValueOnce({ method: 'item/started', params: { threadId: 'thread-sleep-err', turnId: 'turn-sleep-err', item: { type: 'sleep', id: '' } } })
+      .mockResolvedValueOnce({ method: 'item/started', params: { threadId: 'thread-sleep-err', turnId: 'turn-sleep-err', item: { type: 'sleep', id: 'sleep-1' } } })
+      .mockResolvedValueOnce({ method: 'error', params: { threadId: 'thread-sleep-err', turnId: 'turn-sleep-err', message: 'boom', willRetry: false } })
+    const onSleeping = vi.fn()
+
+    await expect(runCodexTurn(session, { mode: 'auto' }, '/project', {
+      prompt: 'Test prompt',
+      model: 'gpt-6.3-astra',
+      reasoningEffort: 'persistent',
+      permissionPreset: 'default',
+    }, { onSleeping })).rejects.toThrow('boom')
+
+    expect(onSleeping.mock.calls).toEqual([[true], [false]])
+  })
+
   it('requests concise reasoning summary when reasoning effort is set', async () => {
     const { handle, request } = makeConnectionDriver('thread-1', 'turn-1')
     const session = { ...makeSession({ model: 'gpt-5.4' }) }

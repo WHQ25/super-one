@@ -25,6 +25,7 @@ export interface SessionProjection {
   sessionStatus?: AgentStatus
   streamingTokens?: { input: number; output: number }
   isCompacting?: boolean
+  isSleeping?: boolean
   compactingStartedAt?: number | null
   isRecapping?: boolean
   compactError?: string | null

@@ -1,6 +1,6 @@
 # Codex API surface
 
-Ledger version: `0.177.1` · Check: `bun scripts/harness-api-inventory.ts codex`
+Ledger version: `0.179.0` · Check: `bun scripts/harness-api-inventory.ts codex`
 
 Inventoried from the pinned npm binary, with and without `--experimental`. The
 checker covers RPC method names; field-level changes and feature flags are
@@ -68,7 +68,7 @@ feature integration. Unlisted new optional fields are tolerated and unused.
 | `mcpServer/resource/read` | partial | Public MCP Apps resource reads use the originating root or child threadId through environment RPC. Saved child Views validate provider ancestry and resume the child on the current connection. Hosted connector/link target stays deferred. | `packages/codex/src/mcp-apps.ts`, `packages/codex/src/mcp-app-thread.ts`, `apps/desktop/src/main/session/backends/codex-backend.ts` |
 | `mcpServer/tool/call` | used | Bound-server App calls use the originating threadId through environment RPC; host gates visibility and approval. | `packages/codex/src/mcp-apps.ts`, `apps/desktop/src/main/session/backends/codex-backend.ts` |
 | `mcpServerStatus/list` | partial | Status panels use full inventory. MCP Apps tool discovery uses toolsAndAuthOnly; full resource inventory is a lazy fallback for missing read-content UI metadata. httpOrigin/serverCapabilities remain unused. | `packages/codex/src/mcp-apps.ts`, `apps/desktop/src/main/index.ts`, `apps/desktop/src/main/session/backends/codex-backend.ts` |
-| `model/list` | partial | Desktop and remote-node catalogs, efforts and speed tiers. `modelProvider` is omitted, so the catalog stays the app-server default. The node's static slug table is only the fallback when this probe is empty. Fast stays a toggle; an extra tier such as Ultrafast is a Standard / Fast / Ultrafast choice. availableAccessPrograms is not mapped. | `apps/desktop/src/main/codex/codex-experiment-service.ts`, `apps/cli/src/session/codex-model-catalog.ts` |
+| `model/list` | partial | Desktop and remote-node catalogs, efforts and speed tiers. A model can advertise the opt-in `persistent` effort. `modelProvider` is omitted, so the catalog stays the app-server default. The node's static slug table is only the fallback when this probe is empty. Fast stays a toggle; an extra tier such as Ultrafast is a Standard / Fast / Ultrafast choice. availableAccessPrograms is not mapped. | `apps/desktop/src/main/codex/codex-experiment-service.ts`, `apps/cli/src/session/codex-model-catalog.ts` |
 | `modelProvider/capabilities/read` | unused | No client call or dedicated handler. | — |
 | `modelProvider/config/write` | unused | No custom gateway, Bedrock, or GCP provider editor. | — |
 | `modelProvider/default/set` | unused | No provider administration; SuperOne owns provider configuration. | — |
@@ -137,6 +137,7 @@ feature integration. Unlisted new optional fields are tolerated and unused.
 | `account/gcp/setup` | unused | No native GCP onboarding flow. | — |
 | `account/voiceSettings/read` | used | Desktop voice preference for the default Codex account, with `spokenLanguage` from the UI locale. Preview URLs pass only for plain HTTPS on `persistent.oaistatic.com`. | `apps/desktop/src/main/codex/codex-realtime.ts`, `apps/desktop/src/main/codex/codex-experiment-service.ts` |
 | `account/voiceSettings/write` | used | Desktop voice picker saves the default Codex account's ChatGPT voice. The settings tool cannot change it. | `apps/desktop/src/main/codex/codex-realtime.ts`, `apps/desktop/src/main/codex/codex-experiment-service.ts` |
+| `accountSession/add` | unused | SuperOne uses its own account profiles. | — |
 | `accountSession/list` | unused | SuperOne owns isolated account profiles. | — |
 | `accountSession/switch` | unused | Conversations remain bound to their selected account. | — |
 | `collaborationMode/list` | unused | No client call or dedicated handler. | — |
@@ -180,6 +181,7 @@ feature integration. Unlisted new optional fields are tolerated and unused.
 | `thread/environment/attach` | unused | SuperOne does not select remote environments mid-turn. | — |
 | `thread/guardianReview` | unused | No injected-command review caller. | — |
 | `thread/increment_elicitation` | unused | No client call or dedicated handler. | — |
+| `thread/images/read` | unused | Deferred image lookup for native Codex history. | — |
 | `thread/items/read` | unused | Experimental bounded item lookup; SuperOne owns transcript pagination. | — |
 | `thread/memory/read` | unused | Experimental memory-summary read. No client call. | — |
 | `thread/memoryMode/set` | unused | No client call or dedicated handler. | — |
@@ -262,7 +264,7 @@ None in the pinned schema.
 | `item/autoApprovalReview/started` | unused | No client call or dedicated handler. | — |
 | `item/commandExecution/outputDelta` | used | Consumes the notification. | `packages/codex/src/agent-event-mapper.ts`, `apps/desktop/src/main/codex/codex-fork-listener.ts` |
 | `item/commandExecution/terminalInteraction` | unused | No client call or dedicated handler. | — |
-| `item/completed` | partial | Recorded reasoning times and image durations are mapped on both hosts. Captures data-only subAgentActivity metadata without adding transcript card items. Maps native MCP Apps presentation and private View results onto the translated tool blocks. Harness-neutral host updates persist snapshots/context on those blocks and node catalog rows. Desktop and paired-node View acceptance passes, including public Excalidraw, real next-turn context, native fullscreen/PiP lifecycle and restart activation gating. | `packages/codex/src/agent-event-mapper.ts`, `apps/desktop/src/main/codex/codex-fork-listener.ts`, `apps/desktop/src/main/mcp-apps/executor.ts` |
+| `item/completed` | partial | Both hosts map matching live sleep item completion to the end of the sleeping indicator. Recorded reasoning times and image durations are mapped on both hosts. Captures data-only subAgentActivity metadata without adding transcript card items. Maps native MCP Apps presentation and private View results onto the translated tool blocks. Harness-neutral host updates persist snapshots/context on those blocks and node catalog rows. Desktop and paired-node View acceptance passes, including public Excalidraw, real next-turn context, native fullscreen/PiP lifecycle and restart activation gating. | `packages/codex/src/agent-event-mapper.ts`, `apps/desktop/src/main/codex/codex-fork-listener.ts`, `apps/desktop/src/main/mcp-apps/executor.ts` |
 | `item/fileChange/outputDelta` | unused | No client call or dedicated handler. | — |
 | `item/fileChange/patchUpdated` | unused | No client call or dedicated handler. | — |
 | `item/mcpToolCall/progress` | unused | No client call or dedicated handler. | — |
@@ -270,7 +272,7 @@ None in the pinned schema.
 | `item/reasoning/summaryPartAdded` | used | Consumes the notification. | `packages/codex/src/agent-event-mapper.ts`, `apps/desktop/src/main/codex/codex-fork-listener.ts` |
 | `item/reasoning/summaryTextDelta` | used | Consumes the notification. | `packages/codex/src/agent-event-mapper.ts`, `apps/desktop/src/main/codex/codex-fork-listener.ts` |
 | `item/reasoning/textDelta` | used | Consumes the notification. | `packages/codex/src/agent-event-mapper.ts`, `apps/desktop/src/main/codex/codex-fork-listener.ts` |
-| `item/started` | partial | Captures subAgentActivity as data-only child creation/activity metadata on desktop and nodes, separately from requested legacy spawn configuration. Maps MCP Apps presentation and full private result. Observed 0.159 fixture items use mcpAppResourceUri with mcpAppUi:null; modern mcpAppUi stays preferred. | `packages/codex/src/agent-event-mapper.ts`, `apps/desktop/src/main/codex/codex-fork-listener.ts` |
+| `item/started` | partial | Projects live sleep items on both hosts without closing the turn. Captures subAgentActivity as data-only child creation/activity metadata on desktop and nodes, separately from requested legacy spawn configuration. Maps MCP Apps presentation and full private result. Observed 0.159 fixture items use mcpAppResourceUri with mcpAppUi:null; modern mcpAppUi stays preferred. | `packages/codex/src/agent-event-mapper.ts`, `apps/desktop/src/main/codex/codex-fork-listener.ts` |
 | `mcpServer/event/stream/notification` | unused | No client call or dedicated handler. | — |
 | `mcpServer/oauthLogin/completed` | used | Consumes the notification. | `packages/codex/src/codex-admin.ts`, `apps/desktop/src/main/codex/codex-experiment-service.ts` |
 | `mcpServer/startupStatus/updated` | used | Consumes the notification. | `packages/codex/src/agent-event-mapper.ts`, `apps/desktop/src/main/codex/codex-turn.ts` |

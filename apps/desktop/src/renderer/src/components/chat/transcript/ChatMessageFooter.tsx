@@ -72,7 +72,7 @@ function AnimatedToken({ value, direction, active }: { value: number; direction:
 }
 
 const ZERO_TOKENS = ZERO_TURN_TOKENS
-const STATIC_FOOTER = { isCompacting: false, pendingApproval: false, streamingTokens: ZERO_TOKENS }
+const STATIC_FOOTER = { isCompacting: false, isSleeping: false, pendingApproval: false, streamingTokens: ZERO_TOKENS }
 
 export function DurationFooter({
   message,
@@ -119,10 +119,11 @@ export function DurationFooter({
       setReauthBusy(false)
     }
   }, [activeProject, sessionApiProviderId, t])
-  const { isCompacting, pendingApproval, streamingTokens: rawStreamingTokens } = useActiveSession(useShallow((s) => {
+  const { isCompacting, isSleeping, pendingApproval, streamingTokens: rawStreamingTokens } = useActiveSession(useShallow((s) => {
     if (!parentIsStreaming) return STATIC_FOOTER
     return {
       isCompacting: s.isCompacting,
+      isSleeping: s.isSleeping,
       pendingApproval: s.pendingPermissions.length > 0 || !!s.pendingQuestion || !!s.pendingPlanApproval,
       streamingTokens: s.isCompacting ? ZERO_TOKENS : s.streamingTokens,
     }
@@ -140,7 +141,7 @@ export function DurationFooter({
   // calibrated for a turn that produces output. A local slash command legitimately
   // emits nothing for minutes, so leaving the heuristic on paints the footer amber
   // then red and tells the user it broke, which is worse than showing nothing.
-  const stallLevel = useStallLevel(isStreaming && !runningSlashCommand && !apiRetry)
+  const stallLevel = useStallLevel(isStreaming && !runningSlashCommand && !apiRetry && !isSleeping)
   const pausedMsRef = useRef(0)
   const pauseStartRef = useRef(0)
   const startTimeRef = useRef(() => {

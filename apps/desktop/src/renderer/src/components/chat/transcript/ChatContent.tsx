@@ -88,13 +88,14 @@ function ChatTranscript({
   const claudeModels = useChatStore(selectClaudeModels)
   const harnessResources = useChatStore((s) => s.harnessResources)
   const {
-    messages: rawMessages, isCompacting, compactingStartedAt, isRecapping, compactError, apiRetry,
+    messages: rawMessages, isSleeping, isCompacting, compactingStartedAt, isRecapping, compactError, apiRetry,
     displayedSessionId, historyHydrated,
     sessionStatus, lastAssistantMessageId, queuedMessages, awaitingAssistantReply, acpModels, codexModels,
     sessionProvider, preferredProvider, runtimeCapabilities,
     draftId, sideChatParentId, providerSessionId,
   } = useActiveSession(useShallow((s) => ({
     messages: s.messages,
+    isSleeping: s.isSleeping,
     isCompacting: s.isCompacting,
     compactingStartedAt: s.compactingStartedAt,
     isRecapping: s.isRecapping,
@@ -264,6 +265,7 @@ function ChatTranscript({
       steerQueuedMessage={steerQueuedMessage}
       editQueuedMessage={editQueuedMessage}
       deleteQueuedMessage={deleteQueuedMessage}
+      isSleeping={isSleeping}
       isCompacting={isCompacting}
       compactingStartedAt={compactingStartedAt}
       compactError={compactError}

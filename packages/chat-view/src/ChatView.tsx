@@ -29,6 +29,7 @@ import { Loader2 } from 'lucide-react'
 import {
   CompactIndicator,
   CompactingIndicator,
+  SleepingIndicator,
   findLastAssistantMessageId,
   RecappingIndicator,
   TurnMetaIndicator,
@@ -96,6 +97,7 @@ type SessionFacts = Required<Omit<SessionProjection, 'sessionStatus'>> & {
 const EMPTY_SESSION: SessionFacts = {
   sessionStatus: 'idle',
   streamingTokens: ZERO_TURN_TOKENS,
+  isSleeping: false,
   isCompacting: false,
   compactingStartedAt: null,
   isRecapping: false,
@@ -916,6 +918,7 @@ export function ChatView() {
         <PortableQueuedMessages messages={state.session.queuedMessages} steer={state.session.queuedSteer} steering={state.session.steeringQueued}
           scheme={state.scheme} mentionArtwork={state.mentionArtwork} projectPath={state.session.projectPath} />
       )}
+      {state.session.isSleeping && <SleepingIndicator />}
       {state.session.isCompacting && <CompactingIndicator startedAt={state.session.compactingStartedAt} />}
       {!state.session.isCompacting && state.session.compactError && footerNoticePlan.compactErrorTargetId === null && (
         <OrphanFooterNoticeRow items={[buildCompactErrorFooterItem(state.session.compactError, t)]} onCopy={copyNativeText} />

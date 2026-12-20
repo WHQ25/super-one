@@ -25,6 +25,7 @@ import { useQueuedSteeringStore } from '@/stores/queued-steering'
 import {
   ChatMessage,
   CompactingIndicator,
+  SleepingIndicator,
   RecappingIndicator,
 } from '../ChatMessage'
 import { OrphanFooterNoticeRow } from '@superone/chat-view/presenters/FooterNoticeBadge'
@@ -150,6 +151,7 @@ export interface ChatTranscriptBodyProps {
   steerQueuedMessage: ChatStore['steerQueuedMessage']
   editQueuedMessage: ChatStore['editQueuedMessage']
   deleteQueuedMessage: ChatStore['deleteQueuedMessage']
+  isSleeping?: boolean
   isCompacting: boolean
   compactingStartedAt: number | null
   compactError: string | null
@@ -194,6 +196,7 @@ export function ChatTranscriptBody({
   steerQueuedMessage,
   editQueuedMessage,
   deleteQueuedMessage,
+  isSleeping,
   isCompacting,
   compactingStartedAt,
   compactError,
@@ -385,6 +388,7 @@ export function ChatTranscriptBody({
                     </div>
                   </div>
                 ))}
+                {isSleeping && <SleepingIndicator />}
                 {isCompacting && <CompactingIndicator startedAt={compactingStartedAt} />}
                 {!isBotDm && !isCompacting && compactError && footerNoticePlan.compactErrorTargetId === null && (
                   <OrphanFooterNoticeRow items={[buildCompactErrorFooterItem(compactError, t, dismissCompactError)]} onCopy={tryCopy} />

@@ -62,3 +62,27 @@ it.each(['abort', 'disconnect'] as const)('ends a long live turn on %s without w
     ? 'Codex turn interrupted' : 'Codex app-server exited unexpectedly' }) })
   expect(events).toContainEqual(expect.objectContaining({ type: reason === 'abort' ? 'message_interrupted' : 'message_error' }))
 })
+
+it('starts a Persistent turn and keeps polling while the model sleeps', async () => {
+  const events: AgentEvent[] = []
+  const sleepItem = { id: 'sleep', type: 'sleep', durationMs: 60_000 }
+  const request = vi.fn().mockResolvedValue({ turn: { id: 'turn' } })
+  const client = {
+    request,
+    nextNotification: vi.fn()
+      .mockResolvedValueOnce({ method: 'item/started', params: { turnId: 'turn', item: sleepItem } })
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ method: 'item/completed', params: { turnId: 'turn', item: sleepItem } })
+      .mockResolvedValueOnce({ method: 'turn/completed', params: { turn: { id: 'turn', status: 'completed' } } }),
+  } as unknown as CodexAppServerHandle
+
+  await openTurnAndStream({
+    client, prompt: 'work', cwd: '/work', threadId: 'thread', reasoningEffort: 'persistent',
+    signal: new AbortController().signal, onAgentEvent: event => events.push(event),
+  })
+
+  expect(request).toHaveBeenCalledWith('turn/start', expect.objectContaining({ effort: 'persistent' }))
+  expect(events).toContainEqual({ type: 'status_change', status: 'streaming' })
+  expect(events.filter(event => event.type === 'agent_sleep').map(event => event.sleeping)).toEqual([true, false])
+  expect(events.at(-1)).toEqual({ type: 'status_change', status: 'idle' })
+})

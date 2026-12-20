@@ -1,3 +1,4 @@
+import { CODEX_REASONING_EFFORTS } from '@superone/shared/agent-types'
 import { z } from 'zod'
 import { AcpBackend } from './backends/acp-backend'
 import { ClaudeBackend } from './backends/claude-backend'
@@ -29,7 +30,7 @@ const codexConfigSchema = z.object({
   extraEnv: z.record(z.string(), z.string()).optional(),
   initializeTimeoutMs: z.number().positive().optional(),
   permissionPreset: z.enum(['read-only', 'default', 'auto-review', 'full-access']).optional(),
-  reasoningEffort: z.enum(['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']).optional(),
+  reasoningEffort: z.enum(CODEX_REASONING_EFFORTS).optional(),
 }).passthrough()
 
 const acpConfigSchema = z.object({

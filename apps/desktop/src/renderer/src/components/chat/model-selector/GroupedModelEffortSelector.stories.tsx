@@ -52,14 +52,20 @@ function SelectorStory({
   models = MODELS,
   effortOptions = EFFORTS,
   withAgents = false,
+  persistentEffort,
+  codexUltraTrack,
+  initialEffort = 'high',
 }: {
   modelGroups?: SelectorModelGroup[]
   models?: SelectorModelOption[]
   effortOptions?: SelectorEffortOption[]
   withAgents?: boolean
+  persistentEffort?: SelectorEffortOption
+  codexUltraTrack?: boolean
+  initialEffort?: string
 }) {
-  const [modelId, setModelId] = useState('gpt-5.3-codex')
-  const [effort, setEffort] = useState('high')
+  const [modelId, setModelId] = useState(models[0]?.id ?? '')
+  const [effort, setEffort] = useState(initialEffort)
   const [providerId, setProviderId] = useState<string | null>('openai')
   const [agentId, setAgentId] = useState('build')
 
@@ -71,6 +77,10 @@ function SelectorStory({
         selectedModelId={modelId}
         onSelectModel={setModelId}
         effortOptions={effortOptions}
+        persistentEffort={persistentEffort}
+        codexUltraTrack={codexUltraTrack}
+        effortLabelClassName={codexUltraTrack && effort === 'ultra' ? 'codex-ultra-text' : undefined}
+        defaultRegularEffort="high"
         selectedEffort={effort}
         onSelectEffort={setEffort}
         agents={withAgents ? AGENTS : undefined}
@@ -223,3 +233,45 @@ function SpeedChoiceStory() {
 }
 
 export const SpeedChoice: Story = { render: () => <SpeedChoiceStory /> }
+
+const ASTRA_MODELS = [{ id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra' }]
+const PERSISTENT_EFFORT = { value: 'persistent', label: 'Persistent', description: 'Allow more time for long tasks' }
+
+export const PersistentEffortAvailable: Story = {
+  render: () => <SelectorStory models={ASTRA_MODELS} persistentEffort={PERSISTENT_EFFORT} />,
+}
+
+export const PersistentEffortSelected: Story = {
+  render: () => <SelectorStory models={ASTRA_MODELS} persistentEffort={PERSISTENT_EFFORT} initialEffort="persistent" />,
+}
+
+export const PersistentEffortNarrow: Story = {
+  render: () => (
+    <div className="w-72">
+      <SelectorStory
+        models={ASTRA_MODELS}
+        persistentEffort={{
+          ...PERSISTENT_EFFORT,
+          description: 'Give long tasks more time to run while keeping the option to steer or stop the current turn.',
+        }}
+        initialEffort="persistent"
+      />
+    </div>
+  ),
+}
+
+export const CodexUltraEffortSelected: Story = {
+  render: () => (
+    <SelectorStory
+      models={ASTRA_MODELS}
+      effortOptions={[
+        ...EFFORTS,
+        { value: 'max', label: 'Max' },
+        { value: 'ultra', label: 'Ultra', description: 'Reasoning with automatic task delegation' },
+      ]}
+      persistentEffort={PERSISTENT_EFFORT}
+      initialEffort="ultra"
+      codexUltraTrack
+    />
+  ),
+}

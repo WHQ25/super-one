@@ -148,6 +148,7 @@ export interface ChatCoreSession {
   contextWindow: number | null
   codexUsageSnapshot: CodexUsageInfo | null
   codexTurnLastUsage: CodexUsageInfo | null
+  isSleeping: boolean
   isCompacting: boolean
   /**
    * When the in-flight compaction started, so the elapsed counter survives the

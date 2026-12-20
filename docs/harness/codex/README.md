@@ -1,6 +1,6 @@
 # Codex integration
 
-Pin: `@openai/codex` `0.177.1` · Ledger version: `0.177.1` · Last updated: 2026-12-11
+Pin: `@openai/codex` `0.179.0` · Ledger version: `0.179.0` · Last updated: 2026-12-20
 
 ## Upstream
 
@@ -73,6 +73,7 @@ clients without a native handler omit the capability. See the
 
 | Version | Date | Status | Upgrade doc | Commit |
 |---|---|---|---|---|
+| 0.179.0 | 2026-12-20 | executed | [0.179.0](upgrades/0.179.0.md) | — |
 | 0.177.1 | 2026-12-11 | executed | [0.177.1](upgrades/0.177.1.md) | — |
 | 0.173.0 | 2026-12-04 | executed | [0.173.0](upgrades/0.173.0.md) | — |
 | 0.171.0 | 2026-11-22 | executed | [0.171.0](upgrades/0.171.0.md) | — |

@@ -165,7 +165,7 @@ export function CodexPreferencesPage() {
   }
 
   const selectedModel = codexModels.find((entry) => entry.id === defaultModel)
-  const supportedReasoningEfforts = selectedModel?.supportedReasoningEfforts ?? []
+  const supportedReasoningEfforts = selectedModel?.supportedReasoningEfforts?.filter((option) => option.value !== 'persistent') ?? []
   const displayedReasoningEffort = codexSettingsDisplayedEffort(selectedModel, defaultReasoningEffort, !modelsLoading)
   const disabled = loading || saving || loadFailed
   const activePermissionPreset = defaultPermissionPreset || DEFAULT_CODEX_PERMISSION_PRESET

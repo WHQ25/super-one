@@ -155,6 +155,11 @@ export function CompactIndicator({
   )
 }
 
+export function SleepingIndicator() {
+  const { t } = useTranslation()
+  return <div role="status" className="my-0.5 px-2 py-1.5 text-xs text-muted-foreground">{t('chat.sleeping')}</div>
+}
+
 export function CompactingIndicator({ startedAt }: { startedAt?: number | null }) {
   const { t } = useTranslation()
   // Mount time is only the fallback for callers that do not track the start in

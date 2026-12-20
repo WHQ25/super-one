@@ -23,7 +23,10 @@ import { ScrollArea } from '@superone/ui/components/ui/scroll-area'
 import { Switch } from '@superone/ui/components/ui/switch'
 import { cn } from '@superone/ui/lib/utils'
 import { isClaudeAccountProvider } from '@superone/shared/agent-types'
+import { EffortSlider, type SelectorEffortOption } from './EffortSlider'
 import { ProviderOptionLabel, SubscriptionAccountOptionLabel } from '@/components/settings/providers/DefaultProviderRow'
+
+export type { SelectorEffortOption } from './EffortSlider'
 
 export interface SelectorModelOption {
   id: string
@@ -35,12 +38,6 @@ export interface SelectorModelGroup {
   id: string
   name: string
   models: SelectorModelOption[]
-}
-
-export interface SelectorEffortOption {
-  value: string
-  label: string
-  description?: string
 }
 
 export interface SelectorProviderOption {
@@ -86,6 +83,9 @@ interface GroupedModelEffortSelectorProps {
   onSelectModel: (id: string) => void
   shouldCloseAfterModelSelect?: (id: string) => boolean
   effortOptions: SelectorEffortOption[]
+  persistentEffort?: SelectorEffortOption
+  codexUltraTrack?: boolean
+  defaultRegularEffort?: string
   selectedEffort: string | null
   selectedEffortLabel?: string | null
   /** Optional styling for the selected effort in both the trigger and slider. */
@@ -329,8 +329,6 @@ function ModelList({
   )
 }
 
-const THUMB_PX = 28
-const STOP_INSET_PX = THUMB_PX / 2
 const ITEM_FOCUS = 'focus:bg-muted focus:text-foreground'
 /** Composer toolbar selector trigger, shared with the media generation selectors. */
 export const SELECTOR_TRIGGER_CLASS = 'group flex min-w-0 max-w-xl items-center gap-1 rounded-lg px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground'
@@ -340,64 +338,6 @@ const MORPH = {
   exit: { height: 0, opacity: 0 },
   transition: { duration: 0.24, ease: [0.32, 0.72, 0, 1] },
 } as const
-
-export function EffortSlider({
-  effortOptions,
-  selectedEffort,
-  selectedEffortLabel,
-  effortLabelClassName,
-  onSelectEffort,
-  label = 'Effort',
-}: Pick<GroupedModelEffortSelectorProps, 'effortOptions' | 'selectedEffort' | 'selectedEffortLabel' | 'effortLabelClassName' | 'onSelectEffort'> & { label?: string }) {
-  const selectedIndex = Math.max(0, effortOptions.findIndex((option) => option.value === selectedEffort))
-  const selectedOption = effortOptions[selectedIndex]
-  const selectedLabel = selectedEffortLabel ?? selectedOption?.label ?? label
-  const lastIndex = effortOptions.length - 1
-
-  if (effortOptions.length === 0) return null
-
-  const stopAt = (index: number) =>
-    lastIndex > 0 ? `calc(${index / lastIndex} * (100% - ${THUMB_PX}px) + ${STOP_INSET_PX}px)` : `${STOP_INSET_PX}px`
-  const fillWidth = stopAt(selectedIndex)
-
-  return (
-    <div className="px-2 pb-2 pt-1.5">
-      <div className="mb-2 flex items-center justify-between text-xs">
-        <span className="text-muted-foreground">{label}</span>
-        <span className={cn('font-medium text-primary', effortLabelClassName)}>{selectedLabel}</span>
-      </div>
-      <div className="relative flex h-6 items-center">
-        <div className="absolute inset-0 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-          <div className="absolute inset-y-0 left-0 bg-primary" style={{ width: fillWidth }} />
-        </div>
-        {effortOptions.map((option, index) => (
-          <span
-            key={option.value}
-            className={cn(
-              'pointer-events-none absolute size-1.5 -translate-x-1/2 rounded-full',
-              index < selectedIndex ? 'bg-primary-foreground/50' : 'bg-muted-foreground/40',
-            )}
-            style={{ left: stopAt(index) }}
-            aria-hidden="true"
-          />
-        ))}
-        <input
-          type="range"
-          min={0}
-          max={lastIndex}
-          step={1}
-          value={selectedIndex}
-          aria-label={label}
-          className="group/effort relative z-10 h-6 w-full cursor-pointer appearance-none bg-transparent [&::-moz-range-thumb]:size-7 [&::-moz-range-thumb]:appearance-none [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border [&::-moz-range-thumb]:border-black/10 [&::-moz-range-thumb]:bg-white [&::-moz-range-thumb]:shadow-md [&::-moz-range-thumb]:transition-[width,height] [&::-moz-range-track]:h-6 [&::-moz-range-track]:bg-transparent [&::-webkit-slider-runnable-track]:h-6 [&::-webkit-slider-runnable-track]:bg-transparent [&::-webkit-slider-thumb]:-mt-0.5 [&::-webkit-slider-thumb]:size-7 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border [&::-webkit-slider-thumb]:border-black/10 [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-md [&::-webkit-slider-thumb]:transition-[width,height,margin] hover:[&::-moz-range-thumb]:size-8 hover:[&::-webkit-slider-thumb]:-mt-1 hover:[&::-webkit-slider-thumb]:size-8"
-          onChange={(event) => onSelectEffort(effortOptions[Number(event.currentTarget.value)]!.value)}
-        />
-      </div>
-      {selectedOption?.description && (
-        <div className="mt-2 text-xs leading-tight text-muted-foreground">{selectedOption.description}</div>
-      )}
-    </div>
-  )
-}
 
 /**
  * Boolean catalog params rendered as a single "Options" group of switch rows.
@@ -507,6 +447,9 @@ export function GroupedModelEffortSelector({
   onSelectModel,
   shouldCloseAfterModelSelect,
   effortOptions,
+  persistentEffort,
+  codexUltraTrack,
+  defaultRegularEffort,
   selectedEffort,
   selectedEffortLabel,
   effortLabelClassName,
@@ -543,6 +486,12 @@ export function GroupedModelEffortSelector({
   const [providersExpanded, setProvidersExpanded] = useState(false)
   const [modelSearchOpen, setModelSearchOpen] = useState(false)
   const [modelSearch, setModelSearch] = useState('')
+  const effortScope = JSON.stringify([selectedProviderId, selectedModelId])
+  const [previousEffort, setPreviousEffort] = useState<{ scope: string; value: string } | null>(null)
+  const persistentSelected = Boolean(persistentEffort && selectedEffort === persistentEffort.value)
+  const regularEffort = (previousEffort?.scope === effortScope
+    ? effortOptions.find((option) => option.value === previousEffort.value)
+    : undefined) ?? effortOptions.find((option) => option.value === defaultRegularEffort) ?? effortOptions.at(-1)
   const collapseAll = () => {
     setModelsExpanded(false)
     setAgentsExpanded(false)
@@ -558,7 +507,7 @@ export function GroupedModelEffortSelector({
     () => allModels.find((model) => model.id === selectedModelId),
     [allModels, selectedModelId],
   )
-  const selectedEffortOption = effortOptions.find((option) => option.value === selectedEffort)
+  const selectedEffortOption = persistentSelected ? persistentEffort : effortOptions.find((option) => option.value === selectedEffort)
   const selectedMode = modes.find((mode) => mode.id === selectedModeId) ?? modes[0]
   const selectedProvider = providers.find((provider) => provider.id === selectedProviderId)
   const selectedAgent = agents.find((agent) => agent.id === selectedAgentId)
@@ -567,7 +516,7 @@ export function GroupedModelEffortSelector({
   const effortLabel = selectedEffortLabel ?? selectedEffortOption?.label ?? 'Effort'
   const SelectedModeIcon = selectedMode?.icon
   const hasModes = modes.length > 0 && Boolean(onSelectMode)
-  const canSelectEffort = hasSelectableEffort(effortOptions)
+  const canSelectEffort = Boolean(persistentEffort) || hasSelectableEffort(effortOptions)
   const showOptionParams = optionParams.length > 0 && Boolean(onOptionParamChange)
   const toggleParams = optionParams.filter((param) => param.kind === 'toggle')
   const choiceParams = optionParams.filter((param) => param.kind === 'choice')
@@ -683,7 +632,7 @@ export function GroupedModelEffortSelector({
               {canSelectEffort && (
                 <>
                   <span className="shrink-0 text-muted-foreground/70">·</span>
-                  <span className={cn('min-w-0 shrink-[64] truncate', effortLabelClassName)}>{effortLabel}</span>
+                  <span className={cn('min-w-0 shrink-[64] truncate', effortLabelClassName, persistentSelected && 'codex-persistent-text')}>{effortLabel}</span>
                 </>
               )}
               {optionSummary.slice(0, 2).map((label) => (
@@ -923,10 +872,18 @@ export function GroupedModelEffortSelector({
               <DropdownMenuSeparator />
               <EffortSlider
                 effortOptions={effortOptions}
+                persistentEffort={persistentEffort}
+                codexUltraTrack={codexUltraTrack}
+                regularEffort={regularEffort}
                 selectedEffort={selectedEffort}
                 selectedEffortLabel={selectedEffortLabel}
                 effortLabelClassName={effortLabelClassName}
-                onSelectEffort={onSelectEffort}
+                onSelectEffort={(value) => {
+                  if (persistentEffort?.value === value && selectedEffortOption && !persistentSelected) {
+                    setPreviousEffort({ scope: effortScope, value: selectedEffortOption.value })
+                  }
+                  onSelectEffort(value)
+                }}
                 label={t('chatModelSelector.effort')}
               />
             </motion.div>

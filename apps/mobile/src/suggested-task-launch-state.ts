@@ -61,8 +61,8 @@ export function suggestedTaskEfforts(
   const info = { models: profile.models.map(catalogModel), efforts: profile.efforts.map((value) => ({ value, label: formatEffortLabel(value) })), providers }
   if (profile.harnessId === 'claude' && selectedProviderModelEnv(info, apiProviderId)) return []
   const specific = effortOptionsForModel(profile.harnessId, info, modelId ?? '', apiProviderId ?? null)
-  if (specific.length || NO_UNION_FALLBACK.has(profile.harnessId)) return specific
-  return info.efforts ?? []
+  const options = specific.length || NO_UNION_FALLBACK.has(profile.harnessId) ? specific : (info.efforts ?? [])
+  return profile.harnessId === 'codex' ? options.filter((option) => option.value !== 'persistent') : options
 }
 
 function keptEffort(options: RemoteEffortOption[], current: string | undefined): string | undefined {

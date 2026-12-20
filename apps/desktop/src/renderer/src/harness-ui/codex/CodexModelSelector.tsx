@@ -8,12 +8,10 @@ import { formatCodexModelName, formatReasoningEffortLabel } from '@/components/c
 import { CodexModeSelector } from './CodexModeSelector'
 import {
   GroupedModelEffortSelector,
-  type SelectorCatalogParam,
-  type SelectorEffortOption,
   type SelectorModelOption,
 } from '@/components/chat/model-selector/GroupedModelEffortSelector'
 import { useSelectorProviders } from '@/components/chat/model-selector/useSelectorProviders'
-import { currentCodexReasoningEffort } from '@/stores/chat-store/helpers/codex-helpers'
+import { currentCodexReasoningEffort, resolveCodexReasoningEffort } from '@/stores/chat-store/helpers/codex-helpers'
 
 interface Props {
   onCloseAutoFocus?: (e: Event) => void
@@ -24,6 +22,7 @@ export function CodexModelSelector({ onCloseAutoFocus }: Props) {
   const selectedCodexModel = useActiveSession((s) => s.selectedCodexModel)
   const selectedCodexReasoningEffort = useActiveSession((s) => s.selectedCodexReasoningEffort)
   const selectedCodexServiceTier = useActiveSession((s) => s.selectedCodexServiceTier)
+  const goalActive = useActiveSession((s) => s.sessionGoal?.status === 'active')
   const codexModels = useActiveSession((s) => s.codexModels)
   const codexModelsLoading = useActiveSession((s) => s.codexModelsLoading)
   const { setSelectedCodexModel, setSelectedCodexReasoningEffort, setSelectedCodexServiceTier } = useScopedSessionActions()
@@ -38,21 +37,20 @@ export function CodexModelSelector({ onCloseAutoFocus }: Props) {
     : selectedCodexModel
       ? formatCodexModelName(undefined, selectedCodexModel)
       : null
-  const shownCodexReasoningEffort = currentCodexReasoningEffort(selectedCodexModelOption, selectedCodexReasoningEffort)
 
   const models = useMemo<SelectorModelOption[]>(
     () => codexModels.map((m) => ({ id: m.id, name: formatCodexModelName(m.name, m.id), description: m.description })),
     [codexModels],
   )
   const codexReasoningEfforts = selectedCodexModelOption?.supportedReasoningEfforts
-  const effortOptions = useMemo<SelectorEffortOption[]>(
-    () => (codexReasoningEfforts ?? []).map((o) => ({ value: o.value, label: formatReasoningEffortLabel(o.value), description: o.description })),
-    [codexReasoningEfforts],
-  )
-  const optionParams = useMemo<SelectorCatalogParam[]>(() => {
-    const speed = codexSpeedOptionParam(selectedCodexModelOption, selectedCodexServiceTier)
-    return speed ? [speed] : []
-  }, [selectedCodexModelOption, selectedCodexServiceTier])
+  const effortOptions = (codexReasoningEfforts ?? []).filter((option) => option.value !== 'persistent')
+    .map((option) => ({ value: option.value, label: formatReasoningEffortLabel(option.value), description: option.description }))
+  const persistent = goalActive ? undefined : codexReasoningEfforts?.find((option) => option.value === 'persistent')
+  const defaultRegularEffort = resolveCodexReasoningEffort(selectedCodexModelOption)
+  const shownCodexReasoningEffort = selectedCodexReasoningEffort === 'persistent' && !persistent
+    ? defaultRegularEffort ?? null
+    : currentCodexReasoningEffort(selectedCodexModelOption, selectedCodexReasoningEffort)
+  const speedOption = codexSpeedOptionParam(selectedCodexModelOption, selectedCodexServiceTier)
 
   return (
     <div className="flex items-center gap-1">
@@ -63,14 +61,19 @@ export function CodexModelSelector({ onCloseAutoFocus }: Props) {
         onSelectModel={setSelectedCodexModel}
         shouldCloseAfterModelSelect={(id) => {
           const model = codexModels.find((entry) => entry.id === id)
-          return (model?.supportedReasoningEfforts?.length ?? 0) <= 1
-            && !codexSpeedOptionParam(model, null)
+          const efforts = model?.supportedReasoningEfforts ?? []
+          const regularCount = efforts.filter((option) => option.value !== 'persistent').length
+          const hasPersistent = !goalActive && efforts.some((option) => option.value === 'persistent')
+          return regularCount <= 1 && !hasPersistent && !codexSpeedOptionParam(model, null)
         }}
         effortOptions={effortOptions}
+        codexUltraTrack
+        persistentEffort={persistent && { value: persistent.value, label: formatReasoningEffortLabel(persistent.value), description: persistent.description }}
+        defaultRegularEffort={defaultRegularEffort}
         selectedEffort={shownCodexReasoningEffort}
         effortLabelClassName={shownCodexReasoningEffort === 'ultra' ? 'codex-ultra-text' : undefined}
         onSelectEffort={(value) => setSelectedCodexReasoningEffort(value as CodexReasoningEffort)}
-        optionParams={optionParams}
+        optionParams={speedOption ? [speedOption] : []}
         onOptionParamChange={(id, value) => {
           const tier = codexServiceTierFromSpeedParam(selectedCodexModelOption, id, value)
           if (tier !== undefined) setSelectedCodexServiceTier(tier)

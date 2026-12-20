@@ -12,6 +12,7 @@ export function formatReasoningEffortLabel(value: string): string {
     case 'xhigh': return 'Extra High'
     case 'max': return 'Max'
     case 'ultra': return 'Ultra'
+    case 'persistent': return 'Persistent'
     default: return value
   }
 }

@@ -5308,6 +5308,7 @@ export const zh: Messages = {
       today: '今天 {{time}}',
       yesterday: '昨天 {{time}}',
     },
+    sleeping: '休眠中',
     compaction: {
       compacted: '对话已压缩',
       compacting: '正在压缩对话…',

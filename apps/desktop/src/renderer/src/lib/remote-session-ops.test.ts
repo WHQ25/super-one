@@ -56,6 +56,22 @@ describe('hydrateRemoteSession: adopting a node session', () => {
     openRemoteSession.mockReset()
     openRemoteSession.mockResolvedValue({ sessionId: 's', state: {}, messages: [], before: null, cursor: { sequence: '0', epoch: 'e', version: 0 } })
   })
+  it('preserves sleep state from the node snapshot', async () => {
+    getSession.mockResolvedValueOnce({ sessionId: 'codex-live', harnessId: 'codex', status: 'streaming', transcript: [], model: 'gpt-6.3-astra', effort: 'persistent' })
+    openRemoteSession.mockResolvedValueOnce({
+      sessionId: 'codex-live',
+      messages: [],
+      before: null,
+      cursor: { sequence: '1', epoch: 'e', version: 1 },
+      state: {
+        status: 'streaming',
+        isSleeping: true,
+      },
+    })
+    const { hydrated } = await hydrateRemoteSession('remote:env-1:/work/app', 'codex-live', null, { adoptSession: true })
+    expect(hydrated).toMatchObject({ status: 'streaming', isSleeping: true })
+  })
+
   it('keeps ACP model display names from the node snapshot', async () => {
     getSession.mockResolvedValueOnce({ sessionId: 'acp-named', harnessId: 'acp-grok', providerId: 'grok', acpAgentId: 'grok-build', status: 'idle', transcript: [], model: 'grok-4.5' })
     openRemoteSession.mockResolvedValueOnce({

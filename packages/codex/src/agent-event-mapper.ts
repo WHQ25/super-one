@@ -1,3 +1,4 @@
+import { trackCodexTurnSleep } from './turn-sleep'
 import { codexItemDuration, withCodexReasoningTiming } from './item-timing'
 import { mapCodexCollabItem } from './collab-item'
 import { readCodexSubagentActivity, readCodexTurnProvenance } from './protocol-v162'
@@ -424,7 +425,11 @@ export function createCodexAgentEventMapper(
     }
     if (item.type === 'todo_list') options.emit({ type: 'todos_updated', todos: codexTodoListTodos(item) })
   }
-  const finishStatus = () => options.emit({ type: 'status_change', status: 'idle' })
+  const sleep = trackCodexTurnSleep((sleeping) => options.emit({ type: 'agent_sleep', sleeping }))
+  const finishStatus = () => {
+    sleep.clear()
+    options.emit({ type: 'status_change', status: 'idle' })
+  }
   const startCompaction = (params: Record<string, unknown>) => {
     const turnId = readString(params.turnId) ?? readString(params.turn_id) ?? currentTurnId
     const itemId = readCodexItemId(params)
@@ -554,6 +559,10 @@ export function createCodexAgentEventMapper(
         case 'item/completed': {
           const raw = asRecord(params.item)
           if (!raw) break
+          if (raw.type === 'sleep') {
+            if (!currentTurnId || readString(params.turnId ?? params.turn_id) === currentTurnId) sleep.update(raw, note.method === 'item/started')
+            break
+          }
           if (currentThreadId && (!params.threadId || params.threadId === currentThreadId)) {
             const activity = readCodexSubagentActivity(raw, currentThreadId, readString(params.turnId) ?? currentTurnId)
             if (activity) {

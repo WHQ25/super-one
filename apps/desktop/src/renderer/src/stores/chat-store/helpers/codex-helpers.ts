@@ -116,10 +116,10 @@ export function resolveCodexReasoningEffort(
   if (options.length === 0) return undefined
   const supported = new Set(options.map((entry) => entry.value))
   if (preferred && supported.has(preferred)) return preferred
-  if (model?.defaultReasoningEffort && supported.has(model.defaultReasoningEffort)) {
+  if (model?.defaultReasoningEffort && model.defaultReasoningEffort !== 'persistent' && supported.has(model.defaultReasoningEffort)) {
     return model.defaultReasoningEffort
   }
-  return options[options.length - 1]?.value
+  return options.findLast((option) => option.value !== 'persistent')?.value
 }
 
 export function resolveCodexModelSelection(
@@ -185,7 +185,7 @@ export function saveLastCodexSelection(modelId: string, reasoningEffort?: CodexR
   try {
     globalThis.localStorage?.setItem(
       CODEX_LAST_SELECTION_STORAGE_KEY,
-      JSON.stringify({ modelId, reasoningEffort }),
+      JSON.stringify({ modelId, reasoningEffort: reasoningEffort === 'persistent' ? undefined : reasoningEffort }),
     )
   } catch {
     // best effort: storage may be unavailable or full; the selection is only a hint

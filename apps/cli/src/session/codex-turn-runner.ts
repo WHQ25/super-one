@@ -1,3 +1,4 @@
+import { readCodexReasoningEffort } from '@superone/shared/agent-types'
 import { codexNativeApprovalRequest } from '@superone/codex/native-approval'
 import { isCodexDescendantThread } from '@superone/codex/thread-ancestry'
 import { createCodexMcpAppsProvider, prewarmCodexMcpAppView } from '@superone/codex/mcp-apps'
@@ -115,13 +116,8 @@ export interface NodeProductionRunnerOptions extends NodeCodexRunnerOptions {
 /** Map SuperOne effort levels onto Codex app-server reasoning effort. */
 export function mapCodexReasoningEffort(
   effort: string | null | undefined,
-): 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra' | undefined {
-  if (!effort) return undefined
-  const e = effort.trim().toLowerCase()
-  if (e === 'minimal' || e === 'low' || e === 'medium' || e === 'high' || e === 'xhigh' || e === 'max' || e === 'ultra') {
-    return e
-  }
-  return undefined
+) {
+  return readCodexReasoningEffort(effort?.trim().toLowerCase())
 }
 
 export function resolveCodexBinaryPath(opts: {

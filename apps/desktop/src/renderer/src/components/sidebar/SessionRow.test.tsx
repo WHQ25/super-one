@@ -729,4 +729,29 @@ describe('SessionRow scheduled icon', () => {
     )
     expect(container.querySelectorAll('.claude-session-bob-motion')).toHaveLength(2)
   })
+
+  it('suspends stall warnings for SessionRow and PinnedSessionRow while the session is sleeping', () => {
+    const project = createDefaultProjectState()
+    const sleeping = createDefaultPerSessionState()
+    sleeping.status = 'streaming'
+    sleeping.isSleeping = true
+    sleeping.lastEventAt = Date.now() - 150_000
+    project._sessions['sleep-1'] = sleeping
+    useChatStore.setState({ activeProject: FOLDER, projectSessions: { [FOLDER]: project } })
+
+    const item = entry('sleep-1', 'Sleeping task')
+    const { container } = render(
+      <div>
+        <SessionRow session={item} folderPath={FOLDER} animateTitle={false} {...noop} />
+        <PinnedSessionRow
+          session={{ ...item, folderPath: FOLDER, folderName: 'proj' }}
+          isActive={false}
+          status="streaming"
+          isUnseen={false}
+          {...noop}
+        />
+      </div>,
+    )
+    expect(container.querySelector('.text-red-500, .text-amber-500')).toBeNull()
+  })
 })

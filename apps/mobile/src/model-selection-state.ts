@@ -70,7 +70,9 @@ export function resolveSelectedEffort(
   preferred?: string | null,
 ): string {
   if (preferred && options.some((option) => option.value === preferred)) return preferred
-  return options.find((option) => option.value === 'medium')?.value
+  const fallback = options.filter((option) => option.value !== 'persistent')
+  return fallback.find((option) => option.value === 'medium')?.value
+    ?? fallback[0]?.value
     ?? options[0]?.value
     ?? ''
 }

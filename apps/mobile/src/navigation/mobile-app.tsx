@@ -502,7 +502,7 @@ export function MobileApp() {
     providerId: harnessSelection.selectedProviderId ?? harnessSelection.defaultProviderId,
     catalogReady: harnessSelection.catalogReady,
     selection: { ...(selectedModel ? { model: selectedModel } : {}),
-      ...(selectedEffort ? { reasoningEffort: selectedEffort as CodexReasoningEffort } : {}),
+      ...(selectedEffort && selectedEffort !== 'persistent' ? { reasoningEffort: selectedEffort as CodexReasoningEffort } : {}),
       serviceTier: harnessSelection.serviceTier, apiProviderId: harnessSelection.selectedProviderId ?? harnessSelection.defaultProviderId },
   })
   const mobileVoiceRef = useLatestRef(mobileVoice)
@@ -1709,6 +1709,7 @@ export function MobileApp() {
   }
 
   const selectSessionEffort = (effort: string) => {
+    if (selectedProvider === 'codex' && effort === 'persistent' && sessionGoal?.status === 'active') return
     setSelectedEffort(effort)
   }
 
@@ -3382,7 +3383,10 @@ export function MobileApp() {
           } : undefined}
           selection={{ model: selectedModel, models, providerName: harnessSelection.activeProviderName,
             activeProvider: harnessSelection.activeProvider, onRefresh: refreshModels,
-            effort: selectedEffort, efforts, acpAgentId: selectedAcpAgentId,
+            effort: selectedEffort,
+            efforts: selectedProvider === 'codex' && sessionGoal?.status === 'active'
+              ? efforts.filter((option) => option.value !== 'persistent') : efforts,
+            acpAgentId: selectedAcpAgentId,
             agents: sessionAgents ?? harnessSelection.agents, agent: harnessSelection.selectedAgentId,
             onAgent: harnessSelection.selectAgent,
             modes: harnessSelection.modes, mode: harnessSelection.selectedModeId,

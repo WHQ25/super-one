@@ -37,9 +37,9 @@ export function codexModelsToSelectorOptions(models: ModelOption[]): SelectorMod
 
 /** Keep the current effort when the model offers it, else the model's default, else its highest. */
 function codexEffortFor(model: ModelOption | undefined, current: string | null | undefined): string | undefined {
-  const efforts = model?.supportedReasoningEfforts?.map((effort) => effort.value) ?? []
-  if (current && efforts.includes(current as typeof efforts[number])) return current
-  if (model?.defaultReasoningEffort && efforts.includes(model.defaultReasoningEffort)) return model.defaultReasoningEffort
+  const efforts = model?.supportedReasoningEfforts?.flatMap(({ value }) => value === 'persistent' ? [] : [value]) ?? []
+  if (current && efforts.some((value) => value === current)) return current
+  if (model?.defaultReasoningEffort && efforts.some((value) => value === model.defaultReasoningEffort)) return model.defaultReasoningEffort
   return efforts[efforts.length - 1]
 }
 
@@ -141,13 +141,13 @@ export function CodexLaunchModel({
   const effortOptions = useMemo<SelectorEffortOption[]>(() => {
     const efforts = selected?.supportedReasoningEfforts ?? []
     if (efforts.length > 0) {
-      return efforts.map((entry) => ({
+      return efforts.filter((entry) => entry.value !== 'persistent').map((entry) => ({
         value: entry.value,
         label: formatReasoningEffortLabel(entry.value),
         ...(entry.description ? { description: entry.description } : {}),
       }))
     }
-    return (profile?.efforts ?? []).map((value) => ({ value, label: formatReasoningEffortLabel(value) }))
+    return (profile?.efforts ?? []).filter((value) => value !== 'persistent').map((value) => ({ value, label: formatReasoningEffortLabel(value) }))
   }, [selected, profile?.efforts])
 
   // The live catalog wins over the profile's copy. Fast-only models keep the bolt;
@@ -191,10 +191,13 @@ export function CodexLaunchModel({
             ...(offerFastMode ? codexModelSwitchSpeedPatch(next, currentTier) : {}),
           })
         }}
-        shouldCloseAfterModelSelect={(id) =>
-          (catalogModels.find((entry) => entry.id === id)?.supportedReasoningEfforts?.length ?? 0) <= 1
-          && codexSpeedOptionParam(speedModel(id), null)?.kind !== 'choice'}
+        shouldCloseAfterModelSelect={(id) => {
+          const regularCount = (catalogModels.find((entry) => entry.id === id)?.supportedReasoningEfforts ?? [])
+            .filter((option) => option.value !== 'persistent').length
+          return regularCount <= 1 && codexSpeedOptionParam(speedModel(id), null)?.kind !== 'choice'
+        }}
         effortOptions={effortOptions}
+        codexUltraTrack
         selectedEffort={effort ?? null}
         selectedEffortLabel={effortLabel(effortOptions, effort, formatReasoningEffortLabel)}
         effortLabelClassName={effort === 'ultra' ? 'codex-ultra-text' : undefined}

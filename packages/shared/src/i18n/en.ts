@@ -5256,6 +5256,7 @@ export type Messages = {
       today: string
       yesterday: string
     }
+    sleeping: string
     compaction: {
       compacted: string
       compacting: string
@@ -12211,6 +12212,7 @@ export const en: Messages = {
       today: 'Today {{time}}',
       yesterday: 'Yesterday {{time}}',
     },
+    sleeping: 'Sleeping',
     compaction: {
       compacted: 'Conversation Compacted',
       compacting: 'Compacting conversation…',

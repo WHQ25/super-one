@@ -12,7 +12,7 @@ vi.stubGlobal('window', {
 
 await import('../index')
 const { createDefaultPerSessionState } = await import('../defaults')
-const { reduceLifecycle } = await import('@superone/chat-core')
+const { applyEventToSession, reduceLifecycle } = await import('@superone/chat-core')
 
 function msg(id: string, role: 'user' | 'assistant', status: ChatMessage['status'] = 'complete'): ChatMessage {
   return { id, role, status, content: [], createdAt: '', providerId: 'acp-grok' }
@@ -170,5 +170,16 @@ describe('reduceLifecycle: content_retracted', () => {
       messageId: 'a1',
       blocks: [{ type: 'tool_use', toolUseId: 'gone' }],
     } as never)).toEqual({})
+  })
+})
+
+describe('agent_sleep reducer', () => {
+  it('tracks agent_sleep and clears it on idle or compact_boundary', () => {
+    const base = createDefaultPerSessionState()
+    const sleeping = { ...base, ...applyEventToSession(base, { type: 'agent_sleep', sleeping: true }) }
+    expect(sleeping.isSleeping).toBe(true)
+
+    expect(applyEventToSession(sleeping, { type: 'status_change', status: 'idle' }).isSleeping).toBe(false)
+    expect(applyEventToSession(sleeping, { type: 'compact_boundary', messageId: 'c1', trigger: 'auto', preTokens: 100 }).isSleeping).toBe(false)
   })
 })

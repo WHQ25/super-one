@@ -406,6 +406,7 @@ export class Session implements SessionContract {
    * mini-window) paints the indicator instead of waiting for the boundary.
    */
   private _compacting = false
+  private _sleeping = false
   /**
    * The `/compact` bubble of a manual compaction in flight. The renderer drops
    * it together with the turn's (empty) assistant row once the boundary lands;
@@ -2181,6 +2182,7 @@ export class Session implements SessionContract {
     if (this._cachedSessionGoal) out.push(this._cachedSessionGoal)
     if (this._cachedSessionSchedules) out.push(this._cachedSessionSchedules)
     if (this._cachedTodos) out.push(this._cachedTodos)
+    if (this._sleeping) out.push({ type: 'agent_sleep', sleeping: true, sessionId: this.id, projectPath: this.projectPath })
     if (this._compacting) {
       out.push({ type: 'status_indicator', indicator: 'compacting', sessionId: this.id, projectPath: this.projectPath })
     }
@@ -2580,6 +2582,8 @@ export class Session implements SessionContract {
     ) {
       this._currentMessageId = null
     }
+    if (event.type === 'agent_sleep') this._sleeping = event.sleeping
+    if (event.type === 'status_change' && event.status !== 'streaming') this._sleeping = false
     if (event.type === 'status_indicator') {
       this._compacting = event.indicator === 'compacting'
       // An automatic summary can fail while `/compact` is still parked.

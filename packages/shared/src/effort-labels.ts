@@ -13,6 +13,7 @@ const EFFORT_LABELS: Record<string, string> = {
   xhigh: 'Extra High',
   max: 'Max',
   ultra: 'Ultra',
+  persistent: 'Persistent',
 }
 
 /**

@@ -12,44 +12,68 @@ function items(activeText: string): TodoListPanelItem[] {
   ]
 }
 
+function rect(top: number, height: number): DOMRect {
+  return {
+    x: 0, y: top, top, left: 0, right: 0, bottom: top + height, width: 0, height,
+    toJSON() { return {} },
+  } as DOMRect
+}
+
 describe('TodoListPanel auto-scroll to active task', () => {
-  let scrollSpy: ReturnType<typeof vi.spyOn>
+  let scrollIntoView: ReturnType<typeof vi.spyOn>
 
   beforeEach(() => {
-    scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+    scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('overflow-y-auto') ? rect(0, 100) : rect(240, 20)
+    })
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('overflow-y-auto') ? 100 : 20
+    })
   })
 
   afterEach(() => {
-    scrollSpy.mockRestore()
+    vi.restoreAllMocks()
   })
 
-  it('scrolls to the in_progress task on first expand', () => {
-    render(<TodoListPanel items={items('building')} expanded />)
-    expect(scrollSpy).toHaveBeenCalledTimes(1)
+  function list(container: HTMLElement): HTMLElement {
+    const node = container.querySelector('.overflow-y-auto')
+    if (!(node instanceof HTMLElement)) throw new Error('todo list scroller missing')
+    return node
+  }
+
+  it('scrolls the list to the in_progress task without moving the chat', () => {
+    const { container } = render(<TodoListPanel items={items('building')} expanded />)
+    expect(scrollIntoView).not.toHaveBeenCalled()
+    expect(list(container).scrollTop).toBe(200)
   })
 
   it('does not scroll again when only the active task text streams in', () => {
-    const { rerender } = render(<TodoListPanel items={items('build')} expanded />)
-    expect(scrollSpy).toHaveBeenCalledTimes(1)
+    const { container, rerender } = render(<TodoListPanel items={items('build')} expanded />)
+    const scroller = list(container)
+    scroller.scrollTop = 3
 
     rerender(<TodoListPanel items={items('building the')} expanded />)
     rerender(<TodoListPanel items={items('building the thing')} expanded />)
 
-    expect(scrollSpy).toHaveBeenCalledTimes(1)
+    expect(scroller.scrollTop).toBe(3)
+    expect(scrollIntoView).not.toHaveBeenCalled()
   })
 
   it('does not scroll on a new array reference with identical status structure', () => {
-    const { rerender } = render(<TodoListPanel items={items('x')} expanded />)
-    expect(scrollSpy).toHaveBeenCalledTimes(1)
+    const { container, rerender } = render(<TodoListPanel items={items('x')} expanded />)
+    const scroller = list(container)
+    scroller.scrollTop = 3
 
     rerender(<TodoListPanel items={items('x')} expanded />)
 
-    expect(scrollSpy).toHaveBeenCalledTimes(1)
+    expect(scroller.scrollTop).toBe(3)
   })
 
   it('scrolls again when the active task advances to the next item', () => {
-    const { rerender } = render(<TodoListPanel items={items('a')} expanded />)
-    expect(scrollSpy).toHaveBeenCalledTimes(1)
+    const { container, rerender } = render(<TodoListPanel items={items('a')} expanded />)
+    const scroller = list(container)
+    scroller.scrollTop = 0
 
     rerender(
       <TodoListPanel
@@ -62,7 +86,8 @@ describe('TodoListPanel auto-scroll to active task', () => {
       />,
     )
 
-    expect(scrollSpy).toHaveBeenCalledTimes(2)
+    expect(scroller.scrollTop).toBe(200)
+    expect(scrollIntoView).not.toHaveBeenCalled()
   })
 })
 

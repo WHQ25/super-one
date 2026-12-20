@@ -32,15 +32,21 @@ export function TodoListPanel({
   className,
   listClassName,
 }: TodoListPanelProps) {
+  const listRef = useRef<HTMLDivElement>(null)
   const activeRef = useRef<HTMLDivElement>(null)
   const [openRows, setOpenRows] = useState<Set<string>>(new Set())
 
   const statusSignature = items.map((item) => `${item.id}:${item.status}`).join('|')
 
   useEffect(() => {
-    if (expanded && activeRef.current) {
-      activeRef.current.scrollIntoView({ block: 'center' })
-    }
+    const list = listRef.current
+    const active = activeRef.current
+    if (!expanded || !list || !active) return
+    // scrollIntoView also scrolls overflow:hidden ancestors. The session pane
+    // is one, so centering the active row dragged the whole chat on switch.
+    const row = active.getBoundingClientRect()
+    const top = row.top - list.getBoundingClientRect().top
+    list.scrollTop += top - list.clientHeight / 2 + row.height / 2
   }, [expanded, statusSignature])
 
   if (items.length === 0) return null
@@ -74,7 +80,7 @@ export function TodoListPanel({
       )}
 
       {expanded && (
-        <div className={cn('max-h-35 overflow-y-auto border-t border-border p-1', listClassName)}>
+        <div ref={listRef} className={cn('max-h-35 overflow-y-auto border-t border-border p-1', listClassName)}>
           {items.map((item) => {
             const blockers = item.blockedBy ?? []
             const autoDesc = item.status === 'in_progress' && item.description

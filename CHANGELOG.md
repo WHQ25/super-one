@@ -15,6 +15,32 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Added
 
+- Mini-apps: run the Node backend in `@superone/runtime/miniapp` on the machine that owns the project (local desktop, a CLI node, or a paired remote desktop) and render controller views over RPC. `BREAKING CHANGE` (pre-1.0): Mini-App API v2 removes `context.host`, `context.agent`, `context.layout`, `context.composer`, `context.locale`, and `context.webview` from the Node backend, and removes `window.superone.node` from the frontend. Backend modules use `context.rpc.handle()`, `context.events.emit()` / `emitTo()`, and `context.clients`. UI views use `window.superone.backend.call()` / `on()` plus `window.superone.host`, `window.superone.agent`, `window.superone.layout`, and `window.superone.composer`, and set `apiVersion: 2` in `manifest.json`.
+
+### Fixed
+
+- Grok: treat an overloaded-model HTTP 429 as capacity, not a spent quota, so the footer does not stay on Retrying or offer a quota reset.
+- Codex: stop passing the retired `model_supports_reasoning_summaries` startup override that kept Codex 0.179.0 from launching with a custom provider.
+- Mini-apps: accept a dev-setup target whose path differs from the stored project path only by a symlink (`/var` vs `/private/var`).
+- Git: treat a main checkout reached through a symlink alias as the main checkout, instead of a linked worktree with no branch.
+
+## [0.91.1-alpha] - 2026-12-21
+
+### Added
+
+- Mini-apps: run the Node backend in `@superone/runtime/miniapp` on the machine that owns the project (local desktop, a CLI node, or a paired remote desktop) and render controller views over RPC. `BREAKING CHANGE` (pre-1.0): Mini-App API v2 removes `context.host`, `context.agent`, `context.layout`, `context.composer`, `context.locale`, and `context.webview` from the Node backend, and removes `window.superone.node` from the frontend. Backend modules use `context.rpc.handle()`, `context.events.emit()` / `emitTo()`, and `context.clients`. UI views use `window.superone.backend.call()` / `on()` plus `window.superone.host`, `window.superone.agent`, `window.superone.layout`, and `window.superone.composer`, and set `apiVersion: 2` in `manifest.json`.
+
+### Fixed
+
+- Grok: treat an overloaded-model HTTP 429 as capacity, not a spent quota, so the footer does not stay on Retrying or offer a quota reset.
+- Codex: stop passing the retired `model_supports_reasoning_summaries` startup override that kept Codex 0.179.0 from launching with a custom provider.
+- Mini-apps: accept a dev-setup target whose path differs from the stored project path only by a symlink (`/var` vs `/private/var`).
+- Git: treat a main checkout reached through a symlink alias as the main checkout, instead of a linked worktree with no branch.
+
+## [0.91.0] - 2026-12-21
+
+### Added
+
 - Webhooks & Automations: add webhook triggers with relay routing, file-based handler and verifier deployment, request verification, script/secret/target editors, delivery history inspection, chat tool blocks linking back to trigger sources, Automation and Webhook apps in the sidebar drawer, bound-webhook views, session bindings, standalone CLI node hosting over mesh relay rooms, cross-device mesh dispatch, hourly schedules, manual triggers, and mobile webhook confirmation prompts.
 - Widgets: enforce strict zero-network sandbox CSP by default with per-widget allow/revoke controls and template `allowedOrigins`, render streaming previews in a persistent sandboxed iframe with theme sync, `window.superone.state` persistence, and a mobile LRU iframe pool, and introduce `@native/ui/view` for declarative native layouts, KPIs, tables, charts, and interactive controls with persisted state.
 - Providers, Antigravity & ACP: unify subscription account discovery and quota caching across settings, the sidebar, and model selection (keeping persisted summaries read-only until confirmed, detaching stale requests on credential changes, and isolating remote discovery failures); support custom providers using the native Gemini API, add manual model refresh and provider model sync, and configure the default Antigravity provider in ACP preferences.
@@ -37,67 +63,6 @@ Every alpha release keeps its own notes on its GitHub Release.
 ### Performance
 
 - Settings: offload Storage inventory, sync-zone, and worktree sizing scans to worker lanes with cancellation, deduplicate harness traversal, and add short-lived TTL caching with single-flight deduplication.
-
-## [0.91.0-alpha.2] - 2026-12-21
-
-### Added
-
-- Widgets: enforce strict zero-network sandbox CSP by default with per-widget user allow/revoke controls and template-level `allowedOrigins`, add a persistent sandboxed streaming-shell iframe with theme token and `.so-*` utility sync, `window.superone.state` persistence, and a priority LRU iframe pool on mobile.
-- Widgets: introduce `@native/ui/view` for declarative native layouts, KPIs, sortable/searchable tables, SVG charts, and interactive controls backed by an eval-free expression evaluator and transcript-persisted state.
-- Providers: unify subscription account discovery and quota caching across settings, the sidebar, and model selection, keeping persisted summaries read-only until login is confirmed, detaching stale requests on credential changes, and scoping/isolating remote discovery failures.
-
-### Fixed
-
-- Review: size the header file path chip to the row's free width and ellipsize the directory first so the filename stays visible.
-- Chat: scroll only the todo list when centering the in-progress row instead of scrolling the parent session pane.
-
-### Performance
-
-- Settings: offload Storage inventory, sync-zone, and worktree sizing scans to dedicated worker lanes with `SharedArrayBuffer` cancellation, wire `AbortSignal` through worktree git reads, deduplicate harness traversal, and add short-lived TTL caching with single-flight deduplication and unmount cancellation.
-
-## [0.91.0-alpha.1] - 2026-12-20
-
-### Added
-
-- Webhooks: add session bindings (`ctx.sendToSession`, `bindSession`, `unbindSession`, `findBindings`), standalone webhook hosting on CLI nodes over mesh relay rooms, and cross-device targeting for automations and sessions across permitted mesh members.
-- Codex: add Persistent reasoning effort across desktop, CLI, and mobile with an extracted `EffortSlider` and hover feedback, and track sleep status (`agent_sleep` / `SleepingIndicator`) with reconnect replay and suppressed stall warnings while sleeping.
-- Composer: add a violet-fuchsia border palette for Codex Persistent effort aligned with its effort track.
-
-### Changed
-
-- Claude: upgrade `@anthropic-ai/claude-agent-sdk`, native binaries, and the managed pin from `0.3.341` to `0.3.353` (Claude Code `2.1.353`), and pass `settingsDelivery: 'initialize'` across desktop sessions, metadata probes, and node runners.
-- Codex: upgrade `@openai/codex` and the managed App Server pin from `0.177.1` to `0.179.0`.
-- Composer: make Claude Ultracode, Codex Ultra, and Codex Persistent outer borders one-turn armed/running reminders on desktop and mobile while keeping the selected setting active after the first turn.
-
-### Fixed
-
-- Webhooks: share the webhook store, secret store, relay token manager, and dry-run runner in `@superone/runtime/webhooks`, keep generated remote secrets out of durable idempotency receipts, gate relay webhook sync on `mesh_owner` authentication, enforce directory containment and narrowed mesh agent grants, and deliver desktop session messages via host-reaction `onAccepted` admission.
-
-## [0.91.0-alpha] - 2026-12-19
-
-### Added
-
-- Webhooks & Automations: add webhook triggers with relay routing, project-relative handler and verifier file deployment (`webhook_apply` with `path`, `ctx.trigger` routing, and isolated verifier secrets), request verification, dock panels for editing scripts/secrets/targets, running tests, and inspecting delivery history, chat tool blocks with trigger-source links, Automation and Webhook apps in the sidebar drawer, bound-webhook views and connection-routed editing, hourly schedules and manual triggers, and mobile webhook confirmation prompt support.
-- Antigravity & ACP: support custom providers using the native Gemini API, add manual model refresh and provider model sync, and move Antigravity default provider selection into ACP preferences.
-- Sidebar: replace attention count badges with an icon corner dot.
-
-### Changed
-
-- Desktop: move `SchedulePicker`, `DayScheduleSection`, and `schedule-builder` into `components/automation/`, and route `ToolBlockPresenter` automation/webhook navigation callbacks through `ports`.
-
-### Fixed
-
-- Antigravity & Claude: reject incompatible provider credentials (such as `anthropic-messages`) on `acp-antigravity`, clear provider bindings when selecting an Antigravity account, isolate custom provider usage and unify selector labels, pass custom provider env in `connectClaude`, map the `fable` bucket, and map Antigravity `search_web` calls to `WebSearch`.
-- Desktop: refresh file highlighting on theme and content changes, use scalable `text-xs` typography in `WebhookConfirmPrompt`, and clear lint errors in automation, relay, and chat-view code.
-- Mobile: translate the Add Project page, preserve quote display fields and align composer quote chips, improve comment note focus and code selection highlights, skip session focus on childless long-press, and fix the `githubSearchRows` `privateLabel` type.
-
-### Tests
-
-- Update `ModelMappingField`, `bot-desktop-reach-args`, `components-root-file-count`, and `repo-invariants` tests; add mobile webhook confirmation tests.
-
-### CI
-
-- Sync `WEBHOOK_ROUTING_SECRET` on every relay deploy (`WEBHOOK_ROUTING_SECRET_ALPHA` / `WEBHOOK_ROUTING_SECRET_STABLE`) and add the mobile release decider and build-code preflight.
 
 ## [0.90.0] - 2026-12-12
 

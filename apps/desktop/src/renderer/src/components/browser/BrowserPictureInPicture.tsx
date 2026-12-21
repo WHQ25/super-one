@@ -24,11 +24,12 @@ import {
   resolveBrowserPipViewport,
 } from './browser-pip-layout'
 
+const OVERLAY_TOP = 'max(5vh, 2.5rem)'
 const OVERLAY_BACKDROP_PANES: Array<{ key: string; style: React.CSSProperties }> = [
-  { key: 'top', style: { left: 0, top: 0, width: '100vw', height: '5vh' } },
+  { key: 'top', style: { left: 0, top: 0, width: '100vw', height: OVERLAY_TOP } },
   { key: 'bottom', style: { left: 0, bottom: 0, width: '100vw', height: '5vh' } },
-  { key: 'left', style: { left: 0, top: '5vh', width: '5vw', height: '90vh' } },
-  { key: 'right', style: { right: 0, top: '5vh', width: '5vw', height: '90vh' } },
+  { key: 'left', style: { left: 0, top: OVERLAY_TOP, width: '5vw', bottom: '5vh' } },
+  { key: 'right', style: { right: 0, top: OVERLAY_TOP, width: '5vw', bottom: '5vh' } },
 ]
 
 export function BrowserPictureInPicture() {
@@ -199,13 +200,13 @@ export function BrowserPictureInPicture() {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
-          className="pointer-events-none fixed overflow-hidden rounded-none border border-border shadow-2xl"
-          style={{ left: '5vw', top: '5vh', width: '90vw', height: '90vh' }}
+          className="pointer-events-none fixed flex flex-col overflow-hidden rounded-none border border-border shadow-2xl"
+          style={{ left: '5vw', top: OVERLAY_TOP, width: '90vw', bottom: '5vh' }}
         >
           <h2 id="expanded-browser-preview-title" className="sr-only">
             {t('chat.browser.previewExpandedLabel')}
           </h2>
-          <div className="h-full">
+          <div className="min-h-0 flex-1">
             <BrowserView
               browserId={browserId}
               mode="overlay"
@@ -216,7 +217,7 @@ export function BrowserPictureInPicture() {
           </div>
           <div
             data-browser-preview-actions=""
-            className="pointer-events-auto absolute right-2 top-2 flex items-center gap-0.5 rounded-md bg-background/70 p-0.5 shadow-sm backdrop-blur-sm"
+            className="pointer-events-auto order-first flex shrink-0 items-center justify-end gap-0.5 bg-background px-2 py-1.5 [-webkit-app-region:no-drag]"
           >
             <IconButton
               aria-label={t('chat.browser.previewShrink')}
@@ -250,6 +251,7 @@ export function BrowserPictureInPicture() {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
           className="pointer-events-auto fixed bg-background/80 backdrop-blur-sm"
+          onClick={shrinkPreview}
           style={pane.style}
         />
       ))}

@@ -13,22 +13,29 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ## [Unreleased]
 
-### Added
-
-- Mini-apps: run the Node backend in `@superone/runtime/miniapp` on the machine that owns the project (local desktop, a CLI node, or a paired remote desktop) and render controller views over RPC. `BREAKING CHANGE` (pre-1.0): Mini-App API v2 removes `context.host`, `context.agent`, `context.layout`, `context.composer`, `context.locale`, and `context.webview` from the Node backend, and removes `window.superone.node` from the frontend. Backend modules use `context.rpc.handle()`, `context.events.emit()` / `emitTo()`, and `context.clients`. UI views use `window.superone.backend.call()` / `on()` plus `window.superone.host`, `window.superone.agent`, `window.superone.layout`, and `window.superone.composer`, and set `apiVersion: 2` in `manifest.json`.
-
 ### Changed
 
-- Claude: upgrade `@anthropic-ai/claude-agent-sdk` and the managed pin from `0.3.353` to `0.3.354` (Claude Code `2.1.354`).
+- Claude: upgrade `@anthropic-ai/claude-agent-sdk` and the managed pin from `0.3.353` to `0.3.354` (Claude Code `2.1.354`). The runtime corrects structured output reported as success when a content filter stopped the reply, `query()` ending before a woken background subagent could report, and `forkSession` dropping skill instructions and the active `/goal` after compact.
 
 ### Fixed
 
-- Grok: treat an overloaded-model HTTP 429 as capacity, not a spent quota, so the footer does not stay on Retrying or offer a quota reset.
-- Codex: stop passing the retired `model_supports_reasoning_summaries` startup override that kept Codex 0.179.0 from launching with a custom provider.
-- Mini-apps: accept a dev-setup target whose path differs from the stored project path only by a symlink (`/var` vs `/private/var`).
-- Git: treat a main checkout reached through a symlink alias as the main checkout, instead of a linked worktree with no branch.
+- Mini-apps: attach a session lease when opening an app inside a session and when submitting or cancelling a tool intercept, so the runtime lease check accepts the desktop call.
+- Mini-apps: load app icons from the registered `<appId>.<hash>` origin. API v2 rejects a bare app id.
+- Mini-apps: regenerate SuperOne types in a packaged app from the bundled shared declarations. Packaged builds do not include `packages/shared/src`.
 
-## [0.91.1-alpha] - 2026-12-21
+## [0.91.2-alpha] - 2026-12-22
+
+### Changed
+
+- Claude: upgrade `@anthropic-ai/claude-agent-sdk` and the managed pin from `0.3.353` to `0.3.354` (Claude Code `2.1.354`). The runtime corrects structured output reported as success when a content filter stopped the reply, `query()` ending before a woken background subagent could report, and `forkSession` dropping skill instructions and the active `/goal` after compact.
+
+### Fixed
+
+- Mini-apps: attach a session lease when opening an app inside a session and when submitting or cancelling a tool intercept, so the runtime lease check accepts the desktop call.
+- Mini-apps: load app icons from the registered `<appId>.<hash>` origin. API v2 rejects a bare app id.
+- Mini-apps: regenerate SuperOne types in a packaged app from the bundled shared declarations. Packaged builds do not include `packages/shared/src`.
+
+## [0.91.1] - 2026-12-21
 
 ### Added
 

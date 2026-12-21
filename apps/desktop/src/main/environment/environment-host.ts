@@ -1152,6 +1152,13 @@ export class EnvironmentHost {
     await this.ensureSessionLease(connectionId, sessionId)
   }
 
+  acquireSessionControl(
+    connectionId: string,
+    sessionId: string,
+  ): Promise<{ leaseId: string; generation: string }> {
+    return this.ensureSessionLease(connectionId, sessionId)
+  }
+
   private async ensureSessionLease(
     connectionId: string,
     sessionId: string,

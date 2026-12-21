@@ -1,3 +1,4 @@
+import type { MutatingControlContext } from './lease'
 import type {
   DevRegistryEntry,
   DevRegistryView,
@@ -32,7 +33,7 @@ export interface MiniAppListResult {
   apps: MiniAppListEntry[]
 }
 
-export interface MiniAppOpenRequest {
+export interface MiniAppOpenRequest extends Partial<MutatingControlContext> {
   projectId: string | null
   appId: string
   clientId: string
@@ -52,7 +53,7 @@ export interface MiniAppCloseRequest {
   sessionId?: string
 }
 
-export interface MiniAppAuthorizeRequest {
+export interface MiniAppAuthorizeRequest extends Partial<MutatingControlContext> {
   projectId: string | null
   sessionId: string
   appIds: string[]
@@ -62,7 +63,7 @@ export interface MiniAppAuthorizeResult {
   authorized: string[]
 }
 
-export interface MiniAppUnauthorizeRequest {
+export interface MiniAppUnauthorizeRequest extends Partial<MutatingControlContext> {
   projectId: string | null
   sessionId: string
   appIds: string[]
@@ -113,13 +114,13 @@ export interface MiniAppDevServerRequest {
   appId: string
 }
 
-export interface MiniAppToolInterceptSubmitRpcRequest {
+export interface MiniAppToolInterceptSubmitRpcRequest extends Partial<MutatingControlContext> {
   sessionId: string
   callId: string
   userInput: Record<string, unknown>
 }
 
-export interface MiniAppToolInterceptCancelRpcRequest {
+export interface MiniAppToolInterceptCancelRpcRequest extends Partial<MutatingControlContext> {
   sessionId: string
   callId: string
   reason?: string

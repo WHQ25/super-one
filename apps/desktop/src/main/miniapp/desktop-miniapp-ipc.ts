@@ -7,6 +7,7 @@ import type { MiniAppsGateway } from '@superone/shared/environment/miniapp-rpc'
 import type { MiniAppHostInfo, MiniAppHostLogEvent } from '@superone/shared/miniapp-types'
 import { AgentIpcChannels } from '@superone/shared/agent-types'
 import { getEnvironmentHost } from '../environment'
+import { windowControlIpc } from '../session/control-context'
 import { setRemoteMiniAppUiHandler } from '../environment/host-action-executor'
 import { rememberMiniAppBasePath, setAllowedMedia } from './desktop-miniapp-runtime'
 import { registerLegacyMiniAppIpc, type LegacyMiniAppIpcDeps } from './desktop-miniapp-legacy-ipc'
@@ -96,7 +97,12 @@ export function bindLocalMiniAppRuntimeSubscriptions(
   }
 }
 
+function acquireLease(isLocal: boolean, envId: string, sessionId: string) {
+  return getEnvironmentHost().acquireSessionControl(isLocal ? 'local' : envId, sessionId)
+}
+
 export function registerDesktopMiniAppIpc(deps: DesktopMiniAppIpcDeps): void {
+  const windowIpc = windowControlIpc(ipcMain)
   setRemoteMiniAppUiHandler(async (req) => {
     const args = req.args ?? {}
     const envId = req.environmentId || (typeof args.environmentId === 'string' && args.environmentId.length > 0 ? args.environmentId : undefined)
@@ -171,7 +177,7 @@ export function registerDesktopMiniAppIpc(deps: DesktopMiniAppIpcDeps): void {
     })
   })
 
-  ipcMain.handle('miniapp:env-open', async (_e, input: {
+  windowIpc.handle('miniapp:env-open', async (_e, input: {
     environmentId?: string
     projectId: string | null
     appId: string
@@ -181,12 +187,16 @@ export function registerDesktopMiniAppIpc(deps: DesktopMiniAppIpcDeps): void {
     const localId = deps.getLocalEnvironmentId()
     const { environmentId: envId, gateway, isLocal } = requireGateway(input.environmentId, localId)
     ensureHostSubscription(envId, gateway, deps.getAllWindows)
+    const control = input.sessionId
+      ? await acquireLease(isLocal, envId, input.sessionId)
+      : undefined
     const res = await gateway.open({
       projectId: input.projectId,
       appId: input.appId,
       clientId: input.clientId,
       sessionId: input.sessionId,
       surface: 'desktop',
+      ...(control ? { leaseId: control.leaseId, generation: control.generation } : {}),
     })
     const origin = registerMiniAppOrigin({
       environmentId: envId,
@@ -300,7 +310,7 @@ export function registerDesktopMiniAppIpc(deps: DesktopMiniAppIpcDeps): void {
     return gateway.devServer({ projectId: input.projectId, appId: input.appId })
   })
 
-  ipcMain.handle('miniapp:env-intercept-submit', async (_e, input: {
+  windowIpc.handle('miniapp:env-intercept-submit', async (_e, input: {
     environmentId?: string
     sessionId: string
     callId: string
@@ -313,14 +323,17 @@ export function registerDesktopMiniAppIpc(deps: DesktopMiniAppIpcDeps): void {
       return
     }
     const { gateway } = requireGateway(envId, localId)
+    const control = await acquireLease(false, envId, input.sessionId)
     await gateway.toolInterceptSubmit({
       sessionId: input.sessionId,
       callId: input.callId,
       userInput: input.userInput ?? {},
+      leaseId: control.leaseId,
+      generation: control.generation,
     })
   })
 
-  ipcMain.handle('miniapp:env-intercept-cancel', async (_e, input: {
+  windowIpc.handle('miniapp:env-intercept-cancel', async (_e, input: {
     environmentId?: string
     sessionId: string
     callId: string
@@ -333,10 +346,13 @@ export function registerDesktopMiniAppIpc(deps: DesktopMiniAppIpcDeps): void {
       return
     }
     const { gateway } = requireGateway(envId, localId)
+    const control = await acquireLease(false, envId, input.sessionId)
     await gateway.toolInterceptCancel({
       sessionId: input.sessionId,
       callId: input.callId,
       reason: input.reason,
+      leaseId: control.leaseId,
+      generation: control.generation,
     })
   })
 

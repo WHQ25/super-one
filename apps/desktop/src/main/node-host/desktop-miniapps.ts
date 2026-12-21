@@ -10,7 +10,7 @@ function resolveDesktopMiniAppEntryPath(): string | undefined {
   return existsSync(candidate) ? candidate : undefined
 }
 
-function resolveDesktopMiniAppSharedDtsDir(): string | undefined {
+export function resolveDesktopMiniAppSharedDtsDir(): string | undefined {
   const here = dirname(fileURLToPath(import.meta.url))
   const candidate = join(here, 'miniapp-dts')
   return existsSync(join(candidate, 'miniapp-host-api.d.ts')) ? candidate : undefined

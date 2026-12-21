@@ -13,6 +13,7 @@ import { join } from 'path'
 import { z } from 'zod'
 import { SESSION_TAG_INPUT_MAX } from '@superone/shared/session-tags'
 import { getDesktopMiniAppRuntime, rememberMiniAppBasePath } from '../miniapp/desktop-miniapp-runtime'
+import { resolveDesktopMiniAppSharedDtsDir } from '../node-host/desktop-miniapps'
 import { generateSuperoneDts } from '@superone/runtime/miniapp'
 import {
   miniappDevPreviewHandler,
@@ -353,7 +354,7 @@ async function updateSuperoneTypes(args: { appDir: string }) {
     }
   }
 
-  await writeFile(targetPath, generateSuperoneDts(), 'utf-8')
+  await writeFile(targetPath, generateSuperoneDts(resolveDesktopMiniAppSharedDtsDir()), 'utf-8')
   return {
     content: [{ type: 'text' as const, text: JSON.stringify({ status: 'updated', path: targetPath }) }],
   }

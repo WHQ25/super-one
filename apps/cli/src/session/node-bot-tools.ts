@@ -34,6 +34,8 @@ import {
   type BotToolsReloadScope,
 } from '@superone/runtime/fs/bot-tools'
 import type { NodeSessionRecord } from '@superone/runtime/session'
+import type { MiniAppRuntime } from '@superone/runtime/miniapp'
+import { syncCliBotMiniApps } from './node-bot-miniapps'
 
 export type { BotToolsReloadScope }
 export type NodeBotServerProbeResult = BotServerProbeResult
@@ -92,6 +94,7 @@ export class NodeBotToolsReloader {
       sessions: NodeBotReloaderSessionPort
       runner: NodeBotReloaderRunnerPort
       homeDir?: string
+      miniApps?: MiniAppRuntime
     },
   ) {}
 
@@ -356,6 +359,8 @@ export class NodeBotToolsReloader {
       const prev = before.appHashes.get(app)
       return prev !== undefined && prev !== appHashes.get(app)
     })
+    const addedApps = inventory.apps.filter((app) => !before.appHashes.has(app))
+    const removedApps = [...before.appHashes.keys()].filter((app) => !appHashes.has(app))
 
     if (!serversChanged && !skillsChanged && !appsChanged) {
       if (opts.force) {
@@ -463,6 +468,9 @@ export class NodeBotToolsReloader {
       }
     }
 
+    if (appsChanged && this.deps.miniApps) {
+      await syncCliBotMiniApps(this.deps.miniApps, home, addedApps, removedApps, changedApps).catch(() => {})
+    }
     const attemptKey = `${fp.servers}:${fp.skills}`
     if (!opts.midTurn && (actualMode === 'rebuild' || actualMode === 'next-turn')) {
       if (before.lastFailedKey === attemptKey && before.failedAttempts >= MAX_BOT_RELOAD_FAILED_ATTEMPTS) {

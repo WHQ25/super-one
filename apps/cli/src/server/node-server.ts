@@ -1,7 +1,8 @@
 import { verifyPayload } from '../crypto-util'
 import { loopbackTunnelEnabled } from '../config'
 import { dispatchRpc, clearWatchBuffersForClient, type RpcContext } from '../rpc/handlers'
-import { cancelMcpAppsInvocationsForClient } from '@superone/runtime/server'
+import type { MiniAppRuntime } from '@superone/runtime/miniapp'
+import { cancelMcpAppsInvocationsForClient, cancelMiniAppInvocationsForClient } from '@superone/runtime/server'
 import { cancelCodexAccountLoginForClient } from '@superone/runtime/server/rpc-codex'
 import { createCliRpcHostHooks } from '../rpc/host-hooks'
 import {
@@ -84,6 +85,7 @@ export interface NodeServerOptions {
   /** Sidebar list notices. Absent on a host that still publishes durable list events only. */
   topicNotices?: RpcContext['topicNotices']
   botToolsReloader?: RpcContext['botToolsReloader']
+  miniApps?: MiniAppRuntime
 }
 
 /** CLI host wrapper: injects RPC dispatch, watch cleanup, and harness hooks. */
@@ -149,6 +151,7 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
       opts.workspaceTailWatch.cancelForClient?.(clientSessionId)
       clearWatchBuffersForClient(clientSessionId)
       cancelMcpAppsInvocationsForClient(clientSessionId)
+      cancelMiniAppInvocationsForClient({ miniApps: opts.miniApps }, clientSessionId)
       void cancelCodexAccountLoginForClient(clientSessionId)
     },
     createRpcContext: () => ({
@@ -181,6 +184,7 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
       simulatedHarness: opts.simulatedHarness,
       ...(opts.topicNotices ? { topicNotices: opts.topicNotices } : {}),
       ...(opts.botToolsReloader ? { botToolsReloader: opts.botToolsReloader } : {}),
+      ...(opts.miniApps ? { miniApps: opts.miniApps } : {}),
     }),
   })
   let meshRelayRoom: ReturnType<typeof keepMeshRelayRoom> | null = null

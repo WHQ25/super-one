@@ -2,8 +2,6 @@ import { mkdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
-// vi.hoisted runs before imports, so build the paths from plain strings here
-// and create them in beforeAll.
 const dirs = vi.hoisted(() => {
   const root = `${process.env.TMPDIR || '/tmp'}/miniapp-expose-${process.pid}`
   return {
@@ -14,13 +12,7 @@ const dirs = vi.hoisted(() => {
   }
 })
 
-vi.mock('./miniapp-service', () => ({
-  getAppBasePath: () => dirs.userApp,
-  getAppInstallDir: () => dirs.userApp,
-  getUserAppDir: () => dirs.userApp,
-}))
-vi.mock('./miniapp-state', () => ({ peekMiniAppStoragePaths: () => null }))
-
+const { rememberMiniAppBasePath } = await import('./desktop-miniapp-runtime')
 const { isPathExposableByApp } = await import('./miniapp-path-exposure')
 
 beforeAll(() => {
@@ -28,6 +20,7 @@ beforeAll(() => {
   writeFileSync(join(dirs.project, 'report.csv'), 'a,b')
   writeFileSync(join(dirs.userApp, 'bundle.js'), '//')
   writeFileSync(join(dirs.outside, 'id_rsa'), 'KEY')
+  rememberMiniAppBasePath('demo', dirs.userApp)
 })
 
 describe('paths a mini-app WebView may hand to the OS', () => {
@@ -35,11 +28,11 @@ describe('paths a mini-app WebView may hand to the OS', () => {
     expect(isPathExposableByApp(dirs.project, 'demo', join(dirs.project, 'report.csv'))).toBe(true)
   })
 
-  it("allows a file inside the app's own directory", () => {
+  it('allows a file inside the app directory', () => {
     expect(isPathExposableByApp(dirs.project, 'demo', join(dirs.userApp, 'bundle.js'))).toBe(true)
   })
 
-  it('rejects a file outside both — a poisoned CDN script must not drag out a key', () => {
+  it('rejects a file outside both', () => {
     expect(isPathExposableByApp(dirs.project, 'demo', join(dirs.outside, 'id_rsa'))).toBe(false)
   })
 

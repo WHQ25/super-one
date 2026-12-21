@@ -24,13 +24,19 @@ vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi
 vi.mock('../app-settings-service', () => ({
   readAppSettings: () => ({}),
 }))
-vi.mock('../miniapp/miniapp-service', () => ({
-  createMiniApp: vi.fn(),
-  cacheAppEntry: vi.fn(),
-}))
-vi.mock('../miniapp/miniapp-packager', () => ({
-  packApp: vi.fn(),
-  getPreapprovedByPath: vi.fn(async () => ['render_data']),
+vi.mock('../miniapp/desktop-miniapp-runtime', () => ({
+  getDesktopMiniAppRuntime: () => ({
+    service: {
+      setupDevMiniApp: vi.fn(),
+      registerDevMiniApp: vi.fn(),
+      installDevPointer: vi.fn(),
+    },
+    packager: {
+      packApp: vi.fn(),
+      getPreapprovedByPath: vi.fn(async () => ['render_data']),
+    },
+  }),
+  rememberMiniAppBasePath: vi.fn(),
 }))
 vi.mock('./guides/overview.md?raw', () => ({ default: 'overview' }))
 vi.mock('./guides/manifest.md?raw', () => ({ default: 'manifest' }))

@@ -54,40 +54,23 @@ function Demo() {
   )
 }
 
-const react = `// node.ts — host capabilities are Node-side
-context.webview.onMessage(async (message) => {
-  if (message?.type === 'reveal') {
-    await context.host.revealInFolder(context.workspace.rootPath)
-  }
-  if (message?.type === 'paste') {
-    try {
-      const text = await context.host.clipboard.read()  // permission prompt
-      context.webview.postMessage({ type: 'clipboard', text })
-    } catch {
-      // the user denied clipboard access
-    }
-  }
-})
-
-// App.tsx
-<button onClick={() => window.superone.node.postMessage({ type: 'reveal' })}>
-  Reveal folder
-</button>`
-
-const vanilla = `// node.js
-await context.host.revealInFolder(context.workspace.rootPath)
-
-// http/https only; the host shows a confirm dialog
-await context.host.openExternal('https://docs.example.com')
-
-await context.host.clipboard.write('Hello, world!')
-try {
-  const text = await context.host.clipboard.read()  // permission prompt
-} catch (err) {
-  // "Clipboard read denied by user"
+const react = `const { rootPath } = await window.superone.backend.call<{ rootPath: string }>('get-workspace-root')
+if (window.superone.capabilities.revealInFolder) {
+  await window.superone.host.revealInFolder(rootPath)
 }
 
-await context.host.toast('Sync finished', 'success')  // works with no UI open`
+<button onClick={() => void window.superone.host.toast('Sync finished', 'success')}>
+  Toast
+</button>`
+
+const vanilla = `const info = await superone.backend.call('get-workspace-root')
+if (superone.capabilities.revealInFolder) {
+  await superone.host.revealInFolder(info.rootPath)
+}
+
+await superone.host.openExternal('https://docs.example.com')
+await superone.host.clipboard.write('Hello, world!')
+await superone.host.toast('Sync finished', 'success')`
 
 export const systemSection: SectionDef = {
   id: 'system',

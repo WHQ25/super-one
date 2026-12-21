@@ -35,6 +35,15 @@ export const createToolSlice: StateCreator<ChatStore, [], [], ToolSlice> = (set,
       delete next[callId]
       return { toolRenderers: next }
     })
+    if (current.environmentId && current.sessionId && typeof window.miniapp?.envInterceptSubmit === 'function') {
+      void window.miniapp.envInterceptSubmit({
+        environmentId: current.environmentId,
+        sessionId: current.sessionId,
+        callId,
+        userInput,
+      }).catch(() => {})
+      return
+    }
     window.app.submitToolIntercept?.(callId, userInput)
   },
 
@@ -46,6 +55,15 @@ export const createToolSlice: StateCreator<ChatStore, [], [], ToolSlice> = (set,
       delete next[callId]
       return { toolRenderers: next }
     })
+    if (current.environmentId && current.sessionId && typeof window.miniapp?.envInterceptCancel === 'function') {
+      void window.miniapp.envInterceptCancel({
+        environmentId: current.environmentId,
+        sessionId: current.sessionId,
+        callId,
+        reason,
+      }).catch(() => {})
+      return
+    }
     window.app.cancelToolIntercept?.(callId, reason)
   },
 

@@ -52,7 +52,7 @@ import { useAgentViewfinder } from '@/hooks/useAgentViewfinder'
 import { GitAutoRefresh } from '@/hooks/useGitAutoRefresh'
 import { useTheme } from '@/hooks/useTheme'
 import { useHarnessTheme } from '@/hooks/useHarnessTheme'
-import { useMiniAppHostActions } from '@/hooks/useMiniAppHostActions'
+import { useMiniAppRemoteActions } from '@/hooks/useMiniAppRemoteActions'
 import { useMiniAppContextConsumedRelay } from '@/hooks/useContextConsumedEvent'
 import { useMobileUploadToasts } from '@/hooks/useMobileUploadToasts'
 import { useMobileConnectionToasts } from '@/hooks/useMobileConnectionToasts'
@@ -101,7 +101,7 @@ function AppContent(): React.JSX.Element {
   useHarnessTheme()
   useMobileUploadToasts()
   useMobileConnectionToasts()
-  useMiniAppHostActions()
+  useMiniAppRemoteActions()
   useMiniAppContextConsumedRelay()
   // Native Computer Use frames enter the same renderer-owned viewfinder used by the
   // browser and device previews.

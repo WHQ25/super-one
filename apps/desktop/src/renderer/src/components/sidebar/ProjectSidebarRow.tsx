@@ -539,12 +539,26 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
    * only apps that declared `background` in their manifest can do — UI-bound
    * hosts are released with their last panel.
    */
+  const parsedRemote = parseRemoteProjectKey(folder.path)
+  const folderProjectId = parsedRemote ? folder.id : folder.path
+  const folderEnvId = parsedRemote?.connectionId
   const projectHosts = useMiniAppStore(useShallow((s) =>
-    s.hosts.filter((host) => host.projectDir === folder.path && host.background),
+    s.hosts.filter((host) =>
+      host.background
+      && (!folderEnvId || host.environmentId === folderEnvId)
+      && (host.projectId === folderProjectId || host.projectId === folder.path),
+    ),
   ))
   const handleStopHost = useCallback((appId: string) => {
+    const matched = useMiniAppStore.getState().hosts.find(
+      (host) => host.appId === appId && (!folderEnvId || host.environmentId === folderEnvId) && (host.projectId === folderProjectId || host.projectId === folder.path),
+    )
+    if (matched?.environmentId && window.miniapp.envHostStop) {
+      window.miniapp.envHostStop({ environmentId: matched.environmentId, projectId: matched.projectId, appId }).catch(() => {})
+      return
+    }
     window.miniapp.hostStop(folder.path, appId).catch(() => {})
-  }, [folder.path])
+  }, [folder.path, folderEnvId, folderProjectId])
 
   const handleOpenHostApp = useCallback((appId: string) => {
     const entry = useMiniAppStore.getState().apps.find((a) => a.id === appId)

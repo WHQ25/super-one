@@ -77,6 +77,15 @@ export const NODE_LOCAL_SUPERONE_TOOL_NAMES = [
   'automation_list',
   'automation_apply',
   'automation_delete',
+  'miniapp_list',
+  'miniapp_call',
+  'miniapp_open',
+  'miniapp_dev_setup',
+  'miniapp_dev_register',
+  'miniapp_dev_pack',
+  'miniapp_dev_update_types',
+  'miniapp_dev_preview',
+  'miniapp_dev_reload',
 ] as const
 
 export type NodeLocalSuperoneToolName = (typeof NODE_LOCAL_SUPERONE_TOOL_NAMES)[number]

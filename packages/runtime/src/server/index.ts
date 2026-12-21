@@ -55,6 +55,7 @@ export type {
 } from './rpc-context'
 export type { DraftsPort } from './rpc-drafts'
 export { cancelMcpAppsInvocationsForClient, type McpAppsPort } from './rpc-mcp-apps'
+export { cancelMiniAppInvocationsForClient, MINIAPP_HANDLERS, type MiniAppsPort } from './rpc-miniapps'
 export { createConnectionRpc, type ConnectionRpc, type ConnectionRpcOptions } from './connection-rpc'
 export { createFramedWire, type ConnectionWire, type FrameTransport } from './connection-wire'
 export { dialWebSocket, type NodeSocket, type NodeSocketDialer } from './node-socket'

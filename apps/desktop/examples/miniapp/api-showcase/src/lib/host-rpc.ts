@@ -1,35 +1,34 @@
-/**
- * Request/response over `superone.node`.
- *
- * The WebView has no host capabilities of its own — toast, clipboard, reveal,
- * and the agent APIs all live in the MiniApp Host. `superone.node.postMessage`
- * is one-way, so this adds an id and resolves the matching reply.
- */
-type Pending = { resolve(value: unknown): void; reject(error: Error): void }
-
-let seq = 0
-const pending = new Map<number, Pending>()
-let listening = false
-
-function listen(): void {
-  if (listening) return
-  listening = true
-  window.superone.node.onMessage((message) => {
-    const reply = message as { type?: string; id?: number; result?: unknown; error?: string }
-    if (reply?.type !== 'host-rpc-result' || typeof reply.id !== 'number') return
-    const entry = pending.get(reply.id)
-    if (!entry) return
-    pending.delete(reply.id)
-    if (reply.error) entry.reject(new Error(reply.error))
-    else entry.resolve(reply.result)
-  })
-}
-
-export function callHost<T = unknown>(action: string, args: Record<string, unknown> = {}): Promise<T> {
-  listen()
-  const id = ++seq
-  return new Promise<T>((resolve, reject) => {
-    pending.set(id, { resolve: resolve as (value: unknown) => void, reject })
-    window.superone.node.postMessage({ type: 'host-rpc', id, action, args })
-  })
+export async function callHost<T = unknown>(action: string, args: Record<string, unknown> = {}): Promise<T> {
+  switch (action) {
+    case 'reveal': {
+      const info = await window.superone.backend.call<{ rootPath: string }>('get-workspace-root')
+      return window.superone.host.revealInFolder(info.rootPath) as Promise<T>
+    }
+    case 'openLink':
+      return window.superone.host.openExternal(String(args.url ?? '')) as Promise<T>
+    case 'copy':
+      return window.superone.host.clipboard.write(String(args.text ?? '')) as Promise<T>
+    case 'paste':
+      return window.superone.host.clipboard.read() as Promise<T>
+    case 'toast':
+      return window.superone.host.toast(
+        String(args.message ?? ''),
+        args.toastType as 'success' | 'error' | 'warning' | 'info',
+      ) as Promise<T>
+    case 'sendPrompt':
+      return window.superone.agent.sendPrompt(String(args.text ?? '')) as Promise<T>
+    case 'setContext':
+      return window.superone.agent.setContext({
+        summary: String(args.summary ?? ''),
+        content: String(args.content ?? ''),
+        mode: args.mode === 'suggest' ? 'suggest' : 'inject',
+        color: args.color as string | undefined,
+      }) as Promise<T>
+    case 'clearContext':
+      return window.superone.agent.clearContext() as Promise<T>
+    case 'locale':
+      return window.superone.locale.get() as T
+    default:
+      throw new Error(`Unknown host action: ${action}`)
+  }
 }

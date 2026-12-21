@@ -12,9 +12,8 @@ import { writeFile } from 'fs/promises'
 import { join } from 'path'
 import { z } from 'zod'
 import { SESSION_TAG_INPUT_MAX } from '@superone/shared/session-tags'
-import { createMiniApp, cacheAppEntry, registerDevMiniApp, installDevPointer } from '../miniapp/miniapp-service'
-import { packApp } from '../miniapp/miniapp-packager'
-import { generateSuperoneDts } from '../miniapp/miniapp-templates'
+import { getDesktopMiniAppRuntime, rememberMiniAppBasePath } from '../miniapp/desktop-miniapp-runtime'
+import { generateSuperoneDts } from '@superone/runtime/miniapp'
 import {
   miniappDevPreviewHandler,
   miniappDevReloadHandler,
@@ -258,16 +257,17 @@ interface RegisterDevMiniAppArgs {
 
 async function setupMiniAppDev(args: SetupMiniAppDevArgs, deps: BuiltInSuperoneToolDeps) {
   try {
-    const result = await createMiniApp({
+    const runtime = getDesktopMiniAppRuntime()
+    if (!runtime) throw new Error('MiniAppRuntime is unavailable.')
+    const result = await runtime.service.setupDevMiniApp({
       name: args.name,
-      slug: args.slug,
-      directory: args.directory,
-      scope: args.scope,
-      projectDir: args.projectDir,
+      appId: args.slug,
+      targetDir: args.directory,
+      projectDir: args.scope === 'user' ? null : (args.projectDir ?? null),
       template: args.template,
       description: args.description,
     })
-    cacheAppEntry(result.entry)
+    rememberMiniAppBasePath(result.entry.id, result.entry.distDir ?? result.entry.installDir)
     if (args.projectDir) deps.notifyDevAppReady(args.projectDir, result.entry.id)
     return {
       content: [{
@@ -276,11 +276,11 @@ async function setupMiniAppDev(args: SetupMiniAppDevArgs, deps: BuiltInSuperoneT
           status: 'created',
           appId: result.entry.id,
           name: args.name,
-          appPath: result.appPath,
+          appPath: result.sourceDir,
           installDir: result.entry.installDir,
           template: args.template ?? 'vanilla',
           scope: args.scope ?? 'project',
-          buildRequired: result.buildRequired,
+          buildRequired: (args.template ?? 'vanilla') === 'react',
         }),
       }],
     }
@@ -293,14 +293,16 @@ async function setupMiniAppDev(args: SetupMiniAppDevArgs, deps: BuiltInSuperoneT
 
 async function registerDevMiniAppImpl(args: RegisterDevMiniAppArgs, deps: BuiltInSuperoneToolDeps) {
   try {
-    const entry = await registerDevMiniApp({ directory: args.directory, name: args.name })
+    const runtime = getDesktopMiniAppRuntime()
+    if (!runtime) throw new Error('MiniAppRuntime is unavailable.')
+    const entry = await runtime.service.registerDevMiniApp(args.directory, args.name)
     let installation: { scope: 'user' | 'project'; installDir: string } | undefined
     if (args.installScope && args.installScope !== 'none') {
       const scope = args.installScope
       if (scope === 'project' && !args.projectDir) {
         throw new Error('installScope="project" requires projectDir')
       }
-      const installDir = await installDevPointer({
+      const installDir = await runtime.service.installDevPointer({
         appId: entry.appId,
         scope,
         projectDir: args.projectDir,
@@ -332,7 +334,9 @@ async function registerDevMiniAppImpl(args: RegisterDevMiniAppArgs, deps: BuiltI
 }
 
 async function packMiniApp(args: { appDir: string; outputDir: string }) {
-  const result = await packApp(args.appDir, args.outputDir)
+  const runtime = getDesktopMiniAppRuntime()
+  if (!runtime) throw new Error('MiniAppRuntime is unavailable.')
+  const result = await runtime.packager.packApp(args.appDir, args.outputDir)
   return {
     content: [{ type: 'text' as const, text: JSON.stringify({ status: 'packed', outputPath: result.outputPath, appId: result.manifest.appId, version: result.manifest.version, fileCount: result.fileCount }) }],
   }

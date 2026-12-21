@@ -320,10 +320,12 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
       })
     }
   }
+  const miniAppsPort = (opts.context as { miniApps?: { cancelClient?(clientSessionId: string): void } }).miniApps
   return Object.assign(handle, {
     dispose: () => {
       stopGrantWatch?.()
       stopOfferWatch?.()
+      miniAppsPort?.cancelClient?.(client.clientSessionId)
       if (client.mesh !== true && client.meshFingerprint) meshPort?.unbind?.(client.clientSessionId)
       stopControl?.()
       granted.clear()

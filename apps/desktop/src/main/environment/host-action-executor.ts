@@ -45,6 +45,33 @@ const FORWARDED_COLLAB_LONG_TOOLS = new Set(['session_collab_request', 'session_
  */
 const NODE_LOCAL_TERMINAL_TOOLS = new Set(['terminal_tabs', 'terminal_snapshot', 'terminal_act', 'terminal_wait_for'])
 const NODE_LOCAL_AUTOMATION_TOOLS = new Set(['automation_list', 'automation_apply', 'automation_delete'])
+const NODE_LOCAL_MINIAPP_TOOLS = new Set([
+  'miniapp_list',
+  'miniapp_call',
+  'miniapp_dev_setup',
+  'miniapp_dev_register',
+  'miniapp_dev_pack',
+  'miniapp_dev_update_types',
+])
+const CONTROLLER_MINIAPP_UI_TOOLS = new Set([
+  'miniapp_open',
+  'miniapp_dev_preview',
+  'miniapp_dev_reload',
+])
+
+export type RemoteMiniAppUiHandler = (input: {
+  toolName: 'miniapp_open' | 'miniapp_dev_preview' | 'miniapp_dev_reload'
+  environmentId: string
+  sessionId: string
+  args: Record<string, unknown>
+  signal: AbortSignal
+}) => Promise<ToolReply>
+
+let remoteMiniAppUiHandler: RemoteMiniAppUiHandler | null = null
+
+export function setRemoteMiniAppUiHandler(handler: RemoteMiniAppUiHandler | null): void {
+  remoteMiniAppUiHandler = handler
+}
 
 /**
  * Mailbox tools of a collaboration child this desktop launched on the node:
@@ -276,6 +303,33 @@ const runHostAction: HostActionExecutor = async (
                 + 'Upgrade the remote node so automations are stored and scheduled in the execution environment.',
             },
           }
+        }
+
+        if (NODE_LOCAL_MINIAPP_TOOLS.has(claimed.toolName)) {
+          return {
+            outcome: 'failed',
+            error: {
+              code: 'failed_precondition',
+              message:
+                `${claimed.toolName} runs on the node that hosts the session, not on this desktop. `
+                + 'Upgrade the remote node to run mini-apps in the execution environment.',
+            },
+          }
+        }
+
+        if (CONTROLLER_MINIAPP_UI_TOOLS.has(claimed.toolName) && remoteMiniAppUiHandler) {
+          const { getEnvironmentHost } = await import('./environment-host')
+          const environmentId = getEnvironmentHost().environmentIdOf(connectionId) ?? ''
+          const reply = await remoteMiniAppUiHandler({
+            toolName: claimed.toolName as 'miniapp_open' | 'miniapp_dev_preview' | 'miniapp_dev_reload',
+            environmentId,
+            sessionId: claimed.sessionId,
+            args,
+            signal: runAbort.signal,
+          })
+          return reply.isError
+            ? { outcome: 'failed', error: reply, result: reply }
+            : { outcome: 'succeeded', result: reply }
         }
 
         if (REMOTE_CHILD_MAILBOX_TOOLS.has(claimed.toolName)) {

@@ -9,6 +9,7 @@ import type {
 } from './events'
 import type { ControlLease, LeaseAcquireInput, LeaseReleaseInput, LeaseRenewInput, MutatingControlContext } from './lease'
 import type { DraftListRequest, DraftOpenResult, DraftRecord, DraftUpsertRequest } from './draft-rpc'
+import type { MiniAppsGateway } from './miniapp-rpc'
 import type { ProjectRef, SessionRef, TerminalRef } from './refs'
 import type { SessionLoadRequest, SessionLoadResult, SessionMessagesListRequest, SessionMessagesListResult } from './session-messages'
 import type { TranscriptFoldRequest, TranscriptFoldResult, TranscriptWindowRequest, TranscriptWindowResult } from './transcript-window'
@@ -57,6 +58,7 @@ export interface EnvironmentGateway {
   readonly workspace: WorkspaceGateway
   /** Present when the environment serves `draft.list`. */
   readonly drafts?: DraftGateway
+  readonly miniapps?: MiniAppsGateway
 }
 
 export interface CreateSessionInput {

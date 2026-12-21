@@ -320,10 +320,13 @@ filesystem or process runtime:
 | Active turns and permission requests | node |
 | Provider resume IDs and runtime payloads | node |
 | Terminal processes and snapshots | node |
+| Mini-app backends, assets, state, packages, dev registry | node |
 | Git status, branches, worktrees | node |
 | MCP server lifecycle | node |
 | UI layout, selected environment, endpoint preference | client |
 | Cached remote snapshots | client, disposable |
+
+Mini-apps follow this same split via `@superone/runtime/miniapp`: nodes serve the 32 `miniapp.*` RPC methods (`packages/shared/src/environment/miniapp-rpc.ts`), stream live `miniappHosts` and `miniapp` topics (`packages/shared/src/environment/topics.ts`), and emit durable `miniappToolInterceptOpen` / `miniappToolInterceptClear` session events. Controller clients render WebViews under environment-scoped `superone-app://<appId>.<scopeHash>` origins and `persist:miniapp-<appId>-<envHash>` partitions, caching immutable assets by ETag and tunneling dev HMR over the node's loopback proxy when `loopbackTunnelV1` is advertised.
 
 Desktop caches accelerate rendering but are never the recovery source. A
 reconnect hydrates from the node snapshot, then resumes its event cursor.

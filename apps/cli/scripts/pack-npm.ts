@@ -259,6 +259,28 @@ export async function packNpm(options: {
     logLevel: 'warning',
   })
 
+  await build({
+    entryPoints: [join(REPO_ROOT, 'packages/runtime/src/miniapp/host-entry.ts')],
+    outfile: join(outDir, 'lib/miniapp-host-entry.mjs'),
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: cliNodeEsbuildTarget(),
+    external: externalList,
+    logLevel: 'warning',
+  })
+
+  const dtsOutDir = join(outDir, 'lib/miniapp-dts')
+  mkdirSync(dtsOutDir, { recursive: true })
+  for (const fileName of [
+    'miniapp-author-api.d.ts',
+    'composer-api.d.ts',
+    'miniapp-host-api.d.ts',
+    'layout-session-api.d.ts',
+  ]) {
+    cpSync(join(REPO_ROOT, 'packages/shared/src', fileName), join(dtsOutDir, fileName))
+  }
+
   const launcher = npmLauncherSource()
   const binPath = join(outDir, 'bin', 'superone.mjs')
   writeFileSync(binPath, launcher)

@@ -2990,6 +2990,63 @@ const miniappAPI = {
     revealSource: (appId: string) =>
       ipcRenderer.invoke(AgentIpcChannels.MINIAPP_DEV_REGISTRY_REVEAL_SOURCE, appId) as Promise<void>,
   },
+
+  registerOrigin: (input: { environmentId: string; projectId: string | null; appId: string; isDev?: boolean; devServerPort?: number }) =>
+    ipcRenderer.invoke('miniapp:register-origin', input) as Promise<{ originHost: string; partition: string }>,
+
+  envList: (environmentId: string | undefined, projectId: string | null) =>
+    ipcRenderer.invoke('miniapp:env-list', environmentId, projectId) as Promise<Array<MiniAppEntry & { isDev: boolean; devServerPort?: number }>>,
+
+  envOpen: (input: { environmentId?: string; projectId: string | null; appId: string; clientId: string; sessionId?: string }) =>
+    ipcRenderer.invoke('miniapp:env-open', input) as Promise<{ host: unknown; entry: MiniAppEntry & { isDev: boolean; devServerPort?: number }; originHost: string; partition: string }>,
+
+  envClose: (input: { environmentId?: string; projectId: string | null; appId: string; clientId: string; sessionId?: string }) =>
+    ipcRenderer.invoke('miniapp:env-close', input) as Promise<void>,
+
+  envRpc: (input: { environmentId?: string; projectId: string | null; appId: string; clientId: string; sessionId?: string; invocationId: string; method: string; params?: unknown }) =>
+    ipcRenderer.invoke('miniapp:env-rpc', input) as Promise<unknown>,
+
+  envRpcCancel: (input: { environmentId?: string; projectId: string | null; appId: string; invocationId: string }) =>
+    ipcRenderer.invoke('miniapp:env-rpc-cancel', input) as Promise<void>,
+
+  envHostList: (environmentId?: string) =>
+    ipcRenderer.invoke('miniapp:env-host-list', environmentId) as Promise<unknown[]>,
+
+  envHostStop: (input: { environmentId?: string; projectId: string | null; appId: string }) =>
+    ipcRenderer.invoke('miniapp:env-host-stop', input) as Promise<void>,
+
+  envHostRestart: (input: { environmentId?: string; projectId: string | null; appId: string }) =>
+    ipcRenderer.invoke('miniapp:env-host-restart', input) as Promise<unknown>,
+
+  envDevServer: (input: { environmentId?: string; projectId: string | null; appId: string }) =>
+    ipcRenderer.invoke('miniapp:env-dev-server', input) as Promise<{ running: boolean; port?: number; origin?: string }>,
+
+  envInterceptSubmit: (input: { environmentId?: string; sessionId: string; callId: string; userInput: Record<string, unknown> }) =>
+    ipcRenderer.invoke('miniapp:env-intercept-submit', input) as Promise<void>,
+
+  envInterceptCancel: (input: { environmentId?: string; sessionId: string; callId: string; reason?: string }) =>
+    ipcRenderer.invoke('miniapp:env-intercept-cancel', input) as Promise<void>,
+
+  envUploadPreview: (input: { environmentId?: string; s1appPath: string }) =>
+    ipcRenderer.invoke('miniapp:env-upload-preview', input) as Promise<unknown>,
+
+  downloadFile: (input: { environmentId?: string; projectId: string | null; appId: string; path: string; suggestedName?: string }) =>
+    ipcRenderer.invoke('miniapp:download-file', input) as Promise<{ savedPath: string | null; cancelled: boolean }>,
+
+  remoteDragUrl: (input: { environmentId: string; projectId: string | null; appId: string; path: string }) =>
+    ipcRenderer.invoke('miniapp:remote-drag-url', input) as Promise<{ downloadUrl: string; fileName: string; contentType: string }>,
+
+  onEnvEvent: (callback: (payload: { environmentId: string; projectId: string | null; appId: string; event: { type: 'miniapp_event'; event: string; payload?: unknown; targetClientId?: string } }) => void) => {
+    const handler = (_e: Electron.IpcRendererEvent, payload: { environmentId: string; projectId: string | null; appId: string; event: { type: 'miniapp_event'; event: string; payload?: unknown; targetClientId?: string } }) => callback(payload)
+    ipcRenderer.on('miniapp:env-event', handler)
+    return () => ipcRenderer.removeListener('miniapp:env-event', handler)
+  },
+
+  onRemoteUiAction: (callback: (payload: { toolName: 'miniapp_open' | 'miniapp_dev_preview' | 'miniapp_dev_reload'; sessionId: string; args: Record<string, unknown>; originHost?: string; partition?: string }) => void) => {
+    const handler = (_e: Electron.IpcRendererEvent, payload: { toolName: 'miniapp_open' | 'miniapp_dev_preview' | 'miniapp_dev_reload'; sessionId: string; args: Record<string, unknown>; originHost?: string; partition?: string }) => callback(payload)
+    ipcRenderer.on('miniapp:remote-ui-action', handler)
+    return () => ipcRenderer.removeListener('miniapp:remote-ui-action', handler)
+  },
 }
 
 // Listens from preload load, before the renderer's automation host exists.

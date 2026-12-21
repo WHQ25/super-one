@@ -200,6 +200,19 @@ export interface DraftStreamMessage {
   event: import('./draft-rpc').DraftChangedEvent
 }
 
+export interface MiniAppHostsStreamMessage {
+  type: 'miniappHosts'
+  subscriptionId: string
+  event: import('./miniapp-rpc').MiniAppHostsTopicPayload
+}
+
+export interface MiniAppEventStreamMessage {
+  type: 'miniapp'
+  subscriptionId: string
+  instanceId: string
+  event: import('./miniapp-rpc').MiniAppTopicEvent
+}
+
 /** Revokes only this exact resource proof, including an acquire receipt still in flight. */
 export interface ControlLostEvent {
   type: 'control_lost'

@@ -82,7 +82,7 @@ const PROVIDER_READ = new Set([
   'sessionProviders.list', 'sessionProviders.get', 'sessionProviders.getBase',
 ])
 
-const TOPIC_CASES = ['session', 'sessionList', 'drafts', 'projects', 'terminal', 'terminalList', 'environment'] as const
+const TOPIC_CASES = ['session', 'sessionList', 'drafts', 'projects', 'terminal', 'terminalList', 'environment', 'miniappHosts', 'miniapp'] as const
 
 function rule(
   method: string,
@@ -106,6 +106,8 @@ function topicCase(kind: string, wildcardSession = false): MethodAuthorization {
   if (kind === 'projects') return rule('topic.subscribe', 'agent', 'grant', 'filter', 'project:read', kind)
   if (kind === 'terminal' || kind === 'terminalList') return rule('topic.subscribe', 'agent', 'grant', 'filter', 'terminal:operate', kind)
   if (kind === 'environment') return rule('topic.subscribe', 'agent', 'grant', 'filter', 'environment:read', kind)
+  if (kind === 'miniappHosts') return rule('topic.subscribe', 'agent', 'grant', 'filter', 'session:read', kind)
+  if (kind === 'miniapp') return rule('topic.subscribe', 'agent', 'grant', 'filter', 'workspace:read', kind)
   if (kind === 'drafts') return rule('topic.subscribe', 'agent', 'grant', 'unavailable', 'session:read', kind)
   if (kind === 'sessionList') return rule('topic.subscribe', 'agent', 'grant', 'filter', 'session:read', kind)
   return rule('topic.subscribe', 'agent', 'grant', wildcardSession ? 'filter' : 'input', 'session:read', kind === 'session' ? 'session' : kind)
@@ -178,6 +180,18 @@ function legacyOf(method: string): AuthScope | null {
   if (method.startsWith('git.')) return method === 'git.searchGithub' || method === 'git.defaultClonePath' ? 'session:read' : 'workspace:read'
   if (method.startsWith('terminal.')) return 'terminal:operate'
   if (method.startsWith('artifact.')) return method === 'artifact.put' || method === 'artifact.delete' ? 'session:operate' : 'session:read'
+  if (method === 'miniapp.list' || method === 'miniapp.readAsset' || method === 'miniapp.devServer'
+    || method === 'miniapp.readAllowedFile' || method === 'miniapp.getInstallMeta'
+    || method === 'miniapp.getPreapproved' || method === 'miniapp.devRegistry.list') {
+    return 'workspace:read'
+  }
+  if (method === 'miniapp.hostList') return 'session:read'
+  if (method === 'miniapp.open' || method === 'miniapp.close' || method === 'miniapp.authorize'
+    || method === 'miniapp.unauthorize' || method === 'miniapp.rpc' || method === 'miniapp.rpcCancel'
+    || method === 'miniapp.toolInterceptSubmit' || method === 'miniapp.toolInterceptCancel') {
+    return 'session:operate'
+  }
+  if (method.startsWith('miniapp.')) return 'workspace:write'
   if (method === 'mcpApps.resolveAttachment' || method === 'mcpApps.resource') return 'session:read'
   if (method.startsWith('mcpApps.')) return 'session:operate'
   if (method === 'widget.saveTemplate') return 'workspace:write'

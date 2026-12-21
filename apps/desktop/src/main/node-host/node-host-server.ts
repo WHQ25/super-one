@@ -1,5 +1,6 @@
 import {
   cancelMcpAppsInvocationsForClient,
+  cancelMiniAppInvocationsForClient,
   createMeshRelayOwner,
   deriveIssuedChannelSecret,
   issueChannelCredential,
@@ -148,6 +149,7 @@ export class DesktopNodeHost {
         domain.sessions.forgetHostActionConsumer(clientSessionId)
         domain.releaseClientDrafts(clientSessionId)
         cancelMcpAppsInvocationsForClient(clientSessionId)
+        cancelMiniAppInvocationsForClient({ miniApps: domain.miniApps }, clientSessionId)
         void cancelCodexAccountLoginForClient(clientSessionId)
         listen.onControllersChanged?.()
       },

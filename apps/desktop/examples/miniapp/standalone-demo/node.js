@@ -2,9 +2,9 @@ export function activate(context) {
   let counter = 0
 
   const publish = (delta = 0, reset = false) => {
-    context.webview.postMessage({ type: 'count-changed', value: counter, delta, reset })
+    context.events.emit('count-changed', { value: counter, delta, reset })
   }
-  const increment = ({ by }) => {
+  const increment = ({ by } = {}) => {
     const amount = typeof by === 'number' && Number.isFinite(by) ? by : 1
     const previous = counter
     counter += amount
@@ -13,6 +13,8 @@ export function activate(context) {
   }
 
   context.subscriptions.push(
+    context.rpc.handle('increment', (params) => increment(params ?? { by: 1 })),
+    context.rpc.handle('get-state', () => ({ value: counter, delta: 0, reset: false })),
     context.tools.handle('increment', increment),
     context.tools.handle('confirm_increment', increment),
     context.tools.handle('read_counter', () => ({ value: counter })),
@@ -24,10 +26,6 @@ export function activate(context) {
     context.tools.handle('show_counter', () => {
       publish()
       return { value: counter, source: 'miniapp-host' }
-    }),
-    context.webview.onMessage((message) => {
-      if (message?.type === 'increment') increment({ by: 1 })
-      if (message?.type === 'get-state') publish()
     }),
   )
 }

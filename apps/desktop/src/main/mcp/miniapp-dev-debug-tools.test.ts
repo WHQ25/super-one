@@ -1,16 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { MiniAppManifest } from '@superone/shared/miniapp-types'
+import type { MiniAppEntry, MiniAppManifest } from '@superone/shared/miniapp-types'
 
-const { isActiveDevApp, readManifest, browserAutomationCall } = vi.hoisted(() => ({
-  isActiveDevApp: vi.fn(),
+const { findApp, readManifest, browserAutomationCall } = vi.hoisted(() => ({
+  findApp: vi.fn(),
   readManifest: vi.fn(),
   browserAutomationCall: vi.fn(),
 }))
 
-vi.mock('../miniapp/miniapp-service', () => ({
-  getAppBasePath: (appId: string) => `/apps/${appId}`,
-  isActiveDevApp,
-  readManifest,
+vi.mock('../miniapp/desktop-miniapp-runtime', () => ({
+  getDesktopMiniAppRuntime: () => ({
+    service: { findApp, readManifest },
+  }),
 }))
 vi.mock('../browser/browser-automation-bridge', () => ({ browserAutomationCall }))
 
@@ -46,6 +46,13 @@ const MANIFEST: MiniAppManifest = {
   ],
 }
 
+const DEV_ENTRY: MiniAppEntry = {
+  id: 'tasks',
+  installDir: '/apps/tasks',
+  distDir: '/src/tasks/dist',
+  manifest: MANIFEST,
+}
+
 function deps(projectPath: string | null = '/project') {
   return {
     notifyDevAppReady: vi.fn(),
@@ -60,7 +67,7 @@ function text(reply: { content: Array<{ text: string }> }): string {
 }
 
 beforeEach(() => {
-  isActiveDevApp.mockReset().mockResolvedValue(true)
+  findApp.mockReset().mockResolvedValue(DEV_ENTRY)
   readManifest.mockReset().mockResolvedValue(MANIFEST)
   browserAutomationCall.mockReset()
   setMiniAppHostReloader(null)
@@ -77,9 +84,7 @@ describe('previewPhasesFor', () => {
 describe('miniapp_dev_preview', () => {
   it('renders the final UI by default and returns the view id for browser tools', async () => {
     browserAutomationCall.mockResolvedValue({ target: 'miniapp:tasks:preview' })
-
     const reply = await miniappDevPreviewHandler({ appId: 'tasks', tool: 'delete_task', input: { id: 't1' }, result: { ok: true } }, deps())
-
     expect(reply.isError).toBeUndefined()
     expect(browserAutomationCall).toHaveBeenCalledWith('session-1', 'miniappPreview', {
       appId: 'tasks',
@@ -97,17 +102,13 @@ describe('miniapp_dev_preview', () => {
 
   it('uses the intercept template for the intercept phase', async () => {
     browserAutomationCall.mockResolvedValue({ target: 'miniapp:tasks:preview' })
-
     await miniappDevPreviewHandler({ appId: 'tasks', tool: 'delete_task', phase: 'intercept', width: 360 }, deps())
-
     expect(browserAutomationCall.mock.calls[0][2]).toMatchObject({ phase: 'intercept', templatePath: 'confirm.html', input: {}, width: 360 })
   })
 
   it('previews a standalone tool as standalone, including its running state', async () => {
     browserAutomationCall.mockResolvedValue({ target: 'miniapp:tasks:preview' })
-
     await miniappDevPreviewHandler({ appId: 'tasks', tool: 'increment', running: true }, deps())
-
     expect(browserAutomationCall.mock.calls[0][2]).toMatchObject({ phase: 'standalone', templatePath: 'counter.html', running: true })
   })
 
@@ -117,15 +118,13 @@ describe('miniapp_dev_preview', () => {
     [{ appId: 'tasks', tool: 'increment', phase: 'result' as const }, /no result UI; available phases: standalone/],
   ])('explains what can be previewed instead of rendering %o', async (args, message) => {
     const reply = await miniappDevPreviewHandler(args, deps())
-
     expect(reply.isError).toBe(true)
     expect(text(reply)).toMatch(message)
     expect(browserAutomationCall).not.toHaveBeenCalled()
   })
 
   it('refuses installed apps and sessions without a project', async () => {
-    // An installed build keeps the isDev flag it was packed with; the dev registry decides.
-    isActiveDevApp.mockResolvedValueOnce(false)
+    findApp.mockResolvedValueOnce({ id: 'tasks', installDir: '/apps/tasks', manifest: MANIFEST })
     expect(text(await miniappDevPreviewHandler({ appId: 'tasks', tool: 'delete_task' }, deps()))).toMatch(/not an active development app/)
     expect(text(await miniappDevPreviewHandler({ appId: 'tasks', tool: 'delete_task' }, deps(null)))).toMatch(/need a session with a project/)
     expect(browserAutomationCall).not.toHaveBeenCalled()
@@ -137,9 +136,7 @@ describe('miniapp_dev_reload', () => {
     const reloader = vi.fn().mockResolvedValue(true)
     setMiniAppHostReloader(reloader)
     browserAutomationCall.mockResolvedValue({ reloadedViews: 2 })
-
     const reply = await miniappDevReloadHandler({ appId: 'tasks' }, deps())
-
     expect(reloader).toHaveBeenCalledWith('/project', 'tasks')
     expect(browserAutomationCall).toHaveBeenCalledWith('session-1', 'miniappReload', { appId: 'tasks' })
     expect(JSON.parse(text(reply))).toEqual({ status: 'reloaded', appId: 'tasks', hostRestarted: true, reloadedViews: 2 })
@@ -149,19 +146,15 @@ describe('miniapp_dev_reload', () => {
     setMiniAppHostReloader(vi.fn().mockResolvedValue(false))
     const notReloaded = [{ tab: 'miniapp:tasks:tool:toolu_1', error: 'not on screen; it loads the new code when shown' }]
     browserAutomationCall.mockResolvedValue({ reloadedViews: 0, notReloaded })
-
     const reply = await miniappDevReloadHandler({ appId: 'tasks' }, deps())
-
     expect(JSON.parse(text(reply))).toEqual({ status: 'reloaded', appId: 'tasks', hostRestarted: false, reloadedViews: 0, notReloaded })
   })
 
   it('does not touch an installed app', async () => {
     const reloader = vi.fn()
     setMiniAppHostReloader(reloader)
-    isActiveDevApp.mockResolvedValueOnce(false)
-
+    findApp.mockResolvedValueOnce({ id: 'tasks', installDir: '/apps/tasks', manifest: MANIFEST })
     const reply = await miniappDevReloadHandler({ appId: 'tasks' }, deps())
-
     expect(reply.isError).toBe(true)
     expect(reloader).not.toHaveBeenCalled()
     expect(browserAutomationCall).not.toHaveBeenCalled()

@@ -1,5 +1,7 @@
 import { SESSION_AGENTS_CONFIRM_TIMEOUT_MS } from '@superone/shared/collab-agent-catalog'
 import { SessionInteractionQueue } from './interaction-queue'
+import { MiniAppInterceptRegistry, type PendingMiniAppIntercept } from './miniapp-intercepts'
+import type { MiniappToolConfirmDecision, MiniappToolInterceptOutcome } from '../miniapp/mcp-tools'
 import { createMcpAppResourceGc } from '../mcp-apps/resource-gc'
 import type { McpAppResourceStore, McpAppResourceSnapshot } from '@superone/shared/mcp-app-resource'
 import { controllerLaunchTask, parseMessageDisplay, type MessageDisplayFields } from '@superone/shared/message-display'
@@ -277,6 +279,22 @@ export class SessionRuntime {
   private readonly questionWaiters = new Map<string, QuestionWaiter>()
   private readonly planWaiters = new Map<string, PlanWaiter>()
   private readonly agentsConfirmWaiters = new Map<string, AgentsConfirmWaiter>()
+  private readonly miniAppIntercepts = new MiniAppInterceptRegistry({
+    onOpen: (record) => {
+      this.events.appendSession({
+        sessionId: record.sessionId,
+        eventType: SESSION_DURABLE_EVENT.miniappToolInterceptOpen,
+        payload: record,
+      })
+    },
+    onClear: (sessionId, callId, reason) => {
+      this.events.appendSession({
+        sessionId,
+        eventType: SESSION_DURABLE_EVENT.miniappToolInterceptClear,
+        payload: { callId, ...(reason ? { reason } : {}) },
+      })
+    },
+  })
   private readonly defaultApiProviderId?: (harnessId: string) => string | null
   private readonly agentsConfirmTimeoutMs: number
   private readonly cleanupConfirmTimeoutMs: number
@@ -3092,6 +3110,62 @@ export class SessionRuntime {
     }
   }
 
+  async requestMiniAppToolConfirm(sessionId: string, request: {
+    appId: string
+    appName: string
+    toolName: string
+    description: string
+    args: Record<string, unknown>
+    signal?: AbortSignal
+  }): Promise<MiniappToolConfirmDecision> {
+    const session = this.live.get(sessionId)
+    const signal = request.signal ?? new AbortController().signal
+    if (!session || session.closed || signal.aborted || this.disposing) return { action: 'cancel' }
+    const interactionId = `miniappconfirm_${Date.now()}_${randomUUID().slice(0, 8)}`
+    const interaction: PendingInteraction = {
+      interactionId,
+      kind: 'permission',
+      toolName: `miniapp:${request.appId}.${request.toolName}`,
+      toolUseId: interactionId,
+      input: request.args,
+      allowAlwaysAllow: true,
+      serverName: 'superone',
+      requestKind: 'miniapp_tool_confirm',
+      message: `${request.appName} wants to run ${request.toolName}: ${request.description}`,
+      createdAt: Date.now(),
+    }
+    const response = await this.waitForPermissionResponse(session, interaction, signal, undefined, false)
+    if (response.reason === 'aborted' || response.cancel) return { action: 'cancel' }
+    if (response.decision === 'deny') return { action: 'decline' }
+    return { action: 'accept', alwaysAllow: response.clientDecision === 'allow_always' }
+  }
+
+  awaitMiniAppToolIntercept(
+    request: Omit<PendingMiniAppIntercept, 'createdAt'> & { timeoutMs?: number; signal?: AbortSignal },
+  ): Promise<MiniappToolInterceptOutcome> {
+    const session = this.live.get(request.sessionId)
+    if (!session || session.closed || this.disposing) {
+      return Promise.resolve({ status: 'cancelled', reason: 'session_closed' })
+    }
+    return this.miniAppIntercepts.await(request)
+  }
+
+  submitMiniAppToolIntercept(sessionId: string, callId: string, userInput: Record<string, unknown>): void {
+    if (!this.miniAppIntercepts.submit(sessionId, callId, userInput)) {
+      throw Object.assign(new Error(`No pending mini-app intercept for callId=${callId}`), { code: 'not_found' })
+    }
+  }
+
+  cancelMiniAppToolIntercept(sessionId: string, callId: string, reason?: string): void {
+    if (!this.miniAppIntercepts.cancel(sessionId, callId, reason)) {
+      throw Object.assign(new Error(`No pending mini-app intercept for callId=${callId}`), { code: 'not_found' })
+    }
+  }
+
+  listPendingMiniAppToolIntercepts(sessionId: string): PendingMiniAppIntercept[] {
+    return this.miniAppIntercepts.list(sessionId)
+  }
+
   /**
    * Block until the control-lease holder accepts/declines multi-launch collab.
    * Used by node-local session_collab_request (not Host Action).
@@ -3655,7 +3729,10 @@ export class SessionRuntime {
 
   /** Deny and clear any active permission waiter for this session. */
   private rejectPendingPermission(session: NodeSessionRecord, cancelQueued = true): void {
-    if (cancelQueued) this.interactionQueue.cancel(session.sessionId)
+    if (cancelQueued) {
+      this.interactionQueue.cancel(session.sessionId)
+      this.miniAppIntercepts.cancelSession(session.sessionId, 'interrupted')
+    }
     const pending = session.pendingInteraction
     if (!pending) return
     if (pending.kind === 'question') {
@@ -3896,6 +3973,7 @@ export class SessionRuntime {
    *   covers client killTimeout 2s + SIGKILL window with headroom).
    */
   async dispose(timeoutMs = 5_000): Promise<void> {
+    this.miniAppIntercepts.dispose()
     this.mcpAppGc?.dispose()
     this.stopMcpAppHashInvalidation?.()
     this.disposing = true

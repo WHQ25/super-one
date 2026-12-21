@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useChatStore, type ToolRendererState } from '@/stores/chat'
 import { useIsDark } from '@/hooks/use-is-dark'
 import { handleMiniAppMessage } from '@/hooks/miniapp-message-handler'
@@ -6,7 +6,7 @@ import { MiniAppWebview, type MiniAppWebviewHandle } from '@/components/miniapp/
 import type { MiniAppTargetRegistration } from '@/components/miniapp/miniapp-automation-targets'
 import { readThemeVars } from '@/components/miniapp/miniapp-theme'
 import { MiniAppToolBridgeMsg, buildToolRendererUrl } from '@superone/shared/miniapp-types'
-import { buildMiniAppUrlHost } from '@superone/shared/miniapp-url'
+import { buildMiniAppUrlHost, encodeMiniAppOrigin, miniAppPartition } from '@superone/shared/miniapp-url'
 import { useMiniAppProjectScope, useMiniAppToolTarget } from '@/components/miniapp/use-miniapp-project-scope'
 
 const DEFAULT_HEIGHT = 160
@@ -40,20 +40,32 @@ export function ToolRendererFrame(props: Props) {
   const [height, setHeight] = useState(DEFAULT_HEIGHT)
   const submit = useChatStore((s) => s.submitToolIntercept)
   const cancel = useChatStore((s) => s.cancelToolIntercept)
-  const { projectDir, projectId, sessionId } = useMiniAppProjectScope()
+  const scope = useMiniAppProjectScope()
+  const projectDir = scope.projectDir
+  const environmentId = props.phase === 'intercept' ? (props.state.environmentId ?? scope.environmentId) : scope.environmentId
+  const projectId = props.phase === 'intercept' ? (props.state.projectId ?? scope.projectId) : scope.projectId
+  const sessionId = props.phase === 'intercept' ? (props.state.sessionId ?? scope.sessionId) : scope.sessionId
   const isDark = useIsDark()
   const appId = props.phase === 'intercept' ? props.state.appId : props.appId
   const expectedCallId = props.phase === 'intercept' ? props.state.callId : props.callId
   const toolName = props.phase === 'intercept' ? props.state.toolName : props.toolName
   const toolUseId = props.phase === 'intercept' ? (props.state.toolUseId ?? props.state.callId) : props.callId
   const automation = useMiniAppToolTarget(appId, toolUseId, `${toolName} (${props.phase})`, projectDir, props.automation)
+  const partition = environmentId ? miniAppPartition(environmentId, appId) : undefined
 
-  const src = useMemo(
-    () => props.phase === 'intercept'
-      ? props.state.templateUrl
-      : buildToolRendererUrl('result', buildMiniAppUrlHost(props.appId, projectId), props.templatePath, props.callId, props.toolName, props.result),
-    [props, projectId],
-  )
+  useEffect(() => {
+    if (!environmentId || !window.miniapp?.registerOrigin) return
+    void window.miniapp.registerOrigin({ environmentId, projectId, appId }).catch(() => {})
+  }, [appId, environmentId, projectId])
+
+  const src = useMemo(() => {
+    if (props.phase === 'intercept') return props.state.templateUrl
+    const host = environmentId ? encodeMiniAppOrigin(environmentId, projectId, props.appId) : buildMiniAppUrlHost(props.appId, projectId)
+    const base = buildToolRendererUrl('result', host, props.templatePath, props.callId, props.toolName, props.result)
+    if (!environmentId) return base
+    const sep = base.includes('?') ? '&' : '?'
+    return `${base}${sep}_envId=${encodeURIComponent(environmentId)}&_envLocal=0`
+  }, [environmentId, props, projectId])
 
   const handleMessage = useCallback((channel: string, data: Record<string, unknown>, send: (message: unknown) => void) => {
     if (channel === 'miniapp-ready') {
@@ -80,14 +92,16 @@ export function ToolRendererFrame(props: Props) {
       setHeight(data.height)
       return
     }
-    if (projectDir) handleMiniAppMessage(channel, data, appId, projectDir, send)
-  }, [appId, cancel, expectedCallId, isDark, projectDir, props, submit])
+    if (projectDir) handleMiniAppMessage(channel, data, appId, projectDir, send, undefined, { environmentId, projectId, sessionId })
+  }, [appId, cancel, environmentId, expectedCallId, isDark, projectDir, projectId, props, sessionId, submit])
 
   return (
     <div className="w-full overflow-hidden rounded-md border border-border" style={{ height }}>
       <MiniAppWebview
         ref={webviewRef}
         appId={appId}
+        environmentId={environmentId}
+        partition={partition}
         projectDir={projectDir}
         sessionId={sessionId}
         src={src}

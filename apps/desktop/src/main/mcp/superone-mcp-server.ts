@@ -17,7 +17,7 @@ import type { OpenedTabPresentation } from '@superone/shared/layout-control'
 import { browserAutomationCall } from '../browser/browser-automation-bridge'
 import { currentHostActionConnection } from './artifact-registry'
 import { botHomeForSession } from '../bots/bot-tools-scope'
-import { getPreapprovedByPath } from '../miniapp/miniapp-packager'
+import { getDesktopMiniAppRuntime } from '../miniapp/desktop-miniapp-runtime'
 import { trace } from '../agent/event-trace'
 import {
   registerSuperoneTools,
@@ -542,7 +542,8 @@ export async function loadPreapprovedTools(
   appId: string,
   basePath: string,
 ): Promise<void> {
-  const tools = await getPreapprovedByPath(basePath)
+  const runtime = getDesktopMiniAppRuntime()
+  const tools = runtime ? await runtime.packager.getPreapprovedByPath(basePath) : []
   for (const t of tools) {
     preapprovedTools.add(`${appId}::${t}`)
   }

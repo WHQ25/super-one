@@ -5,7 +5,15 @@ import { MiniAppHostGroup } from './MiniAppHostGroup'
 const now = Date.now()
 
 function host(p: Partial<MiniAppHostInfo> & { appId: string }): MiniAppHostInfo {
-  return { projectDir: '/storybook/super-one', name: p.appId, since: now, ready: true, background: true, ...p }
+  return {
+    environmentId: 'local',
+    projectId: 'proj-storybook',
+    name: p.appId,
+    since: now,
+    ready: true,
+    background: true,
+    ...p,
+  }
 }
 
 function StoryHost({ hosts }: { hosts: MiniAppHostInfo[] }) {
@@ -70,4 +78,24 @@ export const Overflow: Story = {
 export const Single: Story = {
   name: 'Single host',
   args: { hosts: [host({ appId: 'solo', name: 'Solo host', since: now - 45_000 })] },
+}
+
+export const RemoteEnvironment: Story = {
+  name: 'Remote CLI and desktop hosts',
+  args: {
+    hosts: [
+      host({ environmentId: 'ssh-devbox', projectId: 'proj-remote', appId: 'watcher', name: 'Remote Watcher', statusText: 'Watching src/' }),
+      host({ environmentId: 'desktop-studio', projectId: 'proj-studio', appId: 'renderer', name: 'Studio Sync', statusText: 'Connected' }),
+    ],
+  },
+}
+
+export const ReconnectingAndStopped: Story = {
+  name: 'Reconnecting / not ready hosts',
+  args: {
+    hosts: [
+      host({ environmentId: 'ssh-devbox', projectId: 'proj-remote', appId: 'sync', name: 'Remote Sync', ready: false, statusText: 'Reconnecting…' }),
+      host({ environmentId: 'local', projectId: 'proj-local', appId: 'worker', name: 'Local Worker', ready: false, statusText: 'Stopped' }),
+    ],
+  },
 }

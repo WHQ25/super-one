@@ -172,7 +172,8 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
   )
 
   const fetchApps = useMiniAppStore((s) => s.fetchApps)
-  useEffect(() => { fetchApps(currentFolder ?? undefined) }, [fetchApps, currentFolder])
+  const activeMiniAppEnvId = currentFolder ? parseRemoteProjectKey(currentFolder)?.connectionId : undefined
+  useEffect(() => { fetchApps(currentFolder ?? undefined, activeMiniAppEnvId) }, [fetchApps, currentFolder, activeMiniAppEnvId])
 
   // Both halves of the sidebar read queued sends — the drafts group to mark a
   // row, the project rows to order them — so the subscription lives here rather

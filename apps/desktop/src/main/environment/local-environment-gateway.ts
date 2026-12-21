@@ -40,6 +40,7 @@ import { localDraftStore } from '../db/db-drafts'
 import { loadDesktopEnvironmentIdentity } from './local-identity'
 import { RemoteEnvironmentGateway } from './remote-environment-gateway'
 import type { EnvironmentRpcClient } from './environment-rpc-client'
+import type { MiniAppsGateway } from '@superone/shared/environment/miniapp-rpc'
 
 /** Minimal session port so local gateway can share harness parity with remote. */
 export interface LocalSessionPort {
@@ -193,6 +194,7 @@ export class LocalEnvironmentGateway implements EnvironmentGateway {
   get terminals(): TerminalGateway { return this.protocol?.terminals ?? this.fallbackTerminals }
   get workspace(): WorkspaceGateway { return this.protocol?.workspace ?? this.fallbackWorkspace }
   get drafts(): DraftGateway { return this.protocol?.drafts ?? this.fallbackDrafts }
+  get miniapps(): MiniAppsGateway | undefined { return this.protocol?.miniapps }
 
   getEnvironmentId(): string {
     return this.environmentId

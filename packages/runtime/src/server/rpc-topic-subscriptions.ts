@@ -5,7 +5,7 @@ import { readTopicRef, topicKey, type TopicRef, type TopicVersionCursor } from '
 import { withoutDraftAttachmentBytes } from '@superone/shared/environment/draft-content'
 import { openEventStream } from './event-stream'
 import { deliverFrame } from './session-delivery'
-import { combineStreams, openDraftStream, openTerminalStream } from './topic-streams'
+import { combineStreams, openDraftStream, openMiniAppEventsStream, openMiniAppHostsStream, openTerminalStream } from './topic-streams'
 import { asRecord, mapThrown, requireScopes } from './rpc-helpers'
 import { authorizeMeshCall } from '@superone/shared/environment/capability-registry'
 import { meshEventVisible, meshHarnessFilterActive, meshRows, meshSessionVisible } from './mesh-visibility'
@@ -78,6 +78,22 @@ export function handleTopicSubscribe(payload: unknown, ctx: RpcContext, servesMe
         push: (event) => streams.push({ type: 'draft', subscriptionId, event }),
       })
     : null
+  const miniAppHosts = (ctx.miniApps?.onHostsChanged || ctx.miniApps?.onHostLog) && servesMethod('miniapp.hostList')
+    ? openMiniAppHostsStream({
+        source: ctx.miniApps,
+        environmentId: ctx.identity.environmentId,
+        topics,
+        push: (event) => streams.push({ type: 'miniappHosts', subscriptionId, event }),
+      })
+    : null
+  const miniAppEvents = ctx.miniApps?.onEvent && servesMethod('miniapp.list')
+    ? openMiniAppEventsStream({
+        source: { onEvent: (listener) => ctx.miniApps!.onEvent!(listener) },
+        environmentId: ctx.identity.environmentId,
+        topics,
+        push: (instanceId, event) => streams.push({ type: 'miniapp', subscriptionId, instanceId, event }),
+      })
+    : null
   try {
     const notices = ctx.topicNotices?.open({ topics, cursors, policy: streams.delivery?.policy,
       snapshot: topic => snapshotTopic(topic, ctx),
@@ -86,10 +102,10 @@ export function handleTopicSubscribe(payload: unknown, ctx: RpcContext, servesMe
         if (visible) streams.push({ type: 'topic', subscriptionId, frame: visible })
       },
     }) ?? null
-    streams.open(subscriptionId, combineStreams(stream, terminals, drafts, notices))
+    streams.open(subscriptionId, combineStreams(stream, terminals, drafts, miniAppHosts, miniAppEvents, notices))
     return { result: { subscriptionId } }
   } catch (error) {
-    combineStreams(stream, terminals, drafts).close()
+    combineStreams(stream, terminals, drafts, miniAppHosts, miniAppEvents).close()
     return mapThrown(error)
   }
 }
@@ -196,7 +212,9 @@ function authorizeTopics(topics: TopicRef[], ctx: RpcContext): RpcResult | null 
     if (topic.environmentId !== ctx.identity.environmentId) return { error: { code: 'identity_conflict', message: 'topic belongs to another environment' } }
     const scopes = topic.kind === 'projects' ? OPERATION_SCOPES.readProject
       : topic.kind === 'terminal' || topic.kind === 'terminalList' ? OPERATION_SCOPES.operateTerminal
-      : topic.kind === 'environment' ? OPERATION_SCOPES.readEnvironment : OPERATION_SCOPES.readSession
+      : topic.kind === 'environment' ? OPERATION_SCOPES.readEnvironment
+      : topic.kind === 'miniapp' ? OPERATION_SCOPES.readWorkspace
+      : OPERATION_SCOPES.readSession
     const denied = requireScopes(ctx.client, scopes)
     if (denied) return denied
   }

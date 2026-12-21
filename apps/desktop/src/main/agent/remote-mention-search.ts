@@ -8,7 +8,9 @@ import { nativeImage } from 'electron'
 import { readAppSettings } from '../app-settings-service'
 import { resolveAppIconDataUri } from '../computer-use/app-icon-resolver'
 import { listInstalledApps } from '../computer-use/resolve-installed-app'
-import { discoverApps, discoverProjectApps, validatePath } from '../miniapp/miniapp-service'
+import { isPathAtOrWithinAllowed } from '@superone/runtime/fs'
+import { resolve } from 'node:path'
+import { getDesktopMiniAppRuntime } from '../miniapp/desktop-miniapp-runtime'
 import { discoverAllAgents } from './discover-resources'
 import { searchMentions } from './fuzzy-file-search'
 import { registerMentionIcon } from './remote-mention-icons'
@@ -60,11 +62,13 @@ function boundedPngDataUri(value: string | null | undefined): string | undefined
  */
 const miniAppIcons = new Map<string, string | undefined>()
 
-function miniAppIconDataUri(entry: Awaited<ReturnType<typeof discoverApps>>[number]): string | undefined {
+function miniAppIconDataUri(entry: { manifest: { logo?: string }; distDir?: string; installDir: string }): string | undefined {
   const logo = entry.manifest.logo
   if (!logo) return
-  const path = validatePath(entry.distDir ?? entry.installDir, logo)
-  if (!path) return
+  const baseDir = entry.distDir ?? entry.installDir
+  const candidate = resolve(baseDir, logo)
+  if (!isPathAtOrWithinAllowed(candidate, [baseDir])) return
+  const path = candidate
   let cacheKey = path
   try {
     cacheKey = `${path}:${statSync(path).mtimeMs}`
@@ -100,9 +104,10 @@ async function listRemoteMentionApps(
   desktopIconsEnabled = true,
   connectedBrowsers?: readonly string[],
 ) {
+  const runtime = getDesktopMiniAppRuntime()
   const settled = await Promise.allSettled([
-    discoverApps(),
-    discoverProjectApps(projectPath),
+    runtime ? runtime.service.discoverUserApps() : Promise.resolve([]),
+    runtime && projectPath ? runtime.service.discoverProjectApps(projectPath) : Promise.resolve([]),
     desktopScope === 'none' ? Promise.resolve([]) : listInstalledApps(),
   ])
   const userApps = settled[0].status === 'fulfilled' ? settled[0].value : []

@@ -1,11 +1,5 @@
-/**
- * Development debugging for mini-app WebViews: fixture-driven tool UI previews
- * and a full reload (views + MiniApp Host). The views themselves are driven with
- * the regular `browser_*` tools through `miniapp:` view ids.
- */
-
-import type { MiniAppManifest, MiniAppToolDefinition, MiniAppToolPreviewPhase, MiniAppToolPreviewRequest } from '@superone/shared/miniapp-types'
-import { getAppBasePath, isActiveDevApp, readManifest } from '../miniapp/miniapp-service'
+import { isDevAppEntry, type MiniAppManifest, type MiniAppToolDefinition, type MiniAppToolPreviewPhase, type MiniAppToolPreviewRequest } from '@superone/shared/miniapp-types'
+import { getDesktopMiniAppRuntime } from '../miniapp/desktop-miniapp-runtime'
 import { browserAutomationCall } from '../browser/browser-automation-bridge'
 import { miniappErrorReply, miniappTextReply, type MiniappToolReply } from './miniapp-mcp-tools'
 import type { BuiltInSuperoneToolDeps } from './superone-mcp-builtins'
@@ -25,7 +19,6 @@ export interface MiniAppDevReloadArgs {
   appId: string
 }
 
-/** Restarts a development Host from its current code; false when none was running. */
 export type MiniAppHostReloader = (projectDir: string, appId: string) => Promise<boolean>
 
 let hostReloader: MiniAppHostReloader | null = null
@@ -40,16 +33,18 @@ function sessionProjectDir(deps: BuiltInSuperoneToolDeps): string {
   return projectDir
 }
 
-async function devManifest(appId: string): Promise<MiniAppManifest> {
-  if (!(await isActiveDevApp(appId))) {
+async function devManifest(projectDir: string, appId: string): Promise<MiniAppManifest> {
+  const runtime = getDesktopMiniAppRuntime()
+  if (!runtime) throw new Error('MiniAppRuntime is unavailable.')
+  const entry = await runtime.service.findApp(projectDir, appId)
+  if (!entry || !isDevAppEntry(entry)) {
     throw new Error(`Mini-app ${appId} is not an active development app. Register it with miniapp_dev_register (installed apps are not exposed).`)
   }
-  const manifest = await readManifest(getAppBasePath(appId))
+  const manifest = await runtime.service.readManifest(entry.distDir ?? entry.installDir)
   if (!manifest) throw new Error(`Mini-app ${appId} has no readable manifest in its development build.`)
   return manifest
 }
 
-/** Phases chat can show for this tool, in the order chat reaches them. */
 export function previewPhasesFor(tool: MiniAppToolDefinition): MiniAppToolPreviewPhase[] {
   const phases: MiniAppToolPreviewPhase[] = []
   if (tool.renderer?.intercept) phases.push('intercept')
@@ -84,8 +79,8 @@ function previewRequest(manifest: MiniAppManifest, args: MiniAppDevPreviewArgs):
 
 export async function miniappDevPreviewHandler(args: MiniAppDevPreviewArgs, deps: BuiltInSuperoneToolDeps): Promise<MiniappToolReply> {
   try {
-    sessionProjectDir(deps)
-    const request = previewRequest(await devManifest(args.appId), args)
+    const projectDir = sessionProjectDir(deps)
+    const request = previewRequest(await devManifest(projectDir, args.appId), args)
     const shown = await browserAutomationCall(deps.sessionId, 'miniappPreview', request) as { target: string; tab: string; presentation: OpenedTabPresentation }
     return miniappTextReply({
       status: 'previewing',
@@ -103,7 +98,7 @@ export async function miniappDevPreviewHandler(args: MiniAppDevPreviewArgs, deps
 export async function miniappDevReloadHandler(args: MiniAppDevReloadArgs, deps: BuiltInSuperoneToolDeps): Promise<MiniappToolReply> {
   try {
     const projectDir = sessionProjectDir(deps)
-    await devManifest(args.appId)
+    await devManifest(projectDir, args.appId)
     if (!hostReloader) throw new Error('MiniApp Host reload is unavailable')
     const hostRestarted = await hostReloader(projectDir, args.appId)
     const views = await browserAutomationCall(deps.sessionId, 'miniappReload', { appId: args.appId }) as {

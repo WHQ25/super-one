@@ -13,7 +13,14 @@ export interface PhoneSessionMethodHost {
   getSession(sessionId: string): Session | null | undefined
   suggestedTaskLaunchOptions?(sessionId: string, taskId: string): Promise<SuggestedTaskLaunchOptions>
   launchSuggestedTask?(sessionId: string, taskId: string, choice: SuggestedTaskLaunchChoice | undefined, assertControl: () => void): Promise<{ sessionId: string }>
-  openMiniAppForm?(request: import('../miniapp/miniapp-input-requests').MiniAppInputRequest): import('../session/input-requests').OpenedInputRequest
+  openMiniAppForm?(request: {
+    appId: string
+    appName?: string
+    projectDir: string
+    sessionId?: string
+    spec: unknown
+    output: import('@superone/shared/input-request').InputRequestOutput
+  }): import('../session/input-requests').OpenedInputRequest
 }
 
 type Handler = (p: Record<string, unknown>, ctx: RpcContext) => unknown | Promise<unknown>

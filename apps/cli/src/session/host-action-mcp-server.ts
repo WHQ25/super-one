@@ -45,13 +45,14 @@ import {
   type NodeCollabToolHandlers,
   type NodeTerminalToolHandlers,
   type NodeAutomationToolHandlers,
+  type NodeMiniAppToolHandlers,
 } from './host-action-mcp-core'
 
 const MAX_HTTP_BODY_BYTES = 1024 * 1024
 
 import type { SessionBotOwner } from '@superone/runtime/session'
 
-export type { HostActionRequestFn, NodeBotWorkHandler, NodeCollabToolHandlers, NodeTerminalToolHandlers, NodeAutomationToolHandlers }
+export type { HostActionRequestFn, NodeBotWorkHandler, NodeCollabToolHandlers, NodeTerminalToolHandlers, NodeAutomationToolHandlers, NodeMiniAppToolHandlers }
 
 export interface HostActionMcpServerOptions {
   requestHostAction: HostActionRequestFn
@@ -60,6 +61,7 @@ export interface HostActionMcpServerOptions {
   /** Node-local terminal_* (this node's PTYs). */
   terminal?: NodeTerminalToolHandlers
   automation?: NodeAutomationToolHandlers
+  miniApp?: NodeMiniAppToolHandlers
   /** Node-local `work_session_answer` for a bot's own sessions. */
   botWork?: NodeBotWorkHandler
   botToolsReload?: (sessionId: string, args: Record<string, unknown>) => Promise<unknown>
@@ -229,6 +231,7 @@ export async function startHostActionMcpServer(
           botToolsReload: opts.botToolsReload,
           terminal: opts.terminal,
           automation: opts.automation,
+          miniApp: opts.miniApp,
           externalMailbox: opts.externalMailbox,
           mailboxHost: opts.mailboxHost,
           resolveBotOwner: opts.resolveBotOwner,
@@ -326,6 +329,7 @@ export async function startHostActionMcpServer(
         botToolsReload: opts.botToolsReload,
         terminal: opts.terminal,
         automation: opts.automation,
+        miniApp: opts.miniApp,
         externalMailbox: opts.externalMailbox,
         mailboxHost: opts.mailboxHost,
         resolveBotOwner: opts.resolveBotOwner,

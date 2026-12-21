@@ -22,7 +22,7 @@ Snapshots, queries, actions (including `recording: true`), `wait_for`, `evaluate
 
 ## Edit loop
 
-For UI work on a React template app, start `bun run dev` in a terminal tab and leave it running; add `--port <n>` if the default port is taken. While it runs, SuperOne serves the app panel and every tool UI of the app from the dev server, so saved front-end edits appear in open views without a reload, and the view's tab shows a lightning badge. When the server stops, the views load the last build again. Any dev server works the same way if it writes `.superone-dev-server.json` containing `{ "url": "http://localhost:<port>" }` to the registered source directory while it listens and connects its HMR client to `ws://localhost:<port>`.
+For UI work on a React template app, start `bun run dev` in a terminal tab and leave it running; add `--port <n>` if the default port is taken. While it runs, SuperOne serves the app panel and every tool UI of the app from the dev server, so saved front-end edits appear in open views without a reload, and the view's tab shows a lightning badge. When the server stops, the views load the last build again. On remote nodes that advertise `loopbackTunnelV1`, SuperOne attaches a per-partition loopback proxy so `ws://localhost:<port>` HMR tunnels seamlessly to the remote node without colliding with the controller's own `localhost`. Any dev server works the same way if it writes `.superone-dev-server.json` containing `{ "url": "http://localhost:<port>" }` to the registered source directory while it listens and connects its HMR client to `ws://localhost:<port>`.
 
 `main` code and `manifest.json` changes always need a build and a reload:
 

@@ -1,18 +1,15 @@
-# context.agent — Agent Interaction API
+# window.superone.agent — Agent Interaction API (v2)
 
-Node-side. Available on the `context` passed to `activate()` in `manifest.main`.
+Frontend-side. Available on `window.superone.agent` inside mini-app WebViews.
 
-A MiniApp Host runs whether or not a WebView is mounted, so these work from a
-background task with no UI open. From a WebView, ask through
-`window.superone.node.postMessage(...)`.
+Agent interaction runs directly on the controller client scoped to `(environmentId, sessionId)`, so it works uniformly for both local desktop and remote node sessions without touching the backend process.
 
 ## sendPrompt
 
-Prefills the chat input of the session holding this mini-app. The user still
-decides to send — this never sends on its own.
+Prefills the chat input of the session holding this mini-app. The user decides whether to send.
 
 ```js
-await context.agent.sendPrompt('Analyze this data and create a summary')
+await window.superone.agent.sendPrompt('Analyze this data and create a summary')
 ```
 
 ## setContext
@@ -20,11 +17,11 @@ await context.agent.sendPrompt('Analyze this data and create a summary')
 Attaches a context card to the chat input.
 
 ```js
-await context.agent.setContext({
-  summary: '3 files selected',       // shown on the chip
-  content: 'src/a.ts\nsrc/b.ts\nsrc/c.ts',  // sent with the next message
-  mode: 'inject',                    // 'inject' (default) | 'suggest'
-  color: '#4a7fbf',                  // optional chip color
+await window.superone.agent.setContext({
+  summary: '3 files selected',
+  content: 'src/a.ts\nsrc/b.ts\nsrc/c.ts',
+  mode: 'inject',
+  color: '#4a7fbf',
 })
 ```
 
@@ -32,38 +29,21 @@ await context.agent.setContext({
 |---|---|---|
 | `summary` | yes | Short label on the chip |
 | `content` | yes | Text delivered to the agent |
-| `mode` | no | `inject` attaches automatically; `suggest` needs the user to opt in |
+| `mode` | no | `'inject'` (default) attaches automatically; `'suggest'` needs user opt-in |
 | `color` | no | Chip color |
-
-One card per mini-app: calling `setContext` again replaces it.
 
 ## clearContext
 
 ```js
-await context.agent.clearContext()
+await window.superone.agent.clearContext()
 ```
 
 ## onContextConsumed
 
-Fires once the card has gone out with a message. Re-set it if it is still
-relevant.
+Fires when the attached context card goes out with a sent user message.
 
 ```js
-context.subscriptions.push(
-  context.agent.onContextConsumed(() => {
-    context.webview.postMessage({ type: 'context-consumed' })
-  }),
-)
-```
-
-## From a WebView
-
-```js
-// index.html
-superone.node.postMessage({ type: 'ask', text: 'Summarize the selection' })
-
-// node.js
-context.webview.onMessage(async (message) => {
-  if (message?.type === 'ask') await context.agent.sendPrompt(message.text)
+const off = window.superone.agent.onContextConsumed(() => {
+  status.textContent = 'Context sent'
 })
 ```

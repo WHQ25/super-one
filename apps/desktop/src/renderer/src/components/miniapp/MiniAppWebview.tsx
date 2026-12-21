@@ -4,6 +4,7 @@ import { desktopComposerPorts } from '@/lib/composer-view-ports'
 import { useMiniAppStore } from '@/stores/miniapp'
 import { useBrowserStore } from '@/stores/browser'
 import { isDevAppEntry } from '@superone/shared/miniapp-types'
+import { miniAppPartition } from '@superone/shared/miniapp-url'
 import { clearBrowserConsole, pushBrowserConsole } from '@/components/browser/browser-host-api'
 import { miniAppTargetKey, registerMiniAppTarget, type MiniAppTargetHandle, type MiniAppTargetRegistration } from './miniapp-automation-targets'
 
@@ -16,6 +17,8 @@ export interface MiniAppWebviewHandle {
 interface MiniAppWebviewProps {
   appId: string
   src: string
+  environmentId?: string
+  partition?: string
   className?: string
   style?: React.CSSProperties
   /** Captured by the trusted container; never read from guest messages. */
@@ -30,7 +33,7 @@ interface MiniAppWebviewProps {
 
 /** The only renderer container used for mini-app-owned HTML. */
 export const MiniAppWebview = forwardRef<MiniAppWebviewHandle, MiniAppWebviewProps>(
-  function MiniAppWebview({ appId, src, className, style, projectDir, sessionId, onComposerActivity, onMessage, automation }, ref) {
+  function MiniAppWebview({ appId, src, environmentId, partition, className, style, projectDir, sessionId, onComposerActivity, onMessage, automation }, ref) {
     const elementRef = useRef<Electron.WebviewTag>(null)
     const targetRef = useRef<MiniAppTargetHandle | null>(null)
     const isDevApp = useMiniAppStore((s) => s.apps.some((app) => app.id === appId && isDevAppEntry(app)))
@@ -151,6 +154,8 @@ export const MiniAppWebview = forwardRef<MiniAppWebviewHandle, MiniAppWebviewPro
       }
     }, [appId, isDevApp, preloadPath, targetId, targetKind, targetProjectDir, targetTitle])
 
+    const resolvedPartition = partition ?? (environmentId ? miniAppPartition(environmentId, appId) : `persist:miniapp-${appId}`)
+
     if (!preloadPath) return null
 
     return (
@@ -158,7 +163,7 @@ export const MiniAppWebview = forwardRef<MiniAppWebviewHandle, MiniAppWebviewPro
         ref={elementRef}
         src={src}
         preload={`file://${preloadPath}`}
-        partition={`persist:miniapp-${appId}`}
+        partition={resolvedPartition}
         className={className}
         style={emulation ? { ...style, width: emulation.width, height: emulation.height } : style}
       />

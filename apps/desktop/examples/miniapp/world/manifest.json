@@ -1,5 +1,6 @@
 {
   "appId": "world",
+  "apiVersion": 2,
   "name": "World",
   "main": "node.js",
   "isDev": true,
@@ -7,7 +8,6 @@
   "author": { "name": "SuperOne", "url": "https://github.com/WHQ25/super-one" },
   "description": "A fullscreen app for exploring the world",
   "logo": "logo.png",
-  "fullscreen": true,
   "tools": [
     {
       "name": "show_message",

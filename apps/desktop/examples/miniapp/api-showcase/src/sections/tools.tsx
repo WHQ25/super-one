@@ -8,9 +8,8 @@ function Demo() {
   const [messages, setMessages] = useState<string[]>([])
 
   useEffect(() => {
-    return window.superone.node.onMessage((message) => {
-      const value = message as { type?: string; text?: string }
-      if (value?.type === 'tool-log') setMessages((items) => [String(value.text ?? ''), ...items].slice(0, 5))
+    return window.superone.backend.on<{ text?: string }>('tool-log', (value) => {
+      if (value?.text) setMessages((items) => [String(value.text), ...items].slice(0, 5))
     })
   }, [])
 
@@ -59,33 +58,25 @@ function Demo() {
   )
 }
 
-const react = `// extension.ts — computation
-export function activate(context) {
+const react = `export function activate(context: SuperOneMiniAppContext) {
   context.subscriptions.push(context.tools.handle('show_message', (args) => {
-    context.webview.postMessage({ type: 'tool-log', text: args.text })
+    context.events.emit('tool-log', { text: args.text })
     return { success: true, summary: String(args.text).slice(0, 40) }
   }))
 }
 
-// React WebView — presentation
-import { useEffect, useState } from 'react'
-
 function ToolHost() {
-  const [log, setLog] = useState([])
+  const [log, setLog] = useState<string[]>([])
 
   useEffect(() => {
-    return window.superone.node.onMessage((message) => {
-      if (message.type === 'tool-log') setLog((l) => [message.text, ...l])
+    return window.superone.backend.on<{ text: string }>('tool-log', (payload) => {
+      setLog((l) => [payload.text, ...l])
     })
   }, [])
 
   return (
     <>
-      <button
-        onClick={() =>
-          void callHost('sendPrompt', { text: 'Call showcase__show_message with text=hi' })
-        }
-      >
+      <button onClick={() => void window.superone.agent.sendPrompt('Call showcase__show_message with text=hi')}>
         Ask agent
       </button>
       <pre>{log.join('\\n')}</pre>
@@ -93,23 +84,16 @@ function ToolHost() {
   )
 }`
 
-const vanilla = `// node.js — registered as showcase__show_message
-export function activate(context) {
+const vanilla = `export function activate(context) {
   context.tools.handle('show_message', (args) => {
-    context.webview.postMessage({ type: 'tool-log', text: args.text })
+    context.events.emit('tool-log', { text: args.text })
     return { success: true, summary: args.text.slice(0, 40) }
   })
 }
 
-// index.html — receives UI state from the MiniApp Host
-superone.node.onMessage((message) => {
-  if (message.type === 'tool-log') out.textContent = message.text
-})
-
-// Modes (see manifest):
-//  • regular      — handler in the Node MiniApp Host
-//  • renderer.intercept + result — human-in-the-loop confirm + receipt
-//  • standalone   — result WebView works while the panel is closed`
+superone.backend.on('tool-log', (payload) => {
+  out.textContent = payload.text
+})`
 
 export const toolsSection: SectionDef = {
   id: 'tools',

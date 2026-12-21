@@ -17,6 +17,7 @@ import { GlobalMcpAppsSection } from './GlobalMcpAppsSection'
 import { loadGlobalMcpAppEntrypoints, useVisibleMcpAppEntrypoints } from '@/components/mcp-apps/entrypoint-apps'
 import type { MiniAppEntry } from '@superone/shared/miniapp-types'
 import { NO_PROJECT_KEY } from '@superone/shared/miniapp-url'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -102,6 +103,7 @@ export function AppDrawer() {
   const [expanded, setExpanded] = useState(false)
   const currentFolder = useAppStore((s) => s.currentFolder)
   const currentProjectId = useAppStore((s) => s.currentProjectId)
+  const activeEnvironmentId = currentFolder ? parseRemoteProjectKey(currentFolder)?.connectionId : undefined
   const projectKey = currentProjectId ?? NO_PROJECT_KEY
 
   const refreshApps = useMiniAppStore((s) => s.refreshApps)
@@ -111,8 +113,8 @@ export function AppDrawer() {
   const setDraftText = useChatStore((s) => s.setDraftText)
 
   useEffect(() => {
-    if (expanded) refreshApps(currentFolder ?? undefined)
-  }, [expanded, refreshApps, currentFolder])
+    if (expanded) refreshApps(currentFolder ?? undefined, activeEnvironmentId)
+  }, [expanded, refreshApps, currentFolder, activeEnvironmentId])
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
   const { entrypoints: visibleMcpApps } = useVisibleMcpAppEntrypoints(currentFolder ?? '')
@@ -177,9 +179,9 @@ export function AppDrawer() {
       return
     }
     if (item.miniApp) {
-      openAppInPanel(item.miniApp, currentFolder ?? '')
+      openAppInPanel(item.miniApp, currentFolder ?? '', { environmentId: activeEnvironmentId })
     }
-  }, [currentFolder, openAppInPanel])
+  }, [activeEnvironmentId, currentFolder, openAppInPanel])
 
   const openItemMaximized = useCallback(async (item: DrawerAppItem) => {
     setExpanded(false)
@@ -194,10 +196,10 @@ export function AppDrawer() {
       return
     }
     if (item.miniApp) {
-      await openAppInPanel(item.miniApp, currentFolder ?? '')
+      await openAppInPanel(item.miniApp, currentFolder ?? '', { environmentId: activeEnvironmentId })
       maximizeActivityPanel()
     }
-  }, [currentFolder, openAppInPanel])
+  }, [activeEnvironmentId, currentFolder, openAppInPanel])
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -264,7 +266,7 @@ export function AppDrawer() {
     }
 
     try {
-      await previewInstall(paths[0])
+      await previewInstall(paths[0], activeEnvironmentId)
     } catch (err) {
       setInstallStatus({
         type: 'error',
@@ -272,7 +274,7 @@ export function AppDrawer() {
       })
       setTimeout(() => setInstallStatus(null), 3000)
     }
-  }, [previewInstall])
+  }, [activeEnvironmentId, previewInstall])
 
   const handleInstalled = useCallback((name: string, upgraded: boolean) => {
     setInstallStatus({

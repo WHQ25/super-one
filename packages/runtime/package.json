@@ -41,6 +41,8 @@
     "./db": "./src/db/index.ts",
     "./db/*": "./src/db/*.ts",
     "./mcp-apps/*": "./src/mcp-apps/*.ts",
+    "./miniapp": "./src/miniapp/index.ts",
+    "./miniapp/*": "./src/miniapp/*.ts",
     "./machine": "./src/machine/index.ts",
     "./machine/*": "./src/machine/*.ts",
     "./async-coalescer": "./src/async-coalescer.ts",

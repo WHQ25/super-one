@@ -65,6 +65,7 @@ import { TERMINAL_HANDLERS } from './rpc-terminals'
 import { ARTIFACT_HANDLERS } from './rpc-artifacts'
 import { TEMP_FILE_HANDLERS } from './rpc-temp-files'
 import { MCP_APPS_HANDLERS } from './rpc-mcp-apps'
+import { MINIAPP_HANDLERS } from './rpc-miniapps'
 import { parseSessionSettings } from './session-settings'
 import { parseSessionSendSelections } from './session-send-selections'
 import type {
@@ -89,6 +90,7 @@ type FamilyPort =
   | 'drafts'
   | 'artifacts'
   | 'mcpApps'
+  | 'miniApps'
 
 /**
  * The context a handler sees once {@link requiredPorts} admitted its method.
@@ -135,6 +137,8 @@ function requiredPorts(method: string): readonly FamilyPort[] {
       return ['artifacts', 'sessions']
     case 'mcpApps.':
       return ['mcpApps']
+    case 'miniapp.':
+      return ['miniApps']
     default:
       return []
   }
@@ -559,6 +563,7 @@ const HANDLERS: Readonly<Record<string, (payload: unknown, ctx: RpcContext, meth
   ...TERMINAL_HANDLERS,
   ...ARTIFACT_HANDLERS,
   ...MCP_APPS_HANDLERS,
+  ...MINIAPP_HANDLERS,
   'mesh.roster': (_payload, ctx) => ({ result: ctx.mesh?.roster() ?? { inMesh: false } }),
   'mesh.sync': (payload, ctx) => ({ result: ctx.mesh?.sync((payload as { records?: unknown } | null)?.records) ?? { inMesh: false } }),
   'mesh.deliverRemoval': (payload, ctx) => ({ result: ctx.mesh?.deliverRemoval((payload as { records?: unknown } | null)?.records) ?? { inMesh: false } }),

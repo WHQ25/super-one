@@ -11,6 +11,8 @@
     "./miniapp-host-api": {
       "types": "./src/miniapp-host-api.d.ts"
     },
+    "./miniapp-bridge": "./src/miniapp-bridge/index.ts",
+    "./miniapp-bridge/*": "./src/miniapp-bridge/*.ts",
     "./layout-session-api": {
       "types": "./src/layout-session-api.d.ts"
     },

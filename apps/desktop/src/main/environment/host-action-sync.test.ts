@@ -805,30 +805,6 @@ describe('host action inputs', () => {
       .rejects.toMatchObject({ code: 'not_found' })
   })
 
-  it("lets a mini-app scaffold name a project directory that does not exist yet", async () => {
-    // `projectDir` is where the dev pointer is written; the service creates it.
-    const node = fakeNode()
-    const args = { directory: '/home/node/.superone/node/sync/s1/agent/app', projectDir: '/home/node/.superone/node/sync/s1/agent', scope: 'project' }
-    await expect(mapHostActionInputs(args, { ...node.deps, sessionId: 's1', toolName: 'miniapp_dev_setup' })).resolves.toBeTruthy()
-    await expect(mapHostActionInputs({ directory: '/home/node/project/app', projectDir: args.projectDir }, { ...node.deps, sessionId: 's1', toolName: 'miniapp_dev_register' })).resolves.toBeTruthy()
-  })
-
-  it('mirrors a whole directory the tool will read, file by file, and refuses one the node does not have', async () => {
-    // `artifact.stat` knows files; a directory argument is answered by
-    // listing it and mirroring every member, so the tool reads the node's
-    // tree and not whatever the desktop side held last time.
-    const node = fakeNode()
-    node.files.set('agent/app/manifest.json', Buffer.from('{"appId":"x"}'))
-    node.files.set('agent/app/src/index.js', Buffer.from('export {}'))
-    const app = '/home/node/.superone/node/sync/s1/agent/app'
-    const mapped = await mapHostActionInputs({ directory: app }, { ...node.deps, sessionId: 's1', toolName: 'miniapp_dev_register' })
-    expect(mapped.directory).toBe(join(root, 'sync', 's1', 'agent', 'app'))
-    expect(readFileSync(join(root, 'sync', 's1', 'agent', 'app', 'manifest.json'), 'utf8')).toBe('{"appId":"x"}')
-    expect(readFileSync(join(root, 'sync', 's1', 'agent', 'app', 'src', 'index.js'), 'utf8')).toBe('export {}')
-    await expect(mapHostActionInputs({ appDir: '/home/node/.superone/node/sync/s1/agent/none' }, { ...node.deps, sessionId: 's1', toolName: 'miniapp_dev_update_types' }))
-      .rejects.toMatchObject({ code: 'not_found' })
-  })
-
   it('leaves project paths and plain strings untouched', async () => {
     const node = fakeNode()
     const args = { path: '/home/node/project/a.png', note: 'sync/s1 in prose' }

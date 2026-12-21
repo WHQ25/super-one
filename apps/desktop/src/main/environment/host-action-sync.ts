@@ -170,19 +170,7 @@ function argRoles(toolName: string | undefined, args: Record<string, unknown>): 
     case 'browser_action':
     case 'browser_action_save':
     case 'browser_action_do':
-      // `input` feeds a saved flow's templates; `steps` and `parameters`
-      // (whose defaults feed the same templates) *are* a flow being saved —
-      // definition data, whose paths are resolved on each run, not mirrored
-      // once and frozen at the version the save happened to see.
       return { ...NO_ROLES, deferred: new Set(['input', 'steps', 'parameters']) }
-    case 'miniapp_dev_setup':
-      return { ...NO_ROLES, outputs: new Set(['directory', 'projectDir']) }
-    case 'miniapp_dev_register':
-      return { ...NO_ROLES, outputs: new Set(['projectDir']), directorySources: new Set(['directory']) }
-    case 'miniapp_dev_pack':
-      return { ...NO_ROLES, outputs: new Set(['outputDir']), directorySources: new Set(['appDir']) }
-    case 'miniapp_dev_update_types':
-      return { ...NO_ROLES, directorySources: new Set(['appDir']) }
     default:
       return NO_ROLES
   }

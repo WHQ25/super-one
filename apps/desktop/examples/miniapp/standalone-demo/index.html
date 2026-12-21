@@ -84,7 +84,17 @@
     const counterEl = document.getElementById('counter')
     const logEl = document.getElementById('log')
 
-    function refresh() { superone.node.postMessage({ type: 'get-state' }) }
+    function renderCount(payload) {
+      if (!payload) return
+      appendLog(`count-changed: value=${payload.value} delta=${payload.delta || 0}${payload.reset ? ' (reset)' : ''}`)
+      counterEl.textContent = String(payload.value)
+      counterEl.classList.add('bumping')
+      setTimeout(() => counterEl.classList.remove('bumping'), 200)
+    }
+
+    function refresh() {
+      superone.backend.call('get-state').then(renderCount).catch(() => {})
+    }
 
     function appendLog(text) {
       const row = document.createElement('div')
@@ -94,20 +104,13 @@
       while (logEl.childNodes.length > 30) logEl.removeChild(logEl.lastChild)
     }
 
-    superone.node.onMessage((payload) => {
-      if (!payload || payload.type !== 'count-changed') return
-      appendLog(`count-changed: value=${payload.value} delta=${payload.delta}${payload.reset ? ' (reset)' : ''}`)
-      counterEl.textContent = String(payload.value)
-      counterEl.classList.add('bumping')
-      setTimeout(() => counterEl.classList.remove('bumping'), 200)
-    })
+    superone.backend.on('count-changed', renderCount)
 
     document.getElementById('refresh').addEventListener('click', refresh)
     document.getElementById('local-inc').addEventListener('click', () => {
-      superone.node.postMessage({ type: 'increment' })
+      superone.backend.call('increment', { by: 1 }).catch(() => {})
     })
 
-    superone.node.postMessage({ type: 'get-state' })
     refresh()
   </script>
 </body>

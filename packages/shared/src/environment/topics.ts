@@ -25,13 +25,17 @@ export type TopicRef =
   | { kind: 'terminal'; environmentId: string; terminalId: string }
   | { kind: 'terminalList'; environmentId: string }
   | { kind: 'environment'; environmentId: string }
+  | { kind: 'miniappHosts'; environmentId: string }
+  | { kind: 'miniapp'; environmentId: string; instanceId: string }
 
 export type TopicKind = TopicRef['kind']
 
 /** As an instance id, subscribes a connection to every instance of its kind (`session` or `terminal`). */
 export const TOPIC_WILDCARD = '*'
 
-export const TOPIC_KINDS: readonly TopicKind[] = ['session', 'sessionList', 'projects', 'drafts', 'terminal', 'terminalList', 'environment']
+export const TOPIC_KINDS: readonly TopicKind[] = [
+  'session', 'sessionList', 'projects', 'drafts', 'terminal', 'terminalList', 'environment', 'miniappHosts', 'miniapp',
+]
 
 /** Terminal-list readers receive row metadata, never another terminal's output or screen. */
 export const TERMINAL_LIST_EVENT_TYPES: ReadonlySet<string> = new Set([
@@ -41,6 +45,7 @@ export const TERMINAL_LIST_EVENT_TYPES: ReadonlySet<string> = new Set([
 function instanceOf(ref: TopicRef): string {
   if (ref.kind === 'session') return ref.sessionId
   if (ref.kind === 'terminal') return ref.terminalId
+  if (ref.kind === 'miniapp') return ref.instanceId
   return ''
 }
 
@@ -75,11 +80,14 @@ export function readTopicRef(value: unknown): TopicRef | null {
       return typeof v.sessionId === 'string' && v.sessionId ? { kind: 'session', environmentId, sessionId: v.sessionId } : null
     case 'terminal':
       return typeof v.terminalId === 'string' && v.terminalId ? { kind: 'terminal', environmentId, terminalId: v.terminalId } : null
+    case 'miniapp':
+      return typeof v.instanceId === 'string' && v.instanceId ? { kind: 'miniapp', environmentId, instanceId: v.instanceId } : null
     case 'sessionList':
     case 'projects':
     case 'drafts':
     case 'terminalList':
     case 'environment':
+    case 'miniappHosts':
       return { kind: v.kind, environmentId }
     default:
       return null
@@ -119,7 +127,7 @@ export function topicsOfEnvelope(envelope: EnvironmentEventEnvelope): TopicRef[]
 }
 
 /** Kinds `topicsOfEnvelope` never returns: their events are live only, never in the event log. */
-const LIVE_ONLY_TOPIC_KINDS: ReadonlySet<TopicRef['kind']> = new Set(['terminalList', 'drafts'])
+const LIVE_ONLY_TOPIC_KINDS: ReadonlySet<TopicRef['kind']> = new Set(['terminalList', 'drafts', 'miniappHosts', 'miniapp'])
 
 /** Whether an event log entry can belong to `topic`. */
 export function topicHasLoggedEvents(topic: TopicRef): boolean {

@@ -1,95 +1,83 @@
-# Mini-App Development Guide
+# Mini-App Development Guide (v2)
 
 Personal paths use `$SUPERONE_HOME`: `~/.superone` for stable, `~/.superone/alpha` for alpha, and `~/.superone/dev` for dev (or an explicit absolute override). Project paths use `<project>/.superone`, with `/alpha` or `/dev` for those variants. No cross-variant fallback or migration is performed.
 
+Mini-Apps v2 enforce strict frontend/backend separation so the same app runs uniformly on local desktop, remote CLI nodes, and remote desktop nodes.
 
-A mini-app is a trusted Node.js module plus one or more full Electron WebViews. The MiniApp Host owns computation, agent-facing tools, and every host capability that needs no DOM coordinates; WebViews own rendering and the anchored surfaces (tooltip, context menu, popover, drag).
+- The **backend** (`manifest.main`) runs as a headless Node.js process on the execution environment (managed by `@superone/runtime/miniapp`). It owns computation, agent-facing tools, storage, RPC handlers, and emitted events.
+- The **frontend** (`index.html` and `templates.*`) runs inside a sandboxed WebView on the controller client. It owns rendering, host UI/clipboard/agent/layout calls, and anchored overlays via `@superone/shared/miniapp-bridge` (`window.superone.*`).
 
 ## Architecture
 
 ```text
-AI agent → miniapp_call → Node.js MiniApp Host → tool result
-                              ↕ structured messages
-                         Electron WebView → window.superone.*
+AI agent → miniapp_call → Node MiniAppRuntime → tool result
+                               ↕ RPC & events (local IPC or remote WebSocket)
+Controller WebView → window.superone.{backend,host,agent,layout,composer,ui}
 ```
 
-- `manifest.main` is required and exports `activate(context)`.
-- One utility-process MiniApp Host runs per `(projectDir, appId)` and does not depend on an open UI.
-- All mini-app HTML surfaces use `<webview>`: panel, popover, intercept, result, and standalone result.
-- Every app has its own persistent WebView partition and `superone-app://<appId>.<projectId>` origin.
+- `manifest.apiVersion` is `2`; removed v1 UI/host keys on `context` and `window.superone.node` throw explicit migration errors.
+- One backend process runs per `(environmentId, projectId, appId)` on its owning node.
+- Every WebView uses an environment-scoped origin `superone-app://<appId>.<16-hex-scope-hash>` and partition `persist:miniapp-<appId>-<12-hex-env-hash>`.
+- Assets are fetched through `EnvironmentGateway.miniapps.readAsset` with ETag 304 caching and `Range` support.
 - `window.superone.*` is injected by a context-isolated preload; Node integration stays disabled in WebViews.
-- The trusted MiniApp Host has full Node.js access. Installation always asks for explicit trust.
-- Apps are packaged as `.s1app` archives with integrity checksums.
+- Remote dev servers tunnel HMR WebSockets (`ws://localhost:<port>`) over the per-partition loopback proxy when the node advertises `loopbackTunnelV1`.
 
-Read `api-host` for the Node context and WebView messaging, `manifest` for entries, and `tools` for agent tools and inline UI.
+Read `api-host` for backend `context`, `manifest` for entries, `tools` for agent tools and inline UI, `api-agent` for chat integration, and `api-system` for host UI/system APIs.
 
 ## Development workflow
 
-Use the user's requirements and existing project context. Choose a suitable template
-and a source directory within the current project for project-scoped work. Ask
-only when missing requirements or project-versus-user visibility materially
-change the result; do not reconfirm decisions already supplied.
-
-Use `miniapp_dev_setup` for new source or `miniapp_dev_register` for an existing
-app. Implement the Host and WebView pieces the requested behavior needs. Add
-agent tools only if the agent needs to invoke that behavior; user-driven UI can
-use Host messaging directly.
-
-Completion means the app builds, is registered for preview, and its requested
-behavior has been checked; `debugging` covers driving its views with `browser_*`
-tools, hot reload from a dev server, reloading after edits, and previewing tool UIs. Fix failures caused by the implementation before
-handing it back. Package with `miniapp_dev_pack` when distribution is requested.
-Installation trust and API permissions remain enforced by SuperOne.
+1. Use `miniapp_dev_setup` for a new app or `miniapp_dev_register` for an existing source directory on the active node.
+2. Implement pure backend handlers in `manifest.main` (`context.rpc.handle`, `context.events.emit`, `context.tools.handle`).
+3. Implement the frontend against `window.superone.*` (`backend`, `host`, `agent`, `layout`, `composer`, `ui`, `environment`, `capabilities`).
+4. Check `window.superone.capabilities` before calling desktop-only APIs such as `revealInFolder` on remote environments (prefer `host.downloadFile` for remote downloads).
+5. Build if using React/Vite, test with `miniapp_dev_reload` / `miniapp_dev_preview` / `browser_*`, and package with `miniapp_dev_pack` when distributing.
 
 ## Choosing a template
 
-Use `vanilla` for small or moderate interfaces and zero-build apps. Use `react` for component-heavy interfaces or npm-only UI dependencies. Both templates include:
+Use `vanilla` for small/medium zero-build apps or `react` for component-heavy apps with Vite + TypeScript + Tailwind. Both templates scaffold `apiVersion: 2`:
 
 ```text
 manifest.json / public/manifest.json
 index.html                  # main WebView
-node.js / src/node.ts  # Node MiniApp Host entry
+node.js / src/node.ts       # headless Node backend
 ```
-
-The React build emits both `dist/index.html` and `dist/node.js`.
 
 ## Where the app lives
 
-- `scope: "project"`: visible only for one project. The source directory must be inside `projectDir`.
-- `scope: "user"`: visible across projects on this machine.
+- `scope: "project"`: visible only for one project on its execution node.
+- `scope: "user"`: visible across projects on that node.
 
-Development apps are resolved through `$SUPERONE_HOME/dev-registry.json`. A project or user app slot contains only a path-free `.s1-dev.json` enablement pointer, so local source paths are not committed.
+Development apps are registered in `$SUPERONE_HOME/dev-registry.json` on the owning node.
 
 ## Do you need tools?
 
-Add a tool only when the agent must trigger computation or push conversation-specific data. User-driven refresh, browsing, and filtering should call the MiniApp Host through `window.superone.node` rather than becoming agent tools.
-
-Tool computation belongs in the MiniApp Host:
+Add a tool only when the agent must trigger computation or push conversation data. User-driven refresh, browsing, and state updates should use `window.superone.backend.call(...)` and `context.rpc.handle(...)`.
 
 ```js
 export function activate(context) {
   context.subscriptions.push(
+    context.rpc.handle('refresh', async () => analyze()),
     context.tools.handle('set_data', async ({ rows }) => {
       const result = analyze(rows)
-      context.webview.postMessage({ type: 'analysis', result })
+      context.events.emit('analysis', result)
       return result
     }),
   )
 }
 ```
 
-The WebView receives updates independently:
-
 ```js
-window.superone.node.onMessage((message) => render(message))
+const off = window.superone.backend.on('analysis', (result) => render(result))
+const initial = await window.superone.backend.call('refresh')
 ```
-
-Closing the WebView does not interrupt a tool call in flight. Once the last panel closes the host is released unless the manifest declares `background: true`; the next tool call starts it again.
 
 ## Related topics
 
-- `manifest` — entries, tools, templates, layout
-- `api-host` — Node lifecycle and WebView messaging
-- `tools` — tool declarations and inline renderers
+- `manifest` — entries, `apiVersion: 2`, tools, templates
+- `api-host` — headless backend `activate(context)` API
+- `api-agent` — frontend `window.superone.agent.*`
+- `api-system` — frontend `window.superone.host.*`
+- `tools` — tool declarations and durable inline renderers
+- `debugging` — `browser_*` debugging, HMR loopback tunnel, and previews
 - `permissions` — WebView permissions
 - `packaging` — validation and `.s1app` distribution

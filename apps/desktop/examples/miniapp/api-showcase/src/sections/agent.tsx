@@ -6,14 +6,12 @@ import { callHost } from '../lib/host-rpc'
 
 function Demo() {
   const [out, setOut] = useState(
-    'Agent APIs live in the MiniApp Host — the WebView asks through superone.node.',
+    'Agent APIs run on the controller frontend via window.superone.agent.*',
   )
 
   useEffect(() => {
-    return window.superone.node.onMessage((message) => {
-      if ((message as { type?: string })?.type === 'context-consumed') {
-        setOut('Context was consumed by a sent message.')
-      }
+    return window.superone.agent.onContextConsumed(() => {
+      setOut('Context was consumed by a sent message.')
     })
   }, [])
 
@@ -59,48 +57,38 @@ function Demo() {
   )
 }
 
-const react = `// node.ts — the agent API is Node-side
-export function activate(context: SuperOneMiniAppContext) {
-  context.subscriptions.push(
-    context.agent.onContextConsumed(() => {
-      context.webview.postMessage({ type: 'context-consumed' })
-    }),
-    context.webview.onMessage(async (message) => {
-      if (message?.type === 'ask') {
-        await context.agent.sendPrompt('Summarize the selected files')
-      }
-    }),
-  )
-}
+const react = `useEffect(() => {
+  return window.superone.agent.onContextConsumed(() => {
+    setOut('Context consumed')
+  })
+}, [])
 
-// App.tsx — the WebView only asks
-<button onClick={() => window.superone.node.postMessage({ type: 'ask' })}>
+<button onClick={() => void window.superone.agent.sendPrompt('Summarize the selected files')}>
   Ask the agent
 </button>`
 
-const vanilla = `// node.js
-context.agent.sendPrompt('Analyze this data and summarize')
+const vanilla = `superone.agent.sendPrompt('Analyze this data and summarize')
 
-context.agent.setContext({
+superone.agent.setContext({
   summary: '3 files selected',
   content: 'src/a.ts\\nsrc/b.ts\\nsrc/c.ts',
-  mode: 'inject',       // or 'suggest' — the user opts in
+  mode: 'inject',
   color: '#4a7fbf'
 })
 
-const sub = context.agent.onContextConsumed(() => {
-  // the card went out with a message
+const off = superone.agent.onContextConsumed(() => {
+  out.textContent = 'Context consumed'
 })
 
-context.agent.clearContext()`
+superone.agent.clearContext()`
 
 export const agentSection: SectionDef = {
   id: 'agent',
   icon: Bot,
   title: 'Agent',
-  api: 'context.agent',
+  api: 'window.superone.agent',
   blurb:
-    'Prefill the chat input and attach context cards. Node-side: a background task can reach the agent with no UI open.',
+    'Prefill the chat input and attach context cards directly from the controller frontend.',
   Demo,
   react,
   vanilla,

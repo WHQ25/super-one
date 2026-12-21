@@ -71,21 +71,15 @@ import { getMobileAppDownloads, mobileTrackForVariant } from './mobile-app-downl
 import { startMediaServer, getMediaServerPort } from './media/media-server'
 import { getVideoFrameInfo } from './media/video-frame-info'
 import { getMediaProviderStatuses } from './media-gen/settings-service'
-import { reachableDevServer } from './miniapp/miniapp-dev-server'
-import { getProjectAppsDir, getAppBasePath, cacheAppEntry, discoverApps, discoverProjectApps, setAllowedMedia, isMediaAllowed, appIdFromUrl, listDevRegistryView, registerDevMiniApp, unregisterDevMiniApp, installDevPointer, removeDevPointer, setDevPointerEnabled } from './miniapp/miniapp-service'
-import * as devRegistry from './miniapp/dev-registry'
+import { parseMiniAppUrlHost } from '@superone/shared/miniapp-url'
 import { registerMiniAppProtocolHandlers } from './miniapp/miniapp-protocol'
 import { attachMiniAppWebviewGuards } from './miniapp/miniapp-webview-guard'
 import { MCP_APP_SCHEME_PRIVILEGES, registerMcpAppProtocol, isMcpAppUrl } from './mcp-apps/protocol'
 import { attachMcpAppFrameGuards, deniesMcpAppPermission } from './mcp-apps/frame-security'
-import { initMiniAppHostActionBridge, runMiniAppHostAction, settleMiniAppHostAction } from './miniapp/miniapp-host-action-bridge'
-import { isPathExposableByApp } from './miniapp/miniapp-path-exposure'
-import { executeMiniAppTool, hasActiveMiniAppHosts, initMiniAppHost, listMiniAppHosts, miniAppHostName, notifyMiniAppContextConsumed, postMiniAppWebviewMessage, releaseMiniAppHost, restartMiniAppHost, setMiniAppHostActionRunner, setMiniAppInputRequestOpener, startMiniAppHost, stopAllMiniAppHosts, stopMiniAppHost, stopMiniAppHostsByAppId } from './miniapp/miniapp-host'
+import { bindLocalMiniAppRuntimeSubscriptions, registerDesktopMiniAppIpc } from './miniapp/desktop-miniapp-ipc'
+import { getDesktopMiniAppRuntime, isMediaAllowed, isPathExposableByApp, rememberMiniAppBasePath, setAllowedMedia, setDesktopMiniAppRuntime } from './miniapp/desktop-miniapp-runtime'
+import { registerMiniAppOrigin } from './miniapp/miniapp-origin-registry'
 import { setMiniAppHostReloader } from './mcp/miniapp-dev-debug-tools'
-import { closeAllMiniAppState } from './miniapp/miniapp-state'
-import { prepareMiniAppHostLaunch } from './miniapp/miniapp-host-launch'
-import { authorizeMiniAppTools } from './miniapp/miniapp-authorization'
-import { previewApp, confirmInstall, cancelInstall, uninstallApp, packApp, getInstallMeta, getPreapprovedByPath, setPreapprovedByPath } from './miniapp/miniapp-packager'
 import { previewMcpbBundle, installMcpbBundle, uninstallMcpbBundle, listInstalledMcpb, revealMcpbBundle } from './mcpb/mcpb-installer'
 import { initBrowserAutomation, resolveBrowserAutomation, rejectBrowserAutomation, setBrowserSessionPolicy } from './browser/browser-automation-bridge'
 import { chromeBridgeHub } from './browser/chrome-bridge-hub'
@@ -113,7 +107,6 @@ import { setBrowserDownloadTaskHost } from './browser/browser-download-tasks'
 import { initSuperoneMcpServer, registerAppTools, unregisterAppTools, unregisterAppAcrossSessions, loadPreapprovedTools, updatePreapprovedTools, refreshAppDefinitions, registerAppTemplates, submitToolIntercept, cancelToolIntercept, clearSessionPendingCalls as clearSessionPendingMiniAppCalls, setSessionHostProvider, setAppSettingsApplier, setTerminalToolDeps, addToolsChangedListener, setAppToolExecutor, sessionsAuthorizingApp, setMiniAppCatalog } from './mcp/superone-mcp-server'
 import { MobileReceiveService, type MobileReceiveTarget } from './remote/mobile-receive-service'
 import { inputRequestUploadTarget } from './session/input-requests'
-import { openMiniAppInputRequest, type MiniAppInputRequest } from './miniapp/miniapp-input-requests'
 import { startSuperoneMcpStdioBridge, stopSuperoneMcpStdioBridge } from './mcp/superone-mcp-stdio-ipc'
 import {
   getComputerUsePermissionStatus,
@@ -888,11 +881,19 @@ const scheduledSendService = new ScheduledSendService({
     })
   },
 })
-function openMiniAppForm(request: MiniAppInputRequest) {
-  return openMiniAppInputRequest({
-    getSession: (sessionId) => sessionManager.getSession(sessionId) ?? null,
-    sessionsAuthorizingApp,
-  }, { ...request, appName: request.appName ?? miniAppHostName(request.projectDir, request.appId) })
+function appOriginFromUrl(rawUrl: string): { appId: string; originHost: string } | null {
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.protocol !== 'superone-app:') return null
+    const info = parseMiniAppUrlHost(parsed.host)
+    return info.appId ? { appId: info.appId, originHost: parsed.host } : null
+  } catch {
+    return null
+  }
+}
+
+function openMiniAppForm(_request: unknown): never {
+  throw Object.assign(new Error('Legacy mini-app host input requests are retired in v2; use ComposerViewBridge'), { code: 'unsupported' })
 }
 const powerManagementService = createPowerManagementService()
 
@@ -1224,7 +1225,7 @@ const trayController = createTrayController({
   revealMainWindow,
   isQuitting: () => quitting,
   isInstallingUpdate,
-  hasRunningWork: () => agentService.hasRunningSessions() || hasActiveMiniAppHosts(),
+  hasRunningWork: () => agentService.hasRunningSessions() || (getDesktopMiniAppRuntime()?.hostManager.listHosts().length ?? 0) > 0,
   performQuit,
   promptInRenderer: (request) => {
     if (process.platform === 'darwin') return Promise.resolve(null)
@@ -1243,7 +1244,6 @@ const trayController = createTrayController({
   },
   onError: (err) => log.error('[tray] failed to initialize tray', err),
 })
-const miniAppSessionRefs = new Map<string, Set<string>>()
 const allWindows = new Set<BrowserWindow>()
 const sessionWindows = new Map<string, BrowserWindow>()
 let currentThemeMode: ThemeMode = 'system'
@@ -1638,6 +1638,8 @@ async function applyNodeHostSettings(settings: AppSettings): Promise<void> {
       phoneLabel,
   }
   const domain = openDesktopDomain(sessionManager, phonePorts)
+  setDesktopMiniAppRuntime(domain.miniApps)
+  bindLocalMiniAppRuntimeSubscriptions(domain.miniApps, () => [...allWindows])
   const phoneMesh = await import('./remote/phone-mesh-accept')
   phoneMesh.bindPhoneMeshDomain(domain)
   remoteCallbacks.phoneMesh = () => phoneMesh.currentPhoneMeshAccept()
@@ -2039,15 +2041,19 @@ function createWindow(): void {
   // Update agentService's window reference for event forwarding
   agentService.setMainWindow(mainWindow)
   setCodexSkillsWatcherWindow(mainWindow)
-  initMiniAppHost(() => mainWindow, () => getCurrentLocale())
-  initMiniAppHostActionBridge(() => mainWindow)
-  setMiniAppHostActionRunner(runMiniAppHostAction)
-  setMiniAppInputRequestOpener(openMiniAppForm)
-  setAppToolExecutor(executeMiniAppTool)
+  setAppToolExecutor(async (projectDir, appId, toolName, args, sessionId) => {
+    const runtime = getDesktopMiniAppRuntime()
+    if (!runtime) throw new Error('MiniAppRuntime is unavailable')
+    return runtime.hostManager.executeTool(projectDir || null, appId, toolName, args, sessionId)
+  })
   setMiniAppHostReloader(async (projectDir, appId) => {
-    const { manifest, args } = await prepareMiniAppHostLaunch(appId, projectDir)
-    refreshAppDefinitions(projectDir, appId, manifest)
-    return restartMiniAppHost(projectDir, appId, args)
+    const runtime = getDesktopMiniAppRuntime()
+    if (!runtime) return false
+    const entry = await runtime.service.findApp(projectDir || null, appId)
+    if (!entry) return false
+    refreshAppDefinitions(projectDir, appId, entry.manifest)
+    await runtime.hostRestart({ projectId: projectDir || null, appId })
+    return true
   })
   agentService.setEnvironmentEventPublisher((event) => sessionEvents.publish({ event, source: 'environment' }))
   agentService.setSessionManager(sessionManager)
@@ -2391,9 +2397,9 @@ function createBenchWindow(): void {
   benchWindow.webContents.openDevTools({ mode: 'detach' })
 }
 
-function setAppMediaPermissions(appId: string, manifest: { permissions?: { media?: Array<{ kind: import('@superone/shared/miniapp-types').MiniAppMediaKind; reason: string }> } }): void {
+function setAppMediaPermissions(appId: string, manifest: { permissions?: { media?: Array<{ kind: import('@superone/shared/miniapp-types').MiniAppMediaKind; reason: string }> } }, originHost?: string): void {
   const entries = manifest.permissions?.media ?? []
-  setAllowedMedia(appId, entries.map((e) => e.kind))
+  setAllowedMedia(appId, entries.map((e) => e.kind), originHost)
 }
 
 
@@ -4905,14 +4911,6 @@ function registerIpcHandlers(): void {
     },
   )
 
-  ipcMain.on(AgentIpcChannels.MINIAPP_SHOW_ITEM_IN_FOLDER, (_event, projectDir: string, appId: string, path: string) => {
-    if (typeof projectDir !== 'string' || typeof appId !== 'string') return
-    if (!isPathExposableByApp(projectDir, appId, path)) {
-      log.warn('[miniapp show-item] path outside app scope: %s', path)
-      return
-    }
-    shell.showItemInFolder(path)
-  })
 
   ipcMain.handle(AgentIpcChannels.PATH_STAT, async (_event, p: string): Promise<{ isFile: boolean; isDirectory: boolean } | null> => {
     try {
@@ -6518,81 +6516,51 @@ function registerIpcHandlers(): void {
   })
   startSuperoneMcpStdioBridge().catch((err) => log.error('[mcp-stdio-ipc] failed to start:', err))
 
-  const listInstalledMiniApps = async (projectDir?: string) => {
-    const apps = await discoverApps()
-    if (projectDir) {
-      const projectApps = await discoverProjectApps(projectDir)
-      const existingIds = new Set(apps.map((a) => a.id))
-      for (const app of projectApps) {
-        if (!existingIds.has(app.id)) apps.push(app)
-      }
+  const authorizeMiniAppsForSession = async (appIds: string[], projectDir: string, sessionId: string) => {
+    const runtime = getDesktopMiniAppRuntime()
+    if (!runtime) return []
+    const authorized: string[] = []
+    for (const appId of appIds) {
+      const entry = await runtime.service.findApp(projectDir || null, appId)
+      if (!entry) continue
+      rememberMiniAppBasePath(appId, entry.distDir ?? entry.installDir)
+      const origin = registerMiniAppOrigin({ environmentId: runtime.environmentId, projectId: null, appId })
+      setAllowedMedia(appId, (entry.manifest.permissions?.media ?? []).map((m) => m.kind), origin.originHost)
+      registerAppTemplates(projectDir, appId, entry.manifest.templates)
+      registerAppTools(sessionId, projectDir, appId, entry.manifest.tools ?? [])
+      const preapproved = await runtime.packager.getPreapprovedByPath(entry.distDir ?? entry.installDir)
+      if (preapproved.length > 0) updatePreapprovedTools(appId, preapproved)
+      authorized.push(appId)
     }
-    for (const app of apps) {
-      cacheAppEntry(app)
-      setAppMediaPermissions(app.id, app.manifest)
+    if (authorized.length > 0) agentService.markSessionNeedsRebuild(sessionId, 'codex')
+    return authorized
+  }
+  const listInstalledMiniApps = async (projectDir?: string) => {
+    const runtime = getDesktopMiniAppRuntime()
+    if (!runtime) return []
+    const apps = await runtime.service.discoverAll(projectDir ?? null)
+    for (const item of apps) {
+      rememberMiniAppBasePath(item.id, item.distDir ?? item.installDir)
+      const origin = registerMiniAppOrigin({ environmentId: runtime.environmentId, projectId: null, appId: item.id })
+      setAppMediaPermissions(item.id, item.manifest, origin.originHost)
     }
     return apps
   }
-  ipcMain.handle(AgentIpcChannels.MINIAPP_LIST, (_e, projectDir?: string) => listInstalledMiniApps(projectDir))
-
-  ipcMain.handle(AgentIpcChannels.MINIAPP_OPEN, async (_e, appId: string, projectDir: string, sessionId: string) => {
-    const { manifest, basePath, args } = await prepareMiniAppHostLaunch(appId, projectDir)
-    startMiniAppHost(args)
-    const projectAppKey = `${projectDir}::${appId}`
-    let sessions = miniAppSessionRefs.get(projectAppKey)
-    if (!sessions) {
-      sessions = new Set()
-      miniAppSessionRefs.set(projectAppKey, sessions)
-    }
-    const isFirstSessionForApp = sessions.size === 0
-    sessions.add(sessionId)
-    if (isFirstSessionForApp) {
-      setAppMediaPermissions(appId, manifest)
-      registerAppTemplates(projectDir, appId, manifest.templates)
-    }
-    registerAppTools(sessionId, projectDir, appId, manifest.tools ?? [])
-    loadPreapprovedTools(appId, basePath)
-    if (manifest.tools?.length) agentService.markSessionNeedsRebuild(sessionId, 'codex')
-  })
-
-  const authorizeMiniAppsForSession = (appIds: string[], projectDir: string, sessionId: string, assertControl?: () => void) =>
-    authorizeMiniAppTools(appIds, projectDir, sessionId, {
-      assertControl,
-      prepare: prepareMiniAppHostLaunch,
-      start: startMiniAppHost,
-      register: (appId, { manifest, basePath }) => {
-        registerAppTemplates(projectDir, appId, manifest.templates)
-        registerAppTools(sessionId, projectDir, appId, manifest.tools ?? [])
-        loadPreapprovedTools(appId, basePath)
-      },
-      markNeedsRebuild: () => agentService.markSessionNeedsRebuild(sessionId, 'codex'),
-    })
-  ipcMain.handle(AgentIpcChannels.MINIAPP_AUTHORIZE, (_e, appIds: string[], projectDir: string, sessionId: string) =>
-    authorizeMiniAppsForSession(appIds, projectDir, sessionId))
-  // The agent's own route to the same grant: miniapp_call / miniapp_open on any installed app.
   setMiniAppCatalog({ list: listInstalledMiniApps, authorize: authorizeMiniAppsForSession })
-
-  ipcMain.handle(AgentIpcChannels.MINIAPP_UNAUTHORIZE, async (_e, appIds: string[], _projectDir: string, sessionId: string) => {
-    if (!Array.isArray(appIds) || appIds.length === 0) return
-    for (const appId of appIds) {
-      unregisterAppTools(sessionId, appId)
-    }
-    agentService.markSessionNeedsRebuild(sessionId, 'codex')
-  })
-
-  ipcMain.handle(AgentIpcChannels.MINIAPP_CLOSE, async (_e, appId: string, projectDir: string, sessionId: string) => {
-    // Tools and data services stay registered for the owning session, so the
-    // host is only released once no session holds this app open — and even then
-    // only if it did not declare `background`, in which case it keeps running.
-    const projectAppKey = `${projectDir}::${appId}`
-    const sessions = miniAppSessionRefs.get(projectAppKey)
-    if (sessions) {
-      sessions.delete(sessionId)
-      if (sessions.size === 0) {
-        miniAppSessionRefs.delete(projectAppKey)
-        releaseMiniAppHost(projectDir, appId)
-      }
-    }
+  registerDesktopMiniAppIpc({
+    getMainWindow: () => mainWindow,
+    getAllWindows: () => [...allWindows],
+    getRecentProjectDirs: () => getRecentFolders().map((f) => f.path),
+    getLocalEnvironmentId: () => getDesktopMiniAppRuntime()?.environmentId ?? 'local',
+    authorizeLocalSessionApps: authorizeMiniAppsForSession,
+    unregisterLocalSessionApps: (appIds, sessionId) => {
+      for (const appId of appIds) unregisterAppTools(sessionId, appId)
+    },
+    unregisterAppAcrossSessions,
+    markSessionNeedsRebuild: (sessionId) => agentService.markSessionNeedsRebuild(sessionId, 'codex'),
+    updatePreapprovedTools,
+    submitLocalToolIntercept: submitToolIntercept,
+    cancelLocalToolIntercept: cancelToolIntercept,
   })
 
   ipcMain.handle(AgentIpcChannels.BROWSER_AUTOMATION_RESULT, (_e, callId: string, ok: boolean, result: unknown, error?: string) => {
@@ -6601,127 +6569,6 @@ function registerIpcHandlers(): void {
     } else {
       rejectBrowserAutomation(callId, error ?? 'Browser automation failed')
     }
-  })
-
-  ipcMain.handle(AgentIpcChannels.MINIAPP_TOOL_INTERCEPT_SUBMIT, (_e, callId: string, userInput: Record<string, unknown>) => {
-    submitToolIntercept(callId, userInput ?? {})
-  })
-
-  ipcMain.handle(AgentIpcChannels.MINIAPP_TOOL_INTERCEPT_CANCEL, (_e, callId: string, reason?: string) => {
-    cancelToolIntercept(callId, reason)
-  })
-
-  ipcMain.handle(AgentIpcChannels.MINIAPP_GET_PRELOAD_PATH, () => {
-    return join(__dirname, '../preload/miniapp-preload.js')
-  })
-
-  ipcMain.on(AgentIpcChannels.MINIAPP_HOST_POST_MESSAGE, (_e, message: { projectDir: string; appId: string; payload: unknown }) => {
-    if (!message || typeof message.projectDir !== 'string' || typeof message.appId !== 'string') return
-    postMiniAppWebviewMessage(message.projectDir, message.appId, message.payload)
-  })
-
-  ipcMain.on(AgentIpcChannels.MINIAPP_HOST_ACTION_RESULT, (_e, message: { requestId: string; result?: unknown; error?: string }) => {
-    if (!message || typeof message.requestId !== 'string') return
-    settleMiniAppHostAction(message.requestId, message.result, message.error)
-  })
-
-  ipcMain.on(AgentIpcChannels.MINIAPP_CONTEXT_CONSUMED, (_e, appIds: string[]) => {
-    if (!Array.isArray(appIds)) return
-    for (const appId of appIds) {
-      if (typeof appId === 'string') notifyMiniAppContextConsumed(appId)
-    }
-  })
-
-  ipcMain.handle(AgentIpcChannels.MINIAPP_HOST_LIST, () => listMiniAppHosts())
-  ipcMain.handle(AgentIpcChannels.MINIAPP_DEV_SERVER, (_e, appId: string) => reachableDevServer(appId))
-  ipcMain.handle(AgentIpcChannels.MINIAPP_HOST_STOP, (_e, projectDir: string, appId: string) => {
-    stopMiniAppHost(projectDir, appId)
-  })
-
-  ipcMain.handle(AgentIpcChannels.MINIAPP_DETECT_DEV, async (_e, projectDir: string) => {
-    const projectApps = await discoverProjectApps(projectDir)
-    for (const app of projectApps) cacheAppEntry(app)
-    return projectApps
-  })
-
-  ipcMain.handle(AgentIpcChannels.MINIAPP_PREVIEW, async (_e, s1appPath: string) => {
-    return previewApp(s1appPath)
-  })
-
-  ipcMain.handle(AgentIpcChannels.MINIAPP_CONFIRM_INSTALL, async (_e, tempDir: string, projectDir?: string, preapprovedTools?: string[]) => {
-    return confirmInstall(tempDir, projectDir ? getProjectAppsDir(projectDir) : undefined, preapprovedTools)
-  })
-
-  ipcMain.handle(AgentIpcChannels.MINIAPP_CANCEL_INSTALL, async (_e, tempDir: string) => {
-    return cancelInstall(tempDir)
-  })
-
-  ipcMain.handle(AgentIpcChannels.MINIAPP_UNINSTALL, async (_e, appId: string, installDir?: string) => {
-    const affectedSessions = unregisterAppAcrossSessions(appId)
-    for (const sid of affectedSessions) agentService.markSessionNeedsRebuild(sid, 'codex')
-    stopMiniAppHostsByAppId(appId)
-    for (const [key] of miniAppSessionRefs) {
-      if (key.endsWith(`::${appId}`)) miniAppSessionRefs.delete(key)
-    }
-    return uninstallApp(appId, installDir)
-  })
-
-  ipcMain.handle(AgentIpcChannels.MINIAPP_PACK, async (_e, appDir: string, outputDir: string) => {
-    return packApp(appDir, outputDir)
-  })
-
-  ipcMain.handle(AgentIpcChannels.MINIAPP_GET_INSTALL_META, async (_e, appId: string) => {
-    return getInstallMeta(appId)
-  })
-
-  ipcMain.handle(AgentIpcChannels.MINIAPP_GET_PREAPPROVED, async (_e, appId: string) => {
-    const basePath = getAppBasePath(appId)
-    return getPreapprovedByPath(basePath)
-  })
-
-  ipcMain.handle(AgentIpcChannels.MINIAPP_SET_PREAPPROVED, async (_e, appId: string, tools: string[]) => {
-    const basePath = getAppBasePath(appId)
-    await setPreapprovedByPath(basePath, tools)
-    updatePreapprovedTools(appId, tools)
-  })
-
-  // Dev-registry (mini-app development)
-  ipcMain.handle(AgentIpcChannels.MINIAPP_DEV_REGISTRY_LIST, async () => {
-    const knownProjects = getRecentFolders().map((f) => f.path)
-    return listDevRegistryView(knownProjects)
-  })
-
-  ipcMain.handle(AgentIpcChannels.MINIAPP_DEV_REGISTRY_ADD, async () => {
-    const result = await dialog.showOpenDialog(getMainWindow(), {
-      properties: ['openDirectory'],
-      title: 'Select mini-app source directory',
-    })
-    if (result.canceled || result.filePaths.length === 0) return null
-    return registerDevMiniApp({ directory: result.filePaths[0] })
-  })
-
-  ipcMain.handle(AgentIpcChannels.MINIAPP_DEV_REGISTRY_REMOVE, async (_e, appId: string, cascade?: boolean) => {
-    const knownProjects = getRecentFolders().map((f) => f.path)
-    await unregisterDevMiniApp(appId, !!cascade, knownProjects)
-  })
-
-  ipcMain.handle(AgentIpcChannels.MINIAPP_DEV_REGISTRY_INSTALL, async (_e, appId: string, scope: 'user' | 'project', projectDir?: string, force?: boolean) => {
-    const installDir = await installDevPointer({ appId, scope, projectDir, force })
-    return { installDir }
-  })
-
-  ipcMain.handle(AgentIpcChannels.MINIAPP_DEV_REGISTRY_UNINSTALL, async (_e, appId: string, scope: 'user' | 'project', projectDir?: string) => {
-    await removeDevPointer({ appId, scope, projectDir })
-  })
-
-  ipcMain.handle(AgentIpcChannels.MINIAPP_DEV_REGISTRY_SET_ENABLED, async (_e, appId: string, scope: 'user' | 'project', enabled: boolean, projectDir?: string) => {
-    await setDevPointerEnabled({ appId, scope, projectDir, enabled })
-  })
-
-  ipcMain.handle(AgentIpcChannels.MINIAPP_DEV_REGISTRY_REVEAL_SOURCE, async (_e, appId: string) => {
-    const entry = await devRegistry.lookupByAppId(appId)
-    if (!entry) return
-    shell.showItemInFolder(entry.sourceDir)
   })
 
   // Automations
@@ -6937,8 +6784,8 @@ app.whenReady().then(async () => {
   ses.setPermissionRequestHandler((wc, permission, callback, details) => {
     const reqUrl = (details as { requestingUrl?: string }).requestingUrl ?? wc.getURL() ?? ''
     if (deniesMcpAppPermission(reqUrl, (details as { securityOrigin?: string }).securityOrigin)) { callback(false); return }
-    const appId = appIdFromUrl(reqUrl)
-    if (!appId) {
+    const appOrigin = appOriginFromUrl(reqUrl)
+    if (!appOrigin) {
       callback(true)
       return
     }
@@ -6951,7 +6798,7 @@ app.whenReady().then(async () => {
       callback(false)
       return
     }
-    const ok = mediaTypes.every((t) => isMediaAllowed(appId, t === 'audio' ? 'microphone' : 'camera'))
+    const ok = mediaTypes.every((t) => isMediaAllowed(appOrigin.appId, t === 'audio' ? 'microphone' : 'camera', appOrigin.originHost))
     if (!ok) {
       callback(false)
       return
@@ -6973,16 +6820,16 @@ app.whenReady().then(async () => {
   })
   ses.setPermissionCheckHandler((_wc, permission, requestingOrigin, details) => {
     if (deniesMcpAppPermission(requestingOrigin, details.requestingUrl, details.securityOrigin, details.embeddingOrigin)) return false
-    const appId = appIdFromUrl(requestingOrigin) ?? appIdFromUrl((details as { requestingUrl?: string }).requestingUrl ?? '')
-    if (!appId) return true
+    const appOrigin = appOriginFromUrl(requestingOrigin) ?? appOriginFromUrl((details as { requestingUrl?: string }).requestingUrl ?? '')
+    if (!appOrigin) return true
     if (permission !== 'media') return false
     const mediaType = (details as { mediaType?: 'audio' | 'video' | 'unknown' }).mediaType
     const manifestOk =
       mediaType === 'audio'
-        ? isMediaAllowed(appId, 'microphone')
+        ? isMediaAllowed(appOrigin.appId, 'microphone', appOrigin.originHost)
         : mediaType === 'video'
-          ? isMediaAllowed(appId, 'camera')
-          : isMediaAllowed(appId, 'microphone') || isMediaAllowed(appId, 'camera')
+          ? isMediaAllowed(appOrigin.appId, 'camera', appOrigin.originHost)
+          : isMediaAllowed(appOrigin.appId, 'microphone', appOrigin.originHost) || isMediaAllowed(appOrigin.appId, 'camera', appOrigin.originHost)
     if (!manifestOk) return false
     if (process.platform !== 'darwin') return true
     // Only report "granted" when macOS TCC is actually granted. Returning true
@@ -7153,7 +7000,7 @@ function performQuit(): void {
   webhookSessionSender.dispose()
   webhookService.dispose()
   scheduledSendService.stop()
-  stopAllMiniAppHosts()
+  getDesktopMiniAppRuntime()?.hostManager.stopAll()
   stopWatching()
   stopGitHeadWatching()
   stopSuperoneMcpStdioBridge()
@@ -7184,7 +7031,7 @@ function performQuit(): void {
   ]).finally(() => {
     codexService.dispose()
     disposeGlobalWarmupManager()
-    closeAllMiniAppState()
+    getDesktopMiniAppRuntime()?.stateStore.closeAll()
     closeDb()
     closeTraceDb()
     setTimeout(() => app.quit(), 500)
@@ -7204,7 +7051,7 @@ const handleSignalQuit = (sig: NodeJS.Signals): void => {
   closeDevicePorts()
   terminalManager.killAll()
   remoteTerminalController.dispose()
-  closeAllMiniAppState()
+  getDesktopMiniAppRuntime()?.stateStore.closeAll()
   Promise.allSettled([
     remoteControlService.stop(),
     powerManagementService.dispose(),

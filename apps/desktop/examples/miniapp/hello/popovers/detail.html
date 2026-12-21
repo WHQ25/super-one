@@ -53,8 +53,7 @@
     }
 
     document.getElementById('btn-toast').onclick = function() {
-      // A popover is its own WebView; toast is Node-side, so ask for it.
-      superone.node.postMessage({ type: 'toast', text: 'Toast from popover!', toastType: 'success' })
+      superone.host.toast('Toast from popover!', 'success')
     }
 
     document.getElementById('btn-close').onclick = function() {

@@ -4,7 +4,7 @@ import { useAppStore } from '@/stores/app'
 import { useMiniAppStore } from '@/stores/miniapp'
 import type { AgentEvent } from '@superone/shared/agent-types'
 import { buildToolRendererUrl } from '@superone/shared/miniapp-types'
-import { buildMiniAppUrlHost } from '@superone/shared/miniapp-url'
+import { buildMiniAppUrlHost, encodeMiniAppOrigin } from '@superone/shared/miniapp-url'
 import { coalesceAgentEventBatch } from '@superone/shared/agent-event-batcher'
 import { applyDraftChange, flushDraftBeforeOpen, startDraftAutosave } from '@/lib/draft-sync'
 import { startComposerDraftMirror } from '@/lib/composer-draft-mirror'
@@ -87,9 +87,16 @@ export function useAgentEvents(): void {
       const instance = Object.values(openApps).find(
         (v) => v.entry.id === req.appId && v.projectDir === req.projectDir,
       )
-      const projectId = instance?.projectId ?? useAppStore.getState().currentProjectId
-      const host = buildMiniAppUrlHost(req.appId, projectId)
-      const templateUrl = buildToolRendererUrl('intercept', host, req.templatePath, req.callId, req.toolName, req.agentInput ?? {})
+      const environmentId = req.environmentId ?? instance?.environmentId
+      const projectId = req.projectId !== undefined ? req.projectId : (instance?.projectId ?? useAppStore.getState().currentProjectId)
+      const host = environmentId ? encodeMiniAppOrigin(environmentId, projectId, req.appId) : buildMiniAppUrlHost(req.appId, projectId)
+      if (environmentId && window.miniapp?.registerOrigin) {
+        void window.miniapp.registerOrigin({ environmentId, projectId, appId: req.appId }).catch(() => {})
+      }
+      const rawUrl = buildToolRendererUrl('intercept', host, req.templatePath, req.callId, req.toolName, req.agentInput ?? {})
+      const templateUrl = environmentId
+        ? `${rawUrl}&_envId=${encodeURIComponent(environmentId)}&_envLocal=0`
+        : rawUrl
       const toolUseId = findToolUseIdForIntercept(req.appId, req.toolName)
       useChatStore.getState().openToolIntercept({
         callId: req.callId,
@@ -99,6 +106,9 @@ export function useAgentEvents(): void {
         templateUrl,
         agentInput: req.agentInput,
         status: 'awaiting',
+        ...(environmentId ? { environmentId } : {}),
+        projectId,
+        ...(req.sessionId ? { sessionId: req.sessionId } : {}),
       })
     })
     return cleanup

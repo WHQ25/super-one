@@ -732,11 +732,11 @@ export class SessionManagerImpl implements SessionManagerContract {
       const { unregisterSessionAllApps, isAppStillAuthorizedInProject, unregisterAppTemplates } = await import('../mcp/superone-mcp-server')
       const cleared = unregisterSessionAllApps(sessionId)
       if (cleared.length > 0) {
-        const { clearAllowedMedia } = await import('../miniapp/miniapp-service')
-        const { stopMiniAppHost } = await import('../miniapp/miniapp-host')
+        const { clearAllowedMedia, getDesktopMiniAppRuntime } = await import('../miniapp/desktop-miniapp-runtime')
+        const runtime = getDesktopMiniAppRuntime()
         for (const { projectDir, appId } of cleared) {
           if (!isAppStillAuthorizedInProject(projectDir, appId)) {
-            stopMiniAppHost(projectDir, appId)
+            runtime?.hostManager.stopHost(projectDir, appId)
             unregisterAppTemplates(projectDir, appId)
             clearAllowedMedia(appId)
           }

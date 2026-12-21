@@ -34,13 +34,19 @@ const { mockCreateMiniApp, mockCacheAppEntry } = vi.hoisted(() => ({
   mockCreateMiniApp: vi.fn(),
   mockCacheAppEntry: vi.fn(),
 }))
-vi.mock('../miniapp/miniapp-service', () => ({
-  createMiniApp: mockCreateMiniApp,
-  cacheAppEntry: mockCacheAppEntry,
-}))
-vi.mock('../miniapp/miniapp-packager', () => ({
-  packApp: vi.fn(),
-  getPreapprovedByPath: vi.fn(() => []),
+vi.mock('../miniapp/desktop-miniapp-runtime', () => ({
+  getDesktopMiniAppRuntime: () => ({
+    service: {
+      setupDevMiniApp: mockCreateMiniApp,
+      registerDevMiniApp: vi.fn(),
+      installDevPointer: vi.fn(),
+    },
+    packager: {
+      packApp: vi.fn(),
+      getPreapprovedByPath: vi.fn(() => []),
+    },
+  }),
+  rememberMiniAppBasePath: mockCacheAppEntry,
 }))
 vi.mock('./guides/overview.md?raw', () => ({ default: 'overview' }))
 vi.mock('./guides/manifest.md?raw', () => ({ default: 'manifest' }))
@@ -869,13 +875,12 @@ describe('miniapp_dev_setup tool handler', () => {
 
     expect(mockCreateMiniApp).toHaveBeenCalledWith(expect.objectContaining({
       name: 'Weather',
-      slug: 'weather',
-      directory: '/proj/packages/weather',
-      scope: 'project',
+      appId: 'weather',
+      targetDir: '/proj/packages/weather',
       projectDir: '/proj',
       template: 'react',
     }))
-    expect(mockCacheAppEntry).toHaveBeenCalledWith(expect.objectContaining({ id: 'weather-1abc' }))
+    expect(mockCacheAppEntry).toHaveBeenCalledWith('weather-1abc', '/proj/packages/weather/dist')
 
     const payload = JSON.parse(result.content[0].text)
     expect(payload).toMatchObject({

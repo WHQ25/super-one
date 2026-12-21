@@ -18,8 +18,8 @@ vi.mock('../logger', () => ({ default: { info: vi.fn(), debug: vi.fn(), warn: vi
 vi.mock('../agent/event-trace', () => ({ trace: vi.fn() }))
 vi.mock('../app-settings-service', () => ({ readAppSettings: () => ({}) }))
 vi.mock('../browser/browser-automation-bridge', () => ({ browserAutomationCall: vi.fn() }))
-vi.mock('../miniapp/miniapp-service', () => ({
-  getAppBasePath: () => '', generateCSP: () => '', readManifest: vi.fn(), validatePath: vi.fn(),
+vi.mock('../miniapp/miniapp-origin-registry', () => ({
+  resolveMiniAppOrigin: () => null,
 }))
 
 import { builtInCaptureRoots } from './media-output-paths'

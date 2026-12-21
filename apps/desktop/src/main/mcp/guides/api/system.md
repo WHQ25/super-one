@@ -1,63 +1,53 @@
-# context.host — System & Clipboard
+# window.superone.host — System, Clipboard & Files (v2)
 
-Node-side. Available on the `context` passed to `activate()` in `manifest.main`.
+Frontend-side. Available on `window.superone.host` inside mini-app WebViews.
 
-These are the host actions that need no DOM coordinates, so they belong to the
-MiniApp Host and work with no WebView mounted — a background sync can notify the
-user or reveal its output on its own. Anchored surfaces (tooltip, context menu,
-popover, drag) stay in the WebView; see `api-ui`.
+Host actions run on the controller client so consent dialogs (external links, clipboard read/write), toasts, save dialogs, and local file reveal execute cleanly for both local and remote environments.
+
+Check `window.superone.capabilities` when mixing local and remote behaviors:
+
+- `capabilities.isLocal`: `true` on local desktop environments.
+- `capabilities.revealInFolder`: `true` only on local desktop environments.
+- `capabilities.downloadFile`: supported across local and remote environments via chunked `miniapp.readAllowedFile`.
 
 ## host.toast
 
 ```js
-await context.host.toast('Sync finished', 'success')
-await context.host.toast('Something went wrong', 'error')
-await context.host.toast('Be careful', 'warning')
-await context.host.toast('FYI')                    // 'info' is the default
-```
-
-## host.revealInFolder
-
-Reveals a path in Finder / Explorer. The path must be absolute and inside the
-app's own scope — the open project, the app directory, or its storage dirs.
-
-```js
-await context.host.revealInFolder(context.workspace.rootPath)
+await window.superone.host.toast('Sync finished', 'success')
+await window.superone.host.toast('Something went wrong', 'error')
+await window.superone.host.toast('Be careful', 'warning')
+await window.superone.host.toast('FYI')
 ```
 
 ## host.openExternal
 
-Opens an `http(s)` URL in the system browser. SuperOne shows a confirm dialog
-first; the promise resolves once the request is handed off.
+Opens an `http(s)` URL in the system browser after showing a confirm dialog.
 
 ```js
-await context.host.openExternal('https://docs.example.com')
+await window.superone.host.openExternal('https://docs.example.com')
 ```
 
 ## host.clipboard
 
-`write` is silent; `read` asks the user for permission and rejects if denied.
+```js
+await window.superone.host.clipboard.write('Hello, world!')
+const text = await window.superone.host.clipboard.read()
+```
+
+## host.revealInFolder
+
+Local desktop only. Reveals an absolute path inside the app's allowed scope.
 
 ```js
-await context.host.clipboard.write('Hello, world!')
-
-try {
-  const text = await context.host.clipboard.read()
-} catch (err) {
-  // "Clipboard read denied by user"
+if (window.superone.capabilities.revealInFolder) {
+  await window.superone.host.revealInFolder(rootPath)
 }
 ```
 
-## From a WebView
+## host.downloadFile
 
-The WebView has none of these. Ask for them:
+Streams an allowed file from the owning node (local or remote) through a native Save dialog.
 
 ```js
-// index.html
-superone.node.postMessage({ type: 'copy', text: 'Hello' })
-
-// node.js
-context.webview.onMessage(async (message) => {
-  if (message?.type === 'copy') await context.host.clipboard.write(message.text)
-})
+await window.superone.host.downloadFile(reportPath)
 ```

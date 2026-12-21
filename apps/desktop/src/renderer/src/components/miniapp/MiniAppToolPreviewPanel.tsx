@@ -1,8 +1,8 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Badge } from '@superone/ui/components/ui/badge'
 import { buildToolRendererUrl } from '@superone/shared/miniapp-types'
-import { buildMiniAppUrlHost } from '@superone/shared/miniapp-url'
+import { buildMiniAppUrlHost, encodeMiniAppOrigin } from '@superone/shared/miniapp-url'
 import { miniAppPreviewTargetId } from '@superone/shared/miniapp-automation-target'
 import { useToolUiPreviewStore, type ToolUiPreview, type ToolUiPreviewEvent } from '@/stores/miniapp-tool-preview'
 import { ToolRendererFrame } from '@/components/chat/tool-blocks/ToolRendererFrame'
@@ -22,8 +22,24 @@ function PreviewFrame({ preview, onEvent }: { preview: ToolUiPreview; onEvent: R
     title: `${preview.toolLabel} (${preview.phase} preview)`,
   }), [preview.appId, preview.phase, preview.projectDir, preview.toolLabel])
 
+  useEffect(() => {
+    if (!preview.environmentId || !window.miniapp?.registerOrigin) return
+    void window.miniapp.registerOrigin({
+      environmentId: preview.environmentId,
+      projectId: preview.projectId,
+      appId: preview.appId,
+      isDev: true,
+    }).catch(() => {})
+  }, [preview.appId, preview.environmentId, preview.projectId])
+
   if (preview.phase === 'intercept') {
-    const host = buildMiniAppUrlHost(preview.appId, preview.projectId)
+    const host = preview.environmentId
+      ? encodeMiniAppOrigin(preview.environmentId, preview.projectId, preview.appId)
+      : buildMiniAppUrlHost(preview.appId, preview.projectId)
+    const rawUrl = buildToolRendererUrl('intercept', host, preview.templatePath, callId, preview.tool, preview.input)
+    const templateUrl = preview.environmentId
+      ? `${rawUrl}&_envId=${encodeURIComponent(preview.environmentId)}&_envLocal=0`
+      : rawUrl
     return (
       <ToolRendererFrame
         phase="intercept"
@@ -32,9 +48,11 @@ function PreviewFrame({ preview, onEvent }: { preview: ToolUiPreview; onEvent: R
           appId: preview.appId,
           toolName: preview.tool,
           toolUseId: callId,
-          templateUrl: buildToolRendererUrl('intercept', host, preview.templatePath, callId, preview.tool, preview.input),
+          templateUrl,
           agentInput: preview.input,
           status: 'awaiting',
+          ...(preview.environmentId ? { environmentId: preview.environmentId } : {}),
+          projectId: preview.projectId,
         }}
         onSubmit={(userInput) => onEvent({ kind: 'submit', payload: userInput })}
         onCancel={(reason) => onEvent({ kind: 'cancel', payload: reason })}

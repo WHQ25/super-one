@@ -41,8 +41,15 @@ describe('capability registry', () => {
       }
     }
     expect(methodCases('topic.subscribe').map((row) => row.when).sort()).toEqual(
-      ['drafts', 'environment', 'projects', 'session', 'sessionList', 'terminal', 'terminalList'],
+      ['drafts', 'environment', 'miniapp', 'miniappHosts', 'projects', 'session', 'sessionList', 'terminal', 'terminalList'],
     )
+    expect(methodCases('miniapp.list')[0]?.legacyScope).toBe('workspace:read')
+    expect(methodCases('miniapp.hostList')[0]?.legacyScope).toBe('session:read')
+    expect(methodCases('miniapp.open')[0]?.legacyScope).toBe('session:operate')
+    expect(methodCases('miniapp.rpc')[0]?.legacyScope).toBe('session:operate')
+    expect(methodCases('miniapp.pack')[0]?.legacyScope).toBe('workspace:write')
+    expect(methodCases('miniapp.devRegistry.list')[0]?.legacyScope).toBe('workspace:read')
+    expect(methodCases('miniapp.devRegistry.register')[0]?.legacyScope).toBe('workspace:write')
     expect(methodCases('mcpApps.request').map((row) => row.legacyScope).sort()).toEqual(
       ['session:operate', 'session:read', 'workspace:write'],
     )

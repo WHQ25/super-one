@@ -64,6 +64,8 @@ import type {
 } from '@superone/shared/environment'
 import type { ProjectExtraDirsPatch } from '@superone/shared/project-extra-dirs'
 import type { EnvironmentRpcClient, TopicStream } from './environment-rpc-client'
+import { createRpcMiniAppsGateway } from './miniapps-gateway'
+import type { MiniAppsGateway } from '@superone/shared/environment/miniapp-rpc'
 import type { CodexMcpOauthLoginOptions, CodexMcpOauthLoginResult, CodexMcpOauthLoginStart, BranchImportResult, BranchRelation, BranchTip, GitBundleExportResult, ConfigConfirmPayload, HarnessId } from '@superone/shared/agent-types'
 import type { BotToolKind, BotToolsView } from '@superone/shared/bot-management'
 import type { GitMentionRefKind } from '@superone/shared/git-mention-query'
@@ -113,6 +115,7 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
   readonly workspace: WorkspaceGateway
   private readonly draftGateway: DraftGateway
   readonly artifacts: ArtifactGateway
+  readonly miniapps: MiniAppsGateway
 
   /**
    * Reuse one descriptor across a burst of session switches, then read it again.
@@ -143,6 +146,9 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
     this.workspace = this.createWorkspaceGateway()
     this.draftGateway = this.createDraftGateway()
     this.artifacts = this.createArtifactGateway()
+    this.miniapps = createRpcMiniAppsGateway(this.client, async () =>
+      this.fixedEnvironmentId ?? (await this.getDescriptor()).environmentId,
+    )
   }
 
   /**

@@ -1,63 +1,89 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { createSuperoneApi, startSuperoneResize, startSuperoneReady, type MiniAppTransport } from '@superone/shared/miniapp-api-runtime'
+import {
+  createSuperoneApi,
+  installSuperoneMediaProbe,
+  startSuperoneReady,
+  startSuperoneResize,
+  type MiniAppGuestMessageHandler,
+  type MiniAppGuestTransport,
+} from '@superone/shared/miniapp-bridge'
+import type { SuperOneCapabilities, SuperOneEnvironment, SuperOneLocale } from '@superone/shared/miniapp-author-api'
 
-// No `process.title` here: renderer processes cannot be renamed. See main/process-titles.ts.
+const listeners = new Map<string, Set<MiniAppGuestMessageHandler>>()
 
-const pending = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void; resultKey?: string }>()
-let reqId = 0
-const eventHandlers = new Map<string, (data: Record<string, unknown>) => void>()
-
-const transport: MiniAppTransport = {
+const transport: MiniAppGuestTransport = {
   send(type, data) {
     ipcRenderer.sendToHost(type, data)
   },
-  request(reqType, resType, data, resultKey) {
-    return new Promise((resolve, reject) => {
-      const id = ++reqId
-      pending.set(`${resType}:${id}`, { resolve, reject, resultKey })
-      ipcRenderer.sendToHost(reqType, { id, ...data })
-    })
-  },
   on(type, handler) {
-    eventHandlers.set(type, handler)
+    let set = listeners.get(type)
+    if (!set) {
+      set = new Set()
+      listeners.set(type, set)
+    }
+    set.add(handler)
+    return () => {
+      const current = listeners.get(type)
+      if (!current) return
+      current.delete(handler)
+      if (current.size === 0) listeners.delete(type)
+    }
   },
 }
 
-ipcRenderer.on('miniapp-ui-contextmenu-result', (_e, data) => dispatchResponse(data))
-ipcRenderer.on('composer-result', (_e, data) => {
-  eventHandlers.get('composer-result')?.(data)
-})
-
-function dispatchResponse(data: Record<string, unknown>) {
-  const key = `${data.type}:${data.id}`
-  const p = pending.get(key)
-  if (p) {
-    pending.delete(key)
-    if (data.error) p.reject(new Error(data.error as string))
-    else p.resolve(p.resultKey ? data[p.resultKey] : data.result)
-  }
-}
-
-const eventChannels = [
+const HOST_CHANNELS = [
   'miniapp-theme',
   'miniapp-locale',
-  'miniapp-node-message',
+  'miniapp-backend-result',
+  'miniapp-backend-event',
+  'miniapp-backend-state',
+  'miniapp-host-result',
+  'miniapp-agent-result',
+  'miniapp-agent-context-consumed',
+  'miniapp-layout-result',
+  'miniapp-ui-contextmenu-result',
+  'composer-result',
+  'miniapp-popover-msg',
+  'miniapp-popover-closed',
   'miniapp-standalone-data',
 ] as const
 
-for (const ch of eventChannels) {
-  ipcRenderer.on(ch, (_e, data) => {
-    const handler = eventHandlers.get(ch)
-    if (handler) handler(data)
+for (const ch of HOST_CHANNELS) {
+  ipcRenderer.on(ch, (_event, data: Record<string, unknown>) => {
+    const set = listeners.get(ch)
+    if (!set) return
+    const payload = data && typeof data === 'object' ? data : {}
+    for (const handler of [...set]) handler(payload)
   })
 }
 
 declare const __APP_VERSION__: string
 declare const location: { search: string; host: string }
 
-const initialLocale = (new URLSearchParams(location.search).get('_locale') as 'en' | 'zh' | null) || 'en'
-const api = createSuperoneApi(transport, __APP_VERSION__, { initialLocale })
 const params = new URLSearchParams(location.search)
+const initialLocale = ((params.get('_locale') as SuperOneLocale | null) === 'zh' ? 'zh' : 'en')
+const isLocal = params.get('_envLocal') !== '0'
+const environment: SuperOneEnvironment = {
+  environmentId: params.get('_envId') || 'local',
+  isLocal,
+  platform: {
+    os: params.get('_envOs') || process.platform,
+    arch: params.get('_envArch') || process.arch,
+  },
+}
+const capabilities: SuperOneCapabilities = {
+  isLocal,
+  surface: 'desktop',
+  desktopOverlays: true,
+  popovers: true,
+  layout: true,
+  clipboard: true,
+  startDrag: true,
+  revealInFolder: isLocal,
+  downloadFile: true,
+}
+
+const api = createSuperoneApi(transport, { version: __APP_VERSION__, environment, capabilities, initialLocale })
 
 function parseJsonParam(name: string): unknown {
   const raw = params.get(name)
@@ -96,15 +122,15 @@ if (params.has('_toolIntercept')) {
 } else if (params.has('_standalone')) {
   type StandaloneState = { args: Record<string, unknown> | null; result: unknown; error: string | null }
   let state: StandaloneState = { args: null, result: null, error: null }
-  const listeners = new Set<(value: StandaloneState) => void>()
+  const subs = new Set<(value: StandaloneState) => void>()
   ;(api as unknown as Record<string, unknown>).tool = {
     phase: 'standalone',
     callId,
     toolName,
     getState: () => state,
     onDidChange(callback: (value: StandaloneState) => void) {
-      listeners.add(callback)
-      return () => listeners.delete(callback)
+      subs.add(callback)
+      return () => subs.delete(callback)
     },
   }
   transport.on('miniapp-standalone-data', (data) => {
@@ -113,12 +139,11 @@ if (params.has('_toolIntercept')) {
       result: data.result,
       error: typeof data.error === 'string' ? data.error : null,
     }
-    listeners.forEach((listener) => listener(state))
+    subs.forEach((listener) => listener(state))
   })
 }
 
-const popoverParam = params.get('_popover')
-if (popoverParam) {
+if (params.get('_popover')) {
   delete (api.ui as Record<string, unknown>).showPopover
   const popoverData = parseJsonParam('_popoverData')
   const popoverMsgListeners: Array<(data: unknown) => void> = []
@@ -128,13 +153,8 @@ if (popoverParam) {
     onMessage(cb: (data: unknown) => void) { popoverMsgListeners.push(cb) },
     close() { transport.send('miniapp-popover-close', {}) },
   }
-  ipcRenderer.on('miniapp-popover-msg', (_e, d) => {
-    popoverMsgListeners.forEach((cb) => cb((d as Record<string, unknown>).data))
-  })
-} else {
-  ipcRenderer.on('miniapp-popover-closed', (_e, data) => {
-    const handler = eventHandlers.get('miniapp-popover-closed')
-    if (handler) handler(data as Record<string, unknown>)
+  transport.on('miniapp-popover-msg', (d) => {
+    popoverMsgListeners.forEach((cb) => cb(d.data))
   })
 }
 
@@ -142,5 +162,6 @@ contextBridge.exposeInMainWorld('superone', api)
 contextBridge.exposeInMainWorld('__superoneIpcToHost', (type: string, data: Record<string, unknown>) => {
   ipcRenderer.sendToHost(type, data)
 })
+installSuperoneMediaProbe(transport)
 startSuperoneResize(transport)
 startSuperoneReady(transport)

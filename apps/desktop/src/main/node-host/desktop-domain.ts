@@ -64,6 +64,8 @@ import type { TerminalLeaseAuthority } from '../terminal/terminal-lease'
 import { controlHolderOf, type ControlHolderNames } from '../session/session-lease'
 import type { MemberRpcRouter } from '@superone/runtime/mesh/member-router'
 import { repoIdentityOf } from './desktop-projects-port'
+import type { MiniAppRuntime } from '@superone/runtime/miniapp'
+import { createDesktopMiniAppRuntime } from './desktop-miniapps'
 
 /** Policy flags of the desktop node; its methods follow from the ports this host passes. */
 const DESKTOP_NODE_CAPABILITIES: HostCapabilityFlags = {
@@ -109,6 +111,10 @@ export interface DesktopDomainDeps {
   /** Shown to controllers as this environment's name; the host name by default. */
   label?: string
   appVersion: string
+  miniAppsHome?: string
+  miniApps?: MiniAppRuntime
+  onMiniAppToolInterceptSubmit?: (sessionId: string, callId: string, userInput: Record<string, unknown>) => void | Promise<void>
+  onMiniAppToolInterceptCancel?: (sessionId: string, callId: string, reason?: string) => void | Promise<void>
   sessions: NodeHostSessionManager
   projects: ProjectsPort
   harnesses: HarnessManager
@@ -175,6 +181,7 @@ export class DesktopDomain {
     readonly auth: AuthService,
     readonly leases: ControlLeaseService,
     readonly sessions: DesktopSessionHost,
+    readonly miniApps: MiniAppRuntime,
     private readonly recorder: SessionEventRecorder,
     private readonly unbindSessions: () => void,
     readonly nodeHome: string,
@@ -240,6 +247,14 @@ export class DesktopDomain {
         }),
         peers: openPeerArtifacts(paths.nodeHome),
       })
+      const miniApps = deps.miniApps ?? createDesktopMiniAppRuntime({
+        environmentId: identity.environmentId,
+        superoneHome: deps.miniAppsHome ?? join(deps.userDataDir, 'miniapp-home'),
+        appVersion: deps.appVersion,
+        projects: deps.projects,
+        onToolInterceptSubmit: deps.onMiniAppToolInterceptSubmit,
+        onToolInterceptCancel: deps.onMiniAppToolInterceptCancel,
+      })
       const context: DesktopRpcContext = {
         identity,
         idempotency: new IdempotencyService(db),
@@ -261,6 +276,7 @@ export class DesktopDomain {
         subscriptionUsage: { claudeAccounts: claudeUsageAccounts, codexAccounts: codexUsageAccounts, log: usageLog },
         artifacts: new ArtifactZoneService(paths.syncRoot),
         mcpApps: sessions.mcpApps,
+        miniApps,
       }
       leases.onChange((resource, lease) => {
         if ('sessionId' in resource && resource.environmentId === identity.environmentId) sessions.publishControlHolder(resource.sessionId, lease)
@@ -273,7 +289,7 @@ export class DesktopDomain {
         inMesh: () => meshStatus(paths.nodeHome).inMesh,
         offered: () => hostOfferedCapabilities(context),
       })
-      return new DesktopDomain(db, events, identity, auth, leases, sessions, recorder, unbindSessions, paths.nodeHome, context, deps.rows, deps.sessions, { terminals: deps.terminals, drafts: deps.drafts, beforeDraftOpen: deps.beforeDraftOpen, phoneMethods: deps.phoneMethods, catalog: deps.catalog, config: deps.config, resources: deps.resources, codex: deps.codex, projectEdits: deps.projectEdits, topicNotices: deps.topicNotices, rpcRouter: deps.rpcRouter }, () => deps.agentSettings?.().experimentalMeshEnabled === true)
+      return new DesktopDomain(db, events, identity, auth, leases, sessions, miniApps, recorder, unbindSessions, paths.nodeHome, context, deps.rows, deps.sessions, { terminals: deps.terminals, drafts: deps.drafts, beforeDraftOpen: deps.beforeDraftOpen, phoneMethods: deps.phoneMethods, catalog: deps.catalog, config: deps.config, resources: deps.resources, codex: deps.codex, projectEdits: deps.projectEdits, topicNotices: deps.topicNotices, rpcRouter: deps.rpcRouter }, () => deps.agentSettings?.().experimentalMeshEnabled === true)
     } catch (err) {
       db.close()
       throw err
@@ -394,6 +410,7 @@ export class DesktopDomain {
     for (const watch of this.watches) watch.closeAll()
     this.recorder.dispose()
     this.sessions.dispose()
+    this.miniApps.dispose()
     this.leases.dispose()
     this.db.close()
   }

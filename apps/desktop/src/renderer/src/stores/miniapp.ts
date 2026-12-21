@@ -5,8 +5,8 @@ import { useChatStore } from './chat'
 import { closeMiniAppTab, openMiniAppTab } from '@/lib/activity/activity-panel-api'
 import { LAYOUT, maxPanelWidth } from '@/lib/layout-constants'
 import { roundedBounds } from '@/hooks/useSlotBounds'
-import { NO_PROJECT_KEY } from '@superone/shared/miniapp-url'
-import type { MiniAppEntry, MiniAppInstallResult, MiniAppPreviewResult, MiniAppHostInfo } from '@superone/shared/miniapp-types'
+import { encodeMiniAppOrigin, miniAppPartition, NO_PROJECT_KEY } from '@superone/shared/miniapp-url'
+import type { MiniAppEntry, MiniAppHostInfo, MiniAppInstallResult, MiniAppPreviewResult } from '@superone/shared/miniapp-types'
 import { withoutKey } from '@/lib/record'
 
 function activeSessionId(projectDir: string): string {
@@ -19,7 +19,18 @@ function activeSessionId(projectDir: string): string {
   return proj?._activeSessionId ?? ''
 }
 
-export function makeInstanceKey(appId: string, projectId: string | null): string {
+function makeClientId(): string {
+  return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `client-${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+export function miniAppStoreKey(environmentId: string, projectId: string | null, appId: string): string {
+  return `${environmentId}:${projectId ?? NO_PROJECT_KEY}:${appId}`
+}
+
+export function makeInstanceKey(appId: string, projectId: string | null, environmentId?: string): string {
+  if (environmentId) return miniAppStoreKey(environmentId, projectId, appId)
   return `${appId}:${projectId ?? NO_PROJECT_KEY}`
 }
 
@@ -38,6 +49,10 @@ export interface OpenAppEntry {
   entry: MiniAppEntry
   projectDir: string
   projectId: string | null
+  environmentId?: string
+  originHost?: string
+  partition?: string
+  clientId?: string
   holderSessions: Set<string>
 }
 
@@ -55,16 +70,16 @@ export interface MiniAppSlot {
 }
 
 export interface MiniAppPanelOptions {
-  /** False while the Activity panel is closed: lay the tab out without showing the panel. */
   reveal?: boolean
-  /** The session that holds the app; defaults to the project's active session. */
   sessionId?: string
+  environmentId?: string
 }
 
 interface MiniAppStoreState {
   apps: MiniAppEntry[]
   loaded: boolean
   _lastProjectDir: string | undefined
+  _lastEnvironmentId: string | undefined
   _iconRev: number
   pendingInstall: MiniAppPreviewResult | null
 
@@ -72,14 +87,16 @@ interface MiniAppStoreState {
   slots: Record<string, MiniAppSlot>
 
   hosts: MiniAppHostInfo[]
+  connectionStates: Record<string, 'connected' | 'reconnecting' | 'stopped'>
 
   devControls: Record<string, MiniAppDevControls>
   registerDevControls: (instanceKey: string, controls: MiniAppDevControls) => void
   unregisterDevControls: (instanceKey: string) => void
 
-  fetchApps: (projectDir?: string) => Promise<void>
-  refreshApps: (projectDir?: string) => Promise<void>
-  previewInstall: (s1appPath: string) => Promise<MiniAppPreviewResult>
+  setConnectionState: (environmentId: string, state: 'connected' | 'reconnecting' | 'stopped') => void
+  fetchApps: (projectDir?: string, environmentId?: string) => Promise<void>
+  refreshApps: (projectDir?: string, environmentId?: string) => Promise<void>
+  previewInstall: (s1appPath: string, environmentId?: string) => Promise<MiniAppPreviewResult>
   confirmInstall: (projectDir?: string, preapprovedTools?: string[]) => Promise<MiniAppInstallResult>
   cancelInstall: () => Promise<void>
   uninstallApp: (appId: string, installDir?: string) => Promise<void>
@@ -111,6 +128,7 @@ export const useMiniAppStore = create<MiniAppStoreState>((set, get) => {
     apps: [],
     loaded: false,
     _lastProjectDir: undefined,
+    _lastEnvironmentId: undefined,
     _iconRev: 0,
     pendingInstall: null,
 
@@ -118,6 +136,7 @@ export const useMiniAppStore = create<MiniAppStoreState>((set, get) => {
     slots: {},
 
     hosts: [],
+    connectionStates: {},
 
     devControls: {},
     registerDevControls: (instanceKey, controls) =>
@@ -130,18 +149,28 @@ export const useMiniAppStore = create<MiniAppStoreState>((set, get) => {
         return { devControls: next }
       }),
 
-    fetchApps: async (projectDir?: string) => {
+    setConnectionState: (environmentId, state) =>
+      set((s) => ({ connectionStates: { ...s.connectionStates, [environmentId]: state } })),
+
+    fetchApps: async (projectDir?: string, environmentId?: string) => {
       const state = get()
-      if (state.loaded && state._lastProjectDir === projectDir) return
-      const apps = await window.miniapp.list(projectDir)
-      set({ apps, loaded: true, _lastProjectDir: projectDir })
+      if (state.loaded && state._lastProjectDir === projectDir && state._lastEnvironmentId === environmentId) return
+      const apps = environmentId && window.miniapp.envList
+        ? await window.miniapp.envList(environmentId, useAppStore.getState().currentProjectId)
+        : await window.miniapp.list(projectDir)
+      set({ apps, loaded: true, _lastProjectDir: projectDir, _lastEnvironmentId: environmentId })
     },
-    refreshApps: async (projectDir?: string) => {
-      const apps = await window.miniapp.list(projectDir)
-      set({ apps, loaded: true, _lastProjectDir: projectDir, _iconRev: get()._iconRev + 1 })
+    refreshApps: async (projectDir?: string, environmentId?: string) => {
+      const envId = environmentId ?? get()._lastEnvironmentId
+      const apps = envId && window.miniapp.envList
+        ? await window.miniapp.envList(envId, useAppStore.getState().currentProjectId)
+        : await window.miniapp.list(projectDir)
+      set({ apps, loaded: true, _lastProjectDir: projectDir, _lastEnvironmentId: envId, _iconRev: get()._iconRev + 1 })
     },
-    previewInstall: async (s1appPath: string) => {
-      const preview = await window.miniapp.preview(s1appPath)
+    previewInstall: async (s1appPath: string, environmentId?: string) => {
+      const preview = environmentId && window.miniapp.envUploadPreview
+        ? await window.miniapp.envUploadPreview({ environmentId, s1appPath })
+        : await window.miniapp.preview(s1appPath)
       set({ pendingInstall: preview })
       return preview
     },
@@ -165,12 +194,20 @@ export const useMiniAppStore = create<MiniAppStoreState>((set, get) => {
       if (openInstances.length > 0) {
         for (const [, v] of openInstances) {
           for (const sid of v.holderSessions) {
-            await window.miniapp.close(appId, v.projectDir, sid)
+            if (v.environmentId && window.miniapp.envClose && v.clientId) {
+              await window.miniapp.envClose({
+                environmentId: v.environmentId,
+                projectId: v.projectId,
+                appId,
+                clientId: v.clientId,
+                sessionId: sid,
+              })
+            } else {
+              await window.miniapp.close(appId, v.projectDir, sid)
+            }
           }
         }
-        for (const [key] of openInstances) {
-          closeMiniAppTab(key)
-        }
+        for (const [key] of openInstances) closeMiniAppTab(key)
         set((s) => {
           const nextOpenApps = { ...s.openApps }
           const nextSlots = { ...s.slots }
@@ -178,10 +215,7 @@ export const useMiniAppStore = create<MiniAppStoreState>((set, get) => {
             delete nextOpenApps[key]
             delete nextSlots[key]
           }
-          return {
-            openApps: nextOpenApps,
-            slots: nextSlots,
-          }
+          return { openApps: nextOpenApps, slots: nextSlots }
         })
       }
       await window.miniapp.uninstall(appId, installDir)
@@ -189,10 +223,30 @@ export const useMiniAppStore = create<MiniAppStoreState>((set, get) => {
     },
     openAppInPanel: async (entry: MiniAppEntry, projectDir: string, opts?: MiniAppPanelOptions) => {
       const projectId = useAppStore.getState().currentProjectId
-      const instanceKey = makeInstanceKey(entry.id, projectId)
+      const environmentId = opts?.environmentId
+      const instanceKey = makeInstanceKey(entry.id, projectId, environmentId)
       const sid = opts?.sessionId ?? activeSessionId(projectDir)
       const existing = get().openApps[instanceKey]
-      await window.miniapp.open(entry.id, projectDir, sid)
+      const clientId = existing?.clientId ?? makeClientId()
+      let originHost = existing?.originHost
+      let partition = existing?.partition
+      if (window.miniapp.envOpen) {
+        const opened = await window.miniapp.envOpen({
+          environmentId,
+          projectId,
+          appId: entry.id,
+          clientId,
+          sessionId: sid || undefined,
+        })
+        originHost = opened.originHost
+        partition = opened.partition
+      } else {
+        await window.miniapp.open(entry.id, projectDir, sid)
+        if (environmentId) {
+          originHost = encodeMiniAppOrigin(environmentId, projectId, entry.id)
+          partition = miniAppPartition(environmentId, entry.id)
+        }
+      }
       if (existing) {
         if (!existing.holderSessions.has(sid)) {
           set((s) => ({
@@ -200,6 +254,9 @@ export const useMiniAppStore = create<MiniAppStoreState>((set, get) => {
               ...s.openApps,
               [instanceKey]: {
                 ...existing,
+                originHost,
+                partition,
+                clientId,
                 holderSessions: new Set([...existing.holderSessions, sid]),
               },
             },
@@ -216,13 +273,15 @@ export const useMiniAppStore = create<MiniAppStoreState>((set, get) => {
             entry,
             projectDir,
             projectId,
+            ...(environmentId ? { environmentId } : {}),
+            ...(originHost ? { originHost } : {}),
+            ...(partition ? { partition } : {}),
+            clientId,
             holderSessions: new Set([sid]),
           },
         },
       }))
-      if (entry.manifest.preferWidth) {
-        applyPreferWidth(entry.manifest.preferWidth)
-      }
+      if (entry.manifest.preferWidth) applyPreferWidth(entry.manifest.preferWidth)
       openMiniAppTab(instanceKey, entry.id, entry.manifest.name, opts)
     },
 
@@ -232,20 +291,23 @@ export const useMiniAppStore = create<MiniAppStoreState>((set, get) => {
       const appId = open.entry.id
       const projectDir = open.projectDir
       const sid = activeSessionId(projectDir)
-
       closeMiniAppTab(instanceKey)
-
-      await window.miniapp.close(appId, projectDir, sid)
-
+      if (window.miniapp.envClose && open.clientId) {
+        await window.miniapp.envClose({
+          environmentId: open.environmentId,
+          projectId: open.projectId,
+          appId,
+          clientId: open.clientId,
+          sessionId: sid || undefined,
+        })
+      } else {
+        await window.miniapp.close(appId, projectDir, sid)
+      }
       const remainingHolders = new Set(open.holderSessions)
       remainingHolders.delete(sid)
-
       if (remainingHolders.size > 0) {
         set((s) => ({
-          openApps: {
-            ...s.openApps,
-            [instanceKey]: { ...open, holderSessions: remainingHolders },
-          },
+          openApps: { ...s.openApps, [instanceKey]: { ...open, holderSessions: remainingHolders } },
           slots: withoutKey(s.slots, instanceKey),
         }))
         return

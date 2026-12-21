@@ -976,9 +976,9 @@ interface MiniAppAPI {
   onHostAction(handler: (request: { requestId: string; appId: string; projectDir: string; action: string; args: Record<string, unknown> }) => void): () => void
   hostActionResult(requestId: string, result?: unknown, error?: string): void
   notifyContextConsumed(appIds: string[]): void
-  hostList(): Promise<Array<{ appId: string; projectDir: string; name: string; since: number; ready: boolean; background: boolean; statusText?: string }>>
+  hostList(): Promise<MiniAppHostInfo[]>
   hostStop(projectDir: string, appId: string): Promise<void>
-  onHostState(callback: (plugins: Array<{ appId: string; projectDir: string; name: string; since: number; ready: boolean; background: boolean; statusText?: string }>) => void): () => void
+  onHostState(callback: (plugins: MiniAppHostInfo[]) => void): () => void
   detectDev(projectDir: string): Promise<MiniAppEntry[]>
   onDevAppReady(callback: (projectDir: string, appId: string) => void): () => void
   preview(s1appPath: string): Promise<MiniAppPreviewResult>
@@ -998,6 +998,23 @@ interface MiniAppAPI {
     setEnabled(appId: string, scope: 'user' | 'project', enabled: boolean, projectDir?: string): Promise<void>
     revealSource(appId: string): Promise<void>
   }
+  registerOrigin(input: { environmentId: string; projectId: string | null; appId: string; isDev?: boolean; devServerPort?: number }): Promise<{ originHost: string; partition: string }>
+  envList(environmentId: string | undefined, projectId: string | null): Promise<Array<MiniAppEntry & { isDev: boolean; devServerPort?: number }>>
+  envOpen(input: { environmentId?: string; projectId: string | null; appId: string; clientId: string; sessionId?: string }): Promise<{ host: unknown; entry: MiniAppEntry & { isDev: boolean; devServerPort?: number }; originHost: string; partition: string }>
+  envClose(input: { environmentId?: string; projectId: string | null; appId: string; clientId: string; sessionId?: string }): Promise<void>
+  envRpc(input: { environmentId?: string; projectId: string | null; appId: string; clientId: string; sessionId?: string; invocationId: string; method: string; params?: unknown }): Promise<unknown>
+  envRpcCancel(input: { environmentId?: string; projectId: string | null; appId: string; invocationId: string }): Promise<void>
+  envHostList(environmentId?: string): Promise<MiniAppHostInfo[]>
+  envHostStop(input: { environmentId?: string; projectId: string | null; appId: string }): Promise<void>
+  envHostRestart(input: { environmentId?: string; projectId: string | null; appId: string }): Promise<MiniAppHostInfo>
+  envDevServer(input: { environmentId?: string; projectId: string | null; appId: string }): Promise<{ running: boolean; port?: number; origin?: string }>
+  envInterceptSubmit(input: { environmentId?: string; sessionId: string; callId: string; userInput: Record<string, unknown> }): Promise<void>
+  envInterceptCancel(input: { environmentId?: string; sessionId: string; callId: string; reason?: string }): Promise<void>
+  envUploadPreview(input: { environmentId?: string; s1appPath: string }): Promise<MiniAppPreviewResult>
+  downloadFile(input: { environmentId?: string; projectId: string | null; appId: string; path: string; suggestedName?: string }): Promise<{ savedPath: string | null; cancelled: boolean }>
+  remoteDragUrl(input: { environmentId: string; projectId: string | null; appId: string; path: string }): Promise<{ downloadUrl: string; fileName: string; contentType: string }>
+  onEnvEvent(callback: (payload: { environmentId: string; projectId: string | null; appId: string; event: { type: 'miniapp_event'; event: string; payload?: unknown; targetClientId?: string } }) => void): () => void
+  onRemoteUiAction(callback: (payload: { toolName: 'miniapp_open' | 'miniapp_dev_preview' | 'miniapp_dev_reload'; sessionId: string; args: Record<string, unknown>; originHost?: string; partition?: string }) => void): () => void
 }
 
 interface TerminalAPI {

@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+const mockToast = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+  warning: vi.fn(),
+  info: vi.fn(),
+}))
+vi.mock('sonner', () => ({ toast: mockToast }))
 import { handleMiniAppMessage } from './miniapp-message-handler'
 
 const mockMiniapp = {
@@ -68,6 +75,17 @@ describe('handleMiniAppMessage', () => {
     ]) {
       expect(handleMiniAppMessage(type, {}, appId, projectDir, send)).toBe(false)
     }
+  })
+
+  it('dispatches miniapp-host-toast using type or toastType', () => {
+    expect(handleMiniAppMessage('miniapp-host-toast', { message: 'Saved', type: 'success' }, appId, projectDir, send)).toBe(true)
+    expect(mockToast.success).toHaveBeenCalledWith('Saved')
+    expect(handleMiniAppMessage('miniapp-host-toast', { message: 'Oops', type: 'error' }, appId, projectDir, send)).toBe(true)
+    expect(mockToast.error).toHaveBeenCalledWith('Oops')
+    expect(handleMiniAppMessage('miniapp-host-toast', { message: 'Heads up', type: 'warning' }, appId, projectDir, send)).toBe(true)
+    expect(mockToast.warning).toHaveBeenCalledWith('Heads up')
+    expect(handleMiniAppMessage('miniapp-host-toast', { message: 'Legacy', toastType: 'success' }, appId, projectDir, send)).toBe(true)
+    expect(mockToast.success).toHaveBeenCalledWith('Legacy')
   })
 
 

@@ -2493,6 +2493,15 @@ export class EnvironmentHost {
             this.remoteWindows.delete(key)
             notifySessionClosed({ environmentId: connectionId, sessionId: input.sessionId })
           }
+          if (
+            envelope.eventType === SESSION_DURABLE_EVENT.miniappToolInterceptOpen
+            || envelope.eventType === SESSION_DURABLE_EVENT.miniappToolInterceptClear
+          ) {
+            void import('./remote-miniapp-intercept-bridge').then((m) =>
+              m.forwardRemoteMiniAppInterceptEvent(connectionId, input.sessionId, input.projectPath ?? '', envelope),
+            )
+            return
+          }
           for (const agentEvent of mapper.map(envelope)) {
             if (agentEvent.type === 'transcript_window') {
               // Other holders on this connection belong to phones this desktop relays.

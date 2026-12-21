@@ -17,6 +17,7 @@ import { startNodeServer, type NodeServerHandle } from './server/node-server'
 import { NodeTerminalManager } from './terminal/manager'
 import { createNodeTerminalTools } from './terminal/agent-tools'
 import { createNodeAutomationTools } from './automations/agent-tools'
+import { createNodeMiniAppTools } from './miniapp/agent-tools'
 import { ProjectRegistry } from './workspace/project-registry'
 import { WorkspaceFsService } from '@superone/runtime/workspace/fs-service'
 import { WorkspaceGitService } from '@superone/runtime/workspace/git-service'
@@ -70,6 +71,9 @@ import { ArtifactZoneService } from '@superone/runtime/workspace'
 import { withSessionZone } from './session/session-zone-runner'
 import { NodeBotToolsReloader, type BotToolsReloadScope } from './session/node-bot-tools'
 import { recordNodeRestartResumes, resumeNodeSessionsAfterRestart } from './session/restart-resume'
+import { MiniAppRuntime } from '@superone/runtime/miniapp'
+import { resolveCliReleaseVersion } from './cli-release-version'
+import { resolveCliMiniAppEntryPath, resolveCliMiniAppSharedDtsDir, resolveMiniAppSuperoneHome } from './miniapp-paths'
 import {
   createSessionProviderStore,
   type SessionProviderStore,
@@ -100,6 +104,7 @@ export interface NodeRuntime {
   webhookSecrets: WebhookSecretStore
   webhookService: NodeWebhookService
   sessionProviders: SessionProviderStore
+  miniApps: MiniAppRuntime
   /** Loopback Host Action MCP (browser_snapshot → desktop). Null when disabled. */
   hostActionMcp: HostActionMcpServerHandle | null
   botToolsReloader: NodeBotToolsReloader
@@ -166,6 +171,62 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
 
   const automations = createAutomationStore(db, (projectId) => projects.get(projectId)?.path ?? null)
 
+  let miniAppVersion = '0.0.0'
+  try {
+    miniAppVersion = resolveCliReleaseVersion()
+  } catch {
+    miniAppVersion = process.env.SUPERONE_CLI_VERSION?.trim() || '0.0.0'
+  }
+  const miniApps = new MiniAppRuntime({
+    environmentId: identity.environmentId,
+    superoneHome: resolveMiniAppSuperoneHome(config.nodeHome),
+    version: miniAppVersion,
+    resolveProjectDir: (projectId) => projects.get(projectId)?.path ?? null,
+    listProjectDirs: () => projects.list().map((project) => project.path),
+    sharedDtsDir: resolveCliMiniAppSharedDtsDir(),
+    hostManager: {
+      entryModulePath: resolveCliMiniAppEntryPath(),
+    },
+    onToolInterceptSubmit: (sessionId, callId, userInput) => {
+      if (!sessionsRef) throw new Error('session runtime not ready')
+      sessionsRef.submitMiniAppToolIntercept(sessionId, callId, userInput)
+    },
+    onToolInterceptCancel: (sessionId, callId, reason) => {
+      if (!sessionsRef) throw new Error('session runtime not ready')
+      sessionsRef.cancelMiniAppToolIntercept(sessionId, callId, reason)
+    },
+  })
+  const miniAppTools = createNodeMiniAppTools({
+    runtime: miniApps,
+    resolveProjectId: (sessionId) => sessionsRef?.get(sessionId)?.projectId ?? null,
+    confirmToolCall: (input) => {
+      if (!sessionsRef) return Promise.resolve({ action: 'cancel' })
+      return sessionsRef.requestMiniAppToolConfirm(input.sessionId, input)
+    },
+    awaitToolIntercept: (input) => {
+      if (!sessionsRef) return Promise.resolve({ status: 'cancelled', reason: 'session runtime not ready' })
+      return sessionsRef.awaitMiniAppToolIntercept(input)
+    },
+    dispatchControllerAction: async ({ sessionId, toolName, args, signal }) => {
+      const sessions = sessionsRef
+      if (!sessions || !sessions.get(sessionId)?.controllerClientSessionId) {
+        return { ok: false, note: 'No desktop UI attached; tools remain callable.' }
+      }
+      try {
+        const res = await sessions.requestHostAction({
+          sessionId,
+          toolName,
+          toolGroup: HOST_ACTION_TOOL_GROUPS.superone,
+          args,
+          replayPolicy: 'unsafe',
+          signal,
+        })
+        return { ok: res.state === 'succeeded' }
+      } catch {
+        return { ok: false, note: 'Controller UI action unavailable.' }
+      }
+    },
+  })
   const automationTools = createNodeAutomationTools({
     store: automations,
     session: (sessionId) => sessionsRef?.get(sessionId) ?? null,
@@ -252,6 +313,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     }),
     terminal: terminalTools,
     automation: automationTools,
+    miniApp: miniAppTools,
     resolveBotOwner: (sessionId) => sessionsRef?.get(sessionId)?.botOwner,
     botWork: (sessionId, args) => {
       if (!collaborationRef) throw Object.assign(new Error('collab not ready'), { code: 'failed_precondition' })
@@ -405,6 +467,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
   const botToolsReloader = new NodeBotToolsReloader({
     sessions,
     runner: turnRunner,
+    miniApps,
   })
   botToolsReloaderRef = botToolsReloader
   const sessionListNotices = createNodeSessionListNotices({
@@ -528,6 +591,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     simulatedHarness,
     topicNotices: sessionListNotices.topicNotices,
     botToolsReloader,
+    miniApps,
   })
 
   sessions.scheduledSends.start(sessionListNotices.scheduledSendChanged, simulatedHarness ? 200 : undefined)
@@ -597,6 +661,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     webhookSecrets,
     webhookService,
     sessionProviders,
+    miniApps,
     hostActionMcp,
     botToolsReloader,
     server,
@@ -619,6 +684,8 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
       webhookService.dispose()
       await disposePromise
       await hostActionMcp.stop().catch(() => {})
+      miniApps.hostManager.stopAll()
+      miniApps.stateStore.closeAll()
       workspaceWatch.closeAll()
       workspaceTailWatch.closeAll()
       terminals.killAll()

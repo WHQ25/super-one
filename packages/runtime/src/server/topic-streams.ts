@@ -2,6 +2,10 @@ import type { TerminalEvent } from '@superone/shared/agent-types'
 import type { DraftChangedEvent } from '@superone/shared/environment/draft-rpc'
 import { withoutDraftAttachmentBytes } from '@superone/shared/environment/draft-content'
 import { TERMINAL_LIST_EVENT_TYPES, TOPIC_WILDCARD, type TopicRef } from '@superone/shared/environment/topics'
+import type { MiniAppHostsTopicPayload } from '@superone/shared/environment/miniapp-rpc'
+import type { MiniAppHostInfo, MiniAppHostLogEvent } from '@superone/shared/miniapp-types'
+import { miniAppInstanceId } from '@superone/shared/miniapp-url'
+import type { MiniAppEventDelivery } from '../miniapp/runtime'
 import type { EventStreamHandle } from './event-stream'
 import { DRAFT_SAVE_INTERVAL_MS } from '../stream/delivery-policy'
 export { DRAFT_SAVE_INTERVAL_MS } from '../stream/delivery-policy'
@@ -107,6 +111,59 @@ export function openDraftStream(opts: {
       for (const draftId of [...pending.keys()]) cancel(draftId)
     },
   }
+}
+
+export function openMiniAppHostsStream(opts: {
+  source: {
+    onHostsChanged?(listener: (hosts: MiniAppHostInfo[]) => void): () => void
+    onHostLog?(listener: (log: MiniAppHostLogEvent) => void): () => void
+  }
+  environmentId: string
+  topics: readonly TopicRef[]
+  push: (event: MiniAppHostsTopicPayload) => void
+}): EventStreamHandle {
+  let following = false
+  const setTopics = (topics: readonly TopicRef[]) => {
+    following = topics.some((topic) => topic.kind === 'miniappHosts' && topic.environmentId === opts.environmentId)
+  }
+  setTopics(opts.topics)
+  const offHosts = opts.source.onHostsChanged?.((hosts) => {
+    if (following) opts.push({ type: 'miniapp_hosts_changed', hosts })
+  })
+  const offLog = opts.source.onHostLog?.((log) => {
+    if (following) opts.push({ type: 'miniapp_host_log', log })
+  })
+  return {
+    setTopics,
+    close: () => {
+      offHosts?.()
+      offLog?.()
+    },
+  }
+}
+
+export function openMiniAppEventsStream(opts: {
+  source: { onEvent(listener: (delivery: MiniAppEventDelivery) => void): () => void }
+  environmentId: string
+  topics: readonly TopicRef[]
+  push: (instanceId: string, event: MiniAppEventDelivery['event']) => void
+}): EventStreamHandle {
+  let instances = new Set<string>()
+  const setTopics = (topics: readonly TopicRef[]) => {
+    instances = new Set()
+    for (const topic of topics) {
+      if (topic.kind === 'miniapp' && topic.environmentId === opts.environmentId) {
+        instances.add(topic.instanceId)
+      }
+    }
+  }
+  setTopics(opts.topics)
+  const off = opts.source.onEvent((delivery) => {
+    const instanceId = miniAppInstanceId(delivery.projectId, delivery.appId)
+    if (!instances.has(instanceId)) return
+    opts.push(instanceId, delivery.event)
+  })
+  return { setTopics, close: off }
 }
 
 /** One handle over a stream's parts: topic changes and close reach each. */

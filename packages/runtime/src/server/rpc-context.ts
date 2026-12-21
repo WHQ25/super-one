@@ -35,7 +35,7 @@ import type {
   SessionRuntime,
 } from '../session/index'
 import type { CleanupConfirmOutcome, SessionCleanupConfirmInput, SessionConfigConfirmInput } from '../session/types'
-import type { HarnessInstallationStatus, SessionDetailMessage, SessionStreamMessage, TerminalStreamMessage, DraftStreamMessage, ClientStreamMessage, TopicNoticeMessage, TopicNoticeFrame } from '@superone/shared/environment'
+import type { HarnessInstallationStatus, SessionDetailMessage, SessionStreamMessage, TerminalStreamMessage, DraftStreamMessage, MiniAppHostsStreamMessage, MiniAppEventStreamMessage, ClientStreamMessage, TopicNoticeMessage, TopicNoticeFrame } from '@superone/shared/environment'
 import type { TopicRef, TopicVersionCursor } from '@superone/shared/environment/topics'
 import type { SessionHistoryIndex } from '@superone/shared/session-history-index'
 import type { AgentEvent, ChatMessage, TerminalEvent, TerminalListItem, QuestionAnnotations, SessionForkRequest, SessionForkResult } from '@superone/shared/agent-types'
@@ -45,6 +45,7 @@ import type { DeliveryPolicy } from '../stream/delivery-policy'
 import type { DraftsPort } from './rpc-drafts'
 import type { ArtifactZoneService } from '../workspace/artifact-zone'
 import type { McpAppsPort } from './rpc-mcp-apps'
+import type { MiniAppsPort } from './rpc-miniapps-port'
 import type { AuthenticatedClient } from './auth-service'
 import type { EventStreamFlow, EventStreamHandle } from './event-stream'
 import type { NodeIdentity } from './identity'
@@ -668,6 +669,7 @@ export interface RpcContext {
   artifacts?: ArtifactZonePort
   /** MCP App state, resources and provider calls of this host's sessions (`mcpApps.*`). */
   mcpApps?: McpAppsPort
+  miniApps?: MiniAppsPort
   /** Composer drafts and their leases (`draft.*`). */
   drafts?: DraftsPort
   /**
@@ -755,7 +757,7 @@ export interface RpcStreams {
   close(subscriptionId: string): void
   /** The open stream with this id, if any. */
   get(subscriptionId: string): EventStreamHandle | undefined
-  push(message: SessionStreamMessage | SessionDetailMessage | TerminalStreamMessage | DraftStreamMessage | ClientStreamMessage | TopicNoticeMessage): void
+  push(message: SessionStreamMessage | SessionDetailMessage | TerminalStreamMessage | DraftStreamMessage | MiniAppHostsStreamMessage | MiniAppEventStreamMessage | ClientStreamMessage | TopicNoticeMessage): void
   /** The connection's pace, for flow-controlled streams. */
   flow?: EventStreamFlow
   /** End every open stream on this connection with an explicit reason. */

@@ -16,11 +16,17 @@ export interface MiniAppAuthor {
   url?: string
 }
 
+export interface MiniAppInstanceRef {
+  environmentId: string
+  projectId: string | null
+  appId: string
+}
+
 export interface MiniAppManifest {
   appId: string
   name: string
-  /** Node.js entrypoint loaded inside the app's dedicated MiniApp Host process. */
   main: string
+  apiVersion?: 2
   version?: string
   author?: MiniAppAuthor
   description?: string
@@ -119,14 +125,40 @@ export function isDevAppEntry(entry: MiniAppEntry): boolean {
 }
 
 export interface MiniAppHostInfo {
+  environmentId: string
+  projectId: string | null
   appId: string
-  projectDir: string
   name: string
   since: number
   ready: boolean
-  /** Mirrors `MiniAppManifest.background` — only these outlive their panel. */
   background: boolean
   statusText?: string
+}
+
+export interface MiniAppClientInfo {
+  clientId: string
+  sessionId?: string
+  surface: 'desktop' | 'mobile'
+}
+
+export type MiniAppAssetResponse =
+  | { status: 304; etag: string; devServerPort?: number }
+  | {
+      status: 200
+      contentType: string
+      csp?: string
+      etag: string
+      bodyBase64: string
+      totalBytes?: number
+      range?: { start: number; end: number; total: number }
+      devServerPort?: number
+    }
+
+export interface MiniAppDevServerStatus {
+  active: boolean
+  url?: string
+  port?: number
+  reachable?: boolean
 }
 
 export interface DevRegistryEntry {
@@ -159,6 +191,9 @@ export interface MiniAppToolInterceptOpenRequest {
   agentInput: Record<string, unknown>
   template: string
   templatePath: string
+  environmentId?: string
+  projectId?: string | null
+  sessionId?: string
 }
 
 export interface MiniAppToolInterceptSubmitPayload {
@@ -239,12 +274,33 @@ export type MiniAppBridgeMessageType =
   | 'composer-open'
   | 'composer-result'
   | 'composer-dispose'
+  | 'miniapp-backend-call'
+  | 'miniapp-backend-cancel'
+  | 'miniapp-backend-result'
+  | 'miniapp-backend-event'
+  | 'miniapp-backend-state'
+  | 'miniapp-host-toast'
+  | 'miniapp-host-open-external'
+  | 'miniapp-host-clipboard-read'
+  | 'miniapp-host-clipboard-write'
+  | 'miniapp-host-reveal-in-folder'
+  | 'miniapp-host-download-file'
+  | 'miniapp-host-result'
+  | 'miniapp-agent-send-prompt'
+  | 'miniapp-agent-set-context'
+  | 'miniapp-agent-clear-context'
+  | 'miniapp-agent-context-consumed'
+  | 'miniapp-agent-result'
+  | 'miniapp-layout-snapshot'
+  | 'miniapp-layout-act'
+  | 'miniapp-layout-result'
   | 'miniapp-node-post-message'
   | 'miniapp-node-message'
   | 'miniapp-theme'
   | 'miniapp-locale'
   | 'miniapp-ready'
   | 'miniapp-resize'
+  | 'miniapp-ui-start-drag'
   | 'miniapp-ui-tooltip-show'
   | 'miniapp-ui-tooltip-hide'
   | 'miniapp-ui-contextmenu'

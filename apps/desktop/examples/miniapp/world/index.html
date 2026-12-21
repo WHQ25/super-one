@@ -22,13 +22,7 @@
   <button id="ask-btn">Ask Agent to Greet</button>
   <div id="files"></div>
   <script>
-    superone.node.onMessage(function(message) {
-      if (!message) return;
-      if (message.type === 'workspace-files') {
-        document.getElementById('files').textContent = 'Files: ' + message.files.join(', ');
-        return;
-      }
-      if (message.type !== 'display-message') return;
+    superone.backend.on('display-message', function(message) {
       var container = document.getElementById('messages');
       if (container.querySelector('p')) container.innerHTML = '';
       var div = document.createElement('div');
@@ -37,10 +31,12 @@
       container.appendChild(div);
     });
 
-    superone.node.postMessage({ type: 'list-files' });
+    superone.backend.call('list-files').then(function(res) {
+      document.getElementById('files').textContent = 'Files: ' + res.files.join(', ');
+    }).catch(function() {});
 
     document.getElementById('ask-btn').onclick = function() {
-      superone.node.postMessage({ type: 'send-prompt', text: 'Say hello using the hello__show_message tool' });
+      superone.agent.sendPrompt('Say hello using the hello__show_message tool');
     };
   </script>
 </body>

@@ -56,6 +56,7 @@ function host(): RpcContext {
     drafts: port,
     artifacts: port,
     mcpApps: port,
+    miniApps: port,
     streams: {
       open: () => undefined,
       close: () => undefined,

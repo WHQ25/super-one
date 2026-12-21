@@ -8,6 +8,7 @@
 
 import { RequestCoalescer, canonicalJson } from '../request-coalescer'
 import type { DetailUpdate } from './detail'
+import type { MiniAppHostsTopicPayload, MiniAppTopicEvent } from './miniapp-rpc'
 import type { DraftStreamMessage, SessionDetailMessage, SessionStreamFrame, SessionStreamMessage, TerminalStreamMessage, TopicNoticeFrame, TopicNoticeMessage } from './events'
 import type { RpcError } from './rpc'
 import type { HandshakeGenerations } from './protocol'
@@ -55,7 +56,8 @@ export interface RpcStreamHandlers {
   onTerminal?(event: TerminalStreamMessage['event']): void
   onDraft?(event: DraftStreamMessage['event']): void
   onTopic?(frame: TopicNoticeFrame): void
-  /** The connection ended; the stream with it. */
+  onMiniAppHosts?(event: MiniAppHostsTopicPayload): void
+  onMiniApp?(instanceId: string, event: MiniAppTopicEvent): void
   onEnd(err: Error): void
 }
 
@@ -145,6 +147,16 @@ export class RpcConnection {
     if (msg.type === 'topic') {
       const { subscriptionId, frame } = message as TopicNoticeMessage
       this.streams.get(subscriptionId)?.onTopic?.(frame)
+      return true
+    }
+    if (msg.type === 'miniappHosts') {
+      const { subscriptionId, event } = message as { subscriptionId: string; event: MiniAppHostsTopicPayload }
+      this.streams.get(subscriptionId)?.onMiniAppHosts?.(event)
+      return true
+    }
+    if (msg.type === 'miniapp') {
+      const { subscriptionId, instanceId, event } = message as { subscriptionId: string; instanceId: string; event: MiniAppTopicEvent }
+      this.streams.get(subscriptionId)?.onMiniApp?.(instanceId, event)
       return true
     }
     if (msg.type === 'detail') {

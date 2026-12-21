@@ -130,6 +130,8 @@ export const SESSION_DURABLE_EVENT = {
   planResponded: 'session.plan_responded',
   planTimeout: 'session.plan_timeout',
   planAborted: 'session.plan_aborted',
+  miniappToolInterceptOpen: 'session.miniapp_tool_intercept_open',
+  miniappToolInterceptClear: 'session.miniapp_tool_intercept_clear',
   statusChanged: 'session.status_changed',
   /** Lossless harness AgentEvent payload for desktop-equivalent remote rendering. */
   agentEvent: 'session.agent_event',

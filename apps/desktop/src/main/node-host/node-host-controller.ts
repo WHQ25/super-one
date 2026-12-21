@@ -37,6 +37,7 @@ import { installDesktopMeshHooks } from './desktop-roster-keystore'
 import { getEnvironmentHost } from '../environment/environment-host'
 import { InProcessRpcClient } from '../environment/in-process-rpc-client'
 import { defaultDesktopNodePort, desktopNodeHostPaths } from './paths'
+import { superoneHome } from '../superone-home'
 import { desktopRestorePorts } from '../session/session-restore-ports'
 import { getMcpAppResourceStore } from '../mcp-apps/resource-store'
 
@@ -171,6 +172,7 @@ export function openDesktopDomain(sessions: NodeHostSessionManager, phonePorts: 
     ...phonePorts,
     drafts: localDraftStore(),
     userDataDir: app.getPath('userData'),
+    miniAppsHome: superoneHome(),
     appVersion: app.getVersion(),
     sessions,
     sideChats: {
@@ -233,8 +235,16 @@ export function openDesktopDomain(sessions: NodeHostSessionManager, phonePorts: 
     },
     agentSettings: () => desktopAgentSettings(readAppSettings()),
     config: { sessionProviders: clientSessionProviderStore(), automations: createDesktopAutomationsPort() },
+    onMiniAppToolInterceptSubmit: (_sessionId, callId, userInput) => {
+      void import('../mcp/superone-mcp-server').then((m) => m.submitToolIntercept(callId, userInput))
+    },
+    onMiniAppToolInterceptCancel: (_sessionId, callId, reason) => {
+      void import('../mcp/superone-mcp-server').then((m) => m.cancelToolIntercept(callId, reason))
+    },
   })
   getEnvironmentHost().registry.getLocal().bindProtocol(new InProcessRpcClient(domain))
+  const activeDomain = domain
+  void import('../miniapp/desktop-miniapp-runtime').then((m) => m.setDesktopMiniAppRuntime(activeDomain.miniApps))
   scheduleNodeEventCompact(domain)
   return domain
 }

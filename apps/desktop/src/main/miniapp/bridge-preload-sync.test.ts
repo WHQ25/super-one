@@ -2,27 +2,26 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 
-describe('WebView preload shared runtime', () => {
-  const runtimeSrc = readFileSync(join(__dirname, '../../../../../packages/shared/src/miniapp-api-runtime.js'), 'utf-8')
+describe('WebView preload shared bridge', () => {
+  const guestApiSrc = readFileSync(join(__dirname, '../../../../../packages/shared/src/miniapp-bridge/guest-api.ts'), 'utf-8')
   const preloadSrc = readFileSync(join(__dirname, '../../preload/miniapp-preload.ts'), 'utf-8')
 
-  it('runtime exports createSuperoneApi', () => {
-    expect(runtimeSrc).toContain('function createSuperoneApi(transport, version, opts)')
+  it('shared guest bridge exports createSuperoneApi', () => {
+    expect(guestApiSrc).toContain('export function createSuperoneApi(')
   })
 
-  it('runtime exports startSuperoneResize', () => {
-    expect(runtimeSrc).toContain('function startSuperoneResize(transport)')
-  })
-
-  it('preload imports the shared runtime', () => {
-    expect(preloadSrc).toContain("from '@superone/shared/miniapp-api-runtime'")
+  it('preload imports @superone/shared/miniapp-bridge', () => {
+    expect(preloadSrc).toContain("from '@superone/shared/miniapp-bridge'")
     expect(preloadSrc).toContain('createSuperoneApi(transport,')
     expect(preloadSrc).toContain('startSuperoneResize(transport)')
+    expect(preloadSrc).toContain('startSuperoneReady(transport)')
+    expect(preloadSrc).toContain('installSuperoneMediaProbe(transport)')
   })
 
-  it('keeps data APIs in the shared runtime', () => {
+  it('keeps node/fs/git APIs out of the preload', () => {
     expect(preloadSrc).not.toContain('readFile')
     expect(preloadSrc).not.toContain('bridgeFsCall')
     expect(preloadSrc).not.toContain('bridgeGitCall')
+    expect(preloadSrc).not.toContain('miniapp-node-post-message')
   })
 })

@@ -33,6 +33,8 @@ import { collabAgentDetail, collabAgentSummary, unknownCollabAgentMessage } from
 import { SESSION_CLEANUP_HOST_ACTION_DEADLINE_MS } from '@superone/shared/session-cleanup'
 import { HOST_ACTION_TERMINAL_DESCRIPTORS } from '@superone/shared/environment/host-action-terminal-descriptors'
 import { HOST_ACTION_AUTOMATION_DESCRIPTORS } from '@superone/shared/environment/host-action-automation-descriptors'
+import { HOST_ACTION_MINIAPP_DESCRIPTORS } from '@superone/shared/environment/host-action-miniapp-descriptors'
+import { HOST_ACTION_SETUP_DESCRIPTORS } from '@superone/shared/environment/host-action-setup-descriptors'
 import { HOST_ACTION_BOT_NOTIFY_DESCRIPTORS } from '@superone/shared/environment/host-action-bot-descriptors'
 import { withMeshTargets, type HostActionSuperoneToolDescriptor } from '@superone/shared/environment/host-action-superone-descriptors'
 import { WIDGET_SAVE_DESCRIPTOR } from '@superone/shared/environment/host-action-widget-descriptors'
@@ -86,6 +88,10 @@ export interface NodeAutomationToolHandlers {
   call(sessionId: string, toolName: string, args: unknown, signal?: AbortSignal): Promise<HostActionToolReply>
 }
 
+export interface NodeMiniAppToolHandlers {
+  call(sessionId: string, toolName: string, args: unknown, signal?: AbortSignal): Promise<HostActionToolReply>
+}
+
 export interface MeshToolAdvertisement {
   hostOffers: readonly string[]
   members: readonly { id: string; offers: readonly string[]; grantsHost: boolean }[]
@@ -106,6 +112,7 @@ export interface CreateHostActionMcpServerOptions {
   /** Terminal tabs on this node; absent where the host has no PTY runtime. */
   terminal?: NodeTerminalToolHandlers
   automation?: NodeAutomationToolHandlers
+  miniApp?: NodeMiniAppToolHandlers
   /**
    * Where another machine holds a session's mailbox: `parent` for a
    * collaboration child launched from there, `link` for a session linked from
@@ -191,6 +198,7 @@ export function createHostActionMcpServer(
   }
   if (opts?.terminal) registerNodeTerminalTools(server, superoneSessionId, opts.terminal, mesh !== undefined)
   if (opts?.automation) registerNodeAutomationTools(server, superoneSessionId, opts.automation, mesh !== undefined)
+  if (opts?.miniApp) registerNodeMiniAppTools(server, superoneSessionId, opts.miniApp, mesh !== undefined)
   const owner = opts?.resolveBotOwner?.(superoneSessionId)
   if (owner && owner.role !== 'work') {
     registerBotHostTools(server, superoneSessionId, requestHostAction)
@@ -390,6 +398,34 @@ export function registerNodeAutomationTools(
       descriptor.name,
       { description: descriptor.description, inputSchema: jsonSchemaToZodShape(descriptor.inputSchema) },
       (args, extra) => automation.call(superoneSessionId, descriptor.name, args ?? {}, extra?.signal),
+    )
+  }
+}
+
+const MINIAPP_DEV_TOOL_NAMES = new Set([
+  'miniapp_dev_setup',
+  'miniapp_dev_register',
+  'miniapp_dev_pack',
+  'miniapp_dev_update_types',
+  'miniapp_dev_preview',
+  'miniapp_dev_reload',
+])
+
+export function registerNodeMiniAppTools(
+  server: McpServer,
+  superoneSessionId: string,
+  miniApp: NodeMiniAppToolHandlers,
+  inMesh = false,
+): void {
+  const descriptors = [
+    ...HOST_ACTION_MINIAPP_DESCRIPTORS,
+    ...HOST_ACTION_SETUP_DESCRIPTORS.filter((d) => MINIAPP_DEV_TOOL_NAMES.has(d.name)),
+  ]
+  for (const descriptor of inMesh ? withMeshTargets(descriptors) : descriptors) {
+    server.registerTool(
+      descriptor.name,
+      { description: descriptor.description, inputSchema: jsonSchemaToZodShape(descriptor.inputSchema) },
+      (args, extra) => miniApp.call(superoneSessionId, descriptor.name, args ?? {}, extra?.signal),
     )
   }
 }

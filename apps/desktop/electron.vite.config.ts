@@ -2,7 +2,7 @@ import { defineConfig, loadEnv } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { resolve } from 'path'
-import { readFileSync } from 'fs'
+import { cpSync, mkdirSync, readFileSync } from 'fs'
 import { injectMainEsmShim } from './src/main/main-esm-shim'
 import { patchDocxViewerSource, patchXlsxViewerSource } from './src/main/office-viewer-transform'
 
@@ -44,6 +44,18 @@ export default defineConfig(({ mode }) => {
             }
           },
         },
+        closeBundle() {
+          const dtsOutDir = resolve('out/main/miniapp-dts')
+          mkdirSync(dtsOutDir, { recursive: true })
+          for (const fileName of [
+            'miniapp-author-api.d.ts',
+            'composer-api.d.ts',
+            'miniapp-host-api.d.ts',
+            'layout-session-api.d.ts',
+          ]) {
+            cpSync(resolve('../../packages/shared/src', fileName), resolve(dtsOutDir, fileName))
+          }
+        },
       },
     ],
     build: {
@@ -55,7 +67,7 @@ export default defineConfig(({ mode }) => {
           index: resolve('src/main/index.ts'),
           'superone-mcp-stdio-bridge': resolve('src/main/mcp/superone-mcp-stdio-bridge.ts'),
           'llm-proxy-entry': resolve('src/main/providers/llm-proxy-entry.ts'),
-          'miniapp-host-entry': resolve('src/main/miniapp/miniapp-host-entry.ts'),
+          'miniapp-host-entry': resolve('../../packages/runtime/src/miniapp/host-entry.ts'),
           'search-worker': resolve('src/main/search/search-worker.ts'),
           'storage-scan-worker': resolve('src/main/storage/storage-scan-worker.ts'),
           'webhook-worker': resolve('src/main/webhooks/webhook-worker.ts'),

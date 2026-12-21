@@ -23,10 +23,13 @@ vi.mock('electron', () => ({
 vi.mock('../app-settings-service', () => ({ readAppSettings: () => ({}) }))
 vi.mock('../computer-use/app-icon-resolver', () => ({ resolveAppIconDataUri: mocks.resolveAppIconDataUri }))
 vi.mock('../computer-use/resolve-installed-app', () => ({ listInstalledApps: mocks.listInstalledApps }))
-vi.mock('../miniapp/miniapp-service', () => ({
-  discoverApps: mocks.discoverApps,
-  discoverProjectApps: mocks.discoverProjectApps,
-  validatePath: (root: string, path: string) => `${root}/${path}`,
+vi.mock('../miniapp/desktop-miniapp-runtime', () => ({
+  getDesktopMiniAppRuntime: () => ({
+    service: {
+      discoverUserApps: mocks.discoverApps,
+      discoverProjectApps: mocks.discoverProjectApps,
+    },
+  }),
 }))
 vi.mock('./discover-resources', () => ({ discoverAllAgents: () => [] }))
 vi.mock('./fuzzy-file-search', () => ({ searchMentions: mocks.searchMentions }))

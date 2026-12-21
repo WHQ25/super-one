@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useIsDark } from '@/hooks/use-is-dark'
 import { buildStandaloneToolUrl } from '@superone/shared/miniapp-types'
-import { buildMiniAppUrlHost } from '@superone/shared/miniapp-url'
+import { buildMiniAppUrlHost, encodeMiniAppOrigin, miniAppPartition } from '@superone/shared/miniapp-url'
 import { useMiniAppProjectScope, useMiniAppToolTarget } from '@/components/miniapp/use-miniapp-project-scope'
 import { MiniAppIcon } from '@/components/miniapp/MiniAppIcon'
 import { MiniAppWebview, type MiniAppWebviewHandle } from '@/components/miniapp/MiniAppWebview'
@@ -31,7 +31,7 @@ interface Props {
 /** A result-only WebView; all tool computation runs in the Node MiniApp Host. */
 export function StandaloneToolBlock(props: Props) {
   const { appId, toolUseId, toolName, appName, toolReadableName, args, result, isStreaming, templatePath, automation: automationOverride } = props
-  const { projectDir, projectId, sessionId } = useMiniAppProjectScope()
+  const { projectDir, projectId, environmentId, sessionId } = useMiniAppProjectScope()
   const isDark = useIsDark()
   const containerRef = useRef<HTMLDivElement>(null)
   const webviewRef = useRef<MiniAppWebviewHandle>(null)
@@ -39,18 +39,23 @@ export function StandaloneToolBlock(props: Props) {
   const [inViewport, setInViewport] = useState(true)
   const [composerActive, setComposerActive] = useState(false)
   const retainComposerView = useCallback(() => setComposerActive(true), [])
-  // Keep the guest's completion handlers alive until the transcript removes it,
-  // including the interval after an asynchronous result is sent to the guest.
   const keepView = inViewport || composerActive
   const [height, setHeight] = useState(DEFAULT_HEIGHT)
 
   const automation = useMiniAppToolTarget(appId, toolUseId, `${toolName} (standalone)`, projectDir, automationOverride)
 
-  const host = buildMiniAppUrlHost(appId, projectId)
-  const src = useMemo(
-    () => buildStandaloneToolUrl(host, toolUseId, toolName, templatePath),
-    [host, toolUseId, toolName, templatePath],
-  )
+  const host = environmentId ? encodeMiniAppOrigin(environmentId, projectId, appId) : buildMiniAppUrlHost(appId, projectId)
+  const partition = environmentId ? miniAppPartition(environmentId, appId) : undefined
+  useEffect(() => {
+    if (!environmentId || !window.miniapp?.registerOrigin) return
+    void window.miniapp.registerOrigin({ environmentId, projectId, appId }).catch(() => {})
+  }, [appId, environmentId, projectId])
+  const src = useMemo(() => {
+    const base = buildStandaloneToolUrl(host, toolUseId, toolName, templatePath)
+    if (!environmentId) return base
+    const sep = base.includes('?') ? '&' : '?'
+    return `${base}${sep}_envId=${encodeURIComponent(environmentId)}&_envLocal=0`
+  }, [environmentId, host, toolUseId, toolName, templatePath])
   const parsedResult = useMemo(() => {
     if (!result || isStreaming) return null
     try { return JSON.parse(result) } catch { return result }
@@ -77,8 +82,8 @@ export function StandaloneToolBlock(props: Props) {
       setHeight(Math.max(data.height, PLACEHOLDER_MIN_HEIGHT))
       return
     }
-    if (projectDir) handleMiniAppMessage(channel, data, appId, projectDir, send)
-  }, [appId, args, isDark, parsedResult, projectDir])
+    if (projectDir) handleMiniAppMessage(channel, data, appId, projectDir, send, undefined, { environmentId, projectId, sessionId })
+  }, [appId, args, environmentId, isDark, parsedResult, projectDir, projectId, sessionId])
 
   useEffect(sendData, [sendData])
 
@@ -87,12 +92,24 @@ export function StandaloneToolBlock(props: Props) {
       readyRef.current = false
       return
     }
+    if (window.miniapp.onEnvEvent) {
+      return window.miniapp.onEnvEvent((delivery) => {
+        if (delivery.appId !== appId) return
+        if (environmentId && delivery.environmentId !== environmentId) return
+        if (delivery.projectId !== projectId) return
+        webviewRef.current?.send({
+          type: 'miniapp-backend-event',
+          event: delivery.event.event,
+          payload: delivery.event.payload,
+        })
+      })
+    }
     return window.miniapp.onHostMessage((event) => {
       if (event.appId === appId && event.projectDir === projectDir) {
         webviewRef.current?.send({ type: 'miniapp-node-message', payload: event.payload })
       }
     })
-  }, [appId, keepView, projectDir])
+  }, [appId, environmentId, keepView, projectDir, projectId])
 
   useEffect(() => {
     const element = containerRef.current
@@ -112,6 +129,8 @@ export function StandaloneToolBlock(props: Props) {
           <MiniAppWebview
             ref={webviewRef}
             appId={appId}
+            environmentId={environmentId}
+            partition={partition}
             projectDir={projectDir}
             sessionId={sessionId}
             onComposerActivity={retainComposerView}

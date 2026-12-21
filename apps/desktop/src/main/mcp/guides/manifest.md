@@ -1,4 +1,4 @@
-# Mini-App Manifest
+# Mini-App Manifest (v2)
 
 Every mini-app has a `manifest.json` at its runtime root.
 
@@ -7,23 +7,25 @@ Every mini-app has a `manifest.json` at its runtime root.
 | Field | Required | Description |
 |---|---:|---|
 | `appId` | yes | Unique lowercase ID: `^[a-z0-9][a-z0-9_-]*$`. |
+| `apiVersion` | recommended | Set to `2` for v2 frontend/backend separation. `1` and removed v1 keys are rejected. |
 | `name` | yes | Display name. |
-| `main` | yes | Relative `.js`, `.mjs`, or `.cjs` Node MiniApp Host entry. |
+| `main` | yes | Relative `.js`, `.mjs`, or `.cjs` headless backend entry. |
 | `version` | for packaging | Semver. |
 | `author` | for packaging | `{ name, email?, url? }`. |
 | `description` | no | Catalog description. |
 | `logo` | no | Relative PNG icon. |
 | `preferWidth` | no | Initial panel width, 400–2000 px. |
-| `background` | no | `true` if the app keeps working after its panel closes. Default `false`. |
+| `background` | no | `true` if the backend stays active after all clients disconnect. Default `false`. |
 | `tools` | no | Agent-facing tool declarations. |
 | `templates` | no | Template name to relative HTML path for popovers and tool renderers. |
-| `permissions` | no | WebView filesystem, network, storage, and media grants. |
+| `permissions` | no | `network` and `media` grants. |
 
-Minimal manifest:
+Minimal v2 manifest:
 
 ```json
 {
   "appId": "weather",
+  "apiVersion": 2,
   "name": "Weather",
   "main": "node.js"
 }
@@ -31,38 +33,20 @@ Minimal manifest:
 
 ## Background capability
 
-A host is UI-bound by default: it is released when the last panel for the app
-closes, and an agent tool call respawns it on demand. Declare `background` only
-when the app must keep working with no panel open — timers, file watchers,
-servers, or a long job that must survive the panel:
-
-```json
-{
-  "appId": "indexer",
-  "name": "Indexer",
-  "main": "node.js",
-  "background": true
-}
-```
-
-Declared background apps are listed under the project in the sidebar, where the
-user can see and stop them, and they hold back quit confirmation. Do not declare
-it to keep in-memory caches warm — use `context.workspaceState` instead.
+By default, a backend stops after a short grace window once its last client disconnects, and respawns automatically on the next `open`, `rpc`, or agent tool call. Declare `background: true` only when the app must keep running with no UI mounted (timers, watchers, background jobs).
 
 ## Runtime entries
 
-There are two entry classes:
-
 | Entry | Runtime | Responsibility |
 |---|---|---|
-| `main` | Node.js utility process | Computation, tools, subprocesses, long-running work, WebView messaging. |
-| `index.html` and `templates.*` | Electron WebView | Rendering and user interaction through `window.superone.*`. |
+| `main` | Node.js process on execution node | Computation, tools, RPC handlers, events, storage, subprocesses. No GUI APIs. |
+| `index.html` and `templates.*` | Controller WebView | Rendering, user interaction, `window.superone.{backend,host,agent,layout,composer,ui}`. |
 
-Each HTML path is an independent WebView document. It does not share JavaScript memory with other templates or with the MiniApp Host. Share data using `context.webview` / `window.superone.node`, or persistent SuperOne storage APIs.
+Each HTML path is an independent document and does not share memory with other templates or the backend. Use `window.superone.backend.call()` / `on()` and persistent backend storage to share state.
 
 ## React / Vite entries
 
-Vite builds the UI; Bun builds the Node entry:
+Vite builds the frontend; Bun builds the backend:
 
 ```json
 {
@@ -72,35 +56,11 @@ Vite builds the UI; Bun builds the Node entry:
 }
 ```
 
-Every template HTML must be a Vite Rollup input so it is emitted into `dist`. The React template's `vite.config.ts` adds each page named in `manifest.templates` automatically; other setups list them:
-
-```ts
-import { resolve } from 'path'
-
-export default defineConfig({
-  base: './',
-  build: {
-    outDir: 'dist',
-    rollupOptions: {
-      input: {
-        index: resolve(__dirname, 'index.html'),
-        confirm: resolve(__dirname, 'confirm.html'),
-        result: resolve(__dirname, 'result.html'),
-      },
-    },
-  },
-})
-```
-
-`public/manifest.json` must point to built paths such as `node.js`, `confirm.html`, and `result.html`.
-
-## Layout
-
-The main WebView is resizable and may fill the Activity workspace. Use responsive widths, Flexbox/Grid, and local overflow containers. Design for roughly 400 px minimum width and allow wide layouts to expand.
+Every template HTML must be a Vite Rollup input so it is emitted into `dist`. `public/manifest.json` must point to built paths such as `node.js`, `confirm.html`, and `result.html`.
 
 ## Related topics
 
-- `api-host` — `activate(context)` API
-- `tools` — tool schema and renderers
-- `permissions` — WebView capability grants
-- `packaging` — required metadata and validation
+- `api-host` — headless backend `activate(context)` API
+- `tools` — tool schema and durable inline renderers
+- `permissions` — permission grants
+- `packaging` — validation and `.s1app` distribution

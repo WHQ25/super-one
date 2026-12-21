@@ -109,21 +109,7 @@
       finally { this.disabled = false; }
     };
 
-    superone.node.onMessage(function(message) {
-      if (!message) return;
-      if (message.type === 'workspace-files') {
-        document.getElementById('files').textContent = 'Files: ' + message.files.join(', ');
-        return;
-      }
-      if (message.type === 'context-consumed') {
-        ctxResult.textContent = 'Context consumed by message (#' + message.count + ')';
-        return;
-      }
-      if (message.type === 'clipboard') {
-        apiResult.textContent = message.error ? ('Error: ' + message.error) : ('Clipboard: ' + message.text);
-        return;
-      }
-      if (message.type !== 'display-message') return;
+    superone.backend.on('display-message', function(message) {
       var container = document.getElementById('messages');
       if (container.querySelector('p')) container.innerHTML = '';
       var div = document.createElement('div');
@@ -132,43 +118,56 @@
       container.appendChild(div);
     });
 
-    superone.node.postMessage({ type: 'list-files' });
+    superone.backend.call('list-files').then(function(res) {
+      document.getElementById('files').textContent = 'Files: ' + res.files.join(', ');
+    }).catch(function() {});
 
-    // Every host capability below is a Node-side API. The WebView only asks.
     document.getElementById('ask-btn').onclick = function() {
-      superone.node.postMessage({ type: 'send-prompt', text: 'Say hello using the hello__show_message tool' });
+      superone.agent.sendPrompt('Say hello using the hello__show_message tool');
     };
     document.getElementById('ask-buy-btn').onclick = function() {
-      superone.node.postMessage({ type: 'send-prompt', text: 'Use the hello__confirm_purchase tool with item_id="sku-001" and suggested_qty=2 to place an order. The user will confirm the quantity and payment method in the popup.' });
+      superone.agent.sendPrompt('Use the hello__confirm_purchase tool with item_id="sku-001" and suggested_qty=2 to place an order. The user will confirm the quantity and payment method in the popup.');
     };
 
     var apiResult = document.getElementById('api-result');
     document.getElementById('btn-folder').onclick = function() {
-      superone.node.postMessage({ type: 'open-folder' });
-      apiResult.textContent = 'Opening project folder in Finder...';
+      superone.backend.call('get-workspace-root').then(function(info) {
+        if (superone.capabilities.revealInFolder) {
+          return superone.host.revealInFolder(info.rootPath).then(function() {
+            apiResult.textContent = 'Opening project folder in Finder...';
+          });
+        }
+        apiResult.textContent = 'Reveal unavailable on remote environment';
+      }).catch(function(err) {
+        apiResult.textContent = 'Error: ' + err.message;
+      });
     };
     document.getElementById('btn-link').onclick = function() {
-      superone.node.postMessage({ type: 'open-link', url: 'https://github.com' });
+      superone.host.openExternal('https://github.com');
       apiResult.textContent = 'Opening GitHub in browser...';
     };
     document.getElementById('btn-copy').onclick = function() {
-      superone.node.postMessage({ type: 'copy', text: 'Hello from SuperOne miniapp!' });
+      superone.host.clipboard.write('Hello from SuperOne miniapp!');
       apiResult.textContent = 'Copied "Hello from SuperOne miniapp!" to clipboard';
     };
     document.getElementById('btn-paste').onclick = function() {
-      superone.node.postMessage({ type: 'paste' });
+      superone.host.clipboard.read().then(function(text) {
+        apiResult.textContent = 'Clipboard: ' + text;
+      }).catch(function(error) {
+        apiResult.textContent = 'Error: ' + error.message;
+      });
     };
 
     var uiResult = document.getElementById('ui-result');
 
     document.getElementById('btn-toast-success').onclick = function() {
-      superone.node.postMessage({ type: 'toast', text: 'Operation completed successfully!', toastType: 'success' });
+      superone.host.toast('Operation completed successfully!', 'success');
     };
     document.getElementById('btn-toast-error').onclick = function() {
-      superone.node.postMessage({ type: 'toast', text: 'Something went wrong.', toastType: 'error' });
+      superone.host.toast('Something went wrong.', 'error');
     };
     document.getElementById('btn-toast-warning').onclick = function() {
-      superone.node.postMessage({ type: 'toast', text: 'Careful, this is a warning.', toastType: 'warning' });
+      superone.host.toast('Careful, this is a warning.', 'warning');
     };
 
     var tooltipTarget = document.getElementById('tooltip-target');
@@ -220,9 +219,13 @@
     superone.locale.onChange(renderLocale);
 
     var ctxResult = document.getElementById('ctx-result');
+    var consumedCount = 0;
+    superone.agent.onContextConsumed(function() {
+      consumedCount += 1;
+      ctxResult.textContent = 'Context consumed by message (#' + consumedCount + ')';
+    });
     document.getElementById('btn-ctx-inject').onclick = function() {
-      superone.node.postMessage({
-        type: 'set-context',
+      superone.agent.setContext({
         summary: '3 project files',
         content: 'src/index.ts — main entry point\nsrc/utils.ts — utility helpers\nsrc/config.ts — configuration',
         mode: 'inject',
@@ -231,8 +234,7 @@
       ctxResult.textContent = 'Set inject-mode context (blue chip)';
     };
     document.getElementById('btn-ctx-suggest').onclick = function() {
-      superone.node.postMessage({
-        type: 'set-context',
+      superone.agent.setContext({
         summary: 'meeting notes',
         content: 'Action items:\n1. Review PR #42\n2. Update docs\n3. Deploy staging',
         mode: 'suggest',
@@ -241,10 +243,9 @@
       ctxResult.textContent = 'Set suggest-mode context (green chip, needs opt-in)';
     };
     document.getElementById('btn-ctx-clear').onclick = function() {
-      superone.node.postMessage({ type: 'clear-context' });
+      superone.agent.clearContext();
       ctxResult.textContent = 'Context cleared';
     };
-    // onContextConsumed is a Node-side event; node.js relays it back here.
 
     var micSelect = document.getElementById('mic-device');
     var camSelect = document.getElementById('cam-device');

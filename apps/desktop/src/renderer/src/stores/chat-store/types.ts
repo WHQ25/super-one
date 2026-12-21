@@ -422,6 +422,9 @@ export interface ToolRendererState {
   templateUrl: string
   agentInput: Record<string, unknown>
   status: 'awaiting' | 'submitted' | 'cancelled'
+  environmentId?: string
+  projectId?: string | null
+  sessionId?: string
 }
 
 export type PersistedSessionState = {

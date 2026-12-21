@@ -19,6 +19,7 @@ export interface ToolUiPreview {
   appName: string
   projectDir: string
   projectId: string | null
+  environmentId?: string
   tool: string
   toolLabel: string
   phase: MiniAppToolPreviewPhase

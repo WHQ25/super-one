@@ -5,7 +5,7 @@ import type { SessionAgentProfile } from '@superone/shared/agent-types'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { HOST_ACTION_TOOL_GROUPS } from '@superone/shared/environment'
@@ -75,7 +75,7 @@ describe('Host Action MCP server', () => {
     expect(names).toContain('session_tag')
     expect(names).toContain('session_tag_list')
     expect(names).toContain('widget_show')
-    expect(names).toContain('miniapp_list')
+    expect(names).not.toContain('miniapp_list')
     expect(names).toContain('computer_snapshot')
     expect(names).toContain('media_generate_image')
     // Node-local collab tools must not appear as Host Action advertise surface.
@@ -341,9 +341,10 @@ describe('Host Action MCP server', () => {
 
   it('advertises the mesh member selector only while the host is in a mesh', async () => {
     const terminal = { call: async () => ({ content: [{ type: 'text' as const, text: '{}' }] }) }
+    const miniApp = { call: async () => ({ content: [{ type: 'text' as const, text: '{}' }] }) }
     const requestHostAction = async () => ({ actionId: 'x', state: 'succeeded' as const, result: { content: [] } })
     const properties = async (mesh: Parameters<typeof startHostActionMcpServer>[0]['mesh']) => {
-      const h = await startHostActionMcpServer({ masterToken: 'test-master-token', requestHostAction, terminal, mesh })
+      const h = await startHostActionMcpServer({ masterToken: 'test-master-token', requestHostAction, terminal, miniApp, mesh })
       handles.push(h)
       const { client } = await connectClient(h, 'sess-mesh')
       const tools = (await client.listTools()).tools
@@ -384,6 +385,22 @@ describe('Host Action MCP server', () => {
     } finally {
       rmSync(nodeHome, { recursive: true, force: true })
     }
+  })
+
+  it('registers miniapp_* as node-local tools and never forwards them as Host Actions', async () => {
+    const requestHostAction = vi.fn()
+    const miniApp = { call: vi.fn(async () => ({ content: [{ type: 'text' as const, text: '{"apps":[]}' }] })) }
+    const h = await startHostActionMcpServer({ masterToken: 'test-master-token', requestHostAction, miniApp })
+    handles.push(h)
+    const { client } = await connectClient(h, 'sess-miniapp')
+    const names = (await client.listTools()).tools.map((t) => t.name)
+    for (const tool of ['miniapp_list', 'miniapp_call', 'miniapp_open', 'miniapp_dev_setup', 'miniapp_dev_register', 'miniapp_dev_pack', 'miniapp_dev_update_types', 'miniapp_dev_preview', 'miniapp_dev_reload']) {
+      expect(names, tool).toContain(tool)
+    }
+    const result = await client.callTool({ name: 'miniapp_list', arguments: {} })
+    expect(result.content).toEqual([{ type: 'text', text: '{"apps":[]}' }])
+    expect(miniApp.call).toHaveBeenCalledWith('sess-miniapp', 'miniapp_list', {}, expect.anything())
+    expect(requestHostAction).not.toHaveBeenCalled()
   })
 
   it('does not offer terminal_* where the host has no PTY runtime', async () => {

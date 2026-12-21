@@ -641,6 +641,42 @@ describe('desktopHostActionExecutor', () => {
     expect(out.error).toMatchObject({ code: 'failed_precondition', message: expect.stringMatching(/Upgrade the remote node/) })
   })
 
+  it('tells an old node to upgrade when it still sends node-local miniapp_* tools here', async () => {
+    for (const toolName of ['miniapp_list', 'miniapp_call', 'miniapp_dev_setup', 'miniapp_dev_register', 'miniapp_dev_pack', 'miniapp_dev_update_types']) {
+      const out = await desktopHostActionExecutor(
+        claimed({ toolName, toolGroup: 'superone', sessionId: 'node-session-uuid-xyz', args: {} }),
+        new AbortController().signal,
+        'conn-1',
+      )
+      expect(out.outcome).toBe('failed')
+      expect(out.error).toMatchObject({ code: 'failed_precondition', message: expect.stringMatching(/Upgrade the remote node/) })
+    }
+  })
+
+  it('routes remote miniapp_open, miniapp_dev_preview, and miniapp_dev_reload to the controller handler', async () => {
+    const { setRemoteMiniAppUiHandler } = await import('./host-action-executor')
+    const handler = vi.fn(async ({ toolName, environmentId, args }) => ({
+      content: [{ type: 'text' as const, text: JSON.stringify({ toolName, environmentId, args }) }],
+    }))
+    setRemoteMiniAppUiHandler(handler)
+    try {
+      const out = await desktopHostActionExecutor(
+        claimed({ toolName: 'miniapp_open', toolGroup: 'superone', sessionId: 's1', args: { environmentId: 'env-1', projectId: 'p1', appId: 'notes' } }),
+        new AbortController().signal,
+        'conn-1',
+      )
+      expect(out.outcome).toBe('succeeded')
+      expect(handler).toHaveBeenCalledWith(expect.objectContaining({
+        toolName: 'miniapp_open',
+        environmentId: 'env-1',
+        sessionId: 's1',
+        args: { environmentId: 'env-1', projectId: 'p1', appId: 'notes' },
+      }))
+    } finally {
+      setRemoteMiniAppUiHandler(null)
+    }
+  })
+
   it('answers notify_user from a bot\'s session on its node with the node it came from', async () => {
     const out = await desktopHostActionExecutor(
       claimed({ toolName: 'notify_user', toolGroup: 'superone', sessionId: 'node-home', args: { message: 'Approve?' } }),

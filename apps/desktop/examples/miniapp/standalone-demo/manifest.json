@@ -1,5 +1,6 @@
 {
   "appId": "standalone-demo",
+  "apiVersion": 2,
   "name": "Standalone Demo",
   "main": "node.js",
   "isDev": true,

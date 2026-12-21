@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
+import { registerMiniAppOrigin, resetMiniAppOriginRegistry } from './miniapp-origin-registry'
 
 vi.mock('electron', () => ({
   session: { fromPartition: vi.fn(() => ({ protocol: {} })) },
@@ -8,32 +9,64 @@ vi.mock('electron', () => ({
 }))
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('./miniapp-protocol', () => ({ registerMiniAppProtocolHandlers: vi.fn() }))
+vi.mock('./miniapp-loopback-route', () => ({ ensureMiniAppLoopbackRoute: vi.fn(async () => {}) }))
 
 const { attachMiniAppWebviewGuards, evaluateWebviewAttach, miniAppPreloadPath } = await import('./miniapp-webview-guard')
 
 const PRELOAD = '/app/out/preload/miniapp-preload.js'
 
+function registeredDemo() {
+  return registerMiniAppOrigin({ environmentId: 'env-local', projectId: 'proj1', appId: 'demo' })
+}
+
 function attach(overrides: Partial<Parameters<typeof evaluateWebviewAttach>[0]> = {}) {
+  const demo = registeredDemo()
   return evaluateWebviewAttach({
-    src: 'superone-app://demo.proj1/index.html',
-    partition: 'persist:miniapp-demo',
+    src: `superone-app://${demo.originHost}/index.html`,
+    partition: demo.partition,
     preload: PRELOAD,
     expectedPreload: PRELOAD,
     ...overrides,
   })
 }
 
-describe('mini-app webview attach policy', () => {
-  it('accepts an app loading its own origin, partition, and preload', () => {
-    expect(attach()).toEqual({ kind: 'miniapp', appId: 'demo' })
+beforeEach(() => {
+  resetMiniAppOriginRegistry()
+})
+
+describe('mini-app webview attach policy v2', () => {
+  it('accepts a registered app loading its own scoped origin, partition, and preload', () => {
+    const demo = registeredDemo()
+    const decision = evaluateWebviewAttach({
+      src: `superone-app://${demo.originHost}/index.html`,
+      partition: demo.partition,
+      preload: PRELOAD,
+      expectedPreload: PRELOAD,
+    })
+    expect(decision).toMatchObject({
+      kind: 'miniapp',
+      appId: 'demo',
+      environmentId: 'env-local',
+      partition: demo.partition,
+    })
+  })
+
+  it('blocks an unregistered mini-app origin', () => {
+    const decision = evaluateWebviewAttach({
+      src: 'superone-app://demo.deadbeef00000000/index.html',
+      partition: 'persist:miniapp-demo-000000000000',
+      preload: PRELOAD,
+      expectedPreload: PRELOAD,
+    })
+    expect(decision.kind).toBe('blocked')
   })
 
   it('accepts a non-normalized preload path pointing at the same file', () => {
     expect(attach({ preload: '/app/out/preload/../preload/miniapp-preload.js' }).kind).toBe('miniapp')
   })
 
-  it('rejects a partition belonging to another app', () => {
-    expect(attach({ partition: 'persist:miniapp-other' }).kind).toBe('blocked')
+  it('rejects a partition belonging to another app or environment', () => {
+    expect(attach({ partition: 'persist:miniapp-other-000000000000' }).kind).toBe('blocked')
   })
 
   it('rejects a mini-app origin loaded into a shared partition', () => {
@@ -53,8 +86,6 @@ describe('mini-app webview attach policy', () => {
     expect(attach({ src: '' }).kind).toBe('blocked')
   })
 
-  // The event fires for every <webview> in the window, mini-app or not. Judging a
-  // non-mini-app attach by mini-app rules is what took the built-in browser down.
   it('has no opinion on a webview that never claimed to be a mini-app', () => {
     const browser = { partition: 'persist:browser', preload: '', expectedPreload: PRELOAD }
     expect(attach({ ...browser, src: 'http://localhost:6006/' }).kind).toBe('foreign')
@@ -63,7 +94,7 @@ describe('mini-app webview attach policy', () => {
     expect(attach({ ...browser, src: '' }).kind).toBe('foreign')
   })
 
-  it('still blocks a foreign webview that asks for a preload of its own', () => {
+  it('blocks a foreign webview that asks for a preload of its own', () => {
     const decision = attach({
       src: 'https://evil.example/',
       partition: 'persist:browser',
@@ -79,12 +110,10 @@ interface FakeAttach {
   prevented: boolean
 }
 
-/** Drives the real `will-attach-webview` listener the guard installs. */
 function attachWindow() {
   const emitter = new EventEmitter()
   const win = { webContents: emitter } as unknown as BrowserWindow
   attachMiniAppWebviewGuards(win)
-
   return (params: Record<string, unknown>, webPreferences: Record<string, unknown> = {}): FakeAttach => {
     const state: FakeAttach = { webPreferences, params, prevented: false }
     emitter.emit(
@@ -110,14 +139,13 @@ describe('mini-app webview guards on a shared window', () => {
       contextIsolation: true,
       webviewTag: false,
     })
-    // `sandbox` is a mini-app choice; imposing it here would silently change how
-    // the browser's own webview runs.
     expect(result.webPreferences).not.toHaveProperty('sandbox')
   })
 
-  it('still hardens and admits a genuine mini-app webview', () => {
+  it('hardens and admits a genuine registered mini-app webview', () => {
+    const demo = registeredDemo()
     const result = attachWindow()(
-      { src: 'superone-app://demo.proj1/index.html', partition: 'persist:miniapp-demo' },
+      { src: `superone-app://${demo.originHost}/index.html`, partition: demo.partition },
       { preload: miniAppPreloadPath() },
     )
     expect(result.prevented).toBe(false)
@@ -129,9 +157,10 @@ describe('mini-app webview guards on a shared window', () => {
     })
   })
 
-  it('still blocks a webview impersonating a mini-app', () => {
+  it('blocks a webview impersonating a mini-app', () => {
+    const demo = registeredDemo()
     const result = attachWindow()(
-      { src: 'superone-app://demo.proj1/index.html', partition: 'persist:miniapp-other' },
+      { src: `superone-app://${demo.originHost}/index.html`, partition: 'persist:miniapp-other' },
       { preload: miniAppPreloadPath() },
     )
     expect(result.prevented).toBe(true)

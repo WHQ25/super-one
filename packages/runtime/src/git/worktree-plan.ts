@@ -106,8 +106,8 @@ export function parseNumstat(numstat: string): GitDirtyStatus {
  * Prefers block-split form used by desktop; falls back to line parser.
  */
 export function worktreeInfoFromPorcelain(raw: string, folderPath: string): WorktreeInfo {
-  const normalizedFolder = folderPath.replace(/\\/g, '/')
-  // Desktop historically split on blank lines between blocks
+  // Desktop historically split on blank lines between blocks.
+  // git prints a realpath (`/private/var`) while callers may still hold the symlink (`/var`).
   const blocks = raw.split('\n\n').filter(Boolean)
   if (blocks.length > 0 && blocks.some((b) => b.startsWith('worktree '))) {
     const entries: WorktreeEntry[] = []
@@ -128,14 +128,14 @@ export function worktreeInfoFromPorcelain(raw: string, folderPath: string): Work
         branch,
         head,
         isMain: first,
-        isCurrent: wtPath.replace(/\\/g, '/') === normalizedFolder || wtPath === folderPath,
+        isCurrent: sameCheckoutDir(wtPath, folderPath),
       })
       first = false
     }
     if (entries.length > 0) {
       const mainEntry = entries.find((e) => e.isMain) ?? entries[0]!
       const current = entries.find((e) => e.isCurrent)
-      const isWorktree = mainEntry.path.replace(/\\/g, '/') !== normalizedFolder
+      const isWorktree = !sameCheckoutDir(mainEntry.path, folderPath)
       const currentBranch =
         current?.branch || (current?.head ? current.head.slice(0, 7) : '') || ''
       return { isWorktree, currentBranch, entries }
@@ -148,8 +148,7 @@ export function worktreeInfoFromPorcelain(raw: string, folderPath: string): Work
     branch: wt.branch ?? '',
     head: wt.head ?? '',
     isMain: i === 0,
-    isCurrent:
-      wt.path.replace(/\\/g, '/') === normalizedFolder || wt.path === folderPath,
+    isCurrent: sameCheckoutDir(wt.path, folderPath),
   }))
   if (entries.length === 0) {
     return {
@@ -161,7 +160,7 @@ export function worktreeInfoFromPorcelain(raw: string, folderPath: string): Work
   const mainEntry = entries[0]!
   const current = entries.find((e) => e.isCurrent)
   return {
-    isWorktree: mainEntry.path.replace(/\\/g, '/') !== normalizedFolder,
+    isWorktree: !sameCheckoutDir(mainEntry.path, folderPath),
     currentBranch: current?.branch || (current?.head ? current.head.slice(0, 7) : '') || '',
     entries,
   }

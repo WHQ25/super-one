@@ -16,6 +16,7 @@ interface MiniAppIconProps {
 
 export function MiniAppIcon({ appId, className }: MiniAppIconProps) {
   const app = useMiniAppStore((s) => s.apps.find((a) => a.id === appId))
+  const originHost = useMiniAppStore((s) => s.originHosts[appId])
   const isDev = app?.manifest.isDev
   const logo = app?.manifest.logo
   const rev = useMiniAppStore((s) => isDev ? s._iconRev : 0)
@@ -31,8 +32,8 @@ export function MiniAppIcon({ appId, className }: MiniAppIconProps) {
     )
   }
   const classes = cn('block rounded-[22%] object-contain', className)
-  if (!logo) return <DefaultMiniAppIcon className={classes} />
-  const src = `superone-app://${appId}/${logo}${isDev ? `?v=${rev}` : ''}`
+  if (!logo || !originHost) return <DefaultMiniAppIcon className={classes} />
+  const src = `superone-app://${originHost}/${logo}${isDev ? `?v=${rev}` : ''}`
   return (
     <img
       src={src}

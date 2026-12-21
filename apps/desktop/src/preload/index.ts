@@ -2869,7 +2869,7 @@ import type { MiniAppEntry, MiniAppHostLogEvent, MiniAppInstallMeta, MiniAppTool
 
 const miniappAPI = {
   list: (projectDir?: string) =>
-    ipcRenderer.invoke(AgentIpcChannels.MINIAPP_LIST, projectDir) as Promise<MiniAppEntry[]>,
+    ipcRenderer.invoke(AgentIpcChannels.MINIAPP_LIST, projectDir) as Promise<Array<MiniAppEntry & { originHost?: string }>>,
 
   open: (appId: string, projectDir: string, sessionId: string) =>
     ipcRenderer.invoke(AgentIpcChannels.MINIAPP_OPEN, appId, projectDir, sessionId),
@@ -2995,7 +2995,7 @@ const miniappAPI = {
     ipcRenderer.invoke('miniapp:register-origin', input) as Promise<{ originHost: string; partition: string }>,
 
   envList: (environmentId: string | undefined, projectId: string | null) =>
-    ipcRenderer.invoke('miniapp:env-list', environmentId, projectId) as Promise<Array<MiniAppEntry & { isDev: boolean; devServerPort?: number }>>,
+    ipcRenderer.invoke('miniapp:env-list', environmentId, projectId) as Promise<Array<MiniAppEntry & { isDev: boolean; devServerPort?: number; originHost?: string }>>,
 
   envOpen: (input: { environmentId?: string; projectId: string | null; appId: string; clientId: string; sessionId?: string }) =>
     ipcRenderer.invoke('miniapp:env-open', input) as Promise<{ host: unknown; entry: MiniAppEntry & { isDev: boolean; devServerPort?: number }; originHost: string; partition: string }>,

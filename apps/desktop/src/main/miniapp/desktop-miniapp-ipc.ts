@@ -156,7 +156,7 @@ export function registerDesktopMiniAppIpc(deps: DesktopMiniAppIpcDeps): void {
     const { environmentId: envId, gateway, isLocal } = requireGateway(environmentId, localId)
     ensureHostSubscription(envId, gateway, deps.getAllWindows)
     const apps = await gateway.list({ projectId })
-    for (const app of apps) {
+    return apps.map((app) => {
       const origin = registerMiniAppOrigin({
         environmentId: envId,
         projectId,
@@ -167,8 +167,8 @@ export function registerDesktopMiniAppIpc(deps: DesktopMiniAppIpcDeps): void {
       })
       if (isLocal) rememberMiniAppBasePath(app.id, app.distDir ?? app.installDir)
       setAllowedMedia(app.id, (app.manifest.permissions?.media ?? []).map((m) => m.kind), origin.originHost)
-    }
-    return apps
+      return { ...app, originHost: origin.originHost }
+    })
   })
 
   ipcMain.handle('miniapp:env-open', async (_e, input: {

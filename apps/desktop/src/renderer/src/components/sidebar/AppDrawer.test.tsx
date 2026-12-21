@@ -32,12 +32,14 @@ vi.mock('@/stores/app', () => ({
 vi.mock('@/stores/miniapp', () => ({
   useMiniAppStore: (selector: (s: {
     apps: MiniAppEntry[]
+    originHosts: Record<string, string>
     _iconRev: number
     refreshApps: () => void
     openAppInPanel: typeof openAppInPanel
     previewInstall: () => Promise<void>
   }) => unknown) => selector({
     apps: appsState.apps,
+    originHosts: { 'notes-app': 'notes-app.0123456789abcdef' },
     _iconRev: 0,
     refreshApps: vi.fn(),
     openAppInPanel,
@@ -98,7 +100,7 @@ describe('AppDrawer built-in apps', () => {
     await waitFor(() => {
       const imgs = [...container.querySelectorAll('img')]
       expect(imgs).toHaveLength(3)
-      expect(imgs[0]?.getAttribute('src')).toBe('superone-app://notes-app/icon.png')
+      expect(imgs[0]?.getAttribute('src')).toBe('superone-app://notes-app.0123456789abcdef/icon.png')
       expect(imgs[1]?.getAttribute('src')).toContain('automations-app-icon')
       expect(imgs[2]?.getAttribute('src')).toContain('webhooks-app-icon')
     })

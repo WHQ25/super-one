@@ -587,3 +587,16 @@ describe('regression: closing a mini-app must unregister its tools across active
     expect(mockMiniapp.open).not.toHaveBeenCalled()
   })
 })
+
+describe('miniapp store originHosts', () => {
+  it('stores originHost values returned by list on refreshApps', async () => {
+    mockMiniapp.list.mockResolvedValueOnce([
+      { ...entry('panel-app'), originHost: 'panel-app.0123456789abcdef' } as MiniAppEntry & { originHost: string },
+      entry('second-app'),
+    ])
+    await useMiniAppStore.getState().refreshApps('/proj')
+    expect(useMiniAppStore.getState().originHosts).toEqual({
+      'panel-app': 'panel-app.0123456789abcdef',
+    })
+  })
+})

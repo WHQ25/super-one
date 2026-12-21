@@ -75,8 +75,17 @@ export interface MiniAppPanelOptions {
   environmentId?: string
 }
 
+function extractOriginHosts(apps: ReadonlyArray<MiniAppEntry & { originHost?: string }>): Record<string, string> {
+  const hosts: Record<string, string> = {}
+  for (const app of apps) {
+    if (app.originHost) hosts[app.id] = app.originHost
+  }
+  return hosts
+}
+
 interface MiniAppStoreState {
   apps: MiniAppEntry[]
+  originHosts: Record<string, string>
   loaded: boolean
   _lastProjectDir: string | undefined
   _lastEnvironmentId: string | undefined
@@ -126,6 +135,7 @@ export const useMiniAppStore = create<MiniAppStoreState>((set, get) => {
 
   return {
     apps: [],
+    originHosts: {},
     loaded: false,
     _lastProjectDir: undefined,
     _lastEnvironmentId: undefined,
@@ -158,14 +168,14 @@ export const useMiniAppStore = create<MiniAppStoreState>((set, get) => {
       const apps = environmentId && window.miniapp.envList
         ? await window.miniapp.envList(environmentId, useAppStore.getState().currentProjectId)
         : await window.miniapp.list(projectDir)
-      set({ apps, loaded: true, _lastProjectDir: projectDir, _lastEnvironmentId: environmentId })
+      set({ apps, originHosts: extractOriginHosts(apps), loaded: true, _lastProjectDir: projectDir, _lastEnvironmentId: environmentId })
     },
     refreshApps: async (projectDir?: string, environmentId?: string) => {
       const envId = environmentId ?? get()._lastEnvironmentId
       const apps = envId && window.miniapp.envList
         ? await window.miniapp.envList(envId, useAppStore.getState().currentProjectId)
         : await window.miniapp.list(projectDir)
-      set({ apps, loaded: true, _lastProjectDir: projectDir, _lastEnvironmentId: envId, _iconRev: get()._iconRev + 1 })
+      set({ apps, originHosts: extractOriginHosts(apps), loaded: true, _lastProjectDir: projectDir, _lastEnvironmentId: envId, _iconRev: get()._iconRev + 1 })
     },
     previewInstall: async (s1appPath: string, environmentId?: string) => {
       const preview = environmentId && window.miniapp.envUploadPreview

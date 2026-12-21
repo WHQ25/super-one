@@ -960,7 +960,7 @@ interface AppAPI extends WindowLayoutAPI {
 }
 
 interface MiniAppAPI {
-  list(projectDir?: string): Promise<MiniAppEntry[]>
+  list(projectDir?: string): Promise<Array<MiniAppEntry & { originHost?: string }>>
   open(appId: string, projectDir: string, sessionId: string): Promise<void>
   close(appId: string, projectDir: string, sessionId: string): Promise<void>
   authorize(appIds: string[], projectDir: string, sessionId: string): Promise<string[]>
@@ -999,7 +999,7 @@ interface MiniAppAPI {
     revealSource(appId: string): Promise<void>
   }
   registerOrigin(input: { environmentId: string; projectId: string | null; appId: string; isDev?: boolean; devServerPort?: number }): Promise<{ originHost: string; partition: string }>
-  envList(environmentId: string | undefined, projectId: string | null): Promise<Array<MiniAppEntry & { isDev: boolean; devServerPort?: number }>>
+  envList(environmentId: string | undefined, projectId: string | null): Promise<Array<MiniAppEntry & { isDev: boolean; devServerPort?: number; originHost?: string }>>
   envOpen(input: { environmentId?: string; projectId: string | null; appId: string; clientId: string; sessionId?: string }): Promise<{ host: unknown; entry: MiniAppEntry & { isDev: boolean; devServerPort?: number }; originHost: string; partition: string }>
   envClose(input: { environmentId?: string; projectId: string | null; appId: string; clientId: string; sessionId?: string }): Promise<void>
   envRpc(input: { environmentId?: string; projectId: string | null; appId: string; clientId: string; sessionId?: string; invocationId: string; method: string; params?: unknown }): Promise<unknown>

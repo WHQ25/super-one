@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { dialog, ipcMain, shell, type BrowserWindow } from 'electron'
 import { AgentIpcChannels } from '@superone/shared/agent-types'
+import { isDevAppEntry } from '@superone/shared/miniapp-types'
 import log from '../logger'
 import {
   getDesktopMiniAppRuntime,
@@ -31,12 +32,17 @@ export function registerLegacyMiniAppIpc(deps: LegacyMiniAppIpcDeps): void {
     if (!runtime) return []
     const apps = await runtime.service.discoverAll(projectDir ?? null)
     const envId = deps.getLocalEnvironmentId()
-    for (const app of apps) {
+    return apps.map((app) => {
       rememberMiniAppBasePath(app.id, app.distDir ?? app.installDir)
-      const origin = registerMiniAppOrigin({ environmentId: envId, projectId: null, appId: app.id })
+      const origin = registerMiniAppOrigin({
+        environmentId: envId,
+        projectId: null,
+        appId: app.id,
+        isDev: isDevAppEntry(app),
+      })
       setAllowedMedia(app.id, (app.manifest.permissions?.media ?? []).map((m) => m.kind), origin.originHost)
-    }
-    return apps
+      return { ...app, originHost: origin.originHost }
+    })
   })
 
   ipcMain.handle(AgentIpcChannels.MINIAPP_AUTHORIZE, (_e, appIds: string[], projectDir: string, sessionId: string) =>

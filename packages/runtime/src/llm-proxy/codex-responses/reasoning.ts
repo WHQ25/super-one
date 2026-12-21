@@ -98,10 +98,6 @@ export function resolveCodexChatReasoning(platformId?: string | null): CodexChat
   return PLATFORM_REASONING[platformId] ?? (platformId.startsWith('custom:') ? OPENAI_COMPATIBLE : undefined)
 }
 
-export function supportsCodexChatReasoning(config?: CodexChatReasoningConfig): boolean {
-  return config?.supportsThinking === true || config?.supportsEffort === true
-}
-
 export function codexReasoningOptions(config?: CodexChatReasoningConfig): ReasoningEffortOption[] {
   if (!config) return []
   return config.supportedEfforts.map((value) => ({ value, description: EFFORT_DESCRIPTIONS[value] }))

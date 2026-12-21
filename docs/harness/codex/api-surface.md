@@ -12,6 +12,10 @@ means the method is called or its event is consumed; `partial` names runtime or
 payload limits. Generic routing or safe rejection alone does not count as a
 feature integration. Unlisted new optional fields are tolerated and unused.
 
+Desktop custom-provider startup omits the retired
+`model_supports_reasoning_summaries` CLI override. See the
+[startup configuration contract](contracts.md#obsolete-reasoning-summary-override-prevents-startup).
+
 ## Stable client requests
 
 | Name | Status | Usage | Code |

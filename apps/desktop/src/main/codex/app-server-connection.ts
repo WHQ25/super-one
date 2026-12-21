@@ -24,7 +24,6 @@ import { resolveDesktopManagedBinary } from '../harness/tarball-installer'
 import { trace } from '../agent/event-trace'
 import { CODEX_SYSTEM_PROMPT_APPEND } from '../agent/superone-system-prompt'
 import { resolveChatService } from '../providers/resolver'
-import { resolveCodexChatReasoning, supportsCodexChatReasoning } from '@superone/runtime/llm-proxy/codex-responses/reasoning'
 import { ensureCodexProxyUrl, getCodexProxyUrl, localProxyApiKey } from '../providers/llm-proxy-manager'
 import { ProcessTitle } from '../process-titles'
 import { createCodexConnectionDiagnostics } from './connection-diagnostics'
@@ -316,10 +315,7 @@ export function buildCodexBundledCapabilityIsolationCliOverrides(): string[] {
   ]
 }
 
-export function buildCodexProviderCliOverrides(
-  override: CodexProviderOverride | null,
-  supportsReasoning = false,
-): string[] {
+export function buildCodexProviderCliOverrides(override: CodexProviderOverride | null): string[] {
   // GPT subscription / official auth: no custom provider → leave node_repl alone
   // so ChatGPT Desktop's MCP (if present) stays available.
   if (!override) return []
@@ -334,16 +330,11 @@ export function buildCodexProviderCliOverrides(
     if (value === undefined || value === null) continue
     args.push('-c', `model_providers.${override.id}.${key}=${tomlOverrideValue(value)}`)
   }
-  if (supportsReasoning) args.push('-c', 'model_supports_reasoning_summaries=true')
   return args
 }
 
 export function buildCodexProviderCliOverridesFor(apiProviderId?: string | null): string[] {
-  const resolved = resolveChatService('codex', apiProviderId ?? null)
-  return buildCodexProviderCliOverrides(
-    getCodexProviderOverrideFor(apiProviderId),
-    supportsCodexChatReasoning(resolveCodexChatReasoning(resolved?.platformId)),
-  )
+  return buildCodexProviderCliOverrides(getCodexProviderOverrideFor(apiProviderId))
 }
 
 export function getCodexProviderOverrideFor(apiProviderId?: string | null): CodexProviderOverride | null {

@@ -29,6 +29,11 @@ vi.mock('../providers/resolver', () => ({
   resolveChatService: vi.fn(() => null),
 }))
 
+vi.mock('../providers/llm-proxy-manager', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../providers/llm-proxy-manager')>(),
+  ensureCodexProxyUrl: vi.fn(async () => undefined),
+}))
+
 vi.mock('../agent/resolve-cli', () => ({
   getNodeRuntime: vi.fn(() => ({ executable: '/mock/node' })),
 }))
@@ -109,7 +114,6 @@ const {
   getCodexProviderOverride,
   getCodexProviderOverrideFor,
   buildCodexProviderCliOverrides,
-  buildCodexProviderCliOverridesFor,
   buildCodexBundledCapabilityIsolationCliOverrides,
   buildNodeReplDisableCliOverrides,
   limitAppServerStderrDiagnostic,
@@ -351,6 +355,30 @@ describe('createAppServerConnection', () => {
 
     await handle.close()
   })
+
+  it('launches a reasoning-capable custom provider without the obsolete reasoning summaries override', async () => {
+    const child = createFakeChild()
+    spawnMock.mockReturnValueOnce(child)
+    const provider = vi.mocked(resolveChatService)
+    provider.mockReturnValue(resolvedService({
+      platformId: 'custom:gateway',
+      baseUrl: 'https://gw.example.com/v1',
+    }))
+
+    try {
+      const handlePromise = createAppServerConnection({ mode: 'apiKey', apiKey: 'k' })
+      await nextTick()
+      writeLineToChild(child, { id: 1, result: {} })
+      const handle = await handlePromise
+      await handle.close()
+
+      const args = spawnMock.mock.calls[0][1] as string[]
+      expect(args).toContain('model_provider=superone_custom')
+      expect(args.join(' ')).not.toContain('model_supports_reasoning_summaries=')
+    } finally {
+      provider.mockReturnValue(null)
+    }
+  })
 })
 
 describe('buildCodexProviderCliOverrides', () => {
@@ -421,25 +449,6 @@ describe('buildCodexProviderCliOverrides', () => {
     expect(pairs).toContain('model_providers.superone_custom.wire_api="responses"')
     expect(pairs).toContain('model_providers.superone_custom.requires_openai_auth=false')
     expect(pairs).toContain('model_providers.superone_custom.name="My GW"')
-  })
-
-  it('enables reasoning summaries for a mapped Chat provider', () => {
-    const args = buildCodexProviderCliOverrides({
-      id: 'superone_custom',
-      info: { name: 'My GW' },
-    }, true)
-
-    expect(args).toContain('model_supports_reasoning_summaries=true')
-  })
-
-  it('derives the reasoning override from the resolved provider', () => {
-    vi.mocked(resolveChatService).mockReturnValue(resolvedService({
-      platformId: 'custom:gateway',
-      baseUrl: 'https://gw.example.com/v1',
-    }))
-
-    expect(buildCodexProviderCliOverridesFor()).toContain('model_supports_reasoning_summaries=true')
-    vi.mocked(resolveChatService).mockReturnValue(null)
   })
 
   it('caps stderr included with startup diagnostics', () => {

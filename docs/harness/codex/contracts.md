@@ -5,6 +5,16 @@ Upstream behavior SuperOne depends on that the app-server schema does not state.
 its area. Realtime is experimental upstream (`features.realtime_conversation`,
 enabled by `apps/desktop/src/main/codex/app-server-connection.ts`).
 
+## Obsolete reasoning summary override prevents startup
+
+- **Behavior:** `-c model_supports_reasoning_summaries=true` makes Codex 0.179.0
+  exit with an unknown configuration field error before initialization.
+- **Observed:** An isolated stdio launch with the desktop custom-provider
+  arguments reproduced the error on 0.179.0. Omitting the override allowed
+  initialization. Codex 0.177.4 ignored the override and initialized.
+- **Guard:** `app-server-connection.test.ts` checks the spawned arguments for a
+  reasoning-capable custom provider.
+
 ## Resume identity is independent of the chat archive
 
 - **Behavior:** `thread/start` returns a resumable thread identity before a turn

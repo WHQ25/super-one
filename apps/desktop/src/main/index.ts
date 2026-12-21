@@ -104,7 +104,7 @@ import {
   registerBrowserSessionHook,
 } from './browser/browser-profiles'
 import { setBrowserDownloadTaskHost } from './browser/browser-download-tasks'
-import { initSuperoneMcpServer, registerAppTools, unregisterAppTools, unregisterAppAcrossSessions, loadPreapprovedTools, updatePreapprovedTools, refreshAppDefinitions, registerAppTemplates, submitToolIntercept, cancelToolIntercept, clearSessionPendingCalls as clearSessionPendingMiniAppCalls, setSessionHostProvider, setAppSettingsApplier, setTerminalToolDeps, addToolsChangedListener, setAppToolExecutor, sessionsAuthorizingApp, setMiniAppCatalog } from './mcp/superone-mcp-server'
+import { initSuperoneMcpServer, registerAppTools, unregisterAppTools, unregisterAppAcrossSessions, updatePreapprovedTools, refreshAppDefinitions, registerAppTemplates, submitToolIntercept, cancelToolIntercept, clearSessionPendingCalls as clearSessionPendingMiniAppCalls, setSessionHostProvider, setAppSettingsApplier, setTerminalToolDeps, addToolsChangedListener, setAppToolExecutor, setMiniAppCatalog } from './mcp/superone-mcp-server'
 import { MobileReceiveService, type MobileReceiveTarget } from './remote/mobile-receive-service'
 import { inputRequestUploadTarget } from './session/input-requests'
 import { startSuperoneMcpStdioBridge, stopSuperoneMcpStdioBridge } from './mcp/superone-mcp-stdio-ipc'
@@ -363,7 +363,7 @@ import {
   isWindowsGlassSupported,
   windowsChromeBackground,
 } from './window-glass'
-import { applyLocale, getSystemLocale, getCurrentLocale, initMainI18n, t } from './i18n'
+import { applyLocale, getSystemLocale, initMainI18n, t } from './i18n'
 import { applyAppIcon, getAppIcon } from './app-icon'
 import { imageDragThumbnail } from './start-drag'
 import type { PairedDevice, CreateAutomationRequest, RemoteDeviceConfig, UpdateAutomationRequest, WorktreeActivateRequest } from '@superone/shared/agent-types'

@@ -28,6 +28,9 @@ export default defineConfig([
     'apps/mobile/ios/**',
     'apps/mobile/src/generated-*.ts',
     'packages/chat-view/src/generated-*.ts',
+    // Gitignored scratch. Absent on CI, and local copies include third-party
+    // types that fail the release lint gate.
+    'docs/temp/**',
   ]),
   {
     linterOptions: { reportUnusedDisableDirectives: 'error' },

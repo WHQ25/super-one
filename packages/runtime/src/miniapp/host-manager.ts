@@ -410,7 +410,6 @@ export class MiniAppHostManager {
     clientSessionId?: string,
   ): Promise<unknown> {
     return new Promise((resolve, reject) => {
-      let timer: ReturnType<typeof setTimeout>
       const onAbort = (): void => {
         if (!map.delete(id)) return
         clearTimeout(timer)
@@ -421,13 +420,13 @@ export class MiniAppHostManager {
         clearTimeout(timer)
         signal?.removeEventListener('abort', onAbort)
       }
-      signal?.addEventListener('abort', onAbort, { once: true })
-      timer = setTimeout(() => {
+      const timer = setTimeout(() => {
         if (!map.delete(id)) return
         cleanup()
         sendHostMessage(instance, abortMessage)
         reject(new Error(timeoutText))
       }, timeoutMs)
+      signal?.addEventListener('abort', onAbort, { once: true })
       map.set(id, {
         resolve: (value) => { cleanup(); resolve(value) },
         reject: (err) => { cleanup(); reject(err) },

@@ -287,7 +287,7 @@ export class MiniAppPackager {
           await readFile(join(this.userAppsDir(), manifest.appId, INSTALL_META_FILE), 'utf-8'),
         ) as MiniAppInstallMeta
         existingVersion = meta.version
-      } catch { }
+      } catch { /* no installed meta yet */ }
       if (input.uploadId) {
         await rm(sourcePath, { force: true })
         this.uploads.delete(input.uploadId)
@@ -315,7 +315,7 @@ export class MiniAppPackager {
       try {
         const existing = JSON.parse(await readFile(join(targetDir, INSTALL_META_FILE), 'utf-8')) as MiniAppInstallMeta
         upgraded = existing.version !== manifest.version
-      } catch { }
+      } catch { /* no installed meta yet */ }
       if (upgraded) {
         await clearTargetPreservingUserData(targetDir)
       }
@@ -365,7 +365,7 @@ export class MiniAppPackager {
     for (const dir of candidates) {
       try {
         return JSON.parse(await readFile(join(dir, INSTALL_META_FILE), 'utf-8')) as MiniAppInstallMeta
-      } catch { }
+      } catch { /* this install dir has no meta */ }
     }
     return null
   }

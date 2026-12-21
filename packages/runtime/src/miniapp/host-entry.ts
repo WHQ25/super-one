@@ -171,7 +171,7 @@ async function deactivate(): Promise<void> {
     await appModule?.deactivate?.()
   } finally {
     for (const entry of subscriptions.splice(0).reverse()) {
-      try { await entry.dispose() } catch { }
+      try { await entry.dispose() } catch { /* guest dispose failure stays local */ }
     }
     toolHandlers.clear()
     rpcHandlers.clear()
@@ -260,7 +260,7 @@ process.on('message', async (raw: unknown) => {
   if (message.type === 'client-connect') {
     connectedClients.set(message.client.clientId, message.client)
     for (const handler of [...connectHandlers]) {
-      try { handler(message.client) } catch { }
+      try { handler(message.client) } catch { /* guest connect handler stays local */ }
     }
     return
   }
@@ -268,7 +268,7 @@ process.on('message', async (raw: unknown) => {
   if (message.type === 'client-disconnect') {
     connectedClients.delete(message.clientId)
     for (const handler of [...disconnectHandlers]) {
-      try { handler(message.clientId) } catch { }
+      try { handler(message.clientId) } catch { /* guest disconnect handler stays local */ }
     }
     return
   }

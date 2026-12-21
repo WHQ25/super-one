@@ -202,7 +202,7 @@ export class MiniAppRuntime {
         this.hostManager.startHost(startArgs)
         this.authorization.grant(input.sessionId, { appId: entry.id, projectId: input.projectId, projectDir: startArgs.projectDir, entry })
         authorized.push(entry.id)
-      } catch { }
+      } catch { /* one app failing does not block the rest */ }
     }
     return authorized
   }

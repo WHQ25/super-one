@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { open, readFile, stat } from 'node:fs/promises'
 import { realpathSync } from 'node:fs'
-import { basename, isAbsolute, join, resolve, sep } from 'node:path'
+import { basename, isAbsolute, resolve, sep } from 'node:path'
 import { MINIAPP_ASSET_CHUNK_MAX_BYTES, type MiniAppReadAllowedFileResult } from '@superone/shared/environment/miniapp-rpc'
 import type { MiniAppAssetResponse, MiniAppManifest } from '@superone/shared/miniapp-types'
 import { devServerSocketOrigin, fetchFromDevServer, portFromOrigin, readLoopbackDevServerOrigin } from './dev-server'

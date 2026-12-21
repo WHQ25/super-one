@@ -48,7 +48,7 @@ export function evaluateWebviewAttach(params: WebviewAttachParams): WebviewAttac
   try {
     const src = new URL(params.src)
     if (src.protocol === 'superone-app:') originHost = src.host
-  } catch {}
+  } catch { /* src is not a URL */ }
 
   const claimsMiniApp = originHost !== '' || params.partition.startsWith('persist:miniapp-') || isMiniAppPreload
   if (!claimsMiniApp) return { kind: 'foreign' }
@@ -99,7 +99,7 @@ export function attachMiniAppWebviewGuards(win: BrowserWindow): void {
     try {
       const current = new URL(contents.getURL())
       if (current.protocol === 'superone-app:') allowedHost = current.host
-    } catch {}
+    } catch { /* attached URL is not a URL */ }
     if (!allowedHost) return
     contents.setWindowOpenHandler(({ url }) => {
       if (/^https?:\/\//.test(url)) void shell.openExternal(url)

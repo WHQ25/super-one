@@ -136,8 +136,8 @@ export function snapshotHostInstance(instance: HostInstance): MiniAppHostInfo {
 export function sendHostMessage(instance: HostInstance, message: Record<string, unknown>): void {
   if (instance.alive && instance.process.connected) {
     try {
-      instance.process.send(message, () => { })
-    } catch { }
+      instance.process.send(message, () => { /* send callback is optional */ })
+    } catch { /* host process is already gone */ }
   }
 }
 

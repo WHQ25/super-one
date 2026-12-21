@@ -149,8 +149,7 @@ export function createGuestComposerApi(
       if (calls.size > 0) {
         try {
           transport.send('composer-dispose', { ids: Array.from(calls.keys()) })
-        } catch {
-        }
+        } catch { /* owner frame is already gone */ }
       }
       for (const call of calls.values()) {
         call.resolve({ status: 'cancelled', reason: 'owner_disposed' })
@@ -237,8 +236,7 @@ export function installSuperoneMediaProbe(transport: Pick<MiniAppGuestTransport,
       try {
         bridge(type, data)
         return
-      } catch {
-      }
+      } catch { /* page bridge is already gone */ }
     }
     transport.send(type, data)
   }

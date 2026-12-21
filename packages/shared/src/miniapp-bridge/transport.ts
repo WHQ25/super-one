@@ -121,8 +121,7 @@ export function createMiniAppRequestClient(transport: MiniAppGuestTransport): Mi
         if (!cancelType) return
         try {
           transport.send(cancelType, { id, ...(cancelPayload ?? {}) })
-        } catch {
-        }
+        } catch { /* owner frame is already gone */ }
       }
 
       return new Promise<T>((resolve, reject) => {

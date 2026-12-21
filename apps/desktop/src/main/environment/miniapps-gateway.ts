@@ -36,7 +36,7 @@ export function createRpcMiniAppsGateway(
   let stream: TopicStream | null = null
   let opening: Promise<TopicStream | null> | null = null
   let streamEnvId: string | null = null
-  let disposed = false
+  const disposed = false
 
   function currentTopics(environmentId: string): TopicRef[] {
     const topics: TopicRef[] = []

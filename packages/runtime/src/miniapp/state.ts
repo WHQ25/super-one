@@ -135,7 +135,7 @@ export class MiniAppStateStore {
   closeApp(appId: string): void {
     for (const [path, conn] of this.connections) {
       if (conn.appId !== appId) continue
-      try { conn.db.close() } catch { }
+      try { conn.db.close() } catch { /* database already closed */ }
       this.connections.delete(path)
     }
   }
@@ -147,14 +147,14 @@ export class MiniAppStateStore {
       const path = this.dbPathFor(paths, scope)
       const conn = this.connections.get(path)
       if (!conn) continue
-      try { conn.db.close() } catch { }
+      try { conn.db.close() } catch { /* database already closed */ }
       this.connections.delete(path)
     }
   }
 
   closeAll(): void {
     for (const conn of this.connections.values()) {
-      try { conn.db.close() } catch { }
+      try { conn.db.close() } catch { /* database already closed */ }
     }
     this.connections.clear()
     this.projectRootCache.clear()

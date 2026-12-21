@@ -1,7 +1,7 @@
 # Claude Agent SDK integration
 
-Pin: `@anthropic-ai/claude-agent-sdk` `0.3.353` (Claude Code 2.1.353) ·
-Ledger version: `0.3.353` · Last updated: 2026-12-20
+Pin: `@anthropic-ai/claude-agent-sdk` `0.3.354` (Claude Code 2.1.354) ·
+Ledger version: `0.3.354` · Last updated: 2026-12-22
 
 ## Upstream
 
@@ -72,6 +72,7 @@ Bumps before this folder existed are only recorded in git and `CHANGELOG.md`.
 
 | Version | Date | Status | Upgrade doc | Commit |
 |---|---|---|---|---|
+| 0.3.354 | 2026-12-22 | executed | [0.3.354](upgrades/0.3.354.md) | — |
 | 0.3.353 | 2026-12-20 | executed | [0.3.353](upgrades/0.3.353.md) | — |
 | 0.3.341 | 2026-12-11 | executed | [0.3.341](upgrades/0.3.341.md) | — |
 | 0.3.335 | 2026-12-03 | executed | [0.3.335](upgrades/0.3.335.md) | — |

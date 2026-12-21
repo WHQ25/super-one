@@ -17,6 +17,10 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 - Mini-apps: run the Node backend in `@superone/runtime/miniapp` on the machine that owns the project (local desktop, a CLI node, or a paired remote desktop) and render controller views over RPC. `BREAKING CHANGE` (pre-1.0): Mini-App API v2 removes `context.host`, `context.agent`, `context.layout`, `context.composer`, `context.locale`, and `context.webview` from the Node backend, and removes `window.superone.node` from the frontend. Backend modules use `context.rpc.handle()`, `context.events.emit()` / `emitTo()`, and `context.clients`. UI views use `window.superone.backend.call()` / `on()` plus `window.superone.host`, `window.superone.agent`, `window.superone.layout`, and `window.superone.composer`, and set `apiVersion: 2` in `manifest.json`.
 
+### Changed
+
+- Claude: upgrade `@anthropic-ai/claude-agent-sdk` and the managed pin from `0.3.353` to `0.3.354` (Claude Code `2.1.354`).
+
 ### Fixed
 
 - Grok: treat an overloaded-model HTTP 429 as capacity, not a spent quota, so the footer does not stay on Retrying or offer a quota reset.

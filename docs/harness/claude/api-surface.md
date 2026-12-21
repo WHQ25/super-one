@@ -1,6 +1,6 @@
 # Claude Agent SDK API surface
 
-Ledger version: `0.3.353` · Check: `bun scripts/harness-api-inventory.ts claude`
+Ledger version: `0.3.354` · Check: `bun scripts/harness-api-inventory.ts claude`
 
 Every upstream interface of `@anthropic-ai/claude-agent-sdk` and how SuperOne uses it. Runtimes: **desktop** (local sessions), **node** (remote node CLI through `packages/claude`), **probe** (catalog queries with `maxTurns: 0`). Status vocabulary and row format: [docs/harness/README.md](../README.md#ledger-api-surfacemd). Undeclared messages and methods SuperOne relies on are in [contracts.md](contracts.md#typed-messages-may-not-be-emitted-untyped-ones-may-be).
 
@@ -37,6 +37,8 @@ Runtime exports of `sdk.d.ts`: functions, classes and constants. Types are not l
 | `USAGE_TRANSITION_PREFIXES` | unused | Would identify "now using usage credits" notices; we show overage state from `rate_limit_event.isUsingOverage` instead. | — |
 | `USAGE_WARNING_PREFIXES` | unused | Would identify "You've used / You're close to" warnings; we show `rate_limit_event.utilization` instead. | — |
 | `archiveSession` | unused | Marks a session archived in Claude transcripts; SuperOne tracks archive state in its own SQLite DB. | — |
+| `copySubagentsForFork` | unused | Alpha helper that copies subagent transcripts for a fork via a caller-supplied file writer; SuperOne uses `forkSession`. | — |
+| `copyTranscriptForFork` | unused | Alpha streaming transcript copy that preserves message UUIDs; SuperOne uses `forkSession`. | — |
 | `createSdkMcpServer` | unused | Unused; we build `{type:'sdk', name, instance: new McpServer()}` by hand in `superone-mcp-server.ts` (desktop) and `host-action-mcp-server.ts` (node). | — |
 | `deleteSession` | unused | Unused; side-chat cleanup deletes the forked `.jsonl` directly with `rmSync` (`side-chat.ts`). | — |
 | `filterEscalatingDefaultMode` | unused | Pairs with `resolveSettings` to trust-filter `defaultMode`; we don't resolve settings through the SDK. | — |
@@ -48,9 +50,11 @@ Runtime exports of `sdk.d.ts`: functions, classes and constants. Types are not l
 | `importSessionToStore` | unused | Would backfill a `SessionStore`; we don't use one. | — |
 | `listSessions` | unused | Unused; the session list comes from SuperOne's own SQLite store. | — |
 | `listSubagents` | unused | Unused; subagent ids come from `task_*` messages and output-file paths instead. | — |
+| `loadRemoteControlHost` | n/a | Alpha helper for serving local folders over Anthropic Remote Control; SuperOne runs its own node RPC. | — |
 | `matchDeniedModels` | unused | Alpha helper matching model ids against a `deniedModels` rule list; SuperOne filters models by its own catalog. | — |
 | `prewarm` | unused | Alpha `SpareProcess` whose `claim()` can overlay cwd/model; it would allow a spare process shared across sessions, but we use `startup()` keyed on the full options. | — |
 | `query` | used | The core entry: long-lived streaming sessions (desktop `createSessionQuery`, node `ClaudeLiveSession`, including explicit `priority: 'next'` steering from the host queue (`priority: 'now'` is not the product steer)), one-shot `runClaudeSdkTurn`, and the metadata probes (desktop `CONNECT_CLAUDE`, `claude-models.fetchModels`, `fetchClaudeModels`). | `apps/desktop/src/main/claude/claude-query.ts`, `packages/claude/src/claude-live-session.ts`, `apps/desktop/src/main/index.ts` |
+| `readUsageStats` | unused | Alpha helper that counts `/stats` from local transcripts without spawning the CLI; SuperOne tracks usage from its own store and `claude-usage-service`. | — |
 | `renameSession` | unused | Titles live in SuperOne SQLite (`session_rename` tool), not in the Claude transcript. | — |
 | `resolveSettings` | unused | Unused; we read settings files ourselves (`packages/runtime/src/fs/hooks-config.ts`, `claude-preferences-service.ts`). | — |
 | `startup` | used | Desktop `WarmupManager.prewarm` pre-spawns a `WarmQuery` slot (10 min TTL); `createSessionQuery` consumes it when the `keyOf` keys match. | `apps/desktop/src/main/agent/warmup-manager.ts`, `apps/desktop/src/main/claude/claude-query.ts` |

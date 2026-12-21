@@ -1,3 +1,4 @@
+import { existsSync, realpathSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import type {
@@ -12,6 +13,26 @@ import { APP_ID_RE, parseDevLink, parseManifest } from './schema'
 import { generateReactFiles, generateVanillaFiles, slugify, type GeneratedFile } from './templates'
 
 export const DEV_LINK_FILE = '.s1-dev.json'
+
+/** Resolve symlink aliases such as macOS `/var` → `/private/var` before a prefix check. */
+function canonicalPath(path: string): string {
+  const abs = resolve(path)
+  const missing: string[] = []
+  let current = abs
+  while (!existsSync(current)) {
+    const parent = dirname(current)
+    if (parent === current) return abs
+    missing.push(basename(current))
+    current = parent
+  }
+  let real = current
+  try {
+    real = realpathSync(current)
+  } catch {
+    real = current
+  }
+  return missing.length === 0 ? real : join(real, ...missing.reverse())
+}
 
 export type MiniAppScope = 'project' | 'user'
 export type MiniAppTemplateKind = 'vanilla' | 'react'
@@ -250,7 +271,7 @@ export class MiniAppService {
     await rm(join(installDir, DEV_LINK_FILE), { force: true })
     try {
       await rmdir(installDir)
-    } catch { }
+    } catch { /* directory is not empty */ }
   }
 
   async setDevPointerEnabled(opts: {
@@ -369,9 +390,12 @@ export class MiniAppService {
         : join(this.superoneHome, 'dev-apps', appId)
 
     if (input.projectDir) {
-      const normalizedRoot = resolve(input.projectDir)
+      // project.open stores a realpath, while the caller may still hold the
+      // symlinked path it created (`/var` vs `/private/var`).
+      const normalizedRoot = canonicalPath(input.projectDir)
+      const canonicalSource = canonicalPath(sourceDir)
       const prefix = normalizedRoot.endsWith(sep) ? normalizedRoot : `${normalizedRoot}${sep}`
-      if (sourceDir !== normalizedRoot && !sourceDir.startsWith(prefix)) {
+      if (canonicalSource !== normalizedRoot && !canonicalSource.startsWith(prefix)) {
         throw new Error(`targetDir must be inside projectDir: ${sourceDir}`)
       }
     }

@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { MINIAPP_DEV_SERVER_FILE, type MiniAppManifest } from '@superone/shared/miniapp-types'
 
@@ -13,12 +13,43 @@ export interface TemplateOptions {
   manifest: MiniAppManifest
 }
 
-const DEFAULT_SHARED_DTS_DIR = fileURLToPath(new URL('../../../shared/src', import.meta.url))
+const DTS_MARKER = 'miniapp-author-api.d.ts'
 const COMPOSER_API_REFERENCE = /^(?:import|export) type (?:\{[^}]*\}|\*)(?: as \w+)? from '\.\/composer-api';?\n/gm
 const LAYOUT_API_REFERENCE = /^import type \{[^}]*\} from '\.\/layout-session-api';?\n/gm
 
+function sharedDtsFromModule(): string | null {
+  // Desktop Vitest loads workspace files through Vite, so import.meta.url is
+  // not a file URL there. Skip it instead of throwing while the module loads.
+  if (!import.meta.url.startsWith('file:')) return null
+  try {
+    return join(dirname(fileURLToPath(import.meta.url)), '../../../shared/src')
+  } catch {
+    return null
+  }
+}
+
+function sharedDtsFromCwd(): string | null {
+  let dir = process.cwd()
+  for (let i = 0; i < 8; i += 1) {
+    const candidate = join(dir, 'packages', 'shared', 'src')
+    if (existsSync(join(candidate, DTS_MARKER))) return candidate
+    const parent = dirname(dir)
+    if (parent === dir) return null
+    dir = parent
+  }
+  return null
+}
+
+function defaultSharedDtsDir(): string {
+  const fromModule = sharedDtsFromModule()
+  if (fromModule && existsSync(join(fromModule, DTS_MARKER))) return fromModule
+  const fromCwd = sharedDtsFromCwd()
+  if (fromCwd) return fromCwd
+  throw new Error('mini-app shared declarations were not found')
+}
+
 function readDts(fileName: string, sharedDtsDir?: string): string {
-  return readFileSync(join(sharedDtsDir ?? DEFAULT_SHARED_DTS_DIR, fileName), 'utf-8')
+  return readFileSync(join(sharedDtsDir ?? defaultSharedDtsDir(), fileName), 'utf-8')
 }
 
 function withComposerApi(dts: string, composerDts: string): string {

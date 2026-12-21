@@ -187,14 +187,21 @@ export function registerDesktopMiniAppIpc(deps: DesktopMiniAppIpcDeps): void {
     const localId = deps.getLocalEnvironmentId()
     const { environmentId: envId, gateway, isLocal } = requireGateway(input.environmentId, localId)
     ensureHostSubscription(envId, gateway, deps.getAllWindows)
-    const control = input.sessionId
-      ? await acquireLease(isLocal, envId, input.sessionId)
-      : undefined
+    let sessionId = input.sessionId
+    let control: { leaseId: string; generation: string } | undefined
+    if (sessionId) {
+      try {
+        control = await acquireLease(isLocal, envId, sessionId)
+      } catch (err) {
+        if ((err as { code?: string })?.code !== 'not_found') throw err
+        sessionId = undefined
+      }
+    }
     const res = await gateway.open({
       projectId: input.projectId,
       appId: input.appId,
       clientId: input.clientId,
-      sessionId: input.sessionId,
+      sessionId,
       surface: 'desktop',
       ...(control ? { leaseId: control.leaseId, generation: control.generation } : {}),
     })

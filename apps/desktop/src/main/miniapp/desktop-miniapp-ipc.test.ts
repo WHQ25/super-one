@@ -168,6 +168,41 @@ describe('desktop miniapp IPC session leases', () => {
     })
   })
 
+  it('opens without sessionId or lease when a draft session is not found on the host', async () => {
+    acquireSessionControlMock.mockRejectedValueOnce(Object.assign(new Error('Session not found: draft-1'), { code: 'not_found' }))
+    const handler = handlers.get('miniapp:env-open')
+
+    await handler!({ sender: { id: 7 } }, {
+      projectId: 'proj-1',
+      appId: 'diff-app',
+      clientId: 'c1',
+      sessionId: 'draft-1',
+    })
+
+    expect(acquireSessionControlMock).toHaveBeenCalledWith('local', 'draft-1')
+    expect(openMock).toHaveBeenCalledWith({
+      projectId: 'proj-1',
+      appId: 'diff-app',
+      clientId: 'c1',
+      sessionId: undefined,
+      surface: 'desktop',
+    })
+  })
+
+  it('rethrows non-not_found lease errors from miniapp:env-open', async () => {
+    acquireSessionControlMock.mockRejectedValueOnce(Object.assign(new Error('held by phone'), { code: 'failed_precondition' }))
+    const handler = handlers.get('miniapp:env-open')
+
+    await expect(handler!({ sender: { id: 7 } }, {
+      projectId: 'proj-1',
+      appId: 'diff-app',
+      clientId: 'c1',
+      sessionId: 'sess-1',
+    })).rejects.toMatchObject({ code: 'failed_precondition' })
+
+    expect(openMock).not.toHaveBeenCalled()
+  })
+
   it('acquires and forwards a lease for remote intercept submit and cancel', async () => {
     const submitHandler = handlers.get('miniapp:env-intercept-submit')
     const cancelHandler = handlers.get('miniapp:env-intercept-cancel')

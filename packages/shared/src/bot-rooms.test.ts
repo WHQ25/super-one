@@ -19,6 +19,12 @@ describe('room mentions and floor', () => {
     expect(parseRoomMentions('@ops @qa', members, 'a')).toEqual(['c'])
   })
 
+  it('queues explicit mentions in their first appearance order', () => {
+    expect(parseRoomMentions('@qa please ask @ops, then @docs-keeper', members)).toEqual(['c', 'a', 'b'])
+    expect(parseRoomMentions('@qa @all', members)).toEqual(['a', 'b', 'c'])
+    expect(parseRoomMentions('@qa @ops @qa', members)).toEqual(['c', 'a'])
+  })
+
   it('reads a turn limit as a whole number in range, or none, and counts turns under way', () => {
     expect(readRoomTurnLimit(undefined)).toBeNull()
     expect(readRoomTurnLimit(null)).toBeNull()

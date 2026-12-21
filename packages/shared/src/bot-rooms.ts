@@ -204,12 +204,16 @@ export function parseRoomMentions(
   if (senderBotId === undefined && mentionsAll) {
     for (const member of members) add(member.botId)
   }
+  const ordered: { botId: string; index: number }[] = []
   for (const member of members) {
     if (member.botId === senderBotId) continue
     const names = [member.slug, member.name].filter(Boolean).map(escapeRegExp)
     const pattern = new RegExp(`(^|[^\\w@])@(?:${names.join('|')})(?![\\w-])`, 'i')
-    if (pattern.test(plainText)) add(member.botId)
+    const match = pattern.exec(plainText)
+    if (match) ordered.push({ botId: member.botId, index: match.index + match[0].indexOf('@') })
   }
+  ordered.sort((a, b) => a.index - b.index)
+  for (const item of ordered) add(item.botId)
   for (const mention of structuredMentions ?? []) {
     if (mention.kind !== 'agent') continue
     const match = members.find(

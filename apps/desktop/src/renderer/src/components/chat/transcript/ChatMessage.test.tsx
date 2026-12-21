@@ -972,6 +972,24 @@ describe('session retry footer', () => {
     expect(screen.getByText('Recovered reply')).toBeInTheDocument()
   })
 
+  it('shows the capacity error instead of a leftover retry spinner once the turn has failed', () => {
+    const message = createCodexMessage({
+      status: 'error',
+      providerId: 'acp-grok',
+      metadata: {
+        errorInfo: {
+          code: 'overloaded',
+          httpStatus: 429,
+          raw: 'resource-exhausted: The model is currently at capacity due to high demand.',
+        },
+      },
+    })
+    render(<ChatMessage message={message} sessionStatus="error" isLastAssistant
+      apiRetry={{ attempt: 1, maxRetries: 2, delayMs: 0, phase: 'retrying' }} />)
+    expect(screen.getByRole('button', { name: 'Service Busy' })).toBeInTheDocument()
+    expect(screen.queryByText(/Retrying API request/)).toBeNull()
+  })
+
   it('keeps exhausted retries actionable in the footer when the session is idle', () => {
     const retry = vi.fn()
     const { container } = render(<ChatMessage message={createCodexMessage({ status: 'error' })} sessionStatus="idle" isLastAssistant

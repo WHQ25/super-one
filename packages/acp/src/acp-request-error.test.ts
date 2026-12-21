@@ -26,6 +26,35 @@ describe('describeAcpRequestFailure', () => {
     expect(info.raw).toContain('free Grok Build usage limit')
   })
 
+  it('keeps a team 429 as a rate limit when the body says too many requests', () => {
+    const err = rpcError(
+      ACP_RATE_LIMITED_ERROR_CODE,
+      'Rate limited',
+      'API error (status 429 Too Many Requests): resource-exhausted: Too many requests for team abc.',
+    )
+    expect(describeAcpRequestFailure(err)).toMatchObject({
+      code: 'rate_limit',
+      httpStatus: 429,
+    })
+  })
+
+  it('classifies model capacity separately from a spent quota', () => {
+    const body = 'resource-exhausted: The model is currently at capacity due to high demand. '
+      + 'Please try again in a few minutes, or use a higher service tier for priority processing: '
+      + 'https://docs.x.ai/developers/advanced-api-usage/priority-processing'
+    const err = rpcError(
+      ACP_RATE_LIMITED_ERROR_CODE,
+      'Rate limited',
+      `API error (status 429 Too Many Requests): ${body}`,
+    )
+    expect(describeAcpRequestError(err)).toBe(body)
+    expect(describeAcpRequestFailure(err)).toMatchObject({
+      code: 'overloaded',
+      httpStatus: 429,
+      raw: body,
+    })
+  })
+
   it('classifies a plain Error by its text when there is no JSON-RPC envelope', () => {
     expect(describeAcpRequestFailure(new Error('Invalid API key provided'))).toMatchObject({
       code: 'authentication_failed',

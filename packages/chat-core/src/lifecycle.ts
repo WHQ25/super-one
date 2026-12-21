@@ -26,6 +26,13 @@ type LifecycleEvent = Extract<AgentEvent, {
     | 'working_directory_changed'
 }>
 
+/** Drop a still-running retry. Exhausted and failed stay so Try again remains. */
+function clearInProgressRetry(session: ChatCoreSession): { apiRetry: null } | Record<string, never> {
+  const phase = session.apiRetry?.phase
+  if (!session.apiRetry || phase === 'exhausted' || phase === 'failed') return {}
+  return { apiRetry: null }
+}
+
 export function reduceLifecycle(
   session: ChatCoreSession,
   event: LifecycleEvent,
@@ -200,6 +207,11 @@ export function reduceLifecycle(
         isRecapping: false,
         lastEventAt: 0,
         streamingTokens: { input: 0, output: 0 },
+        // The harness stopped retrying. Leaving phase `retrying` up hides the
+        // error badge behind a spinner that never finishes.
+        ...clearInProgressRetry(session),
+        // A capacity 429 is not a spent quota. Drop a gauge tip this turn raised.
+        ...(event.errorInfo?.code === 'overloaded' ? { rateLimitInfo: null } : {}),
         messages: session.messages.map((msg) => {
           if (msg.id !== event.messageId) return msg
           // The failure lives in metadata, not in a text block: the footer badge
@@ -223,9 +235,7 @@ export function reduceLifecycle(
       return {
         status: event.status,
         ...(ended && session.composerBorderTurn !== null ? { composerBorderTurn: null } : {}),
-        ...(event.status === 'idle' && session.apiRetry?.phase !== 'exhausted' && session.apiRetry?.phase !== 'failed'
-          ? { apiRetry: null }
-          : {}),
+        ...((event.status === 'idle' || event.status === 'error') ? clearInProgressRetry(session) : {}),
         ...(ended ? { runningSlashCommand: null, isSleeping: false } : {}),
         ...(event.status === 'idle' ? { runtimeHandoffWaiting: false } : {}),
       }

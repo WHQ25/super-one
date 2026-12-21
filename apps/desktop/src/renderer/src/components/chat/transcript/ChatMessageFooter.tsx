@@ -129,8 +129,11 @@ export function DurationFooter({
     }
   }))
   const terminalRetry = !!apiRetry && apiRetry.phase !== undefined && apiRetry.phase !== 'retrying'
+  // A failed turn must show its error badge. An in-progress retry left on the
+  // session would replace that badge with a spinner that never finishes.
+  const failedInProgressRetry = message.status === 'error' && !!apiRetry && !terminalRetry
   const isStreaming = parentIsStreaming && !isCompacting && !terminalRetry
-  const showActivity = isStreaming || (!!apiRetry && !terminalRetry)
+  const showActivity = isStreaming || (!!apiRetry && !terminalRetry && !failedInProgressRetry)
   const streamingTokens = pendingTurn ? ZERO_TOKENS : rawStreamingTokens
   // The last non-zero streaming count, kept for the footer once the turn stops.
   const [frozenTokens, setFrozenTokens] = useState(ZERO_TOKENS)
@@ -201,8 +204,8 @@ export function DurationFooter({
   // Codex thread, so a fork from one could never resolve.
   const showFork = !pendingTurn && !apiRetry && !isStreaming && message.status !== 'error' && !isRealtimeVoiceMessage(message)
   const { errorInfo, terminalReason } = footer
-  const showError = footer.showError && !apiRetry
-  const showTerminalReason = footer.showTerminalReason && !apiRetry
+  const showError = footer.showError && (!apiRetry || failedInProgressRetry)
+  const showTerminalReason = footer.showTerminalReason && (!apiRetry || failedInProgressRetry)
   // A local slash command (/code-review) can run for minutes emitting nothing at
   // all — no text, no tools — so without this the turn is indistinguishable from
   // a hang. The footer already owns this "nothing to show yet, but work is
@@ -226,7 +229,7 @@ export function DurationFooter({
   const showSlashCommand = !apiRetry && !pendingTurn && isStreaming && !!runningSlashCommand && !hasTurnOutput
   if (!apiRetry && !showActivity && !showDuration && !hasTokens && !showCopy && !showTerminalReason && !showError && !startup && footerNotices.length === 0 && !showSlashCommand) return null
 
-  if (apiRetry) {
+  if (apiRetry && !failedInProgressRetry) {
     return (
       <div className={cn('group/footer mt-2 min-h-4 w-full min-w-0 text-xs text-muted-foreground transition-colors duration-500', className)}>
         <div className="relative flex w-fit max-w-full min-h-4 min-w-0 flex-wrap items-center gap-1.5">

@@ -1525,6 +1525,35 @@ describe('mapXaiSessionUpdate — turn_completed rate limit', () => {
     expect(events.some((e) => e.type === 'rate_limit')).toBe(false)
   })
 
+  it('does not raise the quota gauge for a capacity 429', () => {
+    const state = createXaiCorrelationState()
+    const reason = 'API error (status 429 Too Many Requests): resource-exhausted: '
+      + 'The model is currently at capacity due to high demand. Please try again in a few minutes.'
+    expect(mapXaiSessionUpdate({
+      sessionUpdate: 'retry_state',
+      type: 'exhausted',
+      attempts: 2,
+      reason,
+      isRateLimited: true,
+    }, state)).toEqual([])
+    expect(mapXaiSessionUpdate({
+      sessionUpdate: 'turn_completed',
+      prompt_id: 'p1',
+      stop_reason: 'rate_limit',
+    }, state, { messageId: 'msg-1' })).toEqual([])
+  })
+
+  it('still flags a free-usage exhaustion as a rejected quota', () => {
+    const state = createXaiCorrelationState()
+    expect(mapXaiSessionUpdate({
+      sessionUpdate: 'retry_state',
+      type: 'exhausted',
+      attempts: 1,
+      reason: 'API error (status 429 Too Many Requests): subscription:free-usage-exhausted: quota spent',
+      isRateLimited: true,
+    }, state)).toEqual([{ type: 'rate_limit', status: 'rejected', rateLimitType: 'api' }])
+  })
+
   it('re-flags every rejected turn so a retry is not silent', () => {
     const state = createXaiCorrelationState()
     const update = { sessionUpdate: 'turn_completed', prompt_id: 'p1', stop_reason: 'rate_limit' }

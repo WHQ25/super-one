@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildAgentErrorInfo, classifyAgentErrorText } from './agent-error'
+import { buildAgentErrorInfo, classifyAgentErrorText, isRateLimitErrorInfo } from './agent-error'
 
 describe('classifyAgentErrorText', () => {
   it('reads a status only when a keyword anchors it', () => {
@@ -59,5 +59,16 @@ describe('buildAgentErrorInfo', () => {
   it('omits keys an override cleared so absent-field checks still hold', () => {
     const info = buildAgentErrorInfo('Internal server error', { code: undefined })
     expect('code' in info).toBe(false)
+  })
+})
+
+describe('isRateLimitErrorInfo', () => {
+  it('treats a quota 429 as a rate limit and a capacity 429 as overload', () => {
+    expect(isRateLimitErrorInfo({ code: 'rate_limit', httpStatus: 429 })).toBe(true)
+    expect(isRateLimitErrorInfo({ httpStatus: 429 })).toBe(true)
+    expect(isRateLimitErrorInfo({
+      code: 'overloaded',
+      httpStatus: 429,
+    })).toBe(false)
   })
 })

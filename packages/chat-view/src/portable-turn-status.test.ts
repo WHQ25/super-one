@@ -163,6 +163,25 @@ describe('portable session runtime footer', () => {
     expect(render({ ...message, content: [{ type: 'text', text: 'Reply started' }] }, props)).not.toContain('Starting MCP servers')
   })
 
+  it('shows the error badge instead of a leftover in-progress retry once the turn has failed', () => {
+    const html = render(turn({
+      status: 'error',
+      metadata: {
+        errorInfo: {
+          code: 'overloaded',
+          httpStatus: 429,
+          raw: 'resource-exhausted: The model is currently at capacity due to high demand.',
+        },
+      },
+    }), {
+      isLastAssistant: true,
+      sessionStreaming: false,
+      apiRetry: { attempt: 1, maxRetries: 2, delayMs: 0, phase: 'retrying' },
+    })
+    expect(html).toContain('Service Busy')
+    expect(html).not.toContain('data-turn-retry')
+  })
+
   it('replaces the entire portable footer with the retry indicator without token spend', () => {
     const html = render(turn({ metadata: { consumedTokens: { input: 271300, output: 17200 } } }), {
       isLastAssistant: true, sessionStreaming: true,

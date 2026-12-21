@@ -96,8 +96,11 @@ export function PortableTurnFooter({
 }: PortableTurnFooterProps) {
   const { t, i18n } = useTranslation()
   const terminalRetry = !!apiRetry && apiRetry.phase !== undefined && apiRetry.phase !== 'retrying'
+  // A failed turn must show its error badge. An in-progress retry left on the
+  // session would replace that badge with a spinner that never finishes.
+  const failedInProgressRetry = message.status === 'error' && !!apiRetry && !terminalRetry
   const isStreaming = turnStreaming && !terminalRetry
-  const showActivity = isStreaming || (!!apiRetry && !terminalRetry)
+  const showActivity = isStreaming || (!!apiRetry && !terminalRetry && !failedInProgressRetry)
   const startup = mcpStartupProgress(message, isStreaming)
   const elapsedMs = useElapsedMs(message, isStreaming)
   // The last live token counts stay on the footer after streaming stops.
@@ -126,7 +129,7 @@ export function PortableTurnFooter({
   const showCopy = !isStreaming && Boolean(copyText)
   if (footer.isEmpty && footerNotices.length === 0 && !showCopy && !showActivity && !apiRetry) return null
 
-  if (apiRetry) {
+  if (apiRetry && !failedInProgressRetry) {
     return (
       <div className={cn('mt-2 flex flex-wrap items-start gap-1.5 text-xs text-muted-foreground', message.metadata?.turnSummary && 'mt-1')}>
         <Meta className="min-w-0 max-w-full shrink">
@@ -179,13 +182,13 @@ export function PortableTurnFooter({
           <Token value={footer.tokenOutput} direction="down" />
         </>
       )}
-      {footer.showError && !apiRetry && (
+      {footer.showError && (!apiRetry || failedInProgressRetry) && (
         <>
           {(footer.showDuration || footer.hasTokens) && separator}
           <MessageErrorBadge info={footer.errorInfo!} onCopy={copyErrorText} />
         </>
       )}
-      {footer.showTerminalReason && !apiRetry && (
+      {footer.showTerminalReason && (!apiRetry || failedInProgressRetry) && (
         <>
           {(footer.showDuration || footer.hasTokens) && separator}
           <Meta>

@@ -138,6 +138,9 @@ export function isRateLimitErrorInfo(
     return true
   }
   if (info.code === 'rate_limit') return true
+  // Capacity is often HTTP 429 too. The badge keys off `overloaded` ahead of the
+  // status, so the quota scheduler must not wait this out on a reset timer.
+  if (info.code === 'overloaded') return false
   // Falls through on any other code rather than short-circuiting: the UI's kind
   // table does the same, so a 429 carrying a code that table does not recognise
   // would otherwise render as a rate limit while producing no resume offer —

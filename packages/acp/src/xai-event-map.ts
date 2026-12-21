@@ -1,3 +1,4 @@
+import { isAcpCapacityExhaustedDetail } from './acp-request-error'
 import { extractModelsFromAgentModelsField } from './config-map'
 import { asEffortLevel } from './xai-config'
 import type { AgentEvent } from '@superone/shared/agent-types'
@@ -106,7 +107,7 @@ export function mapXaiSessionUpdate(
     case 'model_auto_switched':
       return mapModelAutoSwitched(update)
     case 'retry_state':
-      return mapRetryState(update)
+      return mapRetryState(update, state)
     case 'auto_recovery_started':
       return mapAutoRecoveryStarted(update)
     case 'auto_recovery_exhausted':
@@ -1168,6 +1169,13 @@ function mapTurnStopReason(
 ): AgentEvent[] {
   const stopReason = strField(u, 'stopReason', 'stop_reason')
   if (stopReason === 'rate_limit') {
+    // Grok uses this stop for every HTTP 429, including "model at capacity".
+    // That episode was already identified from the retry reason; a quota gauge
+    // would tell the user their usage is spent.
+    if (state.capacityExhausted) {
+      state.capacityExhausted = false
+      return []
+    }
     state.rateLimited = true
     return [{ type: 'rate_limit', status: 'rejected', rateLimitType: 'api' }]
   }
@@ -1302,7 +1310,7 @@ function mapModelAutoSwitched(u: Record<string, unknown>): AgentEvent[] {
   ]
 }
 
-function mapRetryState(u: Record<string, unknown>): AgentEvent[] {
+function mapRetryState(u: Record<string, unknown>, state: XaiCorrelationState): AgentEvent[] {
   // Nested: { sessionUpdate, type: "retrying"|"exhausted"|"failed", … } OR { retry_state: { type, … } }
   const nested = asRecord(u.retry_state) ?? asRecord(u.retryState) ?? u
   const type = (strField(nested, 'type') ?? '').toLowerCase()
@@ -1324,6 +1332,11 @@ function mapRetryState(u: Record<string, unknown>): AgentEvent[] {
     const reason = strField(nested, 'reason')
     const isRateLimited = boolField(nested, 'isRateLimited', 'is_rate_limited')
     if (isRateLimited) {
+      if (reason && isAcpCapacityExhaustedDetail(reason)) {
+        state.capacityExhausted = true
+        return []
+      }
+      state.capacityExhausted = false
       return [{
         type: 'rate_limit',
         status: 'rejected',

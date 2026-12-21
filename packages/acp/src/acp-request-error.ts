@@ -8,7 +8,7 @@
  */
 
 import type { AgentErrorInfo } from '@superone/shared/agent-types'
-import { buildAgentErrorInfo } from '@superone/shared/agent-error'
+import { buildAgentErrorInfo, classifyAgentErrorText } from '@superone/shared/agent-error'
 
 /** Grok's ACP code for HTTP 429, in the JSON-RPC implementation-defined range. */
 export const ACP_RATE_LIMITED_ERROR_CODE = -32003
@@ -26,6 +26,17 @@ const RATE_LIMITED_MESSAGE =
 
 /** `SamplingError::Api`'s Display prefix — users want the body, not the wrapper. */
 const API_ERROR_PREFIX = /^API error \(status [^)]*\):\s*/
+
+/**
+ * Model capacity, not a spent quota. Grok reports both as HTTP 429 / JSON-RPC
+ * -32003. The body is what separates them: `resource-exhausted` plus "at
+ * capacity" is upstream load; `subscription:free-usage-exhausted` and "too many
+ * requests" are the caller's limit.
+ */
+export function isAcpCapacityExhaustedDetail(detail: string): boolean {
+  const body = detail.replace(API_ERROR_PREFIX, '').trim()
+  return classifyAgentErrorText(body).code === 'overloaded'
+}
 
 interface JsonRpcErrorLike {
   code: number
@@ -89,8 +100,11 @@ export function describeAcpRequestFailure(err: unknown): AgentErrorInfo {
   const statusMatch = API_ERROR_STATUS.exec(wrapped)
   const httpStatus = statusMatch?.[1] ? Number(statusMatch[1]) : undefined
 
+  const rateLimitCode = rpc.code === ACP_RATE_LIMITED_ERROR_CODE
+    ? (isAcpCapacityExhaustedDetail(raw) ? 'overloaded' as const : 'rate_limit' as const)
+    : undefined
   return buildAgentErrorInfo(raw, {
-    ...(rpc.code === ACP_RATE_LIMITED_ERROR_CODE ? { code: 'rate_limit' as const } : {}),
+    ...(rateLimitCode ? { code: rateLimitCode } : {}),
     ...(httpStatus === undefined ? {} : { httpStatus }),
   })
 }

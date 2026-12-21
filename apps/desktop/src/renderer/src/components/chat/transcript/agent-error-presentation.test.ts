@@ -38,6 +38,14 @@ describe('resolveAgentErrorKind', () => {
     expect(resolveAgentErrorKind({ raw: '', subtype: 'error_max_turns' })).toBe('maxTurns')
   })
 
+  it('keeps model capacity distinct from a usage limit when both are HTTP 429', () => {
+    expect(resolveAgentErrorKind({
+      raw: 'resource-exhausted: The model is currently at capacity due to high demand.',
+      code: 'overloaded',
+      httpStatus: 429,
+    })).toBe('overloaded')
+  })
+
   it('derives a kind from the HTTP status for harnesses that report no typed code', () => {
     expect(resolveAgentErrorKind({ raw: 'Unauthorized', httpStatus: 401 })).toBe('auth')
     expect(resolveAgentErrorKind({ raw: 'Too many requests', httpStatus: 429 })).toBe('rateLimit')

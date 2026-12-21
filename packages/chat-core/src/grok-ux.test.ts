@@ -239,6 +239,46 @@ describe('Grok UX reducer slices', () => {
     expect(patch.acpModels?.some((m) => m.id === 'grok-4')).toBe(true)
   })
 
+  it('drops an in-progress retry when a capacity failure lands', () => {
+    const session = createDefaultChatCoreSession()
+    session.apiRetry = { attempt: 1, delayMs: 0, phase: 'retrying', message: 'resource-exhausted' }
+    session.rateLimitInfo = { status: 'rejected', rateLimitType: 'api' }
+    const patch = applyEventToSession(session, {
+      type: 'message_error',
+      messageId: 'm1',
+      error: 'resource-exhausted: The model is currently at capacity',
+      errorInfo: {
+        raw: 'resource-exhausted: The model is currently at capacity',
+        code: 'overloaded',
+        httpStatus: 429,
+      },
+    })
+    expect(patch.apiRetry).toBeNull()
+    expect(patch.rateLimitInfo).toBeNull()
+  })
+
+  it('clears an in-progress retry when the session goes to error, and keeps a quota tip', () => {
+    const session = createDefaultChatCoreSession()
+    session.apiRetry = { attempt: 1, delayMs: 0, phase: 'retrying' }
+    session.rateLimitInfo = { status: 'rejected', rateLimitType: 'api' }
+    const failed = applyEventToSession(session, {
+      type: 'message_error',
+      messageId: 'm1',
+      error: 'usage limit',
+      errorInfo: { raw: 'usage limit', code: 'rate_limit', httpStatus: 429 },
+    })
+    expect(failed.apiRetry).toBeNull()
+    expect(failed.rateLimitInfo).toBeUndefined()
+    Object.assign(session, failed)
+    expect(applyEventToSession(session, { type: 'status_change', status: 'error' }).apiRetry).toBeUndefined()
+  })
+
+  it('keeps an exhausted retry when the turn errors', () => {
+    const session = createDefaultChatCoreSession()
+    session.apiRetry = { attempt: 3, delayMs: 0, phase: 'exhausted', message: 'timeout' }
+    expect(applyEventToSession(session, { type: 'status_change', status: 'error' }).apiRetry).toBeUndefined()
+  })
+
   it('does not clear exhausted apiRetry on idle', () => {
     const session = createDefaultChatCoreSession()
     session.apiRetry = { attempt: 3, delayMs: 0, phase: 'exhausted', message: 'timeout' }

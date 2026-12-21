@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { within } from 'storybook/test'
+import { expect, within } from 'storybook/test'
 import type { ChatMessage } from '@superone/shared/agent-types'
 import { PortableMessage } from './PortableMessage'
 import { withCodexContent } from '@superone/shared/codex-content'
@@ -81,6 +81,35 @@ export const NarrowClaude: Story = {
 export const WithoutUsage: Story = {
   args: { withUsage: false },
   play: CodexExpanded.play,
+}
+
+export const CapacityAfterRetry: Story = {
+  render: (_args, context) => {
+    const scheme = context.globals.theme ?? 'light'
+    const raw = 'resource-exhausted: The model is currently at capacity due to high demand. '
+      + 'Please try again in a few minutes, or use a higher service tier for priority processing: '
+      + 'https://docs.x.ai/developers/advanced-api-usage/priority-processing'
+    const message: ChatMessage = {
+      id: 'capacity-turn',
+      role: 'assistant',
+      status: 'error',
+      providerId: 'acp-grok',
+      createdAt: '2026-09-14T00:00:00.000Z',
+      content: [{ type: 'text', text: 'The turn stopped before a reply.' }],
+      metadata: { errorInfo: { code: 'overloaded', httpStatus: 429, raw } },
+    }
+    return (
+      <div className="max-w-full p-3" style={{ width: 420 }}>
+        <PortableMessage message={message} scheme={scheme} pendingPermission={null}
+          isLastAssistant sessionStreaming={false}
+          apiRetry={{ attempt: 1, maxRetries: 2, delayMs: 0, phase: 'retrying', message: raw }} />
+      </div>
+    )
+  },
+  play: async ({ canvas }) => {
+    await canvas.findByRole('button', { name: 'Service Busy' })
+    expect(canvas.queryByText(/Retrying API request/)).toBeNull()
+  },
 }
 
 export const WithUnifiedNotices: Story = {

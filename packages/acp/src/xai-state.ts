@@ -159,6 +159,12 @@ export interface XaiCorrelationState {
    * again" signal).
    */
   rateLimited: boolean
+  /**
+   * The in-flight 429 was model capacity (`resource-exhausted` / "at capacity"),
+   * not a spent quota. The following `turn_completed` stop `rate_limit` must not
+   * raise the usage-limit gauge.
+   */
+  capacityExhausted: boolean
 }
 
 export function createXaiCorrelationState(opts?: {
@@ -194,6 +200,7 @@ export function createXaiCorrelationState(opts?: {
     lastMessageId: null,
     turnTokens: { input: 0, output: 0, cacheRead: 0 },
     rateLimited: false,
+    capacityExhausted: false,
   }
 }
 

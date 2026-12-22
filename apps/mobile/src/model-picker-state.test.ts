@@ -10,6 +10,7 @@ import {
   modelPickerLabel,
   optionParamSummary,
   optionParamsForModel,
+  splitEffortOptions,
   ultracodeAvailable,
 } from './model-picker-state'
 
@@ -46,6 +47,28 @@ describe('effort visibility', () => {
     expect(hasSelectableEffort([])).toBe(false)
     expect(hasSelectableEffort([{ value: 'medium', label: 'Medium' }])).toBe(false)
     expect(hasSelectableEffort([{ value: 'medium', label: 'Medium' }, { value: 'high', label: 'High' }])).toBe(true)
+    expect(hasSelectableEffort([{ value: 'high', label: 'High' }], { value: 'persistent', label: 'Persistent' })).toBe(true)
+  })
+
+  it('splits persistent out of regular slider options only when allowed', () => {
+    const options = [
+      { value: 'low', label: 'Low' },
+      { value: 'high', label: 'High' },
+      { value: 'persistent', label: 'Persistent', description: 'Long tasks' },
+    ]
+    expect(splitEffortOptions(options, true)).toEqual({
+      effortOptions: [
+        { value: 'low', label: 'Low' },
+        { value: 'high', label: 'High' },
+      ],
+      persistentEffort: { value: 'persistent', label: 'Persistent', description: 'Long tasks' },
+    })
+    expect(splitEffortOptions(options, false)).toEqual({
+      effortOptions: [
+        { value: 'low', label: 'Low' },
+        { value: 'high', label: 'High' },
+      ],
+    })
   })
 })
 

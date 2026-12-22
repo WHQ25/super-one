@@ -12,12 +12,26 @@ import type {
   RemoteProviderOption,
 } from '@superone/shared/agent-types'
 import { codexSpeedTriggerLabel } from '@superone/shared/codex-fast-mode'
+import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { useMobileTheme } from '../theme/context'
 import { ULTRACODE_COLORS } from '@superone/shared/composer-mode'
 import { AnchoredMenu, MenuDisclosureRow, MenuRow, MenuSeparator, MenuTextInput, useMenuAnchor } from './anchored-menu'
-import { EffortSlider } from './effort-slider'
+import { EffortSlider, effortGlowStyle } from './effort-slider'
 import { FireText } from './effort-easter-egg'
 import { CHIP_HEIGHT, CHIP_HIT_SLOP, chipTriggerBackground } from './chip-metrics'
+import { AgentSection, ModeSection, OptionsSection, ProviderSection, SectionLabel } from './model-picker-sections'
+import {
+  effortEasterEgg,
+  groupModels,
+  hasSelectableEffort,
+  keepsOpenAfterModelSelect,
+  modelPickerLabel,
+  optionParamSummary,
+  splitEffortOptions,
+  type SelectorCatalogParam,
+} from '../model-picker-state'
+import { selectedProviderModelEnv } from '../model-selection-state'
+import { useMobileLocale } from '../i18n/context'
 
 function ultrafastTrigger(label: string | null): boolean {
   return label?.trim().toLowerCase() === 'ultrafast'
@@ -31,22 +45,12 @@ function UltrafastBolts({ size, color }: { size: number; color: string }) {
     </View>
   )
 }
-import { AgentSection, ModeSection, OptionsSection, ProviderSection, SectionLabel } from './model-picker-sections'
-import {
-  effortEasterEgg,
-  groupModels,
-  hasSelectableEffort,
-  keepsOpenAfterModelSelect,
-  modelPickerLabel,
-  optionParamSummary,
-  type SelectorCatalogParam,
-} from '../model-picker-state'
-import { selectedProviderModelEnv } from '../model-selection-state'
-import { useMobileLocale } from '../i18n/context'
 
 export type ModelPickerProps = {
   harness: HarnessId; models: ModelOption[]; model: string; onModel: (model: string) => void
   efforts: RemoteEffortOption[]; effort: string; onEffort: (effort: string) => void
+  defaultRegularEffort?: string | null
+  goalActive?: boolean
   /** OpenCode primary agents. */
   agents?: RemoteAgentOption[]; agent?: string | null; onAgent?: (agent: string) => void
   agentDisabledReason?: string
@@ -74,6 +78,7 @@ export function ModelPicker(props: ModelPickerProps) {
   const [expanded, setExpanded] = useState<Section>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [previousEffort, setPreviousEffort] = useState<{ scope: string; value: string } | null>(null)
   const selected = props.models.find((model) => model.id === props.model)
   // The picked credential's Claude mapping — per row from the host, so a session
   // on a mapped key names the substituted model even when the global binding differs.
@@ -82,8 +87,40 @@ export function ModelPicker(props: ModelPickerProps) {
     [props.providers, props.activeProvider, props.providerId],
   )
   const modelLabel = modelPickerLabel(props.harness, props.model, selected?.name, modelEnv) || t('Choose model')
-  const canSelectEffort = hasSelectableEffort(props.efforts)
-  const effortLabel = props.efforts.find((effort) => effort.value === props.effort)?.label ?? t('Effort')
+  const supportsPersistent = Boolean(HARNESS_CAPABILITIES[props.harness].supportsPersistentEffort)
+  const allowPersistent = supportsPersistent && !props.goalActive
+  const { effortOptions, persistentEffort } = splitEffortOptions(props.efforts, allowPersistent)
+  const effortScope = JSON.stringify([props.providerId ?? null, props.model])
+  const persistentSelected = Boolean(persistentEffort && props.effort === persistentEffort.value)
+  const defaultRegular = props.defaultRegularEffort && props.defaultRegularEffort !== 'persistent'
+    ? props.defaultRegularEffort
+    : selected?.defaultReasoningEffort && selected.defaultReasoningEffort !== 'persistent'
+      ? selected.defaultReasoningEffort
+      : undefined
+  const regularEffort = (previousEffort?.scope === effortScope
+    ? effortOptions.find((option) => option.value === previousEffort.value)
+    : undefined)
+    ?? (defaultRegular ? effortOptions.find((option) => option.value === defaultRegular) : undefined)
+    ?? effortOptions.at(-1)
+  const shownEffort = props.effort === 'persistent' && !persistentEffort
+    ? regularEffort?.value ?? ''
+    : props.effort
+  const selectedEffortOption = persistentSelected
+    ? persistentEffort
+    : effortOptions.find((option) => option.value === shownEffort)
+  const canSelectEffort = hasSelectableEffort(effortOptions, persistentEffort)
+  const effortLabel = selectedEffortOption?.label ?? t('Effort')
+  const effortAccentStyle = persistentSelected
+    ? effortGlowStyle('persistent', scheme)
+    : supportsPersistent && shownEffort === 'ultra'
+      ? effortGlowStyle('ultra', scheme)
+      : undefined
+  const selectEffort = (value: string) => {
+    if (persistentEffort?.value === value && selectedEffortOption && !persistentSelected) {
+      setPreviousEffort({ scope: effortScope, value: selectedEffortOption.value })
+    }
+    props.onEffort(value)
+  }
   const agents = props.agents ?? []
   const modes = props.modes ?? []
   const optionParams = props.optionParams ?? []
@@ -125,13 +162,13 @@ export function ModelPicker(props: ModelPickerProps) {
   }
   // Claude's max effort easter egg replaces the whole trigger, as on desktop.
   const eggLabel = `${modelLabel.toUpperCase()} · MAX`
-  const egg = effortEasterEgg(props.harness, props.effort, props.efforts)
+  const egg = effortEasterEgg(props.harness, shownEffort, effortOptions)
   // Shrink weights mirror the desktop trigger: the model name is the last thing
   // to be truncated, agent next, effort and option summaries give way first.
-  const triggerParts: Array<{ text: string; shrink: number }> = [
+  const triggerParts: Array<{ text: string; shrink: number; isEffort?: boolean }> = [
     ...(agentLabel ? [{ text: agentLabel, shrink: 8 }] : []),
     { text: modelLabel, shrink: 1 },
-    ...(canSelectEffort ? [{ text: effortLabel, shrink: 64 }] : []),
+    ...(canSelectEffort ? [{ text: effortLabel, shrink: 64, isEffort: true }] : []),
     ...summary.slice(0, 2).map((text) => ({ text, shrink: 32 })),
   ]
   return <>
@@ -156,7 +193,10 @@ export function ModelPicker(props: ModelPickerProps) {
           {!egg && triggerParts.map((part, index) => <View key={`${part.text}-${index}`}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: part.shrink, minWidth: 0 }}>
             {index > 0 ? <Text style={{ fontSize: props.compact ? 12 : 15, color: colors.mutedForeground, opacity: 0.7 }}>·</Text> : null}
-            <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: props.compact ? 12 : 15, color: props.compact ? colors.mutedForeground : colors.foreground }}>{part.text}</Text>
+            <Text numberOfLines={1} style={[
+              { flexShrink: 1, fontSize: props.compact ? 12 : 15, color: props.compact ? colors.mutedForeground : colors.foreground },
+              part.isEffort ? effortAccentStyle : undefined,
+            ]}>{part.text}</Text>
           </View>)}
         </View>
       </View>
@@ -213,7 +253,16 @@ export function ModelPicker(props: ModelPickerProps) {
 
       {collapsed && canSelectEffort ? <>
         <MenuSeparator />
-        <EffortSlider label={t('Effort')} options={props.efforts} value={props.effort} onChange={props.onEffort} disabled={loading} />
+        <EffortSlider
+          label={t('Effort')}
+          options={effortOptions}
+          value={shownEffort}
+          onChange={selectEffort}
+          disabled={loading}
+          persistentOption={persistentEffort}
+          regularOption={regularEffort}
+          codexUltraTrack={supportsPersistent}
+        />
       </> : null}
 
       {collapsed && props.onOptionParam

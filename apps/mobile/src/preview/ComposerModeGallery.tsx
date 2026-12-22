@@ -18,8 +18,14 @@ const MODELS: Record<'claude' | 'codex', { models: ModelOption[]; efforts: Remot
     efforts: ['low', 'medium', 'high', 'xhigh', 'max'].map((value) => ({ value, label: value })),
   },
   codex: {
-    models: [{ id: 'gpt-5.6', name: 'gpt-5.6', description: '' }],
-    efforts: ['medium', 'high', 'xhigh', 'ultra'].map((value) => ({ value, label: value })),
+    models: [{ id: 'gpt-5.6', name: 'gpt-5.6', description: '', defaultReasoningEffort: 'high' }],
+    efforts: [
+      { value: 'medium', label: 'Medium' },
+      { value: 'high', label: 'High' },
+      { value: 'xhigh', label: 'Extra High' },
+      { value: 'ultra', label: 'Ultra' },
+      { value: 'persistent', label: 'Persistent', description: 'Keep working through longer tasks' },
+    ],
   },
 }
 
@@ -97,6 +103,7 @@ export function ComposerModeGallery() {
     <ModeComposer title="Claude · Ultracode outranks ultrathink" harness="claude" draft="ultrathink, then ultracode the fix" />
     <ModeComposer title="Claude · a question about the keyword is not a request" harness="claude" draft="what is ultracode?" />
     <ModeComposer title="Codex · Ultra effort" harness="codex" effort="ultra" />
+    <ModeComposer title="Codex · Persistent effort" harness="codex" effort="persistent" />
     <ModeComposer title="Codex · keywords do nothing" harness="codex" draft="ultrathink ultracode" />
     <ModeComposer title="Tablet card · Ultracode" harness="claude" ultracode tablet />
     <ModeComposer title="Tablet card · ultrathink" harness="claude" draft="ultrathink about the cache" tablet />

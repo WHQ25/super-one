@@ -7,9 +7,23 @@ import { selectorCatalogParams, type SelectorCatalogParam } from '@superone/shar
 import { effortOptionsForModel } from './model-selection-state'
 import { harnessDisplayName } from './provider-state'
 
-/** Effort is only worth surfacing when there is more than one level to pick. */
-export function hasSelectableEffort(options: RemoteEffortOption[]): boolean {
-  return options.length > 1
+export function hasSelectableEffort(
+  options: RemoteEffortOption[],
+  persistentOption?: RemoteEffortOption,
+): boolean {
+  return Boolean(persistentOption) || options.length > 1
+}
+
+export function splitEffortOptions(
+  options: RemoteEffortOption[],
+  allowPersistent: boolean,
+): { effortOptions: RemoteEffortOption[]; persistentEffort?: RemoteEffortOption } {
+  if (!allowPersistent) {
+    return { effortOptions: options.filter((option) => option.value !== 'persistent') }
+  }
+  const persistentEffort = options.find((option) => option.value === 'persistent')
+  const effortOptions = options.filter((option) => option.value !== 'persistent')
+  return { effortOptions, persistentEffort }
 }
 
 /**

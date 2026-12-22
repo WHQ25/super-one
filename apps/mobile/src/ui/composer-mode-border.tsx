@@ -37,15 +37,14 @@ const HALO_OPACITY = 0.6
 /** Box perimeter per sparkle: the desktop's 20 sit around a ~1400px composer; a phone's gets fewer. */
 const SPARKLE_SPACING = 72
 
-const KEY_AT = [...COMPOSER_MODE_SPARKLE_KEYFRAMES.at]
-const KEY_SCALE = [...COMPOSER_MODE_SPARKLE_KEYFRAMES.scale]
-const KEY_ROTATE = COMPOSER_MODE_SPARKLE_KEYFRAMES.rotateDeg.map((deg) => (deg * Math.PI) / 180)
-const KEY_OPACITY = [...COMPOSER_MODE_SPARKLE_KEYFRAMES.opacity]
+export const KEY_AT = [...COMPOSER_MODE_SPARKLE_KEYFRAMES.at]
+export const KEY_SCALE = [...COMPOSER_MODE_SPARKLE_KEYFRAMES.scale]
+export const KEY_ROTATE = COMPOSER_MODE_SPARKLE_KEYFRAMES.rotateDeg.map((deg) => (deg * Math.PI) / 180)
+export const KEY_OPACITY = [...COMPOSER_MODE_SPARKLE_KEYFRAMES.opacity]
 
 const rgb = ([r, g, b]: Rgb) => `rgb(${r}, ${g}, ${b})`
 
-/** The desktop's four-point star (`clip-path` polygon), centred on the origin. */
-function starPath(size: number): SkPath {
+export function starPath(size: number): SkPath {
   const points: Array<[number, number]> = [[0.5, 0], [0.61, 0.39], [1, 0.5], [0.61, 0.61], [0.5, 1], [0.39, 0.61], [0, 0.5], [0.39, 0.39]]
   const path = Skia.PathBuilder.Make()
   points.forEach(([x, y], index) => {
@@ -121,7 +120,7 @@ function Ring({ box, radius, colors, turn }: { box: Box; radius: number; colors:
   </>
 }
 
-function Sparkle({ clock, color, x, y, size, period, delay }: {
+export function Sparkle({ clock, color, x, y, size, period, delay }: {
   clock: SharedValue<number>; color: string; x: number; y: number; size: number; period: number; delay: number
 }) {
   const path = useMemo(() => starPath(size), [size])

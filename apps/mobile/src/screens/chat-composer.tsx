@@ -50,6 +50,7 @@ import { ScheduledSendControl } from '../ui/scheduled-send-control'
 
 export type ComposerSelection = {
   model: string; models: ModelOption[]; effort: string; efforts: RemoteEffortOption[]
+  defaultRegularEffort?: string | null; goalActive?: boolean
   providerName?: string; activeProvider?: RemoteActiveProvider | null; acpAgentId?: string | null
   onRefresh?: () => Promise<void>
   onModel: (model: string) => void; onEffort: (effort: string) => void
@@ -217,7 +218,7 @@ export function ChatComposer(props: ChatComposerProps) {
   const controls = <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
       style={{ flex: 1 }} contentContainerStyle={{ alignItems: 'center' }}>
-      {props.selection ? <ModelPicker {...props.selection} agents={undefined} onAgent={undefined} harness={props.provider} compact /> : null}
+      {props.selection ? <ModelPicker {...props.selection} goalActive={props.selection.goalActive ?? (props.goal?.status === 'active')} agents={undefined} onAgent={undefined} harness={props.provider} compact /> : null}
       {HARNESS_LAUNCH_OPTIONS[props.provider].permissionModes.length === 0 && props.selection?.onAgent && <AgentSelector agents={props.selection.agents ?? []} value={props.selection.agent ?? null}
         onChange={props.selection.onAgent} onRefresh={props.selection.onRefresh} />}
       <PermissionModeSelector harness={props.provider} modes={props.permissionModes} value={props.permissionMode} onChange={props.onPermissionMode} />

@@ -3411,8 +3411,8 @@ export function MobileApp() {
           selection={{ model: selectedModel, models, providerName: harnessSelection.activeProviderName,
             activeProvider: harnessSelection.activeProvider, onRefresh: refreshModels,
             effort: selectedEffort,
-            efforts: HARNESS_CAPABILITIES[selectedProvider].supportsPersistentEffort && sessionGoal?.status === 'active'
-              ? efforts.filter((option) => option.value !== 'persistent') : efforts,
+            efforts,
+            goalActive: sessionGoal?.status === 'active',
             acpAgentId: selectedAcpAgentId,
             agents: sessionAgents ?? harnessSelection.agents, agent: harnessSelection.selectedAgentId,
             onAgent: harnessSelection.selectAgent,

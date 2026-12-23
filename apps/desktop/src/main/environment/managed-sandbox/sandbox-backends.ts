@@ -3,8 +3,9 @@
  * microVM per sandbox) and a plain container (`docker` or `podman`). Both run
  * the sandbox image with the bot's home mounted read-write, `bots/shared`
  * read-only, the node's port published on loopback only, and nothing else
- * from this machine: no home folder, no SSH agent, no Docker socket. A
- * container gets a network of its own, named like it, so no other container
+ * from this machine: no home folder and no Docker socket. A container is not
+ * given the SSH agent socket. sbx 0.57 has no flag for that. A container
+ * gets a network of its own, named like it, so no other container
  * (another bot's sandbox included) reaches the ports inside it; a microVM
  * shares none to begin with.
  */
@@ -39,8 +40,12 @@ export interface SandboxBackend {
   id: BotSandboxBackendId
   available(): Promise<boolean>
   imageExists(tag: string): Promise<boolean>
-  /** Build `tag` from a Dockerfile given as text. */
-  buildImage(tag: string, dockerfile: string): Promise<void>
+  /**
+   * Build `tag` from a Dockerfile given as text. `pull: false` keeps a base
+   * that exists only on this machine (the GUI image's base); the default
+   * pulls, so a public base is not a stale local copy.
+   */
+  buildImage(tag: string, dockerfile: string, opts?: { pull?: boolean }): Promise<void>
   state(name: string): Promise<SandboxRunState>
   /** Create and start. */
   create(launch: SandboxLaunch): Promise<void>
@@ -100,8 +105,9 @@ export function containerBackend(cli: 'docker' | 'podman', run: ProcessRunner): 
     async imageExists(tag) {
       return (await run(cli, ['image', 'inspect', tag], { timeoutMs: 15_000 })).code === 0
     },
-    async buildImage(tag, dockerfile) {
-      await must(run, cli, ['build', '--pull', '-t', tag, '-'], { input: dockerfile, timeoutMs: BUILD_TIMEOUT_MS })
+    async buildImage(tag, dockerfile, opts) {
+      const pull = opts?.pull === false ? [] : ['--pull']
+      await must(run, cli, ['build', ...pull, '-t', tag, '-'], { input: dockerfile, timeoutMs: BUILD_TIMEOUT_MS })
     },
     async state(name) {
       const result = await run(cli, ['container', 'inspect', '--format', '{{.State.Running}}', name], { timeoutMs: 15_000 })
@@ -167,50 +173,98 @@ export function containerBackend(cli: 'docker' | 'podman', run: ProcessRunner): 
 }
 
 /**
- * Docker Sandboxes. The flags follow the `sbx` CLI documentation and are not
- * measured yet (spike S5): a sandbox from an OCI image as its template, ports
- * and mounts as for a container, SSH agent forwarding off. Images are built
- * with `docker`, which `sbx` installs alongside.
+ * Docker Sandboxes, measured against `sbx` 0.57.
+ *
+ * `sbx version` succeeding is not enough: until `sbx login`, every sandbox
+ * call (including `sbx ls`) exits with "not signed in to Docker". That install
+ * is not available, so Docker or Podman runs the sandbox instead.
+ *
+ * A sandbox is created with `run --detach` (there is no `sbx start`; a stopped
+ * one is started the same way, by name). The image is `--template` with
+ * `--pull never`, because it exists only on this machine. Workspaces are
+ * positional `PATH:TARGET[:ro]` — `--mount` is only for a kit's declared
+ * host-mount, and omitting the path mounts the current directory. The agent
+ * is `shell` and is not attached (`--detach`). `--skills off` and
+ * `--static-mcp none` keep this machine's skills and MCP servers out.
+ * 0.57 has no flag to turn SSH agent forwarding off. State is `inspect
+ * --format json` (`status`), not a Go template.
+ *
+ * Images are built with `docker`, which `sbx` installs alongside. Whether
+ * that image's entrypoint (`superone start`) is the microVM's main process
+ * was not run here: this machine's `sbx` is not signed in.
  */
+const SBX_AGENT = 'shell'
+
+function sbxArgs(args: readonly string[]): string[] {
+  return ['--no-input', ...args]
+}
+
+/** `PATH:TARGET[:ro]`, the workspace form `sbx run` documents. */
+function sbxWorkspace(mount: SandboxMount): string {
+  return `${mount.host}:${mount.container}${mount.readOnly ? ':ro' : ''}`
+}
+
+function sbxReportedStatus(stdout: string): string | null {
+  const start = stdout.indexOf('{')
+  if (start < 0) return null
+  try {
+    const parsed = JSON.parse(stdout.slice(start)) as { status?: unknown; state?: unknown; sandbox?: { status?: unknown; state?: unknown } }
+    const value = parsed.status ?? parsed.state ?? parsed.sandbox?.status ?? parsed.sandbox?.state
+    return typeof value === 'string' ? value.toLowerCase() : null
+  } catch {
+    return null
+  }
+}
+
 export function sbxBackend(run: ProcessRunner, images: SandboxBackend = containerBackend('docker', run)): SandboxBackend {
   return {
     id: 'sbx',
     async available() {
-      return (await run('sbx', ['version'], { timeoutMs: 10_000 })).code === 0
+      return (await run('sbx', sbxArgs(['ls', '--format', 'json']), { timeoutMs: 15_000 })).code === 0
     },
     imageExists: (tag) => images.imageExists(tag),
-    buildImage: (tag, dockerfile) => images.buildImage(tag, dockerfile),
+    buildImage: (tag, dockerfile, opts) => images.buildImage(tag, dockerfile, opts),
     async state(name) {
-      const result = await run('sbx', ['inspect', '--format', '{{.State}}', name], { timeoutMs: 15_000 })
-      if (result.code !== 0) return 'missing'
-      return result.stdout.trim().toLowerCase() === 'running' ? 'running' : 'stopped'
+      const result = await run('sbx', sbxArgs(['inspect', '--format', 'json', name]), { timeoutMs: 15_000 })
+      if (result.code !== 0) {
+        if (/not found|no such|does not exist/i.test(`${result.stderr}\n${result.stdout}`)) return 'missing'
+        throw failure('sbx inspect', result)
+      }
+      const status = sbxReportedStatus(result.stdout)
+      if (!status) throw new Error(`sbx inspect returned no status for ${name}`)
+      return status === 'running' || status === 'starting' || status === 'creating' ? 'running' : 'stopped'
     },
     async create(launch) {
-      await must(run, 'sbx', [
-        'create', '--name', launch.name, '--template', launch.image, '--no-ssh-agent',
+      await must(run, 'sbx', sbxArgs([
+        'run', '--detach', '--name', launch.name,
+        '--template', launch.image, '--pull', 'never',
+        '--skills', 'off', '--static-mcp', 'none', '--no-progress',
         ...publishArgs(launch, '--publish'),
-        ...launch.mounts.flatMap((mount) => ['--mount', mountSpec(mount)]),
-        '--', ...launch.nodeArgs,
-      ], { timeoutMs: 180_000 })
-      await must(run, 'sbx', ['start', launch.name], { timeoutMs: 120_000 })
+        SBX_AGENT,
+        ...launch.mounts.map(sbxWorkspace),
+        ...(launch.nodeArgs.length ? ['--', ...launch.nodeArgs] : []),
+      ]), { timeoutMs: 180_000 })
     },
     async start(name) {
-      await must(run, 'sbx', ['start', name], { timeoutMs: 120_000 })
+      await must(run, 'sbx', sbxArgs(['run', '--detach', '--name', name]), { timeoutMs: 120_000 })
     },
     async stop(name) {
-      await must(run, 'sbx', ['stop', name], { timeoutMs: 60_000 })
+      await must(run, 'sbx', sbxArgs(['stop', name]), { timeoutMs: 60_000 })
     },
     async remove(name) {
-      const result = await run('sbx', ['rm', '--force', name], { timeoutMs: 60_000 })
+      const result = await run('sbx', sbxArgs(['rm', '--force', name]), { timeoutMs: 60_000 })
       if (result.code !== 0 && !/not found|no such/i.test(result.stderr)) throw failure('sbx rm', result)
     },
     async exec(name, argv) {
-      return must(run, 'sbx', ['exec', name, '--', ...argv], { timeoutMs: 60_000 })
+      return must(run, 'sbx', sbxArgs(['exec', name, ...argv]), { timeoutMs: 60_000 })
     },
   }
 }
 
-/** In preference order: a microVM where `sbx` is installed, then Docker, then Podman. */
+/**
+ * In preference order: a microVM when `sbx ls` succeeds, then Docker, then
+ * Podman. An `sbx` that is installed but not signed in is skipped.
+ */
 export function defaultSandboxBackends(run: ProcessRunner): SandboxBackend[] {
   const docker = containerBackend('docker', run)
   return [sbxBackend(run, docker), docker, containerBackend('podman', run)]

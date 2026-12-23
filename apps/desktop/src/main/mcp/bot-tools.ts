@@ -364,7 +364,7 @@ export async function botApplyHandler(args: BotApplyArgs, deps: BuiltInSuperoneT
   if (args.action === 'create' && (finalSoul ?? undefined) !== (soul ?? undefined)) editedByUser.push('soul')
   try {
     if (!current) {
-      const row = service.create({ spec, soul: finalSoul })
+      const row = await service.createReady({ spec, soul: finalSoul })
       const created = service.get(row.id)!
       return toolResult({
         status: 'ok',

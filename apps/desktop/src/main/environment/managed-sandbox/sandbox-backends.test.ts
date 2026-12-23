@@ -115,6 +115,8 @@ describe('container backend', () => {
     expect(await docker.state('down')).toBe('stopped')
     await docker.buildImage('superone-bot-sandbox:1.2.3', 'FROM node:22')
     expect(calls.at(-1)).toEqual({ command: 'docker', args: ['build', '--pull', '-t', 'superone-bot-sandbox:1.2.3', '-'], input: 'FROM node:22' })
+    await docker.buildImage('superone-bot-sandbox-gui:1.2.3', 'FROM superone-bot-sandbox:1.2.3', { pull: false })
+    expect(calls.at(-1)).toEqual({ command: 'docker', args: ['build', '-t', 'superone-bot-sandbox-gui:1.2.3', '-'], input: 'FROM superone-bot-sandbox:1.2.3' })
     await expect(docker.start('down')).rejects.toThrow('docker start failed (exit 125): Error: port is already allocated')
   })
 
@@ -132,14 +134,51 @@ describe('container backend', () => {
 })
 
 describe('sbx backend', () => {
-  it('creates from the image as a template with the SSH agent off, then starts it', async () => {
+  it('creates a detached sandbox from the local image and does not mount this directory implicitly', async () => {
     const { run, calls } = recorder()
     await sbxBackend(run).create(launch)
-    expect(calls.map((call) => `${call.command} ${call.args[0]}`)).toEqual(['sbx create', 'sbx start'])
-    const args = calls[0]!.args
-    expect(args).toEqual(expect.arrayContaining(['--template', 'superone-bot-sandbox-gui:1.2.3', '--no-ssh-agent', '--publish', '127.0.0.1:49201:7788']))
-    expect(args).toEqual(expect.arrayContaining(['--mount', '/Users/me/.superone/bots/shared:/home/superone/.superone/bots/shared:ro']))
-    expect(args.slice(-3)).toEqual(['--', '--label', 'Crawler (sandbox)'])
+    expect(calls.map((call) => call.command)).toEqual(['sbx'])
+    expect(calls[0]!.args).toEqual([
+      '--no-input', 'run', '--detach', '--name', 'superone-bot-4f2a9c1e',
+      '--template', 'superone-bot-sandbox-gui:1.2.3', '--pull', 'never',
+      '--skills', 'off', '--static-mcp', 'none', '--no-progress',
+      '--publish', '127.0.0.1:49201:7788', '--publish', '127.0.0.1:49202:6080',
+      'shell',
+      '/Users/me/.superone/bots/b1:/home/superone/.superone/bots/b1',
+      '/Users/me/.superone/bots/shared:/home/superone/.superone/bots/shared:ro',
+      '--', '--label', 'Crawler (sandbox)',
+    ])
+  })
+
+  it('restarts a stopped sandbox by name, without creating another', async () => {
+    const { run, calls } = recorder()
+    const backend = sbxBackend(run)
+    await backend.start('superone-bot-4f2a9c1e')
+    await backend.exec('superone-bot-4f2a9c1e', ['superone', 'pair-create'])
+    expect(calls.map((call) => call.args)).toEqual([
+      ['--no-input', 'run', '--detach', '--name', 'superone-bot-4f2a9c1e'],
+      ['--no-input', 'exec', 'superone-bot-4f2a9c1e', 'superone', 'pair-create'],
+    ])
+  })
+
+  it('reads status from inspect json and does not treat an unsigned CLI as installed', async () => {
+    const signedOut = recorder(() => ({ code: 1, stderr: 'error: not signed in to Docker' }))
+    expect(await sbxBackend(signedOut.run).available()).toBe(false)
+    const up = recorder((_command, args) => {
+      if (args[1] === 'ls') return { stdout: '[]\n' }
+      if (args.at(-1) === 'up') return { stdout: '{"status":"running"}\n' }
+      if (args.at(-1) === 'booting') return { stdout: '{"status":"starting"}\n' }
+      if (args.at(-1) === 'down') return { stdout: '{"sandbox":{"state":"stopped"}}\n' }
+      if (args.at(-1) === 'gone') return { code: 1, stderr: 'sandbox not found' }
+      return { code: 1, stderr: 'not signed in to Docker' }
+    })
+    const backend = sbxBackend(up.run)
+    expect(await backend.available()).toBe(true)
+    expect(await backend.state('up')).toBe('running')
+    expect(await backend.state('booting')).toBe('running')
+    expect(await backend.state('down')).toBe('stopped')
+    expect(await backend.state('gone')).toBe('missing')
+    await expect(backend.state('locked')).rejects.toThrow('sbx inspect failed')
   })
 
   it('prefers sbx, then Docker, then Podman', () => {

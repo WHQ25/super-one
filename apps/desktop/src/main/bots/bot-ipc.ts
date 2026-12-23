@@ -91,7 +91,7 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
       )
       if (errors.length) throw new Error(errors.join(' '))
     }
-    const row = bots.create({ spec })
+    const row = await bots.createReady({ spec })
     return bots.get(row.id)
   })
   ipc.handle(BOT_CHANNELS.openHome, (_event, botId: string) => service().openHome(botId))

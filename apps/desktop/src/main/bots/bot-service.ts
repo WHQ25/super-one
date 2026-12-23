@@ -308,13 +308,42 @@ export class BotService {
     return this.deps.superoneHome()
   }
 
-  create(input: { spec: BotSpec; soul?: string; isMain?: boolean; skipGreeting?: boolean }): BotRow {
+  create(input: { spec: BotSpec; soul?: string; isMain?: boolean; skipGreeting?: boolean; announce?: boolean }): BotRow {
     const id = randomUUID()
     const homePath = createBotHome(this.deps.superoneHome(), id, { definition: input.spec, soul: input.soul })
     // A slug names the bot's branches and its `@` mention: no two bots share one.
     const taken = new Set(listBotRows().map((row) => row.slug.toLowerCase()))
     const slug = uniqueSlug(botSlug(input.spec.name), (candidate) => taken.has(candidate))
     const row = insertBotRow({ id, slug, name: input.spec.name, isMain: input.isMain === true, spec: input.spec, homePath })
+    if (input.announce === false) return row
+    notifyBotList()
+    if (!input.skipGreeting) {
+      try { this.deps.onCreated?.(row) } catch (err) { log.warn('[bots] onCreated hook failed: %s', String(err)) }
+    }
+    return row
+  }
+
+  /**
+   * Create a bot. A sandbox bot's image is built first, and the bot is shown
+   * only after its sandbox is running. A sandbox that does not come up is
+   * removed with the bot, so nothing is left that cannot be opened.
+   * The container mounts the bot's home, so the row exists for that moment
+   * and is not announced until the sandbox is up.
+   */
+  async createReady(input: { spec: BotSpec; soul?: string; isMain?: boolean; skipGreeting?: boolean }): Promise<BotRow> {
+    if (input.spec.computer.kind !== 'sandbox') return this.create(input)
+    const sandboxes = getSandboxManager()
+    if (!sandboxes) throw Object.assign(new Error('Sandboxes are not ready yet.'), { code: 'failed_precondition' })
+    await sandboxes.ensureImage(input.spec.computer)
+    const row = this.create({ ...input, announce: false })
+    try {
+      await sandboxes.ensureRunning(row)
+    } catch (err) {
+      await this.delete(row.id, { deleteData: true }).catch((cleanup: unknown) => {
+        log.warn('[bots] removing %s after its sandbox failed to start: %s', row.id, errorText(cleanup))
+      })
+      throw err
+    }
     notifyBotList()
     if (!input.skipGreeting) {
       try { this.deps.onCreated?.(row) } catch (err) { log.warn('[bots] onCreated hook failed: %s', String(err)) }

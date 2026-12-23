@@ -1,9 +1,11 @@
 /**
  * Managed sandboxes for sandbox bots (docs/features/bots.md §In a sandbox).
- * A sandbox is a node this desktop owns: started on demand when one of the
- * bot's sessions is opened, or at launch when its bot has a routine to run in
- * it, paired like the local lab (a pairing token minted inside it), and stopped
- * after a while with nothing seen from it, and when the app quits.
+ * A sandbox is a node this desktop owns. Its image is built before the bot is
+ * recorded; the container is started before the bot is shown, and again on
+ * demand when a stopped sandbox's session is opened or when its bot has a
+ * routine to run. It is paired like the local lab (a pairing token minted
+ * inside it), and stopped after a while with nothing seen from it, and when
+ * the app quits.
  */
 
 import { createServer } from 'node:net'
@@ -141,6 +143,19 @@ export class SandboxManager {
     return { state: 'stopped', ...base }
   }
 
+  /**
+   * Build the image a sandbox bot needs. Called before the bot is recorded:
+   * a build that fails leaves no bot. The GUI image is layered on the local
+   * base, so that build does not ask a registry for the base.
+   */
+  async ensureImage(computer: { gui?: boolean }): Promise<void> {
+    const backend = await this.backend()
+    if (!backend) throw failed(BACKEND_MISSING_MESSAGE)
+    if (!(await backend.available())) throw failed(`${backend.id} is not running. Start it, then try again.`)
+    this.backendAnswered()
+    await this.imageFor(backend, computer.gui === true)
+  }
+
   /** The node environment the bot's sessions run in, starting and pairing the sandbox as needed. */
   ensureRunning(bot: BotRow): Promise<{ environmentId: string; connectionId: string }> {
     if (!isSandboxBot(bot)) return Promise.reject(failed(`${bot.name} does not run in a sandbox.`))
@@ -231,15 +246,19 @@ export class SandboxManager {
     }
   }
 
-  private async launch(bot: Sandboxed, backend: SandboxBackend, row: BotSandboxRow): Promise<SandboxLaunch> {
+  /** The image for this desktop's CLI, built when it is not already local. */
+  private async imageFor(backend: SandboxBackend, gui: boolean): Promise<string> {
     const version = this.deps.cliVersion()
     const baseTag = sandboxImageTag(version, false)
     if (!(await backend.imageExists(baseTag))) await backend.buildImage(baseTag, sandboxDockerfile(version))
-    let image = baseTag
-    if (bot.spec.computer.gui) {
-      image = sandboxImageTag(version, true)
-      if (!(await backend.imageExists(image))) await backend.buildImage(image, sandboxGuiDockerfile(baseTag))
-    }
+    if (!gui) return baseTag
+    const image = sandboxImageTag(version, true)
+    if (!(await backend.imageExists(image))) await backend.buildImage(image, sandboxGuiDockerfile(baseTag), { pull: false })
+    return image
+  }
+
+  private async launch(bot: Sandboxed, backend: SandboxBackend, row: BotSandboxRow): Promise<SandboxLaunch> {
+    const image = await this.imageFor(backend, bot.spec.computer.gui === true)
     const bots = join(SANDBOX_HOME, '.superone', 'bots')
     const user = this.deps.user?.() ?? null
     ensureBotMachine(this.deps.superoneHome(), bot.spec.computer)

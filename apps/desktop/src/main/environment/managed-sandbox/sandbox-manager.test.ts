@@ -39,7 +39,7 @@ function fakeBackend(id: SandboxBackend['id'], installed = true) {
     id,
     available: async () => power.up,
     imageExists: async (tag) => images.has(tag),
-    buildImage: async (tag, dockerfile) => { calls.push(`build ${tag}`); expect(dockerfile).toContain('FROM '); images.add(tag) },
+    buildImage: async (tag, dockerfile, opts) => { calls.push(opts?.pull === false ? `build ${tag} --no-pull` : `build ${tag}`); expect(dockerfile).toContain('FROM '); images.add(tag) },
     // A backend that is down answers no inspect: generic backends report that as missing.
     // Like the real backends: an engine that is down cannot say whether a container exists.
     state: async (name) => {
@@ -149,7 +149,7 @@ describe('SandboxManager', () => {
     expect(await slow.ensureRunning(row)).toEqual({ environmentId: 'env-sbx', connectionId: 'conn-sbx' })
     expect(docker.calls).toEqual([
       'build superone-bot-sandbox:0.9.0-alpha.3',
-      'build superone-bot-sandbox-gui:0.9.0-alpha.3',
+      'build superone-bot-sandbox-gui:0.9.0-alpha.3 --no-pull',
       'create superone-bot-4f2a9c1e',
       'exec superone-bot-4f2a9c1e superone pair-create',
     ])
@@ -184,6 +184,33 @@ describe('SandboxManager', () => {
     const dead = manager([docker.backend], host, { healthy: () => false })
     await expect(dead.ensureRunning(row)).rejects.toThrow('did not answer at http://127.0.0.1:49201')
     expect(dead.view(row)).toMatchObject({ state: 'error', backend: 'docker', error: expect.stringContaining('did not answer') })
+  })
+
+  it('builds the image before a bot is recorded, and does not pull the local GUI base', async () => {
+    const docker = fakeBackend('docker')
+    const sandboxes = manager([docker.backend], fakeHost().host)
+    await sandboxes.ensureImage({ gui: true })
+    expect(docker.calls).toEqual([
+      'build superone-bot-sandbox:0.9.0-alpha.3',
+      'build superone-bot-sandbox-gui:0.9.0-alpha.3 --no-pull',
+    ])
+    expect(bots.list().some((bot) => bot.name === 'Crawler')).toBe(false)
+  })
+
+  it('does not record a bot when its sandbox image cannot be built', async () => {
+    const docker = fakeBackend('docker')
+    docker.backend.buildImage = async () => { throw new Error('docker build failed (exit 1)') }
+    setSandboxManager(manager([docker.backend], fakeHost().host))
+    await expect(bots.createReady({ spec, skipGreeting: true })).rejects.toThrow('docker build failed')
+    expect(bots.list().some((bot) => bot.name === 'Crawler')).toBe(false)
+  })
+
+  it('removes a bot whose sandbox does not come up', async () => {
+    const docker = fakeBackend('docker')
+    setSandboxManager(manager([docker.backend], fakeHost().host, { healthy: () => false }))
+    await expect(bots.createReady({ spec, skipGreeting: true })).rejects.toThrow('did not answer')
+    expect(bots.list().some((bot) => bot.name === 'Crawler')).toBe(false)
+    expect(getBotSandboxRow('superone-bot-4f2a9c1e')).toBeNull()
   })
 
   it('starts once for concurrent callers and stops after the idle period with nothing seen', async () => {

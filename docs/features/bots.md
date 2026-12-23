@@ -1024,7 +1024,12 @@ exactly as a bot on a paired node (§On a paired node), with the same limits.
 - **Backends.** One `SandboxBackend` interface over Docker Sandboxes (`sbx`, a
   microVM per sandbox), Docker and Podman, tried in that order; with none
   installed the bot shows "No backend" and starting it says what to install.
-  The `sbx` flags follow its documentation and are not measured yet.
+  `sbx` counts only when `sbx ls` succeeds, so an install that is not signed
+  in (`sbx login`) does not block Docker or Podman. On sbx 0.57 a sandbox is
+  created with `run --detach --pull never` and the image as `--template`;
+  workspaces are `PATH:TARGET[:ro]`. That CLI has no `--no-ssh-agent` and no
+  `sbx start`. Whether the image's entrypoint is the microVM's main process
+  is still unmeasured.
 - **Image.** `superone-bot-sandbox:<desktop version>` installs the published
   `@super-one/cli` at this desktop's version and runs `superone start` on the
   sandbox's port; it is built from a Dockerfile on stdin the first time, with
@@ -1047,7 +1052,13 @@ exactly as a bot on a paired node (§On a paired node), with the same limits.
 - **Its own credentials.** The user signs in to the harness and the forge
   inside the sandbox, from a terminal on its node under Remote Control, and runs
   `superone harness enable <harness>` there; opening the bot before that says so.
-- **Lifecycle.** `SandboxManager.ensureRunning` (on opening the bot, or Start in
+- **Lifecycle.** Creating a sandbox bot builds its image first
+  (`SandboxManager.ensureImage`). The bot is recorded only after that build
+  succeeds, and its container is started before the bot is shown. A start that
+  fails removes the bot, so a sandbox that did not come up is not left as a
+  bot that cannot be opened. The container mounts the bot's home, so the row
+  exists for that moment and is not announced until the sandbox is up.
+  `SandboxManager.ensureRunning` (on opening a stopped sandbox, or Start in
   its Activity Panel Bot Info tab) creates the sandbox on free loopback ports or starts it, waits
   for the node's `/health`, and pairs with a token minted inside it by
   `superone pair-create` (`direct-node-pairing.ts`, shared with the local lab).

@@ -798,7 +798,17 @@ export class EnvironmentHost {
   async listPinnedSessions(connectionId: string): Promise<PinnedSessionEntry[]> {
     if (connectionId === 'local') return listLocalPinnedSessions()
 
-    const { gateway, environmentId } = this.resolveRemote(connectionId)
+    // A sandbox bot's node is gone the moment the bot is deleted. The sidebar
+    // already renders a failure as an empty pin list; rejecting here only
+    // prints an IPC error over a delete that succeeded.
+    let gateway: RemoteEnvironmentGateway
+    let environmentId: string
+    try {
+      ({ gateway, environmentId } = this.resolveRemote(connectionId))
+    } catch (err) {
+      if ((err as { code?: string }).code === 'failed_precondition') return []
+      throw err
+    }
     if (typeof gateway.sessions.listPinned !== 'function') return []
     let rows: unknown[]
     try {

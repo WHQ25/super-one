@@ -222,4 +222,43 @@ describe('project child lists', () => {
     )
     expect(document.querySelector('[data-slot="sidebar-attention-dot"]')).toBeNull()
   })
+
+  it('shows one green dot while a session is running, and red when a red state is also present', () => {
+    useChatStore.setState({
+      projectSessions: {
+        [folder.path]: {
+          _activeSessionId: null,
+          _sessions: { run: { status: 'streaming', messages: [] } },
+          unseenCompletedSessions: new Set(),
+          hasUnseenActivity: false,
+        } as never,
+      },
+    })
+    const { rerender } = render(
+      <ProjectSidebarRow {...callbacks} folder={folder} isExpanded={false} sessions={[]} />,
+    )
+    const green = document.querySelector('[data-slot="sidebar-running-dot"]')
+    expect(green).toBeInTheDocument()
+    expect(green?.className).toContain('bg-success')
+    expect(document.querySelector('[data-slot="sidebar-attention-dot"]')).toBeNull()
+
+    act(() => {
+      useChatStore.setState({
+        projectSessions: {
+          [folder.path]: {
+            _activeSessionId: null,
+            _sessions: {
+              run: { status: 'streaming', messages: [] },
+              ask: { status: 'idle', messages: [], pendingQuestion: { requestId: 'q' } },
+            },
+            unseenCompletedSessions: new Set(['done']),
+            hasUnseenActivity: false,
+          } as never,
+        },
+      })
+    })
+    rerender(<ProjectSidebarRow {...callbacks} folder={folder} isExpanded={false} sessions={[]} />)
+    expect(document.querySelector('[data-slot="sidebar-attention-dot"]')).toBeInTheDocument()
+    expect(document.querySelector('[data-slot="sidebar-running-dot"]')).toBeNull()
+  })
 })

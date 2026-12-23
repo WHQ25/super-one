@@ -142,7 +142,7 @@ export function EnvironmentSectionHeader({
       <SidebarHoverChevron
         expanded={open}
         locked={quiet || upgrading}
-        attention={!open && attentionCount > 0}
+        mark={!open && attentionCount > 0 ? 'attention' : undefined}
         glyph={upgradingLabel
           ? <EnvironmentUpgradingIcon label={upgradingLabel} />
           : <EnvironmentKindIcon kind={kind} connection={connection} path={path} unreachable={unreachable} />}

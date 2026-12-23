@@ -19,7 +19,7 @@ import { projectHostPath, projectHoverFolders } from '@/lib/multi-host/project-h
 import { ProjectHoverCard } from './multi-host/ProjectHoverCard'
 import { SessionHoverCardTrigger, sidebarHoverCardRowClass } from './multi-host/SessionHoverCard'
 import type { PinnedSessionEntry, RecentFolder, ScheduledSend, SessionHistoryEntry } from '@superone/shared/agent-types'
-import { getSessionTitle, isEphemeralSession, isLiveSession, sessionNeedsUserInput, withLiveSessionBrand } from './session-state-utils'
+import { getSessionTitle, isEphemeralSession, isLiveSession, projectFolderMark, sessionNeedsUserInput, withLiveSessionBrand } from './session-state-utils'
 import { DEFAULT_SESSION_TITLE, selectSessionTitle } from '@/lib/session-title'
 import { openCreateAutomation } from '@/lib/automation-composer-actions'
 import { SessionRow, type SessionRowCallbacks } from './SessionRow'
@@ -27,7 +27,6 @@ import type { SessionHoverModel } from '@/lib/multi-host/session-hover'
 import { ActiveSessionList } from './ActiveSessionList'
 import { SettledSection } from './SettledSection'
 import { SidebarHeightMorph } from './SidebarCollapse'
-import { countEnvironmentAttentionSessions } from './session-state-utils'
 import { foldProjectSettled } from './sidebar-section-collapse'
 import { recordSidebarFocusClick, shouldAllowSidebarFocusDoubleClick } from './sidebar-double-click'
 import { focusProject } from '@/stores/sidebar-focus'
@@ -399,13 +398,8 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
     [allSessions, childSessions],
   )
 
-  const projectAttentionCount = useChatStore((s) =>
-    open ? 0 : countEnvironmentAttentionSessions(
-      s.projectSessions,
-      [{ pathKey: folder.path }],
-      { [folder.path]: listedSessions },
-      childSessions ? { [folder.path]: childSessions } : undefined,
-    ),
+  const folderMark = useChatStore((s) =>
+    open ? null : projectFolderMark(s.projectSessions[folder.path], listedSessions, childSessions),
   )
 
   const derived = useMemo(() => {
@@ -648,7 +642,7 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
             <SidebarHoverChevron
               expanded={open}
               locked={folder.missing || sessionsLoading || offline}
-              attention={!open && projectAttentionCount > 0}
+              mark={folderMark ?? undefined}
               glyph={folder.missing
                 ? <FolderX className="size-4 shrink-0 text-destructive" />
                 : sessionsLoading

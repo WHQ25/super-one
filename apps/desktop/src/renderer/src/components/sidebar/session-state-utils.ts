@@ -96,6 +96,59 @@ export function sessionNeedsUserInput(session: InputSession): boolean {
   return session._historyHydrated !== true && (session.activityPendingCount ?? 0) > 0
 }
 
+export type ProjectFolderMark = 'attention' | 'running'
+
+function sessionTurnRunning(session: InputSession): boolean {
+  return !!session && !session._sideChatParentId
+    && (session.status === 'streaming' || session.status === 'background')
+}
+
+/**
+ * One corner mark for a collapsed project folder.
+ * Needs-input and an unread completion are the same red mark, and that red
+ * mark wins over a streaming or background turn. Side chats and unseen spawn
+ * children do not count.
+ */
+export function projectFolderMark(
+  project: {
+    _sessions?: Readonly<Record<string, InputSession & { _parentSessionId?: string | null }>>
+    unseenCompletedSessions?: ReadonlySet<string>
+  } | undefined,
+  folderSessions?: ReadonlyArray<{ sessionId: string; parentSessionId?: string | null }>,
+  childSessions?: Readonly<Record<string, ReadonlyArray<{ sessionId: string }> | undefined>>,
+): ProjectFolderMark | null {
+  if (!project) return null
+  const sessions = project._sessions
+  let running = false
+  if (sessions) {
+    for (const session of Object.values(sessions)) {
+      if (sessionNeedsUserInput(session)) return 'attention'
+      if (sessionTurnRunning(session)) running = true
+    }
+  }
+  if (project.unseenCompletedSessions?.size) {
+    const childIds = new Set<string>()
+    for (const entry of folderSessions ?? []) {
+      if (entry.parentSessionId) childIds.add(entry.sessionId)
+    }
+    if (childSessions) {
+      for (const list of Object.values(childSessions)) {
+        for (const entry of list ?? []) childIds.add(entry.sessionId)
+      }
+    }
+    if (sessions) {
+      for (const [sid, session] of Object.entries(sessions)) {
+        if (session?._parentSessionId) childIds.add(sid)
+      }
+    }
+    for (const sid of project.unseenCompletedSessions) {
+      if (isEphemeralSession(sessions?.[sid]) || childIds.has(sid)) continue
+      return 'attention'
+    }
+  }
+  return running ? 'running' : null
+}
+
 /** Project paths that have a session waiting on the user. Stable when sorted. */
 export function inputProjectPathKey(
   projectSessions: Readonly<Record<string, { _sessions?: Readonly<Record<string, InputSession>> } | undefined>>,

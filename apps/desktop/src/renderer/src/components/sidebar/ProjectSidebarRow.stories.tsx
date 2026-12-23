@@ -148,6 +148,52 @@ export const RemoteChildActivity: Story = {
   },
 }
 
+const RUNNING_FOLDER = '/storybook/running'
+const ASKING_FOLDER = '/storybook/asking'
+
+/** Collapsed folders show one corner dot. Needs-input and an unread completion are both red, and red wins over a running turn. */
+function CollapsedFolderMarksPreview() {
+  useLayoutEffect(() => {
+    const previous = useChatStore.getState()
+    const runningProject = createDefaultProjectState()
+    const running = createDefaultPerSessionState()
+    running.status = 'streaming'
+    runningProject._sessions.run = running
+    const askingProject = createDefaultProjectState()
+    const asking = createDefaultPerSessionState()
+    asking.status = 'streaming'
+    askingProject._sessions.ask = asking
+    askingProject.unseenCompletedSessions.add('finished')
+    useChatStore.setState({
+      activeProject: null,
+      projectSessions: { [RUNNING_FOLDER]: runningProject, [ASKING_FOLDER]: askingProject },
+    })
+    return () => { useChatStore.setState(previous) }
+  }, [])
+
+  const folder = (id: string, name: string, path: string) => ({
+    id, name, path, addedAt: '2026-10-09T00:00:00.000Z', lastOpened: '2026-10-09T00:00:00.000Z',
+  })
+  return (
+    <div className="w-[288px] bg-sidebar p-1.5 text-sidebar-foreground" data-sidebar-inner>
+      <ProjectSidebarRow {...callbacks} folder={folder('running', 'Running', RUNNING_FOLDER)} sessions={[]} isExpanded={false} />
+      <ProjectSidebarRow {...callbacks} folder={folder('asking', 'Unread completion', ASKING_FOLDER)} sessions={[]} isExpanded={false} />
+    </div>
+  )
+}
+
+export const CollapsedFolderMarks: Story = {
+  render: () => <CollapsedFolderMarksPreview />,
+  play: async ({ canvasElement }) => {
+    const running = canvasElement.querySelector('[data-project-key="/storybook/running"]')
+    const asking = canvasElement.querySelector('[data-project-key="/storybook/asking"]')
+    await expect(running?.querySelector('[data-slot="sidebar-running-dot"]')).not.toBeNull()
+    await expect(running?.querySelector('[data-slot="sidebar-attention-dot"]')).toBeNull()
+    await expect(asking?.querySelector('[data-slot="sidebar-attention-dot"]')).not.toBeNull()
+    await expect(asking?.querySelector('[data-slot="sidebar-running-dot"]')).toBeNull()
+  },
+}
+
 export const NarrowCollapsedRemoteChildActivity: Story = {
   render: () => <RemoteChildPreview width={220} expanded={false} />,
   play: async ({ canvasElement }) => {

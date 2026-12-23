@@ -22,7 +22,7 @@ export function SidebarHoverChevron({
   expanded,
   locked = false,
   forceChevron = false,
-  attention = false,
+  mark,
   className,
   glyph,
 }: {
@@ -30,7 +30,8 @@ export function SidebarHoverChevron({
   locked?: boolean
   /** Paint the chevron instead of the glyph, including while the pointer is away. */
   forceChevron?: boolean
-  attention?: boolean
+  /** One corner dot. Attention (input or an unread completion) is red; a running turn is green. */
+  mark?: 'attention' | 'running'
   /** Box size. Match the glyph, otherwise the swap still shifts the label. */
   className?: string
   glyph: ReactElement<{ className?: string }>
@@ -53,11 +54,18 @@ export function SidebarHoverChevron({
         )}
       />
       {icon}
-      {attention && (
+      {mark === 'attention' && (
         <span
           data-slot="sidebar-attention-dot"
           aria-hidden="true"
           className="pointer-events-none absolute -bottom-0.5 -right-0.5 size-2 rounded-full bg-red-500 ring-2 ring-sidebar"
+        />
+      )}
+      {mark === 'running' && (
+        <span
+          data-slot="sidebar-running-dot"
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-0.5 -right-0.5 size-2 rounded-full bg-success ring-2 ring-sidebar"
         />
       )}
     </span>

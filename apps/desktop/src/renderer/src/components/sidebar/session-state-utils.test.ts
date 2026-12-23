@@ -4,6 +4,7 @@ import {
   getPendingReason,
   inputProjectPathKey,
   isLiveSession,
+  projectFolderMark,
   sessionNeedsUserInput,
   getSessionTitle,
   resolveSessionTitle,
@@ -274,6 +275,48 @@ describe('sessionNeedsUserInput', () => {
     expect(sessionNeedsUserInput({ activityPendingCount: 1 })).toBe(true)
     expect(sessionNeedsUserInput({ activityPendingCount: 1, _historyHydrated: true })).toBe(false)
     expect(sessionNeedsUserInput({ pendingPermissions: [], _sideChatParentId: 'parent', activityPendingCount: 2 })).toBe(false)
+  })
+})
+
+describe('projectFolderMark', () => {
+  const running = { status: 'streaming' as const }
+  const background = { status: 'background' as const }
+  const asking = { pendingQuestion: { requestId: 'q' } as AskUserQuestionRequest }
+
+  it('shows green for a streaming or background turn', () => {
+    expect(projectFolderMark({ _sessions: { run: running } })).toBe('running')
+    expect(projectFolderMark({ _sessions: { run: background } })).toBe('running')
+  })
+
+  it('keeps the red mark when a session is waiting on the user', () => {
+    expect(projectFolderMark({
+      _sessions: { run: running, ask: asking },
+      unseenCompletedSessions: new Set(['done']),
+    })).toBe('attention')
+  })
+
+  it('keeps the red mark when a running turn shares the folder with an unread completion', () => {
+    expect(projectFolderMark({
+      _sessions: { run: running },
+      unseenCompletedSessions: new Set(['done']),
+    })).toBe('attention')
+  })
+
+  it('shows red for an unread completion on its own', () => {
+    expect(projectFolderMark({
+      _sessions: {},
+      unseenCompletedSessions: new Set(['done']),
+    })).toBe('attention')
+  })
+
+  it('ignores a side chat and an unseen spawn child', () => {
+    expect(projectFolderMark({
+      _sessions: { side: { status: 'streaming', _sideChatParentId: 'parent' } },
+    })).toBeNull()
+    expect(projectFolderMark({
+      _sessions: { child: { _parentSessionId: 'parent' } },
+      unseenCompletedSessions: new Set(['child']),
+    })).toBeNull()
   })
 })
 

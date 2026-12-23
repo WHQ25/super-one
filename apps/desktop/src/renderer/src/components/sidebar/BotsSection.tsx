@@ -1,4 +1,6 @@
 import { useTranslation } from 'react-i18next'
+import { isOpenBotRow } from '@/components/bots/use-active-bot'
+import { useAppStore } from '@/stores/app'
 import { Bot, Plus } from 'lucide-react'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import type { BotSummary } from '@superone/shared/bot'
@@ -77,6 +79,7 @@ export function BotsSection({
   api = window.app?.bots,
 }: BotsSectionProps) {
   const { t } = useTranslation()
+  const viewingBotId = useAppStore((s) => s.viewingBotId)
   const [collapsed, toggle] = useSidebarSectionCollapsed('bots')
   const location = botViewLocation(activeRoomId, activeSessionId)
   const { open, openingId } = useOpenBot({ openHome, onSwitchSession, location })
@@ -117,7 +120,7 @@ export function BotsSection({
             <BotRow
               key={bot.id}
               bot={bot}
-              isActive={activeFolder === bot.homePath && Boolean(activeSessionId)}
+              isActive={isOpenBotRow(bot, { folder: activeFolder, sessionId: activeSessionId, roomId: activeRoomId, viewingBotId })}
               opening={openingId === bot.id}
               onOpen={(target) => void open(target)}
             />

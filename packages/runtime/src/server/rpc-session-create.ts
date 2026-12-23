@@ -28,10 +28,15 @@ export async function handleSessionCreate(payload: unknown, ctx: CreateRpcContex
       },
     }
   }
-  // The catalog is the only permission to create. A bundled binary still
-  // satisfies the runtime check below once `harness enable` has marked the row ready.
+  // A bot session is recorded even when its harness is not enabled, so the
+  // desktop can open the bot. session.send still refuses a turn until the
+  // harness is ready. Every other session needs the catalog and a real runtime.
+  const botOwner = p.bot != null ? botOwnerOf({ ...asRecord(p.bot), promptAppend: undefined }) : null
+  if (p.bot != null && !botOwner) {
+    return { error: { code: 'invalid_argument', message: 'bot needs botId and a role of home, run, room or work' } }
+  }
   const catalogReady = ctx.harnesses.isSessionHarnessRunnable(harnessId)
-  if (!catalogReady) {
+  if (!catalogReady && !botOwner) {
     return {
       error: {
         code: 'failed_precondition',
@@ -46,7 +51,7 @@ export async function handleSessionCreate(payload: unknown, ctx: CreateRpcContex
   }
   // Fail-closed: catalog ready must still have a real binary/runtime (no silent sim).
   // Lab overrides (claude SDK / SUPERONE_CODEX_BINARY) satisfy assertSessionHarnessRuntimeReady.
-  if (!ctx.simulatedHarness) {
+  if (!ctx.simulatedHarness && !botOwner) {
     const runtime = ctx.hooks.assertSessionHarnessRuntimeReady(harnessId, ctx.harnesses)
     if (!runtime.ok) {
       return {
@@ -91,11 +96,6 @@ export async function handleSessionCreate(payload: unknown, ctx: CreateRpcContex
     typeof externalParent.grantId === 'string' ? externalParent.grantId.trim() : ''
   if (p.externalParent != null && !externalParentSessionId) {
     return { error: { code: 'invalid_argument', message: 'externalParent.sessionId is required' } }
-  }
-  // A session of a bot that lives on the creating desktop.
-  const botOwner = p.bot != null ? botOwnerOf({ ...asRecord(p.bot), promptAppend: undefined }) : null
-  if (p.bot != null && !botOwner) {
-    return { error: { code: 'invalid_argument', message: 'bot needs botId and a role of home, run, room or work' } }
   }
   if (botOwner && externalParentSessionId) {
     return { error: { code: 'invalid_argument', message: 'bot and externalParent are exclusive' } }

@@ -243,7 +243,6 @@ export async function prepareNodeLaunch(bot: BotRow, role: Exclude<BotRole, 'voi
  */
 export async function ensureBotNodeSession(bot: BotRow, role: Exclude<BotRole, 'voice'>, opts: { superoneHome: string; fresh?: boolean; title?: string; scope?: string }): Promise<BotNodeThread> {
   if (!botNodeId(bot) || !bot.spec || !bot.homePath) throw failed(`${bot.name} runs on this machine.`)
-  const sandboxed = bot.spec.computer.kind === 'sandbox'
   const environmentId = (await botEnvironmentId(bot))!
   const p = await nodePort()
   const env = await p.environment(environmentId)
@@ -251,11 +250,9 @@ export async function ensureBotNodeSession(bot: BotRow, role: Exclude<BotRole, '
   if (existing) return threadOf(p, env, existing)
   const { runtime } = bot.spec
   const providerId = baseSessionProviderId(runtime.harnessId, runtime.acpAgentId)
-  if (!env.harnessIds.includes(runtime.harnessId)) {
-    throw failed(sandboxed
-      ? `${runtime.harnessId} is not signed in inside ${env.label}. Open a terminal on ${env.label}, sign in to ${runtime.harnessId} there and run superone harness enable ${runtime.harnessId}, then try again.`
-      : `${runtime.harnessId} is not set up on ${env.label}. Enable it there (superone harness enable ${runtime.harnessId}), then try again.`)
-  }
+  // The panel and the Home Thread open whether or not this computer has enabled
+  // the harness. The node records the session; it refuses a turn until the
+  // harness is ready (`session.send`), so nothing runs signed out.
   const launch = await prepareNodeLaunch(bot, role, opts.superoneHome, { p, env, environmentId })
   const permissionMode = botPermissionMode(runtime)
   const { sessionId } = await p.createSession(env.connectionId, {

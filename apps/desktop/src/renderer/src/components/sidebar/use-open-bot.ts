@@ -1,6 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
+import { arriveAtBotHome, finishBotHomeArrival, noteBotHomeThreadFailure, presentBotPanel } from '@/lib/open-bot-home'
 
 export interface OpenBotInput {
   openHome: (botId: string) => Promise<{ sessionId: string; projectPath: string }>
@@ -17,34 +16,37 @@ export function botViewLocation(activeRoomId: string | null | undefined, activeS
 }
 
 /**
- * Open a bot's Home Thread from a row. Opening can take a while (a node to
- * reach, a sandbox to start), so the row shows it and the view stays put until
- * the thread is ready. Only the newest request switches the view, and only if
- * the user is still where they asked from: a slow open never pulls them away
- * from the session or room they went to meanwhile.
+ * Open a bot from a row. A Home Thread that starts replaces the chat. Bot Home
+ * fills the window only when that thread cannot start. Only the newest request
+ * switches the chat, and only if the user is still where they asked from.
  */
 export function useOpenBot({ openHome, onSwitchSession, onClearRoom, location }: OpenBotInput) {
-  const { t } = useTranslation()
   const latest = useRef(0)
   const where = useRef(location)
   useLayoutEffect(() => {
     where.current = location
   }, [location])
   const [openingId, setOpeningId] = useState<string | null>(null)
-  const open = useCallback(async (bot: { id: string }) => {
+  const open = useCallback(async (bot: { id: string; name?: string }) => {
     const request = ++latest.current
     const from = where.current
     setOpeningId(bot.id)
+    // The panel opens before the thread. A harness that is not enabled on the
+    // bot's computer, or a slow sandbox start, does not leave the row dead.
+    presentBotPanel(bot.id)
     try {
       const home = await openHome(bot.id)
       if (latest.current !== request || where.current !== from) return
+      arriveAtBotHome(bot.id, home)
       onClearRoom?.()
       await onSwitchSession(home.projectPath, home.sessionId)
+      finishBotHomeArrival(bot.id)
     } catch (err) {
-      toast.error(t('bots.row.openFailed', { error: err instanceof Error ? err.message : String(err) }))
+      if (latest.current !== request || where.current !== from) return
+      noteBotHomeThreadFailure(bot.id, err)
     } finally {
       if (latest.current === request) setOpeningId(null)
     }
-  }, [onClearRoom, onSwitchSession, openHome, t])
+  }, [onClearRoom, onSwitchSession, openHome])
   return { open, openingId }
 }

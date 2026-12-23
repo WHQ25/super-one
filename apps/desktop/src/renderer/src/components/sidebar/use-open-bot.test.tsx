@@ -1,11 +1,10 @@
 /** @vitest-environment jsdom */
 import { act, renderHook } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/stores/app'
 import { useOpenBot } from './use-open-bot'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
-const toastError = vi.hoisted(() => vi.fn())
-vi.mock('sonner', () => ({ toast: { error: toastError } }))
 
 interface Pending { resolve: (home: { sessionId: string; projectPath: string }) => void; reject: (err: Error) => void }
 
@@ -20,6 +19,10 @@ function setup() {
 }
 
 describe('useOpenBot', () => {
+  beforeEach(() => {
+    useAppStore.setState({ viewingBotId: null, botHomeOnlyId: null, botHomeThreadErrors: {} })
+  })
+
   it('marks the row as opening and leaves the view alone until its thread shows', async () => {
     const { hook, onSwitchSession, onClearRoom, settle } = setup()
     act(() => void hook.result.current.open({ id: 'slow' }))
@@ -56,7 +59,18 @@ describe('useOpenBot', () => {
     const { hook, pending } = setup()
     act(() => void hook.result.current.open({ id: 'down' }))
     await act(async () => pending.get('down')!.reject(new Error('node offline')))
-    expect(toastError).toHaveBeenCalledWith('bots.row.openFailed')
     expect(hook.result.current.openingId).toBeNull()
+    expect(useAppStore.getState().viewingBotId).toBe('down')
+    expect(useAppStore.getState().botHomeOnlyId).toBe('down')
+    expect(useAppStore.getState().botHomeThreadErrors.down).toBe('node offline')
+  })
+
+  it('does not leave Bot Home up when the Home Thread starts', async () => {
+    const { hook, settle } = setup()
+    act(() => void hook.result.current.open({ id: 'up' }))
+    await settle('up')
+    expect(useAppStore.getState().viewingBotId).toBe('up')
+    expect(useAppStore.getState().botHomeOnlyId).toBeNull()
+    expect(useAppStore.getState().botHomeThreadErrors.up).toBeUndefined()
   })
 })

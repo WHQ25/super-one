@@ -8,6 +8,8 @@ import type { BotManagementAPI, BotMessageSearchHit } from '@superone/shared/bot
 import type { RoomSummary } from '@superone/shared/bot-rooms'
 import { formatCompactAge } from '@superone/shared/relative-time'
 import { BotMascotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
+import { isOpenBotRow } from '@/components/bots/use-active-bot'
+import { useAppStore } from '@/stores/app'
 import { useGlobalSearchStore } from '@/stores/global-search'
 import { BotActionsMenu } from './BotActionsMenu'
 import { BotRow } from './BotRow'
@@ -105,6 +107,7 @@ export function BotSidebarList({
   api = window.app?.bots,
 }: BotSidebarListProps) {
   const { t, i18n } = useTranslation()
+  const viewingBotId = useAppStore((s) => s.viewingBotId)
   const [messageHits, setMessageHits] = useState<BotMessageSearchHit[]>([])
   const [searching, setSearching] = useState(false)
   const searchGenRef = useRef(0)
@@ -191,7 +194,7 @@ export function BotSidebarList({
                 <BotRow
                   key={bot.id}
                   bot={bot}
-                  isActive={!activeRoomId && activeFolder === bot.homePath && Boolean(activeSessionId)}
+                  isActive={isOpenBotRow(bot, { folder: activeFolder, sessionId: activeSessionId, roomId: activeRoomId ?? null, viewingBotId })}
                   opening={openingId === bot.id}
                   onOpen={(target) => void openBot(target)}
                 />
@@ -224,7 +227,7 @@ export function BotSidebarList({
                   <BotRow
                     key={bot.id}
                     bot={bot}
-                    isActive={!activeRoomId && activeFolder === bot.homePath && Boolean(activeSessionId)}
+                    isActive={isOpenBotRow(bot, { folder: activeFolder, sessionId: activeSessionId, roomId: activeRoomId ?? null, viewingBotId })}
                     opening={openingId === bot.id}
                     onOpen={(target) => void openBot(target)}
                   />

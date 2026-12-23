@@ -169,6 +169,19 @@ describe('BotHomePanel', () => {
     expect(screen.getByText('Done task')).toBeTruthy()
   })
 
+  it('keeps a Home Thread failure on the page', async () => {
+    const bot = botFixture({ homeSessionId: null })
+    const api = botApiFixture([MAIN_BOT_FIXTURE, bot])
+    const failure = 'harness not ready: acp-grok'
+
+    render(<BotHomePanel botId="bot-ci" api={api} todoItems={[]} threadStartError={failure} />)
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('bots.home.threadStartFailed')
+    expect(alert).toHaveTextContent(failure)
+    expect(screen.getByText('CI Watcher')).toBeTruthy()
+  })
+
   it('shows tasks header expanded by default when there are no todos', async () => {
     const bot = botFixture({ homeSessionId: 'home-bot-ci' })
     const api = botApiFixture([MAIN_BOT_FIXTURE, bot])

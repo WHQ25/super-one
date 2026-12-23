@@ -21,6 +21,10 @@ export const appState = {
   customSidebarTab: null as string | null,
   sidebarWorkspace: 'sessions' as 'sessions' | 'bots',
   lastBotTarget: null as { kind: 'bot'; botId: string } | { kind: 'room'; roomId: string } | null,
+  viewingBotId: null as string | null,
+  botHomeOnlyId: null as string | null,
+  botHomeThreadErrors: {} as Record<string, string>,
+  viewingBotLanding: null as { botId: string; projectPath: string; sessionId: string } | null,
   lastSessionTarget: null as { projectPath: string; sessionId: string | null } | null,
   openRoomId: null as string | null,
   currentFolder: '/project-a' as string | null,
@@ -36,6 +40,14 @@ export const appState = {
   setCustomSidebarTab: vi.fn((tab: string | null) => { appState.customSidebarTab = tab; notifyApp() }),
   setSidebarWorkspace: vi.fn((workspace: 'sessions' | 'bots') => { appState.sidebarWorkspace = workspace; notifyApp() }),
   setLastBotTarget: vi.fn((target: { kind: 'bot'; botId: string } | { kind: 'room'; roomId: string } | null) => { appState.lastBotTarget = target; notifyApp() }),
+  setViewingBotId: vi.fn((botId: string | null) => { appState.viewingBotId = botId; notifyApp() }),
+  setBotHomeOnlyId: vi.fn((botId: string | null) => { appState.botHomeOnlyId = botId; notifyApp() }),
+  setBotHomeThreadError: vi.fn((botId: string, message: string | null) => {
+    if (message) appState.botHomeThreadErrors[botId] = message
+    else delete appState.botHomeThreadErrors[botId]
+    notifyApp()
+  }),
+  setViewingBotLanding: vi.fn((landing: { botId: string; projectPath: string; sessionId: string } | null) => { appState.viewingBotLanding = landing; notifyApp() }),
   setLastSessionTarget: vi.fn((target: { projectPath: string; sessionId: string | null } | null) => { appState.lastSessionTarget = target; notifyApp() }),
   setOpenRoomId: vi.fn((roomId: string | null) => { appState.openRoomId = roomId; notifyApp() }),
   setSettingsTab: vi.fn(),
@@ -361,6 +373,10 @@ beforeEach(() => {
   appState.sidebarTab = 'sessions'
   appState.sidebarWorkspace = 'sessions'
   appState.lastBotTarget = null
+  appState.viewingBotId = null
+  appState.botHomeOnlyId = null
+  appState.botHomeThreadErrors = {}
+  appState.viewingBotLanding = null
   appState.lastSessionTarget = null
   appState.openRoomId = null
   appState.currentFolder = '/project-a'

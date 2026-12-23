@@ -190,6 +190,25 @@ export function roomLayoutKey(roomId: string): string {
   return `room:${roomId}`
 }
 
+/**
+ * Layout key of a bot whose Home Thread is not on screen. Its Bot Home must
+ * not be parked into the session that was open before it.
+ */
+export function botPanelLayoutKey(botId: string): string {
+  return `bot-panel:${botId}`
+}
+
+/** Drop a Bot Home tab that was opened into some other session's panel. */
+export function closeForeignBotHomeTabs(ownerBotId: string | null, knownBotIds: ReadonlySet<string>): void {
+  if (!dockApi || knownBotIds.size === 0) return
+  for (const panel of [...dockApi.panels]) {
+    if (!panel.id.startsWith(BOT_HOME_PANEL_PREFIX)) continue
+    const botId = panel.id.slice(BOT_HOME_PANEL_PREFIX.length)
+    if (!knownBotIds.has(botId) || botId === ownerBotId) continue
+    panel.api.close()
+  }
+}
+
 /** Close a group's Home tab restored into any layout but that group's own. */
 export function closeGhostRoomHomePanels(layoutKey: string): void {
   if (!dockApi) return

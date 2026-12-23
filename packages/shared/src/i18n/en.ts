@@ -580,6 +580,7 @@ export type Messages = {
       sessionsTitle: string
       sessionsEmpty: string
       backToHome: string
+      threadStartFailed: string
     }
     slash: {
       newDesc: string
@@ -7516,6 +7517,7 @@ export const en: Messages = {
       sessionsTitle: 'Work Sessions',
       sessionsEmpty: 'No active work sessions.',
       backToHome: 'Home Thread',
+      threadStartFailed: 'The Home Thread did not start',
     },
     slash: {
       newDesc: 'Start a fresh Home Thread',

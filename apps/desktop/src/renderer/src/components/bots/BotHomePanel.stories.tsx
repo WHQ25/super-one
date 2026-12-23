@@ -82,6 +82,21 @@ export const NotFound: Story = {
   },
 }
 
+export const ThreadStartFailed: Story = {
+  args: {
+    botId: 'bot-ci',
+    api: api([MAIN_BOT_FIXTURE, botFixture()]),
+    todoItems: [],
+    threadStartError: 'harness not ready: acp-grok. The sandbox has no grok binary, so this bot cannot start a turn until that harness is enabled inside it.',
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const alert = await canvas.findByRole('alert')
+    await expect(alert).toHaveTextContent('The Home Thread did not start')
+    await expect(alert).toHaveTextContent('harness not ready: acp-grok')
+  },
+}
+
 export const Narrow: Story = {
   args: Active.args,
   render: (args) => <div className="h-[680px] w-80 border border-border bg-card"><BotHomePanel {...args} /></div>,

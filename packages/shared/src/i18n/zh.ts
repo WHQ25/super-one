@@ -612,6 +612,7 @@ export const zh: Messages = {
       sessionsTitle: '协作会话',
       sessionsEmpty: '当前没有运行中的协作会话。',
       backToHome: '返回主对话',
+      threadStartFailed: '主对话没能开始',
     },
     slash: {
       newDesc: '开启新的主对话',

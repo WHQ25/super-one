@@ -373,6 +373,40 @@ describe('session.create', () => {
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ externalParent: { sessionId: 'parent-a' } }))
   })
 
+  it('records a bot session when its harness is not ready, and still refuses any other session', async () => {
+    const create = vi.fn((input: { projectId: string }) => ({ sessionId: 's-bot', ...input }))
+    const ctx = projectsOnlyHost({
+      sessions: { create } as unknown as SessionHostPort,
+      harnesses: {
+        isSessionHarnessRunnable: () => false,
+        readySessionHarnessIds: () => [],
+      } as unknown as RpcContext['harnesses'],
+      simulatedHarness: false,
+    })
+    const bot = await dispatchRpc('session.create', { projectId: 'p1', harnessId: 'acp-grok', bot: { botId: 'bot-1', role: 'home' } }, ctx)
+    expect(bot.error).toBeUndefined()
+    expect(create).toHaveBeenCalledOnce()
+    const plain = await dispatchRpc('session.create', { projectId: 'p1', harnessId: 'acp-grok' }, ctx)
+    expect(plain.error).toMatchObject({ code: 'failed_precondition', message: 'harness not ready: acp-grok' })
+    expect(create).toHaveBeenCalledOnce()
+  })
+
+  it('refuses to send a turn until the session harness is ready', async () => {
+    const send = vi.fn(async () => ({ ok: true }))
+    const ctx = projectsOnlyHost({
+      sessions: {
+        get: () => sessionRecord({ sessionId: 's1', harnessId: 'acp-grok' }),
+        send,
+      } as unknown as SessionHostPort,
+      harnesses: {
+        isSessionHarnessRunnable: () => false,
+      } as unknown as RpcContext['harnesses'],
+    })
+    const refused = await dispatchRpc('session.send', { sessionId: 's1', text: 'hi' }, ctx)
+    expect(refused.error).toMatchObject({ code: 'failed_precondition', message: 'harness not ready: acp-grok' })
+    expect(send).not.toHaveBeenCalled()
+  })
+
   it('passes the owning bot of a desktop bot session and refuses a malformed one', async () => {
     const { ctx, create } = sessionHost()
     const res = await dispatchRpc('session.create', { projectId: 'p1', bot: { botId: 'bot-1', role: 'home', promptAppend: 'ignored' } }, ctx)

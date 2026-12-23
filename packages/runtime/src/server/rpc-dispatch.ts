@@ -3212,6 +3212,15 @@ async function handleSessionSend(payload: unknown, ctx: RpcContext): Promise<Rpc
     // Precedence: client turn options → durable session settings (patchSettings)
     // → node agent defaults. SessionRuntime also re-applies session fallbacks.
     const existing = ctx.sessions.get(String(p.sessionId ?? ''))
+    // A bot home can exist before its harness is enabled. Nothing runs until it is.
+    if (existing && ctx.harnesses?.isSessionHarnessRunnable && !ctx.harnesses.isSessionHarnessRunnable(existing.harnessId)) {
+      return {
+        error: {
+          code: 'failed_precondition',
+          message: `harness not ready: ${existing.harnessId}`,
+        },
+      }
+    }
     const harnessId = existing?.harnessId || 'claude'
     // The node is the only place that can enforce a project's workspace folders
     // for turns the desktop never composed — mobile, CLI and node automations

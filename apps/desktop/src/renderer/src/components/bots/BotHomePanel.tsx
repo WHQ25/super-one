@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Bot, CalendarClock, ChevronDown, ListTodo, MessageSquare, Settings } from 'lucide-react'
 import { toast } from 'sonner'
 import { isTodoFinished } from '@superone/chat-core'
-import { Alert, AlertDescription } from '@superone/ui/components/ui/alert'
+import { Alert, AlertDescription, AlertTitle } from '@superone/ui/components/ui/alert'
 import { Badge } from '@superone/ui/components/ui/badge'
 import { Button } from '@superone/ui/components/ui/button'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
@@ -17,6 +17,7 @@ import { projectSessionKey } from '@superone/shared/remote-resource-key'
 import { closeSessionBoundTabs } from '@/lib/session-bound-tabs'
 import { isRunningChildSettleError, setSessionFlags, setSessionRead } from '@/lib/session-client'
 import { withSessionSettlePending } from '@/lib/session-action-pending'
+import { useAppStore } from '@/stores/app'
 import { useChatStore } from '@/stores/chat'
 import { setUnseenCompleted } from '@/stores/chat-store/helpers/unseen-completed'
 import { TodoListPanel, type TodoListPanelItem } from '../chat/TodoListPanel'
@@ -36,6 +37,8 @@ export interface BotHomePanelProps {
   onOpenSettings?: (bot: BotSummary) => void
   onOpenSession?: (projectPath: string, sessionId: string) => void | Promise<void>
   onTitleChange?: (name: string) => void
+  /** Shown in place of the stored Home Thread failure. Stories and tests pass this. */
+  threadStartError?: string | null
 }
 
 function CollapsibleListSection({
@@ -92,8 +95,11 @@ export function BotHomePanel({
   onOpenSettings,
   onOpenSession,
   onTitleChange,
+  threadStartError,
 }: BotHomePanelProps) {
   const { t } = useTranslation()
+  const storedThreadError = useAppStore((s) => s.botHomeThreadErrors?.[botId] ?? null)
+  const threadError = threadStartError === undefined ? storedThreadError : threadStartError
   const [bots, setBots] = useState<BotSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -209,6 +215,12 @@ export function BotHomePanel({
   return (
     <div className="@container h-full overflow-y-auto" data-bot-home={botId}>
       <div className="mx-auto max-w-2xl space-y-5 p-4">
+        {threadError && (
+          <Alert variant="destructive" data-bot-home-thread-error="">
+            <AlertTitle>{t('bots.home.threadStartFailed')}</AlertTitle>
+            <AlertDescription className="break-words">{threadError}</AlertDescription>
+          </Alert>
+        )}
         {error ? (
           <Alert variant="destructive">
             <AlertDescription>

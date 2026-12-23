@@ -113,15 +113,16 @@ describe('a bot on a paired node', () => {
     expect(bots.get(row.id)).toMatchObject({ homeSessionId: 'node-session-2', state: 'idle' })
   })
 
-  it('refuses cleanly when the node is offline or lacks the harness, and keeps local-only paths closed', async () => {
+  it('opens the Home Thread when the node has not enabled the harness, and refuses when the node is offline', async () => {
     const row = bots.create({ spec })
     connected = false
     await expect(bots.openHome(row.id)).rejects.toThrow('Build box is not connected.')
     connected = true
     ready = ['codex']
-    await expect(bots.openHome(row.id)).rejects.toThrow('claude is not set up on Build box')
+    const thread = await bots.openHome(row.id)
+    expect(thread.sessionId).toBe('node-session-1')
+    expect(port.created).toHaveLength(1)
     expect(() => bots.ensureHomeThread(row.id)).toThrow('runs on a paired machine')
-    expect(port.created).toEqual([])
   })
 
   it('starts a new Home Thread on the new harness after a harness change', async () => {

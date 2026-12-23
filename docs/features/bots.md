@@ -292,7 +292,9 @@ bot instead of taking it apart:
 
 - It leaves the bot list: its row moves from `bots` to `deleted_bots` with the
   definition, so nothing that reads bots (lists, mentions, Bot Groups, routines,
-  the phone) sees it and its name and slug are free again.
+  the phone) sees it and its name and slug are free again. A window still
+  showing that bot leaves it for the bot whose session is parked behind the
+  panel, or for the main bot when nothing is.
 - Its local routines are deleted and its live sessions are closed.
 - Its home folder stays where it is. The home project stays the bot's, so no
   project list and no Archived Projects entry shows it, and the sessions in it
@@ -887,8 +889,13 @@ credentials (`bots/bot-node.ts`):
   session (`NodeSessionRecord.botOwner`), so its prompt survives a node restart.
   This desktop records the session in `bot_node_sessions`, keyed by node and
   harness: a harness change or another node starts a new Home Thread when the
-  bot is next opened. The node must be connected and have the bot's harness
-  ready; otherwise opening it says which.
+  bot is next opened. Opening the bot shows its panel whether or not that
+  harness is enabled. A Home Thread that starts is the chat. When it cannot
+  start, Bot Home is the whole window, the reason stays on that page, and the
+  session that was open before it is not left on screen. The node must be
+  connected to start the Home Thread; it records the session even when the
+  harness is not ready, and refuses a turn until
+  `superone harness enable` has made it ready.
 - **Reaching the user.** The node offers `notify_user` to a bot's own sessions
   and nothing else. The call comes back as a Host Action and is answered by
   `notifyUserFromNode`, only for a session this desktop started there for that
@@ -1055,7 +1062,10 @@ same limits.
   `.git` names a host path.
 - **Its own credentials.** The user signs in to the harness and the forge
   inside the sandbox, from a terminal on its node under Remote Control, and runs
-  `superone harness enable <harness>` there; opening the bot before that says so.
+  `superone harness enable <harness>` there. The bot's panel opens before that.
+  A Home Thread that starts is the chat; one that cannot start leaves only Bot
+  Home on screen, with the reason kept there. Its Home Thread is recorded, and
+  a turn waits until the harness is ready.
 - **Lifecycle.** Creating a sandbox bot builds its image first
   (`SandboxManager.ensureImage`). The bot is recorded only after that build
   succeeds, and its container is started before the bot is shown. A start that

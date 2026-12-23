@@ -32,6 +32,8 @@ import { useFullscreen } from '@/hooks/useFullscreen'
 import { useRemoteStatus } from '@/hooks/useRemoteStatus'
 import { useHostProjects } from '@/hooks/use-host-projects'
 import { loadEnvironmentItems, subscribeEnvironmentList } from '@/lib/environment-list'
+import { keepViewingBot, replacementForLeftBot, viewingBotArrived } from '@/components/bots/use-active-bot'
+import { arriveAtBotHome, finishBotHomeArrival, noteBotHomeThreadFailure, presentBotPanel } from '@/lib/open-bot-home'
 
 import { cn } from '@superone/ui/lib/utils'
 import { Tabs, TabsList, TabsTrigger } from '@superone/ui/components/ui/tabs'
@@ -111,6 +113,9 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
     setSidebarWorkspace,
     setLastBotTarget,
     setLastSessionTarget,
+    setViewingBotId,
+    setBotHomeOnlyId,
+    setViewingBotLanding,
     setOpenRoomId,
     setSelectedHostConnectionId,
   } = useAppStore(
@@ -123,6 +128,9 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
       setSidebarWorkspace: s.setSidebarWorkspace,
       setLastBotTarget: s.setLastBotTarget,
       setLastSessionTarget: s.setLastSessionTarget,
+      setViewingBotId: s.setViewingBotId,
+      setBotHomeOnlyId: s.setBotHomeOnlyId,
+      setViewingBotLanding: s.setViewingBotLanding,
       setOpenRoomId: s.setOpenRoomId,
       setSelectedHostConnectionId: s.setSelectedHostConnectionId,
     })),
@@ -131,6 +139,9 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
   const customSidebarTab = useAppStore((s) => s.customSidebarTab)
   const sidebarWorkspace = useAppStore((s) => s.sidebarWorkspace)
   const lastBotTarget = useAppStore((s) => s.lastBotTarget)
+  const viewingBotId = useAppStore((s) => s.viewingBotId)
+  const botHomeOnlyId = useAppStore((s) => s.botHomeOnlyId)
+  const viewingBotLanding = useAppStore((s) => s.viewingBotLanding)
   const lastSessionTarget = useAppStore((s) => s.lastSessionTarget)
   const currentFolder = useAppStore((s) => s.currentFolder)
   const recentFolders = useAppStore((s) => s.recentFolders)
@@ -775,24 +786,87 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
   const workspaceAttentionCount = isBotMode ? sessionAttentionCount : botAttentionCount
   const togglePrimaryOnClickRef = useRef(false)
 
-  const prevNavRef = useRef<{ roomId: string | null; folder: string | null; botsReady: boolean }>({
+  const prevNavRef = useRef<{ roomId: string | null; folder: string | null; sessionId: string | null | undefined; botsReady: boolean }>({
     roomId: openRoomId,
     folder: currentFolder,
+    sessionId: currentActiveSid,
     botsReady: bots.length > 0,
   })
+  const previousBotsRef = useRef(bots)
+  const leaveBotRequest = useRef<symbol | null>(null)
   useEffect(() => {
     const prev = prevNavRef.current
-    const navChanged = prev.roomId !== openRoomId || prev.folder !== currentFolder
+    const navChanged = prev.roomId !== openRoomId || prev.folder !== currentFolder || prev.sessionId !== currentActiveSid
     const botsJustLoaded = !prev.botsReady && bots.length > 0
-    prevNavRef.current = { roomId: openRoomId, folder: currentFolder, botsReady: bots.length > 0 }
+    prevNavRef.current = { roomId: openRoomId, folder: currentFolder, sessionId: currentActiveSid, botsReady: bots.length > 0 }
+
+    const previousBots = previousBotsRef.current
+    previousBotsRef.current = bots
+    const viewedBotLeft = Boolean(
+      viewingBotId
+      && previousBots.some((bot) => bot.id === viewingBotId)
+      && !bots.some((bot) => bot.id === viewingBotId),
+    )
+    if (viewedBotLeft && viewingBotId && !openRoomId) {
+      const next = replacementForLeftBot(bots, viewingBotId, { folder: currentFolder, sessionId: currentActiveSid })
+      useAppStore.getState().setBotHomeThreadError(viewingBotId, null)
+      if (!next) {
+        setViewingBotId(null)
+        setBotHomeOnlyId(null)
+        setViewingBotLanding(null)
+        return
+      }
+      const alreadyHome = Boolean(
+        currentActiveSid && (currentFolder === next.homePath || currentActiveSid === next.homeSessionId),
+      )
+      presentBotPanel(next.id)
+      if (alreadyHome) return
+      const request = Symbol()
+      leaveBotRequest.current = request
+      void window.app.bots.openHome(next.id).then(async (home) => {
+        if (leaveBotRequest.current !== request || useAppStore.getState().viewingBotId !== next.id) return
+        arriveAtBotHome(next.id, home)
+        await handleSwitchSession(home.projectPath, home.sessionId)
+        if (leaveBotRequest.current !== request || useAppStore.getState().viewingBotId !== next.id) return
+        finishBotHomeArrival(next.id)
+      }).catch((err: unknown) => {
+        if (leaveBotRequest.current !== request) return
+        noteBotHomeThreadFailure(next.id, err)
+      })
+      return
+    }
 
     if (openRoomId) {
+      if (viewingBotId) setViewingBotId(null)
+      if (botHomeOnlyId) setBotHomeOnlyId(null)
+      if (viewingBotLanding) setViewingBotLanding(null)
       setLastBotTarget({ kind: 'room', roomId: openRoomId })
       if (navChanged || botsJustLoaded) setSidebarWorkspace('bots')
       return
     }
     if (!currentFolder) return
     const matchedBot = bots.find((bot) => bot.homePath === currentFolder)
+      ?? bots.find((bot) => bot.homeSessionId && bot.homeSessionId === currentActiveSid)
+    if (matchedBot && !viewingBotId) {
+      setLastBotTarget({ kind: 'bot', botId: matchedBot.id })
+      if (navChanged || botsJustLoaded) setSidebarWorkspace('bots')
+      return
+    }
+    // Bot Home stays up while its Home Thread is missing. A folder or session
+    // change is either that thread landing, or the user opening another session.
+    const viewing = viewingBotId ? bots.find((bot) => bot.id === viewingBotId) ?? { id: viewingBotId, homePath: null, homeSessionId: null } : null
+    const folderChanged = prev.folder !== currentFolder
+    const sessionChanged = prev.sessionId !== currentActiveSid
+    const nav = { folderChanged, sessionChanged, currentFolder, currentSessionId: currentActiveSid, viewing, landing: viewingBotLanding }
+    if (keepViewingBot(nav)) {
+      if (viewing && botHomeOnlyId && viewingBotArrived(nav)) setBotHomeOnlyId(null)
+      if (viewing) setLastBotTarget({ kind: 'bot', botId: viewing.id })
+      if (navChanged || botsJustLoaded) setSidebarWorkspace('bots')
+      return
+    }
+    if (viewingBotId) setViewingBotId(null)
+    if (botHomeOnlyId) setBotHomeOnlyId(null)
+    if (viewingBotLanding) setViewingBotLanding(null)
     if (matchedBot) {
       setLastBotTarget({ kind: 'bot', botId: matchedBot.id })
       if (navChanged || botsJustLoaded) setSidebarWorkspace('bots')
@@ -807,9 +881,16 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
     currentActiveSid,
     bots,
     experimentalBotsEnabled,
+    viewingBotId,
+    botHomeOnlyId,
+    viewingBotLanding,
     setLastBotTarget,
+    setViewingBotId,
+    setBotHomeOnlyId,
+    setViewingBotLanding,
     setLastSessionTarget,
     setSidebarWorkspace,
+    handleSwitchSession,
   ])
 
   const switchWorkspace = useCallback(async (next: SidebarWorkspace) => {
@@ -826,17 +907,23 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
         lastBotTarget?.kind === 'bot' ? bots.find((bot) => bot.id === lastBotTarget.botId) : null
       ) ?? bots.find((bot) => bot.isMain) ?? bots[0]
       if (!targetBot) return
-      setOpenRoomId(null)
-      if (currentFolder === targetBot.homePath && currentActiveSid) return
+      const alreadyHome = Boolean(currentActiveSid && (currentFolder === targetBot.homePath || currentActiveSid === targetBot.homeSessionId))
+      presentBotPanel(targetBot.id)
+      if (alreadyHome) return
       try {
         const home = await window.app.bots.openHome(targetBot.id)
+        arriveAtBotHome(targetBot.id, home)
         await handleSwitchSession(home.projectPath, home.sessionId)
+        finishBotHomeArrival(targetBot.id)
       } catch (err) {
-        toast.error(t('bots.row.openFailed', { error: err instanceof Error ? err.message : String(err) }))
+        noteBotHomeThreadFailure(targetBot.id, err)
       }
       return
     }
 
+    setViewingBotId(null)
+    setBotHomeOnlyId(null)
+    setViewingBotLanding(null)
     setSidebarWorkspace('sessions')
     setCustomSidebarTab(null)
     setSidebarTab('sessions')
@@ -865,9 +952,11 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
     setSidebarTab,
     setCustomSidebarTab,
     setOpenRoomId,
+    setViewingBotId,
+    setBotHomeOnlyId,
+    setViewingBotLanding,
     handleSwitchSession,
     selectProject,
-    t,
   ])
 
   useEffect(() => {

@@ -14,8 +14,11 @@ import { SideChatConfirmDialog } from '@/components/chat/SideChatConfirmDialog'
 import { RoomPane } from '@/components/rooms/RoomPane'
 import { useRooms } from '@/components/rooms/use-rooms'
 import { IdentityMigrationDialog } from '@/components/IdentityMigrationDialog'
-import { openBrowserTab, openBotHomeTab, openRoomHomeTab, roomLayoutKey, getDockApi, beginMosaicRecording, replayMosaicOpenedPanels } from '@/lib/activity/activity-panel-api'
-import { isBotDmSession, useActiveBot } from '@/components/bots/use-active-bot'
+import { openBrowserTab, openBotHomeTab, openBotSettingsTab, openRoomHomeTab, roomLayoutKey, botPanelLayoutKey, closeForeignBotHomeTabs, dockSessionId, getDockApi, beginMosaicRecording, replayMosaicOpenedPanels } from '@/lib/activity/activity-panel-api'
+import { BotHomePanel } from '@/components/bots/BotHomePanel'
+import { findActiveBot, isBotDmSession, useActiveBot } from '@/components/bots/use-active-bot'
+import { useBots } from '@/components/sidebar/use-bots'
+import { switchToProjectSession } from '@/stores/chat-store/helpers/switch-to-session'
 import { restoreFromMaximizedBotSession, useBotSessionMaximizeStore } from '@/stores/bot-session-maximize'
 import { useMosaicStore } from '@/stores/mosaic'
 import { MosaicDropZone } from '@/components/mosaic/MosaicDropZone'
@@ -148,11 +151,19 @@ function AppContent(): React.JSX.Element {
   const activeBot = useActiveBot()
   const isBotSession = isBotDmSession(activeBot, sessionId)
   const openRoomId = useAppStore((s) => s.openRoomId)
+  const viewingBotId = useAppStore((s) => s.viewingBotId)
+  const botHomeOnlyId = useAppStore((s) => s.botHomeOnlyId)
+  const viewingBotLanding = useAppStore((s) => s.viewingBotLanding)
   const experimentalBotsEnabled = useAppStore((s) => Boolean(s.experimentalBotsEnabled))
+  const bots = useBots(experimentalBotsEnabled)
   const isRoomActive = Boolean(openRoomId && experimentalBotsEnabled)
+  const botHomeOnly = Boolean(botHomeOnlyId && experimentalBotsEnabled && !isRoomActive)
+  const botHomeOnlyBot = botHomeOnly ? bots.find((bot) => bot.id === botHomeOnlyId) ?? null : null
   const rooms = useRooms(isRoomActive)
   const activeRoom = isRoomActive ? rooms.find((room) => room.id === openRoomId) ?? null : null
-  const isBotPanelMode = isBotSession || isRoomActive
+  // viewingBotId keeps the panel up while the Home Thread is still starting,
+  // or when the bot's computer has not enabled its harness.
+  const isBotPanelMode = isBotSession || isRoomActive || Boolean(viewingBotId && experimentalBotsEnabled)
   useLayoutEffect(() => {
     const prevSide = useActivityPanelStore.getState().side
     useActivityPanelStore.getState().setSideMode(isBotPanelMode ? 'bot' : 'session')
@@ -250,8 +261,13 @@ function AppContent(): React.JSX.Element {
     const sid = project ? s.projectSessions[project]?._activeSessionId : null
     return sid ? projectSessionKey(project, sid) : null
   })
-  // An open Bot Group keeps its own tabs: the chat session behind it is still the last bot's.
-  const activeLayoutKey = isRoomActive && openRoomId ? roomLayoutKey(openRoomId) : sessionLayoutKey
+  // A Bot Group, and a bot whose Home Thread is not open, keep their own tabs.
+  // The chat session behind either one stays parked instead of sharing the panel.
+  const activeLayoutKey = isRoomActive && openRoomId
+    ? roomLayoutKey(openRoomId)
+    : botHomeOnly && botHomeOnlyId
+      ? botPanelLayoutKey(botHomeOnlyId)
+      : sessionLayoutKey
   const prevSessionIdRef = useRef<string | null>(null)
   useEffect(() => {
     const prev = prevSessionIdRef.current
@@ -265,6 +281,17 @@ function AppContent(): React.JSX.Element {
     if (prev) view.park(prev)
     if (activeLayoutKey) view.restore(activeLayoutKey)
   }, [activeLayoutKey])
+
+  useEffect(() => {
+    if (!activeLayoutKey || activeLayoutKey.startsWith('room:') || activeLayoutKey.startsWith('bot-panel:')) return
+    if (dockSessionId() !== activeLayoutKey) return
+    const owner = findActiveBot(bots, currentFolder, sessionId || null)
+    const landingOwner = viewingBotLanding
+      && projectSessionKey(viewingBotLanding.projectPath, viewingBotLanding.sessionId) === activeLayoutKey
+      ? viewingBotLanding.botId
+      : null
+    closeForeignBotHomeTabs(owner?.id ?? landingOwner, new Set(bots.map((bot) => bot.id)))
+  }, [activeLayoutKey, bots, currentFolder, sessionId, viewingBotLanding])
 
   useEffect(() => {
     const off = window.app.onUpdateEvent((event) => {
@@ -822,7 +849,7 @@ function AppContent(): React.JSX.Element {
             className="shrink-0 transition-[width] duration-300 ease-in-out"
             style={{ width: chatHeaderSpacerWidth }}
           />
-          <HeaderTitle sessionId={sessionId} folderPath={currentFolder} roomName={isRoomActive ? (activeRoom?.name ?? t('common.loading')) : null} />
+          <HeaderTitle sessionId={sessionId} folderPath={currentFolder} roomName={isRoomActive ? (activeRoom?.name ?? t('common.loading')) : botHomeOnly ? (botHomeOnlyBot?.name ?? t('common.loading')) : null} />
 
           <div className="flex-1" />
 
@@ -923,6 +950,15 @@ function AppContent(): React.JSX.Element {
           {!liquidGlass && (compactMiniShell || mosaicMode !== 'mosaic') && <div data-mod-edge-fade="" className="pointer-events-none absolute inset-x-0 top-0 z-10 h-6 bg-linear-to-b from-card to-transparent" />}
           {isRoomActive && openRoomId ? (
             <RoomPane roomId={openRoomId} markRead={!(activityFillsWindow && !inMiniWindow)} />
+          ) : botHomeOnly && botHomeOnlyId ? (
+            <BotHomePanel
+              botId={botHomeOnlyId}
+              onOpenSettings={(bot) => openBotSettingsTab(bot.id, bot.name)}
+              onOpenSession={(projectPath, sessionIdToOpen) => {
+                useAppStore.getState().setBotHomeOnlyId(null)
+                void switchToProjectSession(() => useChatStore.getState(), projectPath, sessionIdToOpen)
+              }}
+            />
           ) : (
             <CodingWorkspace mosaicMode={mosaicMode} compact={compactMiniShell} />
           )}
@@ -935,7 +971,7 @@ function AppContent(): React.JSX.Element {
       {!compactMiniShell && (
         <WindowLayoutControls scope="window" isFullscreen={isFullscreen} onSidebar={showSidebar && !panelsFolded} />
       )}
-      {activityFillsWindow && !inMiniWindow && <ChatPanel anchorBoundaryRef={mainWrapperRef} />}
+      {activityFillsWindow && !inMiniWindow && !botHomeOnly && <ChatPanel anchorBoundaryRef={mainWrapperRef} />}
       <CodeCommentNoteHost />
       <ImageAIEditorHost />
       <ExternalLinkConfirm />

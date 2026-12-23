@@ -226,6 +226,32 @@ interface AppState extends HarnessThemeState {
   setSidebarWorkspace: (workspace: SidebarWorkspace) => void
   lastBotTarget: LastBotTarget | null
   setLastBotTarget: (target: LastBotTarget | null) => void
+  /**
+   * The bot whose panel is open. Set as soon as the user opens a bot, and
+   * cleared when they leave it for a room or another project. The Home Thread
+   * can still be starting, or fail to start, without closing the panel.
+   */
+  viewingBotId: string | null
+  setViewingBotId: (botId: string | null) => void
+  /**
+   * The Home Thread did not open, so the window shows this bot's Bot Home and
+   * nothing that was on screen before it. Cleared once that thread is on screen,
+   * or when the user opens a room or another session.
+   */
+  botHomeOnlyId: string | null
+  setBotHomeOnlyId: (botId: string | null) => void
+  /**
+   * Why a bot's Home Thread did not start, kept until that thread does start.
+   * Bot Home shows the message for as long as it is set.
+   */
+  botHomeThreadErrors: Record<string, string>
+  setBotHomeThreadError: (botId: string, message: string | null) => void
+  /**
+   * The Home Thread this open is switching to. Set before the project changes,
+   * so that change is not treated as the user leaving the bot.
+   */
+  viewingBotLanding: { botId: string; projectPath: string; sessionId: string } | null
+  setViewingBotLanding: (landing: { botId: string; projectPath: string; sessionId: string } | null) => void
   lastSessionTarget: LastSessionTarget | null
   setLastSessionTarget: (target: LastSessionTarget | null) => void
   showSidebar: boolean
@@ -811,6 +837,19 @@ export const useAppStore = create<AppState>((set, get) => ({
   setSidebarWorkspace: (workspace) => set({ sidebarWorkspace: workspace }),
   lastBotTarget: null,
   setLastBotTarget: (target) => set({ lastBotTarget: target }),
+  viewingBotId: null,
+  setViewingBotId: (botId) => set({ viewingBotId: botId }),
+  botHomeOnlyId: null,
+  setBotHomeOnlyId: (botId) => set({ botHomeOnlyId: botId }),
+  botHomeThreadErrors: {},
+  setBotHomeThreadError: (botId, message) => set((state) => {
+    const next = { ...state.botHomeThreadErrors }
+    if (message) next[botId] = message
+    else delete next[botId]
+    return { botHomeThreadErrors: next }
+  }),
+  viewingBotLanding: null,
+  setViewingBotLanding: (landing) => set({ viewingBotLanding: landing }),
   lastSessionTarget: null,
   setLastSessionTarget: (target) => set({ lastSessionTarget: target }),
   showSidebar: true,

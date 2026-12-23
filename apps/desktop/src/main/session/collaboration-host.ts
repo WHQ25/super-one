@@ -10,6 +10,7 @@ import {
   describeLaunchedPeer,
   describePeerForCaller as describeGrantPeerForCaller,
   linkActivationWakeText,
+  mailboxMessageWakeId,
   mailboxWakeText,
   type CollaborationGrantRow as GrantRow,
   type CollaborationPeer,
@@ -95,7 +96,7 @@ function wakeSession(host: SessionManager, sessionId: string, text: string, noti
 
 /** `urgent`: reach the peer during its running turn (`session_collab_send`). */
 export function wakeCollaborationPeer(host: SessionManager, sessionId: string, fromSessionId: string, messageId: string, urgent = false): void {
-  return wakeSession(host, sessionId, mailboxWakeText({ sessionId: fromSessionId, title: sessionLabelTitle(fromSessionId) }), `collab-message:${messageId}`, { urgent })
+  return wakeSession(host, sessionId, mailboxWakeText({ sessionId: fromSessionId, title: sessionLabelTitle(fromSessionId) }), mailboxMessageWakeId(messageId), { urgent })
 }
 
 /** Fallback wake: a spawn child stopped (`status`) without messaging its parent since its last input. */

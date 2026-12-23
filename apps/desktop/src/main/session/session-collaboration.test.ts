@@ -1260,6 +1260,64 @@ describe('@agent mention targets', () => {
     expect(parent.appendTranscriptMessage).not.toHaveBeenCalled()
   })
 
+  it('withdraws queued wakes for mail a retrieve already read', async () => {
+    const parent = fakeSession('parent')
+    const { host, sessions } = fakeHost(parent)
+    const [grant] = await approveLaunches(parent, host)
+    const childId = resultJson(await startLaunch(grant, host)).sessionId as string
+    const child = sessions.get(childId)!
+    ;(child.isStreaming as ReturnType<typeof vi.fn>).mockReturnValue(true)
+    const wakeState = (messageId: string) => (state.db!.prepare(
+      'SELECT state FROM collaboration_wakes WHERE session_id = ? AND notification_id = ?',
+    ).get(childId, `collab-message:${messageId}`) as { state: string }).state
+
+    const ids: string[] = []
+    for (const content of ['one', 'two', 'three']) {
+      ids.push(resultJson(await sendSessionMessage('parent', { to: childId, content }, host)).messageId as string)
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(ids.map(wakeState)).toEqual(['queued', 'queued', 'queued'])
+    expect(child.admitTaskNotification).not.toHaveBeenCalled()
+
+    const read = resultJson(await retrieveSessionMessages(childId, {}, host))
+    expect(read.messages.map((message: { messageId: string }) => message.messageId)).toEqual(ids)
+    expect(ids.map(wakeState)).toEqual(['cancelled', 'cancelled', 'cancelled'])
+
+    ;(child.isStreaming as ReturnType<typeof vi.fn>).mockReturnValue(false)
+    const later = resultJson(await sendSessionMessage('parent', { to: childId, content: 'later' }, host)).messageId as string
+    await vi.waitFor(() => expect(wakeState(later)).toBe('admitted'))
+    expect(child.admitTaskNotification).toHaveBeenCalledTimes(1)
+    expect(child.admitTaskNotification).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ clientMessageId: `collab-message:${later}` }),
+    )
+    expect(ids.map(wakeState)).toEqual(['cancelled', 'cancelled', 'cancelled'])
+  })
+
+  it('keeps those wakes until a deferred retrieve acknowledgement commits', async () => {
+    const parent = fakeSession('parent')
+    const { host, sessions } = fakeHost(parent)
+    const [grant] = await approveLaunches(parent, host)
+    const childId = resultJson(await startLaunch(grant, host)).sessionId as string
+    const child = sessions.get(childId)!
+    ;(child.isStreaming as ReturnType<typeof vi.fn>).mockReturnValue(true)
+    const wakeState = (messageId: string) => (state.db!.prepare(
+      'SELECT state FROM collaboration_wakes WHERE session_id = ? AND notification_id = ?',
+    ).get(childId, `collab-message:${messageId}`) as { state: string }).state
+    const first = resultJson(await sendSessionMessage('parent', { to: childId, content: 'one' }, host)).messageId as string
+    const second = resultJson(await sendSessionMessage('parent', { to: childId, content: 'two' }, host)).messageId as string
+
+    let commit: (() => void) | undefined
+    const read = resultJson(await retrieveSessionMessages(childId, {}, host, undefined, (ack) => { commit = ack }))
+    expect(read.messages.map((message: { messageId: string }) => message.messageId)).toEqual([first, second])
+    expect([first, second].map(wakeState)).toEqual(['queued', 'queued'])
+    expect(listUnreadCollaborationMessages(childId).map((message) => message.id)).toEqual([first, second])
+
+    commit!()
+    expect([first, second].map(wakeState)).toEqual(['cancelled', 'cancelled'])
+    expect(listUnreadCollaborationMessages(childId)).toEqual([])
+  })
+
   function markWorktreeRemoved(sessionId: string): string {
     const worktreePath = join(tmpdir(), `gone-worktree-${sessionId}`)
     state.db!.prepare('UPDATE sessions SET is_worktree = 1, worktree_path = ? WHERE id = ?')

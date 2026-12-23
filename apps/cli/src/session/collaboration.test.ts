@@ -408,6 +408,54 @@ describe('collaboration grants + mailbox', () => {
     expect(cursor.last_sequence).toBe(1)
   })
 
+  it('withdraws queued wakes for mail one retrieve already read', async () => {
+    const releases: Array<() => void> = []
+    const { collab, sessions, projects, db } = bootCollab({
+      turnRunner: ({ onInputAccepted }) => new Promise((resolve) => {
+        onInputAccepted?.()
+        releases.push(() => resolve({ finalText: 'ok' }))
+      }),
+    })
+    const projectDir = mkdtempSync(join(tmpdir(), 'collab-wake-'))
+    dirs.push(projectDir)
+    writeFileSync(join(projectDir, 'f'), '1')
+    const project = projects.open(projectDir)
+    const parent = sessions.create({ projectId: project.projectId, harnessId: 'claude', title: 'parent' })
+    const requested = await collab.request({
+      parentSessionId: parent.sessionId,
+      launches: [{ agentId: 'claude', title: 'Worker - Implementer', summary: 'Do the work.', config: { cwd: projectDir } }],
+    })
+    if (requested.status !== 'approved') throw new Error('expected approved')
+    const starting = collab.start({ callerSessionId: parent.sessionId, launchId: requested.launches[0].launchId, task: 'Do the work' })
+    const childId = await vi.waitFor(async () => {
+      const child = sessions.list(project.projectId).find((row) => row.sessionId !== parent.sessionId)
+      if (!child || sessions.get(child.sessionId)?.status !== 'streaming') throw new Error('child not streaming')
+      return child.sessionId
+    })
+    const wakeState = (messageId: string) => (db.prepare(
+      'SELECT state FROM collaboration_wakes WHERE session_id = ? AND notification_id = ?',
+    ).get(childId, `collab-message:${messageId}`) as { state: string }).state
+
+    const ids = ['one', 'two', 'three'].map((content) => collab.send({
+      sessionId: parent.sessionId, to: childId, content,
+    }).messageId)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(ids.map(wakeState)).toEqual(['queued', 'queued', 'queued'])
+
+    const read = collab.retrieve({ sessionId: childId })
+    expect(read.messages.map((message) => message.messageId)).toEqual(ids)
+    expect(ids.map(wakeState)).toEqual(['cancelled', 'cancelled', 'cancelled'])
+
+    const later = collab.send({ sessionId: parent.sessionId, to: childId, content: 'later' }).messageId
+    expect(wakeState(later)).toBe('queued')
+    releases[0]!()
+    await starting
+    await vi.waitFor(() => expect(wakeState(later)).toBe('admitted'))
+    expect(ids.map(wakeState)).toEqual(['cancelled', 'cancelled', 'cancelled'])
+    await vi.waitFor(() => expect(releases.length).toBe(2))
+    releases[1]!()
+  })
+
   it('nests a Codex spawn under its parent and keeps a handoff at the root', async () => {
     const { collab, sessions, projects } = bootCollab()
     const projectDir = mkdtempSync(join(tmpdir(), 'collab-codex-'))

@@ -1,8 +1,10 @@
 import {
   EMPTY_MAILBOX_HINT,
   NO_PEERS_HINT,
+  cancelWakesForReadMessages,
   detachSpawnChild,
   type DetachChildResult,
+  mailboxMessageWakeId,
   mailboxWakeText,
   normalizeMailboxContent,
   readCallerMailbox,
@@ -44,7 +46,7 @@ function sessionTitle(ctx: CollaborationContext) {
 
 function wakePeer(ctx: CollaborationContext, sessionId: string, fromSessionId: string, messageId: string, urgent: boolean): void {
   const fromTitle = ctx.deps.sessions.get(fromSessionId)?.title?.trim() || fromSessionId.slice(0, 8)
-  ctx.wakes.enqueue(sessionId, `collab-message:${messageId}`,
+  ctx.wakes.enqueue(sessionId, mailboxMessageWakeId(messageId),
     mailboxWakeText({ sessionId: fromSessionId, title: fromTitle }), { urgent })
 }
 
@@ -105,7 +107,11 @@ export function retrieveCollaborationMessages(
     { from: input.from, limit: input.max },
     sessionTitle(ctx),
   )
-  if (messages.length > 0) return { status: 'messages', messages, peers }
+  if (messages.length > 0) {
+    // The read above already acked. Drop the wakes that would open an empty turn for these same rows.
+    cancelWakesForReadMessages(ctx.wakes, input.sessionId, messages.map((message) => message.messageId))
+    return { status: 'messages', messages, peers }
+  }
   return { status: 'empty', messages: [], peers, hint: peers.length > 0 ? EMPTY_MAILBOX_HINT : NO_PEERS_HINT }
 }
 

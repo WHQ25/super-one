@@ -7,6 +7,7 @@
 import {
   EMPTY_MAILBOX_HINT,
   NO_PEERS_HINT,
+  cancelWakesForReadMessages,
   detachSpawnChild,
   normalizeMailboxContent,
   readCallerMailbox,
@@ -152,10 +153,13 @@ export async function retrieveSessionMessages(
   } catch (error) {
     return errorResult(error)
   }
-  // Only mailbox read acknowledgement belongs here; wake admission is separate.
+  // Ack and wake withdrawal commit together. A deferred reply that never
+  // arrives leaves the messages unread, so their wakes must stay queued.
   const commit = () => {
-    if (deferAck && messages.length > 0) store().ackMailbox(callerSessionId, acks)
-    if (messages.length > 0) notifyCollaborationMailboxChanged(callerSessionId)
+    if (messages.length === 0) return
+    if (deferAck) store().ackMailbox(callerSessionId, acks)
+    cancelWakesForReadMessages(collaborationWakeQueue(host), callerSessionId, messages.map((message) => message.messageId))
+    notifyCollaborationMailboxChanged(callerSessionId)
   }
   if (deferAck) deferAck(commit)
   else commit()

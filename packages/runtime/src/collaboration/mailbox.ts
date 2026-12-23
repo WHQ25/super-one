@@ -213,7 +213,7 @@ export function detachSpawnChild(
     if (lastSequence > 0) store.ackMailbox(target, [{ grantId: grant.grant_id, lastSequence }])
     const { pendingStopWake: _pending, ...config } = parseGrantConfig<{ pendingStopWake?: unknown }>(grant.config_json)
     store.detachSpawnGrant(grant.grant_id, target, { ...config, detachedAt: new Date().toISOString() })
-    const ids = store.messageIdsOf(grant.grant_id).map((id) => `collab-message:${id}`)
+    const ids = store.messageIdsOf(grant.grant_id).map(mailboxMessageWakeId)
     // Stop wakes are named after the child session that stopped, including the ones it continues.
     const prefixes = continuationChain(store, target).map((id) => `collab-stop:${id}:`)
     wakes.cancelQueued(callerSessionId, { ids, prefixes })
@@ -253,6 +253,26 @@ export function listUnreadMailbox(
     content: row.content,
     createdAt: row.created_at,
   }))
+}
+
+/** Notification id of the wake `session_collab_send` queues for one mailbox row. */
+export function mailboxMessageWakeId(messageId: string): string {
+  return `collab-message:${messageId}`
+}
+
+/**
+ * A retrieve already handed these messages to the reader. Drop wakes that
+ * would start another turn only to find them gone. An admitted wake is left
+ * alone — that turn is underway — and a message that arrives later keeps its
+ * own id.
+ */
+export function cancelWakesForReadMessages(
+  wakes: Pick<CollaborationWakeQueue, 'cancelQueued'>,
+  recipientSessionId: string,
+  messageIds: readonly string[],
+): void {
+  if (messageIds.length === 0) return
+  wakes.cancelQueued(recipientSessionId, { ids: messageIds.map(mailboxMessageWakeId) })
 }
 
 /**

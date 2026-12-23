@@ -3882,6 +3882,7 @@ export const zh: Messages = {
           sandbox: '沙箱',
           sandboxGui: '沙箱 (GUI)',
           remote: '远程主机',
+          comingSoon: '即将推出',
         },
         emojiLabel: '表情',
         emojiPlaceholder: '表情',

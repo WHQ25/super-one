@@ -3799,6 +3799,7 @@ export type Messages = {
           sandbox: string
           sandboxGui: string
           remote: string
+          comingSoon: string
         }
         emojiLabel: string
         emojiPlaceholder: string
@@ -10803,6 +10804,7 @@ export const en: Messages = {
           sandbox: 'Sandbox',
           sandboxGui: 'Sandbox (GUI)',
           remote: 'Remote host',
+          comingSoon: 'Coming soon',
         },
         emojiLabel: 'Emoji',
         emojiPlaceholder: 'Emoji',

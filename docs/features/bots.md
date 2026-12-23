@@ -1017,9 +1017,13 @@ credentials (`bots/bot-node.ts`):
 `bot_apply` with `environment: 'sandbox'` (or `'sandbox-gui'` for a display)
 gives a bot a sandbox of its own on this machine: `computer` becomes
 `{ kind: 'sandbox', environmentId: 'superone-bot-…', gui? }`, the name of the
-sandbox, a widening the confirm card highlights. A sandbox is a node this
-desktop owns (`environment/managed-sandbox/`), and a sandbox bot otherwise runs
-exactly as a bot on a paired node (§On a paired node), with the same limits.
+sandbox, a widening the confirm card highlights. The New Bot dialog and that
+card's computer menu mark both choices **coming soon**. A sandbox does not
+share this computer's harness sign-ins, and copying those stores is not a
+stand-in. The choices return when SuperOne can issue its own tokens. A sandbox
+is a node this desktop owns (`environment/managed-sandbox/`), and a sandbox bot
+otherwise runs exactly as a bot on a paired node (§On a paired node), with the
+same limits.
 
 - **Backends.** One `SandboxBackend` interface over Docker Sandboxes (`sbx`, a
   microVM per sandbox), Docker and Podman, tried in that order; with none

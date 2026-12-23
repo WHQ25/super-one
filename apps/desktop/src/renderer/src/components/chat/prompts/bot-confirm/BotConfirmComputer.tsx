@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { Check, ChevronDown, Monitor } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@superone/ui/components/ui/dropdown-menu'
 import { cn } from '@superone/ui/lib/utils'
-import { newSandboxName } from '@superone/shared/bot-sandbox'
 import type { BotComputer, BotConfirmEnvironmentOption } from '@superone/shared/bot'
 
 const P = 'chat.permission.bot'
@@ -35,11 +34,7 @@ export function BotConfirmComputer({
   onChange: (next: BotComputer) => void
 }) {
   const { t } = useTranslation()
-
-  // Named when picked: a sandbox keeps its id, any other computer gets a fresh one.
-  const pickSandboxId = () => computer.kind === 'sandbox'
-    ? computer.environmentId
-    : newSandboxName(Math.random().toString(36).slice(2) + Date.now().toString(36))
+  const comingSoon = t(`${P}.computer.comingSoon`)
 
   const remoteOptions = useMemo(() => {
     if (computer.kind !== 'remote') return environments
@@ -75,13 +70,13 @@ export function BotConfirmComputer({
               <span className="flex-1 truncate">{t(`${P}.computer.host`)}</span>
               {computer.kind === 'host' && <Check className="size-3.5 shrink-0 text-primary" />}
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => onChange({ kind: 'sandbox', environmentId: pickSandboxId() })}>
+            <DropdownMenuItem disabled>
               <span className="flex-1 truncate">{t(`${P}.computer.sandbox`)}</span>
-              {computer.kind === 'sandbox' && !computer.gui && <Check className="size-3.5 shrink-0 text-primary" />}
+              <span className="text-2xs text-muted-foreground">{comingSoon}</span>
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => onChange({ kind: 'sandbox', environmentId: pickSandboxId(), gui: true })}>
+            <DropdownMenuItem disabled>
               <span className="flex-1 truncate">{t(`${P}.computer.sandboxGui`)}</span>
-              {computer.kind === 'sandbox' && computer.gui && <Check className="size-3.5 shrink-0 text-primary" />}
+              <span className="text-2xs text-muted-foreground">{comingSoon}</span>
             </DropdownMenuItem>
             {remoteOptions.length > 0 && <DropdownMenuSeparator />}
             {remoteOptions.map((env) => {

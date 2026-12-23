@@ -103,7 +103,13 @@ describe('BotCreateDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Select Model & Effort' }))
     await user.click(screen.getByRole('button', { name: 'Next' }))
 
-    await user.click(screen.getByRole('radio', { name: /^SandboxRuns in an isolated/i }))
+    const sandbox = screen.getByRole('radio', { name: /^Sandbox(?! \(GUI\))/i })
+    const sandboxGui = screen.getByRole('radio', { name: /Sandbox \(GUI\)/i })
+    expect((sandbox as HTMLButtonElement).disabled).toBe(true)
+    expect((sandboxGui as HTMLButtonElement).disabled).toBe(true)
+    expect(sandbox.textContent).toContain('Coming soon')
+    expect(sandboxGui.textContent).toContain('Coming soon')
+    expect(screen.getByRole('radio', { name: /This machine/i }).getAttribute('aria-checked')).toBe('true')
     await user.click(screen.getByRole('button', { name: 'Create Bot' }))
 
     await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1))
@@ -116,7 +122,7 @@ describe('BotCreateDialog', () => {
       model: 'gpt-5.4',
       effort: 'high',
     })
-    expect(arg.spec.computer.kind).toBe('sandbox')
+    expect(arg.spec.computer).toEqual({ kind: 'host' })
     expect(onClose).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1))
   })

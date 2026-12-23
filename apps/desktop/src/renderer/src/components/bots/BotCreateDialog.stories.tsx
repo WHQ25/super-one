@@ -74,6 +74,12 @@ export const StepComputer: Story = {
     await userEvent.click(body.getByRole('button', { name: 'Next' }))
     await userEvent.click(await body.findByRole('button', { name: 'Next' }))
     await expect(body.getByText('Mac Studio')).toBeVisible()
+    const sandbox = body.getByRole('radio', { name: /^Sandbox(?! \(GUI\))/ })
+    const sandboxGui = body.getByRole('radio', { name: /Sandbox \(GUI\)/ })
+    await expect(sandbox).toBeDisabled()
+    await expect(sandboxGui).toBeDisabled()
+    await expect(sandbox).toHaveTextContent('Coming soon')
+    await expect(sandboxGui).toHaveTextContent('Coming soon')
   },
 }
 

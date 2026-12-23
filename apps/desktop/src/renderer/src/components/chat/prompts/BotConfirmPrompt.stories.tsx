@@ -47,7 +47,16 @@ export const Create: Story = {
   args: { payload: { operation: 'create', bots: [{ spec, soul: SOUL }], widenings: ['projects'] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    const body = within(canvasElement.ownerDocument.body)
     await expect(canvas.getByText('Create Bot')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Computer' }))
+    const sandbox = await body.findByRole('menuitem', { name: /^Sandbox(?! \(GUI\))/ })
+    const sandboxGui = body.getByRole('menuitem', { name: /Sandbox \(GUI\)/ })
+    await expect(sandbox).toHaveAttribute('aria-disabled', 'true')
+    await expect(sandboxGui).toHaveAttribute('aria-disabled', 'true')
+    await expect(sandbox).toHaveTextContent('Coming soon')
+    await expect(sandboxGui).toHaveTextContent('Coming soon')
+    await userEvent.keyboard('{Escape}')
     await userEvent.click(canvas.getByRole('button', { name: /allow/i }))
     await expect(canvas.getByTestId('outcome')).toHaveTextContent('approved')
   },

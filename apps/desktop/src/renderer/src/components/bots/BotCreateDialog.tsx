@@ -260,15 +260,19 @@ export function BotCreateDialog({
     return remoteProfiles.find((profile) => profile.harnessId === selectedLocalProfile?.harnessId) ?? remoteProfiles[0]
   }, [remoteChoice, remoteProfiles, selectedLocalProfile?.harnessId])
 
+  // Sandbox choices stay visible until SuperOne can issue its own tokens.
+  // A sandbox does not share this computer's harness sign-ins.
+  const sandboxUnavailable = computer.kind === 'sandbox'
   const canSubmit = step1Valid
     && !busy
+    && !sandboxUnavailable
     && (computer.kind !== 'remote' || (
       remoteCatalog?.status !== 'loading'
       && (!remoteNeedsAdjust || Boolean(activeRemoteProfile))
     ))
 
   const create = async () => {
-    if (!canSubmit || !api.create) return
+    if (!canSubmit || !api.create || computer.kind === 'sandbox') return
     setBusy(true)
     try {
       const useRemoteProfile = computer.kind === 'remote' && remoteProfiles.length > 0 && (remoteChoice || remoteNeedsAdjust)
@@ -295,7 +299,8 @@ export function BotCreateDialog({
     }
   }
 
-  const computerItems: Array<{ key: string; label: string; description: string; value: BotComputer; icon: typeof Laptop }> = [
+  const comingSoon = t('chat.permission.bot.computer.comingSoon')
+  const computerItems: Array<{ key: string; label: string; description: string; value: BotComputer; icon: typeof Laptop; comingSoon?: boolean }> = [
     {
       key: 'host',
       label: t('chat.permission.bot.computer.host'),
@@ -309,6 +314,7 @@ export function BotCreateDialog({
       description: t(`${P}.computerOptions.sandboxDescription`),
       value: { kind: 'sandbox', environmentId: sandboxId },
       icon: Container,
+      comingSoon: true,
     },
     {
       key: 'sandbox-gui',
@@ -316,6 +322,7 @@ export function BotCreateDialog({
       description: t(`${P}.computerOptions.sandboxGuiDescription`),
       value: { kind: 'sandbox', environmentId: sandboxId, gui: true },
       icon: Monitor,
+      comingSoon: true,
     },
   ]
 
@@ -429,7 +436,7 @@ export function BotCreateDialog({
             <div className="space-y-3">
               <div className="space-y-1.5" role="radiogroup" aria-label={t(`${P}.steps.computer`)}>
                 {computerItems.map((item) => {
-                  const selected = sameComputer(computer, item.value)
+                  const selected = !item.comingSoon && sameComputer(computer, item.value)
                   const Icon = item.icon
                   return (
                     <button
@@ -437,15 +444,25 @@ export function BotCreateDialog({
                       type="button"
                       role="radio"
                       aria-checked={selected}
-                      onClick={() => setComputer(item.value)}
+                      disabled={item.comingSoon}
+                      onClick={() => { if (!item.comingSoon) setComputer(item.value) }}
                       className={cn(
                         'flex w-full items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors',
-                        selected ? 'border-primary bg-primary/10' : 'border-border/70 hover:bg-muted/40',
+                        item.comingSoon
+                          ? 'cursor-not-allowed border-border/50 opacity-60'
+                          : selected ? 'border-primary bg-primary/10' : 'border-border/70 hover:bg-muted/40',
                       )}
                     >
                       <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                       <span className="min-w-0 flex-1">
-                        <span className="block text-xs font-medium text-foreground">{item.label}</span>
+                        <span className="flex items-center gap-1.5">
+                          <span className="text-xs font-medium text-foreground">{item.label}</span>
+                          {item.comingSoon && (
+                            <span className="shrink-0 rounded-full bg-muted px-1.5 py-px text-[10px] font-medium text-muted-foreground">
+                              {comingSoon}
+                            </span>
+                          )}
+                        </span>
                         <span className="mt-0.5 block text-[11px] text-muted-foreground">{item.description}</span>
                       </span>
                       {selected && <Check className="mt-0.5 size-4 shrink-0 text-primary" />}

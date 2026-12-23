@@ -119,9 +119,12 @@ function chatSessionRow(ctx: RpcContext, sessionId: string) {
   const row = readSessionRecord(ctx, sessionId, false)
   if (!row) return null
   const { title, status, harnessId, providerId, acpAgentId, model, effort, permissionMode,
-    sandboxMode, apiProviderId, cwd, controlReleased, controlHolder, parentSessionId } = row
+    sandboxMode, apiProviderId, cwd, controlReleased, controlHolder, parentSessionId, continuedFrom, continuedIn } = row
   return { sessionId, title, status, harnessId, providerId, acpAgentId, model, effort,
-    permissionMode, sandboxMode, apiProviderId, cwd, controlReleased, controlHolder, parentSessionId }
+    permissionMode, sandboxMode, apiProviderId, cwd, controlReleased, controlHolder, parentSessionId,
+    ...(continuedFrom ? { continuedFrom } : {}),
+    ...(continuedIn ? { continuedIn } : {}),
+  }
 }
 
 /**

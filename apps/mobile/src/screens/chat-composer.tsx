@@ -12,6 +12,7 @@ import { useState, type ReactNode } from 'react'
 import { AttachmentStrip } from '../ui/attachment-strip'
 import { SlashSuggestions, MentionSuggestions, PromptSuggestions } from '../ui/composer-suggestions'
 import { ModelPicker } from '../ui/model-picker'
+import type { ModelPickerHandoff } from '../ui/model-picker-sections'
 import { AgentSelector } from '../ui/agent-selector'
 import { ArrowUp, AtSign, FileText, Image as ImageIcon, Paperclip, ShipWheel } from 'lucide-react-native'
 import { ScrollView, TextInput, View, useWindowDimensions } from 'react-native'
@@ -60,6 +61,7 @@ export type ComposerSelection = {
   onMode?: (mode: string) => void
   optionParams?: SelectorCatalogParam[]; onOptionParam?: (id: string, value: string) => void
   providers?: RemoteProviderOption[]; providerId?: string | null; onProvider?: (id: string | null) => void
+  handoff?: ModelPickerHandoff
 }
 
 export type ChatComposerProps = {

@@ -73,6 +73,8 @@ export type NodeSessionSnapshot = {
   controlHolder?: import('./environment').SessionControlHolder
   /** Spawn parent on this host, when session.list / session.get includes it. */
   parentSessionId?: string | null
+  continuedFrom?: string | null
+  continuedIn?: string | null
 }
 
 /** Map node pending permission into desktop PermissionRequest for the prompt UI. */

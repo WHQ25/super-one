@@ -779,12 +779,13 @@ const CROSS_PROJECT_SESSION_SELECT = `
     SELECT s.id, s.title, s.created_at, s.is_worktree, s.is_pinned, s.is_settled, s.is_automation, s.automation_id,
            s.provider_session_id, s.provider_id, s.provider, s.acp_agent_id, s.seen_completed_message_id,
            s.bot_id, s.bot_role, s.bot_control, s.tags_json,
+           (SELECT from_session_id FROM session_continuations WHERE to_session_id = s.id) AS continued_from,
            p.path AS folder_path, p.name AS folder_name,
            COALESCE(s.last_user_message_at, s.created_at) AS last_user_msg_at
     FROM sessions s
     JOIN projects p ON p.id = s.project_id`
 
-type CrossProjectSessionRow = { id: string; title: string | null; created_at: string; last_user_msg_at: string; is_worktree: number | null; is_pinned: number | null; is_settled: number | null; is_automation: number | null; automation_id: string | null; provider_session_id: string | null; provider_id: string | null; provider: string | null; acp_agent_id: string | null; seen_completed_message_id: string | null; bot_id?: string | null; bot_role?: string | null; bot_control?: string | null; tags_json: string | null; folder_path: string; folder_name: string }
+type CrossProjectSessionRow = { id: string; title: string | null; created_at: string; last_user_msg_at: string; is_worktree: number | null; is_pinned: number | null; is_settled: number | null; is_automation: number | null; automation_id: string | null; provider_session_id: string | null; provider_id: string | null; provider: string | null; acp_agent_id: string | null; seen_completed_message_id: string | null; bot_id?: string | null; bot_role?: string | null; bot_control?: string | null; tags_json: string | null; continued_from?: string | null; folder_path: string; folder_name: string }
 
 function mapCrossProjectSession(r: CrossProjectSessionRow, botSources: ReadonlyMap<string, SessionBotSource>): PinnedSessionEntry {
   const acpAgentId = deriveAcpAgentId(r)
@@ -802,6 +803,7 @@ function mapCrossProjectSession(r: CrossProjectSessionRow, botSources: ReadonlyM
     ...(r.is_settled ? { isSettled: true } : {}),
     ...(r.is_automation ? { isAutomation: true } : {}),
     ...(r.automation_id ? { automationId: r.automation_id } : {}),
+    ...(r.continued_from ? { continuedFrom: r.continued_from } : {}),
     ...(r.provider_session_id ? { providerSessionId: r.provider_session_id } : {}),
     ...(acpAgentId ? { acpAgentId } : {}),
     ...(tags.length ? { tags } : {}),

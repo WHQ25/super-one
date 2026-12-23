@@ -31,6 +31,7 @@ beforeEach(() => {
       seen_completed_message_id TEXT, bot_id TEXT, bot_role TEXT, bot_control TEXT, bot_unread INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE session_collaboration_grants (child_session_id TEXT, parent_session_id TEXT, kind TEXT, config_json TEXT);
+    CREATE TABLE session_continuations (from_session_id TEXT PRIMARY KEY NOT NULL, to_session_id TEXT UNIQUE NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE chat_messages (session_id TEXT);
     INSERT INTO projects (id, path, name) VALUES ('project', '/repo', 'repo');
     INSERT INTO sessions (id, project_id, title, created_at, is_pinned, provider_id)

@@ -844,6 +844,26 @@ export class SessionRuntime {
     this.persist(source)
   }
 
+  recordContinuation(from: string, to: string): void {
+    const source = this.live.get(from)
+    const target = this.live.get(to)
+    if (source) {
+      source.continuedIn = to
+      source.updatedAt = Date.now()
+      this.persist(source)
+    }
+    if (target) {
+      target.continuedFrom = from
+      target.updatedAt = Date.now()
+      this.persist(target)
+      this.events.appendSession({
+        sessionId: target.sessionId,
+        eventType: SESSION_DURABLE_EVENT.uiFlags,
+        payload: { isPinned: target.isPinned, isHidden: target.isHidden, isSettled: target.isSettled === true },
+      })
+    }
+  }
+
   /**
    * A session on the controlling machine linked `sessionId`: its mailbox lives
    * there from now on. Idempotent per grant.
@@ -1334,6 +1354,8 @@ export class SessionRuntime {
       ...state,
       ...(session.permissionMode ? { permissionMode: session.permissionMode } : {}),
       ...(session.harnessId === 'codex' && session.permissionPreset ? { selectedCodexPermissionPreset: session.permissionPreset } : {}),
+      ...(session.continuedIn ? { continuedIn: session.continuedIn } : {}),
+      ...(session.continuedFrom ? { continuedFrom: session.continuedFrom } : {}),
       ...missing,
     }
   }

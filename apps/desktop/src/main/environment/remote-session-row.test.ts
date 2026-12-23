@@ -37,18 +37,20 @@ describe('mapRemoteSessionRow', () => {
     expect(mapRemoteSessionRow({ sessionId: 's', harnessId: 'claude' })).not.toHaveProperty('unread')
   })
 
-  it('keeps the bare provider session id, tags, and spawn parent', () => {
+  it('keeps the bare provider session id, tags, spawn parent, and continuation source', () => {
     expect(mapRemoteSessionRow({
       sessionId: 's',
       harnessId: 'cursor',
       providerResume: 'thread:t-abc',
       tags: '["oauth"]',
       parentSessionId: 'parent',
+      continuedFrom: 'prev-1',
     })).toMatchObject({
       provider: 'cursor',
       providerSessionId: 't-abc',
       tags: ['oauth'],
       parentSessionId: 'parent',
+      continuedFrom: 'prev-1',
     })
   })
 })

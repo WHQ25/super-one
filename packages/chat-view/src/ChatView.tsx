@@ -53,6 +53,7 @@ import type { ScheduledSendView } from './protocol'
 import { PortableCommandOutput, PortableQuestion } from './PortableDecisionCards'
 import { applyDocumentViewport } from './document-viewport'
 import { PortableMessage } from './PortableMessage'
+import { PortablePredecessorHistory } from './PortableSessionHandoffDivider'
 import { captureTranscriptSelection, useSelectionActions } from './selection-actions'
 import { NO_TRANSCRIPT_COMMENTS, TranscriptCommentLayer, type TranscriptComments } from './TranscriptCommentLayer'
 import { PortableRealtimeActivity } from './PortableRealtimeActivity'
@@ -118,6 +119,9 @@ const EMPTY_SESSION: SessionFacts = {
   promptKeywords: [],
   transcriptWindow: false,
   hasNewerHistory: false,
+  continuedFrom: null,
+  predecessorTitle: null,
+  predecessor: null,
 }
 
 /** Take only the session keys the host actually sent; a patch omits what did not change. */
@@ -851,6 +855,18 @@ export function ChatView() {
       <div ref={edges.top} className="chat-view-top-sentinel" data-testid="top-sentinel">
         {visible.length > 0 && <EdgeLoader edge="top" loading={(historyLoading && historyEdge === 'top') || (navigationLoading && navigationEdge === 'top')} />}
       </div>
+      {!state.hasMoreHistory && state.range.start === 0 && state.session.continuedFrom && (
+        <PortablePredecessorHistory
+          predecessorId={state.session.continuedFrom}
+          predecessorTitle={state.session.predecessorTitle}
+          predecessor={state.session.predecessor}
+          sourceEnvironmentId={state.session.sourceEnvironmentId}
+          projectPath={state.session.projectPath}
+          scheme={state.scheme}
+          mentionArtwork={state.mentionArtwork}
+          mcpIcons={state.mcpIcons}
+        />
+      )}
       {visible.length === 0
         ? (historyLoading || navigationLoading || indexLoading
           ? <div className="flex justify-center py-12 text-muted-foreground" role="status" data-testid="initial-loading"><Loader2 className="size-5 animate-spin" aria-hidden /></div>

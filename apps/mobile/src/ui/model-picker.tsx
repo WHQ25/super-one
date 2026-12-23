@@ -19,7 +19,7 @@ import { AnchoredMenu, MenuDisclosureRow, MenuRow, MenuSeparator, MenuTextInput,
 import { EffortSlider, effortGlowStyle } from './effort-slider'
 import { FireText } from './effort-easter-egg'
 import { CHIP_HEIGHT, CHIP_HIT_SLOP, chipTriggerBackground } from './chip-metrics'
-import { AgentSection, ModeSection, OptionsSection, ProviderSection, SectionLabel } from './model-picker-sections'
+import { AgentSection, HandoffSection, ModeSection, OptionsSection, ProviderSection, SectionLabel, type ModelPickerHandoff } from './model-picker-sections'
 import {
   effortEasterEgg,
   groupModels,
@@ -64,9 +64,10 @@ export type ModelPickerProps = {
   providerName?: string; activeProvider?: RemoteActiveProvider | null; acpAgentId?: string | null
   disabled?: boolean; compact?: boolean
   onRefresh?: () => Promise<void>
+  handoff?: ModelPickerHandoff
 }
 
-type Section = 'models' | 'agents' | 'modes' | 'providers' | null
+type Section = 'models' | 'agents' | 'modes' | 'providers' | 'handoff' | null
 
 /** Model, effort and every harness-native catalog in one control, like the desktop selector. */
 export function ModelPicker(props: ModelPickerProps) {
@@ -273,6 +274,12 @@ export function ModelPicker(props: ModelPickerProps) {
         providers={providers} selected={props.providerId ?? null}
         expanded={expanded === 'providers'} onExpand={() => setExpanded('providers')}
         onSelect={(id) => { props.onProvider?.(id); setExpanded(null) }} /> : null}
+
+      {props.handoff && (collapsed || expanded === 'handoff') ? <HandoffSection
+        handoff={props.handoff}
+        expanded={expanded === 'handoff'}
+        onExpand={() => setExpanded('handoff')}
+        onSelect={(option) => { close(); props.handoff?.onSelect(option) }} /> : null}
     </AnchoredMenu>
   </>
 }

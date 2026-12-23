@@ -16,6 +16,15 @@ export interface ProjectedApiRetry {
  * turn left in `streaming` by a dropped connection spins forever, and the footer
  * has no live token counter — see `PortableTurnFooter`.
  */
+export interface PredecessorTranscriptState {
+  sessionId: string
+  title?: string | null
+  messages: ChatMessage[]
+  loading?: boolean
+  error?: string | null
+  loaded?: boolean
+}
+
 export interface SessionProjection {
   /** Authenticated owner of this transcript; localhost links bind here. */
   sourceEnvironmentId?: string | null
@@ -74,6 +83,9 @@ export interface SessionProjection {
   transcriptWindow?: boolean
   /** A history jump left the window short of the live tail; newer content loads from below. */
   hasNewerHistory?: boolean
+  continuedFrom?: string | null
+  predecessorTitle?: string | null
+  predecessor?: PredecessorTranscriptState | null
 }
 
 /** A transcript-window page from native: changed rows and the window's order. */

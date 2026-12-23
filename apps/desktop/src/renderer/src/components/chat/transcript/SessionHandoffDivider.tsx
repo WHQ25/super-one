@@ -8,7 +8,8 @@ import { environmentIdForProjectKey } from '@superone/shared/session-location'
 import { sessionLinkOn } from '@superone/shared/session-link'
 import { SessionChip } from '@superone/chat-view/presenters/SessionChip'
 import { useChatStore } from '@/stores/chat-store'
-import { loadStoredSession } from '@/lib/session-client'
+import { hostTakesDesktopChoices, loadStoredSession } from '@/lib/session-client'
+import { connectionIdForProjectKey } from '@/lib/session-list-ops'
 import { selectSessionTitle } from '@/lib/session-title'
 import { DesktopSessionLinkScope } from '@/lib/session-links'
 import { OrnamentalWing } from './ModelChangeSeparator'
@@ -145,11 +146,20 @@ export function usePredecessorTranscript(projectPath: string | null, predecessor
     }
     setLoadingForId(predecessorId)
     try {
-      const stored = await loadStoredSession(projectPath, predecessorId)
+      const result = hostTakesDesktopChoices(projectPath)
+        ? await loadStoredSession(projectPath, predecessorId)
+        : await (async () => {
+            const connectionId = connectionIdForProjectKey(projectPath)
+            const snap = await window.environment.getSession(connectionId, predecessorId, { includeTranscript: false }) as { title?: string | null } | null
+            if (!snap) return null
+            const loaded = await window.environment.openRemoteSession(connectionId, { sessionId: predecessorId, projectPath, full: true })
+            const stored = (loaded.state as { stored?: { title?: string | null } }).stored
+            return { messages: loaded.messages, title: stored?.title ?? snap.title ?? null }
+          })()
       setLoaded({
         forId: predecessorId,
-        messages: stored?.messages ?? [],
-        title: stored?.title ?? null,
+        messages: result?.messages ?? [],
+        title: result?.title ?? null,
         error: null,
       })
     } catch (err) {

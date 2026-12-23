@@ -20,6 +20,7 @@ export type SessionListRow = {
   tags?: string[]
   /** Collaboration parent (`session_collab_start` spawn); groups the row on desktop. */
   parentSessionId?: string | null
+  continuedFrom?: string | null
   isPinned?: boolean
   /** System row a node lists alongside the user's; never shown in a project list. */
   isHidden?: boolean
@@ -69,6 +70,7 @@ export function normalizeSessionListRow(raw: Record<string, unknown>): SessionLi
     ...(typeof raw.status === 'string' ? { status: raw.status } : {}),
     ...(Array.isArray(raw.tags) ? { tags: raw.tags.filter((tag): tag is string => typeof tag === 'string') } : {}),
     ...(raw.parentSessionId !== undefined ? { parentSessionId: (raw.parentSessionId as string | null) } : {}),
+    ...(raw.continuedFrom !== undefined ? { continuedFrom: (raw.continuedFrom as string | null) } : {}),
     ...(typeof raw.isPinned === 'boolean' ? { isPinned: raw.isPinned } : {}),
     ...(typeof raw.isHidden === 'boolean' ? { isHidden: raw.isHidden } : {}),
     ...(typeof raw.isSettled === 'boolean' ? { isSettled: raw.isSettled } : {}),

@@ -86,6 +86,8 @@ function applyRemoteSessionRow(
     // "replace the brand this window already has".
     ...(isAcpProtocolHarness(chatProvider) && typeof snap?.acpAgentId === 'string' && snap.acpAgentId ? { acpAgentId: snap.acpAgentId } : {}),
     ...(snap ? { _parentSessionId: snap.parentSessionId ?? null } : {}),
+    ...(snap && 'continuedFrom' in snap ? { _continuedFrom: snap.continuedFrom ?? null } : {}),
+    ...(snap && 'continuedIn' in snap ? { _continuedIn: snap.continuedIn ?? null } : {}),
     _title: snap?.title ?? base._title ?? null,
   }
 }
@@ -191,8 +193,12 @@ export async function hydrateRemoteSession(
   const hydrated = applyRemoteSessionRow(remote, previous, snap, opts)
   if (!snap?.sessionId) return { hydrated, snap }
   loaded ??= await open(hydrated.sessionProvider || hydrated.preferredProvider || 'claude')
-  const state = loaded.state as Partial<PerSessionState>
+  const state = loaded.state as Partial<PerSessionState> & { continuedFrom?: string | null; continuedIn?: string | null }
   const derived = Object.fromEntries(SNAPSHOT_STATE_KEYS.filter((key) => key in state).map((key) => [key, state[key]]))
+  const continuedPatch: Partial<PerSessionState> = {
+    ...('continuedFrom' in state ? { _continuedFrom: state.continuedFrom ?? null } : {}),
+    ...('continuedIn' in state ? { _continuedIn: state.continuedIn ?? null } : {}),
+  }
   const catalog = catalogFromRemoteState(state)
   const provider = hydrated.sessionProvider || hydrated.preferredProvider
   if ((provider && HARNESS_CAPABILITIES[provider]?.supportsRealtimeVoice) || loaded.restore?.realtimeHasTimeline) {
@@ -209,6 +215,7 @@ export async function hydrateRemoteSession(
     hydrated: {
       ...hydrated,
       ...derived,
+      ...continuedPatch,
       ...catalog,
       // A deleted worktree runs nothing: the chat reads the project root, as a local session does.
       ...(derived._worktreeRemoved ? { cwd: remote.path } : {}),

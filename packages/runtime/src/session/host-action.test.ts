@@ -64,6 +64,11 @@ function openDb() {
       parent_session_id TEXT,
       kind TEXT
     );
+    CREATE TABLE session_continuations (
+      from_session_id TEXT PRIMARY KEY NOT NULL,
+      to_session_id TEXT UNIQUE NOT NULL,
+      created_at TEXT NOT NULL
+    );
     CREATE TABLE environment_events (
       sequence INTEGER PRIMARY KEY AUTOINCREMENT,
       event_id TEXT NOT NULL UNIQUE,

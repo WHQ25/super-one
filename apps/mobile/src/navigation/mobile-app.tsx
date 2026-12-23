@@ -37,7 +37,13 @@ import { EMPTY_COMPOSER_QUOTES, hasComposerQuotes, quotesForSend, quotesFromMess
 import { messageContextSuffix } from '@superone/shared/message-context-text'
 import { useSessionIndicators } from './use-session-indicators'
 import { useSessionContinuationHint } from './use-session-continuation-hint'
-import { continuationComposer } from '../session-continuation'
+import { usePredecessorTranscript } from './use-predecessor-transcript'
+import {
+  continuationComposer,
+  continuationReminderSuffix,
+  priorContinuationComposer,
+  type ContinuationHarnessTarget,
+} from '../session-continuation'
 import { SessionHandoffComposer } from '../prompts/SessionHandoffComposer'
 import { useKeyboardVisible } from '../ui/use-keyboard-visible'
 import { DeletingSessionsContext, SendingSessionContext, SessionActivityContext, useWorkspaceActivity } from './use-session-activity'
@@ -50,7 +56,7 @@ import { BackHandler, Linking, useWindowDimensions, View } from 'react-native'
 import { StatusBanner } from '../ui/status-banner'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { WebView } from 'react-native-webview'
-import type { HostInbound, HostOutbound } from '@superone/chat-view'
+import type { HostInbound, HostOutbound, PredecessorTranscriptState } from '@superone/chat-view'
 import {
   checkRelayDesktopOnline, hostLinkOf, loadPairings, OutdatedDesktopPairingError, parseLanHostPort, parsePairQr, RelayClient,
   DesktopUpgradeRequiredError, RestoreRejectedError, savePairings, startPairingHandshake, upsertPairing, type HostLink, type SavedPairing,
@@ -257,6 +263,7 @@ export function MobileApp() {
   const [reconnect, setReconnect] = useState<ReconnectInfo | null>(null)
   const [projects, setProjects] = useState<Project[]>([])
   const [sessions, setSessions] = useState<SessionRow[]>([])
+  const sessionsRef = useLatestRef(sessions)
   const [project, setProject] = useState<Project | null>(null)
   const projectRef = useLatestRef(project)
   // The project a switch is opening. The device and harnesses on screen follow
@@ -295,6 +302,17 @@ export function MobileApp() {
   const [workspaceDirs, setWorkspaceDirs] = useState<string[]>([])
   /** The session the new-session draft continues; its first send hands it to the host. */
   const [continuesFrom, setContinuesFrom] = useState<string | null>(null)
+  const [activeContinuedFrom, setActiveContinuedFrom] = useState<string | null>(null)
+  const [activeContinuedIn, setActiveContinuedIn] = useState<string | null>(null)
+  const [activeSourceEnvironmentId, setActiveSourceEnvironmentId] = useState<string | null>(null)
+  const predecessorTitleRef = useRef<{ sessionId: string; title: string | null } | null>(null)
+  const resolvePredecessorTitle = (id: string | null): string | null => {
+    if (!id) return null
+    if (predecessorTitleRef.current?.sessionId === id && predecessorTitleRef.current.title) {
+      return predecessorTitleRef.current.title
+    }
+    return sessionsRef.current.find((row) => row.sessionId === id)?.title ?? null
+  }
   const composerDraft = useComposerDraft()
   const { draft, draftRef, lastDraftChangeAtRef } = composerDraft
   const sessionDrafts = useRef(new SessionComposerDrafts()).current
@@ -668,6 +686,15 @@ export function MobileApp() {
   const transcriptSync = useTranscriptSync(webRef, mobileVoice.state)
   const queuedSentRef = useRef<ChatMessage[] | null>(null)
   const inboxSentRef = useRef<ChatRuntime['session']['sessionInbox']>(undefined)
+  const predecessorSentRef = useRef<PredecessorTranscriptState | null>(null)
+  const predecessor = usePredecessorTranscript({
+    clientRef: workspaceClientRef,
+    connected: connectionState === 'connected',
+    environmentId: activeSourceEnvironmentId ?? routedEnvironmentId,
+    predecessorId: activeContinuedFrom,
+    title: resolvePredecessorTitle(activeContinuedFrom),
+  })
+  const predecessorRef = useLatestRef(predecessor)
   const queuedSteerCapabilities = useQueuedSteerCapabilities(selectedProvider, `${activePairingId}:${routedEnvironmentId}:${sessionId}`)
   const queuedSteerRef = queuedSteerCapabilities.ref
   const promptKeywordsRef = useLatestRef(HARNESS_CAPABILITIES[selectedProvider].promptKeywords)
@@ -696,11 +723,18 @@ export function MobileApp() {
     // a picture this phone queued would otherwise cross the bridge on every patch.
     const includeQueued = hydrate || runtime.session.queuedMessages !== queuedSentRef.current
     const includeInbox = hydrate || runtime.session.sessionInbox !== inboxSentRef.current
+    const predecessorState = runtime.continuedFrom && predecessorRef.current.state?.sessionId === runtime.continuedFrom
+      ? predecessorRef.current.state
+      : null
+    const includePredecessor = hydrate || predecessorState !== predecessorSentRef.current
     transcriptSync.publish(runtime, {
       hasMoreHistory: runtime.hasMoreHistory,
       historyNavigation: runtime.navigationAvailable,
       transcriptWindow: runtime.windowMode,
       hasNewerHistory: runtime.hasNewerHistory,
+      continuedFrom: runtime.continuedFrom,
+      predecessorTitle: predecessorState?.title ?? resolvePredecessorTitle(runtime.continuedFrom),
+      ...(includePredecessor ? { predecessor: predecessorState } : {}),
       ...(mentionArtwork ? { mentionArtwork } : {}),
       ...(mcpIcons ? { mcpIcons } : {}),
       pendingPermission: pending
@@ -734,6 +768,10 @@ export function MobileApp() {
     }, hydrate)
     if (includeQueued) queuedSentRef.current = runtime.session.queuedMessages
     if (includeInbox) inboxSentRef.current = runtime.session.sessionInbox
+    if (includePredecessor) predecessorSentRef.current = predecessorState
+    setActiveContinuedFrom(runtime.continuedFrom)
+    setActiveContinuedIn(runtime.continuedIn)
+    setActiveSourceEnvironmentId(runtime.sourceEnvironmentId)
     if (includeMentionArtwork) mentionArtworkRevisionRef.current = mentionArtworkRevision
     if (includeMcpIcons) mcpIconsRevisionRef.current = iconsRevision
     setHasTranscript(runtime.session.messages.length > 0)
@@ -1082,6 +1120,11 @@ export function MobileApp() {
       return
     }
     if (message.type === 'requestNative') {
+      if (message.action === 'retryPredecessor') {
+        void predecessorRef.current.retry()
+        inject(webRef, { type: 'nativeActionResult', requestId: message.requestId, result: true })
+        return
+      }
       void handleNativeRequest(message)
       return
     }
@@ -1881,6 +1924,10 @@ export function MobileApp() {
     setRemovingContextViews([])
     setContextError('')
     setPendingSandboxMode(null)
+    setActiveContinuedFrom(null)
+    setActiveContinuedIn(null)
+    setActiveSourceEnvironmentId(null)
+    predecessorSentRef.current = null
   }
   const clearActiveSession = () => {
     if (runtimeRef.current) void clientRef.current?.stopSession().catch(() => {})
@@ -2180,8 +2227,14 @@ export function MobileApp() {
    * empty one: its composer and checkout, and the old session's draft moves.
    */
   const startNewSession = (targetProject = project, continuation?: {
-    from: string; composer: SessionComposerSnapshot; worktree: NewSessionWorktreeSelection
+    from: string
+    composer: SessionComposerSnapshot
+    worktree: NewSessionWorktreeSelection
+    keepRoute?: boolean
+    targetHarness?: ContinuationHarnessTarget
   }) => runWorkspaceTransition(async (signal) => {
+    const keepRoute = Boolean(continuation?.keepRoute && routedEnvironmentIdRef.current)
+    const targetHarness = continuation?.targetHarness
     if (!continuation) {
       harnessSelection.clearUserChosen()
       const hostClient = clientRef.current
@@ -2197,18 +2250,23 @@ export function MobileApp() {
           harnessSelection.selectedAcpAgentIdRef.current,
         )
       }
+    } else if (targetHarness) {
+      harnessSelection.resetForProvider(targetHarness.provider, targetHarness.acpAgentId ?? null, { userChosen: true })
+      setHarness(targetHarness.provider)
     }
     if (targetProject && targetProject.path !== project?.path) {
       await openProject(targetProject, true, true)
       if (signal.aborted) return
     }
     setSessionLoading(false)
-    const wasRouted = !!routedEnvironmentIdRef.current
-    restoreWorkspaceRoute()
-    if (wasRouted && targetProject && parseEnvironmentProjectKey(targetProject.path).isLocalHost && !projects.some(row => row.path === targetProject?.path)) targetProject = projects[0] ?? null
+    if (!keepRoute) {
+      const wasRouted = !!routedEnvironmentIdRef.current
+      restoreWorkspaceRoute()
+      if (wasRouted && targetProject && parseEnvironmentProjectKey(targetProject.path).isLocalHost && !projects.some(row => row.path === targetProject?.path)) targetProject = projects[0] ?? null
+    }
     await remoteDrafts.park()
     const fromKey = composerLocationRef.current.key
-    switchComposerDraft(null, targetProject?.path, null)
+    switchComposerDraft(null, targetProject?.path, keepRoute ? routedEnvironmentIdRef.current : null)
     if (continuation) sessionDrafts.stash(fromKey, EMPTY_SESSION_COMPOSER)
     const composer = continuation?.composer ?? EMPTY_SESSION_COMPOSER
     composerDraft.replaceWith(composer)
@@ -2221,10 +2279,15 @@ export function MobileApp() {
     setStatus('')
     setActiveSessionTitle('New session')
     setScreen('chat')
-    // Draft saving must resume even if the optional settings read later fails.
     remoteDrafts.begin()
     const client = clientRef.current
-    if (client && targetProject) loadLandingSettings(client, targetProject.path)
+    if (client && targetProject) {
+      if (targetHarness) {
+        void loadShellDetails(targetHarness.provider, targetProject, false, false, targetHarness.acpAgentId ?? null)
+      } else {
+        loadLandingSettings(client, targetProject.path)
+      }
+    }
   }, targetProject)
   /** Open a project for a new session — the picker's only exit that keeps state. */
   const chooseProject = (target: Project) =>
@@ -2499,6 +2562,7 @@ export function MobileApp() {
       }
     }
     const clientMessageId = newMessageId('user')
+    const pendingContinuationId = !runtimeRef.current ? continuesFrom : null
     if (!runtimeRef.current) {
       // The tap empties the composer, as on desktop: the staged bubble now holds
       // the message while the session round trips run. A refused create hands
@@ -2539,7 +2603,14 @@ export function MobileApp() {
         setReminderArmed(null)
       }
     }
-    runtime.send(text + mcpContent + mcpAppToolsSuffix + messageContextSuffix(quoteFields), {
+    const continuationSuffix = pendingContinuationId
+      ? continuationReminderSuffix({
+          sessionId: pendingContinuationId,
+          title: resolvePredecessorTitle(pendingContinuationId),
+          environmentId: runtime.sourceEnvironmentId ?? routedEnvironmentIdRef.current,
+        })
+      : ''
+    runtime.send(text + mcpContent + mcpAppToolsSuffix + continuationSuffix + messageContextSuffix(quoteFields), {
       ...quoteFields,
       userMessageContent: [...sentDraft.userMessageContent, ...(mcpContent ? [{ type: 'text' as const, text: mcpContent, isPaste: false }] : [])],
       images: attachments,
@@ -2822,20 +2893,56 @@ export function MobileApp() {
   const keyboardVisible = useKeyboardVisible()
   const continuationHint = useSessionContinuationHint({
     clientRef: workspaceClientRef, connected: connectionState === 'connected',
-    sessionId: routedEnvironmentId ? null : sessionId, expiry: cacheExpiry,
+    sessionId: activeContinuedIn ? null : sessionId, expiry: cacheExpiry,
     idle: !streaming && !perm && !plan && !keyboardVisible,
   })
-  /** Continue the open session in a new one (docs/features/session-continuation.md). */
+  const currentWorktreeSelection = (): NewSessionWorktreeSelection =>
+    sessionWorktree.isWorktree && sessionWorktree.worktreePath && !sessionWorktree.removed
+      ? { kind: 'existing', path: sessionWorktree.worktreePath, ...(sessionWorktree.gitBranch ? { branch: sessionWorktree.gitBranch } : {}) }
+      : LOCAL_WORKTREE_SELECTION
   const continueInNewSession = () => {
     if (!sessionId || !project) return
     const composer = continuationComposer({ sessionId, title: activeSessionTitle },
       { ...composerDraft.exportSnapshot(), attachments: attachmentsRef.current })
-    const worktree: NewSessionWorktreeSelection = sessionWorktree.isWorktree && sessionWorktree.worktreePath && !sessionWorktree.removed
-      ? { kind: 'existing', path: sessionWorktree.worktreePath, ...(sessionWorktree.gitBranch ? { branch: sessionWorktree.gitBranch } : {}) }
-      : LOCAL_WORKTREE_SELECTION
+    predecessorTitleRef.current = { sessionId, title: activeSessionTitle }
     continuationHint.dismiss()
-    runUiAction(() => startNewSession(project, { from: sessionId, composer, worktree }), setStatus, 'failed to continue in a new session')
+    runUiAction(() => startNewSession(project, {
+      from: sessionId, composer, worktree: currentWorktreeSelection(), keepRoute: !!routedEnvironmentIdRef.current,
+    }), setStatus, 'failed to continue in a new session')
   }
+  const handOffToHarness = (option: RemoteHarnessOption) => {
+    if (!sessionId || !project) return
+    const composer = priorContinuationComposer(sessionId,
+      { ...composerDraft.exportSnapshot(), attachments: attachmentsRef.current, quotes: composerQuotes.ref.current })
+    predecessorTitleRef.current = { sessionId, title: activeSessionTitle }
+    continuationHint.dismiss()
+    runUiAction(() => startNewSession(project, {
+      from: sessionId,
+      composer,
+      worktree: currentWorktreeSelection(),
+      keepRoute: !!routedEnvironmentIdRef.current,
+      targetHarness: {
+        provider: option.provider,
+        acpAgentId: isAcpProtocolHarness(option.provider) ? option.acpAgentId ?? null : null,
+      },
+    }), setStatus, 'failed to continue in a new session')
+  }
+  const handoffDisabledReason = activeContinuedIn
+    ? 'Already handed off to a new session'
+    : streaming || perm || plan
+      ? 'Wait until this session is idle to hand off'
+      : undefined
+  useEffect(() => {
+    const runtime = runtimeRef.current
+    if (!runtime || !runtime.continuedFrom || predecessor.state?.sessionId !== runtime.continuedFrom) return
+    if (predecessor.state === predecessorSentRef.current) return
+    predecessorSentRef.current = predecessor.state
+    transcriptSync.publish(runtime, {
+      continuedFrom: runtime.continuedFrom,
+      predecessorTitle: predecessor.state.title ?? resolvePredecessorTitle(runtime.continuedFrom),
+      predecessor: predecessor.state,
+    })
+  }, [predecessor.state])
 
   const activePairing = pairings.find((item) => item.id === activePairingId)
   const deviceName = activePairing?.hostName ?? 'Desktop'
@@ -3407,6 +3514,7 @@ export function MobileApp() {
             branch: gitInfo?.branch,
             dirtyFiles: gitInfo?.dirty?.files,
             onWorkDir: multiDeviceActions.onOpenWorkspaceDevice,
+            handoffFrom: continuesFrom ? { sessionId: continuesFrom, title: resolvePredecessorTitle(continuesFrom) } : null,
           } : undefined}
           selection={{ model: selectedModel, models, providerName: harnessSelection.activeProviderName,
             activeProvider: harnessSelection.activeProvider, onRefresh: refreshModels,
@@ -3422,7 +3530,16 @@ export function MobileApp() {
             optionParams: harnessSelection.optionParams, onOptionParam: selectSessionOptionParam,
             providers: harnessSelection.providers, providerId: harnessSelection.selectedProviderId,
             onProvider: selectSessionProvider,
-            onModel: selectSessionModel, onEffort: selectSessionEffort }}
+            onModel: selectSessionModel, onEffort: selectSessionEffort,
+            ...(sessionId && project && (hasTranscript || !!sessionRuntime) ? {
+              handoff: {
+                options: projectHarnessOptions,
+                activeKey: suggestionHarnessKey(selectedProvider, selectedAcpAgentId),
+                disabledReason: handoffDisabledReason,
+                onSelect: handOffToHarness,
+              },
+            } : {}),
+          }}
           webRef={webRef}
           permissionModes={permModes}
           permissionMode={permMode}

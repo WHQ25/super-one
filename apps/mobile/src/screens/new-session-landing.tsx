@@ -1,4 +1,5 @@
 import { ScrollView, View } from 'react-native'
+import { Forward } from 'lucide-react-native'
 import type {
   HarnessId,
   RemoteActiveProvider,
@@ -27,6 +28,7 @@ export type NewSessionLandingProps = {
   dirtyFiles?: number
   /** Opens the Local / Worktree menu from the work-directory chip. */
   onWorkDir: (anchor?: MenuAnchor | null) => void
+  handoffFrom?: { sessionId: string; title?: string | null } | null
 }
 
 export function NewSessionLanding(props: NewSessionLandingProps) {
@@ -49,6 +51,25 @@ export function NewSessionLanding(props: NewSessionLandingProps) {
         gap: 8,
       }}
     >
+      {props.handoffFrom ? (
+        <View
+          testID="landing-handoff-divider"
+          style={{
+            flexDirection: 'row', alignItems: 'center', gap: 6,
+            paddingHorizontal: 10, paddingVertical: 5,
+            borderRadius: 999, borderWidth: 1, borderColor: colors.border,
+            marginBottom: 8, maxWidth: '100%',
+          }}
+        >
+          <Forward size={12} color={colors.mutedForeground} />
+          <Text numberOfLines={1} style={{ fontSize: 12, color: colors.mutedForeground }}>
+            {t('Handed off from')}
+          </Text>
+          <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '500', color: colors.foreground, flexShrink: 1 }}>
+            {props.handoffFrom.title?.trim() || t('Previous session')}
+          </Text>
+        </View>
+      ) : null}
       <View style={{ alignItems: 'center', gap: 0 }}>
         <HarnessIcon
           provider={props.provider}

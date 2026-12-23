@@ -187,6 +187,8 @@ export interface NodeSessionRecord {
    * root session and for a mailbox row whose child lives on another machine.
    */
   parentSessionId?: string | null
+  continuedIn?: string | null
+  continuedFrom?: string | null
   /**
    * Non-settled spawn children omitted from a roots-only list page.
    * Set on the listed copy, not stored on the session.

@@ -257,6 +257,8 @@ export abstract class DesktopSessionReads<Row extends DesktopSessionRow> impleme
       alwaysAllowedTools: [],
       ...(controller?.externalParent ? { externalParent: controller.externalParent } : {}),
       ...(row.parentSessionId ? { parentSessionId: row.parentSessionId } : {}),
+      ...(row.continuedFrom ? { continuedFrom: row.continuedFrom } : {}),
+      ...(row.continuedIn ? { continuedIn: row.continuedIn } : {}),
       // Live agent wins; a cold row still names the agent the sidebar icon needs.
       acpAgentId: live?.snapshot.acpAgentId || row.acpAgentId || null,
       ...(row.isAutomation ? { isAutomation: true } : {}),
@@ -385,6 +387,8 @@ export abstract class DesktopSessionReads<Row extends DesktopSessionRow> impleme
       ...state, ...current, cwd: live?.cwd ?? row.worktreePath ?? row.projectPath,
       _providerSessionId: row.providerSessionId, sessionProvider: row.harnessId, preferredProvider: row.harnessId,
       ...(acpAgentId ? { acpAgentId } : {}),
+      ...(row.continuedFrom ? { continuedFrom: row.continuedFrom } : {}),
+      ...(row.continuedIn ? { continuedIn: row.continuedIn } : {}),
       _worktreeRemoved: restore.worktreeMissing, ...(stored ? { stored } : {}),
     }
     return { live, state: rest as unknown as Record<string, unknown>, restore, cursor }

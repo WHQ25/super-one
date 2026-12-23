@@ -269,6 +269,12 @@ CREATE INDEX IF NOT EXISTS idx_session_collaboration_parent
 CREATE INDEX IF NOT EXISTS idx_session_collaboration_child
   ON session_collaboration_grants(child_session_id);
 
+CREATE TABLE IF NOT EXISTS session_continuations (
+  from_session_id TEXT PRIMARY KEY NOT NULL,
+  to_session_id TEXT UNIQUE NOT NULL,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS session_collaboration_messages (
   id TEXT PRIMARY KEY NOT NULL,
   credential_hash TEXT NOT NULL,

@@ -1,9 +1,12 @@
 import { Switch, View } from 'react-native'
+import { Forward } from 'lucide-react-native'
 import { Text } from './text'
-import type { RemoteAgentOption, RemoteModeOption, RemoteProviderOption } from '@superone/shared/agent-types'
+import { acpAgentDisplayName, isAcpProtocolHarness } from '@superone/shared/acp-brand'
+import type { RemoteAgentOption, RemoteHarnessOption, RemoteModeOption, RemoteProviderOption } from '@superone/shared/agent-types'
 import type { SelectorCatalogParam } from '../model-picker-state'
 import { useMobileTheme } from '../theme/context'
 import { MenuDisclosureRow, MenuRow, MenuSeparator } from './anchored-menu'
+import { HarnessIcon } from './harness-icon'
 import { ProviderBrand } from './provider-brand'
 import { useMobileLocale } from '../i18n/context'
 
@@ -133,5 +136,79 @@ export function OptionsSection({ params, onChange }: {
       {param.values.map((value) => <MenuRow key={value.value} label={value.label}
         selected={value.value === param.selected} onPress={() => onChange(param.id, value.value)} />)}
     </View>)}
+  </>
+}
+
+export type ModelPickerHandoff = {
+  options: RemoteHarnessOption[]
+  activeKey: string
+  disabledReason?: string
+  onSelect: (option: RemoteHarnessOption) => void
+}
+
+function handoffOptionLabel(option: RemoteHarnessOption): string {
+  if (isAcpProtocolHarness(option.provider)) {
+    return option.label || acpAgentDisplayName(option.acpAgentId)
+  }
+  return option.label
+}
+
+export function HandoffSection({ handoff, expanded, onExpand, onSelect }: {
+  handoff: ModelPickerHandoff
+  expanded: boolean
+  onExpand: () => void
+  onSelect: (option: RemoteHarnessOption) => void
+}) {
+  const { tokens: { colors } } = useMobileTheme()
+  const { t } = useMobileLocale()
+  if (!handoff.options.length) return null
+  const label = t('Hand Off to New Session')
+  const description = handoff.disabledReason ? t(handoff.disabledReason) : t('Keeps all collaborators.')
+  const triggerLabelNode = (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <Forward size={15} color={colors.mutedForeground} />
+      <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: '500', color: colors.foreground }}>{label}</Text>
+    </View>
+  )
+  if (expanded) {
+    return <>
+      <SectionLabel>Hand Off to New Session</SectionLabel>
+      {handoff.options.map((option, index) => {
+        const prev = index > 0 ? handoff.options[index - 1] : null
+        const showSeparator = Boolean(prev && isAcpProtocolHarness(prev.provider) !== isAcpProtocolHarness(option.provider))
+        const isCurrent = option.key === handoff.activeKey
+        return (
+          <View key={option.key}>
+            {showSeparator ? <MenuSeparator /> : null}
+            <MenuRow
+              label={handoffOptionLabel(option)}
+              leading={<HarnessIcon provider={option.provider} acpAgentId={isAcpProtocolHarness(option.provider) ? option.acpAgentId : null} size={16} />}
+              accessory={isCurrent ? <Text style={{ fontSize: 11, color: colors.mutedForeground }}>{t('Current')}</Text> : null}
+              onPress={() => onSelect(option)}
+            />
+          </View>
+        )
+      })}
+    </>
+  }
+  return <>
+    <MenuSeparator />
+    {handoff.disabledReason ? (
+      <MenuRow
+        label={label}
+        labelNode={triggerLabelNode}
+        description={description}
+        disabled
+        showCheck={false}
+        onPress={() => {}}
+      />
+    ) : (
+      <MenuDisclosureRow
+        label={label}
+        labelNode={triggerLabelNode}
+        description={description}
+        onPress={onExpand}
+      />
+    )}
   </>
 }

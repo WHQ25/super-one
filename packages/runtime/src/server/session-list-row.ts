@@ -29,6 +29,7 @@ export function nodeSessionListRow(s: NodeSessionRecord, messageCount: number) {
     providerResume,
     ...(providerSessionId ? { providerSessionId } : {}),
     ...(s.parentSessionId ? { parentSessionId: s.parentSessionId } : {}),
+    ...(s.continuedFrom ? { continuedFrom: s.continuedFrom } : {}),
     ...(typeof s.childCount === 'number' && s.childCount > 0 ? { childCount: s.childCount } : {}),
     ...(typeof s.acpAgentId === 'string' && s.acpAgentId ? { acpAgentId: s.acpAgentId } : {}),
     tags: Array.isArray(s.tags) ? s.tags : [],

@@ -138,7 +138,13 @@ export function createSqliteSessionStore(db: SqliteDatabase): SessionStore {
                   (SELECT parent_session_id FROM session_collaboration_grants
                     WHERE child_session_id = sessions.session_id
                       AND COALESCE(kind, 'spawn') = 'spawn'
-                    LIMIT 1) AS spawn_parent_session_id
+                    LIMIT 1) AS spawn_parent_session_id,
+                  (SELECT from_session_id FROM session_continuations
+                    WHERE to_session_id = sessions.session_id
+                    LIMIT 1) AS continued_from,
+                  (SELECT to_session_id FROM session_continuations
+                    WHERE from_session_id = sessions.session_id
+                    LIMIT 1) AS continued_in
            FROM sessions`,
         )
         .all() as Array<{
@@ -167,6 +173,8 @@ export function createSqliteSessionStore(db: SqliteDatabase): SessionStore {
         automation_id: string | null
         tags_json: string
         spawn_parent_session_id: string | null
+        continued_from: string | null
+        continued_in: string | null
       }>
       const parseStringArray = (raw: string | null | undefined): string[] => {
         try {
@@ -201,6 +209,8 @@ export function createSqliteSessionStore(db: SqliteDatabase): SessionStore {
           ...(settings.permissionPreset ? { permissionPreset: settings.permissionPreset } : {}),
           ...(r.harness_id === 'codex' && settings.serviceTier !== undefined ? { serviceTier: settings.serviceTier } : {}),
           ...(r.spawn_parent_session_id ? { parentSessionId: r.spawn_parent_session_id } : {}),
+          ...(r.continued_from ? { continuedFrom: r.continued_from } : {}),
+          ...(r.continued_in ? { continuedIn: r.continued_in } : {}),
           ...(settings.externalParent ? { externalParent: settings.externalParent } : {}),
           ...(settings.externalLinks.length ? { externalLinks: settings.externalLinks } : {}),
           ...(settings.mailboxHost ? { mailboxHost: settings.mailboxHost } : {}),

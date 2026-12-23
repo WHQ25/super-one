@@ -71,6 +71,7 @@ export class CollaborationService {
   /** The bots their desktop has paused: read before the first wake is delivered. */
   private readonly botPauses: NodeBotPauses
   private readonly taskLaunches = new Map<string, Promise<{ sessionId: string }>>()
+  private readonly pendingPredecessorSettles = new Set<string>()
 
   constructor(private readonly deps: CollaborationDeps) {
     const pauses = new NodeBotPauses(deps.db)
@@ -115,13 +116,19 @@ export class CollaborationService {
       if (event.aggregateType !== 'session') return
       this.botWork.observe(event.aggregateId, event.eventType, event.payload)
       const agentEvent = (event.payload as { event?: AgentEvent } | null)?.event
-      if (agentEvent) wakes.observe(event.aggregateId, agentEvent)
+      if (agentEvent) {
+        wakes.observe(event.aggregateId, agentEvent)
+        if (agentEvent.type === 'content_delta' || agentEvent.type === 'message_complete') {
+          this.settlePredecessorOnFirstReply(event.aggregateId)
+        }
+      }
       if (event.eventType === SESSION_DURABLE_EVENT.turnError) {
         wakes.observe(event.aggregateId, { type: 'message_error', messageId: '', error: 'turn failed' })
       } else if (event.eventType === SESSION_DURABLE_EVENT.turnInterrupted) {
         const reason = (event.payload as { reason?: string } | null)?.reason
         wakes.observe(event.aggregateId, { type: 'message_interrupted', messageId: '', reason })
       } else if (event.eventType === SESSION_DURABLE_EVENT.turnCompleted) {
+        this.settlePredecessorOnFirstReply(event.aggregateId)
         wakes.observe(event.aggregateId, { type: 'message_complete', messageId: '' })
       }
       if (!event.ephemeral) wakes.start()
@@ -336,12 +343,27 @@ export class CollaborationService {
    */
   continueSession(from: string, to: string): void {
     continueCollaboration(this.ctx.store, this.ctx.wakes, from, to, this.continuedState(from))
+    this.deps.sessions.recordContinuation(from, to)
+    this.pendingPredecessorSettles.add(to)
     // A child of a session on another machine: that machine holds the channel and moves it.
     this.deps.sessions.moveExternalChannels(from, to)
     const grant = this.ctx.store.spawnGrantForChild(to)
     if (grant) {
       this.deps.sessions.setSystemPromptAppend(to, launchedSessionPromptAppend(grant))
       this.deps.sessions.setSystemPromptAppend(from, null)
+    }
+  }
+
+  private settlePredecessorOnFirstReply(successorId: string): void {
+    if (!this.pendingPredecessorSettles.delete(successorId)) return
+    const from = this.ctx.store.predecessorOf(successorId)
+    if (!from) return
+    const session = this.deps.sessions.get(from)
+    if (!session || session.isSettled) return
+    try {
+      this.deps.sessions.setUiFlags(from, { isSettled: true })
+    } catch (error) {
+      console.warn(`[collaboration] could not settle predecessor ${from}: ${String(error)}`)
     }
   }
 

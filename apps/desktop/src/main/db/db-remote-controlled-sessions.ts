@@ -58,6 +58,8 @@ export interface DesktopSessionRow {
   controller: RemoteControllerRecord | null
   /** Spawn parent on this host. Omitted for roots and mailbox endpoints. */
   parentSessionId?: string | null
+  continuedFrom?: string | null
+  continuedIn?: string | null
   /** ACP agent this session runs, so a cold snapshot can name its models. */
   acpAgentId?: string | null
   isAutomation?: boolean
@@ -98,7 +100,9 @@ const SESSION_COLUMNS = `
   s.worktree_path, s.is_worktree, s.git_branch, s.context_tokens, s.total_cost_usd,
   s.is_pinned, s.is_hidden, s.is_settled, s.is_automation, s.automation_id, s.is_user_renamed, s.tags_json, s.created_at, s.seen_completed_message_id,
   COALESCE(s.last_user_message_at, s.created_at) AS updated_at, s.remote_controller_json, s.acp_agent_id,
-  s.bot_id, s.bot_role, s.bot_control`
+  s.bot_id, s.bot_role, s.bot_control,
+  (SELECT from_session_id FROM session_continuations WHERE to_session_id = s.id) AS continued_from,
+  (SELECT to_session_id FROM session_continuations WHERE from_session_id = s.id) AS continued_in`
 
 /**
  * Spawn grants only. A child that lives on another machine keeps a row here as
@@ -161,6 +165,8 @@ interface Row {
   remote_controller_json: string | null
   seen_completed_message_id?: string | null
   parent_session_id?: string | null
+  continued_from?: string | null
+  continued_in?: string | null
   acp_agent_id?: string | null
   is_automation?: number | null
   automation_id?: string | null
@@ -244,6 +250,8 @@ function toRow(r: Row, botSources: ReadonlyMap<string, SessionBotSource>): Deskt
     updatedAt: Date.parse(r.updated_at) || 0,
     controller: parseRemoteController(r.remote_controller_json),
     ...(r.parent_session_id ? { parentSessionId: r.parent_session_id } : {}),
+    ...(r.continued_from ? { continuedFrom: r.continued_from } : {}),
+    ...(r.continued_in ? { continuedIn: r.continued_in } : {}),
     ...(acpAgentId ? { acpAgentId } : {}),
     ...(botSource ? { botSource } : {}),
     ...(botControl ? { botControl } : {}),

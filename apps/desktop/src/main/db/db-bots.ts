@@ -506,11 +506,14 @@ export function restoreBotRow(id: string, input: { slug: string; spec: BotSpec }
 
 /** Every session that ran in a deleted bot's home: the bot's own, those filed in its home project, and its detached work sessions. */
 function deletedBotSessions(id: string): Array<{ id: string; path: string | null; owner_bot_id: string | null }> {
+  // Numbered `?1` is a named parameter in better-sqlite3. One positional value
+  // then binds past it and throws "Too many parameter values were provided".
+  // node:sqlite, which the other store tests use, binds `?1` positionally.
   return getDb().prepare(`
     SELECT s.id, p.path, p.owner_bot_id FROM sessions s LEFT JOIN projects p ON p.id = s.project_id
-    WHERE s.bot_id = ?1 OR p.owner_bot_id = ?1
-      OR s.id IN (SELECT session_id FROM bot_detached_work_sessions WHERE bot_id = ?1)
-  `).all(id) as Array<{ id: string; path: string | null; owner_bot_id: string | null }>
+    WHERE s.bot_id = ? OR p.owner_bot_id = ?
+      OR s.id IN (SELECT session_id FROM bot_detached_work_sessions WHERE bot_id = ?)
+  `).all(id, id, id) as Array<{ id: string; path: string | null; owner_bot_id: string | null }>
 }
 
 export function deletedBotSessionIds(id: string): string[] {

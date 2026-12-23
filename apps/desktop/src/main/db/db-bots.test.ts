@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type Database from 'better-sqlite3'
+import Database from 'better-sqlite3'
 import type { BotSpec } from '@superone/shared/bot'
 import { CORE_TABLES_DDL, memorySqlite } from '../test-utils/memory-sqlite'
 
@@ -134,5 +134,22 @@ describe('db-bots', () => {
     expect(db.prepare('SELECT id FROM projects').all()).toEqual([{ id: 'repo' }])
     expect(listDeletedBotRows()).toEqual([])
     expect(purgeDeletedBotRow('b1')).toEqual({ deletedSessionIds: [], projectPaths: [] })
+  })
+
+  it('finds those sessions on better-sqlite3, where a numbered placeholder is named', () => {
+    const real = new Database(':memory:')
+    try {
+      real.exec(CORE_TABLES_DDL)
+      db = real
+      getDbMock.mockReturnValue(real)
+      ensureBotsSchema(real)
+      botWithSessions()
+      archiveBotRow('b1')
+      expect(deletedBotSessionIds('b1').sort()).toEqual(['home', 'work'])
+      expect(purgeDeletedBotRow('b1').deletedSessionIds.sort()).toEqual(['home', 'work'])
+      expect(real.prepare('SELECT id FROM sessions').all()).toEqual([{ id: 'users' }])
+    } finally {
+      real.close()
+    }
   })
 })

@@ -9,10 +9,12 @@
 import type { JSONContent } from '@tiptap/core'
 import { useChatStore } from '@/stores/chat-store'
 import { createDefaultPerSessionState, createSessionId } from '@/stores/chat-store/defaults'
-import { applyCachedCodexPermissionPreset } from '@/stores/chat-store/helpers/prefs-cache'
+import { applyCachedCodexPermissionPreset, sessionDefaultsFor } from '@/stores/chat-store/helpers/prefs-cache'
 import { resolveProvider } from '@/stores/chat-store/helpers/provider-routing'
 import { projectClaudeModels } from '@/stores/chat-store/helpers/store-helpers'
 import { seedNewSession } from '@/harness-ui/strategies'
+import { acpAgentIdForHarness, isAcpProtocolHarness } from '@superone/shared/acp-brand'
+import type { HarnessId } from '@superone/shared/agent-types'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { environmentIdForProjectKey } from '@superone/shared/session-location'
 import {
@@ -63,30 +65,79 @@ export function continuationDraft(from: { sessionId: string; title: string; proj
   return buildSessionMentionDraft({ sessionId: from.sessionId, title: from.title, projectPath: from.projectPath }, from.session)
 }
 
+function priorComposerDraft(fromSessionId: string, prior?: PerSessionState): Pick<
+  PerSessionState, 'draftText' | 'draftJson' | 'attachments' | 'mentions'
+> {
+  if (!prior) {
+    return { draftText: '', draftJson: null, attachments: [], mentions: [] }
+  }
+  const hasText = prior.draftText.trim().length > 0
+  return {
+    draftText: prior.draftText,
+    draftJson: hasText ? (prior.draftJson ?? plainTextToTiptapDoc(prior.draftText)) : null,
+    attachments: [...prior.attachments],
+    mentions: prior.mentions.filter((m) => !(m.kind === 'session' && m.value === fromSessionId)),
+  }
+}
+
+export interface ContinuationHarnessTarget {
+  provider: HarnessId
+  acpAgentId?: string | null
+}
+
 function openDraftFromSession(
   projectPath: string,
   fromSessionId: string,
-  opts: { continues?: boolean; upToMessageId?: string },
+  opts: { continues?: boolean; upToMessageId?: string; targetHarness?: ContinuationHarnessTarget },
 ): string | null {
   const state = useChatStore.getState()
   const project = state.projectSessions[projectPath]
   const session = project?._sessions[fromSessionId]
   if (!project || !session) return null
+  const sourceProvider = resolveProvider(session)
+  const targetProvider = opts.targetHarness?.provider ?? sourceProvider
+  const targetAcpAgentId = isAcpProtocolHarness(targetProvider)
+    ? (opts.targetHarness?.acpAgentId ?? (targetProvider === sourceProvider ? session.acpAgentId : acpAgentIdForHarness(targetProvider)))
+    : null
+  const switchingHarness = Boolean(
+    opts.targetHarness
+      && (targetProvider !== sourceProvider || (isAcpProtocolHarness(targetProvider) && targetAcpAgentId !== session.acpAgentId)),
+  )
+  const rawSettings = snapshotDraftSettings(session, project, null)
   const settings = {
-    ...snapshotDraftSettings(session, project, null),
+    ...(switchingHarness
+      ? {
+          ...rawSettings,
+          harness: targetProvider,
+          harnessUserChosen: true,
+          model: null,
+          effort: null,
+          codexModel: null,
+          codexReasoningEffort: null,
+          claudeFastMode: undefined,
+          codexServiceTier: undefined,
+          codexPermissionPreset: undefined,
+          codexCollaborationMode: undefined,
+          permissionMode: undefined,
+          apiProviderId: null,
+          acpAgentId: targetAcpAgentId,
+          openCodeAgentId: null,
+          selectedAcpModeId: null,
+        }
+      : rawSettings),
     ...(opts.continues ? { continuesFrom: fromSessionId } : {}),
   }
   const base = applyCachedCodexPermissionPreset(projectPath, createDefaultPerSessionState())
   base.cwd = projectPath
   if (!parseRemoteProjectKey(projectPath)) {
-    seedNewSession(base, resolveProvider(session), {
+    seedNewSession(base, targetProvider, {
       state,
       projectPath,
       project,
       claudeModels: projectClaudeModels(state, projectPath),
-      previousSession: session,
+      ...(switchingHarness ? {} : { previousSession: session }),
     })
-  } else if (session.acpModels.length > 0 || session.acpModes.length > 0) {
+  } else if (!switchingHarness && (session.acpModels.length > 0 || session.acpModes.length > 0)) {
     base.acpModels = session.acpModels
     base.acpModelConfigId = session.acpModelConfigId
     base.acpModelsStatus = session.acpModelsStatus
@@ -95,14 +146,17 @@ function openDraftFromSession(
     base.acpModesStatus = session.acpModesStatus
     base.acpSlashCommands = session.acpSlashCommands
   }
+  if (switchingHarness) {
+    const switchedPermissionMode = sessionDefaultsFor(projectPath, targetProvider, targetAcpAgentId).permissionMode
+    if (switchedPermissionMode) base.permissionMode = switchedPermissionMode
+  }
   const title = selectSessionTitle(state, projectPath, fromSessionId)
   const next: PerSessionState = {
     ...base,
     ...sessionFieldsFromSettings(settings),
-    ...buildSessionMentionDraft(
-      { sessionId: fromSessionId, title, projectPath, upToMessageId: opts.upToMessageId },
-      opts.continues ? session : undefined,
-    ),
+    ...(opts.continues
+      ? priorComposerDraft(fromSessionId, session)
+      : buildSessionMentionDraft({ sessionId: fromSessionId, title, projectPath, upToMessageId: opts.upToMessageId })),
   }
   const sessionId = createSessionId()
   if (opts.continues) {
@@ -120,8 +174,12 @@ function openDraftFromSession(
 }
 
 /** Open the continuation of `fromSessionId` and move its unsent draft there; returns the new session id. */
-export function continueInNewSession(projectPath: string, fromSessionId: string): string | null {
-  return openDraftFromSession(projectPath, fromSessionId, { continues: true })
+export function continueInNewSession(
+  projectPath: string,
+  fromSessionId: string,
+  targetHarness?: ContinuationHarnessTarget,
+): string | null {
+  return openDraftFromSession(projectPath, fromSessionId, { continues: true, targetHarness })
 }
 
 export function handoffToNewSession(

@@ -6,6 +6,7 @@ import { runHostReaction } from './control-context'
 import { isCollaborationTargetReadOnly, resolveLiveSession } from './collaboration-target'
 import { remoteCollabTarget, sendToRemoteChild } from './collaboration-remote'
 import { admitUrgentTaskNotification } from './urgent-task-notification'
+import { settlePredecessorOnFirstReply } from './session-continuation'
 import type { SessionManager } from './types'
 
 const queues = new WeakMap<ReturnType<typeof getDb>, CollaborationWakeQueue>()
@@ -41,6 +42,9 @@ export function collaborationWakeQueue(host: SessionManager): CollaborationWakeQ
   const unsubscribe = host.onAny?.((sessionId, event, replay) => {
     if (replay) return
     queue.observe(sessionId, event)
+    if (event.type === 'content_delta' || event.type === 'message_complete') {
+      settlePredecessorOnFirstReply(sessionId)
+    }
     if (event.type === 'status_change' || event.type === 'interaction_resolved') queue.start()
   })
   if (unsubscribe) subscriptions.set(db, unsubscribe)

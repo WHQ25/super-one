@@ -92,7 +92,7 @@ function ChatTranscript({
     displayedSessionId, historyHydrated,
     sessionStatus, lastAssistantMessageId, queuedMessages, awaitingAssistantReply, acpModels, codexModels,
     sessionProvider, preferredProvider, runtimeCapabilities,
-    draftId, sideChatParentId, providerSessionId,
+    draftId, sideChatParentId, providerSessionId, continuedFrom,
   } = useActiveSession(useShallow((s) => ({
     messages: s.messages,
     isSleeping: s.isSleeping,
@@ -115,6 +115,7 @@ function ChatTranscript({
     providerSessionId: s._providerSessionId,
     sessionProvider: s.sessionProvider,
     preferredProvider: s.preferredProvider,
+    continuedFrom: s.continuesFrom ?? s._continuedFrom ?? null,
   })))
 
   const messages = useRemoteToolMessages(rawMessages, parseRemoteProjectKey(scope?.projectPath ?? activeProject ?? '')?.connectionId, displayedSessionId)
@@ -250,6 +251,7 @@ function ChatTranscript({
       awaitingAssistantReply={awaitingAssistantReply}
       apiRetry={apiRetry}
       sideChatParentId={sideChatParentId}
+      continuedFrom={continuedFrom}
       realtimeStarting={realtime.starting}
       awaitingRealtimeTimeline={awaitingRealtimeTimeline}
       draftMode={draftMode}

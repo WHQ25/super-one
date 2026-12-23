@@ -71,6 +71,7 @@ type ListedSessionRow = {
   acp_agent_id: string | null
   selected_model: string | null
   parent_session_id: string | null
+  continued_from?: string | null
   tags_json: string | null
   remote_controller_json: string | null
   seen_completed_message_id: string | null
@@ -107,6 +108,7 @@ function mapListedSession(r: ListedSessionRow, botSources: ReadonlyMap<string, S
     ...(acpAgentId ? { acpAgentId } : {}),
     ...(selectedModel ? { selectedModel } : {}),
     ...(r.parent_session_id ? { parentSessionId: r.parent_session_id } : {}),
+    ...(r.continued_from ? { continuedFrom: r.continued_from } : {}),
     ...(childCount > 0 ? { childCount } : {}),
     ...(tags.length ? { tags } : {}),
     ...(remoteController ? { remoteController } : {}),
@@ -129,6 +131,7 @@ const RELATED_SESSIONS_CTE = `
            s.bot_id, s.bot_role, s.bot_control,
            CASE WHEN s.bot_role = 'work' THEN NULL ELSE g.parent_session_id END AS parent_session_id,
            CASE WHEN s.bot_role = 'work' THEN s.id ELSE COALESCE(g.parent_session_id, s.id) END AS root_session_id,
+           (SELECT from_session_id FROM session_continuations WHERE to_session_id = s.id) AS continued_from,
            COALESCE(s.last_user_message_at, s.created_at) AS last_user_msg_at
     FROM sessions s
     LEFT JOIN session_collaboration_grants g
@@ -493,8 +496,8 @@ export interface StoredSessionState {
   provider: string
   providerSessionId: string | null
   parentSessionId: string | null
-  /** The session this one was continued in (docs/features/session-continuation.md). */
   continuedIn: string | null
+  continuedFrom: string | null
   apiProviderId: string | null
   acpAgentId: string | null
   selectedModel: string | null
@@ -526,9 +529,10 @@ export function loadStoredSessionState(sessionId: string): StoredSessionState | 
       selected_model, selected_effort, codex_service_tier, remote_controller_json,
       (SELECT parent_session_id FROM session_collaboration_grants
         WHERE child_session_id = sessions.id AND COALESCE(kind, 'spawn') = 'spawn') AS parent_session_id,
-      (SELECT to_session_id FROM session_continuations WHERE from_session_id = sessions.id) AS continued_in
+      (SELECT to_session_id FROM session_continuations WHERE from_session_id = sessions.id) AS continued_in,
+      (SELECT from_session_id FROM session_continuations WHERE to_session_id = sessions.id) AS continued_from
     FROM sessions WHERE id = ?
-  `).get(sessionId) as (DbSession & { is_worktree: number | null; git_branch: string | null; worktree_path: string | null; provider: string | null; provider_id: string | null; provider_session_id: string | null; parent_session_id: string | null; continued_in: string | null; api_provider_id: string | null; acp_agent_id: string | null; selected_model: string | null; selected_effort: string | null; codex_service_tier: string | null; remote_controller_json: string | null }) | undefined
+  `).get(sessionId) as (DbSession & { is_worktree: number | null; git_branch: string | null; worktree_path: string | null; provider: string | null; provider_id: string | null; provider_session_id: string | null; parent_session_id: string | null; continued_in: string | null; continued_from: string | null; api_provider_id: string | null; acp_agent_id: string | null; selected_model: string | null; selected_effort: string | null; codex_service_tier: string | null; remote_controller_json: string | null }) | undefined
 
   if (!session) return null
 
@@ -543,6 +547,7 @@ export function loadStoredSessionState(sessionId: string): StoredSessionState | 
     providerSessionId: session.provider_session_id ?? null,
     parentSessionId: session.parent_session_id ?? null,
     continuedIn: session.continued_in ?? null,
+    continuedFrom: session.continued_from ?? null,
     apiProviderId: session.api_provider_id ?? null,
     acpAgentId: deriveAcpAgentId(session),
     selectedModel: storedSelectedModel(provider, session.selected_model),

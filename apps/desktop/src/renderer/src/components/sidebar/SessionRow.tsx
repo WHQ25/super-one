@@ -15,6 +15,7 @@ import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { armedSendFor, useScheduledSendsStore } from '@/stores/scheduled-sends'
 import { formatSendWhen } from '@/components/chat/composer/scheduled-send-time'
 import { remoteControllerBadgeText } from '@/components/chat/composer/RemoteControllerBanner'
+import { SessionHandoffBadge } from '@/components/chat/transcript/SessionHandoffDivider'
 import { useStallLevel, getStallColor, useEllipsisRepaintKey, type StallLevel } from '@/lib/stall-utils'
 import type { AgentStatus, SessionHistoryEntry } from '@superone/shared/agent-types'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
@@ -189,6 +190,7 @@ function SessionRowTrailing({
   hasChildren,
   childrenCollapsed,
   remoteLabel,
+  handedOff,
   trailingSlot,
   onToggleChildren,
   onPin,
@@ -200,6 +202,7 @@ function SessionRowTrailing({
   hasChildren: boolean
   childrenCollapsed: boolean
   remoteLabel?: string
+  handedOff?: boolean
   trailingSlot?: ReactNode
   onToggleChildren?: () => void
   onPin: () => void
@@ -208,6 +211,7 @@ function SessionRowTrailing({
   const { t } = useTranslation()
   return (
     <div className="ml-auto flex shrink-0 items-center" onDoubleClick={(event) => event.stopPropagation()}>
+      {handedOff && <SessionHandoffBadge compact className="mr-1" />}
       {remoteLabel !== undefined && (
         <span
           className="mr-1 inline-flex max-w-24 min-w-0 items-center gap-1 rounded bg-sidebar-foreground/10 px-1 py-px text-[10px] text-sidebar-foreground/70"
@@ -579,6 +583,7 @@ function SessionRowFrame({
               hasChildren={hasChildren}
               childrenCollapsed={childrenCollapsed}
               remoteLabel={session.remoteController ? (session.remoteController.label ?? '') : undefined}
+              handedOff={Boolean(session.continuedFrom)}
               trailingSlot={
                 <SlotScopeProvider
                   active={HARNESS_CAPABILITIES[session.provider ?? 'claude']?.supportsUiPlugins === true}

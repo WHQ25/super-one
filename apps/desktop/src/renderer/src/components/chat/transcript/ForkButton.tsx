@@ -143,7 +143,7 @@ export function ForkButton({ message, className }: ForkButtonProps) {
         )}
         <DropdownMenuItem className="text-xs" onClick={handleHandoff}>
           <Forward className="size-3.5" />
-          {t('sidebar.contextMenu.handOffToNewSession')}
+          {t('sidebar.contextMenu.mentionInNewSession')}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem className="text-xs" onClick={() => handleFork('worktree')}>

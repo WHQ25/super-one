@@ -301,6 +301,11 @@ export type Messages = {
     refreshModels: string
     noModelsFound: string
     noModels: string
+    handOffTo: string
+    handOffToDescription: string
+    handOffToCurrent: string
+    handOffToBusy: string
+    handOffToContinued: string
   }
   sideChat: {
     title: string
@@ -982,7 +987,7 @@ export type Messages = {
       forkToLocal: string
       /** Same directory / no new worktree (local + remote). */
       forkToSameWorktree: string
-      handOffToNewSession: string
+      mentionInNewSession: string
       handbackToBot: string
       handbackToBotFailed: string
       handedBackToBotToast: string
@@ -2866,6 +2871,17 @@ export type Messages = {
       dismiss: string
       continuedIn: string
       openSuccessor: string
+      handoffBadge: string
+      handoffDivider: string
+      handoffDividerUnknown: string
+      handoffLoading: string
+      handoffLoadError: string
+      handoffEmpty: string
+      handoffRetry: string
+      mentionUpToTurn: string
+      mentionUpToHere: string
+      mentionUpToTitle: string
+      mentionUpToHereTitle: string
     }
     remoteController: {
       badge: string
@@ -7211,6 +7227,11 @@ export const en: Messages = {
     refreshModels: 'Refresh models',
     noModelsFound: 'No models found',
     noModels: 'No models',
+    handOffTo: 'Hand Off to New Session',
+    handOffToDescription: 'Keeps all collaborators.',
+    handOffToCurrent: 'Current',
+    handOffToBusy: 'Wait until this session is idle to hand off',
+    handOffToContinued: 'Already handed off to a new session',
   },
   sideChat: {
     title: 'Side Chat',
@@ -7876,7 +7897,7 @@ export const en: Messages = {
       newSideChat: 'New Side Chat',
       forkToLocal: 'Fork to Same Worktree',
       forkToSameWorktree: 'Fork to Same Worktree',
-      handOffToNewSession: 'Hand Off to New Session',
+      mentionInNewSession: 'Mention in New Session',
       handbackToBot: 'Handback to {{name}}',
       handbackToBotFailed: 'Could not hand back to {{name}}: {{message}}',
       handedBackToBotToast: 'Handed back to {{name}}',
@@ -9855,6 +9876,17 @@ export const en: Messages = {
       dismiss: 'Dismiss',
       continuedIn: 'This session continues in a new session.',
       openSuccessor: 'Open',
+      handoffBadge: 'Handed off',
+      handoffDivider: 'Handed off from',
+      handoffDividerUnknown: 'Previous session',
+      handoffLoading: 'Loading previous session…',
+      handoffLoadError: 'Could not load previous session.',
+      handoffEmpty: 'No messages in previous session.',
+      handoffRetry: 'Retry',
+      mentionUpToTurn: 'Turn {{turn}}',
+      mentionUpToHere: 'up to turn',
+      mentionUpToTitle: 'References this session up to turn {{turn}}',
+      mentionUpToHereTitle: 'References this session up to the selected turn',
     },
     remoteController: {
       badge: 'Started from {{label}}',

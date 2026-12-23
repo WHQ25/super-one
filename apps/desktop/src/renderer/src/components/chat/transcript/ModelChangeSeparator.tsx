@@ -15,7 +15,7 @@ function ModelChip({ modelId, models }: { modelId: string; models: readonly Mode
   )
 }
 
-function OrnamentalWing({ mirror = false }: { mirror?: boolean }) {
+export function OrnamentalWing({ mirror = false }: { mirror?: boolean }) {
   const gradId = useId()
   return (
     <div className={cn('flex min-w-0 flex-1 max-w-14 overflow-hidden @sm:max-w-20', mirror ? 'justify-start' : 'justify-end')} aria-hidden>

@@ -134,6 +134,7 @@ export interface PerSessionState extends ChatCoreSession {
   _parentSessionId?: string | null
   /** The session this one was continued in; it no longer collaborates (docs/features/session-continuation.md). */
   _continuedIn?: string | null
+  _continuedFrom?: string | null
   /**
    * The dsh agent preset this session composes from — a draft until the session
    * has an agent, after which dsh's own log is authoritative and the picker
@@ -439,6 +440,7 @@ export type PersistedSessionState = {
   parentSessionId?: string | null
   /** The session this one was continued in. */
   continuedIn?: string | null
+  continuedFrom?: string | null
   apiProviderId?: string | null
   acpAgentId?: string | null
   selectedModel?: string | null

@@ -25,6 +25,7 @@ import { CLAUDE_INTERCEPTED_COMMANDS, isRemoteSession } from '../index'
 import type { ChatProvider, ChatStore, InputSegment, Mention, SendMessageOptions, SessionWriteTarget } from '../types'
 import { callSession, hostTakesDesktopChoices, resetHostSession } from '@/lib/session-client'
 import { formatEnvironmentMentionReminder } from '@superone/shared/environment-mention'
+import { environmentIdForProjectKey } from '@superone/shared/session-location'
 import { expandPathRefTagsForAgent, formatSessionMentionLine } from '@superone/shared/miniapp-prompt-tags'
 import { imageEditTagIds } from '@superone/shared/image-edit-tags'
 import { attachmentBlock, composerTextParts, joinComposerTextSegments } from '@superone/shared/user-message-parts'
@@ -223,7 +224,7 @@ export async function sendMessageImpl(
   const miniAppMentions = mentions.filter((m) => m.kind === 'miniapp')
   let sessionReminderSuffix = ''
   const sessionMentions = mentions.filter((m) => m.kind === 'session' && m.value)
-  if (sessionMentions.length > 0) {
+  if (sessionMentions.length > 0 || session.continuesFrom) {
     const lines: string[] = [
       'User @-mentioned SuperOne session(s). Use SuperOne sessionId (NOT provider/harness session ids).',
       '',
@@ -246,7 +247,15 @@ export async function sendMessageImpl(
       seen.add(m.value)
       lines.push(formatSessionMentionLine(m))
     }
-    if (session.continuesFrom && seen.has(session.continuesFrom)) {
+    if (session.continuesFrom && !seen.has(session.continuesFrom)) {
+      seen.add(session.continuesFrom)
+      lines.push(formatSessionMentionLine({
+        value: session.continuesFrom,
+        displayName: session.continuesFrom,
+        environmentId: environmentIdForProjectKey(projectPath),
+      }))
+    }
+    if (session.continuesFrom) {
       lines.push(
         '',
         `This session continues ${session.continuesFrom} in a fresh context. It took over that session's collaboration`

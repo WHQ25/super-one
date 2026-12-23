@@ -18,6 +18,7 @@ import { remoteActiveFileRoot } from '@superone/shared/remote-resource-key'
 import { gitHubUrlForMentionValue } from '@superone/shared/git-mention-query'
 import { useGitMentionCapabilities } from './use-git-mention-capabilities'
 import { WebLinkHoverCard } from '../../link-preview/WebLink'
+import { useChatStore } from '@/stores/chat-store'
 
 /**
  * A file mention, in the composer or a sent bubble, acts like FileChip: click
@@ -109,10 +110,65 @@ function GitMentionNodeView({ value, label }: { value: string; label: string }) 
   return href ? <WebLinkHoverCard href={href}>{nodeView}</WebLinkHoverCard> : nodeView
 }
 
+function useSessionMentionTurn(sessionId: string, upToMessageId?: string): number | null {
+  return useChatStore((s) => {
+    if (!upToMessageId) return null
+    for (const project of Object.values(s.projectSessions)) {
+      const messages = project._sessions[sessionId]?.messages
+      if (!messages) continue
+      const idx = messages.findIndex((m) => m.id === upToMessageId)
+      if (idx < 0) continue
+      let turns = 0
+      for (let i = 0; i <= idx; i++) {
+        if (messages[i]?.role === 'user') turns++
+      }
+      return turns > 0 ? turns : 1
+    }
+    return null
+  })
+}
+
+function SessionMentionNodeView({
+  value,
+  label,
+  upToMessageId,
+}: {
+  value: string
+  label: string
+  upToMessageId?: string
+}) {
+  const { t } = useTranslation()
+  const turn = useSessionMentionTurn(value, upToMessageId)
+  const title = upToMessageId
+    ? (turn
+        ? t('chat.sessionContinuation.mentionUpToTitle', { turn })
+        : t('chat.sessionContinuation.mentionUpToHereTitle'))
+    : undefined
+
+  return (
+    <NodeViewWrapper
+      as="span"
+      contentEditable={false}
+      data-mention=""
+      data-mention-kind="session"
+      title={title}
+      className="mention-chip mention-chip--blended select-none"
+    >
+      <MentionChipBody icon={<MentionChipIcon kind="session" value={value} label={label} />} label={label} />
+      {upToMessageId && (
+        <span className="ml-1 text-muted-foreground/80">
+          · {turn ? t('chat.sessionContinuation.mentionUpToTurn', { turn }) : t('chat.sessionContinuation.mentionUpToHere')}
+        </span>
+      )}
+    </NodeViewWrapper>
+  )
+}
+
 export function MentionChip({ node }: NodeViewProps) {
-  const { kind, value, displayName, uploadPath } = node.attrs as MentionNodeAttrs
+  const { kind, value, displayName, uploadPath, upToMessageId } = node.attrs as MentionNodeAttrs
   if (kind === 'file') return <FileMentionNodeView value={value} label={displayName} uploadPath={uploadPath} />
   if (kind === 'git') return <GitMentionNodeView value={value} label={displayName} />
+  if (kind === 'session') return <SessionMentionNodeView value={value} label={displayName} upToMessageId={upToMessageId} />
   const label = kind === 'agent' && displayName.includes(':') ? displayName.split(':').pop()! : displayName
 
   return (

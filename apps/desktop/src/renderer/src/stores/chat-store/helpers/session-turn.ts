@@ -280,7 +280,14 @@ export async function ensureHostSession(
   if (!sid) throw new Error('No session to send to')
   adoptSessionId(set, projectPath, candidate, sid)
   writeScope.target = { projectPath, sessionId: sid }
-  writeScope.patch(() => ({ hostSessionOwned: true, sessionProvider: harness, preferredProvider: harness, _historyHydrated: true, continuesFrom: null }))
+  writeScope.patch((current) => ({
+    hostSessionOwned: true,
+    sessionProvider: harness,
+    preferredProvider: harness,
+    _historyHydrated: true,
+    _continuedFrom: session.continuesFrom ?? current._continuedFrom ?? null,
+    continuesFrom: null,
+  }))
   // Keep window presence in sync; commands always retain their explicit session id.
   await window.agent.activateSession(projectPath, sid, _getSessionCwd(projectPath, getScopedPerSession(get(), writeScope.target))).catch((error: unknown) => {
     if (options.requireActivation) throw error

@@ -3520,6 +3520,7 @@ export interface SessionHistoryEntry {
   automationId?: string
   /** Parent SuperOne session when this entry was created through session_start. */
   parentSessionId?: string
+  continuedFrom?: string | null
   /**
    * Spawn children this page did not include. The sidebar loads them when the
    * row is expanded. Omitted when there are none.

@@ -109,6 +109,7 @@ export function _mergePersistedSessionState(session: PerSessionState, saved: Per
     _providerSessionId: session._providerSessionId ?? saved.providerSessionId ?? null,
     _parentSessionId: saved.parentSessionId ?? null,
     _continuedIn: saved.continuedIn ?? session._continuedIn ?? null,
+    _continuedFrom: saved.continuedFrom ?? session._continuedFrom ?? null,
     _gitBranch: session._gitBranch ?? saved.gitBranch,
     _worktreePath: mergedWorktree,
     lastAssistantMessageId:
@@ -186,6 +187,7 @@ export function _mergeHydratedSessionState(
     _providerSessionId: session._providerSessionId ?? hydrated._providerSessionId,
     _parentSessionId: hydrated._parentSessionId === undefined ? session._parentSessionId : hydrated._parentSessionId,
     _continuedIn: hydrated._continuedIn ?? session._continuedIn,
+    _continuedFrom: hydrated._continuedFrom ?? session._continuedFrom,
     _gitBranch: session._gitBranch ?? hydrated._gitBranch,
     _worktreePath: mergedWorktree,
     lastAssistantMessageId:

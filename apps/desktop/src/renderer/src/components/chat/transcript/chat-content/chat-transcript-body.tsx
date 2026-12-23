@@ -4,13 +4,13 @@ import { botDmExecutionStatus } from './BotDmMessageRow'
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { SlotChain } from '@superone/ui-slots/react'
 import { PluginSlotErrorBoundary } from '@/lib/ui-slots'
-import { useChatStore, useSessionScope } from '@/stores/chat'
+import { SessionScopeProvider, useChatStore, useSessionScope, type SessionScope } from '@/stores/chat'
 import { useTranslation } from 'react-i18next'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowDown, PenLine, Play, ShipWheel, Trash2 } from 'lucide-react'
 import { partitionPlacedRows, useModUiState } from '@superone/chat-view/mod-ui'
 import type { ChatMessage as ChatMessageModel, ModelOption } from '@superone/shared/agent-types'
-import type { TranscriptRow } from '@superone/shared/transcript-segments'
+import { transcriptView, type TranscriptRow } from '@superone/shared/transcript-segments'
 import type { TurnOutlineEntry } from '@superone/shared/turn-outline'
 import { TurnDetailStateProvider } from '@superone/chat-view/TurnDetailSection'
 import { ScrollArea } from '@superone/ui/components/ui/scroll-area'
@@ -40,7 +40,9 @@ import { SelectionContextMenuZone } from '../../SelectionContextMenu'
 import { ChatScrollIndicator } from '../ChatScrollIndicator'
 import { VirtualTranscriptList, type VirtualTranscriptHandle } from '../VirtualTranscriptList'
 import { RemoteTranscriptChrome, RemoteTranscriptEdges } from '../RemoteTranscriptChrome'
+import { dateSeparators } from '@superone/chat-view/presenters/message-time'
 import { SessionProviderState } from '../SessionProviderState'
+import { SessionHandoffDividerView, usePredecessorTranscript } from '../SessionHandoffDivider'
 import { buildVirtualTranscriptItems, InlineModPlaced } from './build-virtual-items'
 
 export function useTranscriptJump({
@@ -136,6 +138,7 @@ export interface ChatTranscriptBodyProps {
   awaitingAssistantReply: boolean
   apiRetry: PerSessionState['apiRetry']
   sideChatParentId: string | null
+  continuedFrom?: string | null
   realtimeStarting: boolean
   awaitingRealtimeTimeline: boolean
   draftMode: boolean
@@ -181,6 +184,7 @@ export function ChatTranscriptBody({
   awaitingAssistantReply,
   apiRetry,
   sideChatParentId,
+  continuedFrom = null,
   realtimeStarting,
   awaitingRealtimeTimeline,
   draftMode,
@@ -310,11 +314,147 @@ export function ChatTranscriptBody({
     ],
   )
 
+  const predecessor = usePredecessorTranscript(projectPath, continuedFrom)
+  const [draftViewportHeight, setDraftViewportHeight] = useState(0)
+  const isEmptyHandoffDraft = displayMessages.length === 0 && Boolean(continuedFrom && projectPath)
+  useEffect(() => {
+    if (!isEmptyHandoffDraft) return
+    const el = scrollViewportRef.current
+    if (!el) return
+    const sync = () => setDraftViewportHeight(el.clientHeight)
+    sync()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(sync)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [isEmptyHandoffDraft, scrollViewportRef])
+  const predecessorScope = useMemo<SessionScope | null>(
+    () => (projectPath && continuedFrom ? { projectPath, sessionId: continuedFrom, plainSession: true, readOnly: true } : null),
+    [continuedFrom, projectPath],
+  )
+  const predecessorItems = useMemo(() => {
+    if (!continuedFrom || !projectPath || !predecessorScope || predecessor.messages.length === 0) {
+      return []
+    }
+    const predRows = transcriptView(predecessor.messages).rows
+    const predDateSep = dateSeparators(predecessor.messages, Date.now())
+    const predNotices = partitionFooterNotices(predecessor.messages, { compactError: null, disabled: false })
+    return buildVirtualTranscriptItems({
+      rows: predRows,
+      foldedBotReplies: new Set(),
+      modelCatalog,
+      activeVoiceSessionId,
+      openBotRun,
+      openBotVoice,
+      isBotDm: false,
+      displayMessages: predecessor.messages,
+      dateSeparatorAt: predDateSep,
+      anchoredPlacedAfter: new Map(),
+      activeBot: null,
+      sessionStatus: 'idle',
+      displayedSessionId: continuedFrom,
+      projectPath,
+      isReadOnly: true,
+      apiRetry: null,
+      onRetry: () => undefined,
+      footerNoticePlan: predNotices,
+      compactError: null,
+      dismissCompactError: () => undefined,
+    }).map((item) => ({
+      ...item,
+      id: `handoff:${continuedFrom}:${item.id}`,
+      sourceId: item.sourceId ? `handoff:${continuedFrom}:${item.sourceId}` : undefined,
+      content: (
+        <SessionScopeProvider value={predecessorScope}>
+          <TurnDetailStateProvider scope={continuedFrom}>
+            {item.content}
+          </TurnDetailStateProvider>
+        </SessionScopeProvider>
+      ),
+    }))
+  }, [
+    activeVoiceSessionId,
+    continuedFrom,
+    modelCatalog,
+    openBotRun,
+    openBotVoice,
+    predecessor.messages,
+    predecessorScope,
+    projectPath,
+  ])
+
+  const handoffDividerElement = continuedFrom && projectPath ? (
+    <SessionHandoffDividerView
+      projectPath={projectPath}
+      predecessorId={continuedFrom}
+      predecessorTitle={predecessor.title}
+      loading={predecessor.loading}
+      error={predecessor.error}
+      empty={predecessor.loaded && predecessor.messages.length === 0}
+      onRetry={predecessor.retry}
+    />
+  ) : null
+
+  const transcriptItems = useMemo(() => {
+    if (!continuedFrom || !projectPath || !handoffDividerElement) return virtualItems
+    const dividerItem = { id: `handoff-divider:${continuedFrom}`, content: handoffDividerElement, estimate: 48 }
+    return [...predecessorItems, dividerItem, ...virtualItems]
+  }, [continuedFrom, handoffDividerElement, predecessorItems, projectPath, virtualItems])
+
   return (
     <BotPanelSessionLinkProvider enabled={isBotDm}>
       <TurnDetailStateProvider scope={displayedSessionId ?? 'default'}>
       <div className="chat-transcript-layout relative z-0 min-w-0 flex-1 overflow-hidden">
-        {displayMessages.length === 0 && !historyHydrated && !hasRealtimeTimeline ? (
+        {displayMessages.length === 0 && continuedFrom && projectPath ? (
+          <ScrollArea key={displayedSessionId ?? 'default'} className="chat-scroll-area h-full min-w-0" viewportRef={scrollViewportRef}>
+            <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-1 p-3 @lg:p-3.5 @2xl:p-4">
+              <VirtualTranscriptList
+                key={`handoff-draft:${displayedSessionId ?? 'default'}`}
+                viewportRef={scrollViewportRef}
+                apiRef={transcriptRef}
+                items={[
+                  ...predecessorItems,
+                  {
+                    id: `handoff-empty:${displayedSessionId ?? 'default'}`,
+                    estimate: draftViewportHeight || 520,
+                    content: (
+                      <div
+                        className="flex flex-col"
+                        style={{ height: draftViewportHeight > 32 ? draftViewportHeight - 32 : '100%' }}
+                      >
+                        <div className="shrink-0">
+                          {continuedFrom && projectPath && (
+                            <SessionHandoffDividerView
+                              projectPath={projectPath}
+                              predecessorId={continuedFrom}
+                              predecessorTitle={predecessor.title}
+                              loading={predecessor.loading}
+                              error={predecessor.error}
+                              empty={predecessor.loaded && predecessor.messages.length === 0}
+                              onRetry={predecessor.retry}
+                              className="mt-0 mb-0"
+                            />
+                          )}
+                        </div>
+                        <div className="flex min-h-0 flex-1 items-center justify-center">
+                          <PluginSlotErrorBoundary resetKey={displayedSessionId ?? 'empty'} fallback={() => <ChatSuggestions draft={draftMode} />}>
+                            <SlotChain
+                              name="chat.emptyState"
+                              props={{ draftMode, sessionId: displayedSessionId ?? null, projectPath: sessionScope?.projectPath ?? null }}
+                              fallback={() => <ChatSuggestions draft={draftMode} />}
+                            />
+                          </PluginSlotErrorBoundary>
+                        </div>
+                      </div>
+                    ),
+                  },
+                ]}
+                highlightedId={highlightedMessageId}
+                highlightPhase={highlightPhase}
+              />
+            </div>
+          </ScrollArea>
+        ) : displayMessages.length === 0 && !historyHydrated && !hasRealtimeTimeline ? (
           <p className="py-16 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
         ) : displayMessages.length === 0 && historyHydrated && sessionStatus !== 'streaming' && sessionStatus !== 'background' && !awaitingAssistantReply && !apiRetry ? (
           sideChatParentId
@@ -345,7 +485,7 @@ export function ChatTranscriptBody({
                   key={displayedSessionId ?? 'default'}
                   viewportRef={scrollViewportRef}
                   apiRef={transcriptRef}
-                  items={virtualItems}
+                  items={transcriptItems}
                   highlightedId={highlightedMessageId}
                   highlightPhase={highlightPhase}
                 />

@@ -14,6 +14,7 @@ import {
 import type { PermissionMode, SandboxMode } from '@superone/shared/agent-types'
 import { collaborationStore, notifyCollaborationMailboxChanged } from './collaboration-mailbox'
 import { getDb } from '../db/database'
+import { settleSession } from '../db/db-sessions'
 import { parseRemoteController, setSessionRemoteController, type RemoteControllerRecord } from '../db/db-remote-controlled-sessions'
 import { notifyCollaborationSessionsChanged } from './collaboration-host'
 import { startedCollaborationWakeQueue } from './collaboration-wakes'
@@ -81,6 +82,15 @@ export interface DesktopContinuations {
   launch(sessionId: string): { systemPromptAppend?: string; permissionMode?: PermissionMode; sandboxMode?: SandboxMode; codexPermissionPreset?: import('@superone/shared/agent-types').CodexPermissionPreset } | null
 }
 
+const pendingPredecessorSettles = new Set<string>()
+
+export function settlePredecessorOnFirstReply(successorId: string): void {
+  if (!pendingPredecessorSettles.delete(successorId)) return
+  const from = collaborationStore().predecessorOf(successorId)
+  if (!from) return
+  settleSession(from, true)
+}
+
 export const desktopContinuations: DesktopContinuations = {
   assert: (from, source, requester) => {
     assertOwnedHere(from, requester)
@@ -90,6 +100,7 @@ export const desktopContinuations: DesktopContinuations = {
     assertOwnedHere(from, requester)
     const moved = continueCollaboration(collaborationStore(), wakes(), from, to, stateOf(source))
     dropExternalParent(from)
+    pendingPredecessorSettles.add(to)
     if (moved.length === 0) return
     notifyCollaborationSessionsChanged()
     notifyCollaborationMailboxChanged(from)

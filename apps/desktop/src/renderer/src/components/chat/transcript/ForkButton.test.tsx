@@ -67,7 +67,7 @@ describe('ForkButton', () => {
     render(<ForkButton message={msg('a2')} />)
 
     await user.click(screen.getByTitle('tooltips.fork'))
-    await user.click(await screen.findByText('sidebar.contextMenu.handOffToNewSession'))
+    await user.click(await screen.findByText('sidebar.contextMenu.mentionInNewSession'))
 
     expect(handoffMock).toHaveBeenCalledWith('/repo', 's-1', undefined)
   })
@@ -77,7 +77,7 @@ describe('ForkButton', () => {
     render(<ForkButton message={msg('a1')} />)
 
     await user.click(screen.getByTitle('tooltips.fork'))
-    await user.click(await screen.findByText('sidebar.contextMenu.handOffToNewSession'))
+    await user.click(await screen.findByText('sidebar.contextMenu.mentionInNewSession'))
 
     expect(handoffMock).toHaveBeenCalledWith('/repo', 's-1', 'a1')
   })

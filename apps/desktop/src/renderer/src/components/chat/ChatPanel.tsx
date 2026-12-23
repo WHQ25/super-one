@@ -19,6 +19,7 @@ import { clearUnseenCompleted } from '@/stores/chat-store/helpers/unseen-complet
 import { useHasMcpAppConsent } from '@/components/mcp-apps/consent-store'
 import { McpAppConsentComposer } from '@/components/mcp-apps/McpAppConsent'
 import { HeaderSessionMenu } from './HeaderSessionMenu'
+import { SessionHandoffBadge } from './transcript/SessionHandoffDivider'
 import { setChatFloating } from '@/lib/layout-actions'
 
 const OFFSET = 8
@@ -111,6 +112,7 @@ export const ChatPanel = memo(function ChatPanel({ anchorBoundaryRef }: { anchor
   const pendingPermissions = useActiveSession((s) => s.pendingPermissions)
   const pendingQuestion = useActiveSession((s) => s.pendingQuestion)
   const pendingPlanApproval = useActiveSession((s) => s.pendingPlanApproval)
+  const handedOff = useActiveSession((s) => Boolean(s.continuesFrom ?? s._continuedFrom))
   const sessionUnseen = useChatStore((s) => {
     const proj = s.activeProject ? s.projectSessions[s.activeProject] : null
     if (!proj) return false
@@ -514,6 +516,7 @@ export const ChatPanel = memo(function ChatPanel({ anchorBoundaryRef }: { anchor
                     sessionId={sessionId}
                     className="min-w-0 text-xs text-muted-foreground"
                   />
+                  {handedOff && <SessionHandoffBadge />}
                   {/* The header drags the panel; the menu's own press must not start a drag. */}
                   {sessionId && projectPath ? (
                     <span className="flex shrink-0" onMouseDown={(e) => e.stopPropagation()}>

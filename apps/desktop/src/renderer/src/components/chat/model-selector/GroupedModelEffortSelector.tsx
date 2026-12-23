@@ -1,11 +1,11 @@
 import { isCodexAccountProvider } from '@superone/shared/codex-accounts'
 import { isAntigravityAccountProvider } from '@superone/shared/antigravity-auth'
 import { codexSpeedTriggerLabel } from '@superone/shared/codex-fast-mode'
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { LucideIcon } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, ChevronDown, ChevronRight, RefreshCw, Search, Settings2, X, Zap } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, RefreshCw, Search, X, Zap } from 'lucide-react'
 import { Command, CommandInput } from '@superone/ui/components/ui/command'
 import {
   DropdownMenu,
@@ -24,6 +24,7 @@ import { Switch } from '@superone/ui/components/ui/switch'
 import { cn } from '@superone/ui/lib/utils'
 import { isClaudeAccountProvider } from '@superone/shared/agent-types'
 import { EffortSlider, type SelectorEffortOption } from './EffortSlider'
+import { ModelSelectorFooterContext } from './HandoffHarnessSubmenu'
 import { ProviderOptionLabel, SubscriptionAccountOptionLabel } from '@/components/settings/providers/DefaultProviderRow'
 
 export type { SelectorEffortOption } from './EffortSlider'
@@ -468,7 +469,6 @@ export function GroupedModelEffortSelector({
   providers = [],
   selectedProviderId,
   onSelectProvider,
-  onManageProviders,
   onRefreshModels,
   modelsLoading,
   modelHeaderActions,
@@ -481,6 +481,7 @@ export function GroupedModelEffortSelector({
   className,
 }: GroupedModelEffortSelectorProps) {
   const { t } = useTranslation()
+  const footer = useContext(ModelSelectorFooterContext)
   const [modelsExpanded, setModelsExpanded] = useState(false)
   const [agentsExpanded, setAgentsExpanded] = useState(false)
   const [providersExpanded, setProvidersExpanded] = useState(false)
@@ -556,38 +557,27 @@ export function GroupedModelEffortSelector({
   }
 
   const renderProviderList = () => (
-    <>
-      <SelectorScrollArea>
-        {providers.map((provider) => {
-          const selected = provider.id === selectedProviderId
-          return (
-            <DropdownMenuItem
-              key={provider.id ?? '__default__'}
-              onSelect={(event) => {
-                event.preventDefault()
-                onSelectProvider?.(provider.id)
-                setProvidersExpanded(false)
-              }}
-              className={cn('items-center justify-between gap-2 px-2 py-1.5', ITEM_FOCUS, selected && 'bg-muted')}
-            >
-              <span className="min-w-0 flex-1 overflow-hidden">
-                {renderProviderContent(provider)}
-              </span>
-              {selected && <Check className="size-4 shrink-0 text-primary" />}
-            </DropdownMenuItem>
-          )
-        })}
-      </SelectorScrollArea>
-      {onManageProviders && (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={onManageProviders} className={cn('gap-2 px-2 py-1.5 text-sm text-muted-foreground', ITEM_FOCUS)}>
-            <Settings2 className="size-4 shrink-0" />
-            <span>Provider settings</span>
+    <SelectorScrollArea>
+      {providers.map((provider) => {
+        const selected = provider.id === selectedProviderId
+        return (
+          <DropdownMenuItem
+            key={provider.id ?? '__default__'}
+            onSelect={(event) => {
+              event.preventDefault()
+              onSelectProvider?.(provider.id)
+              setProvidersExpanded(false)
+            }}
+            className={cn('items-center justify-between gap-2 px-2 py-1.5', ITEM_FOCUS, selected && 'bg-muted')}
+          >
+            <span className="min-w-0 flex-1 overflow-hidden">
+              {renderProviderContent(provider)}
+            </span>
+            {selected && <Check className="size-4 shrink-0 text-primary" />}
           </DropdownMenuItem>
-        </>
-      )}
-    </>
+        )
+      })}
+    </SelectorScrollArea>
   )
 
   return (
@@ -952,6 +942,7 @@ export function GroupedModelEffortSelector({
             )
           )}
         </AnimatePresence>
+        {listOpen && footer}
       </DropdownMenuContent>
     </DropdownMenu>
   )

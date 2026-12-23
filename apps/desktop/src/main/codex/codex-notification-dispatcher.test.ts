@@ -95,6 +95,37 @@ describe('NotificationDispatcher', () => {
     release()
   })
 
+  it('merges sparse account/rateLimits/updated notifications into session state and consumes them', async () => {
+    const { connection, release } = makeQueueConnection([])
+    const session = createCodexSession('session-rl', '/project', undefined, 'root')
+    const dispatcher = createCodexSessionDispatcher(session, connection)
+    pushNotification(connection, {
+      method: 'account/rateLimits/updated',
+      params: {
+        rateLimits: {
+          primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: 1_800_000_000 },
+          secondary: { usedPercent: 25, windowDurationMins: 10_080, resetsAt: 1_800_500_000 },
+        },
+      },
+    })
+    pushNotification(connection, {
+      method: 'account/rateLimits/updated',
+      params: { rateLimits: { rateLimitReachedType: 'rate_limit_reached' } },
+    })
+    pushNotification(connection, {
+      method: 'turn/started',
+      params: { threadId: 'root', turn: { id: 'turn-1' } },
+    })
+    expect((await dispatcher.mainInbox.next()).method).toBe('turn/started')
+    expect(session.lastRateLimits).toEqual({
+      primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: 1_800_000_000 },
+      secondary: { usedPercent: 25, windowDurationMins: 10_080, resetsAt: 1_800_500_000 },
+      rateLimitReachedType: 'rate_limit_reached',
+    })
+    dispatcher.close()
+    release()
+  })
+
   it('delivers and consumes ambient notifications without an active turn consumer', async () => {
     const { connection, release } = makeQueueConnection([])
     const onNotification = vi.fn((notification: AppServerNotification) => notification.method === 'thread/prediction/updated')

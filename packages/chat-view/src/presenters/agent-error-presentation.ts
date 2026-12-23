@@ -1,5 +1,5 @@
 import type { AgentErrorInfo } from '@superone/shared/agent-types'
-import { RATE_LIMIT_TERMINAL_REASONS } from '@superone/shared/agent-error'
+import { RATE_LIMIT_ERROR_CODES, RATE_LIMIT_TERMINAL_REASONS } from '@superone/shared/agent-error'
 
 /** i18n leaf under `chat.error.title` / `chat.error.hint`. */
 export type AgentErrorKind =
@@ -51,7 +51,7 @@ const BY_CODE: Record<string, AgentErrorKind> = {
   oauth_org_not_allowed: 'orgNotAllowed',
   account_on_hold: 'billing',
   billing_error: 'billing',
-  rate_limit: 'rateLimit',
+  ...Object.fromEntries(RATE_LIMIT_ERROR_CODES.map((code) => [code, 'rateLimit' as const])),
   overloaded: 'overloaded',
   invalid_request: 'invalidRequest',
   model_not_found: 'modelNotFound',

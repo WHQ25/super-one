@@ -151,6 +151,28 @@ describe('scheduled send — rate-limit offer', () => {
     })
   })
 
+  it('offers a send for Codex usageLimitExceeded with a reset time and skips when absent', () => {
+    const { service } = setup()
+    service.observe(SID, {
+      type: 'message_error',
+      messageId: 'm-codex-none',
+      error: "You've hit your usage limit.",
+      errorInfo: { raw: "You've hit your usage limit.", code: 'usageLimitExceeded' },
+    } as AgentEvent)
+    expect(store.get(SID)).toBeUndefined()
+    service.observe(SID, {
+      type: 'message_error',
+      messageId: 'm-codex',
+      error: "You've hit your usage limit.",
+      errorInfo: { raw: "You've hit your usage limit.", code: 'usageLimitExceeded', resetsAt: IN_ONE_HOUR / 1000 },
+    } as AgentEvent)
+    expect(store.get(SID)).toMatchObject({
+      sendAt: IN_ONE_HOUR + RESET_BUFFER_MS,
+      armed: false,
+      source: 'rate_limit',
+    })
+  })
+
   it('falls back to the reset time from an earlier rate_limit event', () => {
     const { service } = setup()
     service.observe(SID, { type: 'rate_limit', resetsAt: IN_ONE_HOUR / 1000 } as AgentEvent)

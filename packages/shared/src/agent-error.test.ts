@@ -70,5 +70,7 @@ describe('isRateLimitErrorInfo', () => {
       code: 'overloaded',
       httpStatus: 429,
     })).toBe(false)
+    expect(isRateLimitErrorInfo({ code: 'usageLimitExceeded' })).toBe(true)
+    expect(isRateLimitErrorInfo({ code: 'rateLimitExceeded' })).toBe(true)
   })
 })

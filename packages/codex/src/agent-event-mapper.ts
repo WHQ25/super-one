@@ -13,12 +13,16 @@ import { codexTodoListTodos, createCodexContentStream } from '@superone/shared/c
  * This mirrors the desktop Codex turn/backend semantics. Hosts own transport
  * and process lifecycle; this mapper owns item state and message projection.
  */
-import { buildAgentErrorInfo } from '@superone/shared/agent-error'
+import { buildAgentErrorInfo, isRateLimitErrorInfo } from '@superone/shared/agent-error'
 import { appendAggregatedOutput } from '@superone/shared/codex-command-output'
 import {
+  mergeCodexRateLimitSnapshot,
   readCodexAgentMessageDelivery,
   readCodexErrorOverrides,
   readCodexImageGenerationFailure,
+  readCodexRateLimitSnapshot,
+  resolveCodexAutoResumeResetAt,
+  type CodexRateLimitSnapshot,
 } from './protocol-v149'
 import { readCodexAsyncUserInputQuestions } from './protocol-v153'
 import { readCodexMcpWwwAuthenticate } from './protocol-v154'
@@ -381,6 +385,7 @@ export function createCodexAgentEventMapper(
   const mcpServers = new Map<string, Omit<CodexMcpServerStartup, 'name'>>()
   const retriedErrors: string[] = []
   let currentUsage: CodexUsageInfo | null = null
+  let lastRateLimits: CodexRateLimitSnapshot | null = null
   let currentThreadId: string | null = null
   let currentTurnId: string | null = options.turnId ?? null
   let provenance = options.provenance ?? undefined
@@ -488,16 +493,22 @@ export function createCodexAgentEventMapper(
       activeCompaction = null
       options.emit({ type: 'status_indicator', indicator: null, compactResult: 'failed', compactError: error })
     }
+    const errorInfo = interrupted
+      ? null
+      : buildAgentErrorInfo(error, {
+          ...(retriedErrors.length > 0 ? { retries: { attempts: retriedErrors.length } } : {}),
+          ...errorOverrides,
+        })
+    const resetsAt = errorInfo && errorInfo.resetsAt === undefined && isRateLimitErrorInfo(errorInfo)
+      ? resolveCodexAutoResumeResetAt(lastRateLimits, now())
+      : undefined
     options.emit(interrupted
       ? { type: 'message_interrupted', messageId }
       : {
           type: 'message_error',
           messageId,
           error,
-          errorInfo: buildAgentErrorInfo(error, {
-            ...(retriedErrors.length > 0 ? { retries: { attempts: retriedErrors.length } } : {}),
-            ...errorOverrides,
-          }),
+          errorInfo: resetsAt === undefined ? errorInfo! : { ...errorInfo!, resetsAt },
         })
     finishStatus()
   }
@@ -716,6 +727,10 @@ export function createCodexAgentEventMapper(
             messageId,
             servers: [...mcpServers].map(([serverName, state]) => ({ name: serverName, ...state })),
           })
+          break
+        }
+        case 'account/rateLimits/updated': {
+          lastRateLimits = mergeCodexRateLimitSnapshot(lastRateLimits, readCodexRateLimitSnapshot(params))
           break
         }
         case 'error': {

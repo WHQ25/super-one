@@ -52,6 +52,11 @@ describe('resolveAgentErrorKind', () => {
     expect(resolveAgentErrorKind({ raw: 'Bad gateway', httpStatus: 502 })).toBe('serverError')
   })
 
+  it('maps Codex usage limit error codes to rateLimit', () => {
+    expect(resolveAgentErrorKind({ raw: 'hit usage limit', code: 'usageLimitExceeded' })).toBe('rateLimit')
+    expect(resolveAgentErrorKind({ raw: 'rate limited', code: 'rateLimitExceeded' })).toBe('rateLimit')
+  })
+
   it('keeps a 403 verification_required distinct from a rejected sign-in', () => {
     expect(resolveAgentErrorKind({
       raw: "Your account can't receive replies from Claude right now",

@@ -4,6 +4,10 @@ import {
   createCodexAgentEventMapper,
   mapCodexThreadItem,
 } from './agent-event-mapper'
+import {
+  fetchCodexRateLimitSnapshot,
+  resolveCodexAutoResumeResetAt,
+} from './protocol-v149'
 
 describe('Codex AgentEvent mapper', () => {
   it('keeps a sleeping turn active and clears the indicator on wake or interruption', () => {
@@ -339,6 +343,102 @@ describe('Codex AgentEvent mapper', () => {
     expect(events.find((event) => event.type === 'message_error')).toMatchObject({
       errorInfo: { code: 'misalignmentPolicyViolation' },
     })
+  })
+
+  it('attaches resetsAt on usageLimitExceeded only when exhausted windows reset within 5 hours', () => {
+    const nowMs = Date.UTC(2026, 11, 23, 7, 15, 0)
+    const nowSec = Math.floor(nowMs / 1000)
+
+    const within5h: AgentEvent[] = []
+    const m1 = createCodexAgentEventMapper({ messageId: 'm1', emit: (event) => within5h.push(event), now: () => nowMs })
+    m1.start('t1')
+    m1.apply({
+      method: 'account/rateLimits/updated',
+      params: {
+        rateLimits: {
+          primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: nowSec + 4_560 },
+          secondary: { usedPercent: 40, windowDurationMins: 10_080, resetsAt: nowSec + 86_400 },
+        },
+      },
+    })
+    m1.apply({
+      method: 'account/rateLimits/updated',
+      params: { rateLimits: { rateLimitReachedType: 'rate_limit_reached' } },
+    })
+    m1.apply({
+      method: 'error',
+      params: { message: "You've hit your usage limit.", codexErrorInfo: 'usageLimitExceeded' },
+    })
+    expect(within5h.find((event) => event.type === 'message_error')).toMatchObject({
+      errorInfo: { code: 'usageLimitExceeded', resetsAt: nowSec + 4_560 },
+    })
+
+    const over5h: AgentEvent[] = []
+    const m2 = createCodexAgentEventMapper({ messageId: 'm2', emit: (event) => over5h.push(event), now: () => nowMs })
+    m2.start('t2')
+    m2.apply({
+      method: 'account/rateLimits/updated',
+      params: {
+        rateLimits: {
+          primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: nowSec + 3_600 },
+          secondary: { usedPercent: 100, windowDurationMins: 10_080, resetsAt: nowSec + 6 * 3_600 },
+        },
+      },
+    })
+    m2.apply({
+      method: 'error',
+      params: { message: "You've hit your usage limit.", codexErrorInfo: 'usageLimitExceeded' },
+    })
+    const overError = over5h.find((event) => event.type === 'message_error')
+    expect(overError).toMatchObject({ errorInfo: { code: 'usageLimitExceeded' } })
+    expect(overError?.type === 'message_error' ? overError.errorInfo?.resetsAt : undefined).toBeUndefined()
+
+    expect(resolveCodexAutoResumeResetAt({
+      primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: nowSec + 5 * 3_600 },
+      secondary: null,
+      rateLimitReachedType: null,
+    }, nowMs)).toBe(nowSec + 5 * 3_600)
+    expect(resolveCodexAutoResumeResetAt({
+      primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: nowSec + 5 * 3_600 + 1 },
+      secondary: null,
+      rateLimitReachedType: null,
+    }, nowMs)).toBeUndefined()
+    expect(resolveCodexAutoResumeResetAt({
+      primary: { usedPercent: 99, windowDurationMins: 300, resetsAt: nowSec + 600 },
+      secondary: null,
+      rateLimitReachedType: null,
+    }, nowMs)).toBeUndefined()
+    expect(resolveCodexAutoResumeResetAt({
+      primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: nowSec - 1 },
+      secondary: null,
+      rateLimitReachedType: null,
+    }, nowMs)).toBeUndefined()
+    expect(resolveCodexAutoResumeResetAt({
+      primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: null },
+      secondary: null,
+      rateLimitReachedType: null,
+    }, nowMs)).toBeUndefined()
+  })
+
+  it('fetches structured rate limits and returns null on RPC failure', async () => {
+    const ok = await fetchCodexRateLimitSnapshot({
+      request: async () => ({
+        rateLimits: {
+          primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: 1_800_000_000 },
+        },
+      }),
+    })
+    expect(ok).toEqual({
+      primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: 1_800_000_000 },
+      secondary: null,
+      rateLimitReachedType: null,
+    })
+    const failed = await fetchCodexRateLimitSnapshot({
+      request: async () => {
+        throw new Error('unsupported')
+      },
+    })
+    expect(failed).toBeNull()
   })
 })
 

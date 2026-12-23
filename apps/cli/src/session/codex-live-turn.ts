@@ -10,11 +10,14 @@ import { readCodexTurnProvenance } from '@superone/codex/protocol-v162'
 import {
   createCodexAgentEventMapper,
   deriveCodexFinalResponse,
+  fetchCodexRateLimitSnapshot,
+  readCodexErrorOverrides,
   type CodexAppServerHandle,
   type CodexAppServerTurnResult,
   buildCodexSandboxPolicy,
   resolveCodexPermissionProfile,
 } from '@superone/codex'
+import { buildAgentErrorInfo, isRateLimitErrorInfo } from '@superone/shared/agent-error'
 import type { AgentEvent } from '@superone/shared/agent-types'
 
 export type SplitCodexAssistant = (nextMessageId: string, beforeUserId: string) => void
@@ -187,6 +190,21 @@ export async function openTurnAndStream(opts: {
     }
 
     if (agentEventMapper) {
+      const errorSource = note.method === 'error' && note.params.willRetry !== true
+        ? note.params
+        : (note.method === 'turn/completed' || note.method === 'turn/completed/v2')
+          && ['failed', 'error'].includes(readString(asRecord(note.params.turn)?.status) ?? readString(note.params.status) ?? '')
+          ? asRecord(note.params.turn)?.error ?? note.params
+          : null
+      if (errorSource) {
+        const message = readString(asRecord(errorSource)?.message) ?? readString(asRecord(asRecord(errorSource)?.error)?.message) ?? ''
+        if (isRateLimitErrorInfo(buildAgentErrorInfo(message, readCodexErrorOverrides(errorSource)))) {
+          const snapshot = await fetchCodexRateLimitSnapshot(opts.client)
+          if (snapshot) {
+            agentEventMapper.apply({ method: 'account/rateLimits/updated', params: { rateLimits: snapshot } })
+          }
+        }
+      }
       const applied = agentEventMapper.apply(note)
       if (applied.textDelta) finalText += applied.textDelta
     } else if (

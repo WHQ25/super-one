@@ -125,6 +125,8 @@ export function buildAgentErrorInfo(
  */
 export const RATE_LIMIT_TERMINAL_REASONS = ['rapid_refill_breaker', 'blocking_limit'] as const
 
+export const RATE_LIMIT_ERROR_CODES = ['rate_limit', 'usageLimitExceeded', 'rateLimitExceeded'] as const
+
 /**
  * Does this failure mean "come back when the quota window resets"?
  *
@@ -137,7 +139,7 @@ export function isRateLimitErrorInfo(
   if (info.terminalReason && (RATE_LIMIT_TERMINAL_REASONS as readonly string[]).includes(info.terminalReason)) {
     return true
   }
-  if (info.code === 'rate_limit') return true
+  if (info.code && (RATE_LIMIT_ERROR_CODES as readonly string[]).includes(info.code)) return true
   // Capacity is often HTTP 429 too. The badge keys off `overloaded` ahead of the
   // status, so the quota scheduler must not wait this out on a reset timer.
   if (info.code === 'overloaded') return false

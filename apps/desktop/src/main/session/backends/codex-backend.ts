@@ -32,9 +32,9 @@ import type {
   RealtimeVoiceStartRequest,
   SendMessageRequest,
 } from '@superone/shared/agent-types'
-import { buildAgentErrorInfo } from '@superone/shared/agent-error'
+import { buildAgentErrorInfo, isRateLimitErrorInfo } from '@superone/shared/agent-error'
 import { isRealtimeDelegationText } from '@superone/shared/realtime-timeline'
-import { readCodexErrorOverrides } from '@superone/codex'
+import { fetchCodexRateLimitSnapshot, mergeCodexRateLimitSnapshot, readCodexErrorOverrides, resolveCodexAutoResumeResetAt } from '@superone/codex'
 import log from '../../logger'
 import { trace } from '../../agent/event-trace'
 import { recordCodexFromTurnUsage, recordCodexFromUsage } from '../../usage-stats-service'
@@ -344,7 +344,7 @@ export class CodexBackend implements SessionBackend {
         const isInterrupt = /interrupt|abort/i.test(error.message)
         this.emit(isInterrupt
           ? { type: 'message_interrupted', messageId }
-          : { type: 'message_error', messageId, error: error.message, errorInfo: buildAgentErrorInfo(error.message) })
+          : { type: 'message_error', messageId, error: error.message, errorInfo: this.buildErrorInfoSync(error.message, error) })
       },
       onIdle: () => {
         this.emit({ type: 'status_change', status: 'idle' })
@@ -916,7 +916,7 @@ export class CodexBackend implements SessionBackend {
             type: 'message_error',
             messageId: runningAssistantId,
             error: message,
-            errorInfo: buildAgentErrorInfo(message, readCodexErrorOverrides(error)),
+            errorInfo: await this.buildErrorInfo(message, error),
           })
         }
         throw error
@@ -1720,7 +1720,18 @@ export class CodexBackend implements SessionBackend {
         if (runningAssistantId) finalizeSegment(runningAssistantId, { ...result, turnUsage }, result.finalResponse)
       } catch (error) {
         this.recordTurnUsageStats(this.completedTurnUsage(undefined), null, session.model)
-        if (runningAssistantId) this.failMessage(runningAssistantId, error)
+        if (runningAssistantId) {
+          const message = error instanceof Error ? error.message : String(error)
+          if (!this.finalizedSegments.has(runningAssistantId)) {
+            this.finalizedSegments.add(runningAssistantId)
+            this.emit({
+              type: 'message_error',
+              messageId: runningAssistantId,
+              error: message,
+              errorInfo: await this.buildErrorInfo(message, error),
+            })
+          }
+        }
         throw error
       } finally {
         this.emit({ type: 'status_change', status: 'idle' })
@@ -2218,6 +2229,37 @@ export class CodexBackend implements SessionBackend {
     })
   }
 
+  private buildErrorInfoSync(message: string, error: unknown) {
+    const info = buildAgentErrorInfo(message, readCodexErrorOverrides(error))
+    if (info.resetsAt === undefined && isRateLimitErrorInfo(info)) {
+      const resetsAt = resolveCodexAutoResumeResetAt(this.session?.lastRateLimits ?? null)
+      if (resetsAt !== undefined) return { ...info, resetsAt }
+    }
+    return info
+  }
+
+  private async buildErrorInfo(message: string, error: unknown) {
+    const info = buildAgentErrorInfo(message, readCodexErrorOverrides(error))
+    if (info.resetsAt === undefined && isRateLimitErrorInfo(info)) {
+      const resetsAt = await this.resolveRateLimitResetAt()
+      if (resetsAt !== undefined) return { ...info, resetsAt }
+    }
+    return info
+  }
+
+  private async resolveRateLimitResetAt(): Promise<number | undefined> {
+    const session = this.session
+    const connection = session?.connectionHandle?.connection
+    const auth = session?.connectionAuth
+    if (session && connection && auth?.mode !== 'apiKey' && !auth?.apiKey) {
+      const snapshot = await fetchCodexRateLimitSnapshot(connection)
+      if (snapshot) {
+        session.lastRateLimits = mergeCodexRateLimitSnapshot(session.lastRateLimits ?? null, snapshot)
+      }
+    }
+    return resolveCodexAutoResumeResetAt(session?.lastRateLimits ?? null)
+  }
+
   private failMessage(messageId: string, error: unknown): void {
     if (this.finalizedSegments.has(messageId)) return
     this.finalizedSegments.add(messageId)
@@ -2226,7 +2268,7 @@ export class CodexBackend implements SessionBackend {
       type: 'message_error',
       messageId,
       error: message,
-      errorInfo: buildAgentErrorInfo(message, readCodexErrorOverrides(error)),
+      errorInfo: this.buildErrorInfoSync(message, error),
     })
   }
 

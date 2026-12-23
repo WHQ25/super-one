@@ -1,5 +1,6 @@
 import { processServerRequest } from './codex-turn'
 import log from '../logger'
+import { mergeCodexRateLimitSnapshot, readCodexRateLimitSnapshot } from '@superone/codex'
 import { sampleCodexPromptSuggestion } from '@superone/codex/prompt-sample'
 import { createCodexPromptPrediction } from '@superone/codex/prompt-prediction'
 import type { AppServerConnection } from './app-server-connection'
@@ -26,6 +27,13 @@ export function createCodexSessionDispatcher(session: CodexSession, connection: 
         && notification.params.kind === 'humanCommand' && session.forkCallbacks) {
         void processServerRequest(notification, connection, session, session.forkCallbacks, notification.params.threadId === session.threadId ? session.runningController?.signal : undefined)
           .catch(error => log.warn('[codex] human checkpoint failed:', error))
+        return true
+      }
+      if (notification.method === 'account/rateLimits/updated') {
+        session.lastRateLimits = mergeCodexRateLimitSnapshot(
+          session.lastRateLimits ?? null,
+          readCodexRateLimitSnapshot(notification.params),
+        )
         return true
       }
       return prediction.observe(notification)

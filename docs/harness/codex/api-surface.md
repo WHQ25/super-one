@@ -247,7 +247,7 @@ None in the pinned schema.
 |---|---|---|---|
 | `account/gatewayOAuth/changed` | unused | No client call or dedicated handler. | — |
 | `account/login/completed` | used | Consumes the notification. | `packages/codex/src/account-manager.ts` |
-| `account/rateLimits/updated` | unused | No client call or dedicated handler. | — |
+| `account/rateLimits/updated` | used | Merges rolling rate-limit snapshots for Codex auto-resume reset resolution. | `packages/codex/src/agent-event-mapper.ts`, `apps/desktop/src/main/codex/codex-session-dispatcher.ts` |
 | `account/updated` | unused | No client call or dedicated handler. | — |
 | `app/list/updated` | unused | No client call or dedicated handler. | — |
 | `autoApprovalReview/strictReviewRequired` | used | Consumes the notification. | `packages/codex/src/agent-event-mapper.ts`, `apps/desktop/src/main/codex/codex-turn.ts` |

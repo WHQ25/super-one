@@ -11,6 +11,7 @@ import {
 import type { AppServerConnection, AppServerConnectionHandle, CodexProjectAuth } from './app-server-connection'
 import type { NotificationDispatcher } from './codex-notification-dispatcher'
 import type { CodexPromptPrediction } from '@superone/codex/prompt-prediction'
+import type { CodexRateLimitSnapshot } from '@superone/codex'
 import type { ForkListenerHandle } from './codex-fork-listener'
 import type { CodexRunStreamCallbacks } from './codex-turn'
 
@@ -75,6 +76,7 @@ export interface CodexSession {
   apiProviderId: string | null
   notificationDispatcher: NotificationDispatcher | null
   promptPrediction: CodexPromptPrediction | null
+  lastRateLimits?: CodexRateLimitSnapshot | null
   /** Last collaboration mode sent on a turn. An omitted later turn keeps this value. */
   collaborationMode: string | null
   /** Plan mode and custom model providers do not sample a prompt suggestion. */
@@ -137,6 +139,7 @@ export function createCodexSession(
     apiProviderId: apiProviderId ?? null,
     notificationDispatcher: null,
     promptPrediction: null,
+    lastRateLimits: null,
     collaborationMode: null,
     promptSampling: true,
     queueChangedFn: null,
@@ -169,6 +172,7 @@ export function tearDownForkRuntime(session: CodexSession, reason: string): void
   session.effectiveCwd = null
   session.notificationDispatcher = null
   session.promptPrediction = null
+  session.lastRateLimits = null
   for (const listener of forkListeners) {
     try { listener.stop(reason) } catch { /* ignore */ }
   }

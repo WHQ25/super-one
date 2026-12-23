@@ -33,7 +33,92 @@ export function readCodexImageGenerationFailure(
   }
 }
 
-/** Preserve app-server's typed error category even when its prose is generic. */
+export const CODEX_AUTO_RESUME_MAX_WAIT_MS = 5 * 60 * 60 * 1000
+
+export interface CodexRateLimitSnapshotWindow {
+  usedPercent: number
+  windowDurationMins: number | null
+  resetsAt: number | null
+}
+
+export interface CodexRateLimitSnapshot {
+  primary: CodexRateLimitSnapshotWindow | null
+  secondary: CodexRateLimitSnapshotWindow | null
+  rateLimitReachedType: string | null
+}
+
+function readRateLimitWindow(value: unknown): CodexRateLimitSnapshotWindow | null {
+  const rec = asRecord(value)
+  const usedPercent = readNumber(rec?.usedPercent)
+  if (usedPercent === null) return null
+  return {
+    usedPercent,
+    windowDurationMins: readNumber(rec?.windowDurationMins),
+    resetsAt: readNumber(rec?.resetsAt),
+  }
+}
+
+export function readCodexRateLimitSnapshot(value: unknown): CodexRateLimitSnapshot | null {
+  const rec = asRecord(value)
+  const snapshot = asRecord(rec?.rateLimits) ?? rec
+  if (!snapshot) return null
+  const primary = readRateLimitWindow(snapshot.primary)
+  const secondary = readRateLimitWindow(snapshot.secondary)
+  const rateLimitReachedType = readString(snapshot.rateLimitReachedType)
+  if (!primary && !secondary && !rateLimitReachedType) return null
+  return { primary, secondary, rateLimitReachedType }
+}
+
+export function mergeCodexRateLimitSnapshot(
+  previous: CodexRateLimitSnapshot | null,
+  incoming: CodexRateLimitSnapshot | null,
+): CodexRateLimitSnapshot | null {
+  if (!incoming) return previous
+  if (!previous) return incoming
+  return {
+    primary: incoming.primary ?? previous.primary,
+    secondary: incoming.secondary ?? previous.secondary,
+    rateLimitReachedType: incoming.rateLimitReachedType ?? previous.rateLimitReachedType,
+  }
+}
+
+export function resolveCodexAutoResumeResetAt(
+  snapshot: CodexRateLimitSnapshot | null,
+  nowMs = Date.now(),
+): number | undefined {
+  if (!snapshot) return undefined
+  const exhausted = [snapshot.primary, snapshot.secondary].filter(
+    (window): window is CodexRateLimitSnapshotWindow => window !== null && window.usedPercent >= 100,
+  )
+  if (exhausted.length === 0) return undefined
+  const resets = exhausted.map((window) => window.resetsAt)
+  if (resets.some((reset) => reset === null)) return undefined
+  const resetAt = Math.max(...(resets as number[]))
+  const waitMs = resetAt * 1000 - nowMs
+  if (waitMs <= 0 || waitMs > CODEX_AUTO_RESUME_MAX_WAIT_MS) return undefined
+  return resetAt
+}
+
+export async function fetchCodexRateLimitSnapshot(
+  client: Pick<CodexAppServerHandle, 'request'>,
+  timeoutMs = 2_000,
+): Promise<CodexRateLimitSnapshot | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const response = await Promise.race([
+      client.request('account/rateLimits/read'),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), timeoutMs)
+      }),
+    ])
+    return readCodexRateLimitSnapshot(response)
+  } catch {
+    return null
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
 export function readCodexErrorOverrides(value: unknown): Omit<Partial<AgentErrorInfo>, 'raw'> {
   const rec = asRecord(value)
   const error = asRecord(rec?.error) ?? rec

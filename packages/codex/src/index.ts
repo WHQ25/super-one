@@ -75,12 +75,19 @@ export {
   type CodexNotificationApplyResult,
 } from './agent-event-mapper'
 export {
+  CODEX_AUTO_RESUME_MAX_WAIT_MS,
+  fetchCodexRateLimitSnapshot,
+  mergeCodexRateLimitSnapshot,
   readCodexAgentMessageDelivery,
   readCodexConfigRequirements,
   readCodexErrorOverrides,
   readCodexImageGenerationFailure,
   readCodexMcpResource,
+  readCodexRateLimitSnapshot,
   readCodexServerDiagnostics,
+  resolveCodexAutoResumeResetAt,
+  type CodexRateLimitSnapshot,
+  type CodexRateLimitSnapshotWindow,
 } from './protocol-v149'
 export { readCodexAsyncUserInputQuestions } from './protocol-v153'
 export {

@@ -867,6 +867,7 @@ export const zh: Messages = {
       title: '删除会话？',
       descriptionPrefix: '将从 SuperOne 中移除。你仍然可以通过',
       descriptionSuffix: '访问它：',
+      appDescription: '将从 SuperOne 中移除。如已与 {{appName}} 桌面端关联或同步，原会话仍可在 {{appName}} 中查看。',
       dontAsk: '不再询问',
       delete: '删除',
       deleting: '正在删除…',

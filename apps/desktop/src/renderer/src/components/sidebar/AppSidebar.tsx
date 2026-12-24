@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef, memo } from 'react'
 import { SlotList, SlotSingle, useSlotList, useSlotVersion } from '@superone/ui-slots/react'
 import { PluginSlotErrorBoundary } from '@/lib/ui-slots'
-import { Plus, Settings, FolderClosed, ArrowDownUp, ArrowLeftRight, Bot, SquarePen, MessageSquare, Copy, Check, Smartphone, Wifi, Cloud, Monitor, RotateCw } from 'lucide-react'
+import { Plus, Settings, FolderClosed, ArrowDownUp, ArrowLeftRight, Bot, SquarePen, MessageSquare, Smartphone, Wifi, Cloud, Monitor, RotateCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@superone/ui/components/ui/button'
@@ -74,6 +74,7 @@ import { HostConnectionToggle } from '@/components/sidebar/HostConnectionToggle'
 import { traceSidebar, useSidebarRenderTrace } from '@/components/sidebar/sidebar-trace'
 import type { RecentFolder, SessionHistoryEntry } from '@superone/shared/agent-types'
 import type { EnvironmentListItem } from '@superone/shared/environment'
+import { SessionDeleteDescription } from './SessionDeleteDescription'
 import { getDeleteSessionRecovery, shouldSkipDeleteConfirm, setSkipDeleteConfirm } from './session-delete-helpers'
 import { CARD_HEADER_CHROME } from '@/lib/layout-constants'
 import { LayoutToggle } from '@/components/coding/LayoutToggle'
@@ -186,7 +187,6 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
     () => new Set(useMultiHostSidebarStore.getState().settings.expandedProjectKeys),
   )
   const [deleteTarget, setDeleteTarget] = useState<{ sessionId: string; title: string; folderPath: string; provider: import('@superone/shared/agent-types').HarnessId } | null>(null)
-  const [copiedCmd, setCopiedCmd] = useState<'cd' | 'resume' | null>(null)
   const [removeTarget, setRemoveTarget] = useState<{
     name: string
     path: string
@@ -476,9 +476,6 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
     setSkipConfirm(false)
     void executeDeleteSession(deleteTarget)
   }, [deleteTarget, skipConfirm, executeDeleteSession])
-
-  const deleteTargetCli = getDeleteSessionRecovery(deleteTarget?.provider ?? 'claude', deleteTarget?.sessionId ?? '')
-
 
   // The recent order is frozen while the sidebar is open: new folders go on top,
   // removed ones drop out, and switching back to "recent" re-reads the order.
@@ -1363,36 +1360,16 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
       />
 
       {/* Delete session confirmation dialog */}
-      <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) { setDeleteTarget(null); setCopiedCmd(null) } }}>
+      <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) { setDeleteTarget(null) } }}>
         <DialogContent showCloseButton={false} className="max-w-sm">
           <DialogHeader>
             <DialogTitle>{t('sidebar.deleteSession.title')}</DialogTitle>
             <DialogDescription asChild>
-              <div className="min-w-0">
-                <span className="font-medium text-foreground">{deleteTarget?.title}</span> {t('sidebar.deleteSession.descriptionPrefix')} {deleteTargetCli.cliName}{t('sidebar.deleteSession.descriptionSuffix')}
-                <div className="mt-2 flex min-w-0 flex-col gap-1">
-                  {([
-                    ['cd', `cd ${deleteTarget?.folderPath}`],
-                    ['resume', deleteTargetCli.resumeCommand],
-                  ] as const).map(([key, cmd]) => (
-                    <code
-                      key={key}
-                      onClick={() => {
-                        navigator.clipboard.writeText(cmd)
-                        setCopiedCmd(key)
-                        setTimeout(() => setCopiedCmd((v) => v === key ? null : v), 2000)
-                      }}
-                      className="flex cursor-pointer items-center justify-between gap-2 rounded-md bg-muted px-3 py-2 text-xs text-foreground transition-colors hover:bg-muted/80"
-                    >
-                      <span className="min-w-0 truncate">{cmd}</span>
-                      {copiedCmd === key
-                        ? <Check className="size-3.5 shrink-0 text-success" />
-                        : <Copy className="size-3.5 shrink-0 text-muted-foreground" />
-                      }
-                    </code>
-                  ))}
-                </div>
-              </div>
+              <SessionDeleteDescription
+                title={deleteTarget?.title ?? ''}
+                folderPath={deleteTarget?.folderPath ?? ''}
+                recovery={getDeleteSessionRecovery(deleteTarget?.provider ?? 'claude', deleteTarget?.sessionId ?? '')}
+              />
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex-row items-center gap-2">

@@ -848,6 +848,7 @@ export type Messages = {
     deleteSession: {
       title: string
       descriptionPrefix: string
+      appDescription: string
       descriptionSuffix: string
       dontAsk: string
       delete: string
@@ -7758,6 +7759,7 @@ export const en: Messages = {
       title: 'Delete Session?',
       descriptionPrefix: 'will be removed from SuperOne. You can still access it via',
       descriptionSuffix: ':',
+      appDescription: 'will be removed from SuperOne. If linked or synced with {{appName}}, the original session remains available in {{appName}}.',
       dontAsk: "Don't ask again",
       delete: 'Delete',
       deleting: 'Deleting…',

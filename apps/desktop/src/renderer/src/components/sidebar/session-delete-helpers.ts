@@ -1,4 +1,4 @@
-import { isAcpProtocolHarness } from '@superone/shared/acp-brand'
+import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import type { HarnessId } from '@superone/shared/agent-types'
 
 export type SessionProvider = HarnessId
@@ -13,30 +13,22 @@ export function setSkipDeleteConfirm(): void {
   globalThis.localStorage?.setItem(SKIP_DELETE_CONFIRM_KEY, 'true')
 }
 
-export function getDeleteSessionRecovery(provider: SessionProvider, sessionId: string): {
-  cliName: string
-  resumeCommand: string
-} {
-  if (provider === 'codex') {
-    return {
-      cliName: 'Codex CLI',
-      resumeCommand: `codex resume ${sessionId}`,
-    }
-  }
-  if (isAcpProtocolHarness(provider)) {
-    return {
-      cliName: 'ACP agent',
-      resumeCommand: sessionId,
-    }
-  }
-  if (provider === 'opencode') {
-    return {
-      cliName: 'OpenCode CLI',
-      resumeCommand: `opencode -s ${sessionId}`,
-    }
-  }
-  return {
-    cliName: 'Claude Code CLI',
-    resumeCommand: `claude --resume ${sessionId}`,
+export type SessionRecovery =
+  | { kind: 'cli'; displayName: string; resumeCommand: string }
+  | { kind: 'app'; displayName: string; resumeCommand?: undefined }
+
+export function getDeleteSessionRecovery(provider: SessionProvider, sessionId: string): SessionRecovery {
+  switch (provider) {
+    case 'claude':
+      return { kind: 'cli', displayName: 'Claude Code CLI', resumeCommand: `claude --resume ${sessionId}` }
+    case 'codex':
+      return { kind: 'cli', displayName: 'Codex CLI', resumeCommand: `codex resume ${sessionId}` }
+    case 'opencode':
+      return { kind: 'cli', displayName: 'OpenCode CLI', resumeCommand: `opencode -s ${sessionId}` }
+    default:
+      return {
+        kind: 'app',
+        displayName: provider === 'dsh' ? 'DeepSeek Harness' : HARNESS_CAPABILITIES[provider].displayName,
+      }
   }
 }

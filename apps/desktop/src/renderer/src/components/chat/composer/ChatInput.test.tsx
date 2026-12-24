@@ -2010,11 +2010,11 @@ describe('ChatInput paste', () => {
     expect(editorState.insertContentCalls).toEqual([])
   })
 
-  const paste = (text: string) => {
+  const paste = (text: string, html = '') => {
     const preventDefault = vi.fn()
     let handled: unknown
     act(() => {
-      handled = editorState.handlePaste!(null, { clipboardData: { getData: (type: string) => (type === 'text/plain' ? text : ''), items: [] }, preventDefault } as unknown as ClipboardEvent)
+      handled = editorState.handlePaste!(null, { clipboardData: { getData: (type: string) => (type === 'text/plain' ? text : html), items: [] }, preventDefault } as unknown as ClipboardEvent)
     })
     return { handled, preventDefault }
   }
@@ -2094,14 +2094,25 @@ describe('ChatInput paste', () => {
     ]])
   })
 
-  it('leaves a short paste, and a lone link of any length, to the editor as text', () => {
+  it('prefers the browser URL over the HTML title and preserves line breaks', () => {
+    render(<ChatInput />)
+    const url = 'https://example.com/path'
+    expect(paste(url, `<a href="${url}">示例网站</a>`).handled).toBe(true)
+    paste('a\r\nb')
+    expect(editorState.insertContentCalls).toEqual([
+      [{ type: 'text', text: url }],
+      [{ type: 'text', text: 'a' }, { type: 'hardBreak' }, { type: 'text', text: 'b' }],
+    ])
+  })
+
+  it('inserts short text and lone links as inline text', () => {
     render(<ChatInput />)
     for (const text of ['one word', `https://example.com/${'a'.repeat(600)}`]) {
       const { handled, preventDefault } = paste(text)
-      expect(handled).toBe(false)
-      expect(preventDefault).not.toHaveBeenCalled()
+      expect(handled).toBe(true)
+      expect(preventDefault).toHaveBeenCalled()
+      expect(editorState.insertContentCalls.at(-1)).toEqual([{ type: 'text', text }])
     }
-    expect(editorState.insertContentCalls).toEqual([])
   })
 
   it('attaches a copied file instead of chipping the name it carries as text', () => {
@@ -2147,9 +2158,9 @@ describe('ChatInput paste', () => {
   it('leaves GitHub PR sub-path URLs as plain text on paste', () => {
     render(<ChatInput />)
     const { handled, preventDefault } = paste('https://github.com/org/repo/pull/42/files')
-    expect(handled).toBe(false)
-    expect(preventDefault).not.toHaveBeenCalled()
-    expect(editorState.insertContentCalls).toEqual([])
+    expect(handled).toBe(true)
+    expect(preventDefault).toHaveBeenCalled()
+    expect(editorState.insertContentCalls).toEqual([[{ type: 'text', text: 'https://github.com/org/repo/pull/42/files' }]])
   })
 })
 

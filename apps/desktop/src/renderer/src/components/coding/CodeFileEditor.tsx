@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Compartment, EditorState, Prec } from '@codemirror/state'
+import { Annotation, Compartment, EditorState, Prec } from '@codemirror/state'
 import {
   EditorView,
   drawSelection,
@@ -56,15 +56,33 @@ const HOVER_CLOSE_DELAY = 150
 const LARGE_DIFF_LINE_THRESHOLD = 2000
 const DEFER_HEAVY_WORK_MS = 240
 
+const externalSyncAnnotation = Annotation.define<boolean>()
+
+function readOnlyExtensions(readOnly: boolean) {
+  return readOnly
+    ? Prec.highest([
+        EditorState.readOnly.of(true),
+        EditorView.editable.of(false),
+        EditorState.changeFilter.of((tr) => !tr.docChanged || Boolean(tr.annotation(externalSyncAnnotation))),
+        keymap.of([
+          { key: 'Shift-Alt-f', run: () => true },
+          { key: 'F2', run: () => true },
+        ]),
+      ])
+    : []
+}
+
 export interface CodeFileEditorProps {
   content: string
   diskContent: string
   gitDiff: string
   filePath: string
   fileRoot?: string | null
+  readOnly?: boolean
   onDirtyChange?: (dirty: boolean) => void
   onContentChange?: (text: string) => void
   onSaved?: (text: string) => void
+  onSaveFailed?: (error: string) => void
 }
 
 export function CodeFileEditor({
@@ -73,9 +91,11 @@ export function CodeFileEditor({
   gitDiff,
   filePath,
   fileRoot: rootProp,
+  readOnly = false,
   onDirtyChange,
   onContentChange,
   onSaved,
+  onSaveFailed,
 }: CodeFileEditorProps) {
   const effectiveRoot = useEffectiveProjectRoot()
   const fileRoot = rootProp ?? effectiveRoot
@@ -99,6 +119,7 @@ export function CodeFileEditor({
   const viewRef = useRef<EditorView | null>(null)
   const lineNumbersControllerRef = useRef<LineNumbersController | null>(null)
   const shikiCompartmentRef = useRef(new Compartment())
+  const readOnlyCompartmentRef = useRef(new Compartment())
   const vimCompartmentRef = useRef(new Compartment())
   const vimActiveRef = useRef(false)
   const lspCompartmentRef = useRef(new Compartment())
@@ -106,7 +127,7 @@ export function CodeFileEditor({
 
   const [liveText, setLiveText] = useState(content)
   const [debouncedLiveText, setDebouncedLiveText] = useState(content)
-  const [isDirty, setIsDirty] = useState(false)
+  const [isDirty, setIsDirty] = useState(() => content !== diskContent)
   const [overflowsPage, setOverflowsPage] = useState(false)
   const [minimapHighlightReady, setMinimapHighlightReady] = useState(false)
   const [editorDom, setEditorDom] = useState<HTMLElement | null>(null)
@@ -123,18 +144,22 @@ export function CodeFileEditor({
   const cardHoveredRef = useRef(false)
   const fileRootRef = useRef(fileRoot)
   const filePathRef = useRef(filePath)
+  const readOnlyRef = useRef(readOnly)
   const onDirtyChangeRef = useRef(onDirtyChange)
   const onContentChangeRef = useRef(onContentChange)
   const onSavedRef = useRef(onSaved)
+  const onSaveFailedRef = useRef(onSaveFailed)
 
   // Latest props and state for the editor's callbacks, which are created per file.
   useLayoutEffect(() => {
     hoveredTargetRef.current = hoveredTarget
     fileRootRef.current = fileRoot
     filePathRef.current = filePath
+    readOnlyRef.current = readOnly
     onDirtyChangeRef.current = onDirtyChange
     onContentChangeRef.current = onContentChange
     onSavedRef.current = onSaved
+    onSaveFailedRef.current = onSaveFailed
   })
 
   useEffect(() => {
@@ -186,17 +211,20 @@ export function CodeFileEditor({
   const saveNow = useCallback(async (textToSave: string) => {
     const root = fileRootRef.current
     const path = filePathRef.current
-    if (!root || !window.app.saveFile) return
+    if (!root || readOnlyRef.current || !window.app.saveFile) return
     if (textToSave === savedContentRef.current) return
     savingRef.current = true
     try {
       const result = await window.app.saveFile(root, path, textToSave)
+      if (fileRootRef.current !== root || filePathRef.current !== path) return
       if (result.ok) {
         savedContentRef.current = textToSave
         const stillDirty = latestTextRef.current !== textToSave
         setIsDirty(stillDirty)
         onDirtyChangeRef.current?.(stillDirty)
-        onSavedRef.current?.(textToSave)
+        if (!stillDirty) onSavedRef.current?.(textToSave)
+      } else if (result.error) {
+        onSaveFailedRef.current?.(result.error)
       }
     } finally {
       savingRef.current = false
@@ -208,6 +236,7 @@ export function CodeFileEditor({
       clearTimeout(saveTimerRef.current)
       saveTimerRef.current = null
     }
+    if (readOnlyRef.current) return
     void saveNow(targetView.state.doc.toString())
   }, [saveNow])
 
@@ -240,7 +269,7 @@ export function CodeFileEditor({
   }, [scheduleHoverClose])
 
   // The theme and diff marks a new editor starts with; later changes arrive through their own effects.
-  const readInitialDecorations = useEffectEvent(() => ({ isDark, diffChanges }))
+  const readInitialDecorations = useEffectEvent(() => ({ isDark, diffChanges, readOnly }))
 
   useEffect(() => {
     const host = hostRef.current
@@ -249,6 +278,7 @@ export function CodeFileEditor({
     const initialDecorations = readInitialDecorations()
     const initialDoc = latestTextRef.current
     const shikiCompartment = shikiCompartmentRef.current
+    const readOnlyCompartment = readOnlyCompartmentRef.current
     const vimCompartment = vimCompartmentRef.current
     const lspCompartment = lspCompartmentRef.current
     const lineNumbersController = createLineNumbersController(
@@ -286,11 +316,12 @@ export function CodeFileEditor({
         flashLineField,
         codeEditorTheme,
         shikiCompartment.of(createShikiExtension(inferLanguage(filePath), initialDecorations.isDark)),
+        readOnlyCompartment.of(readOnlyExtensions(initialDecorations.readOnly)),
         Prec.high(
           keymap.of([
             {
               key: 'Tab',
-              run: acceptCompletion,
+              run: (targetView) => (readOnlyRef.current ? false : acceptCompletion(targetView)),
             },
             {
               key: 'Mod-s',
@@ -327,6 +358,7 @@ export function CodeFileEditor({
           latestTextRef.current = next
           emittedTextRef.current = next
           setLiveText(next)
+          if (readOnlyRef.current) return
           const dirty = next !== savedContentRef.current
           setIsDirty(dirty)
           onDirtyChangeRef.current?.(dirty)
@@ -392,6 +424,18 @@ export function CodeFileEditor({
     if (!view) return
     lineNumbersControllerRef.current?.setEnabled(view, editorRelativeLineNumbers)
   }, [editorRelativeLineNumbers, filePath])
+
+  useEffect(() => {
+    const view = viewRef.current
+    if (!view) return
+    if (readOnly && saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = null
+    }
+    view.dispatch({
+      effects: readOnlyCompartmentRef.current.reconfigure(readOnlyExtensions(readOnly)),
+    })
+  }, [readOnly, filePath])
 
   useEffect(() => {
     const view = viewRef.current
@@ -490,6 +534,7 @@ export function CodeFileEditor({
     if (view) {
       view.dispatch({
         changes: { from: 0, to: view.state.doc.length, insert: content },
+        annotations: externalSyncAnnotation.of(true),
       })
     }
   }, [content])
@@ -501,6 +546,7 @@ export function CodeFileEditor({
   }, [scrollToLine])
 
   const handleRevert = useCallback((change: EditorDiffChange) => {
+    if (readOnlyRef.current) return
     const view = viewRef.current
     if (!view) return
     const currentDoc = view.state.doc.toString()
@@ -534,6 +580,7 @@ export function CodeFileEditor({
         ref={hostRef}
         data-testid="code-file-editor"
         data-dirty={isDirty ? 'true' : 'false'}
+        data-readonly={readOnly ? 'true' : 'false'}
         className="size-full overflow-hidden"
       />
       {editorDom && (
@@ -562,7 +609,7 @@ export function CodeFileEditor({
           language={language}
           filePath={fullFilePath}
           fileRoot={fileRoot ?? null}
-          onRevert={handleRevert}
+          onRevert={readOnly ? undefined : handleRevert}
           onMouseEnter={() => {
             cardHoveredRef.current = true
             if (hoverCloseTimerRef.current) {

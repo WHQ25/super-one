@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -55,5 +55,34 @@ describe('WorkspaceFsService.readFile', () => {
     const tail = fs.readFile('p', 'big.bin', { offset: big.length - 3, limit: 1024 })
     expect(tail).toMatchObject({ size: big.length })
     expect(Buffer.from(tail.content, 'base64')).toEqual(big.subarray(big.length - 3))
+  })
+
+  it('reports readOnly on initial read and conditional notModified hits, and clears it when writable again', () => {
+    const target = join(dir, 'locked.txt')
+    writeFileSync(target, 'snapshot\n')
+    const oid = blobOid('locked.txt')
+    chmodSync(target, 0o444)
+    try {
+      expect(fs.readFile('p', 'locked.txt', { ifNoneMatch: [] })).toMatchObject({ oid, readOnly: true })
+      expect(fs.readFile('p', 'locked.txt', { ifNoneMatch: [oid] })).toMatchObject({ oid, notModified: true, readOnly: true })
+      expect(() => fs.writeFile('p', 'locked.txt', 'overwrite\n')).toThrow(/read-only/)
+      chmodSync(target, 0o644)
+      expect(fs.readFile('p', 'locked.txt', { ifNoneMatch: [oid] }).readOnly).toBeUndefined()
+    } finally {
+      chmodSync(target, 0o644)
+    }
+  })
+
+  it('reports readOnly for a writable file inside a read-only parent directory', () => {
+    const roDir = join(dir, 'ro-dir')
+    const file = join(roDir, 'inside.txt')
+    execFileSync('mkdir', [roDir])
+    writeFileSync(file, 'hello\n')
+    chmodSync(roDir, 0o555)
+    try {
+      expect(fs.readFile('p', 'ro-dir/inside.txt').readOnly).toBe(true)
+    } finally {
+      chmodSync(roDir, 0o755)
+    }
   })
 })

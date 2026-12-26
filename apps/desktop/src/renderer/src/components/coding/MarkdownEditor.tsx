@@ -25,8 +25,9 @@ import { htmlSchemas } from './markdown-schemas'
 import { docToMarkdown } from './markdown-serialize'
 import { CodeBlock } from './extensions/code-block-view'
 import { MermaidNode } from './extensions/mermaid-node'
+import { EditorReadOnlyProvider } from './extensions/mermaid-view'
 import { MediaBaseDirProvider, MediaImageNode, RawMediaNode } from './extensions/media-nodes'
-import { SlashCommand } from './extensions/slash-command'
+import { closeSlashMenu, SlashCommand } from './extensions/slash-command'
 import { TableContextMenu, TABLE_MENU_ENTRIES, type TableMenuPos } from './extensions/TableContextMenu'
 import { createMathExtensions, type MathEditTarget } from './extensions/math'
 import { MathEditDialog } from './extensions/MathEditDialog'
@@ -68,17 +69,23 @@ function appendFragmentWithoutHistory(editor: Editor, content: Fragment): void {
 
 interface MarkdownEditorProps {
   content: string
+  diskContent?: string
   filePath: string
+  readOnly?: boolean
   onDirtyChange: (dirty: boolean) => void
   onContentChange: (text: string) => void
   onSaved?: (text: string) => void
+  onSaveFailed?: (error: string) => void
 }
 
-export function MarkdownEditor({ content, filePath, onDirtyChange, onContentChange, onSaved }: MarkdownEditorProps) {
+export function MarkdownEditor({ content, diskContent, filePath, readOnly = false, onDirtyChange, onContentChange, onSaved, onSaveFailed }: MarkdownEditorProps) {
   const fileRoot = useEffectiveProjectRoot()
+  const baseContent = diskContent ?? content
   const isLargeDoc = content.length >= LARGE_MARKDOWN_CHAR_THRESHOLD
-  const [isDirty, setIsDirty] = useState(false)
-  const contentRef = useRef(content)
+  const [isDirty, setIsDirty] = useState(() => content !== baseContent)
+  const contentRef = useRef(baseContent)
+  const latestSerializedRef = useRef(content)
+  const editVersionRef = useRef(0)
   const loadedRef = useRef<string | null>(null)
   const savingRef = useRef(false)
   const loadingRef = useRef(false)
@@ -91,13 +98,33 @@ export function MarkdownEditor({ content, filePath, onDirtyChange, onContentChan
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const serializeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const filePathRef = useRef(filePath)
+  const readOnlyRef = useRef(readOnly)
   const emittedRef = useRef<string | null>(null)
   const onContentChangeRef = useRef(onContentChange)
-  useLayoutEffect(() => { onContentChangeRef.current = onContentChange })
+  const onDirtyChangeRef = useRef(onDirtyChange)
+  const onSaveFailedRef = useRef(onSaveFailed)
+  useLayoutEffect(() => {
+    readOnlyRef.current = readOnly
+    onContentChangeRef.current = onContentChange
+    onDirtyChangeRef.current = onDirtyChange
+    onSaveFailedRef.current = onSaveFailed
+  })
   const [mathEdit, setMathEdit] = useState<MathEditTarget | null>(null)
   const [linkHref, setLinkHref] = useState<string | null>(null)
   const [tableMenu, setTableMenu] = useState<TableMenuPos | null>(null)
+  const [prevReadOnly, setPrevReadOnly] = useState(readOnly)
+  if (prevReadOnly !== readOnly) {
+    setPrevReadOnly(readOnly)
+    if (readOnly) {
+      setTableMenu(null)
+      setMathEdit(null)
+    }
+  }
   const editorRef = useRef<ReturnType<typeof useEditor>>(null)
+
+  useEffect(() => {
+    contentRef.current = baseContent
+  }, [baseContent])
 
   useEffect(() => {
     filePathRef.current = filePath
@@ -105,18 +132,26 @@ export function MarkdownEditor({ content, filePath, onDirtyChange, onContentChan
   }, [filePath])
 
   const save = useCallback(async (text: string) => {
-    if (!fileRoot) return
+    if (!fileRoot || readOnlyRef.current) return
     const path = filePathRef.current
     if (text === contentRef.current) return
+    const versionAtStart = editVersionRef.current
     savingRef.current = true
-    const result = await window.app.saveFile(fileRoot, path, text)
-    if (result.ok) {
-      contentRef.current = text
-      loadedRef.current = text
-      setIsDirty(false)
-      onSaved?.(text)
+    try {
+      const result = await window.app.saveFile(fileRoot, path, text)
+      if (filePathRef.current !== path) return
+      if (result.ok) {
+        contentRef.current = text
+        const stillDirty = editVersionRef.current !== versionAtStart || latestSerializedRef.current !== text
+        if (!stillDirty) loadedRef.current = text
+        setIsDirty(stillDirty)
+        if (!stillDirty) onSaved?.(text)
+      } else if (result.error) {
+        onSaveFailedRef.current?.(result.error)
+      }
+    } finally {
+      savingRef.current = false
     }
-    savingRef.current = false
   }, [fileRoot, onSaved])
 
   const serializeEditorDoc = useCallback((ed: Editor): string => {
@@ -136,9 +171,10 @@ export function MarkdownEditor({ content, filePath, onDirtyChange, onContentChan
   }, [])
 
   const commitSerialized = useCallback((ed: Editor, allowAutosave: boolean) => {
-    if (ed.isDestroyed) return
+    if (ed.isDestroyed || readOnlyRef.current) return
     const text = serializeEditorDoc(ed)
     emittedRef.current = text
+    latestSerializedRef.current = text
     const dirty = text !== contentRef.current
     setIsDirty(dirty)
     onContentChangeRef.current(text)
@@ -158,6 +194,7 @@ export function MarkdownEditor({ content, filePath, onDirtyChange, onContentChan
   }, [commitSerialized])
 
   const editor = useEditor({
+    editable: !readOnly,
     extensions: [
       StarterKit.configure({ codeBlock: false, link: { openOnClick: false } }),
       CodeBlock.configure({ lowlight: getMarkdownLowlight(), defaultLanguage: 'plaintext' }),
@@ -166,9 +203,9 @@ export function MarkdownEditor({ content, filePath, onDirtyChange, onContentChan
       MediaImageNode,
       RawMediaNode,
       ...htmlSchemas,
-      ...createMathExtensions({ onEdit: setMathEdit }),
+      ...createMathExtensions({ onEdit: (target) => { if (!readOnlyRef.current) setMathEdit(target) } }),
       SlashCommand,
-      Placeholder.configure({ placeholder: 'Start writing…' }),
+      Placeholder.configure({ placeholder: ({ editor: ed }) => (ed.isEditable ? 'Start writing…' : '') }),
     ],
     editorProps: {
       handleDOMEvents: {
@@ -187,6 +224,7 @@ export function MarkdownEditor({ content, filePath, onDirtyChange, onContentChan
           return false
         },
         contextmenu: (view, event) => {
+          if (readOnlyRef.current) return false
           const posInfo = view.posAtCoords({ left: event.clientX, top: event.clientY })
           if (!posInfo) return false
           const $pos = view.state.doc.resolve(posInfo.pos)
@@ -205,7 +243,15 @@ export function MarkdownEditor({ content, filePath, onDirtyChange, onContentChan
                 TABLE_MENU_ENTRIES.map((entry) =>
                   entry.type === 'separator'
                     ? { type: 'separator' }
-                    : { id: entry.label, label: entry.label, icon: entry.icon, onSelect: () => entry.run(ed) },
+                    : {
+                        id: entry.label,
+                        label: entry.label,
+                        icon: entry.icon,
+                        onSelect: () => {
+                          if (readOnlyRef.current || !ed.isEditable || ed.isDestroyed) return
+                          entry.run(ed)
+                        },
+                      },
                 ),
               )
             }
@@ -218,7 +264,8 @@ export function MarkdownEditor({ content, filePath, onDirtyChange, onContentChan
     },
     content: '',
     onUpdate: ({ editor: ed }) => {
-      if (loadingRef.current) return
+      if (loadingRef.current || readOnlyRef.current) return
+      editVersionRef.current += 1
       if (contentRef.current.length < LARGE_MARKDOWN_CHAR_THRESHOLD && hydratedRef.current) {
         commitSerialized(ed, true)
         return
@@ -243,6 +290,25 @@ export function MarkdownEditor({ content, filePath, onDirtyChange, onContentChan
   }, [editor, isLargeDoc])
 
   useEffect(() => {
+    if (!editor || editor.isDestroyed) return
+    if (readOnly) {
+      closeSlashMenu(editor)
+      if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null }
+      if (serializeTimerRef.current) {
+        clearTimeout(serializeTimerRef.current)
+        serializeTimerRef.current = null
+        const text = serializeEditorDoc(editor)
+        emittedRef.current = text
+        latestSerializedRef.current = text
+        const dirty = text !== contentRef.current
+        onContentChangeRef.current(text)
+        onDirtyChangeRef.current(dirty)
+      }
+    }
+    editor.setEditable(!readOnly, false)
+  }, [editor, readOnly, serializeEditorDoc])
+
+  useEffect(() => {
     if (!editor || savingRef.current) return
     if (content === loadedRef.current || content === emittedRef.current) return
     if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null }
@@ -251,7 +317,7 @@ export function MarkdownEditor({ content, filePath, onDirtyChange, onContentChan
     const controller = new AbortController()
     abortRef.current = controller
     const token = ++loadTokenRef.current
-    contentRef.current = content
+    latestSerializedRef.current = content
     dirtyDuringHydrationRef.current = false
     pendingTailChunksRef.current = []
     pendingTailNodesRef.current = []
@@ -266,7 +332,7 @@ export function MarkdownEditor({ content, filePath, onDirtyChange, onContentChan
         editor.commands.setContent(doc)
         loadedRef.current = content
         emittedRef.current = null
-        setIsDirty(false)
+        setIsDirty(content !== contentRef.current)
         loadingRef.current = false
       }).catch(() => {
         if (token === loadTokenRef.current) loadingRef.current = false
@@ -290,7 +356,7 @@ export function MarkdownEditor({ content, filePath, onDirtyChange, onContentChan
         replaceDocWithoutHistory(editor, headDoc.content)
         loadedRef.current = content
         emittedRef.current = null
-        setIsDirty(false)
+        setIsDirty(content !== contentRef.current)
         loadingRef.current = false
 
         let nextHtmlPromise: Promise<string> | null = parseMarkdownHtmlOffThread(chunks[1], controller.signal)
@@ -331,7 +397,7 @@ export function MarkdownEditor({ content, filePath, onDirtyChange, onContentChan
       replaceDocWithoutHistory(editor, Fragment.fromArray(initialBatch))
       loadedRef.current = content
       emittedRef.current = null
-      setIsDirty(false)
+      setIsDirty(content !== contentRef.current)
       loadingRef.current = false
 
       while (pendingTailNodesRef.current.length > 0) {
@@ -381,18 +447,21 @@ export function MarkdownEditor({ content, filePath, onDirtyChange, onContentChan
   return (
     <>
       <MediaBaseDirProvider value={mediaBaseDir}>
-        <EditorContent
-          editor={editor}
-          className={cn(
-            'markdown-editor size-full overflow-auto [&_.tiptap]:size-full [&_.tiptap]:p-6 [&_.tiptap]:outline-none',
-            isLargeDoc && 'is-large-doc',
-          )}
-        />
+        <EditorReadOnlyProvider value={readOnly}>
+          <EditorContent
+            editor={editor}
+            data-readonly={readOnly ? 'true' : 'false'}
+            className={cn(
+              'markdown-editor size-full overflow-auto [&_.tiptap]:size-full [&_.tiptap]:p-6 [&_.tiptap]:outline-none',
+              isLargeDoc && 'is-large-doc',
+            )}
+          />
+        </EditorReadOnlyProvider>
       </MediaBaseDirProvider>
-      {editor && tableMenu && (
+      {!readOnly && editor && tableMenu && (
         <TableContextMenu editor={editor} pos={tableMenu} onClose={() => setTableMenu(null)} />
       )}
-      <MathEditDialog editor={editor} target={mathEdit} onClose={() => setMathEdit(null)} />
+      {!readOnly && <MathEditDialog editor={editor} target={mathEdit} onClose={() => setMathEdit(null)} />}
       <LinkSafetyModal
         url={linkHref ?? ''}
         isOpen={linkHref !== null}

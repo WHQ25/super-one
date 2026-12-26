@@ -422,4 +422,210 @@ describe('CodeFileEditor', () => {
     expect(screen.getByTestId('code-minimap')).toBeInTheDocument()
     expect(cmDom).toHaveAttribute('data-has-minimap', 'true')
   })
+
+  it('enforces read-only mode, rejects programmatic edits, blocks saves, allows external sync, and hides Revert Change', async () => {
+    vi.useFakeTimers()
+    const base = 'const a = 1\nconst b = 2\n'
+    const current = 'const a = 1\nconst b = 999\n'
+    const gitDiff = createTwoFilesPatch('a/app.ts', 'b/app.ts', base, current)
+    const onDirtyChange = vi.fn()
+
+    const { container, rerender, unmount } = render(
+      <CodeFileEditor
+        content="const a = 1\nconst b = 999\n// draft\n"
+        diskContent={current}
+        gitDiff={gitDiff}
+        filePath="src/readonly.ts"
+        readOnly
+        onDirtyChange={onDirtyChange}
+      />,
+    )
+
+    expect(screen.getByTestId('code-file-editor')).toHaveAttribute('data-readonly', 'true')
+    const cmDom = container.querySelector('.cm-editor') as HTMLElement
+    const view = EditorView.findFromDOM(cmDom)!
+    expect(view.state.readOnly).toBe(true)
+    expect(view.contentDOM.getAttribute('contenteditable')).toBe('false')
+
+    const beforeDoc = view.state.doc.toString()
+    act(() => {
+      view.dispatch({ changes: { from: 0, to: 5, insert: 'let  ' } })
+    })
+    expect(view.state.doc.toString()).toBe(beforeDoc)
+
+    act(() => {
+      fireEvent.keyDown(view.contentDOM, { key: 's', ctrlKey: true })
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1100)
+    })
+    expect(saveFile).not.toHaveBeenCalled()
+    expect(onDirtyChange).not.toHaveBeenCalledWith(true)
+
+    const synced = 'const a = 1\nconst b = 42\n'
+    rerender(
+      <CodeFileEditor
+        content={synced}
+        diskContent={synced}
+        gitDiff={gitDiff}
+        filePath="src/readonly.ts"
+        readOnly
+        onDirtyChange={onDirtyChange}
+      />,
+    )
+    expect(view.state.doc.toString()).toBe(synced)
+    expect(saveFile).not.toHaveBeenCalled()
+
+    vi.useRealTimers()
+    rerender(
+      <CodeFileEditor
+        content={current}
+        diskContent={current}
+        gitDiff={gitDiff}
+        filePath="src/readonly.ts"
+        readOnly
+        onDirtyChange={onDirtyChange}
+      />,
+    )
+    const marker = await waitFor(() => {
+      const el = container.querySelector('[data-diff-marker="modified"][data-diff-line="2"]')
+      expect(el).not.toBeNull()
+      return el as HTMLElement
+    })
+    fireEvent.mouseOver(marker)
+    await screen.findByTestId('diff-hunk-hover-card')
+    expect(screen.queryByTestId('diff-hunk-revert')).toBeNull()
+    expect(screen.getByTestId('diff-hunk-add-to-chat')).toBeInTheDocument()
+    expect(screen.getByTestId('diff-hunk-add-comment')).toBeInTheDocument()
+    unmount()
+    expect(saveFile).not.toHaveBeenCalled()
+  })
+
+  it('cancels pending autosave when transitioning to read-only and reports permission save failures', async () => {
+    vi.useFakeTimers()
+    const initial = 'const x = 1\n'
+    const onSaveFailed = vi.fn()
+    saveFile.mockResolvedValueOnce({ ok: false, error: 'EACCES: permission denied' } as never)
+
+    const { container, rerender, unmount } = render(
+      <CodeFileEditor
+        content={initial}
+        diskContent={initial}
+        gitDiff=""
+        filePath="src/pending.ts"
+        onSaveFailed={onSaveFailed}
+      />,
+    )
+
+    const cmDom = container.querySelector('.cm-editor') as HTMLElement
+    const view = EditorView.findFromDOM(cmDom)!
+    act(() => {
+      view.dispatch({ changes: { from: 0, to: initial.length, insert: 'const x = 2\n' } })
+    })
+    rerender(
+      <CodeFileEditor
+        content="const x = 2\n"
+        diskContent={initial}
+        gitDiff=""
+        filePath="src/pending.ts"
+        readOnly
+        onSaveFailed={onSaveFailed}
+      />,
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1100)
+    })
+    expect(saveFile).not.toHaveBeenCalled()
+    unmount()
+    expect(saveFile).not.toHaveBeenCalled()
+
+    const second = render(
+      <CodeFileEditor
+        content={initial}
+        diskContent={initial}
+        gitDiff=""
+        filePath="src/denied.ts"
+        onSaveFailed={onSaveFailed}
+      />,
+    )
+    const secondView = EditorView.findFromDOM(second.container.querySelector('.cm-editor') as HTMLElement)!
+    act(() => {
+      secondView.dispatch({ changes: { from: 0, to: initial.length, insert: 'const x = 3\n' } })
+    })
+    await act(async () => {
+      fireEvent.keyDown(secondView.contentDOM, { key: 's', ctrlKey: true })
+    })
+    expect(onSaveFailed).toHaveBeenCalledWith('EACCES: permission denied')
+  })
+
+  it('does not invoke onSaved or clear dirty state when an in-flight save resolves after a newer edit', async () => {
+    vi.useFakeTimers()
+    let resolveSave!: (value: { ok: boolean }) => void
+    saveFile.mockImplementationOnce(() => new Promise((resolve) => { resolveSave = resolve }))
+    const onSaved = vi.fn()
+    const onDirtyChange = vi.fn()
+    const initial = 'const v = 0\n'
+
+    const { container, rerender } = render(
+      <CodeFileEditor
+        content={initial}
+        diskContent={initial}
+        gitDiff=""
+        filePath="src/race.ts"
+        onSaved={onSaved}
+        onDirtyChange={onDirtyChange}
+      />,
+    )
+    const view = EditorView.findFromDOM(container.querySelector('.cm-editor') as HTMLElement)!
+    act(() => {
+      view.dispatch({ changes: { from: 0, to: initial.length, insert: 'const v = 1\n' } })
+    })
+    await act(async () => {
+      fireEvent.keyDown(view.contentDOM, { key: 's', ctrlKey: true })
+    })
+    act(() => {
+      view.dispatch({ changes: { from: 0, to: 'const v = 1\n'.length, insert: 'const v = 2\n' } })
+    })
+    rerender(
+      <CodeFileEditor
+        content="const v = 2\n"
+        diskContent={initial}
+        gitDiff=""
+        filePath="src/race.ts"
+        readOnly
+        onSaved={onSaved}
+        onDirtyChange={onDirtyChange}
+      />,
+    )
+    await act(async () => {
+      resolveSave({ ok: true })
+      await Promise.resolve()
+    })
+    expect(onSaved).not.toHaveBeenCalled()
+    expect(screen.getByTestId('code-file-editor')).toHaveAttribute('data-dirty', 'true')
+  })
+
+  it('switches dynamically between writable and read-only states', async () => {
+    const content = 'const x = 1\n'
+    const { container, rerender } = render(
+      <CodeFileEditor content={content} diskContent={content} gitDiff="" filePath="src/toggle.ts" />,
+    )
+
+    const cmDom = container.querySelector('.cm-editor') as HTMLElement
+    const view = EditorView.findFromDOM(cmDom)!
+    expect(view.state.readOnly).toBe(false)
+    expect(view.contentDOM.getAttribute('contenteditable')).toBe('true')
+
+    rerender(
+      <CodeFileEditor content={content} diskContent={content} gitDiff="" filePath="src/toggle.ts" readOnly />,
+    )
+    expect(view.state.readOnly).toBe(true)
+    expect(view.contentDOM.getAttribute('contenteditable')).toBe('false')
+
+    rerender(
+      <CodeFileEditor content={content} diskContent={content} gitDiff="" filePath="src/toggle.ts" readOnly={false} />,
+    )
+    expect(view.state.readOnly).toBe(false)
+    expect(view.contentDOM.getAttribute('contenteditable')).toBe('true')
+  })
 })

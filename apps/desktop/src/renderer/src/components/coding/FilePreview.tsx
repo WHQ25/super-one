@@ -1,7 +1,8 @@
 import { lazy, Suspense, useCallback, useRef, useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FileX2, ChevronRight, RefreshCw } from 'lucide-react'
+import { FileX2, ChevronRight, Lock, RefreshCw } from 'lucide-react'
 import { FileIcon } from '@superone/ui/components/icons/file-icon'
+import { Badge } from '@superone/ui/components/ui/badge'
 import { Button } from '@superone/ui/components/ui/button'
 import { cn } from '@superone/ui/lib/utils'
 import { Tabs, TabsList, TabsTrigger } from '@superone/ui/components/ui/tabs'
@@ -84,6 +85,7 @@ export function FilePreview({ filePath, fileRoot: root, hideHeader = false }: Fi
   const selectedFile = filePath
   const fileLanguage = inferLanguage(selectedFile)
   const loadError = fileContent?.error
+  const isReadOnly = Boolean(fileContent?.readOnly)
 
   // A new read ends the retry spinner, during render.
   const [retryFor, setRetryFor] = useState(fileContent)
@@ -114,7 +116,7 @@ export function FilePreview({ filePath, fileRoot: root, hideHeader = false }: Fi
     const schedule = () => {
       clearTimeout(timer)
       timer = setTimeout(() => {
-        if (!isDirtyRef.current) setRefreshKey((k) => k + 1)
+        setRefreshKey((k) => k + 1)
       }, 300)
     }
     const unsubFile = onFileChange?.(schedule)
@@ -195,6 +197,19 @@ export function FilePreview({ filePath, fileRoot: root, hideHeader = false }: Fi
     }
   }, [fileContent?.content, reportUnsaved])
 
+  const handleSaveFailed = useCallback((error: string) => {
+    if (/EACCES|EPERM|EROFS|permission|read-only/i.test(error)) {
+      setRefreshKey((k) => k + 1)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!fileContent || isDirtyRef.current) return
+    setDraftContent(null)
+    liveContentRef.current = null
+    reportUnsaved(null)
+  }, [fileContent, reportUnsaved])
+
   useEffect(() => {
     return () => {
       reportUnsaved(null)
@@ -202,6 +217,10 @@ export function FilePreview({ filePath, fileRoot: root, hideHeader = false }: Fi
   }, [reportUnsaved])
 
   const handleSaved = useCallback((savedText?: string) => {
+    if (savedText !== undefined && liveContentRef.current !== null && liveContentRef.current !== savedText) {
+      setRefreshKey((k) => k + 1)
+      return
+    }
     if (savedText !== undefined) {
       liveContentRef.current = savedText
       setDraftContent(savedText)
@@ -267,7 +286,12 @@ export function FilePreview({ filePath, fileRoot: root, hideHeader = false }: Fi
               </span>
             ))}
           </div>
-          {isDirty && <span className="size-1.5 rounded-full bg-orange-600 dark:bg-orange-400" title={t('tooltips.unsavedChanges')} />}
+          {isDirty && (
+            <span
+              className="size-1.5 shrink-0 rounded-full bg-orange-600 dark:bg-orange-400"
+              title={isReadOnly ? `${t('tooltips.unsavedChanges')} (${t('filePreview.readOnly')})` : t('tooltips.unsavedChanges')}
+            />
+          )}
           <LspStatusPill
             workspaceRoot={fileRoot}
             filePath={selectedFile}
@@ -275,6 +299,16 @@ export function FilePreview({ filePath, fileRoot: root, hideHeader = false }: Fi
             variant="editor"
             enabled={!loadError && !isUnpreviewable && effectiveTab === 'file'}
           />
+          {isReadOnly && !loadError && !isUnpreviewable && (
+            <Badge
+              variant="secondary"
+              data-testid="file-preview-readonly-badge"
+              className="h-5 gap-1 px-1.5 text-[10px] font-medium text-muted-foreground"
+            >
+              <Lock className="size-2.5" />
+              {t('filePreview.readOnly')}
+            </Badge>
+          )}
           {!loadError && !isUnpreviewable && <McpAppOpenWithButton absolutePath={absoluteFilePath(selectedFile, fileRoot)} scope={lastTouchedPane()} />}
           {tabs.length > 1 && (
             <Tabs value={effectiveTab} onValueChange={handleTabChange}>
@@ -322,10 +356,13 @@ export function FilePreview({ filePath, fileRoot: root, hideHeader = false }: Fi
                 <Suspense fallback={<div className="size-full" />}>
                   <MarkdownEditor
                     content={editorContent}
+                    diskContent={fileContent.content ?? ''}
                     filePath={selectedFile}
+                    readOnly={isReadOnly}
                     onDirtyChange={handleDirtyChange}
                     onContentChange={handleContentChange}
                     onSaved={handleSaved}
+                    onSaveFailed={handleSaveFailed}
                   />
                 </Suspense>
               </FileSelectionContextMenuZone>
@@ -400,9 +437,11 @@ export function FilePreview({ filePath, fileRoot: root, hideHeader = false }: Fi
                   gitDiff={fileDiff?.diff ?? ''}
                   filePath={selectedFile}
                   fileRoot={fileRoot}
+                  readOnly={isReadOnly}
                   onDirtyChange={handleDirtyChange}
                   onContentChange={handleContentChange}
                   onSaved={handleSaved}
+                  onSaveFailed={handleSaveFailed}
                 />
               </Suspense>
             ) : null}

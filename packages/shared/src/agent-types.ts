@@ -2092,6 +2092,7 @@ export interface GitFileContent {
   language: string
   /** Set when the read failed; content is empty and must not be shown as a file. */
   error?: string
+  readOnly?: boolean
 }
 
 export interface WorktreeEntry {

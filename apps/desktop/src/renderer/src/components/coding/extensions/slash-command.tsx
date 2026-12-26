@@ -1,7 +1,8 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react'
 import { Extension, type Editor, type Range } from '@tiptap/core'
 import { ReactRenderer } from '@tiptap/react'
-import Suggestion, { type SuggestionProps, type SuggestionKeyDownProps } from '@tiptap/suggestion'
+import { PluginKey } from '@tiptap/pm/state'
+import Suggestion, { exitSuggestion, type SuggestionProps, type SuggestionKeyDownProps } from '@tiptap/suggestion'
 import { Table } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 
@@ -27,10 +28,18 @@ const COMMANDS: SlashItem[] = [
 const GRID_ROWS = 10
 const GRID_COLS = 10
 
+const slashCommandPluginKey = new PluginKey('slashCommand')
+
+export function closeSlashMenu(editor: Editor): void {
+  if (!editor.isDestroyed) exitSuggestion(editor.view, slashCommandPluginKey)
+}
+
 function TableGridPicker({ editor, range }: { editor: Editor; range: Range }) {
   const [hover, setHover] = useState({ rows: 1, cols: 1 })
-  const insert = (rows: number, cols: number) =>
+  const insert = (rows: number, cols: number) => {
+    if (!editor.isEditable || editor.isDestroyed) return
     editor.chain().focus().deleteRange(range).insertTable({ rows, cols, withHeaderRow: true }).run()
+  }
 
   return (
     <div className="p-1.5" onMouseDown={(e) => e.preventDefault()}>
@@ -84,9 +93,10 @@ const SlashMenu = forwardRef<SlashMenuRef, SuggestionProps<SlashItem, SlashItem>
   }, [index])
 
   const select = useCallback((item: SlashItem) => {
+    if (!props.editor.isEditable || props.editor.isDestroyed) return
     if (item.picker) setPicker(item)
     else command(item)
-  }, [command])
+  }, [command, props.editor])
 
   useImperativeHandle(ref, () => ({
     onKeyDown: ({ event }) => {
@@ -191,9 +201,13 @@ export const SlashCommand = Extension.create({
   addProseMirrorPlugins() {
     return [
       Suggestion<SlashItem, SlashItem>({
+        pluginKey: slashCommandPluginKey,
         editor: this.editor,
         char: '/',
-        command: ({ editor, range, props }) => props.command?.({ editor, range }),
+        command: ({ editor, range, props }) => {
+          if (!editor.isEditable || editor.isDestroyed) return
+          props.command?.({ editor, range })
+        },
         items: ({ query }) => {
           const q = query.toLowerCase().trim()
           if (!q) return COMMANDS
@@ -201,7 +215,8 @@ export const SlashCommand = Extension.create({
             [c.title, ...c.keywords].some((k) => k.toLowerCase().includes(q)),
           )
         },
-        allow: ({ state, range }) => state.doc.resolve(range.from).parent.type.name !== 'codeBlock',
+        allow: ({ editor, state, range }) =>
+          editor.isEditable && state.doc.resolve(range.from).parent.type.name !== 'codeBlock',
         render: renderSlashMenu,
       }),
     ]

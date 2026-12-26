@@ -55,6 +55,15 @@ interface TrackedWorkspaceFile extends WorkspaceFile {
   view: EditorView | null
 }
 
+function readOnlyGuardKeymap(bindings: typeof formatKeymap) {
+  return bindings.map((binding) => ({
+    ...binding,
+    run: binding.run
+      ? (view: EditorView) => (view.state.readOnly ? false : binding.run!(view))
+      : undefined,
+  }))
+}
+
 export class SharedLspWorkspace extends Workspace {
   files: TrackedWorkspaceFile[] = []
   private fileVersions: Record<string, number> = Object.create(null)
@@ -194,6 +203,12 @@ export class SharedLspWorkspace extends Workspace {
     openNewFileTab(relativePath, { fileRoot: this.workspaceRoot })
     return waitForOpen
   }
+
+  override updateFile(uri: string, update: Parameters<Workspace['updateFile']>[1]): void {
+    const file = this.files.find((f) => f.uri === uri)
+    if (file?.view?.state.readOnly) return
+    super.updateFile(uri, update)
+  }
 }
 
 interface ClientEntry {
@@ -305,8 +320,8 @@ export function getOrCreateLspClientEntry(serverId: string, workspaceRoot: strin
       },
       serverCompletion(),
       keymap.of([
-        ...formatKeymap,
-        ...renameKeymap,
+        ...readOnlyGuardKeymap(formatKeymap),
+        ...readOnlyGuardKeymap(renameKeymap),
         ...jumpToDefinitionKeymap,
         ...findReferencesKeymap,
       ]),

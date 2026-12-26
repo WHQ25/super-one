@@ -87,6 +87,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
+export const ReadOnly: Story = { args: { filePath: '/storybook/behaviors-runtime/v1/guide.md', readOnly: true } }
 export const Narrow: Story = { args: { width: 390 } }
 export const Wide: Story = { args: { width: 1280 } }
 export const Resizable: Story = { render: (args) => <ResizablePreview {...args} /> }

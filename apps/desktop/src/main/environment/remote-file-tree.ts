@@ -53,6 +53,7 @@ import {
 } from '@superone/runtime/git'
 import { AsyncCoalescer } from '@superone/runtime/async-coalescer'
 import { createKeyedGitReadCache } from '../git/keyed-git-read-cache'
+import { isFileReadOnly } from '../file-read-limits'
 import type { EnvironmentHost } from './environment-host'
 import { RemoteEnvironmentGateway } from './remote-environment-gateway'
 import { localRepoTwins, type LocalBlobSource } from './local-repo-twins'
@@ -854,7 +855,11 @@ export async function readRemoteProjectFile(
       if (statSync(resolution.path).size > MAX_TRANSFER_BYTES) {
         return { path: filePath, content: '', language: 'too-large' }
       }
-      return fileContentFromBuffer(filePath, readFileSync(resolution.path))
+      const result = fileContentFromBuffer(filePath, readFileSync(resolution.path))
+      if (result.language !== 'binary' && result.language !== 'too-large' && await isFileReadOnly(resolution.path)) {
+        return { ...result, readOnly: true }
+      }
+      return result
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code
       return { path: filePath, content: '', language: 'text', error: code === 'ENOENT' ? 'missing' : (err as Error).message || 'io' }
@@ -882,7 +887,11 @@ export async function readRemoteProjectFile(
       mediaFileGrants().add(local.path)
       return { path: filePath, content: toLocalFileUrl(local.path), language: media }
     }
-    return fileContentFromBuffer(filePath, readFileSync(local.path))
+    const result = fileContentFromBuffer(filePath, readFileSync(local.path))
+    if (local.readOnly && result.language !== 'binary' && result.language !== 'too-large') {
+      return { ...result, readOnly: true }
+    }
+    return result
   } catch (err) {
     const code = (err as { code?: string }).code
     if (code === 'too_large') return { path: filePath, content: '', language: 'too-large' }

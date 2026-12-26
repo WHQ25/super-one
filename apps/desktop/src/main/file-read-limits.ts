@@ -1,4 +1,5 @@
 import { open, stat } from 'fs/promises'
+export { isFileReadOnly } from '@superone/runtime/fs'
 
 /** Ordinary text files above this are not shipped to the renderer for preview. */
 export const MAX_TEXT_FILE_BYTES = 10 * 1024 * 1024

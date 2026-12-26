@@ -331,6 +331,7 @@ export interface WorkspaceReadResult {
   notModified?: boolean
   /** A conditional read of a file past the node's read cap; read it in windows. */
   tooLarge?: boolean
+  readOnly?: boolean
 }
 
 export interface WorkspaceWriteInput {

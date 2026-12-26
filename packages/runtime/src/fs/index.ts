@@ -17,6 +17,8 @@ export {
   isAgentTranscriptAbsolutePath, // re-export browser-safe from shared
   assertAgentTranscriptAbsolutePath,
   toProjectRelativePath,
+  isFileReadOnly,
+  isFileReadOnlySync,
 } from './path-security'
 export {
   listFilesUnderRoot,

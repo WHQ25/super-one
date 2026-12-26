@@ -6702,6 +6702,7 @@ export const zh: Messages = {
     loadFailedHint: '文件可能已被移动或删除，也可能是远程节点不可达。',
     tooLarge: '文件过大，无法预览',
     binary: '二进制文件，暂不支持预览',
+    readOnly: '只读',
     revertChange: '还原此变更',
     diffAdded: '新增行',
     diffModified: '修改行',

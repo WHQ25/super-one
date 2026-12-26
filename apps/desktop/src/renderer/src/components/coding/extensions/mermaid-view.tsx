@@ -1,5 +1,5 @@
 import { NodeViewWrapper } from '@tiptap/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { NodeViewProps } from '@tiptap/core'
 import { useTranslation } from 'react-i18next'
 import { Check, Code, Copy, Expand, Eye, Loader2 } from 'lucide-react'
@@ -38,8 +38,18 @@ async function renderMermaidSvg(syntax: string, theme: MermaidThemeId): Promise<
   return svg
 }
 
-export const MermaidView = ({ node, updateAttributes, selected, deleteNode, extension }: NodeViewProps) => {
+const EditorReadOnlyContext = createContext(false)
+
+export const EditorReadOnlyProvider = EditorReadOnlyContext.Provider
+
+export function useEditorReadOnly(): boolean {
+  return useContext(EditorReadOnlyContext)
+}
+
+export const MermaidView = ({ editor, node, updateAttributes, selected, deleteNode, extension }: NodeViewProps) => {
   const { t } = useTranslation()
+  const readOnly = useEditorReadOnly()
+  const canEdit = () => !readOnly && editor.isEditable && !editor.isDestroyed
   const dictionary = (extension.options as MermaidOptions).dictionary
   const isDark = useIsDark()
   const mermaidLightTheme = useAppStore((s) => s.mermaidLightTheme)
@@ -55,6 +65,8 @@ export const MermaidView = ({ node, updateAttributes, selected, deleteNode, exte
   const [isLoading, setIsLoading] = useState(true)
   const [isThemeSwitching, setIsThemeSwitching] = useState(false)
   const [isEditing, setIsEditing] = useState(node.attrs.isEditing as boolean)
+  const [dismissedReadOnlyEdit, setDismissedReadOnlyEdit] = useState(false)
+  const [prevReadOnly, setPrevReadOnly] = useState(readOnly)
   const [copied, setCopied] = useState(false)
   const [fullscreenOpen, setFullscreenOpen] = useState(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -62,7 +74,15 @@ export const MermaidView = ({ node, updateAttributes, selected, deleteNode, exte
   const [renderedThemeKey, setRenderedThemeKey] = useState(`${isDark}:${mermaidTheme}`)
 
   // The node's attribute owns edit mode; follow it during render.
-  if (node.attrs.isEditing !== isEditing) setIsEditing(node.attrs.isEditing as boolean)
+  if (node.attrs.isEditing !== isEditing) {
+    setIsEditing(node.attrs.isEditing as boolean)
+    if (!node.attrs.isEditing) setDismissedReadOnlyEdit(false)
+  }
+  if (prevReadOnly !== readOnly) {
+    setPrevReadOnly(readOnly)
+    if (!readOnly) setDismissedReadOnlyEdit(false)
+  }
+  const effectiveEditing = isEditing && !(readOnly && dismissedReadOnlyEdit)
 
   const adjustHeight = () => {
     const ta = textareaRef.current
@@ -72,21 +92,21 @@ export const MermaidView = ({ node, updateAttributes, selected, deleteNode, exte
   }
 
   useEffect(() => {
-    if (isEditing && textareaRef.current) {
+    if (effectiveEditing && textareaRef.current) {
       const id = setTimeout(() => { textareaRef.current?.focus(); adjustHeight() }, 0)
       return () => clearTimeout(id)
     }
-  }, [isEditing])
+  }, [effectiveEditing])
 
   useEffect(() => {
-    if (isEditing) adjustHeight()
-  }, [syntax, isEditing])
+    if (effectiveEditing) adjustHeight()
+  }, [syntax, effectiveEditing])
 
   // A new diagram or theme starts its loading state during render; the effect then draws it.
-  const [drawFor, setDrawFor] = useState({ syntax, isEditing, isDark, mermaidTheme })
-  if (drawFor.syntax !== syntax || drawFor.isEditing !== isEditing || drawFor.isDark !== isDark || drawFor.mermaidTheme !== mermaidTheme) {
-    setDrawFor({ syntax, isEditing, isDark, mermaidTheme })
-    if (!isEditing && syntax.trim()) {
+  const [drawFor, setDrawFor] = useState({ syntax, isEditing: effectiveEditing, isDark, mermaidTheme })
+  if (drawFor.syntax !== syntax || drawFor.isEditing !== effectiveEditing || drawFor.isDark !== isDark || drawFor.mermaidTheme !== mermaidTheme) {
+    setDrawFor({ syntax, isEditing: effectiveEditing, isDark, mermaidTheme })
+    if (!effectiveEditing && syntax.trim()) {
       if (renderedThemeKey !== `${isDark}:${mermaidTheme}` && svg) {
         setIsThemeSwitching(true)
       } else {
@@ -98,7 +118,7 @@ export const MermaidView = ({ node, updateAttributes, selected, deleteNode, exte
   }
 
   useEffect(() => {
-    if (isEditing || !syntax.trim()) return
+    if (effectiveEditing || !syntax.trim()) return
     const themeKey = `${isDark}:${mermaidTheme}`
     let cancelled = false
     const render = async () => {
@@ -116,10 +136,19 @@ export const MermaidView = ({ node, updateAttributes, selected, deleteNode, exte
     }
     render()
     return () => { cancelled = true }
-  }, [syntax, isEditing, isDark, mermaidTheme])
+  }, [syntax, effectiveEditing, isDark, mermaidTheme])
 
-  const enterEdit = () => { setIsEditing(true); updateAttributes({ isEditing: true }) }
+  const enterEdit = () => {
+    if (!canEdit()) return
+    setDismissedReadOnlyEdit(false)
+    setIsEditing(true)
+    updateAttributes({ isEditing: true })
+  }
   const exitEdit = () => {
+    if (!canEdit()) {
+      setDismissedReadOnlyEdit(true)
+      return
+    }
     if (!syntax.trim()) { deleteNode(); return }
     setIsEditing(false)
     updateAttributes({ isEditing: false })
@@ -137,7 +166,7 @@ export const MermaidView = ({ node, updateAttributes, selected, deleteNode, exte
   }
 
   useEffect(() => {
-    if (!selected || isEditing || !svg || error) return
+    if (!selected || effectiveEditing || !svg || error) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === ' ' || e.code === 'Space') {
         e.preventDefault()
@@ -147,13 +176,13 @@ export const MermaidView = ({ node, updateAttributes, selected, deleteNode, exte
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [selected, isEditing, svg, error])
+  }, [selected, effectiveEditing, svg, error])
 
   const toolbar = (
     <div className="code-block-header" contentEditable={false}>
       <span className="code-block-lang">mermaid</span>
       <div className="flex items-center gap-1">
-        {isEditing ? (
+        {effectiveEditing ? (
           <button onClick={exitEdit} className="code-block-copy" title={t('tooltips.mermaidPreview')}>
             <Eye className="size-3.5" />
           </button>
@@ -164,9 +193,11 @@ export const MermaidView = ({ node, updateAttributes, selected, deleteNode, exte
                 <Expand className="size-3.5" />
               </button>
             )}
-            <button onClick={enterEdit} className="code-block-copy" title={t('tooltips.mermaidSource')}>
-              <Code className="size-3.5" />
-            </button>
+            {!readOnly && (
+              <button onClick={enterEdit} className="code-block-copy" title={t('tooltips.mermaidSource')}>
+                <Code className="size-3.5" />
+              </button>
+            )}
           </>
         )}
         <button onClick={handleCopy} className="code-block-copy" title={t('tooltips.copy')}>
@@ -181,7 +212,7 @@ export const MermaidView = ({ node, updateAttributes, selected, deleteNode, exte
       <NodeViewWrapper className={`mermaid-node ${selected ? 'selected' : ''}`}>
         <div className="mermaid-container">
           {toolbar}
-          {isEditing ? (
+          {effectiveEditing ? (
             <div className="mermaid-editor">
               <div className="mermaid-editor-wrapper">
                 <pre className="mermaid-highlight" aria-hidden="true" dangerouslySetInnerHTML={{ __html: highlightMermaid(syntax) + '\n' }} />
@@ -189,16 +220,20 @@ export const MermaidView = ({ node, updateAttributes, selected, deleteNode, exte
                   ref={textareaRef}
                   className="mermaid-textarea"
                   value={syntax}
-                  onChange={(e) => updateAttributes({ syntax: e.target.value })}
+                  readOnly={readOnly}
+                  onChange={(e) => {
+                    if (!canEdit()) return
+                    updateAttributes({ syntax: e.target.value })
+                  }}
                   onKeyDown={onTextareaKeyDown}
                   placeholder={dictionary.placeholder}
                   spellCheck={false}
                 />
               </div>
-              <div className="mermaid-hint">{dictionary.hint}</div>
+              {!readOnly && <div className="mermaid-hint">{dictionary.hint}</div>}
             </div>
           ) : error ? (
-            <div className="mermaid-error" onDoubleClick={enterEdit}>
+            <div className="mermaid-error" onDoubleClick={readOnly ? undefined : enterEdit}>
               <strong>{dictionary.error}</strong>
               <pre>{error}</pre>
             </div>
@@ -207,7 +242,7 @@ export const MermaidView = ({ node, updateAttributes, selected, deleteNode, exte
               <Loader2 className="size-4 animate-spin text-muted-foreground" />
             </div>
           ) : (
-            <div onDoubleClick={enterEdit} className="cursor-pointer">
+            <div onDoubleClick={readOnly ? undefined : enterEdit} className={readOnly ? undefined : 'cursor-pointer'}>
               <MermaidPreview svg={svg} isThemeSwitching={isThemeSwitching} />
             </div>
           )}

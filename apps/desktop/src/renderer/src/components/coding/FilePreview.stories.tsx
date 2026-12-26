@@ -31,12 +31,14 @@ function Preview({
   width = 720,
   height = 480,
   withDiff = false,
+  readOnly = false,
 }: {
   filePath: string
   fileRoot?: string
   width?: number
   height?: number
   withDiff?: boolean
+  readOnly?: boolean
 }) {
   useAppStore.setState({ currentFolder: ROOT, liquidGlass: false })
   mockIpc('app', 'getGitDiffFile', async () => ({
@@ -44,9 +46,10 @@ function Preview({
     diff: withDiff ? createTwoFilesPatch(`a/${filePath}`, `b/${filePath}`, CODE_BASE, CODE_NEXT) : '',
   }))
   mockIpc('app', 'readProjectFile', async () => {
-    if (filePath.endsWith('.ts')) return { path: filePath, language: 'typescript', content: withDiff ? CODE_NEXT : CODE_BASE }
-    if (filePath.endsWith('.md')) return { path: filePath, language: 'markdown', content: MD_DOC }
-    if (filePath.endsWith('.svg')) return { path: filePath, language: 'svg', content: SVG }
+    const mode = readOnly ? { readOnly: true } : {}
+    if (filePath.endsWith('.ts')) return { path: filePath, language: 'typescript', content: withDiff ? CODE_NEXT : CODE_BASE, ...mode }
+    if (filePath.endsWith('.md')) return { path: filePath, language: 'markdown', content: MD_DOC, ...mode }
+    if (filePath.endsWith('.svg')) return { path: filePath, language: 'svg', content: SVG, ...mode }
     if (/\.(png|jpe?g|gif|webp)$/i.test(filePath)) return { path: filePath, language: 'image', content: PNG }
     const video = filePath.endsWith('.mp4')
     return {
@@ -77,7 +80,19 @@ export const CodeWithGitDiff: Story = {
   args: { filePath: 'src/math.ts' },
   render: (args) => <Preview {...args} withDiff />,
 }
+export const CodeReadOnly: Story = {
+  args: { filePath: 'behaviors-runtime/v1/math.ts' },
+  render: (args) => <Preview {...args} readOnly />,
+}
 export const MarkdownWithSourceTab: Story = { args: { filePath: 'docs/guide.md' } }
+export const MarkdownReadOnly: Story = {
+  args: { filePath: 'behaviors-runtime/v1/guide.md' },
+  render: (args) => <Preview {...args} readOnly />,
+}
+export const MarkdownReadOnlyNarrow: Story = {
+  args: { filePath: 'bots/assistant/.behaviors-runtime/sha256-9a3f8c2b/profiles/default/guide.md' },
+  render: (args) => <Preview {...args} readOnly width={360} />,
+}
 export const Image: Story = { args: { filePath: 'shots/diagram.png' } }
 export const Svg: Story = {
   args: { filePath: 'shots/mark.svg' },

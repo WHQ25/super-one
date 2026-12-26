@@ -15,7 +15,7 @@ interface DiffHunkHoverCardProps {
   language: string
   filePath: string
   fileRoot: string | null
-  onRevert: (change: EditorDiffChange) => void
+  onRevert?: (change: EditorDiffChange) => void
   onMouseEnter: () => void
   onMouseLeave: () => void
 }
@@ -121,15 +121,17 @@ export function DiffHunkHoverCard({
           >
             <StickyNote />
           </IconButton>
-          <IconButton
-            size="sm"
-            variant="ghost"
-            data-testid="diff-hunk-revert"
-            tooltip={t('filePreview.revertChange')}
-            onClick={() => onRevert(change)}
-          >
-            <RotateCcw />
-          </IconButton>
+          {onRevert && (
+            <IconButton
+              size="sm"
+              variant="ghost"
+              data-testid="diff-hunk-revert"
+              tooltip={t('filePreview.revertChange')}
+              onClick={() => onRevert(change)}
+            >
+              <RotateCcw />
+            </IconButton>
+          )}
         </div>
       </div>
       <div className="max-h-60 overflow-auto py-1 font-mono text-xs leading-relaxed">

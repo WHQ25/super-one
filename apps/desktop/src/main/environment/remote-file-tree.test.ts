@@ -584,12 +584,13 @@ describe('getRemoteGitMentionCapabilities', () => {
 /** `workspace.readFile` of a current node over an in-memory project: conditional on blob ids, capped at 10 MiB a read. */
 function nodeWorkspace(files: Record<string, Buffer>) {
   let mtimeMs = 1_700_000_000_000
+  const readOnlyFiles = new Set<string>()
   const blobOid = (bytes: Buffer) => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex')
   let sent = 0
   const readFile = vi.fn(async (input: { relativePath: string; ifNoneMatch?: string[]; offset?: number; limit?: number }) => {
     const bytes = files[input.relativePath]
     if (!bytes) throw Object.assign(new Error('file not found'), { code: 'not_found' })
-    const stamp = { size: bytes.length, mtimeMs }
+    const stamp = { size: bytes.length, mtimeMs, ...(readOnlyFiles.has(input.relativePath) ? { readOnly: true } : {}) }
     const answer = (content: Buffer, extra: object = {}) => { sent += content.length; return { content, ...stamp, ...extra } }
     if (input.limit !== undefined) return answer(bytes.subarray(input.offset ?? 0, (input.offset ?? 0) + input.limit))
     const oid = blobOid(bytes)
@@ -603,6 +604,10 @@ function nodeWorkspace(files: Record<string, Buffer>) {
     sent: () => sent,
     oid: (relativePath: string) => blobOid(files[relativePath]!),
     write: (relativePath: string, bytes: Buffer) => { files[relativePath] = bytes; mtimeMs += 0.25 },
+    setReadOnly: (relativePath: string, value: boolean) => {
+      if (value) readOnlyFiles.add(relativePath)
+      else readOnlyFiles.delete(relativePath)
+    },
     remove: (relativePath: string) => { delete files[relativePath] },
   }
 }
@@ -647,6 +652,25 @@ describe('readRemoteProjectFile / saveRemoteProjectFile', () => {
 
     node.write('src/a.ts', Buffer.from('export const x = 2\n'))
     expect((await read(node.host, 'src/a.ts')).result).toMatchObject({ content: 'export const x = 2\n' })
+  })
+
+  it('propagates readOnly from the remote node on initial and conditional notModified reads', async () => {
+    const node = nodeWorkspace({ 'src/frozen.ts': Buffer.from('export const frozen = true\n') })
+    node.setReadOnly('src/frozen.ts', true)
+    expect((await read(node.host, 'src/frozen.ts')).result).toMatchObject({
+      content: 'export const frozen = true\n',
+      readOnly: true,
+    })
+
+    const sent = node.sent()
+    expect((await read(node.host, 'src/frozen.ts')).result).toMatchObject({
+      content: 'export const frozen = true\n',
+      readOnly: true,
+    })
+    expect(node.sent()).toBe(sent)
+
+    node.setReadOnly('src/frozen.ts', false)
+    expect((await read(node.host, 'src/frozen.ts')).result?.readOnly).toBeUndefined()
   })
 
   it('surfaces a read failure instead of returning it as empty text, even with a cached copy', async () => {

@@ -1,4 +1,5 @@
-import { realpathSync, existsSync, lstatSync, statSync } from 'node:fs'
+import { accessSync, closeSync, constants, existsSync, lstatSync, openSync, realpathSync, statSync } from 'node:fs'
+import { access, open, stat } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path'
 import { isAgentTranscriptAbsolutePath as isAgentTranscriptPathShape } from '@superone/shared/agent-transcript-path'
@@ -266,4 +267,39 @@ export function getReadableAssetRoots(
     ...getAgentTranscriptRoots({ homeDir }),
   ]
   return Array.from(new Set([...projectRoots, ...tmpDirs, ...extraRoots]))
+}
+
+function isPermissionError(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | undefined)?.code
+  return code === 'EACCES' || code === 'EPERM' || code === 'EROFS'
+}
+
+export async function isFileReadOnly(fullPath: string): Promise<boolean> {
+  try {
+    const st = await stat(fullPath)
+    if ((st.mode & 0o222) === 0) return true
+    await access(fullPath, constants.W_OK)
+    if (process.platform === 'win32' && st.isFile()) {
+      const fd = await open(fullPath, 'r+')
+      await fd.close()
+    }
+    return false
+  } catch (err) {
+    return isPermissionError(err)
+  }
+}
+
+export function isFileReadOnlySync(fullPath: string): boolean {
+  try {
+    const st = statSync(fullPath)
+    if ((st.mode & 0o222) === 0) return true
+    accessSync(fullPath, constants.W_OK)
+    if (process.platform === 'win32' && st.isFile()) {
+      const fd = openSync(fullPath, 'r+')
+      closeSync(fd)
+    }
+    return false
+  } catch (err) {
+    return isPermissionError(err)
+  }
 }

@@ -19,6 +19,7 @@ import { createHash } from 'node:crypto'
 import type { WorkspaceEntry } from '@superone/shared/environment'
 import {
   discoverClaudeSkillsAndCommands,
+  isFileReadOnlySync,
   listFilesUnderRoot,
   pathKind,
   resolveProjectPath,
@@ -90,6 +91,7 @@ export interface WorkspaceFileRead {
   notModified?: true
   /** A conditional read of a file past the read cap; fetch it in windows. */
   tooLarge?: true
+  readOnly?: true
 }
 
 export class WorkspaceFsService {
@@ -193,7 +195,11 @@ export class WorkspaceFsService {
     const fd = openSync(resolved.absolutePath, 'r')
     try {
       const { size, mtimeMs } = fstatSync(fd)
-      const empty = { content: '', hash: '', encoding: 'base64' as const, size, mtimeMs }
+      const readOnlyFlag =
+        isFileReadOnlySync(resolved.absolutePath) || isFileReadOnlySync(dirname(resolved.absolutePath))
+          ? { readOnly: true as const }
+          : {}
+      const empty = { content: '', hash: '', encoding: 'base64' as const, size, mtimeMs, ...readOnlyFlag }
       if (known && size > MAX_READ_BYTES) {
         const oid = this.largeBlobOid(resolved.absolutePath, fd, size, mtimeMs)
         this.projects.touch(projectId)
@@ -211,7 +217,7 @@ export class WorkspaceFsService {
       // Always return base64 so binary is not corrupted; clients may decode.
       const content = slice.toString('base64')
       const hash = createHash('sha256').update(slice).digest('hex')
-      return { content, hash, encoding: 'base64' as const, size, mtimeMs, ...(oid ? { oid } : {}) }
+      return { content, hash, encoding: 'base64' as const, size, mtimeMs, ...(oid ? { oid } : {}), ...readOnlyFlag }
     } finally {
       closeSync(fd)
     }
@@ -252,6 +258,9 @@ export class WorkspaceFsService {
     const resolved = resolveProjectPath(root, relativePath)
     if (!resolved.ok) {
       throw Object.assign(new Error(resolved.reason), { code: 'invalid_argument' })
+    }
+    if (existsSync(resolved.absolutePath) && isFileReadOnlySync(resolved.absolutePath)) {
+      throw Object.assign(new Error('permission denied: file is read-only'), { code: 'permission_denied' })
     }
     if (existsSync(resolved.absolutePath) && expectedHash) {
       const st = statSync(resolved.absolutePath)

@@ -88,6 +88,7 @@ interface InteractiveHarnessProps {
   height?: number
   transparentBg?: boolean
   vimMode?: boolean
+  readOnly?: boolean
 }
 
 function InteractiveHarness({
@@ -98,6 +99,7 @@ function InteractiveHarness({
   height = 460,
   transparentBg = false,
   vimMode = false,
+  readOnly = false,
 }: InteractiveHarnessProps) {
   useAppStore.setState({
     currentFolder: ROOT,
@@ -132,6 +134,7 @@ function InteractiveHarness({
         gitDiff={gitDiff}
         filePath={filePath}
         fileRoot={ROOT}
+        readOnly={readOnly}
         onContentChange={setDraft}
         onSaved={(savedText) => {
           setDisk(savedText)
@@ -228,6 +231,28 @@ export const VimMode: Story = {
       baseContent={BASE_TS}
       initialContent={MODIFIED_TS}
       vimMode
+    />
+  ),
+}
+
+export const ReadOnly: Story = {
+  render: () => (
+    <InteractiveHarness
+      filePath="behaviors-runtime/v1/server.ts"
+      baseContent={BASE_TS}
+      initialContent={BASE_TS}
+      readOnly
+    />
+  ),
+}
+
+export const ReadOnlyWithGitDiff: Story = {
+  render: () => (
+    <InteractiveHarness
+      filePath="behaviors-runtime/v1/server.ts"
+      baseContent={BASE_TS}
+      initialContent={MODIFIED_TS}
+      readOnly
     />
   ),
 }

@@ -337,4 +337,54 @@ describe('CodeFileEditor Vim and relative line numbers', () => {
     expect(useAppStore.getState().editorRelativeLineNumbers).toBe(false)
     expect(readVisibleGutterNumbers(container)).toEqual(['1', '2', '3', '4', '5'])
   })
+
+  it('keeps content non-editable, rejects edits, and blocks :w saves when readOnly is true with Vim mode enabled', async () => {
+    const sample = 'const locked = 1\n'
+    const draft = 'const locked = 2\n'
+    const { container } = render(
+      <CodeFileEditor
+        content={draft}
+        diskContent={sample}
+        gitDiff=""
+        filePath="src/vim-readonly.ts"
+        readOnly
+      />,
+    )
+
+    act(() => {
+      useAppStore.setState({ editorVimMode: true })
+    })
+
+    const vimPanel = await waitFor(() => {
+      const el = container.querySelector('.cm-vim-panel')
+      expect(el).not.toBeNull()
+      return el as HTMLElement
+    })
+
+    const cmDom = container.querySelector('.cm-editor') as HTMLElement
+    const view = EditorView.findFromDOM(cmDom)!
+    view.focus()
+
+    act(() => {
+      fireEvent.keyDown(view.contentDOM, { key: 'i' })
+      view.dispatch({ changes: { from: 0, to: 5, insert: 'let  ' } })
+    })
+    expect(view.state.readOnly).toBe(true)
+    expect(view.state.doc.toString()).toBe(draft)
+    expect(view.contentDOM.getAttribute('contenteditable')).toBe('false')
+    expect(vimPanel).toBeInTheDocument()
+
+    act(() => {
+      fireEvent.keyDown(view.contentDOM, { key: 'Escape', keyCode: 27 })
+      fireEvent.keyDown(view.contentDOM, { key: ':' })
+    })
+    const exInput = container.querySelector('.cm-vim-panel input') as HTMLInputElement
+    expect(exInput).not.toBeNull()
+    await act(async () => {
+      exInput.value = 'w'
+      fireEvent.input(exInput)
+      fireEvent.keyDown(exInput, { key: 'Enter', keyCode: 13 })
+    })
+    expect(saveFile).not.toHaveBeenCalled()
+  })
 })

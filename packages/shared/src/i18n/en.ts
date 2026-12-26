@@ -6650,6 +6650,7 @@ export type Messages = {
     loadFailedHint: string
     tooLarge: string
     binary: string
+    readOnly: string
     revertChange: string
     diffAdded: string
     diffModified: string
@@ -13838,6 +13839,7 @@ export const en: Messages = {
     loadFailedHint: 'It may have been moved or deleted, or the remote node is unreachable.',
     tooLarge: 'File too large to preview',
     binary: 'Binary file — preview not supported',
+    readOnly: 'Read Only',
     revertChange: 'Revert Change',
     diffAdded: 'Added Lines',
     diffModified: 'Modified Lines',

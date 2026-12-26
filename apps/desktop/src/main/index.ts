@@ -263,7 +263,7 @@ import {
 } from './mac-identity-migration'
 import { runIdentityHandoff } from './mac-identity-handoff'
 import { startWatching, stopWatching, startGitHeadWatching, stopGitHeadWatching } from './file-watcher'
-import { detectTextOrBinary, maxReadableBytes } from './file-read-limits'
+import { detectTextOrBinary, isFileReadOnly, maxReadableBytes } from './file-read-limits'
 import { notifyWidgetReady, clearAllGates } from './generative-ui/widget-gate'
 import { setBashOutputWindow, watchBashOutput, unwatchBashOutput, unwatchAll as unwatchAllBashOutputs, readBashOutputTail, getWatchedFilePath } from './bash-output-watcher'
 import { setUnsavedBuffer } from './acp/acp-unsaved-buffer'
@@ -4260,9 +4260,9 @@ function registerIpcHandlers(): void {
       if (kind === 'binary') return { path: filePath, content: '', language: 'binary' }
       if (kind === 'too-large') return { path: filePath, content: '', language: 'too-large' }
       const content = await readFile(fullPath, 'utf-8')
-      if (ext === '.svg') return { path: filePath, content, language: 'svg' }
-      const language = EXT_LANG[ext] ?? 'text'
-      return { path: filePath, content, language }
+      const readOnly = await isFileReadOnly(fullPath)
+      const language = ext === '.svg' ? 'svg' : (EXT_LANG[ext] ?? 'text')
+      return readOnly ? { path: filePath, content, language, readOnly: true } : { path: filePath, content, language }
     } catch (err) {
       return { path: filePath, content: '', language: 'text', error: (err as Error).message }
     }

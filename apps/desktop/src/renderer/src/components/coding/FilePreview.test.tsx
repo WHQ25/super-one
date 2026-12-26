@@ -8,25 +8,58 @@ import { FilePreview, imageActionPath } from './FilePreview'
 import { prefetchFilePreview, resetFilePreviewSnapshots } from './use-file-preview-data'
 
 vi.mock('./MarkdownEditor', () => ({
-  MarkdownEditor: () => <div data-testid="markdown-editor" />,
+  MarkdownEditor: ({ readOnly, onDirtyChange, onContentChange, onSaveFailed }: {
+    readOnly?: boolean
+    onDirtyChange?: (dirty: boolean) => void
+    onContentChange?: (text: string) => void
+    onSaveFailed?: (error: string) => void
+  }) => (
+    <div data-testid="markdown-editor" data-readonly={readOnly ? 'true' : 'false'}>
+      <button type="button" data-testid="md-edit" onClick={() => { onContentChange?.('# edited'); onDirtyChange?.(true) }} />
+      <button type="button" data-testid="md-save-fail" onClick={() => onSaveFailed?.('EACCES: permission denied')} />
+    </div>
+  ),
 }))
 vi.mock('./CodeFileEditor', () => ({
-  CodeFileEditor: ({ filePath, gitDiff }: { filePath: string; gitDiff: string }) => (
-    <div data-testid="code-file-editor" data-filepath={filePath} data-has-diff={gitDiff ? 'true' : 'false'} />
+  CodeFileEditor: ({ filePath, content, gitDiff, readOnly, onDirtyChange, onContentChange, onSaved, onSaveFailed }: {
+    filePath: string
+    content: string
+    gitDiff: string
+    readOnly?: boolean
+    onDirtyChange?: (dirty: boolean) => void
+    onContentChange?: (text: string) => void
+    onSaved?: (text: string) => void
+    onSaveFailed?: (error: string) => void
+  }) => (
+    <div
+      data-testid="code-file-editor"
+      data-filepath={filePath}
+      data-content={content}
+      data-has-diff={gitDiff ? 'true' : 'false'}
+      data-readonly={readOnly ? 'true' : 'false'}
+    >
+      <button type="button" data-testid="code-edit" onClick={() => { onContentChange?.('draft'); onDirtyChange?.(true) }} />
+      <button type="button" data-testid="code-save" onClick={() => onSaved?.('saved')} />
+      <button type="button" data-testid="code-save-fail" onClick={() => onSaveFailed?.('EACCES: permission denied')} />
+    </div>
   ),
+}))
+vi.mock('./LspStatusPill', () => ({
+  LspStatusPill: () => <div data-testid="lsp-status-pill" />,
 }))
 
 interface FakeFile {
   language: string
   content: string
   diff: string
+  readOnly?: boolean
 }
 
-function stubFile({ language, content, diff }: FakeFile) {
+function stubFile({ language, content, diff, readOnly }: FakeFile) {
   const w = globalThis.window as unknown as Record<string, unknown>
   w.app = {
     getGitDiffFile: () => Promise.resolve({ path: 'f', diff }),
-    readProjectFile: () => Promise.resolve({ path: 'f', content, language }),
+    readProjectFile: () => Promise.resolve({ path: 'f', content, language, ...(readOnly ? { readOnly: true } : {}) }),
     onContentZoom: () => () => {},
     setUnsavedEditorBuffer: vi.fn(() => Promise.resolve()),
     saveFile: vi.fn(() => Promise.resolve({ ok: true })),
@@ -126,6 +159,104 @@ describe('FilePreview unified code editor mode', () => {
     render(<FilePreview filePath="index.html" />)
     await waitFor(() => expect(screen.getByTestId('code-file-editor')).toBeInTheDocument())
     expect(tabLabels()).toEqual([])
+  })
+
+  it('shows a read-only badge to the right of LspStatusPill and passes readOnly to CodeFileEditor', async () => {
+    stubFile({ language: 'typescript', content: 'export const frozen = true\n', diff: '', readOnly: true })
+    render(<FilePreview filePath="snapshot/config.ts" />)
+    const editor = await screen.findByTestId('code-file-editor')
+    expect(editor).toHaveAttribute('data-readonly', 'true')
+    const badge = screen.getByTestId('file-preview-readonly-badge')
+    const lsp = screen.getByTestId('lsp-status-pill')
+    expect(badge).toHaveTextContent('Read Only')
+    expect(Boolean(lsp.compareDocumentPosition(badge) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
+  })
+
+  it('preserves unsaved draft and ACP buffer when a delayed refresh marks the file read-only, and refreshes on permission failure', async () => {
+    let resolveRefresh!: (val: { path: string; content: string; language: string; readOnly?: boolean }) => void
+    const readProjectFile = vi.fn()
+      .mockResolvedValueOnce({ path: 'src/a.ts', content: 'v1', language: 'typescript' })
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveRefresh = resolve }))
+      .mockResolvedValueOnce({ path: 'src/a.ts', content: 'v1', language: 'typescript', readOnly: true })
+    const setUnsavedEditorBuffer = vi.fn(() => Promise.resolve())
+    let fileListener: (() => void) | undefined
+    const w = globalThis.window as unknown as Record<string, unknown>
+    w.app = {
+      getGitDiffFile: () => Promise.resolve({ path: 'src/a.ts', diff: '' }),
+      readProjectFile,
+      onContentZoom: () => () => {},
+      onFileChangeEvent: (cb: () => void) => { fileListener = cb; return () => {} },
+      setUnsavedEditorBuffer,
+      saveFile: vi.fn(() => Promise.resolve({ ok: true })),
+    }
+
+    vi.useFakeTimers()
+    try {
+      render(<FilePreview filePath="src/a.ts" />)
+      await act(async () => { await Promise.resolve() })
+      expect(screen.getByTestId('code-file-editor')).toHaveAttribute('data-content', 'v1')
+
+      fireEvent.click(screen.getByTestId('code-edit'))
+      expect(setUnsavedEditorBuffer).toHaveBeenCalledWith('/proj/src/a.ts', 'draft')
+
+      act(() => {
+        fileListener?.()
+        vi.advanceTimersByTime(350)
+      })
+      expect(readProjectFile).toHaveBeenCalledTimes(2)
+
+      await act(async () => {
+        resolveRefresh({ path: 'src/a.ts', content: 'v1', language: 'typescript', readOnly: true })
+        await Promise.resolve()
+      })
+      expect(screen.getByTestId('code-file-editor')).toHaveAttribute('data-readonly', 'true')
+      expect(screen.getByTestId('code-file-editor')).toHaveAttribute('data-content', 'draft')
+      expect(screen.getByTitle('Unsaved changes (Read Only)')).toBeInTheDocument()
+      expect(setUnsavedEditorBuffer).not.toHaveBeenLastCalledWith('/proj/src/a.ts', null)
+
+      fireEvent.click(screen.getByTestId('code-save-fail'))
+      await act(async () => { await Promise.resolve() })
+      expect(readProjectFile).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('clears stale saved draft when a clean refresh replaces the file with a read-only snapshot', async () => {
+    const readProjectFile = vi.fn()
+      .mockResolvedValueOnce({ path: 'src/a.ts', content: 'v1', language: 'typescript' })
+      .mockResolvedValueOnce({ path: 'src/a.ts', content: 'v2-snapshot', language: 'typescript', readOnly: true })
+    const w = globalThis.window as unknown as Record<string, unknown>
+    w.app = {
+      getGitDiffFile: () => Promise.resolve({ path: 'src/a.ts', diff: '' }),
+      readProjectFile,
+      onContentZoom: () => () => {},
+      setUnsavedEditorBuffer: vi.fn(() => Promise.resolve()),
+      saveFile: vi.fn(() => Promise.resolve({ ok: true })),
+    }
+    render(<FilePreview filePath="src/a.ts" />)
+    await screen.findByTestId('code-file-editor')
+    fireEvent.click(screen.getByTestId('code-save'))
+    await waitFor(() => {
+      expect(screen.getByTestId('code-file-editor')).toHaveAttribute('data-content', 'v2-snapshot')
+      expect(screen.getByTestId('code-file-editor')).toHaveAttribute('data-readonly', 'true')
+    })
+  })
+
+  it('hides the read-only badge and keeps writable files editable', async () => {
+    stubFile({ language: 'typescript', content: 'export const mutable = true\n', diff: '' })
+    render(<FilePreview filePath="src/config.ts" />)
+    const editor = await screen.findByTestId('code-file-editor')
+    expect(editor).toHaveAttribute('data-readonly', 'false')
+    expect(screen.queryByTestId('file-preview-readonly-badge')).toBeNull()
+  })
+
+  it('shows a read-only badge and passes readOnly to MarkdownEditor for read-only markdown', async () => {
+    stubFile({ language: 'markdown', content: '# Snapshot\n', diff: '', readOnly: true })
+    render(<FilePreview filePath="snapshot/guide.md" />)
+    const editor = await screen.findByTestId('markdown-editor')
+    expect(editor).toHaveAttribute('data-readonly', 'true')
+    expect(screen.getByTestId('file-preview-readonly-badge')).toHaveTextContent('Read Only')
   })
 })
 

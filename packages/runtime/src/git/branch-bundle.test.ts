@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
-import { ANCESTRY_PAGE, applyIncomingBranch, branchRelations, exportBranchBundle, findCommonAncestor, presentCommits, readAncestryPage, readBranchTips, readBundleHaves } from './branch-bundle'
+import { ANCESTRY_PAGE, applyIncomingBranch, branchRelations, exportBranchBundle, findCommonAncestor, presentCommits, readAncestryPage, readBranchTips, readBranchTipsWithChanges, readBundleHaves } from './branch-bundle'
 import { worktreeGit } from './worktree-ops'
 
 function git(cwd: string, args: string[]): string {
@@ -213,6 +213,14 @@ describe('branch bundle', () => {
     expect(tips.find((tip) => tip.name === 'feat/x')).toMatchObject({ head })
     expect(tips.find((tip) => tip.name === 'feat/x')?.worktreePath).toBeTruthy()
     expect(tips.find((tip) => tip.name === 'main')?.worktreePath).toBeUndefined()
+  })
+
+  it('includes untracked file lines in branch tip dirty stats', async () => {
+    commit(source, 'a.txt', 'one\n')
+    writeFileSync(join(source, 'a.txt'), 'one\ntwo\n')
+    writeFileSync(join(source, 'new.txt'), 'l1\nl2\nl3\n')
+    const tips = await readBranchTipsWithChanges(g, source)
+    expect(tips.find((tip) => tip.name === 'feat/x')?.dirty).toEqual({ files: 2, insertions: 4, deletions: 0 })
   })
 
   it('classifies incoming tips against local branches', async () => {

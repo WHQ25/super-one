@@ -43,6 +43,7 @@ import {
   readLocalBranchNames,
   parseGitStatusOutput,
   parseGitStatusFiles,
+  readDirtyShortstat,
   resolveEntryStatusPair,
   GIT_TREE_STATUS_ARGS,
   type GitStatusPair,
@@ -55,7 +56,6 @@ import { AsyncCoalescer } from '@superone/runtime/async-coalescer'
 import { deferredPhoneConnection } from './node-host/deferred-phone-connection'
 import type { PhoneConnection, PhoneLink } from './node-host/phone-endpoint'
 import { meshActiveDomain } from './node-host/mesh-domain-ref'
-import { countAddedLines } from './git/git-added-lines'
 import { activateWorktree, assignBranch, getCheckedOutBranches, getHandoffPreview, getWorktreeInfo, gitErrorMessage, handoffToLocal } from './git/worktree-ops'
 import { invalidateLocalGitReads, mainCheckoutOfLinkedWorktree } from './git/git-read-cache'
 import { is } from '@electron-toolkit/utils'
@@ -3743,32 +3743,13 @@ function registerIpcHandlers(): void {
         }
         const status = await gitRun(folderPath, ['status', '--porcelain', '-uall'], undefined, GIT_READ_OPTS)
         const files = status ? status.split('\n').filter(Boolean).length : 0
-        let insertions = 0
-        let deletions = 0
-        if (files > 0) {
-          try {
-            const shortstat = await gitRun(folderPath, ['diff', 'HEAD', '--shortstat'], undefined, GIT_READ_OPTS)
-            const insMatch = shortstat.match(/(\d+) insertion/)
-            const delMatch = shortstat.match(/(\d+) deletion/)
-            if (insMatch) insertions = parseInt(insMatch[1])
-            if (delMatch) deletions = parseInt(delMatch[1])
-          } catch {
-            /* no HEAD yet or no tracked changes */
-          }
-          try {
-            const untrackedRaw = await gitRun(folderPath, ['ls-files', '--others', '--exclude-standard', '-z'], undefined, GIT_READ_OPTS)
-            const untracked = untrackedRaw ? untrackedRaw.split('\0').filter(Boolean) : []
-            for (const rel of untracked) {
-              try {
-                insertions += await countAddedLines(join(folderPath, rel))
-              } catch {
-                /* skip unreadable */
-              }
-            }
-          } catch {
-            /* no untracked or git unavailable */
-          }
-        }
+        const { insertions, deletions } = files > 0
+          ? await readDirtyShortstat(
+              folderPath,
+              (args) => gitRun(folderPath, args, undefined, GIT_READ_OPTS),
+              { hasUntracked: /^\?\? /m.test(status) },
+            )
+          : { insertions: 0, deletions: 0 }
         const elapsed = Date.now() - startedAt
         if (elapsed > GIT_INFO_SLOW_MS) logSlowGit('GIT_INFO', folderPath, elapsed, `changedFiles=${files}`)
         return {

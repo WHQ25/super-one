@@ -13,17 +13,17 @@ type Entry = { pending: Promise<unknown>; expires: number }
 const clients = new WeakMap<Client, Map<string, Entry>>()
 /** The last value each read returned. Expiry and invalidation leave it, so a revisit can paint it while the read runs again. */
 const latest = new WeakMap<Client, Map<string, unknown>>()
-const keyFor = (type: string, project: string) => JSON.stringify([project, type])
+const keyFor = (type: string, project: string, cwd?: string) =>
+  cwd ? JSON.stringify([project, type, cwd]) : JSON.stringify([project, type])
 
-/** Short-lived, connection-local reads. Mutations and turn completion invalidate the project. */
-export function requestGitResource<T extends keyof Resources>(client: Client, type: T, projectPath: string): Promise<Resources[T]> {
+export function requestGitResource<T extends keyof Resources>(client: Client, type: T, projectPath: string, cwd?: string): Promise<Resources[T]> {
   let cache = clients.get(client)
   if (!cache) { cache = new Map(); clients.set(client, cache) }
-  const key = keyFor(type, projectPath)
+  const key = keyFor(type, projectPath, cwd)
   const previous = cache.get(key)
   if (previous && previous.expires > Date.now()) return previous.pending as Promise<Resources[T]>
   const entry: Entry = { pending: Promise.resolve(), expires: Infinity }
-  entry.pending = projectRpc(client, projectPath, type).then(value => {
+  entry.pending = projectRpc(client, projectPath, type, cwd ? { cwd } : {}).then(value => {
     if (!value || (value as { error?: string }).error) throw new Error((value as { error?: string })?.error || 'Git info unavailable')
     entry.expires = Date.now() + (type === 'git.status' ? 5_000 : 30_000)
     let result: unknown = value
@@ -48,14 +48,16 @@ export function requestGitResource<T extends keyof Resources>(client: Client, ty
   return entry.pending as Promise<Resources[T]>
 }
 
-/** The project's last read of this resource on the connection, however old; undefined before the first. */
-export function peekGitResource<T extends keyof Resources>(client: Client, type: T, projectPath: string): Resources[T] | undefined {
-  return latest.get(client)?.get(keyFor(type, projectPath)) as Resources[T] | undefined
+export function peekGitResource<T extends keyof Resources>(client: Client, type: T, projectPath: string, cwd?: string): Resources[T] | undefined {
+  return latest.get(client)?.get(keyFor(type, projectPath, cwd)) as Resources[T] | undefined
 }
 
-export function invalidateGitResources(client: Client, projectPath?: string): void {
+export function invalidateGitResources(client: Client, projectPath?: string, type?: keyof Resources): void {
   const cache = clients.get(client)
   if (!cache) return
-  if (!projectPath) { cache.clear(); return }
-  for (const key of cache.keys()) if (JSON.parse(key)[0] === projectPath) cache.delete(key)
+  if (!projectPath && !type) { cache.clear(); return }
+  for (const key of cache.keys()) {
+    const [keyProject, keyType] = JSON.parse(key) as [string, string]
+    if ((!projectPath || keyProject === projectPath) && (!type || keyType === type)) cache.delete(key)
+  }
 }

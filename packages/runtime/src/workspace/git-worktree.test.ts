@@ -79,6 +79,16 @@ describe('WorkspaceGitService worktree activate', () => {
     expect((st.insertions ?? 0) + (st.deletions ?? 0)).toBeGreaterThan(0)
   })
 
+  it('status counts lines in untracked text files and skips binaries', async () => {
+    writeFileSync(join(dir, 'README.md'), 'hi\nsecond\n')
+    writeFileSync(join(dir, 'added.ts'), 'a\nb\nc')
+    writeFileSync(join(dir, 'blob.bin'), Buffer.from([0x00, 0x0a, 0x0a]))
+    const st = await svc.status('p1')
+    expect(st.dirty).toBe(true)
+    expect(st.insertions).toBe(4)
+    expect(st.deletions).toBe(0)
+  })
+
   it('reports unpushed work on request, with and without an upstream', async () => {
     expect(await svc.status('p1')).not.toHaveProperty('unpushedCommits')
     // No upstream: commits on no remote count as unpushed.

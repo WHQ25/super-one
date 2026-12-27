@@ -196,8 +196,8 @@ function ExistingRow(props: {
           {detached ? `${t('Detached')} ${shortHead}` : props.entry.branch}
         </Text>
         {props.dirty ? (
-          <Text numberOfLines={1} style={{ fontSize: 12, color: colors.warning }}>
-            <DiffStat dirty={props.dirty} />
+          <Text numberOfLines={1} style={{ fontSize: 12, color: props.dirty.files > 0 ? colors.warning : colors.mutedForeground }}>
+            {props.dirty.files > 0 ? <DiffStat dirty={props.dirty} /> : t('Clean worktree')}
           </Text>
         ) : null}
       </View>

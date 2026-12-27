@@ -3,7 +3,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import {
   sanitizeGitRef as sanitizeGitRefCore,
   gitErrorMessage,
-  parseShortstat,
+  readDirtyShortstat,
   parseWorktreePorcelain,
   ghRun,
   gitRun,
@@ -177,8 +177,9 @@ export class WorkspaceGitService {
       const raw = await this.read(cwd, ['status', '--porcelain=v1', '-b', '-uall'])
       const parsed = parseBranchPorcelain(raw)
       const dirty = parsed.porcelain.trim().length > 0
-      // shortstat only when dirty — clean trees skip the extra git invocation.
-      const shortstat = dirty ? await this.shortstatAt(cwd) : { insertions: 0, deletions: 0 }
+      const shortstat = dirty
+        ? await readDirtyShortstat(cwd, (args) => this.read(cwd, args), { hasUntracked: /^\?\? /m.test(parsed.porcelain) })
+        : { insertions: 0, deletions: 0 }
       return {
         isRepo: true,
         branch: parsed.branch,
@@ -215,14 +216,6 @@ export class WorkspaceGitService {
       return { upstream: null, ...(Number.isSafeInteger(count) ? { unpushedCommits: count } : {}) }
     } catch {
       return { upstream: null }
-    }
-  }
-
-  private async shortstatAt(cwd: string): Promise<{ insertions: number; deletions: number }> {
-    try {
-      return parseShortstat(await this.read(cwd, ['diff', 'HEAD', '--shortstat']))
-    } catch {
-      return { insertions: 0, deletions: 0 }
     }
   }
 

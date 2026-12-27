@@ -49,4 +49,35 @@ describe('fetchShellDetails', () => {
       .filter(([method]) => method === 'harness.projectResources').length
     expect(resourceCalls).toBe(1)
   })
+
+  it('reads linked worktree dirty stats via the owning project with cwd', async () => {
+    const resolveProject = vi.fn(async (path: string) => {
+      if (path !== '/repo') throw new Error('Project is no longer registered')
+      return { environmentId: 'desktop', projectId: 'p' }
+    })
+    const request = vi.fn(async (method: string, payload?: Record<string, unknown>) => {
+      if (method === 'git.worktreeInfo') {
+        return {
+          isWorktree: false,
+          currentBranch: 'main',
+          entries: [
+            { path: '/repo', branch: 'main', head: '1111111', isMain: true, isCurrent: true },
+            { path: '/wt/feat', branch: 'feat', head: '2222222', isMain: false, isCurrent: false },
+          ],
+        }
+      }
+      if (method === 'git.status') {
+        return payload?.cwd === '/wt/feat'
+          ? { branch: 'feat', porcelain: ' M a.ts\n?? b.ts\n', insertions: 15, deletions: 2 }
+          : { branch: 'main', porcelain: '', insertions: 0, deletions: 0 }
+      }
+      return null
+    })
+    const client = { rpc: request, resolveProject } as unknown as RelayClient
+
+    const details = await fetchShellDetails(client, '/repo', 'claude', false, true)
+
+    expect(details.worktreeDirty['/wt/feat']).toEqual({ files: 2, insertions: 15, deletions: 2 })
+    expect(request).toHaveBeenCalledWith('git.status', { projectId: 'p', cwd: '/wt/feat' }, { environmentId: 'desktop' })
+  })
 })

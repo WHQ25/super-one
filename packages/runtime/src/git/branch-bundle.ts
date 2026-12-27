@@ -14,7 +14,7 @@ import type { BranchImportConflictMode, BranchImportResult, BranchRelation, Bran
 import { gitErrorMessage, sanitizeGitRef } from './sanitize-ref'
 import { isGitRemoteName } from './fetch'
 import { parseWorktreePorcelain } from './worktree-porcelain'
-import { parseShortstat } from './shortstat'
+import { readDirtyShortstat } from './added-lines'
 import { withRepoLock } from './repo-lock'
 import { writeWorkingTree, type WorktreeGit } from './worktree-ops'
 
@@ -206,11 +206,16 @@ export async function readBranchTipsWithChanges(git: WorktreeGit, root: string):
   const tips = await readBranchTips(git, root)
   let probes = 0
   return Promise.all(tips.map(async (tip): Promise<BranchTip> => {
-    if (!tip.worktreePath || probes++ >= MAX_DIRTY_PROBES) return tip
-    const porcelain = await git.read(tip.worktreePath, ['status', '--porcelain']).catch(() => '')
+    const worktreePath = tip.worktreePath
+    if (!worktreePath || probes++ >= MAX_DIRTY_PROBES) return tip
+    const porcelain = await git.read(worktreePath, ['status', '--porcelain', '-uall']).catch(() => '')
     const files = porcelain.split('\n').filter(Boolean).length
     if (!files) return tip
-    const stat = parseShortstat(await git.read(tip.worktreePath, ['diff', 'HEAD', '--shortstat']).catch(() => ''))
+    const stat = await readDirtyShortstat(
+      worktreePath,
+      (args) => git.read(worktreePath, args),
+      { hasUntracked: /^\?\? /m.test(porcelain) },
+    )
     return { ...tip, dirty: { files, ...stat } }
   }))
 }

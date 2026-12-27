@@ -5,6 +5,12 @@
 export { sanitizeGitRef, gitErrorMessage, isNotGitRepoError } from './sanitize-ref'
 export { parseShortstat } from './shortstat'
 export {
+  countAddedLines,
+  resetAddedLinesCache,
+  addedLinesReadCount,
+  readDirtyShortstat,
+} from './added-lines'
+export {
   parseWorktreePorcelain,
   type WorktreePorcelainEntry,
 } from './worktree-porcelain'

@@ -2358,7 +2358,7 @@ export function MobileApp() {
    */
   const openGitPage = () => {
     setScreen('branch')
-    void refreshGitInfo(project?.path).catch(() => {})
+    void refreshGitInfo(project?.path, true).catch(() => {})
     const client = clientRef.current
     const request = ++shellDetailsRequestRef.current
     if (client && project) void requestGitResource(client, 'git.branches', project.path).then(result => {
@@ -3014,7 +3014,10 @@ export function MobileApp() {
       setScreen('files')
       runUiAction(() => loadDirectory(dirPath, targetProject.path), setStatus, 'failed to load directory')
     },
-    onLoadShellDetails: () => { void loadShellDetails(selectedProvider, project, false, true) },
+    onLoadShellDetails: () => {
+      if (clientRef.current && project) invalidateGitResources(clientRef.current, project.path, 'git.status')
+      void loadShellDetails(selectedProvider, project, false, true)
+    },
   })
   useLayoutEffect(() => { addProjectEnvIdRef.current = multiDeviceActions.addProjectEnvId })
   const isGitRepo = gitInfo ? Boolean(gitInfo.branch || gitInfo.head) : worktreeInfo ? Boolean(worktreeInfo.isWorktree || worktreeInfo.currentBranch) : null
@@ -3086,7 +3089,7 @@ export function MobileApp() {
   const refreshAfterWorktreeWrite = async () => {
     const client = clientRef.current
     if (client && project) invalidateGitResources(client, project.path)
-    await loadShellDetails().catch(() => {})
+    await loadShellDetails(selectedProvider, project, false, true).catch(() => {})
   }
   const worktreeSessionPath = sessionWorktree.isWorktree && !sessionWorktree.removed ? sessionWorktree.worktreePath : null
   /** The worktree a started session runs in, read live like the header chip; null once it is gone. */
@@ -3127,6 +3130,7 @@ export function MobileApp() {
       multiDeviceActions.onDismissWorkspaceDevicePopover()
       setWorktreeDraft(worktreeSelection)
       setScreen('worktree')
+      if (clientRef.current && project) invalidateGitResources(clientRef.current, project.path, 'git.status')
       void loadShellDetails(selectedProvider, project, false, true)
     },
   }

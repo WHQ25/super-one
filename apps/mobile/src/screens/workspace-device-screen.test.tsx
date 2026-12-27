@@ -102,4 +102,37 @@ describe('WorkspaceDeviceScreen', () => {
     await fireEvent.press(view.getByTestId('workspace-panel-tab-worktree'))
     expect(view.getByText('This session cannot fork to a worktree.')).toBeTruthy()
   })
+
+  it('hides uncommitted summary on clean branch and shows clean label on clean worktree', async () => {
+    const view = await renderScreen(
+      <WorkspaceDeviceScreen
+        onClose={jest.fn()}
+        branches={['main']}
+        currentBranch="main"
+        dirty={{ files: 0, insertions: 0, deletions: 0 }}
+        onSwitchBranch={jest.fn(async () => {})}
+        onCreateBranch={jest.fn(async () => {})}
+        worktreeSelection={{ kind: 'local' }}
+        onWorktreeSelectionChange={jest.fn()}
+        worktreeInfo={{
+          isWorktree: false,
+          currentBranch: 'main',
+          entries: [
+            { path: '/repo', branch: 'main', head: '1111111', isMain: true, isCurrent: true },
+            { path: '/wt/clean', branch: 'feat/clean', head: '2222222', isMain: false, isCurrent: false },
+            { path: '/wt/dirty', branch: 'feat/dirty', head: '3333333', isMain: false, isCurrent: false },
+          ],
+        }}
+        worktreeDirty={{
+          '/wt/clean': { files: 0, insertions: 0, deletions: 0 },
+          '/wt/dirty': { files: 2, insertions: 10, deletions: 1 },
+        }}
+      />,
+    )
+
+    expect(view.queryByText(/uncommitted:/)).toBeNull()
+    await fireEvent.press(view.getByTestId('workspace-panel-tab-worktree'))
+    expect(view.getByText('Clean worktree')).toBeTruthy()
+    expect(view.getByText(/2 files/)).toBeTruthy()
+  })
 })

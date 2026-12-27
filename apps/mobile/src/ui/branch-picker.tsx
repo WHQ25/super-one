@@ -76,7 +76,7 @@ export function BranchPicker(props: {
         {current ? row(current, current, () => {}, true, (
           <>
             <Text numberOfLines={1} style={{ fontSize: 14, color: colors.foreground }}>{current}</Text>
-            {props.dirty ? <DirtySummary dirty={props.dirty} /> : null}
+            {props.dirty && props.dirty.files > 0 ? <DirtySummary dirty={props.dirty} /> : null}
           </>
         ), <Check size={16} color={colors.primary} />) : null}
         {others.length ? <>

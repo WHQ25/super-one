@@ -40,7 +40,7 @@ export async function fetchShellDetails(
   // The desktop labels each dirty worktree row `N files +ins -del`; only a
   // per-path `get_git_info` can answer that, and a failure just leaves the row silent.
   await Promise.all((includeWorktreeDirty ? worktree?.entries ?? [] : []).filter((entry) => !entry.isMain).map(async (entry) => {
-    const info = await requestGitResource(client, 'git.status', entry.path).catch(() => null) as ShellGitInfo | null
+    const info = await requestGitResource(client, 'git.status', projectPath, entry.path).catch(() => null) as ShellGitInfo | null
     if (info?.dirty) worktreeDirty[entry.path] = info.dirty
   }))
   return {

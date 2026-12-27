@@ -52,4 +52,16 @@ describe('project git freshness', () => {
     await requestGitResource(client, 'git.status', '/a')
     expect(peekGitResource(client, 'git.status', '/a')).toMatchObject({ branch: 'next' })
   })
+  it('routes worktree status through the owning project with cwd and invalidates by resource type', async () => {
+    const client = { resolveProject: resolveTestProject, rpc: vi.fn(async () => ({ branch: 'wt', porcelain: '?? new.ts\n', insertions: 7, deletions: 0, branches: ['main'] })) }
+    await requestGitResource(client, 'git.status', '/a')
+    await requestGitResource(client, 'git.status', '/a', '/wt/a')
+    await requestGitResource(client, 'git.branches', '/a')
+    expect(client.rpc).toHaveBeenCalledWith('git.status', { projectId: 'p', cwd: '/wt/a' }, { environmentId: 'desktop' })
+    invalidateGitResources(client, '/a', 'git.status')
+    await requestGitResource(client, 'git.status', '/a')
+    await requestGitResource(client, 'git.status', '/a', '/wt/a')
+    await requestGitResource(client, 'git.branches', '/a')
+    expect(client.rpc).toHaveBeenCalledTimes(5)
+  })
 })

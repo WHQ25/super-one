@@ -38,7 +38,9 @@ import { enqueueTranscriptWrite, flushTranscriptWrites, holdTranscriptCover } fr
 import { randomId } from './ids'
 import { logDetail } from './relay-debug'
 import { newMessageId } from '@superone/shared/message-id'
+import { isBotHomeId } from '@superone/shared/bot-home'
 import { isDuplicateSend } from '@superone/shared/send-failure'
+import { MobileBotHomeClient } from './bot-home-client'
 import { createSessionPayload } from './runtime-create-session'
 import { runtimeSessionRef, readRuntimeSession } from './runtime-session-rpc'
 import { environmentServes } from './environment-methods'
@@ -139,6 +141,9 @@ export class ChatRuntime {
   /** Request ids the phone already answered, so a replayed `ask_user_question` cannot reopen the sheet. */
   private resolvedQuestionIds = new Set<string>()
   private resolvedPermissionIds = new Set<string>()
+  private botHomeClients = new Map<string, MobileBotHomeClient>()
+  private botHomePollTimer: ReturnType<typeof setInterval> | null = null
+  private botHomeSyncInFlight = false
   readonly widgetComposers: WidgetComposerClient
 
   constructor(
@@ -163,7 +168,156 @@ export class ChatRuntime {
     void this.control(method, payload).catch(error => this.hooks.onCommandError?.(error instanceof Error ? error.message : String(error)))
   }
 
+  private botHomeClientFor(environmentId = this.sourceEnvironmentId ?? 'local'): MobileBotHomeClient {
+    let client = this.botHomeClients.get(environmentId)
+    if (!client) {
+      client = new MobileBotHomeClient(this.client, environmentId)
+      this.botHomeClients.set(environmentId, client)
+    }
+    return client
+  }
+
+  private stopBotHomePolling(): void {
+    if (this.botHomePollTimer) {
+      clearInterval(this.botHomePollTimer)
+      this.botHomePollTimer = null
+    }
+  }
+
+  private projectBotHomeState(botId: string, environmentId: string): void {
+    const state = this.botHomeClientFor(environmentId).stateFor(botId)
+    const messages: ChatMessage[] = state.entries.map((entry) => ({
+      id: entry.entryId,
+      role: entry.authorKind === 'user' ? 'user' : 'assistant',
+      status: entry.status === 'streaming'
+        ? 'streaming'
+        : entry.status === 'failed'
+          ? 'error'
+          : entry.status === 'cancelled'
+            ? 'interrupted'
+            : 'complete',
+      content: [{ type: 'text', text: entry.text }],
+      createdAt: entry.createdAt,
+      providerId: String(this.provider),
+    }))
+    const pendingPermissions: PermissionRequest[] = []
+    let pendingPlanApproval: SessionState['pendingPlanApproval'] = null
+    let pendingQuestion: SessionState['pendingQuestion'] = null
+
+    for (const interaction of state.pendingInteractions) {
+      if (interaction.interactionKind === 'permission') {
+        pendingPermissions.push({
+          requestId: interaction.questionId,
+          toolName: interaction.toolName ?? 'Bot',
+          input: {},
+          decisionReason: interaction.prompt,
+          allowAlwaysAllow: interaction.options?.includes('allow_always') ?? false,
+        })
+      } else if (interaction.interactionKind === 'plan_approval') {
+        if (!pendingPlanApproval) {
+          pendingPlanApproval = {
+            requestId: interaction.questionId,
+            planContent: interaction.prompt,
+            planFilePath: '',
+            allowedPrompts: [],
+          }
+        }
+      } else if (!pendingQuestion) {
+        const questions = interaction.questions?.length
+          ? interaction.questions.map((q) => ({
+              question: q.question,
+              header: q.header ?? 'Bot',
+              options: (q.options ?? []).map((opt) => ({ label: opt.label, description: opt.description ?? '' })),
+              multiSelect: q.multiSelect === true,
+            }))
+          : [{
+              question: interaction.prompt,
+              header: 'Bot',
+              options: (interaction.options ?? []).map((opt) => ({ label: opt, description: '' })),
+              multiSelect: false,
+            }]
+        pendingQuestion = {
+          requestId: interaction.questionId,
+          questions,
+        }
+      }
+    }
+
+    const hasStreaming = state.entries.some((e) => e.status === 'streaming')
+    const hasActiveTask = state.tasks.some((t) => t.status === 'open' || t.status === 'running')
+    this.session = {
+      ...this.session,
+      messages,
+      pendingPermissions,
+      pendingPlanApproval,
+      pendingQuestion,
+      status: hasStreaming ? 'streaming' : 'idle',
+      awaitingAssistantReply: hasActiveTask && !hasStreaming,
+    }
+    this.dirty = true
+    this.flush()
+  }
+
+  async syncBotHome(): Promise<void> {
+    if (!isBotHomeId(this.sessionId) || this.botHomeSyncInFlight) return
+    const botId = this.sessionId.slice('bot-home:'.length)
+    const envId = this.sourceEnvironmentId ?? 'local'
+    this.botHomeSyncInFlight = true
+    try {
+      const homeClient = this.botHomeClientFor(envId)
+      const state = homeClient.stateFor(botId)
+      if (state.lastChangeSeq === 0 && state.entries.length === 0) {
+        await homeClient.openAndLoad(botId)
+      } else {
+        await homeClient.catchUp(botId)
+      }
+      if (this.sessionId !== `bot-home:${botId}`) return
+      this.projectBotHomeState(botId, envId)
+      const latestPos = homeClient.stateFor(botId).entries.at(-1)?.position ?? 0
+      if (latestPos > homeClient.stateFor(botId).readPosition) {
+        await homeClient.markRead(botId, latestPos).catch(() => {})
+      }
+    } finally {
+      this.botHomeSyncInFlight = false
+    }
+  }
+
+  private startBotHomePolling(): void {
+    this.stopBotHomePolling()
+    this.botHomePollTimer = setInterval(() => {
+      void this.syncBotHome().catch(() => {})
+    }, 1500)
+  }
+
   async open(projectPath: string, sessionId: string, prepared?: RestoredSession | RestoredWindowSession, signal?: AbortSignal): Promise<void> {
+    if (isBotHomeId(sessionId)) {
+      const botId = sessionId.slice('bot-home:'.length)
+      const sameSession = this.projectPath === projectPath && this.sessionId === sessionId
+      this.projectPath = projectPath
+      this.sessionId = sessionId
+      const envId = this.sourceEnvironmentId ?? this.client.environmentId ?? 'local'
+      const homeClient = this.botHomeClientFor(envId)
+      if (!sameSession || homeClient.stateFor(botId).lastChangeSeq === 0) {
+        const loaded = await homeClient.openAndLoad(botId)
+        this.sourceEnvironmentId = loaded.open?.home.environmentId ?? envId
+      } else {
+        this.sourceEnvironmentId = envId
+        await homeClient.catchUp(botId)
+      }
+      if (signal?.aborted) {
+        const error = new Error('aborted')
+        error.name = 'AbortError'
+        throw error
+      }
+      this.projectBotHomeState(botId, envId)
+      const latestPos = homeClient.stateFor(botId).entries.at(-1)?.position ?? 0
+      if (latestPos > homeClient.stateFor(botId).readPosition) {
+        await homeClient.markRead(botId, latestPos).catch(() => {})
+      }
+      this.startBotHomePolling()
+      return
+    }
+    this.stopBotHomePolling()
     const releaseCover = holdTranscriptCover()
     try {
     this.enqueueTranscript()
@@ -726,6 +880,7 @@ export class ChatRuntime {
   }
 
   dispose(): void {
+    this.stopBotHomePolling()
     this.widgetComposers.dispose()
     this.inputRequestSends.clear()
     this.enqueueTranscript()
@@ -870,7 +1025,20 @@ export class ChatRuntime {
     const generation = this.restoreGeneration
     try {
       const { environmentId, sessionId, ultracode, claudeFastMode, ...payload } = cmd
-      const result = await this.client.controlledRpc({ environmentId, sessionId }, 'session.send', { ...payload, ...((ultracode !== undefined || claudeFastMode !== undefined) ? { options: { ultracode, claudeFastMode } } : {}) })
+      let result: unknown
+      if (isBotHomeId(sessionId)) {
+        const botId = sessionId.slice('bot-home:'.length)
+        const homeClient = this.botHomeClientFor(environmentId)
+        const sent = await homeClient.send(botId, payload.text, {
+          clientMessageId: payload.clientMessageId,
+          newContext: payload.text.trim() === '/new',
+        })
+        this.projectBotHomeState(botId, environmentId)
+        void this.syncBotHome().catch(() => {})
+        result = sent.deduplicated ? { duplicate: true } : sent
+      } else {
+        result = await this.client.controlledRpc({ environmentId, sessionId }, 'session.send', { ...payload, ...((ultracode !== undefined || claudeFastMode !== undefined) ? { options: { ultracode, claudeFastMode } } : {}) })
+      }
       if (generation === this.restoreGeneration && cmd.clientMessageId) {
         this.inputRequestSends.complete(cmd.clientMessageId)
         // The host already has this id (a stale Resend): nothing new will answer it.
@@ -1135,7 +1303,13 @@ export class ChatRuntime {
     this.dirty = true
     this.flush()
     try {
-      await this.control('session.interrupt')
+      if (isBotHomeId(this.sessionId)) {
+        const botId = this.sessionId.slice('bot-home:'.length)
+        await this.botHomeClientFor().cancel(botId)
+        await this.syncBotHome().catch(() => {})
+      } else {
+        await this.control('session.interrupt')
+      }
     } finally {
       if (this.interruptingSessionId === sessionId) {
         this.interruptingSessionId = null
@@ -1214,11 +1388,20 @@ export class ChatRuntime {
     // a refused answer leaves it in place to retry.
     this.answering.add(requestId)
     try {
-      await this.control('session.respondPermission', {
-        interactionId: requestId, decision: decision ? (alwaysAllow ? 'allow_always' : 'allow') : 'deny',
-        ...(reason ? { reason } : {}), ...(selectedSuggestions?.length ? { selectedSuggestions } : {}),
-        ...(formAnswers ? { formAnswers } : {}),
-      })
+      if (isBotHomeId(this.sessionId)) {
+        const botId = this.sessionId.slice('bot-home:'.length)
+        await this.botHomeClientFor().reply(botId, {
+          questionId: requestId,
+          answer: decision ? (alwaysAllow ? 'allow_always' : 'allow') : 'deny',
+        })
+        this.projectBotHomeState(botId, this.sourceEnvironmentId ?? 'local')
+      } else {
+        await this.control('session.respondPermission', {
+          interactionId: requestId, decision: decision ? (alwaysAllow ? 'allow_always' : 'allow') : 'deny',
+          ...(reason ? { reason } : {}), ...(selectedSuggestions?.length ? { selectedSuggestions } : {}),
+          ...(formAnswers ? { formAnswers } : {}),
+        })
+      }
     } finally { this.answering.delete(requestId) }
     if (pending?.requestKind !== 'input_request') {
       this.ingest([{ type: 'interaction_resolved', interactionType: 'permission', requestId }])
@@ -1227,6 +1410,15 @@ export class ChatRuntime {
   }
 
   async respondPlan(requestId: string, approved: boolean, feedback?: string): Promise<void> {
+    if (isBotHomeId(this.sessionId)) {
+      const botId = this.sessionId.slice('bot-home:'.length)
+      await this.botHomeClientFor().reply(botId, {
+        questionId: requestId,
+        answer: feedback ? { approved, feedback } : (approved ? 'approve' : 'reject'),
+      })
+      this.projectBotHomeState(botId, this.sourceEnvironmentId ?? 'local')
+      return
+    }
     await this.control('session.respondPlan', { interactionId: requestId, decision: approved ? 'approve' : 'reject', options: { ...(feedback ? { feedback } : {}) } })
   }
 
@@ -1246,7 +1438,16 @@ export class ChatRuntime {
     if (this.resolvedQuestionIds.has(requestId) || this.answering.has(requestId)) return
     // The question stays, showing the answer as sending, until the host accepts it.
     this.answering.add(requestId)
-    try { await this.control('session.respondQuestion', { interactionId: requestId, ...response }) }
+    try {
+      if (isBotHomeId(this.sessionId)) {
+        const botId = this.sessionId.slice('bot-home:'.length)
+        const answerValue = 'dismiss' in response ? null : (response.answers ?? response)
+        await this.botHomeClientFor().reply(botId, { questionId: requestId, answer: answerValue })
+        this.projectBotHomeState(botId, this.sourceEnvironmentId ?? 'local')
+      } else {
+        await this.control('session.respondQuestion', { interactionId: requestId, ...response })
+      }
+    }
     finally { this.answering.delete(requestId) }
     this.ingest([{ type: 'interaction_resolved', interactionType: 'question', requestId }])
     this.flush()

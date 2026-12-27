@@ -7,7 +7,6 @@ import { useMobileLocale } from '../i18n/context'
 import { CollapsiblePanel, WorkspaceSectionHeading } from '../ui/workspace-section-heading'
 import { runUiAction } from '../ui-action'
 
-/** A bot as the desktop's `bots.list` reports it. */
 export interface PhoneBotRow {
   id: string
   name: string
@@ -15,6 +14,7 @@ export interface PhoneBotRow {
   isMain: boolean
   state: string
   unread: number
+  homeId?: string
 }
 
 export async function readBots(client: RelayClient): Promise<PhoneBotRow[]> {
@@ -22,8 +22,34 @@ export async function readBots(client: RelayClient): Promise<PhoneBotRow[]> {
   return Array.isArray(result?.bots) ? result.bots : []
 }
 
-export async function openBotHome(client: RelayClient, botId: string): Promise<{ sessionId: string; projectPath: string }> {
-  return client.rpc('bots.openHome', { botId }) as Promise<{ sessionId: string; projectPath: string }>
+export async function openBotHome(
+  client: RelayClient,
+  botId: string,
+  options?: { useBotHome?: boolean },
+): Promise<{ sessionId: string; projectPath: string; homeId?: string }> {
+  if (options?.useBotHome !== false) {
+    try {
+      const opened = await client.rpc('bot.home.open', { botId }) as {
+        home?: { homeId: string; projectPath: string }
+        sessionId?: string
+        projectPath?: string
+      }
+      if (opened?.home?.homeId) {
+        return {
+          sessionId: opened.home.homeId,
+          projectPath: opened.home.projectPath,
+          homeId: opened.home.homeId,
+        }
+      }
+      if (opened?.sessionId && opened?.projectPath) {
+        return { sessionId: opened.sessionId, projectPath: opened.projectPath }
+      }
+    } catch (err) {
+      const code = (err as { code?: string })?.code
+      if (code !== 'method_not_found' && code !== 'capability_unavailable') throw err
+    }
+  }
+  return client.rpc('bots.openHome', { botId }) as Promise<{ sessionId: string; projectPath: string; homeId?: string }>
 }
 
 /**

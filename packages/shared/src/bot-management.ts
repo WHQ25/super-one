@@ -1,5 +1,31 @@
 import type { SessionAgentProfile } from './agent-types'
 import type { BotConfirmEnvironmentOption, BotMessageReaction, BotSpec, BotSummary, DeletedBotSummary } from './bot'
+import type {
+  BotHomeCancelInput,
+  BotHomeCancelResult,
+  BotHomeId,
+  BotHomeMarkReadInput,
+  BotHomeOpenResult,
+  BotHomeReadInput,
+  BotHomeReadPage,
+  BotHomeReplyInput,
+  BotHomeReplyResult,
+  BotHomeSendInput,
+  BotHomeSendResult,
+  BotHomeSubscribeInput,
+  BotHomeSubscribeResult,
+} from './bot-home'
+import type {
+  BotBehaviorDryRunResult,
+  BotBehaviorMode,
+  BotBehaviorTestResult,
+  BotBehaviorViewRef,
+  BotBehaviorsSummary,
+  BotBehaviorsView,
+  BotImportProgramEntry,
+  BotPipelineManifest,
+  BotRuntimeCapabilityView,
+} from './bot-program'
 import type { RoomMessage, RoomPostOptions, RoomSummary } from './bot-rooms'
 
 /** Desktop UI only: these channels are not agent tools or node RPC. */
@@ -9,6 +35,26 @@ export const BOT_CHANNELS = {
   create: 'bots:create',
   openHome: 'bots:open-home',
   rotateHome: 'bots:rotate-home',
+  homeOpen: 'bots:home-open',
+  homeRead: 'bots:home-read',
+  homeSubscribe: 'bots:home-subscribe',
+  homeSend: 'bots:home-send',
+  homeReply: 'bots:home-reply',
+  homeMarkRead: 'bots:home-mark-read',
+  homeCancel: 'bots:home-cancel',
+  homeChanged: 'bots:home-changed',
+  runtimes: 'bots:runtimes',
+  behaviors: 'bots:behaviors',
+  behaviorsSummary: 'bots:behaviors-summary',
+  savePipeline: 'bots:save-pipeline',
+  runBehaviorTests: 'bots:run-behavior-tests',
+  dryRunBehavior: 'bots:dry-run-behavior',
+  clearBehaviorLogs: 'bots:clear-behavior-logs',
+  setBehaviorMode: 'bots:set-behavior-mode',
+  commitBehaviors: 'bots:commit-behaviors',
+  deployBehaviors: 'bots:deploy-behaviors',
+  rollbackBehaviors: 'bots:rollback-behaviors',
+  rebaseBehaviors: 'bots:rebase-behaviors',
   update: 'bots:update',
   delete: 'bots:delete',
   deleted: 'bots:deleted',
@@ -22,8 +68,8 @@ export const BOT_CHANNELS = {
   files: 'bots:files',
   readFile: 'bots:read-file',
   writeFile: 'bots:write-file',
-  copyNoteToMachine: 'bots:copy-note-to-machine',
   routines: 'bots:routines',
+  sessions: 'bots:sessions',
   checkouts: 'bots:checkouts',
   tools: 'bots:tools',
   reloadTools: 'bots:reload-tools',
@@ -62,6 +108,7 @@ export const BOT_CHANNELS = {
 
 export interface BotHomeThreadRef {
   botId: string
+  homeId?: BotHomeId
   sessionId: string
   projectPath: string
 }
@@ -73,26 +120,12 @@ export interface BotVoiceSessionRef {
   homeSessionId: string
 }
 
-/**
- * The machine-store target of a bot's experience note: `browser/<domain>/<topic>.md`
- * or `computer|device/<platform>/<app>/<topic>.md` directly under `memory/`. A
- * note under `projects/` is keyed by repository, which the machine store does
- * not know, and stays with the bot; other notes have no machine equivalent.
- */
-export function botNoteMachineTarget(path: string):
-  | { family: 'browser'; domain: string; topic: string }
-  | { family: 'computer' | 'device'; platform: string; appId: string; topic: string }
-  | null {
-  const parts = path.split('/')
-  const topic = parts.at(-1)?.replace(/\.md$/, '')
-  if (!topic || topic === 'index' || !parts.at(-1)!.endsWith('.md')) return null
-  if (parts[0] === 'browser' && parts.length === 3) return { family: 'browser', domain: parts[1]!, topic }
-  if ((parts[0] === 'computer' || parts[0] === 'device') && parts.length === 4) return { family: parts[0], platform: parts[1]!, appId: parts[2]!, topic }
-  return null
-}
-
-/** A file the Bots page reads or edits: the bot's soul, the shared user file, or one memory note. */
-export type BotFileRef = { kind: 'soul' } | { kind: 'user' } | { kind: 'machine' } | { kind: 'note'; path: string }
+export type BotFileRef =
+  | { kind: 'soul' }
+  | { kind: 'user' }
+  | { kind: 'machine' }
+  | { kind: 'note'; path: string }
+  | { kind: 'program'; path: string }
 
 export interface BotMemoryNoteView {
   /** Under `memory/`, `/`-separated. */
@@ -154,14 +187,42 @@ export interface BotToolsView {
   secrets?: BotSecretSummary[]
 }
 
+export interface BotSessionDebugRow {
+  sessionId: string
+  projectPath: string
+  title: string
+  providerId: string
+  role: string
+  updatedAt: string
+}
+
 export interface BotManagementAPI {
   list(): Promise<BotSummary[]>
+  sessions?(botId: string): Promise<BotSessionDebugRow[]>
   agentProfiles?(): Promise<SessionAgentProfile[]>
   create?(input: { spec: BotSpec }): Promise<BotSummary>
-  /** The bot's Home Thread, created when it has none. */
   openHome(botId: string): Promise<BotHomeThreadRef>
-  /** `/new`: start a fresh Home Thread. */
   rotateHome(botId: string): Promise<BotHomeThreadRef>
+  homeOpen?(botId: string): Promise<BotHomeOpenResult>
+  homeRead?(input: BotHomeReadInput): Promise<BotHomeReadPage>
+  homeSubscribe?(input: BotHomeSubscribeInput): Promise<BotHomeSubscribeResult>
+  homeSend?(input: BotHomeSendInput): Promise<BotHomeSendResult>
+  homeReply?(input: BotHomeReplyInput): Promise<BotHomeReplyResult>
+  homeMarkRead?(input: BotHomeMarkReadInput): Promise<void>
+  homeCancel?(input: BotHomeCancelInput): Promise<BotHomeCancelResult>
+  onHomeChanged?(listener: (botId: string) => void): () => void
+  runtimes?(botId: string): Promise<BotRuntimeCapabilityView[]>
+  behaviors?(botId: string, ref?: BotBehaviorViewRef): Promise<BotBehaviorsView>
+  behaviorsSummary?(botId: string): Promise<BotBehaviorsSummary>
+  savePipeline?(botId: string, pipeline: BotPipelineManifest): Promise<BotBehaviorsView>
+  runBehaviorTests?(botId: string, scope: 'behaviors' | 'actions', file?: string): Promise<BotBehaviorTestResult>
+  dryRunBehavior?(botId: string, input: { scope: 'behaviors' | 'actions'; file: string; event?: unknown }): Promise<BotBehaviorDryRunResult>
+  clearBehaviorLogs?(botId: string, behaviorFile?: string): Promise<void>
+  setBehaviorMode?(botId: string, mode: BotBehaviorMode): Promise<BotBehaviorsView>
+  commitBehaviors?(botId: string, message?: string): Promise<BotBehaviorsView>
+  deployBehaviors?(botId: string, message?: string): Promise<BotBehaviorsView>
+  rollbackBehaviors?(botId: string, commitHash: string): Promise<BotBehaviorsView>
+  rebaseBehaviors?(botId: string): Promise<{ started: boolean; sessionId?: string; message?: string }>
   /** A definition the user edited on the Bots page; the page is the confirmation. */
   update(input: { id: string; spec: BotSpec }): Promise<BotSummary>
   /** The bot's home is archived, to restore it later, unless `deleteData` deletes it for good. */
@@ -185,8 +246,6 @@ export interface BotManagementAPI {
   /** The file's text; '' when it does not exist yet. */
   readFile(botId: string, file: BotFileRef): Promise<string>
   writeFile(botId: string, file: BotFileRef, text: string): Promise<void>
-  /** Copy one of the bot's experience notes into this machine's store, where every session reads it. */
-  copyNoteToMachine(botId: string, path: string): Promise<{ created: boolean }>
   routines(botId: string): Promise<BotRoutineView[]>
   /** The bot's own checkouts under `BOT_HOME/projects`. */
   checkouts(botId: string): Promise<string[]>
@@ -325,6 +384,7 @@ export interface BotImportContents {
   soulCut?: true
   servers: BotImportServer[]
   skills: Array<{ name: string; description: string }>
+  programs?: BotImportProgramEntry[]
   apps: string[]
   /** How many files the bot's memory holds. */
   memory: number
@@ -337,15 +397,15 @@ export interface BotImportContents {
   rest: { count: number; sample: string[] }
 }
 
-/** What the user unticked: these are not installed. */
 export interface BotImportExclusions {
   servers?: string[]
   skills?: string[]
+  programs?: string[]
 }
 
 export interface BotImportChoices {
   exclude?: BotImportExclusions
-  /** Also copy `BotImportContents.rest`, as it is. */
+  includePrograms?: boolean
   copyRest?: boolean
 }
 

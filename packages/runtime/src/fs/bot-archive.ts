@@ -14,6 +14,9 @@ import { parseSimpleFrontmatter } from './skills-discover'
 /** Left out of an export: checkouts belong to this machine, and so does what git or the host derive. */
 function exported(path: string): boolean {
   const top = path.replace(/^\.\//, '').split(/[\\/]/)[0]
+  const parts = pathParts(path)
+  if (parts.includes('.git') || ['.behaviors-runtime', '.actions-runtime'].includes(parts[0] ?? '')) return false
+  if (parts[0] === 'behaviors' && parts[1] === '.action-snapshots' && parts[2] === 'default') return false
   return top !== BOT_PROJECTS_DIRNAME && top !== '.trash'
 }
 
@@ -36,7 +39,7 @@ export async function extractBotArchive(file: string): Promise<ExtractedBotArchi
       cwd: dir,
       strict: true,
       // Never write outside the folder, never follow links out of it.
-      filter: (path) => !path.split(/[\\/]/).includes('..') && !path.startsWith('/'),
+      filter: (path, entry) => exported(path) && entry.type !== 'Link' && !path.split(/[\\/]/).includes('..') && !path.startsWith('/'),
     })
     const json = join(dir, BOT_JSON)
     if (!existsSync(json)) throw new Error('This archive has no bot.json; it is not a bot export.')
@@ -90,6 +93,7 @@ function pathParts(path: string): string[] {
 
 /** Never copied as it is, whatever is asked for: the checkouts, the definition, and Claude's skills folder (see `installBotArchive`). */
 function carried(parts: readonly string[]): boolean {
+  if (parts.includes('.git') || ['.behaviors-runtime', '.actions-runtime','.trash'].includes(parts[0] ?? '')) return false
   if (parts[0] === BOT_PROJECTS_DIRNAME || (parts.length === 1 && parts[0] === BOT_JSON.toLowerCase())) return false
   return !(parts[0] === '.claude' && parts[1] === 'skills')
 }
@@ -110,6 +114,7 @@ function keptRoots(only: readonly string[]): string[][] {
 export interface BotArchiveInstallOptions {
   /** Skills that are not copied. */
   skipSkills?: Iterable<string>
+  skipPaths?: readonly string[]
   /**
    * The files and folders, by their path in the home, that are copied besides
    * the skills. Everything is when this is absent.
@@ -149,6 +154,7 @@ export function listBotArchiveRest(dir: string, only: readonly string[]): string
  */
 export function installBotArchive(dir: string, botHome: string, options: BotArchiveInstallOptions = {}): void {
   const skip = new Set([...(options.skipSkills ?? [])].map((name) => name.toLowerCase()))
+  const excluded = (options.skipPaths ?? []).map(pathParts)
   const roots = options.only ? keptRoots(options.only) : null
   const unlinked = (source: string): boolean => !lstatSync(source).isSymbolicLink()
   cpSync(dir, botHome, {
@@ -157,6 +163,7 @@ export function installBotArchive(dir: string, botHome: string, options: BotArch
     filter: (source) => {
       const parts = pathParts(relative(dir, source))
       if (!parts.length) return true
+      if (keptPath(parts, excluded, false)) return false
       const stat = lstatSync(source)
       if (stat.isSymbolicLink() || !carried(parts)) return false
       if (parts[0] === '.agents' && parts[1] === 'skills' && parts[2] && skip.has(parts[2])) return false

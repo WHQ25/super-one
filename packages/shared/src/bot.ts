@@ -17,6 +17,7 @@ export const BOT_DESCRIPTION_MAX = 500
 export const BOT_PROJECTS_MAX = 20
 
 export const BOT_HARNESS_IDS = ['claude', 'codex', 'acp-grok', 'acp-antigravity', 'opencode', 'cursor', 'dsh'] as const satisfies readonly HarnessId[]
+export type BotHarnessId = (typeof BOT_HARNESS_IDS)[number]
 
 export interface BotRuntime {
   harnessId: HarnessId
@@ -25,6 +26,7 @@ export interface BotRuntime {
   model?: string
   effort?: string
   options?: AgentProfileOptions
+  serviceTier?: string | null
   permissionMode?: PermissionMode
   sandboxMode?: SandboxMode
 }
@@ -59,10 +61,18 @@ export const BOT_AVATAR_COLORS = [
   '#f43f5e',
 ] as const
 
+import type { BotHomeId } from './bot-home'
+import type { BotNamedRuntimeConfig, BotTaskBudget } from './bot-program'
+
 export interface BotAvatar {
   preset?: BotAvatarPreset
   emoji?: string
   color?: string
+}
+
+export interface BotDecisionModel {
+  credentialId: string
+  modelId: string
 }
 
 export interface BotSpec {
@@ -71,13 +81,16 @@ export interface BotSpec {
   description: string
   avatar?: BotAvatar
   runtime: BotRuntime
+  runtimes?: BotNamedRuntimeConfig[]
+  budget?: BotTaskBudget
+  decisionModel?: BotDecisionModel
+  decisionModels?: BotDecisionModel[]
   computer: BotComputer
   projects?: BotProject[]
 }
 
-/** What a bot-owned session is for (proposal §4). */
-export type BotRole = 'home' | 'run' | 'room' | 'work' | 'voice'
-export const BOT_ROLES: readonly BotRole[] = ['home', 'run', 'room', 'work', 'voice']
+export type BotRole = 'home' | 'run' | 'room' | 'work' | 'voice' | 'consultation' | 'review'
+export const BOT_ROLES: readonly BotRole[] = ['home', 'run', 'room', 'work', 'voice', 'consultation', 'review']
 
 /** What the bot's row shows. `waiting` is a pending approval or question in the Home Thread. */
 export type BotState = 'idle' | 'working' | 'waiting' | 'paused'
@@ -91,10 +104,9 @@ export interface BotSummary {
   isMain: boolean
   harnessId: HarnessId
   acpAgentId?: string
-  /** `BOT_HOME`: the Home Thread's cwd and the project the bot's sessions live in. */
   homePath: string
-  /** The newest home session, when one exists. */
-  homeSessionId?: string
+  homeId?: BotHomeId
+  homeSessionId?: string | null
   state: BotState
   unread: number
   lastReplyPreview?: string
@@ -143,9 +155,25 @@ function text(value: unknown): string | undefined {
 const PERMISSION_MODES: readonly PermissionMode[] = ['default', 'acceptEdits', 'bypassPermissions', 'plan', 'dontAsk', 'auto', 'agent']
 const SANDBOX_MODES: readonly SandboxMode[] = ['off', 'on', 'auto']
 
+function parseRuntimeOptions(harnessId: HarnessId, raw: unknown): Parsed<AgentProfileOptions | undefined> {
+  if (raw === undefined) return { ok: true, value: undefined }
+  if (!isRecord(raw)) return { ok: false, error: 'runtime.options must be an object.' }
+  const allowed = HARNESS_PROFILE_OPTIONS[harnessId]
+  const options: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(raw)) {
+    const shape = optionShapeError(key, value)
+    if (shape) return { ok: false, error: shape.replace(/^profile\./, '') }
+    if (!allowed.includes(key as AgentProfileOptionKey)) {
+      return { ok: false, error: `runtime.options.${key} is not a ${harnessId} setting (${harnessId} has: ${allowed.join(', ') || 'none'}).` }
+    }
+    options[key] = typeof value === 'string' ? value.trim() : value
+  }
+  return { ok: true, value: Object.keys(options).length ? options as AgentProfileOptions : undefined }
+}
+
 function parseRuntime(raw: unknown): Parsed<BotRuntime> {
   if (!isRecord(raw)) return { ok: false, error: 'runtime must be an object.' }
-  const known = ['harnessId', 'acpAgentId', 'apiProviderId', 'model', 'effort', 'options', 'permissionMode', 'sandboxMode']
+  const known = ['harnessId', 'acpAgentId', 'apiProviderId', 'model', 'effort', 'options', 'serviceTier', 'permissionMode', 'sandboxMode']
   const unknown = Object.keys(raw).filter((key) => !known.includes(key))
   if (unknown.length) return { ok: false, error: `runtime has unknown field(s): ${unknown.join(', ')}.` }
   const harnessId = text(raw.harnessId) as HarnessId | undefined
@@ -184,20 +212,14 @@ function parseRuntime(raw: unknown): Parsed<BotRuntime> {
     }
     runtime.sandboxMode = mode
   }
-  if (raw.options !== undefined) {
-    if (!isRecord(raw.options)) return { ok: false, error: 'runtime.options must be an object.' }
-    const allowed = HARNESS_PROFILE_OPTIONS[harnessId]
-    const options: Record<string, unknown> = {}
-    for (const [key, value] of Object.entries(raw.options)) {
-      const shape = optionShapeError(key, value)
-      if (shape) return { ok: false, error: shape.replace(/^profile\./, '') }
-      if (!allowed.includes(key as AgentProfileOptionKey)) {
-        return { ok: false, error: `runtime.options.${key} is not a ${harnessId} setting (${harnessId} has: ${allowed.join(', ') || 'none'}).` }
-      }
-      options[key] = typeof value === 'string' ? value.trim() : value
-    }
-    if (Object.keys(options).length) runtime.options = options as AgentProfileOptions
+  if (raw.serviceTier !== undefined) {
+    if (harnessId !== 'codex') return { ok: false, error: `runtime.serviceTier is only supported for codex.` }
+    if (raw.serviceTier !== null && !text(raw.serviceTier)) return { ok: false, error: 'runtime.serviceTier must be a non-empty string or null.' }
+    runtime.serviceTier = raw.serviceTier === null ? null : text(raw.serviceTier)!
   }
+  const parsedOptions = parseRuntimeOptions(harnessId, raw.options)
+  if (!parsedOptions.ok) return parsedOptions
+  if (parsedOptions.value) runtime.options = parsedOptions.value
   return { ok: true, value: runtime }
 }
 
@@ -234,11 +256,118 @@ function parseProjects(raw: unknown): Parsed<BotProject[] | undefined> {
   return { ok: true, value: projects.length ? projects : undefined }
 }
 
-/** Structural check of a stored or proposed bot definition. */
+function parseDecisionModel(raw: unknown): Parsed<BotDecisionModel | undefined> {
+  if (raw === undefined) return { ok: true, value: undefined }
+  if (!isRecord(raw)) return { ok: false, error: 'decisionModel must be an object.' }
+  const unknown = Object.keys(raw).filter((key) => key !== 'credentialId' && key !== 'modelId')
+  if (unknown.length) return { ok: false, error: `decisionModel has unknown field(s): ${unknown.join(', ')}.` }
+  const credentialId = text(raw.credentialId)
+  const modelId = text(raw.modelId)
+  if (!credentialId || !modelId) return { ok: false, error: 'decisionModel needs credentialId and modelId.' }
+  return { ok: true, value: { credentialId, modelId } }
+}
+
+function parseNamedRuntimes(raw: unknown): Parsed<BotNamedRuntimeConfig[] | undefined> {
+  if (raw === undefined) return { ok: true, value: undefined }
+  if (!Array.isArray(raw)) return { ok: false, error: 'runtimes must be an array.' }
+  const out: BotNamedRuntimeConfig[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    if (!isRecord(item)) return { ok: false, error: 'Each runtime entry must be an object.' }
+    const id = text(item.id)
+    const label = text(item.label)
+    const harnessId = text(item.harnessId)
+    if (!id || !label || !harnessId || !(BOT_HARNESS_IDS as readonly string[]).includes(harnessId)) {
+      return { ok: false, error: 'Each runtime entry needs valid id, label and harnessId.' }
+    }
+    if (seen.has(id)) return { ok: false, error: `Duplicate runtime id: ${id}.` }
+    seen.add(id)
+    const permittedDestinations = Array.isArray(item.permittedDestinations)
+      ? item.permittedDestinations.filter((d): d is string => typeof d === 'string' && d.trim().length > 0)
+      : undefined
+    const parsedOptions = parseRuntimeOptions(harnessId as HarnessId, item.options)
+    if (!parsedOptions.ok) return parsedOptions
+    let serviceTier: string | null | undefined
+    if (item.serviceTier !== undefined) {
+      if (harnessId !== 'codex') return { ok: false, error: 'runtime.serviceTier is only supported for codex.' }
+      if (item.serviceTier !== null && !text(item.serviceTier)) return { ok: false, error: 'runtime.serviceTier must be a non-empty string or null.' }
+      serviceTier = item.serviceTier === null ? null : text(item.serviceTier)!
+    }
+    out.push({
+      id,
+      label,
+      harnessId: harnessId as BotHarnessId,
+      ...(text(item.providerId) ? { providerId: text(item.providerId)! } : {}),
+      ...(text(item.model) ? { model: text(item.model)! } : {}),
+      ...(text(item.effort) ? { effort: text(item.effort)! } : {}),
+      ...(parsedOptions.value ? { options: parsedOptions.value } : {}),
+      ...(serviceTier !== undefined ? { serviceTier } : {}),
+      ...(text(item.permissionMode) ? { permissionMode: text(item.permissionMode)! } : {}),
+      ...(text(item.sandboxMode) ? { sandboxMode: text(item.sandboxMode)! } : {}),
+      ...(typeof item.enabled === 'boolean' ? { enabled: item.enabled } : {}),
+      ...(permittedDestinations?.length ? { permittedDestinations } : {}),
+      ...(text(item.revision) ? { revision: text(item.revision)! } : {}),
+    })
+  }
+  return { ok: true, value: out.length ? out : undefined }
+}
+
+function parseBudget(raw: unknown): Parsed<BotTaskBudget | undefined> {
+  if (raw === undefined) return { ok: true, value: undefined }
+  if (!isRecord(raw)) return { ok: false, error: 'budget must be an object.' }
+  const budget: BotTaskBudget = {}
+  for (const field of ['maxDurationMs', 'maxConcurrency', 'maxCostUsd', 'maxTokens', 'maxCalls'] as const) {
+    if (raw[field] !== undefined) {
+      if (typeof raw[field] !== 'number' || !Number.isFinite(raw[field]) || raw[field] < 0) {
+        return { ok: false, error: `budget.${field} must be a non-negative number.` }
+      }
+      budget[field] = raw[field]
+    }
+  }
+  if (raw.requireKnownPricing !== undefined) {
+    if (typeof raw.requireKnownPricing !== 'boolean') {
+      return { ok: false, error: 'budget.requireKnownPricing must be a boolean.' }
+    }
+    budget.requireKnownPricing = raw.requireKnownPricing
+  }
+  return { ok: true, value: Object.keys(budget).length ? budget : undefined }
+}
+
+function parseDecisionModels(raw: unknown, primary?: BotDecisionModel): Parsed<BotDecisionModel[] | undefined> {
+  if (raw === undefined) return { ok: true, value: undefined }
+  if (!Array.isArray(raw)) return { ok: false, error: 'decisionModels must be an array.' }
+  const out: BotDecisionModel[] = []
+  const seen = new Set<string>()
+  if (primary) seen.add(`${primary.credentialId}:${primary.modelId}`)
+  for (const [index, item] of raw.entries()) {
+    const parsed = parseDecisionModel(item)
+    if (!parsed.ok || !parsed.value) {
+      return { ok: false, error: `decisionModels[${index}]: ${parsed.ok ? 'must be an object.' : parsed.error}` }
+    }
+    const key = `${parsed.value.credentialId}:${parsed.value.modelId}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(parsed.value)
+  }
+  return { ok: true, value: out.length ? out : undefined }
+}
+
+export function botAllDecisionModels(spec: Pick<BotSpec, 'decisionModel' | 'decisionModels'>): BotDecisionModel[] {
+  const out: BotDecisionModel[] = []
+  const seen = new Set<string>()
+  for (const item of [spec.decisionModel, ...(spec.decisionModels ?? [])]) {
+    if (!item) continue
+    const key = `${item.credentialId}:${item.modelId}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(item)
+  }
+  return out
+}
 export function parseBotSpec(raw: unknown): Parsed<BotSpec> {
   if (!isRecord(raw)) return { ok: false, error: 'bot must be an object.' }
   if (raw.version !== BOT_SPEC_VERSION) return { ok: false, error: `bot.version must be ${BOT_SPEC_VERSION}.` }
-  const known = ['version', 'name', 'description', 'avatar', 'runtime', 'computer', 'projects']
+  const known = ['version', 'name', 'description', 'avatar', 'runtime', 'runtimes', 'budget', 'decisionModel', 'decisionModels', 'computer', 'projects']
   const unknown = Object.keys(raw).filter((key) => !known.includes(key))
   if (unknown.length) return { ok: false, error: `bot has unknown field(s): ${unknown.join(', ')}.` }
   const name = text(raw.name)
@@ -281,6 +410,14 @@ export function parseBotSpec(raw: unknown): Parsed<BotSpec> {
   }
   const runtime = parseRuntime(raw.runtime)
   if (!runtime.ok) return runtime
+  const runtimes = parseNamedRuntimes(raw.runtimes)
+  if (!runtimes.ok) return runtimes
+  const budget = parseBudget(raw.budget)
+  if (!budget.ok) return budget
+  const decisionModel = parseDecisionModel(raw.decisionModel)
+  if (!decisionModel.ok) return decisionModel
+  const decisionModels = parseDecisionModels(raw.decisionModels, decisionModel.value)
+  if (!decisionModels.ok) return decisionModels
   const computer = parseComputer(raw.computer)
   if (!computer.ok) return computer
   const projects = parseProjects(raw.projects)
@@ -293,6 +430,10 @@ export function parseBotSpec(raw: unknown): Parsed<BotSpec> {
       description,
       ...(avatar ? { avatar } : {}),
       runtime: runtime.value,
+      ...(runtimes.value ? { runtimes: runtimes.value } : {}),
+      ...(budget.value ? { budget: budget.value } : {}),
+      ...(decisionModel.value ? { decisionModel: decisionModel.value } : {}),
+      ...(decisionModels.value ? { decisionModels: decisionModels.value } : {}),
       computer: computer.value,
       ...(projects.value ? { projects: projects.value } : {}),
     },
@@ -445,7 +586,7 @@ export function botSpecWidenings(before: BotSpec | null, after: BotSpec): BotWid
   return widenings
 }
 
-export type BotSpecField = 'name' | 'description' | 'avatar' | 'harnessId' | 'model' | 'effort' | 'permissionMode' | 'sandboxMode' | 'computer' | 'projects' | 'options'
+export type BotSpecField = 'name' | 'description' | 'avatar' | 'harnessId' | 'model' | 'effort' | 'permissionMode' | 'sandboxMode' | 'decisionModel' | 'decisionModels' | 'computer' | 'projects' | 'options' | 'serviceTier'
 
 function fieldValue(spec: BotSpec, field: BotSpecField): string {
   switch (field) {
@@ -457,6 +598,8 @@ function fieldValue(spec: BotSpec, field: BotSpecField): string {
     case 'effort': return spec.runtime.effort ?? ''
     case 'permissionMode': return botPermissionMode(spec.runtime) ?? ''
     case 'sandboxMode': return spec.runtime.sandboxMode ?? ''
+    case 'decisionModel': return spec.decisionModel ? `${spec.decisionModel.credentialId}:${spec.decisionModel.modelId}` : ''
+    case 'decisionModels': return (spec.decisionModels ?? []).map((m) => `${m.credentialId}:${m.modelId}`).join(', ')
     case 'computer': {
       const { computer } = spec
       if (computer.kind === 'host') return 'host'
@@ -464,6 +607,7 @@ function fieldValue(spec: BotSpec, field: BotSpecField): string {
     }
     case 'projects': return (spec.projects ?? []).map((project) => `${project.remote} (${project.path})`).join(', ')
     case 'options': return spec.runtime.options ? JSON.stringify(spec.runtime.options) : ''
+    case 'serviceTier': return spec.runtime.serviceTier ?? ''
   }
 }
 
@@ -473,7 +617,7 @@ export interface BotSpecChange {
   to?: string
 }
 
-const DIFF_FIELDS: readonly BotSpecField[] = ['name', 'description', 'avatar', 'harnessId', 'model', 'effort', 'permissionMode', 'sandboxMode', 'options', 'computer', 'projects']
+const DIFF_FIELDS: readonly BotSpecField[] = ['name', 'description', 'avatar', 'harnessId', 'model', 'effort', 'permissionMode', 'sandboxMode', 'options', 'serviceTier', 'decisionModel', 'decisionModels', 'computer', 'projects']
 
 export function diffBotSpecs(before: BotSpec, after: BotSpec): BotSpecChange[] {
   return DIFF_FIELDS.flatMap((field) => {
@@ -514,6 +658,7 @@ export interface BotConfirmDraft extends Omit<AgentProfileDraft, 'model' | 'effo
   effort?: string | null
   permissionMode?: PermissionMode | null
   options?: AgentProfileOptions | null
+  serviceTier?: string | null
   avatar?: BotAvatar | null
   harnessId?: HarnessId
   acpAgentId?: string | null
@@ -871,32 +1016,47 @@ export function formatForwardedTranscript(
  * turn of an ephemeral fork of the thread, so the fork has the full context
  * and nothing it says reaches the thread.
  */
+export type BotReviewMode = 'fork' | 'incremental'
+
 export function botReviewPrompt(input: {
   memoryPath: string
   userPath: string
   machinePath?: string
-  reason: 'turns' | 'rotation' | 'run' | 'compaction'
+  reason: 'turns' | 'rotation' | 'run' | 'compaction' | 'signals'
   reactions?: ReadonlyArray<Pick<BotMessageReaction, 'emoji' | 'messageExcerpt' | 'createdAt'>>
+  mode?: BotReviewMode
+  evidenceSummary?: readonly string[]
+  existingNotes?: readonly string[]
+  scopeHint?: string
 }): string {
+  const mode: BotReviewMode = input.mode ?? 'fork'
   const when = input.reason === 'rotation'
     ? 'The user is about to start a new Home Thread; this conversation will no longer be in your context.'
     : input.reason === 'compaction'
       ? 'Your context is nearly full and will soon be summarized; details not saved now will be lost.'
       : input.reason === 'run'
-      ? 'A background run just ended.'
-      : 'Several turns have passed since your last review.'
+        ? 'A background run just ended.'
+        : input.reason === 'signals'
+          ? 'New learning signals were collected since your last successful review.'
+          : 'Several turns have passed since your last review.'
   const reactionLines = (input.reactions ?? []).map((reaction) => {
     const sentiment = BOT_REACTION_SENTIMENTS[reaction.emoji as BotReactionEmoji]?.label
     const tag = sentiment ? ` [${sentiment}]` : ''
     const excerpt = reaction.messageExcerpt?.trim()
     return excerpt ? `- ${reaction.emoji}${tag} on: "${excerpt}"` : `- ${reaction.emoji}${tag}`
   })
+  const evidenceLines = (input.evidenceSummary ?? []).map((line) => line.trim()).filter(Boolean).slice(0, 20)
+  const noteLines = (input.existingNotes ?? []).map((line) => line.trim()).filter(Boolean).slice(0, 40)
   const writeTargets = input.machinePath
     ? `${input.memoryPath}/, in ${input.userPath} and in ${input.machinePath}`
     : `${input.memoryPath}/ and in ${input.userPath}`
+  const intro = mode === 'incremental'
+    ? `Review only the bounded evidence below and save what will help you next time. ${when}`
+    : `Review this conversation and save what will help you next time. ${when}`
   return [
     '<superone-bot-review>',
-    `Review this conversation and save what will help you next time. ${when}`,
+    intro,
+    ...(input.scopeHint?.trim() ? [`Scope: ${input.scopeHint.trim()}`] : []),
     '',
     `Write only with your file tools, only under ${writeTargets}. Do nothing else: no other files, commands, tools or messages to anyone.`,
     '',
@@ -910,6 +1070,22 @@ export function botReviewPrompt(input: {
     '- An outdated note gets `status: deprecated` in its frontmatter; never delete a note.',
     '- Keep each note\'s description one accurate line.',
     '- If nothing is worth saving, change nothing.',
+    ...(evidenceLines.length > 0
+      ? [
+          '',
+          '<review-evidence>',
+          ...evidenceLines.map((line) => `- ${line}`),
+          '</review-evidence>',
+        ]
+      : []),
+    ...(noteLines.length > 0
+      ? [
+          '',
+          '<existing-notes>',
+          ...noteLines.map((line) => `- ${line}`),
+          '</existing-notes>',
+        ]
+      : []),
     ...(reactionLines.length > 0
       ? [
           '',

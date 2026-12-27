@@ -153,6 +153,50 @@ describe('diffBotSpecs', () => {
       { field: 'harnessId', from: 'claude', to: 'codex' },
     ])
   })
+
+  it('parses, validates, diffs, and preserves decisionModel across harness switches', () => {
+    const withDecision = { ...base, decisionModel: { credentialId: 'cred-1', modelId: 'jev-1.14.0' } }
+    expect(parseBotSpec(withDecision)).toEqual({ ok: true, value: withDecision })
+    expect(parseBotSpec({ ...base, decisionModel: { credentialId: 'cred-1' } }).ok).toBe(false)
+    expect(parseBotSpec({ ...base, decisionModel: { credentialId: 'cred-1', modelId: 'm', extra: true } }).ok).toBe(false)
+    expect(diffBotSpecs(base, withDecision)).toEqual([
+      { field: 'decisionModel', to: 'cred-1:jev-1.14.0' },
+    ])
+  })
+
+  it('parses and deduplicates multiple System One decisionModels', () => {
+    const spec = {
+      ...base,
+      decisionModel: { credentialId: 'cred-1', modelId: 'jev-1.14.0' },
+      decisionModels: [
+        { credentialId: 'cred-1', modelId: 'jev-1.14.0' },
+        { credentialId: 'cred-2', modelId: 'jev-1.15.0' },
+        { credentialId: 'cred-2', modelId: 'jev-1.15.0' },
+      ],
+    }
+    expect(parseBotSpec(spec)).toEqual({
+      ok: true,
+      value: {
+        ...base,
+        decisionModel: { credentialId: 'cred-1', modelId: 'jev-1.14.0' },
+        decisionModels: [{ credentialId: 'cred-2', modelId: 'jev-1.15.0' }],
+      },
+    })
+    expect(parseBotSpec({ ...base, decisionModels: [{ credentialId: 'cred-1' }] }).ok).toBe(false)
+  })
+
+  it('parses codex serviceTier on default and named runtimes and rejects it for other harnesses', () => {
+    const spec = {
+      ...base,
+      runtime: { harnessId: 'codex' as const, model: 'gpt-6.3-astra', effort: 'persistent', options: { fastMode: true }, serviceTier: 'ultrafast' },
+      runtimes: [
+        { id: 'rt-1', label: 'Codex Fast', harnessId: 'codex' as const, model: 'gpt-6.3-astra', options: { fastMode: true }, serviceTier: 'priority' },
+      ],
+    }
+    expect(parseBotSpec(spec)).toEqual({ ok: true, value: spec })
+    expect(parseBotSpec({ ...base, runtime: { harnessId: 'claude', serviceTier: 'priority' } }).ok).toBe(false)
+    expect(parseBotSpec({ ...base, runtimes: [{ id: 'rt-1', label: 'Claude', harnessId: 'claude', serviceTier: 'priority' }] }).ok).toBe(false)
+  })
 })
 
 describe('a bot\'s browser profile', () => {
@@ -306,6 +350,25 @@ describe('heartbeat folding and digests', () => {
     expect(prompt).toContain('- 🎉 [positive: perfect] on: "Concise bullet list"')
     expect(prompt).toContain('- ❌ [negative: completely wrong] on: "Wrong file path"')
     expect(prompt).toContain('</user-reactions>')
+  })
+
+  it('builds a bounded incremental review prompt with evidence and existing notes', async () => {
+    const { botReviewPrompt } = await import('./bot')
+    const prompt = botReviewPrompt({
+      memoryPath: '/bots/main/memory',
+      userPath: '/bots/shared/USER.md',
+      reason: 'signals',
+      mode: 'incremental',
+      scopeHint: 'project:acme/web',
+      evidenceSummary: ['[correction] User wanted preview instead of diff'],
+      existingNotes: ['preview-check.md'],
+    })
+    expect(prompt).toContain('Review only the bounded evidence below')
+    expect(prompt).toContain('Scope: project:acme/web')
+    expect(prompt).toContain('<review-evidence>')
+    expect(prompt).toContain('[correction] User wanted preview instead of diff')
+    expect(prompt).toContain('<existing-notes>')
+    expect(prompt).toContain('preview-check.md')
   })
 
   it('formats forwarded transcript chronologically with optional note', async () => {

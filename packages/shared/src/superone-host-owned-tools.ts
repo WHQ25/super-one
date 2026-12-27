@@ -192,6 +192,8 @@ export const BUILT_IN_SUPERONE_TOOL_NAMES = [
   'message_react',
   'bot_tools_reload',
   'bot_request_secret',
+  'bot_action',
+  'bot_behavior',
   ...BROWSER_TOOL_NAMES,
   ...DEVICE_AGENT_TOOL_NAMES,
   ...TERMINAL_TOOL_NAMES,

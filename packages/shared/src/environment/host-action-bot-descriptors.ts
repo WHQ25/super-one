@@ -1,5 +1,5 @@
 import type { HostActionSuperoneToolDescriptor } from './host-action-superone-descriptors'
-import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, BOT_REQUEST_SECRET_DESCRIPTION, BOT_TOOLS_RELOAD_DESCRIPTION, MESSAGE_REACT_DESCRIPTION, NOTIFY_USER_DESCRIPTION, ROOM_READ_DESCRIPTION, ROOM_SEND_DESCRIPTION, WORK_SESSION_ANSWER_DESCRIPTION } from '../superone-tool-descriptions'
+import { BOT_ACTION_DESCRIPTION, BOT_APPLY_DESCRIPTION, BOT_BEHAVIOR_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, BOT_REQUEST_SECRET_DESCRIPTION, BOT_TOOLS_RELOAD_DESCRIPTION, MESSAGE_REACT_DESCRIPTION, NOTIFY_USER_DESCRIPTION, ROOM_READ_DESCRIPTION, ROOM_SEND_DESCRIPTION, WORK_SESSION_ANSWER_DESCRIPTION } from '../superone-tool-descriptions'
 import { BOT_HARNESS_IDS } from '../bot'
 import { ROOM_MESSAGE_MAX, ROOM_READ_LIMIT_DEFAULT, ROOM_READ_LIMIT_MAX } from '../bot-rooms'
 import { WORK_REQUEST_ANSWER_MAX, WORK_REQUEST_ANSWERS_MAX, WORK_REQUEST_REASON_MAX } from '../bot-work-requests'
@@ -172,7 +172,79 @@ export const BOT_REQUEST_SECRET_INPUT_SCHEMA = {
   additionalProperties: false,
 }
 
-/** Every bot's own sessions (home, run, room); not work sessions or reviews. */
+export const BOT_ACTION_INPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    action: { type: 'string', enum: ['list', 'call'], description: 'List available actions or call one by name.' },
+    name: { type: 'string', description: 'Action name under BOT_HOME/actions/ (without or with .ts).' },
+    input: { description: 'Optional structured JSON input passed to the action run(input, ctx).' },
+  },
+  required: ['action'],
+  additionalProperties: false,
+}
+
+export const BOT_BEHAVIOR_INPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    action: {
+      type: 'string',
+      enum: ['status', 'logs', 'test', 'dry_run', 'commit', 'deploy', 'rollback', 'set_mode'],
+      description: 'Operation to perform on your bot behaviors and pipeline.',
+    },
+    scope: {
+      type: 'string',
+      enum: ['behaviors', 'actions', 'pipeline', 'all'],
+      description: 'For test ("behaviors", "actions", or "all") or dry_run ("behaviors", "actions", or "pipeline").',
+    },
+    target: {
+      type: 'string',
+      description: 'Behavior id/relative script (e.g. "topic", "evolution/message.ts", "topic/index.test.ts") or action name for test, dry_run, or logs.',
+    },
+    eventType: {
+      type: 'string',
+      enum: ['message', 'session_settled'],
+      description: 'Pipeline event type for logs filtering or full-pipeline dry_run.',
+    },
+    event: {
+      description: 'Optional event or action input payload for dry_run.',
+    },
+    state: {
+      type: 'object',
+      description: 'Optional initial ctx.state object for dry_run.',
+    },
+    kv: {
+      type: 'object',
+      description: 'Optional initial in-memory mock KV map for dry_run.',
+    },
+    status: {
+      type: 'string',
+      enum: ['completed', 'failed', 'stopped'],
+      description: 'Optional log status filter for action="logs".',
+    },
+    limit: {
+      type: 'integer',
+      minimum: 1,
+      maximum: 50,
+      description: 'Maximum log rows to return for action="logs" (default 20, max 50).',
+    },
+    message: {
+      type: 'string',
+      description: 'Commit or deploy message for action="commit" or action="deploy".',
+    },
+    revision: {
+      type: 'string',
+      description: 'Target commit hash or revision label (e.g. "v1") for action="rollback". Omit to roll back to the previous revision.',
+    },
+    mode: {
+      type: 'string',
+      enum: ['default', 'custom'],
+      description: 'Runtime behavior mode for action="set_mode".',
+    },
+  },
+  required: ['action'],
+  additionalProperties: false,
+}
+
 export const HOST_ACTION_BOT_NOTIFY_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [
   { name: 'notify_user', description: NOTIFY_USER_DESCRIPTION, inputSchema: NOTIFY_USER_INPUT_SCHEMA },
   { name: 'room_send', description: ROOM_SEND_DESCRIPTION, inputSchema: ROOM_SEND_INPUT_SCHEMA },
@@ -181,6 +253,8 @@ export const HOST_ACTION_BOT_NOTIFY_DESCRIPTORS: HostActionSuperoneToolDescripto
   { name: 'message_react', description: MESSAGE_REACT_DESCRIPTION, inputSchema: MESSAGE_REACT_INPUT_SCHEMA },
   { name: 'bot_tools_reload', description: BOT_TOOLS_RELOAD_DESCRIPTION, inputSchema: BOT_TOOLS_RELOAD_INPUT_SCHEMA },
   { name: 'bot_request_secret', description: BOT_REQUEST_SECRET_DESCRIPTION, inputSchema: BOT_REQUEST_SECRET_INPUT_SCHEMA },
+  { name: 'bot_action', description: BOT_ACTION_DESCRIPTION, inputSchema: BOT_ACTION_INPUT_SCHEMA },
+  { name: 'bot_behavior', description: BOT_BEHAVIOR_DESCRIPTION, inputSchema: BOT_BEHAVIOR_INPUT_SCHEMA },
 ]
 
 export const HOST_ACTION_BOT_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [

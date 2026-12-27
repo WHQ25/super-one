@@ -70,11 +70,15 @@ export interface SessionMailboxHost {
  */
 export interface SessionBotOwner {
   botId: string
-  role: 'home' | 'run' | 'room' | 'work'
+  role: 'home' | 'run' | 'room' | 'work' | 'consultation' | 'review'
   promptAppend?: string
+  parentRunId?: string
+  returnDestination?: string
+  runtimeConfigId?: string
+  runtimeRevision?: string
 }
 
-export const SESSION_BOT_ROLES: readonly SessionBotOwner['role'][] = ['home', 'run', 'room', 'work']
+export const SESSION_BOT_ROLES: readonly SessionBotOwner['role'][] = ['home', 'run', 'room', 'work', 'consultation', 'review']
 
 export interface NodeSessionRecord {
   sessionId: string

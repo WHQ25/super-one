@@ -1,0 +1,700 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve, sep } from 'node:path'
+import { checkBotScript, type ValidateAction } from './script-process'
+import type {
+  BotBehaviorDecision,
+  BotBehaviorDryRunResult,
+  BotBehaviorDryRunTraceEntry,
+  BotBehaviorPipelineDryRunResult,
+  BotBehaviorPipelineDryRunStep,
+  BotBehaviorTestFileResult,
+  BotBehaviorTestResult,
+  BotPipelineEventType,
+  BotPipelineManifest,
+  BotPipelineStep,
+} from '@superone/shared/bot-program'
+import { isPipelineParallel, normalizePipelineNode } from '@superone/shared/bot-program'
+
+import {
+  BOT_BEHAVIORS_DIR,
+  BOT_ACTIONS_DIR,
+  INITIAL_TOPIC_BEHAVIOR_SOURCE,
+  INITIAL_TOPIC_TEST_SOURCE,
+  INITIAL_SEND_TO_HOME_SESSION_SOURCE,
+  INITIAL_SEND_TO_HOME_SESSION_TEST_SOURCE,
+  INITIAL_EVOLUTION_SHARED_SOURCE,
+  INITIAL_EVOLUTION_MESSAGE_SOURCE,
+  INITIAL_EVOLUTION_SESSION_SETTLED_SOURCE,
+  INITIAL_EVOLUTION_BEHAVIOR_SOURCE,
+  INITIAL_EVOLUTION_MESSAGE_TEST_SOURCE,
+  INITIAL_EVOLUTION_SESSION_SETTLED_TEST_SOURCE,
+} from './behavior-templates'
+export * from './behavior-templates'
+
+export const BOT_PIPELINE_FILE = 'pipeline.json'
+export const BOT_TOPIC_BEHAVIOR_ID = 'topic'
+export const BOT_SEND_TO_HOME_SESSION_BEHAVIOR_ID = 'send-to-home-session'
+export const BOT_EVOLUTION_BEHAVIOR_ID = 'evolution'
+export const BOT_BEHAVIOR_ENTRY_FILE = 'index.ts'
+export const BOT_BEHAVIOR_TEST_FILE = 'index.test.ts'
+export const DEFAULT_BEHAVIOR_TIMEOUT_MS = 30_000
+export const BOT_PIPELINE_EVENTS: readonly BotPipelineEventType[] = ['message', 'session_settled']
+
+export const INITIAL_PIPELINE_MANIFEST: BotPipelineManifest = {
+  message: [
+    BOT_EVOLUTION_BEHAVIOR_ID,
+    BOT_TOPIC_BEHAVIOR_ID,
+    BOT_SEND_TO_HOME_SESSION_BEHAVIOR_ID,
+  ],
+  session_settled: [
+    BOT_EVOLUTION_BEHAVIOR_ID,
+  ],
+}
+
+export function botBehaviorsDir(botHomePath: string): string {
+  return join(botHomePath, BOT_BEHAVIORS_DIR)
+}
+
+export function botActionsDir(botHomePath: string): string {
+  return join(botHomePath, BOT_ACTIONS_DIR)
+}
+
+export function botPipelinePath(botHomePath: string): string {
+  return join(botBehaviorsDir(botHomePath), BOT_PIPELINE_FILE)
+}
+
+export function behaviorEntryRelPath(id: string): string {
+  return `${id}/${BOT_BEHAVIOR_ENTRY_FILE}`
+}
+
+export function behaviorTestRelPath(id: string): string {
+  return `${id}/${BOT_BEHAVIOR_TEST_FILE}`
+}
+
+export function behaviorEntryPath(behaviorsDir: string, id: string): string {
+  return join(behaviorsDir, id, BOT_BEHAVIOR_ENTRY_FILE)
+}
+
+export function behaviorTestPath(behaviorsDir: string, id: string): string {
+  return join(behaviorsDir, id, BOT_BEHAVIOR_TEST_FILE)
+}
+
+export function defaultBehaviorFiles(): Record<string, string> {
+  return {
+    [BOT_PIPELINE_FILE]: `${JSON.stringify(INITIAL_PIPELINE_MANIFEST, null, 2)}\n`,
+    [behaviorEntryRelPath(BOT_TOPIC_BEHAVIOR_ID)]: INITIAL_TOPIC_BEHAVIOR_SOURCE,
+    [behaviorTestRelPath(BOT_TOPIC_BEHAVIOR_ID)]: INITIAL_TOPIC_TEST_SOURCE,
+    [behaviorEntryRelPath(BOT_SEND_TO_HOME_SESSION_BEHAVIOR_ID)]: INITIAL_SEND_TO_HOME_SESSION_SOURCE,
+    [behaviorTestRelPath(BOT_SEND_TO_HOME_SESSION_BEHAVIOR_ID)]: INITIAL_SEND_TO_HOME_SESSION_TEST_SOURCE,
+    [behaviorEntryRelPath(BOT_EVOLUTION_BEHAVIOR_ID)]: INITIAL_EVOLUTION_BEHAVIOR_SOURCE,
+    [`${BOT_EVOLUTION_BEHAVIOR_ID}/shared.ts`]: INITIAL_EVOLUTION_SHARED_SOURCE,
+    [`${BOT_EVOLUTION_BEHAVIOR_ID}/message.ts`]: INITIAL_EVOLUTION_MESSAGE_SOURCE,
+    [`${BOT_EVOLUTION_BEHAVIOR_ID}/message.test.ts`]: INITIAL_EVOLUTION_MESSAGE_TEST_SOURCE,
+    [`${BOT_EVOLUTION_BEHAVIOR_ID}/session_settled.ts`]: INITIAL_EVOLUTION_SESSION_SETTLED_SOURCE,
+    [`${BOT_EVOLUTION_BEHAVIOR_ID}/session_settled.test.ts`]: INITIAL_EVOLUTION_SESSION_SETTLED_TEST_SOURCE,
+  }
+}
+
+export function ensureBotBehaviorsWorkspace(botHomePath: string): {
+  behaviorsDir: string
+  actionsDir: string
+  pipelinePath: string
+} {
+  const behaviorsDir = botBehaviorsDir(botHomePath)
+  const actionsDir = botActionsDir(botHomePath)
+  mkdirSync(behaviorsDir, { recursive: true })
+  mkdirSync(actionsDir, { recursive: true })
+
+  const defaults = defaultBehaviorFiles()
+  for (const [relPath, content] of Object.entries(defaults)) {
+    const target = join(behaviorsDir, relPath)
+    mkdirSync(dirname(target), { recursive: true })
+    if (!existsSync(target)) writeFileSync(target, content, 'utf8')
+  }
+
+  return { behaviorsDir, actionsDir, pipelinePath: join(behaviorsDir, BOT_PIPELINE_FILE) }
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function validateSteps(
+  rawList: unknown,
+  eventType: BotPipelineEventType,
+  seenIds: Set<string>,
+  depth = 0,
+): { ok: true; value: BotPipelineStep[] } | { ok: false; error: string } {
+  if (!Array.isArray(rawList)) return { ok: false, error: `pipeline.json "${eventType}" must be an array.` }
+  if (depth > 16) return { ok: false, error: `pipeline.json "${eventType}" exceeds maximum nesting depth.` }
+  const out: BotPipelineStep[] = []
+  for (let i = 0; i < rawList.length; i += 1) {
+    const item = rawList[i]
+    if (typeof item === 'string') {
+      const id = item.trim()
+      if (!/^[\p{L}\p{N}_-][\p{L}\p{N}_.-]*$/u.test(id)) return { ok: false, error: `pipeline.json "${eventType}" step ids must be non-empty.` }
+      if (seenIds.has(id)) return { ok: false, error: `Duplicate behavior id "${id}" in "${eventType}".` }
+      seenIds.add(id)
+      out.push(id)
+      continue
+    }
+    if (!isPlainRecord(item)) {
+      return { ok: false, error: `pipeline.json "${eventType}" steps must be strings or objects.` }
+    }
+    if ('parallel' in item) {
+      if (i !== rawList.length - 1) {
+        return { ok: false, error: `pipeline.json "${eventType}" parallel block must be the last item in its array.` }
+      }
+      if (!Array.isArray(item.parallel) || item.parallel.length === 0) {
+        return { ok: false, error: `pipeline.json "${eventType}" parallel must be a non-empty array of branch arrays.` }
+      }
+      const branches: BotPipelineStep[][] = []
+      for (const rawBranch of item.parallel) {
+        const parsed = validateSteps(rawBranch, eventType, seenIds, depth + 1)
+        if (!parsed.ok) return parsed
+        if (parsed.value.length > 0) branches.push(parsed.value)
+      }
+      if (branches.length > 0) out.push({ parallel: branches })
+      continue
+    }
+    const id = typeof item.id === 'string' ? item.id.trim() : ''
+    if (!/^[\p{L}\p{N}_-][\p{L}\p{N}_.-]*$/u.test(id)) return { ok: false, error: `pipeline.json "${eventType}" step objects require non-empty id.` }
+    if (seenIds.has(id)) return { ok: false, error: `Duplicate behavior id "${id}" in "${eventType}".` }
+    if (item.enabled !== undefined && typeof item.enabled !== 'boolean') {
+      return { ok: false, error: `pipeline.json node "${id}" enabled must be a boolean.` }
+    }
+    seenIds.add(id)
+    out.push(item.enabled === false ? { id, enabled: false } : id)
+  }
+  return { ok: true, value: out }
+}
+
+export function validatePipelineManifest(raw: unknown): { ok: true; value: BotPipelineManifest } | { ok: false; error: string } {
+  if (!isPlainRecord(raw)) return { ok: false, error: 'pipeline.json must be a JSON object.' }
+  const manifest: BotPipelineManifest = { message: [], session_settled: [] }
+  for (const eventType of BOT_PIPELINE_EVENTS) {
+    const list = raw[eventType]
+    if (list === undefined) continue
+    const parsed = validateSteps(list, eventType, new Set<string>())
+    if (!parsed.ok) return parsed
+    manifest[eventType] = parsed.value
+  }
+  return { ok: true, value: manifest }
+}
+
+export function readPipelineManifest(behaviorsDir: string): { ok: true; value: BotPipelineManifest } | { ok: false; error: string } {
+  const filePath = join(behaviorsDir, BOT_PIPELINE_FILE)
+  if (!existsSync(filePath)) return { ok: true, value: { message: [], session_settled: [] } }
+  try {
+    const parsed = JSON.parse(readFileSync(filePath, 'utf8')) as unknown
+    return validatePipelineManifest(parsed)
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) }
+  }
+}
+
+export function writePipelineManifest(behaviorsDir: string, manifest: BotPipelineManifest): void {
+  const checked = validatePipelineManifest(manifest)
+  if (!checked.ok) throw new Error(checked.error)
+  mkdirSync(behaviorsDir, { recursive: true })
+  writeFileSync(join(behaviorsDir, BOT_PIPELINE_FILE), `${JSON.stringify(checked.value, null, 2)}\n`, 'utf8')
+}
+
+export function isTestFileName(name: string): boolean {
+  return /\.test\.(ts|mts|cts|js|mjs|cjs)$/i.test(name)
+}
+
+export function pairedTestFile(dir: string, file: string): string | undefined {
+  const candidate = file.replace(/\.(ts|mts|cts|js|mjs|cjs)$/i, '.test.$1')
+  if (candidate !== file && existsSync(join(dir, candidate))) return candidate
+  return undefined
+}
+
+export function listScriptEntries(dir: string): Array<{ file: string; testFile?: string }> {
+  if (!existsSync(dir)) return []
+  const names = readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && !entry.name.startsWith('.') && /\.(ts|mts|cts|js|mjs|cjs)$/i.test(entry.name))
+    .map((entry) => entry.name)
+    .sort((a, b) => a.localeCompare(b))
+  return names
+    .filter((name) => !isTestFileName(name))
+    .map((file) => {
+      const testFile = pairedTestFile(dir, file)
+      return { file, ...(testFile ? { testFile } : {}) }
+    })
+}
+
+export function listBehaviorIds(behaviorsDir: string): string[] {
+  if (!existsSync(behaviorsDir)) return []
+  return readdirSync(behaviorsDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.') && existsSync(join(behaviorsDir, entry.name, BOT_BEHAVIOR_ENTRY_FILE)))
+    .map((entry) => entry.name)
+    .sort((a, b) => a.localeCompare(b))
+}
+
+export function listTestFiles(dir: string, scope: 'behaviors' | 'actions' = 'actions'): string[] {
+  if (!existsSync(dir)) return []
+  if (scope === 'behaviors') {
+    const out: string[] = []
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith('.')) continue
+      const subDir = join(dir, entry.name)
+      const tests = readdirSync(subDir, { withFileTypes: true })
+        .filter((item) => item.isFile() && isTestFileName(item.name))
+        .map((item) => `${entry.name}/${item.name}`)
+        .sort((a, b) => a.localeCompare(b))
+      out.push(...tests)
+    }
+    return out.sort((a, b) => a.localeCompare(b))
+  }
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && isTestFileName(entry.name))
+    .map((entry) => entry.name)
+    .sort((a, b) => a.localeCompare(b))
+}
+
+function extractObjectLiteralBody(source: string, anchor: RegExp): string | null {
+  const match = anchor.exec(source)
+  if (!match) return null
+  const start = source.indexOf('{', match.index + match[0].length - 1)
+  if (start < 0) return null
+  let depth = 0
+  let quote: string | null = null
+  for (let i = start; i < source.length; i += 1) {
+    const ch = source[i]!
+    if (quote) {
+      if (ch === '\\') {
+        i += 1
+        continue
+      }
+      if (ch === quote) quote = null
+      continue
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch
+      continue
+    }
+    if (ch === '{') depth += 1
+    else if (ch === '}') {
+      depth -= 1
+      if (depth === 0) return source.slice(start + 1, i)
+    }
+  }
+  return null
+}
+
+function unescapeQuoted(raw: string): string {
+  return raw.replace(/\\(.)/g, '$1')
+}
+
+function readMetaString(body: string, key: string): string | undefined {
+  const match = new RegExp(`(?:^|[,\\s])${key}\\s*:\\s*(['"\`])((?:\\\\.|(?!\\1).)*)\\1`).exec(body)
+  return match?.[2] ? unescapeQuoted(match[2]).trim() || undefined : undefined
+}
+
+function readMetaNumber(body: string, key: string): number | undefined {
+  const match = new RegExp(`(?:^|[,\\s])${key}\\s*:\\s*([0-9]+(?:_[0-9]+)*)`).exec(body)
+  if (!match?.[1]) return undefined
+  const num = Number(match[1].replaceAll('_', ''))
+  return Number.isFinite(num) && num > 0 ? Math.floor(num) : undefined
+}
+
+function parseMetaFromSource(source: string): {
+  name?: string
+  description?: string
+  actionsRevision?: string
+  timeoutMs?: number
+  descriptions?: Partial<Record<BotPipelineEventType, string>>
+} {
+  const body = extractObjectLiteralBody(source, /export\s+const\s+meta\s*=\s*\{/)
+  if (!body) return {}
+  const descBody = extractObjectLiteralBody(body, /(?:^|[,\s])descriptions\s*:\s*\{/)
+  const descriptions: Partial<Record<BotPipelineEventType, string>> = {}
+  if (descBody) {
+    for (const eventType of BOT_PIPELINE_EVENTS) {
+      const value = readMetaString(descBody, eventType)
+      if (value) descriptions[eventType] = value
+    }
+  }
+  return {
+    ...extractBehaviorMeta({
+      name: readMetaString(body, 'name'),
+      description: readMetaString(body, 'description'),
+      actionsRevision: readMetaString(body, 'actionsRevision'),
+      timeoutMs: readMetaNumber(body, 'timeoutMs'),
+    }),
+    ...(Object.keys(descriptions).length > 0 ? { descriptions } : {}),
+  }
+}
+
+function resolveHandlerImportRel(source: string, eventType: BotPipelineEventType): string | null {
+  const handlersBody = extractObjectLiteralBody(source, /export\s+const\s+handlers\s*=\s*\{/)
+  if (!handlersBody) return null
+  const entryMatch = new RegExp(`(?:^|,)\\s*(?:['"]?${eventType}['"]?)\\s*(?::\\s*([A-Za-z_$][\\w$]*)|(?=\\s*(?:,|$)))`).exec(handlersBody)
+  if (!entryMatch) return null
+  const ident = entryMatch[1] ?? eventType
+  const importRe = /import\s+(?:\*\s+as\s+)?([A-Za-z_$][\w$]*)\s+from\s+['"](\.[^'"]+)['"]/g
+  let importMatch: RegExpExecArray | null
+  while ((importMatch = importRe.exec(source)) !== null) {
+    if (importMatch[1] === ident) return importMatch[2]!.replace(/^\.\//, '')
+  }
+  return null
+}
+
+export function resolveBehaviorEventView(
+  behaviorsDir: string,
+  id: string,
+  eventType: BotPipelineEventType,
+): { name?: string; description?: string; actionsRevision?: string; timeoutMs?: number; handlerFile: string; testFile?: string; source?: string; testSource?: string } {
+  const indexRel = behaviorEntryRelPath(id)
+  const indexAbs = behaviorEntryPath(behaviorsDir, id)
+  if (!existsSync(indexAbs)) return { handlerFile: indexRel }
+  try {
+    const indexSource = readFileSync(indexAbs, 'utf8')
+    const indexMeta = parseMetaFromSource(indexSource)
+    const importedRel = resolveHandlerImportRel(indexSource, eventType)
+    if (importedRel) {
+      const behaviorDir = resolve(behaviorsDir, id)
+      const handlerAbs = resolve(behaviorDir, importedRel)
+      if (handlerAbs.startsWith(`${behaviorDir}${sep}`) && existsSync(handlerAbs)) {
+        const handlerFile = `${id}/${importedRel}`
+        const handlerSource = readFileSync(handlerAbs, 'utf8')
+        const handlerMeta = parseMetaFromSource(handlerSource)
+        const name = handlerMeta.name ?? indexMeta.name
+        const description = handlerMeta.description ?? indexMeta.descriptions?.[eventType] ?? indexMeta.description
+        const actionsRevision = handlerMeta.actionsRevision ?? indexMeta.actionsRevision
+        const timeoutMs = handlerMeta.timeoutMs ?? indexMeta.timeoutMs
+        const testFile = pairedTestFile(behaviorsDir, handlerFile) ?? pairedTestFile(behaviorsDir, indexRel)
+        const testSource = testFile ? readFileSync(join(behaviorsDir, testFile), 'utf8') : undefined
+        return {
+          ...(name ? { name } : {}),
+          ...(description ? { description } : {}),
+          ...(actionsRevision ? { actionsRevision } : {}),
+          ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+          handlerFile,
+          ...(testFile ? { testFile } : {}),
+          source: handlerSource,
+          ...(testSource !== undefined ? { testSource } : {}),
+        }
+      }
+    }
+    const description = indexMeta.descriptions?.[eventType] ?? indexMeta.description
+    const testFile = pairedTestFile(behaviorsDir, indexRel)
+    const testSource = testFile ? readFileSync(join(behaviorsDir, testFile), 'utf8') : undefined
+    return {
+      ...(indexMeta.name ? { name: indexMeta.name } : {}),
+      ...(description ? { description } : {}),
+      ...(indexMeta.actionsRevision ? { actionsRevision: indexMeta.actionsRevision } : {}),
+      ...(indexMeta.timeoutMs !== undefined ? { timeoutMs: indexMeta.timeoutMs } : {}),
+      handlerFile: indexRel,
+      ...(testFile ? { testFile } : {}),
+      source: indexSource,
+      ...(testSource !== undefined ? { testSource } : {}),
+    }
+  } catch {
+    return { handlerFile: indexRel }
+  }
+}
+
+export function resolveActionView(
+  actionsDir: string,
+  file: string,
+  testFile?: string,
+): { displayName?: string; description?: string; source?: string; testSource?: string } {
+  const absPath = join(actionsDir, file)
+  if (!existsSync(absPath)) return {}
+  try {
+    const source = readFileSync(absPath, 'utf8')
+    const meta = parseMetaFromSource(source)
+    const testAbsPath = testFile ? join(actionsDir, testFile) : undefined
+    const testSource = testAbsPath && existsSync(testAbsPath) ? readFileSync(testAbsPath, 'utf8') : undefined
+    return {
+      ...(meta.name ? { displayName: meta.name } : {}),
+      ...(meta.description ? { description: meta.description } : {}),
+      source,
+      ...(testSource !== undefined ? { testSource } : {}),
+    }
+  } catch {
+    return {}
+  }
+}
+
+export function extractBehaviorMeta(raw: unknown): { name?: string; description?: string; actionsRevision?: string; timeoutMs?: number } {
+  if (!isPlainRecord(raw)) return {}
+  const timeoutMs = typeof raw.timeoutMs === 'number' && Number.isFinite(raw.timeoutMs) && raw.timeoutMs > 0
+    ? Math.floor(raw.timeoutMs)
+    : undefined
+  return {
+    ...(typeof raw.name === 'string' && raw.name.trim() ? { name: raw.name.trim() } : {}),
+    ...(typeof raw.description === 'string' && raw.description.trim() ? { description: raw.description.trim() } : {}),
+    ...(typeof raw.actionsRevision === 'string' && raw.actionsRevision.trim() ? { actionsRevision: raw.actionsRevision.trim() } : {}),
+    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+  }
+}
+
+export function normalizeBehaviorDecision(raw: unknown): BotBehaviorDecision {
+  if (!isPlainRecord(raw)) return { action: 'continue' }
+  if (raw.stop === true || raw.action === 'stop') {
+    return { action: 'stop', ...(typeof raw.reason === 'string' ? { reason: raw.reason } : {}) }
+  }
+  const state = isPlainRecord(raw.state) ? raw.state : undefined
+  return {
+    action: 'continue',
+    ...(state ? { state } : {}),
+  }
+}
+
+function resolveTargetRel(scope: 'behaviors' | 'actions', file: string): string {
+  if (scope === 'behaviors' && !file.includes('/') && !/\.(ts|mts|cts|js|mjs|cjs)$/i.test(file)) {
+    return behaviorEntryRelPath(file)
+  }
+  return file
+}
+
+function resolveSafePath(baseDir: string, rel: string): string | null {
+  const root = resolve(baseDir)
+  const abs = resolve(root, rel)
+  if (abs === root || !abs.startsWith(`${root}${sep}`)) return null
+  return abs
+}
+
+export async function dryRunBehaviorFile(input: {
+  botHomePath: string
+  baseDir?: string
+  scope: 'behaviors' | 'actions'
+  file: string
+  event?: unknown
+  botInfo?: Record<string, unknown>
+  initialKv?: Record<string, unknown>
+  state?: Record<string, unknown>
+}): Promise<BotBehaviorDryRunResult> {
+  const started = Date.now()
+  const baseDir = input.baseDir ?? (input.scope === 'behaviors' ? botBehaviorsDir(input.botHomePath) : botActionsDir(input.botHomePath))
+  const rel = resolveTargetRel(input.scope, input.file)
+  const absPath = resolveSafePath(baseDir, rel)
+  const trace: BotBehaviorDryRunTraceEntry[] = []
+  if (!absPath) {
+    return {
+      ok: false,
+      scope: input.scope,
+      file: rel,
+      trace,
+      durationMs: Date.now() - started,
+      error: `Invalid path: ${input.scope}/${rel}`,
+    }
+  }
+  if (!existsSync(absPath)) {
+    return {
+      ok: false,
+      scope: input.scope,
+      file: rel,
+      trace,
+      durationMs: Date.now() - started,
+      error: `File not found: ${input.scope}/${rel}`,
+    }
+  }
+  try {
+    const event = input.event ?? (input.scope === 'behaviors' ? { type: 'message', text: 'ping' } : {})
+    const checked = await checkBotScript(baseDir, absPath, {
+      event, type: input.scope === 'behaviors' && isPlainRecord(event) ? String(event.type) : undefined,
+      botInfo: input.botInfo, initialKv: input.initialKv, state: input.state,
+    })
+    trace.push(...checked.trace)
+    const result = checked.result
+    const decision = input.scope === 'behaviors' ? normalizeBehaviorDecision(result) : undefined
+    const nextState = decision?.action === 'continue' && decision.state
+      ? { ...(input.state ?? {}), ...decision.state }
+      : undefined
+    return {
+      ok: true,
+      scope: input.scope,
+      file: rel,
+      result,
+      ...(decision ? { decision } : {}),
+      ...(nextState ? { state: nextState } : {}),
+      trace,
+      durationMs: Date.now() - started,
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      scope: input.scope,
+      file: rel,
+      trace,
+      durationMs: Date.now() - started,
+      error: err instanceof Error ? err.message : String(err),
+    }
+  }
+}
+
+export async function dryRunBehaviorPipeline(input: {
+  botHomePath: string
+  baseDir?: string
+  validateAction?: ValidateAction
+  eventType: BotPipelineEventType
+  event?: unknown
+  botInfo?: Record<string, unknown>
+  initialKv?: Record<string, unknown>
+  state?: Record<string, unknown>
+}): Promise<BotBehaviorPipelineDryRunResult> {
+  const started = Date.now()
+  const behaviorsDir = input.baseDir ?? botBehaviorsDir(input.botHomePath)
+  const manifestResult = readPipelineManifest(behaviorsDir)
+  if (!manifestResult.ok) {
+    return {
+      ok: false,
+      eventType: input.eventType,
+      stopped: false,
+      pipelineError: manifestResult.error,
+      error: `${BOT_PIPELINE_FILE}: ${manifestResult.error}`,
+      steps: [],
+      finalKv: { ...(input.initialKv ?? {}) },
+      durationMs: Date.now() - started,
+    }
+  }
+
+  const kvStore = new Map<string, unknown>(Object.entries(input.initialKv ?? {}))
+  const eventPayload = isPlainRecord(input.event)
+    ? { type: input.eventType, ...input.event }
+    : input.eventType === 'message'
+      ? { type: 'message', text: 'ping' }
+      : { type: 'session_settled', role: 'work', sessionId: 'dry-run-session', status: 'completed' }
+
+  const runSequence = async (
+    steps: BotPipelineStep[],
+    inheritedState: Record<string, unknown>,
+  ): Promise<{ steps: BotBehaviorPipelineDryRunStep[]; stopped: boolean; firstError?: string }> => {
+    const out: BotBehaviorPipelineDryRunStep[] = []
+    let currentState = inheritedState
+    let firstError: string | undefined
+
+    for (const step of steps) {
+      if (isPipelineParallel(step)) {
+        const settled = await Promise.all(step.parallel.map((branch) => runSequence(branch, currentState)))
+        let stopped = false
+        for (const branch of settled) {
+          out.push(...branch.steps)
+          if (branch.stopped) stopped = true
+          if (!firstError && branch.firstError) firstError = branch.firstError
+        }
+        return { steps: out, stopped, ...(firstError ? { firstError } : {}) }
+      }
+      const node = normalizePipelineNode(step)
+      const rel = behaviorEntryRelPath(node.id)
+      if (node.enabled === false) {
+        out.push({
+          behaviorId: node.id,
+          file: rel,
+          enabled: false,
+          status: 'skipped',
+          trace: [],
+          durationMs: 0,
+        })
+        continue
+      }
+
+      const nodeStarted = Date.now()
+      const trace: BotBehaviorDryRunTraceEntry[] = []
+      const absPath = resolveSafePath(behaviorsDir, rel)
+      try {
+        if (!absPath || !existsSync(absPath)) {
+          throw new Error(`Behavior file not found: behaviors/${rel}`)
+        }
+        const { result: raw, trace: entries } = await checkBotScript(behaviorsDir, absPath, {
+          event: eventPayload, type: input.eventType, botInfo: input.botInfo,
+          initialKv: Object.fromEntries(kvStore), state: currentState, validateAction: input.validateAction,
+        })
+        trace.push(...entries)
+        for (const entry of trace) {
+          if (entry.kind === 'kv.set') kvStore.set(entry.target, entry.detail)
+          if (entry.kind === 'kv.delete') kvStore.delete(entry.target)
+        }
+        const decision = normalizeBehaviorDecision(raw)
+        const nextState = decision.action === 'continue' && decision.state
+          ? { ...currentState, ...decision.state }
+          : undefined
+        out.push({
+          behaviorId: node.id,
+          file: rel,
+          enabled: true,
+          status: decision.action === 'stop' ? 'stopped' : 'completed',
+          decision,
+          ...(nextState ? { state: nextState } : {}),
+          trace,
+          durationMs: Date.now() - nodeStarted,
+        })
+        if (decision.action === 'stop') {
+          return { steps: out, stopped: true, ...(firstError ? { firstError } : {}) }
+        }
+        if (nextState) currentState = nextState
+      } catch (err) {
+        const error = err instanceof Error ? err.message : String(err)
+        if (!firstError) firstError = `${rel}: ${error}`
+        out.push({
+          behaviorId: node.id,
+          file: rel,
+          enabled: true,
+          status: 'failed',
+          trace,
+          durationMs: Date.now() - nodeStarted,
+          error,
+        })
+      }
+    }
+
+    return { steps: out, stopped: false, ...(firstError ? { firstError } : {}) }
+  }
+
+  const res = await runSequence(manifestResult.value[input.eventType] ?? [], input.state ?? {})
+  return {
+    ok: !res.firstError,
+    eventType: input.eventType,
+    stopped: res.stopped,
+    ...(res.firstError ? { error: res.firstError } : {}),
+    steps: res.steps,
+    finalKv: Object.fromEntries(kvStore.entries()),
+    durationMs: Date.now() - started,
+  }
+}
+
+export async function runBehaviorTestFiles(input: {
+  botHomePath: string
+  baseDir?: string
+  validateAction?: ValidateAction
+  scope: 'behaviors' | 'actions'
+  file?: string
+}): Promise<BotBehaviorTestResult> {
+  const baseDir = input.baseDir ?? (input.scope === 'behaviors' ? botBehaviorsDir(input.botHomePath) : botActionsDir(input.botHomePath))
+  const targets = input.file ? [input.file] : listTestFiles(baseDir, input.scope)
+  const results: BotBehaviorTestFileResult[] = []
+
+  for (const testFile of targets) {
+    const absPath = resolveSafePath(baseDir, testFile)
+    const started = Date.now()
+    if (!absPath) {
+      results.push({ file: testFile, ok: false, durationMs: 0, error: `Invalid test file path: ${input.scope}/${testFile}` })
+      continue
+    }
+    if (!existsSync(absPath)) {
+      results.push({ file: testFile, ok: false, durationMs: 0, error: `Test file not found: ${input.scope}/${testFile}` })
+      continue
+    }
+    try {
+      await checkBotScript(baseDir, absPath, { test: true, behaviorTest: input.scope === 'behaviors', validateAction: input.validateAction })
+      results.push({ file: testFile, ok: true, durationMs: Date.now() - started })
+    } catch (err) {
+      results.push({
+        file: testFile,
+        ok: false,
+        durationMs: Date.now() - started,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    }
+  }
+
+  return {
+    scope: input.scope,
+    ok: (results.length > 0 || (input.scope === 'actions' && !listScriptEntries(baseDir).length)) && results.every((item) => item.ok),
+    files: results,
+  }
+}

@@ -372,6 +372,17 @@ export const BOT_REQUEST_SECRET_DESCRIPTION =
   'Never ask the user to paste secrets into chat. The value is encrypted and stored outside chat transcripts; ' +
   'this tool returns only a placeholder ref (${superone:secret:<name>}) to place in your MCP config env or headers before calling bot_tools_reload.'
 
+export const BOT_ACTION_DESCRIPTION =
+  'List or call a published TypeScript action from BOT_HOME/actions/. Draft edits require bot_behavior deploy. ' +
+  'Use action="list" to see available actions, or action="call" with name and optional JSON input to invoke actions/<name>.ts.'
+
+export const BOT_BEHAVIOR_DESCRIPTION =
+  'Inspect, debug, test, and version-manage your own event pipeline under BOT_HOME/behaviors/ (and paired actions tests). ' +
+  'Actions: "status" (pipeline, git draft/deployed state, revisions), "logs" (recent runtime runs, errors, traces), ' +
+  '"test" (run behavior/action tests), "dry_run" (mock-run one behavior/action or the full draft pipeline), ' +
+  '"commit" (save draft to main), "deploy" (verify and publish Behaviors and Actions together), "rollback" (verify and restore a committed snapshot), ' +
+  'and "set_mode" ("default" or "custom").'
+
 export const WORK_SESSION_ANSWER_DESCRIPTION =
   'Decide what a work session you started is waiting for: allow or deny a tool permission prompt or a plan, or answer its question. The host gives you a turn with the request when one arrives; without arguments this lists what your work sessions wait for. ' +
   'You answer for what you allow: judge it against the task you gave, and deny with a reason that says what to do instead. A request that needs the user, or a session the user took over, is not yours to answer; the user can always answer first, and the result says so.'

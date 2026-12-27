@@ -508,6 +508,7 @@ export type Messages = {
       sandboxProblem: string
       unread: string
       openFailed: string
+      threadOpenFailed: string
       workSessions: string
     }
     state: {
@@ -581,6 +582,26 @@ export type Messages = {
       sessionsEmpty: string
       backToHome: string
       threadStartFailed: string
+      resetRouter: string
+      resetRouterDone: string
+    }
+    filesTree: {
+      profile: string
+      shared: string
+      memory: string
+      behaviors: string
+      actions: string
+      programs: string
+      skills: string
+      projects: string
+      emptyProfile: string
+      emptyMemory: string
+      emptyBehaviors: string
+      emptyActions: string
+      emptyPrograms: string
+      emptySkills: string
+      showRaw: string
+      showFriendly: string
     }
     slash: {
       newDesc: string
@@ -589,6 +610,12 @@ export type Messages = {
       pauseDesc: string
       resumeDesc: string
       compactDesc: string
+      learnDesc: string
+      learnStarted: string
+      learnUpdated: string
+      learnNoChanges: string
+      learnSkipped: string
+      learnFailed: string
       skillDesc: string
       paused: string
       pausedStopped_one: string
@@ -1138,6 +1165,17 @@ export type Messages = {
       pause: string
       resume: string
       definition: string
+      systemTwoTitle: string
+      systemOneTitle: string
+      workspaceTitle: string
+      addRuntime: string
+      removeRuntime: string
+      defaultRuntime: string
+      setDefault: string
+      addDecisionModel: string
+      addProject: string
+      browseFolder: string
+      noOpenProjects: string
       fields: {
         name: string
         emoji: string
@@ -1145,6 +1183,10 @@ export type Messages = {
         description: string
         harness: string
         model: string
+        decisionModel: string
+        decisionModelOff: string
+        decisionModelEmpty: string
+        decisionModelUnavailable: string
         permissionMode: string
         computer: string
         projects: string
@@ -1278,6 +1320,10 @@ export type Messages = {
         skills: string
         apps: string
         memory: string
+        programs: string
+        programsNotice: string
+        includePrograms_one: string
+        includePrograms_other: string
         memoryFiles_one: string
         memoryFiles_other: string
         rest: string
@@ -1328,6 +1374,155 @@ export type Messages = {
       learning: string
       reviewLabel: string
       reviewDescription: string
+      behaviors: {
+        tabTitle: string
+        title: string
+        summary: string
+        summaryBehaviors: string
+        summaryActions: string
+        summarySkills: string
+        actionsTabTitle: string
+        agentFallthrough: string
+        idleTerminal: string
+        nodeInspector: string
+        subscribedEvents: string
+        modeLabel: string
+        orderLabel: string
+        moveEarlier: string
+        moveLater: string
+        openFile: string
+        noCodeAvailable: string
+        empty: string
+        runtimeErrorTitle: string
+        viewLogs: string
+        rollback: string
+        runBehaviorTests: string
+        runActionTests: string
+        testsPassed: string
+        testsFailed: string
+        dryRun: string
+        dryRunResult: string
+        noTrace: string
+        enabled: string
+        testFile: string
+        recentRuns: string
+        noEventBehaviors: string
+        searchEvents: string
+        noMatchingEvents: string
+        filter: string
+        filterByEvent: string
+        filterByBehavior: string
+        filterAll: string
+        searchBehaviors: string
+        noMatchingBehaviors: string
+        noBehaviorsForFilter: string
+        actionsDraftNotice: string
+        actionsTitle: string
+        noActions: string
+        searchActions: string
+        noMatchingActions: string
+        selectAction: string
+        actionNoDescription: string
+        logsTitle: string
+        clearLogs: string
+        noLogs: string
+        historyTitle: string
+        modeDefault: string
+        modeCustom: string
+        deployedBadge: string
+        uncommittedBadge: string
+        committedBadge: string
+        builtInBadge: string
+        draftBadge: string
+        commit: string
+        committedToast: string
+        commitFailed: string
+        deploy: string
+        deployedToast: string
+        deployFailed: string
+        rebase: string
+        rebaseStarted: string
+        rebaseUnavailable: string
+        events: {
+          message: string
+          session_settled: string
+        }
+        eventDoc: {
+          triggerLabel: string
+          payloadLabel: string
+          fallthroughLabel: string
+          subscribedLabel: string
+          subscribedValue: string
+          triggers: {
+            message: string
+            session_settled: string
+          }
+          fallthroughs: {
+            message: string
+            session_settled: string
+          }
+        }
+      }
+      moreActions: string
+      advancedTitle: string
+      advancedDescription: string
+      runtimesTitle: string
+      runtimesDescription: string
+      runtimes: {
+        loading: string
+        empty: string
+        defaultBadge: string
+        host: string
+        activeSessions: string
+        modalities: string
+        status: {
+          ready: string
+          disabled: string
+          unauthenticated: string
+          over_budget: string
+          unavailable: string
+        }
+      }
+      evolution: {
+        loading: string
+        empty: string
+        offHint: string
+        recoveryTitle: string
+        restoreLastWorking: string
+        runNow: string
+        resetShort: string
+        statusHealthy: string
+        statusUnhealthy: string
+        revisionsCount: string
+        pendingSignals: string
+        evidenceCount: string
+        lastReview: string
+        disable: string
+        restore: string
+        source: string
+        scope: string
+        evidence: string
+        revisionId: string
+        sourceTask: string
+        noOutcomes: string
+        recentUpdates: string
+        showAll: string
+        showLess: string
+        sources: {
+          starter: string
+          user: string
+          import: string
+          learning: string
+          restore: string
+        }
+        statuses: {
+          active: string
+          superseded: string
+          disabled: string
+          restored: string
+          failed: string
+        }
+      }
       changeHint: string
       editTitle: string
       editHint: string
@@ -3832,6 +4027,7 @@ export type Messages = {
           effort: string
           permissionMode: string
           sandboxMode: string
+          decisionModel: string
           options: string
           computer: string
           projects: string
@@ -4237,6 +4433,20 @@ export type Messages = {
         requestSecret: string
         secretSaved: string
         secretExists: string
+        behavior: {
+          status: { streaming: string; action: string; done: string }
+          logs: { streaming: string; action: string; done: string }
+          test: { streaming: string; action: string; done: string }
+          dry_run: { streaming: string; action: string; done: string }
+          commit: { streaming: string; action: string; done: string }
+          deploy: { streaming: string; action: string; done: string }
+          rollback: { streaming: string; action: string; done: string }
+          set_mode: { streaming: string; action: string; done: string }
+          passedCount: string
+          failedCount: string
+          logCount: string
+          pipelineLabel: string
+        }
         fields: {
           harness: string
           description: string
@@ -7445,6 +7655,7 @@ export const en: Messages = {
       sandboxProblem: 'Its sandbox cannot start',
       unread: '{{count}} unread',
       openFailed: 'Could not open the bot: {{error}}',
+      threadOpenFailed: 'The bot panel is open, but its Home Thread did not start: {{error}}',
       workSessions: 'Work sessions of {{name}}',
     },
     state: {
@@ -7518,6 +7729,26 @@ export const en: Messages = {
       sessionsEmpty: 'No active work sessions.',
       backToHome: 'Home Thread',
       threadStartFailed: 'The Home Thread did not start',
+      resetRouter: 'Reset router',
+      resetRouterDone: 'Router reset to default template',
+    },
+    filesTree: {
+      profile: 'Profile & Rules',
+      shared: 'Shared',
+      memory: 'Memory',
+      behaviors: 'Behaviors',
+      actions: 'Actions',
+      programs: 'Router & Programs',
+      skills: 'Skills',
+      projects: 'Repositories',
+      emptyProfile: 'No SOUL.md yet.',
+      emptyMemory: 'No memory notes yet. Chat or run /learn to add some.',
+      emptyBehaviors: 'No behaviors yet.',
+      emptyActions: 'No actions yet.',
+      emptyPrograms: 'No router or program files yet.',
+      emptySkills: 'No skills installed yet.',
+      showRaw: 'Show raw files',
+      showFriendly: 'Show friendly view',
     },
     slash: {
       newDesc: 'Start a fresh Home Thread',
@@ -7526,6 +7757,12 @@ export const en: Messages = {
       pauseDesc: 'Pause this bot and its routines',
       resumeDesc: 'Resume this bot and its routines',
       compactDesc: 'Compact the current conversation context',
+      learnDesc: 'Start a learning session to capture rules, skills, or memory',
+      learnStarted: 'Starting learning session…',
+      learnUpdated: 'Learning session updated: {{summary}}',
+      learnNoChanges: 'Learning session finished with no changes',
+      learnSkipped: 'Learning session skipped: {{reason}}',
+      learnFailed: 'Learning session failed: {{error}}',
       skillDesc: 'Bot skill',
       paused: '{{name}} paused',
       pausedStopped_one: '{{name}} paused. {{count}} work session it was running was stopped.',
@@ -8071,6 +8308,17 @@ export const en: Messages = {
       pause: 'Pause',
       resume: 'Resume',
       definition: 'Definition',
+      systemTwoTitle: 'System Two',
+      systemOneTitle: 'System One',
+      workspaceTitle: 'Environment & Projects',
+      addRuntime: 'Add runtime',
+      removeRuntime: 'Remove runtime',
+      defaultRuntime: 'Default',
+      setDefault: 'Set as default',
+      addDecisionModel: 'Add decision model',
+      addProject: 'Add',
+      browseFolder: 'Browse folder…',
+      noOpenProjects: 'No other open projects.',
       fields: {
         name: 'Name',
         emoji: 'Emoji',
@@ -8078,6 +8326,10 @@ export const en: Messages = {
         description: 'Description',
         harness: 'Harness',
         model: 'Model',
+        decisionModel: 'System One Model',
+        decisionModelOff: 'Off',
+        decisionModelEmpty: 'No System One models enabled in Providers.',
+        decisionModelUnavailable: 'Unavailable ({{model}})',
         permissionMode: 'Permission Mode',
         computer: 'Computer',
         projects: 'Projects',
@@ -8211,6 +8463,10 @@ export const en: Messages = {
         skills: 'Skills',
         apps: 'Mini-apps',
         memory: 'Memory',
+        programs: 'Behaviors and Actions',
+        programsNotice: 'Imported programs stay in draft until you verify and deploy them. Live scripts run with Node.js privileges on the selected computer.',
+        includePrograms_one: 'Import {{count}} Program File as a Draft',
+        includePrograms_other: 'Import {{count}} Program Files as Drafts',
         memoryFiles_one: '{{count}} file',
         memoryFiles_other: '{{count}} files',
         rest: 'Other files',
@@ -8258,9 +8514,158 @@ export const en: Messages = {
         addDeviceDone: 'Done',
         remove: 'Remove {{name}}',
       },
-      learning: 'Self-Learning',
-      reviewLabel: 'Review After Work',
-      reviewDescription: 'After every ten turns, before a new Home Thread and after background runs, the bot reviews what happened and saves what will help next time as notes.',
+      learning: 'Self-Evolution',
+      reviewLabel: 'Automatic Self-Evolution',
+      reviewDescription: 'Auto-evolves router, skills, memory, or SOUL.md after settled sessions.',
+      behaviors: {
+        tabTitle: 'Behaviors',
+        title: 'Behaviors & Actions',
+        summary: '{{behaviors}} Behaviors · {{actions}} Actions · {{skills}} Skills',
+        summaryBehaviors: '{{count}} Behaviors',
+        summaryActions: '{{count}} Actions',
+        summarySkills: '{{count}} Skills',
+        actionsTabTitle: 'Actions',
+        agentFallthrough: 'Agent',
+        idleTerminal: 'Done',
+        nodeInspector: 'Behavior inspector',
+        subscribedEvents: 'Subscribed events',
+        modeLabel: 'Execution mode',
+        orderLabel: 'Order',
+        moveEarlier: 'Earlier',
+        moveLater: 'Later',
+        openFile: 'Open file',
+        noCodeAvailable: 'No source code available for this handler.',
+        empty: 'No behaviors configured.',
+        runtimeErrorTitle: 'Behavior runtime error',
+        viewLogs: 'View logs',
+        rollback: 'Roll back',
+        runBehaviorTests: 'Test behaviors',
+        runActionTests: 'Test actions',
+        testsPassed: 'Passed {{count}} test file(s)',
+        testsFailed: 'Behavior tests failed',
+        dryRun: 'Dry run',
+        dryRunResult: 'Dry-run trace',
+        noTrace: 'No side effects recorded.',
+        enabled: 'enabled',
+        testFile: 'Test file',
+        recentRuns: 'Recent runs',
+        noEventBehaviors: 'No behaviors subscribed to this event.',
+        searchEvents: 'Search events…',
+        noMatchingEvents: 'No matching events.',
+        filter: 'Filter',
+        filterByEvent: 'Event',
+        filterByBehavior: 'Behavior',
+        filterAll: 'All',
+        searchBehaviors: 'Search behaviors…',
+        noMatchingBehaviors: 'No matching behaviors.',
+        noBehaviorsForFilter: 'No behaviors match the current filter.',
+        actionsDraftNotice: 'Changes here are drafts. Publish them with the pipeline in Behaviors.',
+        actionsTitle: 'Actions',
+        noActions: 'No reusable actions yet.',
+        searchActions: 'Search actions…',
+        noMatchingActions: 'No matching actions.',
+        selectAction: 'Select an action to inspect its description and code.',
+        actionNoDescription: 'No description.',
+        logsTitle: 'Run logs',
+        clearLogs: 'Clear',
+        noLogs: 'No runs recorded yet.',
+        historyTitle: 'Versions',
+        modeDefault: 'Default Version',
+        modeCustom: 'Custom',
+        deployedBadge: 'Deployed',
+        uncommittedBadge: 'Uncommitted',
+        committedBadge: 'Committed',
+        builtInBadge: 'Built-In',
+        draftBadge: 'Draft',
+        commit: 'Commit',
+        committedToast: 'Committed behavior changes',
+        commitFailed: 'Commit failed',
+        deploy: 'Deploy',
+        deployedToast: 'Deployed behaviors',
+        deployFailed: 'Deploy failed',
+        rebase: 'Rebase',
+        rebaseStarted: 'Started rebase session in bot workspace',
+        rebaseUnavailable: 'Rebase session is not available',
+        events: {
+          message: 'Inbound messages',
+          session_settled: 'Settled home & work sessions',
+        },
+        eventDoc: {
+          triggerLabel: 'Trigger',
+          payloadLabel: 'Payload',
+          fallthroughLabel: 'Default fallthrough',
+          subscribedLabel: 'Subscribed behaviors',
+          subscribedValue: '{{count}} total ({{enabled}} enabled)',
+          triggers: {
+            message: 'Fired for every inbound message from user, voice, routine, forward, or room sources.',
+            session_settled: 'Fired when a home session rotates or a work session completes, fails, or cancels. Learning/review sessions are strictly excluded.',
+          },
+          fallthroughs: {
+            message: 'Fully controlled by behaviors with no automatic fallback. Include send-to-home-session (or call ctx.home.send / ctx.home.reply) to handle or forward the message.',
+            session_settled: 'No-op when no behavior handles the event.',
+          },
+        },
+      },
+      moreActions: 'More actions',
+      advancedTitle: 'Advanced',
+      advancedDescription: 'Workspace directories and repository checkouts.',
+      runtimesTitle: 'Available Runtimes',
+      runtimesDescription: 'Configured harnesses, models, and host availability for this bot.',
+      runtimes: {
+        loading: 'Loading model runtimes…',
+        empty: 'Using the bot\'s single default model configuration.',
+        defaultBadge: 'Default',
+        host: 'Host',
+        activeSessions: 'Active sessions',
+        modalities: 'Modalities',
+        status: {
+          ready: 'Ready',
+          disabled: 'Disabled',
+          unauthenticated: 'Sign-in required',
+          over_budget: 'Over budget',
+          unavailable: 'Unavailable on host',
+        },
+      },
+      evolution: {
+        loading: 'Loading evolution history…',
+        empty: 'No evolution revisions yet.',
+        offHint: 'Auto-evolution is off. Manual /learn still works.',
+        recoveryTitle: 'Program recovery available',
+        restoreLastWorking: 'Restore last working',
+        runNow: 'Evolve now',
+        resetShort: 'Reset',
+        statusHealthy: 'Healthy',
+        statusUnhealthy: 'Needs attention',
+        revisionsCount: '{{count}} versions',
+        pendingSignals: '{{count}} pending',
+        evidenceCount: '{{count}} evidence',
+        lastReview: 'Last {{time}}',
+        disable: 'Disable',
+        restore: 'Restore',
+        source: 'Source',
+        scope: 'Scope',
+        evidence: 'Evidence',
+        revisionId: 'Revision ID',
+        sourceTask: 'Source task',
+        noOutcomes: 'No later task outcomes recorded yet.',
+        recentUpdates: 'Recent updates',
+        showAll: 'Show all ({{count}})',
+        showLess: 'Show less',
+        sources: {
+          starter: 'Starter',
+          user: 'Manual',
+          import: 'Import',
+          learning: 'Learning',
+          restore: 'Restore',
+        },
+        statuses: {
+          active: 'Active',
+          superseded: 'Previous',
+          disabled: 'Disabled',
+          restored: 'Restored',
+          failed: 'Failed',
+        },
+      },
       changeHint: 'To change how a bot runs, its projects or its computer, ask {{name}}: every such change goes through a confirmation card.',
       editTitle: 'Edit Bot',
       editHint: 'Name, emoji and description. The bot edits its own soul and notes.',
@@ -10838,6 +11243,7 @@ export const en: Messages = {
           effort: 'Effort',
           permissionMode: 'Permissions',
           sandboxMode: 'Sandbox',
+          decisionModel: 'System One Model',
           options: 'Options',
           computer: 'Computer',
           projects: 'Projects',
@@ -11217,6 +11623,20 @@ export const en: Messages = {
         requestSecret: 'Request Secret',
         secretSaved: 'Secret Saved',
         secretExists: 'Secret Ready',
+        behavior: {
+          status: { streaming: 'Checking behaviors…', action: 'Check Behaviors', done: 'Behaviors Checked' },
+          logs: { streaming: 'Reading behavior logs…', action: 'Read Behavior Logs', done: 'Behavior Logs Read' },
+          test: { streaming: 'Testing behaviors…', action: 'Test Behaviors', done: 'Behaviors Tested' },
+          dry_run: { streaming: 'Dry-running behaviors…', action: 'Dry-run Behaviors', done: 'Behaviors Dry-run' },
+          commit: { streaming: 'Committing behaviors…', action: 'Commit Behaviors', done: 'Behaviors Committed' },
+          deploy: { streaming: 'Deploying behaviors…', action: 'Deploy Behaviors', done: 'Behaviors Deployed' },
+          rollback: { streaming: 'Rolling back behaviors…', action: 'Roll Back Behaviors', done: 'Behaviors Rolled Back' },
+          set_mode: { streaming: 'Updating behavior mode…', action: 'Update Behavior Mode', done: 'Behavior Mode Updated' },
+          passedCount: '{{count}} passed',
+          failedCount: '{{failed}}/{{total}} failed',
+          logCount: '{{count}} runs',
+          pipelineLabel: '{{eventType}} pipeline',
+        },
         fields: {
           harness: 'Agent',
           description: 'Description',

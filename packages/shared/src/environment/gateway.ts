@@ -73,7 +73,14 @@ export interface CreateSessionInput {
   /** The collaboration parent on the creating machine, for a child launched there. */
   externalParent?: { sessionId: string; grantId?: string }
   /** The bot of the creating desktop this session belongs to; its own sessions (not `work`) get `notify_user`. */
-  bot?: { botId: string; role: 'home' | 'run' | 'room' | 'work' }
+  bot?: {
+    botId: string
+    role: 'home' | 'run' | 'room' | 'work' | 'consultation' | 'review'
+    parentRunId?: string
+    returnDestination?: string
+    runtimeConfigId?: string
+    runtimeRevision?: string
+  }
   /** Stable idempotency key for this logical create. Omitted from the RPC body. */
   commandKey?: string
   /** The session this one continues (see SessionCreateRequest.continuesFrom). */

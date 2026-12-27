@@ -200,6 +200,13 @@ function legacyOf(method: string): AuthScope | null {
   if (method === 'media.listProviders' || method === 'speech.listProviders') return 'session:read'
   if (method === 'speech.transcribe') return 'environment:read'
   if (SESSION_READ.has(method)) return 'session:read'
+  if (
+    method === 'bot.home.open'
+    || method === 'bot.home.read'
+    || method === 'bot.home.subscribe'
+  ) {
+    return 'session:read'
+  }
   if (method === 'bot.syncSecrets' || method === 'bot.removeTool' || method === 'bot.toggleMcpServer') return 'node:admin'
   if (
     method.startsWith('session.') || method.startsWith('sessionList.')

@@ -167,6 +167,7 @@ export function BotConfirmPrompt({
     ...(spec.runtime.permissionMode ? { permissionMode: spec.runtime.permissionMode } : {}),
     ...(spec.runtime.sandboxMode ? { sandboxMode: spec.runtime.sandboxMode } : {}),
     ...(spec.runtime.options ? { options: spec.runtime.options } : {}),
+    ...(spec.runtime.serviceTier !== undefined ? { serviceTier: spec.runtime.serviceTier } : {}),
   }), [spec])
 
   const buildConfirmDraft = useCallback((): BotConfirmDraft => ({
@@ -178,6 +179,7 @@ export function BotConfirmPrompt({
     permissionMode: spec.runtime.permissionMode ?? null,
     sandboxMode: spec.runtime.sandboxMode ?? null,
     options: spec.runtime.options ?? null,
+    ...(spec.runtime.harnessId === 'codex' ? { serviceTier: spec.runtime.serviceTier ?? null } : {}),
     avatar: spec.avatar ?? null,
     harnessId: spec.runtime.harnessId,
     acpAgentId: spec.runtime.acpAgentId ?? null,
@@ -287,6 +289,13 @@ export function BotConfirmPrompt({
       if ('options' in patch) {
         if (patch.options && Object.keys(patch.options).length) nextRuntime.options = patch.options
         else delete nextRuntime.options
+      }
+      if ('serviceTier' in patch) {
+        if (nextRuntime.harnessId === 'codex' && typeof patch.serviceTier === 'string' && patch.serviceTier.trim()) {
+          nextRuntime.serviceTier = patch.serviceTier.trim()
+        } else {
+          delete nextRuntime.serviceTier
+        }
       }
       return { ...current, runtime: nextRuntime }
     })

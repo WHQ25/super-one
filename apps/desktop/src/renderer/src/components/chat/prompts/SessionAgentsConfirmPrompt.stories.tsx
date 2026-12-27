@@ -140,17 +140,14 @@ const meta: Meta<typeof SessionAgentsConfirmPrompt> = {
 export default meta
 type Story = StoryObj<typeof SessionAgentsConfirmPrompt>
 
-/** Fast tier available but off — the lightning glyph sits muted in front of the model name. */
 export const CodexFastModeOff: Story = {
   args: { payload: codexPayload() },
 }
 
-/** Fast tier on — same glyph, brand-colored and filled. */
 export const CodexFastModeOn: Story = {
   args: { payload: codexPayload({ fastMode: true }) },
 }
 
-/** A model with no Fast service tier drops the glyph entirely, like the chat-input selector does. */
 export const CodexModelWithoutFastTier: Story = {
   args: { payload: codexPayload({ model: 'gpt-5.4-codex-mini' }) },
 }
@@ -163,7 +160,6 @@ export const LongSummary: Story = {
   args: { payload: codexPayload({ summary: 'Group the typecheck failures by root cause and report which ones share a fix. Start with the renderer package, then the shared contracts; skip generated files. Flag anything that looks like a stale build artifact rather than a real type error, and list the files each group touches so the fixes can be split across reviewers.' }) },
 }
 
-/** Two launches: only Codex carries the Fast glyph; Claude's toolbar is unchanged. */
 export const MixedHarnesses: Story = {
   args: {
     payload: {

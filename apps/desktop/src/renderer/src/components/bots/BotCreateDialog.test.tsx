@@ -16,16 +16,18 @@ vi.mock('@/harness-ui/controls', () => {
       profile,
       model,
       effort,
+      offerPersistentEffort,
       onChange,
     }: {
       profile?: { name: string }
       model?: string | null
       effort?: string | null
-      onChange: (patch: { model?: string; effort?: string }) => void
+      offerPersistentEffort?: boolean
+      onChange: (patch: { model?: string; effort?: string; fastMode?: boolean; serviceTier?: string | null }) => void
     }) => (
       <div>
-        <span data-testid="mock-model-label">{profile?.name} · {model ?? 'default'} · {effort ?? 'default'}</span>
-        <button type="button" onClick={() => onChange({ model: 'gpt-5.4', effort: 'high' })}>
+        <span data-testid="mock-model-label">{profile?.name} · {model ?? 'default'} · {effort ?? 'default'} · {offerPersistentEffort ? 'persistent-ok' : 'no-persistent'}</span>
+        <button type="button" onClick={() => onChange({ model: 'gpt-5.4', effort: 'high', fastMode: true, serviceTier: 'priority' })}>
           Select Model & Effort
         </button>
       </div>
@@ -100,6 +102,7 @@ describe('BotCreateDialog', () => {
     await screen.findByRole('button', { name: 'Agent' })
     await user.click(screen.getByRole('button', { name: 'Agent' }))
     await user.click(await screen.findByRole('menuitemradio', { name: 'Codex' }))
+    expect(screen.getByTestId('mock-model-label').textContent).toContain('persistent-ok')
     await user.click(screen.getByRole('button', { name: 'Select Model & Effort' }))
     await user.click(screen.getByRole('button', { name: 'Next' }))
 
@@ -121,6 +124,8 @@ describe('BotCreateDialog', () => {
       harnessId: 'codex',
       model: 'gpt-5.4',
       effort: 'high',
+      options: { fastMode: true },
+      serviceTier: 'priority',
     })
     expect(arg.spec.computer).toEqual({ kind: 'host' })
     expect(onClose).toHaveBeenCalledTimes(1)

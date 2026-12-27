@@ -211,16 +211,23 @@ describe('session agents confirm prompt', () => {
     expect(screen.queryByRole('button', { name: /gpt-5\.4/ })).toBeNull()
   })
 
-  it('shows and confirms Fast Mode for a Codex launch', () => {
+  it('shows and confirms Fast Mode inside the Codex model picker', () => {
     const onConfirm = vi.fn()
     renderInChat(<SessionAgentsConfirmPrompt payload={payload()} onConfirm={onConfirm} onReject={vi.fn()} />)
 
     fireEvent.keyDown(window, { key: 'Tab' })
-    const fastMode = screen.getByRole('button', { name: 'Fast Mode' })
-    expect(fastMode).toHaveAttribute('aria-pressed', 'false')
-    fireEvent.click(fastMode)
-    expect(screen.getByRole('button', { name: 'Fast Mode' })).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(screen.queryByRole('button', { name: 'Fast Mode' })).toBeNull()
+    const trigger = screen.getByRole('button', { name: /GPT5\.4/ })
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false })
+    fireEvent.click(trigger)
+    const fastSwitch = screen.getByRole('switch', { name: 'Fast' })
+    expect(fastSwitch).toHaveAttribute('aria-checked', 'false')
+    fireEvent.click(fastSwitch)
+    expect(screen.getByRole('switch', { name: 'Fast' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.keyDown(fastSwitch, { key: 'Escape' })
+    expect(screen.queryByRole('switch', { name: 'Fast' })).toBeNull()
+    expect(screen.getByRole('button', { name: /GPT5\.4/ }).querySelector('[aria-label="Fast"]')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Approve/ }))
 
     expect(onConfirm.mock.calls[0][0][1].config.fastMode).toBe(true)
   })

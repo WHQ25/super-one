@@ -223,6 +223,13 @@ function applyDraft(
     if (draft.options && Object.keys(draft.options).length) runtime.options = draft.options as AgentProfileOptions
     else delete runtime.options
   }
+  if ('serviceTier' in draft) {
+    if (draftHarness === 'codex' && typeof draft.serviceTier === 'string' && draft.serviceTier.trim()) {
+      runtime.serviceTier = draft.serviceTier.trim()
+    } else {
+      delete runtime.serviceTier
+    }
+  }
   const nextAvatar = 'avatar' in draft ? (draft.avatar ?? undefined) : spec.avatar
   const nextComputer = 'computer' in draft && draft.computer ? draft.computer : spec.computer
   const nextProjects = 'projects' in draft ? (draft.projects?.length ? draft.projects : undefined) : spec.projects

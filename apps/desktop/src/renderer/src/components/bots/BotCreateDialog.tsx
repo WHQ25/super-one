@@ -78,6 +78,9 @@ export function botRuntimeFromLaunchChoice(
   if (settings.fastMode !== undefined && HARNESS_PROFILE_OPTIONS[harnessId].includes('fastMode')) {
     options.fastMode = settings.fastMode
   }
+  const serviceTier = harnessId === 'codex' && settings.serviceTier !== undefined
+    ? (typeof settings.serviceTier === 'string' ? (settings.serviceTier.trim() || undefined) : null)
+    : undefined
   return {
     harnessId,
     ...(acpAgentId ? { acpAgentId } : {}),
@@ -87,6 +90,7 @@ export function botRuntimeFromLaunchChoice(
     ...(allowedPermission ? { permissionMode: allowedPermission } : {}),
     ...(allowedSandbox ? { sandboxMode: allowedSandbox } : {}),
     ...(Object.keys(options).length ? { options } : {}),
+    ...(serviceTier !== undefined ? { serviceTier } : {}),
   }
 }
 
@@ -272,7 +276,7 @@ export function BotCreateDialog({
     ))
 
   const create = async () => {
-    if (!canSubmit || !api.create || computer.kind === 'sandbox') return
+    if (!canSubmit || !api.create) return
     setBusy(true)
     try {
       const useRemoteProfile = computer.kind === 'remote' && remoteProfiles.length > 0 && (remoteChoice || remoteNeedsAdjust)
@@ -420,6 +424,7 @@ export function BotCreateDialog({
                     choice={choice}
                     onChange={setChoice}
                     catalog="local"
+                    offerPersistentEffort
                   />
                 </div>
               </div>
@@ -545,6 +550,7 @@ export function BotCreateDialog({
                         choice={remoteChoice}
                         onChange={(next) => setRemoteChoices((prev) => ({ ...prev, [remoteEnvId]: next }))}
                         catalog="profile"
+                        offerPersistentEffort
                         onRefreshModels={() => refreshRemoteCatalog(remoteEnvId)}
                         modelsLoading={remoteRefreshing[remoteEnvId]}
                       />

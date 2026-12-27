@@ -124,6 +124,72 @@ describe('remote launch model metadata', () => {
     expect(values('effortOptions')).toEqual(['high'])
   })
 
+  it('exposes Codex persistent effort only when offerPersistentEffort is enabled', () => {
+    const codexProfile = profile('codex', {
+      models: [{
+        id: 'gpt-6.3-astra',
+        name: 'GPT6.3 Astra',
+        supportedReasoningEfforts: [
+          { value: 'medium', description: 'Balanced' },
+          { value: 'high', description: 'Thorough' },
+          { value: 'persistent', description: 'Keep working' },
+        ],
+      }],
+    })
+    const { rerender } = render(<Row harnessId="codex" catalog="profile" profile={codexProfile} model="gpt-6.3-astra" effort="high" />)
+    expect(picker.persistentEffort).toBeUndefined()
+    rerender(<Row harnessId="codex" catalog="profile" profile={codexProfile} model="gpt-6.3-astra" effort="persistent" offerPersistentEffort />)
+    expect(values('effortOptions')).toEqual(['medium', 'high'])
+    expect(picker.persistentEffort).toEqual({ value: 'persistent', label: 'Persistent', description: 'Keep working' })
+    expect(picker.defaultRegularEffort).toBe('high')
+  })
+
+  it('passes Codex speed tiers inside optionParams without an outer Fast Mode button', () => {
+    const codexProfile = profile('codex', {
+      models: [{
+        id: 'gpt-5.4',
+        name: 'GPT5.4',
+        serviceTiers: [{ id: 'priority', name: 'Fast', description: 'Lower latency' }],
+      }],
+    })
+    const { queryByRole, rerender } = render(
+      <Row harnessId="codex" catalog="profile" profile={codexProfile} model="gpt-5.4" offerFastMode />,
+    )
+    expect(queryByRole('button')).toBeNull()
+    expect(picker.optionParams).toEqual([{
+      id: 'fast',
+      label: 'Fast',
+      kind: 'toggle',
+      values: [{ value: 'false', label: 'Off' }, { value: 'true', label: 'On' }],
+      selected: 'false',
+    }])
+    expect((picker.shouldCloseAfterModelSelect as (id: string) => boolean)('gpt-5.4')).toBe(false)
+
+    const choiceProfile = profile('codex', {
+      models: [{
+        id: 'gpt-6.3-astra',
+        name: 'GPT6.3 Astra',
+        serviceTiers: [
+          { id: 'priority', name: 'Fast', description: 'Lower latency' },
+          { id: 'ultrafast', name: 'Ultrafast', description: 'Lowest latency' },
+        ],
+      }],
+    })
+    rerender(<Row harnessId="codex" catalog="profile" profile={choiceProfile} model="gpt-6.3-astra" offerFastMode serviceTier="ultrafast" />)
+    expect(queryByRole('button')).toBeNull()
+    expect(picker.optionParams).toEqual([{
+      id: 'serviceTier',
+      label: 'Speed',
+      kind: 'choice',
+      values: [
+        { value: '', label: 'Standard' },
+        { value: 'priority', label: 'Fast' },
+        { value: 'ultrafast', label: 'Ultrafast' },
+      ],
+      selected: 'ultrafast',
+    }])
+  })
+
   it('labels a Claude concrete model selection using its catalog alias', () => {
     render(<Row harnessId="claude" catalog="profile" profile={profile('claude', {
       models: [{ id: 'opus', name: 'Opus' }],

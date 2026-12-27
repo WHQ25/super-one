@@ -10,7 +10,7 @@ import { LaunchSettingsBar } from '../../launch-settings-bar'
 const P = 'chat.permission.launchRuntime'
 
 /** A launch runtime's model, effort, options and permission mode, as the bot confirm card edits them. */
-export type LaunchRuntimeDraft = AgentProfileDraft & { sandboxMode?: SandboxMode }
+export type LaunchRuntimeDraft = AgentProfileDraft & { sandboxMode?: SandboxMode; serviceTier?: string | null }
 
 export function LaunchRuntimeEditor({ harnessId, acpAgentId, editor, draft, onChange, catalogMode = 'local', offerSandbox = false, onRefreshModels, modelsLoading }: {
   harnessId: HarnessId
@@ -38,15 +38,31 @@ export function LaunchRuntimeEditor({ harnessId, acpAgentId, editor, draft, onCh
       userDefault: t(`${P}.userDefault`),
       on: t(`${P}.on`),
       off: t(`${P}.off`),
-    }),
+    }).filter((row) => !(harnessId === 'codex' && row.id === 'fastMode')),
     [harnessId, catalog, model, draft.options, optionDefaults, t],
   )
 
   const changeModel = (patch: LaunchModelPatch) => {
-    const next: Partial<AgentProfileDraft> = {}
+    const next: Partial<LaunchRuntimeDraft> = {}
+    let nextOptions = draft.options
+    let optionsChanged = false
     if (patch.model && patch.model !== draft.model) {
       next.model = patch.model
-      next.options = agentProfileOptionsForModel(harnessId, catalog, patch.model, draft.options)
+      nextOptions = agentProfileOptionsForModel(harnessId, catalog, patch.model, nextOptions)
+      optionsChanged = true
+    }
+    if ('fastMode' in patch) {
+      const merged = { ...nextOptions }
+      if (patch.fastMode) merged.fastMode = true
+      else delete merged.fastMode
+      nextOptions = Object.keys(merged).length ? merged : undefined
+      optionsChanged = true
+    }
+    if (optionsChanged) next.options = nextOptions
+    if ('serviceTier' in patch) {
+      next.serviceTier = harnessId === 'codex' && typeof patch.serviceTier === 'string' && patch.serviceTier.trim()
+        ? patch.serviceTier.trim()
+        : null
     }
     if ('effort' in patch) next.effort = patch.effort
     if (Object.keys(next).length) onChange(next)
@@ -80,6 +96,10 @@ export function LaunchRuntimeEditor({ harnessId, acpAgentId, editor, draft, onCh
           hideApiProvider
           model={model}
           effort={draft.effort ?? defaults?.effort}
+          offerFastMode
+          offerPersistentEffort
+          fastMode={draft.options?.fastMode ?? optionDefaults?.fastMode}
+          serviceTier={draft.serviceTier}
           optionParams={optionParams}
           onOptionParamChange={changeOption}
           onRefreshModels={onRefreshModels}

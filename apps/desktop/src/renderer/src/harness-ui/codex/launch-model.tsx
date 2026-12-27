@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
-import { Zap } from 'lucide-react'
 import type { ModelOption } from '@superone/shared/agent-types'
 import {
   codexModelSwitchSpeedPatch,
@@ -8,10 +6,7 @@ import {
   codexServiceTierFromSpeedParam,
   codexSpeedOptionParam,
   codexSpeedSelectionPatch,
-  findCodexFastServiceTier,
 } from '@superone/shared/codex-fast-mode'
-import { IconButton } from '@superone/ui/components/ui/icon-button'
-import { cn } from '@superone/ui/lib/utils'
 import { useChatStore } from '@/stores/chat'
 import { formatCodexModelName, formatReasoningEffortLabel } from '@/components/chat/chat-input-utils'
 import {
@@ -91,6 +86,7 @@ export function CodexLaunchModel({
   model,
   effort,
   offerFastMode,
+  offerPersistentEffort,
   fastMode,
   serviceTier,
   hideApiProvider,
@@ -100,7 +96,6 @@ export function CodexLaunchModel({
   modelsLoading,
   onChange,
 }: LaunchModelProps) {
-  const { t } = useTranslation()
   const profileOnly = catalog === 'profile'
   const { selector } = useLaunchProviders({
     harnessId: 'codex',
@@ -149,69 +144,72 @@ export function CodexLaunchModel({
     }
     return (profile?.efforts ?? []).filter((value) => value !== 'persistent').map((value) => ({ value, label: formatReasoningEffortLabel(value) }))
   }, [selected, profile?.efforts])
+  const persistent = useMemo(() => {
+    if (!offerPersistentEffort) return undefined
+    const entry = selected?.supportedReasoningEfforts?.find((item) => item.value === 'persistent')
+    if (entry) {
+      return {
+        value: entry.value,
+        label: formatReasoningEffortLabel(entry.value),
+        ...(entry.description ? { description: entry.description } : {}),
+      }
+    }
+    if (profile?.efforts?.includes('persistent')) {
+      return { value: 'persistent', label: formatReasoningEffortLabel('persistent') }
+    }
+    return undefined
+  }, [offerPersistentEffort, selected, profile?.efforts])
+  const defaultRegularEffort = codexEffortFor(selected, undefined)
 
   // The live catalog wins over the profile's copy. Fast-only models keep the bolt;
   // a catalog with another tier (Ultrafast) chooses speed inside the model menu.
   const speedModel = (id: string | null | undefined) =>
     live.models.find((entry) => entry.id === id) ?? profileCatalog.find((entry) => entry.id === id)
   const currentTier = codexSelectedServiceTier(speedModel(model), { fastMode, serviceTier })
-  const speedParam = offerFastMode && !profileOnly ? codexSpeedOptionParam(speedModel(model), currentTier) : null
-  const showFast = speedParam?.kind === 'toggle'
+  const speedParam = offerFastMode ? codexSpeedOptionParam(speedModel(model), currentTier) : null
   const optionRows = [
-    ...(speedParam?.kind === 'choice' ? [speedParam] : []),
+    ...(speedParam ? [speedParam] : []),
     ...(optionParams ?? []),
   ]
 
   return (
-    <>
-      {/* Fast mode rides in front of the model label as a toggleable glyph, mirroring the
-          lightning bolt the chat-input model trigger shows when the Fast tier is on. */}
-      {showFast && (
-        <IconButton
-          size="sm"
-          tooltip={t('settings.preferences.fastMode.label')}
-          aria-pressed={currentTier != null}
-          onClick={() => onChange(codexSpeedSelectionPatch(currentTier ? null : findCodexFastServiceTier(speedModel(model))?.id ?? null))}
-        >
-          {/* On/off reads as filled-vs-outline in the model label's own color — the same
-              contrast the chat-input trigger uses for its Fast bolt. */}
-          <Zap className={cn(currentTier != null && 'fill-current')} />
-        </IconButton>
-      )}
-      <GroupedModelEffortSelector
-        models={models}
-        selectedModelId={model ?? null}
-        selectedModelLabel={model ? formatCodexModelName(selected?.name, model) : null}
-        onSelectModel={(id) => {
-          const next = speedModel(id)
-          const nextEffort = codexEffortFor(catalogModels.find((entry) => entry.id === id), effort)
-          onChange({
-            model: id,
-            ...(nextEffort ? { effort: nextEffort } : {}),
-            ...(offerFastMode ? codexModelSwitchSpeedPatch(next, currentTier) : {}),
-          })
-        }}
-        shouldCloseAfterModelSelect={(id) => {
-          const regularCount = (catalogModels.find((entry) => entry.id === id)?.supportedReasoningEfforts ?? [])
-            .filter((option) => option.value !== 'persistent').length
-          return regularCount <= 1 && codexSpeedOptionParam(speedModel(id), null)?.kind !== 'choice'
-        }}
-        effortOptions={effortOptions}
-        codexUltraTrack
-        selectedEffort={effort ?? null}
-        selectedEffortLabel={effortLabel(effortOptions, effort, formatReasoningEffortLabel)}
-        effortLabelClassName={effort === 'ultra' ? 'codex-ultra-text' : undefined}
-        onSelectEffort={(value) => onChange({ effort: value })}
-        {...selector}
-        optionParams={optionRows}
-        onOptionParamChange={(id, value) => {
-          const tier = codexServiceTierFromSpeedParam(speedModel(model), id, value)
-          if (tier !== undefined) onChange(codexSpeedSelectionPatch(tier))
-          else onOptionParamChange?.(id, value)
-        }}
-        onRefreshModels={refresh.onRefreshModels}
-        modelsLoading={refresh.modelsLoading}
-      />
-    </>
+    <GroupedModelEffortSelector
+      models={models}
+      selectedModelId={model ?? null}
+      selectedModelLabel={model ? formatCodexModelName(selected?.name, model) : null}
+      onSelectModel={(id) => {
+        const next = speedModel(id)
+        const nextEffort = codexEffortFor(catalogModels.find((entry) => entry.id === id), effort)
+        onChange({
+          model: id,
+          ...(nextEffort ? { effort: nextEffort } : {}),
+          ...(offerFastMode ? codexModelSwitchSpeedPatch(next, currentTier) : {}),
+        })
+      }}
+      shouldCloseAfterModelSelect={(id) => {
+        const target = catalogModels.find((entry) => entry.id === id)
+        const regularCount = (target?.supportedReasoningEfforts ?? [])
+          .filter((option) => option.value !== 'persistent').length
+        const hasPersistent = Boolean(offerPersistentEffort && target?.supportedReasoningEfforts?.some((option) => option.value === 'persistent'))
+        return regularCount <= 1 && !hasPersistent && !codexSpeedOptionParam(speedModel(id), null)
+      }}
+      effortOptions={effortOptions}
+      codexUltraTrack
+      persistentEffort={persistent}
+      defaultRegularEffort={defaultRegularEffort}
+      selectedEffort={effort ?? null}
+      selectedEffortLabel={effortLabel(effortOptions, effort, formatReasoningEffortLabel)}
+      effortLabelClassName={effort === 'ultra' ? 'codex-ultra-text' : undefined}
+      onSelectEffort={(value) => onChange({ effort: value })}
+      {...selector}
+      optionParams={optionRows}
+      onOptionParamChange={(id, value) => {
+        const tier = codexServiceTierFromSpeedParam(speedModel(model), id, value)
+        if (tier !== undefined) onChange(codexSpeedSelectionPatch(tier))
+        else onOptionParamChange?.(id, value)
+      }}
+      onRefreshModels={refresh.onRefreshModels}
+      modelsLoading={refresh.modelsLoading}
+    />
   )
 }

@@ -48,6 +48,7 @@ export interface LaunchModelProps {
   effort: string | null | undefined
   /** The row carries a Fast tier choice; harnesses with a Fast tier render its toggle. */
   offerFastMode?: boolean
+  offerPersistentEffort?: boolean
   fastMode?: boolean
   /** Codex tier already chosen for this launch. Null is Standard; absent defers to `fastMode`. */
   serviceTier?: string | null
@@ -68,7 +69,7 @@ const EMPTY_PLATFORMS: never[] = []
 const EMPTY_CREDENTIALS: never[] = []
 const EMPTY_BINDINGS: never[] = []
 
-const REASONING_EFFORTS = new Set<CodexReasoningEffort>(['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'])
+const REASONING_EFFORTS = new Set<CodexReasoningEffort>(['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'])
 
 function isEffortLevel(level: string): level is EffortLevel {
   return level === 'low' || level === 'medium' || level === 'high' || level === 'xhigh' || level === 'max'

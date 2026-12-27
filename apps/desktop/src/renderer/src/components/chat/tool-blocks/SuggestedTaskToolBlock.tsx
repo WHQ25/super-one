@@ -95,6 +95,7 @@ export function SuggestedTaskLaunchControls({
   catalog = 'local',
   onRefreshModels,
   modelsLoading,
+  offerPersistentEffort,
 }: {
   state: LaunchOptionsState
   /** The user's pick; the options' initial one until they change it. */
@@ -104,12 +105,13 @@ export function SuggestedTaskLaunchControls({
   /** Re-probe a remote snapshot. A local catalog refreshes inside the launch control. */
   onRefreshModels?: () => void
   modelsLoading?: boolean
+  offerPersistentEffort?: boolean
 }) {
   const { t } = useTranslation()
   if (state.status === 'loading') return <Loader2 className="ml-1 size-3 animate-spin text-muted-foreground" />
   if (state.status === 'error') return <p className="truncate px-1 text-xs text-error" title={state.message}>{state.message}</p>
   if (state.options.profiles.length === 0) return <p className="truncate px-1 text-xs text-error">{t('chat.toolBlock.suggestedTask.unavailable')}</p>
-  return <LaunchControls options={state.options} choice={choice ?? state.options.initial} onChange={onChange} catalog={catalog} onRefreshModels={onRefreshModels} modelsLoading={modelsLoading} />
+  return <LaunchControls options={state.options} choice={choice ?? state.options.initial} onChange={onChange} catalog={catalog} onRefreshModels={onRefreshModels} modelsLoading={modelsLoading} offerPersistentEffort={offerPersistentEffort} />
 }
 
 function LaunchControls({
@@ -119,6 +121,7 @@ function LaunchControls({
   catalog,
   onRefreshModels,
   modelsLoading,
+  offerPersistentEffort,
 }: {
   options: SuggestedTaskLaunchOptions
   choice: SuggestedTaskLaunchChoice
@@ -126,6 +129,7 @@ function LaunchControls({
   catalog: 'local' | 'profile'
   onRefreshModels?: () => void
   modelsLoading?: boolean
+  offerPersistentEffort?: boolean
 }) {
   const profile = options.profiles.find((item) => item.id === choice.agentId)
   const resolved = resolveHarnessControls(profile?.harnessId ?? 'claude', { acpAgentId: profile?.acpAgentId })
@@ -153,6 +157,7 @@ function LaunchControls({
             model={config.model}
             effort={config.effort}
             offerFastMode
+            offerPersistentEffort={offerPersistentEffort}
             fastMode={config.fastMode}
             serviceTier={config.serviceTier}
             claudeFastMode={config.claudeFastMode}

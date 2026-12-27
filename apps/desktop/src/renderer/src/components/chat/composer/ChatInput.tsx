@@ -11,7 +11,7 @@ import { toast } from 'sonner'
 import { cn } from '@superone/ui/lib/utils'
 import { CODEX_REJECT_PLAN_PLACEHOLDER, getLatestCodexThreadId, runClaudeInterceptedCommand, selectActiveCodexSkills, selectActiveCursorSlashItems, selectCodexPrompts, selectOpenCodeCommands, useChatStore, useActiveSession, useIsRemoteLocked, useSessionScope } from '@/stores/chat'
 import { useAppStore } from '@/stores/app'
-import { Loader2, X } from 'lucide-react'
+import { ArrowUp, Loader2, X } from 'lucide-react'
 import type { ImageEditDraft, MentionKind, SessionWriteTarget } from '@/stores/chat'
 import type { ChatInputImage, ImageEditPart } from './chat-input-api'
 import { ContextUsage } from './ContextUsage'
@@ -112,7 +112,7 @@ import { resolveSlashCommandsForProvider } from './chat-input/resolveSlashComman
 import { requestSideChat, useCanOpenSideChat } from '@/lib/side-chat-actions'
 import { resolveChatInputPlaceholder } from './chat-input/resolveChatInputPlaceholder'
 import { isBotDmSession, useBotForProject } from '@/components/bots/use-active-bot'
-import { executeBotSlashCommand, isLocalBotSlashCommand, useBotSlashCommands } from '@/components/bots/bot-slash-commands'
+import { executeBotSlashCommand, isLocalBotSlashCommand, parseLocalBotSlashCommand, useBotSlashCommands } from '@/components/bots/bot-slash-commands'
 import { botMentionAllowsSpaces, useBotMentionSpaceLabels } from '@/components/bots/bot-mentions'
 import { BotMentionDecoration } from '@/components/bots/bot-mention-decoration'
 import { ComposerVoiceEntry } from './ComposerVoiceEntry'
@@ -687,12 +687,44 @@ function SessionChatInput({
     // `/add-dir` is the one exception: it is a host command over a harness-neutral
     // folder set, so it is offered from a single gate rather than copied into
     const activeBot = useBotForProject(sessionProject)
-    const botVoiceId = isBotDmSession(activeBot, displayedSessionId, sessionScope)
+    const isBotDm = isBotDmSession(activeBot, displayedSessionId, sessionScope)
+    const botVoiceId = isBotDm
       && activeBot?.spec?.computer?.kind === 'host'
       && !activeBot.pausedAt
       && !activeBot.harnessDisabled
       ? activeBot.id
       : undefined
+    const botEditorWrapRef = useRef<HTMLDivElement>(null)
+    const [botEditorMultiline, setBotEditorMultiline] = useState(false)
+    useEffect(() => {
+      if (!isBotDm) return
+      const el = botEditorWrapRef.current
+      if (!el) return
+      const measure = () => {
+        if (!text) {
+          setBotEditorMultiline(false)
+          return
+        }
+        const pm = el.querySelector('.ProseMirror') as HTMLElement | null
+        if (!pm) {
+          setBotEditorMultiline(text.includes('\n'))
+          return
+        }
+        const blocks = pm.children.length
+        const firstP = pm.querySelector('p') as HTMLElement | null
+        const lineH = firstP ? parseFloat(getComputedStyle(firstP).lineHeight) || 24 : 24
+        const contentH = firstP ? firstP.getBoundingClientRect().height : pm.scrollHeight
+        const isMultiline = text.includes('\n') || blocks > 1 || contentH > lineH * 1.4
+        const isSingleLine = !text.includes('\n') && blocks <= 1 && contentH <= lineH * 1.2
+        setBotEditorMultiline((prev) => (isMultiline ? true : isSingleLine ? false : prev))
+      }
+      measure()
+      if (typeof ResizeObserver === 'undefined') return
+      const ro = new ResizeObserver(measure)
+      ro.observe(el)
+      return () => ro.disconnect()
+    }, [isBotDm, text])
+    const botComposerExpanded = isBotDm && (botEditorMultiline || text.includes('\n'))
     const botMentionSpaceLabels = useBotMentionSpaceLabels(activeBot)
     const activeBotRef = useRef(activeBot)
     const botMentionSpaceLabelsRef = useRef(botMentionSpaceLabels)
@@ -1409,10 +1441,10 @@ function SessionChatInput({
       catch (error) { toast.error(error instanceof Error ? error.message : 'Invalid attachment'); return }
       const trimmed = text.trim()
       if (activeBot && trimmed.startsWith('/')) {
-        const cmdName = trimmed.slice(1).split(/\s+/, 1)[0] ?? ''
-        if (isLocalBotSlashCommand(cmdName) && trimmed === `/${cmdName}`) {
+        const parsed = parseLocalBotSlashCommand(trimmed)
+        if (parsed) {
           serializeAndClear()
-          void executeBotSlashCommand(cmdName, activeBot, t)
+          void executeBotSlashCommand(parsed.name, activeBot, t)
           return
         }
       }
@@ -2453,6 +2485,7 @@ function SessionChatInput({
         <ComposerBox
           className={cn(
             borderMode && 'z-10 border-transparent',
+            isBotDm && !botComposerExpanded && 'py-2',
             isDragging && 'ring-2 ring-inset ring-primary/50',
           )}
           onDragEnter={handleDragEnter}
@@ -2582,79 +2615,142 @@ function SessionChatInput({
           onClearUserSelections={clearUserSelections}
         />
 
-        <EditorContent editor={editor} />
-        <ComposerLinkPreview editor={editor} />
-
-        <ComposerToolbarCompactProvider value={toolbarChipCompact}>
-          <div ref={toolbarRef} className="mt-1.5 flex items-center justify-between gap-2">
-            <div ref={leftGroupRef} className="flex min-w-0 items-center gap-2">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*,.pdf"
-                multiple
-                onChange={handleFileSelect}
-                className="hidden"
+        {isBotDm ? (
+          <div
+            className={cn(
+              'flex flex-wrap gap-1.5 transition-all duration-200 ease-out',
+              botComposerExpanded ? 'items-end' : 'items-center',
+            )}
+            data-bot-simple-composer={botComposerExpanded ? 'expanded' : 'single'}
+          >
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*,.pdf"
+              multiple
+              onChange={handleFileSelect}
+              className="hidden"
+            />
+            <div className={cn('flex shrink-0 items-center', botComposerExpanded ? 'order-2' : 'order-1')}>
+              <ComposerActionsButton
+                onAttach={() => fileInputRef.current?.click()}
+                target={isRemoteLocked ? null : sessionScope ?? (activeProject && displayedSessionId ? { projectPath: activeProject, sessionId: displayedSessionId } : null)}
               />
-              <ComposerActionsButton onAttach={() => fileInputRef.current?.click()} target={isRemoteLocked ? null : sessionScope ?? (activeProject && displayedSessionId ? { projectPath: activeProject, sessionId: displayedSessionId } : null)} />
-              <ModelSelector onCloseAutoFocus={(e) => { e.preventDefault(); if (editor && !editor.isDestroyed) editor.commands.focus() }} />
-              <SlotList name="chat.composer.toolbar.left" props={{ sessionId: displayedSessionId ?? null, projectPath: sessionProject ?? null, compact: toolbarChipCompact }} />
-              {goalCapability && goalActions && (sessionGoal || goalComposing) && (
-                <GoalIndicator
-                  goal={sessionGoal}
-                  capability={goalCapability}
-                  harnessName={goalHarnessName}
-                  composing={goalComposing}
-                  compact={toolbarChipCompact}
-                  onExitCompose={() => setGoalComposing(false)}
-                  // Achieved goals are already gone on the harness side, so the
-                  // chip is a notice: dismissing drops the local snapshot only.
-                  onDismiss={() => useChatStore.setState((state) => commitPerSession(state, sessionScope ?? undefined, () => ({ sessionGoal: null })))}
-                  onEdit={() => enterGoalCompose(sessionGoal?.objective)}
-                  onClear={goalActions.clear}
-                  onPause={goalActions.pause}
-                  onResume={goalActions.resume}
+            </div>
+            <div
+              ref={botEditorWrapRef}
+              className={cn(
+                'min-w-0 transition-all duration-200 ease-out [&_.ProseMirror]:min-h-6 [&_.ProseMirror]:py-0 [&_.ProseMirror]:leading-6',
+                botComposerExpanded ? 'order-1 w-full basis-full pb-1' : 'order-2 flex-1 self-center',
+              )}
+            >
+              <EditorContent editor={editor} />
+            </div>
+            <div className="order-3 ml-auto flex shrink-0 items-center gap-1.5">
+              {(isStreaming || interruptPending) ? (
+                <StopButton
+                  onInterrupt={scopedInterrupt}
+                  stopping={interruptPending}
+                />
+              ) : canSend ? (
+                <button
+                  type="button"
+                  aria-label={t('chat.send')}
+                  onClick={() => handleSend(false)}
+                  className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90"
+                >
+                  <ArrowUp className="size-3.5" />
+                </button>
+              ) : null}
+              {sessionProject && displayedSessionId && (
+                <ComposerVoiceEntry
+                  harness={activeProviderForResources}
+                  projectPath={sessionProject}
+                  sessionId={displayedSessionId}
+                  additionalDirs={additionalDirs}
+                  botVoiceId={botVoiceId}
+                  disabled={isStreaming && !realtimeVoiceEngaged && !botVoiceId}
+                  codexProviderId={resolvedCodexProviderId}
+                  allowDoubao={!isRemoteLocked}
                 />
               )}
             </div>
-
-            <div ref={rightGroupRef} className="flex min-w-0 items-center gap-1.5">
-            <SlotList name="chat.composer.toolbar.right" props={{ sessionId: displayedSessionId ?? null, projectPath: sessionProject ?? null, compact: toolbarChipCompact }} />
-            <ModSessionMode />
-            <ContextUsage />
-            {(isStreaming || interruptPending) && (
-              <StopButton
-                onInterrupt={scopedInterrupt}
-                stopping={interruptPending}
-              />
-            )}
-            {(scheduleServed || scheduled) && <ScheduledSendButton
-              scheduled={scheduled}
-              canSend={canSend}
-              waitingFor={originalsUploading ? t('chat.attachmentOriginal.waiting') : undefined}
-              canArm={scheduleServed && !scheduled?.cancelOnly && canArmSchedule && !originalsHeld}
-              canEdit={scheduleServed && !scheduled?.cancelOnly}
-              onSendNow={handleSend}
-              onArm={handleArmScheduled}
-              onDisarm={scheduleServed && !scheduled?.cancelOnly ? handleDisarmScheduled : clearScheduled}
-              onDismiss={clearScheduled}
-              onSetSendAt={setSendAt}
-            />}
-            {sessionProject && displayedSessionId && (
-              <ComposerVoiceEntry
-                harness={activeProviderForResources}
-                projectPath={sessionProject}
-                sessionId={displayedSessionId}
-                additionalDirs={additionalDirs}
-                botVoiceId={botVoiceId}
-                disabled={isStreaming && !realtimeVoiceEngaged && !botVoiceId}
-                codexProviderId={resolvedCodexProviderId}
-                allowDoubao={!isRemoteLocked}
-              />
-            )}
           </div>
-        </div>
-        </ComposerToolbarCompactProvider>
+        ) : (
+          <>
+            <EditorContent editor={editor} />
+            <ComposerLinkPreview editor={editor} />
+
+            <ComposerToolbarCompactProvider value={toolbarChipCompact}>
+              <div ref={toolbarRef} className="mt-1.5 flex items-center justify-between gap-2">
+                <div ref={leftGroupRef} className="flex min-w-0 items-center gap-2">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*,.pdf"
+                    multiple
+                    onChange={handleFileSelect}
+                    className="hidden"
+                  />
+                  <ComposerActionsButton onAttach={() => fileInputRef.current?.click()} target={isRemoteLocked ? null : sessionScope ?? (activeProject && displayedSessionId ? { projectPath: activeProject, sessionId: displayedSessionId } : null)} />
+                  <ModelSelector onCloseAutoFocus={(e) => { e.preventDefault(); if (editor && !editor.isDestroyed) editor.commands.focus() }} />
+                  <SlotList name="chat.composer.toolbar.left" props={{ sessionId: displayedSessionId ?? null, projectPath: sessionProject ?? null, compact: toolbarChipCompact }} />
+                  {goalCapability && goalActions && (sessionGoal || goalComposing) && (
+                    <GoalIndicator
+                      goal={sessionGoal}
+                      capability={goalCapability}
+                      harnessName={goalHarnessName}
+                      composing={goalComposing}
+                      compact={toolbarChipCompact}
+                      onExitCompose={() => setGoalComposing(false)}
+                      onDismiss={() => useChatStore.setState((state) => commitPerSession(state, sessionScope ?? undefined, () => ({ sessionGoal: null })))}
+                      onEdit={() => enterGoalCompose(sessionGoal?.objective)}
+                      onClear={goalActions.clear}
+                      onPause={goalActions.pause}
+                      onResume={goalActions.resume}
+                    />
+                  )}
+                </div>
+
+                <div ref={rightGroupRef} className="flex min-w-0 items-center gap-1.5">
+                <SlotList name="chat.composer.toolbar.right" props={{ sessionId: displayedSessionId ?? null, projectPath: sessionProject ?? null, compact: toolbarChipCompact }} />
+                <ModSessionMode />
+                <ContextUsage />
+                {(isStreaming || interruptPending) && (
+                  <StopButton
+                    onInterrupt={scopedInterrupt}
+                    stopping={interruptPending}
+                  />
+                )}
+                {(scheduleServed || scheduled) && <ScheduledSendButton
+                  scheduled={scheduled}
+                  canSend={canSend}
+                  waitingFor={originalsUploading ? t('chat.attachmentOriginal.waiting') : undefined}
+                  canArm={scheduleServed && !scheduled?.cancelOnly && canArmSchedule && !originalsHeld}
+                  canEdit={scheduleServed && !scheduled?.cancelOnly}
+                  onSendNow={handleSend}
+                  onArm={handleArmScheduled}
+                  onDisarm={scheduleServed && !scheduled?.cancelOnly ? handleDisarmScheduled : clearScheduled}
+                  onDismiss={clearScheduled}
+                  onSetSendAt={setSendAt}
+                />}
+                {sessionProject && displayedSessionId && (
+                  <ComposerVoiceEntry
+                    harness={activeProviderForResources}
+                    projectPath={sessionProject}
+                    sessionId={displayedSessionId}
+                    additionalDirs={additionalDirs}
+                    botVoiceId={botVoiceId}
+                    disabled={isStreaming && !realtimeVoiceEngaged && !botVoiceId}
+                    codexProviderId={resolvedCodexProviderId}
+                    allowDoubao={!isRemoteLocked}
+                  />
+                )}
+              </div>
+            </div>
+            </ComposerToolbarCompactProvider>
+          </>
+        )}
 
         {isDragging && (
           <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-[inherit] border-2 border-dashed border-primary bg-primary/10">

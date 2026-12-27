@@ -49,12 +49,22 @@ export function noteBotHomeThreadFailure(botId: string, err: unknown): void {
   app.setBotHomeThreadError(botId, err instanceof Error ? err.message : String(err))
 }
 
+export async function resolveBotHomeTarget(botId: string): Promise<{ projectPath: string; sessionId: string }> {
+  const botsApi = window.app?.bots
+  if (!botsApi) throw new Error('Bots API unavailable')
+  if (botsApi.homeOpen) {
+    const opened = await botsApi.homeOpen(botId)
+    return { projectPath: opened.home.projectPath, sessionId: opened.home.homeId }
+  }
+  return botsApi.openHome(botId)
+}
+
 export async function openBotInWorkspace(botId: string): Promise<void> {
-  const openHome = window.app?.bots?.openHome
+  const botsApi = window.app?.bots
   presentBotPanel(botId)
-  if (!openHome) return
+  if (!botsApi) return
   try {
-    const home = await openHome(botId)
+    const home = await resolveBotHomeTarget(botId)
     arriveAtBotHome(botId, home)
     await openBotHomeThread(home)
     finishBotHomeArrival(botId)

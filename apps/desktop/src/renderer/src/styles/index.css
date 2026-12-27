@@ -307,9 +307,26 @@
   to { translate: -50% 0; }
 }
 
+.behavior-edge-flow {
+  stroke: color-mix(in srgb, var(--foreground) 34%, transparent);
+  stroke-dasharray: 5 7;
+  stroke-linecap: round;
+  animation: behavior-edge-flow 0.9s linear infinite;
+}
+
+.behavior-edge-flow--failed {
+  stroke: color-mix(in srgb, var(--destructive) 65%, transparent);
+}
+
+@keyframes behavior-edge-flow {
+  from { stroke-dashoffset: 12; }
+  to { stroke-dashoffset: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .composer-mode-border__spin { animation: none; }
   .composer-mode-border__sparkle { display: none; }
+  .behavior-edge-flow { animation: none; }
 }
 
 @keyframes fire-glow {

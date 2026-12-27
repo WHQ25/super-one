@@ -22,6 +22,8 @@ import { useActiveSession, useChatStore, useSessionScope } from '@/stores/chat'
 import { acpHarnessForAgent } from '@/stores/chat-store/harness/acp-slots'
 import { resolveProvider } from '@/stores/chat-store/helpers/provider-routing'
 import { useProjectHarnessCatalog } from '@/hooks/use-project-harness-catalog'
+import { findActiveBot, isBotDmSession } from '@/components/bots/use-active-bot'
+import { useBots } from '@/components/sidebar/use-bots'
 import { useBootstrapHarnesses } from '@/components/chat/chat-suggestions/use-bootstrap-harnesses'
 import { catalogIdForSessionProvider, isPickerHarnessEnabled } from '@/lib/harness-visibility'
 import { continueInNewSession } from '@/lib/session-continuation'
@@ -139,6 +141,9 @@ export function HandoffHarnessSubmenu() {
     preferredProvider: s.preferredProvider,
     acpAgentId: s.acpAgentId,
   })))
+  const botsEnabled = useAppStore((s) => Boolean(s.experimentalBotsEnabled))
+  const bots = useBots(botsEnabled && Boolean(projectPath || session.sessionId))
+  const isBotDm = isBotDmSession(findActiveBot(bots, projectPath, session.sessionId), session.sessionId, scope)
 
   const isAllowed = useCallback(
     (provider: SuggestionHarnessOption['provider'], agentId?: string | null) =>
@@ -181,7 +186,7 @@ export function HandoffHarnessSubmenu() {
     [isAllowed, visibleAcpAgents],
   )
 
-  if (!projectPath || !session.sessionId || (!session.hasMessages && !session.hostSessionOwned)) {
+  if (isBotDm || !projectPath || !session.sessionId || (!session.hasMessages && !session.hostSessionOwned)) {
     return null
   }
 

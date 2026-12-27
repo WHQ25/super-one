@@ -27,9 +27,11 @@ import type { SendWriteScope } from './send-write-scope'
 import { consumeDraftForSession, rekeyDraftForSession } from './draft-promote'
 import { resolveFailedRemoteSend } from '@/lib/failed-remote-sends'
 import { getProject, getScopedPerSession, mergeCallerScopedDirs } from './store-helpers'
+import { useAppStore } from '@/stores/app'
 import { nodePrefsReady } from './agent-defaults'
 import { environmentIdForProjectKey } from '@superone/shared/session-location'
 import type { SessionEnvironmentSelection } from '@superone/shared/session-location'
+import { botIdFromHomeSessionId } from './bot-home-session'
 
 /**
  * Activate the worktree the composer has pending (branch, attach or detach)
@@ -417,10 +419,45 @@ export async function deliverSessionTurn(
       }
     })
   }
+  const directBotHomeId = botIdFromHomeSessionId(request.sessionId)
+  const viewingBotId = useAppStore.getState().viewingBotId
+  const viewingBotLanding = useAppStore.getState().viewingBotLanding
+  const targetBotHomeId = directBotHomeId ?? (
+    viewingBotId
+    && !request.inputRequest
+    && !request.steer
+    && !request.priority
+    && !request.turnKind
+    && (
+      viewingBotLanding?.botId === viewingBotId && viewingBotLanding.projectPath === projectPath
+      || projectPath.includes(`/bots/${viewingBotId}`)
+    )
+      ? viewingBotId
+      : null
+  )
+  const routeViaBotHome = Boolean(targetBotHomeId && window.app?.bots?.homeSend)
+
   await deliverUserSend({
     messageId: request.clientMessageId,
     patchSession: writeScope.patch,
-    deliver: () => window.environment.sendSessionMessage(connectionIdForProjectKey(projectPath), request),
+    deliver: () => {
+      if (routeViaBotHome && targetBotHomeId && window.app?.bots?.homeSend) {
+        const attachments = request.images?.map((img) => ({
+          id: img.id,
+          name: img.name,
+          mimeType: img.mimeType,
+          path: img.originalPath,
+        }))
+        return window.app.bots.homeSend({
+          botId: targetBotHomeId,
+          clientMessageId: request.clientMessageId,
+          text: request.text,
+          ...(attachments?.length ? { attachments } : {}),
+          newContext: request.text.trim() === '/new',
+        })
+      }
+      return window.environment.sendSessionMessage(connectionIdForProjectKey(projectPath), request)
+    },
     onDelivered: async (result) => {
       await resolveFailedRemoteSend(projectPath, request.clientMessageId)
       applyRecord(result as NodeSessionSnapshot | null)

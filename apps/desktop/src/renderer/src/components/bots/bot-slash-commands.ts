@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next'
 import { toast } from 'sonner'
 import type { SlashCommandInfo } from '@superone/shared/agent-types'
 import type { BotSummary } from '@superone/shared/bot'
+import { botHomeIdFor } from '@superone/shared/bot-home'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
 import { openBotHomeTab, openBotSettingsTab } from '@/lib/activity/activity-panel-api'
 import { useChatStore } from '@/stores/chat'
@@ -16,6 +17,13 @@ const NO_SKILLS: string[] = []
 
 export function isLocalBotSlashCommand(name: string): boolean {
   return LOCAL_BOT_COMMANDS.has(name)
+}
+
+export function parseLocalBotSlashCommand(trimmed: string): { name: string; args: string } | null {
+  if (!trimmed.startsWith('/')) return null
+  const body = trimmed.slice(1)
+  if (LOCAL_BOT_COMMANDS.has(body)) return { name: body, args: '' }
+  return null
 }
 
 export function buildBotSlashCommands(
@@ -114,7 +122,7 @@ export async function executeBotSlashCommand(
   try {
     if (name === 'new') {
       const rotated = await api.rotateHome(bot.id)
-      await switchSession(rotated.projectPath, rotated.sessionId)
+      await switchSession(rotated.projectPath, api.homeOpen ? (rotated.homeId ?? botHomeIdFor(bot.id)) : rotated.sessionId)
       return true
     }
     if (name === 'pause' || name === 'resume') {

@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useSyncExternalStore } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useTranslation } from 'react-i18next'
 import type { IDockviewPanelHeaderProps } from 'dockview-core'
-import { AudioLines, Blocks, Bot, Bug, FileDiff, Globe, Hexagon, Maximize, MessageCirclePlus, MessageSquare, MessagesSquare, RotateCw, Route, Settings, Shrink, Smartphone, SquareTerminal, Terminal as TerminalIcon, Volume2, VolumeOff, X } from 'lucide-react'
+import { AudioLines, Blocks, Bot, Bug, Code2, FileDiff, Globe, Hexagon, Maximize, MessageCirclePlus, MessageSquare, MessagesSquare, RotateCw, Route, Settings, Shrink, Smartphone, SquareTerminal, Terminal as TerminalIcon, Volume2, VolumeOff, Waypoints, X } from 'lucide-react'
 import { isPowerShellTitle } from '@superone/shared/terminal-title'
 import { cn } from '@superone/ui/lib/utils'
 import { tabChipClass, TabTitle, TabActionButton } from './ActivityTabChrome'
@@ -443,6 +443,36 @@ export function BotSettingsTab(props: IDockviewPanelHeaderProps<{ botId: string 
   )
 }
 
+export function BotBehaviorsTab(props: IDockviewPanelHeaderProps<{ botId: string }>) {
+  const { t } = useTranslation()
+  const active = useIsActive(props.api)
+  const title = usePanelTitle(props.api)
+  return (
+    <div className={tabChipClass(active)}>
+      <HoverCloseSlot onClose={() => props.api.close()}>
+        <Waypoints className="size-3.5 shrink-0" />
+      </HoverCloseSlot>
+      <TabTitle>{title || t('settings.bots.behaviors.tabTitle')}</TabTitle>
+      <MaximizeTabAction api={props.api} active={active} />
+    </div>
+  )
+}
+
+export function BotActionsTab(props: IDockviewPanelHeaderProps<{ botId: string }>) {
+  const { t } = useTranslation()
+  const active = useIsActive(props.api)
+  const title = usePanelTitle(props.api)
+  return (
+    <div className={tabChipClass(active)}>
+      <HoverCloseSlot onClose={() => props.api.close()}>
+        <Code2 className="size-3.5 shrink-0" />
+      </HoverCloseSlot>
+      <TabTitle>{title || t('settings.bots.behaviors.actionsTabTitle')}</TabTitle>
+      <MaximizeTabAction api={props.api} active={active} />
+    </div>
+  )
+}
+
 export function BotSessionTab(
   props: IDockviewPanelHeaderProps<{ projectPath: string; sessionId: string; preferVoiceView?: boolean; readOnly?: boolean }>,
 ) {
@@ -514,7 +544,7 @@ export function BotSessionTab(
             botId: bot.id,
             botName: bot.name,
             homePath: bot.homePath,
-            homeSessionId: bot.homeSessionId,
+            homeSessionId: bot.homeSessionId ?? undefined,
             workProjectPath: projectPath,
             workSessionId: sessionId,
             workTitle: displayTitle || sessionId,
@@ -604,6 +634,8 @@ export const activityTabComponents: Record<string, React.FunctionComponent<IDock
   'bot-home-tab': BotHomeTab as React.FunctionComponent<IDockviewPanelHeaderProps>,
   'bot-session-tab': BotSessionTab as React.FunctionComponent<IDockviewPanelHeaderProps>,
   'bot-settings-tab': BotSettingsTab as React.FunctionComponent<IDockviewPanelHeaderProps>,
+  'bot-behaviors-tab': BotBehaviorsTab as React.FunctionComponent<IDockviewPanelHeaderProps>,
+  'bot-actions-tab': BotActionsTab as React.FunctionComponent<IDockviewPanelHeaderProps>,
   'room-home-tab': RoomHomeTab as React.FunctionComponent<IDockviewPanelHeaderProps>,
   'webhooks-tab': WebhooksTab,
   'automations-tab': AutomationsTab,

@@ -45,7 +45,7 @@ import { useMessageJumpStore } from '@/stores/message-jump'
 import { useRealtimeCallStore } from '@/stores/realtime-call'
 import { useMcpAppConsents } from '@/components/mcp-apps/consent-store'
 import { ChatOverlayProviders, renderActiveChatOverlay, useChatOverlays } from './chat-content/chat-overlays'
-import { useBotForProject } from '@/components/bots/use-active-bot'
+import { isBotDmSession, useBotForProject } from '@/components/bots/use-active-bot'
 import { ChatTranscriptBody, useTranscriptJump } from './chat-content/chat-transcript-body'
 import { useChatDensityScale } from './chat-content/use-chat-density-scale'
 import { useTranscriptFrameKey } from './chat-content/use-transcript-frame-key'
@@ -310,7 +310,9 @@ function ChatComposerSlot({
   microphoneShortcutEnabled: boolean
   publishComposerOverhang: (px: number) => void
 }) {
+  const scope = useSessionScope()
   const activeBot = useBotForProject(projectPath)
+  const isBotDm = isBotDmSession(activeBot, displayedSessionId, scope)
   const composerKind = resolveComposer({
     needsDecision,
     decisionAvailable,
@@ -342,7 +344,7 @@ function ChatComposerSlot({
       onOverhangChange={publishComposerOverhang}
       maxHeight={composerKind === 'text' || composerKind === 'voice' ? undefined : COMPOSER_CONTENT_MAX_HEIGHT}
       render={(kind) => renderComposer(kind, displayedSessionId ?? '', {
-        showTodoPopup: !activeBot,
+        showTodoPopup: !isBotDm,
         autoFocusOnMount: composerFocus.autoFocusOnMount,
         onBaseComposerMounted: composerFocus.onBaseComposerMounted,
         microphoneShortcutEnabled,

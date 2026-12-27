@@ -39,8 +39,6 @@ export interface BotFilesFixture extends BotRoutinesFixture {
   soul?: string
   user?: string
   machine?: string
-  /** `copyNoteToMachine` fails with this message. */
-  copyError?: string
   /** Note path under memory/ → its text. */
   notes?: Record<string, { text: string; view: Omit<BotMemoryNoteView, 'path'> }>
 }
@@ -210,10 +208,6 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
     files: async (botId) => view(botId),
     readFile: async (_botId, file) => texts.get(key(file)) ?? '',
     writeFile: async (_botId, file, text) => { texts.set(key(file), text) },
-    copyNoteToMachine: async () => {
-      if (files.copyError) throw new Error(files.copyError)
-      return { created: true }
-    },
     routines: async () => routines,
     checkouts: async () => files.checkouts ?? [],
     tools: async () => toolsState,

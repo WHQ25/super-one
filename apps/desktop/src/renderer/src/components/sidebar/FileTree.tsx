@@ -1,11 +1,13 @@
 import { useEffect, useEffectEvent, useCallback, useRef, useState, useMemo, type DragEvent, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { FilePlus, Folder, FolderPlus, GitCompare, Plus, RefreshCw, Search } from 'lucide-react'
+import { FilePlus, Folder, FolderPlus, GitCompare, LayoutList, Plus, RefreshCw, Search } from 'lucide-react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useAppStore, useEffectiveProjectRoot } from '@/stores/app'
 import { projectDisplayName } from '@/lib/project-display-name'
 import { useBotForProject } from '@/components/bots/use-active-bot'
+import { BotFriendlyFileTree } from '@/components/bots/BotFriendlyFileTree'
+import { useBotFileTreePref } from '@/stores/bot-file-tree-pref'
 import { useFileTreeStore, type VisibleItem } from '@/stores/file-tree'
 import { useSourceControlStore } from '@/stores/source-control'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
@@ -192,6 +194,8 @@ export function FileTree() {
   const gitFiles = useSourceControlStore((s) => s.files)
   const recentFolders = useAppStore((s) => s.recentFolders)
   const activeBot = useBotForProject(currentFolder)
+  const showBotRawFiles = useBotFileTreePref((s) => s.showBotRawFiles)
+  const setShowBotRawFiles = useBotFileTreePref((s) => s.setShowBotRawFiles)
   const folderName = activeBot
     ? t('bots.sidebar.workspaceTitle', { name: activeBot.name })
     : (projectDisplayName(recentFolders, currentFolder) || 'Project')
@@ -416,21 +420,38 @@ export function FileTree() {
   const isEmpty = visibleList.length === 0 && !loading
 
   const actions = (
-    <FileTreeActions
-      fileRoot={fileRoot}
-      focusPath={focusPath}
-      isRemote={isRemote}
-      servesFiles={servesFiles}
-      refreshing={refreshing}
-      changesOnly={changesOnly}
-      onRefresh={() => { void handleRefresh() }}
-      onToggleChanges={() => setChangesOnly((on) => !on)}
-      onSearch={() => {
-        setSearching(true)
-        if (fileRoot) void useSourceControlStore.getState().fetchFiles(fileRoot)
-      }}
-    />
+    <>
+      {activeBot && showBotRawFiles && (
+        <IconButton
+          size="sm"
+          tooltip={t('bots.filesTree.showFriendly')}
+          aria-label={t('bots.filesTree.showFriendly')}
+          data-bot-file-tree-toggle-friendly=""
+          onClick={() => setShowBotRawFiles(false)}
+        >
+          <LayoutList className="size-3.5" />
+        </IconButton>
+      )}
+      <FileTreeActions
+        fileRoot={fileRoot}
+        focusPath={focusPath}
+        isRemote={isRemote}
+        servesFiles={servesFiles}
+        refreshing={refreshing}
+        changesOnly={changesOnly}
+        onRefresh={() => { void handleRefresh() }}
+        onToggleChanges={() => setChangesOnly((on) => !on)}
+        onSearch={() => {
+          setSearching(true)
+          if (fileRoot) void useSourceControlStore.getState().fetchFiles(fileRoot)
+        }}
+      />
+    </>
   )
+
+  if (activeBot && !showBotRawFiles && fileRoot) {
+    return <BotFriendlyFileTree botId={activeBot.id} botName={activeBot.name} fileRoot={fileRoot} />
+  }
 
   if (searching && fileRoot) {
     return <FileTreeSearch projectRoot={fileRoot} scopeDir={focusPath} onClose={() => setSearching(false)} />

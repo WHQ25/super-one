@@ -26,6 +26,8 @@ import {
   launchInGroup,
   openSideChatTab,
   restorePanelWidthAfterSideChat,
+  openBotBehaviorsTab,
+  openBotActionsTab,
 } from './activity-panel-api'
 import { remoteSessionKey, routedTerminalOwner } from '@superone/shared/remote-resource-key'
 import { useActivityPanelStore } from '@/stores/activity-panel'
@@ -736,5 +738,29 @@ describe('closeGhostRoomHomePanels', () => {
     closeGhostRoomHomePanels('session-1')
 
     expect(close).toHaveBeenCalled()
+  })
+})
+
+describe('openBotBehaviorsTab and openBotActionsTab', () => {
+  it('opens bot behaviors and actions tabs without maximizing', () => {
+    const maximize = vi.fn()
+    const panels: Array<{ id: string; group: { id: string }; api: { isMaximized: () => boolean; maximize: typeof maximize } }> = []
+    const addPanel = vi.fn((opts: { id: string }) => {
+      panels.push({
+        id: opts.id,
+        group: { id: 'group-a' },
+        api: { isMaximized: () => false, maximize },
+      })
+    })
+    setDockApi({ panels, groups: [{ id: 'group-a', panels }], activePanel: undefined, addPanel } as never)
+
+    openBotBehaviorsTab('bot-1', 'Behaviors')
+    openBotActionsTab('bot-1', 'Actions')
+
+    expect(addPanel).toHaveBeenCalledWith(expect.objectContaining({ id: 'bot-behaviors:bot-1', component: 'bot-behaviors' }))
+    expect(addPanel).toHaveBeenCalledWith(expect.objectContaining({ id: 'bot-actions:bot-1', component: 'bot-actions' }))
+    expect(maximize).not.toHaveBeenCalled()
+    expect(useActivityPanelStore.getState().maximized).toBe(false)
+    expect(useActivityPanelStore.getState().maximizedGroupId).toBeNull()
   })
 })

@@ -97,3 +97,11 @@ export const NarrowWithOtherFiles: Story = {
   parameters: { viewport: { defaultViewport: 'mobile1' } },
 }
 export const NotABotArchive: Story = { args: { preview: { token: 't', error: 'runtime.harnessId must be one of: claude, codex.' } } }
+
+export const WithProgramDrafts: Story = {
+  args: { preview: { token: 't', spec, contents: { ...contents, rest, programs: [
+    { path: 'behaviors/pipeline.json', kind: 'manifest', size: 200 },
+    { path: 'behaviors/triage/index.ts', kind: 'behavior', size: 200 },
+    { path: 'actions/check.ts', kind: 'action', size: 200 },
+  ] } } },
+}

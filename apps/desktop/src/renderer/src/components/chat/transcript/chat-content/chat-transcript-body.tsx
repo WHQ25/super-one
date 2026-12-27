@@ -465,7 +465,7 @@ export function ChatTranscriptBody({
                 ? <p className="py-16 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
                 : isReadOnly
                   ? <p role="status" className="py-16 text-center text-sm text-muted-foreground">{t('chat.botNotice.voice.emptyThread')}</p>
-                  : activeBot && !sessionScope?.plainSession
+                  : isBotDm && activeBot
                     ? <BotEmptyState bot={activeBot} />
                     : (
                   <PluginSlotErrorBoundary resetKey={displayedSessionId ?? 'empty'} fallback={() => <ChatSuggestions draft={draftMode} />}>

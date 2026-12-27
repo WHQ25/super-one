@@ -50,6 +50,14 @@ function subscribe(api: BotManagementAPI, listener: () => void): () => void {
   }
 }
 
+export function findCachedBot(
+  botId: string,
+  api: BotManagementAPI | undefined = window.app?.bots,
+): BotSummary | undefined {
+  if (!api) return undefined
+  return stores.get(api)?.bots.find((bot) => bot.id === botId)
+}
+
 /** The bots list, re-read whenever main says a bot's row changed. Empty while the feature is off. */
 export function useBots(enabled: boolean, api: BotManagementAPI | undefined = window.app?.bots): BotSummary[] {
   const active = enabled ? api : undefined

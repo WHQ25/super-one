@@ -70,6 +70,7 @@ function ActivityRightActions({ group, panels }: IDockviewHeaderActionsProps) {
 
 function ActivityWatermark({ group }: IWatermarkPanelProps) {
   const openRoomId = useAppStore((s) => s.openRoomId)
+  const botHomeOnlyId = useAppStore((s) => s.botHomeOnlyId)
   const experimentalBotsEnabled = useAppStore((s) => Boolean(s.experimentalBotsEnabled))
   const activeBot = useActiveBot()
   if (openRoomId && experimentalBotsEnabled) {
@@ -80,6 +81,13 @@ function ActivityWatermark({ group }: IWatermarkPanelProps) {
           onOpenBot={openRoomMemberHome}
           onDeleted={() => leaveDeletedRoom(openRoomId)}
         />
+      </div>
+    )
+  }
+  if (botHomeOnlyId) {
+    return (
+      <div className="relative h-full">
+        <ActivityLauncher group={group} />
       </div>
     )
   }
@@ -139,6 +147,7 @@ export function ActivityPanel({ getMaxWidth, floatChatOnResizeOverflow, transiti
   const showPanel = useActivityPanelStore((s) => s.showPanel)
   const hasPanels = useActivityPanelStore((s) => s.hasPanels)
   const openRoomId = useAppStore((s) => s.openRoomId)
+  const botHomeOnlyId = useAppStore((s) => s.botHomeOnlyId)
   const experimentalBotsEnabled = useAppStore((s) => Boolean(s.experimentalBotsEnabled))
   const flexFill = visible && !fillsWindow && lockedChatWidth !== null
   const outerRef = useRef<HTMLDivElement>(null)
@@ -380,12 +389,13 @@ export function ActivityPanel({ getMaxWidth, floatChatOnResizeOverflow, transiti
   useEffect(() => {
     if (!showPanel || !headerApi || hasPanels || isLayoutSwapping()) return
     if (headerApi.panels.length > 0) return
+    if (botHomeOnlyId) return
     if (openRoomId && experimentalBotsEnabled) {
       openRoomHomeTab(openRoomId, t('rooms.home.title'), { reveal: false })
       return
     }
     if (activeBotId !== undefined && activeBotName !== undefined) openBotHomeTab(activeBotId, activeBotName, { reveal: false })
-  }, [showPanel, activeBotId, activeBotName, headerApi, hasPanels, openRoomId, experimentalBotsEnabled, t])
+  }, [showPanel, activeBotId, activeBotName, headerApi, hasPanels, openRoomId, botHomeOnlyId, experimentalBotsEnabled, t])
 
   useEffect(() => {
     if (showPanel || !headerApi || !hasPanels || isLayoutSwapping()) return

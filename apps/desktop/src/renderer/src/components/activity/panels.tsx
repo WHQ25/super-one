@@ -14,6 +14,8 @@ import { SideChatPanel } from '@/components/chat/SideChatPanel'
 import { SessionPane } from '@/components/chat/SessionPane'
 import { McpAppPanel } from '@/components/mcp-apps/McpAppPanel'
 import { BotHomePanel } from '@/components/bots/BotHomePanel'
+import { BotBehaviorsPanel } from '@/components/bots/BotBehaviorsPanel'
+import { BotActionsPanel } from '@/components/bots/BotActionsPanel'
 import { BotProfilePanel } from '@/components/bots/BotProfilePanel'
 import { RoomHomePanel } from '@/components/rooms/RoomHomePanel'
 import { WebhooksDockPanel as WebhooksAppPanel } from '@/components/webhooks/WebhooksDockPanel'
@@ -145,6 +147,28 @@ function BotSettingsDockPanel(props: IDockviewPanelProps<{ botId: string }>) {
   )
 }
 
+function BotBehaviorsDockPanel(props: IDockviewPanelProps<{ botId: string }>) {
+  return (
+    <BotBehaviorsPanel
+      botId={props.params.botId}
+      onTitleChange={(title) => {
+        if (props.api.title !== title) props.api.setTitle(title)
+      }}
+    />
+  )
+}
+
+function BotActionsDockPanel(props: IDockviewPanelProps<{ botId: string }>) {
+  return (
+    <BotActionsPanel
+      botId={props.params.botId}
+      onTitleChange={(title) => {
+        if (props.api.title !== title) props.api.setTitle(title)
+      }}
+    />
+  )
+}
+
 function RoomHomeDockPanel(props: IDockviewPanelProps<{ roomId: string }>) {
   return (
     <RoomHomePanel
@@ -182,6 +206,8 @@ export const activityPanelComponents: Record<string, React.FunctionComponent<IDo
   'bot-home': BotHomeDockPanel as React.FunctionComponent<IDockviewPanelProps>,
   'bot-session': BotSessionDockPanel as React.FunctionComponent<IDockviewPanelProps>,
   'bot-settings': BotSettingsDockPanel as React.FunctionComponent<IDockviewPanelProps>,
+  'bot-behaviors': BotBehaviorsDockPanel as React.FunctionComponent<IDockviewPanelProps>,
+  'bot-actions': BotActionsDockPanel as React.FunctionComponent<IDockviewPanelProps>,
   'room-home': RoomHomeDockPanel as React.FunctionComponent<IDockviewPanelProps>,
   'webhooks': WebhooksDockPanel as React.FunctionComponent<IDockviewPanelProps>,
   'automations': AutomationsDockPanel as React.FunctionComponent<IDockviewPanelProps>,

@@ -9,6 +9,7 @@ import { isEnvironment } from '@superone/shared/environment/client-view'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { catalogFromHarnessIds, isCatalogHarnessEnabled, type HarnessCatalogStatus } from '@/lib/harness-visibility'
 import { resolveSessionIcon } from '@superone/ui/components/harness/resolve-session-icon'
+import { SELECTOR_TRIGGER_CLASS } from '@/components/chat/model-selector/GroupedModelEffortSelector'
 import { ResolvedIcon } from '@/components/chat/composer/resolved-icon'
 
 export function BotHarnessIcon({
@@ -55,6 +56,7 @@ export function BotHarnessSelect({
   computer,
   environments,
   disabled = false,
+  variant = 'default',
   onSelect,
 }: {
   harnessId: HarnessId
@@ -62,6 +64,7 @@ export function BotHarnessSelect({
   computer?: BotComputer
   environments?: readonly BotConfirmEnvironmentOption[]
   disabled?: boolean
+  variant?: 'default' | 'bar'
   onSelect: (next: { harnessId: HarnessId; acpAgentId?: string }) => void
 }) {
   const computerKind = computer?.kind ?? 'host'
@@ -114,10 +117,12 @@ export function BotHarnessSelect({
           disabled={disabled}
           aria-label={label}
           className={cn(
-            'inline-flex h-7 items-center gap-1.5 rounded-md border border-border/70 bg-background/60 px-2 text-xs text-foreground transition-colors hover:bg-muted/70 disabled:opacity-50',
+            variant === 'bar'
+              ? SELECTOR_TRIGGER_CLASS
+              : 'inline-flex h-7 items-center gap-1.5 rounded-md border border-border/70 bg-background/60 px-2 text-xs text-foreground transition-colors hover:bg-muted/70 disabled:opacity-50',
           )}
         >
-          <BotHarnessIcon harnessId={harnessId} acpAgentId={acpAgentId} size={14} />
+          <BotHarnessIcon harnessId={harnessId} acpAgentId={acpAgentId} size={variant === 'bar' ? 12 : 14} />
           <span className="truncate">{label}</span>
           <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
         </button>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, CalendarClock, ChevronDown, ListTodo, MessageSquare, Settings } from 'lucide-react'
+import { Bot, CalendarClock, ChevronDown, Code2, ListTodo, MessageSquare, Settings, Sparkles, Waypoints } from 'lucide-react'
 import { toast } from 'sonner'
 import { isTodoFinished } from '@superone/chat-core'
 import { Alert, AlertDescription, AlertTitle } from '@superone/ui/components/ui/alert'
@@ -11,7 +11,9 @@ import { Skeleton } from '@superone/ui/components/ui/skeleton'
 import { cn } from '@superone/ui/lib/utils'
 import type { SessionHistoryEntry } from '@superone/shared/agent-types'
 import type { BotSummary } from '@superone/shared/bot'
-import type { BotManagementAPI } from '@superone/shared/bot-management'
+import type { BotManagementAPI, BotSessionDebugRow } from '@superone/shared/bot-management'
+import type { BotBehaviorsSummary } from '@superone/shared/bot-program'
+import { openBotActionsTab, openBotBehaviorsTab, openBotSessionTab } from '@/lib/activity/activity-panel-api'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { projectSessionKey } from '@superone/shared/remote-resource-key'
 import { closeSessionBoundTabs } from '@/lib/session-bound-tabs'
@@ -24,6 +26,7 @@ import { TodoListPanel, type TodoListPanelItem } from '../chat/TodoListPanel'
 import { toTodoListPanelItems } from '../chat/todo-panel-items'
 import { SessionRow } from '../sidebar/SessionRow'
 import { BotMascotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
+import { botHomeIdFor } from '@superone/shared/bot-home'
 import { BotHarnessIcon } from './BotHarnessSelect'
 import { BotRoutinesPanel } from './BotRoutinesPanel'
 
@@ -84,6 +87,74 @@ function CollapsibleListSection({
       </div>
       {open && children}
     </section>
+  )
+}
+
+function DevBotSessionsSection({
+  botId,
+  api,
+}: {
+  botId: string
+  api: BotManagementAPI
+}) {
+  const [rows, setRows] = useState<BotSessionDebugRow[]>([])
+  const [open, setOpen] = useState(false)
+
+  useEffect(() => {
+    if (!api.sessions) return
+    let alive = true
+    const load = () => {
+      void api.sessions!(botId)
+        .then((next) => { if (alive) setRows(next) })
+        .catch(() => { if (alive) setRows([]) })
+    }
+    load()
+    const stopBots = api.onChanged(load)
+    const stopHome = api.onHomeChanged?.((changedBotId) => {
+      if (changedBotId === botId) load()
+    })
+    return () => {
+      alive = false
+      stopBots()
+      stopHome?.()
+    }
+  }, [api, botId])
+
+  if (!api.sessions) return null
+
+  return (
+    <CollapsibleListSection
+      icon={<MessageSquare className="size-3.5 shrink-0" />}
+      title={`Dev Sessions (${rows.length})`}
+      dataAttr={{ 'data-bot-home-dev-sessions': '' }}
+      open={open}
+      onOpenChange={setOpen}
+    >
+      {rows.length > 0 ? (
+        <ul className="space-y-0.5 px-1">
+          {rows.map((row) => (
+            <li key={row.sessionId}>
+              <button
+                type="button"
+                data-dev-session-row={row.sessionId}
+                onClick={() => openBotSessionTab(row.projectPath, row.sessionId, row.title || row.sessionId)}
+                className="flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs transition-colors hover:bg-muted/60"
+              >
+                <Badge variant="outline" className="h-4 shrink-0 px-1 text-[10px] font-normal">
+                  {row.role}
+                </Badge>
+                <span className="min-w-0 flex-1 truncate text-foreground">{row.title}</span>
+                <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                  {row.providerId}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="px-2 py-1 text-xs text-muted-foreground/70">No sessions recorded.</p>
+      )}
+    </CollapsibleListSection>
   )
 }
 
@@ -178,6 +249,7 @@ export function BotHomePanel({
   )
   const defaultTodosOpen = todoItems.length === 0 || hasIncompleteTodos
   const [todosOpen, setTodosOpen] = useState(defaultTodosOpen)
+  const [behaviorsSummary, setBehaviorsSummary] = useState<BotBehaviorsSummary | null>(null)
   const prevDefaultTodosOpen = useRef(defaultTodosOpen)
   useEffect(() => {
     if (prevDefaultTodosOpen.current !== defaultTodosOpen) {
@@ -185,10 +257,34 @@ export function BotHomePanel({
       setTodosOpen(defaultTodosOpen)
     }
   }, [defaultTodosOpen])
+  useEffect(() => {
+    if (!api.behaviorsSummary) return
+    let alive = true
+    const loadSummary = () => {
+      void api.behaviorsSummary!(botId)
+        .then((next) => { if (alive) setBehaviorsSummary(next) })
+        .catch(() => {})
+    }
+    loadSummary()
+    const stopBots = api.onChanged(loadSummary)
+    const stopHome = api.onHomeChanged?.((changedBotId) => {
+      if (changedBotId === botId) loadSummary()
+    })
+    return () => {
+      alive = false
+      stopBots()
+      stopHome?.()
+    }
+  }, [api, botId])
+
   const projectSessionsMap = useChatStore((s) => s.projectSessions)
 
+  const botHomeSessionId = bot ? botHomeIdFor(bot.id) : null
   const viewingWorkSession = Boolean(
-    bot?.homeSessionId && resolvedActiveSessionId && resolvedActiveSessionId !== bot.homeSessionId,
+    bot
+    && resolvedActiveSessionId
+    && resolvedActiveSessionId !== botHomeSessionId
+    && resolvedActiveSessionId !== bot.homeSessionId,
   )
 
   const handleSettleSession = useCallback((sessionId: string, settled: boolean, folderPath: string) => {
@@ -283,6 +379,37 @@ export function BotHomePanel({
                   </button>
                 </>
               )}
+              {behaviorsSummary && (
+                <div className="col-span-2 flex flex-wrap items-center gap-1.5 border-t border-border/50 pt-2">
+                  <button
+                    type="button"
+                    data-bot-home-open-behaviors=""
+                    onClick={() => openBotBehaviorsTab(bot.id, t('settings.bots.behaviors.tabTitle'))}
+                    className={cn(
+                      'inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-xs transition-colors hover:bg-muted/70',
+                      behaviorsSummary.hasError ? 'text-destructive' : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    <Waypoints className="size-3.5 shrink-0" />
+                    <span>{t('settings.bots.behaviors.summaryBehaviors', { count: behaviorsSummary.enabledBehaviors })}</span>
+                  </button>
+                  <span className="text-muted-foreground/40">·</span>
+                  <button
+                    type="button"
+                    data-bot-home-open-actions=""
+                    onClick={() => openBotActionsTab(bot.id, t('settings.bots.behaviors.actionsTabTitle'))}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
+                  >
+                    <Code2 className="size-3.5 shrink-0" />
+                    <span>{t('settings.bots.behaviors.summaryActions', { count: behaviorsSummary.actions })}</span>
+                  </button>
+                  <span className="text-muted-foreground/40">·</span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs text-muted-foreground">
+                    <Sparkles className="size-3.5 shrink-0" />
+                    <span>{t('settings.bots.behaviors.summarySkills', { count: behaviorsSummary.skills })}</span>
+                  </span>
+                </div>
+              )}
             </header>
 
             <CollapsibleListSection
@@ -303,12 +430,12 @@ export function BotHomePanel({
               icon={<MessageSquare className="size-3.5 shrink-0" />}
               title={t('bots.home.sessionsTitle')}
               dataAttr={{ 'data-bot-home-sessions': '' }}
-              trailing={viewingWorkSession && bot.homeSessionId && onOpenSession ? (
+              trailing={viewingWorkSession && onOpenSession ? (
                 <Button
                   size="sm"
                   variant="ghost"
                   className="h-6 shrink-0 px-2 text-[11px]"
-                  onClick={() => void onOpenSession(bot.homePath, bot.homeSessionId!)}
+                  onClick={() => void onOpenSession(bot.homePath, api.homeOpen ? botHomeIdFor(bot.id) : (bot.homeSessionId ?? botHomeIdFor(bot.id)))}
                 >
                   <MessageSquare className="size-3" />
                   {t('bots.home.backToHome')}
@@ -359,6 +486,10 @@ export function BotHomePanel({
             >
               <BotRoutinesPanel key={bot.id} botId={bot.id} api={api} flat />
             </CollapsibleListSection>
+
+            {import.meta.env.DEV && (
+              <DevBotSessionsSection botId={bot.id} api={api} />
+            )}
           </>
         )}
       </div>

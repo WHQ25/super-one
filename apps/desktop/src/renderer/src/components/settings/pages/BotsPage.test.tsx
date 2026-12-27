@@ -81,10 +81,7 @@ describe('BotProfilePanel', () => {
       expect(screen.getByRole('switch', { name: 'settings.bots.reviewLabel' }).getAttribute('aria-checked')).toBe('false')
     })
 
-    const filesToggle = screen.getByRole('button', { name: /settings\.bots\.filesTitle/ })
-    expect(filesToggle.getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(filesToggle)
-    expect(await screen.findByText('settings.bots.files.soul')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /settings\.bots\.filesTitle/ })).toBeNull()
     expect(screen.queryByText('settings.bots.files.user')).toBeNull()
   })
 })

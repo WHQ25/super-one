@@ -59,7 +59,8 @@ export function BotImportDialog({ preview, onImport, onCancel }: {
 }) {
   const { t } = useTranslation()
   const [paths, setPaths] = useState(() => (preview.spec?.projects ?? []).map((project) => project.path))
-  const [excluded, setExcluded] = useState<Required<BotImportExclusions>>({ servers: [], skills: [] })
+  const [excluded, setExcluded] = useState<Required<BotImportExclusions>>({ servers: [], skills: [], programs: [] })
+  const [includePrograms, setIncludePrograms] = useState(false)
   const [copyRest, setCopyRest] = useState(false)
   const [busy, setBusy] = useState(false)
   const spec = preview.spec
@@ -71,7 +72,10 @@ export function BotImportDialog({ preview, onImport, onCancel }: {
     if (!spec || !valid) return
     setBusy(true)
     try {
-      await onImport({ ...spec, ...(spec.projects ? { projects: spec.projects.map((project, index) => ({ ...project, path: paths[index]!.trim() })) } : {}) }, { exclude: excluded, copyRest })
+      await onImport(
+        { ...spec, ...(spec.projects ? { projects: spec.projects.map((project, index) => ({ ...project, path: paths[index]!.trim() })) } : {}) },
+        { exclude: excluded, copyRest, includePrograms },
+      )
     } finally {
       setBusy(false)
     }
@@ -139,6 +143,24 @@ export function BotImportDialog({ preview, onImport, onCancel }: {
                     {skill.description && <span className="block break-words text-[11px] text-muted-foreground">{skill.description}</span>}
                   </Pick>
                 ))}
+              </Section>
+            ) : null}
+            {contents?.programs?.length ? (
+              <Section title={t(`${P}.programs`)}>
+                <p className="text-xs text-muted-foreground" data-import-programs-notice>
+                  {t(`${P}.programsNotice`)}
+                </p>
+                <Pick
+                  name={t(`${P}.includePrograms`, { count: contents.programs.length })}
+                  checked={includePrograms}
+                  onChange={setIncludePrograms}
+                >
+                  {contents.programs.map((program) => (
+                    <code key={program.path} className="block break-all font-mono text-[11px] text-muted-foreground">
+                      {program.path} ({program.kind})
+                    </code>
+                  ))}
+                </Pick>
               </Section>
             ) : null}
             {contents?.apps.length ? (

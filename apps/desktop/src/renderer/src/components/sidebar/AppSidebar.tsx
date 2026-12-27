@@ -32,8 +32,8 @@ import { useFullscreen } from '@/hooks/useFullscreen'
 import { useRemoteStatus } from '@/hooks/useRemoteStatus'
 import { useHostProjects } from '@/hooks/use-host-projects'
 import { loadEnvironmentItems, subscribeEnvironmentList } from '@/lib/environment-list'
-import { keepViewingBot, replacementForLeftBot, viewingBotArrived } from '@/components/bots/use-active-bot'
-import { arriveAtBotHome, finishBotHomeArrival, noteBotHomeThreadFailure, presentBotPanel } from '@/lib/open-bot-home'
+import { isAtBotHome, keepViewingBot, replacementForLeftBot, viewingBotArrived } from '@/components/bots/use-active-bot'
+import { arriveAtBotHome, finishBotHomeArrival, noteBotHomeThreadFailure, presentBotPanel, resolveBotHomeTarget } from '@/lib/open-bot-home'
 
 import { cn } from '@superone/ui/lib/utils'
 import { Tabs, TabsList, TabsTrigger } from '@superone/ui/components/ui/tabs'
@@ -816,14 +816,13 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
         setViewingBotLanding(null)
         return
       }
-      const alreadyHome = Boolean(
-        currentActiveSid && (currentFolder === next.homePath || currentActiveSid === next.homeSessionId),
-      )
+      const alreadyHome = isAtBotHome(next, currentFolder, currentActiveSid)
       presentBotPanel(next.id)
       if (alreadyHome) return
       const request = Symbol()
       leaveBotRequest.current = request
-      void window.app.bots.openHome(next.id).then(async (home) => {
+      const openNext = resolveBotHomeTarget(next.id)
+      void openNext.then(async (home) => {
         if (leaveBotRequest.current !== request || useAppStore.getState().viewingBotId !== next.id) return
         arriveAtBotHome(next.id, home)
         await handleSwitchSession(home.projectPath, home.sessionId)
@@ -845,8 +844,8 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
       return
     }
     if (!currentFolder) return
-    const matchedBot = bots.find((bot) => bot.homePath === currentFolder)
-      ?? bots.find((bot) => bot.homeSessionId && bot.homeSessionId === currentActiveSid)
+    const matchedBot = bots.find((bot) => isAtBotHome(bot, currentFolder, currentActiveSid))
+      ?? bots.find((bot) => bot.homePath === currentFolder)
     if (matchedBot && !viewingBotId) {
       setLastBotTarget({ kind: 'bot', botId: matchedBot.id })
       if (navChanged || botsJustLoaded) setSidebarWorkspace('bots')
@@ -907,11 +906,11 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
         lastBotTarget?.kind === 'bot' ? bots.find((bot) => bot.id === lastBotTarget.botId) : null
       ) ?? bots.find((bot) => bot.isMain) ?? bots[0]
       if (!targetBot) return
-      const alreadyHome = Boolean(currentActiveSid && (currentFolder === targetBot.homePath || currentActiveSid === targetBot.homeSessionId))
+      const alreadyHome = isAtBotHome(targetBot, currentFolder, currentActiveSid)
       presentBotPanel(targetBot.id)
       if (alreadyHome) return
       try {
-        const home = await window.app.bots.openHome(targetBot.id)
+        const home = await resolveBotHomeTarget(targetBot.id)
         arriveAtBotHome(targetBot.id, home)
         await handleSwitchSession(home.projectPath, home.sessionId)
         finishBotHomeArrival(targetBot.id)
@@ -1057,7 +1056,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
         {isBotMode ? (
           <BotSidebarSearchBar
             bots={bots}
-            openHome={(botId) => window.app.bots.openHome(botId)}
+            openHome={resolveBotHomeTarget}
             onSwitchSession={handleSwitchSession}
             onOpenRoom={(roomId) => { useAutomationComposerStore.getState().close(); setOpenRoomId(roomId) }}
             onClearRoom={() => setOpenRoomId(null)}
@@ -1143,7 +1142,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
           bots={bots}
           activeFolder={currentFolder}
           activeSessionId={currentActiveSid ?? null}
-          openHome={(botId) => window.app.bots.openHome(botId)}
+          openHome={resolveBotHomeTarget}
           onSwitchSession={handleSwitchSession}
           rooms={rooms}
           activeRoomId={openRoomId}

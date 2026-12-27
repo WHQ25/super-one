@@ -35,6 +35,7 @@ import { connectionIdForProjectKey } from '@/lib/session-list-ops'
 import { codexItemToBlocks, isLegacyCodexMessage, withCodexContent } from '@superone/shared/codex-content'
 import { patchSessionSettings, respondPermission, respondPlan, respondQuestion } from '@/lib/session-client'
 import { applyAcpResources, refreshAcpModels } from '../harness/acp-handler'
+import { botIdFromHomeSessionId, refreshBotHomeSession } from './bot-home-session'
 
 /** In-flight remote answer/dismiss keys: projectPath\0sessionId\0requestId */
 const remoteQuestionInFlight = new Set<string>()
@@ -97,10 +98,17 @@ export async function respondToPermissionImpl(
   const activeSid = targetSid ?? undefined
   const owner = targetSid ? { projectPath: activeProject, sessionId: targetSid } : target
   let handled = false
+  const botHomeId = botIdFromHomeSessionId(targetSid)
   try {
-    if (targetSid) {
-      // formAnswers carries multi-launch edits (session_agents_confirm). The host
-      // refuses an answer it has no pending request for, and the prompt stays.
+    if (botHomeId && window.app?.bots?.homeReply) {
+      await window.app.bots.homeReply({
+        botId: botHomeId,
+        questionId: requestId,
+        answer: decision === 'cancel' ? 'deny' : allow ? 'allow' : 'deny',
+      })
+      handled = true
+      void refreshBotHomeSession(set, get, activeProject, targetSid!)
+    } else if (targetSid) {
       await respondPermission(activeProject, {
         sessionId: targetSid,
         interactionId: requestId,
@@ -172,6 +180,7 @@ export async function setPermissionModeImpl(
  */
 function sendQuestionResponse(
   set: ChatStoreSet,
+  get: () => ChatStore,
   owner: SessionWriteTarget,
   requestId: string,
   response: { answers: unknown; dismiss?: boolean; annotations?: QuestionAnnotations },
@@ -180,14 +189,23 @@ function sendQuestionResponse(
   const flightKey = remoteQuestionFlightKey(owner.projectPath, owner.sessionId, requestId)
   if (remoteQuestionInFlight.has(flightKey)) return Promise.resolve()
   remoteQuestionInFlight.add(flightKey)
-  // The question stays until the host accepts the answer; a refusal reaches the form to retry.
-  return respondQuestion(owner.projectPath, {
-    sessionId: owner.sessionId,
-    interactionId: requestId,
-    answers: response.answers,
-    ...(response.dismiss ? { dismiss: true } : {}),
-    ...(response.annotations ? { annotations: response.annotations as Record<string, unknown> } : {}),
-  })
+  const botHomeId = botIdFromHomeSessionId(owner.sessionId)
+  const reqPromise = botHomeId && window.app?.bots?.homeReply
+    ? window.app.bots.homeReply({
+        botId: botHomeId,
+        questionId: requestId,
+        answer: response.dismiss ? '' : response.answers,
+      }).then(() => {
+        void refreshBotHomeSession(set, get, owner.projectPath, owner.sessionId)
+      })
+    : respondQuestion(owner.projectPath, {
+        sessionId: owner.sessionId,
+        interactionId: requestId,
+        answers: response.answers,
+        ...(response.dismiss ? { dismiss: true } : {}),
+        ...(response.annotations ? { annotations: response.annotations as Record<string, unknown> } : {}),
+      })
+  return reqPromise
     .then(() => {
       clearLocalPendingQuestion(set, owner.projectPath, codexQaItem, owner)
     })
@@ -243,7 +261,7 @@ export function answerQuestionImpl(
       : null
 
   if (targetSid) {
-    return sendQuestionResponse(set, { projectPath: activeProject, sessionId: targetSid }, requestId, { answers, annotations }, codexQaItem)
+    return sendQuestionResponse(set, get, { projectPath: activeProject, sessionId: targetSid }, requestId, { answers, annotations }, codexQaItem)
   }
   clearLocalPendingQuestion(set, activeProject, codexQaItem, target)
   return Promise.resolve()
@@ -260,8 +278,7 @@ export function dismissQuestionImpl(
   if (session.pendingQuestion && session.pendingQuestion.requestId !== requestId) return Promise.resolve()
 
   if (targetSid) {
-    // A host without a dedicated dismiss takes the empty answers as one.
-    return sendQuestionResponse(set, { projectPath: activeProject, sessionId: targetSid }, requestId, { answers: {}, dismiss: true }, null)
+    return sendQuestionResponse(set, get, { projectPath: activeProject, sessionId: targetSid }, requestId, { answers: {}, dismiss: true }, null)
   }
   clearLocalPendingQuestion(set, activeProject, null, target)
   return Promise.resolve()
@@ -278,8 +295,20 @@ export async function respondToPlanApprovalImpl(
 ): Promise<boolean> {
   const { projectPath: activeProject, sessionId: targetSid, session } = resolveWriteScope(get(), target)
   if (!activeProject) return false
-  if (targetSid) {
-    // The review stays until the host accepts the verdict; a refusal leaves it to retry.
+  const botHomeId = botIdFromHomeSessionId(targetSid)
+  if (botHomeId && window.app?.bots?.homeReply) {
+    try {
+      await window.app.bots.homeReply({
+        botId: botHomeId,
+        questionId: requestId,
+        answer: approved ? 'approve' : 'reject',
+      })
+      void refreshBotHomeSession(set, get, activeProject, targetSid!)
+    } catch (error) {
+      console.warn('[chat] plan approval response failed:', error)
+      return false
+    }
+  } else if (targetSid) {
     try {
       await respondPlan(activeProject, {
         sessionId: targetSid,
@@ -291,9 +320,6 @@ export async function respondToPlanApprovalImpl(
       console.warn('[chat] plan approval response failed:', error)
       return false
     }
-    // ACP plan exit is independent of yolo baseline. Forcing `default` here
-    // would notify Grok `permission_mode: ask` and wipe Auto / Always Approve.
-    // Claude still leaves plan into acceptEdits / default via the post-approve toggle.
     if (approved && !isAcpProtocolHarness(session.sessionProvider)) {
       const nextMode: PermissionMode = postApprovalMode ?? 'default'
       void patchSessionSettings(activeProject, targetSid, session, { permissionMode: nextMode })

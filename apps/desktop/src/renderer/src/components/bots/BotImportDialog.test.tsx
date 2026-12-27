@@ -48,12 +48,12 @@ describe('BotImportDialog', () => {
     expect(copy.getAttribute('aria-checked')).toBe('false')
     fireEvent.click(getByRole('button', { name: 'Import' }))
     await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1))
-    expect(onImport).toHaveBeenLastCalledWith(spec, { exclude: { servers: [], skills: [] }, copyRest: false })
+    expect(onImport).toHaveBeenLastCalledWith(spec, { exclude: { servers: [], skills: [], programs: [] }, copyRest: false, includePrograms: false })
 
     fireEvent.click(copy)
     fireEvent.click(getByRole('button', { name: 'Import' }))
     await waitFor(() => expect(onImport).toHaveBeenCalledTimes(2))
-    expect(onImport).toHaveBeenLastCalledWith(spec, { exclude: { servers: [], skills: [] }, copyRest: true })
+    expect(onImport).toHaveBeenLastCalledWith(spec, { exclude: { servers: [], skills: [], programs: [] }, copyRest: true, includePrograms: false })
   })
 
   it('imports without what the user unticked, and with it again once re-ticked', async () => {
@@ -65,7 +65,30 @@ describe('BotImportDialog', () => {
     fireEvent.click(getByRole('checkbox', { name: 'github' }))
     fireEvent.click(getByRole('button', { name: 'Import' }))
     await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1))
-    expect(onImport).toHaveBeenCalledWith(spec, { exclude: { servers: ['shell'], skills: ['triage'] }, copyRest: false })
+    expect(onImport).toHaveBeenCalledWith(spec, { exclude: { servers: ['shell'], skills: ['triage'], programs: [] }, copyRest: false, includePrograms: false })
+  })
+
+  it('lists external behaviors and actions separately and defaults includePrograms to false', async () => {
+    const onImport = vi.fn(async () => {})
+    const withPrograms: BotImportContents = {
+      ...contents,
+      programs: [
+        { path: 'behaviors/x/index.ts', size: 120, kind: 'behavior' },
+        { path: 'actions/sync.ts', size: 80, kind: 'action' },
+      ],
+    }
+    const { getByRole } = render(<BotImportDialog preview={{ token: 't', spec, contents: withPrograms }} onImport={onImport} onCancel={vi.fn()} />)
+    expect(document.querySelector('[data-import-programs-notice]')?.textContent).toContain('Node.js privileges')
+    const checkbox = getByRole('checkbox', { name: 'Import 2 Program Files as Drafts' })
+    expect(checkbox.getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(getByRole('button', { name: 'Import' }))
+    await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1))
+    expect(onImport).toHaveBeenLastCalledWith(spec, { exclude: { servers: [], skills: [], programs: [] }, copyRest: false, includePrograms: false })
+
+    fireEvent.click(checkbox)
+    fireEvent.click(getByRole('button', { name: 'Import' }))
+    await waitFor(() => expect(onImport).toHaveBeenCalledTimes(2))
+    expect(onImport).toHaveBeenLastCalledWith(spec, { exclude: { servers: [], skills: [], programs: [] }, copyRest: false, includePrograms: true })
   })
 
   it('names the paired machine, and says when the machine is not paired here', () => {

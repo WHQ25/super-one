@@ -5,12 +5,12 @@
  */
 
 import { useTranslation } from 'react-i18next'
-import { Bot, KeyRound, Wrench } from 'lucide-react'
+import { Bot, KeyRound, Waypoints, Wrench } from 'lucide-react'
 import { decode as toonDecode } from '@toon-format/toon'
 import { formatUnreadCount } from '@superone/shared/bot'
-import { ExpandableToolRow } from './ToolRow'
+import { ExpandableToolRow, toolOutcomeLabel } from './ToolRow'
 
-export type BotToolName = 'bot_list' | 'bot_apply' | 'bot_delete' | 'bot_tools_reload' | 'bot_request_secret'
+export type BotToolName = 'bot_list' | 'bot_apply' | 'bot_delete' | 'bot_tools_reload' | 'bot_request_secret' | 'bot_action' | 'bot_behavior'
 
 export interface BotToolBlockPresenterProps {
   toolName: BotToolName
@@ -238,6 +238,100 @@ export function BotToolBlockPresenter({
     )
   }
 
+  if (toolName === 'bot_action') {
+    const actionIcon = <Wrench className="size-3 shrink-0 text-muted-foreground" />
+    const action = str(params.action) || 'call'
+    const name = str(params.name) || str(rec?.name)
+    const label = isStreaming ? `Running bot action (${action})…` : `Bot Action · ${action}`
+    const summary = errorMessage ?? (name || (Array.isArray(rec?.actions) ? `${rec.actions.length} actions` : undefined))
+    return (
+      <ExpandableToolRow
+        icon={actionIcon}
+        label={label}
+        summary={summary}
+        streaming={isStreaming}
+        tone={rowTone}
+        expandable={allowExpand && Boolean(rec)}
+      >
+        {rec ? (
+          <pre className="max-h-48 overflow-auto rounded bg-muted/30 p-2 text-[11px] leading-snug text-foreground">
+            {JSON.stringify(rec, null, 2)}
+          </pre>
+        ) : null}
+      </ExpandableToolRow>
+    )
+  }
+
+  if (toolName === 'bot_behavior') {
+    const behaviorIcon = <Waypoints className="size-3 shrink-0 text-muted-foreground" />
+    const rawAction = str(params.action) || str(rec?.action)
+    const knownActions = ['status', 'logs', 'test', 'dry_run', 'commit', 'deploy', 'rollback', 'set_mode'] as const
+    const actionKey = (knownActions as readonly string[]).includes(rawAction)
+      ? (rawAction as (typeof knownActions)[number])
+      : 'status'
+    const effectiveTone = rowTone === 'default' && rec?.ok === false ? 'error' : rowTone
+    const effectiveInterrupted = effectiveTone !== 'default'
+    const label = toolOutcomeLabel({
+      streaming: isStreaming,
+      interrupted: effectiveInterrupted,
+      streamingLabel: t(`${k}.behavior.${actionKey}.streaming`),
+      actionLabel: t(`${k}.behavior.${actionKey}.action`),
+      doneLabel: t(`${k}.behavior.${actionKey}.done`),
+    })
+    let summary: string | undefined = errorMessage
+    if (!summary) {
+      if (actionKey === 'test' && rec) {
+        const directFiles = asArray(rec.files)
+        const nestedBehaviors = asArray(asRecord(rec.behaviors)?.files)
+        const nestedActions = asArray(asRecord(rec.actions)?.files)
+        const allFiles = directFiles.length ? directFiles : [...nestedBehaviors, ...nestedActions]
+        const failed = allFiles.filter((item) => asRecord(item)?.ok === false).length
+        summary = failed > 0
+          ? t(`${k}.behavior.failedCount`, { failed, total: allFiles.length })
+          : allFiles.length > 0
+            ? t(`${k}.behavior.passedCount`, { count: allFiles.length })
+            : (str(params.target) || str(params.scope) || undefined)
+      } else if (actionKey === 'dry_run') {
+        const target = str(params.target) || str(rec?.file)
+        const eventType = str(params.eventType) || str(rec?.eventType)
+        summary = target || (eventType ? t(`${k}.behavior.pipelineLabel`, { eventType }) : undefined)
+      } else if (actionKey === 'logs') {
+        const count = typeof rec?.count === 'number' ? rec.count : null
+        const target = str(params.target)
+        const countText = count !== null ? t(`${k}.behavior.logCount`, { count }) : ''
+        summary = [target, countText].filter(Boolean).join(' · ') || undefined
+      } else if (actionKey === 'commit' || actionKey === 'deploy' || actionKey === 'rollback') {
+        summary = str(rec?.label) || str(params.revision) || str(params.message) || undefined
+      } else if (actionKey === 'set_mode') {
+        summary = str(rec?.mode) || str(params.mode) || undefined
+      } else if (actionKey === 'status' && rec) {
+        const repo = asRecord(rec.repo)
+        const mode = str(repo?.mode)
+        const dirty = repo?.dirty === true ? 'draft' : ''
+        summary = [mode, dirty].filter(Boolean).join(' · ') || undefined
+      }
+    }
+    const rawErrorText = !rec && effectiveTone === 'error' && result ? result.replace(/^\[Error\]\s*/i, '').trim() : ''
+    return (
+      <ExpandableToolRow
+        icon={behaviorIcon}
+        label={label}
+        summary={summary || (rawErrorText ? rawErrorText.slice(0, 80) : undefined)}
+        streaming={isStreaming}
+        tone={effectiveTone}
+        expandable={allowExpand && Boolean(rec || rawErrorText)}
+      >
+        {rec ? (
+          <pre className="max-h-48 overflow-auto rounded bg-muted/30 p-2 text-[11px] leading-snug text-foreground">
+            {JSON.stringify(rec, null, 2)}
+          </pre>
+        ) : rawErrorText ? (
+          <p className="break-words text-xs text-foreground">{rawErrorText}</p>
+        ) : null}
+      </ExpandableToolRow>
+    )
+  }
+
   const deleted = asArray(rec?.deleted).map((row) => asRecord(row) ?? {})
   const requested = asArray(params.ids).length
   const label = isStreaming ? t(`${k}.confirmingDelete`) : interrupted ? t(`${k}.deleteBots`) : t(`${k}.botsDeleted`)
@@ -254,4 +348,6 @@ export function isBotToolName(name: string): name is BotToolName {
     || name === 'bot_delete'
     || name === 'bot_tools_reload'
     || name === 'bot_request_secret'
+    || name === 'bot_action'
+    || name === 'bot_behavior'
 }

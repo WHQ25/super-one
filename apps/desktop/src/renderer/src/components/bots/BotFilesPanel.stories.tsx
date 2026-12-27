@@ -74,7 +74,7 @@ export const CopySiteNoteToMachine: Story = {
 }
 
 export const CopyToMachineFails: Story = {
-  args: { botId: 'bot-ci', api: botApiFixture([botFixture()], { notes: siteNote, copyError: 'The note needs a description in its frontmatter before it can be copied.' }) },
+  args: { botId: 'bot-ci', api: botApiFixture([botFixture()], { notes: siteNote }) },
   play: async ({ canvasElement }) => {
     const canvas = await openSiteNote(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: /Copy to This Machine/ }))

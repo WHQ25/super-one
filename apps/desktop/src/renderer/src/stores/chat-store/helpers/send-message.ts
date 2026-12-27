@@ -37,6 +37,7 @@ import { resolveProvider } from './provider-routing'
 import { sessionHasHostedTurn } from './session-liveness'
 import { nodePrefsReady } from './agent-defaults'
 import { applyPendingWorktree, deliverSessionTurn, ensureHostSession, sessionTurnRequest } from './session-turn'
+import { botIdFromHomeSessionId, refreshBotHomeSession } from './bot-home-session'
 import { resolveEffectiveProviderId } from '@/lib/provider-resolve'
 
 async function isOfficialCodexProvider(apiProviderId: string | null): Promise<boolean> {
@@ -154,10 +155,9 @@ export async function sendMessageImpl(
     })
   }
 
-  // Existing conversations retain their worktree/harness reset order. A first
-  // turn stages immediately, before preparing its working directory below.
+  const isBotHomeTurn = Boolean(botIdFromHomeSessionId(resolveWriteSid()))
   const stageBeforeWorktree = initialSession.messages.length === 0
-  if (!stageBeforeWorktree && !await applyPendingWorktree(projectPath, writeScope)) return
+  if (!isBotHomeTurn && !stageBeforeWorktree && !await applyPendingWorktree(projectPath, writeScope)) return
 
   const session = getScopedPerSession(get(), writeScope.target)
   const annotations = session.browserAnnotations ?? []
@@ -599,6 +599,20 @@ export async function sendMessageImpl(
     ...(promotedBorderTurn ? { composerBorderTurn: null, composerBorderArmed: promotedBorderTurn } : {}),
   })
   const prepareSession = async () => {
+    if (isBotHomeTurn) {
+      const turnChoices = getScopedPerSession(get(), writeScope.target)
+      const mcpResourceSuffix = await readMcpResources()
+      if (mcpResourceSuffix) {
+        finalContent += mcpResourceSuffix
+        userContent = [...userContent, { type: 'text', text: mcpResourceSuffix.trim() }]
+        patchSession(s => ({
+          messages: s.messages.map(message => message.id === userMessageId ? { ...message, content: userContent } : message),
+          queuedMessages: s.queuedMessages.map(message => message.id === userMessageId ? { ...message, content: userContent } : message),
+        }))
+      }
+      if (firstSendDraft) patchSession(() => ({ firstSendDraft: undefined }))
+      return turnChoices
+    }
     if (stageBeforeWorktree) {
       await applyPendingWorktree(projectPath, writeScope, { stagedMessageId: userMessageId })
     }
@@ -772,6 +786,7 @@ export async function sendMessageImpl(
       titleText: rawContent || finalContent,
       retryState,
       failureState,
+      ...(isBotHomeTurn ? { onDelivered: () => refreshBotHomeSession(set, get, projectPath, resolvedSessionId) } : {}),
     })
   }
 

@@ -26,6 +26,7 @@ import {
 } from './persistence'
 import { applyCachedCodexPermissionPreset } from './prefs-cache'
 import { isUnsentSession } from './session-liveness'
+import { botIdFromHomeSessionId, ensureBotHomeStub } from './bot-home-session'
 import { triggerPrewarm } from './store-helpers'
 
 let focusProjectGeneration = 0
@@ -57,12 +58,13 @@ export async function focusProjectImpl(
         void promoteDraftIfUnsent(get(), currentProject, outgoingSid)
       }
       const activeSession = outgoingSid ? project._sessions[outgoingSid] : null
+      const outgoingIsBotHome = Boolean(botIdFromHomeSessionId(outgoingSid))
       const isRemote = isRemoteSession(get(), currentProject, outgoingSid) || Boolean(parseRemoteProjectKey(currentProject))
-      if ((activeSession && (_isBusyStatus(activeSession.status) || activeSession.awaitingAssistantReply)) && !isRemote) {
+      if ((activeSession && (_isBusyStatus(activeSession.status) || activeSession.awaitingAssistantReply)) && !isRemote && !outgoingIsBotHome) {
         await _parkActiveSession(currentProject, outgoingSid)
         if (focusGen !== focusProjectGeneration) return
       }
-      if (outgoingSid) {
+      if (outgoingSid && !outgoingIsBotHome) {
         if (!project._sessions[outgoingSid]) {
           set((s) => {
             const proj = s.projectSessions[currentProject]
@@ -86,8 +88,9 @@ export async function focusProjectImpl(
   }
 
   const isRemoteTarget = Boolean(parseRemoteProjectKey(projectPath))
+  const targetIsBotHome = Boolean(botIdFromHomeSessionId(targetSessionId))
   let coldRestored: ColdSessionRestoreResult | null = null
-  if (targetSessionId && !isRemoteTarget && !get().projectSessions[projectPath]?._sessions[targetSessionId]) {
+  if (targetSessionId && !isRemoteTarget && !targetIsBotHome && !get().projectSessions[projectPath]?._sessions[targetSessionId]) {
     coldRestored = await restoreColdLocalSession(get, projectPath, targetSessionId)
     if (focusGen !== focusProjectGeneration) return
   }
@@ -106,7 +109,10 @@ export async function focusProjectImpl(
       let { unseenCompletedSessions } = project
       const activeSid = targetSessionId ?? project._activeSessionId
       let nextSessions = project._sessions
-      if (targetSessionId && isRemoteTarget) {
+      if (targetSessionId && targetIsBotHome) {
+        const stub = ensureBotHomeStub(project, projectPath, targetSessionId, s)
+        nextSessions = { ...project._sessions, [targetSessionId]: stub }
+      } else if (targetSessionId && isRemoteTarget) {
         const stub = prepareRemoteSessionStub(project, targetSessionId)
         nextSessions = { ...project._sessions, [targetSessionId]: stub }
       } else if (targetSessionId && coldRestored) {

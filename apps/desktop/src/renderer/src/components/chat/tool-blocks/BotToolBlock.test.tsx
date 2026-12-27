@@ -72,4 +72,51 @@ describe('BotToolBlockPresenter', () => {
     )
     expect(screen.getByText('chat.toolBlock.bot.secretSaved')).toBeTruthy()
   })
+
+  it('recognizes and renders bot_behavior across streaming, done, test failure, and denied states', () => {
+    expect(isBotToolName('bot_behavior')).toBe(true)
+
+    const { rerender } = render(
+      <BotToolBlockPresenter
+        toolName="bot_behavior"
+        params={{ action: 'deploy', message: 'Ship ping' }}
+        isStreaming
+      />,
+    )
+    expect(screen.getByText('chat.toolBlock.bot.behavior.deploy.streaming')).toBeTruthy()
+
+    rerender(
+      <BotToolBlockPresenter
+        toolName="bot_behavior"
+        params={{ action: 'deploy' }}
+        result={JSON.stringify({ action: 'deploy', ok: true, label: 'v2', mode: 'custom' })}
+      />,
+    )
+    expect(screen.getByText('chat.toolBlock.bot.behavior.deploy.done')).toBeTruthy()
+    expect(screen.getByText('v2')).toBeTruthy()
+
+    rerender(
+      <BotToolBlockPresenter
+        toolName="bot_behavior"
+        params={{ action: 'test', scope: 'behaviors' }}
+        result={JSON.stringify({
+          action: 'test',
+          scope: 'behaviors',
+          ok: false,
+          files: [{ file: 'ping/index.test.ts', ok: false, error: 'mismatch' }],
+        })}
+      />,
+    )
+    expect(screen.getByText('chat.toolBlock.bot.behavior.test.action')).toBeTruthy()
+    expect(screen.getByText('chat.toolBlock.bot.behavior.failedCount')).toBeTruthy()
+
+    rerender(
+      <BotToolBlockPresenter
+        toolName="bot_behavior"
+        params={{ action: 'rollback', revision: 'v1' }}
+        isDenied
+      />,
+    )
+    expect(screen.getByText('chat.toolBlock.bot.behavior.rollback.action')).toBeTruthy()
+  })
 })

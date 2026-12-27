@@ -2,13 +2,14 @@
 import { renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { TFunction } from 'i18next'
+import { botHomeIdFor } from '@superone/shared/bot-home'
 import { botApiFixture } from './bot-api-fixture'
 import { botFixture } from '@/components/sidebar/bot-fixtures'
 import { botPauseMessage } from './bot-pause'
-import { buildBotSlashCommands, executeBotSlashCommand, isLocalBotSlashCommand, useBotSlashCommands } from './bot-slash-commands'
+import { buildBotSlashCommands, executeBotSlashCommand, isLocalBotSlashCommand, parseLocalBotSlashCommand, useBotSlashCommands } from './bot-slash-commands'
 
 vi.mock('sonner', () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }))
 
 const t = ((key: string) => key) as unknown as TFunction
@@ -49,11 +50,20 @@ describe('bot-slash-commands', () => {
     expect(rotateSpy).toHaveBeenCalledWith('bot-ci')
     expect(switchSession).toHaveBeenCalledWith('/bots/bot-ci', 'home-bot-ci-2')
 
+    const homeSwitchSession = vi.fn(async () => {})
+    const homeApi = { ...api, homeOpen: vi.fn() }
+    expect(await executeBotSlashCommand('new', bot, t, { ...deps, api: homeApi, switchSession: homeSwitchSession })).toBe(true)
+    expect(homeSwitchSession).toHaveBeenCalledWith('/bots/bot-ci', botHomeIdFor('bot-ci'))
+
     expect(await executeBotSlashCommand('pause', bot, t, deps)).toBe(true)
     expect(pauseSpy).toHaveBeenCalledWith('bot-ci', true)
 
     expect(await executeBotSlashCommand('resume', bot, t, deps)).toBe(true)
     expect(pauseSpy).toHaveBeenCalledWith('bot-ci', false)
+
+    expect(parseLocalBotSlashCommand('/learn')).toBeNull()
+    expect(parseLocalBotSlashCommand('/learn reply pong to ping')).toBeNull()
+    expect(isLocalBotSlashCommand('learn')).toBe(false)
   })
 
   it('says how many running work sessions a pause stopped', async () => {

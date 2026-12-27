@@ -135,3 +135,40 @@ export const Wide: Story = {
   args: Default.args,
   render: (args) => <div className="h-[680px] w-[720px] border border-border bg-card"><BotProfilePanel {...args} /></div>,
 }
+
+export const MultipleRuntimesAndDecisionModels: Story = {
+  args: {
+    botId: 'bot-multi',
+    api: api([
+      MAIN_BOT_FIXTURE,
+      botFixture({
+        id: 'bot-multi',
+        harnessId: 'acp-grok',
+        spec: {
+          ...botFixture().spec,
+          runtime: { harnessId: 'acp-grok', model: 'grok-4.7', effort: 'high', permissionMode: 'auto' },
+          runtimes: [
+            {
+              id: 'rt-codex',
+              label: 'Codex',
+              harnessId: 'codex',
+              model: 'gpt-6.3-astra',
+              effort: 'persistent',
+              options: { fastMode: true },
+              serviceTier: 'priority',
+              permissionMode: 'auto',
+            },
+          ],
+          decisionModel: { credentialId: 'ts-1', modelId: 'jev-1.14.0' },
+          decisionModels: [{ credentialId: 'ts-1', modelId: 'jev-1.15.0' }],
+        },
+      }),
+    ]),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByRole('button', { name: 'Add runtime' })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Add decision model' })).toBeVisible()
+    await expect(canvas.getAllByRole('button', { name: 'Drag to reorder' })).toHaveLength(4)
+  },
+}

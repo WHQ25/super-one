@@ -26,6 +26,7 @@ import { stopBashOutputLive } from './bash-output-live'
 import { nodePrefsReady } from './agent-defaults'
 import { environmentIdForProjectKey, selectionForNewSession } from '@superone/shared/session-location'
 import type { SessionEnvironmentSelection } from '@superone/shared/session-location'
+import { botIdFromHomeSessionId, refreshBotHomeSession } from './bot-home-session'
 
 export function selectionForWorktreeSwitch(
   projectPath: string,
@@ -227,8 +228,15 @@ export async function interruptImpl(
   const before = get().projectSessions[projectPath]?._sessions[sessionId]
   if (!before || before.interruptPending) return
   const tailId = before.messages.at(-1)?.id
+  const botHomeId = botIdFromHomeSessionId(sessionId)
   set(s => updatePerSession(s, projectPath, sessionId, () => ({ interruptPending: true })))
   try {
+    if (botHomeId && window.app?.bots?.homeCancel) {
+      await window.app.bots.homeCancel({ botId: botHomeId })
+      settleInterruptedTurn(set, projectPath, sessionId, tailId)
+      void refreshBotHomeSession(set, get, projectPath, sessionId)
+      return
+    }
     const receipt = await interruptSession(projectPath, sessionId)
     if (receipt?.status === 'stopped') {
       settleInterruptedTurn(set, projectPath, sessionId, tailId)

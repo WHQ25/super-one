@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import type { BotSummary } from '@superone/shared/bot'
+import { botHomeIdFor } from '@superone/shared/bot-home'
 import { useAppStore } from '@/stores/app'
 import { useChatStore, type SessionScope } from '@/stores/chat'
 import { useBots } from '../sidebar/use-bots'
@@ -8,7 +9,7 @@ import { useBots } from '../sidebar/use-bots'
  * The bot whose home is on screen. A node or sandbox home is a remote project
  * key, not the bot's folder on this machine, so the open session id counts too.
  */
-export function findActiveBot<T extends Pick<BotSummary, 'homePath' | 'homeSessionId'>>(
+export function findActiveBot<T extends Pick<BotSummary, 'id' | 'homePath' | 'homeSessionId'>>(
   bots: readonly T[],
   projectPath: string | null | undefined,
   sessionId: string | null | undefined,
@@ -18,7 +19,7 @@ export function findActiveBot<T extends Pick<BotSummary, 'homePath' | 'homeSessi
     if (byPath) return byPath
   }
   if (sessionId) {
-    const bySession = bots.find((bot) => bot.homeSessionId === sessionId)
+    const bySession = bots.find((bot) => bot.homeSessionId === sessionId || botHomeIdFor(bot.id) === sessionId)
     if (bySession) return bySession
   }
   return null
@@ -27,7 +28,7 @@ export function findActiveBot<T extends Pick<BotSummary, 'homePath' | 'homeSessi
 export interface ViewingBotNav {
   id: string
   homePath: string | null
-  homeSessionId: string | null
+  homeSessionId?: string | null
 }
 
 export interface BotHomeLanding {
@@ -84,6 +85,7 @@ export function viewingBotArrived(input: {
 }): boolean {
   const { viewing } = input
   if (!viewing || !input.currentSessionId) return false
+  if (input.currentSessionId === botHomeIdFor(viewing.id)) return true
   if (viewing.homeSessionId === input.currentSessionId) return true
   return input.landing?.botId === viewing.id && input.landing.sessionId === input.currentSessionId
 }
@@ -93,12 +95,24 @@ export function viewingBotArrived(input: {
  * not started. While a bot is explicitly open, the session parked behind it
  * does not keep its own row selected.
  */
+export function isAtBotHome(
+  bot: Pick<BotSummary, 'id' | 'homePath' | 'homeSessionId'>,
+  folder: string | null | undefined,
+  sessionId: string | null | undefined,
+): boolean {
+  if (!sessionId) return false
+  return folder === bot.homePath
+    || sessionId === botHomeIdFor(bot.id)
+    || Boolean(bot.homeSessionId && sessionId === bot.homeSessionId)
+}
+
 export function isOpenBotRow(
   bot: Pick<BotSummary, 'id' | 'homePath' | 'homeSessionId'>,
   view: { folder: string | null; sessionId: string | null; roomId: string | null; viewingBotId: string | null },
 ): boolean {
   if (view.roomId) return false
   if (view.viewingBotId) return view.viewingBotId === bot.id
+  if (view.sessionId === botHomeIdFor(bot.id)) return true
   if (bot.homeSessionId && view.sessionId === bot.homeSessionId) return true
   return view.folder === bot.homePath && Boolean(view.sessionId)
 }
@@ -109,7 +123,7 @@ export function isBotDmSession(
   scope?: Pick<SessionScope, 'plainSession'> | null,
 ): boolean {
   if (scope?.plainSession) return false
-  return Boolean(bot && (!sessionId || !bot.homeSessionId || sessionId === bot.homeSessionId))
+  return Boolean(bot && (!sessionId || sessionId === botHomeIdFor(bot.id) || !bot.homeSessionId || sessionId === bot.homeSessionId))
 }
 
 export function useBotForProject(projectPath: string | null | undefined): BotSummary | null {

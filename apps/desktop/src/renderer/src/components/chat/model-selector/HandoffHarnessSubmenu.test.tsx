@@ -2,11 +2,32 @@
 
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi, beforeEach } from 'vitest'
 import type { SuggestionHarnessOption } from '@superone/shared/suggestion-harness-order'
+import type { BotSummary } from '@superone/shared/bot'
 import { en } from '@superone/shared/i18n/en'
+import { botFixture } from '@/components/sidebar/bot-fixtures'
+import { useAppStore } from '@/stores/app'
+import { createDefaultPerSessionState, createDefaultProjectState, SessionScopeProvider, useChatStore } from '@/stores/chat'
 import { GroupedModelEffortSelector } from './GroupedModelEffortSelector'
-import { HandoffHarnessSubmenuView, ModelSelectorFooterContext } from './HandoffHarnessSubmenu'
+import { HandoffHarnessSubmenu, HandoffHarnessSubmenuView, ModelSelectorFooterContext } from './HandoffHarnessSubmenu'
+
+const botsMock = vi.hoisted(() => ({ list: [] as BotSummary[] }))
+
+vi.mock('@/components/sidebar/use-bots', () => ({
+  useBots: (enabled: boolean) => (enabled ? botsMock.list : []),
+}))
+
+vi.mock('@/hooks/use-project-harness-catalog', () => ({
+  useProjectHarnessCatalog: () => [
+    { id: 'claude', enabled: true, state: 'ready' },
+    { id: 'codex', enabled: true, state: 'ready' },
+  ],
+}))
+
+vi.mock('@/components/chat/chat-suggestions/use-bootstrap-harnesses', () => ({
+  useBootstrapHarnesses: () => null,
+}))
 
 const OPTIONS: SuggestionHarnessOption[] = [
   { key: 'claude', provider: 'claude', acpAgentId: null, label: 'Claude Code', sessionCount: 0 },
@@ -102,5 +123,93 @@ describe('HandoffHarnessSubmenu with inline Provider', () => {
 
     await user.click(screen.getByRole('button', { name: /Gemini Helium/ }))
     expect(screen.getByRole('menuitem', { name: new RegExp(en.chatModelSelector.handOffTo) })).toHaveAttribute('aria-disabled', 'true')
+  })
+})
+
+describe('HandoffHarnessSubmenu visibility in bot DM sessions', () => {
+  const bot = botFixture({ id: 'bot-1', homePath: '/bots/helper', homeSessionId: 'bot-dm-1' })
+
+  function seedSession(projectPath: string, sessionId: string) {
+    const base = createDefaultProjectState()
+    const perSession = createDefaultPerSessionState()
+    useChatStore.setState({
+      activeProject: projectPath,
+      projectSessions: {
+        [projectPath]: {
+          ...base,
+          _activeSessionId: sessionId,
+          _sessions: {
+            [sessionId]: {
+              ...perSession,
+              hostSessionOwned: true,
+              status: 'idle',
+              preferredProvider: 'claude',
+              sessionProvider: 'claude',
+            },
+          },
+        },
+      },
+    })
+  }
+
+  beforeEach(() => {
+    botsMock.list = [bot]
+    useAppStore.setState({ experimentalBotsEnabled: true })
+  })
+
+  it('hides Hand Off to New Session inside a local bot DM session', async () => {
+    seedSession('/bots/helper', 'bot-dm-1')
+    const user = userEvent.setup()
+    renderWithFooter(
+      <SessionScopeProvider value={{ projectPath: '/bots/helper', sessionId: 'bot-dm-1' }}>
+        <HandoffHarnessSubmenu />
+      </SessionScopeProvider>,
+      { effortOptions: [] },
+    )
+
+    await user.click(screen.getByRole('button', { name: /Gemini Helium/ }))
+    expect(screen.queryByRole('menuitem', { name: new RegExp(en.chatModelSelector.handOffTo) })).not.toBeInTheDocument()
+  })
+
+  it('hides Hand Off to New Session inside a remote bot DM session matched by homeSessionId', async () => {
+    seedSession('remote:node-1:/bots/helper', 'bot-dm-1')
+    const user = userEvent.setup()
+    renderWithFooter(
+      <SessionScopeProvider value={{ projectPath: 'remote:node-1:/bots/helper', sessionId: 'bot-dm-1' }}>
+        <HandoffHarnessSubmenu />
+      </SessionScopeProvider>,
+      { effortOptions: [] },
+    )
+
+    await user.click(screen.getByRole('button', { name: /Gemini Helium/ }))
+    expect(screen.queryByRole('menuitem', { name: new RegExp(en.chatModelSelector.handOffTo) })).not.toBeInTheDocument()
+  })
+
+  it('keeps Hand Off to New Session visible in a regular session', async () => {
+    seedSession('/projects/app', 'session-1')
+    const user = userEvent.setup()
+    renderWithFooter(
+      <SessionScopeProvider value={{ projectPath: '/projects/app', sessionId: 'session-1' }}>
+        <HandoffHarnessSubmenu />
+      </SessionScopeProvider>,
+      { effortOptions: [] },
+    )
+
+    await user.click(screen.getByRole('button', { name: /Gemini Helium/ }))
+    expect(screen.getByRole('menuitem', { name: new RegExp(en.chatModelSelector.handOffTo) })).toBeInTheDocument()
+  })
+
+  it('keeps Hand Off to New Session visible in a plainSession scope on a bot home path', async () => {
+    seedSession('/bots/helper', 'bot-dm-1')
+    const user = userEvent.setup()
+    renderWithFooter(
+      <SessionScopeProvider value={{ projectPath: '/bots/helper', sessionId: 'bot-dm-1', plainSession: true }}>
+        <HandoffHarnessSubmenu />
+      </SessionScopeProvider>,
+      { effortOptions: [] },
+    )
+
+    await user.click(screen.getByRole('button', { name: /Gemini Helium/ }))
+    expect(screen.getByRole('menuitem', { name: new RegExp(en.chatModelSelector.handOffTo) })).toBeInTheDocument()
   })
 })

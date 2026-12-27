@@ -4,7 +4,9 @@
  * for a paired node — and every operation goes through `window.environment`,
  * so callers never branch on where a session runs.
  */
+import { isBotHomeId } from '@superone/shared/bot-home'
 import { unwrapIpcInvokeError } from '@superone/shared/ipc-error'
+import { updateBotRuntimeFromSettingsPatch } from '@/stores/bot-home-store'
 import type {
   SessionCallMethod,
   SessionCallMethods,
@@ -115,6 +117,9 @@ export async function patchSessionSettings(
   session: Pick<PerSessionState, 'hostSessionOwned'>,
   patch: SessionSettingsPatch,
 ): Promise<{ sandboxMode?: string | null } | null> {
+  if (isBotHomeId(sessionId)) {
+    return await updateBotRuntimeFromSettingsPatch(sessionId.slice('bot-home:'.length), patch)
+  }
   if (!session.hostSessionOwned) return null
   return await window.environment.patchSessionSettings(connectionIdForProjectKey(projectKey), sessionId, patch) as { sandboxMode?: string | null }
 }

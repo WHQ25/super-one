@@ -6,6 +6,7 @@ import {
   openBotSessionTab,
 } from '@/lib/activity/activity-panel-api'
 import { setActivityPanelShown } from '@/lib/layout-actions'
+import { resolveBotHomeTarget } from '@/lib/open-bot-home'
 import { useChatStore } from './chat'
 import { switchToProjectSession } from './chat-store/helpers/switch-to-session'
 
@@ -40,7 +41,10 @@ export async function restoreFromMaximizedBotSession(): Promise<void> {
   const target = useBotSessionMaximizeStore.getState().returnTarget
   if (!target) return
   useBotSessionMaximizeStore.getState().setReturnTarget(null)
-  if (target.homeSessionId) {
+  if (window.app?.bots?.homeOpen) {
+    const home = await resolveBotHomeTarget(target.botId)
+    await switchToProjectSession(() => useChatStore.getState(), home.projectPath, home.sessionId)
+  } else if (target.homeSessionId) {
     await switchToProjectSession(() => useChatStore.getState(), target.homePath, target.homeSessionId)
   } else {
     const home = await window.app.bots.openHome(target.botId)

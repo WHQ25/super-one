@@ -11,6 +11,7 @@ import {
   findPlatform,
   mergeEndpoint,
   selectEndpoint,
+  type CapabilityTask,
   type ConsumerBinding,
   type ConsumerId,
   type Credential,
@@ -158,23 +159,24 @@ export function providerDisplayForCredential(
   return { brand: platform?.brand ?? null, name: platform?.name ?? credential.name, icon: platform?.icon }
 }
 
-export interface SpeechModelGroup {
+export interface ServiceModelGroup {
   credential: Credential
   models: Array<{ id: string; name: string }>
 }
 
-/** Enabled TTS models for each credential, in registry order. Accounts with none are omitted. */
-export function speechModelGroups(platforms: Platform[], credentials: Credential[]): SpeechModelGroup[] {
-  const groups: SpeechModelGroup[] = []
+export type SpeechModelGroup = ServiceModelGroup
+
+export function serviceModelGroups(platforms: Platform[], credentials: Credential[], task: CapabilityTask): ServiceModelGroup[] {
+  const groups: ServiceModelGroup[] = []
   for (const credential of credentials) {
     const platform = findPlatform(platforms, credential.platformId)
     const plan = findPlan(platform, credential.planId)
     if (!platform || !plan) continue
     const seen = new Set<string>()
-    const models: SpeechModelGroup['models'] = []
+    const models: ServiceModelGroup['models'] = []
     for (const endpoint of effectiveEndpoints(platform, plan, credential)) {
-      if (endpoint.disabled || !endpointServes(endpoint, 'tts')) continue
-      for (const model of enabledEndpointModels(endpoint, 'tts', credential)) {
+      if (endpoint.disabled || !endpointServes(endpoint, task)) continue
+      for (const model of enabledEndpointModels(endpoint, task, credential)) {
         if (seen.has(model.id)) continue
         seen.add(model.id)
         models.push({ id: model.id, name: model.name?.trim() || model.id })
@@ -183,6 +185,15 @@ export function speechModelGroups(platforms: Platform[], credentials: Credential
     if (models.length > 0) groups.push({ credential, models })
   }
   return groups
+}
+
+/** Enabled TTS models for each credential, in registry order. Accounts with none are omitted. */
+export function speechModelGroups(platforms: Platform[], credentials: Credential[]): SpeechModelGroup[] {
+  return serviceModelGroups(platforms, credentials, 'tts')
+}
+
+export function decisionModelGroups(platforms: Platform[], credentials: Credential[]): ServiceModelGroup[] {
+  return serviceModelGroups(platforms, credentials, 'decision')
 }
 
 /**

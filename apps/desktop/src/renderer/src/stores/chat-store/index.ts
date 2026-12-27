@@ -355,6 +355,12 @@ import { createAcpSlice } from './slices/acp-slice'
 import { createCursorSlice } from './slices/cursor-slice'
 import { createCodexSlice } from './slices/codex-slice'
 import { createSessionSlice } from './slices/session-slice'
+import {
+  botIdFromHomeSessionId,
+  ensureBotHomeStub,
+  refreshBotHomeSession,
+  subscribeBotHomeSession,
+} from './helpers/bot-home-session'
 import { createCoreSlice } from './slices/core-slice'
 import { createEventSlice } from './slices/event-slice'
 import { createOpenCodeSlice } from './slices/opencode-slice'
@@ -669,6 +675,26 @@ export const useChatStore = create<ChatStore>((set, get, store) => ({
 
     if (project.unseenCompletedSessions.has(sessionId)) {
       set((s) => clearUnseenCompleted(s, activeProject, sessionId))
+    }
+
+    if (botIdFromHomeSessionId(sessionId)) {
+      set((s) => {
+        const proj = getProject(s, activeProject)
+        const next = ensureBotHomeStub(proj, activeProject, sessionId, s)
+        return {
+          projectSessions: {
+            ...s.projectSessions,
+            [activeProject]: {
+              ...proj,
+              _activeSessionId: sessionId,
+              _sessions: { ...proj._sessions, [sessionId]: next },
+            },
+          },
+        }
+      })
+      subscribeBotHomeSession(set, get, activeProject, sessionId)
+      await refreshBotHomeSession(set, get, activeProject, sessionId)
+      return
     }
 
     // Remote node: show the session immediately, then fill it from the snapshot.

@@ -18,6 +18,7 @@ import { AgentIpcChannels } from '@superone/shared/agent-types'
 import {
   browserAutomationCall,
   initBrowserAutomation,
+  pinnedLayoutAutomationCall,
   rejectBrowserAutomation,
   resolveBrowserAutomation,
   sessionChromeCookieBrowser,
@@ -217,5 +218,73 @@ describe('browserAutomationCall', () => {
     const next = browserAutomationCall('session-a', 'snapshot', {})
     resolveBrowserAutomation(sent[1]!.callId, { ok: true })
     await expect(next).resolves.toEqual({ ok: true })
+  })
+})
+
+describe('pinnedLayoutAutomationCall', () => {
+  afterEach(() => {
+    setBrowserSessionPolicy(null)
+    mockConnection.mockReturnValue(null)
+  })
+
+  it('rejects with zero sends when main window is replaced, lease fails, or signal aborts during delayed policy lookup', async () => {
+    const makeIdWin = (id: number) => {
+      const sent: SentCall[] = []
+      const webContents = Object.assign(new EventEmitter(), {
+        send: vi.fn((channel: string, payload: SentCall) => {
+          expect(channel).toBe(AgentIpcChannels.BROWSER_AUTOMATION_CALL)
+          sent.push(payload)
+        }),
+        setBackgroundThrottling: vi.fn(),
+        capturePage: vi.fn(async () => ({})),
+      })
+      return { sent, win: { id, webContents, isDestroyed: () => false, isFocused: () => true } as unknown as BrowserWindow }
+    }
+
+    const win1 = makeIdWin(1)
+    const win2 = makeIdWin(2)
+    let activeWin = win1.win
+    initBrowserAutomation(() => activeWin)
+
+    let releasePolicy!: () => void
+    setBrowserSessionPolicy(async () => {
+      await new Promise<void>((r) => { releasePolicy = r })
+      return { profileId: 'bot-prof', userChrome: false }
+    })
+
+    const swapCall = pinnedLayoutAutomationCall('home-1', 'layoutAct', { request: { action: 'hide_sidebar' } }, { expectedWindowId: '1' })
+    activeWin = win2.win
+    releasePolicy()
+    await expect(swapCall).rejects.toThrow('Layout target window changed before dispatch')
+    expect(win1.sent).toHaveLength(0)
+    expect(win2.sent).toHaveLength(0)
+
+    activeWin = win1.win
+    const leaseGate = pinnedLayoutAutomationCall('home-1', 'layoutAct', { request: { action: 'hide_sidebar' } }, {
+      expectedWindowId: '1',
+      beforeDispatch: () => ({ ok: false, reason: 'lease_revoked' }),
+    })
+    releasePolicy()
+    await expect(leaseGate).rejects.toThrow('lease_revoked')
+    expect(win1.sent).toHaveLength(0)
+
+    const controller = new AbortController()
+    const abortCall = pinnedLayoutAutomationCall('home-1', 'layoutAct', { request: { action: 'hide_sidebar' } }, {
+      expectedWindowId: '1',
+      signal: controller.signal,
+    })
+    controller.abort(new Error('cancelled'))
+    releasePolicy()
+    await expect(abortCall).rejects.toThrow('cancelled')
+    expect(win1.sent).toHaveLength(0)
+
+    const okCall = pinnedLayoutAutomationCall('home-1', 'layoutAct', { request: { action: 'hide_sidebar' } }, {
+      expectedWindowId: '1',
+      beforeDispatch: () => ({ ok: true }),
+    })
+    releasePolicy()
+    await vi.waitFor(() => expect(win1.sent).toHaveLength(1))
+    resolveBrowserAutomation(win1.sent[0]!.callId, { status: 'applied' })
+    await expect(okCall).resolves.toEqual({ status: 'applied' })
   })
 })

@@ -170,6 +170,75 @@ function dispatchOwned(sessionId: string, op: BrowserAutomationOp, input: unknow
   return sessionPolicy(sessionId).then((policy) => send(policy?.profileId))
 }
 
+export interface PinnedLayoutDispatchOptions {
+  expectedWindowId: string
+  beforeDispatch?: () => { ok: boolean; reason?: string }
+  signal?: AbortSignal
+}
+
+export function pinnedLayoutAutomationCall(
+  sessionId: string,
+  op: 'layoutSnapshot' | 'layoutAct',
+  input: unknown,
+  options: PinnedLayoutDispatchOptions,
+): Promise<unknown> {
+  const send = (pin?: string): Promise<unknown> => {
+    if (options.signal?.aborted) {
+      return Promise.reject(new Error(`${callLabel(op)} '${op}' was cancelled`))
+    }
+    const win = getMainWindow?.()
+    if (!win || win.isDestroyed()) {
+      return Promise.reject(new Error('No renderer window available for layout control'))
+    }
+    if (String(win.id) !== options.expectedWindowId) {
+      return Promise.reject(new Error('Layout target window changed before dispatch'))
+    }
+    if (options.beforeDispatch) {
+      const gate = options.beforeDispatch()
+      if (!gate.ok) {
+        return Promise.reject(new Error(gate.reason ?? 'Layout dispatch check failed'))
+      }
+    }
+    if (options.signal?.aborted) {
+      return Promise.reject(new Error(`${callLabel(op)} '${op}' was cancelled`))
+    }
+    const { owner, connectionId } = ownerFor(sessionId)
+    const routedInput = connectionId || pin
+      ? { ...(input as object), ...(connectionId ? { __layoutOwnerKey: owner } : {}), ...(pin ? { __profilePin: pin } : {}) }
+      : input
+    return dispatchBrowserAutomation(win, sessionId, op, routedInput, options.signal)
+  }
+  if (options.signal?.aborted) {
+    return Promise.reject(new Error(`${callLabel(op)} '${op}' was cancelled`))
+  }
+  if (!sessionPolicy) return send()
+  return sessionPolicy(sessionId).then((policy) => send(policy?.profileId))
+}
+
+export function pinnedDesktopLayoutCall(
+  op: 'layoutSnapshot' | 'layoutAct',
+  input: unknown,
+  options?: { expectedWindowId?: string; beforeDispatch?: () => { ok: boolean; reason?: string }; signal?: AbortSignal },
+): Promise<unknown> {
+  if (options?.signal?.aborted) {
+    return Promise.reject(new Error(`${callLabel(op)} '${op}' was cancelled`))
+  }
+  const win = getMainWindow?.()
+  if (!win || win.isDestroyed()) {
+    return Promise.reject(new Error('No renderer window available for layout control'))
+  }
+  if (options?.expectedWindowId && String(win.id) !== options.expectedWindowId) {
+    return Promise.reject(new Error('Layout target window changed before dispatch'))
+  }
+  if (options?.beforeDispatch) {
+    const gate = options.beforeDispatch()
+    if (!gate.ok) {
+      return Promise.reject(new Error(gate.reason ?? 'Layout dispatch check failed'))
+    }
+  }
+  return dispatchBrowserAutomation(win, `desktop-window:${win.id}`, op, input, options?.signal)
+}
+
 const CHROME_EXTENSION_NOT_CONNECTED_ERROR =
   'Chrome extension is not connected. Connect the SuperOne Chrome extension in Chrome, or omit host to use the embedded browser.'
 

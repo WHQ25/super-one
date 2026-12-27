@@ -80,4 +80,65 @@ describe('injectMainEsmShim', () => {
     ].join('\n')
     expect(injectMainEsmShim(code)).toBe(code)
   })
+
+  it('drops an electron-vite shim that landed inside a template string', () => {
+    const misplaced = [
+      `
+// -- CommonJS Shims --
+import __cjs_mod__ from 'node:module';
+const __filename = import.meta.filename;
+const __dirname = import.meta.dirname;
+const require = __cjs_mod__.createRequire(import.meta.url);
+`,
+      `
+// -- CommonJS Shims --
+import __cjs_url__ from 'node:url';
+import __cjs_path__ from 'node:path';
+import __cjs_mod__ from 'node:module';
+const __filename = __cjs_url__.fileURLToPath(import.meta.url);
+const __dirname = __cjs_path__.dirname(__filename);
+const require = __cjs_mod__.createRequire(import.meta.url);
+`,
+    ]
+    for (const shim of misplaced) {
+      const code = [
+        "import { join } from 'node:path';",
+        "errors.push(`${rel}: unresolved import '${specifier}'" + shim + "`)",
+        "export const root = join(__dirname, '../renderer')",
+        '',
+      ].join('\n')
+      const next = injectMainEsmShim(code)
+      expect(next).not.toContain('CommonJS Shims')
+      expect(next).toContain("errors.push(`${rel}: unresolved import '${specifier}'`)")
+      expect(next.indexOf('const __dirname = import.meta.dirname;')).toBeLessThan(next.indexOf('join(__dirname'))
+      parses(next)
+    }
+  })
+
+  it('keeps a top-level electron-vite shim in place', () => {
+    const shim = `
+// -- CommonJS Shims --
+import __cjs_mod__ from 'node:module';
+const __filename = import.meta.filename;
+const __dirname = import.meta.dirname;
+const require = __cjs_mod__.createRequire(import.meta.url);
+`
+    const code = "import { join } from 'node:path';" + shim + "export const root = join(__dirname, '../renderer')\n"
+    expect(injectMainEsmShim(code)).toBe(code)
+    parses(code)
+  })
+
+  it('ignores a __dirname binding that exists only in a comment', () => {
+    const code = [
+      "import { join } from 'node:path';",
+      '/*',
+      'const __dirname = import.meta.dirname;',
+      '*/',
+      "export const root = join(__dirname, '.')",
+      '',
+    ].join('\n')
+    const next = injectMainEsmShim(code)
+    expect(next).toContain("*/\nconst __dirname = import.meta.dirname;\nexport const root")
+    parses(next)
+  })
 })

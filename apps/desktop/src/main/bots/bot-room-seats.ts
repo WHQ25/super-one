@@ -12,7 +12,7 @@ import { newestRoomSessionId, roomSessionIds, setSessionRoom, type RoomRow } fro
 import type { BotRow } from '../db/db-bots'
 import { runHostReaction } from '../session/control-context'
 import type { SessionManager } from '../session/types'
-import { turnEnded } from './bot-review'
+import { turnEnded } from './bot-turn-wait'
 import type { BotService } from './bot-service'
 
 export interface SeatTurn {
@@ -54,7 +54,7 @@ export function assistantReply(messages: readonly ChatMessage[]): string {
 }
 
 /** Seats in `room` sessions on this machine. */
-export function localRoomSeats(deps: { sessions: RoomSessions; bots: BotService }): RoomSeats {
+export function localRoomSeats(deps: { sessions: RoomSessions; bots: BotService; recordEvidence?: import('./bot-runtime-host').BotRuntimeHost['recordEvidence'] }): RoomSeats {
   const seatSessionId = (room: RoomRow, bot: BotRow): string => {
     const existing = newestRoomSessionId(bot.id, room.id)
     if (existing) return existing
@@ -89,7 +89,13 @@ export function localRoomSeats(deps: { sessions: RoomSessions; bots: BotService 
             ended.cancel()
             throw err
           }
-          return { done: ended.done.then((outcome) => ({ outcome, reply: assistantReply(session.snapshot.messages.slice(before)) })) }
+          return { done: ended.done.then((outcome) => {
+            const reply = assistantReply(session.snapshot.messages.slice(before))
+            deps.recordEvidence?.(bot.id,`room:${sessionId}:${clientMessageId}`, [
+              { role:'room',text }, {role:'assistant',text:reply},
+            ],outcome!=='idle')
+            return {outcome,reply}
+          }) }
         },
         interrupt: async () => { await session.interrupt().catch(() => false) },
         canRead: true,

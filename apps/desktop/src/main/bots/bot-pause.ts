@@ -18,6 +18,7 @@ export function botPauseHooks(deps: {
   wakes: () => CollaborationWakeQueue
   requests: () => BotWorkRequests | null
   now?: () => number
+  resumeLearning?: () => void
 }): Pick<BotServiceDeps, 'onWorkSessionsStopped' | 'onResumed'> {
   return {
     onWorkSessionsStopped: (_bot, sessionIds) => {
@@ -29,6 +30,7 @@ export function botPauseHooks(deps: {
       }
     },
     onResumed: (_botId, workSessionIds) => {
+      deps.resumeLearning?.()
       const wakes = deps.wakes()
       for (const sessionId of workSessionIds) {
         // The pause stopped them, which also stopped their mail: the bot may message them again.

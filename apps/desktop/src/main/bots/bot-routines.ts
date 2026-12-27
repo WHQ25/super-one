@@ -19,21 +19,18 @@ import { runHostReaction } from '../session/control-context'
 import type { SessionManager } from '../session/types'
 import { postRunResult } from './bot-results'
 import { botRoutineTurnText, botRunSummary, buildBotNoticeMessage } from '@superone/shared/bot'
-import { turnEnded, type BotReviewer } from './bot-review'
+import { turnEnded } from './bot-turn-wait'
 import { botNodeId } from './bot-node'
 import type { BotService } from './bot-service'
-
-/** A background run that used fewer tool calls than this skips its review (the S3 threshold). */
-export const BOT_RUN_REVIEW_MIN_TOOL_CALLS = 2
 
 export type RoutineOutcome =
   | { status: 'completed' | 'error'; sessionId?: string; error?: string }
   | { status: 'skipped'; reason: string }
 
 export interface BotRoutineDeps {
+  recordEvidence?: import('./bot-runtime-host').BotRuntimeHost['recordEvidence']
   sessions: Pick<SessionManager, 'getSession' | 'createSession' | 'resumeSession' | 'onAny' | 'disposeSession'>
   bots: BotService
-  reviewer?: BotReviewer | null
 }
 
 /** No end-of-turn deadline: an approval in a bot session waits however long it takes. */
@@ -99,6 +96,9 @@ export class BotRoutineRunner {
     }
     const outcome = await ended.done
     const turn = session.snapshot.messages.slice(before).filter((message) => message.role === 'assistant' && message.providerId !== 'system')
+    this.deps.recordEvidence?.(bot.id,`heartbeat:${sessionId}:${turn[0]?.id ?? before}`,[
+      { role:'routine', text:automation.prompt },{role:'assistant',text:replyText(turn)},
+    ],outcome!=='idle')
     const quiet = outcome === 'idle' && toolCalls(turn) === 0
     session.appendTranscriptMessage(buildBotNoticeMessage(
       { kind: 'heartbeat', botId: bot.id, automationId: automation.id, name: automation.name, quiet, replyMessageIds: turn.map((message) => message.id), ...(quiet ? { replyText: replyText(turn) } : {}) },
@@ -134,14 +134,13 @@ export class BotRoutineRunner {
     const outcome = await ended.done
     const status = outcome === 'idle' ? 'completed' : 'error'
     const messages = session.snapshot.messages
+    this.deps.recordEvidence?.(bot.id,'routine:'+sessionId,[
+      {role:'routine',text:automation.prompt},{role:'assistant',text:botRunSummary(messages)},
+    ],outcome!=='idle')
     try {
       postRunResult(this.deps, { bot, automationId: automation.id, name: automation.name, status, runSessionId: sessionId, summary: botRunSummary(messages) })
     } catch (err) {
       log.warn('[bots] result card for %s failed: %s', automation.id, String(err))
-    }
-    if (status === 'completed' && toolCalls(messages) >= BOT_RUN_REVIEW_MIN_TOOL_CALLS) {
-      const fresh = getBotRow(bot.id)
-      if (fresh) void this.deps.reviewer?.review(fresh, sessionId, 'run')
     }
     return status === 'completed' ? { status, sessionId } : { status, sessionId, error: 'The run failed.' }
   }

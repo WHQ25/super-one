@@ -5,18 +5,20 @@
  * not list is installed unless the user asks for the rest.
  */
 
-import { readdirSync } from 'node:fs'
+import { readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import type { McpServerConfig } from '@superone/shared/agent-types'
 import type { ResourceProvider } from '@superone/shared/environment/resource-rpc'
 import { BOT_IMPORT_SOUL_MAX, type BotImportContents, type BotImportExclusions, type BotImportServer } from '@superone/shared/bot-management'
 import { installBotArchive, listBotArchiveRest, listBotArchiveSkills } from '@superone/runtime/fs/bot-archive'
 import { BOT_MEMORY_DIRNAME, BOT_SOUL, isBotPathLinked, readBotText } from '@superone/runtime/fs/bot-home'
+import { BOT_BEHAVIORS_DIR, BOT_ACTIONS_DIR, isTestFileName } from '@superone/runtime/bot'
 import { copyProjectMcpConfigs, deleteMcpConfig, listScopeMcpConfigs } from '@superone/runtime/fs/mcp-config'
 import { botAppsDir } from './bot-tools-scope'
 
 /** How many of the files left behind the dialog names. */
 const REST_SAMPLE = 5
+const PROGRAMS = [BOT_BEHAVIORS_DIR, BOT_ACTIONS_DIR]
 
 /** Holds nothing a harness reads but servers, and those are installed from it one by one: not a file left behind. */
 const SERVERS_FILE = '.mcp.json'
@@ -73,14 +75,23 @@ export function readBotImportContents(dir: string): BotImportContents {
   }
   const soul = readBotText(dir, join(dir, BOT_SOUL))?.trim()
   const memory = `${BOT_MEMORY_DIRNAME}/`
-  const rest = listBotArchiveRest(dir, listedPaths(dir)).filter((path) => path.toLowerCase() !== SERVERS_FILE)
+  const files = listBotArchiveRest(dir, [])
+  const programs: NonNullable<BotImportContents['programs']> = files
+    .filter(path => PROGRAMS.includes(path.split('/')[0]!.toLowerCase()))
+    .map(path => ({
+      path, size:statSync(join(dir,path)).size,
+      kind: isTestFileName(path) ? 'test' : path.toLowerCase() === 'behaviors/pipeline.json' ? 'manifest'
+        : path.toLowerCase().startsWith('actions/') ? 'action' : 'behavior',
+    }))
+  const rest = listBotArchiveRest(dir, [...listedPaths(dir), ...PROGRAMS]).filter((path) => path.toLowerCase() !== SERVERS_FILE)
   return {
     ...(soul ? { soul: soul.slice(0, BOT_IMPORT_SOUL_MAX) } : {}),
     ...(soul && soul.length > BOT_IMPORT_SOUL_MAX ? { soulCut: true as const } : {}),
     servers: [...servers.values()].sort((a, b) => a.name.localeCompare(b.name)),
     skills: listBotArchiveSkills(dir),
     apps: appNames(dir),
-    memory: listBotArchiveRest(dir, []).filter((path) => path.toLowerCase().startsWith(memory)).length,
+    ...(programs.length ? {programs} : {}),
+    memory: files.filter((path) => path.toLowerCase().startsWith(memory)).length,
     rest: { count: rest.length, sample: rest.slice(0, REST_SAMPLE) },
   }
 }
@@ -95,7 +106,6 @@ function appNames(dir: string): string[] {
   }
 }
 
-/** The exclusions that name something the dialog listed; anything else the renderer sent is dropped. */
 export function listedExclusions(contents: BotImportContents | undefined, exclude: unknown): Required<BotImportExclusions> {
   const picked = (value: unknown, listed: readonly string[]): string[] =>
     Array.isArray(value) ? listed.filter((name) => value.includes(name)) : []
@@ -103,28 +113,28 @@ export function listedExclusions(contents: BotImportContents | undefined, exclud
   return {
     servers: picked(input.servers, (contents?.servers ?? []).map((server) => server.name)),
     skills: picked(input.skills, (contents?.skills ?? []).map((skill) => skill.name)),
+    programs: picked(input.programs, (contents?.programs ?? []).map((program) => program.path)),
   }
 }
 
-/**
- * Install an unpacked archive into the new bot's home. Only what the dialog
- * listed and the user left ticked is installed: the soul, the memory, the
- * mini-apps, the skills, and the servers, each copied out of its config file
- * so the rest of that file (a harness's settings, its hooks) stays behind.
- * With `copyRest` every file of the archive is copied as it is instead, and
- * the unticked servers are taken out afterwards.
- *
- * Throws when an unticked skill or server is in the home afterwards.
- */
-export function installBotImport(dir: string, home: string, exclude: Required<BotImportExclusions>, copyRest: boolean): void {
+export function installBotImport(
+  dir: string,
+  home: string,
+  exclude: Required<BotImportExclusions>,
+  copyRest: boolean,
+  includePrograms = false,
+): void {
+  const skipPaths = includePrograms ? exclude.programs : PROGRAMS
   if (copyRest) {
-    installBotArchive(dir, home, { skipSkills: exclude.skills })
+    installBotArchive(dir, home, { skipPaths, skipSkills: exclude.skills })
   } else {
-    installBotArchive(dir, home, { skipSkills: exclude.skills, only: listedPaths(dir) })
+    const only = includePrograms ? [...listedPaths(dir), ...PROGRAMS] : listedPaths(dir)
+    installBotArchive(dir, home, { skipPaths, skipSkills: exclude.skills, only })
     const keep = new Set(homeServers(dir).map(({ server }) => server.name).filter((name) => !exclude.servers.includes(name)))
     for (const provider of SERVER_PROVIDERS) copyProjectMcpConfigs(provider, dir, home, keep)
   }
   removeImportedServers(home, exclude.servers)
+
 }
 
 /**

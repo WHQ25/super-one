@@ -10,14 +10,12 @@ import { collaborationStore } from '../session/collaboration-mailbox'
 import { applyRealtimeTimelineEvent, loadRealtimeTimeline } from '../session/realtime-timeline-repo'
 import type { SessionManager } from '../session/types'
 import { botNodeId } from './bot-node'
-import type { BotReviewer } from './bot-review'
-import { BOT_RUN_REVIEW_MIN_TOOL_CALLS } from './bot-routines'
 import type { BotService } from './bot-service'
 
 export interface BotVoiceCoordinatorDeps {
+  recordEvidence?: import('./bot-runtime-host').BotRuntimeHost['recordEvidence']
   sessions: Pick<SessionManager, 'getSession' | 'createSession' | 'resumeSession' | 'onAny'>
   bots: BotService
-  reviewer?: BotReviewer | null
   loadTimeline?: typeof loadRealtimeTimeline
   applyTimelineEvent?: typeof applyRealtimeTimelineEvent
   transferWorkSessions?: (fromSessionId: string, toSessionId: string) => boolean
@@ -65,13 +63,6 @@ function waitForIdle(
       if (timer) clearTimeout(timer)
     },
   }
-}
-
-function countToolCalls(messages: readonly ChatMessage[]): number {
-  return messages.reduce(
-    (count, message) => count + (message.role === 'assistant' ? message.content.filter((block) => block.type === 'tool_use').length : 0),
-    0,
-  )
 }
 
 function defaultTransferWorkSessions(fromSessionId: string, toSessionId: string): boolean {
@@ -230,6 +221,7 @@ export class BotVoiceCoordinator {
     })
 
     if (segments.length > 0 || messages.length > 0) {
+      this.deps.recordEvidence?.(record.botId,'voice:'+record.voiceSessionId,[{role:'voice',text:digestSummary}])
       try {
         insertBotDigest({
           botId: record.botId,
@@ -247,11 +239,6 @@ export class BotVoiceCoordinator {
       this.transferWorkSessions(record.voiceSessionId, record.homeSessionId)
     } catch (err) {
       log.warn('[bots] moving work sessions from voice %s failed: %s', record.voiceSessionId, String(err))
-    }
-
-    if (countToolCalls(messages) >= BOT_RUN_REVIEW_MIN_TOOL_CALLS) {
-      const fresh = getBotRow(record.botId)
-      if (fresh) void this.deps.reviewer?.review(fresh, record.voiceSessionId, 'run')
     }
   }
 

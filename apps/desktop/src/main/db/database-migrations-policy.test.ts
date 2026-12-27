@@ -29,6 +29,7 @@ const MIGRATION_SOURCES = [
   join(__dirname, 'db-webhooks.ts'),
   join(__dirname, 'db-bots.ts'),
   join(__dirname, 'db-bot-rooms.ts'),
+  join(__dirname, 'db-bot-home.ts'),
   join(__dirname, 'db-search-index.ts'),
   join(__dirname, '../session/agent-profile-approval-schema.ts'),
   join(__dirname, '../../../../../packages/runtime/src/collaboration/schema.ts'),

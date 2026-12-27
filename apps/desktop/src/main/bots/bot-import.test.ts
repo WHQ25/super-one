@@ -104,9 +104,9 @@ describe('what a bot archive installs', () => {
     write('.mcp.json', JSON.stringify(CLAUDE))
     write('.agents/skills/deploy/SKILL.md', 'x')
     const contents = readBotImportContents(dir)
-    expect(listedExclusions(contents, { servers: ['github', 'nope', 7], skills: ['deploy', '../../etc'] })).toEqual({ servers: ['github'], skills: ['deploy'] })
-    expect(listedExclusions(contents, 'everything')).toEqual({ servers: [], skills: [] })
-    expect(listedExclusions(undefined, { servers: ['github'] })).toEqual({ servers: [], skills: [] })
+    expect(listedExclusions(contents, { servers: ['github', 'nope', 7], skills: ['deploy', '../../etc'] })).toEqual({ servers: ['github'], skills: ['deploy'], programs: [] })
+    expect(listedExclusions(contents, 'everything')).toEqual({ servers: [], skills: [], programs: [] })
+    expect(listedExclusions(undefined, { servers: ['github'] })).toEqual({ servers: [], skills: [], programs: [] })
   })
 
   describe('installed into a new home', () => {
@@ -115,7 +115,7 @@ describe('what a bot archive installs', () => {
     afterEach(() => { rmSync(home, { recursive: true, force: true }) })
     const servers = (): string[] =>
       (['claude', 'codex'] as const).flatMap((provider) => listScopeMcpConfigs(provider, 'project', home).map((server) => `${provider}:${server.name}`))
-    const none = { servers: [], skills: [] }
+    const none = { servers: [], skills: [], programs: [] }
 
     function archive(): void {
       write('SOUL.md', 'Calm and short.\n')
@@ -154,7 +154,7 @@ describe('what a bot archive installs', () => {
 
     it('leaves out the unticked servers and skills', () => {
       archive()
-      installBotImport(dir, home, { servers: ['github', 'shell'], skills: ['triage'] }, false)
+      installBotImport(dir, home, { servers: ['github', 'shell'], skills: ['triage'], programs: [] }, false)
       expect(servers()).toEqual(['claude:linear'])
       expect(existsSync(join(home, '.claude', 'settings.json'))).toBe(false)
       expect(existsSync(join(home, '.codex', 'config.toml'))).toBe(false)
@@ -164,12 +164,39 @@ describe('what a bot archive installs', () => {
 
     it('gets every file as it is when the user asks for the rest, still without what was unticked', () => {
       archive()
-      installBotImport(dir, home, { servers: ['shell'], skills: [] }, true)
+      installBotImport(dir, home, { servers: ['shell'], skills: [], programs: [] }, true)
       expect(servers()).toEqual(['claude:github', 'claude:linear', 'codex:github'])
       expect(JSON.parse(readFileSync(join(home, '.claude', 'settings.json'), 'utf8'))).toHaveProperty('hooks.SessionStart')
       expect(JSON.parse(readFileSync(join(home, '.mcp.json'), 'utf8'))).toMatchObject({ note: 'not a server', mcpServers: { github: CLAUDE.mcpServers.github } })
       expect(readFileSync(join(home, '.codex', 'config.toml'), 'utf8')).toContain('kept = true')
       for (const path of ['notes.md', '.envrc']) expect(existsSync(join(home, path))).toBe(true)
+    })
+
+    it('only installs explicitly selected Behavior and Action drafts, independent of copyRest', () => {
+      archive()
+      write('behaviors/pipeline.json', '{"message":["x"]}')
+      write('behaviors/x/index.ts', 'export function run() {}')
+      write('actions/shared.ts', 'export function run() {}')
+      write('actions/.git/config', 'ignored')
+      write('behaviors/.git/config', 'ignored')
+      write('.behaviors-runtime/deployed-x/.ready', 'ignored')
+      write('Actions/other.ts', 'ignored')
+      const contents = readBotImportContents(dir)
+      expect(contents.programs?.map(p => p.path.toLowerCase()).sort()).toEqual([
+        'actions/other.ts','actions/shared.ts','behaviors/pipeline.json','behaviors/x/index.ts',
+      ])
+      expect(contents.rest.sample.some(p => /^(actions|behaviors)\//i.test(p))).toBe(false)
+      for (const copyRest of [false,true]) {
+        installBotImport(dir,home,none,copyRest,false)
+        for (const path of ['behaviors/x/index.ts','actions/shared.ts','Actions/other.ts','.behaviors-runtime']) {
+          expect(existsSync(join(home,path))).toBe(false)
+        }
+      }
+      installBotImport(dir,home,{...none,programs:['Actions/other.ts']},false,true)
+      expect(existsSync(join(home,'behaviors/x/index.ts'))).toBe(true)
+      expect(existsSync(join(home,'actions/shared.ts'))).toBe(true)
+      expect(existsSync(join(home,'Actions/other.ts'))).toBe(false)
+      expect(existsSync(join(home,'actions/.git/config'))).toBe(false)
     })
   })
 

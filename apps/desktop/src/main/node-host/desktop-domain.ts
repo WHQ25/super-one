@@ -40,6 +40,7 @@ import { createDesktopResourceMethods } from './desktop-resource-methods'
 import type { ResourceHost } from '@superone/runtime/server/rpc-resources'
 import { createDesktopCodexMethods, type DesktopCodexServices } from './desktop-codex-methods'
 import { createClaudeAccountMethods } from '@superone/runtime/server/rpc-claude-accounts'
+import { getBotRuntimeHost } from '../bots/bot-runtime-host'
 import { createDesktopBotMethods } from './desktop-bot-methods'
 import { createDesktopAppUpdateMethods } from './desktop-app-update-methods'
 import { getBotService } from '../bots/bot-service'
@@ -372,7 +373,14 @@ export class DesktopDomain {
       this.phonePorts.resources && createDesktopResourceMethods(this.phonePorts.resources),
       this.phonePorts.codex && createDesktopCodexMethods(this.phonePorts.codex),
       createClaudeAccountMethods(listClaudeAccounts, setDefaultClaudeAccount),
-      createDesktopBotMethods(getBotService),
+      createDesktopBotMethods(getBotService, {
+        home: () => getBotRuntimeHost()?.home ?? null,
+        onHomeSendDispatched: async (input) => {
+          const host = getBotRuntimeHost()
+          if (!host) return
+          void host.router.dispatchHomeSend(input).catch(() => undefined)
+        },
+      }),
       // Loaded on use: the updater and settings pull in Electron.
       createDesktopAppUpdateMethods({
         allowed: async () => (await import('../app-settings-service')).readAppSettings().allowControllerAppUpdate,

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,10 +14,9 @@ vi.mock('../session/control-context', () => ({ runHostReaction: (fn: () => unkno
 
 import type { BotSpec } from '@superone/shared/bot'
 import { createRoomRow, ensureBotRoomsSchema, getRoomRow, listRoomMessages } from '../db/db-bot-rooms'
-import { ensureBotsSchema, getBotRow } from '../db/db-bots'
+import { ensureBotsSchema } from '../db/db-bots'
 import { setBotNodePort, type BotNodePort, type BotNodeSessionState } from './bot-node'
-import { botRoomSeats, deliverNodeHostTurn, nodeReviewThread } from './bot-node-turns'
-import { BotReviewer } from './bot-review'
+import { botRoomSeats, deliverNodeHostTurn } from './bot-node-turns'
 import { localRoomSeats } from './bot-room-seats'
 import { RoomFloor } from './bot-rooms'
 import { configureBotService, _resetBotServiceForTests, type BotService } from './bot-service'
@@ -119,6 +118,21 @@ afterEach(() => {
 })
 
 describe('a host turn in a node session', () => {
+  it('tracks an ordinary remote Home send to completion and cancels waiting turns without resending',async()=>{
+    const node=fakeNode(()=>({text:'unused'}))
+    const {sessionId}=await node.port.createSession('conn-1',{} as never)
+    const session=node.sessions.get(sessionId)!
+    const send=vi.fn(async()=>{ session.transcript.push({role:'assistant',text:'remote response'}) })
+    const turn=await deliverNodeHostTurn(node.port,'conn-1',sessionId,'remote:conn-1:/h','Go','client',5000,send)
+    expect(await turn.done).toEqual({outcome:'idle',reply:'remote response'})
+    expect(session.turns).toEqual([])
+    const controller=new AbortController()
+    const pending=await deliverNodeHostTurn(node.port,'conn-1',sessionId,'remote:conn-1:/h','Go','client2',5000,async()=>{},controller.signal)
+    controller.abort()
+    expect((await pending.done).outcome).toBe('error')
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
   it('ends with the assistant text it added, or as an error when the session fails', async () => {
     const node = fakeNode(() => ({ text: 'Done.' }))
     const { sessionId } = await node.port.createSession('conn-1', {} as never)
@@ -178,96 +192,5 @@ describe('a node bot in a room', () => {
     await floor.closeRoom(room.id)
     expect(node.removed).toEqual([seat[0]])
     expect(db.prepare("SELECT COUNT(*) AS n FROM bot_node_sessions WHERE role = 'room'").get()).toEqual({ n: 0 })
-  })
-})
-
-describe('a node bot\'s self-learning review', () => {
-  it('forks its Home Thread on the node, diffs its notes there, writes the row and removes the fork', async () => {
-    const node = fakeNode((sessionId) => (sessionId.startsWith('fork')
-      ? {
-          text: 'memory/deploy.md, USER.md, MACHINE.md',
-          files: {
-            'memory/deploy.md': '---\ntype: Playbook\ndescription: Deploy\n---\nSteps.\n',
-            'USER.md': '- Prefer short replies.\n- Always tag releases.\n',
-            'MACHINE.md': '- Harnesses: claude, codex\n',
-          },
-        }
-      : { text: 'ok' }))
-    setBotNodePort(node.port)
-    mkdirSync(join(home, 'bots', 'shared'), { recursive: true })
-    writeFileSync(join(home, 'bots', 'shared', 'USER.md'), '- Prefer short replies.\n')
-    mkdirSync(join(home, 'bots', 'machines', 'remote-env-node'), { recursive: true })
-    writeFileSync(join(home, 'bots', 'machines', 'remote-env-node', 'MACHINE.md'), '- Harnesses: claude\n')
-    const row = bots.create({ spec: nodeSpec })
-    const thread = await bots.openHome(row.id)
-    node.files.set('memory/index.md', 'host index')
-    const reviewer = new BotReviewer(
-      { sessions: {} as never, bots, superoneHome: () => home, remoteThread: (bot, id) => nodeReviewThread(bot, id, () => home) },
-      { timeoutMs: 5000 },
-    )
-    const result = await reviewer.review(getBotRow(row.id)!, thread.sessionId, 'turns')
-    expect(result).toEqual({ changes: [{ path: 'deploy.md', change: 'added' }, { path: 'MACHINE.md', change: 'updated' }, { path: 'USER.md', change: 'updated' }] })
-    const fork = [...node.removed][0]!
-    expect(fork).toMatch(/^fork-/)
-    expect(node.sessions.has(fork)).toBe(false)
-    expect(node.notices).toEqual([{ sessionId: thread.sessionId, notes: result!.changes }])
-    expect(readFileSync(join(home, 'bots', 'shared', 'USER.md'), 'utf8')).toContain('Always tag releases.')
-    expect(readFileSync(join(home, 'bots', 'machines', 'remote-env-node', 'MACHINE.md'), 'utf8')).toContain('Harnesses: claude, codex')
-  })
-
-  it('does not carry back MACHINE.md edit when desktop copy changed meanwhile', async () => {
-    const machineFile = join(home, 'bots', 'machines', 'remote-env-node', 'MACHINE.md')
-    let forkStarted = false
-    const node = fakeNode((sessionId) => {
-      if (sessionId.startsWith('fork')) {
-        if (!forkStarted) {
-          forkStarted = true
-          writeFileSync(machineFile, '- Harnesses: edited-on-desktop\n')
-        }
-        return { text: 'MACHINE.md', files: { 'MACHINE.md': '- Harnesses: edited-on-node\n' } }
-      }
-      return { text: 'ok' }
-    })
-    setBotNodePort(node.port)
-    mkdirSync(join(home, 'bots', 'shared'), { recursive: true })
-    writeFileSync(join(home, 'bots', 'shared', 'USER.md'), '- Prefer short replies.\n')
-    mkdirSync(join(home, 'bots', 'machines', 'remote-env-node'), { recursive: true })
-    writeFileSync(machineFile, '- Harnesses: claude\n')
-    const row = bots.create({ spec: nodeSpec })
-    const thread = await bots.openHome(row.id)
-    const reviewer = new BotReviewer(
-      { sessions: {} as never, bots, superoneHome: () => home, remoteThread: (bot, id) => nodeReviewThread(bot, id, () => home) },
-      { timeoutMs: 5000 },
-    )
-    await reviewer.review(getBotRow(row.id)!, thread.sessionId, 'turns')
-    expect(readFileSync(machineFile, 'utf8')).toBe('- Harnesses: edited-on-desktop\n')
-  })
-
-  it('keeps the shared USER.md when the node\'s copy reads empty after a review', async () => {
-    const userFile = join(home, 'bots', 'shared', 'USER.md')
-    const node = fakeNode((sessionId) => {
-      // The copy vanishes mid-review (emptied, or the node stopped answering for it).
-      if (sessionId.startsWith('fork')) node.files.delete('USER.md')
-      return { text: 'ok' }
-    })
-    setBotNodePort(node.port)
-    mkdirSync(join(home, 'bots', 'shared'), { recursive: true })
-    writeFileSync(userFile, '- Prefer short replies.\n')
-    const row = bots.create({ spec: nodeSpec })
-    const thread = await bots.openHome(row.id)
-    node.files.set('USER.md', '- Prefer short replies.\n')
-    const reviewer = new BotReviewer(
-      { sessions: {} as never, bots, superoneHome: () => home, remoteThread: (bot, id) => nodeReviewThread(bot, id, () => home) },
-      { timeoutMs: 5000 },
-    )
-    await reviewer.review(getBotRow(row.id)!, thread.sessionId, 'turns')
-    expect(readFileSync(userFile, 'utf8')).toBe('- Prefer short replies.\n')
-  })
-
-  it('is no thread for a bot on this machine or a session the desktop did not start for it', () => {
-    const near = bots.create({ spec: localSpec('Near') })
-    expect(nodeReviewThread(getBotRow(near.id)!, 'any', () => home)).toBeNull()
-    const remote = bots.create({ spec: nodeSpec })
-    expect(nodeReviewThread(getBotRow(remote.id)!, 'unknown', () => home)).toBeNull()
   })
 })

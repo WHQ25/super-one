@@ -7,7 +7,7 @@ vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn() } }))
 vi.mock('electron', () => ({ safeStorage: { isEncryptionAvailable: () => true, encryptString: (s: string) => Buffer.from(s), decryptString: (b: Buffer) => b.toString() } }))
 
 import { createCredential, setBinding } from '../providers/credential-store'
-import { resolveDecisionProvider } from './provider'
+import { resolveDecisionProvider, resolveDecisionProviderFor } from './provider'
 
 const JEV_113 = { id: 'jev-1.13.0', tasks: ['decision' as const] }
 const JEV_114 = { id: 'jev-1.14.0', tasks: ['decision' as const] }
@@ -70,5 +70,22 @@ describe('resolveDecisionProvider', () => {
     openai({})
     const jev = typesafe()
     expect(resolveDecisionProvider()).toMatchObject({ credentialId: jev.id, protocol: 'typesafe-systemone' })
+  })
+
+  it('resolves exact credential and model without falling back when missing or disabled', () => {
+    const jev = typesafe([JEV_114])
+    const key = openai()
+    setBinding({ consumer: 'decision', credentialId: key.id })
+
+    expect(resolveDecisionProviderFor({ credentialId: jev.id, modelId: 'jev-1.14.0' })).toEqual({
+      credentialId: jev.id,
+      protocol: 'typesafe-systemone',
+      apiKey: 'ts-secret',
+      baseURL: 'https://api.typesafe.ai/v1',
+      modelId: 'jev-1.14.0',
+    })
+    expect(resolveDecisionProviderFor({ credentialId: jev.id, modelId: 'jev-1.13.0' })).toBeNull()
+    expect(resolveDecisionProviderFor({ credentialId: 'deleted-cred', modelId: 'gpt-6-luna' })).toBeNull()
+    expect(resolveDecisionProviderFor(undefined)).toBeNull()
   })
 })

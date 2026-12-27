@@ -135,18 +135,18 @@ import { AgentService } from './agent/agent-service'
 import { SessionManagerImpl } from './session/session-manager'
 import { configureBotService, getBotService } from './bots/bot-service'
 import { triggerBotBirthGreeting } from './bots/bot-greeting'
-import { nodeHomeTurnEnded, observeNodeBotActivity } from './bots/bot-node'
-import { botRoomSeats, nodeReviewThread } from './bots/bot-node-turns'
+import { observeNodeBotActivity } from './bots/bot-node'
+import { botRoomSeats } from './bots/bot-node-turns'
 import { localRoomSeats } from './bots/bot-room-seats'
 import { botAdditionalDirectories, buildBotLaunch } from './bots/bot-launch'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
-import { BotReviewer } from './bots/bot-review'
 import { BotRoutineRunner } from './bots/bot-routines'
 import { BotToolsReloader } from './bots/bot-tools-reload'
 import { BotVoiceCoordinator, setBotVoiceCoordinator } from './bots/bot-voice'
 import { syncBotMiniApps } from './bots/bot-miniapp-sync'
 import { getRoomFloor, RoomFloor, setRoomFloor } from './bots/bot-rooms'
 import { BotWorkRequests, getBotWorkRequests, setBotWorkRequests } from './bots/bot-work-requests'
+import { getBotRuntimeHost, initBotRuntimeHost } from './bots/bot-runtime-host'
 import { botPauseHooks } from './bots/bot-pause'
 import { botComputerScopes, botDeviceGrants } from './bots/bot-control'
 import { botDesktopReach, botSessionRecordsRefusal } from './bots/bot-desktop-reach'
@@ -163,7 +163,7 @@ import { collaborationStore, notifyCollaborationMailboxChanged } from './session
 import { setBotNotifier } from './mcp/bot-notify-tools'
 import { takeDigestContext } from './bots/bot-results'
 import { AwakeClock } from './awake-clock'
-import { botReviewBaseline, getBotRow, isBotControlledSession, listBotRows, setBotReviewBaseline } from './db/db-bots'
+import { getBotRow, isBotControlledSession, listBotRows } from './db/db-bots'
 import { createSandboxManager, getSandboxManager, setSandboxManager } from './environment/managed-sandbox/sandbox-manager'
 import { botsRoot } from '@superone/runtime/fs/bot-home'
 import { buildBotMemoryIndex } from '@superone/runtime/fs/bot-memory'
@@ -192,7 +192,7 @@ import { CHILD_STALL_CHECK_INTERVAL_MS, CollaborationChildMonitor, childActivity
 import { collaborationWakeQueue, stopCollaborationWakes } from './session/collaboration-wakes'
 import { RemoteChildWatcher } from './session/collaboration-remote-watch'
 import { remoteChildLabel } from './session/collaboration-remote'
-import { notifyBotList, watchBotList, watchProjectList, watchSessionDeletes } from './session/session-list-watch'
+import { notifyBotList, watchBotList, watchProjectList, watchSessionDeletes, watchSessionSettles } from './session/session-list-watch'
 import { BOT_CHANNELS } from '@superone/shared/bot-management'
 import { bindSessionListNotifications } from './session/session-list-notifications'
 import { readSessionListChange } from './remote/session-lists'
@@ -593,6 +593,7 @@ const sessionManager = new SessionManagerImpl({
       bot: owner.bot,
       role: owner.role,
       review: owner.review,
+      sessionProjectPath: projectPath,
       superoneHome: superoneHome(),
       memoryIndex: buildBotMemoryIndex,
       mainProjectPaths: owner.bot.isMain ? getRecentFolders().map((f) => f.path) : undefined,
@@ -731,7 +732,6 @@ const sessionManager = new SessionManagerImpl({
     mainPluginHost.services.get(ReviewServiceToken)?.cleanupSession(sessionId)
   },
 })
-let botReviewer: BotReviewer | null = null
 let botToolsReloader: BotToolsReloader | null = null
 setHostConfirmWaitsForever((emitter) => {
   const id = (emitter as { id?: unknown }).id
@@ -753,12 +753,16 @@ configureBotService({
       .catch((err) => log.warn('[bots] pruning the checkouts of %s failed: %s', spec.name, String(err)))
   },
   clearBrowserProfile: (profileId) => clearBrowserProfileData(profileId, true),
-  afterRotate: (_botId, from, to) => { collaborationStore().continueSession(from, to) },
-  ...botPauseHooks({ host: sessionManager, wakes: () => collaborationWakeQueue(sessionManager), requests: getBotWorkRequests }),
-  beforeRotate: (botId, homeSessionId) => {
-    const bot = getBotRow(botId)
-    if (bot) void botReviewer?.review(bot, homeSessionId, 'rotation')
+  afterRotate: (botId, from, to) => {
+    collaborationStore().continueSession(from, to)
+    void getBotRuntimeHost()?.notifySessionSettled({
+      botId,
+      sessionId: from,
+      role: 'home',
+      status: 'rotated',
+    }).catch(() => undefined)
   },
+  ...botPauseHooks({ host: sessionManager, wakes: () => collaborationWakeQueue(sessionManager), requests: getBotWorkRequests, resumeLearning:()=>getBotRuntimeHost()?.resumeLearning() }),
   isEnabled: () => readAppSettings().experimentalBotsEnabled === true,
   isHarnessDisabled: (harnessId) => !getHarnessManager().get(harnessId).enabled,
   defaultHarness: () => {
@@ -782,11 +786,13 @@ configureBotService({
     await session.send({ content, clientMessageId, priority: 'next' })
   },
 })
-botReviewer = new BotReviewer({ sessions: sessionManager, bots: getBotService()!, superoneHome, remoteThread: (bot, sessionId) => nodeReviewThread(bot, sessionId, superoneHome), baselines: { get: botReviewBaseline, set: setBotReviewBaseline } })
+const recordBotEvidence: import('./bots/bot-runtime-host').BotRuntimeHost['recordEvidence'] = (...input) => {
+  getBotRuntimeHost()?.recordEvidence(...input)
+}
 const botVoiceCoordinator = new BotVoiceCoordinator({
+  recordEvidence:recordBotEvidence,
   sessions: sessionManager,
   bots: getBotService()!,
-  reviewer: botReviewer,
 })
 setBotVoiceCoordinator(botVoiceCoordinator)
 sessionManager.realtimeVoice.onCallLifecycle((ev) => {
@@ -806,7 +812,7 @@ setRoomFloor(new RoomFloor({
   sessions: sessionManager,
   bots: getBotService()!,
   onChanged: (roomId) => safeSend(BOT_CHANNELS.roomsChanged, roomId),
-  seats: botRoomSeats(localRoomSeats({ sessions: sessionManager, bots: getBotService()! }), superoneHome),
+  seats: botRoomSeats(localRoomSeats({ sessions: sessionManager, bots: getBotService()!,recordEvidence:recordBotEvidence }), superoneHome),
 }))
 // A room made before two bots were required, or left with one by an earlier version, is deleted.
 if (getBotService()?.isEnabled()) void getRoomFloor()?.closeUnderfilled().catch((err: unknown) => log.warn('[rooms] removing rooms with one bot failed: %s', String(err)))
@@ -818,6 +824,24 @@ const botWorkRequests = new BotWorkRequests({
 })
 botWorkRequests.start()
 setBotWorkRequests(botWorkRequests)
+const botRuntimeHost = initBotRuntimeHost({
+  bots: getBotService()!,
+  sessions: sessionManager,
+  sendIpc: safeSend,
+  wakeSession: (sessionId, notificationId, text) => collaborationWakeQueue(sessionManager).enqueue(sessionId, notificationId, text),
+  cancelSessionWakes: (sessionId, prefix) => collaborationWakeQueue(sessionManager).cancelQueued(sessionId, { prefixes: [prefix] }),
+})
+watchSessionSettles((sessionId) => {
+  const owner = getBotService()?.sessionBot(sessionId)
+  if (owner && !owner.review && owner.role === 'work') {
+    void botRuntimeHost.notifySessionSettled({
+      botId: owner.bot.id,
+      sessionId,
+      role: 'work',
+      status: 'completed',
+    }).catch(() => undefined)
+  }
+})
 setReactionsChangedListener((sessionId) => safeSend(BOT_CHANNELS.reactionsChanged, sessionId))
 setSandboxManager(createSandboxManager({
   superoneHome,
@@ -1007,15 +1031,9 @@ sessionEvents.subscribe({
   sources: ['session'],
   replay: false,
   deliver: ({ event, sessionId }) => {
-    // Context usage and compaction carry no project path; the reviewer checks the owner on idle.
-    if ((event.type === 'message_usage' || event.type === 'compact_boundary') && sessionId) {
-      botReviewer?.observe(sessionId, event)
-      return
-    }
     if (event.type !== 'status_change' && event.type !== 'permission_request' && event.type !== 'interaction_resolved') return
     if (!isUnderBotsRoot((event as { projectPath?: string }).projectPath)) return
     notifyBotList()
-    if (sessionId) botReviewer?.observe(sessionId, event)
     if (sessionId) botToolsReloader?.observe(sessionId, event)
   },
 })
@@ -2063,7 +2081,7 @@ function createWindow(): void {
   automationService.setAgentService(agentService)
   const awakeClock = new AwakeClock()
   awakeClock.start()
-  automationService.setBotRoutines(new BotRoutineRunner({ sessions: sessionManager, bots: getBotService()!, reviewer: botReviewer }), awakeClock)
+  automationService.setBotRoutines(new BotRoutineRunner({ sessions: sessionManager, bots: getBotService()!,recordEvidence:recordBotEvidence }), awakeClock)
   automationService.start()
   scheduledSendService.start()
   if (restartedTurns) {
@@ -2454,9 +2472,6 @@ function attachEnvironmentStatusBridge(host: EnvironmentHost): void {
     if (!remote || !getBotService()?.isEnabled()) return
     const environmentId = host.environmentIdOf(remote.connectionId)
     if (observeNodeBotActivity(environmentId, event.activity, event.completed === true)) notifyBotList()
-    // ...and is reviewed after enough user turns, like a local one.
-    const ended = event.completed === true ? nodeHomeTurnEnded(environmentId, event.activity.sessionId) : null
-    if (ended) void botReviewer?.observeRemoteTurn(ended.bot, ended.sessionId)
   })
   // A node that comes up gets its bots' routines brought in line with the bots (run settings, pause).
   const syncNodeRoutines = nodeConnectionSync()
@@ -7051,6 +7066,10 @@ const handleSignalQuit = (sig: NodeJS.Signals): void => {
 process.once('SIGTERM', () => handleSignalQuit('SIGTERM'))
 process.once('SIGINT', () => handleSignalQuit('SIGINT'))
 process.once('SIGHUP', () => handleSignalQuit('SIGHUP'))
+
+app.on('will-quit', () => {
+  botRuntimeHost.dispose()
+})
 
 app.on('before-quit', (e) => {
   if (quitting) return

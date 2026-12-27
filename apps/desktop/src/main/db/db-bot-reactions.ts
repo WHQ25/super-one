@@ -64,15 +64,17 @@ export function listRecentBotReactionsForReview(
        ORDER BY created_at DESC LIMIT ?`,
     )
     .all(botId, sessionId, limit) as DbBotMessageReaction[]
-  if (sessionRows.length > 0) return sessionRows.reverse().map(mapReaction)
-  const botRows = db
-    .prepare(
-      `SELECT * FROM bot_message_reactions
-       WHERE bot_id = ? AND reactor_kind = 'user'
-       ORDER BY created_at DESC LIMIT ?`,
-    )
-    .all(botId, limit) as DbBotMessageReaction[]
-  return botRows.reverse().map(mapReaction)
+  return sessionRows.reverse().map(mapReaction)
+}
+
+export function pendingReviewReactions(botId: string, limit = 50): BotMessageReaction[] {
+  const rows = getDb().prepare(`
+    SELECT r.* FROM bot_message_reactions r
+    WHERE r.bot_id = ? AND r.reactor_kind = 'user' AND NOT EXISTS (
+      SELECT 1 FROM bot_learning_records l WHERE l.record_id = 'reaction:' || r.id AND l.bot_id = r.bot_id
+    ) ORDER BY r.created_at, r.id LIMIT ?
+  `).all(botId, limit) as DbBotMessageReaction[]
+  return rows.map(mapReaction)
 }
 
 export function toggleBotMessageReaction(input: {

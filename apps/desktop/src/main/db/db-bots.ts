@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3'
 import { randomUUID } from 'node:crypto'
 import { BOT_ROLES, extractReplyPreviewText, readBotSpec, type BotRole, type BotRuntime, type BotSpec } from '@superone/shared/bot'
 import { getDb } from './database'
+import { purgeBotHomeRows } from './db-bot-home'
 
 /**
  * Bots on this desktop (docs/features/bots.md). A bot's home is a `projects`
@@ -544,6 +545,7 @@ export function purgeDeletedBotRow(id: string): PurgedBotSessions {
     if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_secrets'").get()) {
       db.prepare('DELETE FROM bot_secrets WHERE bot_id = ?').run(id)
     }
+    purgeBotHomeRows(db, id)
     db.prepare('DELETE FROM deleted_bots WHERE id = ?').run(id)
     return {
       deletedSessionIds: sessions.map((session) => session.id),
@@ -618,6 +620,80 @@ export function releaseBotNodeRoutine(botId: string, automationId?: string): voi
 export interface BotSessionRef {
   botId: string
   role: BotRole
+}
+
+export interface BotSessionDebugRow {
+  sessionId: string
+  projectPath: string
+  title: string
+  providerId: string
+  role: string
+  updatedAt: string
+}
+
+export function listBotDebugSessions(botId: string): BotSessionDebugRow[] {
+  const db = getDb()
+  const rows = db.prepare(`
+    SELECT s.id, s.project_path, s.title, s.provider_id, s.bot_role, s.updated_at, s.created_at
+    FROM sessions s
+    WHERE s.bot_id = ?
+    ORDER BY s.updated_at DESC, s.created_at DESC
+  `).all(botId) as Array<{
+    id: string
+    project_path: string
+    title: string | null
+    provider_id: string | null
+    bot_role: string | null
+    updated_at: string | null
+    created_at: string | null
+  }>
+  const byId = new Map<string, BotSessionDebugRow>()
+  for (const row of rows) {
+    byId.set(row.id, {
+      sessionId: row.id,
+      projectPath: row.project_path,
+      title: row.title || row.id,
+      providerId: row.provider_id ?? 'claude-base',
+      role: row.bot_role ?? 'home',
+      updatedAt: row.updated_at ?? row.created_at ?? '',
+    })
+  }
+  try {
+    const roleRows = db.prepare(`
+      SELECT r.session_id, r.role, r.harness_id, r.created_at, s.project_path, s.title, s.provider_id, s.updated_at
+      FROM bot_session_roles r
+      LEFT JOIN sessions s ON s.id = r.session_id
+      WHERE r.bot_id = ?
+      ORDER BY r.created_at DESC
+    `).all(botId) as Array<{
+      session_id: string
+      role: string
+      harness_id: string
+      created_at: string
+      project_path: string | null
+      title: string | null
+      provider_id: string | null
+      updated_at: string | null
+    }>
+    for (const row of roleRows) {
+      if (!row.project_path) continue
+      const existing = byId.get(row.session_id)
+      if (existing) {
+        if (!existing.role) existing.role = row.role
+        continue
+      }
+      byId.set(row.session_id, {
+        sessionId: row.session_id,
+        projectPath: row.project_path,
+        title: row.title || row.session_id,
+        providerId: row.provider_id ?? row.harness_id,
+        role: row.role,
+        updatedAt: row.updated_at ?? row.created_at,
+      })
+    }
+  } catch {
+  }
+  return [...byId.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 }
 
 function parseRole(value: string | null): BotRole | null {
@@ -820,6 +896,11 @@ export function incrementBotUnread(sessionId: string, by = 1): boolean {
 /** Cleared where the read receipt is written, so desktop and phone clear it the same way. */
 export function resetBotUnread(sessionId: string): boolean {
   const result = getDb().prepare('UPDATE sessions SET bot_unread = 0 WHERE id = ? AND COALESCE(bot_unread, 0) <> 0').run(sessionId)
+  return result.changes > 0
+}
+
+export function resetBotHomeUnread(botId: string): boolean {
+  const result = getDb().prepare("UPDATE sessions SET bot_unread = 0 WHERE bot_id = ? AND bot_role = 'home' AND COALESCE(bot_unread, 0) <> 0").run(botId)
   return result.changes > 0
 }
 

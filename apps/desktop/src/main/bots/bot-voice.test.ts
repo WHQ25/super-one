@@ -72,7 +72,7 @@ afterEach(() => {
   rmSync(home, { recursive: true, force: true })
 })
 
-function setupHarness(opts: { review?: ReturnType<typeof vi.fn> } = {}) {
+function setupHarness() {
   const bots = new BotService({
     superoneHome: () => home,
     isEnabled: () => true,
@@ -128,7 +128,6 @@ function setupHarness(opts: { review?: ReturnType<typeof vi.fn> } = {}) {
       return () => { anyListeners.delete(listener) }
     },
   }
-  const reviewer = opts.review ? { review: opts.review } as never : null
   const applyTimelineEvent = vi.fn((sessionId: string, event: AgentEvent) => {
     if (!timelines.has(sessionId)) timelines.set(sessionId, [])
     if (event.type === 'realtime_transcript_item' && event.phase === 'completed' && event.role && event.text) {
@@ -144,7 +143,6 @@ function setupHarness(opts: { review?: ReturnType<typeof vi.fn> } = {}) {
   const coordinator = new BotVoiceCoordinator({
     sessions,
     bots,
-    reviewer,
     loadTimeline: (sessionId) => {
       const segments = timelines.get(sessionId)
       return segments ? { segments, threadMessages: [], activeRealtimeSessionId: null, hasTimeline: true } : null
@@ -211,8 +209,7 @@ describe('BotVoiceCoordinator', () => {
   })
 
   it('posts an active card on start, updates it on end without unread, writes a digest, and moves work sessions', async () => {
-    const reviewMock = vi.fn(async () => null)
-    const { bots, coordinator, applyTimelineEvent } = setupHarness({ review: reviewMock })
+    const { bots, coordinator, applyTimelineEvent } = setupHarness()
     const bot = bots.create({
       spec: { version: 1, name: 'Ops', description: 'Ops', runtime: { harnessId: 'claude' }, computer: { kind: 'host' } },
       skipGreeting: true,
@@ -282,7 +279,6 @@ describe('BotVoiceCoordinator', () => {
     expect(digest).toContain('Deploy check passed with 0 errors.')
     expect(takeDigestContext(bot.id)).toBeUndefined()
     expect(collab.spawnGrantForChild('work-1')?.parent_session_id).toBe(ref.homeSessionId)
-    expect(reviewMock).toHaveBeenCalledWith(expect.objectContaining({ id: bot.id }), ref.sessionId, 'run')
   })
 
   it('does not continue session when no work grants exist and waits for streaming turn on hangup', async () => {

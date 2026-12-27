@@ -1,10 +1,12 @@
+import { resolve } from 'node:path'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, BOT_REQUEST_SECRET_DESCRIPTION, BOT_TOOLS_RELOAD_DESCRIPTION, MESSAGE_REACT_DESCRIPTION, NOTIFY_USER_DESCRIPTION, ROOM_READ_DESCRIPTION, ROOM_SEND_DESCRIPTION, WORK_SESSION_ANSWER_DESCRIPTION } from '@superone/shared/superone-tool-descriptions'
-import { BOT_APPLY_INPUT_SCHEMA, BOT_DELETE_INPUT_SCHEMA, BOT_LIST_INPUT_SCHEMA, BOT_REQUEST_SECRET_DESCRIPTION_MAX, BOT_REQUEST_SECRET_INPUT_SCHEMA, BOT_REQUEST_SECRET_LABEL_MAX, BOT_SECRET_NAME_PATTERN, BOT_TOOLS_RELOAD_CONTINUE_MAX, BOT_TOOLS_RELOAD_INPUT_SCHEMA, MESSAGE_REACT_INPUT_SCHEMA, NOTIFY_USER_INPUT_SCHEMA, NOTIFY_USER_MESSAGE_MAX, ROOM_READ_INPUT_SCHEMA, ROOM_SEND_INPUT_SCHEMA, WORK_SESSION_ANSWER_INPUT_SCHEMA } from '@superone/shared/environment/host-action-bot-descriptors'
+import { BOT_ACTION_DESCRIPTION, BOT_APPLY_DESCRIPTION, BOT_BEHAVIOR_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, BOT_REQUEST_SECRET_DESCRIPTION, BOT_TOOLS_RELOAD_DESCRIPTION, MESSAGE_REACT_DESCRIPTION, NOTIFY_USER_DESCRIPTION, ROOM_READ_DESCRIPTION, ROOM_SEND_DESCRIPTION, WORK_SESSION_ANSWER_DESCRIPTION } from '@superone/shared/superone-tool-descriptions'
+import { BOT_ACTION_INPUT_SCHEMA, BOT_APPLY_INPUT_SCHEMA, BOT_BEHAVIOR_INPUT_SCHEMA, BOT_DELETE_INPUT_SCHEMA, BOT_LIST_INPUT_SCHEMA, BOT_REQUEST_SECRET_DESCRIPTION_MAX, BOT_REQUEST_SECRET_INPUT_SCHEMA, BOT_REQUEST_SECRET_LABEL_MAX, BOT_SECRET_NAME_PATTERN, BOT_TOOLS_RELOAD_CONTINUE_MAX, BOT_TOOLS_RELOAD_INPUT_SCHEMA, MESSAGE_REACT_INPUT_SCHEMA, NOTIFY_USER_INPUT_SCHEMA, NOTIFY_USER_MESSAGE_MAX, ROOM_READ_INPUT_SCHEMA, ROOM_SEND_INPUT_SCHEMA, WORK_SESSION_ANSWER_INPUT_SCHEMA } from '@superone/shared/environment/host-action-bot-descriptors'
 import { BOT_HARNESS_IDS } from '@superone/shared/bot'
 import { ROOM_MESSAGE_MAX, ROOM_READ_LIMIT_MAX } from '@superone/shared/bot-rooms'
 import { WORK_REQUEST_ANSWER_MAX, WORK_REQUEST_ANSWERS_MAX, WORK_REQUEST_REASON_MAX } from '@superone/shared/bot-work-requests'
+import { projectPathOfSession } from '../db/db-sessions'
 import type { BuiltInSuperoneToolDeps } from './superone-mcp-builtins'
 import { getBotService } from '../bots/bot-service'
 
@@ -16,17 +18,82 @@ export function isMainBotHomeSession(sessionId: string): boolean {
   return owner?.bot.isMain === true && (owner.role === 'home' || owner.role === 'voice') && !owner.review
 }
 
-/** A session of the bot itself — its Home Thread, a routine run or a room seat — never a work session or a review. */
 export function isBotOwnSession(sessionId: string): boolean {
   const service = getBotService()
   if (!service?.isEnabled()) return false
   const owner = service.sessionBot(sessionId)
-  return !!owner && !owner.review && owner.role !== 'work'
+  return !!owner && !owner.review && owner.role !== 'work' && owner.role !== 'consultation' && owner.role !== 'review'
 }
 
-/** `notify_user`, the room tools, `work_session_answer` and `message_react` in every session of the bot itself. */
+function safeSessionProjectPath(sessionId: string): string | null {
+  try {
+    return projectPathOfSession(sessionId)
+  } catch {
+    return null
+  }
+}
+
+export function isBotHomeWorkSession(sessionId: string, sessionProjectPath?: string | null): boolean {
+  const service = getBotService()
+  if (!service?.isEnabled()) return false
+  const owner = service.sessionBot(sessionId)
+  if (!owner || owner.review || owner.role !== 'work' || !owner.bot.homePath) return false
+  const cwd = sessionProjectPath ?? safeSessionProjectPath(sessionId)
+  if (!cwd) return false
+  return resolve(cwd) === resolve(owner.bot.homePath)
+}
+
+export function canUseBotHomeTools(sessionId: string, sessionProjectPath?: string | null): boolean {
+  return isBotOwnSession(sessionId) || isBotHomeWorkSession(sessionId, sessionProjectPath)
+}
+
+function registerBotHomeTools(server: McpServer, deps: BuiltInSuperoneToolDeps): void {
+  server.registerTool(
+    'bot_action',
+    {
+      description: BOT_ACTION_DESCRIPTION,
+      inputSchema: {
+        action: z.enum(['list', 'call']).describe(field(BOT_ACTION_INPUT_SCHEMA, 'action')),
+        name: z.string().optional().describe(field(BOT_ACTION_INPUT_SCHEMA, 'name')),
+        input: z.unknown().optional().describe(field(BOT_ACTION_INPUT_SCHEMA, 'input')),
+      },
+    },
+    async (args, extra) => {
+      const signal = extra?.signal && deps.signal ? AbortSignal.any([extra.signal, deps.signal]) : extra?.signal ?? deps.signal
+      return (await import('./bot-action-tools')).botActionHandler(args, { ...deps, signal })
+    },
+  )
+  server.registerTool(
+    'bot_behavior',
+    {
+      description: BOT_BEHAVIOR_DESCRIPTION,
+      inputSchema: {
+        action: z.enum(['status', 'logs', 'test', 'dry_run', 'commit', 'deploy', 'rollback', 'set_mode']).describe(field(BOT_BEHAVIOR_INPUT_SCHEMA, 'action')),
+        scope: z.enum(['behaviors', 'actions', 'pipeline', 'all']).optional().describe(field(BOT_BEHAVIOR_INPUT_SCHEMA, 'scope')),
+        target: z.string().optional().describe(field(BOT_BEHAVIOR_INPUT_SCHEMA, 'target')),
+        eventType: z.enum(['message', 'session_settled']).optional().describe(field(BOT_BEHAVIOR_INPUT_SCHEMA, 'eventType')),
+        event: z.unknown().optional().describe(field(BOT_BEHAVIOR_INPUT_SCHEMA, 'event')),
+        state: z.record(z.string(), z.unknown()).optional().describe(field(BOT_BEHAVIOR_INPUT_SCHEMA, 'state')),
+        kv: z.record(z.string(), z.unknown()).optional().describe(field(BOT_BEHAVIOR_INPUT_SCHEMA, 'kv')),
+        status: z.enum(['completed', 'failed', 'stopped']).optional().describe(field(BOT_BEHAVIOR_INPUT_SCHEMA, 'status')),
+        limit: z.number().int().min(1).max(50).optional().describe(field(BOT_BEHAVIOR_INPUT_SCHEMA, 'limit')),
+        message: z.string().optional().describe(field(BOT_BEHAVIOR_INPUT_SCHEMA, 'message')),
+        revision: z.string().optional().describe(field(BOT_BEHAVIOR_INPUT_SCHEMA, 'revision')),
+        mode: z.enum(['default', 'custom']).optional().describe(field(BOT_BEHAVIOR_INPUT_SCHEMA, 'mode')),
+      },
+    },
+    async (args) => (await import('./bot-behavior-tools')).botBehaviorHandler(args, deps),
+  )
+}
+
 export function registerBotSessionTools(server: McpServer, deps: BuiltInSuperoneToolDeps): void {
-  if (!isBotOwnSession(deps.sessionId)) return
+  const sessionProjectPath = deps.sessionHost?.getSession?.(deps.sessionId)?.projectPath
+  if (!isBotOwnSession(deps.sessionId)) {
+    if (isBotHomeWorkSession(deps.sessionId, sessionProjectPath)) {
+      registerBotHomeTools(server, deps)
+    }
+    return
+  }
   server.registerTool(
     'notify_user',
     {
@@ -110,6 +177,7 @@ export function registerBotSessionTools(server: McpServer, deps: BuiltInSuperone
     },
     async (args, extra) => (await import('./bot-secret-tools')).botRequestSecretHandler(args, { ...deps, signal: extra?.signal ?? deps.signal }),
   )
+  registerBotHomeTools(server, deps)
 }
 
 function field(schema: { properties: Record<string, { description?: string }> }, name: string): string {

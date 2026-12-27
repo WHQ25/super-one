@@ -5,6 +5,7 @@ import { BOT_CHANNELS } from '@superone/shared/bot-management'
 import { BOT_HARNESS_IDS, parseBotSpec, type BotConfirmEnvironmentOption } from '@superone/shared/bot'
 import { isEnvironment } from '@superone/shared/environment/client-view'
 import type { BotAccessChange, BotFileRef, BotImportContents, BotToolKind } from '@superone/shared/bot-management'
+import { getBotRuntimeHost } from './bot-runtime-host'
 import { getBotService, type BotService } from './bot-service'
 import { getBotVoiceCoordinator } from './bot-voice'
 import { getRoomFloor } from './bot-rooms'
@@ -12,12 +13,25 @@ import { botNodeId } from './bot-node'
 import { listNodeBotRoutines, setNodeBotRoutineEnabled } from './bot-node-routines'
 import type { Automation } from '@superone/shared/agent-types'
 import { createRoomRow, listRoomMessages, markRoomRead, updateRoomRow, type RoomRowInput } from '../db/db-bot-rooms'
-import { getBotRow } from '../db/db-bots'
+import { getBotRow, listBotDebugSessions } from '../db/db-bots'
 import { searchBotMessagesAsync } from '../search/search-worker-client'
 import { readRoomTurnLimit, ROOM_MEMBERS_MAX, ROOM_MEMBERS_MIN, ROOM_NAME_MAX } from '@superone/shared/bot-rooms'
-import { botFilePath, botFilesView, copyBotNoteToMachine, readBotFile, writeBotFile } from './bot-files'
+import { botFilePath, botFilesView, readBotFile, writeBotFile } from './bot-files'
 import { getSandboxManager, type SandboxManager } from '../environment/managed-sandbox/sandbox-manager'
+import {
+  registerBotReactionIpc,
+  setBotUserReactionListener,
+  type BotUserReactionChange,
+  type BotUserReactionListener,
+} from './bot-reaction-ipc'
 import log from '../logger'
+
+export { setBotUserReactionListener }
+export type { BotUserReactionChange, BotUserReactionListener }
+
+export interface RegisterBotIpcOptions {
+  onUserReaction?: BotUserReactionListener
+}
 
 function service(): BotService {
   const bots = getBotService()
@@ -47,9 +61,16 @@ function sandboxBot(botId: string) {
 }
 
 /** Registered through windowControlIpc: authenticated desktop UI only. */
-export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
+export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>, options?: RegisterBotIpcOptions): void {
   registerRoomIpc(ipc)
   registerMoveIpc(ipc)
+  registerBotReactionIpc(ipc, {
+    assertEnabled: () => { service() },
+    getBotReviewEnabled: (botId) => getBotRow(botId)?.reviewEnabled === true,
+    onUserReaction: options && 'onUserReaction' in options ? options.onUserReaction ?? null : () => {
+      getBotRuntimeHost()?.resumeLearning()
+    },
+  })
   ipc.handle(BOT_CHANNELS.list, () => {
     const bots = getBotService()
     return bots?.isEnabled() ? bots.list() : []
@@ -95,6 +116,155 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
     return bots.get(row.id)
   })
   ipc.handle(BOT_CHANNELS.openHome, (_event, botId: string) => service().openHome(botId))
+  ipc.handle(BOT_CHANNELS.homeOpen, (event, botId: string) => {
+    const host = getBotRuntimeHost()
+    if (!host) throw Object.assign(new Error('Bot Home is not ready yet.'), { code: 'failed_precondition' })
+    return host.home.openHome(botId, {
+      principalId: 'desktop:owner',
+      kind: 'desktop_window',
+      connectionId: `window:${event.sender.id}`,
+      windowId: String(event.sender.id),
+    })
+  })
+  ipc.handle(BOT_CHANNELS.homeRead, (event, input) => {
+    const host = getBotRuntimeHost()
+    if (!host) throw Object.assign(new Error('Bot Home is not ready yet.'), { code: 'failed_precondition' })
+    return host.home.readHome(input, {
+      principalId: 'desktop:owner',
+      kind: 'desktop_window',
+      connectionId: `window:${event.sender.id}`,
+      windowId: String(event.sender.id),
+    })
+  })
+  ipc.handle(BOT_CHANNELS.homeSubscribe, (event, input) => {
+    const host = getBotRuntimeHost()
+    if (!host) throw Object.assign(new Error('Bot Home is not ready yet.'), { code: 'failed_precondition' })
+    return host.home.subscribeHome(input, {
+      principalId: 'desktop:owner',
+      kind: 'desktop_window',
+      connectionId: `window:${event.sender.id}`,
+      windowId: String(event.sender.id),
+    })
+  })
+  ipc.handle(BOT_CHANNELS.homeSend, async (event, input) => {
+    const host = getBotRuntimeHost()
+    if (!host) throw Object.assign(new Error('Bot Home is not ready yet.'), { code: 'failed_precondition' })
+    const principal = {
+      principalId: 'desktop:owner',
+      kind: 'desktop_window' as const,
+      connectionId: `window:${event.sender.id}`,
+      windowId: String(event.sender.id),
+    }
+    const result = host.home.sendHome(input, principal)
+    if (!result.deduplicated) {
+      void host.router.dispatchHomeSend({
+        botId: result.request.botId,
+        requestId: result.request.requestId,
+        invocationId: result.invocation.invocationId,
+        principal,
+        newContext: input?.newContext === true,
+      }).catch((err: unknown) => log.warn('[bots] home dispatch failed: %s', String(err)))
+    }
+    return result
+  })
+  ipc.handle(BOT_CHANNELS.homeReply, (event, input) => {
+    const host = getBotRuntimeHost()
+    if (!host) throw Object.assign(new Error('Bot Home is not ready yet.'), { code: 'failed_precondition' })
+    return host.home.replyInteraction(input, {
+      principalId: 'desktop:owner',
+      kind: 'desktop_window',
+      connectionId: `window:${event.sender.id}`,
+      windowId: String(event.sender.id),
+    })
+  })
+  ipc.handle(BOT_CHANNELS.homeMarkRead, (event, input) => {
+    const host = getBotRuntimeHost()
+    if (!host) throw Object.assign(new Error('Bot Home is not ready yet.'), { code: 'failed_precondition' })
+    host.home.markRead(input, {
+      principalId: 'desktop:owner',
+      kind: 'desktop_window',
+      connectionId: `window:${event.sender.id}`,
+      windowId: String(event.sender.id),
+    })
+  })
+  ipc.handle(BOT_CHANNELS.homeCancel, (event, input) => {
+    const host = getBotRuntimeHost()
+    if (!host) throw Object.assign(new Error('Bot Home is not ready yet.'), { code: 'failed_precondition' })
+    return host.home.cancelWork(input, {
+      principalId: 'desktop:owner',
+      kind: 'desktop_window',
+      connectionId: `window:${event.sender.id}`,
+      windowId: String(event.sender.id),
+    })
+  })
+  ipc.handle(BOT_CHANNELS.runtimes, (_event, botId: string) => {
+    service()
+    return getBotRuntimeHost()?.router.listRuntimeCapabilities(botId) ?? []
+  })
+  ipc.handle(BOT_CHANNELS.behaviors, (_event, botId: string, ref?: { kind: 'default' } | { kind: 'draft' } | { kind: 'revision'; hash: string }) => {
+    service()
+    const host = getBotRuntimeHost()
+    if (!host) throw Object.assign(new Error('Bot behaviors service is not ready yet.'), { code: 'failed_precondition' })
+    return host.behaviors.getView(botId, ref)
+  })
+  ipc.handle(BOT_CHANNELS.behaviorsSummary, (_event, botId: string) => {
+    service()
+    const host = getBotRuntimeHost()
+    if (!host) return { enabledBehaviors: 0, totalBehaviors: 0, actions: 0, skills: 0, hasError: false }
+    return host.behaviors.getSummary(botId)
+  })
+  ipc.handle(BOT_CHANNELS.savePipeline, (_event, botId: string, pipeline: unknown) => {
+    service()
+    const host = getBotRuntimeHost()
+    if (!host) throw Object.assign(new Error('Bot behaviors service is not ready yet.'), { code: 'failed_precondition' })
+    return host.behaviors.savePipeline(botId, pipeline as Parameters<typeof host.behaviors.savePipeline>[1])
+  })
+  ipc.handle(BOT_CHANNELS.runBehaviorTests, (_event, botId: string, scope: 'behaviors' | 'actions', file?: string) => {
+    service()
+    const host = getBotRuntimeHost()
+    if (!host) throw Object.assign(new Error('Bot behaviors service is not ready yet.'), { code: 'failed_precondition' })
+    return host.behaviors.runTests(botId, scope, file)
+  })
+  ipc.handle(BOT_CHANNELS.dryRunBehavior, (_event, botId: string, input: { scope: 'behaviors' | 'actions'; file: string; event?: unknown }) => {
+    service()
+    const host = getBotRuntimeHost()
+    if (!host) throw Object.assign(new Error('Bot behaviors service is not ready yet.'), { code: 'failed_precondition' })
+    return host.behaviors.dryRun(botId, input)
+  })
+  ipc.handle(BOT_CHANNELS.clearBehaviorLogs, (_event, botId: string, behaviorFile?: string) => {
+    service()
+    getBotRuntimeHost()?.behaviors.clearLogs(botId, behaviorFile)
+  })
+  ipc.handle(BOT_CHANNELS.setBehaviorMode, (_event, botId: string, mode: 'default' | 'custom') => {
+    service()
+    const host = getBotRuntimeHost()
+    if (!host) throw Object.assign(new Error('Bot behaviors service is not ready yet.'), { code: 'failed_precondition' })
+    return host.behaviors.setMode(botId, mode)
+  })
+  ipc.handle(BOT_CHANNELS.commitBehaviors, (_event, botId: string, message?: string) => {
+    service()
+    const host = getBotRuntimeHost()
+    if (!host) throw Object.assign(new Error('Bot behaviors service is not ready yet.'), { code: 'failed_precondition' })
+    return host.behaviors.commit(botId, message)
+  })
+  ipc.handle(BOT_CHANNELS.deployBehaviors, (_event, botId: string, message?: string) => {
+    service()
+    const host = getBotRuntimeHost()
+    if (!host) throw Object.assign(new Error('Bot behaviors service is not ready yet.'), { code: 'failed_precondition' })
+    return host.behaviors.deploy(botId, message)
+  })
+  ipc.handle(BOT_CHANNELS.rollbackBehaviors, (_event, botId: string, commitHash: string) => {
+    service()
+    const host = getBotRuntimeHost()
+    if (!host) throw Object.assign(new Error('Bot behaviors service is not ready yet.'), { code: 'failed_precondition' })
+    return host.behaviors.rollback(botId, commitHash)
+  })
+  ipc.handle(BOT_CHANNELS.rebaseBehaviors, (_event, botId: string) => {
+    service()
+    const host = getBotRuntimeHost()
+    if (!host) throw Object.assign(new Error('Bot behaviors service is not ready yet.'), { code: 'failed_precondition' })
+    return host.behaviors.startRebase(botId)
+  })
   ipc.handle(BOT_CHANNELS.forwardToBot, (_event, botId: string, content: string) => {
     if (typeof botId !== 'string' || typeof content !== 'string' || !content.trim()) {
       throw new Error('Invalid forward payload')
@@ -147,32 +317,6 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
     if (!bots?.isEnabled() || typeof query !== 'string') return []
     return searchBotMessagesAsync(query, typeof limit === 'number' ? limit : undefined)
   })
-  ipc.handle(BOT_CHANNELS.reactions, async (_event, sessionId: string) => {
-    service()
-    if (typeof sessionId !== 'string' || !sessionId) return []
-    const { listSessionBotReactions } = await import('../db/db-bot-reactions')
-    return listSessionBotReactions(sessionId)
-  })
-  ipc.handle(
-    BOT_CHANNELS.toggleReaction,
-    async (
-      _event,
-      input: { botId: string; sessionId: string; messageId: string; emoji: string; messageExcerpt?: string; mode?: 'toggle' | 'set' },
-    ) => {
-      service()
-      if (
-        !input ||
-        typeof input.botId !== 'string' ||
-        typeof input.sessionId !== 'string' ||
-        typeof input.messageId !== 'string' ||
-        typeof input.emoji !== 'string'
-      ) {
-        throw new Error('Invalid reaction payload')
-      }
-      const { toggleBotMessageReaction } = await import('../db/db-bot-reactions')
-      return toggleBotMessageReaction({ ...input, reactorKind: 'user', reactorId: 'user' })
-    },
-  )
   ipc.handle(BOT_CHANNELS.setPaused, (_event, botId: string, paused: boolean) => service().setPaused(botId, paused === true))
   ipc.handle(BOT_CHANNELS.setReviewEnabled, (_event, botId: string, enabled: boolean) => service().setReviewEnabled(botId, enabled === true))
   // The window's own channels: what a bot may reach of the user's is the user's to say, and no tool reaches these.
@@ -189,6 +333,7 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
     service()
     return (await import('./bot-control')).grantableDevices()
   })
+  ipc.handle(BOT_CHANNELS.sessions, (_event, botId: string) => listBotDebugSessions(botId))
   ipc.handle(BOT_CHANNELS.routines, async (_event, botId: string) => {
     service()
     const [{ listAutomationsForBot }, { formatScheduleSummary }] = await Promise.all([import('../db/db-automations'), import('../mcp/automation-tools')])
@@ -300,11 +445,6 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
     const bots = service()
     if (typeof text !== 'string') throw new Error('text must be a string')
     writeBotFile(bots.superoneHome(), botFilePath(bots.homePath(botId), bots.superoneHome(), file, getBotRow(botId)?.spec?.computer), text)
-  })
-  ipc.handle(BOT_CHANNELS.copyNoteToMachine, (_event, botId: string, path: string) => {
-    const bots = service()
-    if (typeof path !== 'string') throw new Error('path must be a string')
-    return copyBotNoteToMachine(bots.homePath(botId), bots.superoneHome(), path)
   })
   ipc.handle(BOT_CHANNELS.gitOrigin, async (_event, folderPath: string) => {
     if (typeof folderPath !== 'string' || !folderPath.trim()) return null
@@ -423,15 +563,20 @@ function registerMoveIpc(ipc: Pick<IpcMain, 'handle'>): void {
       throw err
     }
   })
-  ipc.handle(BOT_CHANNELS.importBot, async (_event, input: { token: string; spec: unknown; exclude?: unknown; copyRest?: unknown }) => {
+  ipc.handle(BOT_CHANNELS.importBot, async (_event, input: { token: string; spec: unknown; exclude?: unknown; copyRest?: unknown; includePrograms?: unknown }) => {
     const bots = service()
     const pending = pendingImports.get(input?.token)
     if (!pending) throw new Error('This import was cancelled or already done. Pick the archive again.')
     const parsed = parseBotSpec(input.spec)
     if (!parsed.ok) throw new Error(parsed.error)
     const { listedExclusions } = await import('./bot-import')
-    // A failed import keeps the archive, so the dialog can try again with what it shows.
-    const row = bots.importBot(parsed.value, pending.dir, listedExclusions(pending.contents, input.exclude), input.copyRest === true)
+    const row = bots.importBot(
+      parsed.value,
+      pending.dir,
+      listedExclusions(pending.contents, input.exclude),
+      input.copyRest === true,
+      input.includePrograms === true,
+    )
     pendingImports.delete(input.token)
     const { discardBotArchive } = await import('@superone/runtime/fs/bot-archive')
     discardBotArchive(pending.dir)
@@ -446,6 +591,6 @@ function registerMoveIpc(ipc: Pick<IpcMain, 'handle'>): void {
 
 export function unregisterBotIpc(ipc: Pick<IpcMain, 'removeHandler'>): void {
   for (const [key, channel] of Object.entries(BOT_CHANNELS)) {
-    if (key !== 'changed' && key !== 'roomsChanged' && key !== 'reactionsChanged') ipc.removeHandler(channel)
+    if (key !== 'changed' && key !== 'roomsChanged' && key !== 'reactionsChanged' && key !== 'homeChanged') ipc.removeHandler(channel)
   }
 }

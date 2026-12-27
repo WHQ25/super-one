@@ -173,5 +173,28 @@ describe('botAdditionalDirectories and buildBotLaunch', () => {
     expect(voiceLaunch?.systemPromptAppend).toContain('live voice call')
     expect(voiceLaunch?.systemPromptAppend).toContain('bot_apply')
     expect(voiceLaunch?.additionalDirectories).toEqual([botHome, botSharedDir(superoneHome), hostMachine, repoA, repoB])
+
+    const homeWorkLaunch = buildBotLaunch({
+      bot: makeBot(),
+      role: 'work',
+      sessionProjectPath: botHome,
+      superoneHome,
+      memoryIndex: () => '## Index\n- memory/prefs.md',
+    })
+    expect(homeWorkLaunch?.systemPromptAppend).toContain('<superone-bot>')
+    expect(homeWorkLaunch?.systemPromptAppend).toContain('<machine>')
+    expect(homeWorkLaunch?.systemPromptAppend).toContain('memory/prefs.md')
+    expect(homeWorkLaunch?.systemPromptAppend).toContain('bot_behavior')
+    expect(homeWorkLaunch?.systemPromptAppend).toContain('<superone-bot-work>')
+
+    const checkoutWorkLaunch = buildBotLaunch({
+      bot: makeBot(),
+      role: 'work',
+      sessionProjectPath: repoA,
+      superoneHome,
+      memoryIndex: () => '## Index\n- memory/prefs.md',
+    })
+    expect(checkoutWorkLaunch?.systemPromptAppend).toContain('<superone-bot-work>')
+    expect(checkoutWorkLaunch?.systemPromptAppend).not.toContain('<superone-bot>')
   })
 })

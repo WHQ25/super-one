@@ -439,6 +439,12 @@ export async function executeBuiltInSuperoneTool(
     case 'bot_request_secret':
       return import('./bot-secret-tools').then(({ botRequestSecretHandler }) =>
         botRequestSecretHandler(args as unknown as import('./bot-secret-tools').BotRequestSecretArgs, deps))
+    case 'bot_action':
+      return import('./bot-action-tools').then(({ botActionHandler }) =>
+        botActionHandler(args, deps))
+    case 'bot_behavior':
+      return import('./bot-behavior-tools').then(({ botBehaviorHandler }) =>
+        botBehaviorHandler(args, deps))
     case 'bot_delete':
       return import('./bot-tools').then(({ botDeleteHandler }) => botDeleteHandler(args as { ids: string[] }, deps))
     case 'session_collab_list_agents':

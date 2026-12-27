@@ -13,7 +13,17 @@ describe('bots over node RPC', () => {
 
   it('lists bots and opens a Home Thread for a phone with the right scopes', async () => {
     const methods = createDesktopBotMethods(() => service)
-    expect([...methods.methods].sort()).toEqual(['bots.list', 'bots.openHome'])
+    expect([...methods.methods].sort()).toEqual([
+      'bot.home.cancel',
+      'bot.home.markRead',
+      'bot.home.open',
+      'bot.home.read',
+      'bot.home.reply',
+      'bot.home.send',
+      'bot.home.subscribe',
+      'bots.list',
+      'bots.openHome',
+    ])
     expect(await methods.dispatch('bots.list', {}, client(['session:read']))).toEqual({ result: { bots: [{ id: 'b1', name: 'CI', emoji: '🛠️', isMain: false, state: 'idle', unread: 2 }] } })
     expect(await methods.dispatch('bots.openHome', { botId: 'b1' }, client(['session:operate']))).toEqual({ result: { botId: 'b1', sessionId: 'home-1', projectPath: '/bots/b1' } })
     expect((await methods.dispatch('bots.openHome', { botId: 'b1' }, client(['session:read'])))).toHaveProperty('error')

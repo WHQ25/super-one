@@ -23,7 +23,11 @@ import {
 } from '@superone/shared/bot'
 import type { ChatMessage, HarnessId } from '@superone/shared/agent-types'
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
+import { botHomeIdFor, type BotHomeId } from '@superone/shared/bot-home'
+import { ensureBotBehaviorsWorkspace } from '@superone/runtime/bot'
 import { botHomePath, createBotHome, removeBotHome, writeBotJson } from '@superone/runtime/fs/bot-home'
+import { getDb } from '../db/database'
+import { getBotSessionRole } from '../db/db-bot-home'
 import type { BotImportExclusions } from '@superone/shared/bot-management'
 import { newSandboxName } from '@superone/shared/bot-sandbox'
 import { clearAwayOnlyAccess, clearHostOnlyAccess } from './bot-access'
@@ -249,6 +253,7 @@ export class BotService {
       harnessId: row.spec.runtime.harnessId,
       ...(row.spec.runtime.acpAgentId ? { acpAgentId: row.spec.runtime.acpAgentId } : {}),
       homePath: row.homePath ?? this.homePath(row.id),
+      homeId: botHomeIdFor(row.id),
       ...(home ? { homeSessionId: home.sessionId } : {}),
       state: this.state(row, home?.sessionId),
       unread: home?.unread ?? 0,
@@ -311,6 +316,8 @@ export class BotService {
   create(input: { spec: BotSpec; soul?: string; isMain?: boolean; skipGreeting?: boolean; announce?: boolean }): BotRow {
     const id = randomUUID()
     const homePath = createBotHome(this.deps.superoneHome(), id, { definition: input.spec, soul: input.soul })
+    // Git initialization waits for first access so archive imports finish copying drafts first.
+    if (input.spec.computer.kind === 'host') ensureBotBehaviorsWorkspace(homePath)
     // A slug names the bot's branches and its `@` mention: no two bots share one.
     const taken = new Set(listBotRows().map((row) => row.slug.toLowerCase()))
     const slug = uniqueSlug(botSlug(input.spec.name), (candidate) => taken.has(candidate))
@@ -478,14 +485,20 @@ export class BotService {
    * When the copy fails, or an excluded server cannot be taken out, the new
    * bot is removed again: no bot is left half imported.
    */
-  importBot(spec: BotSpec, unpackedHome: string, exclude: BotImportExclusions = {}, copyRest = false): BotRow {
+  importBot(spec: BotSpec, unpackedHome: string, exclude: BotImportExclusions = {}, copyRest = false, includePrograms = false): BotRow {
     const taken = new Set(listBotRows().map((row) => row.name.toLowerCase()))
     let name = spec.name
     for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${spec.name} (${n})`
     const computer = spec.computer.kind === 'sandbox' ? { ...spec.computer, environmentId: newSandboxName(randomUUID()) } : spec.computer
     const row = this.create({ spec: { ...spec, name, computer }, skipGreeting: true })
     try {
-      installBotImport(unpackedHome, row.homePath!, { servers: exclude.servers ?? [], skills: exclude.skills ?? [] }, copyRest)
+      installBotImport(
+        unpackedHome,
+        row.homePath!,
+        { servers: exclude.servers ?? [], skills: exclude.skills ?? [], programs: exclude.programs ?? [] },
+        copyRest,
+        includePrograms,
+      )
     } catch (err) {
       try {
         archiveBotRow(row.id)
@@ -699,6 +712,22 @@ export class BotService {
     if (this.harnessDisabled(row)) {
       throw Object.assign(new Error(`${row.name} is disabled: its harness (${row.spec!.runtime.harnessId}) is switched off. Enable it in Settings → Harnesses or switch the bot to another harness.`), { code: 'failed_precondition' })
     }
+    const { getBotRuntimeHost } = await import('./bot-runtime-host')
+    const evo = getBotRuntimeHost()
+    if (evo) {
+      const principal = { principalId: 'desktop:owner', kind: 'desktop_window' as const }
+      const sent = evo.home.sendHome({ botId, clientMessageId: randomUUID(), text: content, source: 'forward' }, principal)
+      if (!sent.deduplicated) {
+        await evo.router.dispatchHomeSend({
+          botId,
+          requestId: sent.request.requestId,
+          invocationId: sent.invocation.invocationId,
+          principal,
+        })
+      }
+      const latestHomeSession = newestBotSessionId(botId, 'home')
+      return { botId, sessionId: latestHomeSession ?? sent.entry.entryId, projectPath: row.homePath! }
+    }
     const thread = await this.openHome(botId)
     const nodeId = botNodeId(row)
     if (nodeId) {
@@ -736,15 +765,13 @@ export class BotService {
     this.deps.getSession(sessionId)?.markSeen?.()
   }
 
-  /** The bot's newest home session on this machine, created when it has none. */
-  ensureHomeThread(botId: string): BotHomeThread {
+  ensureHomeThread(botId: string): BotHomeThread & { homeId: BotHomeId } {
     const row = this.requireLocalBot(botId)
     const sessionId = newestBotSessionId(botId, 'home')
-    return sessionId ? { botId, sessionId, projectPath: row.homePath! } : this.rotateHome(botId)
+    return sessionId ? { botId, homeId: botHomeIdFor(botId), sessionId, projectPath: row.homePath! } : this.rotateHome(botId)
   }
 
-  /** `/new`: a fresh Home Thread. The old one stays in the bot's history. */
-  rotateHome(botId: string): BotHomeThread {
+  rotateHome(botId: string): BotHomeThread & { homeId: BotHomeId } {
     const row = this.requireLocalBot(botId)
     const previous = newestBotSessionId(botId, 'home')
     if (previous) {
@@ -755,7 +782,7 @@ export class BotService {
       try { this.deps.afterRotate?.(botId, previous, sessionId) } catch (err) { log.warn('[bots] moving work sessions to the new Home Thread failed: %s', String(err)) }
     }
     notifyBotList()
-    return { botId, sessionId, projectPath: row.homePath! }
+    return { botId, homeId: botHomeIdFor(botId), sessionId, projectPath: row.homePath! }
   }
 
   /** A session row of this bot, seeded with the bot's runtime so the composer opens on it. */
@@ -770,17 +797,25 @@ export class BotService {
     return sessionId
   }
 
-  /**
-   * The bot a session belongs to. A session the renderer started in a bot's
-   * home (its "New session") has no row yet; it is that bot's next Home Thread.
-   */
   sessionBot(sessionId: string, projectPath?: string): { bot: BotRow; role: BotRole; review?: true } | null {
     if (this.reviewSessions.has(sessionId)) {
       const path = projectPath ?? this.deps.getSession(sessionId)?.projectPath
       const botId = path ? botIdForProjectPath(path) : null
       const bot = botId ? getBotRow(botId) : null
-      return bot ? { bot, role: 'home', review: true } : null
+      return bot ? { bot, role: 'review', review: true } : null
     }
+    try {
+      const persistedRole = getBotSessionRole(getDb(), sessionId)
+      if (persistedRole) {
+        const bot = getBotRow(persistedRole.botId)
+        if (!bot) return null
+        return {
+          bot,
+          role: persistedRole.role,
+          ...(persistedRole.role === 'review' ? { review: true as const } : {}),
+        }
+      }
+    } catch { /* Continue with the session ownership fallback. */ }
     const ref = botForSession(sessionId)
     if (ref) {
       const bot = getBotRow(ref.botId)
@@ -792,9 +827,15 @@ export class BotService {
     return bot ? { bot, role: 'home' } : null
   }
 
-  /** Mark a just-saved session in a bot's home as that bot's Home Thread. */
   claimSession(sessionId: string, projectPath: string): void {
     if (botForSession(sessionId)) return
+    try {
+      const persistedRole = getBotSessionRole(getDb(), sessionId)
+      if (persistedRole) {
+        markBotSession(sessionId, { botId: persistedRole.botId, role: persistedRole.role })
+        return
+      }
+    } catch { /* Continue with the session ownership fallback. */ }
     const botId = botIdForProjectPath(projectPath)
     if (!botId) return
     markBotSession(sessionId, { botId, role: 'home' })

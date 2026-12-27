@@ -12,14 +12,18 @@ export interface DecisionProvider extends DecisionModelConfig {
   credentialId: string
 }
 
-function forCredential(credentialId: string | undefined, savedModelId?: string): DecisionProvider | null {
+function forCredential(credentialId: string | undefined, savedModelId?: string, exact = false): DecisionProvider | null {
   const service = resolveService('decision', { credentialId })
   if (!service?.apiKey) return null
+  if (exact && service.credentialId !== credentialId) return null
   const models = listServiceModels('decision', service.credentialId)
-  const modelId = models.some((m) => m.id === savedModelId) ? savedModelId : models[0]?.id
+  const modelId = models.some((m) => m.id === savedModelId)
+    ? savedModelId
+    : exact ? undefined : models[0]?.id
   if (!modelId) return null
   // A key can enable decision models on more than one endpoint; the model says which one answers.
   const routed = resolveService('decision', { credentialId: service.credentialId, modelId }) ?? service
+  if (exact && routed.credentialId !== credentialId) return null
   if (!isDecisionProtocol(routed.protocol)) return null
   return {
     credentialId: routed.credentialId,
@@ -28,6 +32,11 @@ function forCredential(credentialId: string | undefined, savedModelId?: string):
     baseURL: routed.baseUrl || undefined,
     modelId,
   }
+}
+
+export function resolveDecisionProviderFor(config: { credentialId: string; modelId: string } | null | undefined): DecisionProvider | null {
+  if (!config?.credentialId || !config.modelId) return null
+  return forCredential(config.credentialId, config.modelId, true)
 }
 
 /**

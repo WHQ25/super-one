@@ -111,7 +111,7 @@ with no soul, user file or index.
 | Home | yes | yes | `bot_*` (main bot), `notify_user`, `room_send`, `room_read`, `work_session_answer` | yes |
 | Run (a routine) | yes | yes | `notify_user`, `room_send`, `room_read`, `work_session_answer` | yes |
 | Room (a seat) | yes | yes | `notify_user`, `room_send`, `room_read`, `work_session_answer` | yes |
-| Review (a fork, never stored) | yes | notes only | none | no |
+| Evolution review (work session in Bot Home) | yes | yes | `bot_behavior`, `bot_action` | no |
 | Work | no | yes | none | no |
 
 ## Memory
@@ -139,23 +139,39 @@ same topic.
 
 ## Self-learning
 
-`bots/bot-review.ts` reviews a bot's work after every ten user turns in a Home
-Thread once it is idle (the count at the last review is kept per thread in
-`bot_review_baselines`, so a restart does not start it over; a thread whose
-count shrank, as after a compaction, counts from where it is), before a rotation, after a background run that used
-tools, and once before each compaction: when a turn's usage puts the Home
-Thread past 80% of its context window (`BOT_COMPACTION_RATIO`), the next idle
-moment saves memory before the harness summarizes the conversation. The review is an ephemeral fork made the way a side chat is
-(`startSideChat` with no instructions), with the same system prompt so the
-cache holds, run unattended and without bot-only tools; nothing it says reaches
-the thread. `botReviewPrompt` states the rules: save only what the work showed,
-update before adding, record corrections, never save a secret or an unresolved
-failure, deprecate instead of delete. The host diffs `memory/`, `USER.md` and `MACHINE.md`
-around it and appends one row naming what changed. Reviews never overlap per
-bot, never start while the thread is busy or waiting, and follow the per-bot
-switch in its Activity Panel Bot Info tab. The reviewer works on a `ReviewThread` (busy, turns,
-snapshot, fork, row), so a bot on a node is reviewed by the same triggers,
-prompt and diff (§On a paired node).
+On the local computer, a Home message goes through the deployed
+`behaviors/pipeline.json`. The built-in `evolution` Behavior handles
+`/learn [instruction]` and inspects recent Home entries. Automatic learning
+can be switched off independently. A paused bot cannot start a review.
+
+Automatic reviews use `session_settled` events. Home rotation, completed
+work, and Home requests including direct replies contribute samples. Routine
+runs, heartbeats, voice calls and local room turns keep their own delivery
+protocols and contribute bounded summaries after completion. A review runs
+as a visible work session in Bot Home. The host excludes review sessions
+from settlement events, including after restart.
+
+The default `evolution/session_settled.ts` batches five readable samples.
+The behavior owns the threshold. SQLite records pending deliveries, source
+IDs, review sessions, current feedback, validation and publication revisions.
+The host serializes settlement per bot. Unreadable samples stay pending.
+Failed turns and rejected deployments retain their samples for retry.
+Stopping a review keeps the samples without scheduling an immediate retry.
+
+Publication confirms the batch and its feedback together, even if the
+model disconnects before finishing the turn. If the host restarts between
+the Git ref update and the SQLite commit, it checks the recorded candidate
+against the deployed revision. A mismatch leaves the current version in
+place and posts a notice in Home for manual inspection. A later rollback
+cannot cause an acknowledged batch to run again. Reviews without a release
+consume feedback on successful completion. The following review identifies
+withdrawn reactions separately.
+
+The review can change notes, profile files, skills, Behaviors and Actions.
+Home distinguishes drafts, failed validation, deployments and unchanged
+reviews. A reused Home session gets a merged, bounded summary of unread
+memory changes on its next model turn. Review summaries describe observed
+file changes. Concurrent edits can also appear there.
 
 ## Routines, heartbeats and results
 
@@ -984,20 +1000,12 @@ credentials (`bots/bot-node.ts`):
     the tool tells the bot to send the reason with `session_collab_send`.
   The node also has no way to tell the main agent from a subagent of the same
   session, so the main-agent rule of this machine is not enforced there.
-- **Self-learning.** The same reviewer runs (`bots/bot-node-turns.ts`
-  `nodeReviewThread`): after ten user turns, counted from the node's session
-  activity when a Home Thread reply completes, and before `/new`. The desktop
-  forks the Home Thread on the node (`session.fork`, same folder), hides the
-  fork from the node's lists (`isHidden`), sends the review prompt as a host
-  turn, waits for it to end and removes the fork. The node's `memory/` is read
-  through the node's file RPC and diffed as here; an edit to the node's
-  `USER.md` copy is carried back to this machine when the file here did not
-  change meanwhile; a copy that reads empty or cannot be read is left out, so
-  an unreachable node never empties the shared file. The row is written by `session.appendBotNotice`, which the
-  node takes only for a bot's Home Thread. A compaction-time review needs usage
-  events the desktop does not get from a node, so it does not run there.
+- **Self-learning.** The paired node and sandbox transports currently
+  support agent turns without a programmable runtime. Home watches replies
+  on the owning node. `/learn` reports that learning is unavailable and
+  desktop scripts stay disabled for these bots.
 - **Rooms.** A node bot holds a seat like any member: its seat is a `room`
-  session on the node, driven with the same host turn as a review (the reply
+  session on the node, driven with a host turn (the reply
   is the assistant text the turn added). Deleting the room removes the seat
   there. The node offers the bot's own sessions `room_send` and `room_read`
   beside `notify_user` (`registerBotHostTools`): the rooms and their log stay
@@ -1111,16 +1119,62 @@ same limits.
 
 ## On the phone
 
-The desktop serves `bots.list` and `bots.openHome` to a paired phone
-(`node-host/desktop-bot-methods.ts`); the phone's workspace shows a Bots group
-with unread counts and opens a bot's Home Thread like any session; a row shows
-its bot opening and, under it, why an open failed. A CLI node serves neither,
-so the group does not appear there.
+The desktop serves `bots.list`, `bots.openHome`, and the stable Home RPC family
+(`bot.home.open`, `bot.home.read`, `bot.home.subscribe`, `bot.home.send`,
+`bot.home.reply`, `bot.home.markRead`, `bot.home.cancel`) to authenticated
+paired clients (`node-host/desktop-bot-methods.ts`). Caller identity is derived
+solely from the authenticated RPC client context, never from request payloads.
+Mobile clients (`apps/mobile/src/bot-home-client.ts`) negotiate `bot.home.open`
+via the environment descriptor and fall back cleanly to `bots.openHome` on
+older hosts.
+
+## Programmable Home and System One runtime
+
+A bot's Home is independent of individual harness sessions. The default
+message pipeline runs `evolution`, `topic` and `send-to-home-session` in
+order. A Behavior may reply directly and stop. When a pipeline fails before
+any observed side effect or leaves a message unhandled, the router tries
+the default agent. After a reply, Action, KV write or handoff, a failure
+ends that branch and surfaces an error. Invocations and behavior logs name
+the loaded revision. Logs persist operation kinds without request bodies,
+session transcripts, decision inputs or KV values.
+
+Live Behaviors and Actions run in separate Node processes with the local
+bot's operating-system permissions. The host terminates an expired script
+and cancels nested Action calls. The task deadline applies to direct
+Behavior replies and KV writes too. Before starting a review the host
+reserves an estimate of the prompt tokens. Before publishing it checks
+current limits and any usage reported so far.
+Waiting for an accepted Home or review turn uses the task's lifecycle.
+Review sessions are associated with the originating invocation before
+sending, so cancellation can interrupt them and a restart does not replay
+the same manual command. A local Home request that may have already run
+an Action or changed KV is stopped for inspection after a crash.
+
+Edits under `behaviors/` and `actions/` are drafts. Committing captures
+Action sources and referenced versions in the Behavior revision. Deployment
+and rollback check the candidate snapshot, including paired tests and dry
+runs, before moving the deployed ref. Action calls observed through the
+mock API must resolve to scripts in the selected snapshot. A dynamic
+target missed by checks can still fail at runtime. If no side effect has
+started, Home can fall back to its normal model. Checks use a separate restricted
+process, in-memory modules and mocked APIs. They accept local relative
+imports. Node built-ins, external packages and network access are unavailable
+during these checks. Only deploy trusted code. Tests cannot establish that
+a live script is safe.
+
+An archive lists both program directories separately. Copying other files
+does not opt into programs. The initial deployment uses the built-in
+pipeline and imported sources stay in draft. Git metadata and runtime
+caches stay on the source machine.
 
 ## Not built yet
 
-A bot on a paired node or in a sandbox has no compaction-time review, no
-`room_send` and no `room_read` (§On a paired node). A room has no way to
+Live provider quality benchmarks and physical mobile end-to-end verification
+remain open; see [bot-evolution.md](../plans/bot-evolution.md) for current
+verification scope and limits.
+
+A room has no way to
 address every member at once: each bot is mentioned by name. A bot on a node
 or in a sandbox does not decide its work sessions' requests: they wait for the
 user there, and pausing it does not stop them. Its routines cannot be listed,

@@ -465,3 +465,16 @@ Foreground controls stay visible across chat navigation. Actual AppState
 `background` (including lock) releases local media immediately and requests host
 stop; iOS permission-sheet `inactive` does not. Returning to the foreground never
 reopens capture. See [mobile voice](../features/mobile-codex-realtime-voice.md).
+
+## Bot Home and Node Program RPCs
+
+Authenticated paired phones access a bot's Home through the desktop's
+`bot.home.*` RPC family (`open`, `read`, `subscribe`, `send`, `reply`,
+`markRead`, `cancel`). `desktop-bot-methods.ts` resolves the caller principal
+exclusively from the authenticated RPC connection (`phone:<fingerprint>` or
+`desktop:owner`) and separates Home authorization from session control lease
+checks. Paired nodes and sandboxes expose `bot.program.*` (`start`, `route`,
+`inspect`, `resume`, `stop`, `revisions`, `events`) via `NodeBotProgramService`
+while the desktop remains the single authoritative Home writer; node events
+carry monotonic IDs until acknowledged and deduplicate retries by
+`invocationId`.

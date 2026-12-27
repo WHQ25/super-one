@@ -392,3 +392,13 @@ split itself. Tabs the app opens are recorded as `miniapp:<appId>`, and
 only the app can close them. Author types are in
 `packages/shared/src/miniapp-host-api.d.ts`; a type test keeps them equal to
 the shared contract. The author guide is the `api-host` manual topic.
+
+## Bot System One programs
+
+Local desktop bots can call `ctx.host.layoutSnapshot()` and
+`ctx.host.layoutAct(request)` from System One programs via
+`pinnedDesktopLayoutCall` (`apps/desktop/src/main/browser/browser-automation-bridge.ts`).
+Target resolution does not require an active harness session, checks window
+identity and abort state before dispatch, and returns the checked engine
+result. Headless CLI nodes and sandboxes reject desktop layout calls with
+`capability_unavailable`.

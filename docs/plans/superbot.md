@@ -90,9 +90,11 @@ and `bots/shared` read-only, pairing with a token minted inside it, clone-mode
 checkouts by instruction, start on demand and stop after 30 idle minutes. A
 sandbox bot then runs as a node-bound bot. Neither backend is installed on the
 machine this was built on, so it was tested with a mocked process runner only;
-the `sbx` flags (`create --template`, `--publish`, `--mount`, `--no-ssh-agent`,
-`exec --`, `inspect --format`) follow its documentation and are not measured —
-S5 still has to confirm them and whether the GUI image runs in a microVM.
+the `sbx` 0.57 CLI was measured later: `run --detach --template --pull never`,
+workspaces as `PATH:TARGET[:ro]`, `inspect --format json`. It has no
+`--no-ssh-agent` and no `sbx start`. An install that is not signed in cannot
+list sandboxes and is skipped for Docker or Podman. Whether the GUI image's
+entrypoint runs as the microVM's main process is still unmeasured.
 
 Of phase 13, binding a bot to a paired node is built: its Home Thread runs on
 the node with copies of its soul and user file, its notes live in its home

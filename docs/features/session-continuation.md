@@ -102,3 +102,12 @@ The host that holds the grant orchestrates.
 - **A child hosted for another device's collaboration.** Only the controller
   that owns the grant may continue it; anyone else is refused with "continue it
   from that device".
+
+## Bot Home context policy
+
+Bot Home conversations separate Home identity from underlying sessions.
+Programmatic routers in `BOT_HOME/system-one/router.ts` can inspect session
+context usage, estimated cache state, bounded archive reads, and recorded task
+alternatives (`packages/runtime/src/bot/context-policy.ts`) to choose between
+continuing a compatible session, starting fresh (`/new`), or handing off
+selected context while keeping pending interactions bound to their owners.

@@ -409,3 +409,11 @@ Frame handling is `handleInboundFrame` in `packages/relay-client/src/frames.ts`:
   transport asks for no replay and is a full restore.
 - The envelope sequence is never written onto `AgentEvent.seq`, which the
   session assigns for replay deduplication.
+
+## Bot Home entries and tool presentation
+
+Bot Home timelines use stable entry positions and a monotonic `changeSeq`
+cursor (`packages/shared/src/bot-home.ts`) so edits to earlier entries reach
+reconnecting clients without rewriting display order. Shared tool presentation
+in `packages/chat-view/src/presenters/BotToolBlock.tsx` renders `bot_program`
+alongside the existing bot tools.

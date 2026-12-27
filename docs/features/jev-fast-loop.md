@@ -177,3 +177,12 @@ Shared pieces: `loop.ts` (coroutine, pause/resume, abort), `policy.ts`,
 `questions.ts`, `action-space.ts`, `settle.ts`, `run-store.ts`, `trace.ts`,
 `run-tool-common.ts`. Remote nodes see the tools through
 `packages/shared/src/environment/host-action-{browser,computer,device}-descriptors.ts`.
+
+## Bot System One decision opt-in
+
+Bot System One programs can optionally query the shared decision provider
+through `ctx.decision.choose(...)` and `ctx.decision.boolean(...)`, resolving
+either the bot's explicit `BotSpec.decisionModel` via
+`resolveDecisionProviderFor` or the desktop's configured decision provider.
+When no provider is enabled, calls return `{ unresolved: true }` so bot routing
+falls back cleanly without requiring a decision model.

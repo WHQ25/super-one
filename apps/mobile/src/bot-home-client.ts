@@ -75,28 +75,24 @@ export class MobileBotHomeClient {
     const state = this.stateFor(botId)
     const clientMessageId = opts?.clientMessageId ?? newMessageId('remote')
     state.optimisticPending.set(clientMessageId, { clientMessageId, text, createdAt: new Date().toISOString() })
-    try {
-      const result = await this.client.rpc(
-        'bot.home.send',
-        {
-          botId,
-          clientMessageId,
-          text,
-          ...(opts?.replyToEntryId ? { replyToEntryId: opts.replyToEntryId } : {}),
-          ...(opts?.newContext ? { newContext: true } : {}),
-        },
-        { environmentId: this.environmentId },
-      ) as BotHomeSendResult
-      state.optimisticPending.delete(clientMessageId)
-      this.upsertEntry(state, result.entry)
-      this.upsertTask(state, result.task)
-      if (result.entry.changeSeq === state.lastChangeSeq + 1) {
-        state.lastChangeSeq = result.entry.changeSeq
-      }
-      return result
-    } catch (err) {
-      throw err
+    const result = await this.client.rpc(
+      'bot.home.send',
+      {
+        botId,
+        clientMessageId,
+        text,
+        ...(opts?.replyToEntryId ? { replyToEntryId: opts.replyToEntryId } : {}),
+        ...(opts?.newContext ? { newContext: true } : {}),
+      },
+      { environmentId: this.environmentId },
+    ) as BotHomeSendResult
+    state.optimisticPending.delete(clientMessageId)
+    this.upsertEntry(state, result.entry)
+    this.upsertTask(state, result.task)
+    if (result.entry.changeSeq === state.lastChangeSeq + 1) {
+      state.lastChangeSeq = result.entry.changeSeq
     }
+    return result
   }
 
   async reply(botId: string, input: Omit<BotHomeReplyInput, 'botId'>): Promise<BotHomeReplyResult> {

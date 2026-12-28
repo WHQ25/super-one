@@ -47,7 +47,7 @@ import {
 import { SessionHandoffComposer } from '../prompts/SessionHandoffComposer'
 import { useKeyboardVisible } from '../ui/use-keyboard-visible'
 import { DeletingSessionsContext, SendingSessionContext, SessionActivityContext, useWorkspaceActivity } from './use-session-activity'
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { StatusBar } from 'expo-status-bar'
 import * as Clipboard from 'expo-clipboard'
 import * as Haptics from 'expo-haptics'
@@ -263,7 +263,6 @@ export function MobileApp() {
   const [reconnect, setReconnect] = useState<ReconnectInfo | null>(null)
   const [projects, setProjects] = useState<Project[]>([])
   const [sessions, setSessions] = useState<SessionRow[]>([])
-  const sessionsRef = useLatestRef(sessions)
   const [project, setProject] = useState<Project | null>(null)
   const projectRef = useLatestRef(project)
   // The project a switch is opening. The device and harnesses on screen follow
@@ -305,14 +304,14 @@ export function MobileApp() {
   const [activeContinuedFrom, setActiveContinuedFrom] = useState<string | null>(null)
   const [activeContinuedIn, setActiveContinuedIn] = useState<string | null>(null)
   const [activeSourceEnvironmentId, setActiveSourceEnvironmentId] = useState<string | null>(null)
-  const predecessorTitleRef = useRef<{ sessionId: string; title: string | null } | null>(null)
-  const resolvePredecessorTitle = (id: string | null): string | null => {
+  const [predecessorTitle, setPredecessorTitle] = useState<{ sessionId: string; title: string | null } | null>(null)
+  const resolvePredecessorTitle = useCallback((id: string | null): string | null => {
     if (!id) return null
-    if (predecessorTitleRef.current?.sessionId === id && predecessorTitleRef.current.title) {
-      return predecessorTitleRef.current.title
+    if (predecessorTitle?.sessionId === id && predecessorTitle.title) {
+      return predecessorTitle.title
     }
-    return sessionsRef.current.find((row) => row.sessionId === id)?.title ?? null
-  }
+    return sessions.find((row) => row.sessionId === id)?.title ?? null
+  }, [predecessorTitle, sessions])
   const composerDraft = useComposerDraft()
   const { draft, draftRef, lastDraftChangeAtRef } = composerDraft
   const sessionDrafts = useRef(new SessionComposerDrafts()).current
@@ -2904,7 +2903,7 @@ export function MobileApp() {
     if (!sessionId || !project) return
     const composer = continuationComposer({ sessionId, title: activeSessionTitle },
       { ...composerDraft.exportSnapshot(), attachments: attachmentsRef.current })
-    predecessorTitleRef.current = { sessionId, title: activeSessionTitle }
+    setPredecessorTitle({ sessionId, title: activeSessionTitle })
     continuationHint.dismiss()
     runUiAction(() => startNewSession(project, {
       from: sessionId, composer, worktree: currentWorktreeSelection(), keepRoute: !!routedEnvironmentIdRef.current,
@@ -2914,7 +2913,7 @@ export function MobileApp() {
     if (!sessionId || !project) return
     const composer = priorContinuationComposer(sessionId,
       { ...composerDraft.exportSnapshot(), attachments: attachmentsRef.current, quotes: composerQuotes.ref.current })
-    predecessorTitleRef.current = { sessionId, title: activeSessionTitle }
+    setPredecessorTitle({ sessionId, title: activeSessionTitle })
     continuationHint.dismiss()
     runUiAction(() => startNewSession(project, {
       from: sessionId,
@@ -2942,7 +2941,7 @@ export function MobileApp() {
       predecessorTitle: predecessor.state.title ?? resolvePredecessorTitle(runtime.continuedFrom),
       predecessor: predecessor.state,
     })
-  }, [predecessor.state])
+  }, [predecessor.state, resolvePredecessorTitle, transcriptSync])
 
   const activePairing = pairings.find((item) => item.id === activePairingId)
   const deviceName = activePairing?.hostName ?? 'Desktop'

@@ -1,4 +1,4 @@
-import { Fragment, useId, useMemo } from 'react'
+import { Fragment, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, RotateCcw } from 'lucide-react'
 import { sessionLinkOn } from '@superone/shared/session-link'
@@ -146,11 +146,10 @@ export function PortablePredecessorHistory({
   const current = predecessor?.sessionId === predecessorId ? predecessor : null
   const messages = useMemo(() => current?.messages ?? [], [current?.messages])
   const { rows } = useMemo(() => transcriptView(messages), [messages])
-  const tailId = messages.at(-1)?.id
-  const tailCreatedAt = messages.at(-1)?.createdAt
+  const [now] = useState(() => Date.now())
   const dateSeparatorAt = useMemo(
-    () => dateSeparators(messages, Date.now()),
-    [messages, tailId, tailCreatedAt],
+    () => dateSeparators(messages, now),
+    [messages, now],
   )
   const detailScope = useMemo((): DetailScope => ({
     client: documentDetailClient,

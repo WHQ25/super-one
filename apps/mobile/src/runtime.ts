@@ -58,6 +58,21 @@ const foldPages = new WeakMap<RelayClient, { pages: Map<string, { page: Transcri
 
 type SessionState = ReturnType<typeof createDefaultChatCoreSession>
 
+function readContinuationIds(state: unknown): { continuedFrom: string | null; continuedIn: string | null } {
+  const raw = state as { continuedFrom?: unknown; continuedIn?: unknown; stored?: { continuedFrom?: unknown; continuedIn?: unknown } } | undefined
+  const continuedFrom = typeof raw?.continuedFrom === 'string' && raw.continuedFrom
+    ? raw.continuedFrom
+    : typeof raw?.stored?.continuedFrom === 'string' && raw.stored.continuedFrom
+      ? raw.stored.continuedFrom
+      : null
+  const continuedIn = typeof raw?.continuedIn === 'string' && raw.continuedIn
+    ? raw.continuedIn
+    : typeof raw?.stored?.continuedIn === 'string' && raw.stored.continuedIn
+      ? raw.stored.continuedIn
+      : null
+  return { continuedFrom, continuedIn }
+}
+
 const NO_WORKTREE: SessionWorktreeFacts = { isWorktree: false, worktreePath: null, gitBranch: null }
 
 type SendMessageCommand = SessionSendSelections & SendMessageOptions & { sessionId: string; environmentId: string; text: string }
@@ -421,17 +436,9 @@ export class ChatRuntime {
         worktreePath: restored.snapshot.worktreePath ?? null,
         gitBranch: restored.snapshot.gitBranch ?? null,
       }
-      const rawState = restored.state as { continuedFrom?: unknown; continuedIn?: unknown; stored?: { continuedFrom?: unknown; continuedIn?: unknown } }
-      this.continuedFrom = typeof rawState.continuedFrom === 'string' && rawState.continuedFrom
-        ? rawState.continuedFrom
-        : typeof rawState.stored?.continuedFrom === 'string' && rawState.stored.continuedFrom
-          ? rawState.stored.continuedFrom
-          : null
-      this.continuedIn = typeof rawState.continuedIn === 'string' && rawState.continuedIn
-        ? rawState.continuedIn
-        : typeof rawState.stored?.continuedIn === 'string' && rawState.stored.continuedIn
-          ? rawState.stored.continuedIn
-          : null
+      const continuation = readContinuationIds(restored.state)
+      this.continuedFrom = continuation.continuedFrom
+      this.continuedIn = continuation.continuedIn
       const liveMessages = restored.snapshot.inProgressMessages ?? []
       const liveIds = new Set(liveMessages.map((message) => message.id))
       session.messages = [...session.messages.filter((message) => !liveIds.has(message.id)), ...liveMessages]
@@ -795,13 +802,9 @@ export class ChatRuntime {
     const restored = await restoreSession(this.client, projectPath, id)
     this.sourceEnvironmentId = restored.snapshot.sourceEnvironmentId ?? project.environmentId
     this.worktree = { isWorktree: restored.snapshot.isWorktree ?? false, worktreePath: restored.snapshot.worktreePath ?? null, gitBranch: restored.snapshot.gitBranch ?? null }
-    const rawState = restored.state as { continuedFrom?: unknown; continuedIn?: unknown }
-    this.continuedFrom = typeof rawState.continuedFrom === 'string' && rawState.continuedFrom
-      ? rawState.continuedFrom
-      : opts.continuesFrom ?? null
-    this.continuedIn = typeof rawState.continuedIn === 'string' && rawState.continuedIn
-      ? rawState.continuedIn
-      : null
+    const continuation = readContinuationIds(restored.state)
+    this.continuedFrom = continuation.continuedFrom ?? opts.continuesFrom ?? null
+    this.continuedIn = continuation.continuedIn
     this.sandboxInfo = restored.snapshot.sandboxInfo ?? null
     this.realtimeVoice = restored.snapshot.realtimeVoice
     // The host reports a mode only when it changes, so the snapshot is the one place
